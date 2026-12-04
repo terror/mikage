@@ -2,24 +2,39 @@ use super::*;
 
 pub struct Daemon {
   pub(crate) changes: watch::Sender<()>,
+  pub(crate) commands: mpsc::Sender<Command>,
   connections: AtomicU64,
-  pub(crate) inputs: mpsc::Sender<(PaneId, Vec<u8>)>,
   instance: u64,
-  pub(crate) requests: mpsc::UnboundedSender<Request>,
+  pub(crate) snapshots: mpsc::UnboundedSender<PaneId>,
   pub(crate) state: Mutex<State>,
 }
 
 impl Daemon {
+  async fn close(&self, pane: PaneId) {
+    self.state.lock().await.pane(pane).close();
+    self.changes.send_replace(());
+  }
+
+  fn completed(result: Result<(), mikage_tmux::Error>) -> Result<bool> {
+    match result {
+      Err(mikage_tmux::Error::Command { .. }) => Ok(false),
+      result => {
+        result?;
+        Ok(true)
+      }
+    }
+  }
+
   async fn drive(
     self: Arc<Self>,
     client: Client,
     updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
-    inputs: mpsc::Receiver<(PaneId, Vec<u8>)>,
-    requests: mpsc::UnboundedReceiver<Request>,
+    commands: mpsc::Receiver<Command>,
+    snapshots: mpsc::UnboundedReceiver<PaneId>,
   ) -> Result {
     let result = tokio::select! {
       result = self.pump(updates) => result,
-      result = self.request(&client, inputs, requests) => result,
+      result = self.request(&client, commands, snapshots) => result,
     };
 
     self.state.lock().await.closed = true;
@@ -27,6 +42,34 @@ impl Daemon {
     self.changes.send_replace(());
 
     result
+  }
+
+  async fn execute(&self, client: &Client, command: Command) -> Result {
+    match command {
+      Command::Claim {
+        connection,
+        size,
+        window,
+      } => {
+        let size = self.state.lock().await.claim(connection, window, size);
+
+        Self::completed(Self::resize(client, window, size).await)?;
+      }
+      Command::Disconnect { connection } => {
+        let claims = self.state.lock().await.disconnect(connection);
+
+        for (window, size) in claims {
+          Self::completed(Self::resize(client, window, size).await)?;
+        }
+      }
+      Command::Input { data, pane } => {
+        if !Self::completed(Self::input(client, pane, &data).await)? {
+          self.close(pane).await;
+        }
+      }
+    }
+
+    Ok(())
   }
 
   async fn input(
@@ -96,34 +139,22 @@ impl Daemon {
   async fn request(
     &self,
     client: &Client,
-    mut inputs: mpsc::Receiver<(PaneId, Vec<u8>)>,
-    mut requests: mpsc::UnboundedReceiver<Request>,
+    mut commands: mpsc::Receiver<Command>,
+    mut snapshots: mpsc::UnboundedReceiver<PaneId>,
   ) -> Result {
     loop {
-      let (pane, result) = tokio::select! {
-        Some((pane, data)) = inputs.recv() => {
-          (Some(pane), Self::input(client, pane, &data).await)
+      tokio::select! {
+        Some(command) = commands.recv() => {
+          self.execute(client, command).await?;
         }
-        Some(request) = requests.recv() => match request {
-          Request::Resize { size, window } => {
-            (None, Self::resize(client, window, size).await)
-          }
-          Request::Snapshot { pane } => (
-            Some(pane),
-            client.snapshot(mikage_tmux::PaneId(pane.0)).await,
-          ),
-        },
-        else => return Ok(()),
-      };
+        Some(pane) = snapshots.recv() => {
+          let result = client.snapshot(mikage_tmux::PaneId(pane.0)).await;
 
-      match result {
-        Err(mikage_tmux::Error::Command { .. }) => {
-          if let Some(pane) = pane {
-            self.state.lock().await.pane(pane).close();
-            self.changes.send_replace(());
+          if !Self::completed(result)? {
+            self.close(pane).await;
           }
         }
-        result => result?,
+        else => return Ok(()),
       }
     }
   }
@@ -179,16 +210,16 @@ impl Daemon {
     updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
     capacity: usize,
   ) -> (Arc<Self>, impl Future<Output = Result>) {
-    let (inputs, keys) = mpsc::channel(INPUT_QUEUE);
+    let (commands, receiver) = mpsc::channel(COMMAND_QUEUE);
 
-    let (requests, receiver) = mpsc::unbounded_channel();
+    let (snapshots, requests) = mpsc::unbounded_channel();
 
     let daemon = Arc::new(Self {
       changes: watch::Sender::new(()),
+      commands,
       connections: AtomicU64::new(0),
-      inputs,
       instance: RandomState::new().hash_one(()),
-      requests,
+      snapshots,
       state: Mutex::new(State {
         capacity,
         claims: BTreeMap::new(),
@@ -199,7 +230,7 @@ impl Daemon {
 
     (
       daemon.clone(),
-      daemon.drive(client, updates, keys, receiver),
+      daemon.drive(client, updates, receiver, requests),
     )
   }
 }

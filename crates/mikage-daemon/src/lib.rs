@@ -1,4 +1,5 @@
 use {
+  command::Command,
   connection::Connection,
   cursor::Cursor,
   mikage_protocol::{
@@ -7,7 +8,6 @@ use {
   },
   mikage_tmux::{Client, Layout, Notification, Update},
   pane::Pane,
-  request::Request,
   ring::Ring,
   snafu::{OptionExt, Snafu, ensure},
   state::State,
@@ -38,21 +38,21 @@ use {
 
 pub use {daemon::Daemon, error::Error};
 
+mod command;
 mod connection;
 mod cursor;
 mod daemon;
 mod error;
 mod pane;
-mod request;
 mod ring;
 mod state;
 mod step;
 
 const CHUNK: usize = 1 << 16;
 
-const INPUT_CHUNK: usize = 1 << 10;
+const COMMAND_QUEUE: usize = 1 << 6;
 
-const INPUT_QUEUE: usize = 1 << 6;
+const INPUT_CHUNK: usize = 1 << 10;
 
 const RING_CAPACITY: usize = 1 << 20;
 

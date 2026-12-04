@@ -8,28 +8,15 @@ pub(crate) struct Connection<'a> {
 }
 
 impl Connection<'_> {
-  async fn claim(&self, window: WindowId, size: Option<Size>) {
-    let mut state = self.daemon.state.lock().await;
-
-    let size = state.claim(self.id, window, size);
-
+  pub(crate) async fn close(&self) {
     self
       .daemon
-      .requests
-      .send(Request::Resize { size, window })
+      .commands
+      .send(Command::Disconnect {
+        connection: self.id,
+      })
+      .await
       .ok();
-  }
-
-  pub(crate) async fn close(&self) {
-    let mut state = self.daemon.state.lock().await;
-
-    for (window, size) in state.disconnect(self.id) {
-      self
-        .daemon
-        .requests
-        .send(Request::Resize { size, window })
-        .ok();
-    }
   }
 
   async fn collect(&self) -> Result<Vec<ServerMessage>> {
@@ -48,11 +35,7 @@ impl Connection<'_> {
           return !closed;
         }
         Step::Request => {
-          self
-            .daemon
-            .requests
-            .send(Request::Snapshot { pane: id })
-            .ok();
+          self.daemon.snapshots.send(id).ok();
         }
       }
 
@@ -67,22 +50,21 @@ impl Connection<'_> {
     mut reader: FrameReader<R>,
   ) -> Result {
     while let Some(message) = reader.receive().await? {
-      match message {
-        ClientMessage::Claim { size, window } => {
-          self.claim(window, Some(size)).await;
-        }
-        ClientMessage::Input { data, pane } => {
-          self
-            .daemon
-            .inputs
-            .send((pane, data))
-            .await
-            .ok()
-            .context(error::Stopped)?;
-        }
-        ClientMessage::Release { window } => self.claim(window, None).await,
+      let command = match message {
+        ClientMessage::Claim { size, window } => Command::Claim {
+          connection: self.id,
+          size: Some(size),
+          window,
+        },
+        ClientMessage::Input { data, pane } => Command::Input { data, pane },
+        ClientMessage::Release { window } => Command::Claim {
+          connection: self.id,
+          size: None,
+          window,
+        },
         ClientMessage::Unwatch { pane } => {
           self.cursors.lock().await.remove(&pane);
+          continue;
         }
         ClientMessage::Watch { have, pane } => {
           let mut state = self.daemon.state.lock().await;
@@ -93,8 +75,18 @@ impl Connection<'_> {
           self.cursors.lock().await.insert(pane, cursor);
 
           self.wake.notify_one();
+
+          continue;
         }
-      }
+      };
+
+      self
+        .daemon
+        .commands
+        .send(command)
+        .await
+        .ok()
+        .context(error::Stopped)?;
     }
 
     Ok(())
