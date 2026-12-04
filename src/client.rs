@@ -1,7 +1,7 @@
 use super::*;
 
 pub struct Client {
-  replies: mpsc::UnboundedSender<oneshot::Sender<Reply>>,
+  batches: mpsc::UnboundedSender<Batch>,
   stdin: Mutex<ChildStdin>,
 }
 
@@ -26,17 +26,18 @@ impl Client {
     let stdout = child.stdout.take().unwrap();
 
     let (attached_sender, attached_receiver) = oneshot::channel();
+    let (batch_sender, batch_receiver) = mpsc::unbounded_channel();
     let (notification_sender, notification_receiver) =
       mpsc::unbounded_channel();
-    let (reply_sender, reply_receiver) = mpsc::unbounded_channel();
 
     tokio::spawn(
       Reader {
         attached: Some(attached_sender),
+        batch: None,
+        batches: batch_receiver,
         child,
         notifications: notification_sender,
         parser: Parser::default(),
-        replies: reply_receiver,
         stdout: BufReader::new(stdout),
       }
       .run(),
@@ -49,20 +50,40 @@ impl Client {
 
     Ok((
       Self {
-        replies: reply_sender,
+        batches: batch_sender,
         stdin: Mutex::new(stdin),
       },
       notification_receiver,
     ))
   }
 
-  pub async fn command(&self, command: &str) -> Reply {
-    ensure!(
-      !command.trim().is_empty()
-        && !command.trim_start().starts_with('#')
-        && !command.contains('\n'),
-      error::CommandInvalid { command },
-    );
+  pub async fn command(&self, command: &str) -> Result<Output> {
+    let [output] = self.commands([command]).await?;
+    Ok(output)
+  }
+
+  pub async fn commands<S: AsRef<str>, const N: usize>(
+    &self,
+    commands: [S; N],
+  ) -> Result<[Output; N]> {
+    ensure!(N > 0, error::CommandInvalid { command: "" });
+
+    for command in &commands {
+      let command = command.as_ref();
+
+      ensure!(
+        !command.trim().is_empty()
+          && !command.trim_start().starts_with('#')
+          && !command.contains('\n'),
+        error::CommandInvalid { command },
+      );
+    }
+
+    let line = commands
+      .iter()
+      .map(AsRef::as_ref)
+      .collect::<Vec<&str>>()
+      .join(" ; ");
 
     let (sender, receiver) = oneshot::channel();
 
@@ -70,18 +91,28 @@ impl Client {
       let mut stdin = self.stdin.lock().await;
 
       self
-        .replies
-        .send(sender)
+        .batches
+        .send(Batch {
+          count: N,
+          outputs: Vec::new(),
+          sender,
+        })
         .ok()
         .context(error::Disconnected)?;
 
       stdin
-        .write_all(format!("{command}\n").as_bytes())
+        .write_all(format!("{line}\n").as_bytes())
         .await
         .context(error::Write)?;
     }
 
-    receiver.await.ok().context(error::Disconnected)?
+    receiver
+      .await
+      .ok()
+      .context(error::Disconnected)??
+      .try_into()
+      .ok()
+      .context(error::Disconnected)
   }
 }
 
@@ -134,6 +165,49 @@ mod tests {
         expected,
       );
     }
+  }
+
+  #[tokio::test]
+  async fn batches() {
+    let server = TestServer::new();
+
+    let (client, _) =
+      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+
+    assert_eq!(
+      client
+        .commands(["display-message -p foo", "display-message -p bar"])
+        .await
+        .unwrap(),
+      [[b"foo"], [b"bar"]],
+    );
+
+    assert_eq!(
+      client
+        .commands([
+          "display-message -p foo",
+          "kill-session -t bar",
+          "display-message -p baz",
+        ])
+        .await
+        .unwrap_err()
+        .to_string(),
+      "tmux command failed: can't find session: bar",
+    );
+
+    assert_eq!(
+      client.command("display-message -p foo").await.unwrap(),
+      [b"foo"],
+    );
+
+    assert_eq!(
+      client
+        .commands::<&str, 0>([])
+        .await
+        .unwrap_err()
+        .to_string(),
+      "invalid command ``",
+    );
   }
 
   #[tokio::test]

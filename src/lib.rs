@@ -1,4 +1,5 @@
 use {
+  batch::Batch,
   fields::Fields,
   reader::Reader,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
@@ -33,6 +34,7 @@ pub use {
   session_id::SessionId, window_id::WindowId,
 };
 
+mod batch;
 mod block;
 mod client;
 mod error;
@@ -47,7 +49,9 @@ mod session_id;
 mod test_server;
 mod window_id;
 
-type Reply = Result<Vec<Vec<u8>>>;
+type Output = Vec<Vec<u8>>;
+
+type Reply = Result<Vec<Output>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 

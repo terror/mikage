@@ -1,25 +1,65 @@
 use super::*;
 
 pub(crate) struct Reader {
-  pub(crate) attached: Option<oneshot::Sender<Reply>>,
+  pub(crate) attached: Option<oneshot::Sender<Result>>,
+  pub(crate) batch: Option<Batch>,
+  pub(crate) batches: mpsc::UnboundedReceiver<Batch>,
   pub(crate) child: Child,
   pub(crate) notifications: mpsc::UnboundedSender<Result<Notification>>,
   pub(crate) parser: Parser,
-  pub(crate) replies: mpsc::UnboundedReceiver<oneshot::Sender<Reply>>,
   pub(crate) stdout: BufReader<ChildStdout>,
 }
 
 impl Reader {
   fn block(&mut self, block: Block) {
-    let sender = if block.flags & 1 == 1 {
-      self.replies.try_recv().ok()
-    } else {
-      self.attached.take()
+    let client = block.flags & 1 == 1;
+
+    let output = Self::output(block);
+
+    if !client {
+      if let Some(sender) = self.attached.take() {
+        sender.send(output.map(drop)).ok();
+      }
+
+      return;
+    }
+
+    let Some(mut batch) =
+      self.batch.take().or_else(|| self.batches.try_recv().ok())
+    else {
+      return;
     };
 
-    if let Some(sender) = sender {
-      sender.send(Self::reply(block)).ok();
+    match output {
+      Ok(output) => {
+        batch.outputs.push(output);
+
+        if batch.outputs.len() < batch.count {
+          self.batch = Some(batch);
+        } else {
+          batch.sender.send(Ok(batch.outputs)).ok();
+        }
+      }
+      Err(error) => {
+        batch.sender.send(Err(error)).ok();
+      }
     }
+  }
+
+  fn output(block: Block) -> Result<Output> {
+    if block.success {
+      return Ok(block.output);
+    }
+
+    let message =
+      String::from_utf8(block.output.join(&b'\n')).map_err(|error| {
+        error::Parse {
+          line: error.into_bytes(),
+        }
+        .build()
+      })?;
+
+    error::Command { message }.fail()
   }
 
   async fn read(&mut self) -> Result {
@@ -50,22 +90,6 @@ impl Reader {
         None => {}
       }
     }
-  }
-
-  fn reply(block: Block) -> Reply {
-    if block.success {
-      return Ok(block.output);
-    }
-
-    let message =
-      String::from_utf8(block.output.join(&b'\n')).map_err(|error| {
-        error::Parse {
-          line: error.into_bytes(),
-        }
-        .build()
-      })?;
-
-    error::Command { message }.fail()
   }
 
   pub(crate) async fn run(mut self) {
