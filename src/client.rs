@@ -114,6 +114,16 @@ impl Client {
       .ok()
       .context(error::Disconnected)
   }
+
+  pub async fn snapshot(&self, pane: PaneId) -> Result<Snapshot> {
+    let [_, visible, saved, state, pending, _] =
+      self.commands(Snapshot::commands(pane)).await?;
+
+    let state = state.concat();
+
+    Snapshot::new(&visible, &saved, &state, &pending.concat())
+      .context(error::Parse { line: state })
+  }
 }
 
 #[cfg(test)]
@@ -132,7 +142,7 @@ mod tests {
 
   #[tokio::test]
   async fn attach_error() {
-    let server = TestServer::new();
+    let server = TestServer::new(&["cat"]);
 
     assert_eq!(
       Client::attach(Some(&server.socket()), "bar")
@@ -146,7 +156,7 @@ mod tests {
 
   #[tokio::test]
   async fn command_errors() {
-    let server = TestServer::new();
+    let server = TestServer::new(&["cat"]);
 
     let (client, _) =
       Client::attach(Some(&server.socket()), "foo").await.unwrap();
@@ -169,7 +179,7 @@ mod tests {
 
   #[tokio::test]
   async fn batches() {
-    let server = TestServer::new();
+    let server = TestServer::new(&["cat"]);
 
     let (client, _) =
       Client::attach(Some(&server.socket()), "foo").await.unwrap();
@@ -212,7 +222,7 @@ mod tests {
 
   #[tokio::test]
   async fn commands() {
-    let server = TestServer::new();
+    let server = TestServer::new(&["cat"]);
 
     let (client, _) =
       Client::attach(Some(&server.socket()), "foo").await.unwrap();
@@ -228,7 +238,7 @@ mod tests {
 
   #[tokio::test]
   async fn notifications() {
-    let server = TestServer::new();
+    let server = TestServer::new(&["cat"]);
 
     let (client, mut notifications) =
       Client::attach(Some(&server.socket()), "foo").await.unwrap();
@@ -263,5 +273,84 @@ mod tests {
         .to_string(),
       "tmux control mode client disconnected",
     );
+  }
+  #[tokio::test]
+  async fn snapshots() {
+    let server = TestServer::new(&[
+      "sh",
+      "-c",
+      indoc! {r#"
+        while read -r id; do
+          i=0
+          while [ "$i" -lt 2000 ]; do
+            i=$((i + 1))
+            printf '\033[3'
+            printf '%dm' "$((i % 8))"
+            printf '%08d' "$i"
+          done
+          printf '\033[0m[%s]' "$id"
+        done
+      "#},
+    ]);
+
+    let (client, mut notifications) =
+      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+
+    let pane = PaneId(0);
+
+    for id in 0..20 {
+      client
+        .commands([format!("send-keys -l {id}"), "send-keys Enter".into()])
+        .await
+        .unwrap();
+
+      sleep(Duration::from_micros(id % 10 * 300)).await;
+
+      let snapshot = client.snapshot(pane).await.unwrap();
+
+      while next(&mut notifications).await.unwrap()
+        != (Notification::Continue { pane })
+      {}
+
+      let mut terminal = vt100::Parser::new(
+        NonZeroU16::new(snapshot.rows).unwrap(),
+        NonZeroU16::new(snapshot.columns).unwrap(),
+        0,
+      );
+
+      terminal.process(&snapshot.data);
+
+      while !terminal.screen().contents().contains(&format!("[{id}]")) {
+        if let Notification::Output { data, .. } =
+          next(&mut notifications).await.unwrap()
+        {
+          terminal.process(&data);
+        }
+      }
+
+      let [screen, cursor] = client
+        .commands([
+          format!("capture-pane -p -t {pane}"),
+          format!("display-message -p -t {pane} '#{{cursor_y}} #{{cursor_x}}'"),
+        ])
+        .await
+        .unwrap();
+
+      assert_eq!(
+        terminal
+          .screen()
+          .rows(0, snapshot.columns)
+          .map(|row| row.trim_end().to_string())
+          .collect::<Vec<String>>(),
+        screen
+          .iter()
+          .map(|row| str::from_utf8(row).unwrap().trim_end().to_string())
+          .collect::<Vec<String>>(),
+      );
+
+      let (row, column) = terminal.screen().cursor_position();
+
+      assert_eq!(format!("{row} {column}").as_bytes(), cursor.concat());
+    }
   }
 }

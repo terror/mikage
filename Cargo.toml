@@ -30,5 +30,7 @@ snafu = "0.9.2"
 tokio = { version = "1.54.1", features = ["io-util", "process", "rt", "sync"] }
 
 [dev-dependencies]
+indoc = "2.0.8"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "time"] }
+vt100 = "0.18.1"

@@ -22,16 +22,17 @@ use {
 
 #[cfg(test)]
 use {
-  std::{path::PathBuf, process},
+  indoc::indoc,
+  std::{num::NonZeroU16, path::PathBuf, process},
   tempfile::TempDir,
   test_server::TestServer,
-  tokio::time::timeout,
+  tokio::time::{sleep, timeout},
 };
 
 pub use {
   block::Block, client::Client, error::Error, event::Event,
   notification::Notification, pane_id::PaneId, parser::Parser,
-  session_id::SessionId, window_id::WindowId,
+  session_id::SessionId, snapshot::Snapshot, window_id::WindowId,
 };
 
 mod batch;
@@ -45,6 +46,7 @@ mod pane_id;
 mod parser;
 mod reader;
 mod session_id;
+mod snapshot;
 #[cfg(test)]
 mod test_server;
 mod window_id;

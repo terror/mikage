@@ -5,22 +5,31 @@ pub(crate) struct TestServer {
 }
 
 impl TestServer {
-  pub(crate) fn new() -> Self {
+  pub(crate) fn new(command: &[&str]) -> Self {
     let server = Self {
       directory: tempfile::tempdir().unwrap(),
     };
 
-    server.tmux(&[
-      "-f",
-      "/dev/null",
-      "new-session",
-      "-d",
-      "-s",
-      "foo",
-      "-n",
-      "bar",
-      "cat",
-    ]);
+    server.tmux(
+      &[
+        &[
+          "-f",
+          "/dev/null",
+          "new-session",
+          "-d",
+          "-s",
+          "foo",
+          "-n",
+          "bar",
+          "-x",
+          "40",
+          "-y",
+          "10",
+        ],
+        command,
+      ]
+      .concat(),
+    );
 
     server
   }
