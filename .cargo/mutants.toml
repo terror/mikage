@@ -1,0 +1,2 @@
+cap_lints = true
+minimum_test_timeout = 90

@@ -4,5 +4,11 @@ test_cases = 1000
 [profiles.development]
 test_cases = 1000
 
+[profiles.mutants]
+database = "disabled"
+derandomize = true
+phases = ["explicit", "generate"]
+test_cases = 1000
+
 [profiles.tmux]
 test_cases = 100

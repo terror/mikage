@@ -40,6 +40,10 @@ forbid:
   ./bin/forbid
 
 [group: 'test']
+mutants *ARGS:
+  HEGEL_DEFAULT_PROFILE=mutants cargo mutants {{ARGS}}
+
+[group: 'test']
 test:
   cargo test
 

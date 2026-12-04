@@ -7,5 +7,6 @@
 .hegel/
 .idea/
 .vscode/
+/mutants.out*/
 /target
 Thumbs.db

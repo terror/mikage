@@ -54,6 +54,29 @@ jobs:
     - name: Check
       run: cargo check
 
+  mutants:
+    runs-on: ubuntu-latest
+
+    env:
+      HEGEL_DEFAULT_PROFILE: mutants
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: Swatinem/rust-cache@v2
+
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-mutants
+
+    - name: Install Dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install tmux
+
+    - name: Mutants
+      run: cargo mutants
+
   test:
     strategy:
       matrix:
