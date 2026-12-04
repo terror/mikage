@@ -39,6 +39,15 @@ impl Connection<'_> {
   ) -> Result {
     while let Some(message) = reader.receive().await? {
       match message {
+        ClientMessage::Input { data, pane } => {
+          self
+            .daemon
+            .inputs
+            .send((pane, data))
+            .await
+            .ok()
+            .context(error::Stopped)?;
+        }
         ClientMessage::Unwatch { pane } => {
           self.cursors.lock().await.remove(&pane);
         }

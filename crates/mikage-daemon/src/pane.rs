@@ -61,6 +61,11 @@ impl Pane {
   }
 
   #[cfg(test)]
+  pub(crate) fn closed(&self) -> bool {
+    self.closed
+  }
+
+  #[cfg(test)]
   pub(crate) fn end(&self) -> u64 {
     self.ring.end()
   }

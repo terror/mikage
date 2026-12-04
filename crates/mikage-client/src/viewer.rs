@@ -76,6 +76,18 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
     })
   }
 
+  pub async fn input(&mut self, pane: PaneId, data: &[u8]) -> Result {
+    self
+      .writer
+      .send(&ClientMessage::Input {
+        data: data.into(),
+        pane,
+      })
+      .await?;
+
+    Ok(())
+  }
+
   pub async fn next(&mut self) -> Result<Option<ServerMessage>> {
     while let Some(message) = self.reader.receive().await? {
       if let Some(message) = self.accept(message)? {
@@ -242,6 +254,20 @@ mod tests {
     );
 
     assert_eq!(next(&mut viewer).await.unwrap(), None);
+  }
+
+  #[tokio::test]
+  async fn input_is_sent() {
+    let (mut viewer, mut peer) = Peer::connect(1).await;
+
+    viewer.input(PANE, b"foo").await.unwrap();
+
+    peer
+      .expect(ClientMessage::Input {
+        data: b"foo".into(),
+        pane: PANE,
+      })
+      .await;
   }
 
   #[tokio::test]

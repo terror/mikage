@@ -2,6 +2,7 @@ use super::*;
 
 pub struct Daemon {
   pub(crate) changes: watch::Sender<()>,
+  pub(crate) inputs: mpsc::Sender<(PaneId, Vec<u8>)>,
   instance: u64,
   pub(crate) snapshots: mpsc::UnboundedSender<PaneId>,
   pub(crate) state: Mutex<State>,
@@ -12,11 +13,12 @@ impl Daemon {
     self: Arc<Self>,
     client: Client,
     updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
+    inputs: mpsc::Receiver<(PaneId, Vec<u8>)>,
     snapshots: mpsc::UnboundedReceiver<PaneId>,
   ) -> Result {
     let result = tokio::select! {
       result = self.pump(updates) => result,
-      result = self.request(&client, snapshots) => result,
+      result = self.request(&client, inputs, snapshots) => result,
     };
 
     self.state.lock().await.closed = true;
@@ -24,6 +26,28 @@ impl Daemon {
     self.changes.send_replace(());
 
     result
+  }
+
+  async fn input(
+    client: &Client,
+    pane: PaneId,
+    data: &[u8],
+  ) -> Result<(), mikage_tmux::Error> {
+    for chunk in data.chunks(INPUT_CHUNK) {
+      client
+        .command(&format!(
+          "send-keys -t {} -H {}",
+          mikage_tmux::PaneId(pane.0),
+          chunk
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<Vec<String>>()
+            .join(" "),
+        ))
+        .await?;
+    }
+
+    Ok(())
   }
 
   pub fn new(
@@ -66,10 +90,21 @@ impl Daemon {
   async fn request(
     &self,
     client: &Client,
+    mut inputs: mpsc::Receiver<(PaneId, Vec<u8>)>,
     mut snapshots: mpsc::UnboundedReceiver<PaneId>,
   ) -> Result {
-    while let Some(pane) = snapshots.recv().await {
-      match client.snapshot(mikage_tmux::PaneId(pane.0)).await {
+    loop {
+      let (pane, result) = tokio::select! {
+        Some((pane, data)) = inputs.recv() => {
+          (pane, Self::input(client, pane, &data).await)
+        }
+        Some(pane) = snapshots.recv() => {
+          (pane, client.snapshot(mikage_tmux::PaneId(pane.0)).await)
+        }
+        else => return Ok(()),
+      };
+
+      match result {
         Err(mikage_tmux::Error::Command { .. }) => {
           self.state.lock().await.pane(pane).close();
           self.changes.send_replace(());
@@ -77,8 +112,6 @@ impl Daemon {
         result => result?,
       }
     }
-
-    Ok(())
   }
 
   pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
@@ -109,10 +142,13 @@ impl Daemon {
     updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
     capacity: usize,
   ) -> (Arc<Self>, impl Future<Output = Result>) {
+    let (inputs, keys) = mpsc::channel(INPUT_QUEUE);
+
     let (snapshots, requests) = mpsc::unbounded_channel();
 
     let daemon = Arc::new(Self {
       changes: watch::Sender::new(()),
+      inputs,
       instance: RandomState::new().hash_one(()),
       snapshots,
       state: Mutex::new(State {
@@ -122,7 +158,10 @@ impl Daemon {
       }),
     });
 
-    (daemon.clone(), daemon.drive(client, updates, requests))
+    (
+      daemon.clone(),
+      daemon.drive(client, updates, keys, requests),
+    )
   }
 }
 
@@ -265,6 +304,47 @@ mod tests {
     tokio::spawn(async move { daemon.serve(server).await });
 
     client
+  }
+
+  #[tokio::test]
+  async fn input_reaches_the_pane() {
+    let server = TestServer::echo();
+
+    let daemon = daemon(&server, 1 << 16).await;
+
+    let mut viewer = connect(&daemon).await;
+
+    viewer.watch(PANE).await.unwrap();
+
+    restored(&mut viewer, 0, "foo").await;
+
+    let data = (0..=u8::MAX).cycle().take(3000).collect::<Vec<u8>>();
+
+    viewer.input(PANE, &data).await.unwrap();
+    viewer.input(PANE, b"").await.unwrap();
+    viewer.input(PANE, b"bar").await.unwrap();
+
+    output(&mut viewer, 0, &[data.as_slice(), b"bar"].concat()).await;
+  }
+
+  #[tokio::test]
+  async fn input_to_missing_panes_closes_them() {
+    let server = TestServer::echo();
+
+    let daemon = daemon(&server, 16).await;
+
+    let mut viewer = connect(&daemon).await;
+
+    viewer.input(PaneId(1), b"foo").await.unwrap();
+
+    within(async {
+      let mut changes = daemon.changes.subscribe();
+
+      while !daemon.state.lock().await.pane(PaneId(1)).closed() {
+        changes.changed().await.unwrap();
+      }
+    })
+    .await;
   }
 
   #[tokio::test]
