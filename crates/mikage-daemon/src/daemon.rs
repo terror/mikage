@@ -53,41 +53,20 @@ impl Daemon {
       } => {
         let size = self.state.lock().await.claim(connection, window, size);
 
-        Self::completed(Self::resize(client, window, size).await)?;
+        Self::completed(client.resize(window, size).await)?;
       }
       Command::Disconnect { connection } => {
         let claims = self.state.lock().await.disconnect(connection);
 
         for (window, size) in claims {
-          Self::completed(Self::resize(client, window, size).await)?;
+          Self::completed(client.resize(window, size).await)?;
         }
       }
       Command::Input { data, pane } => {
-        if !Self::completed(Self::input(client, pane, &data).await)? {
+        if !Self::completed(client.input(pane, &data).await)? {
           self.close(pane).await;
         }
       }
-    }
-
-    Ok(())
-  }
-
-  async fn input(
-    client: &Client,
-    pane: PaneId,
-    data: &[u8],
-  ) -> Result<(), mikage_tmux::Error> {
-    for chunk in data.chunks(INPUT_CHUNK) {
-      client
-        .command(&format!(
-          "send-keys -t {pane} -H {}",
-          chunk
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<Vec<String>>()
-            .join(" "),
-        ))
-        .await?;
     }
 
     Ok(())
@@ -152,20 +131,6 @@ impl Daemon {
         else => return Ok(()),
       }
     }
-  }
-
-  async fn resize(
-    client: &Client,
-    window: WindowId,
-    size: Option<Size>,
-  ) -> Result<(), mikage_tmux::Error> {
-    let size = size.map_or_default(|size| size.to_string());
-
-    client
-      .command(&format!("refresh-client -C {window}:{size}"))
-      .await?;
-
-    Ok(())
   }
 
   pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(

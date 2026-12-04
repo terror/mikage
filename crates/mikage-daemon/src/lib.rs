@@ -52,8 +52,6 @@ const CHUNK: usize = 1 << 16;
 
 const COMMAND_QUEUE: usize = 1 << 6;
 
-const INPUT_CHUNK: usize = 1 << 10;
-
 const RING_CAPACITY: usize = 1 << 20;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

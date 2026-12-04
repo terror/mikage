@@ -7,6 +7,8 @@ pub struct Client {
 }
 
 impl Client {
+  const KEYS: usize = 1 << 10;
+
   pub async fn attach(
     socket: Option<&Path>,
     session: &str,
@@ -129,6 +131,32 @@ impl Client {
     commands: [S; N],
   ) -> Result<[Output; N]> {
     self.batch(commands, None).await
+  }
+
+  pub async fn input(&self, pane: PaneId, data: &[u8]) -> Result {
+    for keys in data.chunks(Self::KEYS) {
+      let keys = keys
+        .iter()
+        .map(|key| format!("{key:02x}"))
+        .collect::<Vec<String>>()
+        .join(" ");
+
+      self
+        .command(&format!("send-keys -t {pane} -H {keys}"))
+        .await?;
+    }
+
+    Ok(())
+  }
+
+  pub async fn resize(&self, window: WindowId, size: Option<Size>) -> Result {
+    let size = size.map_or_default(|size| size.to_string());
+
+    self
+      .command(&format!("refresh-client -C {window}:{size}"))
+      .await?;
+
+    Ok(())
   }
 
   pub async fn snapshot(&self, pane: PaneId) -> Result {
@@ -474,7 +502,7 @@ mod tests {
 
     let data = b"\x1b[?47hbar";
 
-    send(&client, data).await;
+    client.input(PaneId(0), data).await.unwrap();
 
     consume(&mut updates, &mut [], data.len()).await;
 
@@ -620,6 +648,29 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn input_reaches_the_pane() {
+    let server = TestServer::echo();
+
+    let (client, mut updates) = attach(&server).await;
+
+    let data = (0..=u8::MAX).cycle().take(3000).collect::<Vec<u8>>();
+
+    client.input(PaneId(0), &data).await.unwrap();
+
+    let mut received = Vec::new();
+
+    while received.len() < data.len() {
+      if let Some(Update::Notification(Notification::Output { data, .. })) =
+        next(&mut updates).await
+      {
+        received.extend(data);
+      }
+    }
+
+    assert_eq!(received, data);
+  }
+
+  #[tokio::test]
   async fn notifications() {
     let server = TestServer::new(&["cat"]);
 
@@ -655,6 +706,45 @@ mod tests {
         .to_string(),
       "tmux control mode client disconnected",
     );
+  }
+
+  #[tokio::test]
+  async fn resizing() {
+    async fn case(
+      client: &Client,
+      updates: &mut mpsc::UnboundedReceiver<Result<Update>>,
+      size: Option<Size>,
+      expected: &str,
+    ) {
+      client.resize(WindowId(0), size).await.unwrap();
+
+      let layout = loop {
+        if let Some(Update::Notification(Notification::LayoutChange {
+          layout,
+          ..
+        })) = next(updates).await
+        {
+          break layout;
+        }
+      };
+
+      assert_eq!(
+        layout.parse::<Layout>().unwrap(),
+        Layout([(PaneId(0), expected.parse().unwrap())].into()),
+      );
+    }
+
+    let server = TestServer::new(&["cat"]);
+
+    let (client, mut updates) = attach(&server).await;
+
+    let size = Size {
+      columns: 20,
+      rows: 5,
+    };
+
+    case(&client, &mut updates, Some(size), "20x5").await;
+    case(&client, &mut updates, None, "80x24").await;
   }
 
   #[tokio::test]
@@ -855,7 +945,7 @@ mod tests {
 
     let data = b"\x1b[1m\x1b[?1049h\x1b[?1049l\x1b[m\n";
 
-    send(&client, data).await;
+    client.input(PaneId(0), data).await.unwrap();
 
     consume(&mut updates, &mut [], data.len()).await;
 
@@ -873,20 +963,6 @@ mod tests {
       ),
       (String::from("foobar"), (0, 6), "\x1b[m\x1b[1m".into()),
     );
-  }
-
-  async fn send(client: &Client, data: &[u8]) {
-    for chunk in data.chunks(64) {
-      client
-        .command(&format!(
-          "send-keys -t %0 -H{}",
-          chunk
-            .iter()
-            .fold(String::new(), |keys, byte| format!("{keys} {byte:02x}")),
-        ))
-        .await
-        .unwrap();
-    }
   }
 
   #[tokio::test]
@@ -928,13 +1004,13 @@ mod tests {
 
     let mut reference = restore(&client, &mut updates).await;
 
-    send(&client, before).await;
+    client.input(PaneId(0), before).await.unwrap();
 
     consume(&mut updates, &mut [&mut reference], before.len()).await;
 
     let mut restored = restore(&client, &mut updates).await;
 
-    send(&client, after).await;
+    client.input(PaneId(0), after).await.unwrap();
 
     consume(
       &mut updates,
