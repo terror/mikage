@@ -485,7 +485,7 @@ mod tests {
     if character < '\u{1100}' { 1 } else { 2 }
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn contents_are_restored(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -494,7 +494,7 @@ mod tests {
     assert_grid(pane.terminal(&tc).screen(), &pane.visible, pane.columns);
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn cursor_is_restored(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -506,7 +506,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn dimensions_are_reported(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -520,7 +520,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn malformed_state_is_rejected(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -563,7 +563,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn mode_sequences_are_emitted(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -582,7 +582,7 @@ mod tests {
     }
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn modes_are_restored(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -632,7 +632,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn origin_mode_is_restored(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -648,7 +648,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn pending_bytes_are_restored(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
     let pending = tc.draw(generators::binary());
@@ -726,7 +726,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn saved_contents_are_restored(tc: TestCase) {
     let pane = Pane::draw(&tc, true);
 
@@ -737,7 +737,7 @@ mod tests {
     assert_grid(terminal.screen(), &pane.saved, pane.columns);
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn saved_cursor_is_restored(tc: TestCase) {
     let pane = Pane::draw(&tc, true);
 
@@ -751,7 +751,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn scroll_region_is_restored(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
 
@@ -770,7 +770,7 @@ mod tests {
     assert_eq!(rows(&terminal, pane.columns), expected);
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn sequences_exclude_text(tc: TestCase) {
     let count = tc.draw(generators::integers::<u8>().max_value(5));
 

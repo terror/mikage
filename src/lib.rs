@@ -157,7 +157,7 @@ mod tests {
     assert_eq!(WindowId(3).to_string(), "@3");
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn overflowing_escapes_are_rejected(tc: TestCase) {
     let prefix = tc.draw(generators::binary());
 
@@ -182,7 +182,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn truncated_escapes_are_rejected(tc: TestCase) {
     let prefix = tc.draw(generators::binary());
 
@@ -209,7 +209,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn unescaping_inverts_escaping(tc: TestCase) {
     let data = tc.draw(generators::binary());
 

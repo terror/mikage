@@ -53,7 +53,7 @@ impl Parser {
 mod tests {
   use super::*;
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn blocks_are_framed(tc: TestCase) {
     let mut parser = Parser::default();
 
@@ -161,7 +161,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn guards_outside_blocks_are_rejected(tc: TestCase) {
     let name = tc.draw(generators::sampled_from(["end", "error"].as_slice()));
     let guard = tc.draw(generators::optional(generators::binary()));
@@ -178,7 +178,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn lines_without_percent_are_rejected(tc: TestCase) {
     let line = tc.draw(generators::binary());
 
@@ -224,7 +224,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn malformed_guards_are_rejected(tc: TestCase) {
     let fields = tc.draw(
       generators::vecs(generators::integers::<u64>())

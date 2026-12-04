@@ -76,7 +76,7 @@ impl<'a> Fields<'a> {
 mod tests {
   use super::*;
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn identifiers_round_trip(tc: TestCase) {
     let id = tc.draw(generators::integers::<u32>());
 
@@ -96,7 +96,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn malformed_identifiers_are_rejected(tc: TestCase) {
     assert_eq!(Fields(&malformed_identifier(&tc, b'%')).pane(), None);
     assert_eq!(Fields(&malformed_identifier(&tc, b'$')).session(), None);

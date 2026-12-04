@@ -349,7 +349,7 @@ mod tests {
     "window-renamed @1",
   ];
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn extended_output_round_trips(tc: TestCase) {
     let pane = tc.draw(generators::integers::<u32>());
     let age = tc.draw(generators::integers::<u64>());
@@ -388,7 +388,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn invalid_text_is_rejected(tc: TestCase) {
     let prefix = tc.draw(generators::sampled_from(TEXT));
     let before = tc.draw(generators::text());
@@ -412,7 +412,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn malformed_identifiers_are_rejected(tc: TestCase) {
     let (prefix, sigil) = tc.draw(generators::sampled_from(IDENTIFIED));
     let rest = tc.draw(generators::binary());
@@ -430,7 +430,7 @@ mod tests {
     assert_eq!(Notification::parse(&line), None);
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn output_round_trips(tc: TestCase) {
     let pane = tc.draw(generators::integers::<u32>());
     let data = tc.draw(generators::binary());
@@ -648,7 +648,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn subscriptions_round_trip(tc: TestCase) {
     let name = tc.draw(generators::text().exclude_characters(" ").min_size(1));
 
@@ -685,7 +685,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn trailing_text_is_preserved(tc: TestCase) {
     #[track_caller]
     fn case(prefix: &str, text: &str, expected: Notification) {
@@ -799,7 +799,7 @@ mod tests {
     );
   }
 
-  #[hegel::test(test_cases = 1000)]
+  #[hegel::test]
   fn unknown_notifications_are_preserved(tc: TestCase) {
     let near = tc.draw(generators::sampled_from(NAMES));
     let tail = tc.draw(generators::binary().min_size(1));

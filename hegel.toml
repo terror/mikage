@@ -1,0 +1,8 @@
+[profiles.ci]
+test_cases = 1000
+
+[profiles.development]
+test_cases = 1000
+
+[profiles.tmux]
+test_cases = 100
