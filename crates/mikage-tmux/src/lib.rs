@@ -41,7 +41,7 @@ use {
 };
 
 pub use {
-  block::Block, client::Client, error::Error, event::Event,
+  block::Block, client::Client, error::Error, event::Event, layout::Layout,
   notification::Notification, pane_id::PaneId, parser::Parser,
   session_id::SessionId, snapshot::Snapshot, update::Update,
   window_id::WindowId,
@@ -54,6 +54,7 @@ mod client;
 mod error;
 mod event;
 mod fields;
+mod layout;
 mod notification;
 mod pane_id;
 mod parser;
