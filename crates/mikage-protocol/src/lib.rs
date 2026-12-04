@@ -36,8 +36,4 @@ mod server_message;
 
 const FRAME_LIMIT: usize = 1 << 24;
 
-const MAGIC: [u8; 6] = *b"mikage";
-
-const VERSION: u32 = 1;
-
 type Result<T = (), E = Error> = std::result::Result<T, E>;

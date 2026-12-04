@@ -8,6 +8,9 @@ pub struct Hello {
 }
 
 impl Hello {
+  const MAGIC: [u8; 6] = *b"mikage";
+  const VERSION: u32 = 1;
+
   pub async fn accept<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     reader: &mut FrameReader<R>,
     writer: &mut FrameWriter<W>,
@@ -22,9 +25,9 @@ impl Hello {
 
   fn check(self) -> Result {
     ensure!(
-      self.version == VERSION,
+      self.version == Self::VERSION,
       error::Version {
-        ours: VERSION,
+        ours: Self::VERSION,
         theirs: self.version,
       },
     );
@@ -48,8 +51,8 @@ impl Hello {
   fn new(instance: u64) -> Self {
     Self {
       instance,
-      magic: MAGIC,
-      version: VERSION,
+      magic: Self::MAGIC,
+      version: Self::VERSION,
     }
   }
 
@@ -58,7 +61,7 @@ impl Hello {
   ) -> Result<Self> {
     let hello = reader.receive::<Self>().await?.context(error::Closed)?;
 
-    ensure!(hello.magic == MAGIC, error::Handshake);
+    ensure!(hello.magic == Self::MAGIC, error::Handshake);
 
     Ok(hello)
   }
@@ -162,7 +165,7 @@ mod tests {
 
     case(
       Some(Hello {
-        version: VERSION + 1,
+        version: Hello::VERSION + 1,
         ..Hello::new(1)
       }),
       Err("protocol version mismatch: ours is 1 but theirs is 2"),
@@ -199,7 +202,7 @@ mod tests {
 
     case(
       Some(Hello {
-        version: VERSION + 1,
+        version: Hello::VERSION + 1,
         ..Hello::new(2)
       }),
       Err("protocol version mismatch: ours is 1 but theirs is 2"),
