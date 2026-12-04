@@ -8,11 +8,13 @@ const MODES: &[(&str, &[u8])] = &[
   ("?keypad_flag,1,0", b"\x1b="),
   ("?mouse_all_flag,1,0", b"\x1b[?1003h"),
   ("?mouse_button_flag,1,0", b"\x1b[?1002h"),
-  ("?mouse_sgr_flag,1,0", b"\x1b[?1006h"),
   ("?mouse_standard_flag,1,0", b"\x1b[?1000h"),
   ("?mouse_utf8_flag,1,0", b"\x1b[?1005h"),
+  ("?mouse_sgr_flag,1,0", b"\x1b[?1006h"),
   ("?wrap_flag,0,1", b"\x1b[?7l"),
 ];
+
+const RESET: &[u8] = b"\x1b[m\x0f\x1b]8;;\x1b\\";
 
 #[derive(Debug, PartialEq)]
 pub struct Snapshot {
@@ -44,15 +46,43 @@ impl Snapshot {
     ]
   }
 
-  fn draw(data: &mut Vec<u8>, lines: &[Vec<u8>], skip: Option<usize>) {
+  fn cursor(
+    data: &mut Vec<u8>,
+    lines: &[Vec<u8>],
+    columns: u16,
+    top: u16,
+    x: u16,
+    y: u16,
+  ) -> Option<()> {
+    let row = y.saturating_sub(top) + 1;
+
+    if x < columns {
+      data.extend(format!("\x1b[{row};{}H", x + 1).bytes());
+      return Some(());
+    }
+
+    let (line, previous) = lines.get(..=usize::from(y))?.split_last()?;
+
+    data.extend(RESET);
+
+    for line in previous {
+      data.extend(Self::sequences(line));
+    }
+
+    data.extend(format!("\x1b[{row};1H").bytes());
+    data.extend(line);
+
+    Some(())
+  }
+
+  fn draw(data: &mut Vec<u8>, lines: &[Vec<u8>]) {
     for (row, line) in lines.iter().enumerate() {
-      if line.is_empty() || skip == Some(row) {
+      if line.is_empty() {
         continue;
       }
 
       data.extend(format!("\x1b[{};1H", row + 1).bytes());
       data.extend(line);
-      data.extend(b"\x1b[m");
     }
   }
 
@@ -79,32 +109,26 @@ impl Snapshot {
     let mut data = b"\x1bc".to_vec();
 
     if alternate {
-      Self::draw(&mut data, saved, None);
-
-      data.extend(
-        format!("\x1b[{};{}H\x1b[?1049h", saved_y + 1, saved_x + 1).bytes(),
-      );
+      Self::draw(&mut data, saved);
+      Self::cursor(&mut data, saved, columns, 0, saved_x, saved_y)?;
+      data.extend(RESET);
+      data.extend(b"\x1b[?1049h");
     }
 
-    let wrapped = x >= columns;
-
-    Self::draw(&mut data, visible, wrapped.then_some(y.into()));
+    Self::draw(&mut data, visible);
 
     data.extend(format!("\x1b[{};{}r", upper + 1, lower + 1).bytes());
 
-    if origin {
+    let top = if origin {
       data.extend(b"\x1b[?6h");
-    }
-
-    let row = if origin { y.saturating_sub(upper) } else { y } + 1;
-
-    if wrapped {
-      data.extend(format!("\x1b[{row};1H").bytes());
-      data.extend(visible.get(usize::from(y))?);
-      data.extend(b"\x1b[m");
+      upper
     } else {
-      data.extend(format!("\x1b[{row};{}H", x + 1).bytes());
-    }
+      0
+    };
+
+    Self::cursor(&mut data, visible, columns, top, x, y)?;
+
+    data.extend(RESET);
 
     for (_, sequence) in MODES {
       if fields.integer::<u8>()? == 1 {
@@ -120,6 +144,45 @@ impl Snapshot {
       pane,
       rows,
     })
+  }
+
+  fn sequences(line: &[u8]) -> Vec<u8> {
+    let mut sequences = Vec::new();
+
+    let mut bytes = line.iter().copied();
+
+    while let Some(byte) = bytes.next() {
+      if byte == 0x0e || byte == 0x0f {
+        sequences.push(byte);
+      }
+
+      if byte != 0x1b {
+        continue;
+      }
+
+      let introducer = bytes.next();
+
+      sequences.push(byte);
+      sequences.extend(introducer);
+
+      let mut previous = 0;
+
+      for byte in bytes.by_ref() {
+        sequences.push(byte);
+
+        if match introducer {
+          Some(b'[') => (0x40..=0x7e).contains(&byte),
+          Some(b']') => byte == 0x07 || (previous, byte) == (0x1b, b'\\'),
+          _ => true,
+        } {
+          break;
+        }
+
+        previous = byte;
+      }
+    }
+
+    sequences
   }
 }
 
@@ -165,16 +228,18 @@ mod tests {
       "4 2 3 0 0 1 0 0 0 0",
       " 0",
       b"",
-      b"\x1bc\x1b[1;1Hfoo\x1b[m\x1b[1;2r\x1b[1;4H",
+      b"\x1bc\x1b[1;1Hfoo\x1b[1;2r\x1b[1;4H\x1b[m\x0f\x1b]8;;\x1b\\",
     );
 
     case(
-      &[b"foo", b""],
+      &[b"\x1b[1mfoo", b"bar"],
       &[b""],
-      "3 2 3 0 0 1 0 0 0 0",
+      "3 2 3 1 0 1 0 0 0 0",
       " 0",
       b"",
-      b"\x1bc\x1b[1;2r\x1b[1;1Hfoo\x1b[m",
+      b"\x1bc\x1b[1;1H\x1b[1mfoo\x1b[2;1Hbar\x1b[1;2r\
+        \x1b[m\x0f\x1b]8;;\x1b\\\x1b[1m\x1b[2;1Hbar\
+        \x1b[m\x0f\x1b]8;;\x1b\\",
     );
 
     case(
@@ -183,10 +248,10 @@ mod tests {
       "4 2 1 1 1 1 1 1 2 0",
       " 1",
       b"\\033[3",
-      b"\x1bc\x1b[1;1Hbar\x1b[m\x1b[1;3H\x1b[?1049h\x1b[2;1Hfoo\x1b[m\
-        \x1b[2;2r\x1b[?6h\x1b[1;2H\x1b[?2004h\x1b[?25l\x1b[4h\x1b[?1h\
-        \x1b=\x1b[?1003h\x1b[?1002h\x1b[?1006h\x1b[?1000h\x1b[?1005h\
-        \x1b[?7l\x1b[3",
+      b"\x1bc\x1b[1;1Hbar\x1b[1;3H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[?1049h\
+        \x1b[2;1Hfoo\x1b[2;2r\x1b[?6h\x1b[1;2H\x1b[m\x0f\x1b]8;;\x1b\\\
+        \x1b[?2004h\x1b[?25l\x1b[4h\x1b[?1h\x1b=\x1b[?1003h\x1b[?1002h\
+        \x1b[?1000h\x1b[?1005h\x1b[?1006h\x1b[?7l\x1b[3",
     );
   }
 
