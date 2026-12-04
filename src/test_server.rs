@@ -17,6 +17,34 @@ impl TestServer {
     .unwrap()
   }
 
+  pub(crate) fn echo() -> Self {
+    let server =
+      Self::new(&["sh", "-c", "stty raw -echo && printf foo && exec cat"]);
+
+    while server.output(&["display-message", "-p", "-t", "%0", "#{cursor_x}"])
+      != b"3\n"
+    {
+      thread::sleep(Duration::from_millis(5));
+    }
+
+    server
+  }
+
+  pub(crate) fn keys(&self, data: &[u8]) {
+    let keys = data
+      .iter()
+      .map(|byte| format!("{byte:02x}"))
+      .collect::<Vec<String>>();
+
+    self.tmux(
+      &[
+        ["send-keys", "-t", "%0", "-H"].as_slice(),
+        &keys.iter().map(String::as_str).collect::<Vec<&str>>(),
+      ]
+      .concat(),
+    );
+  }
+
   pub(crate) fn new(command: &[&str]) -> Self {
     let server = Self {
       directory: tempfile::tempdir().unwrap(),
@@ -46,6 +74,19 @@ impl TestServer {
     server.tmux(&["run-shell", "-b", "-d", "20", "-C", "kill-server"]);
 
     server
+  }
+
+  pub(crate) fn output(&self, arguments: &[&str]) -> Vec<u8> {
+    let output = process::Command::new("tmux")
+      .arg("-S")
+      .arg(self.socket())
+      .args(arguments)
+      .output()
+      .unwrap();
+
+    assert!(output.status.success());
+
+    output.stdout
   }
 
   pub(crate) fn socket(&self) -> PathBuf {

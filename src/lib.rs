@@ -1,27 +1,43 @@
 use {
   attribute::Attribute,
   batch::Batch,
+  connection::Connection,
+  cursor::Cursor,
   fields::Fields,
+  frame_reader::FrameReader,
+  frame_writer::FrameWriter,
+  pane::Pane,
   reader::Reader,
+  ring::Ring,
+  serde::{Deserialize, Serialize, de::DeserializeOwned},
   snafu::{OptionExt, ResultExt, Snafu, ensure},
+  state::State,
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     ffi::OsStr,
     fmt::{self, Display, Formatter},
+    hash::{BuildHasher, RandomState},
     io,
     path::Path,
     process::Stdio,
     str::{self, FromStr},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+      Arc,
+      atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
   },
+  step::Step,
   style::Style,
   styles::Styles,
   tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::{
+      AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt,
+      BufReader, ReadHalf, WriteHalf, split,
+    },
     process::{Child, ChildStdin, ChildStdout, Command},
-    sync::{Mutex, mpsc, oneshot},
+    sync::{Mutex, Notify, mpsc, oneshot, watch},
   },
   tracker::Tracker,
   unicode_width::UnicodeWidthChar,
@@ -30,21 +46,24 @@ use {
 
 #[cfg(test)]
 use {
-  hegel::{Generator, TestCase, generators},
+  hegel::{DefaultGenerator, Generator, TestCase, generators},
   indoc::indoc,
+  serde::{Serializer, ser},
   std::{num::NonZeroU16, path::PathBuf, process, thread},
   tempfile::TempDir,
   test_server::TestServer,
   tokio::{
+    io::{DuplexStream, duplex},
     runtime::{self, Runtime},
     time::{sleep, timeout},
   },
 };
 
 pub use {
-  block::Block, client::Client, error::Error, event::Event,
-  notification::Notification, pane_id::PaneId, parser::Parser,
-  session_id::SessionId, snapshot::Snapshot, update::Update,
+  block::Block, client::Client, client_message::ClientMessage, daemon::Daemon,
+  error::Error, event::Event, notification::Notification, pane_id::PaneId,
+  parser::Parser, server_message::ServerMessage, session_id::SessionId,
+  size::Size, snapshot::Snapshot, update::Update, viewer::Viewer,
   window_id::WindowId,
 };
 
@@ -52,22 +71,43 @@ mod attribute;
 mod batch;
 mod block;
 mod client;
+mod client_message;
+mod connection;
+mod cursor;
+mod daemon;
 mod error;
 mod event;
 mod fields;
+mod frame_reader;
+mod frame_writer;
 mod notification;
+mod pane;
 mod pane_id;
 mod parser;
 mod reader;
+mod ring;
+mod server_message;
 mod session_id;
+mod size;
 mod snapshot;
+mod state;
+mod step;
 mod style;
 mod styles;
 #[cfg(test)]
 mod test_server;
 mod tracker;
 mod update;
+mod viewer;
 mod window_id;
+
+const CHUNK: usize = 1 << 16;
+
+const FRAME_LIMIT: usize = 1 << 24;
+
+const RING_CAPACITY: usize = 1 << 20;
+
+const VERSION: u32 = 1;
 
 type Output = Vec<Vec<u8>>;
 
@@ -135,6 +175,11 @@ fn malformed_integer(tc: &TestCase, max: u64) -> Vec<u8> {
       digits
     }
   }
+}
+
+#[cfg(test)]
+async fn within<F: Future>(future: F) -> F::Output {
+  timeout(Duration::from_secs(5), future).await.unwrap()
 }
 
 fn unescape(value: &[u8]) -> Option<Vec<u8>> {
