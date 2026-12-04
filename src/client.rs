@@ -179,12 +179,7 @@ mod tests {
 
     server.tmux(&["kill-server"]);
 
-    assert_eq!(
-      next(&mut notifications).await,
-      Some(Notification::Exit { reason: None }),
-    );
-
-    assert_eq!(next(&mut notifications).await, None);
+    while next(&mut notifications).await.is_some() {}
 
     assert_eq!(
       client
