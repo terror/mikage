@@ -231,7 +231,7 @@ mod tests {
   impl Session {
     fn run<F: Future>(runtime: &Runtime, future: F) -> F::Output {
       runtime.block_on(async {
-        timeout(Duration::from_secs(10), future).await.unwrap()
+        timeout(Duration::from_secs(5), future).await.unwrap()
       })
     }
   }
@@ -458,7 +458,7 @@ mod tests {
   async fn next(
     updates: &mut mpsc::UnboundedReceiver<Result<Update>>,
   ) -> Option<Update> {
-    timeout(Duration::from_secs(10), updates.recv())
+    timeout(Duration::from_secs(5), updates.recv())
       .await
       .unwrap()
       .transpose()
@@ -488,9 +488,7 @@ mod tests {
       .build()
       .unwrap();
 
-    let (_client, _updates) = runtime
-      .block_on(Client::attach(Some(&server.socket()), "foo"))
-      .unwrap();
+    let (_client, _updates) = runtime.block_on(server.attach());
 
     let clients = || {
       process::Command::new("tmux")
@@ -521,8 +519,7 @@ mod tests {
   async fn command_errors() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, _) =
-      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+    let (client, _) = server.attach().await;
 
     for (command, expected) in [
       ("", "invalid command ``"),
@@ -551,8 +548,7 @@ mod tests {
   async fn batches() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, _) =
-      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+    let (client, _) = server.attach().await;
 
     assert_eq!(
       client
@@ -594,8 +590,7 @@ mod tests {
   async fn commands() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, _) =
-      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+    let (client, _) = server.attach().await;
 
     let (foo, bar) = tokio::join!(
       client.command("display-message -p foo"),
@@ -610,8 +605,7 @@ mod tests {
   async fn notifications() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, mut updates) =
-      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+    let (client, mut updates) = server.attach().await;
 
     assert_eq!(
       next(&mut updates).await,
@@ -664,8 +658,7 @@ mod tests {
       "#},
     ]);
 
-    let (client, mut updates) =
-      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+    let (client, mut updates) = server.attach().await;
 
     let pane = PaneId(0);
 
@@ -750,8 +743,7 @@ mod tests {
 
     let server = TestServer::new(&["cat"]);
 
-    let (client, _updates) =
-      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+    let (client, _updates) = server.attach().await;
 
     timeout(Duration::from_secs(5), client.command(&line))
       .await
@@ -804,9 +796,7 @@ mod tests {
 
     let server = TestServer::new(&["cat"]);
 
-    let (client, updates) = runtime
-      .block_on(Client::attach(Some(&server.socket()), "foo"))
-      .unwrap();
+    let (client, updates) = runtime.block_on(server.attach());
 
     hegel::stateful::machine(Session {
       client,
@@ -886,17 +876,20 @@ mod tests {
       "stty raw -echo && printf foo && exec cat",
     ]);
 
-    let (client, mut updates) =
-      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+    let (client, mut updates) = server.attach().await;
 
-    while client
-      .command("display-message -p -t %0 '#{cursor_x}'")
-      .await
-      .unwrap()
-      != [b"3"]
-    {
-      sleep(Duration::from_millis(5)).await;
-    }
+    timeout(Duration::from_secs(5), async {
+      while client
+        .command("display-message -p -t %0 '#{cursor_x}'")
+        .await
+        .unwrap()
+        != [b"3"]
+      {
+        sleep(Duration::from_millis(5)).await;
+      }
+    })
+    .await
+    .unwrap();
 
     let mut reference = restore(&client, &mut updates).await;
 

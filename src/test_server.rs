@@ -5,6 +5,18 @@ pub(crate) struct TestServer {
 }
 
 impl TestServer {
+  pub(crate) async fn attach(
+    &self,
+  ) -> (Client, mpsc::UnboundedReceiver<Result<Update>>) {
+    timeout(
+      Duration::from_secs(5),
+      Client::attach(Some(&self.socket()), "foo"),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+  }
+
   pub(crate) fn new(command: &[&str]) -> Self {
     let server = Self {
       directory: tempfile::tempdir().unwrap(),
@@ -30,6 +42,8 @@ impl TestServer {
       ]
       .concat(),
     );
+
+    server.tmux(&["run-shell", "-b", "-d", "20", "-C", "kill-server"]);
 
     server
   }
