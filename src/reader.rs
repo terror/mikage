@@ -7,6 +7,7 @@ pub(crate) struct Reader {
   pub(crate) child: Child,
   pub(crate) parser: Parser,
   pub(crate) stdout: BufReader<ChildStdout>,
+  pub(crate) trackers: HashMap<PaneId, Tracker>,
   pub(crate) updates: mpsc::UnboundedSender<Result<Update>>,
 }
 
@@ -90,6 +91,12 @@ impl Reader {
       match self.parser.parse(&line)? {
         Some(Event::Block(block)) => self.block(block),
         Some(Event::Notification(notification)) => {
+          if let Notification::ExtendedOutput { data, pane, .. }
+          | Notification::Output { data, pane } = &notification
+          {
+            self.trackers.entry(*pane).or_default().feed(data);
+          }
+
           self
             .updates
             .send(Ok(Update::Notification(notification)))
@@ -117,9 +124,18 @@ impl Reader {
 
     let state = state.concat();
 
-    let snapshot =
-      Snapshot::new(pane, visible, saved, &state, &pending.concat())
-        .context(error::Parse { line: state })?;
+    let tracker = self.trackers.entry(pane).or_default();
+
+    let snapshot = Snapshot::new(
+      pane,
+      visible,
+      saved,
+      &state,
+      &pending.concat(),
+      &tracker.style(),
+      tracker.partial(),
+    )
+    .context(error::Parse { line: state })?;
 
     self.updates.send(Ok(Update::Snapshot(snapshot))).ok();
 

@@ -95,6 +95,8 @@ impl Snapshot {
     saved: &[Vec<u8>],
     state: &[u8],
     pending: &[u8],
+    style: &[u8],
+    partial: &[u8],
   ) -> Option<Self> {
     let mut fields = Fields(state);
 
@@ -142,7 +144,15 @@ impl Snapshot {
       }
     }
 
-    data.extend(unescape(pending)?);
+    data.extend(style);
+
+    let pending = unescape(pending)?;
+
+    if pending.is_empty() {
+      data.extend(partial);
+    }
+
+    data.extend(pending);
 
     Some(Self {
       columns,
@@ -243,11 +253,13 @@ mod tests {
     lower: u16,
     modes: Vec<bool>,
     origin: bool,
+    partial: Vec<u8>,
     pending: Vec<u8>,
     rows: u16,
     saved: Grid,
     saved_x: u16,
     saved_y: u16,
+    style: Vec<u8>,
     upper: u16,
     visible: Grid,
     x: u16,
@@ -318,11 +330,13 @@ mod tests {
           })
           .collect(),
         origin,
+        partial: Vec::new(),
         pending: tc.draw_silent(generators::sampled_from(PENDING)).into(),
         rows,
         saved,
         saved_x,
         saved_y,
+        style: Vec::new(),
         upper,
         visible: grid(tc, columns, rows, full(x, y)),
         x,
@@ -346,6 +360,8 @@ mod tests {
         &lines(&self.saved),
         self.state().as_bytes(),
         &escape(tc, &self.pending),
+        &self.style,
+        &self.partial,
       )
       .unwrap()
     }
@@ -572,8 +588,16 @@ mod tests {
       .join(" ");
 
     assert_eq!(
-      Snapshot::new(PaneId(0), &visible, &saved, state.as_bytes(), b"")
-        .map(|snapshot| (snapshot.columns, snapshot.rows)),
+      Snapshot::new(
+        PaneId(0),
+        &visible,
+        &saved,
+        state.as_bytes(),
+        b"",
+        b"",
+        b"",
+      )
+      .map(|snapshot| (snapshot.columns, snapshot.rows)),
       Some((fields[0], fields[1])),
     );
   }
@@ -615,6 +639,8 @@ mod tests {
         &lines(&pane.visible),
         &lines(&pane.saved),
         &fields.join(&b' '),
+        b"",
+        b"",
         b"",
       ),
       None,
@@ -706,19 +732,6 @@ mod tests {
     );
   }
 
-  #[hegel::test]
-  fn pending_bytes_are_restored(tc: TestCase) {
-    let alternate = tc.draw(generators::booleans());
-    let pending = tc.draw(generators::binary());
-
-    let pane = Pane {
-      pending,
-      ..Pane::draw(&tc, alternate)
-    };
-
-    assert!(pane.snapshot(&tc).data.ends_with(&pane.pending));
-  }
-
   #[test]
   fn rendering() {
     #[track_caller]
@@ -744,6 +757,8 @@ mod tests {
           &lines(saved),
           format!("{state}{}", modes.repeat(MODES.len())).as_bytes(),
           pending,
+          b"",
+          b"",
         )
         .unwrap()
         .data,
@@ -869,5 +884,28 @@ mod tests {
     }
 
     assert_eq!(Snapshot::split(&line), (sequences, characters));
+  }
+
+  #[hegel::test]
+  fn stream_state_is_restored(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+    let partial = tc.draw(generators::binary());
+    let pending = tc.draw(generators::binary());
+    let style = tc.draw(generators::binary());
+
+    let pane = Pane {
+      partial,
+      pending,
+      style,
+      ..Pane::draw(&tc, alternate)
+    };
+
+    let expected = if pane.pending.is_empty() {
+      [pane.style.as_slice(), &pane.partial].concat()
+    } else {
+      [pane.style.as_slice(), &pane.pending].concat()
+    };
+
+    assert!(pane.snapshot(&tc).data.ends_with(&expected));
   }
 }

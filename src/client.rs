@@ -39,6 +39,7 @@ impl Client {
         child,
         parser: Parser::default(),
         stdout: BufReader::new(stdout),
+        trackers: HashMap::new(),
         updates: update_sender,
       }
       .run(),
@@ -846,29 +847,18 @@ mod tests {
   #[tokio::test]
   #[hegel::test(profile = "tmux")]
   async fn snapshots_resume_the_stream(tc: TestCase) {
-    let program = program(&tc);
+    let program = program(&tc).concat();
 
-    let index =
-      tc.draw(generators::integers::<usize>().max_value(program.len() - 1));
+    let split =
+      tc.draw(generators::integers::<usize>().max_value(program.len()));
 
-    let operation = &program[index];
+    let (before, after) = program.as_bytes().split_at(split);
 
-    let offset =
-      tc.draw(generators::integers::<usize>().max_value(operation.len() - 1));
-
-    let offset = (0..=offset)
-      .rev()
-      .find(|&offset| operation.is_char_boundary(offset))
-      .unwrap();
-
-    let before =
-      [&program[..index].concat(), "\x1b[m", &operation[..offset]].concat();
-
-    let after = [&operation[offset..], &program[index + 1..].concat()].concat();
-
-    tc.note(&format!("{before:?} {after:?}"));
-
-    let (before, after) = (before.as_bytes(), after.as_bytes());
+    tc.note(&format!(
+      "{:?} {:?}",
+      before.escape_ascii().to_string(),
+      after.escape_ascii().to_string(),
+    ));
 
     let server = TestServer::new(&[
       "sh",

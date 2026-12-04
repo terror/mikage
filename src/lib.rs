@@ -1,10 +1,12 @@
 use {
+  attribute::Attribute,
   batch::Batch,
   fields::Fields,
   reader::Reader,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
+    collections::{BTreeMap, HashMap},
     ffi::OsStr,
     fmt::{self, Display, Formatter},
     io,
@@ -14,12 +16,16 @@ use {
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
   },
+  style::Style,
+  styles::Styles,
   tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
     sync::{Mutex, mpsc, oneshot},
   },
+  tracker::Tracker,
   unicode_width::UnicodeWidthChar,
+  vte::{Params, Perform},
 };
 
 #[cfg(test)]
@@ -42,6 +48,7 @@ pub use {
   window_id::WindowId,
 };
 
+mod attribute;
 mod batch;
 mod block;
 mod client;
@@ -54,8 +61,11 @@ mod parser;
 mod reader;
 mod session_id;
 mod snapshot;
+mod style;
+mod styles;
 #[cfg(test)]
 mod test_server;
+mod tracker;
 mod update;
 mod window_id;
 
