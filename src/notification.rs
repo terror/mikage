@@ -279,6 +279,173 @@ impl Notification {
 mod tests {
   use super::*;
 
+  const IDENTIFIED: &[(&str, u8)] = &[
+    ("client-session-changed foo", b'$'),
+    ("continue", b'%'),
+    ("extended-output", b'%'),
+    ("layout-change", b'@'),
+    ("output", b'%'),
+    ("pane-mode-changed", b'%'),
+    ("pause", b'%'),
+    ("session-changed", b'$'),
+    ("session-renamed", b'$'),
+    ("session-window-changed", b'$'),
+    ("session-window-changed $1", b'@'),
+    ("subscription-changed foo", b'$'),
+    ("unlinked-window-add", b'@'),
+    ("unlinked-window-close", b'@'),
+    ("unlinked-window-renamed", b'@'),
+    ("window-add", b'@'),
+    ("window-close", b'@'),
+    ("window-pane-changed", b'@'),
+    ("window-pane-changed @1", b'%'),
+    ("window-renamed", b'@'),
+  ];
+
+  const NAMES: &[&str] = &[
+    "begin",
+    "client-detached",
+    "client-session-changed",
+    "config-error",
+    "continue",
+    "end",
+    "error",
+    "exit",
+    "extended-output",
+    "layout-change",
+    "message",
+    "output",
+    "pane-mode-changed",
+    "paste-buffer-changed",
+    "paste-buffer-deleted",
+    "pause",
+    "session-changed",
+    "session-renamed",
+    "session-window-changed",
+    "sessions-changed",
+    "subscription-changed",
+    "unlinked-window-add",
+    "unlinked-window-close",
+    "unlinked-window-renamed",
+    "window-add",
+    "window-close",
+    "window-pane-changed",
+    "window-renamed",
+  ];
+
+  const TEXT: &[&str] = &[
+    "client-detached",
+    "client-session-changed foo $1",
+    "config-error",
+    "exit",
+    "layout-change @1 foo bar",
+    "message",
+    "paste-buffer-changed",
+    "paste-buffer-deleted",
+    "session-changed $1",
+    "session-renamed $1",
+    "subscription-changed foo $1 - - - :",
+    "unlinked-window-renamed @1",
+    "window-renamed @1",
+  ];
+
+  #[hegel::test(test_cases = 1000)]
+  fn extended_output_round_trips(tc: TestCase) {
+    let pane = tc.draw(generators::integers::<u32>());
+    let age = tc.draw(generators::integers::<u64>());
+
+    let reserved = tc.draw(generators::vecs(
+      generators::text()
+        .exclude_characters(" ")
+        .min_size(1)
+        .filter(|word| word != ":"),
+    ));
+
+    let data = tc.draw(generators::binary());
+
+    let pane = PaneId(pane);
+
+    let line = [
+      [
+        vec![format!("%extended-output {pane} {age}")],
+        reserved,
+        vec![String::from(": ")],
+      ]
+      .concat()
+      .join(" ")
+      .as_bytes(),
+      &escape(&tc, &data),
+    ]
+    .concat();
+
+    assert_eq!(
+      Notification::parse(&line),
+      Some(Notification::ExtendedOutput {
+        age: Duration::from_millis(age),
+        data,
+        pane,
+      }),
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn invalid_text_is_rejected(tc: TestCase) {
+    let prefix = tc.draw(generators::sampled_from(TEXT));
+    let before = tc.draw(generators::text());
+
+    let invalid = tc.draw(generators::sampled_from(
+      [0xc0, 0xc1, 0xf5, 0xf8, 0xfc, 0xfe, 0xff].as_slice(),
+    ));
+
+    let after = tc.draw(generators::text());
+
+    assert_eq!(
+      Notification::parse(
+        &[
+          format!("%{prefix} {before}").as_bytes(),
+          &[invalid],
+          after.as_bytes(),
+        ]
+        .concat(),
+      ),
+      None,
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn malformed_identifiers_are_rejected(tc: TestCase) {
+    let (prefix, sigil) = tc.draw(generators::sampled_from(IDENTIFIED));
+    let rest = tc.draw(generators::binary());
+
+    let line = [
+      format!("%{prefix} ").as_bytes(),
+      &malformed_identifier(&tc, sigil),
+      b" ",
+      &rest,
+    ]
+    .concat();
+
+    tc.note(&line.escape_ascii().to_string());
+
+    assert_eq!(Notification::parse(&line), None);
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn output_round_trips(tc: TestCase) {
+    let pane = tc.draw(generators::integers::<u32>());
+    let data = tc.draw(generators::binary());
+
+    let pane = PaneId(pane);
+
+    let line =
+      [format!("%output {pane} ").as_bytes(), &escape(&tc, &data)].concat();
+
+    assert_eq!(
+      Notification::parse(&line),
+      Some(Notification::Output { data, pane }),
+    );
+  }
+
   #[test]
   fn parsing() {
     #[track_caller]
@@ -478,6 +645,178 @@ mod tests {
         name: "foo bar".into(),
         window: WindowId(1),
       },
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn subscriptions_round_trip(tc: TestCase) {
+    let name = tc.draw(generators::text().exclude_characters(" ").min_size(1));
+
+    let session = tc.draw(generators::integers::<u32>());
+    let window = tc.draw(generators::optional(generators::integers::<u32>()));
+    let index = tc.draw(generators::optional(generators::integers::<u32>()));
+    let pane = tc.draw(generators::optional(generators::integers::<u32>()));
+    let value = tc.draw(generators::text());
+
+    let session = SessionId(session);
+    let window = window.map(WindowId);
+    let pane = pane.map(PaneId);
+
+    let field =
+      |field: Option<String>| field.unwrap_or_else(|| String::from("-"));
+
+    let line = format!(
+      "%subscription-changed {name} {session} {} {} {} : {value}",
+      field(window.map(|window| window.to_string())),
+      field(index.map(|index| index.to_string())),
+      field(pane.map(|pane| pane.to_string())),
+    );
+
+    assert_eq!(
+      Notification::parse(line.as_bytes()),
+      Some(Notification::SubscriptionChanged {
+        index,
+        name,
+        pane,
+        session,
+        value,
+        window,
+      }),
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn trailing_text_is_preserved(tc: TestCase) {
+    #[track_caller]
+    fn case(prefix: &str, text: &str, expected: Notification) {
+      assert_eq!(
+        Notification::parse(format!("%{prefix} {text}").as_bytes()),
+        Some(expected),
+      );
+    }
+
+    let text = tc.draw(generators::text());
+
+    case(
+      "client-detached",
+      &text,
+      Notification::ClientDetached {
+        client: text.clone(),
+      },
+    );
+
+    case(
+      "client-session-changed foo $1",
+      &text,
+      Notification::ClientSessionChanged {
+        client: "foo".into(),
+        name: text.clone(),
+        session: SessionId(1),
+      },
+    );
+
+    case(
+      "config-error",
+      &text,
+      Notification::ConfigError {
+        error: text.clone(),
+      },
+    );
+
+    case(
+      "exit",
+      &text,
+      Notification::Exit {
+        reason: (!text.is_empty()).then(|| text.clone()),
+      },
+    );
+
+    case(
+      "layout-change @1 foo bar",
+      &text,
+      Notification::LayoutChange {
+        flags: text.clone(),
+        layout: "foo".into(),
+        visible_layout: "bar".into(),
+        window: WindowId(1),
+      },
+    );
+
+    case(
+      "message",
+      &text,
+      Notification::Message {
+        message: text.clone(),
+      },
+    );
+
+    case(
+      "paste-buffer-changed",
+      &text,
+      Notification::PasteBufferChanged { name: text.clone() },
+    );
+
+    case(
+      "paste-buffer-deleted",
+      &text,
+      Notification::PasteBufferDeleted { name: text.clone() },
+    );
+
+    case(
+      "session-changed $1",
+      &text,
+      Notification::SessionChanged {
+        name: text.clone(),
+        session: SessionId(1),
+      },
+    );
+
+    case(
+      "session-renamed $1",
+      &text,
+      Notification::SessionRenamed {
+        name: text.clone(),
+        session: SessionId(1),
+      },
+    );
+
+    case(
+      "unlinked-window-renamed @1",
+      &text,
+      Notification::UnlinkedWindowRenamed {
+        name: text.clone(),
+        window: WindowId(1),
+      },
+    );
+
+    case(
+      "window-renamed @1",
+      &text,
+      Notification::WindowRenamed {
+        name: text.clone(),
+        window: WindowId(1),
+      },
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn unknown_notifications_are_preserved(tc: TestCase) {
+    let near = tc.draw(generators::sampled_from(NAMES));
+    let tail = tc.draw(generators::binary().min_size(1));
+
+    let line = if tc.draw(generators::booleans()) {
+      [b"%", near.as_bytes(), &tail].concat()
+    } else {
+      [b"%".as_slice(), &tail].concat()
+    };
+
+    let name = line[1..].split(|&byte| byte == b' ').next().unwrap();
+
+    tc.assume(!NAMES.iter().any(|known| known.as_bytes() == name));
+
+    assert_eq!(
+      Notification::parse(&line),
+      Some(Notification::Unknown { line: line.clone() }),
     );
   }
 }

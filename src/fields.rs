@@ -71,3 +71,35 @@ impl<'a> Fields<'a> {
     Some(word)
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[hegel::test(test_cases = 1000)]
+  fn identifiers_round_trip(tc: TestCase) {
+    let id = tc.draw(generators::integers::<u32>());
+
+    assert_eq!(
+      Fields(PaneId(id).to_string().as_bytes()).pane(),
+      Some(PaneId(id)),
+    );
+
+    assert_eq!(
+      Fields(SessionId(id).to_string().as_bytes()).session(),
+      Some(SessionId(id)),
+    );
+
+    assert_eq!(
+      Fields(WindowId(id).to_string().as_bytes()).window(),
+      Some(WindowId(id)),
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn malformed_identifiers_are_rejected(tc: TestCase) {
+    assert_eq!(Fields(&malformed_identifier(&tc, b'%')).pane(), None);
+    assert_eq!(Fields(&malformed_identifier(&tc, b'$')).session(), None);
+    assert_eq!(Fields(&malformed_identifier(&tc, b'@')).window(), None);
+  }
+}

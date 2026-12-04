@@ -22,6 +22,7 @@ use {
 
 #[cfg(test)]
 use {
+  hegel::{Generator, TestCase, generators},
   indoc::indoc,
   std::{num::NonZeroU16, path::PathBuf, process},
   tempfile::TempDir,
@@ -59,6 +60,68 @@ type Reply = Result<Vec<Output>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 
+#[cfg(test)]
+fn escape(tc: &TestCase, data: &[u8]) -> Vec<u8> {
+  data
+    .iter()
+    .flat_map(|&byte| {
+      if byte < b' ' || byte == b'\\' || tc.draw_silent(generators::booleans())
+      {
+        format!("\\{byte:03o}").into_bytes()
+      } else {
+        vec![byte]
+      }
+    })
+    .collect()
+}
+
+#[cfg(test)]
+fn malformed_identifier(tc: &TestCase, sigil: u8) -> Vec<u8> {
+  if tc.draw_silent(generators::booleans()) {
+    let sigil = tc.draw_silent(
+      generators::integers::<u8>()
+        .filter(move |&byte| byte != sigil && byte != b' '),
+    );
+
+    let id = tc.draw_silent(generators::integers::<u32>());
+
+    return [&[sigil], id.to_string().as_bytes()].concat();
+  }
+
+  [&[sigil], malformed_integer(tc, u32::MAX.into()).as_slice()].concat()
+}
+
+#[cfg(test)]
+fn malformed_integer(tc: &TestCase, max: u64) -> Vec<u8> {
+  match tc.draw_silent(generators::integers::<u8>().max_value(2)) {
+    0 => Vec::new(),
+    1 => tc
+      .draw_silent(
+        generators::integers::<u128>().min_value(u128::from(max) + 1),
+      )
+      .to_string()
+      .into_bytes(),
+    _ => {
+      let mut digits = tc
+        .draw_silent(generators::integers::<u64>().max_value(max))
+        .to_string()
+        .into_bytes();
+
+      let index =
+        tc.draw_silent(generators::integers::<usize>().max_value(digits.len()));
+
+      let byte = tc.draw_silent(
+        generators::integers::<u8>()
+          .filter(|byte| !byte.is_ascii_digit() && *byte != b' '),
+      );
+
+      digits.insert(index, byte);
+
+      digits
+    }
+  }
+}
+
 fn unescape(value: &[u8]) -> Option<Vec<u8>> {
   let mut data = Vec::with_capacity(value.len());
 
@@ -92,6 +155,65 @@ mod tests {
     assert_eq!(PaneId(1).to_string(), "%1");
     assert_eq!(SessionId(2).to_string(), "$2");
     assert_eq!(WindowId(3).to_string(), "@3");
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn overflowing_escapes_are_rejected(tc: TestCase) {
+    let prefix = tc.draw(generators::binary());
+
+    let code = tc.draw(
+      generators::integers::<u16>()
+        .min_value(0o400)
+        .max_value(0o777),
+    );
+
+    let suffix = tc.draw(generators::binary());
+
+    assert_eq!(
+      unescape(
+        &[
+          escape(&tc, &prefix).as_slice(),
+          format!("\\{code:03o}").as_bytes(),
+          &suffix,
+        ]
+        .concat(),
+      ),
+      None,
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn truncated_escapes_are_rejected(tc: TestCase) {
+    let prefix = tc.draw(generators::binary());
+
+    let digits = tc.draw(
+      generators::vecs(
+        generators::integers::<u8>().min_value(b'0').max_value(b'7'),
+      )
+      .max_size(2),
+    );
+
+    let suffix = tc.draw(generators::binary());
+
+    tc.assume(
+      !suffix
+        .first()
+        .is_some_and(|byte| (b'0'..=b'7').contains(byte)),
+    );
+
+    assert_eq!(
+      unescape(
+        &[escape(&tc, &prefix).as_slice(), b"\\", &digits, &suffix].concat(),
+      ),
+      None,
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn unescaping_inverts_escaping(tc: TestCase) {
+    let data = tc.draw(generators::binary());
+
+    assert_eq!(unescape(&escape(&tc, &data)), Some(data));
   }
 
   #[test]
