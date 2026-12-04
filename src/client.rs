@@ -18,6 +18,7 @@ impl Client {
           .flat_map(|socket| [OsStr::new("-S"), socket.as_os_str()]),
       )
       .args(["-C", "attach-session", "-t", session])
+      .kill_on_drop(true)
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
       .spawn()
@@ -351,6 +352,44 @@ mod tests {
         .to_string(),
       "tmux command failed: can't find session: bar",
     );
+  }
+
+  #[test]
+  fn child_is_killed_with_reader() {
+    let server = TestServer::new(&["cat"]);
+
+    let runtime = runtime::Builder::new_current_thread()
+      .enable_all()
+      .build()
+      .unwrap();
+
+    let (_client, _updates) = runtime
+      .block_on(Client::attach(Some(&server.socket()), "foo"))
+      .unwrap();
+
+    let clients = || {
+      process::Command::new("tmux")
+        .arg("-S")
+        .arg(server.socket())
+        .arg("list-clients")
+        .output()
+        .unwrap()
+        .stdout
+    };
+
+    assert_ne!(clients(), b"");
+
+    drop(runtime);
+
+    for _ in 0..500 {
+      if clients().is_empty() {
+        break;
+      }
+
+      thread::sleep(Duration::from_millis(10));
+    }
+
+    assert_eq!(clients(), b"");
   }
 
   #[tokio::test]

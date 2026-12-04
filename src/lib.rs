@@ -25,7 +25,7 @@ use {
 use {
   hegel::{Generator, TestCase, generators},
   indoc::indoc,
-  std::{num::NonZeroU16, path::PathBuf, process},
+  std::{num::NonZeroU16, path::PathBuf, process, thread},
   tempfile::TempDir,
   test_server::TestServer,
   tokio::{
