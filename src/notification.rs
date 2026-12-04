@@ -101,7 +101,11 @@ pub enum Notification {
 
 impl Notification {
   pub(crate) fn parse(line: &[u8]) -> Option<Self> {
-    let mut fields = Fields(line.strip_prefix(b"%")?);
+    let Some(fields) = line.strip_prefix(b"%") else {
+      return Some(Self::Unknown { line: line.into() });
+    };
+
+    let mut fields = Fields(fields);
 
     let notification = match fields.word()? {
       b"begin" | b"end" | b"error" => return None,

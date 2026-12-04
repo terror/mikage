@@ -179,14 +179,14 @@ mod tests {
   }
 
   #[hegel::test]
-  fn lines_without_percent_are_rejected(tc: TestCase) {
+  fn lines_without_percent_are_preserved(tc: TestCase) {
     let line = tc.draw(generators::binary());
 
     tc.assume(!line.starts_with(b"%"));
 
     assert_eq!(
-      Parser::default().parse(&line).unwrap_err().to_string(),
-      format!("malformed control mode line `{}`", line.escape_ascii()),
+      Parser::default().parse(&line).unwrap(),
+      Some(Event::Notification(Notification::Unknown { line })),
     );
   }
 
@@ -200,7 +200,6 @@ mod tests {
       );
     }
 
-    case(b"foo", "malformed control mode line `foo`");
     case(b"%begin", "malformed control mode line `%begin`");
     case(b"%begin 1 2", "malformed control mode line `%begin 1 2`");
     case(b"%end 1 2 3", "malformed control mode line `%end 1 2 3`");
