@@ -37,8 +37,10 @@ use {
 use {
   hegel::{TestCase, generators},
   link::Link,
+  machine::Machine,
   mikage_client::Viewer,
   mikage_test::{TestServer, within},
+  pipe::Pipe,
   screen::Screen,
   std::{
     fs,
@@ -70,7 +72,11 @@ mod daemon;
 mod error;
 #[cfg(test)]
 mod link;
+#[cfg(test)]
+mod machine;
 mod pane;
+#[cfg(test)]
+mod pipe;
 mod result_ext;
 mod ring;
 #[cfg(test)]
