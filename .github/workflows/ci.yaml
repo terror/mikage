@@ -95,11 +95,13 @@ jobs:
       with:
         tool: just
 
-    - name: Install Dependencies
+    - name: Load Netem
       run: |
-        sudo apt-get update
-        sudo apt-get install linux-modules-extra-$(uname -r)
-        sudo modprobe sch_netem
+        if ! sudo modprobe sch_netem; then
+          sudo apt-get update
+          sudo apt-get install linux-modules-extra-$(uname -r)
+          sudo modprobe sch_netem
+        fi
 
     - name: Netem
       run: just netem
