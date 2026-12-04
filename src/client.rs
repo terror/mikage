@@ -274,6 +274,7 @@ mod tests {
       "tmux control mode client disconnected",
     );
   }
+
   #[tokio::test]
   async fn snapshots() {
     let server = TestServer::new(&[
