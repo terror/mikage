@@ -190,6 +190,477 @@ impl Snapshot {
 mod tests {
   use super::*;
 
+  const PENDING: &[&[u8]] = &[
+    b"",
+    b"\x1b",
+    b"\x1b[",
+    b"\x1b[3",
+    b"\x1b[38;5;",
+    b"\x1b]0;foo",
+  ];
+
+  const SEQUENCES: &[&[u8]] = &[
+    b"\x0e",
+    b"\x0f",
+    b"\x1b[m",
+    b"\x1b[1m",
+    b"\x1b[38;2;1;2;3m",
+    b"\x1b]8;;\x1b\\",
+    b"\x1b]8;id=foo;bar\x1b\\",
+    b"\x1b]8;;foo\x07",
+  ];
+
+  type Grid = Vec<Vec<(char, Pen)>>;
+
+  #[derive(Debug)]
+  struct Pane {
+    alternate: bool,
+    columns: u16,
+    id: u32,
+    lower: u16,
+    modes: Vec<bool>,
+    origin: bool,
+    pending: Vec<u8>,
+    rows: u16,
+    saved: Grid,
+    saved_x: u16,
+    saved_y: u16,
+    upper: u16,
+    visible: Grid,
+    x: u16,
+    y: u16,
+  }
+
+  #[derive(Clone, Copy, Debug, Default, PartialEq)]
+  struct Pen {
+    background: Option<u8>,
+    bold: bool,
+    foreground: Option<u8>,
+  }
+
+  impl Pane {
+    fn draw(tc: &TestCase, alternate: bool) -> Self {
+      let integer = |min: u16, max: u16| {
+        tc.draw_silent(
+          generators::integers::<u16>().min_value(min).max_value(max),
+        )
+      };
+
+      let columns = integer(1, 20);
+      let rows = integer(1, 8);
+      let upper = integer(0, rows.saturating_sub(2));
+
+      let lower = if rows == 1 {
+        0
+      } else {
+        integer(upper + 1, rows - 1)
+      };
+
+      let origin = tc.draw_silent(generators::booleans());
+
+      let y = if origin {
+        integer(upper, lower)
+      } else {
+        integer(0, rows - 1)
+      };
+
+      let x = integer(0, columns);
+
+      let (saved, saved_x, saved_y) = if alternate {
+        let x = integer(0, columns);
+        let y = integer(0, rows - 1);
+        (grid(tc, columns, rows, (x == columns).then_some(y)), x, y)
+      } else {
+        (vec![Vec::new()], 0, 0)
+      };
+
+      let mouse = integer(0, 3);
+
+      Self {
+        alternate,
+        columns,
+        id: tc.draw_silent(generators::integers::<u32>()),
+        lower,
+        modes: MODES
+          .iter()
+          .map(|(condition, _)| match *condition {
+            "?mouse_all_flag,1,0" => mouse == 3,
+            "?mouse_button_flag,1,0" => mouse == 2,
+            "?mouse_standard_flag,1,0" => mouse == 1,
+            _ => tc.draw_silent(generators::booleans()),
+          })
+          .collect(),
+        origin,
+        pending: tc.draw_silent(generators::sampled_from(PENDING)).into(),
+        rows,
+        saved,
+        saved_x,
+        saved_y,
+        upper,
+        visible: grid(tc, columns, rows, (x == columns).then_some(y)),
+        x,
+        y,
+      }
+    }
+
+    fn mode(&self, sequence: &[u8]) -> bool {
+      MODES
+        .iter()
+        .zip(&self.modes)
+        .any(|((_, candidate), mode)| *candidate == sequence && *mode)
+    }
+
+    fn snapshot(&self, tc: &TestCase) -> Snapshot {
+      tc.note(&format!("{self:?}"));
+
+      Snapshot::new(
+        PaneId(self.id),
+        &lines(&self.visible),
+        &lines(&self.saved),
+        self.state().as_bytes(),
+        &escape(tc, &self.pending),
+      )
+      .unwrap()
+    }
+
+    fn state(&self) -> String {
+      [
+        self.columns,
+        self.rows,
+        self.x,
+        self.y,
+        self.upper,
+        self.lower,
+        self.origin.into(),
+        self.alternate.into(),
+        self.saved_x,
+        self.saved_y,
+      ]
+      .into_iter()
+      .chain(self.modes.iter().map(|&mode| mode.into()))
+      .map(|field| field.to_string())
+      .collect::<Vec<String>>()
+      .join(" ")
+    }
+
+    fn terminal(&self, tc: &TestCase) -> vt100::Parser {
+      let mut terminal = vt100::Parser::new(
+        NonZeroU16::new(self.rows).unwrap(),
+        NonZeroU16::new(self.columns).unwrap(),
+        0,
+      );
+
+      terminal.process(&self.snapshot(tc).data);
+
+      terminal
+    }
+  }
+
+  #[track_caller]
+  fn assert_grid(screen: &vt100::Screen, grid: &Grid, columns: u16) {
+    for (row, cells) in (0..).zip(grid) {
+      let mut column = 0;
+
+      for &(character, pen) in cells {
+        let cell = screen.cell(row, column).unwrap();
+
+        assert_eq!(
+          (cell.contents(), cell.bold(), cell.fgcolor(), cell.bgcolor(),),
+          (
+            character.to_string().as_str(),
+            pen.bold,
+            color(pen.foreground),
+            color(pen.background),
+          ),
+        );
+
+        column += width(character);
+      }
+
+      for column in column..columns {
+        assert!(!screen.cell(row, column).unwrap().has_contents());
+      }
+    }
+  }
+
+  fn color(color: Option<u8>) -> vt100::Color {
+    color.map_or(vt100::Color::Default, vt100::Color::Idx)
+  }
+
+  fn grid(tc: &TestCase, columns: u16, rows: u16, full: Option<u16>) -> Grid {
+    let mut pen = Pen::default();
+
+    (0..rows)
+      .map(|row| {
+        let limit = if full == Some(row) {
+          columns
+        } else {
+          tc.draw_silent(generators::integers::<u16>().max_value(columns))
+        };
+
+        let mut cells = Vec::new();
+        let mut used = 0;
+
+        while used < limit {
+          if tc.draw_silent(generators::weighted_booleans(0.2)) {
+            let color =
+              generators::optional(generators::integers::<u8>().max_value(7));
+
+            pen = Pen {
+              background: tc.draw_silent(color),
+              bold: tc.draw_silent(generators::booleans()),
+              foreground: tc.draw_silent(generators::optional(
+                generators::integers::<u8>().max_value(7),
+              )),
+            };
+          }
+
+          let character = tc.draw_silent(hegel::one_of!(
+            generators::integers::<u8>()
+              .min_value(b' ')
+              .max_value(b'~')
+              .map(char::from),
+            generators::sampled_from(
+              ['é', 'λ', 'ж', '漢', '語', '한'].as_slice()
+            ),
+          ));
+
+          let character = if width(character) > limit - used {
+            'a'
+          } else {
+            character
+          };
+
+          cells.push((character, pen));
+          used += width(character);
+        }
+
+        cells
+      })
+      .collect()
+  }
+
+  fn lines(grid: &Grid) -> Vec<Vec<u8>> {
+    let mut pen = Pen::default();
+
+    grid
+      .iter()
+      .map(|cells| {
+        let mut line = Vec::new();
+
+        for &(character, next) in cells {
+          if next != pen {
+            line.extend(b"\x1b[0");
+
+            if next.bold {
+              line.extend(b";1");
+            }
+
+            if let Some(color) = next.foreground {
+              line.extend(format!(";3{color}").bytes());
+            }
+
+            if let Some(color) = next.background {
+              line.extend(format!(";4{color}").bytes());
+            }
+
+            line.push(b'm');
+
+            pen = next;
+          }
+
+          line.extend(character.to_string().bytes());
+        }
+
+        line
+      })
+      .collect()
+  }
+
+  fn rows(terminal: &vt100::Parser, columns: u16) -> Vec<String> {
+    terminal.screen().rows(0, columns).collect()
+  }
+
+  fn width(character: char) -> u16 {
+    if character < '\u{1100}' { 1 } else { 2 }
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn contents_are_restored(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    assert_grid(pane.terminal(&tc).screen(), &pane.visible, pane.columns);
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn cursor_is_restored(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    assert_eq!(
+      pane.terminal(&tc).screen().cursor_position(),
+      (pane.y, pane.x),
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn dimensions_are_reported(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    let snapshot = pane.snapshot(&tc);
+
+    assert_eq!(
+      (snapshot.columns, snapshot.pane, snapshot.rows),
+      (pane.columns, PaneId(pane.id), pane.rows),
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn malformed_state_is_rejected(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    let fields = pane
+      .state()
+      .split(' ')
+      .map(|field| field.as_bytes().to_vec())
+      .collect::<Vec<Vec<u8>>>();
+
+    let index =
+      tc.draw(generators::integers::<usize>().max_value(fields.len() - 1));
+
+    let fields = if tc.draw(generators::booleans()) {
+      fields[..index].to_vec()
+    } else {
+      fields
+        .iter()
+        .enumerate()
+        .map(|(position, field)| {
+          if position == index {
+            malformed_integer(&tc, u16::MAX.into())
+          } else {
+            field.clone()
+          }
+        })
+        .collect()
+    };
+
+    assert_eq!(
+      Snapshot::new(
+        PaneId(pane.id),
+        &lines(&pane.visible),
+        &lines(&pane.saved),
+        &fields.join(&b' '),
+        b"",
+      ),
+      None,
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn mode_sequences_are_emitted(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    let snapshot = pane.snapshot(&tc);
+
+    for ((_, sequence), mode) in MODES.iter().zip(&pane.modes) {
+      assert_eq!(
+        snapshot
+          .data
+          .windows(sequence.len())
+          .any(|window| window == *sequence),
+        *mode,
+      );
+    }
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn modes_are_restored(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    let terminal = pane.terminal(&tc);
+
+    let screen = terminal.screen();
+
+    let encoding = if pane.mode(b"\x1b[?1006h") {
+      vt100::MouseProtocolEncoding::Sgr
+    } else if pane.mode(b"\x1b[?1005h") {
+      vt100::MouseProtocolEncoding::Utf8
+    } else {
+      vt100::MouseProtocolEncoding::Default
+    };
+
+    let mouse = if pane.mode(b"\x1b[?1003h") {
+      vt100::MouseProtocolMode::AnyMotion
+    } else if pane.mode(b"\x1b[?1002h") {
+      vt100::MouseProtocolMode::ButtonMotion
+    } else if pane.mode(b"\x1b[?1000h") {
+      vt100::MouseProtocolMode::PressRelease
+    } else {
+      vt100::MouseProtocolMode::None
+    };
+
+    assert_eq!(
+      (
+        screen.alternate_screen(),
+        screen.application_cursor(),
+        screen.application_keypad(),
+        screen.bracketed_paste(),
+        screen.hide_cursor(),
+        screen.mouse_protocol_encoding(),
+        screen.mouse_protocol_mode(),
+      ),
+      (
+        pane.alternate,
+        pane.mode(b"\x1b[?1h"),
+        pane.mode(b"\x1b="),
+        pane.mode(b"\x1b[?2004h"),
+        pane.mode(b"\x1b[?25l"),
+        encoding,
+        mouse,
+      ),
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn origin_mode_is_restored(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    let mut terminal = pane.terminal(&tc);
+
+    terminal.process(b"\x1b[1;1H");
+
+    assert_eq!(
+      terminal.screen().cursor_position(),
+      (if pane.origin { pane.upper } else { 0 }, 0),
+    );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn pending_bytes_are_restored(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+    let pending = tc.draw(generators::binary());
+
+    let pane = Pane {
+      pending,
+      ..Pane::draw(&tc, alternate)
+    };
+
+    assert!(pane.snapshot(&tc).data.ends_with(&pane.pending));
+  }
+
   #[test]
   fn rendering() {
     #[track_caller]
@@ -255,11 +726,67 @@ mod tests {
     );
   }
 
-  #[test]
-  fn truncated() {
+  #[hegel::test(test_cases = 1000)]
+  fn saved_contents_are_restored(tc: TestCase) {
+    let pane = Pane::draw(&tc, true);
+
+    let mut terminal = pane.terminal(&tc);
+
+    terminal.process(b"\x1b[?1049l");
+
+    assert_grid(terminal.screen(), &pane.saved, pane.columns);
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn saved_cursor_is_restored(tc: TestCase) {
+    let pane = Pane::draw(&tc, true);
+
+    let mut terminal = pane.terminal(&tc);
+
+    terminal.process(b"\x1b[?1049l");
+
     assert_eq!(
-      Snapshot::new(PaneId(0), &[], &[], b"4 2 3 0 0 1 0 0 0 0", b""),
-      None,
+      terminal.screen().cursor_position(),
+      (pane.saved_y, pane.saved_x),
     );
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn scroll_region_is_restored(tc: TestCase) {
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane::draw(&tc, alternate);
+
+    let mut terminal = pane.terminal(&tc);
+
+    let mut expected = rows(&terminal, pane.columns);
+
+    expected.remove(pane.upper.into());
+    expected.insert(pane.lower.into(), String::new());
+
+    terminal
+      .process(format!("\x1b[?6l\x1b[{};1H\n", pane.lower + 1).as_bytes());
+
+    assert_eq!(rows(&terminal, pane.columns), expected);
+  }
+
+  #[hegel::test(test_cases = 1000)]
+  fn sequences_exclude_text(tc: TestCase) {
+    let count = tc.draw(generators::integers::<u8>().max_value(5));
+
+    let mut line = Vec::new();
+    let mut expected = Vec::new();
+
+    for _ in 0..count {
+      let text = tc.draw(generators::text().exclude_characters("\x0e\x0f\x1b"));
+
+      let sequence = tc.draw(generators::sampled_from(SEQUENCES));
+
+      line.extend(text.bytes());
+      line.extend(sequence);
+      expected.extend(sequence);
+    }
+
+    assert_eq!(Snapshot::sequences(&line), expected);
   }
 }
