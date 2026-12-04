@@ -4,6 +4,9 @@ test_cases = 1000
 [profiles.development]
 test_cases = 1000
 
+[profiles.machine]
+test_cases = 50
+
 [profiles.mutants]
 database = "disabled"
 derandomize = true

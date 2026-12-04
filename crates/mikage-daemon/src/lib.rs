@@ -36,10 +36,25 @@ use {
 #[cfg(test)]
 use {
   hegel::{TestCase, generators},
+  link::Link,
   mikage_client::Viewer,
   mikage_test::{TestServer, within},
-  std::num::NonZeroU16,
-  tokio::io::{DuplexStream, ReadHalf, WriteHalf, duplex},
+  screen::Screen,
+  std::{
+    fs,
+    num::NonZeroU16,
+    path::PathBuf,
+    time::{Duration, Instant},
+  },
+  terminal::Terminal,
+  tokio::{
+    io::{
+      AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf, duplex,
+    },
+    runtime::{self, Runtime},
+    task::JoinHandle,
+    time::{sleep, timeout},
+  },
 };
 
 pub use {daemon::Daemon, error::Error};
@@ -53,11 +68,17 @@ mod connection_id;
 mod cursor;
 mod daemon;
 mod error;
+#[cfg(test)]
+mod link;
 mod pane;
 mod result_ext;
 mod ring;
+#[cfg(test)]
+mod screen;
 mod snapshot;
 mod state;
 mod step;
+#[cfg(test)]
+mod terminal;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
