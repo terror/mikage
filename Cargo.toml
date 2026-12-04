@@ -8,6 +8,7 @@ repository = "https://github.com/terror/mikage"
 edition = "2024"
 categories = ["command-line-utilities"]
 keywords = ["terminal", "tmux"]
+autotests = false
 
 [workspace]
 members = [".", "crates/*"]
@@ -31,6 +32,21 @@ workspace = true
 codegen-units = 1
 lto = true
 
+[[test]]
+name = "integration"
+path = "tests/lib.rs"
+
 [dependencies]
-mikage-client = { version = "0.0.0", path = "crates/mikage-client" }
+clap = { version = "4.6.10", features = ["derive"] }
 mikage-daemon = { version = "0.0.0", path = "crates/mikage-daemon" }
+mikage-tmux = { version = "0.0.0", path = "crates/mikage-tmux" }
+snafu = "0.9.2"
+tokio = { version = "1.54.1", features = ["net", "rt-multi-thread", "signal", "macros"] }
+
+[dev-dependencies]
+executable-path = "1.0.1"
+mikage-client = { path = "crates/mikage-client" }
+mikage-protocol = { path = "crates/mikage-protocol" }
+mikage-test = { path = "crates/mikage-test" }
+regex = "1.13.2"
+tokio = { version = "1.54.1", features = ["process", "time"] }
