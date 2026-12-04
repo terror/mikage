@@ -239,6 +239,7 @@ version = "0.0.0"
 dependencies = [
  "hegeltest",
  "mikage-test",
+ "mikage-types",
  "postcard",
  "serde",
  "snafu",
@@ -260,11 +261,21 @@ dependencies = [
  "hegeltest",
  "indoc",
  "mikage-test",
+ "mikage-types",
  "snafu",
  "tokio",
  "unicode-width",
  "vt100",
  "vte",
+]
+
+[[package]]
+name = "mikage-types"
+version = "0.0.0"
+dependencies = [
+ "hegeltest",
+ "serde",
+ "snafu",
 ]
 
 [[package]]

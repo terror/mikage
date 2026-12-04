@@ -13,10 +13,6 @@ impl<'a> Fields<'a> {
     true
   }
 
-  fn identifier(&mut self, sigil: u8) -> Option<u32> {
-    Fields(self.word()?.strip_prefix(&[sigil])?).integer()
-  }
-
   pub(crate) fn integer<T: FromStr>(&mut self) -> Option<T> {
     let word = self.word()?;
 
@@ -28,11 +24,15 @@ impl<'a> Fields<'a> {
   }
 
   pub(crate) fn pane(&mut self) -> Option<PaneId> {
-    self.identifier(b'%').map(PaneId)
+    self.parse()
+  }
+
+  fn parse<T: FromStr>(&mut self) -> Option<T> {
+    str::from_utf8(self.word()?).ok()?.parse().ok()
   }
 
   pub(crate) fn session(&mut self) -> Option<SessionId> {
-    self.identifier(b'$').map(SessionId)
+    self.parse()
   }
 
   pub(crate) fn string(&mut self) -> Option<String> {
@@ -50,7 +50,7 @@ impl<'a> Fields<'a> {
   }
 
   pub(crate) fn window(&mut self) -> Option<WindowId> {
-    self.identifier(b'@').map(WindowId)
+    self.parse()
   }
 
   pub(crate) fn word(&mut self) -> Option<&'a [u8]> {

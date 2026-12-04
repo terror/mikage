@@ -327,7 +327,7 @@ mod tests {
 
     assert_eq!(
       next(&mut viewer).await.unwrap_err().to_string(),
-      "output for pane 1 starts at offset 10 but offset 9 was expected",
+      "output for pane %1 starts at offset 10 but offset 9 was expected",
     );
   }
 

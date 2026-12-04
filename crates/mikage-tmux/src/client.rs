@@ -697,8 +697,8 @@ mod tests {
       };
 
       let mut terminal = vt100::Parser::new(
-        NonZeroU16::new(snapshot.rows).unwrap(),
-        NonZeroU16::new(snapshot.columns).unwrap(),
+        NonZeroU16::new(snapshot.size.rows).unwrap(),
+        NonZeroU16::new(snapshot.size.columns).unwrap(),
         0,
       );
 
@@ -723,7 +723,7 @@ mod tests {
       assert_eq!(
         terminal
           .screen()
-          .rows(0, snapshot.columns)
+          .rows(0, snapshot.size.columns)
           .map(|row| row.trim_end().to_string())
           .collect::<Vec<String>>(),
         screen
@@ -837,8 +837,8 @@ mod tests {
     };
 
     let mut terminal = vt100::Parser::new(
-      NonZeroU16::new(snapshot.rows).unwrap(),
-      NonZeroU16::new(snapshot.columns).unwrap(),
+      NonZeroU16::new(snapshot.size.rows).unwrap(),
+      NonZeroU16::new(snapshot.size.columns).unwrap(),
       0,
     );
 

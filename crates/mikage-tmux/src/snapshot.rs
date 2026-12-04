@@ -18,10 +18,9 @@ const RESET: &[u8] = b"\x1b[m\x0f\x1b]8;;\x1b\\";
 
 #[derive(Debug, PartialEq)]
 pub struct Snapshot {
-  pub columns: u16,
   pub data: Vec<u8>,
   pub pane: PaneId,
-  pub rows: u16,
+  pub size: Size,
 }
 
 impl Snapshot {
@@ -161,10 +160,9 @@ impl Snapshot {
     data.extend(pending);
 
     Some(Self {
-      columns,
       data,
       pane,
-      rows,
+      size: Size { columns, rows },
     })
   }
 
@@ -579,7 +577,7 @@ mod tests {
     let snapshot = pane.snapshot(&tc);
 
     assert_eq!(
-      (snapshot.columns, snapshot.pane, snapshot.rows),
+      (snapshot.size.columns, snapshot.pane, snapshot.size.rows),
       (pane.columns, PaneId(pane.id), pane.rows),
     );
   }
@@ -612,7 +610,7 @@ mod tests {
         b"",
         &Tracker::default(),
       )
-      .map(|snapshot| (snapshot.columns, snapshot.rows)),
+      .map(|snapshot| (snapshot.size.columns, snapshot.size.rows)),
       Some((fields[0], fields[1])),
     );
   }

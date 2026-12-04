@@ -8,7 +8,6 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap},
     ffi::OsStr,
-    fmt::{self, Display, Formatter},
     io,
     path::Path,
     process::Stdio,
@@ -41,10 +40,16 @@ use {
 };
 
 pub use {
-  block::Block, client::Client, error::Error, event::Event, layout::Layout,
-  notification::Notification, pane_id::PaneId, parser::Parser,
-  session_id::SessionId, snapshot::Snapshot, update::Update,
-  window_id::WindowId,
+  block::Block,
+  client::Client,
+  error::Error,
+  event::Event,
+  layout::Layout,
+  mikage_types::{PaneId, SessionId, Size, WindowId},
+  notification::Notification,
+  parser::Parser,
+  snapshot::Snapshot,
+  update::Update,
 };
 
 mod attribute;
@@ -56,16 +61,13 @@ mod event;
 mod fields;
 mod layout;
 mod notification;
-mod pane_id;
 mod parser;
 mod reader;
-mod session_id;
 mod snapshot;
 mod style;
 mod styles;
 mod tracker;
 mod update;
-mod window_id;
 
 type Output = Vec<Vec<u8>>;
 
@@ -171,13 +173,6 @@ fn unescape(value: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
   use super::*;
-
-  #[test]
-  fn identifiers() {
-    assert_eq!(PaneId(1).to_string(), "%1");
-    assert_eq!(SessionId(2).to_string(), "$2");
-    assert_eq!(WindowId(3).to_string(), "@3");
-  }
 
   #[hegel::test]
   fn overflowing_escapes_are_rejected(tc: TestCase) {

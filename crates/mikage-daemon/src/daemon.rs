@@ -80,8 +80,7 @@ impl Daemon {
     for chunk in data.chunks(INPUT_CHUNK) {
       client
         .command(&format!(
-          "send-keys -t {} -H {}",
-          mikage_tmux::PaneId(pane.0),
+          "send-keys -t {pane} -H {}",
           chunk
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -112,21 +111,17 @@ impl Daemon {
         Update::Notification(
           Notification::ExtendedOutput { data, pane, .. }
           | Notification::Output { data, pane },
-        ) => state.pane(PaneId(pane.0)).output(&data),
+        ) => state.pane(pane).output(&data),
         Update::Notification(Notification::LayoutChange { layout, .. }) => {
-          for (pane, (columns, rows)) in layout.parse::<Layout>()?.0 {
-            state.pane(PaneId(pane.0)).resize(Size { columns, rows });
+          for (pane, size) in layout.parse::<Layout>()?.0 {
+            state.pane(pane).resize(size);
           }
         }
         Update::Notification(_) => continue,
         Update::Snapshot(snapshot) => {
-          state.pane(PaneId(snapshot.pane.0)).snapshot(
-            Size {
-              columns: snapshot.columns,
-              rows: snapshot.rows,
-            },
-            snapshot.data,
-          );
+          state
+            .pane(snapshot.pane)
+            .snapshot(snapshot.size, snapshot.data);
         }
       }
 
@@ -148,7 +143,7 @@ impl Daemon {
           self.execute(client, command).await?;
         }
         Some(pane) = snapshots.recv() => {
-          let result = client.snapshot(mikage_tmux::PaneId(pane.0)).await;
+          let result = client.snapshot(pane).await;
 
           if !Self::completed(result)? {
             self.close(pane).await;
@@ -164,14 +159,10 @@ impl Daemon {
     window: WindowId,
     size: Option<Size>,
   ) -> Result<(), mikage_tmux::Error> {
-    let size =
-      size.map_or_default(|size| format!("{}x{}", size.columns, size.rows));
+    let size = size.map_or_default(|size| size.to_string());
 
     client
-      .command(&format!(
-        "refresh-client -C {}:{size}",
-        mikage_tmux::WindowId(window.0),
-      ))
+      .command(&format!("refresh-client -C {window}:{size}"))
       .await?;
 
     Ok(())
