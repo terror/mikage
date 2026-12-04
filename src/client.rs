@@ -255,6 +255,19 @@ mod tests {
     }
 
     #[rule]
+    fn cancelled(&mut self, tc: TestCase) {
+      let command = display(&tc.draw(token()));
+
+      Self::run(&self.runtime, async {
+        tokio::select! {
+          biased;
+          _ = self.client.command(&command) => {}
+          () = async {} => {}
+        }
+      });
+    }
+
+    #[rule]
     fn command(&mut self, tc: TestCase) {
       let foo = tc.draw(token());
 
