@@ -85,6 +85,25 @@ jobs:
     - name: Mutants
       run: cargo mutants --workspace --shard ${{matrix.shard}}/4
 
+  netem:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: just
+
+    - name: Install Dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install linux-modules-extra-$(uname -r)
+        sudo modprobe sch_netem
+
+    - name: Netem
+      run: just netem
+
   test:
     strategy:
       matrix:

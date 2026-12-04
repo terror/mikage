@@ -618,6 +618,12 @@ mod tests {
     Machine::<Pipe>::check(tc);
   }
 
+  #[hegel::test(profile = "netem")]
+  #[ignore = "requires netem"]
+  fn viewers_converge_under_netem(tc: TestCase) {
+    Machine::<Wire>::check(tc);
+  }
+
   #[tokio::test]
   async fn viewers_share_panes() {
     let server = TestServer::echo();

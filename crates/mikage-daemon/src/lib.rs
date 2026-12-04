@@ -36,6 +36,7 @@ use {
 #[cfg(test)]
 use {
   hegel::{TestCase, generators},
+  impairment::Impairment,
   link::Link,
   machine::Machine,
   mikage_client::Viewer,
@@ -43,9 +44,12 @@ use {
   pipe::Pipe,
   screen::Screen,
   std::{
+    fmt::{self, Display, Formatter},
     fs,
+    net::{self, Ipv4Addr, Shutdown},
     num::NonZeroU16,
     path::PathBuf,
+    process,
     time::{Duration, Instant},
   },
   terminal::Terminal,
@@ -53,10 +57,12 @@ use {
     io::{
       AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf, duplex,
     },
+    net::{TcpListener, TcpStream},
     runtime::{self, Runtime},
     task::JoinHandle,
     time::{sleep, timeout},
   },
+  wire::Wire,
 };
 
 pub use {daemon::Daemon, error::Error};
@@ -70,6 +76,8 @@ mod connection_id;
 mod cursor;
 mod daemon;
 mod error;
+#[cfg(test)]
+mod impairment;
 #[cfg(test)]
 mod link;
 #[cfg(test)]
@@ -86,5 +94,7 @@ mod state;
 mod step;
 #[cfg(test)]
 mod terminal;
+#[cfg(test)]
+mod wire;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

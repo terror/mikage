@@ -13,5 +13,8 @@ derandomize = true
 phases = ["explicit", "generate"]
 test_cases = 1000
 
+[profiles.netem]
+test_cases = 50
+
 [profiles.tmux]
 test_cases = 100

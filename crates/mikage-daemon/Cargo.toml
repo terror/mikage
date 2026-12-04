@@ -17,5 +17,5 @@ tokio = { version = "1.54.1", features = ["io-util", "macros", "sync"] }
 hegeltest = "0.54.3"
 mikage-client = { path = "../mikage-client" }
 mikage-test = { path = "../mikage-test" }
-tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "rt", "time"] }
 vt100 = "0.18.1"

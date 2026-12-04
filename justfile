@@ -44,6 +44,18 @@ mutants *ARGS:
   HEGEL_DEFAULT_PROFILE=mutants cargo mutants --workspace {{ARGS}}
 
 [group: 'test']
+netem:
+  docker build --tag mikage-netem - < Dockerfile
+  docker run \
+    --cap-add NET_ADMIN \
+    --rm \
+    --volume {{justfile_directory()}}:/src \
+    --volume mikage-cargo:/root/.cargo/registry \
+    --volume mikage-target:/target \
+    mikage-netem \
+    cargo test --all -- --ignored netem
+
+[group: 'test']
 test:
   cargo test --all
 
