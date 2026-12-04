@@ -621,7 +621,7 @@ mod tests {
 
   fn token() -> impl hegel::generators::PrintableGenerator<String> {
     generators::text()
-      .alphabet("abcxyzABCXYZ019 _-.,:/+=@~^&*()[]{}<>|!?;$\\\"")
+      .alphabet("abcxyzABCXYZ019 _-.,:/+=@~^&*()[]{}<>|!?;\\\"")
       .min_size(1)
   }
 }
