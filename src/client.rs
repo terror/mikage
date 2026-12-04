@@ -2,6 +2,7 @@ use super::*;
 
 pub struct Client {
   batches: mpsc::UnboundedSender<Batch>,
+  markers: AtomicU64,
   stdin: Mutex<ChildStdin>,
 }
 
@@ -50,6 +51,7 @@ impl Client {
     Ok((
       Self {
         batches: batch_sender,
+        markers: AtomicU64::new(0),
         stdin: Mutex::new(stdin),
       },
       update_receiver,
@@ -61,17 +63,10 @@ impl Client {
     commands: [S; N],
     snapshot: Option<PaneId>,
   ) -> Result<[Output; N]> {
-    ensure!(N > 0, error::CommandInvalid { command: "" });
-
     for command in &commands {
       let command = command.as_ref();
 
-      ensure!(
-        !command.trim().is_empty()
-          && !command.trim_start().starts_with('#')
-          && !command.contains('\n'),
-        error::CommandInvalid { command },
-      );
+      ensure!(!command.contains('\n'), error::CommandInvalid { command });
     }
 
     let line = commands
@@ -79,6 +74,11 @@ impl Client {
       .map(AsRef::as_ref)
       .collect::<Vec<&str>>()
       .join(" ; ");
+
+    ensure!(!line.is_empty(), error::CommandInvalid { command: line });
+
+    let marker =
+      format!("mikage-{}", self.markers.fetch_add(1, Ordering::Relaxed));
 
     let (sender, receiver) = oneshot::channel();
 
@@ -88,7 +88,8 @@ impl Client {
       self
         .batches
         .send(Batch {
-          count: N,
+          error: None,
+          marker: marker.clone().into_bytes(),
           outputs: Vec::new(),
           sender,
           snapshot,
@@ -97,18 +98,20 @@ impl Client {
         .context(error::Disconnected)?;
 
       stdin
-        .write_all(format!("{line}\n").as_bytes())
+        .write_all(format!("{line}\ndisplay-message -p {marker}\n").as_bytes())
         .await
         .context(error::Write)?;
     }
 
-    receiver
-      .await
-      .ok()
-      .context(error::Disconnected)??
-      .try_into()
-      .ok()
-      .context(error::Disconnected)
+    let outputs = receiver.await.ok().context(error::Disconnected)??;
+
+    let count = outputs.len();
+
+    outputs.try_into().ok().context(error::Replies {
+      command: line,
+      expected: N,
+      received: count,
+    })
   }
 
   pub async fn command(&self, command: &str) -> Result<Output> {
@@ -168,7 +171,14 @@ mod tests {
 
     for (command, expected) in [
       ("", "invalid command ``"),
-      ("# foo", "invalid command `# foo`"),
+      (" ", "expected 1 replies to ` ` but received 0"),
+      ("# foo", "expected 1 replies to `# foo` but received 0"),
+      ("FOO=bar", "expected 1 replies to `FOO=bar` but received 0"),
+      (
+        "display-message -p foo ; display-message -p bar",
+        "expected 1 replies to `display-message -p foo ; display-message -p \
+         bar` but received 2",
+      ),
       ("foo\nbar", "invalid command `foo\\nbar`"),
       (
         "kill-session -t bar",

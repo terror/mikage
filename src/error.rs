@@ -25,6 +25,16 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display(
+    "expected {expected} replies to `{}` but received {received}",
+    command.escape_default()
+  ))]
+  Replies {
+    backtrace: Option<Backtrace>,
+    command: String,
+    expected: usize,
+    received: usize,
+  },
   #[snafu(display("failed to spawn tmux"))]
   Spawn {
     backtrace: Option<Backtrace>,

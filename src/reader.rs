@@ -31,20 +31,24 @@ impl Reader {
     };
 
     match output {
+      Ok(output) if output == [batch.marker.as_slice()] => {
+        let reply = batch.error.map_or(Ok(batch.outputs), Err);
+        batch.sender.send(reply).ok();
+        return;
+      }
       Ok(output) => {
         batch.outputs.push(output);
 
-        if batch.outputs.len() < batch.count {
-          self.batch = Some(batch);
-        } else {
-          let reply = self.snapshot(&batch).map(|()| batch.outputs);
-          batch.sender.send(reply).ok();
+        if let Err(error) = self.snapshot(&batch) {
+          batch.error.get_or_insert(error);
         }
       }
       Err(error) => {
-        batch.sender.send(Err(error)).ok();
+        batch.error.get_or_insert(error);
       }
     }
+
+    self.batch = Some(batch);
   }
 
   fn output(block: Block) -> Result<Output> {

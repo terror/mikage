@@ -11,6 +11,7 @@ use {
     path::Path,
     process::Stdio,
     str::{self, FromStr},
+    sync::atomic::{AtomicU64, Ordering},
     time::Duration,
   },
   tokio::{
