@@ -55,6 +55,14 @@ jobs:
       run: cargo check
 
   mutants:
+    strategy:
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+
     runs-on: ubuntu-latest
 
     env:
@@ -75,7 +83,7 @@ jobs:
         sudo apt-get install tmux
 
     - name: Mutants
-      run: cargo mutants
+      run: cargo mutants --shard ${{matrix.shard}}/4
 
   test:
     strategy:
