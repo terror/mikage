@@ -3,10 +3,35 @@ use super::*;
 pub(crate) struct Connection<'a> {
   pub(crate) cursors: Mutex<BTreeMap<PaneId, Cursor>>,
   pub(crate) daemon: &'a Daemon,
+  pub(crate) id: u64,
   pub(crate) wake: Notify,
 }
 
 impl Connection<'_> {
+  async fn claim(&self, window: WindowId, size: Option<Size>) {
+    let mut state = self.daemon.state.lock().await;
+
+    let size = state.claim(self.id, window, size);
+
+    self
+      .daemon
+      .requests
+      .send(Request::Resize { size, window })
+      .ok();
+  }
+
+  pub(crate) async fn close(&self) {
+    let mut state = self.daemon.state.lock().await;
+
+    for (window, size) in state.disconnect(self.id) {
+      self
+        .daemon
+        .requests
+        .send(Request::Resize { size, window })
+        .ok();
+    }
+  }
+
   async fn collect(&self) -> Result<Vec<ServerMessage>> {
     let mut state = self.daemon.state.lock().await;
 
@@ -23,7 +48,11 @@ impl Connection<'_> {
           return !closed;
         }
         Step::Request => {
-          self.daemon.snapshots.send(id).ok();
+          self
+            .daemon
+            .requests
+            .send(Request::Snapshot { pane: id })
+            .ok();
         }
       }
 
@@ -39,6 +68,9 @@ impl Connection<'_> {
   ) -> Result {
     while let Some(message) = reader.receive().await? {
       match message {
+        ClientMessage::Claim { size, window } => {
+          self.claim(window, Some(size)).await;
+        }
         ClientMessage::Input { data, pane } => {
           self
             .daemon
@@ -48,6 +80,7 @@ impl Connection<'_> {
             .ok()
             .context(error::Stopped)?;
         }
+        ClientMessage::Release { window } => self.claim(window, None).await,
         ClientMessage::Unwatch { pane } => {
           self.cursors.lock().await.remove(&pane);
         }

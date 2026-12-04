@@ -36,6 +36,11 @@ impl Ring {
     (skip <= self.data.len())
       .then(|| self.data.iter().skip(skip).take(limit).copied().collect())
   }
+
+  pub(crate) fn reset(&mut self) {
+    self.data.clear();
+    self.end += 1;
+  }
 }
 
 #[cfg(test)]
@@ -66,5 +71,22 @@ mod tests {
       .then(|| stream[offset..stream.len().min(offset + limit)].to_vec());
 
     assert_eq!(ring.read(offset as u64, limit), expected);
+  }
+
+  #[test]
+  fn resetting_invalidates_every_offset() {
+    let mut ring = Ring::new(4);
+
+    ring.extend(b"foo");
+
+    ring.reset();
+
+    assert_eq!(ring.read(0, 4), None);
+    assert_eq!(ring.read(3, 4), None);
+    assert_eq!(ring.read(4, 4), Some(Vec::new()));
+
+    ring.extend(b"bar");
+
+    assert_eq!(ring.read(4, 4), Some(b"bar".into()));
   }
 }

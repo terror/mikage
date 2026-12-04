@@ -60,6 +60,15 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
     }
   }
 
+  pub async fn claim(&mut self, window: WindowId, size: Size) -> Result {
+    self
+      .writer
+      .send(&ClientMessage::Claim { size, window })
+      .await?;
+
+    Ok(())
+  }
+
   pub async fn connect(stream: S) -> Result<Self> {
     let (reader, writer) = split(stream);
 
@@ -122,6 +131,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
         .send(&ClientMessage::Watch { have, pane })
         .await?;
     }
+
+    Ok(())
+  }
+
+  pub async fn release(&mut self, window: WindowId) -> Result {
+    self.writer.send(&ClientMessage::Release { window }).await?;
 
     Ok(())
   }
@@ -236,6 +251,33 @@ mod tests {
     assert_eq!(next(&mut viewer).await.unwrap(), Some(snapshot(offset)));
 
     (viewer, peer)
+  }
+
+  #[tokio::test]
+  async fn claims_are_sent() {
+    let (mut viewer, mut peer) = Peer::connect(1).await;
+
+    let size = Size {
+      columns: 2,
+      rows: 3,
+    };
+
+    viewer.claim(WindowId(1), size).await.unwrap();
+
+    peer
+      .expect(ClientMessage::Claim {
+        size,
+        window: WindowId(1),
+      })
+      .await;
+
+    viewer.release(WindowId(1)).await.unwrap();
+
+    peer
+      .expect(ClientMessage::Release {
+        window: WindowId(1),
+      })
+      .await;
   }
 
   #[tokio::test]

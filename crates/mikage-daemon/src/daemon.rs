@@ -2,9 +2,10 @@ use super::*;
 
 pub struct Daemon {
   pub(crate) changes: watch::Sender<()>,
+  connections: AtomicU64,
   pub(crate) inputs: mpsc::Sender<(PaneId, Vec<u8>)>,
   instance: u64,
-  pub(crate) snapshots: mpsc::UnboundedSender<PaneId>,
+  pub(crate) requests: mpsc::UnboundedSender<Request>,
   pub(crate) state: Mutex<State>,
 }
 
@@ -14,11 +15,11 @@ impl Daemon {
     client: Client,
     updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
     inputs: mpsc::Receiver<(PaneId, Vec<u8>)>,
-    snapshots: mpsc::UnboundedReceiver<PaneId>,
+    requests: mpsc::UnboundedReceiver<Request>,
   ) -> Result {
     let result = tokio::select! {
       result = self.pump(updates) => result,
-      result = self.request(&client, inputs, snapshots) => result,
+      result = self.request(&client, inputs, requests) => result,
     };
 
     self.state.lock().await.closed = true;
@@ -69,6 +70,11 @@ impl Daemon {
           Notification::ExtendedOutput { data, pane, .. }
           | Notification::Output { data, pane },
         ) => state.pane(PaneId(pane.0)).output(&data),
+        Update::Notification(Notification::LayoutChange { layout, .. }) => {
+          for (pane, (columns, rows)) in layout.parse::<Layout>()?.0 {
+            state.pane(PaneId(pane.0)).resize(Size { columns, rows });
+          }
+        }
         Update::Notification(_) => continue,
         Update::Snapshot(snapshot) => {
           state.pane(PaneId(snapshot.pane.0)).snapshot(
@@ -91,27 +97,53 @@ impl Daemon {
     &self,
     client: &Client,
     mut inputs: mpsc::Receiver<(PaneId, Vec<u8>)>,
-    mut snapshots: mpsc::UnboundedReceiver<PaneId>,
+    mut requests: mpsc::UnboundedReceiver<Request>,
   ) -> Result {
     loop {
       let (pane, result) = tokio::select! {
         Some((pane, data)) = inputs.recv() => {
-          (pane, Self::input(client, pane, &data).await)
+          (Some(pane), Self::input(client, pane, &data).await)
         }
-        Some(pane) = snapshots.recv() => {
-          (pane, client.snapshot(mikage_tmux::PaneId(pane.0)).await)
-        }
+        Some(request) = requests.recv() => match request {
+          Request::Resize { size, window } => {
+            (None, Self::resize(client, window, size).await)
+          }
+          Request::Snapshot { pane } => (
+            Some(pane),
+            client.snapshot(mikage_tmux::PaneId(pane.0)).await,
+          ),
+        },
         else => return Ok(()),
       };
 
       match result {
         Err(mikage_tmux::Error::Command { .. }) => {
-          self.state.lock().await.pane(pane).close();
-          self.changes.send_replace(());
+          if let Some(pane) = pane {
+            self.state.lock().await.pane(pane).close();
+            self.changes.send_replace(());
+          }
         }
         result => result?,
       }
     }
+  }
+
+  async fn resize(
+    client: &Client,
+    window: WindowId,
+    size: Option<Size>,
+  ) -> Result<(), mikage_tmux::Error> {
+    let size =
+      size.map_or_default(|size| format!("{}x{}", size.columns, size.rows));
+
+    client
+      .command(&format!(
+        "refresh-client -C {}:{size}",
+        mikage_tmux::WindowId(window.0),
+      ))
+      .await?;
+
+    Ok(())
   }
 
   pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
@@ -128,13 +160,18 @@ impl Daemon {
     let connection = Connection {
       cursors: Mutex::default(),
       daemon: self,
+      id: self.connections.fetch_add(1, Ordering::Relaxed),
       wake: Notify::new(),
     };
 
-    tokio::select! {
+    let result = tokio::select! {
       result = connection.read(reader) => result,
       result = connection.write(writer) => result,
-    }
+    };
+
+    connection.close().await;
+
+    result
   }
 
   pub(crate) fn with_capacity(
@@ -144,15 +181,17 @@ impl Daemon {
   ) -> (Arc<Self>, impl Future<Output = Result>) {
     let (inputs, keys) = mpsc::channel(INPUT_QUEUE);
 
-    let (snapshots, requests) = mpsc::unbounded_channel();
+    let (requests, receiver) = mpsc::unbounded_channel();
 
     let daemon = Arc::new(Self {
       changes: watch::Sender::new(()),
+      connections: AtomicU64::new(0),
       inputs,
       instance: RandomState::new().hash_one(()),
-      snapshots,
+      requests,
       state: Mutex::new(State {
         capacity,
+        claims: BTreeMap::new(),
         closed: false,
         panes: HashMap::new(),
       }),
@@ -160,7 +199,7 @@ impl Daemon {
 
     (
       daemon.clone(),
-      daemon.drive(client, updates, keys, requests),
+      daemon.drive(client, updates, keys, receiver),
     )
   }
 }
@@ -169,7 +208,19 @@ impl Daemon {
 mod tests {
   use super::*;
 
+  const LARGE: Size = Size {
+    columns: 80,
+    rows: 24,
+  };
+
   const PANE: PaneId = PaneId(0);
+
+  const SMALL: Size = Size {
+    columns: 20,
+    rows: 5,
+  };
+
+  const WINDOW: WindowId = WindowId(0);
 
   struct Raw {
     reader: FrameReader<ReadHalf<DuplexStream>>,
@@ -265,35 +316,50 @@ mod tests {
     assert_eq!(received, expected);
   }
 
-  async fn restored(
+  async fn resized(
     viewer: &mut Viewer<DuplexStream>,
     offset: u64,
+    size: Size,
     expected: &str,
   ) {
     let Some(ServerMessage::Snapshot {
       data,
       offset: start,
       pane: PANE,
-      size: Size {
-        columns: 40,
-        rows: 10,
-      },
+      size: actual,
     }) = next(viewer).await
     else {
       panic!("expected snapshot");
     };
 
-    assert_eq!(start, offset);
+    assert_eq!((start, actual), (offset, size));
 
     let mut terminal = vt100::Parser::new(
-      NonZeroU16::new(10).unwrap(),
-      NonZeroU16::new(40).unwrap(),
+      NonZeroU16::new(size.rows).unwrap(),
+      NonZeroU16::new(size.columns).unwrap(),
       0,
     );
 
     terminal.process(&data);
 
     assert_eq!(terminal.screen().contents().trim_end(), expected);
+  }
+
+  async fn restored(
+    viewer: &mut Viewer<DuplexStream>,
+    offset: u64,
+    expected: &str,
+  ) {
+    resized(
+      viewer,
+      offset,
+      Size {
+        columns: 40,
+        rows: 10,
+      },
+      expected,
+    )
+    .await;
   }
 
   fn stream(daemon: &Arc<Daemon>) -> DuplexStream {
@@ -304,6 +370,70 @@ mod tests {
     tokio::spawn(async move { daemon.serve(server).await });
 
     client
+  }
+
+  #[tokio::test]
+  async fn claims_on_missing_windows_are_ignored() {
+    let server = TestServer::echo();
+
+    let daemon = daemon(&server, 16).await;
+
+    let mut viewer = connect(&daemon).await;
+
+    viewer.watch(PANE).await.unwrap();
+
+    restored(&mut viewer, 0, "foo").await;
+
+    viewer.claim(WindowId(1), SMALL).await.unwrap();
+
+    resized(&mut viewer, 1, LARGE, "foo").await;
+
+    viewer.input(PANE, b"bar").await.unwrap();
+
+    output(&mut viewer, 1, b"bar").await;
+  }
+
+  #[tokio::test]
+  async fn claims_resize_the_window() {
+    let server = TestServer::echo();
+
+    let daemon = daemon(&server, 16).await;
+
+    let mut viewer = connect(&daemon).await;
+
+    viewer.watch(PANE).await.unwrap();
+
+    restored(&mut viewer, 0, "foo").await;
+
+    viewer.claim(WINDOW, SMALL).await.unwrap();
+
+    resized(&mut viewer, 1, SMALL, "foo").await;
+
+    viewer.release(WINDOW).await.unwrap();
+
+    resized(&mut viewer, 2, LARGE, "foo").await;
+  }
+
+  #[tokio::test]
+  async fn disconnecting_releases_claims() {
+    let server = TestServer::echo();
+
+    let daemon = daemon(&server, 16).await;
+
+    let mut foo = connect(&daemon).await;
+    let mut bar = connect(&daemon).await;
+
+    bar.watch(PANE).await.unwrap();
+
+    restored(&mut bar, 0, "foo").await;
+
+    foo.claim(WINDOW, SMALL).await.unwrap();
+
+    resized(&mut bar, 1, SMALL, "foo").await;
+
+    drop(foo);
+
+    resized(&mut bar, 2, LARGE, "foo").await;
   }
 
   #[tokio::test]

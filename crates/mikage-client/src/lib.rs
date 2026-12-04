@@ -1,6 +1,7 @@
 use {
   mikage_protocol::{
     ClientMessage, FrameReader, FrameWriter, Hello, PaneId, ServerMessage,
+    Size, WindowId,
   },
   snafu::{Snafu, ensure},
   std::{backtrace::Backtrace, collections::BTreeMap},
@@ -9,7 +10,6 @@ use {
 
 #[cfg(test)]
 use {
-  mikage_protocol::Size,
   mikage_test::within,
   tokio::io::{DuplexStream, duplex},
 };

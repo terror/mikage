@@ -2,10 +2,12 @@ use {
   connection::Connection,
   cursor::Cursor,
   mikage_protocol::{
-    ClientMessage, FrameReader, FrameWriter, Hello, PaneId, ServerMessage, Size,
+    ClientMessage, FrameReader, FrameWriter, Hello, PaneId, ServerMessage,
+    Size, WindowId,
   },
-  mikage_tmux::{Client, Notification, Update},
+  mikage_tmux::{Client, Layout, Notification, Update},
   pane::Pane,
+  request::Request,
   ring::Ring,
   snafu::{OptionExt, Snafu, ensure},
   state::State,
@@ -13,7 +15,10 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap, VecDeque},
     hash::{BuildHasher, RandomState},
-    sync::Arc,
+    sync::{
+      Arc,
+      atomic::{AtomicU64, Ordering},
+    },
   },
   step::Step,
   tokio::{
@@ -38,6 +43,7 @@ mod cursor;
 mod daemon;
 mod error;
 mod pane;
+mod request;
 mod ring;
 mod state;
 mod step;

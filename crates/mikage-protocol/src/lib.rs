@@ -24,7 +24,7 @@ use {
 pub use {
   client_message::ClientMessage, error::Error, frame_reader::FrameReader,
   frame_writer::FrameWriter, hello::Hello, pane_id::PaneId,
-  server_message::ServerMessage, size::Size,
+  server_message::ServerMessage, size::Size, window_id::WindowId,
 };
 
 mod client_message;
@@ -35,6 +35,7 @@ mod hello;
 mod pane_id;
 mod server_message;
 mod size;
+mod window_id;
 
 const FRAME_LIMIT: usize = 1 << 24;
 

@@ -4,6 +4,7 @@ pub(crate) struct Pane {
   closed: bool,
   requested: bool,
   ring: Ring,
+  size: Option<Size>,
   snapshot: Option<(u64, Size, Vec<u8>)>,
   snapshots: u64,
 }
@@ -75,6 +76,7 @@ impl Pane {
       closed: false,
       requested: false,
       ring: Ring::new(capacity),
+      size: None,
       snapshot: None,
       snapshots: 0,
     }
@@ -84,8 +86,16 @@ impl Pane {
     self.ring.extend(data);
   }
 
+  pub(crate) fn resize(&mut self, size: Size) {
+    if self.size != Some(size) {
+      self.ring.reset();
+      self.size = Some(size);
+    }
+  }
+
   pub(crate) fn snapshot(&mut self, size: Size, data: Vec<u8>) {
     self.requested = false;
+    self.size = Some(size);
     self.snapshot = Some((self.ring.end(), size, data));
     self.snapshots += 1;
   }
@@ -171,6 +181,38 @@ mod tests {
     assert_eq!(pane.advance(ID, &mut cursor), output(CHUNK as u64, b"a"));
     assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
     assert_eq!(cursor, Cursor::Streaming(CHUNK as u64 + 1));
+  }
+
+  #[test]
+  fn resizing_invalidates_cursors() {
+    let mut pane = Pane::new(4);
+
+    let mut cursor = pane.wait();
+
+    pane.snapshot(SIZE, b"foo".into());
+
+    assert_eq!(pane.advance(ID, &mut cursor), restored(0));
+
+    pane.resize(SIZE);
+
+    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
+
+    pane.resize(Size {
+      columns: 3,
+      rows: 3,
+    });
+
+    assert_eq!(pane.advance(ID, &mut cursor), Step::Request);
+    assert_eq!(cursor, Cursor::Waiting(1));
+
+    pane.resize(Size {
+      columns: 3,
+      rows: 3,
+    });
+
+    pane.snapshot(SIZE, b"foo".into());
+
+    assert_eq!(pane.advance(ID, &mut cursor), restored(1));
   }
 
   #[test]
