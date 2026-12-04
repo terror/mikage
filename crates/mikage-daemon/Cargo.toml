@@ -1,0 +1,21 @@
+[package]
+name = "mikage-daemon"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mikage-protocol = { version = "0.0.0", path = "../mikage-protocol" }
+mikage-tmux = { version = "0.0.0", path = "../mikage-tmux" }
+snafu = "0.9.2"
+tokio = { version = "1.54.1", features = ["io-util", "macros", "sync"] }
+
+[dev-dependencies]
+hegeltest = "0.54.3"
+mikage-client = { path = "../mikage-client" }
+mikage-test = { path = "../mikage-test" }
+tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }
+vt100 = "0.18.1"

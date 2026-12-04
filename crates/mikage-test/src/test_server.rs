@@ -1,23 +1,12 @@
 use super::*;
 
-pub(crate) struct TestServer {
+pub struct TestServer {
   directory: TempDir,
 }
 
 impl TestServer {
-  pub(crate) async fn attach(
-    &self,
-  ) -> (Client, mpsc::UnboundedReceiver<Result<Update>>) {
-    timeout(
-      Duration::from_secs(5),
-      Client::attach(Some(&self.socket()), "foo"),
-    )
-    .await
-    .unwrap()
-    .unwrap()
-  }
-
-  pub(crate) fn echo() -> Self {
+  #[must_use]
+  pub fn echo() -> Self {
     let server =
       Self::new(&["sh", "-c", "stty raw -echo && printf foo && exec cat"]);
 
@@ -30,7 +19,7 @@ impl TestServer {
     server
   }
 
-  pub(crate) fn keys(&self, data: &[u8]) {
+  pub fn keys(&self, data: &[u8]) {
     let keys = data
       .iter()
       .map(|byte| format!("{byte:02x}"))
@@ -45,7 +34,8 @@ impl TestServer {
     );
   }
 
-  pub(crate) fn new(command: &[&str]) -> Self {
+  #[must_use]
+  pub fn new(command: &[&str]) -> Self {
     let server = Self {
       directory: tempfile::tempdir().unwrap(),
     };
@@ -76,7 +66,8 @@ impl TestServer {
     server
   }
 
-  pub(crate) fn output(&self, arguments: &[&str]) -> Vec<u8> {
+  #[must_use]
+  pub fn output(&self, arguments: &[&str]) -> Vec<u8> {
     let output = process::Command::new("tmux")
       .arg("-S")
       .arg(self.socket())
@@ -89,11 +80,12 @@ impl TestServer {
     output.stdout
   }
 
-  pub(crate) fn socket(&self) -> PathBuf {
+  #[must_use]
+  pub fn socket(&self) -> PathBuf {
     self.directory.path().join("socket")
   }
 
-  pub(crate) fn tmux(&self, arguments: &[&str]) {
+  pub fn tmux(&self, arguments: &[&str]) {
     assert!(
       process::Command::new("tmux")
         .arg("-S")

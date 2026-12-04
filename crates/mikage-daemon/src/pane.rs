@@ -4,7 +4,7 @@ pub(crate) struct Pane {
   closed: bool,
   requested: bool,
   ring: Ring,
-  snapshot: Option<(u64, Snapshot)>,
+  snapshot: Option<(u64, Size, Vec<u8>)>,
   snapshots: u64,
 }
 
@@ -32,19 +32,16 @@ impl Pane {
     };
 
     if self.snapshots > seen
-      && let Some((offset, snapshot)) = &self.snapshot
+      && let Some((offset, size, data)) = &self.snapshot
       && self.ring.read(*offset, 0).is_some()
     {
       *cursor = Cursor::Streaming(*offset);
 
       return Step::Message(ServerMessage::Snapshot {
-        data: snapshot.data.clone(),
+        data: data.clone(),
         offset: *offset,
         pane: id,
-        size: Size {
-          columns: snapshot.columns,
-          rows: snapshot.rows,
-        },
+        size: *size,
       });
     }
 
@@ -82,9 +79,9 @@ impl Pane {
     self.ring.extend(data);
   }
 
-  pub(crate) fn snapshot(&mut self, snapshot: Snapshot) {
+  pub(crate) fn snapshot(&mut self, size: Size, data: Vec<u8>) {
     self.requested = false;
-    self.snapshot = Some((self.ring.end(), snapshot));
+    self.snapshot = Some((self.ring.end(), size, data));
     self.snapshots += 1;
   }
 
@@ -99,6 +96,11 @@ mod tests {
 
   const ID: PaneId = PaneId(1);
 
+  const SIZE: Size = Size {
+    columns: 2,
+    rows: 3,
+  };
+
   fn output(offset: u64, data: &[u8]) -> Step {
     Step::Message(ServerMessage::Output {
       data: data.into(),
@@ -112,20 +114,8 @@ mod tests {
       data: b"foo".into(),
       offset,
       pane: ID,
-      size: Size {
-        columns: 2,
-        rows: 3,
-      },
+      size: SIZE,
     })
-  }
-
-  fn snapshot() -> Snapshot {
-    Snapshot {
-      columns: 2,
-      data: b"foo".into(),
-      pane: ID,
-      rows: 3,
-    }
   }
 
   #[test]
@@ -146,7 +136,7 @@ mod tests {
   fn lagging_cursors_wait_for_a_new_snapshot() {
     let mut pane = Pane::new(4);
 
-    pane.snapshot(snapshot());
+    pane.snapshot(SIZE, b"foo".into());
 
     let mut cursor = Cursor::Streaming(0);
 
@@ -156,7 +146,7 @@ mod tests {
     assert_eq!(cursor, Cursor::Waiting(1));
     assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
 
-    pane.snapshot(snapshot());
+    pane.snapshot(SIZE, b"foo".into());
 
     assert_eq!(pane.advance(ID, &mut cursor), restored(6));
     assert_eq!(cursor, Cursor::Streaming(6));
@@ -182,7 +172,7 @@ mod tests {
   fn snapshots_from_before_the_wait_are_not_reused() {
     let mut pane = Pane::new(4);
 
-    pane.snapshot(snapshot());
+    pane.snapshot(SIZE, b"foo".into());
 
     let mut cursor = pane.wait();
 
@@ -196,7 +186,7 @@ mod tests {
 
     let mut cursor = pane.wait();
 
-    pane.snapshot(snapshot());
+    pane.snapshot(SIZE, b"foo".into());
 
     pane.output(b"foobar");
 
@@ -216,7 +206,7 @@ mod tests {
     assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
     assert_eq!(cursor, Cursor::Waiting(0));
 
-    pane.snapshot(snapshot());
+    pane.snapshot(SIZE, b"foo".into());
 
     pane.output(b"bar");
 

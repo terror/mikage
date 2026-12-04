@@ -489,7 +489,7 @@ mod tests {
       .build()
       .unwrap();
 
-    let (_client, _updates) = runtime.block_on(server.attach());
+    let (_client, _updates) = runtime.block_on(attach(&server));
 
     let clients = || {
       process::Command::new("tmux")
@@ -520,7 +520,7 @@ mod tests {
   async fn command_errors() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, _) = server.attach().await;
+    let (client, _) = attach(&server).await;
 
     for (command, expected) in [
       ("", "invalid command ``"),
@@ -549,7 +549,7 @@ mod tests {
   async fn batches() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, _) = server.attach().await;
+    let (client, _) = attach(&server).await;
 
     assert_eq!(
       client
@@ -591,7 +591,7 @@ mod tests {
   async fn commands() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, _) = server.attach().await;
+    let (client, _) = attach(&server).await;
 
     let (foo, bar) = tokio::join!(
       client.command("display-message -p foo"),
@@ -606,7 +606,7 @@ mod tests {
   async fn notifications() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, mut updates) = server.attach().await;
+    let (client, mut updates) = attach(&server).await;
 
     assert_eq!(
       next(&mut updates).await,
@@ -659,7 +659,7 @@ mod tests {
       "#},
     ]);
 
-    let (client, mut updates) = server.attach().await;
+    let (client, mut updates) = attach(&server).await;
 
     let pane = PaneId(0);
 
@@ -744,7 +744,7 @@ mod tests {
 
     let server = TestServer::new(&["cat"]);
 
-    let (client, _updates) = server.attach().await;
+    let (client, _updates) = attach(&server).await;
 
     timeout(Duration::from_secs(5), client.command(&line))
       .await
@@ -797,7 +797,7 @@ mod tests {
 
     let server = TestServer::new(&["cat"]);
 
-    let (client, updates) = runtime.block_on(server.attach());
+    let (client, updates) = runtime.block_on(attach(&server));
 
     hegel::stateful::machine(Session {
       client,
@@ -866,7 +866,7 @@ mod tests {
       "stty raw -echo && printf foo && exec cat",
     ]);
 
-    let (client, mut updates) = server.attach().await;
+    let (client, mut updates) = attach(&server).await;
 
     timeout(Duration::from_secs(5), async {
       while client

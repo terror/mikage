@@ -1,18 +1,6 @@
 use super::*;
 
-#[derive(
-  Clone,
-  Copy,
-  Debug,
-  Deserialize,
-  Eq,
-  Hash,
-  Ord,
-  PartialEq,
-  PartialOrd,
-  Serialize,
-)]
-#[cfg_attr(test, derive(DefaultGenerator))]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct WindowId(pub u32);
 
 impl Display for WindowId {

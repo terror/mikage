@@ -41,11 +41,11 @@ forbid:
 
 [group: 'test']
 mutants *ARGS:
-  HEGEL_DEFAULT_PROFILE=mutants cargo mutants {{ARGS}}
+  HEGEL_DEFAULT_PROFILE=mutants cargo mutants --workspace {{ARGS}}
 
 [group: 'test']
 test:
-  cargo test
+  cargo test --all
 
 [group: 'dev']
 watch +COMMAND='test':

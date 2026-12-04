@@ -10,7 +10,7 @@ impl Connection<'_> {
   async fn collect(&self) -> Result<Vec<ServerMessage>> {
     let mut state = self.daemon.state.lock().await;
 
-    ensure!(!state.closed, error::Disconnected);
+    ensure!(!state.closed, error::Stopped);
 
     let mut messages = Vec::new();
 
@@ -74,7 +74,7 @@ impl Connection<'_> {
       if messages.is_empty() {
         tokio::select! {
           result = changes.changed() => {
-            result.ok().context(error::Disconnected)?;
+            result.ok().context(error::Stopped)?;
           }
           () = self.wake.notified() => {}
         }

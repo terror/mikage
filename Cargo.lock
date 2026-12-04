@@ -205,12 +205,62 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "mikage"
 version = "0.0.0"
 dependencies = [
+ "mikage-client",
+ "mikage-daemon",
+]
+
+[[package]]
+name = "mikage-client"
+version = "0.0.0"
+dependencies = [
+ "mikage-protocol",
+ "mikage-test",
+ "snafu",
+ "tokio",
+]
+
+[[package]]
+name = "mikage-daemon"
+version = "0.0.0"
+dependencies = [
  "hegeltest",
- "indoc",
+ "mikage-client",
+ "mikage-protocol",
+ "mikage-test",
+ "mikage-tmux",
+ "snafu",
+ "tokio",
+ "vt100",
+]
+
+[[package]]
+name = "mikage-protocol"
+version = "0.0.0"
+dependencies = [
+ "hegeltest",
+ "mikage-test",
  "postcard",
  "serde",
  "snafu",
+ "tokio",
+]
+
+[[package]]
+name = "mikage-test"
+version = "0.0.0"
+dependencies = [
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "mikage-tmux"
+version = "0.0.0"
+dependencies = [
+ "hegeltest",
+ "indoc",
+ "mikage-test",
+ "snafu",
  "tokio",
  "unicode-width",
  "vt100",

@@ -117,13 +117,20 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
   pub async fn unwatch(&mut self, pane: PaneId) -> Result {
     self.offsets.remove(&pane);
 
-    self.writer.send(&ClientMessage::Unwatch { pane }).await
+    self.writer.send(&ClientMessage::Unwatch { pane }).await?;
+
+    Ok(())
   }
 
   pub async fn watch(&mut self, pane: PaneId) -> Result {
     let have = *self.offsets.entry(pane).or_default();
 
-    self.writer.send(&ClientMessage::Watch { have, pane }).await
+    self
+      .writer
+      .send(&ClientMessage::Watch { have, pane })
+      .await?;
+
+    Ok(())
   }
 }
 
@@ -252,7 +259,7 @@ mod tests {
 
     assert_eq!(
       next(&mut viewer).await.unwrap_err().to_string(),
-      "output for pane %1 starts at offset 10 but offset 9 was expected",
+      "output for pane 1 starts at offset 10 but offset 9 was expected",
     );
   }
 

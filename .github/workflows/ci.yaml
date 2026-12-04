@@ -52,7 +52,7 @@ jobs:
     - uses: Swatinem/rust-cache@v2
 
     - name: Check
-      run: cargo check
+      run: cargo check --all
 
   mutants:
     strategy:
@@ -83,7 +83,7 @@ jobs:
         sudo apt-get install tmux
 
     - name: Mutants
-      run: cargo mutants --shard ${{matrix.shard}}/4
+      run: cargo mutants --workspace --shard ${{matrix.shard}}/4
 
   test:
     strategy:

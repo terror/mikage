@@ -1,0 +1,19 @@
+[package]
+name = "mikage-protocol"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
+serde = { version = "1.0.229", features = ["derive"] }
+snafu = "0.9.2"
+tokio = { version = "1.54.1", features = ["io-util"] }
+
+[dev-dependencies]
+hegeltest = "0.54.3"
+mikage-test = { path = "../mikage-test" }
+tokio = { version = "1.54.1", features = ["macros", "rt", "time"] }

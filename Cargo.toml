@@ -9,10 +9,13 @@ edition = "2024"
 categories = ["command-line-utilities"]
 keywords = ["terminal", "tmux"]
 
-[lints.rust]
+[workspace]
+members = [".", "crates/*"]
+
+[workspace.lints.rust]
 unreachable_pub = "deny"
 
-[lints.clippy]
+[workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 arbitrary_source_item_ordering = "deny"
 missing_errors_doc = "allow"
@@ -21,21 +24,13 @@ pedantic = { level = "deny", priority = -1 }
 too_many_lines = "allow"
 wildcard_imports = "allow"
 
+[lints]
+workspace = true
+
 [profile.release]
 codegen-units = 1
 lto = true
 
 [dependencies]
-postcard = { version = "1.2.0", default-features = false, features = ["alloc"] }
-serde = { version = "1.0.229", features = ["derive"] }
-snafu = "0.9.2"
-tokio = { version = "1.54.1", features = ["io-util", "macros", "process", "rt", "sync"] }
-unicode-width = "0.2.3"
-vte = "0.15.0"
-
-[dev-dependencies]
-hegeltest = "0.54.3"
-indoc = "2.0.8"
-tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["macros", "time"] }
-vt100 = "0.18.1"
+mikage-client = { version = "0.0.0", path = "crates/mikage-client" }
+mikage-daemon = { version = "0.0.0", path = "crates/mikage-daemon" }

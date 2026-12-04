@@ -11,7 +11,7 @@ impl Daemon {
   async fn drive(
     self: Arc<Self>,
     client: Client,
-    updates: mpsc::UnboundedReceiver<Result<Update>>,
+    updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
     snapshots: mpsc::UnboundedReceiver<PaneId>,
   ) -> Result {
     let result = tokio::select! {
@@ -28,14 +28,14 @@ impl Daemon {
 
   pub fn new(
     client: Client,
-    updates: mpsc::UnboundedReceiver<Result<Update>>,
+    updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
   ) -> (Arc<Self>, impl Future<Output = Result>) {
     Self::with_capacity(client, updates, RING_CAPACITY)
   }
 
   async fn pump(
     &self,
-    mut updates: mpsc::UnboundedReceiver<Result<Update>>,
+    mut updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
   ) -> Result {
     while let Some(update) = updates.recv().await {
       let mut state = self.state.lock().await;
@@ -44,10 +44,16 @@ impl Daemon {
         Update::Notification(
           Notification::ExtendedOutput { data, pane, .. }
           | Notification::Output { data, pane },
-        ) => state.pane(pane).output(&data),
+        ) => state.pane(PaneId(pane.0)).output(&data),
         Update::Notification(_) => continue,
         Update::Snapshot(snapshot) => {
-          state.pane(snapshot.pane).snapshot(snapshot);
+          state.pane(PaneId(snapshot.pane.0)).snapshot(
+            Size {
+              columns: snapshot.columns,
+              rows: snapshot.rows,
+            },
+            snapshot.data,
+          );
         }
       }
 
@@ -63,8 +69,8 @@ impl Daemon {
     mut snapshots: mpsc::UnboundedReceiver<PaneId>,
   ) -> Result {
     while let Some(pane) = snapshots.recv().await {
-      match client.snapshot(pane).await {
-        Err(Error::Command { .. }) => {
+      match client.snapshot(mikage_tmux::PaneId(pane.0)).await {
+        Err(mikage_tmux::Error::Command { .. }) => {
           self.state.lock().await.pane(pane).close();
           self.changes.send_replace(());
         }
@@ -100,7 +106,7 @@ impl Daemon {
 
   pub(crate) fn with_capacity(
     client: Client,
-    updates: mpsc::UnboundedReceiver<Result<Update>>,
+    updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
     capacity: usize,
   ) -> (Arc<Self>, impl Future<Output = Result>) {
     let (snapshots, requests) = mpsc::unbounded_channel();
@@ -179,7 +185,10 @@ mod tests {
   }
 
   async fn daemon(server: &TestServer, capacity: usize) -> Arc<Daemon> {
-    let (client, updates) = server.attach().await;
+    let (client, updates) =
+      within(Client::attach(Some(&server.socket()), "foo"))
+        .await
+        .unwrap();
 
     let (daemon, driver) = Daemon::with_capacity(client, updates, capacity);
 
@@ -299,7 +308,7 @@ mod tests {
   async fn reconnecting_viewers_resume_from_their_offset() {
     let server = TestServer::echo();
 
-    let daemon = daemon(&server, 16).await;
+    let daemon = daemon(&server, RING_CAPACITY).await;
 
     let mut viewer = connect(&daemon).await;
 
@@ -322,7 +331,10 @@ mod tests {
   async fn tmux_exiting_closes_connections() {
     let server = TestServer::echo();
 
-    let (client, updates) = server.attach().await;
+    let (client, updates) =
+      within(Client::attach(Some(&server.socket()), "foo"))
+        .await
+        .unwrap();
 
     let (daemon, driver) = Daemon::new(client, updates);
 
@@ -337,10 +349,7 @@ mod tests {
 
     exit.unwrap();
 
-    assert_eq!(
-      result.unwrap_err().to_string(),
-      "tmux control mode client disconnected",
-    );
+    assert_eq!(result.unwrap_err().to_string(), "daemon stopped",);
 
     assert_eq!(next(&mut viewer).await, None);
   }
