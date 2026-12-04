@@ -1,28 +1,53 @@
 use {
   fields::Fields,
-  snafu::{OptionExt, Snafu},
+  reader::Reader,
+  snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
+    ffi::OsStr,
     fmt::{self, Display, Formatter},
+    io,
+    path::Path,
+    process::Stdio,
     str::{self, FromStr},
     time::Duration,
   },
+  tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    sync::{Mutex, mpsc, oneshot},
+  },
+};
+
+#[cfg(test)]
+use {
+  std::{path::PathBuf, process},
+  tempfile::TempDir,
+  test_server::TestServer,
+  tokio::time::timeout,
 };
 
 pub use {
-  block::Block, error::Error, event::Event, notification::Notification,
-  pane_id::PaneId, parser::Parser, session_id::SessionId, window_id::WindowId,
+  block::Block, client::Client, error::Error, event::Event,
+  notification::Notification, pane_id::PaneId, parser::Parser,
+  session_id::SessionId, window_id::WindowId,
 };
 
 mod block;
+mod client;
 mod error;
 mod event;
 mod fields;
 mod notification;
 mod pane_id;
 mod parser;
+mod reader;
 mod session_id;
+#[cfg(test)]
+mod test_server;
 mod window_id;
+
+type Reply = Result<Vec<Vec<u8>>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 

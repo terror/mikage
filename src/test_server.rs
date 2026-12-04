@@ -1,0 +1,55 @@
+use super::*;
+
+pub(crate) struct TestServer {
+  directory: TempDir,
+}
+
+impl TestServer {
+  pub(crate) fn new() -> Self {
+    let server = Self {
+      directory: tempfile::tempdir().unwrap(),
+    };
+
+    server.tmux(&[
+      "-f",
+      "/dev/null",
+      "new-session",
+      "-d",
+      "-s",
+      "foo",
+      "-n",
+      "bar",
+      "cat",
+    ]);
+
+    server
+  }
+
+  pub(crate) fn socket(&self) -> PathBuf {
+    self.directory.path().join("socket")
+  }
+
+  pub(crate) fn tmux(&self, arguments: &[&str]) {
+    assert!(
+      process::Command::new("tmux")
+        .arg("-S")
+        .arg(self.socket())
+        .args(arguments)
+        .status()
+        .unwrap()
+        .success()
+    );
+  }
+}
+
+impl Drop for TestServer {
+  fn drop(&mut self) {
+    process::Command::new("tmux")
+      .arg("-S")
+      .arg(self.socket())
+      .arg("kill-server")
+      .stderr(Stdio::null())
+      .status()
+      .unwrap();
+  }
+}
