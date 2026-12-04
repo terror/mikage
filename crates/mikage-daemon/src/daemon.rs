@@ -413,15 +413,15 @@ mod tests {
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 0, "foo").await;
+    restored(&mut viewer, 1, "foo").await;
 
     viewer.claim(WindowId(1), SMALL).await.unwrap();
 
-    resized(&mut viewer, 1, LARGE, "foo").await;
+    resized(&mut viewer, 3, LARGE, "foo").await;
 
     viewer.input(PANE, b"bar").await.unwrap();
 
-    output(&mut viewer, 1, b"bar").await;
+    output(&mut viewer, 3, b"bar").await;
   }
 
   #[tokio::test]
@@ -434,15 +434,15 @@ mod tests {
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 0, "foo").await;
+    restored(&mut viewer, 1, "foo").await;
 
     viewer.claim(WINDOW, SMALL).await.unwrap();
 
-    resized(&mut viewer, 1, SMALL, "foo").await;
+    resized(&mut viewer, 3, SMALL, "foo").await;
 
     viewer.release(WINDOW).await.unwrap();
 
-    resized(&mut viewer, 2, LARGE, "foo").await;
+    resized(&mut viewer, 5, LARGE, "foo").await;
   }
 
   #[tokio::test]
@@ -456,15 +456,15 @@ mod tests {
 
     bar.watch(PANE).await.unwrap();
 
-    restored(&mut bar, 0, "foo").await;
+    restored(&mut bar, 1, "foo").await;
 
     foo.claim(WINDOW, SMALL).await.unwrap();
 
-    resized(&mut bar, 1, SMALL, "foo").await;
+    resized(&mut bar, 3, SMALL, "foo").await;
 
     drop(foo);
 
-    resized(&mut bar, 2, LARGE, "foo").await;
+    resized(&mut bar, 5, LARGE, "foo").await;
   }
 
   #[tokio::test]
@@ -477,7 +477,7 @@ mod tests {
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 0, "foo").await;
+    restored(&mut viewer, 1, "foo").await;
 
     let data = (0..=u8::MAX).cycle().take(3000).collect::<Vec<u8>>();
 
@@ -485,7 +485,7 @@ mod tests {
     viewer.input(PANE, b"").await.unwrap();
     viewer.input(PANE, b"bar").await.unwrap();
 
-    output(&mut viewer, 0, &[data.as_slice(), b"bar"].concat()).await;
+    output(&mut viewer, 1, &[data.as_slice(), b"bar"].concat()).await;
   }
 
   #[tokio::test]
@@ -518,15 +518,15 @@ mod tests {
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 0, "foo").await;
+    restored(&mut viewer, 1, "foo").await;
 
     server.keys(b"barbaz");
 
-    buffered(&daemon, 6).await;
+    buffered(&daemon, 7).await;
 
     within(viewer.reconnect(stream(&daemon))).await.unwrap();
 
-    restored(&mut viewer, 6, "foobarbaz").await;
+    restored(&mut viewer, 8, "foobarbaz").await;
   }
 
   #[tokio::test]
@@ -555,17 +555,86 @@ mod tests {
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 0, "foo").await;
+    restored(&mut viewer, 1, "foo").await;
 
     server.keys(b"bar");
 
-    output(&mut viewer, 0, b"bar").await;
+    output(&mut viewer, 1, b"bar").await;
 
     within(viewer.reconnect(stream(&daemon))).await.unwrap();
 
     server.keys(b"baz");
 
-    output(&mut viewer, 3, b"baz").await;
+    output(&mut viewer, 4, b"baz").await;
+  }
+
+  #[tokio::test]
+  async fn snapshots_do_not_tear_the_stream() {
+    let server = TestServer::new(&[
+      "sh",
+      "-c",
+      "stty -opost; i=0; while :; do echo $i; i=$((i+1)); done",
+    ]);
+
+    let daemon = daemon(&server, RING_CAPACITY).await;
+
+    let mut foo = Raw::connect(&daemon).await;
+
+    foo
+      .send(ClientMessage::Watch {
+        have: None,
+        pane: PANE,
+      })
+      .await;
+
+    let collector = tokio::spawn(async move {
+      let mut streams = Vec::<Vec<u8>>::new();
+
+      while streams.iter().map(Vec::len).sum::<usize>() < 1 << 19 {
+        match foo.receive().await.unwrap() {
+          ServerMessage::Output { data, .. } => {
+            streams.last_mut().unwrap().extend(data);
+          }
+          ServerMessage::Snapshot { .. } => streams.push(Vec::new()),
+          ServerMessage::Closed { .. } => panic!("closed"),
+        }
+      }
+
+      streams
+    });
+
+    for _ in 0..20 {
+      let mut bar = Raw::connect(&daemon).await;
+
+      bar
+        .send(ClientMessage::Watch {
+          have: None,
+          pane: PANE,
+        })
+        .await;
+
+      while !matches!(
+        bar.receive().await.unwrap(),
+        ServerMessage::Snapshot { .. }
+      ) {}
+    }
+
+    for stream in within(collector).await.unwrap() {
+      let stream = String::from_utf8(stream).unwrap();
+
+      let lines = stream.split('\n').collect::<Vec<&str>>();
+
+      let numbers = lines
+        .get(1..lines.len() - 1)
+        .unwrap_or_default()
+        .iter()
+        .map(|line| line.parse::<u64>().unwrap())
+        .collect::<Vec<u64>>();
+
+      for pair in numbers.windows(2) {
+        assert_eq!(pair[0] + 1, pair[1]);
+      }
+    }
   }
 
   #[tokio::test]
@@ -657,14 +726,17 @@ mod tests {
     let mut bar = connect(&daemon).await;
 
     foo.watch(PANE).await.unwrap();
+
+    restored(&mut foo, 1, "foo").await;
+
     bar.watch(PANE).await.unwrap();
 
-    restored(&mut foo, 0, "foo").await;
-    restored(&mut bar, 0, "foo").await;
+    restored(&mut foo, 2, "foo").await;
+    restored(&mut bar, 2, "foo").await;
 
     server.keys(b"bar");
 
-    output(&mut foo, 0, b"bar").await;
-    output(&mut bar, 0, b"bar").await;
+    output(&mut foo, 2, b"bar").await;
+    output(&mut bar, 2, b"bar").await;
   }
 }

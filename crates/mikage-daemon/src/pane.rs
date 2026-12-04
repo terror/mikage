@@ -27,7 +27,7 @@ impl Pane {
             pane: id,
           });
         }
-        None => self.snapshots,
+        None => 0,
       },
       Cursor::Waiting(seen) => seen,
     };
@@ -95,6 +95,7 @@ impl Pane {
 
   pub(crate) fn snapshot(&mut self, size: Size, data: Vec<u8>) {
     self.requested = false;
+    self.ring.reset();
     self.size = Some(size);
     self.snapshot = Some((self.ring.end(), size, data));
     self.snapshots += 1;
@@ -153,7 +154,7 @@ mod tests {
 
     pane.snapshot(SIZE, b"foo".into());
 
-    let mut cursor = Cursor::Streaming(0);
+    let mut cursor = Cursor::Streaming(1);
 
     pane.output(b"foobar");
 
@@ -163,8 +164,8 @@ mod tests {
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(6));
-    assert_eq!(cursor, Cursor::Streaming(6));
+    assert_eq!(pane.advance(ID, &mut cursor), restored(8));
+    assert_eq!(cursor, Cursor::Streaming(8));
   }
 
   #[test]
@@ -191,7 +192,7 @@ mod tests {
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(0));
+    assert_eq!(pane.advance(ID, &mut cursor), restored(1));
 
     pane.resize(SIZE);
 
@@ -212,7 +213,7 @@ mod tests {
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(1));
+    assert_eq!(pane.advance(ID, &mut cursor), restored(3));
   }
 
   #[test]
@@ -225,6 +226,30 @@ mod tests {
 
     assert_eq!(pane.advance(ID, &mut cursor), Step::Request);
     assert_eq!(cursor, Cursor::Waiting(1));
+  }
+
+  #[test]
+  fn snapshots_restart_streaming_cursors() {
+    let mut pane = Pane::new(4);
+
+    let mut cursor = pane.wait();
+
+    pane.snapshot(SIZE, b"foo".into());
+
+    assert_eq!(pane.advance(ID, &mut cursor), restored(1));
+
+    pane.output(b"bar");
+
+    assert_eq!(pane.advance(ID, &mut cursor), output(1, b"bar"));
+
+    pane.snapshot(SIZE, b"foo".into());
+
+    assert_eq!(pane.advance(ID, &mut cursor), restored(5));
+    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
+
+    let mut cursor = Cursor::Streaming(9);
+
+    assert_eq!(pane.advance(ID, &mut cursor), restored(5));
   }
 
   #[test]
@@ -257,8 +282,8 @@ mod tests {
 
     pane.output(b"bar");
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(3));
-    assert_eq!(pane.advance(ID, &mut cursor), output(3, b"bar"));
+    assert_eq!(pane.advance(ID, &mut cursor), restored(4));
+    assert_eq!(pane.advance(ID, &mut cursor), output(4, b"bar"));
     assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
   }
 }
