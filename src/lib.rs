@@ -28,7 +28,10 @@ use {
   std::{num::NonZeroU16, path::PathBuf, process},
   tempfile::TempDir,
   test_server::TestServer,
-  tokio::time::{sleep, timeout},
+  tokio::{
+    runtime::{self, Runtime},
+    time::{sleep, timeout},
+  },
 };
 
 pub use {

@@ -138,6 +138,189 @@ impl Client {
 mod tests {
   use super::*;
 
+  const PARTS: &[&str] = &[
+    "\t",
+    "\r",
+    " ",
+    "\"",
+    "# foo",
+    "$FOO",
+    "%endif",
+    "%hidden FOO=bar",
+    "%if 1",
+    "'",
+    "FOO=bar",
+    "\\",
+    "display-message -p foo",
+    "kill-session -t bar",
+    "{",
+    "}",
+    "~",
+  ];
+
+  const SEPARATORS: &[&str] = &["", " ", " ; ", " \\; ", ";"];
+
+  struct Session {
+    client: Client,
+    runtime: Runtime,
+    updates: mpsc::UnboundedReceiver<Result<Update>>,
+  }
+
+  impl Session {
+    fn run<F: Future>(runtime: &Runtime, future: F) -> F::Output {
+      runtime.block_on(async {
+        timeout(Duration::from_secs(10), future).await.unwrap()
+      })
+    }
+  }
+
+  #[hegel::state_machine]
+  #[allow(clippy::needless_pass_by_value)]
+  impl Session {
+    #[rule]
+    fn batch(&mut self, tc: TestCase) {
+      let foo = tc.draw(token());
+      let bar = tc.draw(token());
+
+      assert_eq!(
+        Self::run(
+          &self.runtime,
+          self.client.commands([display(&foo), display(&bar)])
+        )
+        .unwrap(),
+        [[foo.as_bytes()], [bar.as_bytes()]],
+      );
+    }
+
+    #[rule]
+    fn command(&mut self, tc: TestCase) {
+      let foo = tc.draw(token());
+
+      assert_eq!(
+        Self::run(&self.runtime, self.client.command(&display(&foo))).unwrap(),
+        [foo.as_bytes()],
+      );
+    }
+
+    #[rule]
+    fn concurrent(&mut self, tc: TestCase) {
+      let foo = tc.draw(token());
+      let bar = tc.draw(token());
+      let baz = tc.draw(token());
+
+      let command = display(&foo);
+
+      let (first, second, third) = Self::run(&self.runtime, async {
+        tokio::join!(
+          self.client.command(&command),
+          self.client.commands([display(&bar), display(&baz)]),
+          self.client.command("kill-session -t bar"),
+        )
+      });
+
+      assert_eq!(first.unwrap(), [foo.as_bytes()]);
+      assert_eq!(second.unwrap(), [[bar.as_bytes()], [baz.as_bytes()]]);
+
+      assert_eq!(
+        third.unwrap_err().to_string(),
+        "tmux command failed: can't find session: bar",
+      );
+    }
+
+    #[rule]
+    fn failure(&mut self, tc: TestCase) {
+      let foo = tc.draw(token());
+      let index = tc.draw(generators::integers::<usize>().max_value(2));
+
+      let mut commands = [display(&foo), display(&foo), display(&foo)];
+
+      commands[index] = "kill-session -t bar".into();
+
+      assert_eq!(
+        Self::run(&self.runtime, self.client.commands(commands))
+          .unwrap_err()
+          .to_string(),
+        "tmux command failed: can't find session: bar",
+      );
+    }
+
+    #[rule]
+    fn invalid(&mut self, tc: TestCase) {
+      let before = tc.draw(generators::text());
+      let after = tc.draw(generators::text());
+
+      let command = format!("{before}\n{after}");
+
+      assert_eq!(
+        Self::run(&self.runtime, self.client.command(&command))
+          .unwrap_err()
+          .to_string(),
+        format!("invalid command `{}`", command.escape_default()),
+      );
+    }
+
+    #[rule]
+    fn silent(&mut self, tc: TestCase) {
+      let command = tc.draw(generators::sampled_from(
+        [" ", "# foo", "%hidden FOO=bar", "FOO=bar"].as_slice(),
+      ));
+
+      assert_eq!(
+        Self::run(&self.runtime, self.client.command(command))
+          .unwrap_err()
+          .to_string(),
+        format!("expected 1 replies to `{command}` but received 0"),
+      );
+    }
+
+    #[rule]
+    fn snapshot(&mut self, _: TestCase) {
+      Self::run(&self.runtime, self.client.snapshot(PaneId(0))).unwrap();
+
+      while !matches!(
+        Self::run(&self.runtime, self.updates.recv())
+          .unwrap()
+          .unwrap(),
+        Update::Snapshot(Snapshot {
+          pane: PaneId(0),
+          ..
+        }),
+      ) {}
+    }
+
+    #[rule]
+    fn split(&mut self, tc: TestCase) {
+      let foo = tc.draw(token());
+      let bar = tc.draw(token());
+
+      let command = format!("{} ; {}", display(&foo), display(&bar));
+
+      assert_eq!(
+        Self::run(&self.runtime, self.client.command(&command))
+          .unwrap_err()
+          .to_string(),
+        format!(
+          "expected 1 replies to `{}` but received 2",
+          command.escape_default(),
+        ),
+      );
+    }
+
+    #[invariant]
+    fn synchronized(&mut self, tc: TestCase) {
+      let foo = tc.draw(token());
+
+      assert_eq!(
+        Self::run(&self.runtime, self.client.command(&display(&foo))).unwrap(),
+        [foo.as_bytes()],
+      );
+    }
+  }
+
+  fn display(token: &str) -> String {
+    format!("display-message -p -- '{token}'")
+  }
+
   async fn next(
     updates: &mut mpsc::UnboundedReceiver<Result<Update>>,
   ) -> Option<Update> {
@@ -370,5 +553,75 @@ mod tests {
 
       assert_eq!(format!("{row} {column}").as_bytes(), cursor.concat());
     }
+  }
+
+  #[tokio::test]
+  #[hegel::test(profile = "tmux")]
+  async fn lines_keep_replies_matched(tc: TestCase) {
+    let parts = tc.draw(
+      generators::vecs(generators::sampled_from(PARTS))
+        .min_size(1)
+        .max_size(4),
+    );
+
+    let separators = tc.draw(
+      generators::vecs(generators::sampled_from(SEPARATORS))
+        .min_size(parts.len())
+        .max_size(parts.len()),
+    );
+
+    let line = parts
+      .iter()
+      .zip(separators)
+      .flat_map(|(part, separator)| [*part, separator])
+      .collect::<String>();
+
+    let server = TestServer::new(&["cat"]);
+
+    let (client, _updates) =
+      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+
+    timeout(Duration::from_secs(5), client.command(&line))
+      .await
+      .unwrap()
+      .ok();
+
+    assert_eq!(
+      timeout(
+        Duration::from_secs(5),
+        client.command("display-message -p bar")
+      )
+      .await
+      .unwrap()
+      .unwrap(),
+      [b"bar"],
+    );
+  }
+
+  #[hegel::test(profile = "tmux")]
+  fn replies_reach_their_callers(tc: TestCase) {
+    let runtime = runtime::Builder::new_current_thread()
+      .enable_all()
+      .build()
+      .unwrap();
+
+    let server = TestServer::new(&["cat"]);
+
+    let (client, updates) = runtime
+      .block_on(Client::attach(Some(&server.socket()), "foo"))
+      .unwrap();
+
+    hegel::stateful::machine(Session {
+      client,
+      runtime,
+      updates,
+    })
+    .run(tc);
+  }
+
+  fn token() -> impl hegel::generators::PrintableGenerator<String> {
+    generators::text()
+      .alphabet("abcxyzABCXYZ019 _-.,:/+=@~^&*()[]{}<>|!?;$\\\"")
+      .min_size(1)
   }
 }
