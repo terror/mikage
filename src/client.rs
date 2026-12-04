@@ -142,6 +142,62 @@ impl Client {
 mod tests {
   use super::*;
 
+  const OPERATIONS: &[&str] = &[
+    "\t",
+    "\n",
+    "\r",
+    "\r\n",
+    "\x08",
+    "\x1b=",
+    "\x1b>",
+    "\x1bM",
+    "\x1b[0m",
+    "\x1b[1K",
+    "\x1b[1m",
+    "\x1b[2J",
+    "\x1b[38;5;{m}m",
+    "\x1b[3{n}m",
+    "\x1b[4{n}m",
+    "\x1b[7m",
+    "\x1b[?1000h",
+    "\x1b[?1000l",
+    "\x1b[?1002h",
+    "\x1b[?1002l",
+    "\x1b[?1003h",
+    "\x1b[?1003l",
+    "\x1b[?1005h",
+    "\x1b[?1005l",
+    "\x1b[?1006h",
+    "\x1b[?1006l",
+    "\x1b[?1049h",
+    "\x1b[?1049l",
+    "\x1b[?1h",
+    "\x1b[?1l",
+    "\x1b[?2004h",
+    "\x1b[?2004l",
+    "\x1b[?25h",
+    "\x1b[?25l",
+    "\x1b[?6h",
+    "\x1b[?6l",
+    "\x1b[J",
+    "\x1b[K",
+    "\x1b[{m}C",
+    "\x1b[{m}D",
+    "\x1b[{m}G",
+    "\x1b[{m}P",
+    "\x1b[{m}X",
+    "\x1b[{m}@",
+    "\x1b[{n}A",
+    "\x1b[{n}B",
+    "\x1b[{n}L",
+    "\x1b[{n}M",
+    "\x1b[{n}S",
+    "\x1b[{n}T",
+    "\x1b[{n}d",
+    "\x1b[{n};{m}H",
+    "\x1b[{n};{m}r",
+  ];
+
   const PARTS: &[&str] = &[
     "\t",
     "\r",
@@ -324,6 +380,62 @@ mod tests {
         [foo.as_bytes()],
       );
     }
+  }
+
+  type Cell = (String, bool, bool, vt100::Color, vt100::Color);
+
+  fn cells(terminal: &vt100::Parser) -> Vec<Vec<Cell>> {
+    let screen = terminal.screen();
+
+    (0..10)
+      .map(|row| {
+        (0..40)
+          .map(|column| {
+            let cell = screen.cell(row, column).unwrap();
+
+            if cell.has_contents() {
+              (
+                cell.contents().to_string(),
+                cell.bold(),
+                cell.inverse(),
+                cell.fgcolor(),
+                cell.bgcolor(),
+              )
+            } else {
+              (
+                " ".into(),
+                false,
+                false,
+                vt100::Color::Default,
+                cell.bgcolor(),
+              )
+            }
+          })
+          .collect()
+      })
+      .collect()
+  }
+
+  async fn consume(
+    updates: &mut mpsc::UnboundedReceiver<Result<Update>>,
+    terminals: &mut [&mut vt100::Parser],
+    count: usize,
+  ) {
+    let mut consumed = 0;
+
+    while consumed < count {
+      if let Update::Notification(Notification::Output { data, .. }) =
+        next(updates).await.unwrap()
+      {
+        for terminal in &mut *terminals {
+          terminal.process(&data);
+        }
+
+        consumed += data.len();
+      }
+    }
+
+    assert_eq!(consumed, count);
   }
 
   fn display(token: &str) -> String {
@@ -645,6 +757,31 @@ mod tests {
     );
   }
 
+  fn program(tc: &TestCase) -> Vec<String> {
+    let count =
+      tc.draw_silent(generators::integers::<u8>().min_value(1).max_value(20));
+
+    (0..count)
+      .map(|_| {
+        if tc.draw_silent(generators::booleans()) {
+          return tc.draw_silent(
+            generators::text()
+              .alphabet("abcXYZ019 !#%&*+-./:;<=>?@[]^_{|}~éλ")
+              .min_size(1)
+              .max_size(50),
+          );
+        }
+
+        let n = tc.draw_silent(generators::integers::<u8>().max_value(12));
+        let m = tc.draw_silent(generators::integers::<u8>().max_value(45));
+
+        tc.draw_silent(generators::sampled_from(OPERATIONS))
+          .replace("{n}", &n.to_string())
+          .replace("{m}", &m.to_string())
+      })
+      .collect()
+  }
+
   #[hegel::test(profile = "tmux")]
   fn replies_reach_their_callers(tc: TestCase) {
     let runtime = runtime::Builder::new_current_thread()
@@ -664,6 +801,168 @@ mod tests {
       updates,
     })
     .run(tc);
+  }
+
+  async fn restore(
+    client: &Client,
+    updates: &mut mpsc::UnboundedReceiver<Result<Update>>,
+  ) -> vt100::Parser {
+    client.snapshot(PaneId(0)).await.unwrap();
+
+    let snapshot = loop {
+      if let Update::Snapshot(snapshot) = next(updates).await.unwrap() {
+        break snapshot;
+      }
+    };
+
+    let mut terminal = vt100::Parser::new(
+      NonZeroU16::new(snapshot.rows).unwrap(),
+      NonZeroU16::new(snapshot.columns).unwrap(),
+      0,
+    );
+
+    terminal.process(&snapshot.data);
+
+    terminal
+  }
+
+  async fn send(client: &Client, data: &[u8]) {
+    for chunk in data.chunks(64) {
+      client
+        .command(&format!(
+          "send-keys -t %0 -H{}",
+          chunk
+            .iter()
+            .fold(String::new(), |keys, byte| format!("{keys} {byte:02x}")),
+        ))
+        .await
+        .unwrap();
+    }
+  }
+
+  #[tokio::test]
+  #[hegel::test(profile = "tmux")]
+  async fn snapshots_resume_the_stream(tc: TestCase) {
+    let program = program(&tc);
+
+    let index =
+      tc.draw(generators::integers::<usize>().max_value(program.len() - 1));
+
+    let operation = &program[index];
+
+    let offset =
+      tc.draw(generators::integers::<usize>().max_value(operation.len() - 1));
+
+    let offset = (0..=offset)
+      .rev()
+      .find(|&offset| operation.is_char_boundary(offset))
+      .unwrap();
+
+    let before =
+      [&program[..index].concat(), "\x1b[m", &operation[..offset]].concat();
+
+    let after = [&operation[offset..], &program[index + 1..].concat()].concat();
+
+    tc.note(&format!("{before:?} {after:?}"));
+
+    let (before, after) = (before.as_bytes(), after.as_bytes());
+
+    let server = TestServer::new(&[
+      "sh",
+      "-c",
+      "stty raw -echo && printf foo && exec cat",
+    ]);
+
+    let (client, mut updates) =
+      Client::attach(Some(&server.socket()), "foo").await.unwrap();
+
+    while client
+      .command("display-message -p -t %0 '#{cursor_x}'")
+      .await
+      .unwrap()
+      != [b"3"]
+    {
+      sleep(Duration::from_millis(5)).await;
+    }
+
+    let mut reference = restore(&client, &mut updates).await;
+
+    send(&client, before).await;
+
+    consume(&mut updates, &mut [&mut reference], before.len()).await;
+
+    let mut restored = restore(&client, &mut updates).await;
+
+    send(&client, after).await;
+
+    consume(
+      &mut updates,
+      &mut [&mut reference, &mut restored],
+      after.len(),
+    )
+    .await;
+
+    let [screen, expected] = client
+      .commands([
+        "capture-pane -e -N -p -t %0",
+        "display-message -p -t %0 '#{cursor_y} #{cursor_x} \
+         #{?alternate_on,1,0} #{?keypad_cursor_flag,1,0} \
+         #{?keypad_flag,1,0} #{?bracket_paste_flag,1,0} #{?cursor_flag,1,0} \
+         #{?mouse_standard_flag,1,0} #{?mouse_button_flag,1,0} \
+         #{?mouse_all_flag,1,0} #{?mouse_utf8_flag,1,0} \
+         #{?mouse_sgr_flag,1,0}'",
+      ])
+      .await
+      .unwrap();
+
+    let mut actual = vt100::Parser::new(
+      NonZeroU16::new(10).unwrap(),
+      NonZeroU16::new(40).unwrap(),
+      0,
+    );
+
+    for (row, line) in screen.iter().enumerate() {
+      actual.process(format!("\x1b[{};1H", row + 1).as_bytes());
+      actual.process(line);
+    }
+
+    tc.assume(
+      cells(&reference) == cells(&actual)
+        && [state(&reference).into_bytes()] == expected.as_slice(),
+    );
+
+    assert_eq!(
+      (cells(&restored), state(&restored)),
+      (cells(&reference), state(&reference)),
+    );
+  }
+
+  fn state(terminal: &vt100::Parser) -> String {
+    let screen = terminal.screen();
+
+    let (row, column) = screen.cursor_position();
+
+    let mouse = match screen.mouse_protocol_mode() {
+      vt100::MouseProtocolMode::None => "0 0 0",
+      vt100::MouseProtocolMode::ButtonMotion => "0 1 0",
+      vt100::MouseProtocolMode::AnyMotion => "0 0 1",
+      _ => "1 0 0",
+    };
+
+    let encoding = match screen.mouse_protocol_encoding() {
+      vt100::MouseProtocolEncoding::Default => "0 0",
+      vt100::MouseProtocolEncoding::Utf8 => "1 0",
+      vt100::MouseProtocolEncoding::Sgr => "0 1",
+    };
+
+    format!(
+      "{row} {column} {} {} {} {} {} {mouse} {encoding}",
+      u8::from(screen.alternate_screen()),
+      u8::from(screen.application_cursor()),
+      u8::from(screen.application_keypad()),
+      u8::from(screen.bracketed_paste()),
+      u8::from(!screen.hide_cursor()),
+    )
   }
 
   fn token() -> impl hegel::generators::PrintableGenerator<String> {
