@@ -136,6 +136,11 @@ impl Daemon {
 mod tests {
   use super::*;
 
+  const INITIAL: Size = Size {
+    columns: 40,
+    rows: 10,
+  };
+
   const LARGE: Size = Size {
     columns: 80,
     rows: 24,
@@ -155,29 +160,20 @@ mod tests {
     writer: FrameWriter<WriteHalf<DuplexStream>>,
   }
 
+  struct Test {
+    daemon: Arc<Daemon>,
+    server: TestServer,
+  }
+
+  trait ViewerExt {
+    async fn message(&mut self) -> Option<ServerMessage>;
+
+    async fn output(&mut self, offset: u64, expected: &[u8]);
+
+    async fn snapshot(&mut self, offset: u64, size: Size, expected: &str);
+  }
+
   impl Raw {
-    async fn connect(daemon: &Arc<Daemon>) -> Self {
-      let mut raw = Self::open(daemon);
-
-      assert_eq!(
-        within(Hello::connect(&mut raw.reader, &mut raw.writer))
-          .await
-          .unwrap(),
-        daemon.instance,
-      );
-
-      raw
-    }
-
-    fn open(daemon: &Arc<Daemon>) -> Self {
-      let (reader, writer) = split(stream(daemon));
-
-      Self {
-        reader: FrameReader::new(reader),
-        writer: FrameWriter::new(writer),
-      }
-    }
-
     async fn receive(&mut self) -> Option<ServerMessage> {
       within(self.reader.receive()).await.unwrap()
     }
@@ -187,194 +183,186 @@ mod tests {
     }
   }
 
-  async fn buffered(daemon: &Daemon, end: u64) {
-    within(async {
-      let mut changes = daemon.changes.subscribe();
+  impl Test {
+    async fn buffered(&self, end: u64) {
+      within(async {
+        let mut changes = self.daemon.changes.subscribe();
 
-      while daemon.state.lock().await.pane(PANE).end() != end {
-        changes.changed().await.unwrap();
+        while self.daemon.state.lock().await.pane(PANE).end() != end {
+          changes.changed().await.unwrap();
+        }
+      })
+      .await;
+    }
+
+    async fn new(capacity: usize) -> Self {
+      Self::serve(TestServer::echo(), capacity).await
+    }
+
+    async fn raw(&self) -> Raw {
+      let (reader, writer) = split(self.stream());
+
+      let mut raw = Raw {
+        reader: FrameReader::new(reader),
+        writer: FrameWriter::new(writer),
+      };
+
+      assert_eq!(
+        within(Hello::connect(&mut raw.reader, &mut raw.writer))
+          .await
+          .unwrap(),
+        self.daemon.instance,
+      );
+
+      raw
+    }
+
+    async fn serve(server: TestServer, capacity: usize) -> Self {
+      let (client, updates) =
+        within(Client::attach(Some(&server.socket()), "foo"))
+          .await
+          .unwrap();
+
+      let (daemon, driver) = Daemon::with_capacity(client, updates, capacity);
+
+      tokio::spawn(driver);
+
+      Self { daemon, server }
+    }
+
+    fn stream(&self) -> DuplexStream {
+      let (client, server) = duplex(1 << 16);
+
+      let daemon = self.daemon.clone();
+
+      tokio::spawn(async move { daemon.serve(server).await });
+
+      client
+    }
+
+    async fn viewer(&self) -> Viewer<DuplexStream> {
+      within(Viewer::connect(self.stream())).await.unwrap()
+    }
+  }
+
+  impl ViewerExt for Viewer<DuplexStream> {
+    async fn message(&mut self) -> Option<ServerMessage> {
+      within(self.next()).await.unwrap()
+    }
+
+    async fn output(&mut self, offset: u64, expected: &[u8]) {
+      let mut received = Vec::new();
+
+      while received.len() < expected.len() {
+        let Some(ServerMessage::Output {
+          data,
+          offset: start,
+          pane: PANE,
+        }) = self.message().await
+        else {
+          panic!("expected output");
+        };
+
+        assert_eq!(start, offset + received.len() as u64);
+
+        received.extend(data);
       }
-    })
-    .await;
-  }
 
-  async fn connect(daemon: &Arc<Daemon>) -> Viewer<DuplexStream> {
-    within(Viewer::connect(stream(daemon))).await.unwrap()
-  }
+      assert_eq!(received, expected);
+    }
 
-  async fn daemon(server: &TestServer, capacity: usize) -> Arc<Daemon> {
-    let (client, updates) =
-      within(Client::attach(Some(&server.socket()), "foo"))
-        .await
-        .unwrap();
-
-    let (daemon, driver) = Daemon::with_capacity(client, updates, capacity);
-
-    tokio::spawn(driver);
-
-    daemon
-  }
-
-  async fn next(viewer: &mut Viewer<DuplexStream>) -> Option<ServerMessage> {
-    within(viewer.next()).await.unwrap()
-  }
-
-  async fn output(
-    viewer: &mut Viewer<DuplexStream>,
-    offset: u64,
-    expected: &[u8],
-  ) {
-    let mut received = Vec::new();
-
-    while received.len() < expected.len() {
-      let Some(ServerMessage::Output {
+    async fn snapshot(&mut self, offset: u64, size: Size, expected: &str) {
+      let Some(ServerMessage::Snapshot {
         data,
         offset: start,
         pane: PANE,
-      }) = next(viewer).await
+        size: actual,
+      }) = self.message().await
       else {
-        panic!("expected output");
+        panic!("expected snapshot");
       };
 
-      assert_eq!(start, offset + received.len() as u64);
+      assert_eq!((start, actual), (offset, size));
 
-      received.extend(data);
+      let mut terminal = vt100::Parser::new(
+        NonZeroU16::new(size.rows).unwrap(),
+        NonZeroU16::new(size.columns).unwrap(),
+        0,
+      );
+
+      terminal.process(&data);
+
+      assert_eq!(terminal.screen().contents().trim_end(), expected);
     }
-
-    assert_eq!(received, expected);
-  }
-
-  async fn resized(
-    viewer: &mut Viewer<DuplexStream>,
-    offset: u64,
-    size: Size,
-    expected: &str,
-  ) {
-    let Some(ServerMessage::Snapshot {
-      data,
-      offset: start,
-      pane: PANE,
-      size: actual,
-    }) = next(viewer).await
-    else {
-      panic!("expected snapshot");
-    };
-
-    assert_eq!((start, actual), (offset, size));
-
-    let mut terminal = vt100::Parser::new(
-      NonZeroU16::new(size.rows).unwrap(),
-      NonZeroU16::new(size.columns).unwrap(),
-      0,
-    );
-
-    terminal.process(&data);
-
-    assert_eq!(terminal.screen().contents().trim_end(), expected);
-  }
-
-  async fn restored(
-    viewer: &mut Viewer<DuplexStream>,
-    offset: u64,
-    expected: &str,
-  ) {
-    resized(
-      viewer,
-      offset,
-      Size {
-        columns: 40,
-        rows: 10,
-      },
-      expected,
-    )
-    .await;
-  }
-
-  fn stream(daemon: &Arc<Daemon>) -> DuplexStream {
-    let (client, server) = duplex(1 << 16);
-
-    let daemon = daemon.clone();
-
-    tokio::spawn(async move { daemon.serve(server).await });
-
-    client
   }
 
   #[tokio::test]
   async fn claims_on_missing_windows_are_ignored() {
-    let server = TestServer::echo();
+    let test = Test::new(16).await;
 
-    let daemon = daemon(&server, 16).await;
-
-    let mut viewer = connect(&daemon).await;
+    let mut viewer = test.viewer().await;
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 1, "foo").await;
+    viewer.snapshot(1, INITIAL, "foo").await;
 
     viewer.claim(WindowId(1), SMALL).await.unwrap();
 
-    resized(&mut viewer, 3, LARGE, "foo").await;
+    viewer.snapshot(3, LARGE, "foo").await;
 
     viewer.input(PANE, b"bar").await.unwrap();
 
-    output(&mut viewer, 3, b"bar").await;
+    viewer.output(3, b"bar").await;
   }
 
   #[tokio::test]
   async fn claims_resize_the_window() {
-    let server = TestServer::echo();
+    let test = Test::new(16).await;
 
-    let daemon = daemon(&server, 16).await;
-
-    let mut viewer = connect(&daemon).await;
+    let mut viewer = test.viewer().await;
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 1, "foo").await;
+    viewer.snapshot(1, INITIAL, "foo").await;
 
     viewer.claim(WINDOW, SMALL).await.unwrap();
 
-    resized(&mut viewer, 3, SMALL, "foo").await;
+    viewer.snapshot(3, SMALL, "foo").await;
 
     viewer.release(WINDOW).await.unwrap();
 
-    resized(&mut viewer, 5, LARGE, "foo").await;
+    viewer.snapshot(5, LARGE, "foo").await;
   }
 
   #[tokio::test]
   async fn disconnecting_releases_claims() {
-    let server = TestServer::echo();
+    let test = Test::new(16).await;
 
-    let daemon = daemon(&server, 16).await;
-
-    let mut foo = connect(&daemon).await;
-    let mut bar = connect(&daemon).await;
+    let mut foo = test.viewer().await;
+    let mut bar = test.viewer().await;
 
     bar.watch(PANE).await.unwrap();
 
-    restored(&mut bar, 1, "foo").await;
+    bar.snapshot(1, INITIAL, "foo").await;
 
     foo.claim(WINDOW, SMALL).await.unwrap();
 
-    resized(&mut bar, 3, SMALL, "foo").await;
+    bar.snapshot(3, SMALL, "foo").await;
 
     drop(foo);
 
-    resized(&mut bar, 5, LARGE, "foo").await;
+    bar.snapshot(5, LARGE, "foo").await;
   }
 
   #[tokio::test]
   async fn input_reaches_the_pane() {
-    let server = TestServer::echo();
+    let test = Test::new(1 << 16).await;
 
-    let daemon = daemon(&server, 1 << 16).await;
-
-    let mut viewer = connect(&daemon).await;
+    let mut viewer = test.viewer().await;
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 1, "foo").await;
+    viewer.snapshot(1, INITIAL, "foo").await;
 
     let data = (0..=u8::MAX).cycle().take(3000).collect::<Vec<u8>>();
 
@@ -382,23 +370,21 @@ mod tests {
     viewer.input(PANE, b"").await.unwrap();
     viewer.input(PANE, b"bar").await.unwrap();
 
-    output(&mut viewer, 1, &[data.as_slice(), b"bar"].concat()).await;
+    viewer.output(1, &[data.as_slice(), b"bar"].concat()).await;
   }
 
   #[tokio::test]
   async fn input_to_missing_panes_closes_them() {
-    let server = TestServer::echo();
+    let test = Test::new(16).await;
 
-    let daemon = daemon(&server, 16).await;
-
-    let mut viewer = connect(&daemon).await;
+    let mut viewer = test.viewer().await;
 
     viewer.input(PaneId(1), b"foo").await.unwrap();
 
     within(async {
-      let mut changes = daemon.changes.subscribe();
+      let mut changes = test.daemon.changes.subscribe();
 
-      while !daemon.state.lock().await.pane(PaneId(1)).closed() {
+      while !test.daemon.state.lock().await.pane(PaneId(1)).closed() {
         changes.changed().await.unwrap();
       }
     })
@@ -407,75 +393,71 @@ mod tests {
 
   #[tokio::test]
   async fn lagging_viewers_are_sent_a_snapshot() {
-    let server = TestServer::echo();
+    let test = Test::new(4).await;
 
-    let daemon = daemon(&server, 4).await;
-
-    let mut viewer = connect(&daemon).await;
+    let mut viewer = test.viewer().await;
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 1, "foo").await;
+    viewer.snapshot(1, INITIAL, "foo").await;
 
-    server.keys(b"barbaz");
+    test.server.keys(b"barbaz");
 
-    buffered(&daemon, 7).await;
+    test.buffered(7).await;
 
-    within(viewer.reconnect(stream(&daemon))).await.unwrap();
+    within(viewer.reconnect(test.stream())).await.unwrap();
 
-    restored(&mut viewer, 8, "foobarbaz").await;
+    viewer.snapshot(8, INITIAL, "foobarbaz").await;
   }
 
   #[tokio::test]
   async fn missing_panes_are_closed() {
-    let server = TestServer::echo();
+    let test = Test::new(16).await;
 
-    let daemon = daemon(&server, 16).await;
-
-    let mut viewer = connect(&daemon).await;
+    let mut viewer = test.viewer().await;
 
     viewer.watch(PaneId(1)).await.unwrap();
 
     assert_eq!(
-      next(&mut viewer).await,
+      viewer.message().await,
       Some(ServerMessage::Closed { pane: PaneId(1) }),
     );
   }
 
   #[tokio::test]
   async fn reconnecting_viewers_resume_from_their_offset() {
-    let server = TestServer::echo();
+    let test = Test::new(Ring::CAPACITY).await;
 
-    let daemon = daemon(&server, Ring::CAPACITY).await;
-
-    let mut viewer = connect(&daemon).await;
+    let mut viewer = test.viewer().await;
 
     viewer.watch(PANE).await.unwrap();
 
-    restored(&mut viewer, 1, "foo").await;
+    viewer.snapshot(1, INITIAL, "foo").await;
 
-    server.keys(b"bar");
+    test.server.keys(b"bar");
 
-    output(&mut viewer, 1, b"bar").await;
+    viewer.output(1, b"bar").await;
 
-    within(viewer.reconnect(stream(&daemon))).await.unwrap();
+    within(viewer.reconnect(test.stream())).await.unwrap();
 
-    server.keys(b"baz");
+    test.server.keys(b"baz");
 
-    output(&mut viewer, 4, b"baz").await;
+    viewer.output(4, b"baz").await;
   }
 
   #[tokio::test]
   async fn snapshots_do_not_tear_the_stream() {
-    let server = TestServer::new(&[
-      "sh",
-      "-c",
-      "stty -opost; i=0; while :; do echo $i; i=$((i+1)); done",
-    ]);
+    let test = Test::serve(
+      TestServer::new(&[
+        "sh",
+        "-c",
+        "stty -opost; i=0; while :; do echo $i; i=$((i+1)); done",
+      ]),
+      Ring::CAPACITY,
+    )
+    .await;
 
-    let daemon = daemon(&server, Ring::CAPACITY).await;
-
-    let mut foo = Raw::connect(&daemon).await;
+    let mut foo = test.raw().await;
 
     foo
       .send(ClientMessage::Watch {
@@ -501,7 +483,7 @@ mod tests {
     });
 
     for _ in 0..20 {
-      let mut bar = Raw::connect(&daemon).await;
+      let mut bar = test.raw().await;
 
       bar
         .send(ClientMessage::Watch {
@@ -558,16 +540,14 @@ mod tests {
 
     assert_eq!(result.unwrap_err().to_string(), "daemon stopped",);
 
-    assert_eq!(next(&mut viewer).await, None);
+    assert_eq!(viewer.message().await, None);
   }
 
   #[tokio::test]
   async fn unwatched_panes_are_not_sent() {
-    let server = TestServer::echo();
+    let test = Test::new(16).await;
 
-    let daemon = daemon(&server, 16).await;
-
-    let mut raw = Raw::connect(&daemon).await;
+    let mut raw = test.raw().await;
 
     raw
       .send(ClientMessage::Watch {
@@ -590,9 +570,9 @@ mod tests {
       Some(ServerMessage::Closed { pane: PaneId(1) }),
     );
 
-    server.keys(b"bar");
+    test.server.keys(b"bar");
 
-    buffered(&daemon, 3).await;
+    test.buffered(3).await;
 
     raw
       .send(ClientMessage::Watch {
@@ -601,7 +581,7 @@ mod tests {
       })
       .await;
 
-    server.keys(b"baz");
+    test.server.keys(b"baz");
 
     assert_eq!(
       raw.receive().await,
@@ -626,25 +606,23 @@ mod tests {
 
   #[tokio::test]
   async fn viewers_share_panes() {
-    let server = TestServer::echo();
+    let test = Test::new(16).await;
 
-    let daemon = daemon(&server, 16).await;
-
-    let mut foo = connect(&daemon).await;
-    let mut bar = connect(&daemon).await;
+    let mut foo = test.viewer().await;
+    let mut bar = test.viewer().await;
 
     foo.watch(PANE).await.unwrap();
 
-    restored(&mut foo, 1, "foo").await;
+    foo.snapshot(1, INITIAL, "foo").await;
 
     bar.watch(PANE).await.unwrap();
 
-    restored(&mut foo, 2, "foo").await;
-    restored(&mut bar, 2, "foo").await;
+    foo.snapshot(2, INITIAL, "foo").await;
+    bar.snapshot(2, INITIAL, "foo").await;
 
-    server.keys(b"bar");
+    test.server.keys(b"bar");
 
-    output(&mut foo, 2, b"bar").await;
-    output(&mut bar, 2, b"bar").await;
+    foo.output(2, b"bar").await;
+    bar.output(2, b"bar").await;
   }
 }
