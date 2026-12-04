@@ -58,10 +58,10 @@ jobs:
     strategy:
       matrix:
         shard:
+        - 0
         - 1
         - 2
         - 3
-        - 4
 
     runs-on: ubuntu-latest
 
