@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) struct FrameReader<R> {
+pub struct FrameReader<R> {
   buffer: Vec<u8>,
   reader: R,
 }
@@ -27,16 +27,15 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
     Ok(Some(message))
   }
 
-  pub(crate) fn new(reader: R) -> Self {
+  #[must_use]
+  pub fn new(reader: R) -> Self {
     Self {
       buffer: Vec::new(),
       reader,
     }
   }
 
-  pub(crate) async fn receive<T: DeserializeOwned>(
-    &mut self,
-  ) -> Result<Option<T>> {
+  pub async fn receive<T: DeserializeOwned>(&mut self) -> Result<Option<T>> {
     loop {
       if let Some(message) = self.decode()? {
         return Ok(Some(message));

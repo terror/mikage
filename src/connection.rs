@@ -39,7 +39,6 @@ impl Connection<'_> {
   ) -> Result {
     while let Some(message) = reader.receive().await? {
       match message {
-        ClientMessage::Hello { .. } => return error::Handshake.fail(),
         ClientMessage::Unwatch { pane } => {
           self.cursors.lock().await.remove(&pane);
         }

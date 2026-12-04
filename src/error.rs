@@ -34,7 +34,7 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     length: usize,
   },
-  #[snafu(display("peer violated the handshake"))]
+  #[snafu(display("peer does not speak the mikage protocol"))]
   Handshake { backtrace: Option<Backtrace> },
   #[snafu(display(
     "output for pane {pane} starts at offset {received} but offset \

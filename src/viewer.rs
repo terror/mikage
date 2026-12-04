@@ -16,7 +16,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
       ServerMessage::Closed { pane } => {
         Ok(self.offsets.remove(&pane).map(|_| message))
       }
-      ServerMessage::Hello { .. } => error::Handshake.fail(),
       ServerMessage::Output { data, offset, pane } => {
         let Some(Some(expected)) = self.offsets.get_mut(&pane) else {
           return Ok(None);
@@ -67,7 +66,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
     let mut reader = FrameReader::new(reader);
     let mut writer = FrameWriter::new(writer);
 
-    let instance = Self::handshake(&mut reader, &mut writer).await?;
+    let instance = Hello::connect(&mut reader, &mut writer).await?;
 
     Ok(Self {
       instance,
@@ -75,31 +74,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
       reader,
       writer,
     })
-  }
-
-  async fn handshake(
-    reader: &mut FrameReader<ReadHalf<S>>,
-    writer: &mut FrameWriter<WriteHalf<S>>,
-  ) -> Result<u64> {
-    writer
-      .send(&ClientMessage::Hello { version: VERSION })
-      .await?;
-
-    let ServerMessage::Hello { instance, version } =
-      reader.receive().await?.context(error::Closed)?
-    else {
-      return error::Handshake.fail();
-    };
-
-    ensure!(
-      version == VERSION,
-      error::Version {
-        ours: VERSION,
-        theirs: version,
-      },
-    );
-
-    Ok(instance)
   }
 
   pub async fn next(&mut self) -> Result<Option<ServerMessage>> {
@@ -118,7 +92,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Viewer<S> {
     let mut reader = FrameReader::new(reader);
     let mut writer = FrameWriter::new(writer);
 
-    let instance = Self::handshake(&mut reader, &mut writer).await?;
+    let instance = Hello::connect(&mut reader, &mut writer).await?;
 
     if instance != self.instance {
       for offset in self.offsets.values_mut() {
@@ -188,14 +162,9 @@ mod tests {
         writer: FrameWriter::new(writer),
       };
 
-      peer.expect(ClientMessage::Hello { version: VERSION }).await;
-
-      peer
-        .send(ServerMessage::Hello {
-          instance,
-          version: VERSION,
-        })
-        .await;
+      within(Hello::accept(&mut peer.reader, &mut peer.writer, instance))
+        .await
+        .unwrap();
 
       peer
     }
@@ -269,45 +238,6 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn handshake_errors() {
-    async fn case(reply: Option<ServerMessage>, expected: &str) {
-      let (client, server) = duplex(1024);
-
-      let (viewer, ()) = tokio::join!(within(Viewer::connect(client)), async {
-        let (reader, writer) = split(server);
-
-        assert_eq!(
-          within(FrameReader::new(reader).receive()).await.unwrap(),
-          Some(ClientMessage::Hello { version: VERSION }),
-        );
-
-        if let Some(reply) = reply {
-          FrameWriter::new(writer).send(&reply).await.unwrap();
-        }
-      });
-
-      assert_eq!(viewer.err().unwrap().to_string(), expected);
-    }
-
-    case(None, "connection closed").await;
-
-    case(
-      Some(ServerMessage::Closed { pane: PANE }),
-      "peer violated the handshake",
-    )
-    .await;
-
-    case(
-      Some(ServerMessage::Hello {
-        instance: 1,
-        version: VERSION + 1,
-      }),
-      "protocol version mismatch: ours is 1 but theirs is 2",
-    )
-    .await;
-  }
-
-  #[tokio::test]
   async fn output_is_deduplicated_by_offset() {
     let (mut viewer, mut peer) = watching(3).await;
 
@@ -373,23 +303,6 @@ mod tests {
         pane: PANE,
       })
       .await;
-  }
-
-  #[tokio::test]
-  async fn unexpected_hellos_are_rejected() {
-    let (mut viewer, mut peer) = Peer::connect(1).await;
-
-    peer
-      .send(ServerMessage::Hello {
-        instance: 1,
-        version: VERSION,
-      })
-      .await;
-
-    assert_eq!(
-      next(&mut viewer).await.unwrap_err().to_string(),
-      "peer violated the handshake",
-    );
   }
 
   #[tokio::test]

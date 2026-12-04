@@ -1,15 +1,16 @@
 use super::*;
 
-pub(crate) struct FrameWriter<W> {
+pub struct FrameWriter<W> {
   writer: W,
 }
 
 impl<W: AsyncWrite + Unpin> FrameWriter<W> {
-  pub(crate) fn new(writer: W) -> Self {
+  #[must_use]
+  pub fn new(writer: W) -> Self {
     Self { writer }
   }
 
-  pub(crate) async fn send<T: Serialize>(&mut self, message: &T) -> Result {
+  pub async fn send<T: Serialize>(&mut self, message: &T) -> Result {
     let payload = postcard::to_allocvec(message).context(error::Encode)?;
 
     let length = payload.len();

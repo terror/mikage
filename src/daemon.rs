@@ -84,26 +84,7 @@ impl Daemon {
     let mut reader = FrameReader::new(reader);
     let mut writer = FrameWriter::new(writer);
 
-    let ClientMessage::Hello { version } =
-      reader.receive().await?.context(error::Closed)?
-    else {
-      return error::Handshake.fail();
-    };
-
-    writer
-      .send(&ServerMessage::Hello {
-        instance: self.instance,
-        version: VERSION,
-      })
-      .await?;
-
-    ensure!(
-      version == VERSION,
-      error::Version {
-        ours: VERSION,
-        theirs: version,
-      },
-    );
+    Hello::accept(&mut reader, &mut writer, self.instance).await?;
 
     let connection = Connection {
       cursors: Mutex::default(),
@@ -154,14 +135,11 @@ mod tests {
     async fn connect(daemon: &Arc<Daemon>) -> Self {
       let mut raw = Self::open(daemon);
 
-      raw.send(ClientMessage::Hello { version: VERSION }).await;
-
       assert_eq!(
-        raw.receive().await,
-        Some(ServerMessage::Hello {
-          instance: daemon.instance,
-          version: VERSION,
-        }),
+        within(Hello::connect(&mut raw.reader, &mut raw.writer))
+          .await
+          .unwrap(),
+        daemon.instance,
       );
 
       raw
@@ -281,35 +259,6 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn handshake_errors() {
-    async fn case(message: Option<ClientMessage>, expected: &str) {
-      let server = TestServer::echo();
-
-      let daemon = daemon(&server, 16).await;
-
-      let (client, stream) = duplex(1024);
-
-      let (result, ()) = tokio::join!(within(daemon.serve(stream)), async {
-        let (_reader, writer) = split(client);
-
-        if let Some(message) = message {
-          FrameWriter::new(writer).send(&message).await.unwrap();
-        }
-      });
-
-      assert_eq!(result.unwrap_err().to_string(), expected);
-    }
-
-    case(None, "connection closed").await;
-
-    case(
-      Some(ClientMessage::Unwatch { pane: PANE }),
-      "peer violated the handshake",
-    )
-    .await;
-  }
-
-  #[tokio::test]
   async fn lagging_viewers_are_sent_a_snapshot() {
     let server = TestServer::echo();
 
@@ -343,38 +292,6 @@ mod tests {
     assert_eq!(
       next(&mut viewer).await,
       Some(ServerMessage::Closed { pane: PaneId(1) }),
-    );
-  }
-
-  #[tokio::test]
-  async fn repeated_hellos_are_rejected() {
-    let server = TestServer::echo();
-
-    let daemon = daemon(&server, 16).await;
-
-    let (client, stream) = duplex(1024);
-
-    let (result, _viewer) = tokio::join!(within(daemon.serve(stream)), async {
-      let (reader, writer) = split(client);
-
-      let mut writer = FrameWriter::new(writer);
-
-      writer
-        .send(&ClientMessage::Hello { version: VERSION })
-        .await
-        .unwrap();
-
-      writer
-        .send(&ClientMessage::Hello { version: VERSION })
-        .await
-        .unwrap();
-
-      (reader, writer)
-    });
-
-    assert_eq!(
-      result.unwrap_err().to_string(),
-      "peer violated the handshake",
     );
   }
 
@@ -476,43 +393,6 @@ mod tests {
         data: b"baz".into(),
         offset: 3,
         pane: PANE,
-      }),
-    );
-  }
-
-  #[tokio::test]
-  async fn version_mismatches_are_rejected() {
-    let server = TestServer::echo();
-
-    let daemon = daemon(&server, 16).await;
-
-    let (client, stream) = duplex(1024);
-
-    let (result, reply) = tokio::join!(within(daemon.serve(stream)), async {
-      let (reader, writer) = split(client);
-
-      FrameWriter::new(writer)
-        .send(&ClientMessage::Hello {
-          version: VERSION + 1,
-        })
-        .await
-        .unwrap();
-
-      within(FrameReader::new(reader).receive::<ServerMessage>())
-        .await
-        .unwrap()
-    });
-
-    assert_eq!(
-      result.unwrap_err().to_string(),
-      "protocol version mismatch: ours is 1 but theirs is 2",
-    );
-
-    assert_eq!(
-      reply,
-      Some(ServerMessage::Hello {
-        instance: daemon.instance,
-        version: VERSION,
       }),
     );
   }

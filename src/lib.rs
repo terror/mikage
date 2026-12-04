@@ -4,8 +4,6 @@ use {
   connection::Connection,
   cursor::Cursor,
   fields::Fields,
-  frame_reader::FrameReader,
-  frame_writer::FrameWriter,
   pane::Pane,
   reader::Reader,
   ring::Ring,
@@ -61,10 +59,11 @@ use {
 
 pub use {
   block::Block, client::Client, client_message::ClientMessage, daemon::Daemon,
-  error::Error, event::Event, notification::Notification, pane_id::PaneId,
-  parser::Parser, server_message::ServerMessage, session_id::SessionId,
-  size::Size, snapshot::Snapshot, update::Update, viewer::Viewer,
-  window_id::WindowId,
+  error::Error, event::Event, frame_reader::FrameReader,
+  frame_writer::FrameWriter, hello::Hello, notification::Notification,
+  pane_id::PaneId, parser::Parser, server_message::ServerMessage,
+  session_id::SessionId, size::Size, snapshot::Snapshot, update::Update,
+  viewer::Viewer, window_id::WindowId,
 };
 
 mod attribute;
@@ -80,6 +79,7 @@ mod event;
 mod fields;
 mod frame_reader;
 mod frame_writer;
+mod hello;
 mod notification;
 mod pane;
 mod pane_id;
@@ -104,6 +104,8 @@ mod window_id;
 const CHUNK: usize = 1 << 16;
 
 const FRAME_LIMIT: usize = 1 << 24;
+
+const MAGIC: [u8; 6] = *b"mikage";
 
 const RING_CAPACITY: usize = 1 << 20;
 

@@ -6,10 +6,6 @@ pub enum ServerMessage {
   Closed {
     pane: PaneId,
   },
-  Hello {
-    instance: u64,
-    version: u32,
-  },
   Output {
     data: Vec<u8>,
     offset: u64,
