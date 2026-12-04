@@ -104,6 +104,7 @@ impl Notification {
     let mut fields = Fields(line.strip_prefix(b"%")?);
 
     let notification = match fields.word()? {
+      b"begin" | b"end" | b"error" => return None,
       b"client-detached" => Self::ClientDetached {
         client: fields.text()?,
       },

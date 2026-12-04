@@ -108,7 +108,13 @@ mod tests {
     }
 
     case(b"foo", "malformed control mode line `foo`");
+    case(b"%begin", "malformed control mode line `%begin`");
     case(b"%begin 1 2", "malformed control mode line `%begin 1 2`");
+    case(b"%end 1 2 3", "malformed control mode line `%end 1 2 3`");
+    case(
+      b"%error 1 2 3",
+      "malformed control mode line `%error 1 2 3`",
+    );
     case(
       b"%begin 1 foo 2",
       "malformed control mode line `%begin 1 foo 2`",
