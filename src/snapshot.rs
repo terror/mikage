@@ -761,13 +761,13 @@ mod tests {
     );
 
     case(
-      &[b"foo", b""],
+      &[b"foo", b"a\tb"],
       &[b""],
-      "4 2 4 1 0 1 0 0 0 0",
+      "10 2 10 1 0 1 0 0 0 0",
       " 0",
       b"",
-      b"\x1bc\x1b)0\x1b[1;1Hfoo\x1b[1;2r\x1b[m\x0f\x1b]8;;\x1b\\\x1b[2;4H \
-        \x1b[m\x0f\x1b]8;;\x1b\\",
+      b"\x1bc\x1b)0\x1b[1;1Hfoo\x1b[2;1Ha\tb\x1b[1;2r\
+        \x1b[m\x0f\x1b]8;;\x1b\\\x1b[2;10H \x1b[m\x0f\x1b]8;;\x1b\\",
     );
 
     case(
