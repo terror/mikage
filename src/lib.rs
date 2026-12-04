@@ -32,7 +32,8 @@ use {
 pub use {
   block::Block, client::Client, error::Error, event::Event,
   notification::Notification, pane_id::PaneId, parser::Parser,
-  session_id::SessionId, snapshot::Snapshot, window_id::WindowId,
+  session_id::SessionId, snapshot::Snapshot, update::Update,
+  window_id::WindowId,
 };
 
 mod batch;
@@ -49,6 +50,7 @@ mod session_id;
 mod snapshot;
 #[cfg(test)]
 mod test_server;
+mod update;
 mod window_id;
 
 type Output = Vec<Vec<u8>>;

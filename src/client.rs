@@ -9,7 +9,7 @@ impl Client {
   pub async fn attach(
     socket: Option<&Path>,
     session: &str,
-  ) -> Result<(Self, mpsc::UnboundedReceiver<Result<Notification>>)> {
+  ) -> Result<(Self, mpsc::UnboundedReceiver<Result<Update>>)> {
     let mut child = Command::new("tmux")
       .args(
         socket
@@ -27,8 +27,7 @@ impl Client {
 
     let (attached_sender, attached_receiver) = oneshot::channel();
     let (batch_sender, batch_receiver) = mpsc::unbounded_channel();
-    let (notification_sender, notification_receiver) =
-      mpsc::unbounded_channel();
+    let (update_sender, update_receiver) = mpsc::unbounded_channel();
 
     tokio::spawn(
       Reader {
@@ -36,9 +35,9 @@ impl Client {
         batch: None,
         batches: batch_receiver,
         child,
-        notifications: notification_sender,
         parser: Parser::default(),
         stdout: BufReader::new(stdout),
+        updates: update_sender,
       }
       .run(),
     );
@@ -53,18 +52,14 @@ impl Client {
         batches: batch_sender,
         stdin: Mutex::new(stdin),
       },
-      notification_receiver,
+      update_receiver,
     ))
   }
 
-  pub async fn command(&self, command: &str) -> Result<Output> {
-    let [output] = self.commands([command]).await?;
-    Ok(output)
-  }
-
-  pub async fn commands<S: AsRef<str>, const N: usize>(
+  async fn batch<S: AsRef<str>, const N: usize>(
     &self,
     commands: [S; N],
+    snapshot: Option<PaneId>,
   ) -> Result<[Output; N]> {
     ensure!(N > 0, error::CommandInvalid { command: "" });
 
@@ -96,6 +91,7 @@ impl Client {
           count: N,
           outputs: Vec::new(),
           sender,
+          snapshot,
         })
         .ok()
         .context(error::Disconnected)?;
@@ -115,14 +111,23 @@ impl Client {
       .context(error::Disconnected)
   }
 
-  pub async fn snapshot(&self, pane: PaneId) -> Result<Snapshot> {
-    let [_, visible, saved, state, pending, _] =
-      self.commands(Snapshot::commands(pane)).await?;
+  pub async fn command(&self, command: &str) -> Result<Output> {
+    let [output] = self.commands([command]).await?;
+    Ok(output)
+  }
 
-    let state = state.concat();
+  pub async fn commands<S: AsRef<str>, const N: usize>(
+    &self,
+    commands: [S; N],
+  ) -> Result<[Output; N]> {
+    self.batch(commands, None).await
+  }
 
-    Snapshot::new(&visible, &saved, &state, &pending.concat())
-      .context(error::Parse { line: state })
+  pub async fn snapshot(&self, pane: PaneId) -> Result {
+    self
+      .batch(Snapshot::commands(pane), Some(pane))
+      .await
+      .map(drop)
   }
 }
 
@@ -131,9 +136,9 @@ mod tests {
   use super::*;
 
   async fn next(
-    notifications: &mut mpsc::UnboundedReceiver<Result<Notification>>,
-  ) -> Option<Notification> {
-    timeout(Duration::from_secs(10), notifications.recv())
+    updates: &mut mpsc::UnboundedReceiver<Result<Update>>,
+  ) -> Option<Update> {
+    timeout(Duration::from_secs(10), updates.recv())
       .await
       .unwrap()
       .transpose()
@@ -240,30 +245,30 @@ mod tests {
   async fn notifications() {
     let server = TestServer::new(&["cat"]);
 
-    let (client, mut notifications) =
+    let (client, mut updates) =
       Client::attach(Some(&server.socket()), "foo").await.unwrap();
 
     assert_eq!(
-      next(&mut notifications).await,
-      Some(Notification::SessionChanged {
+      next(&mut updates).await,
+      Some(Update::Notification(Notification::SessionChanged {
         name: "foo".into(),
         session: SessionId(0),
-      }),
+      })),
     );
 
     client.command("send-keys -l bar").await.unwrap();
 
     assert_eq!(
-      next(&mut notifications).await,
-      Some(Notification::Output {
+      next(&mut updates).await,
+      Some(Update::Notification(Notification::Output {
         data: b"bar".into(),
         pane: PaneId(0),
-      }),
+      })),
     );
 
     server.tmux(&["kill-server"]);
 
-    while next(&mut notifications).await.is_some() {}
+    while next(&mut updates).await.is_some() {}
 
     assert_eq!(
       client
@@ -294,7 +299,7 @@ mod tests {
       "#},
     ]);
 
-    let (client, mut notifications) =
+    let (client, mut updates) =
       Client::attach(Some(&server.socket()), "foo").await.unwrap();
 
     let pane = PaneId(0);
@@ -307,11 +312,13 @@ mod tests {
 
       sleep(Duration::from_micros(id % 10 * 300)).await;
 
-      let snapshot = client.snapshot(pane).await.unwrap();
+      client.snapshot(pane).await.unwrap();
 
-      while next(&mut notifications).await.unwrap()
-        != (Notification::Continue { pane })
-      {}
+      let snapshot = loop {
+        if let Update::Snapshot(snapshot) = next(&mut updates).await.unwrap() {
+          break snapshot;
+        }
+      };
 
       let mut terminal = vt100::Parser::new(
         NonZeroU16::new(snapshot.rows).unwrap(),
@@ -322,8 +329,8 @@ mod tests {
       terminal.process(&snapshot.data);
 
       while !terminal.screen().contents().contains(&format!("[{id}]")) {
-        if let Notification::Output { data, .. } =
-          next(&mut notifications).await.unwrap()
+        if let Update::Notification(Notification::Output { data, .. }) =
+          next(&mut updates).await.unwrap()
         {
           terminal.process(&data);
         }

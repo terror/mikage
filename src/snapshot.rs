@@ -18,6 +18,7 @@ const MODES: &[(&str, &[u8])] = &[
 pub struct Snapshot {
   pub columns: u16,
   pub data: Vec<u8>,
+  pub pane: PaneId,
   pub rows: u16,
 }
 
@@ -56,6 +57,7 @@ impl Snapshot {
   }
 
   pub(crate) fn new(
+    pane: PaneId,
     visible: &[Vec<u8>],
     saved: &[Vec<u8>],
     state: &[u8],
@@ -115,6 +117,7 @@ impl Snapshot {
     Some(Self {
       columns,
       data,
+      pane,
       rows,
     })
   }
@@ -144,6 +147,7 @@ mod tests {
 
       assert_eq!(
         Snapshot::new(
+          PaneId(0),
           &lines(visible),
           &lines(saved),
           format!("{state}{}", modes.repeat(MODES.len())).as_bytes(),
@@ -188,6 +192,9 @@ mod tests {
 
   #[test]
   fn truncated() {
-    assert_eq!(Snapshot::new(&[], &[], b"4 2 3 0 0 1 0 0 0 0", b""), None);
+    assert_eq!(
+      Snapshot::new(PaneId(0), &[], &[], b"4 2 3 0 0 1 0 0 0 0", b""),
+      None,
+    );
   }
 }

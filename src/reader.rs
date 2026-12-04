@@ -5,9 +5,9 @@ pub(crate) struct Reader {
   pub(crate) batch: Option<Batch>,
   pub(crate) batches: mpsc::UnboundedReceiver<Batch>,
   pub(crate) child: Child,
-  pub(crate) notifications: mpsc::UnboundedSender<Result<Notification>>,
   pub(crate) parser: Parser,
   pub(crate) stdout: BufReader<ChildStdout>,
+  pub(crate) updates: mpsc::UnboundedSender<Result<Update>>,
 }
 
 impl Reader {
@@ -37,7 +37,8 @@ impl Reader {
         if batch.outputs.len() < batch.count {
           self.batch = Some(batch);
         } else {
-          batch.sender.send(Ok(batch.outputs)).ok();
+          let reply = self.snapshot(&batch).map(|()| batch.outputs);
+          batch.sender.send(reply).ok();
         }
       }
       Err(error) => {
@@ -85,7 +86,10 @@ impl Reader {
       match self.parser.parse(&line)? {
         Some(Event::Block(block)) => self.block(block),
         Some(Event::Notification(notification)) => {
-          self.notifications.send(Ok(notification)).ok();
+          self
+            .updates
+            .send(Ok(Update::Notification(notification)))
+            .ok();
         }
         None => {}
       }
@@ -94,9 +98,27 @@ impl Reader {
 
   pub(crate) async fn run(mut self) {
     if let Err(error) = self.read().await {
-      self.notifications.send(Err(error)).ok();
+      self.updates.send(Err(error)).ok();
     }
 
     self.child.kill().await.ok();
+  }
+
+  fn snapshot(&mut self, batch: &Batch) -> Result {
+    let (Some(pane), [_, visible, saved, state, pending, _]) =
+      (batch.snapshot, batch.outputs.as_slice())
+    else {
+      return Ok(());
+    };
+
+    let state = state.concat();
+
+    let snapshot =
+      Snapshot::new(pane, visible, saved, &state, &pending.concat())
+        .context(error::Parse { line: state })?;
+
+    self.updates.send(Ok(Update::Snapshot(snapshot))).ok();
+
+    Ok(())
   }
 }
