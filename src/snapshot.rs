@@ -53,26 +53,29 @@ impl Snapshot {
     top: u16,
     x: u16,
     y: u16,
-  ) -> Option<()> {
-    let row = y.saturating_sub(top) + 1;
+  ) {
+    let row = u32::from(y.saturating_sub(top)) + 1;
 
     if x < columns {
       data.extend(format!("\x1b[{row};{}H", x + 1).bytes());
-      return Some(());
+      return;
     }
 
-    let (line, previous) = lines.get(..=usize::from(y))?.split_last()?;
+    let line = lines.get(usize::from(y)).map_or_default(Vec::as_slice);
 
     data.extend(RESET);
 
-    for line in previous {
-      data.extend(Self::sequences(line));
+    if Self::width(line) < usize::from(columns) {
+      data.extend(format!("\x1b[{row};{columns}H ").bytes());
+      return;
+    }
+
+    for line in lines.iter().take(y.into()) {
+      data.extend(Self::split(line).0);
     }
 
     data.extend(format!("\x1b[{row};1H").bytes());
     data.extend(line);
-
-    Some(())
   }
 
   fn draw(data: &mut Vec<u8>, lines: &[Vec<u8>]) {
@@ -106,18 +109,21 @@ impl Snapshot {
     let saved_x = fields.integer::<u16>()?;
     let saved_y = fields.integer::<u16>()?;
 
-    let mut data = b"\x1bc".to_vec();
+    let mut data = b"\x1bc\x1b)0".to_vec();
 
     if alternate {
       Self::draw(&mut data, saved);
-      Self::cursor(&mut data, saved, columns, 0, saved_x, saved_y)?;
+      Self::cursor(&mut data, saved, columns, 0, saved_x, saved_y);
       data.extend(RESET);
       data.extend(b"\x1b[?1049h");
     }
 
     Self::draw(&mut data, visible);
 
-    data.extend(format!("\x1b[{};{}r", upper + 1, lower + 1).bytes());
+    data.extend(
+      format!("\x1b[{};{}r", u32::from(upper) + 1, u32::from(lower) + 1)
+        .bytes(),
+    );
 
     let top = if origin {
       data.extend(b"\x1b[?6h");
@@ -126,7 +132,7 @@ impl Snapshot {
       0
     };
 
-    Self::cursor(&mut data, visible, columns, top, x, y)?;
+    Self::cursor(&mut data, visible, columns, top, x, y);
 
     data.extend(RESET);
 
@@ -146,17 +152,20 @@ impl Snapshot {
     })
   }
 
-  fn sequences(line: &[u8]) -> Vec<u8> {
+  fn split(line: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let mut sequences = Vec::new();
+    let mut text = Vec::new();
 
     let mut bytes = line.iter().copied();
 
     while let Some(byte) = bytes.next() {
       if byte == 0x0e || byte == 0x0f {
         sequences.push(byte);
+        continue;
       }
 
       if byte != 0x1b {
+        text.push(byte);
         continue;
       }
 
@@ -182,7 +191,21 @@ impl Snapshot {
       }
     }
 
-    sequences
+    (sequences, text)
+  }
+
+  fn width(line: &[u8]) -> usize {
+    Self::split(line)
+      .1
+      .utf8_chunks()
+      .flat_map(|chunk| chunk.valid().chars())
+      .fold(0, |width, character| {
+        if character == '\t' {
+          (width / 8 + 1) * 8
+        } else {
+          width + character.width().unwrap_or(0)
+        }
+      })
   }
 }
 
@@ -266,10 +289,14 @@ mod tests {
 
       let x = integer(0, columns);
 
+      let full = |x: u16, y: u16| {
+        (x == columns && tc.draw_silent(generators::booleans())).then_some(y)
+      };
+
       let (saved, saved_x, saved_y) = if alternate {
         let x = integer(0, columns);
         let y = integer(0, rows - 1);
-        (grid(tc, columns, rows, (x == columns).then_some(y)), x, y)
+        (grid(tc, columns, rows, full(x, y)), x, y)
       } else {
         (vec![Vec::new()], 0, 0)
       };
@@ -297,7 +324,7 @@ mod tests {
         saved_x,
         saved_y,
         upper,
-        visible: grid(tc, columns, rows, (x == columns).then_some(y)),
+        visible: grid(tc, columns, rows, full(x, y)),
         x,
         y,
       }
@@ -378,7 +405,12 @@ mod tests {
       }
 
       for column in column..columns {
-        assert!(!screen.cell(row, column).unwrap().has_contents());
+        let cell = screen.cell(row, column).unwrap();
+
+        assert_eq!(
+          (cell.contents().trim(), cell.bgcolor()),
+          ("", vt100::Color::Default),
+        );
       }
     }
   }
@@ -517,6 +549,32 @@ mod tests {
     assert_eq!(
       (snapshot.columns, snapshot.pane, snapshot.rows),
       (pane.columns, PaneId(pane.id), pane.rows),
+    );
+  }
+
+  #[hegel::test]
+  fn extreme_states_are_accepted(tc: TestCase) {
+    let visible = tc.draw(generators::vecs(generators::binary()));
+    let saved = tc.draw(generators::vecs(generators::binary()));
+
+    let fields = (0..10 + MODES.len())
+      .map(|_| tc.draw(generators::integers::<u16>()))
+      .collect::<Vec<u16>>();
+
+    let state = fields
+      .iter()
+      .enumerate()
+      .map(|(index, field)| match index {
+        0..6 | 8..10 => field.to_string(),
+        _ => (field % 256).to_string(),
+      })
+      .collect::<Vec<String>>()
+      .join(" ");
+
+    assert_eq!(
+      Snapshot::new(PaneId(0), &visible, &saved, state.as_bytes(), b"")
+        .map(|snapshot| (snapshot.columns, snapshot.rows)),
+      Some((fields[0], fields[1])),
     );
   }
 
@@ -699,7 +757,28 @@ mod tests {
       "4 2 3 0 0 1 0 0 0 0",
       " 0",
       b"",
-      b"\x1bc\x1b[1;1Hfoo\x1b[1;2r\x1b[1;4H\x1b[m\x0f\x1b]8;;\x1b\\",
+      b"\x1bc\x1b)0\x1b[1;1Hfoo\x1b[1;2r\x1b[1;4H\x1b[m\x0f\x1b]8;;\x1b\\",
+    );
+
+    case(
+      &[b"foo", b""],
+      &[b""],
+      "4 2 4 1 0 1 0 0 0 0",
+      " 0",
+      b"",
+      b"\x1bc\x1b)0\x1b[1;1Hfoo\x1b[1;2r\x1b[m\x0f\x1b]8;;\x1b\\\x1b[2;4H \
+        \x1b[m\x0f\x1b]8;;\x1b\\",
+    );
+
+    case(
+      &[b"\t\xe6\xbc\xa2"],
+      &[b""],
+      "10 1 10 0 0 0 0 0 0 0",
+      " 0",
+      b"",
+      b"\x1bc\x1b)0\x1b[1;1H\t\xe6\xbc\xa2\x1b[1;1r\
+        \x1b[m\x0f\x1b]8;;\x1b\\\x1b[1;1H\t\xe6\xbc\xa2\
+        \x1b[m\x0f\x1b]8;;\x1b\\",
     );
 
     case(
@@ -708,7 +787,7 @@ mod tests {
       "3 2 3 1 0 1 0 0 0 0",
       " 0",
       b"",
-      b"\x1bc\x1b[1;1H\x1b[1mfoo\x1b[2;1Hbar\x1b[1;2r\
+      b"\x1bc\x1b)0\x1b[1;1H\x1b[1mfoo\x1b[2;1Hbar\x1b[1;2r\
         \x1b[m\x0f\x1b]8;;\x1b\\\x1b[1m\x1b[2;1Hbar\
         \x1b[m\x0f\x1b]8;;\x1b\\",
     );
@@ -719,7 +798,7 @@ mod tests {
       "4 2 1 1 1 1 1 1 2 0",
       " 1",
       b"\\033[3",
-      b"\x1bc\x1b[1;1Hbar\x1b[1;3H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[?1049h\
+      b"\x1bc\x1b)0\x1b[1;1Hbar\x1b[1;3H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[?1049h\
         \x1b[2;1Hfoo\x1b[2;2r\x1b[?6h\x1b[1;2H\x1b[m\x0f\x1b]8;;\x1b\\\
         \x1b[?2004h\x1b[?25l\x1b[4h\x1b[?1h\x1b=\x1b[?1003h\x1b[?1002h\
         \x1b[?1000h\x1b[?1005h\x1b[?1006h\x1b[?7l\x1b[3",
@@ -771,11 +850,12 @@ mod tests {
   }
 
   #[hegel::test]
-  fn sequences_exclude_text(tc: TestCase) {
+  fn sequences_are_split_from_text(tc: TestCase) {
     let count = tc.draw(generators::integers::<u8>().max_value(5));
 
     let mut line = Vec::new();
-    let mut expected = Vec::new();
+    let mut sequences = Vec::new();
+    let mut characters = Vec::new();
 
     for _ in 0..count {
       let text = tc.draw(generators::text().exclude_characters("\x0e\x0f\x1b"));
@@ -784,9 +864,10 @@ mod tests {
 
       line.extend(text.bytes());
       line.extend(sequence);
-      expected.extend(sequence);
+      sequences.extend(sequence);
+      characters.extend(text.bytes());
     }
 
-    assert_eq!(Snapshot::sequences(&line), expected);
+    assert_eq!(Snapshot::split(&line), (sequences, characters));
   }
 }

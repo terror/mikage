@@ -189,6 +189,7 @@ dependencies = [
  "snafu",
  "tempfile",
  "tokio",
+ "unicode-width",
  "vt100",
 ]
 

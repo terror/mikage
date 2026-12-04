@@ -19,6 +19,7 @@ use {
     process::{Child, ChildStdin, ChildStdout, Command},
     sync::{Mutex, mpsc, oneshot},
   },
+  unicode_width::UnicodeWidthChar,
 };
 
 #[cfg(test)]
