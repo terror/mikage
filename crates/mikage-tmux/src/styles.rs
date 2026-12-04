@@ -15,6 +15,10 @@ impl Styles {
   fn save(&mut self) {
     self.saved[usize::from(self.alternate)] = self.current.clone();
   }
+
+  pub(crate) fn saved(&self) -> &Style {
+    &self.saved[0]
+  }
 }
 
 impl Perform for Styles {

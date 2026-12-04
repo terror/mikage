@@ -467,6 +467,23 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn alternate_screens_without_a_saved_cursor_are_restored() {
+    let server = TestServer::echo();
+
+    let (client, mut updates) = attach(&server).await;
+
+    let data = b"\x1b[?47hbar";
+
+    send(&client, data).await;
+
+    consume(&mut updates, &mut [], data.len()).await;
+
+    let terminal = restore(&client, &mut updates).await;
+
+    assert_eq!(terminal.screen().contents().trim_end(), "   bar");
+  }
+
+  #[tokio::test]
   async fn attach_error() {
     let server = TestServer::new(&["cat"]);
 
@@ -828,6 +845,34 @@ mod tests {
     terminal.process(&snapshot.data);
 
     terminal
+  }
+
+  #[tokio::test]
+  async fn saved_cursors_outlive_the_alternate_screen() {
+    let server = TestServer::echo();
+
+    let (client, mut updates) = attach(&server).await;
+
+    let data = b"\x1b[1m\x1b[?1049h\x1b[?1049l\x1b[m\n";
+
+    send(&client, data).await;
+
+    consume(&mut updates, &mut [], data.len()).await;
+
+    let mut terminal = restore(&client, &mut updates).await;
+
+    terminal.process(b"\x1b[?1049lbar");
+
+    let screen = terminal.screen();
+
+    assert_eq!(
+      (
+        screen.contents().trim_end().into(),
+        screen.cursor_position(),
+        screen.attributes_formatted(),
+      ),
+      (String::from("foobar"), (0, 6), "\x1b[m\x1b[1m".into()),
+    );
   }
 
   async fn send(client: &Client, data: &[u8]) {

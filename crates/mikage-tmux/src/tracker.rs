@@ -37,6 +37,10 @@ impl Tracker {
     }
   }
 
+  pub(crate) fn saved(&self) -> Vec<u8> {
+    self.styles.saved().sequence()
+  }
+
   pub(crate) fn style(&self) -> Vec<u8> {
     self.styles.current.sequence()
   }

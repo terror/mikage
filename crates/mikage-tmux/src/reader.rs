@@ -126,16 +126,9 @@ impl Reader {
 
     let tracker = self.trackers.entry(pane).or_default();
 
-    let snapshot = Snapshot::new(
-      pane,
-      visible,
-      saved,
-      &state,
-      &pending.concat(),
-      &tracker.style(),
-      tracker.partial(),
-    )
-    .context(error::Parse { line: state })?;
+    let snapshot =
+      Snapshot::new(pane, visible, saved, &state, &pending.concat(), tracker)
+        .context(error::Parse { line: state })?;
 
     self.updates.send(Ok(Update::Snapshot(snapshot))).ok();
 

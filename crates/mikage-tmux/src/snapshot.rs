@@ -30,8 +30,7 @@ impl Snapshot {
       String::from(
         "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} \
          #{scroll_region_upper} #{scroll_region_lower} #{?origin_flag,1,0} \
-         #{?alternate_on,1,0} #{?alternate_on,#{alternate_saved_x},0} \
-         #{?alternate_on,#{alternate_saved_y},0}",
+         #{?alternate_on,1,0} #{alternate_saved_x} #{alternate_saved_y}",
       ),
       |format, (condition, _)| format!("{format} #{{{condition}}}"),
     );
@@ -95,8 +94,7 @@ impl Snapshot {
     saved: &[Vec<u8>],
     state: &[u8],
     pending: &[u8],
-    style: &[u8],
-    partial: &[u8],
+    tracker: &Tracker,
   ) -> Option<Self> {
     let mut fields = Fields(state);
 
@@ -108,19 +106,27 @@ impl Snapshot {
     let lower = fields.integer::<u16>()?;
     let origin = fields.integer::<u8>()? == 1;
     let alternate = fields.integer::<u8>()? == 1;
-    let saved_x = fields.integer::<u16>()?;
-    let saved_y = fields.integer::<u16>()?;
+    let saved_x = fields.integer::<u32>()?;
+    let saved_y = fields.integer::<u32>()?;
 
     let mut data = b"\x1bc\x1b)0".to_vec();
 
-    if alternate {
-      Self::draw(&mut data, saved);
-      Self::cursor(&mut data, saved, columns, 0, saved_x, saved_y);
+    let main = if alternate { saved } else { visible };
+
+    Self::draw(&mut data, main);
+
+    if let (Ok(x), Ok(y)) = (u16::try_from(saved_x), u16::try_from(saved_y)) {
+      Self::cursor(&mut data, main, columns, 0, x, y);
       data.extend(RESET);
-      data.extend(b"\x1b[?1049h");
+      data.extend(tracker.saved());
+      data.extend(b"\x1b7");
     }
 
-    Self::draw(&mut data, visible);
+    if alternate {
+      data.extend(b"\x1b[?1049h");
+      data.extend(RESET);
+      Self::draw(&mut data, visible);
+    }
 
     data.extend(
       format!("\x1b[{};{}r", u32::from(upper) + 1, u32::from(lower) + 1)
@@ -144,12 +150,12 @@ impl Snapshot {
       }
     }
 
-    data.extend(style);
+    data.extend(tracker.style());
 
     let pending = unescape(pending)?;
 
     if pending.is_empty() {
-      data.extend(partial);
+      data.extend(tracker.partial());
     }
 
     data.extend(pending);
@@ -223,6 +229,8 @@ impl Snapshot {
 mod tests {
   use super::*;
 
+  const PARTIAL: &[&[u8]] = &[b"", b"\xc3", b"\xe6\xbc"];
+
   const PENDING: &[&[u8]] = &[
     b"",
     b"\x1b",
@@ -253,13 +261,11 @@ mod tests {
     lower: u16,
     modes: Vec<bool>,
     origin: bool,
-    partial: Vec<u8>,
     pending: Vec<u8>,
     rows: u16,
     saved: Grid,
-    saved_x: u16,
-    saved_y: u16,
-    style: Vec<u8>,
+    saved_cursor: Option<(u16, u16)>,
+    stream: Vec<u8>,
     upper: u16,
     visible: Grid,
     x: u16,
@@ -305,12 +311,13 @@ mod tests {
         (x == columns && tc.draw_silent(generators::booleans())).then_some(y)
       };
 
-      let (saved, saved_x, saved_y) = if alternate {
-        let x = integer(0, columns);
-        let y = integer(0, rows - 1);
-        (grid(tc, columns, rows, full(x, y)), x, y)
+      let saved_cursor = (alternate || tc.draw_silent(generators::booleans()))
+        .then(|| (integer(0, columns), integer(0, rows - 1)));
+
+      let saved = if let (true, Some((x, y))) = (alternate, saved_cursor) {
+        grid(tc, columns, rows, full(x, y))
       } else {
-        (vec![Vec::new()], 0, 0)
+        vec![Vec::new()]
       };
 
       let mouse = integer(0, 3);
@@ -330,13 +337,11 @@ mod tests {
           })
           .collect(),
         origin,
-        partial: Vec::new(),
         pending: tc.draw_silent(generators::sampled_from(PENDING)).into(),
         rows,
         saved,
-        saved_x,
-        saved_y,
-        style: Vec::new(),
+        saved_cursor,
+        stream: Vec::new(),
         upper,
         visible: grid(tc, columns, rows, full(x, y)),
         x,
@@ -360,28 +365,31 @@ mod tests {
         &lines(&self.saved),
         self.state().as_bytes(),
         &escape(tc, &self.pending),
-        &self.style,
-        &self.partial,
+        &self.tracker(),
       )
       .unwrap()
     }
 
     fn state(&self) -> String {
+      let (saved_x, saved_y) = self
+        .saved_cursor
+        .map_or((u32::MAX, u32::MAX), |(x, y)| (x.into(), y.into()));
+
       [
-        self.columns,
-        self.rows,
-        self.x,
-        self.y,
-        self.upper,
-        self.lower,
+        self.columns.into(),
+        self.rows.into(),
+        self.x.into(),
+        self.y.into(),
+        self.upper.into(),
+        self.lower.into(),
         self.origin.into(),
         self.alternate.into(),
-        self.saved_x,
-        self.saved_y,
+        saved_x,
+        saved_y,
       ]
       .into_iter()
       .chain(self.modes.iter().map(|&mode| mode.into()))
-      .map(|field| field.to_string())
+      .map(|field: u32| field.to_string())
       .collect::<Vec<String>>()
       .join(" ")
     }
@@ -396,6 +404,14 @@ mod tests {
       terminal.process(&self.snapshot(tc).data);
 
       terminal
+    }
+
+    fn tracker(&self) -> Tracker {
+      let mut tracker = Tracker::default();
+
+      tracker.feed(&self.stream);
+
+      tracker
     }
   }
 
@@ -594,8 +610,7 @@ mod tests {
         &saved,
         state.as_bytes(),
         b"",
-        b"",
-        b"",
+        &Tracker::default(),
       )
       .map(|snapshot| (snapshot.columns, snapshot.rows)),
       Some((fields[0], fields[1])),
@@ -625,7 +640,13 @@ mod tests {
         .enumerate()
         .map(|(position, field)| {
           if position == index {
-            malformed_integer(&tc, u16::MAX.into())
+            let max = if (8..10).contains(&position) {
+              u32::MAX.into()
+            } else {
+              u16::MAX.into()
+            };
+
+            malformed_integer(&tc, max)
           } else {
             field.clone()
           }
@@ -640,8 +661,7 @@ mod tests {
         &lines(&pane.saved),
         &fields.join(&b' '),
         b"",
-        b"",
-        b"",
+        &Tracker::default(),
       ),
       None,
     );
@@ -741,8 +761,13 @@ mod tests {
       state: &str,
       modes: &str,
       pending: &[u8],
+      stream: &[u8],
       expected: &[u8],
     ) {
+      let mut tracker = Tracker::default();
+
+      tracker.feed(stream);
+
       let lines = |lines: &[&[u8]]| {
         lines
           .iter()
@@ -757,20 +782,22 @@ mod tests {
           &lines(saved),
           format!("{state}{}", modes.repeat(MODES.len())).as_bytes(),
           pending,
-          b"",
-          b"",
+          &tracker,
         )
         .unwrap()
-        .data,
-        expected,
+        .data
+        .escape_ascii()
+        .to_string(),
+        expected.escape_ascii().to_string(),
       );
     }
 
     case(
       &[b"foo", b""],
       &[b""],
-      "4 2 3 0 0 1 0 0 0 0",
+      "4 2 3 0 0 1 0 0 4294967295 4294967295",
       " 0",
+      b"",
       b"",
       b"\x1bc\x1b)0\x1b[1;1Hfoo\x1b[1;2r\x1b[1;4H\x1b[m\x0f\x1b]8;;\x1b\\",
     );
@@ -778,8 +805,9 @@ mod tests {
     case(
       &[b"foo", b"a\tb"],
       &[b""],
-      "10 2 10 1 0 1 0 0 0 0",
+      "10 2 10 1 0 1 0 0 4294967295 4294967295",
       " 0",
+      b"",
       b"",
       b"\x1bc\x1b)0\x1b[1;1Hfoo\x1b[2;1Ha\tb\x1b[1;2r\
         \x1b[m\x0f\x1b]8;;\x1b\\\x1b[2;10H \x1b[m\x0f\x1b]8;;\x1b\\",
@@ -788,8 +816,9 @@ mod tests {
     case(
       &[b"\t\xe6\xbc\xa2"],
       &[b""],
-      "10 1 10 0 0 0 0 0 0 0",
+      "10 1 10 0 0 0 0 0 4294967295 4294967295",
       " 0",
+      b"",
       b"",
       b"\x1bc\x1b)0\x1b[1;1H\t\xe6\xbc\xa2\x1b[1;1r\
         \x1b[m\x0f\x1b]8;;\x1b\\\x1b[1;1H\t\xe6\xbc\xa2\
@@ -799,8 +828,9 @@ mod tests {
     case(
       &[b"\x1b[1mfoo", b"bar"],
       &[b""],
-      "3 2 3 1 0 1 0 0 0 0",
+      "3 2 3 1 0 1 0 0 4294967295 4294967295",
       " 0",
+      b"",
       b"",
       b"\x1bc\x1b)0\x1b[1;1H\x1b[1mfoo\x1b[2;1Hbar\x1b[1;2r\
         \x1b[m\x0f\x1b]8;;\x1b\\\x1b[1m\x1b[2;1Hbar\
@@ -813,10 +843,34 @@ mod tests {
       "4 2 1 1 1 1 1 1 2 0",
       " 1",
       b"\\033[3",
-      b"\x1bc\x1b)0\x1b[1;1Hbar\x1b[1;3H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[?1049h\
-        \x1b[2;1Hfoo\x1b[2;2r\x1b[?6h\x1b[1;2H\x1b[m\x0f\x1b]8;;\x1b\\\
-        \x1b[?2004h\x1b[?25l\x1b[4h\x1b[?1h\x1b=\x1b[?1003h\x1b[?1002h\
-        \x1b[?1000h\x1b[?1005h\x1b[?1006h\x1b[?7l\x1b[3",
+      b"\x1b[1m\x1b[?1049h\x1b[3m\xc3",
+      b"\x1bc\x1b)0\x1b[1;1Hbar\x1b[1;3H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[0;1m\x1b7\
+        \x1b[?1049h\x1b[m\x0f\x1b]8;;\x1b\\\x1b[2;1Hfoo\x1b[2;2r\x1b[?6h\
+        \x1b[1;2H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[?2004h\x1b[?25l\x1b[4h\x1b[?1h\
+        \x1b=\x1b[?1003h\x1b[?1002h\x1b[?1000h\x1b[?1005h\x1b[?1006h\x1b[?7l\
+        \x1b[0;1;3m\x1b[3",
+    );
+
+    case(
+      &[b"foo", b""],
+      &[b""],
+      "4 2 3 0 0 1 0 0 1 1",
+      " 0",
+      b"",
+      b"\x1b[1m\x1b7\x1b[3m\xc3",
+      b"\x1bc\x1b)0\x1b[1;1Hfoo\x1b[2;2H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[0;1m\x1b7\
+        \x1b[1;2r\x1b[1;4H\x1b[m\x0f\x1b]8;;\x1b\\\x1b[0;1;3m\xc3",
+    );
+
+    case(
+      &[b"foo"],
+      &[b"bar"],
+      "4 1 3 0 0 0 0 1 4294967295 4294967295",
+      " 0",
+      b"",
+      b"",
+      b"\x1bc\x1b)0\x1b[1;1Hbar\x1b[?1049h\x1b[m\x0f\x1b]8;;\x1b\\\x1b[1;1Hfoo\
+        \x1b[1;1r\x1b[1;4H\x1b[m\x0f\x1b]8;;\x1b\\",
     );
   }
 
@@ -833,15 +887,26 @@ mod tests {
 
   #[hegel::test]
   fn saved_cursor_is_restored(tc: TestCase) {
-    let pane = Pane::draw(&tc, true);
+    let alternate = tc.draw(generators::booleans());
+
+    let pane = Pane {
+      stream: b"\x1b[1m\x1b7\x1b[m".into(),
+      ..Pane::draw(&tc, alternate)
+    };
+
+    let Some((x, y)) = pane.saved_cursor else {
+      tc.reject();
+    };
 
     let mut terminal = pane.terminal(&tc);
 
     terminal.process(b"\x1b[?1049l");
 
+    let screen = terminal.screen();
+
     assert_eq!(
-      terminal.screen().cursor_position(),
-      (pane.saved_y, pane.saved_x),
+      (screen.cursor_position(), screen.attributes_formatted()),
+      ((y, x), "\x1b[m\x1b[1m".into()),
     );
   }
 
@@ -889,21 +954,26 @@ mod tests {
   #[hegel::test]
   fn stream_state_is_restored(tc: TestCase) {
     let alternate = tc.draw(generators::booleans());
-    let partial = tc.draw(generators::binary());
     let pending = tc.draw(generators::binary());
-    let style = tc.draw(generators::binary());
+
+    let stream = [
+      tc.draw(generators::sampled_from(SEQUENCES)),
+      tc.draw(generators::sampled_from(PARTIAL)),
+    ]
+    .concat();
 
     let pane = Pane {
-      partial,
       pending,
-      style,
+      stream,
       ..Pane::draw(&tc, alternate)
     };
 
+    let tracker = pane.tracker();
+
     let expected = if pane.pending.is_empty() {
-      [pane.style.as_slice(), &pane.partial].concat()
+      [tracker.style().as_slice(), tracker.partial()].concat()
     } else {
-      [pane.style.as_slice(), &pane.pending].concat()
+      [tracker.style().as_slice(), &pane.pending].concat()
     };
 
     assert!(pane.snapshot(&tc).data.ends_with(&expected));
