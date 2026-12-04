@@ -15,6 +15,7 @@ unreachable_pub = "deny"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 arbitrary_source_item_ordering = "deny"
+missing_errors_doc = "allow"
 pedantic = { level = "deny", priority = -1 }
 too_many_lines = "allow"
 wildcard_imports = "allow"
@@ -22,3 +23,6 @@ wildcard_imports = "allow"
 [profile.release]
 codegen-units = 1
 lto = true
+
+[dependencies]
+snafu = "0.9.2"
