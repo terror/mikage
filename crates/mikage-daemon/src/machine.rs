@@ -5,6 +5,7 @@ pub(crate) struct Machine<L: Link> {
   daemon: Arc<Daemon>,
   desktop: u64,
   doubtful: BTreeSet<u64>,
+  driver: JoinHandle<Result>,
   record: PathBuf,
   runtime: Arc<Runtime>,
   server: TestServer,
@@ -59,15 +60,13 @@ impl<L: Link> Machine<L> {
 
     let capacity = tc.draw(generators::sampled_from(&[64, Ring::CAPACITY]));
 
-    let (daemon, terminal, witness) = runtime.block_on(async {
+    let (daemon, driver, terminal, witness) = runtime.block_on(within(async {
       let (client, updates) =
-        within(Client::attach(Some(&server.socket()), "foo"))
-          .await
-          .unwrap();
+        Client::attach(Some(&server.socket()), "foo").await.unwrap();
 
       let (daemon, driver) = Daemon::with_capacity(client, updates, capacity);
 
-      tokio::spawn(driver);
+      let driver = tokio::spawn(driver);
 
       let mut terminal = Terminal::connect(&daemon).await;
 
@@ -78,14 +77,15 @@ impl<L: Link> Machine<L> {
 
       let witness = Terminal::connect(&daemon).await;
 
-      (daemon, terminal, witness)
-    });
+      (daemon, driver, terminal, witness)
+    }));
 
     hegel::stateful::machine(Self {
       claim: None,
       daemon,
       desktop: 0,
       doubtful: BTreeSet::new(),
+      driver,
       record,
       runtime,
       server,
@@ -157,7 +157,8 @@ impl<L: Link> Machine<L> {
   fn run<T>(&mut self, f: impl AsyncFnOnce(&mut Self) -> T) -> T {
     let runtime = self.runtime.clone();
 
-    runtime.block_on(async { timeout(L::PATIENCE * 2, f(self)).await.unwrap() })
+    runtime
+      .block_on(async { timeout(L::PATIENCE * 3 / 2, f(self)).await.unwrap() })
   }
 }
 
@@ -202,7 +203,8 @@ impl<L: Link> Machine<L> {
 
         let screen = Screen::capture(&machine.server);
 
-        if Instant::now() > deadline
+        if machine.driver.is_finished()
+          || Instant::now() > deadline
           || record.ends_with(&marker)
             && screen.size == size
             && machine.terminal.screen() == screen
@@ -211,6 +213,8 @@ impl<L: Link> Machine<L> {
           break (record, screen);
         }
       };
+
+      assert!(!machine.driver.is_finished());
 
       assert_eq!(screen.size, size);
       assert_eq!(machine.terminal.screen(), screen);

@@ -42,6 +42,8 @@ impl Pipe {
         data = &data[granted..];
       }
     }
+
+    writer.shutdown().await.ok();
   }
 }
 
