@@ -2,21 +2,24 @@ use super::*;
 
 pub(crate) struct Pane {
   closed: bool,
+  id: PaneId,
   requested: bool,
   ring: Ring,
   size: Option<Size>,
-  snapshot: Option<(u64, Size, Vec<u8>)>,
+  snapshot: Option<Snapshot>,
   snapshots: u64,
 }
 
 impl Pane {
-  pub(crate) fn advance(&mut self, id: PaneId, cursor: &mut Cursor) -> Step {
+  const CHUNK: usize = 1 << 16;
+
+  pub(crate) fn advance(&mut self, cursor: &mut Cursor) -> Step {
     if self.closed {
-      return Step::Message(ServerMessage::Closed { pane: id });
+      return Step::Message(ServerMessage::Closed { pane: self.id });
     }
 
     let seen = match *cursor {
-      Cursor::Streaming(offset) => match self.ring.read(offset, CHUNK) {
+      Cursor::Streaming(offset) => match self.ring.read(offset, Self::CHUNK) {
         Some(data) if data.is_empty() => return Step::Idle,
         Some(data) => {
           *cursor = Cursor::Streaming(offset + data.len() as u64);
@@ -24,7 +27,7 @@ impl Pane {
           return Step::Message(ServerMessage::Output {
             data,
             offset,
-            pane: id,
+            pane: self.id,
           });
         }
         None => 0,
@@ -33,16 +36,16 @@ impl Pane {
     };
 
     if self.snapshots > seen
-      && let Some((offset, size, data)) = &self.snapshot
-      && self.ring.read(*offset, 0).is_some()
+      && let Some(snapshot) = &self.snapshot
+      && self.ring.read(snapshot.offset, 0).is_some()
     {
-      *cursor = Cursor::Streaming(*offset);
+      *cursor = Cursor::Streaming(snapshot.offset);
 
       return Step::Message(ServerMessage::Snapshot {
-        data: data.clone(),
-        offset: *offset,
-        pane: id,
-        size: *size,
+        data: snapshot.data.clone(),
+        offset: snapshot.offset,
+        pane: self.id,
+        size: snapshot.size,
       });
     }
 
@@ -71,9 +74,10 @@ impl Pane {
     self.ring.end()
   }
 
-  pub(crate) fn new(capacity: usize) -> Self {
+  pub(crate) fn new(id: PaneId, capacity: usize) -> Self {
     Self {
       closed: false,
+      id,
       requested: false,
       ring: Ring::new(capacity),
       size: None,
@@ -97,7 +101,13 @@ impl Pane {
     self.requested = false;
     self.ring.reset();
     self.size = Some(size);
-    self.snapshot = Some((self.ring.end(), size, data));
+
+    self.snapshot = Some(Snapshot {
+      data,
+      offset: self.ring.end(),
+      size,
+    });
+
     self.snapshots += 1;
   }
 
@@ -136,21 +146,21 @@ mod tests {
 
   #[test]
   fn closed_panes_are_reported() {
-    let mut pane = Pane::new(4);
+    let mut pane = Pane::new(ID, 4);
 
     let mut cursor = pane.wait();
 
     pane.close();
 
     assert_eq!(
-      pane.advance(ID, &mut cursor),
+      pane.advance(&mut cursor),
       Step::Message(ServerMessage::Closed { pane: ID }),
     );
   }
 
   #[test]
   fn lagging_cursors_wait_for_a_new_snapshot() {
-    let mut pane = Pane::new(4);
+    let mut pane = Pane::new(ID, 4);
 
     pane.snapshot(SIZE, b"foo".into());
 
@@ -158,52 +168,52 @@ mod tests {
 
     pane.output(b"foobar");
 
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Request);
+    assert_eq!(pane.advance(&mut cursor), Step::Request);
     assert_eq!(cursor, Cursor::Waiting(1));
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
+    assert_eq!(pane.advance(&mut cursor), Step::Idle);
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(8));
+    assert_eq!(pane.advance(&mut cursor), restored(8));
     assert_eq!(cursor, Cursor::Streaming(8));
   }
 
   #[test]
   fn output_is_chunked() {
-    let mut pane = Pane::new(CHUNK + 1);
+    let mut pane = Pane::new(ID, Pane::CHUNK + 1);
 
     let mut cursor = Cursor::Streaming(0);
 
-    let data = vec![b'a'; CHUNK + 1];
+    let data = vec![b'a'; Pane::CHUNK + 1];
 
     pane.output(&data);
 
-    assert_eq!(pane.advance(ID, &mut cursor), output(0, &data[..CHUNK]));
-    assert_eq!(pane.advance(ID, &mut cursor), output(CHUNK as u64, b"a"));
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
-    assert_eq!(cursor, Cursor::Streaming(CHUNK as u64 + 1));
+    assert_eq!(pane.advance(&mut cursor), output(0, &data[..Pane::CHUNK]));
+    assert_eq!(pane.advance(&mut cursor), output(Pane::CHUNK as u64, b"a"));
+    assert_eq!(pane.advance(&mut cursor), Step::Idle);
+    assert_eq!(cursor, Cursor::Streaming(Pane::CHUNK as u64 + 1));
   }
 
   #[test]
   fn resizing_invalidates_cursors() {
-    let mut pane = Pane::new(4);
+    let mut pane = Pane::new(ID, 4);
 
     let mut cursor = pane.wait();
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(1));
+    assert_eq!(pane.advance(&mut cursor), restored(1));
 
     pane.resize(SIZE);
 
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
+    assert_eq!(pane.advance(&mut cursor), Step::Idle);
 
     pane.resize(Size {
       columns: 3,
       rows: 3,
     });
 
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Request);
+    assert_eq!(pane.advance(&mut cursor), Step::Request);
     assert_eq!(cursor, Cursor::Waiting(1));
 
     pane.resize(Size {
@@ -213,48 +223,48 @@ mod tests {
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(3));
+    assert_eq!(pane.advance(&mut cursor), restored(3));
   }
 
   #[test]
   fn snapshots_from_before_the_wait_are_not_reused() {
-    let mut pane = Pane::new(4);
+    let mut pane = Pane::new(ID, 4);
 
     pane.snapshot(SIZE, b"foo".into());
 
     let mut cursor = pane.wait();
 
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Request);
+    assert_eq!(pane.advance(&mut cursor), Step::Request);
     assert_eq!(cursor, Cursor::Waiting(1));
   }
 
   #[test]
   fn snapshots_restart_streaming_cursors() {
-    let mut pane = Pane::new(4);
+    let mut pane = Pane::new(ID, 4);
 
     let mut cursor = pane.wait();
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(1));
+    assert_eq!(pane.advance(&mut cursor), restored(1));
 
     pane.output(b"bar");
 
-    assert_eq!(pane.advance(ID, &mut cursor), output(1, b"bar"));
+    assert_eq!(pane.advance(&mut cursor), output(1, b"bar"));
 
     pane.snapshot(SIZE, b"foo".into());
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(5));
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
+    assert_eq!(pane.advance(&mut cursor), restored(5));
+    assert_eq!(pane.advance(&mut cursor), Step::Idle);
 
     let mut cursor = Cursor::Streaming(9);
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(5));
+    assert_eq!(pane.advance(&mut cursor), restored(5));
   }
 
   #[test]
   fn snapshots_that_fell_out_of_the_ring_are_not_used() {
-    let mut pane = Pane::new(4);
+    let mut pane = Pane::new(ID, 4);
 
     let mut cursor = pane.wait();
 
@@ -262,28 +272,28 @@ mod tests {
 
     pane.output(b"foobar");
 
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Request);
+    assert_eq!(pane.advance(&mut cursor), Step::Request);
     assert_eq!(cursor, Cursor::Waiting(1));
   }
 
   #[test]
   fn waiting_cursors_resume_from_the_snapshot() {
-    let mut pane = Pane::new(4);
+    let mut pane = Pane::new(ID, 4);
 
     pane.output(b"foo");
 
     let mut cursor = pane.wait();
 
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Request);
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
+    assert_eq!(pane.advance(&mut cursor), Step::Request);
+    assert_eq!(pane.advance(&mut cursor), Step::Idle);
     assert_eq!(cursor, Cursor::Waiting(0));
 
     pane.snapshot(SIZE, b"foo".into());
 
     pane.output(b"bar");
 
-    assert_eq!(pane.advance(ID, &mut cursor), restored(4));
-    assert_eq!(pane.advance(ID, &mut cursor), output(4, b"bar"));
-    assert_eq!(pane.advance(ID, &mut cursor), Step::Idle);
+    assert_eq!(pane.advance(&mut cursor), restored(4));
+    assert_eq!(pane.advance(&mut cursor), output(4, b"bar"));
+    assert_eq!(pane.advance(&mut cursor), Step::Idle);
   }
 }

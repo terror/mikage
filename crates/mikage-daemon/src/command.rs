@@ -1,16 +1,16 @@
 use super::*;
 
 pub(crate) enum Command {
-  Claim {
-    connection: u64,
-    size: Option<Size>,
-    window: WindowId,
-  },
+  Claim(Claim),
   Disconnect {
-    connection: u64,
+    connection: ConnectionId,
   },
   Input {
     data: Vec<u8>,
     pane: PaneId,
+  },
+  Release {
+    connection: ConnectionId,
+    window: WindowId,
   },
 }

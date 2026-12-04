@@ -3,7 +3,7 @@ use super::*;
 pub(crate) struct Connection<'a> {
   pub(crate) cursors: Mutex<BTreeMap<PaneId, Cursor>>,
   pub(crate) daemon: &'a Daemon,
-  pub(crate) id: u64,
+  pub(crate) id: ConnectionId,
   pub(crate) wake: Notify,
 }
 
@@ -27,7 +27,7 @@ impl Connection<'_> {
     let mut messages = Vec::new();
 
     self.cursors.lock().await.retain(|&id, cursor| {
-      match state.pane(id).advance(id, cursor) {
+      match state.pane(id).advance(cursor) {
         Step::Idle => {}
         Step::Message(message) => {
           let closed = matches!(message, ServerMessage::Closed { .. });
@@ -51,15 +51,14 @@ impl Connection<'_> {
   ) -> Result {
     while let Some(message) = reader.receive().await? {
       let command = match message {
-        ClientMessage::Claim { size, window } => Command::Claim {
+        ClientMessage::Claim { size, window } => Command::Claim(Claim {
           connection: self.id,
-          size: Some(size),
+          size,
           window,
-        },
+        }),
         ClientMessage::Input { data, pane } => Command::Input { data, pane },
-        ClientMessage::Release { window } => Command::Claim {
+        ClientMessage::Release { window } => Command::Release {
           connection: self.id,
-          size: None,
           window,
         },
         ClientMessage::Unwatch { pane } => {

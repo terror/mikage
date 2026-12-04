@@ -7,6 +7,8 @@ pub(crate) struct Ring {
 }
 
 impl Ring {
+  pub(crate) const CAPACITY: usize = 1 << 20;
+
   pub(crate) fn end(&self) -> u64 {
     self.end
   }

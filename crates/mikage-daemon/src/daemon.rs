@@ -10,20 +10,7 @@ pub struct Daemon {
 }
 
 impl Daemon {
-  async fn close(&self, pane: PaneId) {
-    self.state.lock().await.pane(pane).close();
-    self.changes.send_replace(());
-  }
-
-  fn completed(result: Result<(), mikage_tmux::Error>) -> Result<bool> {
-    match result {
-      Err(mikage_tmux::Error::Command { .. }) => Ok(false),
-      result => {
-        result?;
-        Ok(true)
-      }
-    }
-  }
+  const COMMANDS: usize = 1 << 6;
 
   async fn drive(
     self: Arc<Self>,
@@ -32,9 +19,15 @@ impl Daemon {
     commands: mpsc::Receiver<Command>,
     snapshots: mpsc::UnboundedReceiver<PaneId>,
   ) -> Result {
+    let commander = Commander {
+      claims: Claims::default(),
+      client: &client,
+      daemon: &self,
+    };
+
     let result = tokio::select! {
       result = self.pump(updates) => result,
-      result = self.request(&client, commands, snapshots) => result,
+      result = commander.run(commands, snapshots) => result,
     };
 
     self.state.lock().await.closed = true;
@@ -44,39 +37,11 @@ impl Daemon {
     result
   }
 
-  async fn execute(&self, client: &Client, command: Command) -> Result {
-    match command {
-      Command::Claim {
-        connection,
-        size,
-        window,
-      } => {
-        let size = self.state.lock().await.claim(connection, window, size);
-
-        Self::completed(client.resize(window, size).await)?;
-      }
-      Command::Disconnect { connection } => {
-        let claims = self.state.lock().await.disconnect(connection);
-
-        for (window, size) in claims {
-          Self::completed(client.resize(window, size).await)?;
-        }
-      }
-      Command::Input { data, pane } => {
-        if !Self::completed(client.input(pane, &data).await)? {
-          self.close(pane).await;
-        }
-      }
-    }
-
-    Ok(())
-  }
-
   pub fn new(
     client: Client,
     updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
   ) -> (Arc<Self>, impl Future<Output = Result>) {
-    Self::with_capacity(client, updates, RING_CAPACITY)
+    Self::with_capacity(client, updates, Ring::CAPACITY)
   }
 
   async fn pump(
@@ -110,29 +75,6 @@ impl Daemon {
     Ok(())
   }
 
-  async fn request(
-    &self,
-    client: &Client,
-    mut commands: mpsc::Receiver<Command>,
-    mut snapshots: mpsc::UnboundedReceiver<PaneId>,
-  ) -> Result {
-    loop {
-      tokio::select! {
-        Some(command) = commands.recv() => {
-          self.execute(client, command).await?;
-        }
-        Some(pane) = snapshots.recv() => {
-          let result = client.snapshot(pane).await;
-
-          if !Self::completed(result)? {
-            self.close(pane).await;
-          }
-        }
-        else => return Ok(()),
-      }
-    }
-  }
-
   pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     &self,
     stream: S,
@@ -147,7 +89,7 @@ impl Daemon {
     let connection = Connection {
       cursors: Mutex::default(),
       daemon: self,
-      id: self.connections.fetch_add(1, Ordering::Relaxed),
+      id: ConnectionId(self.connections.fetch_add(1, Ordering::Relaxed)),
       wake: Notify::new(),
     };
 
@@ -166,7 +108,7 @@ impl Daemon {
     updates: mpsc::UnboundedReceiver<Result<Update, mikage_tmux::Error>>,
     capacity: usize,
   ) -> (Arc<Self>, impl Future<Output = Result>) {
-    let (commands, receiver) = mpsc::channel(COMMAND_QUEUE);
+    let (commands, receiver) = mpsc::channel(Self::COMMANDS);
 
     let (snapshots, requests) = mpsc::unbounded_channel();
 
@@ -178,7 +120,6 @@ impl Daemon {
       snapshots,
       state: Mutex::new(State {
         capacity,
-        claims: BTreeMap::new(),
         closed: false,
         panes: HashMap::new(),
       }),
@@ -505,7 +446,7 @@ mod tests {
   async fn reconnecting_viewers_resume_from_their_offset() {
     let server = TestServer::echo();
 
-    let daemon = daemon(&server, RING_CAPACITY).await;
+    let daemon = daemon(&server, Ring::CAPACITY).await;
 
     let mut viewer = connect(&daemon).await;
 
@@ -532,7 +473,7 @@ mod tests {
       "stty -opost; i=0; while :; do echo $i; i=$((i+1)); done",
     ]);
 
-    let daemon = daemon(&server, RING_CAPACITY).await;
+    let daemon = daemon(&server, Ring::CAPACITY).await;
 
     let mut foo = Raw::connect(&daemon).await;
 

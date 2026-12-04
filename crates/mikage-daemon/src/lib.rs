@@ -1,6 +1,10 @@
 use {
+  claim::Claim,
+  claims::Claims,
   command::Command,
+  commander::Commander,
   connection::Connection,
+  connection_id::ConnectionId,
   cursor::Cursor,
   mikage_protocol::{
     ClientMessage, FrameReader, FrameWriter, Hello, PaneId, ServerMessage,
@@ -8,12 +12,14 @@ use {
   },
   mikage_tmux::{Client, Layout, Notification, Update},
   pane::Pane,
+  result_ext::ResultExt,
   ring::Ring,
   snafu::{OptionExt, Snafu, ensure},
+  snapshot::Snapshot,
   state::State,
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     hash::{BuildHasher, RandomState},
     sync::{
       Arc,
@@ -38,20 +44,20 @@ use {
 
 pub use {daemon::Daemon, error::Error};
 
+mod claim;
+mod claims;
 mod command;
+mod commander;
 mod connection;
+mod connection_id;
 mod cursor;
 mod daemon;
 mod error;
 mod pane;
+mod result_ext;
 mod ring;
+mod snapshot;
 mod state;
 mod step;
-
-const CHUNK: usize = 1 << 16;
-
-const COMMAND_QUEUE: usize = 1 << 6;
-
-const RING_CAPACITY: usize = 1 << 20;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
