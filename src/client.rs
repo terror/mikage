@@ -66,7 +66,10 @@ impl Client {
     for command in &commands {
       let command = command.as_ref();
 
-      ensure!(!command.contains('\n'), error::CommandInvalid { command });
+      ensure!(
+        !command.contains(['\0', '\n']),
+        error::CommandInvalid { command },
+      );
     }
 
     let line = commands
@@ -249,7 +252,10 @@ mod tests {
       let before = tc.draw(generators::text());
       let after = tc.draw(generators::text());
 
-      let command = format!("{before}\n{after}");
+      let separator =
+        tc.draw(generators::sampled_from(["\0", "\n"].as_slice()));
+
+      let command = format!("{before}{separator}{after}");
 
       assert_eq!(
         Self::run(&self.runtime, self.client.command(&command))
