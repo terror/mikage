@@ -3,12 +3,16 @@ use {
   batch::Batch,
   fields::Fields,
   reader::Reader,
+  seal::Seal,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
+  state::State,
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap},
     ffi::OsStr,
-    io,
+    fmt::{self, Display, Formatter},
+    hash::{BuildHasher, RandomState},
+    io, mem,
     path::Path,
     process::Stdio,
     str::{self, FromStr},
@@ -32,7 +36,7 @@ use {
   hegel::{Generator, TestCase, generators},
   indoc::indoc,
   mikage_test::{TestServer, within},
-  std::{num::NonZeroU16, process, thread},
+  std::{iter, num::NonZeroU16, process, thread},
   tokio::{
     runtime::{self, Runtime},
     time::{sleep, timeout},
@@ -63,7 +67,9 @@ mod layout;
 mod notification;
 mod parser;
 mod reader;
+mod seal;
 mod snapshot;
+mod state;
 mod style;
 mod styles;
 mod tracker;

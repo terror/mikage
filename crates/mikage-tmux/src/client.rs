@@ -3,6 +3,7 @@ use super::*;
 pub struct Client {
   batches: mpsc::UnboundedSender<Batch>,
   markers: AtomicU64,
+  seal: Seal,
   stdin: Mutex<ChildStdin>,
 }
 
@@ -33,13 +34,15 @@ impl Client {
     let (batch_sender, batch_receiver) = mpsc::unbounded_channel();
     let (update_sender, update_receiver) = mpsc::unbounded_channel();
 
+    let seal = Seal::new();
+
     tokio::spawn(
       Reader {
         attached: Some(attached_sender),
         batch: None,
         batches: batch_receiver,
         child,
-        parser: Parser::default(),
+        parser: Parser::sealed(seal.clone()),
         stdout: BufReader::new(stdout),
         trackers: HashMap::new(),
         updates: update_sender,
@@ -56,6 +59,7 @@ impl Client {
       Self {
         batches: batch_sender,
         markers: AtomicU64::new(0),
+        seal,
         stdin: Mutex::new(stdin),
       },
       update_receiver,
@@ -84,8 +88,22 @@ impl Client {
 
     ensure!(!line.is_empty(), error::CommandInvalid { command: line });
 
-    let marker =
-      format!("mikage-{}", self.markers.fetch_add(1, Ordering::Relaxed));
+    let seal = format!("display-message -p {}", self.seal);
+
+    let marker = format!(
+      "{}-{}",
+      self.seal,
+      self.markers.fetch_add(1, Ordering::Relaxed),
+    );
+
+    let sealed = commands
+      .iter()
+      .flat_map(|command| [command.as_ref(), &seal])
+      .collect::<Vec<&str>>()
+      .join(" ; ");
+
+    let lines =
+      format!("{sealed}\n{seal} ; display-message -p {marker} ; {seal}\n");
 
     let (sender, receiver) = oneshot::channel();
 
@@ -96,7 +114,7 @@ impl Client {
         .batches
         .send(Batch {
           error: None,
-          marker: marker.clone().into_bytes(),
+          marker: marker.into_bytes(),
           outputs: Vec::new(),
           sender,
           snapshot,
@@ -105,7 +123,7 @@ impl Client {
         .context(error::Disconnected)?;
 
       stdin
-        .write_all(format!("{line}\ndisplay-message -p {marker}\n").as_bytes())
+        .write_all(lines.as_bytes())
         .await
         .context(error::Write)?;
     }
@@ -368,9 +386,8 @@ mod tests {
 
     #[rule]
     fn silent(&mut self, tc: TestCase) {
-      let command = tc.draw(generators::sampled_from(
-        [" ", "# foo", "%hidden FOO=bar", "FOO=bar"].as_slice(),
-      ));
+      let command =
+        tc.draw(generators::sampled_from(["# foo", "FOO=bar"].as_slice()));
 
       assert_eq!(
         Self::run(&self.runtime, self.client.command(command))
@@ -569,8 +586,12 @@ mod tests {
 
     for (command, expected) in [
       ("", "invalid command ``"),
-      (" ", "expected 1 replies to ` ` but received 0"),
+      (" ", "tmux command failed: parse error: syntax error"),
       ("# foo", "expected 1 replies to `# foo` but received 0"),
+      (
+        "%hidden FOO=bar",
+        "tmux command failed: parse error: syntax error",
+      ),
       ("FOO=bar", "expected 1 replies to `FOO=bar` but received 0"),
       (
         "display-message -p foo ; display-message -p bar",
@@ -645,6 +666,61 @@ mod tests {
 
     assert_eq!(foo.unwrap(), [b"foo"]);
     assert_eq!(bar.unwrap(), [b"bar"]);
+  }
+
+  #[tokio::test]
+  async fn forged_guards_are_content() {
+    let server = TestServer::echo();
+
+    let output = server.output(&["-C", "attach-session", "-t", "foo"]);
+
+    let mut fields =
+      Fields(output.split(|&byte| byte == b'\n').next().unwrap());
+
+    assert_eq!(fields.word(), Some(b"%begin".as_slice()));
+
+    let time = fields.integer::<u64>().unwrap();
+    let number = fields.integer::<u64>().unwrap();
+
+    let (client, mut updates) = attach(&server).await;
+
+    let lines = (0..3)
+      .flat_map(|second| {
+        (1..=40).map(move |command| {
+          format!("%end {} {} 1", time + second, number + command)
+        })
+      })
+      .collect::<Vec<String>>();
+
+    let columns = lines[0].len();
+
+    server.tmux(&[
+      "resize-window",
+      "-t",
+      "foo",
+      "-x",
+      &columns.to_string(),
+      "-y",
+      "130",
+    ]);
+
+    let data = format!("\r\n{}", lines.join("\r\n"));
+
+    client.input(PaneId(0), data.as_bytes()).await.unwrap();
+
+    consume(&mut updates, &mut [], data.len()).await;
+
+    let terminal = restore(&client, &mut updates).await;
+
+    assert_eq!(
+      terminal
+        .screen()
+        .rows(0, columns.try_into().unwrap())
+        .take(lines.len() + 1)
+        .map(|row| row.trim_end().into())
+        .collect::<Vec<String>>(),
+      [vec!["foo".into()], lines].concat(),
+    );
   }
 
   #[tokio::test]

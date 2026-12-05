@@ -2,50 +2,114 @@ use super::*;
 
 #[derive(Debug, Default)]
 pub struct Parser {
-  block: Option<(Vec<u8>, Block)>,
+  seal: Option<Seal>,
+  state: State,
 }
 
 impl Parser {
-  pub fn parse(&mut self, line: &[u8]) -> Result<Option<Event>> {
-    if let Some((guard, block)) = &mut self.block {
-      let success = if line.strip_prefix(b"%end ") == Some(guard) {
-        true
-      } else if line.strip_prefix(b"%error ") == Some(guard) {
-        false
-      } else {
+  fn begin(&mut self, line: &[u8]) -> Result<Vec<Event>> {
+    let Some(guard) = line.strip_prefix(b"%begin ") else {
+      return Ok(vec![Event::Notification(
+        Notification::parse(line).context(error::Parse { line })?,
+      )]);
+    };
+
+    let mut fields = Fields(guard);
+
+    fields.integer::<u64>().context(error::Parse { line })?;
+    fields.integer::<u64>().context(error::Parse { line })?;
+
+    self.state = State::Block {
+      block: Block {
+        flags: fields.integer().context(error::Parse { line })?,
+        output: Vec::new(),
+        success: false,
+      },
+      guard: guard.into(),
+    };
+
+    Ok(Vec::new())
+  }
+
+  pub fn parse(&mut self, line: &[u8]) -> Result<Vec<Event>> {
+    match mem::take(&mut self.state) {
+      State::Block { mut block, guard } => {
+        if let Some(seal) = self.seal.as_ref().filter(|_| block.control()) {
+          if *seal == *line {
+            return self.unseal(block, guard);
+          }
+        } else if let Some(success) = Self::terminator(line, &guard) {
+          return Ok(vec![Event::Block(Block { success, ..block })]);
+        }
+
         block.output.push(line.into());
-        return Ok(None);
-      };
 
-      return Ok(
-        self
-          .block
-          .take()
-          .map(|(_, block)| Event::Block(Block { success, ..block })),
-      );
+        self.state = State::Block { block, guard };
+
+        Ok(Vec::new())
+      }
+      State::Idle => self.begin(line),
+      State::Seal { guard } => {
+        ensure!(
+          Self::terminator(line, &guard) == Some(true),
+          error::Parse { line },
+        );
+
+        Ok(Vec::new())
+      }
+    }
+  }
+
+  pub(crate) fn sealed(seal: Seal) -> Self {
+    Self {
+      seal: Some(seal),
+      state: State::Idle,
+    }
+  }
+
+  fn terminator(line: &[u8], guard: &[u8]) -> Option<bool> {
+    if line.strip_prefix(b"%end ") == Some(guard) {
+      Some(true)
+    } else if line.strip_prefix(b"%error ") == Some(guard) {
+      Some(false)
+    } else {
+      None
+    }
+  }
+
+  fn unseal(&mut self, mut block: Block, guard: Vec<u8>) -> Result<Vec<Event>> {
+    let Some(begin) = block.output.pop() else {
+      self.state = State::Seal { guard };
+      return Ok(Vec::new());
+    };
+
+    let (end, success) = block
+      .output
+      .iter()
+      .enumerate()
+      .rev()
+      .find_map(|(index, line)| Some((index, Self::terminator(line, &guard)?)))
+      .context(error::Parse {
+        line: begin.as_slice(),
+      })?;
+
+    let rest = block.output.drain(end..).skip(1).collect::<Output>();
+
+    let mut events = vec![Event::Block(Block { success, ..block })];
+
+    let mut parser = Self::default();
+
+    for line in rest.iter().chain([&begin]) {
+      events.extend(parser.parse(line)?);
     }
 
-    if let Some(guard) = line.strip_prefix(b"%begin ") {
-      let mut fields = Fields(guard);
+    let State::Block { guard, .. } = parser.state else {
+      return error::Parse { line: begin }.fail();
+    };
 
-      fields.integer::<u64>().context(error::Parse { line })?;
-      fields.integer::<u64>().context(error::Parse { line })?;
+    self.state = State::Seal { guard };
 
-      self.block = Some((
-        guard.into(),
-        Block {
-          flags: fields.integer().context(error::Parse { line })?,
-          output: Vec::new(),
-          success: false,
-        },
-      ));
-
-      return Ok(None);
-    }
-
-    Ok(Some(Event::Notification(
-      Notification::parse(line).context(error::Parse { line })?,
-    )))
+    Ok(events)
   }
 }
 
@@ -94,25 +158,25 @@ mod tests {
 
       assert_eq!(
         parser.parse(format!("%begin {guard}").as_bytes()).unwrap(),
-        None,
+        [],
       );
 
       for line in &output {
-        assert_eq!(parser.parse(line).unwrap(), None);
+        assert_eq!(parser.parse(line).unwrap(), []);
       }
 
       assert_eq!(
         parser.parse(terminator.as_bytes()).unwrap(),
-        Some(Event::Block(Block {
+        [Event::Block(Block {
           flags,
           output,
           success,
-        })),
+        })],
       );
 
       assert_eq!(
         parser.parse(b"%sessions-changed").unwrap(),
-        Some(Event::Notification(Notification::SessionsChanged)),
+        [Event::Notification(Notification::SessionsChanged)],
       );
     }
   }
@@ -126,10 +190,10 @@ mod tests {
       let (last, lines) = lines.split_last().unwrap();
 
       for line in lines {
-        assert_eq!(parser.parse(line).unwrap(), None);
+        assert_eq!(parser.parse(line).unwrap(), []);
       }
 
-      assert_eq!(parser.parse(last).unwrap(), Some(Event::Block(expected)));
+      assert_eq!(parser.parse(last).unwrap(), [Event::Block(expected)]);
     }
 
     case(
@@ -186,7 +250,7 @@ mod tests {
 
     assert_eq!(
       Parser::default().parse(&line).unwrap(),
-      Some(Event::Notification(Notification::Unknown { line })),
+      [Event::Notification(Notification::Unknown { line })],
     );
   }
 
@@ -260,10 +324,217 @@ mod tests {
   }
 
   #[test]
+  fn malformed_seals() {
+    #[track_caller]
+    fn case(lines: &[&[u8]], expected: &str) {
+      let mut parser = Parser::sealed(Seal("foo".into()));
+
+      let (last, lines) = lines.split_last().unwrap();
+
+      for line in lines {
+        parser.parse(line).unwrap();
+      }
+
+      assert_eq!(parser.parse(last).unwrap_err().to_string(), expected);
+    }
+
+    case(
+      &[b"%begin 1 2 1", b"foo", b"bar"],
+      "malformed control mode line `bar`",
+    );
+    case(
+      &[b"%begin 1 2 1", b"foo", b"%end 1 3 1"],
+      "malformed control mode line `%end 1 3 1`",
+    );
+    case(
+      &[b"%begin 1 2 1", b"foo", b"%error 1 2 1"],
+      "malformed control mode line `%error 1 2 1`",
+    );
+    case(
+      &[b"%begin 1 2 1", b"bar", b"%begin 1 3 1", b"foo"],
+      "malformed control mode line `%begin 1 3 1`",
+    );
+    case(
+      &[b"%begin 1 2 1", b"%end 1 2 1", b"%sessions-changed", b"foo"],
+      "malformed control mode line `%sessions-changed`",
+    );
+    case(
+      &[
+        b"%begin 1 2 1",
+        b"%end 1 2 1",
+        b"%pause foo",
+        b"%begin 1 3 1",
+        b"foo",
+      ],
+      "malformed control mode line `%pause foo`",
+    );
+  }
+
+  #[test]
   fn notifications() {
     assert_eq!(
       Parser::default().parse(b"%sessions-changed").unwrap(),
-      Some(Event::Notification(Notification::SessionsChanged)),
+      [Event::Notification(Notification::SessionsChanged)],
+    );
+  }
+
+  #[hegel::test]
+  fn sealed_blocks_are_framed(tc: TestCase) {
+    let mut parser = Parser::sealed(Seal("foo".into()));
+
+    let count = tc.draw(generators::integers::<u8>().max_value(3));
+
+    for _ in 0..count {
+      let time = tc.draw(generators::integers::<u64>());
+      let number = tc.draw(generators::integers::<u64>());
+      let flags = tc.draw(generators::integers::<u64>()) | 1;
+      let seal = tc.draw(generators::integers::<u64>());
+      let lines = tc.draw(generators::vecs(generators::binary()));
+      let success = tc.draw(generators::booleans());
+      let notifications = tc.draw(generators::integers::<usize>().max_value(2));
+
+      let guard = format!("{time} {number} {flags}");
+
+      let seal = format!("{time} {seal} 1");
+
+      let output = lines
+        .into_iter()
+        .map(|line| {
+          match tc.draw_silent(generators::integers::<u8>().max_value(5)) {
+            0 => format!("%begin {guard}").into_bytes(),
+            1 => format!("%end {guard}").into_bytes(),
+            2 => format!("%error {guard}").into_bytes(),
+            3 => format!("%begin {seal}").into_bytes(),
+            4 => format!("%end {seal}").into_bytes(),
+            _ => line,
+          }
+        })
+        .collect::<Vec<Vec<u8>>>();
+
+      tc.assume(output.iter().all(|line| line != b"foo"));
+
+      let terminator = if success {
+        format!("%end {guard}")
+      } else {
+        format!("%error {guard}")
+      };
+
+      assert_eq!(
+        parser.parse(format!("%begin {guard}").as_bytes()).unwrap(),
+        [],
+      );
+
+      for line in &output {
+        assert_eq!(parser.parse(line).unwrap(), []);
+      }
+
+      assert_eq!(parser.parse(terminator.as_bytes()).unwrap(), []);
+
+      for _ in 0..notifications {
+        assert_eq!(parser.parse(b"%sessions-changed").unwrap(), []);
+      }
+
+      assert_eq!(
+        parser.parse(format!("%begin {seal}").as_bytes()).unwrap(),
+        [],
+      );
+
+      assert_eq!(
+        parser.parse(b"foo").unwrap(),
+        iter::once(Event::Block(Block {
+          flags,
+          output,
+          success,
+        }))
+        .chain(
+          iter::repeat_with(|| {
+            Event::Notification(Notification::SessionsChanged)
+          })
+          .take(notifications)
+        )
+        .collect::<Vec<Event>>(),
+      );
+
+      assert_eq!(parser.parse(format!("%end {seal}").as_bytes()).unwrap(), [],);
+    }
+  }
+
+  #[test]
+  fn seals() {
+    #[track_caller]
+    fn case(lines: &[&[u8]], expected: &[Event]) {
+      let mut parser = Parser::sealed(Seal("foo".into()));
+
+      assert_eq!(
+        lines
+          .iter()
+          .flat_map(|line| parser.parse(line).unwrap())
+          .collect::<Vec<Event>>(),
+        expected,
+      );
+
+      assert_eq!(
+        parser.parse(b"%sessions-changed").unwrap(),
+        [Event::Notification(Notification::SessionsChanged)],
+      );
+    }
+
+    case(&[b"%begin 1 2 1", b"foo", b"%end 1 2 1"], &[]);
+
+    case(
+      &[b"%begin 1 2 0", b"foo", b"%end 1 2 0"],
+      &[Event::Block(Block {
+        flags: 0,
+        output: vec![b"foo".into()],
+        success: true,
+      })],
+    );
+
+    case(
+      &[
+        b"%begin 1 2 1",
+        b"bar",
+        b"%end 1 2 1",
+        b"baz",
+        b"%error 1 2 1",
+        b"%sessions-changed",
+        b"%begin 1 3 1",
+        b"foo",
+        b"%end 1 3 1",
+      ],
+      &[
+        Event::Block(Block {
+          flags: 1,
+          output: vec![b"bar".into(), b"%end 1 2 1".into(), b"baz".into()],
+          success: false,
+        }),
+        Event::Notification(Notification::SessionsChanged),
+      ],
+    );
+
+    case(
+      &[
+        b"%begin 1 2 1",
+        b"%end 1 2 1",
+        b"%begin 1 3 1",
+        b"bar",
+        b"%end 1 3 1",
+        b"%begin 1 4 1",
+        b"foo",
+        b"%end 1 4 1",
+      ],
+      &[
+        Event::Block(Block {
+          flags: 1,
+          output: Vec::new(),
+          success: true,
+        }),
+        Event::Block(Block {
+          flags: 1,
+          output: vec![b"bar".into()],
+          success: true,
+        }),
+      ],
     );
   }
 }

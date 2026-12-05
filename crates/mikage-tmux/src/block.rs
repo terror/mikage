@@ -4,3 +4,9 @@ pub struct Block {
   pub output: Vec<Vec<u8>>,
   pub success: bool,
 }
+
+impl Block {
+  pub(crate) fn control(&self) -> bool {
+    self.flags & 1 == 1
+  }
+}

@@ -13,11 +13,11 @@ pub(crate) struct Reader {
 
 impl Reader {
   fn block(&mut self, block: Block) {
-    let client = block.flags & 1 == 1;
+    let control = block.control();
 
     let output = Self::output(block);
 
-    if !client {
+    if !control {
       if let Some(sender) = self.attached.take() {
         sender.send(output.map(drop)).ok();
       }
@@ -50,6 +50,19 @@ impl Reader {
     }
 
     self.batch = Some(batch);
+  }
+
+  fn notification(&mut self, notification: Notification) {
+    if let Notification::ExtendedOutput { data, pane, .. }
+    | Notification::Output { data, pane } = &notification
+    {
+      self.trackers.entry(*pane).or_default().feed(data);
+    }
+
+    self
+      .updates
+      .send(Ok(Update::Notification(notification)))
+      .ok();
   }
 
   fn output(block: Block) -> Result<Output> {
@@ -88,21 +101,11 @@ impl Reader {
         line.pop();
       }
 
-      match self.parser.parse(&line)? {
-        Some(Event::Block(block)) => self.block(block),
-        Some(Event::Notification(notification)) => {
-          if let Notification::ExtendedOutput { data, pane, .. }
-          | Notification::Output { data, pane } = &notification
-          {
-            self.trackers.entry(*pane).or_default().feed(data);
-          }
-
-          self
-            .updates
-            .send(Ok(Update::Notification(notification)))
-            .ok();
+      for event in self.parser.parse(&line)? {
+        match event {
+          Event::Block(block) => self.block(block),
+          Event::Notification(notification) => self.notification(notification),
         }
-        None => {}
       }
     }
   }
