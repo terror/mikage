@@ -9,7 +9,7 @@ use {
   std::{
     backtrace::{Backtrace, BacktraceStatus},
     fs::{self, Permissions},
-    io,
+    io::{self, IsTerminal},
     os::unix::{
       fs::{FileTypeExt, PermissionsExt},
       net,
@@ -27,6 +27,8 @@ use {
       unix::{self, SignalKind},
     },
   },
+  tracing::{Level, warn},
+  tracing_subscriber::EnvFilter,
 };
 
 mod arguments;
@@ -37,6 +39,16 @@ mod subcommand;
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 
 fn main() -> ExitCode {
+  tracing_subscriber::fmt()
+    .with_ansi(io::stderr().is_terminal())
+    .with_env_filter(
+      EnvFilter::builder()
+        .with_default_directive(Level::INFO.into())
+        .from_env_lossy(),
+    )
+    .with_writer(io::stderr)
+    .init();
+
   if let Err(error) = Arguments::parse().run() {
     eprintln!("error: {error}");
 

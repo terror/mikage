@@ -25,7 +25,11 @@ impl Serve {
 
       let daemon = daemon.clone();
 
-      tokio::spawn(async move { daemon.serve(stream).await });
+      tokio::spawn(async move {
+        if let Err(error) = daemon.serve(stream).await {
+          warn!(%error, "connection failed");
+        }
+      });
     }
   }
 

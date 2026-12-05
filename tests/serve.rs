@@ -87,6 +87,34 @@ async fn bind_failures_are_reported() {
 }
 
 #[tokio::test]
+async fn connection_errors_are_logged() {
+  let test = Test::new();
+
+  let mut child = test.serve();
+
+  test.connect().await;
+
+  let line = within(
+    BufReader::new(child.stderr.take().unwrap())
+      .lines()
+      .next_line(),
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert!(
+    Regex::new(
+      "^[0-9-]+T[0-9:.]+Z  WARN mikage::subcommand::serve: connection failed \
+       error=connection closed$",
+    )
+    .unwrap()
+    .is_match(&line),
+    "{line}",
+  );
+}
+
+#[tokio::test]
 async fn missing_sessions_are_reported() {
   let test = Test::new();
 
