@@ -1,8 +1,43 @@
 use super::*;
 
+const OWNER: &str = r#"{"Node": {}, "UserProfile": {"ID": 1}}"#;
+
+const STATUS: &str = indoc! {r#"
+  {
+    "Self": {
+      "TailscaleIPs": ["127.0.0.1"],
+      "UserID": 1
+    }
+  }
+"#};
+
+struct Log(Lines<BufReader<ChildStderr>>);
+
 struct Test {
   server: TestServer,
   socket: PathBuf,
+  tailscale: TestTailscale,
+}
+
+impl Log {
+  async fn line(&mut self) -> String {
+    let line = within(self.0.next_line()).await.unwrap().unwrap();
+
+    let (timestamp, message) = line.split_once(' ').unwrap();
+
+    assert!(
+      Regex::new("^[0-9-]+T[0-9:.]+Z$")
+        .unwrap()
+        .is_match(timestamp),
+      "{line}",
+    );
+
+    message.into()
+  }
+
+  fn new(child: &mut Child) -> Self {
+    Self(BufReader::new(child.stderr.take().unwrap()).lines())
+  }
 }
 
 impl Test {
@@ -43,16 +78,54 @@ impl Test {
     output
   }
 
+  async fn listen(&self) -> (Child, Log, SocketAddr) {
+    let mut child = self.tailnet().spawn().unwrap();
+
+    let mut log = Log::new(&mut child);
+
+    assert_eq!(
+      log.line().await,
+      format!(
+        " INFO mikage::subcommand::serve: listening path={}",
+        self.socket.display(),
+      ),
+    );
+
+    let address = log
+      .line()
+      .await
+      .strip_prefix(" INFO mikage::subcommand::serve: listening address=")
+      .unwrap()
+      .parse()
+      .unwrap();
+
+    (child, log, address)
+  }
+
   fn new() -> Self {
     let server = TestServer::echo();
 
     let socket = server.socket().with_file_name("mikage");
 
-    Self { server, socket }
+    Self {
+      server,
+      socket,
+      tailscale: TestTailscale::default(),
+    }
   }
 
   fn serve(&self) -> Child {
     self.command("foo").spawn().unwrap()
+  }
+
+  fn tailnet(&self) -> Command {
+    let mut command = self.command("foo");
+
+    command
+      .args(["--tailnet", "--port", "0", "--tailscale"])
+      .arg(self.tailscale.program());
+
+    command
   }
 }
 
@@ -92,25 +165,22 @@ async fn connection_errors_are_logged() {
 
   let mut child = test.serve();
 
+  let mut log = Log::new(&mut child);
+
   test.connect().await;
 
-  let line = within(
-    BufReader::new(child.stderr.take().unwrap())
-      .lines()
-      .next_line(),
-  )
-  .await
-  .unwrap()
-  .unwrap();
+  assert_eq!(
+    log.line().await,
+    format!(
+      " INFO mikage::subcommand::serve: listening path={}",
+      test.socket.display(),
+    ),
+  );
 
-  assert!(
-    Regex::new(
-      "^[0-9-]+T[0-9:.]+Z  WARN mikage::subcommand::serve: connection failed \
-       error=connection closed$",
-    )
-    .unwrap()
-    .is_match(&line),
-    "{line}",
+  assert_eq!(
+    log.line().await,
+    " WARN mikage::subcommand::serve: connection failed error=connection \
+     closed",
   );
 }
 
@@ -209,4 +279,137 @@ async fn stale_sockets_are_replaced() {
   let _child = test.serve();
 
   Viewer::connect(test.connect().await).await.unwrap();
+}
+
+#[tokio::test]
+async fn tailnet_owners_are_served() {
+  let test = Test::new();
+
+  test.tailscale.reply("status", STATUS);
+  test.tailscale.reply("whois", OWNER);
+
+  let (_child, _log, address) = test.listen().await;
+
+  let stream = within(TcpStream::connect(address)).await.unwrap();
+
+  let caller = stream.local_addr().unwrap();
+
+  let mut viewer = within(Viewer::connect(stream)).await.unwrap();
+
+  viewer.watch(PaneId(0)).await.unwrap();
+
+  let Some(ServerMessage::Snapshot {
+    offset: 1,
+    pane: PaneId(0),
+    size: Size {
+      columns: 40,
+      rows: 10,
+    },
+    ..
+  }) = within(viewer.next()).await.unwrap()
+  else {
+    panic!("expected snapshot");
+  };
+
+  assert_eq!(
+    test.tailscale.calls(),
+    [
+      "status --json --peers=false".into(),
+      format!("whois --json {caller}"),
+    ],
+  );
+}
+
+#[tokio::test]
+async fn tailnet_requires_an_address() {
+  let test = Test::new();
+
+  for (status, expected) in [
+    (
+      None,
+      "^error: `tailscale status --json --peers=false` failed: peer not \
+       found\n$",
+    ),
+    (
+      Some(r#"{"Self": {"TailscaleIPs": null, "UserID": 1}}"#),
+      "^error: tailscale has no IPv4 address\n$",
+    ),
+    (
+      Some(r#"{"Self": {"TailscaleIPs": ["192.0.2.1"], "UserID": 1}}"#),
+      "^error: failed to bind `192\\.0\\.2\\.1:0`\n       └─ .+ \\(os error \
+       [0-9]+\\)\n$",
+    ),
+  ] {
+    if let Some(status) = status {
+      test.tailscale.reply("status", status);
+    }
+
+    let output = test.exit(test.tailnet().spawn().unwrap()).await;
+
+    assert!(!output.status.success());
+
+    let stderr = String::from_utf8(output.stderr).unwrap();
+
+    assert!(Regex::new(expected).unwrap().is_match(&stderr), "{stderr}");
+  }
+}
+
+#[tokio::test]
+async fn tailnet_strangers_are_rejected() {
+  let test = Test::new();
+
+  test.tailscale.reply("status", STATUS);
+
+  let (_child, mut log, address) = test.listen().await;
+
+  for (whois, expected) in [
+    (
+      None,
+      "rejected unidentified caller address={caller} error=`tailscale whois \
+       --json {caller}` failed: peer not found",
+    ),
+    (
+      Some(r#"{"Node": {}, "UserProfile": {"ID": 2}}"#),
+      "rejected stranger address={caller}",
+    ),
+    (
+      Some(r#"{"Node": {"Tags": ["tag:foo"]}, "UserProfile": {"ID": 1}}"#),
+      "rejected stranger address={caller}",
+    ),
+    (
+      Some("foo"),
+      "rejected unidentified caller address={caller} error=failed to parse \
+       output of `tailscale whois --json {caller}`",
+    ),
+  ] {
+    if let Some(whois) = whois {
+      test.tailscale.reply("whois", whois);
+    }
+
+    let mut stream = within(TcpStream::connect(address)).await.unwrap();
+
+    let caller = stream.local_addr().unwrap();
+
+    let mut received = Vec::new();
+
+    within(stream.read_to_end(&mut received)).await.unwrap();
+
+    assert_eq!(received, b"");
+
+    assert_eq!(
+      log.line().await,
+      format!(
+        " WARN mikage::tailnet: {}",
+        expected.replace("{caller}", &caller.to_string()),
+      ),
+    );
+  }
+
+  test.tailscale.reply("whois", OWNER);
+
+  within(Viewer::connect(
+    within(TcpStream::connect(address)).await.unwrap(),
+  ))
+  .await
+  .unwrap();
 }

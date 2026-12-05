@@ -6,16 +6,6 @@ pub(crate) struct Socket {
 }
 
 impl Socket {
-  pub(crate) async fn accept(&self) -> Result<UnixStream> {
-    let (stream, _) = self
-      .listener
-      .accept()
-      .await
-      .context(error::Accept { path: &self.path })?;
-
-    Ok(stream)
-  }
-
   pub(crate) fn bind(path: &Path) -> Result<Self> {
     if Self::stale(path) {
       fs::remove_file(path).context(error::Remove { path })?;
@@ -43,5 +33,19 @@ impl Socket {
 impl Drop for Socket {
   fn drop(&mut self) {
     fs::remove_file(&self.path).ok();
+  }
+}
+
+impl Listener for Socket {
+  type Stream = UnixStream;
+
+  async fn accept(&self) -> Result<UnixStream> {
+    let (stream, _) = self
+      .listener
+      .accept()
+      .await
+      .context(error::Accept { path: &self.path })?;
+
+    Ok(stream)
   }
 }

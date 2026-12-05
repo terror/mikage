@@ -2,14 +2,18 @@ use {
   arguments::Arguments,
   clap::Parser,
   error::Error,
+  listener::Listener,
   mikage_daemon::Daemon,
+  mikage_tailscale::{Tailscale, UserId},
   mikage_tmux::Client,
   snafu::{ErrorCompat, ResultExt, Snafu},
   socket::Socket,
   std::{
     backtrace::{Backtrace, BacktraceStatus},
     fs::{self, Permissions},
+    future,
     io::{self, IsTerminal},
+    net::SocketAddr,
     os::unix::{
       fs::{FileTypeExt, PermissionsExt},
       net,
@@ -19,22 +23,26 @@ use {
     sync::Arc,
   },
   subcommand::Subcommand,
+  tailnet::Tailnet,
   tokio::{
-    net::{UnixListener, UnixStream},
+    io::{AsyncRead, AsyncWrite},
+    net::{TcpListener, TcpStream, UnixListener, UnixStream},
     runtime::Runtime,
     signal::{
       self,
       unix::{self, SignalKind},
     },
   },
-  tracing::{Level, warn},
+  tracing::{Level, info, warn},
   tracing_subscriber::EnvFilter,
 };
 
 mod arguments;
 mod error;
+mod listener;
 mod socket;
 mod subcommand;
+mod tailnet;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 

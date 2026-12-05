@@ -345,9 +345,11 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "executable-path",
+ "indoc",
  "mikage-client",
  "mikage-daemon",
  "mikage-protocol",
+ "mikage-tailscale",
  "mikage-test",
  "mikage-tmux",
  "regex",

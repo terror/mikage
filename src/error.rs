@@ -39,6 +39,20 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("failed to accept connection on `{address}`"))]
+  TailnetAccept {
+    address: SocketAddr,
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
+  #[snafu(display("failed to bind `{address}`"))]
+  TailnetBind {
+    address: SocketAddr,
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
+  #[snafu(transparent)]
+  Tailscale { source: mikage_tailscale::Error },
   #[snafu(transparent)]
   Tmux { source: mikage_tmux::Error },
 }
