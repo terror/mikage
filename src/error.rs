@@ -23,6 +23,11 @@ pub(crate) enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("failed to encode QR code"))]
+  Qr {
+    backtrace: Option<Backtrace>,
+    source: QrError,
+  },
   #[snafu(display("failed to remove `{}`", path.display()))]
   Remove {
     backtrace: Option<Backtrace>,

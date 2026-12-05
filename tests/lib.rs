@@ -20,4 +20,14 @@ use {
   },
 };
 
+mod pair;
 mod serve;
+
+const STATUS: &str = indoc! {r#"
+  {
+    "Self": {
+      "TailscaleIPs": ["127.0.0.1"],
+      "UserID": 1
+    }
+  }
+"#};

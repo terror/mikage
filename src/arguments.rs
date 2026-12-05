@@ -9,7 +9,9 @@ pub(crate) struct Arguments {
 
 impl Arguments {
   pub(crate) fn run(self) -> Result {
-    self.subcommand.run()
+    Runtime::new()
+      .context(error::Runtime)?
+      .block_on(self.subcommand.run())
   }
 }
 

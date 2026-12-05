@@ -49,13 +49,7 @@ impl Serve {
     }
   }
 
-  pub(crate) fn run(self) -> Result {
-    Runtime::new()
-      .context(error::Runtime)?
-      .block_on(self.serve())
-  }
-
-  async fn serve(self) -> Result {
+  pub(crate) async fn run(self) -> Result {
     let (client, updates) =
       Client::attach(self.tmux_socket.as_deref(), &self.session).await?;
 

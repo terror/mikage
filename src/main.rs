@@ -6,6 +6,7 @@ use {
   mikage_daemon::Daemon,
   mikage_tailscale::{Tailscale, UserId},
   mikage_tmux::Client,
+  qrcode::{QrCode, render::unicode::Dense1x2, types::QrError},
   snafu::{ErrorCompat, ResultExt, Snafu},
   socket::Socket,
   std::{

@@ -2,15 +2,6 @@ use super::*;
 
 const OWNER: &str = r#"{"Node": {}, "UserProfile": {"ID": 1}}"#;
 
-const STATUS: &str = indoc! {r#"
-  {
-    "Self": {
-      "TailscaleIPs": ["127.0.0.1"],
-      "UserID": 1
-    }
-  }
-"#};
-
 struct Log(Lines<BufReader<ChildStderr>>);
 
 struct Test {
