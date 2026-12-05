@@ -377,18 +377,37 @@ mod tests {
   async fn input_to_missing_panes_closes_them() {
     let test = Test::new(16).await;
 
+    test.server.tmux(&["split-window", "-t", "%0", "cat"]);
+
     let mut viewer = test.viewer().await;
+
+    viewer.watch(PaneId(1)).await.unwrap();
+
+    let Some(ServerMessage::Snapshot {
+      pane: PaneId(1), ..
+    }) = viewer.message().await
+    else {
+      panic!("expected snapshot");
+    };
+
+    test.server.tmux(&["kill-pane", "-t", "%1"]);
 
     viewer.input(PaneId(1), b"foo").await.unwrap();
 
-    within(async {
-      let mut changes = test.daemon.changes.subscribe();
+    assert_eq!(
+      viewer.message().await,
+      Some(ServerMessage::Closed { pane: PaneId(1) }),
+    );
 
-      while !test.daemon.state.lock().await.pane(PaneId(1)).closed() {
-        changes.changed().await.unwrap();
-      }
-    })
-    .await;
+    assert!(
+      !test
+        .daemon
+        .state
+        .lock()
+        .await
+        .panes
+        .contains_key(&PaneId(1)),
+    );
   }
 
   #[tokio::test]
@@ -414,14 +433,31 @@ mod tests {
   async fn missing_panes_are_closed() {
     let test = Test::new(16).await;
 
-    let mut viewer = test.viewer().await;
+    let mut raw = test.raw().await;
 
-    viewer.watch(PaneId(1)).await.unwrap();
+    for have in [None, Some(0)] {
+      raw
+        .send(ClientMessage::Watch {
+          have,
+          pane: PaneId(1),
+        })
+        .await;
 
-    assert_eq!(
-      viewer.message().await,
-      Some(ServerMessage::Closed { pane: PaneId(1) }),
-    );
+      assert_eq!(
+        raw.receive().await,
+        Some(ServerMessage::Closed { pane: PaneId(1) }),
+      );
+
+      assert!(
+        !test
+          .daemon
+          .state
+          .lock()
+          .await
+          .panes
+          .contains_key(&PaneId(1)),
+      );
+    }
   }
 
   #[tokio::test]

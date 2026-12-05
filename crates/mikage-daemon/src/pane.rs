@@ -1,7 +1,6 @@
 use super::*;
 
 pub(crate) struct Pane {
-  closed: bool,
   id: PaneId,
   requested: bool,
   ring: Ring,
@@ -14,10 +13,6 @@ impl Pane {
   const CHUNK: usize = 1 << 16;
 
   pub(crate) fn advance(&mut self, cursor: &mut Cursor) -> Step {
-    if self.closed {
-      return Step::Message(ServerMessage::Closed { pane: self.id });
-    }
-
     let seen = match *cursor {
       Cursor::Streaming(offset) => match self.ring.read(offset, Self::CHUNK) {
         Some(data) if data.is_empty() => return Step::Idle,
@@ -60,15 +55,6 @@ impl Pane {
     Step::Request
   }
 
-  pub(crate) fn close(&mut self) {
-    self.closed = true;
-  }
-
-  #[cfg(test)]
-  pub(crate) fn closed(&self) -> bool {
-    self.closed
-  }
-
   #[cfg(test)]
   pub(crate) fn end(&self) -> u64 {
     self.ring.end()
@@ -76,7 +62,6 @@ impl Pane {
 
   pub(crate) fn new(id: PaneId, capacity: usize) -> Self {
     Self {
-      closed: false,
       id,
       requested: false,
       ring: Ring::new(capacity),
@@ -142,20 +127,6 @@ mod tests {
       pane: ID,
       size: SIZE,
     })
-  }
-
-  #[test]
-  fn closed_panes_are_reported() {
-    let mut pane = Pane::new(ID, 4);
-
-    let mut cursor = pane.wait();
-
-    pane.close();
-
-    assert_eq!(
-      pane.advance(&mut cursor),
-      Step::Message(ServerMessage::Closed { pane: ID }),
-    );
   }
 
   #[test]

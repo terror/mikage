@@ -8,7 +8,7 @@ pub(crate) struct Commander<'a> {
 
 impl Commander<'_> {
   async fn close(&self, pane: PaneId) {
-    self.daemon.state.lock().await.pane(pane).close();
+    self.daemon.state.lock().await.panes.remove(&pane);
     self.daemon.changes.send_replace(());
   }
 

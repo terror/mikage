@@ -27,13 +27,14 @@ impl Connection<'_> {
     let mut messages = Vec::new();
 
     self.cursors.lock().await.retain(|&id, cursor| {
-      match state.pane(id).advance(cursor) {
+      let Some(pane) = state.panes.get_mut(&id) else {
+        messages.push(ServerMessage::Closed { pane: id });
+        return false;
+      };
+
+      match pane.advance(cursor) {
         Step::Idle => {}
-        Step::Message(message) => {
-          let closed = matches!(message, ServerMessage::Closed { .. });
-          messages.push(message);
-          return !closed;
-        }
+        Step::Message(message) => messages.push(message),
         Step::Request => {
           self.daemon.snapshots.send(id).ok();
         }
@@ -66,10 +67,7 @@ impl Connection<'_> {
           continue;
         }
         ClientMessage::Watch { have, pane } => {
-          let mut state = self.daemon.state.lock().await;
-
-          let cursor =
-            have.map_or_else(|| state.pane(pane).wait(), Cursor::Streaming);
+          let cursor = self.daemon.state.lock().await.watch(pane, have);
 
           self.cursors.lock().await.insert(pane, cursor);
 
