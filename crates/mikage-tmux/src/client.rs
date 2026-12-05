@@ -69,7 +69,7 @@ impl Client {
   async fn batch<S: AsRef<str>, const N: usize>(
     &self,
     commands: [S; N],
-    snapshot: Option<PaneId>,
+    request: Option<Request>,
   ) -> Result<[Output; N]> {
     for command in &commands {
       let command = command.as_ref();
@@ -116,8 +116,8 @@ impl Client {
           error: None,
           marker: marker.into_bytes(),
           outputs: Vec::new(),
+          request,
           sender,
-          snapshot,
         })
         .ok()
         .context(error::Disconnected)?;
@@ -167,6 +167,13 @@ impl Client {
     Ok(())
   }
 
+  pub async fn panes(&self) -> Result {
+    self
+      .batch(["list-panes -a -F '#{pane_id}'"], Some(Request::Panes))
+      .await
+      .map(drop)
+  }
+
   pub async fn resize(&self, window: WindowId, size: Option<Size>) -> Result {
     let size = size.map_or_default(|size| size.to_string());
 
@@ -179,7 +186,7 @@ impl Client {
 
   pub async fn snapshot(&self, pane: PaneId) -> Result {
     self
-      .batch(Snapshot::commands(pane), Some(pane))
+      .batch(Snapshot::commands(pane), Some(Request::Snapshot(pane)))
       .await
       .map(drop)
   }
@@ -969,6 +976,27 @@ mod tests {
           .replace("{m}", &m.to_string())
       })
       .collect()
+  }
+
+  #[tokio::test]
+  async fn panes_are_listed() {
+    let server = TestServer::new(&["cat"]);
+
+    let (client, mut updates) = attach(&server).await;
+
+    for panes in [[PaneId(0)].as_slice(), &[PaneId(0), PaneId(1)]] {
+      client.panes().await.unwrap();
+
+      let listed = loop {
+        if let Update::Panes(panes) = next(&mut updates).await.unwrap() {
+          break panes;
+        }
+      };
+
+      assert_eq!(listed, panes.iter().copied().collect::<BTreeSet<PaneId>>());
+
+      server.tmux(&["split-window", "-t", "%0", "cat"]);
+    }
   }
 
   #[hegel::test(profile = "tmux")]

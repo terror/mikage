@@ -3,12 +3,13 @@ use {
   batch::Batch,
   fields::Fields,
   reader::Reader,
+  request::Request,
   seal::Seal,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   state::State,
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     ffi::OsStr,
     fmt::{self, Display, Formatter},
     hash::{BuildHasher, RandomState},
@@ -67,6 +68,7 @@ mod layout;
 mod notification;
 mod parser;
 mod reader;
+mod request;
 mod seal;
 mod snapshot;
 mod state;

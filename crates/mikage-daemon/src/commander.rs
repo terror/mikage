@@ -7,11 +7,6 @@ pub(crate) struct Commander<'a> {
 }
 
 impl Commander<'_> {
-  async fn close(&self, pane: PaneId) {
-    self.daemon.state.lock().await.panes.remove(&pane);
-    self.daemon.changes.send_replace(());
-  }
-
   async fn execute(&mut self, command: Command) -> Result {
     match command {
       Command::Claim(claim) => {
@@ -24,9 +19,7 @@ impl Commander<'_> {
         }
       }
       Command::Input { data, pane } => {
-        if self.client.input(pane, &data).await.accepted()?.is_none() {
-          self.close(pane).await;
-        }
+        self.client.input(pane, &data).await.accepted()?;
       }
       Command::Release { connection, window } => {
         self.claims.release(connection, window);
@@ -56,14 +49,15 @@ impl Commander<'_> {
       tokio::select! {
         Some(command) = commands.recv() => self.execute(command).await?,
         Some(pane) = snapshots.recv() => self.snapshot(pane).await?,
-        else => return Ok(()),
+        () = self.daemon.reap.notified() => self.client.panes().await?,
       }
     }
   }
 
   async fn snapshot(&self, pane: PaneId) -> Result {
     if self.client.snapshot(pane).await.accepted()?.is_none() {
-      self.close(pane).await;
+      self.daemon.state.lock().await.panes.remove(&pane);
+      self.daemon.changes.send_replace(());
     }
 
     Ok(())

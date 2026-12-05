@@ -5,6 +5,7 @@ pub struct Daemon {
   pub(crate) commands: mpsc::Sender<Command>,
   connections: AtomicU64,
   instance: u64,
+  pub(crate) reap: Notify,
   pub(crate) snapshots: mpsc::UnboundedSender<PaneId>,
   pub(crate) state: Mutex<State>,
 }
@@ -60,8 +61,20 @@ impl Daemon {
           for (pane, size) in layout.parse::<Layout>()?.0 {
             state.pane(pane).resize(size);
           }
+
+          self.reap.notify_one();
+        }
+        Update::Notification(
+          Notification::UnlinkedWindowClose { .. }
+          | Notification::WindowClose { .. },
+        ) => {
+          self.reap.notify_one();
+          continue;
         }
         Update::Notification(_) => continue,
+        Update::Panes(panes) => {
+          state.panes.retain(|pane, _| panes.contains(pane));
+        }
         Update::Snapshot(snapshot) => {
           state
             .pane(snapshot.pane)
@@ -117,6 +130,7 @@ impl Daemon {
       commands,
       connections: AtomicU64::new(0),
       instance: RandomState::new().hash_one(()),
+      reap: Notify::new(),
       snapshots,
       state: Mutex::new(State {
         capacity,
@@ -374,40 +388,66 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn input_to_missing_panes_closes_them() {
+  async fn input_to_missing_panes_is_ignored() {
     let test = Test::new(16).await;
-
-    test.server.tmux(&["split-window", "-t", "%0", "cat"]);
 
     let mut viewer = test.viewer().await;
 
-    viewer.watch(PaneId(1)).await.unwrap();
+    viewer.watch(PANE).await.unwrap();
 
-    let Some(ServerMessage::Snapshot {
-      pane: PaneId(1), ..
-    }) = viewer.message().await
-    else {
-      panic!("expected snapshot");
-    };
+    viewer.snapshot(1, INITIAL, "foo").await;
 
-    test.server.tmux(&["kill-pane", "-t", "%1"]);
+    viewer.input(PaneId(1), b"bar").await.unwrap();
+    viewer.input(PANE, b"baz").await.unwrap();
 
-    viewer.input(PaneId(1), b"foo").await.unwrap();
+    viewer.output(1, b"baz").await;
+  }
 
-    assert_eq!(
-      viewer.message().await,
-      Some(ServerMessage::Closed { pane: PaneId(1) }),
-    );
+  #[tokio::test]
+  async fn killed_panes_are_closed() {
+    for (create, kill) in [
+      (
+        ["split-window", "-t", "%0", "cat"].as_slice(),
+        ["kill-pane", "-t", "%1"].as_slice(),
+      ),
+      (&["new-window", "-d", "cat"], &["kill-window", "-t", "@1"]),
+      (
+        &["new-session", "-d", "-s", "bar", "cat"],
+        &["kill-session", "-t", "bar"],
+      ),
+    ] {
+      let test = Test::new(16).await;
 
-    assert!(
-      !test
-        .daemon
-        .state
-        .lock()
-        .await
-        .panes
-        .contains_key(&PaneId(1)),
-    );
+      test.server.tmux(create);
+
+      let mut viewer = test.viewer().await;
+
+      viewer.watch(PaneId(1)).await.unwrap();
+
+      let Some(ServerMessage::Snapshot {
+        pane: PaneId(1), ..
+      }) = viewer.message().await
+      else {
+        panic!("expected snapshot");
+      };
+
+      test.server.tmux(kill);
+
+      assert_eq!(
+        viewer.message().await,
+        Some(ServerMessage::Closed { pane: PaneId(1) }),
+      );
+
+      assert!(
+        !test
+          .daemon
+          .state
+          .lock()
+          .await
+          .panes
+          .contains_key(&PaneId(1)),
+      );
+    }
   }
 
   #[tokio::test]

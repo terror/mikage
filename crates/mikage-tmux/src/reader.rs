@@ -40,7 +40,7 @@ impl Reader {
       Ok(output) => {
         batch.outputs.push(output);
 
-        if let Err(error) = self.snapshot(&batch) {
+        if let Err(error) = self.publish(&batch) {
           batch.error.get_or_insert(error);
         }
       }
@@ -81,6 +81,33 @@ impl Reader {
     error::Command { message }.fail()
   }
 
+  fn panes(lines: &[Vec<u8>]) -> Result<BTreeSet<PaneId>> {
+    lines
+      .iter()
+      .map(|line| str::from_utf8(line).ok()?.parse().ok())
+      .collect::<Option<BTreeSet<PaneId>>>()
+      .context(error::Parse {
+        line: lines.join(&b'\n'),
+      })
+  }
+
+  fn publish(&mut self, batch: &Batch) -> Result {
+    let update = match (batch.request, batch.outputs.as_slice()) {
+      (Some(Request::Panes), [panes]) => Update::Panes(Self::panes(panes)?),
+      (
+        Some(Request::Snapshot(pane)),
+        [_, visible, saved, state, pending, _],
+      ) => {
+        Update::Snapshot(self.snapshot(pane, visible, saved, state, pending)?)
+      }
+      _ => return Ok(()),
+    };
+
+    self.updates.send(Ok(update)).ok();
+
+    Ok(())
+  }
+
   async fn read(&mut self) -> Result {
     let mut line = Vec::new();
 
@@ -118,23 +145,19 @@ impl Reader {
     self.child.kill().await.ok();
   }
 
-  fn snapshot(&mut self, batch: &Batch) -> Result {
-    let (Some(pane), [_, visible, saved, state, pending, _]) =
-      (batch.snapshot, batch.outputs.as_slice())
-    else {
-      return Ok(());
-    };
-
+  fn snapshot(
+    &mut self,
+    pane: PaneId,
+    visible: &[Vec<u8>],
+    saved: &[Vec<u8>],
+    state: &[Vec<u8>],
+    pending: &[Vec<u8>],
+  ) -> Result<Snapshot> {
     let state = state.concat();
 
     let tracker = self.trackers.entry(pane).or_default();
 
-    let snapshot =
-      Snapshot::new(pane, visible, saved, &state, &pending.concat(), tracker)
-        .context(error::Parse { line: state })?;
-
-    self.updates.send(Ok(Update::Snapshot(snapshot))).ok();
-
-    Ok(())
+    Snapshot::new(pane, visible, saved, &state, &pending.concat(), tracker)
+      .context(error::Parse { line: state })
   }
 }
