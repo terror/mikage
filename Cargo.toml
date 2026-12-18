@@ -1,6 +1,14 @@
+[package]
+name = "mikage"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+version.workspace = true
+
 [workspace]
 members = ["crates/*"]
-default-members = ["crates/mikage"]
 resolver = "3"
 
 [workspace.package]
@@ -46,6 +54,20 @@ pedantic = { level = "deny", priority = -1 }
 result_large_err = "allow"
 too_many_lines = "allow"
 wildcard_imports = "allow"
+
+[dependencies]
+camino.workspace = true
+clap.workspace = true
+dirs.workspace = true
+mikage-client.workspace = true
+mikage-protocol.workspace = true
+mikage-provider-acp.workspace = true
+mikage-server.workspace = true
+snafu.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
 
 [profile.release]
 codegen-units = 1
