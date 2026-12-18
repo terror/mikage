@@ -17,6 +17,7 @@ unreachable_pub = "deny"
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 arbitrary_source_item_ordering = "deny"
+large_enum_variant = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 must_use_candidate = "allow"
@@ -31,3 +32,14 @@ workspace = true
 [profile.release]
 codegen-units = 1
 lto = true
+
+[dependencies]
+camino = "1.2.6"
+clap = { version = "4.6.10", features = ["derive"] }
+dirs = "7.0.0"
+mikage-acp = { version = "0.0.0", path = "crates/mikage-acp" }
+mikage-core = { version = "0.0.0", path = "crates/mikage-core" }
+mikage-daemon = { version = "0.0.0", path = "crates/mikage-daemon" }
+mikage-harness = { version = "0.0.0", path = "crates/mikage-harness" }
+snafu = "0.9.2"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "io-std", "io-util"] }
