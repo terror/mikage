@@ -128,6 +128,8 @@ impl Acp {
       ..
     } = Self::connect(&request.harness, log).await?;
 
+    let instructions = request.mcp.as_ref().map(|mcp| mcp.instructions.clone());
+
     let servers = request
       .mcp
       .map(|mcp| Self::mcp(&capabilities, mcp))
@@ -174,6 +176,9 @@ impl Acp {
         capabilities,
         events,
         v1::SessionId::new(native),
+        instructions.filter(|_| {
+          !resumed && request.harness.instructions == Instructions::Prompt
+        }),
       )),
     })
   }
@@ -206,8 +211,8 @@ impl Driver for Acp {
 #[cfg(test)]
 mod tests {
   use {
-    super::*, camino::Utf8PathBuf, mikage_provider::DriverKind,
-    tempfile::TempDir,
+    super::*, camino::Utf8PathBuf, mikage_protocol::Exposure,
+    mikage_provider::DriverKind, tempfile::TempDir,
   };
 
   #[test]
@@ -219,6 +224,7 @@ mod tests {
           &capabilities.iter().copied().collect(),
           Mcp {
             bridge: "/foo".into(),
+            instructions: "qux".into(),
             token: "bar".into(),
             url: "baz".into(),
           },
@@ -262,6 +268,8 @@ mod tests {
       ],
       driver: DriverKind::Acp,
       env: BTreeMap::new(),
+      exposure: Exposure::Direct,
+      instructions: Instructions::Prompt,
       name: "foo".parse().unwrap(),
       program: "sh".into(),
     }
@@ -315,6 +323,8 @@ mod tests {
           args: vec!["-c".into(), script.into()],
           driver: DriverKind::Acp,
           env: BTreeMap::new(),
+          exposure: Exposure::Direct,
+          instructions: Instructions::Prompt,
           name: "foo".parse().unwrap(),
           program: "sh".into(),
         },
@@ -346,6 +356,79 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn instructions() {
+    async fn case(instructions: Instructions, expected: [&str; 2]) {
+      let dir = TempDir::new().unwrap();
+
+      let script = r#"
+      while IFS= read -r line; do
+        id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+        case "$line" in
+          *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1}}\n' "$id" ;;
+          *'"method":"session/new"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"foo"}}\n' "$id" ;;
+          *'"method":"session/prompt"'*)
+            case "$line" in
+              *'"text":"qux"'*) text=qux ;;
+              *) text=none ;;
+            esac
+            printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$text"
+            printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id"
+            ;;
+        esac
+      done
+    "#;
+
+      let Opened {
+        mut events,
+        session,
+        ..
+      } = Acp
+        .open(OpenSession {
+          cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
+          harness: Harness {
+            args: vec!["-c".into(), script.into()],
+            instructions,
+            ..fake("{}")
+          },
+          log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+          mcp: Some(Mcp {
+            bridge: "/foo".into(),
+            instructions: "qux".into(),
+            token: "bar".into(),
+            url: "baz".into(),
+          }),
+          resume: None,
+        })
+        .await
+        .unwrap();
+
+      for expected in expected {
+        session
+          .start_turn(TurnInput {
+            handoff: None,
+            run: RunId::generate(),
+            text: "foo".into(),
+          })
+          .unwrap();
+
+        assert_eq!(
+          events.recv().await.unwrap(),
+          ProviderEvent::ItemDelta {
+            event: AgentEvent::MessageChunk {
+              text: expected.into(),
+            },
+          },
+        );
+
+        events.recv().await.unwrap();
+      }
+    }
+
+    case(Instructions::Prompt, ["qux", "none"]).await;
+    case(Instructions::Server, ["none", "none"]).await;
+  }
+
+  #[tokio::test]
   async fn open_unauthenticated() {
     let dir = TempDir::new().unwrap();
 
@@ -364,7 +447,10 @@ mod tests {
             "#
             .into(),
           ],
-          driver: DriverKind::Acp,          env: BTreeMap::new(),
+          driver: DriverKind::Acp,
+          env: BTreeMap::new(),
+          exposure: Exposure::Direct,
+          instructions: Instructions::Prompt,
           name: "foo".parse().unwrap(),
           program: "sh".into(),
         },

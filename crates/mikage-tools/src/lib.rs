@@ -30,6 +30,18 @@ mod send_message;
 mod status;
 mod workspace;
 
+pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
+  coordinates several coding agents working on the same project. Use the \
+  mikage tools to delegate self-contained work to other agents \
+  (delegate_task), check on threads (list_threads, read_thread), message the \
+  thread that started you or threads you started (send_message), and cancel \
+  tasks you started (cancel_task). When a delegated task finishes, its result \
+  arrives in this thread as a new message, so keep working or end your turn \
+  instead of polling.";
+
+pub const PROXY_INSTRUCTIONS: &str = "Only some mikage tools are listed. \
+  Find the others with tool_search and call them with tool_call.";
+
 fn arguments<T: DeserializeOwned>(
   arguments: JsonObject,
 ) -> Result<T, CallToolResult> {
@@ -49,6 +61,7 @@ fn failure(error: impl Display) -> CallToolResult {
 
 pub fn registry(orchestrator: &Orchestrator) -> Registry {
   Registry::default()
+    .with_instructions(INSTRUCTIONS)
     .register(Arc::new(CancelTask(orchestrator.clone())))
     .register(Arc::new(DelegateTask(orchestrator.clone())))
     .register(Arc::new(ListThreads(orchestrator.state())))

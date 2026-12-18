@@ -10,13 +10,14 @@ use {
   mikage_mcp::{Caller, Credentials, Listener},
   mikage_orchestration::{Orchestrator, ToolServer},
   mikage_protocol::{
-    AgentEvent, ApprovalOption, ApprovalResponse, Event, HarnessName, Item,
-    Probe, ProjectId, Run, RunId, RunState, ServerMessage, SessionId,
+    AgentEvent, ApprovalOption, ApprovalResponse, Event, Exposure, HarnessName,
+    Item, Probe, ProjectId, Run, RunId, RunState, ServerMessage, SessionId,
     SessionState, State, StateError, Tail, Thread, ThreadId, ThreadState,
     Update,
   },
   mikage_provider::{
-    BoxFuture, Driver, DriverKind, Harness, Mcp, OpenSession, Opened,
+    BoxFuture, Driver, DriverKind, Harness, Instructions, Mcp, OpenSession,
+    Opened,
   },
   mikage_provider_acp::Acp,
   mikage_provider_pi::Pi,

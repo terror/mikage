@@ -83,6 +83,10 @@ impl Tool for CancelTask {
     .with_output_schema::<Output>()
     .with_annotations(ToolAnnotations::new().destructive(true))
   }
+
+  fn direct(&self) -> bool {
+    true
+  }
 }
 
 #[cfg(test)]
@@ -90,7 +94,7 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{ProjectId, SessionId},
+    mikage_protocol::{Exposure, ProjectId, SessionId},
   };
 
   async fn parent(fixture: &Fixture) -> Caller {
@@ -102,6 +106,7 @@ mod tests {
       .unwrap();
 
     Caller {
+      exposure: Exposure::Direct,
       harness: "echo".parse().unwrap(),
       project,
       session: SessionId::generate(),

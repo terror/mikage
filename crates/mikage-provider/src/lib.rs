@@ -2,7 +2,7 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, ConfigOption,
-    HarnessName, Probe, RunId, StopReason,
+    Exposure, HarnessName, Probe, RunId, StopReason,
   },
   serde::Deserialize,
   snafu::Snafu,
@@ -19,9 +19,10 @@ pub use self::conformance::conformance;
 
 pub use self::{
   capabilities::Capabilities, capability::Capability, driver::Driver,
-  driver_kind::DriverKind, error::Error, harness::Harness, mcp::Mcp,
-  open_session::OpenSession, opened::Opened, provider_event::ProviderEvent,
-  session::Session, turn_input::TurnInput, turn_outcome::TurnOutcome,
+  driver_kind::DriverKind, error::Error, harness::Harness,
+  instructions::Instructions, mcp::Mcp, open_session::OpenSession,
+  opened::Opened, provider_event::ProviderEvent, session::Session,
+  turn_input::TurnInput, turn_outcome::TurnOutcome,
 };
 
 mod capabilities;
@@ -32,6 +33,7 @@ mod driver;
 mod driver_kind;
 pub mod error;
 mod harness;
+mod instructions;
 mod mcp;
 mod open_session;
 mod opened;

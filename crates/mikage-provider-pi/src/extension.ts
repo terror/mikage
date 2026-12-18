@@ -6,9 +6,18 @@ export default function (pi: any) {
   if (url && token) {
     pi.registerMcpServer("mikage", {
       description: "Delegate tasks to other agents and message related threads",
-      exposure: "direct",
+      exposure: "deferred",
       headers: { Authorization: "Bearer " + token },
+      toolExposure: { cancel_task: "direct", delegate_task: "direct" },
       url,
+    });
+  }
+
+  const instructions = process.env.MIKAGE_INSTRUCTIONS;
+
+  if (instructions) {
+    pi.on("before_agent_start", async (event: any) => {
+      event.systemPromptOptions.sections.mikage = instructions;
     });
   }
 

@@ -160,7 +160,7 @@ impl Tool for ListThreads {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Event, ProjectId, SessionId, ThreadId},
+    mikage_protocol::{Event, Exposure, ProjectId, SessionId, ThreadId},
   };
 
   #[test]
@@ -240,6 +240,7 @@ mod tests {
     }
 
     let caller = Caller {
+      exposure: Exposure::Direct,
       harness: "foo".parse().unwrap(),
       project,
       session: SessionId::generate(),

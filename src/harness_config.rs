@@ -9,6 +9,10 @@ pub(crate) struct HarnessConfig {
   driver: DriverKind,
   #[serde(default)]
   env: BTreeMap<String, String>,
+  #[serde(default)]
+  exposure: Exposure,
+  #[serde(default)]
+  instructions: Instructions,
   program: String,
 }
 
@@ -32,6 +36,8 @@ impl HarnessConfig {
           args: config.args,
           driver: config.driver,
           env: config.env,
+          exposure: config.exposure,
+          instructions: config.instructions,
           name,
           program: config.program,
         })
@@ -116,7 +122,7 @@ mod tests {
       HarnessConfig::harnesses(Some("[foo]\nbar = 1\n"))
         .unwrap_err()
         .message(),
-      "unknown field `bar`, expected one of `args`, `driver`, `env`, `program`",
+      "unknown field `bar`, expected one of `args`, `driver`, `env`, `exposure`, `instructions`, `program`",
     );
   }
 }

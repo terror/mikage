@@ -190,6 +190,7 @@ impl Pi {
       .iter()
       .flat_map(|mcp| {
         [
+          ("MIKAGE_INSTRUCTIONS".into(), mcp.instructions.clone()),
           ("MIKAGE_MCP_TOKEN".into(), mcp.token.clone()),
           ("MIKAGE_MCP_URL".into(), mcp.url.clone()),
         ]
@@ -250,7 +251,12 @@ impl Driver for Pi {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_provider::DriverKind, tempfile::TempDir};
+  use {
+    super::*,
+    mikage_protocol::Exposure,
+    mikage_provider::{DriverKind, Instructions},
+    tempfile::TempDir,
+  };
 
   const SCRIPT: &str = r#"
     model=${MODEL-foo}
@@ -317,6 +323,8 @@ mod tests {
       args: vec!["-c".into(), SCRIPT.into(), "pi".into()],
       driver: DriverKind::Pi,
       env: [("MODEL".into(), model.into())].into(),
+      exposure: Exposure::Direct,
+      instructions: Instructions::Prompt,
       name: "foo".parse().unwrap(),
       program: "sh".into(),
     }

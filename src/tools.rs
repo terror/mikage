@@ -12,12 +12,23 @@ impl ToolServer for Tools {
     project: ProjectId,
     thread: ThreadId,
     session: SessionId,
-    harness: &HarnessName,
+    harness: &Harness,
   ) -> Mcp {
+    let instructions = match harness.exposure {
+      Exposure::Direct => mikage_tools::INSTRUCTIONS.into(),
+      Exposure::Proxy => format!(
+        "{} {}",
+        mikage_tools::INSTRUCTIONS,
+        mikage_tools::PROXY_INSTRUCTIONS,
+      ),
+    };
+
     Mcp {
       bridge: self.bridge.clone(),
+      instructions,
       token: self.credentials.issue(Caller {
-        harness: harness.clone(),
+        exposure: harness.exposure,
+        harness: harness.name.clone(),
         project,
         session,
         thread,

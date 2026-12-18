@@ -95,6 +95,7 @@ mod tests {
     .unwrap();
 
     let token = credentials.issue(Caller {
+      exposure: Exposure::Direct,
       harness: "foo".parse().unwrap(),
       project: ProjectId::generate(),
       session: SessionId::generate(),

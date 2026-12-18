@@ -18,6 +18,7 @@ impl AcpSession {
     mut channels: Channels,
     events: mpsc::UnboundedSender<ProviderEvent>,
     permissions: Permissions,
+    mut instructions: Option<String>,
   ) {
     let mut pending = None::<(RunId, PromptFuture)>;
 
@@ -120,8 +121,10 @@ impl AcpSession {
 
           let request = v1::PromptRequest::new(
             acp.clone(),
-            handoff
+            instructions
+              .take()
               .into_iter()
+              .chain(handoff)
               .chain([text])
               .map(|text| v1::ContentBlock::Text(v1::TextContent::new(text)))
               .collect(),
@@ -157,6 +160,7 @@ impl AcpSession {
     capabilities: Capabilities,
     events: mpsc::UnboundedSender<ProviderEvent>,
     acp: v1::SessionId,
+    instructions: Option<String>,
   ) -> Self {
     let (interrupts, interrupted) = mpsc::unbounded_channel();
 
@@ -178,6 +182,7 @@ impl AcpSession {
       },
       events,
       permissions.clone(),
+      instructions,
     ));
 
     Self {

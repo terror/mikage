@@ -20,8 +20,8 @@ pub use self::{
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   auth_method::AuthMethod, client_message::ClientMessage, command::Command,
   command_id::CommandId, config_option::ConfigOption,
-  config_value::ConfigValue, event::Event, file_change::FileChange,
-  file_diff::FileDiff, harness_name::HarnessName,
+  config_value::ConfigValue, event::Event, exposure::Exposure,
+  file_change::FileChange, file_diff::FileDiff, harness_name::HarnessName,
   harness_name_error::HarnessNameError, item::Item, origin::Origin,
   plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
   probe_status::ProbeStatus, project::Project, project_id::ProjectId,
@@ -53,6 +53,7 @@ mod command_id;
 mod config_option;
 mod config_value;
 mod event;
+mod exposure;
 mod file_change;
 mod file_diff;
 mod harness_name;

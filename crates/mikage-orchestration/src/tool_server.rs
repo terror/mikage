@@ -6,7 +6,7 @@ pub trait ToolServer: Send + Sync {
     project: ProjectId,
     thread: ThreadId,
     session: SessionId,
-    harness: &HarnessName,
+    harness: &Harness,
   ) -> Mcp;
 
   fn revoke(&self, session: SessionId);

@@ -38,6 +38,7 @@ mod tests {
     let credentials = Credentials::default();
 
     let caller = Caller {
+      exposure: Exposure::Direct,
       harness: "foo".parse().unwrap(),
       project: ProjectId::generate(),
       session: SessionId::generate(),

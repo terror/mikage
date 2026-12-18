@@ -4,12 +4,12 @@ use {
   http_body_util::{BodyExt, Full, combinators::BoxBody},
   hyper::body::{Bytes, Incoming},
   hyper_util::rt::TokioIo,
-  mikage_protocol::{HarnessName, ProjectId, SessionId, ThreadId},
+  mikage_protocol::{Exposure, HarnessName, ProjectId, SessionId, ThreadId},
   rmcp::{
     ErrorData, RoleClient, RoleServer, ServerHandler, ServiceExt,
     model::{
-      CallToolRequestParams, CallToolResponse, CallToolResult, JsonObject,
-      ListToolsResult, PaginatedRequestParams, ServerCapabilities,
+      CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
+      JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
       ServerConfig,
     },
     service::{RequestContext, RunningService},
@@ -22,6 +22,7 @@ use {
       },
     },
   },
+  serde_json::{Value, json},
   sha2::{Digest, Sha256},
   snafu::{ResultExt, Snafu, ensure},
   std::{

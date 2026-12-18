@@ -159,7 +159,7 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{ProjectId, SessionId, Workspace},
+    mikage_protocol::{Exposure, ProjectId, SessionId, Workspace},
   };
 
   #[tokio::test]
@@ -201,6 +201,7 @@ mod tests {
       .unwrap();
 
     let caller = Caller {
+      exposure: Exposure::Direct,
       harness: "bar".parse().unwrap(),
       project,
       session: SessionId::generate(),

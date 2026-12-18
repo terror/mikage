@@ -173,11 +173,19 @@ impl Tool for DelegateTask {
     .with_input_schema::<Arguments>()
     .with_output_schema::<Output>()
   }
+
+  fn direct(&self) -> bool {
+    true
+  }
 }
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_orchestration::Fixture, mikage_protocol::SessionId};
+  use {
+    super::*,
+    mikage_orchestration::Fixture,
+    mikage_protocol::{Exposure, SessionId},
+  };
 
   async fn parent(fixture: &Fixture) -> Caller {
     let orchestrator = &fixture.orchestrator;
@@ -188,6 +196,7 @@ mod tests {
       .unwrap();
 
     Caller {
+      exposure: Exposure::Direct,
       harness: "echo".parse().unwrap(),
       project,
       session: SessionId::generate(),

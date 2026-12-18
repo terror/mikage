@@ -23,32 +23,41 @@ impl ServerHandler for Handler {
     let caller = Self::caller(&context)
       .ok_or_else(|| ErrorData::invalid_request("missing caller", None))?;
 
-    let tool = self.0.get(&request.name).ok_or_else(|| {
-      ErrorData::invalid_params(
-        format!("unknown tool `{}`", request.name),
-        None,
-      )
-    })?;
+    let result = self
+      .0
+      .call(caller, &request.name, request.arguments.unwrap_or_default())
+      .await
+      .ok_or_else(|| {
+        ErrorData::invalid_params(
+          format!("unknown tool `{}`", request.name),
+          None,
+        )
+      })?;
 
-    Ok(
-      tool
-        .call(caller, request.arguments.unwrap_or_default())
-        .await
-        .into(),
-    )
+    Ok(result.into())
   }
 
   fn get_info(&self) -> ServerConfig {
-    ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    let config =
+      ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
+
+    match self.0.instructions() {
+      Some(instructions) => config.with_instructions(instructions),
+      None => config,
+    }
   }
 
   fn list_tools(
     &self,
     _request: Option<PaginatedRequestParams>,
-    _context: RequestContext<RoleServer>,
+    context: RequestContext<RoleServer>,
   ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + Send + '_ {
-    std::future::ready(Ok(ListToolsResult::with_all_items(
-      self.0.definitions(),
-    )))
+    std::future::ready(
+      Self::caller(&context)
+        .ok_or_else(|| ErrorData::invalid_request("missing caller", None))
+        .map(|caller| {
+          ListToolsResult::with_all_items(self.0.definitions(caller.exposure))
+        }),
+    )
   }
 }

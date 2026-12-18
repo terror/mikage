@@ -14,8 +14,8 @@ use {
     ToolContent, ToolDetail, ToolKind,
   },
   mikage_provider::{
-    BoxFuture, Capabilities, Capability, Driver, Harness, Mcp, OpenSession,
-    Opened, ProviderEvent, Session, TurnInput, TurnOutcome,
+    BoxFuture, Capabilities, Capability, Driver, Harness, Instructions, Mcp,
+    OpenSession, Opened, ProviderEvent, Session, TurnInput, TurnOutcome,
   },
   serde::{Deserialize, Serialize, de::DeserializeOwned},
   serde_json::Value,

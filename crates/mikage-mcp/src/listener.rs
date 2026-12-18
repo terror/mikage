@@ -153,12 +153,15 @@ mod tests {
     let listener = Listener::bind(
       "127.0.0.1:0".parse().unwrap(),
       credentials.clone(),
-      Registry::default().register(Arc::new(Foo)),
+      Registry::default()
+        .with_instructions("baz")
+        .register(Arc::new(Foo)),
     )
     .await
     .unwrap();
 
     let caller = Caller {
+      exposure: Exposure::Direct,
       harness: "foo".parse().unwrap(),
       project: ProjectId::generate(),
       session: SessionId::generate(),
@@ -185,6 +188,11 @@ mod tests {
       ))
       .await
       .unwrap();
+
+    assert_eq!(
+      client.peer_info().unwrap().instructions.as_deref(),
+      Some("baz"),
+    );
 
     assert_eq!(
       client

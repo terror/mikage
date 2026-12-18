@@ -1406,7 +1406,7 @@ impl Orchestrator {
           .0
           .tools
           .get()
-          .map(|tools| tools.issue(project, thread, id, &harness.name)),
+          .map(|tools| tools.issue(project, thread, id, &harness)),
         resume,
       })
       .await;
@@ -2964,12 +2964,13 @@ mod tests {
         _project: ProjectId,
         _thread: ThreadId,
         session: SessionId,
-        _harness: &HarnessName,
+        _harness: &Harness,
       ) -> Mcp {
         self.0.lock().unwrap().push(("issue", session));
 
         Mcp {
           bridge: "foo".into(),
+          instructions: "qux".into(),
           token: "bar".into(),
           url: "baz".into(),
         }

@@ -8,4 +8,8 @@ pub trait Tool: Send + Sync + 'static {
   ) -> BoxFuture<'_, CallToolResult>;
 
   fn definition(&self) -> rmcp::model::Tool;
+
+  fn direct(&self) -> bool {
+    false
+  }
 }

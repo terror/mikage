@@ -1,5 +1,6 @@
 [claude-code]
 args = ["-y", "@agentclientprotocol/claude-agent-acp"]
+instructions = "server"
 program = "npx"
 
 [codex]

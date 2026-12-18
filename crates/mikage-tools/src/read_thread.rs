@@ -192,7 +192,9 @@ impl Tool for ReadThread {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Event, Origin, ProjectId, RunId, SessionId, StopReason},
+    mikage_protocol::{
+      Event, Exposure, Origin, ProjectId, RunId, SessionId, StopReason,
+    },
   };
 
   #[test]
@@ -273,6 +275,7 @@ mod tests {
     }
 
     let caller = Caller {
+      exposure: Exposure::Direct,
       harness: "foo".parse().unwrap(),
       project,
       session: SessionId::generate(),
