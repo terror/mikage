@@ -4,6 +4,7 @@ pub(crate) struct State {
   pub(crate) composer: TextEdit,
   pub(crate) connection: Option<Connection>,
   pub(crate) error: Option<String>,
+  pub(crate) harness: HarnessName,
   pub(crate) model: mikage_protocol::State,
   pub(crate) path: TextEdit,
   pub(crate) receiver: mpsc::Receiver<Message>,
@@ -14,6 +15,13 @@ pub(crate) struct State {
 }
 
 impl State {
+  pub(crate) fn cancel(&self, run: RunId) {
+    self.spawn(move |client, _| async move {
+      client.cancel(run).await?;
+      Ok(())
+    });
+  }
+
   pub(crate) fn new() -> Self {
     let (sender, receiver) = mpsc::channel();
 
@@ -21,6 +29,7 @@ impl State {
       composer: TextEdit::default(),
       connection: None,
       error: None,
+      harness: HARNESS.parse().unwrap(),
       model: mikage_protocol::State::default(),
       path: TextEdit::default(),
       receiver,
@@ -162,7 +171,7 @@ impl State {
 
     self.composer = TextEdit::default();
 
-    let harness = HARNESS.parse::<HarnessName>().unwrap();
+    let harness = self.harness.clone();
 
     match self.selection {
       Selection::None => {}

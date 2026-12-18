@@ -97,6 +97,34 @@ fn composer(s: &State, placeholder: &str, t: Theme) -> El {
     .on_submit(|s: &mut State, _| s.submit())
 }
 
+fn harnesses(s: &State, t: Theme) -> El {
+  let mut list = row().key("harnesses").gap(8.0);
+
+  for harness in Harness::builtins() {
+    let selected = harness.name == s.harness;
+
+    let name = harness.name.clone();
+
+    list = list.child(
+      el()
+        .key(format!("harness-{}", harness.name))
+        .h(28.0)
+        .px(12.0)
+        .center()
+        .radius(8.0)
+        .fill(if selected { t.control_off } else { t.bg })
+        .child(
+          text(harness.name.to_string())
+            .font(type_::LABEL)
+            .color(if selected { t.text } else { t.text_secondary }),
+        )
+        .on_press(move |s: &mut State| s.harness = name.clone()),
+    );
+  }
+
+  list
+}
+
 fn items(transcript: &Transcript, t: Theme) -> El {
   let mut list = col().w_full().gap(6.0);
 
@@ -171,6 +199,7 @@ fn main(s: &State, t: Theme) -> El {
         .grow(1.0)
         .gap(12.0)
         .child(el().grow(1.0))
+        .child(harnesses(s, t))
         .child(composer(s, &format!("Describe a task in {name}"), t))
     }
     Selection::Thread(thread) => thread_view(s, thread, t),
@@ -315,6 +344,16 @@ fn sidebar(s: &State, inset: f32, t: Theme) -> El {
 }
 
 fn thread_view(s: &State, thread: ThreadId, t: Theme) -> El {
+  let running = s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| {
+      run.state == RunState::Running
+        && s.model.sessions()[&run.session].thread == thread
+    })
+    .map(|(id, _)| *id);
+
   let mut transcript = col().key("transcript").w_full().gap(16.0);
 
   for (id, run) in s.model.runs() {
@@ -373,7 +412,16 @@ fn thread_view(s: &State, thread: ThreadId, t: Theme) -> El {
         .min_h(0.0),
     )
     .child(approvals(s, thread, t))
-    .child(composer(s, "Send a follow-up", t))
+    .child(
+      row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(composer(s, "Send a follow-up", t).grow(1.0).shrink())
+        .children(running.map(|run| {
+          button("stop", "Stop", t, move |s: &mut State| s.cancel(run))
+        })),
+    )
 }
 
 #[cfg(test)]
@@ -382,6 +430,35 @@ mod tests {
     super::*,
     rune::{Env, Runtime},
   };
+
+  #[test]
+  fn select_harness() {
+    let mut state = State::new();
+
+    state.selection = Selection::Project(ProjectId::generate());
+
+    let mut runtime = Runtime::new(
+      state,
+      view,
+      (1100.0, 720.0),
+      Env {
+        scale: 2.0,
+        system_dark: true,
+      },
+    );
+
+    runtime.frame(0.0);
+
+    let (x, y) = runtime.find("harness-codex").unwrap();
+
+    runtime.pointer_down(x, y);
+
+    runtime.pointer_up(x, y);
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.harness, "codex".parse().unwrap());
+  }
 
   #[test]
   fn select_thread() {
