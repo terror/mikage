@@ -550,6 +550,16 @@ name = "mikage-daemon"
 version = "0.0.0"
 
 [[package]]
+name = "mikage-git"
+version = "0.0.0"
+dependencies = [
+ "camino",
+ "snafu",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "mikage-harness"
 version = "0.0.0"
 dependencies = [

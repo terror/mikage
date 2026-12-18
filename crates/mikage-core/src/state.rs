@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
+  approvals: BTreeMap<ApprovalId, Approval>,
   sessions: BTreeMap<SessionId, Session>,
   tasks: BTreeMap<TaskId, Task>,
 }
@@ -9,18 +10,38 @@ pub struct State {
 impl State {
   pub fn apply(&mut self, event: &Event) -> Result<(), StateError> {
     match event {
-      Event::SessionEnded { id } => {
-        let session = self
-          .sessions
-          .get_mut(id)
-          .context(state_error::SessionNotFound { id: *id })?;
-
+      Event::ApprovalRequested { id, session, title } => {
         ensure! {
-          session.state == SessionState::Running,
-          state_error::SessionEnded { id: *id },
+          !self.approvals.contains_key(id),
+          state_error::ApprovalExists { id: *id },
         }
 
-        session.state = SessionState::Ended;
+        self.running_session(*session)?;
+
+        self.approvals.insert(
+          *id,
+          Approval {
+            decision: None,
+            session: *session,
+            title: title.clone(),
+          },
+        );
+      }
+      Event::ApprovalResolved { decision, id } => {
+        let approval = self
+          .approvals
+          .get_mut(id)
+          .context(state_error::ApprovalNotFound { id: *id })?;
+
+        ensure! {
+          approval.decision.is_none(),
+          state_error::ApprovalResolved { id: *id },
+        }
+
+        approval.decision = Some(*decision);
+      }
+      Event::SessionEnded { id } => {
+        self.running_session(*id)?.state = SessionState::Ended;
       }
       Event::SessionStarted { harness, id, task } => {
         ensure! {
@@ -61,6 +82,10 @@ impl State {
     Ok(())
   }
 
+  pub fn approvals(&self) -> &BTreeMap<ApprovalId, Approval> {
+    &self.approvals
+  }
+
   fn open_task(&mut self, id: TaskId) -> Result<&mut Task, StateError> {
     let task = self
       .tasks
@@ -73,6 +98,32 @@ impl State {
     }
 
     Ok(task)
+  }
+
+  pub fn pending_approvals(
+    &self,
+  ) -> impl Iterator<Item = (&ApprovalId, &Approval)> {
+    self
+      .approvals
+      .iter()
+      .filter(|(_, approval)| approval.decision.is_none())
+  }
+
+  fn running_session(
+    &mut self,
+    id: SessionId,
+  ) -> Result<&mut Session, StateError> {
+    let session = self
+      .sessions
+      .get_mut(&id)
+      .context(state_error::SessionNotFound { id })?;
+
+    ensure! {
+      session.state == SessionState::Running,
+      state_error::SessionEnded { id },
+    }
+
+    Ok(session)
   }
 
   pub fn sessions(&self) -> &BTreeMap<SessionId, Session> {
@@ -88,43 +139,115 @@ impl State {
 mod tests {
   use super::*;
 
+  struct Ids {
+    approval: ApprovalId,
+    session: SessionId,
+    task: TaskId,
+  }
+
+  impl Ids {
+    fn approval_requested(&self) -> Event {
+      Event::ApprovalRequested {
+        id: self.approval,
+        session: self.session,
+        title: "baz".into(),
+      }
+    }
+
+    fn approval_resolved(&self) -> Event {
+      Event::ApprovalResolved {
+        decision: Decision::AllowOnce,
+        id: self.approval,
+      }
+    }
+
+    fn new() -> Self {
+      Self {
+        approval: ApprovalId::generate(),
+        session: SessionId::generate(),
+        task: TaskId::generate(),
+      }
+    }
+
+    fn session_ended(&self) -> Event {
+      Event::SessionEnded { id: self.session }
+    }
+
+    fn session_started(&self) -> Event {
+      Event::SessionStarted {
+        harness: "bar".parse().unwrap(),
+        id: self.session,
+        task: self.task,
+      }
+    }
+
+    fn task_closed(&self) -> Event {
+      Event::TaskClosed { id: self.task }
+    }
+
+    fn task_created(&self) -> Event {
+      Event::TaskCreated {
+        id: self.task,
+        title: "foo".into(),
+      }
+    }
+  }
+
   #[test]
   fn apply() {
-    let session = SessionId::generate();
-    let task = TaskId::generate();
+    let ids = Ids::new();
 
     let mut state = State::default();
 
     for event in [
-      Event::TaskCreated {
-        id: task,
-        title: "foo".into(),
-      },
-      Event::SessionStarted {
-        harness: "bar".parse().unwrap(),
-        id: session,
-        task,
-      },
-      Event::SessionEnded { id: session },
-      Event::TaskClosed { id: task },
+      ids.task_created(),
+      ids.session_started(),
+      ids.approval_requested(),
     ] {
       state.apply(&event).unwrap();
     }
 
     assert_eq!(
+      state
+        .pending_approvals()
+        .map(|(id, _)| *id)
+        .collect::<Vec<_>>(),
+      [ids.approval],
+    );
+
+    for event in [
+      ids.approval_resolved(),
+      ids.session_ended(),
+      ids.task_closed(),
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(state.pending_approvals().count(), 0);
+
+    assert_eq!(
       state,
       State {
+        approvals: [(
+          ids.approval,
+          Approval {
+            decision: Some(Decision::AllowOnce),
+            session: ids.session,
+            title: "baz".into(),
+          },
+        )]
+        .into(),
         sessions: [(
-          session,
+          ids.session,
           Session {
             harness: "bar".parse().unwrap(),
             state: SessionState::Ended,
-            task,
+            task: ids.task,
           },
         )]
         .into(),
         tasks: [(
-          task,
+          ids.task,
           Task {
             state: TaskState::Closed,
             title: "foo".into(),
@@ -154,56 +277,96 @@ mod tests {
       assert_eq!(state, before);
     }
 
-    let session = SessionId::generate();
-    let task = TaskId::generate();
+    let ids = Ids::new();
 
-    let created = Event::TaskCreated {
-      id: task,
-      title: "foo".into(),
-    };
-
-    let started = Event::SessionStarted {
-      harness: "bar".parse().unwrap(),
-      id: session,
+    let Ids {
+      approval,
+      session,
       task,
-    };
-
-    let ended = Event::SessionEnded { id: session };
-
-    let closed = Event::TaskClosed { id: task };
+    } = ids;
 
     case(
-      std::slice::from_ref(&ended),
+      &[
+        ids.task_created(),
+        ids.session_started(),
+        ids.approval_requested(),
+        ids.approval_requested(),
+      ],
+      &format!("approval `{approval}` already exists"),
+    );
+
+    case(
+      &[ids.approval_resolved()],
+      &format!("approval `{approval}` not found"),
+    );
+
+    case(
+      &[
+        ids.task_created(),
+        ids.session_started(),
+        ids.approval_requested(),
+        ids.approval_resolved(),
+        ids.approval_resolved(),
+      ],
+      &format!("approval `{approval}` already resolved"),
+    );
+
+    case(
+      &[ids.approval_requested()],
       &format!("session `{session}` not found"),
     );
 
     case(
-      &[created.clone(), started.clone(), ended.clone(), ended],
+      &[
+        ids.task_created(),
+        ids.session_started(),
+        ids.session_ended(),
+        ids.approval_requested(),
+      ],
       &format!("session `{session}` already ended"),
     );
 
     case(
-      &[created.clone(), started.clone(), started.clone()],
+      &[ids.session_ended()],
+      &format!("session `{session}` not found"),
+    );
+
+    case(
+      &[
+        ids.task_created(),
+        ids.session_started(),
+        ids.session_ended(),
+        ids.session_ended(),
+      ],
+      &format!("session `{session}` already ended"),
+    );
+
+    case(
+      &[
+        ids.task_created(),
+        ids.session_started(),
+        ids.session_started(),
+      ],
       &format!("session `{session}` already exists"),
     );
 
     case(
-      std::slice::from_ref(&started),
+      &[ids.session_started()],
       &format!("task `{task}` not found"),
     );
 
     case(
-      &[created.clone(), closed.clone(), started],
+      &[ids.task_created(), ids.task_closed(), ids.session_started()],
       &format!("task `{task}` is closed"),
     );
 
     case(
-      &[created.clone(), closed.clone(), closed],
+      &[ids.task_created(), ids.task_closed(), ids.task_closed()],
       &format!("task `{task}` is closed"),
     );
 
     case(
-      &[created.clone(), created],
+      &[ids.task_created(), ids.task_created()],
       &format!("task `{task}` already exists"),
     );
   }

@@ -3,6 +3,15 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Event {
+  ApprovalRequested {
+    id: ApprovalId,
+    session: SessionId,
+    title: String,
+  },
+  ApprovalResolved {
+    decision: Decision,
+    id: ApprovalId,
+  },
   SessionEnded {
     id: SessionId,
   },

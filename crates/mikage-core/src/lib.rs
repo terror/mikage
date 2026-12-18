@@ -12,6 +12,7 @@ use {
 };
 
 pub use self::{
+  approval::Approval, approval_id::ApprovalId, decision::Decision,
   event::Event, harness_name::HarnessName,
   harness_name_error::HarnessNameError, session::Session,
   session_id::SessionId, session_state::SessionState, state::State,
@@ -21,6 +22,9 @@ pub use self::{
 #[macro_use]
 mod macros;
 
+mod approval;
+mod approval_id;
+mod decision;
 mod event;
 mod harness_name;
 mod harness_name_error;
