@@ -8,6 +8,9 @@ pub enum Response {
     task: TaskId,
     thread: ThreadId,
   },
+  Diff {
+    files: Vec<FileDiff>,
+  },
   Done,
   Harnesses {
     harnesses: Vec<HarnessName>,

@@ -427,6 +427,60 @@ impl Orchestrator {
       - 1
   }
 
+  pub async fn diff(&self, thread: ThreadId) -> Result<Vec<FileDiff>> {
+    let (worktree, base) = {
+      let state = self.0.state.borrow();
+
+      let worktree = self.thread(thread)?.worktree;
+
+      let base = state
+        .threads()
+        .values()
+        .filter(|thread| thread.worktree == worktree)
+        .find_map(|thread| thread.base.clone());
+
+      (worktree, base)
+    };
+
+    if !worktree.exists() {
+      return Ok(Vec::new());
+    }
+
+    let files =
+      Repository::diff(&worktree, base.as_deref().unwrap_or("HEAD")).await?;
+
+    let changes = files
+      .iter()
+      .map(FileDiff::change)
+      .collect::<Vec<FileChange>>();
+
+    let events = self
+      .0
+      .state
+      .borrow()
+      .threads()
+      .iter()
+      .filter(|(_, thread)| {
+        thread.worktree == worktree
+          && thread.state == ThreadState::Open
+          && thread.changes != changes
+      })
+      .map(|(id, _)| Event::WorktreeChanged {
+        files: changes.clone(),
+        thread: *id,
+      })
+      .collect::<Vec<Event>>();
+
+    if !events.is_empty() {
+      self.commit(Commit {
+        events,
+        ..Commit::default()
+      })?;
+    }
+
+    Ok(files)
+  }
+
   async fn dispatch(
     &self,
     command: CommandId,
@@ -468,6 +522,9 @@ impl Orchestrator {
           workspace,
         },
       ),
+      Command::Diff { thread } => Ok(Response::Diff {
+        files: self.diff(thread).await?,
+      }),
       Command::EndSession { session } => {
         self.end_session(session).await?;
         Ok(Response::Done)
@@ -538,7 +595,10 @@ impl Orchestrator {
             .await?;
         }
 
-        Ok(vec![Event::WorktreeAdded { thread: id }])
+        Ok(vec![Event::WorktreeAdded {
+          base: Some(Repository::head(&thread.worktree).await?),
+          thread: id,
+        }])
       }
       Effect::RemoveWorktree { .. } => {
         if thread.worktree.exists() {
@@ -1029,8 +1089,22 @@ impl Orchestrator {
   async fn react(self) {
     let mut state = self.state();
 
+    let mut ended = self
+      .0
+      .state
+      .borrow()
+      .runs()
+      .iter()
+      .filter(|(_, run)| {
+        !matches!(run.state, RunState::Queued | RunState::Running)
+      })
+      .map(|(id, _)| *id)
+      .collect::<HashSet<RunId>>();
+
     loop {
       self.finish_tasks();
+
+      self.refresh(&mut ended);
 
       if state.changed().await.is_err() {
         break;
@@ -1075,6 +1149,31 @@ impl Orchestrator {
     }
 
     Ok(())
+  }
+
+  fn refresh(&self, ended: &mut HashSet<RunId>) {
+    let threads = self
+      .0
+      .state
+      .borrow()
+      .runs()
+      .iter()
+      .filter(|(id, run)| {
+        !matches!(run.state, RunState::Queued | RunState::Running)
+          && ended.insert(**id)
+      })
+      .map(|(_, run)| run.thread)
+      .collect::<BTreeSet<ThreadId>>();
+
+    for thread in threads {
+      let orchestrator = self.clone();
+
+      tokio::spawn(async move {
+        if let Err(error) = orchestrator.diff(thread).await {
+          eprintln!("failed to diff thread `{thread}`: {error}");
+        }
+      });
+    }
   }
 
   fn report(id: TaskId, task: &Task, state: &TaskState) -> String {
@@ -1603,6 +1702,7 @@ impl Orchestrator {
 mod tests {
   use {
     super::*,
+    indoc::indoc,
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       ConfigOption, ConfigValue, Run, StopReason, ThreadState,
@@ -2166,6 +2266,62 @@ mod tests {
     };
 
     Ok((task, thread, run))
+  }
+
+  #[tokio::test]
+  async fn diff() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, _) = delegation(&fixture, "echo").await;
+
+    let worktree = orchestrator.thread(thread).unwrap().worktree;
+
+    std::fs::write(worktree.join("foo"), "bar\n").unwrap();
+
+    orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "echo".parse().unwrap(),
+        "foo".into(),
+      )
+      .unwrap();
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| !state.threads()[&thread].changes.is_empty())
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(
+      state.threads()[&thread].changes,
+      [FileChange {
+        additions: 1,
+        deletions: 0,
+        path: "foo".into(),
+      }],
+    );
+
+    assert_eq!(
+      state.threads()[&thread].base,
+      Some(Repository::head(&fixture.repository).await.unwrap()),
+    );
+
+    assert_eq!(
+      orchestrator.diff(thread).await.unwrap()[0].patch,
+      indoc! {"
+        diff --git a/foo b/foo
+        new file mode 100644
+        index 0000000..5716ca5
+        --- /dev/null
+        +++ b/foo
+        @@ -0,0 +1 @@
+        +bar
+      "},
+    );
   }
 
   #[tokio::test]

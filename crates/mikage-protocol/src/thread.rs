@@ -3,6 +3,10 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Thread {
   #[serde(default)]
+  pub base: Option<String>,
+  #[serde(default)]
+  pub changes: Vec<FileChange>,
+  #[serde(default)]
   pub config: BTreeMap<String, String>,
   pub harness: Option<HarnessName>,
   #[serde(default)]

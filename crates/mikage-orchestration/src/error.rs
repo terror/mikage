@@ -25,6 +25,12 @@ pub enum Error {
     max: usize,
     thread: ThreadId,
   },
+  #[snafu(display("failed to copy git index to `{path}`"))]
+  DiffIndex {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to invoke `git {command}`"))]
   GitInvoke {
     backtrace: Option<Backtrace>,

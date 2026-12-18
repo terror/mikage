@@ -39,6 +39,32 @@ pub(crate) fn hero(s: &mut State) {
   s.select(Selection::Project(demo.project));
 }
 
+pub(crate) fn inspector(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  s.inspector = Visibility::Shown;
+
+  s.diff = Some((
+    thread,
+    vec![
+      FileDiff {
+        additions: 3,
+        deletions: 1,
+        patch: "diff --git a/src/sidebar.rs b/src/sidebar.rs\n--- a/src/sidebar.rs\n+++ b/src/sidebar.rs\n@@ -40,7 +40,9 @@ pub fn sidebar(s: &State) -> El {\n   col()\n-    .w(WIDTH)\n+    .split(SplitView::new(\"sidebar\"))\n+    .min_w(MIN)\n+    .max_w(MAX)\n     .children(rows)\n".into(),
+        path: "src/sidebar.rs".into(),
+      },
+      FileDiff {
+        additions: 4,
+        deletions: 0,
+        patch: "diff --git a/src/split_view.rs b/src/split_view.rs\nnew file mode 100644\n--- /dev/null\n+++ b/src/split_view.rs\n@@ -0,0 +1,4 @@\n+pub struct SplitView {\n+  key: &'static str,\n+  width: f32,\n+}\n".into(),
+        path: "src/split_view.rs".into(),
+      },
+    ],
+  ));
+}
+
 pub(crate) fn thinking(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.bench));
@@ -404,6 +430,25 @@ fn populate(s: &mut State) -> Demo {
     .extend(asked.into_iter().map(|id| (id, now - 34 * SECOND)));
 
   s.unseen.extend([notes, og, blog]);
+
+  apply(
+    s,
+    &Event::WorktreeChanged {
+      files: vec![
+        FileChange {
+          additions: 3,
+          deletions: 1,
+          path: "src/sidebar.rs".into(),
+        },
+        FileChange {
+          additions: 4,
+          deletions: 0,
+          path: "src/split_view.rs".into(),
+        },
+      ],
+      thread: sidebar,
+    },
+  );
 
   Demo {
     approval: reconnect,

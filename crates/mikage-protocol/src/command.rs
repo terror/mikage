@@ -25,6 +25,9 @@ pub enum Command {
     title: String,
     workspace: Workspace,
   },
+  Diff {
+    thread: ThreadId,
+  },
   EndSession {
     session: SessionId,
   },

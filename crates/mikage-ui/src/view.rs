@@ -146,27 +146,37 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let inset = cx.titlebar_inset();
 
-  if s.sidebar == Visibility::Hidden {
-    return row()
-      .w_full()
-      .h_full()
-      .fill(theme.palette.bg_page)
-      .child(main(s, &theme, now, cx.window_width(), inset));
-  }
+  let inspected = s.thread().filter(|_| s.inspector == Visibility::Shown);
 
-  row()
-    .w_full()
-    .h_full()
-    .fill(theme.palette.bg_page)
-    .child(sidebar::sidebar(s, &theme, inset, now))
-    .child(el().w(1.0).h_full().fill(theme.palette.line))
-    .child(main(
-      s,
-      &theme,
-      now,
-      cx.window_width() - sidebar::WIDTH - 1.0,
-      0.0,
-    ))
+  let panel = if inspected.is_some() {
+    inspector::WIDTH + 1.0
+  } else {
+    0.0
+  };
+
+  let shell = row().w_full().h_full().fill(theme.palette.bg_page);
+
+  let shell = if s.sidebar == Visibility::Hidden {
+    shell.child(main(s, &theme, now, cx.window_width() - panel, inset))
+  } else {
+    shell
+      .child(sidebar::sidebar(s, &theme, inset, now))
+      .child(el().w(1.0).h_full().fill(theme.palette.line))
+      .child(main(
+        s,
+        &theme,
+        now,
+        cx.window_width() - sidebar::WIDTH - 1.0 - panel,
+        0.0,
+      ))
+  };
+
+  match inspected {
+    Some(thread) => shell
+      .child(el().w(1.0).h_full().fill(theme.palette.line))
+      .child(inspector::inspector(s, &theme, thread)),
+    None => shell,
+  }
 }
 
 #[cfg(test)]

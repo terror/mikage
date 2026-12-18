@@ -24,6 +24,35 @@ impl Repository {
     })
   }
 
+  pub(crate) async fn diff(
+    path: &Utf8Path,
+    base: &str,
+  ) -> Result<Vec<FileDiff>> {
+    static SCRATCH: AtomicU64 = AtomicU64::new(0);
+
+    let index = Self::git(path, &["rev-parse", "--git-path", "index"]).await?;
+
+    let index = path.join(index.trim_end());
+
+    let scratch = index.with_extension(format!(
+      "mikage-{}-{}",
+      process::id(),
+      SCRATCH.fetch_add(1, Ordering::Relaxed),
+    ));
+
+    if index.exists() {
+      tokio::fs::copy(&index, &scratch)
+        .await
+        .context(error::DiffIndex { path: &scratch })?;
+    }
+
+    let result = Self::scratch_diff(path, base, &scratch).await;
+
+    tokio::fs::remove_file(&scratch).await.ok();
+
+    result
+  }
+
   pub(crate) async fn discover(path: &Utf8Path) -> Result<Self> {
     let root = Self::git(path, &["rev-parse", "--show-toplevel"]).await?;
 
@@ -35,27 +64,8 @@ impl Repository {
   async fn git(dir: &Utf8Path, args: &[&str]) -> Result<String> {
     let command = args.join(" ");
 
-    let output = Command::new("git")
-      .arg("-C")
-      .arg(dir)
-      .args(args)
-      .output()
-      .await
-      .context(error::GitInvoke { command: &command })?;
-
-    let utf8 = |bytes| {
-      String::from_utf8(bytes).context(error::GitUtf8 { command: &command })
-    };
-
-    ensure! {
-      output.status.success(),
-      error::GitStatus {
-        command: &command,
-        stderr: utf8(output.stderr)?.trim_end(),
-      },
-    }
-
-    utf8(output.stdout)
+    String::from_utf8(Self::output(dir, args, None).await?)
+      .context(error::GitUtf8 { command: &command })
   }
 
   pub(crate) async fn head(path: &Utf8Path) -> Result<String> {
@@ -65,6 +75,39 @@ impl Repository {
         .trim_end()
         .into(),
     )
+  }
+
+  async fn output(
+    dir: &Utf8Path,
+    args: &[&str],
+    index: Option<&Utf8Path>,
+  ) -> Result<Vec<u8>> {
+    let command = args.join(" ");
+
+    let mut git = Command::new("git");
+
+    git.arg("-C").arg(dir).args(args);
+
+    if let Some(index) = index {
+      git.env("GIT_INDEX_FILE", index);
+    }
+
+    let output = git
+      .output()
+      .await
+      .context(error::GitInvoke { command: &command })?;
+
+    ensure! {
+      output.status.success(),
+      error::GitStatus {
+        command: &command,
+        stderr: String::from_utf8(output.stderr)
+          .context(error::GitUtf8 { command: &command })?
+          .trim_end(),
+      },
+    }
+
+    Ok(output.stdout)
   }
 
   pub(crate) async fn remove_worktree(&self, path: &Utf8Path) -> Result {
@@ -80,11 +123,79 @@ impl Repository {
   pub(crate) fn root(&self) -> &Utf8Path {
     &self.root
   }
+
+  async fn scratch_diff(
+    worktree: &Utf8Path,
+    base: &str,
+    index: &Utf8Path,
+  ) -> Result<Vec<FileDiff>> {
+    const DIFF: [&str; 5] = [
+      "diff",
+      "--cached",
+      "--no-renames",
+      "--no-color",
+      "--no-ext-diff",
+    ];
+
+    Self::output(worktree, &["add", "-A"], Some(index)).await?;
+
+    let numstat = [DIFF.as_slice(), &["--numstat", "-z", base]].concat();
+
+    let numstat = Self::output(worktree, &numstat, Some(index)).await?;
+
+    let unified = [DIFF.as_slice(), &[base]].concat();
+
+    let unified = Self::output(worktree, &unified, Some(index)).await?;
+
+    let mut chunks = Vec::<Vec<u8>>::new();
+
+    for line in unified.split_inclusive(|byte| *byte == b'\n') {
+      match chunks.last_mut() {
+        Some(chunk) if !line.starts_with(b"diff --git ") => {
+          chunk.extend_from_slice(line);
+        }
+        _ => chunks.push(line.to_vec()),
+      }
+    }
+
+    let count = |count: &[u8]| {
+      str::from_utf8(count)
+        .ok()
+        .and_then(|count| count.parse::<u64>().ok())
+        .unwrap_or_default()
+    };
+
+    numstat
+      .split(|byte| *byte == 0)
+      .filter(|record| !record.is_empty())
+      .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
+      .map(|(record, chunk)| {
+        let mut fields = record.splitn(3, |byte| *byte == b'\t');
+
+        let additions = count(fields.next().unwrap_or_default());
+
+        let deletions = count(fields.next().unwrap_or_default());
+
+        let path = fields.next().unwrap_or_default().to_vec();
+
+        Ok(FileDiff {
+          additions,
+          deletions,
+          patch: chunk
+            .and_then(|chunk| String::from_utf8(chunk).ok())
+            .unwrap_or_default(),
+          path: String::from_utf8(path).context(error::GitUtf8 {
+            command: "diff --numstat",
+          })?,
+        })
+      })
+      .collect()
+  }
 }
 
 #[cfg(test)]
 mod tests {
-  use {super::*, std::process, tempfile::TempDir};
+  use {super::*, indoc::indoc, std::process, tempfile::TempDir};
 
   struct Fixture {
     _dir: TempDir,
@@ -162,6 +273,77 @@ mod tests {
         .to_string(),
       "`git rev-parse --show-toplevel` failed: fatal: not a git repository (or any of the parent directories): .git",
     );
+  }
+
+  #[tokio::test]
+  async fn diff() {
+    let fixture = Fixture::repository();
+
+    std::fs::write(fixture.path.join("foo"), "a\nb\n").unwrap();
+
+    fixture.git(&["add", "foo"]);
+
+    fixture.git(&[
+      "-c",
+      "user.name=foo",
+      "-c",
+      "user.email=foo@bar",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "-m",
+      "bar",
+    ]);
+
+    let base = fixture.git(&["rev-parse", "HEAD"]);
+
+    std::fs::write(fixture.path.join("foo"), "a\nc\n").unwrap();
+
+    std::fs::write(fixture.path.join("bar"), "baz\n").unwrap();
+
+    let files = Repository::diff(&fixture.path, base.trim_end())
+      .await
+      .unwrap();
+
+    assert_eq!(
+      files,
+      [
+        FileDiff {
+          additions: 1,
+          deletions: 0,
+          patch: indoc! {"
+            diff --git a/bar b/bar
+            new file mode 100644
+            index 0000000..7601807
+            --- /dev/null
+            +++ b/bar
+            @@ -0,0 +1 @@
+            +baz
+          "}
+          .into(),
+          path: "bar".into(),
+        },
+        FileDiff {
+          additions: 1,
+          deletions: 1,
+          patch: indoc! {"
+            diff --git a/foo b/foo
+            index 422c2b7..0f7bc76 100644
+            --- a/foo
+            +++ b/foo
+            @@ -1,2 +1,2 @@
+             a
+            -b
+            +c
+          "}
+          .into(),
+          path: "foo".into(),
+        },
+      ],
+    );
+
+    assert_eq!(fixture.git(&["diff", "--cached", "--name-only"]), "");
   }
 
   #[tokio::test]

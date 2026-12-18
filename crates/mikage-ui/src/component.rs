@@ -15,6 +15,7 @@ pub(crate) mod empty_state;
 pub(crate) mod glyph;
 pub(crate) mod header;
 pub(crate) mod icon_button;
+pub(crate) mod inspector;
 pub(crate) mod keycap;
 pub(crate) mod options;
 pub(crate) mod plan;

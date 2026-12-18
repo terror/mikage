@@ -105,6 +105,12 @@ pub enum Event {
     worktree: Utf8PathBuf,
   },
   WorktreeAdded {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base: Option<String>,
+    thread: ThreadId,
+  },
+  WorktreeChanged {
+    files: Vec<FileChange>,
     thread: ThreadId,
   },
   WorktreeFailed {

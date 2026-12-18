@@ -170,9 +170,12 @@ mod tests {
       })
       .await;
 
-    let worktree = fixture.orchestrator.state().borrow().threads()[&thread]
-      .worktree
-      .clone();
+    let (base, worktree) = {
+      let state = fixture.orchestrator.state();
+      let state = state.borrow();
+      let thread = &state.threads()[&thread];
+      (thread.base.clone(), thread.worktree.clone())
+    };
 
     assert_eq!(
       client.recv().await,
@@ -194,7 +197,7 @@ mod tests {
       client.recv().await,
       ServerMessage::Event(Record {
         at: None,
-        event: Event::WorktreeAdded { thread },
+        event: Event::WorktreeAdded { base, thread },
         sequence: 3,
       }),
     );

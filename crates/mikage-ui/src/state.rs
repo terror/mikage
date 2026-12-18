@@ -9,10 +9,12 @@ pub(crate) struct State {
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Connection>,
+  pub(crate) diff: Option<(ThreadId, Vec<FileDiff>)>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) harness: HarnessName,
   pub(crate) harnesses: Vec<HarnessName>,
+  pub(crate) inspector: Visibility,
   pub(crate) menu: Option<String>,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
@@ -115,6 +117,14 @@ impl State {
     }
   }
 
+  pub(crate) fn inspect(&mut self) {
+    self.inspector = self.inspector.toggle();
+
+    if self.inspector == Visibility::Shown {
+      self.refresh();
+    }
+  }
+
   pub(crate) fn last_run(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
     self
       .model
@@ -145,8 +155,10 @@ impl State {
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
+      diff: None,
       error: None,
       expanded: HashSet::new(),
+      inspector: Visibility::Hidden,
       harness: HARNESS.parse().unwrap(),
       harnesses: Vec::new(),
       menu: None,
@@ -295,6 +307,7 @@ impl State {
         self.connection = Some(connection);
         self.offline = false;
       }
+      Message::Diff(thread, files) => self.diff = Some((thread, files)),
       Message::Disconnected => {
         self.connection = None;
         self.offline = true;
@@ -307,6 +320,13 @@ impl State {
 
         if let Err(error) = self.model.apply(&record.event) {
           self.error = Some(error.to_string());
+        }
+
+        if let Event::WorktreeChanged { thread, .. } = record.event
+          && self.inspector == Visibility::Shown
+          && self.thread() == Some(thread)
+        {
+          self.refresh();
         }
       }
       Message::Notification(Notification::Tail(tail)) => {
@@ -379,6 +399,19 @@ impl State {
     }
   }
 
+  fn refresh(&mut self) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.spawn(move |client, sender| async move {
+      sender
+        .send(Message::Diff(thread, client.diff(thread).await?))
+        .ok();
+      Ok(())
+    });
+  }
+
   pub(crate) fn resolve(
     &mut self,
     approval: ApprovalId,
@@ -441,6 +474,10 @@ impl State {
     self.picker = false;
     self.review = false;
     self.selection = selection;
+
+    if self.inspector == Visibility::Shown {
+      self.refresh();
+    }
   }
 
   pub(crate) fn send(&mut self, text: String) -> bool {

@@ -86,6 +86,13 @@ impl Client {
     }
   }
 
+  pub async fn diff(&self, thread: ThreadId) -> Result<Vec<FileDiff>> {
+    match self.execute(Command::Diff { thread }).await? {
+      Response::Diff { files } => Ok(files),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   async fn done(&self, command: Command) -> Result {
     match self.execute(command).await? {
       Response::Done => Ok(()),

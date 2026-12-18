@@ -345,6 +345,8 @@ impl State {
         self.threads.insert(
           *id,
           Thread {
+            base: None,
+            changes: Vec::new(),
             config: BTreeMap::new(),
             harness: None,
             parent: *parent,
@@ -360,8 +362,13 @@ impl State {
           },
         );
       }
-      Event::WorktreeAdded { thread } => {
-        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Ready;
+      Event::WorktreeAdded { base, thread } => {
+        let thread = self.adding_worktree(*thread)?;
+        thread.base.clone_from(base);
+        thread.worktree_state = WorktreeState::Ready;
+      }
+      Event::WorktreeChanged { files, thread } => {
+        self.open_thread(*thread)?.changes.clone_from(files);
       }
       Event::WorktreeFailed { message, thread } => {
         self.adding_worktree(*thread)?.worktree_state = WorktreeState::Failed {
@@ -736,6 +743,8 @@ mod tests {
         threads: [(
           ids.thread,
           Thread {
+            base: None,
+            changes: Vec::new(),
             config: [("foo".into(), "bar".into())].into(),
             harness: Some("bar".parse().unwrap()),
             parent: None,
@@ -894,6 +903,47 @@ mod tests {
   }
 
   #[test]
+  fn worktree_changed() {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    let files = vec![FileChange {
+      additions: 1,
+      deletions: 2,
+      path: "foo".into(),
+    }];
+
+    for event in [
+      ids.project_created(),
+      Event::ThreadCreated {
+        id: ids.thread,
+        parent: None,
+        pending: true,
+        project: ids.project,
+        title: "bar".into(),
+        worktree: "/baz".into(),
+      },
+      Event::WorktreeAdded {
+        base: Some("qux".into()),
+        thread: ids.thread,
+      },
+      Event::WorktreeChanged {
+        files: files.clone(),
+        thread: ids.thread,
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    let thread = &state.threads()[&ids.thread];
+
+    assert_eq!(thread.base.as_deref(), Some("qux"));
+
+    assert_eq!(thread.changes, files);
+  }
+
+  #[test]
   fn worktree() {
     #[track_caller]
     fn case(event: fn(ThreadId) -> Event, expected: &WorktreeState) {
@@ -933,7 +983,7 @@ mod tests {
     }
 
     case(
-      |thread| Event::WorktreeAdded { thread },
+      |thread| Event::WorktreeAdded { base: None, thread },
       &WorktreeState::Ready,
     );
 

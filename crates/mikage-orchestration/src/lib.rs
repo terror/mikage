@@ -3,10 +3,10 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Command, CommandId, Event,
-    HarnessName, Item, Origin, Project, ProjectId, Record, Response, Run,
-    RunId, RunState, SessionId, SessionState, State, StateError, Tail, Task,
-    TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp, Transcript,
-    Update, Workspace, WorktreeState,
+    FileChange, FileDiff, HarnessName, Item, Origin, Project, ProjectId,
+    Record, Response, Run, RunId, RunState, SessionId, SessionState, State,
+    StateError, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
+    Timestamp, Transcript, Update, Workspace, WorktreeState,
   },
   mikage_provider::{
     Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,
@@ -18,9 +18,12 @@ use {
   std::{
     backtrace::Backtrace,
     collections::{BTreeSet, HashMap, HashSet},
-    io,
+    io, process,
     string::FromUtf8Error,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{
+      Arc, Mutex, OnceLock,
+      atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
   },
   tokio::{

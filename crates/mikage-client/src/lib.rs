@@ -2,7 +2,7 @@ use {
   camino::Utf8Path,
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
-    ApprovalId, ApprovalResponse, ClientMessage, Command, CommandId,
+    ApprovalId, ApprovalResponse, ClientMessage, Command, CommandId, FileDiff,
     HarnessName, ProjectId, Record, Response, RunId, ServerMessage, SessionId,
     Tail, ThreadId, Update,
   },

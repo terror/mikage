@@ -92,6 +92,35 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
       );
     }
 
+    if !thread.changes.is_empty() {
+      let (additions, deletions) = inspector::totals(&thread.changes);
+
+      let files = thread.changes.len();
+
+      chips = chips.child(
+        chip::chip(
+          theme,
+          None,
+          format!("+{additions} −{deletions}"),
+          typography::MONO_SM,
+          p.ink_secondary,
+        )
+        .key("changes")
+        .h(24.0)
+        .fill(if s.inspector == Visibility::Shown {
+          p.fill_selected
+        } else {
+          Color::TRANSPARENT
+        })
+        .help(if files == 1 {
+          "1 changed file".to_owned()
+        } else {
+          format!("{files} changed files")
+        })
+        .on_press(|s: &mut State| s.inspect()),
+      );
+    }
+
     let harness = thread.harness.as_ref().map(ToString::to_string);
 
     if let Some(harness) = harness {

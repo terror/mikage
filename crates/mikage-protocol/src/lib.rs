@@ -20,10 +20,11 @@ pub use self::{
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   client_message::ClientMessage, command::Command, command_id::CommandId,
   config_option::ConfigOption, config_value::ConfigValue, event::Event,
-  harness_name::HarnessName, harness_name_error::HarnessNameError, item::Item,
-  origin::Origin, plan_entry::PlanEntry, plan_status::PlanStatus,
-  project::Project, project_id::ProjectId, record::Record, response::Response,
-  run::Run, run_id::RunId, run_state::RunState, server_message::ServerMessage,
+  file_change::FileChange, file_diff::FileDiff, harness_name::HarnessName,
+  harness_name_error::HarnessNameError, item::Item, origin::Origin,
+  plan_entry::PlanEntry, plan_status::PlanStatus, project::Project,
+  project_id::ProjectId, record::Record, response::Response, run::Run,
+  run_id::RunId, run_state::RunState, server_message::ServerMessage,
   session::Session, session_id::SessionId, session_state::SessionState,
   state::State, state_error::StateError, stop_reason::StopReason, tail::Tail,
   task::Task, task_id::TaskId, task_state::TaskState, thread::Thread,
@@ -49,6 +50,8 @@ mod command_id;
 mod config_option;
 mod config_value;
 mod event;
+mod file_change;
+mod file_diff;
 mod harness_name;
 mod harness_name_error;
 mod item;
