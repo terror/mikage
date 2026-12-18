@@ -105,6 +105,37 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let typing = tx.text_focused();
 
+  if !mods.cmd
+    && tx.focus_within("composer")
+    && let Some(completions) = s.completions()
+  {
+    let chosen = completions
+      .get(s.highlighted().min(completions.len().saturating_sub(1)))
+      .map(|command| command.name.clone());
+
+    match &event.key {
+      Key::Down => {
+        s.highlight(true);
+        return true;
+      }
+      Key::Enter | Key::Tab => {
+        if let Some(name) = chosen {
+          s.complete(&name);
+          return true;
+        }
+      }
+      Key::Escape => {
+        s.dismissed = Some(s.composer.text.clone());
+        return true;
+      }
+      Key::Up => {
+        s.highlight(false);
+        return true;
+      }
+      _ => {}
+    }
+  }
+
   match (&event.key, mods.cmd) {
     (Key::Backspace, true) => {
       !typing && s.respond(ApprovalOptionKind::RejectOnce)

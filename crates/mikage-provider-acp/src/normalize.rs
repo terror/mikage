@@ -100,6 +100,24 @@ impl Normalize<StopReason> for v1::StopReason {
   }
 }
 
+impl Normalize<Vec<SlashCommand>> for Vec<v1::AvailableCommand> {
+  fn normalize(self) -> Vec<SlashCommand> {
+    self
+      .into_iter()
+      .map(|command| SlashCommand {
+        description: command.description,
+        hint: match command.input {
+          Some(v1::AvailableCommandInput::Unstructured(input)) => {
+            Some(input.hint)
+          }
+          _ => None,
+        },
+        name: command.name,
+      })
+      .collect()
+  }
+}
+
 impl Normalize<Vec<ConfigOption>> for Vec<v1::SessionConfigOption> {
   fn normalize(self) -> Vec<ConfigOption> {
     self
@@ -211,6 +229,30 @@ impl Normalize<ToolKind> for v1::ToolKind {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn commands() {
+    assert_eq!(
+      Normalize::<Vec<SlashCommand>>::normalize(
+        serde_json::from_str::<Vec<v1::AvailableCommand>>(
+          r#"[{"name":"foo","description":"bar","input":{"hint":"baz"}},{"name":"qux","description":"quux"}]"#,
+        )
+        .unwrap(),
+      ),
+      [
+        SlashCommand {
+          description: "bar".into(),
+          hint: Some("baz".into()),
+          name: "foo".into(),
+        },
+        SlashCommand {
+          description: "quux".into(),
+          hint: None,
+          name: "qux".into(),
+        },
+      ],
+    );
+  }
 
   #[test]
   fn session_update() {

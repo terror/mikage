@@ -16,6 +16,7 @@ pub(crate) struct State {
   pub(crate) connection: Option<Connection>,
   pub(crate) cursor: usize,
   pub(crate) diff: Option<(ThreadId, Vec<FileDiff>)>,
+  pub(crate) dismissed: Option<String>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) harness: HarnessName,
@@ -34,6 +35,7 @@ pub(crate) struct State {
   pub(crate) selection: Selection,
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) sidebar: Visibility,
+  pub(crate) slash: Option<(String, usize)>,
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) timings: HashMap<RunId, Timing>,
@@ -190,6 +192,54 @@ impl State {
     self.query = TextEdit::default();
   }
 
+  pub(crate) fn complete(&mut self, name: &str) {
+    self.composer = TextEdit::new(format!("/{name} "));
+    self.slash = None;
+  }
+
+  pub(crate) fn completions(&self) -> Option<Vec<&SlashCommand>> {
+    let query = self.composer.text.strip_prefix('/')?;
+
+    if query.contains(char::is_whitespace)
+      || self.dismissed.as_deref() == Some(self.composer.text.as_str())
+    {
+      return None;
+    }
+
+    let thread = self
+      .thread()
+      .and_then(|thread| Some((thread, self.model.threads().get(&thread)?)));
+
+    let harness = thread
+      .and_then(|(_, thread)| thread.harness.as_ref())
+      .unwrap_or(&self.harness);
+
+    let mut sessions = self.model.sessions().values().rev();
+
+    let session = sessions.find(|session| {
+      !session.commands.is_empty()
+        && match thread {
+          Some((id, _)) => session.thread == id,
+          None => session.harness == *harness,
+        }
+    })?;
+
+    let fold = rune_kit::search::Fold::default();
+
+    let mut completions = session
+      .commands
+      .iter()
+      .filter(|command| {
+        command.name.starts_with(query)
+          || !fold.find(&command.name, query).is_empty()
+      })
+      .collect::<Vec<&SlashCommand>>();
+
+    completions.sort_by_key(|command| !command.name.starts_with(query));
+
+    Some(completions)
+  }
+
   pub(crate) fn configure(&mut self, option: String, value: String) {
     let Some(thread) = self.thread() else {
       self.config.insert(option, value);
@@ -279,6 +329,29 @@ impl State {
     }
   }
 
+  pub(crate) fn highlight(&mut self, forward: bool) {
+    let last = self
+      .completions()
+      .map_or(0, |completions| completions.len().saturating_sub(1));
+
+    let current = self.highlighted();
+
+    let next = if forward {
+      (current + 1).min(last)
+    } else {
+      current.min(last).saturating_sub(1)
+    };
+
+    self.slash = Some((self.composer.text.clone(), next));
+  }
+
+  pub(crate) fn highlighted(&self) -> usize {
+    match &self.slash {
+      Some((text, index)) if *text == self.composer.text => *index,
+      _ => 0,
+    }
+  }
+
   pub(crate) fn inspect(&mut self) {
     self.inspector = self.inspector.toggle();
 
@@ -336,6 +409,7 @@ impl State {
       connection: None,
       cursor: 0,
       diff: None,
+      dismissed: None,
       error: None,
       expanded: HashSet::new(),
       inspector: Visibility::Hidden,
@@ -354,6 +428,7 @@ impl State {
       selection: Selection::None,
       sender,
       sidebar: Visibility::Shown,
+      slash: None,
       stopping: HashMap::new(),
       streams: HashMap::new(),
       timings: HashMap::new(),
@@ -913,6 +988,57 @@ mod tests {
     super::*,
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
   };
+
+  #[test]
+  fn completions() {
+    let mut state = State::new();
+
+    scene::slash(&mut state);
+
+    let names = |state: &State| {
+      state.completions().map(|completions| {
+        completions
+          .into_iter()
+          .map(|command| command.name.clone())
+          .collect::<Vec<String>>()
+      })
+    };
+
+    assert_eq!(
+      names(&state),
+      Some(vec!["review".into(), "release-notes".into()]),
+    );
+
+    state.highlight(true);
+
+    state.highlight(true);
+
+    assert_eq!(state.highlighted(), 1);
+
+    state.composer = TextEdit::new("/zzz");
+
+    assert_eq!(state.highlighted(), 0);
+
+    assert_eq!(names(&state), Some(Vec::new()));
+
+    state.composer = TextEdit::new("/review foo");
+
+    assert_eq!(names(&state), None);
+
+    state.composer = TextEdit::new("review");
+
+    assert_eq!(names(&state), None);
+
+    state.composer = TextEdit::new("/");
+
+    state.dismissed = Some("/".into());
+
+    assert_eq!(names(&state), None);
+
+    state.complete("init");
+
+    assert_eq!(state.composer.text, "/init ");
+  }
 
   #[test]
   fn expand_home() {

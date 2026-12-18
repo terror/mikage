@@ -59,6 +59,10 @@ pub enum Event {
     prompt: String,
     session: SessionId,
   },
+  SessionCommands {
+    commands: Vec<SlashCommand>,
+    id: SessionId,
+  },
   SessionConfigured {
     id: SessionId,
     options: Vec<ConfigOption>,

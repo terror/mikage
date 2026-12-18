@@ -10,8 +10,8 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthMethod, ConfigOption, ConfigValue, PlanEntry,
-    PlanStatus, Probe, ProbeStatus, RunId, StopReason, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind,
+    PlanStatus, Probe, ProbeStatus, RunId, SlashCommand, StopReason,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
   mikage_provider::{
     BoxFuture, Capabilities, Capability, Driver, Harness, Instructions, Mcp,

@@ -75,6 +75,46 @@ pub(crate) fn palette(s: &mut State) {
   s.palette = Visibility::Shown;
 }
 
+pub(crate) fn slash(s: &mut State) {
+  demo(s);
+
+  let (thread, session) = s
+    .model
+    .sessions()
+    .iter()
+    .map(|(id, session)| (session.thread, *id))
+    .find(|(thread, _)| {
+      s.model.threads()[thread].title == "Write release notes"
+    })
+    .unwrap();
+
+  s.model
+    .apply(&Event::SessionCommands {
+      commands: [
+        ("review", "Review the current branch for bugs"),
+        ("init", "Write a CLAUDE.md for this repository"),
+        (
+          "release-notes",
+          "Draft release notes from the commits since the last tag",
+        ),
+        ("compact", "Summarize the conversation to free up context"),
+      ]
+      .into_iter()
+      .map(|(name, description)| SlashCommand {
+        description: description.into(),
+        hint: None,
+        name: name.into(),
+      })
+      .collect(),
+      id: session,
+    })
+    .unwrap();
+
+  s.select(Selection::Thread(thread));
+
+  s.composer = TextEdit::new("/re");
+}
+
 pub(crate) fn question(s: &mut State) {
   approval(s);
 

@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Session {
+  pub commands: Vec<SlashCommand>,
   pub harness: HarnessName,
   pub native: Option<String>,
   pub options: Vec<ConfigOption>,

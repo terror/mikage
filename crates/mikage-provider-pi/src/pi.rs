@@ -215,6 +215,20 @@ impl Pi {
 
     let (events, receiver) = mpsc::unbounded_channel();
 
+    let commands = rpc
+      .request::<Commands>("get_commands", json!({}))
+      .await?
+      .commands
+      .into_iter()
+      .map(|command| SlashCommand {
+        description: command.description.unwrap_or_default(),
+        hint: None,
+        name: command.name,
+      })
+      .collect();
+
+    events.send(ProviderEvent::Commands { commands }).ok();
+
     Ok(Opened {
       events: receiver,
       native: state.session_id,
@@ -298,6 +312,9 @@ mod tests {
           reply "$id" '{"models":[{"id":"foo","name":"Foo","provider":"bar"},{"id":"baz","name":"Baz","provider":"bar"}]}'
           ;;
         *'"type":"get_available_thinking_levels"'*) reply "$id" '{"levels":["off"]}' ;;
+        *'"type":"get_commands"'*)
+          reply "$id" '{"commands":[{"name":"foo","description":"bar","source":"prompt"},{"name":"baz","source":"extension"}]}'
+          ;;
         *'"type":"set_model"'*)
           model=$(printf '%s\n' "$line" | sed -n 's/.*"modelId":"\([^"]*\)".*/\1/p')
           reply "$id" '{}'
@@ -338,6 +355,31 @@ mod tests {
       mcp: None,
       resume: None,
     }
+  }
+
+  #[tokio::test]
+  async fn commands() {
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::Commands {
+        commands: vec![
+          SlashCommand {
+            description: "bar".into(),
+            hint: None,
+            name: "foo".into(),
+          },
+          SlashCommand {
+            description: String::new(),
+            hint: None,
+            name: "baz".into(),
+          },
+        ],
+      },
+    );
   }
 
   #[tokio::test]

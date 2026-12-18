@@ -219,6 +219,9 @@ impl State {
 
         run.state = RunState::Running;
       }
+      Event::SessionCommands { commands, id } => {
+        self.running_session(*id)?.commands.clone_from(commands);
+      }
       Event::SessionConfigured { id, options } => {
         self.running_session(*id)?.options.clone_from(options);
       }
@@ -244,6 +247,7 @@ impl State {
         self.sessions.insert(
           *id,
           Session {
+            commands: Vec::new(),
             harness: harness.clone(),
             native: native.clone(),
             options: Vec::new(),
@@ -721,6 +725,14 @@ mod tests {
     for event in [
       ids.approval_resolved(),
       ids.run_completed(),
+      Event::SessionCommands {
+        commands: vec![SlashCommand {
+          description: "foo".into(),
+          hint: Some("bar".into()),
+          name: "baz".into(),
+        }],
+        id: ids.session,
+      },
       Event::SessionConfigured {
         id: ids.session,
         options: vec![Ids::config()],
@@ -782,6 +794,11 @@ mod tests {
         sessions: [(
           ids.session,
           Session {
+            commands: vec![SlashCommand {
+              description: "foo".into(),
+              hint: Some("bar".into()),
+              name: "baz".into(),
+            }],
             harness: "bar".parse().unwrap(),
             native: Some("foo".into()),
             options: vec![Ids::config()],

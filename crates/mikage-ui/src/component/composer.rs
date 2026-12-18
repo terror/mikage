@@ -36,7 +36,10 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     card = card.child(strip).child(hairline(p.line));
   }
 
-  card.child(face)
+  col()
+    .w_full()
+    .children(menu(s, theme))
+    .child(card.child(face))
 }
 
 fn branch(s: &State, theme: &Theme) -> Option<El> {
@@ -293,6 +296,95 @@ fn held(theme: &Theme) -> El {
         .build(theme)
         .on_press(|s: &mut State| s.review = true),
     )
+}
+
+fn menu(s: &State, theme: &Theme) -> Option<El> {
+  const OVERLAP: f32 = 17.0;
+
+  const ROWS: usize = 9;
+
+  let p = theme.palette;
+
+  let completions = s.completions()?;
+
+  let chosen = s.highlighted().min(completions.len().saturating_sub(1));
+
+  let start = chosen.saturating_sub(ROWS - 1);
+
+  let rows = completions.iter().enumerate().skip(start).take(ROWS).map(
+    |(index, command)| {
+      let name = command.name.clone();
+
+      row()
+        .key(format!("slash-{index}"))
+        .w_full()
+        .h(30.0)
+        .px(space::SPACE_2)
+        .gap(space::SPACE_2)
+        .center_y()
+        .radius(radius::MD)
+        .fill(if index == chosen {
+          p.fill_selected
+        } else {
+          Color::TRANSPARENT
+        })
+        .hover_fill(if index == chosen {
+          p.fill_selected
+        } else {
+          p.fill_hover
+        })
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .child(
+          text(format!("/{}", command.name))
+            .font(typography::LABEL)
+            .color(p.ink)
+            .truncate_fade()
+            .max_w(240.0)
+            .shrink(),
+        )
+        .child(
+          text(command.description.clone())
+            .font(typography::CAPTION)
+            .color(p.ink_secondary)
+            .truncate_fade()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .help(command.description.clone()),
+        )
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+          s.complete(&name);
+          tx.focus("composer", false);
+        })
+    },
+  );
+
+  let empty = completions.is_empty().then(|| {
+    el().w_full().h(30.0).px(space::SPACE_2).center_y().child(
+      text("No matching command.")
+        .font(typography::CAPTION)
+        .color(p.ink_secondary),
+    )
+  });
+
+  Some(
+    col()
+      .key("slash-menu")
+      .w_full()
+      .px(space::SPACE_3)
+      .mb(-OVERLAP)
+      .child(
+        col()
+          .w_full()
+          .padding(space::SPACE_1)
+          .pb(OVERLAP + space::SPACE_1)
+          .corners([radius::XL, radius::XL, 0.0, 0.0])
+          .fill(p.surface_raised)
+          .elevate(&shadow::pop(theme.dark))
+          .children(rows)
+          .children(empty),
+      ),
+  )
 }
 
 fn notice(s: &State, theme: &Theme) -> Option<El> {

@@ -1,5 +1,16 @@
 use super::*;
 
+async fn next(
+  events: &mut mpsc::UnboundedReceiver<ProviderEvent>,
+) -> Option<ProviderEvent> {
+  loop {
+    match events.recv().await {
+      Some(ProviderEvent::Commands { .. }) => {}
+      event => return event,
+    }
+  }
+}
+
 pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   let Opened {
     mut events,
@@ -44,14 +55,14 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .unwrap();
 
   assert_eq!(
-    events.recv().await.unwrap(),
+    next(&mut events).await.unwrap(),
     ProviderEvent::ItemDelta {
       event: AgentEvent::MessageChunk { text: "foo".into() },
     },
   );
 
   assert_eq!(
-    events.recv().await.unwrap(),
+    next(&mut events).await.unwrap(),
     ProviderEvent::TurnEnded {
       outcome: TurnOutcome::Completed {
         stop_reason: StopReason::EndTurn,
@@ -72,7 +83,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
 
   let Some(ProviderEvent::RequestOpened {
     options, request, ..
-  }) = events.recv().await
+  }) = next(&mut events).await
   else {
     panic!("expected request");
   };
@@ -88,7 +99,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .unwrap();
 
   assert_eq!(
-    events.recv().await.unwrap(),
+    next(&mut events).await.unwrap(),
     ProviderEvent::TurnEnded {
       outcome: TurnOutcome::Completed {
         stop_reason: StopReason::EndTurn,
@@ -119,7 +130,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .unwrap();
 
   assert_eq!(
-    events.recv().await.unwrap(),
+    next(&mut events).await.unwrap(),
     ProviderEvent::TurnEnded {
       outcome: TurnOutcome::Completed {
         stop_reason: StopReason::Cancelled,
@@ -140,7 +151,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
       .unwrap();
 
     assert_eq!(
-      events.recv().await.unwrap(),
+      next(&mut events).await.unwrap(),
       ProviderEvent::ItemDelta {
         event: AgentEvent::MessageChunk {
           text: "wait".into(),
@@ -163,12 +174,12 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     };
 
     assert_eq!(
-      events.recv().await.unwrap(),
+      next(&mut events).await.unwrap(),
       ProviderEvent::TurnEnded { outcome, run },
     );
   }
 
-  assert_eq!(events.recv().await, None);
+  assert_eq!(next(&mut events).await, None);
 
   assert_eq!(
     session
@@ -211,7 +222,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .unwrap();
 
   assert_eq!(
-    events.recv().await.unwrap(),
+    next(&mut events).await.unwrap(),
     ProviderEvent::ItemDelta {
       event: AgentEvent::MessageChunk { text: "foo".into() },
     },

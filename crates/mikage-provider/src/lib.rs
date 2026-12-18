@@ -2,7 +2,7 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, ConfigOption,
-    Exposure, HarnessName, Probe, RunId, StopReason,
+    Exposure, HarnessName, Probe, RunId, SlashCommand, StopReason,
   },
   serde::Deserialize,
   snafu::Snafu,

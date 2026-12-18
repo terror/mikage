@@ -2,6 +2,9 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProviderEvent {
+  Commands {
+    commands: Vec<SlashCommand>,
+  },
   Configured {
     options: Vec<ConfigOption>,
   },

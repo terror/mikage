@@ -27,9 +27,10 @@ pub use self::{
   probe_status::ProbeStatus, project::Project, project_id::ProjectId,
   record::Record, response::Response, run::Run, run_id::RunId,
   run_state::RunState, server_message::ServerMessage, session::Session,
-  session_id::SessionId, session_state::SessionState, state::State,
-  state_error::StateError, stop_reason::StopReason, tail::Tail, task::Task,
-  task_id::TaskId, task_state::TaskState, thread::Thread, thread_id::ThreadId,
+  session_id::SessionId, session_state::SessionState,
+  slash_command::SlashCommand, state::State, state_error::StateError,
+  stop_reason::StopReason, tail::Tail, task::Task, task_id::TaskId,
+  task_state::TaskState, thread::Thread, thread_id::ThreadId,
   thread_state::ThreadState, timestamp::Timestamp,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
@@ -75,6 +76,7 @@ mod server_message;
 mod session;
 mod session_id;
 mod session_state;
+mod slash_command;
 mod state;
 mod state_error;
 mod stop_reason;

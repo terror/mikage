@@ -1663,6 +1663,19 @@ impl Orchestrator {
       };
 
       match event {
+        ProviderEvent::Commands { commands } => {
+          let changed = self
+            .0
+            .state
+            .borrow()
+            .sessions()
+            .get(&id)
+            .is_none_or(|session| session.commands != commands);
+
+          if changed {
+            self.append(Event::SessionCommands { commands, id }).ok();
+          }
+        }
         ProviderEvent::Configured { options } => {
           self.append(Event::SessionConfigured { id, options }).ok();
         }

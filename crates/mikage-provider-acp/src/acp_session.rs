@@ -59,16 +59,24 @@ impl AcpSession {
               .ok();
           }
           Some(Incoming::Update(notification)) => {
-            if let v1::SessionUpdate::ConfigOptionUpdate(update) =
-              notification.update
-            {
-              events
-                .send(ProviderEvent::Configured {
+            let event = match notification.update {
+              v1::SessionUpdate::AvailableCommandsUpdate(update) => {
+                Some(ProviderEvent::Commands {
+                  commands: update.available_commands.normalize(),
+                })
+              }
+              v1::SessionUpdate::ConfigOptionUpdate(update) => {
+                Some(ProviderEvent::Configured {
                   options: update.config_options.normalize(),
                 })
-                .ok();
-            } else if let Some(event) = notification.update.normalize() {
-              events.send(ProviderEvent::ItemDelta { event }).ok();
+              }
+              update => update
+                .normalize()
+                .map(|event| ProviderEvent::ItemDelta { event }),
+            };
+
+            if let Some(event) = event {
+              events.send(event).ok();
             }
           }
           None => break,

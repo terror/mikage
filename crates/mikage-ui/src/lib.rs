@@ -31,8 +31,8 @@ use {
     Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
     ConfigOption, Event, FileChange, FileDiff, HarnessName, Item, Origin,
     PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run, RunId,
-    RunState, SessionId, StopReason, Task, TaskId, TaskState, ThreadId,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
+    RunState, SessionId, SlashCommand, StopReason, Task, TaskId, TaskState,
+    ThreadId, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
     WorktreeState,
   },
   rune::{
@@ -114,6 +114,7 @@ pub fn run() {
       ("now", scene::now),
       ("palette", scene::palette),
       ("question", scene::question),
+      ("slash", scene::slash),
       ("thinking", scene::thinking),
     ],
     setup: Some(State::setup),

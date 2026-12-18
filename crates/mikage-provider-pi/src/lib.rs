@@ -1,16 +1,17 @@
 use {
   self::{
-    channels::Channels, content::Content, dialog::Dialog, dialogs::Dialogs,
-    message::Message, model::Model, models::Models, pi_session::PiSession,
-    record::Record, response::Response, rpc::Rpc, state::State,
+    channels::Channels, command_entry::CommandEntry, commands::Commands,
+    content::Content, dialog::Dialog, dialogs::Dialogs, message::Message,
+    model::Model, models::Models, pi_session::PiSession, record::Record,
+    response::Response, rpc::Rpc, state::State,
     thinking_levels::ThinkingLevels, tool_result::ToolResult, update::Update,
   },
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthMethod, ConfigOption, ConfigValue, Probe,
-    ProbeStatus, RunId, StopReason, ToolCallStatus, ToolContent, ToolDetail,
-    ToolKind,
+    ProbeStatus, RunId, SlashCommand, StopReason, ToolCallStatus, ToolContent,
+    ToolDetail, ToolKind,
   },
   mikage_provider::{
     BoxFuture, Capabilities, Capability, Driver, Harness, OpenSession, Opened,
@@ -44,6 +45,8 @@ use {
 pub use self::{error::Error, pi::Pi};
 
 mod channels;
+mod command_entry;
+mod commands;
 mod content;
 mod dialog;
 mod dialogs;
