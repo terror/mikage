@@ -17,6 +17,7 @@ use {
 pub use self::{
   cancel_task::CancelTask, delegate_task::DelegateTask,
   list_threads::ListThreads, read_thread::ReadThread,
+  send_message::SendMessage,
 };
 
 use self::{status::Status, workspace::Workspace};
@@ -25,6 +26,7 @@ mod cancel_task;
 mod delegate_task;
 mod list_threads;
 mod read_thread;
+mod send_message;
 mod status;
 mod workspace;
 
@@ -51,6 +53,7 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .register(Arc::new(DelegateTask(orchestrator.clone())))
     .register(Arc::new(ListThreads(orchestrator.state())))
     .register(Arc::new(ReadThread(orchestrator.clone())))
+    .register(Arc::new(SendMessage(orchestrator.clone())))
 }
 
 fn success(output: impl Serialize) -> CallToolResult {

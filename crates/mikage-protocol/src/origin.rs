@@ -3,6 +3,9 @@ use super::*;
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Origin {
+  Agent {
+    thread: ThreadId,
+  },
   Task {
     task: TaskId,
   },

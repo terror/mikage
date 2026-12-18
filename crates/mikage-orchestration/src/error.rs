@@ -99,6 +99,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: TaskId,
   },
+  #[snafu(display("thread `{id}` has not started a session yet"))]
+  ThreadNoHarness {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` not found"))]
   ThreadNotFound {
     backtrace: Option<Backtrace>,

@@ -480,6 +480,14 @@ impl Orchestrator {
           .map(|harness| harness.name.clone())
           .collect(),
       }),
+      Command::Message {
+        from,
+        interrupt,
+        text,
+        thread,
+      } => Ok(Response::RunQueued {
+        run: self.message(command, from, thread, text, interrupt).await?,
+      }),
       Command::OpenProject { root } => Ok(Response::ProjectOpened {
         project: self.open_project(&root).await?,
       }),
@@ -812,6 +820,43 @@ impl Orchestrator {
     Ok(())
   }
 
+  pub async fn message(
+    &self,
+    command: CommandId,
+    from: ThreadId,
+    thread: ThreadId,
+    text: String,
+    interrupt: bool,
+  ) -> Result<RunId> {
+    let harness = self
+      .thread(thread)?
+      .harness
+      .context(error::ThreadNoHarness { id: thread })?;
+
+    let active = self
+      .0
+      .state
+      .borrow()
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+      .map(|(id, _)| *id);
+
+    let run = self.queue(
+      command,
+      thread,
+      harness,
+      text,
+      Origin::Agent { thread: from },
+    )?;
+
+    if interrupt && let Some(active) = active {
+      self.cancel(active).await?;
+    }
+
+    Ok(run)
+  }
+
   pub fn open(
     data: &Utf8Path,
     driver: impl Driver,
@@ -946,6 +991,41 @@ impl Orchestrator {
     Ok(run)
   }
 
+  fn queue(
+    &self,
+    command: CommandId,
+    thread: ThreadId,
+    harness: HarnessName,
+    text: String,
+    origin: Origin,
+  ) -> Result<RunId> {
+    self.harness(&harness)?;
+
+    self.lock(thread, &harness)?;
+
+    let run = RunId::generate();
+
+    self.commit(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::StartTurn {
+          harness,
+          run,
+          thread,
+        },
+      )],
+      events: vec![Event::RunQueued {
+        id: run,
+        origin,
+        prompt: text,
+        thread,
+      }],
+      ..Commit::default()
+    })?;
+
+    Ok(run)
+  }
+
   async fn react(self) {
     let mut state = self.state();
 
@@ -1065,31 +1145,7 @@ impl Orchestrator {
     harness: HarnessName,
     text: String,
   ) -> Result<RunId> {
-    self.harness(&harness)?;
-
-    self.lock(thread, &harness)?;
-
-    let run = RunId::generate();
-
-    self.commit(Commit {
-      enqueue: vec![Self::enqueue(
-        command,
-        &Effect::StartTurn {
-          harness,
-          run,
-          thread,
-        },
-      )],
-      events: vec![Event::RunQueued {
-        id: run,
-        origin: Origin::User,
-        prompt: text,
-        thread,
-      }],
-      ..Commit::default()
-    })?;
-
-    Ok(run)
+    self.queue(command, thread, harness, text, Origin::User)
   }
 
   pub fn serve_tools(&self, tools: Arc<dyn ToolServer>) {
@@ -2308,6 +2364,74 @@ mod tests {
         },
       );
     }
+  }
+
+  #[tokio::test]
+  async fn message() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, _) = delegation(&fixture, "echo").await;
+
+    let (_, child, run) = delegate(orchestrator, parent, "bar").unwrap();
+
+    orchestrator
+      .state()
+      .wait_for(|state| state.runs()[&run].state == RunState::Running)
+      .await
+      .unwrap();
+
+    let queued = orchestrator
+      .message(CommandId::generate(), parent, child, "foo".into(), false)
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator.state().borrow().runs()[&queued].state,
+      RunState::Queued,
+    );
+
+    orchestrator
+      .message(CommandId::generate(), parent, child, "bar".into(), true)
+      .await
+      .unwrap();
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| state.runs()[&run].state != RunState::Running)
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+    );
+
+    assert_eq!(
+      state.runs()[&queued].origin,
+      Origin::Agent { thread: parent },
+    );
+
+    let idle = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        state.threads()[&parent].project,
+        "foo",
+      )
+      .unwrap();
+
+    assert_eq!(
+      orchestrator
+        .message(CommandId::generate(), parent, idle, "foo".into(), false)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{idle}` has not started a session yet"),
+    );
   }
 
   #[tokio::test]

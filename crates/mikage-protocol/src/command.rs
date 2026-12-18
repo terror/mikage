@@ -29,6 +29,12 @@ pub enum Command {
     session: SessionId,
   },
   Harnesses,
+  Message {
+    from: ThreadId,
+    interrupt: bool,
+    text: String,
+    thread: ThreadId,
+  },
   OpenProject {
     root: Utf8PathBuf,
   },

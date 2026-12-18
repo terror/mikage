@@ -418,30 +418,16 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     RunState::Running => {}
   }
 
-  let task = match run.origin {
-    Origin::Task { task } => s.model.tasks().get(&task),
-    Origin::User => None,
-  };
-
-  let head = match task {
-    Some(task) if task.parent == run.thread => task::result(s, theme, id, task),
-    Some(task) => col()
-      .w_full()
-      .gap(space::SPACE_1_5)
-      .items_end()
-      .child(
-        text(format!(
-          "From {}",
-          s.model
-            .threads()
-            .get(&task.parent)
-            .map_or("another thread", |parent| parent.title.as_str())
-        ))
-        .font(typography::CAPTION)
-        .color(p.ink_tertiary),
-      )
-      .child(bubble(theme, &run.prompt)),
-    None => bubble(theme, &run.prompt),
+  let head = match run.origin {
+    Origin::Agent { thread } => sent(s, theme, thread, &run.prompt),
+    Origin::Task { task } => match s.model.tasks().get(&task) {
+      Some(task) if task.parent == run.thread => {
+        task::result(s, theme, id, task)
+      }
+      Some(task) => sent(s, theme, task.parent, &run.prompt),
+      None => bubble(theme, &run.prompt),
+    },
+    Origin::User => bubble(theme, &run.prompt),
   };
 
   col()
@@ -449,6 +435,25 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .w_full()
     .child(head)
     .child(body)
+}
+
+fn sent(s: &State, theme: &Theme, from: ThreadId, prompt: &str) -> El {
+  col()
+    .w_full()
+    .gap(space::SPACE_1_5)
+    .items_end()
+    .child(
+      text(format!(
+        "From {}",
+        s.model
+          .threads()
+          .get(&from)
+          .map_or("another thread", |thread| thread.title.as_str())
+      ))
+      .font(typography::CAPTION)
+      .color(theme.palette.ink_tertiary),
+    )
+    .child(bubble(theme, prompt))
 }
 
 pub(crate) fn transcript(
