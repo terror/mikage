@@ -552,6 +552,17 @@ dependencies = [
 [[package]]
 name = "mikage-daemon"
 version = "0.0.0"
+dependencies = [
+ "camino",
+ "mikage-acp",
+ "mikage-core",
+ "mikage-git",
+ "mikage-harness",
+ "mikage-store",
+ "snafu",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "mikage-git"

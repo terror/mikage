@@ -1,0 +1,467 @@
+use super::*;
+
+#[derive(Clone)]
+pub struct Daemon(Arc<Inner>);
+
+struct Inner {
+  data: Utf8PathBuf,
+  harnesses: Vec<Harness>,
+  live: Mutex<HashMap<SessionId, Live>>,
+  permissions: Mutex<HashMap<ApprovalId, Permission>>,
+  state: watch::Sender<State>,
+  store: Mutex<Store>,
+}
+
+impl Daemon {
+  const DATABASE: &str = "mikage.db";
+
+  const WORKTREES: &str = "worktrees";
+
+  fn append(&self, event: &Event) -> Result {
+    let mut store = self.0.store.lock().unwrap();
+
+    store.append(event)?;
+
+    self.0.state.send_replace(store.state().clone());
+
+    Ok(())
+  }
+
+  pub async fn close_task(&self, id: TaskId) -> Result {
+    let task = self.task(id)?;
+
+    self.append(&Event::TaskClosed { id })?;
+
+    Repository::discover(&task.repository)
+      .await?
+      .remove_worktree(&task.worktree)
+      .await?;
+
+    Ok(())
+  }
+
+  pub async fn create_task(
+    &self,
+    repository: &Utf8Path,
+    title: &str,
+  ) -> Result<TaskId> {
+    let repository = Repository::discover(repository).await?;
+
+    let id = TaskId::generate();
+
+    let worktree = repository
+      .add_worktree(
+        &self.0.data.join(Self::WORKTREES).join(id.to_string()),
+        &format!("mikage/{id}"),
+      )
+      .await?;
+
+    self.append(&Event::TaskCreated {
+      id,
+      repository: repository.root().into(),
+      title: title.into(),
+      worktree: worktree.path,
+    })?;
+
+    Ok(id)
+  }
+
+  pub async fn end_session(&self, id: SessionId) -> Result {
+    let live = self
+      .0
+      .live
+      .lock()
+      .unwrap()
+      .remove(&id)
+      .context(error::SessionNotLive { id })?;
+
+    live.stop.send(()).ok();
+
+    live.supervisor.await.ok();
+
+    self.append(&Event::SessionEnded { id })
+  }
+
+  pub fn open(data: &Utf8Path, harnesses: Vec<Harness>) -> Result<Self> {
+    std::fs::create_dir_all(data)
+      .context(error::DataDirectory { path: data })?;
+
+    let store = Store::open(&data.join(Self::DATABASE))?;
+
+    let (state, _) = watch::channel(store.state().clone());
+
+    Ok(Self(Arc::new(Inner {
+      data: data.into(),
+      harnesses,
+      live: Mutex::default(),
+      permissions: Mutex::default(),
+      state,
+      store: Mutex::new(store),
+    })))
+  }
+
+  pub async fn prompt(
+    &self,
+    id: SessionId,
+    text: &str,
+  ) -> Result<v1::StopReason> {
+    let (client, session) = {
+      let live = self.0.live.lock().unwrap();
+
+      let live = live.get(&id).context(error::SessionNotLive { id })?;
+
+      (live.client.clone(), live.session.clone())
+    };
+
+    let response = client
+      .request(v1::PromptRequest::new(
+        session,
+        vec![v1::ContentBlock::Text(v1::TextContent::new(text))],
+      ))
+      .await?;
+
+    Ok(response.stop_reason)
+  }
+
+  async fn request_approval(&self, session: SessionId, permission: Permission) {
+    let id = ApprovalId::generate();
+
+    let title = permission
+      .request
+      .tool_call
+      .fields
+      .title
+      .clone()
+      .unwrap_or_default();
+
+    self.0.permissions.lock().unwrap().insert(id, permission);
+
+    if self
+      .append(&Event::ApprovalRequested { id, session, title })
+      .is_err()
+    {
+      let permission = self.0.permissions.lock().unwrap().remove(&id);
+
+      if let Some(permission) = permission {
+        permission
+          .respond(v1::RequestPermissionOutcome::Cancelled)
+          .await
+          .ok();
+      }
+    }
+  }
+
+  pub async fn resolve(&self, id: ApprovalId, decision: Decision) -> Result {
+    self.append(&Event::ApprovalResolved { decision, id })?;
+
+    let permission = self
+      .0
+      .permissions
+      .lock()
+      .unwrap()
+      .remove(&id)
+      .context(error::ApprovalNotLive { id })?;
+
+    let kind = match decision {
+      Decision::AllowAlways => v1::PermissionOptionKind::AllowAlways,
+      Decision::AllowOnce => v1::PermissionOptionKind::AllowOnce,
+      Decision::RejectAlways => v1::PermissionOptionKind::RejectAlways,
+      Decision::RejectOnce => v1::PermissionOptionKind::RejectOnce,
+    };
+
+    let outcome = permission
+      .request
+      .options
+      .iter()
+      .find(|option| option.kind == kind)
+      .map_or(v1::RequestPermissionOutcome::Cancelled, |option| {
+        v1::RequestPermissionOutcome::Selected(
+          v1::SelectedPermissionOutcome::new(option.option_id.clone()),
+        )
+      });
+
+    permission.respond(outcome).await?;
+
+    Ok(())
+  }
+
+  pub async fn start_session(
+    &self,
+    task: TaskId,
+    harness: &HarnessName,
+  ) -> Result<SessionId> {
+    let worktree = self.task(task)?.worktree;
+
+    let harness = self
+      .0
+      .harnesses
+      .iter()
+      .find(|candidate| candidate.name == *harness)
+      .context(error::HarnessNotFound {
+        name: harness.clone(),
+      })?;
+
+    let connection = harness.connect().await?;
+
+    let response = connection
+      .agent
+      .client
+      .request(v1::NewSessionRequest::new(worktree))
+      .await?;
+
+    let id = SessionId::generate();
+
+    self.append(&Event::SessionStarted {
+      harness: harness.name.clone(),
+      id,
+      task,
+    })?;
+
+    let client = connection.agent.client.clone();
+
+    let (stop, stopped) = oneshot::channel();
+
+    let supervisor =
+      tokio::spawn(self.clone().supervise(id, connection.agent, stopped));
+
+    self.0.live.lock().unwrap().insert(
+      id,
+      Live {
+        client,
+        session: response.session_id,
+        stop,
+        supervisor,
+      },
+    );
+
+    Ok(id)
+  }
+
+  pub fn subscribe(&self) -> watch::Receiver<State> {
+    self.0.state.subscribe()
+  }
+
+  async fn supervise(
+    self,
+    session: SessionId,
+    mut agent: Agent,
+    mut stop: oneshot::Receiver<()>,
+  ) {
+    loop {
+      tokio::select! {
+        _ = &mut stop => break,
+        incoming = agent.inbox.recv() => match incoming {
+          Some(Incoming::Permission(permission)) => {
+            self.request_approval(session, permission).await;
+          }
+          Some(Incoming::Update(_)) => {}
+          None => break,
+        },
+      }
+    }
+
+    agent.kill().await.ok();
+  }
+
+  fn task(&self, id: TaskId) -> Result<Task> {
+    self
+      .0
+      .state
+      .borrow()
+      .tasks()
+      .get(&id)
+      .cloned()
+      .context(error::TaskNotFound { id })
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*,
+    mikage_core::{Approval, SessionState, TaskState},
+    std::process::Command,
+    tempfile::TempDir,
+  };
+
+  struct Fixture {
+    _dir: TempDir,
+    daemon: Daemon,
+    repository: Utf8PathBuf,
+  }
+
+  impl Fixture {
+    fn new() -> Self {
+      let dir = TempDir::new().unwrap();
+
+      let root =
+        Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
+
+      let repository = root.join("repository");
+
+      std::fs::create_dir(&repository).unwrap();
+
+      for args in [
+        &["init", "-q"][..],
+        &[
+          "-c",
+          "user.name=foo",
+          "-c",
+          "user.email=foo@bar",
+          "-c",
+          "commit.gpgsign=false",
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "foo",
+        ],
+      ] {
+        assert!(
+          Command::new("git")
+            .arg("-C")
+            .arg(&repository)
+            .args(args)
+            .status()
+            .unwrap()
+            .success()
+        );
+      }
+
+      let script = r#"
+        read line
+        echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
+        read line
+        echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
+        read line
+        echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
+        read line
+        case "$line" in
+          *'"optionId":"allow"'*) reason=end_turn ;;
+          *) reason=refusal ;;
+        esac
+        echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"stopReason\":\"$reason\"}}"
+        cat
+      "#;
+
+      let daemon = Daemon::open(
+        &root.join("data"),
+        vec![Harness {
+          args: vec!["-c".into(), script.into()],
+          name: "foo".parse().unwrap(),
+          program: "sh".into(),
+        }],
+      )
+      .unwrap();
+
+      Self {
+        _dir: dir,
+        daemon,
+        repository,
+      }
+    }
+  }
+
+  #[tokio::test]
+  async fn errors() {
+    let fixture = Fixture::new();
+
+    let daemon = &fixture.daemon;
+
+    let repository = &fixture.repository;
+
+    let session = SessionId::generate();
+
+    assert_eq!(
+      daemon.prompt(session, "foo").await.unwrap_err().to_string(),
+      format!("session `{session}` is not live"),
+    );
+
+    let task = TaskId::generate();
+
+    assert_eq!(
+      daemon
+        .start_session(task, &"foo".parse().unwrap())
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("task `{task}` not found"),
+    );
+
+    let task = daemon.create_task(repository, "foo").await.unwrap();
+
+    assert_eq!(
+      daemon
+        .start_session(task, &"bar".parse().unwrap())
+        .await
+        .unwrap_err()
+        .to_string(),
+      "harness `bar` not found",
+    );
+  }
+
+  #[tokio::test]
+  async fn session() {
+    let fixture = Fixture::new();
+
+    let daemon = &fixture.daemon;
+
+    let repository = &fixture.repository;
+
+    let task = daemon.create_task(repository, "foo").await.unwrap();
+
+    let worktree = daemon.subscribe().borrow().tasks()[&task].worktree.clone();
+
+    assert_eq!(
+      worktree,
+      daemon.0.data.join("worktrees").join(task.to_string()),
+    );
+
+    assert!(worktree.join(".git").exists());
+
+    let session = daemon
+      .start_session(task, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let prompt = tokio::spawn({
+      let daemon = daemon.clone();
+      async move { daemon.prompt(session, "bar").await }
+    });
+
+    let approval = *daemon
+      .subscribe()
+      .wait_for(|state| state.pending_approvals().count() > 0)
+      .await
+      .unwrap()
+      .pending_approvals()
+      .next()
+      .unwrap()
+      .0;
+
+    daemon.resolve(approval, Decision::AllowOnce).await.unwrap();
+
+    assert_eq!(prompt.await.unwrap().unwrap(), v1::StopReason::EndTurn);
+
+    daemon.end_session(session).await.unwrap();
+
+    daemon.close_task(task).await.unwrap();
+
+    assert!(!worktree.exists());
+
+    let state = daemon.subscribe().borrow().clone();
+
+    assert_eq!(
+      state.approvals()[&approval],
+      Approval {
+        decision: Some(Decision::AllowOnce),
+        session,
+        title: "qux".into(),
+      },
+    );
+
+    assert_eq!(state.sessions()[&session].state, SessionState::Ended);
+
+    assert_eq!(state.tasks()[&task].state, TaskState::Closed);
+  }
+}
