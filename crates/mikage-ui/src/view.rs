@@ -105,17 +105,49 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let typing = tx.text_focused();
 
+  if s.picker && !mods.cmd {
+    let models = s.models();
+
+    let len = models.len();
+
+    let chosen = models
+      .get(s.pick.get(&s.search.text).min(len.saturating_sub(1)))
+      .map(|(harness, option, value)| {
+        ((*harness).clone(), option.id.clone(), value.value.clone())
+      });
+
+    match &event.key {
+      Key::Down | Key::Up => {
+        s.pick.step(&s.search.text, len, event.key == Key::Down);
+        return true;
+      }
+      Key::Enter => {
+        if let Some((harness, option, value)) = chosen {
+          s.choose_model(harness, option, value);
+        }
+        return true;
+      }
+      Key::Escape => {
+        s.toggle_picker(tx);
+        return true;
+      }
+      _ => {}
+    }
+  }
+
   if !mods.cmd
     && tx.focus_within("composer")
     && let Some(completions) = s.completions()
   {
+    let len = completions.len();
+
     let chosen = completions
-      .get(s.highlighted().min(completions.len().saturating_sub(1)))
+      .get(s.slash.get(&s.composer.text).min(len.saturating_sub(1)))
       .map(|command| command.name.clone());
 
     match &event.key {
       Key::Down => {
-        s.highlight(true);
+        s.slash.step(&s.composer.text, len, true);
         return true;
       }
       Key::Enter | Key::Tab => {
@@ -129,7 +161,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
       }
       Key::Up => {
-        s.highlight(false);
+        s.slash.step(&s.composer.text, len, false);
         return true;
       }
       _ => {}
@@ -266,6 +298,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   el()
     .w_full()
     .h_full()
+    .overlay_target("overlay")
     .child(shell)
     .children(palette::palette(
       s,
@@ -345,6 +378,45 @@ mod tests {
     case(Key::Enter, false, false, true);
     case(Key::Enter, false, true, false);
     case(Key::Enter, true, false, true);
+  }
+
+  #[test]
+  fn picker() {
+    let mut state = State::new();
+
+    scene::picker(&mut state);
+
+    state.picker = false;
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "model-picker");
+
+    press(&mut runtime, "rail-codex");
+
+    press(&mut runtime, "model-codex-gpt-6.2-sol");
+
+    assert_eq!(runtime.state.harness, "codex".parse().unwrap());
+
+    assert_eq!(
+      runtime.state.config,
+      BTreeMap::from([("model".into(), "gpt-6.2-sol".into())]),
+    );
+
+    runtime.state.search = TextEdit::new("sonnet");
+
+    assert!(key(&mut runtime.state, Key::Enter, false, false));
+
+    assert_eq!(runtime.state.harness, "claude-code".parse().unwrap());
+
+    assert_eq!(
+      runtime.state.config,
+      BTreeMap::from([("model".into(), "sonnet".into())]),
+    );
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
+
+    assert!(!runtime.state.picker);
   }
 
   #[test]
@@ -492,23 +564,6 @@ mod tests {
     assert!(key(&mut state, Key::Command('a'), true, true));
 
     assert_eq!(state.selection, waiting);
-  }
-
-  #[test]
-  fn select_harness() {
-    let mut state = State::new();
-
-    scene::hero(&mut state);
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "harness");
-
-    press(&mut runtime, "harness-codex");
-
-    assert_eq!(runtime.state.harness, "codex".parse().unwrap());
-
-    assert!(!runtime.state.picker);
   }
 
   #[test]

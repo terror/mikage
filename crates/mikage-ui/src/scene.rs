@@ -115,6 +115,78 @@ pub(crate) fn slash(s: &mut State) {
   s.composer = TextEdit::new("/re");
 }
 
+pub(crate) fn picker(s: &mut State) {
+  let demo = populate(s);
+
+  for (harness, models) in [
+    (
+      "claude-code",
+      [
+        ("opus", "Claude Opus 5.5"),
+        ("sonnet", "Claude Sonnet 5.5"),
+        ("haiku", "Claude Haiku 5.5"),
+      ],
+    ),
+    (
+      "codex",
+      [
+        ("gpt-6.3-astra", "GPT-6.3-Astra"),
+        ("gpt-6.2-sol", "GPT-6.2-Sol"),
+        ("gpt-6.1-terra", "GPT-6.1 Terra"),
+      ],
+    ),
+  ] {
+    let id = SessionId::generate();
+
+    apply(
+      s,
+      &Event::SessionStarted {
+        harness: harness.parse().unwrap(),
+        id,
+        native: None,
+        thread: demo.bench,
+      },
+    );
+
+    apply(
+      s,
+      &Event::SessionConfigured {
+        id,
+        options: vec![
+          config("model", "model", "Model", models[0].0, &models),
+          config(
+            "effort",
+            "thought_level",
+            "Reasoning",
+            "high",
+            &[
+              ("low", "Low"),
+              ("medium", "Medium"),
+              ("high", "High"),
+              ("max", "Max"),
+            ],
+          ),
+          config(
+            "mode",
+            "mode",
+            "Mode",
+            "default",
+            &[
+              ("default", "Always ask"),
+              ("acceptEdits", "Accept edits"),
+              ("bypassPermissions", "Full access"),
+            ],
+          ),
+        ],
+      },
+    );
+  }
+
+  s.select(Selection::Project(demo.project));
+
+  s.picker = true;
+}
+
 pub(crate) fn question(s: &mut State) {
   approval(s);
 
@@ -145,6 +217,28 @@ pub(crate) fn question(s: &mut State) {
 pub(crate) fn thinking(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.bench));
+}
+
+fn config(
+  id: &str,
+  category: &str,
+  name: &str,
+  current: &str,
+  values: &[(&str, &str)],
+) -> ConfigOption {
+  ConfigOption {
+    category: Some(category.into()),
+    current: current.into(),
+    id: id.into(),
+    name: name.into(),
+    values: values
+      .iter()
+      .map(|(value, name)| ConfigValue {
+        name: (*name).into(),
+        value: (*value).into(),
+      })
+      .collect(),
+  }
 }
 
 fn apply(s: &mut State, event: &Event) {

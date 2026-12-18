@@ -22,22 +22,24 @@ pub(crate) struct State {
   pub(crate) harness: HarnessName,
   pub(crate) harnesses: Vec<HarnessName>,
   pub(crate) inspector: Visibility,
-  pub(crate) menu: Option<String>,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
   pub(crate) palette: Visibility,
   pub(crate) path: TextEdit,
+  pub(crate) pick: Highlight,
   pub(crate) picker: bool,
   pub(crate) query: TextEdit,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) review: bool,
   pub(crate) scrolled: Live<f32>,
+  pub(crate) search: TextEdit,
   pub(crate) selection: Selection,
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) sidebar: Visibility,
-  pub(crate) slash: Option<(String, usize)>,
+  pub(crate) slash: Highlight,
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
+  pub(crate) tab: Option<HarnessName>,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
@@ -45,6 +47,10 @@ pub(crate) struct State {
 }
 
 impl State {
+  pub(crate) fn active(&self) -> HarnessName {
+    self.locked().unwrap_or(&self.harness).clone()
+  }
+
   pub(crate) fn advance(&mut self, forward: bool) {
     let last = self.waiting().len().saturating_sub(1);
 
@@ -165,6 +171,18 @@ impl State {
     }
   }
 
+  pub(crate) fn catalog(&self, harness: &HarnessName) -> &[ConfigOption] {
+    self
+      .model
+      .sessions()
+      .values()
+      .rev()
+      .find(|session| {
+        session.harness == *harness && !session.options.is_empty()
+      })
+      .map_or(&[][..], |session| session.options.as_slice())
+  }
+
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
     self.palette = Visibility::Hidden;
 
@@ -192,9 +210,23 @@ impl State {
     self.query = TextEdit::default();
   }
 
+  pub(crate) fn choose_model(
+    &mut self,
+    harness: HarnessName,
+    option: String,
+    value: String,
+  ) {
+    if self.locked().is_none() && self.harness != harness {
+      self.harness = harness;
+      self.config.clear();
+    }
+
+    self.configure(option, value);
+  }
+
   pub(crate) fn complete(&mut self, name: &str) {
     self.composer = TextEdit::new(format!("/{name} "));
-    self.slash = None;
+    self.slash = Highlight::default();
   }
 
   pub(crate) fn completions(&self) -> Option<Vec<&SlashCommand>> {
@@ -206,21 +238,17 @@ impl State {
       return None;
     }
 
-    let thread = self
-      .thread()
-      .and_then(|thread| Some((thread, self.model.threads().get(&thread)?)));
+    let thread = self.thread();
 
-    let harness = thread
-      .and_then(|(_, thread)| thread.harness.as_ref())
-      .unwrap_or(&self.harness);
+    let harness = self.active();
 
     let mut sessions = self.model.sessions().values().rev();
 
     let session = sessions.find(|session| {
       !session.commands.is_empty()
         && match thread {
-          Some((id, _)) => session.thread == id,
-          None => session.harness == *harness,
+          Some(id) => session.thread == id,
+          None => session.harness == harness,
         }
     })?;
 
@@ -329,29 +357,6 @@ impl State {
     }
   }
 
-  pub(crate) fn highlight(&mut self, forward: bool) {
-    let last = self
-      .completions()
-      .map_or(0, |completions| completions.len().saturating_sub(1));
-
-    let current = self.highlighted();
-
-    let next = if forward {
-      (current + 1).min(last)
-    } else {
-      current.min(last).saturating_sub(1)
-    };
-
-    self.slash = Some((self.composer.text.clone(), next));
-  }
-
-  pub(crate) fn highlighted(&self) -> usize {
-    match &self.slash {
-      Some((text, index)) if *text == self.composer.text => *index,
-      _ => 0,
-    }
-  }
-
   pub(crate) fn inspect(&mut self) {
     self.inspector = self.inspector.toggle();
 
@@ -394,6 +399,49 @@ impl State {
     });
   }
 
+  pub(crate) fn locked(&self) -> Option<&HarnessName> {
+    self
+      .thread()
+      .and_then(|thread| self.model.threads().get(&thread))
+      .and_then(|thread| thread.harness.as_ref())
+  }
+
+  pub(crate) fn models(
+    &self,
+  ) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
+    let query = self.search.text.trim();
+
+    let tab = self.tab();
+
+    let fold = rune_kit::search::Fold::default();
+
+    self
+      .harnesses
+      .iter()
+      .filter(|harness| match self.locked() {
+        Some(locked) => *harness == locked,
+        None => !query.is_empty() || **harness == tab,
+      })
+      .filter_map(|harness| {
+        let option = self
+          .catalog(harness)
+          .iter()
+          .find(|option| option.category.as_deref() == Some("model"))?;
+
+        Some(
+          option
+            .values
+            .iter()
+            .map(move |value| (harness, option, value)),
+        )
+      })
+      .flatten()
+      .filter(|(_, _, value)| {
+        query.is_empty() || !fold.find(&value.name, query).is_empty()
+      })
+      .collect()
+  }
+
   pub(crate) fn new() -> Self {
     let (sender, receiver) = mpsc::channel();
 
@@ -415,22 +463,24 @@ impl State {
       inspector: Visibility::Hidden,
       harness: HARNESS.parse().unwrap(),
       harnesses: Vec::new(),
-      menu: None,
       model: mikage_protocol::State::default(),
       offline: false,
       palette: Visibility::Hidden,
       path: TextEdit::default(),
+      pick: Highlight::default(),
       picker: false,
       query: TextEdit::default(),
       receiver,
       review: false,
       scrolled: Live::new(0.0),
+      search: TextEdit::default(),
       selection: Selection::None,
       sender,
       sidebar: Visibility::Shown,
-      slash: None,
+      slash: Highlight::default(),
       stopping: HashMap::new(),
       streams: HashMap::new(),
+      tab: None,
       timings: HashMap::new(),
       viewing: None,
       waker: None,
@@ -481,26 +531,19 @@ impl State {
       .thread()
       .and_then(|thread| Some((thread, self.model.threads().get(&thread)?)));
 
-    let harness = thread
-      .and_then(|(_, thread)| thread.harness.as_ref())
-      .unwrap_or(&self.harness);
-
-    let sessions = self.model.sessions().values().rev();
-
-    let options = match thread {
-      Some((id, _)) => sessions
-        .clone()
+    let own = thread.and_then(|(id, _)| {
+      self
+        .model
+        .sessions()
+        .values()
+        .rev()
         .find(|session| session.thread == id && !session.options.is_empty())
-        .or_else(|| {
-          sessions.clone().find(|session| {
-            session.harness == *harness && !session.options.is_empty()
-          })
-        }),
-      None => sessions.clone().find(|session| {
-        session.harness == *harness && !session.options.is_empty()
-      }),
-    }
-    .map_or(&[][..], |session| session.options.as_slice());
+    });
+
+    let options = match own {
+      Some(session) => session.options.as_slice(),
+      None => self.catalog(&self.active()),
+    };
 
     let config = thread.map_or(&self.config, |(_, thread)| &thread.config);
 
@@ -887,6 +930,10 @@ impl State {
     }
   }
 
+  pub(crate) fn tab(&self) -> HarnessName {
+    self.tab.clone().unwrap_or_else(|| self.active())
+  }
+
   pub(crate) fn thread(&self) -> Option<ThreadId> {
     match self.selection {
       Selection::Thread(thread) => Some(thread),
@@ -929,6 +976,21 @@ impl State {
     if !self.expanded.remove(key) {
       self.expanded.insert(key.to_owned());
     }
+  }
+
+  pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {
+    if self.picker {
+      self.picker = false;
+      tx.focus("composer", false);
+      return;
+    }
+
+    self.pick = Highlight::default();
+    self.picker = true;
+    self.search = TextEdit::default();
+    self.tab = None;
+
+    tx.focus_when_shown("model-search", false);
   }
 
   fn view(&mut self) {
@@ -1009,15 +1071,7 @@ mod tests {
       Some(vec!["review".into(), "release-notes".into()]),
     );
 
-    state.highlight(true);
-
-    state.highlight(true);
-
-    assert_eq!(state.highlighted(), 1);
-
     state.composer = TextEdit::new("/zzz");
-
-    assert_eq!(state.highlighted(), 0);
 
     assert_eq!(names(&state), Some(Vec::new()));
 

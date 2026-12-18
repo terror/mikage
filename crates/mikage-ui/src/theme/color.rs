@@ -8,6 +8,8 @@ pub(crate) const BLUSH: Swatch = Swatch::new(0xff8f_a3ff, 0xb52d_57ff);
 
 pub(crate) const BLUSH_WASH: Swatch = Swatch::new(0xff8f_a314, 0xb52d_570d);
 
+pub(crate) const CLAUDE: Swatch = Swatch::new(0xd977_57ff, 0xd977_57ff);
+
 pub(crate) const DANGER: Swatch = Swatch::new(0xf07a_72ff, 0xb835_2dff);
 
 pub(crate) const DANGER_WASH: Swatch = Swatch::new(0xf07a_7214, 0xb835_2d0f);

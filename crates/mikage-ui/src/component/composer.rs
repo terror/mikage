@@ -36,10 +36,20 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     card = card.child(strip).child(hairline(p.line));
   }
 
+  let below = picker::mode(s, theme, "mode").map(|mode| {
+    row()
+      .w_full()
+      .pt(space::SPACE_1)
+      .px(space::SPACE_2)
+      .child(el().grow(1.0))
+      .child(mode)
+  });
+
   col()
     .w_full()
     .children(menu(s, theme))
     .child(card.child(face))
+    .children(below)
 }
 
 fn branch(s: &State, theme: &Theme) -> Option<El> {
@@ -84,13 +94,6 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
       });
     }),
   )
-}
-
-fn current(s: &State) -> HarnessName {
-  s.thread()
-    .and_then(|thread| s.model.threads().get(&thread))
-    .and_then(|thread| thread.harness.clone())
-    .unwrap_or_else(|| s.harness.clone())
 }
 
 fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
@@ -143,135 +146,14 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .pb(space::SPACE_2)
         .gap(space::SPACE_1_5)
         .center_y()
-        .child(harness(s, theme))
         .children(branch(s, theme))
-        .children(options::options(s, theme))
         .child(el().grow(1.0))
         .children(
           (state == SendState::Send).then(|| keycap::keycap(theme, &["↩"])),
         )
+        .child(picker::picker(s, theme))
         .child(send(theme, state, running)),
     )
-}
-
-fn harness(s: &State, theme: &Theme) -> El {
-  let p = theme.palette;
-
-  let locked = s
-    .thread()
-    .and_then(|thread| s.model.threads().get(&thread))
-    .and_then(|thread| thread.harness.clone());
-
-  if let Some(harness) = locked {
-    return chip::chip(
-      theme,
-      None,
-      harness.to_string(),
-      typography::UI_STRONG,
-      p.ink_tertiary,
-    )
-    .px(space::SPACE_1_5)
-    .key("harness")
-    .help(format!("This thread uses {harness}"));
-  }
-
-  let trigger = chip::chip(
-    theme,
-    None,
-    s.harness.to_string(),
-    typography::UI_STRONG,
-    p.ink_secondary,
-  )
-  .child(icon(&glyph::CHEVRON_DOWN, 10.0).color(p.ink_tertiary))
-  .px(space::SPACE_1_5)
-  .key("harness")
-  .label("Harness")
-  .help("Choose a harness")
-  .on_press(|s: &mut State| s.picker = !s.picker);
-
-  let mut container = el().child(trigger);
-
-  if s.picker {
-    container = container.child(
-      col()
-        .key("harnesses")
-        .w(260.0)
-        .padding(space::SPACE_1)
-        .radius(radius::LG)
-        .fill(p.surface_raised)
-        .elevate(&shadow::pop(theme.dark))
-        .pin(Some(0.0), None, None, Some(32.0))
-        .children(s.harnesses.iter().map(|harness| {
-          let current = *harness == s.harness;
-
-          let name = harness.clone();
-
-          let probe = s.model.harnesses().get(harness);
-
-          let (caption, color) = match probe {
-            None => ("Checking…".to_string(), p.ink_tertiary),
-            Some(Probe {
-              status: ProbeStatus::Error,
-              ..
-            }) => ("Unavailable".into(), p.danger),
-            Some(Probe {
-              status: ProbeStatus::Ready,
-              version,
-              ..
-            }) => (version.clone().unwrap_or_default(), p.ink_tertiary),
-            Some(Probe {
-              status: ProbeStatus::Unauthenticated,
-              ..
-            }) => ("Sign in".into(), p.ink_secondary),
-          };
-
-          let help = probe.and_then(|probe| unavailable(harness, probe)).map(
-            |(title, detail)| match detail {
-              Some(detail) => format!("{title}: {detail}"),
-              None => title,
-            },
-          );
-
-          let item = row()
-            .key(format!("harness-{harness}"))
-            .w_full()
-            .h(32.0)
-            .px(space::SPACE_2)
-            .gap(space::SPACE_2)
-            .center_y()
-            .radius(radius::SM)
-            .hover_fill(p.fill_hover)
-            .press_fill(p.fill_press)
-            .hover_motion(Anim::INSTANT, Anim::INSTANT)
-            .child(el().size(16.0, 16.0).center().children(
-              current.then(|| icon(&glyph::CHECK, 14.0).color(p.ink)),
-            ))
-            .child(
-              text(harness.to_string())
-                .font(typography::UI_STRONG)
-                .color(p.ink)
-                .grow(1.0)
-                .shrink()
-                .truncate_fade(),
-            )
-            .child(text(caption).font(typography::CAPTION).color(color))
-            .on_press(move |s: &mut State| {
-              if s.harness != name {
-                s.config.clear();
-              }
-              s.harness = name.clone();
-              s.picker = false;
-            });
-
-          match help {
-            Some(help) => item.help(help),
-            None => item,
-          }
-        })),
-    );
-  }
-
-  container
 }
 
 fn held(theme: &Theme) -> El {
@@ -307,7 +189,10 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
 
   let completions = s.completions()?;
 
-  let chosen = s.highlighted().min(completions.len().saturating_sub(1));
+  let chosen = s
+    .slash
+    .get(&s.composer.text)
+    .min(completions.len().saturating_sub(1));
 
   let start = chosen.saturating_sub(ROWS - 1);
 
@@ -390,7 +275,7 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
 fn notice(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  let harness = current(s);
+  let harness = s.active();
 
   let probe = s.model.harnesses().get(&harness)?;
 
@@ -556,7 +441,7 @@ fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
   )
 }
 
-fn unavailable(
+pub(crate) fn unavailable(
   harness: &HarnessName,
   probe: &Probe,
 ) -> Option<(String, Option<String>)> {

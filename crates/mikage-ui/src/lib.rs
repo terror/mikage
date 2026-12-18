@@ -13,6 +13,7 @@ use {
     connection::Connection,
     entry::Entry,
     error::Error,
+    highlight::Highlight,
     lane::Lane,
     message::Message,
     selection::Selection,
@@ -29,18 +30,18 @@ use {
   mikage_client::{Client, Notification},
   mikage_protocol::{
     Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
-    ConfigOption, Event, FileChange, FileDiff, HarnessName, Item, Origin,
-    PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run, RunId,
-    RunState, SessionId, SlashCommand, StopReason, Task, TaskId, TaskState,
-    ThreadId, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
-    WorktreeState,
+    ConfigOption, ConfigValue, Event, FileChange, FileDiff, HarnessName, Item,
+    Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run,
+    RunId, RunState, SessionId, SlashCommand, StopReason, Task, TaskId,
+    TaskState, ThreadId, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
+    Transcript, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,
-    FileDialogOptions, Icon, Key, KeyEvent, LineCap, Live, LoopSpec, PopupItem,
-    PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, TextDecoration, TextEdit,
-    TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline, icon, row,
-    taskbar::AppBadge, text, text_input,
+    FileDialogOptions, FillRule, Icon, Key, KeyEvent, LineCap, Live, LoopSpec,
+    PopupItem, PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, Side,
+    TextDecoration, TextEdit, TextStyle, Tx, Waker, auto_grow, canvas, col, el,
+    hairline, icon, row, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -73,6 +74,7 @@ mod component;
 mod connection;
 mod entry;
 mod error;
+mod highlight;
 mod lane;
 mod logo;
 mod message;
@@ -113,6 +115,7 @@ pub fn run() {
       ("inspector", scene::inspector),
       ("now", scene::now),
       ("palette", scene::palette),
+      ("picker", scene::picker),
       ("question", scene::question),
       ("slash", scene::slash),
       ("thinking", scene::thinking),

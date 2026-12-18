@@ -24,12 +24,6 @@ pub(crate) static CHEVRON: Icon = Icon {
   body: r#"<path d="M6 3.5L10.5 8L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-pub(crate) static CHEVRON_DOWN: Icon = Icon {
-  name: "mikage-chevron-down",
-  view: 16.0,
-  body: r#"<path d="M3.5 6L8 10.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
 pub(crate) static COMPOSE: Icon = Icon {
   name: "mikage-compose",
   view: 16.0,
