@@ -7,5 +7,6 @@ args = ["-y", "@agentclientprotocol/codex-acp"]
 program = "npx"
 
 [pi]
-args = ["-y", "pi-acp"]
-program = "npx"
+args = ["--mode", "rpc"]
+driver = "pi"
+program = "pi"

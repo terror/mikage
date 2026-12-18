@@ -1,7 +1,8 @@
 use {
   self::{
-    arguments::Arguments, error::Error, harness_config::HarnessConfig,
-    remote::Remote, subcommand::Subcommand, tools::Tools,
+    arguments::Arguments, drivers::Drivers, error::Error,
+    harness_config::HarnessConfig, remote::Remote, subcommand::Subcommand,
+    tools::Tools,
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -10,11 +11,15 @@ use {
   mikage_orchestration::{Orchestrator, ToolServer},
   mikage_protocol::{
     AgentEvent, ApprovalOption, ApprovalResponse, Event, HarnessName, Item,
-    ProjectId, Run, RunId, RunState, ServerMessage, SessionId, SessionState,
-    State, StateError, Tail, Thread, ThreadId, ThreadState, Update,
+    Probe, ProjectId, Run, RunId, RunState, ServerMessage, SessionId,
+    SessionState, State, StateError, Tail, Thread, ThreadId, ThreadState,
+    Update,
   },
-  mikage_provider::{Harness, Mcp},
+  mikage_provider::{
+    BoxFuture, Driver, DriverKind, Harness, Mcp, OpenSession, Opened,
+  },
   mikage_provider_acp::Acp,
+  mikage_provider_pi::Pi,
   mikage_server::{Server, Token},
   serde::{Deserialize, Serialize},
   snafu::{OptionExt, ResultExt, Snafu},
@@ -34,6 +39,7 @@ use {
 };
 
 mod arguments;
+mod drivers;
 mod error;
 mod harness_config;
 mod remote;

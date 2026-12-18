@@ -9,3 +9,16 @@ version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+camino.workspace = true
+mikage-protocol.workspace = true
+mikage-provider.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+snafu.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+mikage-provider = { workspace = true, features = ["conformance"] }
+tempfile.workspace = true

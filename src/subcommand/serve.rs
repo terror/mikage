@@ -15,7 +15,7 @@ pub(crate) struct Serve {
 impl Serve {
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
     let orchestrator =
-      Orchestrator::open(data, Acp, HarnessConfig::load(data)?)?;
+      Orchestrator::open(data, Drivers::default(), HarnessConfig::load(data)?)?;
 
     orchestrator.probe();
 

@@ -6,6 +6,8 @@ pub(crate) struct HarnessConfig {
   #[serde(default)]
   args: Vec<String>,
   #[serde(default)]
+  driver: DriverKind,
+  #[serde(default)]
   env: BTreeMap<String, String>,
   program: String,
 }
@@ -28,6 +30,7 @@ impl HarnessConfig {
         .into_iter()
         .map(|(name, config)| Harness {
           args: config.args,
+          driver: config.driver,
           env: config.env,
           name,
           program: config.program,
@@ -89,7 +92,7 @@ mod tests {
         "npx",
         &["-y", "@agentclientprotocol/codex-acp"][..],
       ),
-      ("pi", "npx", &["-y", "pi-acp"][..]),
+      ("pi", "pi", &["--mode", "rpc"][..]),
     ];
 
     case(None, &builtin);
@@ -113,7 +116,7 @@ mod tests {
       HarnessConfig::harnesses(Some("[foo]\nbar = 1\n"))
         .unwrap_err()
         .message(),
-      "unknown field `bar`, expected one of `args`, `env`, `program`",
+      "unknown field `bar`, expected one of `args`, `driver`, `env`, `program`",
     );
   }
 }

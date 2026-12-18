@@ -30,6 +30,7 @@ mikage-orchestration = { path = "crates/mikage-orchestration" }
 mikage-protocol = { path = "crates/mikage-protocol" }
 mikage-provider = { path = "crates/mikage-provider" }
 mikage-provider-acp = { path = "crates/mikage-provider-acp" }
+mikage-provider-pi = { path = "crates/mikage-provider-pi" }
 mikage-server = { path = "crates/mikage-server" }
 mikage-storage = { path = "crates/mikage-storage" }
 mikage-tools = { path = "crates/mikage-tools" }
@@ -71,6 +72,7 @@ mikage-orchestration.workspace = true
 mikage-protocol.workspace = true
 mikage-provider.workspace = true
 mikage-provider-acp.workspace = true
+mikage-provider-pi.workspace = true
 mikage-server.workspace = true
 mikage-tools.workspace = true
 serde.workspace = true

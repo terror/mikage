@@ -1069,6 +1069,7 @@ dependencies = [
  "mikage-protocol",
  "mikage-provider",
  "mikage-provider-acp",
+ "mikage-provider-pi",
  "mikage-server",
  "mikage-tools",
  "serde",
@@ -1145,6 +1146,7 @@ version = "0.1.0"
 dependencies = [
  "camino",
  "mikage-protocol",
+ "serde",
  "snafu",
  "tokio",
 ]
@@ -1167,6 +1169,16 @@ dependencies = [
 [[package]]
 name = "mikage-provider-pi"
 version = "0.1.0"
+dependencies = [
+ "camino",
+ "mikage-protocol",
+ "mikage-provider",
+ "serde",
+ "serde_json",
+ "snafu",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "mikage-server"

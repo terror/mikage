@@ -1,0 +1,41 @@
+use super::*;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "type")]
+pub(crate) enum Record {
+  AgentSettled {
+    aborted: bool,
+  },
+  ExtensionUiRequest {
+    id: String,
+    message: Option<String>,
+    method: String,
+    #[serde(default)]
+    options: Vec<String>,
+    title: Option<String>,
+  },
+  MessageEnd {
+    message: Message,
+  },
+  MessageUpdate {
+    #[serde(rename = "assistantMessageEvent")]
+    update: Update,
+  },
+  Response(Response),
+  ToolExecutionEnd {
+    #[serde(rename = "isError")]
+    error: bool,
+    result: ToolResult,
+    #[serde(rename = "toolCallId")]
+    tool: String,
+  },
+  ToolExecutionStart {
+    args: Value,
+    #[serde(rename = "toolName")]
+    name: String,
+    #[serde(rename = "toolCallId")]
+    tool: String,
+  },
+  #[serde(other)]
+  Unknown,
+}

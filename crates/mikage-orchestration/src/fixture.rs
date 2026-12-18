@@ -1,6 +1,6 @@
 use {
-  super::*, mikage_provider_acp::Acp, std::collections::BTreeMap,
-  tempfile::TempDir,
+  super::*, mikage_provider::DriverKind, mikage_provider_acp::Acp,
+  std::collections::BTreeMap, tempfile::TempDir,
 };
 
 pub struct Fixture {
@@ -137,36 +137,42 @@ impl Default for Fixture {
       vec![
         Harness {
           args: vec!["-c".into(), script.into()],
+          driver: DriverKind::Acp,
           env: BTreeMap::new(),
           name: "foo".parse().unwrap(),
           program: "sh".into(),
         },
         Harness {
           args: vec!["-c".into(), cancel.into()],
+          driver: DriverKind::Acp,
           env: BTreeMap::new(),
           name: "bar".parse().unwrap(),
           program: "sh".into(),
         },
         Harness {
           args: vec!["-c".into(), config.into()],
+          driver: DriverKind::Acp,
           env: BTreeMap::new(),
           name: "config".parse().unwrap(),
           program: "sh".into(),
         },
         Harness {
           args: vec!["-c".into(), expire.into()],
+          driver: DriverKind::Acp,
           env: BTreeMap::new(),
           name: "expire".parse().unwrap(),
           program: "sh".into(),
         },
         Harness {
           args: vec!["-c".into(), echo.into()],
+          driver: DriverKind::Acp,
           env: BTreeMap::new(),
           name: "echo".parse().unwrap(),
           program: "sh".into(),
         },
         Harness {
           args: vec!["-c".into(), auth.into()],
+          driver: DriverKind::Acp,
           env: BTreeMap::new(),
           name: "auth".parse().unwrap(),
           program: "sh".into(),

@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Default)]
 pub struct Acp;
 
 impl Acp {
@@ -100,14 +101,7 @@ impl Acp {
           version: connection.version,
         };
       }
-      Ok(Err(error)) => {
-        std::iter::successors(Some(&error as &dyn std::error::Error), |error| {
-          error.source()
-        })
-        .map(ToString::to_string)
-        .collect::<Vec<String>>()
-        .join(": ")
-      }
+      Ok(Err(error)) => mikage_provider::chain(&error),
       Err(_) => format!(
         "`{}` did not start within {} seconds",
         harness.name,
@@ -211,7 +205,10 @@ impl Driver for Acp {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, camino::Utf8PathBuf, tempfile::TempDir};
+  use {
+    super::*, camino::Utf8PathBuf, mikage_provider::DriverKind,
+    tempfile::TempDir,
+  };
 
   #[test]
   fn mcp() {
@@ -263,6 +260,7 @@ mod tests {
           r#"read line && echo '{{"jsonrpc":"2.0","id":0,"result":{result}}}' && cat"#
         ),
       ],
+      driver: DriverKind::Acp,
       env: BTreeMap::new(),
       name: "foo".parse().unwrap(),
       program: "sh".into(),
@@ -315,6 +313,7 @@ mod tests {
         cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
         harness: Harness {
           args: vec!["-c".into(), script.into()],
+          driver: DriverKind::Acp,
           env: BTreeMap::new(),
           name: "foo".parse().unwrap(),
           program: "sh".into(),
@@ -365,7 +364,7 @@ mod tests {
             "#
             .into(),
           ],
-          env: BTreeMap::new(),
+          driver: DriverKind::Acp,          env: BTreeMap::new(),
           name: "foo".parse().unwrap(),
           program: "sh".into(),
         },

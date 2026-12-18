@@ -1,0 +1,421 @@
+use super::*;
+
+type Accepting = Pin<Box<dyn Future<Output = Result<Value>> + Send>>;
+
+pub(crate) struct PiSession {
+  capabilities: Capabilities,
+  dialogs: Dialogs,
+  interrupts: mpsc::UnboundedSender<RunId>,
+  mode: Mutex<String>,
+  rpc: Arc<Rpc>,
+  stop: Mutex<Option<oneshot::Sender<()>>>,
+  task: Mutex<Option<JoinHandle<()>>>,
+  turns: mpsc::UnboundedSender<TurnInput>,
+}
+
+impl PiSession {
+  async fn dialog(
+    rpc: &Rpc,
+    dialogs: &Dialogs,
+    events: &mpsc::UnboundedSender<ProviderEvent>,
+    id: String,
+    method: &str,
+    title: String,
+    options: Vec<String>,
+  ) {
+    let (dialog, options) = match method {
+      "confirm" => (
+        Dialog::Confirm,
+        vec![
+          ApprovalOption {
+            id: "allow".into(),
+            kind: ApprovalOptionKind::AllowOnce,
+            name: "Allow".into(),
+          },
+          ApprovalOption {
+            id: "reject".into(),
+            kind: ApprovalOptionKind::RejectOnce,
+            name: "Reject".into(),
+          },
+        ],
+      ),
+      "select" => (
+        Dialog::Select,
+        options
+          .into_iter()
+          .map(|option| ApprovalOption {
+            id: option.clone(),
+            kind: ApprovalOptionKind::Other,
+            name: option,
+          })
+          .collect(),
+      ),
+      "editor" | "input" => {
+        rpc
+          .send(&json!({
+            "cancelled": true,
+            "id": id,
+            "type": "extension_ui_response",
+          }))
+          .await
+          .ok();
+
+        return;
+      }
+      _ => return,
+    };
+
+    let request = ApprovalId::generate();
+
+    dialogs.lock().unwrap().insert(request, (id, dialog));
+
+    events
+      .send(ProviderEvent::RequestOpened {
+        options,
+        request,
+        title,
+      })
+      .ok();
+  }
+
+  async fn pump(
+    rpc: Arc<Rpc>,
+    mut channels: Channels,
+    events: mpsc::UnboundedSender<ProviderEvent>,
+    dialogs: Dialogs,
+  ) {
+    let mut current = None::<RunId>;
+
+    let mut accepting = None::<Accepting>;
+
+    let mut interrupted = None::<RunId>;
+
+    let mut failure = None::<String>;
+
+    let mut stop_reason = StopReason::EndTurn;
+
+    loop {
+      tokio::select! {
+        biased;
+        record = channels.records.recv() => match record {
+          Some(Record::AgentSettled { aborted }) => {
+            let Some(run) = current.take() else {
+              continue;
+            };
+
+            let outcome = match (aborted, failure.take()) {
+              (true, _) => TurnOutcome::Completed {
+                stop_reason: StopReason::Cancelled,
+              },
+              (false, Some(message)) => TurnOutcome::Failed { message },
+              (false, None) => TurnOutcome::Completed { stop_reason },
+            };
+
+            events.send(ProviderEvent::TurnEnded { outcome, run }).ok();
+          }
+          Some(Record::ExtensionUiRequest {
+            id,
+            message,
+            method,
+            options,
+            title,
+          }) => {
+            let message = message.filter(|message| !message.is_empty());
+
+            let title = match (title, message) {
+              (Some(title), Some(message)) => format!("{title}\n\n{message}"),
+              (Some(text), None) | (None, Some(text)) => text,
+              (None, None) => String::new(),
+            };
+
+            Self::dialog(&rpc, &dialogs, &events, id, &method, title, options)
+              .await;
+          }
+          Some(Record::MessageEnd { message }) if message.role == "assistant" => {
+            match message.stop_reason.as_deref() {
+              Some("error") => {
+                failure = Some(message.error.unwrap_or_default());
+              }
+              Some("length") => stop_reason = StopReason::MaxTokens,
+              _ => stop_reason = StopReason::EndTurn,
+            }
+          }
+          Some(Record::MessageUpdate { update }) => {
+            let event = match update {
+              Update::TextDelta { delta } => AgentEvent::MessageChunk { text: delta },
+              Update::ThinkingDelta { delta } => {
+                AgentEvent::ThoughtChunk { text: delta }
+              }
+              Update::Unknown => continue,
+            };
+
+            events.send(ProviderEvent::ItemDelta { event }).ok();
+          }
+          Some(Record::ToolExecutionEnd { error, result, tool }) => {
+            events
+              .send(ProviderEvent::ItemDelta {
+                event: normalize::ended(tool, error, result),
+              })
+              .ok();
+          }
+          Some(Record::ToolExecutionStart { args, name, tool }) => {
+            events
+              .send(ProviderEvent::ItemDelta {
+                event: normalize::started(tool, &name, &args),
+              })
+              .ok();
+          }
+          Some(_) => {}
+          None => break,
+        },
+        accepted = async { accepting.as_mut().unwrap().as_mut().await },
+          if accepting.is_some() =>
+        {
+          accepting = None;
+
+          let outcome = match accepted {
+            Ok(data) if data["disposition"] == "handled" => {
+              TurnOutcome::Completed {
+                stop_reason: StopReason::EndTurn,
+              }
+            }
+            Ok(_) => continue,
+            Err(error) => TurnOutcome::Failed {
+              message: error.to_string(),
+            },
+          };
+
+          if let Some(run) = current.take() {
+            events.send(ProviderEvent::TurnEnded { outcome, run }).ok();
+          }
+        }
+        Some(run) = channels.interrupts.recv() => {
+          if current == Some(run) {
+            let rpc = rpc.clone();
+
+            tokio::spawn(async move {
+              rpc.request::<Value>("abort", json!({})).await.ok();
+            });
+          } else {
+            interrupted = Some(run);
+          }
+        }
+        turn = channels.turns.recv(), if current.is_none() => {
+          let Some(TurnInput { handoff, run, text }) = turn else {
+            break;
+          };
+
+          if interrupted == Some(run) {
+            events
+              .send(ProviderEvent::TurnEnded {
+                outcome: TurnOutcome::Completed {
+                  stop_reason: StopReason::Cancelled,
+                },
+                run,
+              })
+              .ok();
+
+            continue;
+          }
+
+          let message = match handoff {
+            Some(handoff) => format!("{handoff}\n\n{text}"),
+            None => text,
+          };
+
+          current = Some(run);
+
+          failure = None;
+
+          stop_reason = StopReason::EndTurn;
+
+          let rpc = rpc.clone();
+
+          accepting = Some(Box::pin(async move {
+            rpc.request("prompt", json!({ "message": message })).await
+          }));
+        }
+        _ = &mut channels.stop => break,
+      }
+    }
+
+    if let Some(run) = current {
+      events
+        .send(ProviderEvent::TurnEnded {
+          outcome: TurnOutcome::Failed {
+            message: "session ended".into(),
+          },
+          run,
+        })
+        .ok();
+    }
+
+    dialogs.lock().unwrap().clear();
+
+    rpc.kill().await;
+  }
+
+  pub(crate) fn spawn(
+    rpc: Arc<Rpc>,
+    records: mpsc::UnboundedReceiver<Record>,
+    events: mpsc::UnboundedSender<ProviderEvent>,
+    mode: String,
+  ) -> Self {
+    let (interrupts, interrupted) = mpsc::unbounded_channel();
+
+    let (turns, turned) = mpsc::unbounded_channel();
+
+    let (stop, stopped) = oneshot::channel();
+
+    let dialogs = Dialogs::default();
+
+    let task = tokio::spawn(Self::pump(
+      rpc.clone(),
+      Channels {
+        interrupts: interrupted,
+        records,
+        stop: stopped,
+        turns: turned,
+      },
+      events,
+      dialogs.clone(),
+    ));
+
+    Self {
+      capabilities: [Capability::LoadSession, Capability::McpHttp]
+        .into_iter()
+        .collect(),
+      dialogs,
+      interrupts,
+      mode: Mutex::new(mode),
+      rpc,
+      stop: Mutex::new(Some(stop)),
+      task: Mutex::new(Some(task)),
+      turns,
+    }
+  }
+}
+
+impl Session for PiSession {
+  fn capabilities(&self) -> &Capabilities {
+    &self.capabilities
+  }
+
+  fn close(&self) -> BoxFuture<'_, ()> {
+    Box::pin(async move {
+      if let Some(stop) = self.stop.lock().unwrap().take() {
+        stop.send(()).ok();
+      }
+
+      let task = self.task.lock().unwrap().take();
+
+      if let Some(task) = task {
+        task.await.ok();
+      }
+    })
+  }
+
+  fn configure(
+    &self,
+    option: String,
+    value: String,
+  ) -> BoxFuture<'_, mikage_provider::Result<Vec<ConfigOption>>> {
+    Box::pin(async move {
+      let result = async {
+        match option.as_str() {
+          Pi::MODE => {
+            self
+              .rpc
+              .request::<Value>(
+                "prompt",
+                json!({ "message": format!("/mikage-mode {value}") }),
+              )
+              .await?;
+
+            self.mode.lock().unwrap().clone_from(&value);
+          }
+          Pi::MODEL => {
+            let (provider, model) = value.split_once('/').unwrap_or_default();
+
+            self
+              .rpc
+              .request::<Value>(
+                "set_model",
+                json!({ "modelId": model, "provider": provider }),
+              )
+              .await?;
+          }
+          _ => {
+            self
+              .rpc
+              .request::<Value>("set_thinking_level", json!({ "level": value }))
+              .await?;
+          }
+        }
+
+        let mode = self.mode.lock().unwrap().clone();
+
+        Pi::options(&self.rpc, &mode).await
+      }
+      .await;
+
+      result
+        .boxed()
+        .context(mikage_provider::error::Configure { option, value })
+    })
+  }
+
+  fn interrupt(&self, run: RunId) -> mikage_provider::Result {
+    self
+      .interrupts
+      .send(run)
+      .ok()
+      .context(mikage_provider::error::SessionClosed)
+  }
+
+  fn respond(
+    &self,
+    request: ApprovalId,
+    response: ApprovalResponse,
+  ) -> BoxFuture<'_, mikage_provider::Result> {
+    Box::pin(async move {
+      let (id, dialog) = self
+        .dialogs
+        .lock()
+        .unwrap()
+        .remove(&request)
+        .context(mikage_provider::error::RequestNotOpen { request })?;
+
+      let record = match (response, dialog) {
+        (ApprovalResponse::Declined, _) => json!({ "cancelled": true }),
+        (ApprovalResponse::Selected { option }, Dialog::Confirm) => {
+          json!({ "confirmed": option == "allow" })
+        }
+        (ApprovalResponse::Selected { option }, Dialog::Select) => {
+          json!({ "value": option })
+        }
+      };
+
+      let mut record = record;
+
+      record["id"] = id.into();
+
+      record["type"] = "extension_ui_response".into();
+
+      self
+        .rpc
+        .send(&record)
+        .await
+        .boxed()
+        .context(mikage_provider::error::Respond { request })
+    })
+  }
+
+  fn start_turn(&self, turn: TurnInput) -> mikage_provider::Result {
+    self
+      .turns
+      .send(turn)
+      .ok()
+      .context(mikage_provider::error::SessionClosed)
+  }
+}

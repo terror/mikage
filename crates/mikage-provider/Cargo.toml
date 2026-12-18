@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 camino.workspace = true
 mikage-protocol.workspace = true
+serde.workspace = true
 snafu.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 
