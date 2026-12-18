@@ -1,7 +1,7 @@
 use {
   self::{
     channels::Channels, live::Live, outgoing::Outgoing, peer::Peer,
-    prompt::Prompt, repository::Repository, store::Store,
+    prompt::Prompt, repository::Repository,
   },
   camino::{Utf8Path, Utf8PathBuf},
   futures_util::{
@@ -11,11 +11,11 @@ use {
   mikage_protocol::{
     ApprovalId, ApprovalResponse, ClientMessage, Command, Event, HarnessName,
     Project, ProjectId, Record, Response, RunId, RunState, ServerMessage,
-    SessionId, SessionState, State, StateError, Thread, ThreadId, Transcript,
-    Update,
+    SessionId, SessionState, State, StateError, Thread, ThreadId, Timestamp,
+    Transcript, Update,
   },
   mikage_provider_acp::{Agent, Harness, Incoming, Normalize, Permission, v1},
-  rusqlite::Connection,
+  mikage_storage::Store,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
@@ -63,7 +63,6 @@ mod peer;
 mod prompt;
 mod repository;
 mod server;
-mod store;
 mod token;
 mod worktree;
 

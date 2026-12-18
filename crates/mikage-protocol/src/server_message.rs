@@ -22,12 +22,13 @@ mod tests {
 
     case(
       &ServerMessage::Event(Record {
+        at: Some(Timestamp::from(1)),
         event: Event::ThreadClosed {
           id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
         },
         sequence: 1,
       }),
-      r#"{"type":"event","event":{"type":"thread-closed","id":"00000000-0000-0000-0000-000000000000"},"sequence":1}"#,
+      r#"{"type":"event","at":1,"event":{"type":"thread-closed","id":"00000000-0000-0000-0000-000000000000"},"sequence":1}"#,
     );
 
     case(

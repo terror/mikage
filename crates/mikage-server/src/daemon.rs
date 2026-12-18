@@ -28,7 +28,7 @@ impl Daemon {
   fn append(&self, event: Event) -> Result {
     let mut store = self.0.store.lock().unwrap();
 
-    let record = store.append(event)?;
+    let record = store.append(Timestamp::now(), event)?;
 
     self.0.state.send_replace(store.state().clone());
 
@@ -301,7 +301,7 @@ impl Daemon {
       .collect::<Vec<Event>>();
 
     for event in events {
-      store.append(event)?;
+      store.append(Timestamp::now(), event)?;
     }
 
     Ok(())
@@ -716,9 +716,14 @@ mod tests {
 
     daemon.close_thread(thread).await.unwrap();
 
+    let record = events.recv().await.unwrap();
+
+    assert!(record.at.is_some());
+
     assert_eq!(
-      events.recv().await.unwrap(),
+      Record { at: None, ..record },
       Record {
+        at: None,
         event: Event::ThreadClosed { id: thread },
         sequence: 3,
       },
@@ -772,7 +777,7 @@ mod tests {
         title: "foo".into(),
       },
     ] {
-      store.append(event).unwrap();
+      store.append(Timestamp::from(1), event).unwrap();
     }
 
     drop(store);

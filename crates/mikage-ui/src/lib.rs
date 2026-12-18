@@ -23,8 +23,8 @@ use {
   mikage_client::{Client, Notification},
   mikage_protocol::{
     Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
-    Event, HarnessName, Item, ProjectId, Run, RunId, RunState, SessionId,
-    SessionState, StopReason, ThreadId, ToolCallStatus, Transcript,
+    Event, HarnessName, Item, ProjectId, Record, Run, RunId, RunState,
+    SessionId, SessionState, StopReason, ThreadId, ToolCallStatus, Transcript,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,

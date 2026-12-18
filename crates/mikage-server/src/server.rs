@@ -63,7 +63,13 @@ mod tests {
         panic!("expected text message");
       };
 
-      serde_json::from_str(&text).unwrap()
+      match serde_json::from_str(&text).unwrap() {
+        ServerMessage::Event(record) => {
+          assert!(record.at.is_some());
+          ServerMessage::Event(Record { at: None, ..record })
+        }
+        message => message,
+      }
     }
 
     async fn send(&mut self, message: &ClientMessage) {
@@ -158,6 +164,7 @@ mod tests {
     assert_eq!(
       client.recv().await,
       ServerMessage::Event(Record {
+        at: None,
         event: Event::ThreadCreated {
           id: thread,
           project,
@@ -191,6 +198,7 @@ mod tests {
       messages,
       [
         ServerMessage::Event(Record {
+          at: None,
           event: Event::ThreadClosed { id: thread },
           sequence: 3,
         }),

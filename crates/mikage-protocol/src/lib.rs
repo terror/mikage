@@ -8,6 +8,7 @@ use {
     collections::BTreeMap,
     fmt::{self, Display, Formatter},
     str::FromStr,
+    time::{SystemTime, UNIX_EPOCH},
   },
   uuid::Uuid,
 };
@@ -23,7 +24,8 @@ pub use self::{
   session::Session, session_id::SessionId, session_state::SessionState,
   state::State, state_error::StateError, stop_reason::StopReason,
   thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  tool_call_status::ToolCallStatus, transcript::Transcript, update::Update,
+  timestamp::Timestamp, tool_call_status::ToolCallStatus,
+  transcript::Transcript, update::Update,
 };
 
 #[macro_use]
@@ -58,6 +60,7 @@ mod stop_reason;
 mod thread;
 mod thread_id;
 mod thread_state;
+mod timestamp;
 mod tool_call_status;
 mod transcript;
 mod update;

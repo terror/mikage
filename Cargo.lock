@@ -844,13 +844,25 @@ dependencies = [
  "futures-util",
  "mikage-protocol",
  "mikage-provider-acp",
- "rusqlite",
+ "mikage-storage",
  "serde_json",
  "snafu",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
  "uuid",
+]
+
+[[package]]
+name = "mikage-storage"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "mikage-protocol",
+ "rusqlite",
+ "serde_json",
+ "snafu",
+ "tempfile",
 ]
 
 [[package]]

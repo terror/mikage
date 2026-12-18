@@ -15,7 +15,7 @@ camino.workspace = true
 futures-util.workspace = true
 mikage-protocol.workspace = true
 mikage-provider-acp.workspace = true
-rusqlite = { workspace = true, features = ["fallible_uint"] }
+mikage-storage.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
 tokio.workspace = true

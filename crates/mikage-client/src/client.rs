@@ -262,6 +262,7 @@ mod tests {
       .unwrap();
 
     let record = Record {
+      at: None,
       event: Event::ThreadClosed { id: thread },
       sequence: 1,
     };

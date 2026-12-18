@@ -249,7 +249,7 @@ impl State {
       Message::Error(error) => self.error = Some(error),
       Message::Harnesses(harnesses) => self.harnesses = harnesses,
       Message::Notification(Notification::Event(record)) => {
-        self.record(&record.event, now);
+        self.record(&record, now);
 
         if let Err(error) = self.model.apply(&record.event) {
           self.error = Some(error.to_string());
@@ -266,7 +266,9 @@ impl State {
     }
   }
 
-  fn record(&mut self, event: &Event, now: i64) {
+  fn record(&mut self, record: &Record, now: i64) {
+    let event = &record.event;
+
     if let Event::RunStarted { session, .. } = event {
       self.streams.remove(session);
     }
@@ -274,6 +276,31 @@ impl State {
     if let Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } = event
     {
       self.stopping.remove(id);
+    }
+
+    let at = record
+      .at
+      .map(i64::from)
+      .or_else(|| self.connection.is_some().then_some(now));
+
+    if let Some(at) = at {
+      match event {
+        Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } => {
+          if let Some(timing) = self.timings.get_mut(id) {
+            timing.ended = Some(at);
+          }
+        }
+        Event::RunStarted { id, .. } => {
+          self.timings.insert(
+            *id,
+            Timing {
+              ended: None,
+              started: at,
+            },
+          );
+        }
+        _ => {}
+      }
     }
 
     if self.connection.is_none() {
@@ -286,10 +313,6 @@ impl State {
       }
       Event::ApprovalResolved { .. } => self.review = false,
       Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } => {
-        if let Some(timing) = self.timings.get_mut(id) {
-          timing.ended = Some(now);
-        }
-
         let thread = self
           .model
           .runs()
@@ -302,15 +325,6 @@ impl State {
         {
           self.unseen.insert(thread);
         }
-      }
-      Event::RunStarted { id, .. } => {
-        self.timings.insert(
-          *id,
-          Timing {
-            ended: None,
-            started: now,
-          },
-        );
       }
       _ => {}
     }
@@ -550,7 +564,7 @@ fn expand_home(path: &str, home: Option<&Utf8Path>) -> Utf8PathBuf {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{AgentEvent, Item, Record, Update},
+    mikage_protocol::{AgentEvent, Item, Record, Timestamp, Update},
   };
 
   #[test]
@@ -592,6 +606,7 @@ mod tests {
 
     state.receive(
       Message::Notification(Notification::Event(Record {
+        at: None,
         event: Event::RunStarted {
           id: RunId::generate(),
           prompt: "foo".into(),
@@ -686,6 +701,7 @@ mod tests {
 
     state.receive(
       Message::Notification(Notification::Event(Record {
+        at: None,
         event: Event::RunCompleted {
           id: run,
           stop_reason: StopReason::Cancelled,
@@ -697,6 +713,34 @@ mod tests {
     );
 
     assert_eq!(state.stopping, HashMap::new());
+  }
+
+  #[test]
+  fn replayed_timing() {
+    let mut state = State::new();
+
+    let id = RunId::generate();
+
+    state.receive(
+      Message::Notification(Notification::Event(Record {
+        at: Some(Timestamp::from(1)),
+        event: Event::RunStarted {
+          id,
+          prompt: "foo".into(),
+          session: SessionId::generate(),
+        },
+        sequence: 1,
+      })),
+      2,
+    );
+
+    assert_eq!(
+      state.timings[&id],
+      Timing {
+        ended: None,
+        started: 1,
+      },
+    );
   }
 
   #[test]
