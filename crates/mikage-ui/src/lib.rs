@@ -1,14 +1,17 @@
 use {
   self::{
+    action::Action,
     alert::Alert,
     backend::Backend,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
       button_variant::ButtonVariant, change::Change, composer, count::Count,
-      elapsed::Elapsed, empty_state, header, inspector, send_state::SendState,
-      sidebar, status::Status, step::Step, transcript, work_kind::WorkKind,
+      elapsed::Elapsed, empty_state, header, inspector, palette,
+      send_state::SendState, sidebar, status::Status, step::Step, transcript,
+      work_kind::WorkKind,
     },
     connection::Connection,
+    entry::Entry,
     error::Error,
     message::Message,
     selection::Selection,
@@ -61,10 +64,12 @@ use {
   tokio::runtime::Handle,
 };
 
+mod action;
 mod alert;
 mod backend;
 mod component;
 mod connection;
+mod entry;
 mod error;
 mod logo;
 mod message;
@@ -103,6 +108,7 @@ pub fn run() {
       ("failed", scene::failed),
       ("hero", scene::hero),
       ("inspector", scene::inspector),
+      ("palette", scene::palette),
       ("question", scene::question),
       ("thinking", scene::thinking),
     ],

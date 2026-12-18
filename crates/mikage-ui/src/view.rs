@@ -53,8 +53,40 @@ fn escape(s: &mut State, tx: &Tx, now: i64) -> bool {
   true
 }
 
+fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  let entries = s.entries();
+
+  match (&event.key, event.mods.cmd) {
+    (Key::Command('k'), true) | (Key::Escape, false) => {
+      s.palette = Visibility::Hidden;
+      true
+    }
+    (Key::Down, false) => {
+      s.choice = (s.choice + 1).min(entries.len().saturating_sub(1));
+      true
+    }
+    (Key::Enter, false) => {
+      if let Some(entry) =
+        entries.get(s.choice.min(entries.len().saturating_sub(1)))
+      {
+        s.choose(*entry, tx);
+      }
+      true
+    }
+    (Key::Up, false) => {
+      s.choice = s.choice.saturating_sub(1);
+      true
+    }
+    _ => false,
+  }
+}
+
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   let mods = event.mods;
+
+  if s.palette == Visibility::Shown && !mods.alt && !mods.shift {
+    return palette(s, event, tx);
+  }
 
   if mods.alt {
     return false;
@@ -84,30 +116,27 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     (Key::Escape, false) => escape(s, tx, unix_ms()),
     (Key::Command(c), _) => match c {
+      '1'..='9' => s
+        .numbered(c.to_digit(10).unwrap() as usize - 1)
+        .is_some_and(|thread| {
+          s.select(Selection::Thread(thread));
+          true
+        }),
       'b' => {
         s.sidebar = s.sidebar.toggle();
         true
       }
-      'n' => s.project().is_some_and(|project| {
-        s.select(Selection::Project(project));
-        true
-      }),
-      'o' => {
-        State::browse(tx);
+      'd' => Action::ToggleInspector.perform(s, tx),
+      'k' => {
+        s.palette = Visibility::Shown;
+        s.choice = 0;
+        s.query = TextEdit::default();
+        tx.focus_when_shown("palette-input", false);
         true
       }
-      'r' => {
-        let failed = s
-          .thread()
-          .and_then(|thread| s.last_run(thread))
-          .filter(|(_, run)| matches!(run.state, RunState::Failed { .. }))
-          .map(|(id, _)| id);
-
-        failed.is_some_and(|run| {
-          s.retry(run);
-          true
-        })
-      }
+      'n' => Action::NewThread.perform(s, tx),
+      'o' => Action::OpenFolder.perform(s, tx),
+      'r' => Action::Retry.perform(s, tx),
       _ => false,
     },
     _ => false,
@@ -178,7 +207,17 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     None => shell,
   };
 
-  shell.on_window_focus(|s: &mut State, focused, _| s.focus(focused))
+  el()
+    .w_full()
+    .h_full()
+    .child(shell)
+    .children(palette::palette(
+      s,
+      &theme,
+      cx.window_width(),
+      cx.window_height(),
+    ))
+    .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
 }
 
 #[cfg(test)]
@@ -250,6 +289,58 @@ mod tests {
     case(Key::Enter, false, false, true);
     case(Key::Enter, false, true, false);
     case(Key::Enter, true, false, true);
+  }
+
+  #[test]
+  fn palette() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let title = |state: &State| {
+      state.model.threads()[&state.thread().unwrap()]
+        .title
+        .clone()
+    };
+
+    assert!(key(&mut state, Key::Command('k'), true, false));
+
+    assert_eq!(state.palette, Visibility::Shown);
+
+    state.query = TextEdit::new("og images");
+
+    assert!(key(&mut state, Key::Down, false, false));
+
+    assert!(key(&mut state, Key::Enter, false, false));
+
+    assert_eq!(state.palette, Visibility::Hidden);
+
+    assert_eq!(title(&state), "Fix og images");
+
+    assert!(key(&mut state, Key::Command('1'), true, false));
+
+    assert_eq!(title(&state), "Fix flaky reconnect test");
+
+    assert!(key(&mut state, Key::Command('k'), true, false));
+
+    state.query = TextEdit::new("zzz");
+
+    assert_eq!(state.entries(), [Entry::Create]);
+
+    assert!(key(&mut state, Key::Enter, false, false));
+
+    assert_eq!(
+      state.selection,
+      Selection::Project(state.project().unwrap())
+    );
+
+    assert_eq!(state.composer.text, "zzz");
+
+    assert!(key(&mut state, Key::Command('k'), true, false));
+
+    assert!(key(&mut state, Key::Escape, false, false));
+
+    assert_eq!(state.palette, Visibility::Hidden);
   }
 
   #[test]

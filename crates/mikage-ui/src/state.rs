@@ -8,6 +8,7 @@ pub(crate) struct State {
   pub(crate) alerts: Vec<Alert>,
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) badge: u32,
+  pub(crate) choice: usize,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Connection>,
@@ -20,8 +21,10 @@ pub(crate) struct State {
   pub(crate) menu: Option<String>,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
+  pub(crate) palette: Visibility,
   pub(crate) path: TextEdit,
   pub(crate) picker: bool,
+  pub(crate) query: TextEdit,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) review: bool,
   pub(crate) scrolled: Live<f32>,
@@ -115,6 +118,33 @@ impl State {
     }
   }
 
+  pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
+    self.palette = Visibility::Hidden;
+
+    match entry {
+      Entry::Action(action) => {
+        action.perform(self, tx);
+      }
+      Entry::Create => {
+        if let Some(project) = self.project() {
+          self.select(Selection::Project(project));
+          self.composer = TextEdit::new(self.query.text.trim());
+          tx.focus_when_shown("composer", false);
+        }
+      }
+      Entry::Project(project) => {
+        self.select(Selection::Project(project));
+        tx.focus_when_shown("composer", false);
+      }
+      Entry::Thread(thread, _) => {
+        self.select(Selection::Thread(thread));
+        tx.focus_when_shown("composer", false);
+      }
+    }
+
+    self.query = TextEdit::default();
+  }
+
   pub(crate) fn configure(&mut self, option: String, value: String) {
     let Some(thread) = self.thread() else {
       self.config.insert(option, value);
@@ -125,6 +155,65 @@ impl State {
       client.configure(thread, option, value).await?;
       Ok(())
     });
+  }
+
+  pub(crate) fn entries(&self) -> Vec<Entry> {
+    let query = self.query.text.trim();
+
+    let matches = |text: &str| {
+      query.is_empty()
+        || !rune_kit::search::Fold::default()
+          .find(text, query)
+          .is_empty()
+    };
+
+    let projects = self.projects();
+
+    let threads = projects.iter().flat_map(|project| {
+      let name = self.model.projects()[project].name.as_str();
+
+      self
+        .threads(*project)
+        .into_iter()
+        .filter(move |(thread, _)| {
+          matches(&self.model.threads()[thread].title) || matches(name)
+        })
+    });
+
+    let mut threads = threads.collect::<Vec<(ThreadId, Status)>>();
+
+    threads.sort_by_key(|(_, status)| *status != Status::NeedsYou);
+
+    let entries = threads
+      .into_iter()
+      .map(|(thread, status)| Entry::Thread(thread, status))
+      .chain(
+        projects
+          .iter()
+          .filter(|project| matches(&self.model.projects()[project].name))
+          .map(|project| Entry::Project(*project)),
+      )
+      .chain(
+        Action::ALL
+          .into_iter()
+          .filter(|action| action.available(self) && matches(action.name()))
+          .map(Entry::Action),
+      )
+      .collect::<Vec<Entry>>();
+
+    if entries.is_empty() && !query.is_empty() && self.project().is_some() {
+      return vec![Entry::Create];
+    }
+
+    entries
+  }
+
+  pub(crate) fn failed(&self) -> Option<RunId> {
+    self
+      .thread()
+      .and_then(|thread| self.last_run(thread))
+      .filter(|(_, run)| matches!(run.state, RunState::Failed { .. }))
+      .map(|(id, _)| id)
   }
 
   pub(crate) fn focus(&mut self, focused: bool) {
@@ -182,6 +271,7 @@ impl State {
       alerts: Vec::new(),
       asked: HashMap::new(),
       badge: 0,
+      choice: 0,
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
@@ -194,8 +284,10 @@ impl State {
       menu: None,
       model: mikage_protocol::State::default(),
       offline: false,
+      palette: Visibility::Hidden,
       path: TextEdit::default(),
       picker: false,
+      query: TextEdit::default(),
       receiver,
       review: false,
       scrolled: Live::new(0.0),
@@ -209,6 +301,15 @@ impl State {
       waker: None,
       window: WindowFocus::Focused,
     }
+  }
+
+  pub(crate) fn numbered(&self, index: usize) -> Option<ThreadId> {
+    self
+      .projects()
+      .into_iter()
+      .flat_map(|project| self.threads(project))
+      .nth(index)
+      .map(|(thread, _)| thread)
   }
 
   pub(crate) fn open_project(&mut self) {
