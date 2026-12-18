@@ -1,3 +1,3 @@
 ## mikage
 
-**mikage** is a control plane for coding agents.
+**mikage** is a native control plane for coding agents.
