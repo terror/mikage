@@ -25,9 +25,6 @@ impl Arguments {
 
     tokio::runtime::Runtime::new()
       .context(error::Runtime)?
-      .block_on(async {
-        let daemon = Daemon::open(&data, Harness::builtins())?;
-        self.subcommand.run(daemon).await
-      })
+      .block_on(self.subcommand.run(&data))
   }
 }

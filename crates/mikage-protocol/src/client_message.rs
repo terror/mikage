@@ -4,7 +4,7 @@ use super::*;
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum ClientMessage {
   Command { command: Command, id: u64 },
-  Subscribe { after: Option<u64> },
+  Subscribe { after: Option<u64>, id: u64 },
 }
 
 #[cfg(test)]
@@ -30,8 +30,11 @@ mod tests {
     );
 
     case(
-      &ClientMessage::Subscribe { after: Some(1) },
-      r#"{"type":"subscribe","after":1}"#,
+      &ClientMessage::Subscribe {
+        after: Some(1),
+        id: 0,
+      },
+      r#"{"type":"subscribe","after":1,"id":0}"#,
     );
   }
 }

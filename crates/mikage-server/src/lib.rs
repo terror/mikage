@@ -1,9 +1,17 @@
 use {
-  self::{live::Live, repository::Repository, store::Store},
+  self::{
+    live::Live, outgoing::Outgoing, peer::Peer, repository::Repository,
+    store::Store,
+  },
   camino::{Utf8Path, Utf8PathBuf},
+  futures_util::{
+    SinkExt, StreamExt,
+    stream::{SplitSink, SplitStream},
+  },
   mikage_protocol::{
-    ApprovalId, ApprovalResponse, Event, HarnessName, Record, SessionId, State,
-    StateError, StopReason, Thread, ThreadId, Update,
+    ApprovalId, ApprovalResponse, ClientMessage, Command, Event, HarnessName,
+    Record, Response, ServerMessage, SessionId, State, StateError, StopReason,
+    Thread, ThreadId, Update,
   },
   mikage_provider_acp::{
     Agent, Client, Harness, Incoming, Normalize, Permission, v1,
@@ -13,25 +21,48 @@ use {
   std::{
     backtrace::Backtrace,
     collections::HashMap,
+    fmt::{self, Display, Formatter},
     fs::File,
-    io,
+    io::{self, Write},
+    net::SocketAddr,
+    os::unix::fs::OpenOptionsExt,
     string::FromUtf8Error,
     sync::{Arc, Mutex},
   },
   tokio::{
-    process::Command,
-    sync::{broadcast, oneshot, watch},
-    task::JoinHandle,
+    net::{TcpListener, TcpStream},
+    sync::{broadcast, mpsc, oneshot, watch},
+    task::{JoinHandle, JoinSet},
   },
+  tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{
+      self, Message,
+      http::{StatusCode, header},
+    },
+  },
+  uuid::Uuid,
 };
 
-pub use self::{daemon::Daemon, error::Error, worktree::Worktree};
+pub use self::{
+  daemon::Daemon, error::Error, server::Server, token::Token,
+  worktree::Worktree,
+};
+
+#[cfg(test)]
+use self::fixture::Fixture;
 
 mod daemon;
 mod error;
+#[cfg(test)]
+mod fixture;
 mod live;
+mod outgoing;
+mod peer;
 mod repository;
+mod server;
 mod store;
+mod token;
 mod worktree;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

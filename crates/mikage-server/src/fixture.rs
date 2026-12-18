@@ -1,0 +1,85 @@
+use {super::*, tempfile::TempDir};
+
+pub(crate) struct Fixture {
+  _dir: TempDir,
+  pub(crate) daemon: Daemon,
+  pub(crate) data: Utf8PathBuf,
+  pub(crate) repository: Utf8PathBuf,
+}
+
+impl Fixture {
+  pub(crate) fn new() -> Self {
+    let dir = TempDir::new().unwrap();
+
+    let root =
+      Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
+
+    let repository = root.join("repository");
+
+    std::fs::create_dir(&repository).unwrap();
+
+    for args in [
+      &["init", "-q"][..],
+      &[
+        "-c",
+        "user.name=foo",
+        "-c",
+        "user.email=foo@bar",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "foo",
+      ],
+    ] {
+      assert!(
+        std::process::Command::new("git")
+          .arg("-C")
+          .arg(&repository)
+          .args(args)
+          .status()
+          .unwrap()
+          .success()
+      );
+    }
+
+    let script = r#"
+      echo foo >&2
+      read line
+      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
+      read line
+      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
+      read line
+      echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
+      echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
+      read line
+      case "$line" in
+        *'"optionId":"allow"'*) reason=end_turn ;;
+        *) reason=refusal ;;
+      esac
+      echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"stopReason\":\"$reason\"}}"
+      cat
+    "#;
+
+    let data = root.join("data");
+
+    let daemon = Daemon::open(
+      &data,
+      vec![Harness {
+        args: vec!["-c".into(), script.into()],
+        name: "foo".parse().unwrap(),
+        program: "sh".into(),
+      }],
+    )
+    .unwrap();
+
+    Self {
+      _dir: dir,
+      daemon,
+      data,
+      repository,
+    }
+  }
+}

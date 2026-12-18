@@ -1,0 +1,201 @@
+use super::*;
+
+pub struct Server {
+  daemon: Daemon,
+  listener: TcpListener,
+  token: Arc<Token>,
+}
+
+impl Server {
+  pub async fn bind(
+    daemon: Daemon,
+    address: SocketAddr,
+    token: Token,
+  ) -> Result<Self> {
+    let listener = TcpListener::bind(address)
+      .await
+      .context(error::Bind { address })?;
+
+    Ok(Self {
+      daemon,
+      listener,
+      token: Arc::new(token),
+    })
+  }
+
+  pub fn local_addr(&self) -> Result<SocketAddr> {
+    self.listener.local_addr().context(error::LocalAddress)
+  }
+
+  pub async fn run(self) -> Result {
+    loop {
+      let (stream, address) =
+        self.listener.accept().await.context(error::Accept)?;
+
+      let peer = Peer {
+        daemon: self.daemon.clone(),
+        token: self.token.clone(),
+      };
+
+      tokio::spawn(async move {
+        if let Err(error) = peer.serve(stream).await {
+          eprintln!("error: connection from {address}: {error}");
+        }
+      });
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*,
+    tokio_tungstenite::{
+      MaybeTlsStream, tungstenite::client::IntoClientRequest,
+    },
+  };
+
+  struct Client(WebSocketStream<MaybeTlsStream<TcpStream>>);
+
+  impl Client {
+    async fn recv(&mut self) -> ServerMessage {
+      let Message::Text(text) = self.0.next().await.unwrap().unwrap() else {
+        panic!("expected text message");
+      };
+
+      serde_json::from_str(&text).unwrap()
+    }
+
+    async fn send(&mut self, message: &ClientMessage) {
+      self
+        .0
+        .send(Message::text(serde_json::to_string(message).unwrap()))
+        .await
+        .unwrap();
+    }
+  }
+
+  async fn server(fixture: &Fixture) -> (SocketAddr, Token) {
+    let token = Token::load_or_generate(&fixture.data).unwrap();
+
+    let server = Server::bind(
+      fixture.daemon.clone(),
+      "127.0.0.1:0".parse().unwrap(),
+      Token::load_or_generate(&fixture.data).unwrap(),
+    )
+    .await
+    .unwrap();
+
+    let address = server.local_addr().unwrap();
+
+    tokio::spawn(server.run());
+
+    (address, token)
+  }
+
+  #[tokio::test]
+  async fn rpc() {
+    let fixture = Fixture::new();
+
+    let (address, token) = server(&fixture).await;
+
+    let mut request = format!("ws://{address}").into_client_request().unwrap();
+
+    request.headers_mut().insert(
+      header::AUTHORIZATION,
+      format!("Bearer {token}").parse().unwrap(),
+    );
+
+    let mut client =
+      Client(tokio_tungstenite::connect_async(request).await.unwrap().0);
+
+    client
+      .send(&ClientMessage::Command {
+        command: Command::CreateThread {
+          repository: fixture.repository.clone(),
+          title: "foo".into(),
+        },
+        id: 0,
+      })
+      .await;
+
+    let ServerMessage::Response {
+      id: 0,
+      response: Response::ThreadCreated { thread },
+    } = client.recv().await
+    else {
+      panic!("expected thread created response");
+    };
+
+    client
+      .send(&ClientMessage::Subscribe { after: None, id: 1 })
+      .await;
+
+    let worktree = fixture.daemon.state().borrow().threads()[&thread]
+      .worktree
+      .clone();
+
+    assert_eq!(
+      client.recv().await,
+      ServerMessage::Event(Record {
+        event: Event::ThreadCreated {
+          id: thread,
+          repository: fixture.repository.clone(),
+          title: "foo".into(),
+          worktree,
+        },
+        sequence: 1,
+      }),
+    );
+
+    assert_eq!(
+      client.recv().await,
+      ServerMessage::Response {
+        id: 1,
+        response: Response::Done,
+      },
+    );
+
+    client
+      .send(&ClientMessage::Command {
+        command: Command::CloseThread { thread },
+        id: 2,
+      })
+      .await;
+
+    let mut messages = vec![client.recv().await, client.recv().await];
+
+    messages.sort_by_key(|message| serde_json::to_string(message).unwrap());
+
+    assert_eq!(
+      messages,
+      [
+        ServerMessage::Event(Record {
+          event: Event::ThreadClosed { id: thread },
+          sequence: 2,
+        }),
+        ServerMessage::Response {
+          id: 2,
+          response: Response::Done,
+        },
+      ],
+    );
+  }
+
+  #[tokio::test]
+  async fn unauthorized() {
+    let fixture = Fixture::new();
+
+    let (address, _) = server(&fixture).await;
+
+    let tungstenite::Error::Http(response) =
+      tokio_tungstenite::connect_async(format!("ws://{address}"))
+        .await
+        .unwrap_err()
+    else {
+      panic!("expected http error");
+    };
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+  }
+}

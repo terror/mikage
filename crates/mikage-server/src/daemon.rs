@@ -92,6 +92,36 @@ impl Daemon {
     self.append(Event::SessionEnded { id })
   }
 
+  pub async fn execute(&self, command: Command) -> Result<Response> {
+    match command {
+      Command::CloseThread { thread } => {
+        self.close_thread(thread).await?;
+        Ok(Response::Done)
+      }
+      Command::CreateThread { repository, title } => {
+        Ok(Response::ThreadCreated {
+          thread: self.create_thread(&repository, &title).await?,
+        })
+      }
+      Command::EndSession { session } => {
+        self.end_session(session).await?;
+        Ok(Response::Done)
+      }
+      Command::Prompt { session, text } => Ok(Response::Prompted {
+        stop_reason: self.prompt(session, &text).await?,
+      }),
+      Command::Resolve { approval, response } => {
+        self.resolve(approval, response).await?;
+        Ok(Response::Done)
+      }
+      Command::StartSession { harness, thread } => {
+        Ok(Response::SessionStarted {
+          session: self.start_session(thread, &harness).await?,
+        })
+      }
+    }
+  }
+
   pub fn open(data: &Utf8Path, harnesses: Vec<Harness>) -> Result<Self> {
     let logs = data.join(Self::LOGS);
 
@@ -327,89 +357,7 @@ mod tests {
       AgentEvent, Approval, ApprovalOption, ApprovalOptionKind, SessionState,
       ThreadState,
     },
-    std::process::Command,
-    tempfile::TempDir,
   };
-
-  struct Fixture {
-    _dir: TempDir,
-    daemon: Daemon,
-    repository: Utf8PathBuf,
-  }
-
-  impl Fixture {
-    fn new() -> Self {
-      let dir = TempDir::new().unwrap();
-
-      let root =
-        Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
-
-      let repository = root.join("repository");
-
-      std::fs::create_dir(&repository).unwrap();
-
-      for args in [
-        &["init", "-q"][..],
-        &[
-          "-c",
-          "user.name=foo",
-          "-c",
-          "user.email=foo@bar",
-          "-c",
-          "commit.gpgsign=false",
-          "commit",
-          "-q",
-          "--allow-empty",
-          "-m",
-          "foo",
-        ],
-      ] {
-        assert!(
-          Command::new("git")
-            .arg("-C")
-            .arg(&repository)
-            .args(args)
-            .status()
-            .unwrap()
-            .success()
-        );
-      }
-
-      let script = r#"
-        echo foo >&2
-        read line
-        echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-        read line
-        echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
-        read line
-        echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
-        echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
-        read line
-        case "$line" in
-          *'"optionId":"allow"'*) reason=end_turn ;;
-          *) reason=refusal ;;
-        esac
-        echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"stopReason\":\"$reason\"}}"
-        cat
-      "#;
-
-      let daemon = Daemon::open(
-        &root.join("data"),
-        vec![Harness {
-          args: vec!["-c".into(), script.into()],
-          name: "foo".parse().unwrap(),
-          program: "sh".into(),
-        }],
-      )
-      .unwrap();
-
-      Self {
-        _dir: dir,
-        daemon,
-        repository,
-      }
-    }
-  }
 
   #[tokio::test]
   async fn errors() {

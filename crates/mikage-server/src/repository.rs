@@ -1,4 +1,4 @@
-use super::*;
+use {super::*, tokio::process::Command};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Repository {

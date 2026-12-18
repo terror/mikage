@@ -13,11 +13,6 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
-  #[snafu(transparent)]
-  Daemon {
-    backtrace: Option<Backtrace>,
-    source: mikage_server::Error,
-  },
   #[snafu(display("failed to determine data directory"))]
   DataDir { backtrace: Option<Backtrace> },
   #[snafu(display("data directory is not valid UTF-8"))]
@@ -29,6 +24,11 @@ pub(crate) enum Error {
   Runtime {
     backtrace: Option<Backtrace>,
     source: io::Error,
+  },
+  #[snafu(transparent)]
+  Server {
+    backtrace: Option<Backtrace>,
+    source: mikage_server::Error,
   },
   #[snafu(display("failed to read from standard input"))]
   Stdin {

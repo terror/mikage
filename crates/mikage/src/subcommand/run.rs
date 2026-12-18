@@ -35,7 +35,9 @@ impl Run {
       })
   }
 
-  pub(crate) async fn run(self, daemon: Daemon) -> Result {
+  pub(crate) async fn run(self, data: &Utf8Path) -> Result {
+    let daemon = Daemon::open(data, Harness::builtins())?;
+
     let repository = match self.repository {
       Some(repository) => repository,
       None => {

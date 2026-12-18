@@ -1,0 +1,183 @@
+use super::*;
+
+pub(crate) struct Peer {
+  pub(crate) daemon: Daemon,
+  pub(crate) token: Arc<Token>,
+}
+
+impl Peer {
+  fn authorize(
+    bearer: &str,
+    request: &tungstenite::handshake::server::Request,
+    response: tungstenite::handshake::server::Response,
+  ) -> std::result::Result<
+    tungstenite::handshake::server::Response,
+    tungstenite::handshake::server::ErrorResponse,
+  > {
+    if request
+      .headers()
+      .get(header::AUTHORIZATION)
+      .is_some_and(|value| value.as_bytes() == bearer.as_bytes())
+    {
+      Ok(response)
+    } else {
+      let mut error = tungstenite::handshake::server::ErrorResponse::new(None);
+
+      *error.status_mut() = StatusCode::UNAUTHORIZED;
+
+      Err(error)
+    }
+  }
+
+  async fn execute(
+    daemon: Daemon,
+    command: Command,
+    id: u64,
+    sender: mpsc::UnboundedSender<Outgoing>,
+  ) {
+    let message = match daemon.execute(command).await {
+      Ok(response) => ServerMessage::Response { id, response },
+      Err(error) => ServerMessage::Error {
+        id,
+        message: error.to_string(),
+      },
+    };
+
+    sender.send(Outgoing::Message(message)).ok();
+  }
+
+  async fn forward(
+    daemon: Daemon,
+    after: u64,
+    id: u64,
+    sender: mpsc::UnboundedSender<Outgoing>,
+  ) {
+    let mut updates = daemon.updates();
+
+    let (records, mut events) = match daemon.subscribe(after) {
+      Ok(subscription) => subscription,
+      Err(error) => {
+        sender
+          .send(Outgoing::Message(ServerMessage::Error {
+            id,
+            message: error.to_string(),
+          }))
+          .ok();
+        return;
+      }
+    };
+
+    let replay = records.into_iter().map(ServerMessage::Event).chain([
+      ServerMessage::Response {
+        id,
+        response: Response::Done,
+      },
+    ]);
+
+    for message in replay {
+      if sender.send(Outgoing::Message(message)).is_err() {
+        return;
+      }
+    }
+
+    loop {
+      let message = tokio::select! {
+        event = events.recv() => event.map(ServerMessage::Event),
+        update = updates.recv() => {
+          update.map(|update| ServerMessage::Update { update })
+        }
+      };
+
+      let Ok(message) = message else {
+        sender.send(Outgoing::Close).ok();
+        return;
+      };
+
+      if sender.send(Outgoing::Message(message)).is_err() {
+        return;
+      }
+    }
+  }
+
+  async fn read(
+    &self,
+    mut stream: SplitStream<WebSocketStream<TcpStream>>,
+    sender: mpsc::UnboundedSender<Outgoing>,
+  ) -> Result {
+    let mut tasks = JoinSet::new();
+
+    loop {
+      tokio::select! {
+        Some(_) = tasks.join_next() => {}
+        message = stream.next() => {
+          let Some(message) = message else {
+            return Ok(());
+          };
+
+          let text = match message.context(error::WebSocketReceive)? {
+            Message::Close(_) => return Ok(()),
+            Message::Text(text) => text,
+            _ => continue,
+          };
+
+          match serde_json::from_str::<ClientMessage>(&text)
+            .context(error::ClientMessageDeserialize)?
+          {
+            ClientMessage::Command { command, id } => {
+              tasks.spawn(Self::execute(
+                self.daemon.clone(),
+                command,
+                id,
+                sender.clone(),
+              ));
+            }
+            ClientMessage::Subscribe { after, id } => {
+              tasks.spawn(Self::forward(
+                self.daemon.clone(),
+                after.unwrap_or_default(),
+                id,
+                sender.clone(),
+              ));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  pub(crate) async fn serve(self, stream: TcpStream) -> Result {
+    let bearer = format!("Bearer {}", self.token);
+
+    let websocket =
+      tokio_tungstenite::accept_hdr_async(stream, |request: &_, response| {
+        Self::authorize(&bearer, request, response)
+      })
+      .await
+      .context(error::Handshake)?;
+
+    let (sink, stream) = websocket.split();
+
+    let (sender, receiver) = mpsc::unbounded_channel();
+
+    tokio::select! {
+      result = Self::write(sink, receiver) => result,
+      result = self.read(stream, sender) => result,
+    }
+  }
+
+  async fn write(
+    mut sink: SplitSink<WebSocketStream<TcpStream>, Message>,
+    mut receiver: mpsc::UnboundedReceiver<Outgoing>,
+  ) -> Result {
+    while let Some(Outgoing::Message(message)) = receiver.recv().await {
+      sink
+        .send(Message::text(serde_json::to_string(&message).unwrap()))
+        .await
+        .context(error::WebSocketSend)?;
+    }
+
+    sink.close().await.ok();
+
+    Ok(())
+  }
+}
