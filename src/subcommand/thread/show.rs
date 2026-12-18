@@ -1,0 +1,67 @@
+use super::*;
+
+#[derive(Parser)]
+pub(crate) struct Show {
+  #[arg(long, help = "Print JSON")]
+  json: bool,
+  thread: ThreadId,
+}
+
+#[derive(Serialize)]
+struct Shown<'a> {
+  id: ThreadId,
+  runs: Vec<ShownRun<'a>>,
+  #[serde(flatten)]
+  thread: &'a Thread,
+}
+
+#[derive(Serialize)]
+struct ShownRun<'a> {
+  id: RunId,
+  #[serde(flatten)]
+  run: &'a Run,
+}
+
+impl Show {
+  pub(crate) fn run(self, remote: &Remote) -> Result {
+    let thread = remote.thread(self.thread)?;
+
+    let runs = remote
+      .state
+      .runs()
+      .iter()
+      .filter(|(_, run)| remote.owns(self.thread, run.session))
+      .map(|(id, run)| ShownRun { id: *id, run })
+      .collect::<Vec<ShownRun>>();
+
+    if self.json {
+      json(&Shown {
+        id: self.thread,
+        runs,
+        thread,
+      });
+
+      return Ok(());
+    }
+
+    println!("{}\n{}", thread.title, thread.worktree);
+
+    for ShownRun { run, .. } in runs {
+      println!("\n> {}", run.prompt);
+
+      for item in run.transcript.items() {
+        if let Item::Message { text } = item {
+          println!("{text}");
+        }
+      }
+
+      match &run.state {
+        RunState::Completed { stop_reason } => println!("[{stop_reason:?}]"),
+        RunState::Failed { message } => println!("[failed: {message}]"),
+        RunState::Running => println!("[running]"),
+      }
+    }
+
+    Ok(())
+  }
+}

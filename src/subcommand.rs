@@ -2,6 +2,7 @@ use super::*;
 
 mod run;
 mod serve;
+mod thread;
 
 #[derive(Parser)]
 pub(crate) enum Subcommand {
@@ -9,6 +10,8 @@ pub(crate) enum Subcommand {
   Run(run::Run),
   #[command(about = "Serve the control plane over WebSocket")]
   Serve(serve::Serve),
+  #[command(about = "Manage threads", name = "thread")]
+  Thread(thread::Threads),
 }
 
 impl Subcommand {
@@ -16,6 +19,7 @@ impl Subcommand {
     match self {
       Self::Run(run) => run.run(data).await,
       Self::Serve(serve) => serve.run(data).await,
+      Self::Thread(threads) => threads.run(data).await,
     }
   }
 }

@@ -1,15 +1,19 @@
 use {
-  self::{arguments::Arguments, error::Error, subcommand::Subcommand},
+  self::{
+    arguments::Arguments, error::Error, remote::Remote, subcommand::Subcommand,
+  },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
   mikage_client::{Client, Notification},
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
-    AgentEvent, ApprovalOption, ApprovalResponse, Event, HarnessName, RunState,
-    State, StateError, Update,
+    AgentEvent, ApprovalOption, ApprovalResponse, Event, HarnessName, Item,
+    Run, RunId, RunState, ServerMessage, SessionId, SessionState, State,
+    StateError, Thread, ThreadId, ThreadState, Update,
   },
   mikage_provider_acp::Harness,
   mikage_server::{Server, Token},
+  serde::Serialize,
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
@@ -18,11 +22,15 @@ use {
     net::SocketAddr,
     process::ExitCode,
   },
-  tokio::io::{AsyncBufReadExt, BufReader},
+  tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    sync::mpsc,
+  },
 };
 
 mod arguments;
 mod error;
+mod remote;
 mod subcommand;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

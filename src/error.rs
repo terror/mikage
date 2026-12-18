@@ -57,4 +57,14 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("thread `{id}` has no running run"))]
+  ThreadIdle {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` not found"))]
+  ThreadNotFound {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
 }
