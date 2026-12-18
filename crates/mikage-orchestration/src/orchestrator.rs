@@ -263,20 +263,28 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub fn create_thread(
+  pub async fn create_thread(
     &self,
     command: CommandId,
     project: ProjectId,
     title: &str,
+    base: Option<&str>,
   ) -> Result<ThreadId> {
-    self.project(project)?;
+    let root = self.project(project)?.root;
+
+    let base = match base {
+      Some(base) => {
+        Some(Repository::discover(&root).await?.resolve(base).await?)
+      }
+      None => None,
+    };
 
     let id = ThreadId::generate();
 
     self.commit(Commit {
       enqueue: vec![Self::enqueue(
         command,
-        &Effect::AddWorktree { thread: id },
+        &Effect::AddWorktree { base, thread: id },
       )],
       events: vec![Event::ThreadCreated {
         id,
@@ -369,7 +377,10 @@ impl Orchestrator {
     let mut enqueue = Vec::new();
 
     if isolated {
-      enqueue.push(Self::enqueue(command, &Effect::AddWorktree { thread }));
+      enqueue.push(Self::enqueue(
+        command,
+        &Effect::AddWorktree { base: None, thread },
+      ));
     }
 
     enqueue.push(Self::enqueue(
@@ -503,8 +514,22 @@ impl Orchestrator {
         self.configure(thread, option, value).await?;
         Ok(Response::Done)
       }
-      Command::CreateThread { project, title } => Ok(Response::ThreadCreated {
-        thread: self.create_thread(command, project, &title)?,
+      Command::Branches { project } => {
+        let (branches, current) =
+          Repository::discover(&self.project(project)?.root)
+            .await?
+            .branches()
+            .await?;
+        Ok(Response::Branches { branches, current })
+      }
+      Command::CreateThread {
+        base,
+        project,
+        title,
+      } => Ok(Response::ThreadCreated {
+        thread: self
+          .create_thread(command, project, &title, base.as_deref())
+          .await?,
       }),
       Command::Delegate {
         harness,
@@ -580,16 +605,21 @@ impl Orchestrator {
     let thread = self.thread(id)?;
 
     match effect {
-      Effect::AddWorktree { .. } => {
-        if !thread.worktree.exists() {
-          let base = match thread.parent {
-            Some(parent) => {
+      Effect::AddWorktree { base, .. } => {
+        let root = self.project(thread.project)?.root;
+
+        let fresh = !thread.worktree.exists();
+
+        if fresh {
+          let base = match (base, thread.parent) {
+            (Some(base), _) => Some(base.clone()),
+            (None, Some(parent)) => {
               Some(Repository::head(&self.thread(parent)?.worktree).await?)
             }
-            None => None,
+            (None, None) => None,
           };
 
-          Repository::discover(&self.project(thread.project)?.root)
+          Repository::discover(&root)
             .await?
             .add_worktree(
               &thread.worktree,
@@ -597,6 +627,16 @@ impl Orchestrator {
               base.as_deref(),
             )
             .await?;
+        }
+
+        if (fresh
+          || matches!(thread.worktree_state, WorktreeState::Setup { .. }))
+          && let Err(error) = self.setup(id, &thread.worktree, &root).await
+        {
+          return Ok(vec![Event::WorktreeFailed {
+            message: error.to_string(),
+            thread: id,
+          }]);
         }
 
         Ok(vec![Event::WorktreeAdded {
@@ -1302,6 +1342,24 @@ impl Orchestrator {
       })
   }
 
+  async fn setup(
+    &self,
+    thread: ThreadId,
+    worktree: &Utf8Path,
+    root: &Utf8Path,
+  ) -> Result {
+    for command in Setup::load(worktree).await?.commands() {
+      self.append(Event::WorktreeSetup {
+        command: command.clone(),
+        thread,
+      })?;
+
+      Setup::run(command, worktree, root).await?;
+    }
+
+    Ok(())
+  }
+
   fn start(&self, session: SessionId, run: RunId, text: &str) -> Result {
     let live = self.session(session)?;
 
@@ -1355,7 +1413,7 @@ impl Orchestrator {
           .threads()
           .values()
           .filter(|other| other.worktree == current.worktree)
-          .all(|other| other.worktree_state != WorktreeState::Adding)
+          .all(|other| !other.worktree_state.pending())
       })
       .await
       .ok();
@@ -1789,7 +1847,9 @@ mod tests {
           .await
           .unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     let session = orchestrator
@@ -1861,7 +1921,9 @@ mod tests {
         CommandId::generate(),
         orchestrator.open_project(repository).await.unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     assert_eq!(
@@ -1917,7 +1979,8 @@ mod tests {
     );
 
     let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo")
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
       .unwrap();
 
     let (records, mut events) = orchestrator.subscribe(0).unwrap();
@@ -2050,7 +2113,7 @@ mod tests {
         Commit {
           enqueue: vec![Orchestrator::enqueue(
             CommandId::generate(),
-            &Effect::AddWorktree { thread },
+            &Effect::AddWorktree { base: None, thread },
           )],
           events: vec![
             Event::ProjectCreated {
@@ -2085,6 +2148,89 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn base() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = &fixture.repository;
+
+    let git = |args: &[&str]| {
+      let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repository)
+        .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .unwrap();
+      assert!(output.status.success());
+      String::from_utf8(output.stdout)
+        .unwrap()
+        .trim_end()
+        .to_owned()
+    };
+
+    for (branch, setup) in [
+      ("foo", r#"setup = ["echo $MIKAGE_ROOT > bar"]"#),
+      ("baz", r#"setup = ["exit 3"]"#),
+    ] {
+      git(&["checkout", "-q", "-b", branch]);
+      std::fs::write(repository.join(".mikage.toml"), setup).unwrap();
+      git(&["add", "."]);
+      git(&["commit", "-q", "-m", branch]);
+      git(&["checkout", "-q", "-"]);
+    }
+
+    let project = orchestrator.open_project(repository).await.unwrap();
+
+    let create = |base| {
+      orchestrator.create_thread(CommandId::generate(), project, "qux", base)
+    };
+
+    assert_eq!(
+      create(Some("quux")).await.unwrap_err().to_string(),
+      "no branch or commit named `quux`",
+    );
+
+    let settled = |thread| async move {
+      orchestrator
+        .state()
+        .wait_for(|state| !state.threads()[&thread].worktree_state.pending())
+        .await
+        .unwrap()
+        .threads()[&thread]
+        .clone()
+    };
+
+    let thread = settled(create(Some("foo")).await.unwrap()).await;
+
+    assert_eq!(thread.worktree_state, WorktreeState::Ready);
+
+    assert_eq!(thread.base, Some(git(&["rev-parse", "foo"])));
+
+    assert_eq!(
+      std::fs::read_to_string(thread.worktree.join("bar")).unwrap(),
+      format!("{repository}\n"),
+    );
+
+    let thread = settled(create(Some("baz")).await.unwrap()).await;
+
+    assert_eq!(
+      thread.worktree_state,
+      WorktreeState::Failed {
+        message: "setup command `exit 3` failed with exit status: 3\n".into(),
+      },
+    );
+
+    let thread = settled(create(None).await.unwrap()).await;
+
+    assert_eq!(thread.worktree_state, WorktreeState::Ready);
+
+    assert!(!thread.worktree.join(".mikage.toml").exists());
+  }
+
+  #[tokio::test]
   async fn receipts() {
     let fixture = Fixture::default();
 
@@ -2101,6 +2247,7 @@ mod tests {
       orchestrator.execute(
         Some(request),
         Command::CreateThread {
+          base: None,
           project,
           title: "foo".into(),
         },
@@ -2127,7 +2274,9 @@ mod tests {
         CommandId::generate(),
         orchestrator.open_project(repository).await.unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     let worktree = orchestrator.state().borrow().threads()[&thread]
@@ -2293,7 +2442,9 @@ mod tests {
           .await
           .unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     let run = orchestrator
@@ -2734,7 +2885,9 @@ mod tests {
         CommandId::generate(),
         state.threads()[&parent].project,
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     assert_eq!(
@@ -2761,7 +2914,9 @@ mod tests {
           .await
           .unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     let send = |text: &str| {
@@ -2892,7 +3047,9 @@ mod tests {
           .await
           .unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     orchestrator
@@ -2928,7 +3085,9 @@ mod tests {
           .await
           .unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     let session = orchestrator
@@ -3001,7 +3160,9 @@ mod tests {
           .await
           .unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     let session = orchestrator
@@ -3031,7 +3192,9 @@ mod tests {
           .await
           .unwrap(),
         "foo",
+        None,
       )
+      .await
       .unwrap();
 
     orchestrator

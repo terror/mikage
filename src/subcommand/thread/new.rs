@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Parser)]
 pub(crate) struct New {
+  #[arg(long, help = "Cut the worktree from <BASE>")]
+  base: Option<String>,
   #[arg(long, help = "Print JSON")]
   json: bool,
   #[arg(long, help = "Create thread in <REPOSITORY>")]
@@ -22,7 +24,10 @@ impl New {
 
     let project = remote.client.open_project(&repository).await?;
 
-    let thread = remote.client.create_thread(project, &self.title).await?;
+    let thread = remote
+      .client
+      .create_thread(project, &self.title, self.base.as_deref())
+      .await?;
 
     if self.json {
       json(&serde_json::json!({ "thread": thread }));

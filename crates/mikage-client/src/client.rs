@@ -12,6 +12,16 @@ pub struct Client {
 }
 
 impl Client {
+  pub async fn branches(
+    &self,
+    project: ProjectId,
+  ) -> Result<(Vec<String>, Option<String>)> {
+    match self.execute(Command::Branches { project }).await? {
+      Response::Branches { branches, current } => Ok((branches, current)),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   #[must_use]
   pub fn build(&self) -> Option<&str> {
     self.build.as_deref()
@@ -86,9 +96,11 @@ impl Client {
     &self,
     project: ProjectId,
     title: &str,
+    base: Option<&str>,
   ) -> Result<ThreadId> {
     match self
       .execute(Command::CreateThread {
+        base: base.map(str::to_owned),
         project,
         title: title.into(),
       })

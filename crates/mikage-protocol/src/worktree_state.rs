@@ -6,4 +6,12 @@ pub enum WorktreeState {
   Adding,
   Failed { message: String },
   Ready,
+  Setup { command: String },
+}
+
+impl WorktreeState {
+  #[must_use]
+  pub fn pending(&self) -> bool {
+    matches!(self, Self::Adding | Self::Setup { .. })
+  }
 }

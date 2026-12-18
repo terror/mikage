@@ -32,6 +32,7 @@ mod tests {
     case(
       &ClientMessage::Command {
         command: Command::CreateThread {
+          base: None,
           project: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
           title: "bar".into(),
         },

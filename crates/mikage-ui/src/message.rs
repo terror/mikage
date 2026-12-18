@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) enum Message {
+  Branches(ProjectId, Vec<String>, Option<String>),
   CancelFailed(RunId),
   Connected(Connection),
   Diff(ThreadId, Vec<FileDiff>),

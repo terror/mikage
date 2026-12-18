@@ -16,7 +16,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   let strip = match (shown, pending, running) {
     (false, Some(_), _) => Some(held(theme)),
     (false, None, Some(run)) => Some(strip(s, theme, run, now)),
-    _ => notice(s, theme),
+    _ => worktree(s, theme).or_else(|| notice(s, theme)),
   };
 
   let face = match pending.filter(|_| shown) {
@@ -37,6 +37,50 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   }
 
   card.child(face)
+}
+
+fn branch(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
+
+  if s.thread().is_some() {
+    return None;
+  }
+
+  let (branches, current) = s.branches.get(&s.hero()?)?;
+
+  let label = s.base.clone().or_else(|| current.clone())?;
+
+  let menu = branches
+    .iter()
+    .take(40)
+    .fold(PopupMenu::new(), |menu, branch| {
+      menu.item(PopupItem::new(branch.clone(), branch))
+    });
+
+  let current = current.clone();
+
+  Some(
+    chip::chip(
+      theme,
+      Some(&glyph::BRANCH),
+      label,
+      typography::UI,
+      p.ink_tertiary,
+    )
+    .key("branch")
+    .max_w(200.0)
+    .help("Branch to start from")
+    .hover_fill(p.fill_hover)
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      let current = current.clone();
+
+      tx.popup_menu(menu.clone(), "branch", move |s: &mut State, picked, _| {
+        if let Some(picked) = picked.map(ToString::to_string) {
+          s.base = (Some(&picked) != current.as_ref()).then_some(picked);
+        }
+      });
+    }),
+  )
 }
 
 fn current(s: &State) -> HarnessName {
@@ -97,6 +141,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .gap(space::SPACE_1_5)
         .center_y()
         .child(harness(s, theme))
+        .children(branch(s, theme))
         .children(options::options(s, theme))
         .child(el().grow(1.0))
         .children(
@@ -438,6 +483,52 @@ fn unavailable(
       }),
     )),
   }
+}
+
+fn worktree(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
+
+  let thread = s.model.threads().get(&s.thread()?)?;
+
+  let (status, title, detail) = match &thread.worktree_state {
+    WorktreeState::Adding => {
+      (Status::Working, "Creating worktree".to_owned(), None)
+    }
+    WorktreeState::Failed { message } => (
+      Status::Failed,
+      "Worktree setup failed".to_owned(),
+      Some(message.clone()),
+    ),
+    WorktreeState::Ready => return None,
+    WorktreeState::Setup { command } => (
+      Status::Working,
+      "Setting up".to_owned(),
+      Some(command.clone()),
+    ),
+  };
+
+  Some(
+    row()
+      .key("worktree-notice")
+      .w_full()
+      .h(32.0)
+      .pl(14.0)
+      .pr(space::SPACE_3)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(status_glyph::status_glyph(theme, status))
+      .child(text(title).font(typography::UI).color(p.ink))
+      .children(detail.map(|detail| {
+        text(detail.lines().next().unwrap_or_default().to_owned())
+          .font(typography::MONO_SM)
+          .color(p.ink_tertiary)
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .truncate_fade()
+          .help(detail)
+      })),
+  )
 }
 
 #[cfg(test)]

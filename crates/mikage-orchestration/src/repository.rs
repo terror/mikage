@@ -24,6 +24,35 @@ impl Repository {
     })
   }
 
+  pub(crate) async fn branches(&self) -> Result<(Vec<String>, Option<String>)> {
+    let refs = Self::git(
+      &self.root,
+      &[
+        "for-each-ref",
+        "--sort=-committerdate",
+        "--format=%(refname:lstrip=2)",
+        "refs/heads",
+        "refs/remotes",
+      ],
+    )
+    .await?;
+
+    let branches = refs
+      .lines()
+      .filter(|branch| {
+        !branch.starts_with("mikage/") && !branch.ends_with("/HEAD")
+      })
+      .map(str::to_owned)
+      .collect();
+
+    let current = Self::git(&self.root, &["branch", "--show-current"]).await?;
+
+    let current =
+      Some(current.trim_end().to_owned()).filter(|current| !current.is_empty());
+
+    Ok((branches, current))
+  }
+
   pub(crate) async fn diff(
     path: &Utf8Path,
     base: &str,
@@ -118,6 +147,25 @@ impl Repository {
     .await?;
 
     Ok(())
+  }
+
+  pub(crate) async fn resolve(&self, base: &str) -> Result<String> {
+    let revision = format!("{base}^{{commit}}");
+
+    Self::git(
+      &self.root,
+      &[
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        &revision,
+      ],
+    )
+    .await
+    .ok()
+    .map(|commit| commit.trim_end().to_owned())
+    .context(error::BaseNotFound { base })
   }
 
   pub(crate) fn root(&self) -> &Utf8Path {

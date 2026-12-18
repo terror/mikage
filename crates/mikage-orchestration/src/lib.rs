@@ -1,5 +1,8 @@
 use {
-  self::{effect::Effect, live::Live, repository::Repository, stream::Stream},
+  self::{
+    effect::Effect, live::Live, repository::Repository, setup::Setup,
+    stream::Stream,
+  },
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Command, CommandId, Event,
@@ -49,6 +52,7 @@ mod fixture;
 mod live;
 mod orchestrator;
 mod repository;
+mod setup;
 mod stream;
 mod tool_server;
 mod worktree;

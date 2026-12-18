@@ -3,6 +3,9 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Command {
+  Branches {
+    project: ProjectId,
+  },
   Cancel {
     run: RunId,
   },
@@ -15,6 +18,8 @@ pub enum Command {
     value: String,
   },
   CreateThread {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base: Option<String>,
     project: ProjectId,
     title: String,
   },

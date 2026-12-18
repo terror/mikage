@@ -186,6 +186,7 @@ mod tests {
     client
       .send(&ClientMessage::Command {
         command: Command::CreateThread {
+          base: None,
           project,
           title: "foo".into(),
         },

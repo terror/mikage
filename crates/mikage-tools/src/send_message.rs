@@ -174,7 +174,8 @@ mod tests {
       .unwrap();
 
     let parent = orchestrator
-      .create_thread(CommandId::generate(), project, "foo")
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
       .unwrap();
 
     let Response::Delegated { run, thread, .. } = orchestrator

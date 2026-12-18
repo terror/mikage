@@ -4,6 +4,8 @@ use super::*;
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub(crate) enum Effect {
   AddWorktree {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base: Option<String>,
     thread: ThreadId,
   },
   RemoveWorktree {
@@ -19,7 +21,7 @@ pub(crate) enum Effect {
 impl Effect {
   pub(crate) fn failed(&self, message: &str) -> Vec<Event> {
     match self {
-      Self::AddWorktree { thread } => vec![Event::WorktreeFailed {
+      Self::AddWorktree { thread, .. } => vec![Event::WorktreeFailed {
         message: message.into(),
         thread: *thread,
       }],
@@ -41,7 +43,7 @@ impl Effect {
 
   pub(crate) fn thread(&self) -> ThreadId {
     match self {
-      Self::AddWorktree { thread }
+      Self::AddWorktree { thread, .. }
       | Self::RemoveWorktree { thread }
       | Self::StartTurn { thread, .. } => *thread,
     }

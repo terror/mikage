@@ -22,7 +22,7 @@ impl State {
       .context(state_error::ThreadNotFound { id })?;
 
     ensure! {
-      thread.worktree_state == WorktreeState::Adding,
+      thread.worktree_state.pending(),
       state_error::WorktreeNotAdding { id },
     }
 
@@ -398,6 +398,11 @@ impl State {
       Event::WorktreeFailed { message, thread } => {
         self.adding_worktree(*thread)?.worktree_state = WorktreeState::Failed {
           message: message.clone(),
+        };
+      }
+      Event::WorktreeSetup { command, thread } => {
+        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Setup {
+          command: command.clone(),
         };
       }
     }
@@ -1086,6 +1091,47 @@ mod tests {
       &WorktreeState::Failed {
         message: "foo".into(),
       },
+    );
+
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      Event::ThreadCreated {
+        id: ids.thread,
+        parent: None,
+        pending: true,
+        project: ids.project,
+        title: "bar".into(),
+        worktree: "/baz".into(),
+      },
+      Event::WorktreeSetup {
+        command: "foo".into(),
+        thread: ids.thread,
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.threads()[&ids.thread].worktree_state,
+      WorktreeState::Setup {
+        command: "foo".into(),
+      },
+    );
+
+    state
+      .apply(&Event::WorktreeAdded {
+        base: None,
+        thread: ids.thread,
+      })
+      .unwrap();
+
+    assert_eq!(
+      state.threads()[&ids.thread].worktree_state,
+      WorktreeState::Ready,
     );
   }
 

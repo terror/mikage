@@ -33,6 +33,7 @@ use {
     PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run, RunId,
     RunState, SessionId, StopReason, Task, TaskId, TaskState, ThreadId,
     ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
+    WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,

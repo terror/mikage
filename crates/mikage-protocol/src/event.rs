@@ -125,6 +125,10 @@ pub enum Event {
     message: String,
     thread: ThreadId,
   },
+  WorktreeSetup {
+    command: String,
+    thread: ThreadId,
+  },
 }
 
 #[cfg(test)]

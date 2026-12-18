@@ -8,6 +8,8 @@ pub(crate) struct State {
   pub(crate) alerts: Vec<Alert>,
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) badge: u32,
+  pub(crate) base: Option<String>,
+  pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) choice: usize,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
@@ -307,6 +309,18 @@ impl State {
       .collect()
   }
 
+  fn list_branches(&mut self, project: ProjectId) {
+    self.branches.insert(project, (Vec::new(), None));
+
+    self.spawn(move |client, sender| async move {
+      let (branches, current) = client.branches(project).await?;
+      sender
+        .send(Message::Branches(project, branches, current))
+        .ok();
+      Ok(())
+    });
+  }
+
   pub(crate) fn new() -> Self {
     let (sender, receiver) = mpsc::channel();
 
@@ -314,6 +328,8 @@ impl State {
       alerts: Vec::new(),
       asked: HashMap::new(),
       badge: 0,
+      base: None,
+      branches: HashMap::new(),
       choice: 0,
       composer: TextEdit::default(),
       config: BTreeMap::new(),
@@ -443,6 +459,13 @@ impl State {
       changed = true;
     }
 
+    if self.connection.is_some()
+      && let Some(project) = self.hero()
+      && !self.branches.contains_key(&project)
+    {
+      self.list_branches(project);
+    }
+
     for alert in self.alerts.drain(..) {
       alert.post();
     }
@@ -498,6 +521,9 @@ impl State {
 
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
     match message {
+      Message::Branches(project, branches, current) => {
+        self.branches.insert(project, (branches, current));
+      }
       Message::CancelFailed(run) => {
         self.stopping.remove(&run);
       }
@@ -664,10 +690,15 @@ impl State {
   }
 
   pub(crate) fn select(&mut self, selection: Selection) {
+    self.base = None;
     self.cursor = 0;
     self.picker = false;
     self.review = false;
     self.selection = selection;
+
+    if let Some(project) = self.hero() {
+      self.branches.remove(&project);
+    }
 
     if self.inspector == Visibility::Shown {
       self.refresh();
@@ -687,8 +718,12 @@ impl State {
 
         let config = mem::take(&mut self.config);
 
+        let base = self.base.take();
+
         self.spawn(move |client, sender| async move {
-          let thread = client.create_thread(project, &text).await?;
+          let thread = client
+            .create_thread(project, &text, base.as_deref())
+            .await?;
           sender.send(Message::Select(Selection::Thread(thread))).ok();
           for (option, value) in config {
             client.configure(thread, option, value).await?;

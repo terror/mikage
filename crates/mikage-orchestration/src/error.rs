@@ -8,6 +8,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("no branch or commit named `{base}`"))]
+  BaseNotFound {
+    backtrace: Option<Backtrace>,
+    base: String,
+  },
   #[snafu(display("failed to create data directory `{path}`"))]
   DataDirectory {
     backtrace: Option<Backtrace>,
@@ -89,6 +94,31 @@ pub enum Error {
   SessionNotLive {
     backtrace: Option<Backtrace>,
     id: SessionId,
+  },
+  #[snafu(display("setup command `{command}` failed with {status}\n{output}"))]
+  SetupCommand {
+    backtrace: Option<Backtrace>,
+    command: String,
+    output: String,
+    status: process::ExitStatus,
+  },
+  #[snafu(display("failed to parse `{path}`"))]
+  SetupParse {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: toml::de::Error,
+  },
+  #[snafu(display("failed to read `{path}`"))]
+  SetupRead {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to run setup command `{command}`"))]
+  SetupSpawn {
+    backtrace: Option<Backtrace>,
+    command: String,
+    source: io::Error,
   },
   #[snafu(transparent)]
   State {

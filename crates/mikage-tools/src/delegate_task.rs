@@ -201,7 +201,8 @@ mod tests {
       project,
       session: SessionId::generate(),
       thread: orchestrator
-        .create_thread(CommandId::generate(), project, "foo")
+        .create_thread(CommandId::generate(), project, "foo", None)
+        .await
         .unwrap(),
     }
   }
