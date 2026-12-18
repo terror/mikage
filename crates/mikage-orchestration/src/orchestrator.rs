@@ -109,6 +109,27 @@ impl Orchestrator {
     Ok(())
   }
 
+  pub async fn configure(
+    &self,
+    thread: ThreadId,
+    option: String,
+    value: String,
+  ) -> Result {
+    self.append(Event::ThreadConfigured {
+      id: thread,
+      option: option.clone(),
+      value: value.clone(),
+    })?;
+
+    if let Some(id) = self.live(thread) {
+      let options = self.session(id)?.configure(option, value).await?;
+
+      self.append(Event::SessionConfigured { id, options })?;
+    }
+
+    Ok(())
+  }
+
   pub fn create_thread(
     &self,
     command: CommandId,
@@ -156,6 +177,14 @@ impl Orchestrator {
       }
       Command::CloseThread { thread } => {
         self.close_thread(command, thread)?;
+        Ok(Response::Done)
+      }
+      Command::Configure {
+        option,
+        thread,
+        value,
+      } => {
+        self.configure(thread, option, value).await?;
         Ok(Response::Done)
       }
       Command::CreateThread { project, title } => Ok(Response::ThreadCreated {
@@ -383,6 +412,23 @@ impl Orchestrator {
        be resumed. The conversation so far:\n\n{}\n\nContinue from here.",
       turns.join("\n\n"),
     ))
+  }
+
+  fn live(&self, thread: ThreadId) -> Option<SessionId> {
+    let live = self.0.live.lock().unwrap();
+
+    self
+      .0
+      .state
+      .borrow()
+      .sessions()
+      .iter()
+      .find(|(id, session)| {
+        session.thread == thread
+          && session.state == SessionState::Running
+          && live.contains_key(id)
+      })
+      .map(|(id, _)| *id)
   }
 
   fn lock(&self, thread: ThreadId, harness: &HarnessName) -> Result {
@@ -757,6 +803,7 @@ impl Orchestrator {
     let Opened {
       events,
       native,
+      options,
       resumed,
       session,
     } = self
@@ -786,10 +833,27 @@ impl Orchestrator {
       id,
       Live {
         handoff: if resumed { None } else { history },
-        session,
+        session: session.clone(),
         supervisor,
       },
     );
+
+    if !options.is_empty() {
+      self.append(Event::SessionConfigured {
+        id,
+        options: options.clone(),
+      })?;
+    }
+
+    for (option, value) in self.thread(thread)?.config {
+      let stale = options
+        .iter()
+        .any(|candidate| candidate.id == option && candidate.current != value);
+
+      if stale && let Ok(options) = session.configure(option, value).await {
+        self.append(Event::SessionConfigured { id, options })?;
+      }
+    }
 
     Ok(id)
   }
@@ -811,24 +875,7 @@ impl Orchestrator {
       }
     };
 
-    let live = {
-      let live = self.0.live.lock().unwrap();
-
-      self
-        .0
-        .state
-        .borrow()
-        .sessions()
-        .iter()
-        .find(|(id, session)| {
-          session.thread == thread
-            && session.state == SessionState::Running
-            && live.contains_key(id)
-        })
-        .map(|(id, _)| *id)
-    };
-
-    let session = match live {
+    let session = match self.live(thread) {
       Some(session) => session,
       None => self.start_session(thread, harness).await?,
     };
@@ -936,6 +983,9 @@ impl Orchestrator {
       };
 
       match event {
+        ProviderEvent::Configured { options } => {
+          self.append(Event::SessionConfigured { id, options }).ok();
+        }
         ProviderEvent::ItemDelta { event } => self.stream(id, event),
         ProviderEvent::RequestOpened {
           options,
@@ -1036,8 +1086,8 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      Approval, ApprovalOption, ApprovalOptionKind, ApprovalState, Run,
-      StopReason, ThreadState,
+      Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
+      ConfigOption, ConfigValue, Run, StopReason, ThreadState,
     },
     tempfile::TempDir,
   };
@@ -1155,6 +1205,7 @@ mod tests {
         harnesses: vec![
           "foo".parse().unwrap(),
           "bar".parse().unwrap(),
+          "config".parse().unwrap(),
           "expire".parse().unwrap(),
         ],
       },
@@ -1746,6 +1797,61 @@ mod tests {
         .collect::<Vec<ApprovalState>>(),
       [ApprovalState::Expired {
         reason: "turn ended".into(),
+      }],
+    );
+  }
+
+  #[tokio::test]
+  async fn configure() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+      )
+      .unwrap();
+
+    orchestrator
+      .configure(thread, "foo".into(), "baz".into())
+      .await
+      .unwrap();
+
+    let session = orchestrator
+      .start_session(thread, &"config".parse().unwrap())
+      .await
+      .unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(
+      state.threads()[&thread].config,
+      [("foo".into(), "baz".into())].into(),
+    );
+
+    assert_eq!(
+      state.sessions()[&session].options,
+      [ConfigOption {
+        category: None,
+        current: "baz".into(),
+        id: "foo".into(),
+        name: "bar".into(),
+        values: vec![
+          ConfigValue {
+            name: "Foo".into(),
+            value: "foo".into(),
+          },
+          ConfigValue {
+            name: "Baz".into(),
+            value: "baz".into(),
+          },
+        ],
       }],
     );
   }

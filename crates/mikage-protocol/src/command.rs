@@ -9,6 +9,11 @@ pub enum Command {
   CloseThread {
     thread: ThreadId,
   },
+  Configure {
+    option: String,
+    thread: ThreadId,
+    value: String,
+  },
   CreateThread {
     project: ProjectId,
     title: String,

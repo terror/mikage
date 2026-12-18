@@ -1,14 +1,22 @@
-use super::*;
+use {super::*, mikage_protocol::ConfigValue};
 
 pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   let Opened {
     mut events,
     native,
+    options,
     resumed,
     session,
   } = driver.open(open.clone()).await.unwrap();
 
   assert!(!resumed);
+
+  assert_eq!(options, [option("foo")]);
+
+  assert_eq!(
+    session.configure("foo".into(), "baz".into()).await.unwrap(),
+    [option("baz")],
+  );
 
   let run = RunId::generate();
 
@@ -164,6 +172,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     native: loaded,
     resumed,
     session,
+    ..
   } = driver
     .open(OpenSession {
       resume: Some(native.clone()),
@@ -194,4 +203,23 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   );
 
   session.close().await;
+}
+
+fn option(current: &str) -> ConfigOption {
+  ConfigOption {
+    category: Some("model".into()),
+    current: current.into(),
+    id: "foo".into(),
+    name: "bar".into(),
+    values: vec![
+      ConfigValue {
+        name: "Foo".into(),
+        value: "foo".into(),
+      },
+      ConfigValue {
+        name: "Baz".into(),
+        value: "baz".into(),
+      },
+    ],
+  }
 }

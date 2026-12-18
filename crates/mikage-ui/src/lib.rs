@@ -23,9 +23,9 @@ use {
   mikage_client::{Client, Notification},
   mikage_protocol::{
     Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
-    Event, HarnessName, Item, PlanEntry, PlanStatus, ProjectId, Record, Run,
-    RunId, RunState, SessionId, StopReason, ThreadId, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind, Transcript,
+    ConfigOption, Event, HarnessName, Item, PlanEntry, PlanStatus, ProjectId,
+    Record, Run, RunId, RunState, SessionId, StopReason, ThreadId,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,
@@ -42,7 +42,7 @@ use {
   std::{
     backtrace::Backtrace,
     cmp::Reverse,
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     env,
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},

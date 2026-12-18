@@ -16,6 +16,7 @@ pub(crate) mod glyph;
 pub(crate) mod header;
 pub(crate) mod icon_button;
 pub(crate) mod keycap;
+pub(crate) mod options;
 pub(crate) mod plan;
 pub(crate) mod send_state;
 pub(crate) mod shimmer;

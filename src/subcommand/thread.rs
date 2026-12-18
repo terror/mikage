@@ -2,6 +2,7 @@ use super::*;
 
 mod cancel;
 mod close;
+mod config;
 mod list;
 mod new;
 mod send;
@@ -27,6 +28,8 @@ enum Action {
   Cancel(cancel::Cancel),
   #[command(about = "End sessions in <THREAD> and close it")]
   Close(close::Close),
+  #[command(about = "Show or set the options of <THREAD>")]
+  Config(config::Config),
   #[command(about = "List threads")]
   List(list::List),
   #[command(about = "Create a thread")]
@@ -46,6 +49,7 @@ impl Threads {
     match self.action {
       Action::Cancel(cancel) => cancel.run(remote).await,
       Action::Close(close) => close.run(remote).await,
+      Action::Config(config) => config.run(remote).await,
       Action::List(list) => {
         list.run(&remote);
         Ok(())

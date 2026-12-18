@@ -7,11 +7,13 @@ const STOP_TIMEOUT: i64 = 10_000;
 pub(crate) struct State {
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) composer: TextEdit,
+  pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Connection>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) harness: HarnessName,
   pub(crate) harnesses: Vec<HarnessName>,
+  pub(crate) menu: Option<String>,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
   pub(crate) path: TextEdit,
@@ -93,6 +95,18 @@ impl State {
     }
   }
 
+  pub(crate) fn configure(&mut self, option: String, value: String) {
+    let Some(thread) = self.thread() else {
+      self.config.insert(option, value);
+      return;
+    };
+
+    self.spawn(move |client, _| async move {
+      client.configure(thread, option, value).await?;
+      Ok(())
+    });
+  }
+
   pub(crate) fn hero(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::None => self.projects().first().copied(),
@@ -116,11 +130,13 @@ impl State {
     Self {
       asked: HashMap::new(),
       composer: TextEdit::default(),
+      config: BTreeMap::new(),
       connection: None,
       error: None,
       expanded: HashSet::new(),
       harness: HARNESS.parse().unwrap(),
       harnesses: Vec::new(),
+      menu: None,
       model: mikage_protocol::State::default(),
       offline: false,
       path: TextEdit::default(),
@@ -166,6 +182,37 @@ impl State {
 
       Ok(())
     });
+  }
+
+  pub(crate) fn options(&self) -> (&[ConfigOption], &BTreeMap<String, String>) {
+    let thread = self
+      .thread()
+      .and_then(|thread| Some((thread, self.model.threads().get(&thread)?)));
+
+    let harness = thread
+      .and_then(|(_, thread)| thread.harness.as_ref())
+      .unwrap_or(&self.harness);
+
+    let sessions = self.model.sessions().values().rev();
+
+    let options = match thread {
+      Some((id, _)) => sessions
+        .clone()
+        .find(|session| session.thread == id && !session.options.is_empty())
+        .or_else(|| {
+          sessions.clone().find(|session| {
+            session.harness == *harness && !session.options.is_empty()
+          })
+        }),
+      None => sessions.clone().find(|session| {
+        session.harness == *harness && !session.options.is_empty()
+      }),
+    }
+    .map_or(&[][..], |session| session.options.as_slice());
+
+    let config = thread.map_or(&self.config, |(_, thread)| &thread.config);
+
+    (options, config)
   }
 
   pub(crate) fn pending(
@@ -392,9 +439,14 @@ impl State {
           return false;
         };
 
+        let config = mem::take(&mut self.config);
+
         self.spawn(move |client, sender| async move {
           let thread = client.create_thread(project, &text).await?;
           sender.send(Message::Select(Selection::Thread(thread))).ok();
+          for (option, value) in config {
+            client.configure(thread, option, value).await?;
+          }
           client.send(thread, harness, &text).await?;
           Ok(())
         })
@@ -770,5 +822,58 @@ mod tests {
     state.toggle("foo");
 
     assert_eq!(state.expanded, HashSet::new());
+  }
+
+  #[test]
+  fn options() {
+    let mut state = State::new();
+
+    let project = ProjectId::generate();
+
+    let thread = ThreadId::generate();
+
+    let session = SessionId::generate();
+
+    let option = ConfigOption {
+      category: None,
+      current: "foo".into(),
+      id: "bar".into(),
+      name: "baz".into(),
+      values: Vec::new(),
+    };
+
+    for event in [
+      Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      },
+      Event::ThreadCreated {
+        id: thread,
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree: "/foo".into(),
+      },
+      Event::SessionStarted {
+        harness: state.harness.clone(),
+        id: session,
+        native: None,
+        thread,
+      },
+      Event::SessionConfigured {
+        id: session,
+        options: vec![option.clone()],
+      },
+    ] {
+      state.model.apply(&event).unwrap();
+    }
+
+    state.configure("bar".into(), "qux".into());
+
+    assert_eq!(
+      state.options(),
+      ([option].as_slice(), &[("bar".into(), "qux".into())].into()),
+    );
   }
 }

@@ -1,7 +1,9 @@
 use super::*;
 
 pub(crate) struct AcpSession {
+  acp: v1::SessionId,
   capabilities: Capabilities,
+  client: Client,
   interrupts: mpsc::UnboundedSender<RunId>,
   permissions: Permissions,
   stop: Mutex<Option<oneshot::Sender<()>>>,
@@ -55,7 +57,15 @@ impl AcpSession {
               .ok();
           }
           Some(Incoming::Update(notification)) => {
-            if let Some(event) = notification.update.normalize() {
+            if let v1::SessionUpdate::ConfigOptionUpdate(update) =
+              notification.update
+            {
+              events
+                .send(ProviderEvent::Configured {
+                  options: update.config_options.normalize(),
+                })
+                .ok();
+            } else if let Some(event) = notification.update.normalize() {
               events.send(ProviderEvent::ItemDelta { event }).ok();
             }
           }
@@ -156,9 +166,11 @@ impl AcpSession {
 
     let permissions = Permissions::default();
 
+    let client = agent.client.clone();
+
     let task = tokio::spawn(Self::pump(
       agent,
-      acp,
+      acp.clone(),
       Channels {
         interrupts: interrupted,
         stop: stopped,
@@ -169,7 +181,9 @@ impl AcpSession {
     ));
 
     Self {
+      acp,
       capabilities,
+      client,
       interrupts,
       permissions,
       stop: Mutex::new(Some(stop)),
@@ -195,6 +209,30 @@ impl Session for AcpSession {
       if let Some(task) = task {
         task.await.ok();
       }
+    })
+  }
+
+  fn configure(
+    &self,
+    option: String,
+    value: String,
+  ) -> BoxFuture<'_, mikage_provider::Result<Vec<ConfigOption>>> {
+    Box::pin(async move {
+      let response = self
+        .client
+        .request(v1::SetSessionConfigOptionRequest::new(
+          self.acp.clone(),
+          option.clone(),
+          value.as_str(),
+        ))
+        .await
+        .boxed()
+        .context(mikage_provider::error::Configure {
+          option: option.clone(),
+          value: value.clone(),
+        })?;
+
+      Ok(response.config_options.normalize())
     })
   }
 

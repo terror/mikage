@@ -9,8 +9,8 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, PlanEntry, PlanStatus, RunId, StopReason, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind,
+    ApprovalResponse, ConfigOption, ConfigValue, PlanEntry, PlanStatus, RunId,
+    StopReason, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
   mikage_provider::{
     BoxFuture, Capabilities, Capability, Driver, Harness, OpenSession, Opened,

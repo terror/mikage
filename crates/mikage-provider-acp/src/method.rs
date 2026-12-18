@@ -29,3 +29,9 @@ impl Method for v1::PromptRequest {
 
   type Response = v1::PromptResponse;
 }
+
+impl Method for v1::SetSessionConfigOptionRequest {
+  const NAME: &'static str = AGENT_METHOD_NAMES.session_set_config_option;
+
+  type Response = v1::SetSessionConfigOptionResponse;
+}

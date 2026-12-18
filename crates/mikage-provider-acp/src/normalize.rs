@@ -100,6 +100,53 @@ impl Normalize<StopReason> for v1::StopReason {
   }
 }
 
+impl Normalize<Vec<ConfigOption>> for Vec<v1::SessionConfigOption> {
+  fn normalize(self) -> Vec<ConfigOption> {
+    self
+      .into_iter()
+      .filter_map(|option| {
+        let v1::SessionConfigKind::Select(select) = option.kind else {
+          return None;
+        };
+
+        let values = match select.options {
+          v1::SessionConfigSelectOptions::Grouped(groups) => {
+            groups.into_iter().flat_map(|group| group.options).collect()
+          }
+          v1::SessionConfigSelectOptions::Ungrouped(options) => options,
+          _ => Vec::new(),
+        };
+
+        Some(ConfigOption {
+          category: option.category.map(|category| match category {
+            v1::SessionConfigOptionCategory::Mode => "mode".into(),
+            v1::SessionConfigOptionCategory::Model => "model".into(),
+            v1::SessionConfigOptionCategory::ModelConfig => {
+              "model_config".into()
+            }
+            v1::SessionConfigOptionCategory::Speed => "speed".into(),
+            v1::SessionConfigOptionCategory::ThoughtLevel => {
+              "thought_level".into()
+            }
+            v1::SessionConfigOptionCategory::Other(other) => other,
+            _ => "other".into(),
+          }),
+          current: select.current_value.0.to_string(),
+          id: option.id.0.to_string(),
+          name: option.name,
+          values: values
+            .into_iter()
+            .map(|value| ConfigValue {
+              name: value.name,
+              value: value.value.0.to_string(),
+            })
+            .collect(),
+        })
+      })
+      .collect()
+  }
+}
+
 impl Normalize<Vec<ToolContent>> for Vec<v1::ToolCallContent> {
   fn normalize(self) -> Vec<ToolContent> {
     self

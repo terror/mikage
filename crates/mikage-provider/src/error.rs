@@ -3,6 +3,13 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub))]
 pub enum Error {
+  #[snafu(display("failed to set `{option}` to `{value}`"))]
+  Configure {
+    backtrace: Option<Backtrace>,
+    option: String,
+    source: BoxError,
+    value: String,
+  },
   #[snafu(display("failed to open session with `{harness}`"))]
   Open {
     backtrace: Option<Backtrace>,

@@ -5,6 +5,12 @@ pub trait Session: Send + Sync {
 
   fn close(&self) -> BoxFuture<'_, ()>;
 
+  fn configure(
+    &self,
+    option: String,
+    value: String,
+  ) -> BoxFuture<'_, Result<Vec<ConfigOption>>>;
+
   fn interrupt(&self, run: RunId) -> Result;
 
   fn respond(

@@ -89,6 +89,19 @@ impl Default for Fixture {
       cat
     "#;
 
+    let config = r#"
+      option() {
+        printf '[{"id":"foo","name":"bar","type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "$1"
+      }
+      read line
+      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
+      read line
+      echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"foo\",\"configOptions\":$(option foo)}}"
+      read line
+      echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"configOptions\":$(option baz)}}"
+      cat
+    "#;
+
     let data = root.join("data");
 
     let orchestrator = Orchestrator::open(
@@ -103,6 +116,11 @@ impl Default for Fixture {
         Harness {
           args: vec!["-c".into(), cancel.into()],
           name: "bar".parse().unwrap(),
+          program: "sh".into(),
+        },
+        Harness {
+          args: vec!["-c".into(), config.into()],
+          name: "config".parse().unwrap(),
           program: "sh".into(),
         },
         Harness {

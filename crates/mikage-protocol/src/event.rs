@@ -52,6 +52,10 @@ pub enum Event {
     prompt: String,
     session: SessionId,
   },
+  SessionConfigured {
+    id: SessionId,
+    options: Vec<ConfigOption>,
+  },
   SessionEnded {
     id: SessionId,
   },
@@ -64,6 +68,11 @@ pub enum Event {
   },
   ThreadClosed {
     id: ThreadId,
+  },
+  ThreadConfigured {
+    id: ThreadId,
+    option: String,
+    value: String,
   },
   ThreadCreated {
     id: ThreadId,

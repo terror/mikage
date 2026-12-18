@@ -19,6 +19,21 @@ impl Client {
     self.done(Command::CloseThread { thread }).await
   }
 
+  pub async fn configure(
+    &self,
+    thread: ThreadId,
+    option: String,
+    value: String,
+  ) -> Result {
+    self
+      .done(Command::Configure {
+        option,
+        thread,
+        value,
+      })
+      .await
+  }
+
   pub async fn connect(
     address: SocketAddr,
     token: &str,

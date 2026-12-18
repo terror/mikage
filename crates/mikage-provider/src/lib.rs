@@ -1,8 +1,8 @@
 use {
   camino::Utf8PathBuf,
   mikage_protocol::{
-    AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, HarnessName,
-    RunId, StopReason,
+    AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, ConfigOption,
+    HarnessName, RunId, StopReason,
   },
   snafu::Snafu,
   std::{backtrace::Backtrace, collections::BTreeSet, pin::Pin},

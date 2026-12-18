@@ -90,6 +90,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .gap(space::SPACE_1_5)
         .center_y()
         .child(harness(s, theme))
+        .children(options::options(s, theme))
         .child(el().grow(1.0))
         .children(
           (state == SendState::Send).then(|| keycap::keycap(theme, &["↩"])),
@@ -173,6 +174,9 @@ fn harness(s: &State, theme: &Theme) -> El {
                 .truncate_fade(),
             )
             .on_press(move |s: &mut State| {
+              if s.harness != name {
+                s.config.clear();
+              }
               s.harness = name.clone();
               s.picker = false;
             })

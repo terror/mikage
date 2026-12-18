@@ -200,6 +200,9 @@ impl State {
 
         run.state = RunState::Running;
       }
+      Event::SessionConfigured { id, options } => {
+        self.running_session(*id)?.options.clone_from(options);
+      }
       Event::SessionEnded { id } => {
         self.idle_session(*id)?.state = SessionState::Ended;
       }
@@ -224,6 +227,7 @@ impl State {
           Session {
             harness: harness.clone(),
             native: native.clone(),
+            options: Vec::new(),
             state: SessionState::Running,
             thread: *thread,
           },
@@ -238,6 +242,12 @@ impl State {
         }
 
         self.open_thread(*id)?.state = ThreadState::Closed;
+      }
+      Event::ThreadConfigured { id, option, value } => {
+        self
+          .open_thread(*id)?
+          .config
+          .insert(option.clone(), value.clone());
       }
       Event::ThreadCreated {
         id,
@@ -259,6 +269,7 @@ impl State {
         self.threads.insert(
           *id,
           Thread {
+            config: BTreeMap::new(),
             harness: None,
             project: *project,
             state: ThreadState::Open,
@@ -444,6 +455,16 @@ mod tests {
       }
     }
 
+    fn config() -> ConfigOption {
+      ConfigOption {
+        category: None,
+        current: "bar".into(),
+        id: "foo".into(),
+        name: "baz".into(),
+        values: Vec::new(),
+      }
+    }
+
     fn new() -> Self {
       Self {
         approval: ApprovalId::generate(),
@@ -561,6 +582,15 @@ mod tests {
     for event in [
       ids.approval_resolved(),
       ids.run_completed(),
+      Event::SessionConfigured {
+        id: ids.session,
+        options: vec![Ids::config()],
+      },
+      Event::ThreadConfigured {
+        id: ids.thread,
+        option: "foo".into(),
+        value: "bar".into(),
+      },
       ids.session_ended(),
       ids.thread_closed(),
     ] {
@@ -612,6 +642,7 @@ mod tests {
           Session {
             harness: "bar".parse().unwrap(),
             native: Some("foo".into()),
+            options: vec![Ids::config()],
             state: SessionState::Ended,
             thread: ids.thread,
           },
@@ -620,6 +651,7 @@ mod tests {
         threads: [(
           ids.thread,
           Thread {
+            config: [("foo".into(), "bar".into())].into(),
             harness: Some("bar".parse().unwrap()),
             project: ids.project,
             state: ThreadState::Closed,

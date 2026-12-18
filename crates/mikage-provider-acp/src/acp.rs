@@ -86,7 +86,7 @@ impl Acp {
         ))
         .await
         .ok()
-        .map(|_| resume),
+        .map(|response| (resume, response.config_options)),
       _ => None,
     };
 
@@ -94,15 +94,15 @@ impl Acp {
 
     let resumed = loaded.is_some();
 
-    let native = match loaded {
-      Some(native) => native,
-      None => agent
+    let (native, options) = if let Some(loaded) = loaded {
+      loaded
+    } else {
+      let response = agent
         .client
         .request(v1::NewSessionRequest::new(request.cwd))
-        .await?
-        .session_id
-        .0
-        .to_string(),
+        .await?;
+
+      (response.session_id.0.to_string(), response.config_options)
     };
 
     let (events, receiver) = mpsc::unbounded_channel();
@@ -110,6 +110,7 @@ impl Acp {
     Ok(Opened {
       events: receiver,
       native: native.clone(),
+      options: options.unwrap_or_default().normalize(),
       resumed,
       session: Box::new(AcpSession::spawn(
         agent,
@@ -163,6 +164,10 @@ mod tests {
         printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$1" "$2"
       }
 
+      option() {
+        printf '[{"id":"foo","name":"bar","category":"model","type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "$1"
+      }
+
       chunk() {
         printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$1"
       }
@@ -171,7 +176,8 @@ mod tests {
         id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
         case "$line" in
           *'"method":"initialize"'*) reply "$id" '{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}' ;;
-          *'"method":"session/new"'*) reply "$id" '{"sessionId":"foo"}' ;;
+          *'"method":"session/new"'*) reply "$id" "{\"sessionId\":\"foo\",\"configOptions\":$(option foo)}" ;;
+          *'"method":"session/set_config_option"'*) reply "$id" "{\"configOptions\":$(option baz)}" ;;
           *'"method":"session/load"'*) chunk bar; reply "$id" '{}' ;;
           *'"method":"session/prompt"'*)
             prompt=$id
