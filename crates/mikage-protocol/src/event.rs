@@ -5,12 +5,13 @@ use super::*;
 pub enum Event {
   ApprovalRequested {
     id: ApprovalId,
+    options: Vec<ApprovalOption>,
     session: SessionId,
     title: String,
   },
   ApprovalResolved {
-    decision: Decision,
     id: ApprovalId,
+    response: ApprovalResponse,
   },
   SessionEnded {
     id: SessionId,

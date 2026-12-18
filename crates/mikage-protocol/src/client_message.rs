@@ -2,8 +2,8 @@ use super::*;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ClientMessage {
+  pub command: Command,
   pub id: u64,
-  pub request: Request,
 }
 
 #[cfg(test)]
@@ -14,14 +14,14 @@ mod tests {
   fn serialization() {
     assert_eq!(
       serde_json::to_string(&ClientMessage {
-        id: 0,
-        request: Request::CreateThread {
+        command: Command::CreateThread {
           repository: "/foo".into(),
           title: "bar".into(),
         },
+        id: 0,
       })
       .unwrap(),
-      r#"{"id":0,"request":{"type":"create-thread","repository":"/foo","title":"bar"}}"#,
+      r#"{"command":{"type":"create-thread","repository":"/foo","title":"bar"},"id":0}"#,
     );
   }
 }

@@ -13,6 +13,12 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("approval `{id}` has no option `{option}`"))]
+  ApprovalOptionNotFound {
+    backtrace: Option<Backtrace>,
+    id: ApprovalId,
+    option: String,
+  },
   #[snafu(display("approval `{id}` already resolved"))]
   ApprovalResolved {
     backtrace: Option<Backtrace>,

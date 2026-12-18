@@ -7,5 +7,6 @@ pub enum StopReason {
   EndTurn,
   MaxTokens,
   MaxTurnRequests,
+  Other,
   Refusal,
 }

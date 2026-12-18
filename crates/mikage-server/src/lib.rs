@@ -2,10 +2,12 @@ use {
   self::{live::Live, repository::Repository, store::Store},
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
-    ApprovalId, Decision, Event, HarnessName, SessionId, State, StateError,
-    Thread, ThreadId,
+    ApprovalId, ApprovalResponse, Event, HarnessName, SessionId, State,
+    StateError, StopReason, Thread, ThreadId, Update,
   },
-  mikage_provider_acp::{Agent, Client, Harness, Incoming, Permission, v1},
+  mikage_provider_acp::{
+    Agent, Client, Harness, Incoming, Normalize, Permission, v1,
+  },
   rusqlite::Connection,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
@@ -23,16 +25,13 @@ use {
   },
 };
 
-pub use self::{
-  daemon::Daemon, error::Error, update::Update, worktree::Worktree,
-};
+pub use self::{daemon::Daemon, error::Error, worktree::Worktree};
 
 mod daemon;
 mod error;
 mod live;
 mod repository;
 mod store;
-mod update;
 mod worktree;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

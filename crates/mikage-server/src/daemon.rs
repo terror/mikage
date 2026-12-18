@@ -108,11 +108,7 @@ impl Daemon {
     })))
   }
 
-  pub async fn prompt(
-    &self,
-    id: SessionId,
-    text: &str,
-  ) -> Result<v1::StopReason> {
+  pub async fn prompt(&self, id: SessionId, text: &str) -> Result<StopReason> {
     let (client, session) = {
       let live = self.0.live.lock().unwrap();
 
@@ -128,7 +124,7 @@ impl Daemon {
       ))
       .await?;
 
-    Ok(response.stop_reason)
+    Ok(response.stop_reason.normalize())
   }
 
   async fn request_approval(&self, session: SessionId, permission: Permission) {
@@ -142,10 +138,23 @@ impl Daemon {
       .clone()
       .unwrap_or_default();
 
+    let options = permission
+      .request
+      .options
+      .iter()
+      .cloned()
+      .map(Normalize::normalize)
+      .collect();
+
     self.0.permissions.lock().unwrap().insert(id, permission);
 
     if self
-      .append(&Event::ApprovalRequested { id, session, title })
+      .append(&Event::ApprovalRequested {
+        id,
+        options,
+        session,
+        title,
+      })
       .is_err()
     {
       let permission = self.0.permissions.lock().unwrap().remove(&id);
@@ -159,8 +168,15 @@ impl Daemon {
     }
   }
 
-  pub async fn resolve(&self, id: ApprovalId, decision: Decision) -> Result {
-    self.append(&Event::ApprovalResolved { decision, id })?;
+  pub async fn resolve(
+    &self,
+    id: ApprovalId,
+    response: ApprovalResponse,
+  ) -> Result {
+    self.append(&Event::ApprovalResolved {
+      id,
+      response: response.clone(),
+    })?;
 
     let permission = self
       .0
@@ -170,23 +186,14 @@ impl Daemon {
       .remove(&id)
       .context(error::ApprovalNotLive { id })?;
 
-    let kind = match decision {
-      Decision::AllowAlways => v1::PermissionOptionKind::AllowAlways,
-      Decision::AllowOnce => v1::PermissionOptionKind::AllowOnce,
-      Decision::RejectAlways => v1::PermissionOptionKind::RejectAlways,
-      Decision::RejectOnce => v1::PermissionOptionKind::RejectOnce,
-    };
-
-    let outcome = permission
-      .request
-      .options
-      .iter()
-      .find(|option| option.kind == kind)
-      .map_or(v1::RequestPermissionOutcome::Cancelled, |option| {
+    let outcome = match response {
+      ApprovalResponse::Declined => v1::RequestPermissionOutcome::Cancelled,
+      ApprovalResponse::Selected { option } => {
         v1::RequestPermissionOutcome::Selected(
-          v1::SelectedPermissionOutcome::new(option.option_id.clone()),
+          v1::SelectedPermissionOutcome::new(option),
         )
-      });
+      }
+    };
 
     permission.respond(outcome).await?;
 
@@ -267,14 +274,9 @@ impl Daemon {
             self.request_approval(session, permission).await;
           }
           Some(Incoming::Update(notification)) => {
-            self
-              .0
-              .updates
-              .send(Update {
-                session,
-                update: notification.update,
-              })
-              .ok();
+            if let Some(event) = notification.update.normalize() {
+              self.0.updates.send(Update { event, session }).ok();
+            }
           }
           None => break,
         },
@@ -304,7 +306,10 @@ impl Daemon {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Approval, SessionState, ThreadState},
+    mikage_protocol::{
+      AgentEvent, Approval, ApprovalOption, ApprovalOptionKind, SessionState,
+      ThreadState,
+    },
     std::process::Command,
     tempfile::TempDir,
   };
@@ -470,19 +475,27 @@ mod tests {
       .unwrap()
       .0;
 
-    daemon.resolve(approval, Decision::AllowOnce).await.unwrap();
+    daemon
+      .resolve(
+        approval,
+        ApprovalResponse::Selected {
+          option: "allow".into(),
+        },
+      )
+      .await
+      .unwrap();
 
     assert_eq!(
       updates.recv().await.unwrap(),
       Update {
+        event: AgentEvent::MessageChunk {
+          text: "hello".into(),
+        },
         session,
-        update: v1::SessionUpdate::AgentMessageChunk(v1::ContentChunk::new(
-          "hello".into(),
-        )),
       },
     );
 
-    assert_eq!(prompt.await.unwrap().unwrap(), v1::StopReason::EndTurn);
+    assert_eq!(prompt.await.unwrap().unwrap(), StopReason::EndTurn);
 
     daemon.end_session(session).await.unwrap();
 
@@ -503,7 +516,14 @@ mod tests {
     assert_eq!(
       state.approvals()[&approval],
       Approval {
-        decision: Some(Decision::AllowOnce),
+        options: vec![ApprovalOption {
+          id: "allow".into(),
+          kind: ApprovalOptionKind::AllowOnce,
+          name: "Allow".into(),
+        }],
+        response: Some(ApprovalResponse::Selected {
+          option: "allow".into(),
+        }),
         session,
         title: "qux".into(),
       },

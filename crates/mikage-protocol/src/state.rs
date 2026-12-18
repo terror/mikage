@@ -10,7 +10,12 @@ pub struct State {
 impl State {
   pub fn apply(&mut self, event: &Event) -> Result<(), StateError> {
     match event {
-      Event::ApprovalRequested { id, session, title } => {
+      Event::ApprovalRequested {
+        id,
+        options,
+        session,
+        title,
+      } => {
         ensure! {
           !self.approvals.contains_key(id),
           state_error::ApprovalExists { id: *id },
@@ -21,24 +26,32 @@ impl State {
         self.approvals.insert(
           *id,
           Approval {
-            decision: None,
+            options: options.clone(),
+            response: None,
             session: *session,
             title: title.clone(),
           },
         );
       }
-      Event::ApprovalResolved { decision, id } => {
+      Event::ApprovalResolved { id, response } => {
         let approval = self
           .approvals
           .get_mut(id)
           .context(state_error::ApprovalNotFound { id: *id })?;
 
         ensure! {
-          approval.decision.is_none(),
+          approval.response.is_none(),
           state_error::ApprovalResolved { id: *id },
         }
 
-        approval.decision = Some(*decision);
+        if let ApprovalResponse::Selected { option } = response {
+          ensure! {
+            approval.options.iter().any(|candidate| candidate.id == *option),
+            state_error::ApprovalOptionNotFound { id: *id, option },
+          }
+        }
+
+        approval.response = Some(response.clone());
       }
       Event::SessionEnded { id } => {
         self.running_session(*id)?.state = SessionState::Ended;
@@ -124,7 +137,7 @@ impl State {
     self
       .approvals
       .iter()
-      .filter(|(_, approval)| approval.decision.is_none())
+      .filter(|(_, approval)| approval.response.is_none())
   }
 
   fn running_session(
@@ -167,15 +180,22 @@ mod tests {
     fn approval_requested(&self) -> Event {
       Event::ApprovalRequested {
         id: self.approval,
+        options: vec![Self::option()],
         session: self.session,
         title: "baz".into(),
       }
     }
 
     fn approval_resolved(&self) -> Event {
+      self.approval_selected("qux")
+    }
+
+    fn approval_selected(&self, option: &str) -> Event {
       Event::ApprovalResolved {
-        decision: Decision::AllowOnce,
         id: self.approval,
+        response: ApprovalResponse::Selected {
+          option: option.into(),
+        },
       }
     }
 
@@ -184,6 +204,14 @@ mod tests {
         approval: ApprovalId::generate(),
         session: SessionId::generate(),
         thread: ThreadId::generate(),
+      }
+    }
+
+    fn option() -> ApprovalOption {
+      ApprovalOption {
+        id: "qux".into(),
+        kind: ApprovalOptionKind::AllowOnce,
+        name: "quux".into(),
       }
     }
 
@@ -251,7 +279,10 @@ mod tests {
         approvals: [(
           ids.approval,
           Approval {
-            decision: Some(Decision::AllowOnce),
+            options: vec![Ids::option()],
+            response: Some(ApprovalResponse::Selected {
+              option: "qux".into(),
+            }),
             session: ids.session,
             title: "baz".into(),
           },
@@ -320,6 +351,16 @@ mod tests {
     case(
       &[ids.approval_resolved()],
       &format!("approval `{approval}` not found"),
+    );
+
+    case(
+      &[
+        ids.thread_created(),
+        ids.session_started(),
+        ids.approval_requested(),
+        ids.approval_selected("foo"),
+      ],
+      &format!("approval `{approval}` has no option `foo`"),
     );
 
     case(

@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
-pub enum Request {
+pub enum Command {
   CloseThread {
     thread: ThreadId,
   },
@@ -19,7 +19,7 @@ pub enum Request {
   },
   Resolve {
     approval: ApprovalId,
-    decision: Decision,
+    response: ApprovalResponse,
   },
   StartSession {
     harness: HarnessName,

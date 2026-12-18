@@ -14,13 +14,14 @@ use {
 
 pub use self::{
   agent_event::AgentEvent, approval::Approval, approval_id::ApprovalId,
-  client_message::ClientMessage, decision::Decision, event::Event,
-  harness_name::HarnessName, harness_name_error::HarnessNameError,
-  request::Request, response::Response, server_message::ServerMessage,
-  session::Session, session_id::SessionId, session_state::SessionState,
-  state::State, state_error::StateError, stop_reason::StopReason,
-  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  update::Update,
+  approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
+  approval_response::ApprovalResponse, client_message::ClientMessage,
+  command::Command, event::Event, harness_name::HarnessName,
+  harness_name_error::HarnessNameError, response::Response,
+  server_message::ServerMessage, session::Session, session_id::SessionId,
+  session_state::SessionState, state::State, state_error::StateError,
+  stop_reason::StopReason, thread::Thread, thread_id::ThreadId,
+  thread_state::ThreadState, update::Update,
 };
 
 #[macro_use]
@@ -29,12 +30,14 @@ mod macros;
 mod agent_event;
 mod approval;
 mod approval_id;
+mod approval_option;
+mod approval_option_kind;
+mod approval_response;
 mod client_message;
-mod decision;
+mod command;
 mod event;
 mod harness_name;
 mod harness_name_error;
-mod request;
 mod response;
 mod server_message;
 mod session;

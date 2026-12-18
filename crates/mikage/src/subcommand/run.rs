@@ -11,26 +11,28 @@ pub(crate) struct Run {
 }
 
 impl Run {
-  fn decision(answer: &str) -> Decision {
-    match answer.trim() {
-      "a" | "always" => Decision::AllowAlways,
-      "y" | "yes" => Decision::AllowOnce,
-      _ => Decision::RejectOnce,
+  fn print(update: Update) {
+    match update.event {
+      AgentEvent::MessageChunk { text } => {
+        print!("{text}");
+        io::stdout().flush().ok();
+      }
+      AgentEvent::ThoughtChunk { .. } => {}
+      AgentEvent::ToolCall { title, .. } => println!("\n→ {title}"),
     }
   }
 
-  fn print(update: Update) {
-    match update.update {
-      v1::SessionUpdate::AgentMessageChunk(v1::ContentChunk {
-        content: v1::ContentBlock::Text(text),
-        ..
-      }) => {
-        print!("{}", text.text);
-        io::stdout().flush().ok();
-      }
-      v1::SessionUpdate::ToolCall(call) => println!("\n→ {}", call.title),
-      _ => {}
-    }
+  fn response(options: &[ApprovalOption], answer: &str) -> ApprovalResponse {
+    answer
+      .trim()
+      .parse::<usize>()
+      .ok()
+      .and_then(|n| options.get(n.checked_sub(1)?))
+      .map_or(ApprovalResponse::Declined, |option| {
+        ApprovalResponse::Selected {
+          option: option.id.clone(),
+        }
+      })
   }
 
   pub(crate) async fn run(self, daemon: Daemon) -> Result {
@@ -65,11 +67,17 @@ impl Run {
           let pending = state
             .borrow_and_update()
             .pending_approvals()
-            .map(|(id, approval)| (*id, approval.title.clone()))
+            .map(|(id, approval)| (*id, approval.clone()))
             .collect::<Vec<_>>();
 
-          for (id, title) in pending {
-            print!("\nallow {title}? [y]es/[a]lways/[N]o ");
+          for (id, approval) in pending {
+            println!("\n{}", approval.title);
+
+            for (i, option) in approval.options.iter().enumerate() {
+              println!("  {}. {}", i + 1, option.name);
+            }
+
+            print!("choice (blank to decline): ");
             io::stdout().flush().ok();
 
             let answer = stdin
@@ -78,7 +86,9 @@ impl Run {
               .context(error::Stdin)?
               .unwrap_or_default();
 
-            daemon.resolve(id, Self::decision(&answer)).await?;
+            daemon
+              .resolve(id, Self::response(&approval.options, &answer))
+              .await?;
           }
         }
       }
@@ -98,21 +108,36 @@ impl Run {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, mikage_protocol::ApprovalOptionKind};
 
   #[test]
-  fn decision() {
+  fn response() {
     #[track_caller]
-    fn case(answer: &str, expected: Decision) {
-      assert_eq!(Run::decision(answer), expected);
+    fn case(answer: &str, expected: &ApprovalResponse) {
+      let options = ["foo", "bar"]
+        .map(|id| ApprovalOption {
+          id: id.into(),
+          kind: ApprovalOptionKind::AllowOnce,
+          name: id.into(),
+        })
+        .to_vec();
+
+      assert_eq!(&Run::response(&options, answer), expected);
     }
 
-    case("a\n", Decision::AllowAlways);
-    case("always", Decision::AllowAlways);
-    case("y", Decision::AllowOnce);
-    case("yes\n", Decision::AllowOnce);
-    case("", Decision::RejectOnce);
-    case("n", Decision::RejectOnce);
-    case("foo", Decision::RejectOnce);
+    let foo = ApprovalResponse::Selected {
+      option: "foo".into(),
+    };
+
+    let bar = ApprovalResponse::Selected {
+      option: "bar".into(),
+    };
+
+    case("1", &foo);
+    case("2\n", &bar);
+    case("", &ApprovalResponse::Declined);
+    case("0", &ApprovalResponse::Declined);
+    case("3", &ApprovalResponse::Declined);
+    case("foo", &ApprovalResponse::Declined);
   }
 }

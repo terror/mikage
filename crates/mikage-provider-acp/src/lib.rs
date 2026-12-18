@@ -3,7 +3,9 @@ use {
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
   },
-  mikage_protocol::HarnessName,
+  mikage_protocol::{
+    AgentEvent, ApprovalOption, ApprovalOptionKind, HarnessName, StopReason,
+  },
   mikage_provider::{Capabilities, Capability},
   serde::{Deserialize, Serialize, de::DeserializeOwned},
   serde_json::Value,
@@ -30,7 +32,7 @@ pub use {
   self::{
     agent::Agent, client::Client, connection::Connection, error::Error,
     harness::Harness, inbox::Inbox, incoming::Incoming, method::Method,
-    notification::Notification, permission::Permission,
+    normalize::Normalize, notification::Notification, permission::Permission,
   },
   agent_client_protocol_schema::{ProtocolVersion, v1},
 };
@@ -44,6 +46,7 @@ mod harness;
 mod inbox;
 mod incoming;
 mod method;
+mod normalize;
 mod notification;
 mod pending;
 mod permission;

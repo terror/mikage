@@ -2,9 +2,11 @@ use {
   self::{arguments::Arguments, error::Error, subcommand::Subcommand},
   camino::Utf8PathBuf,
   clap::Parser,
-  mikage_protocol::{Decision, HarnessName},
-  mikage_provider_acp::{Harness, v1},
-  mikage_server::{Daemon, Update},
+  mikage_protocol::{
+    AgentEvent, ApprovalOption, ApprovalResponse, HarnessName, Update,
+  },
+  mikage_provider_acp::Harness,
+  mikage_server::Daemon,
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
