@@ -1,0 +1,29 @@
+[package]
+name = "mikage"
+version = "0.0.0"
+description = "A control plane for coding agents"
+authors = ["Liam <liam@scalzulli.com>"]
+license = "CC0-1.0"
+repository = "https://github.com/terror/mikage"
+edition = "2024"
+publish = false
+
+[workspace]
+members = [".", "crates/*"]
+
+[workspace.lints.rust]
+unreachable_pub = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+arbitrary_source_item_ordering = "deny"
+pedantic = { level = "deny", priority = -1 }
+too_many_lines = "allow"
+wildcard_imports = "allow"
+
+[lints]
+workspace = true
+
+[profile.release]
+codegen-units = 1
+lto = true
