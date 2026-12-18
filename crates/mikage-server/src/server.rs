@@ -142,6 +142,11 @@ mod tests {
 
     assert_eq!(response.headers()[BUILD], "foo");
 
+    assert_eq!(
+      response.headers()[PID],
+      std::process::id().to_string().as_str(),
+    );
+
     Client(websocket)
       .send(&ClientMessage::Shutdown { id: 0 })
       .await;

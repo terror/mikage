@@ -7,7 +7,7 @@ use {
   },
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
-    BUILD, ClientMessage, Command, CommandId, Response, ServerMessage,
+    BUILD, ClientMessage, Command, CommandId, PID, Response, ServerMessage,
   },
   snafu::{ResultExt, Snafu},
   std::{

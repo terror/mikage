@@ -98,3 +98,5 @@ mod workspace;
 mod worktree_state;
 
 pub const BUILD: &str = "mikage-build";
+
+pub const PID: &str = "mikage-pid";

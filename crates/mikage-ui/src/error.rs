@@ -48,6 +48,14 @@ pub(crate) enum Error {
     program: PathBuf,
     source: io::Error,
   },
+  #[snafu(display(
+    "an older mikage server on `{address}` would not stop; quit it and reopen \
+     mikage"
+  ))]
+  ServerStale {
+    address: SocketAddr,
+    backtrace: Option<Backtrace>,
+  },
   #[snafu(display("mikage server did not start, see `{log}`"))]
   ServerStart {
     backtrace: Option<Backtrace>,

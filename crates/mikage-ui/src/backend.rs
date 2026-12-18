@@ -48,11 +48,20 @@ impl Backend {
       }
       Ok((client, mut notifications)) => {
         client.shutdown().await.ok();
-        tokio::time::timeout(Self::SHUTDOWN, async {
+
+        let closed = tokio::time::timeout(Self::SHUTDOWN, async {
           while notifications.recv().await.is_some() {}
         })
         .await
-        .ok();
+        .is_ok();
+
+        if !closed && let Some(pid) = client.pid() {
+          process::Command::new("kill")
+            .arg(pid.to_string())
+            .status()
+            .ok();
+        }
+
         None
       }
       Err(_) => None,
@@ -62,7 +71,7 @@ impl Backend {
       attached
     } else {
       Self::spawn(address, &data)?;
-      Self::wait(address, &data).await?
+      Self::wait(address, &data, current.as_deref()).await?
     };
 
     self.send(Message::Harnesses(client.harnesses().await?));
@@ -152,13 +161,27 @@ impl Backend {
     });
   }
 
-  async fn wait(address: SocketAddr, data: &Utf8Path) -> Result<Attached> {
+  async fn wait(
+    address: SocketAddr,
+    data: &Utf8Path,
+    current: Option<&str>,
+  ) -> Result<Attached> {
+    let mut stale = false;
+
     for _ in 0..Self::ATTEMPTS {
       tokio::time::sleep(Self::RETRY).await;
 
-      if let Ok(attached) = Self::attach(address, data).await {
-        return Ok(attached);
+      match Self::attach(address, data).await {
+        Ok(attached) if current.is_none() || attached.0.build() == current => {
+          return Ok(attached);
+        }
+        Ok(_) => stale = true,
+        Err(_) => {}
       }
+    }
+
+    if stale {
+      return error::ServerStale { address }.fail();
     }
 
     error::ServerStart {

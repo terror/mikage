@@ -26,6 +26,10 @@ impl Peer {
         response.headers_mut().insert(BUILD, build);
       }
 
+      response
+        .headers_mut()
+        .insert(PID, header::HeaderValue::from(std::process::id()));
+
       Ok(response)
     } else {
       let mut error = tungstenite::handshake::server::ErrorResponse::new(None);

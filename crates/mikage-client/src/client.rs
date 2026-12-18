@@ -8,6 +8,7 @@ pub struct Client {
   build: Option<String>,
   next: Arc<AtomicU64>,
   pending: Pending,
+  pid: Option<u32>,
   sender: mpsc::UnboundedSender<ClientMessage>,
 }
 
@@ -73,6 +74,12 @@ impl Client {
       .and_then(|build| build.to_str().ok())
       .map(str::to_owned);
 
+    let pid = response
+      .headers()
+      .get(PID)
+      .and_then(|pid| pid.to_str().ok())
+      .and_then(|pid| pid.parse().ok());
+
     let (sender, outgoing) = mpsc::unbounded_channel();
 
     let (notify, notifications) = mpsc::unbounded_channel();
@@ -86,6 +93,7 @@ impl Client {
         build,
         next: Arc::default(),
         pending,
+        pid,
         sender,
       },
       notifications,
@@ -222,6 +230,11 @@ impl Client {
       Response::ProjectOpened { project } => Ok(project),
       response => error::UnexpectedResponse { response }.fail(),
     }
+  }
+
+  #[must_use]
+  pub fn pid(&self) -> Option<u32> {
+    self.pid
   }
 
   pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
