@@ -11,6 +11,22 @@ impl Watch {
   pub(crate) async fn run(self, mut remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
+    for tail in std::mem::take(&mut remote.tails) {
+      if !remote.owns(self.thread, tail.session) {
+        continue;
+      }
+
+      if self.json {
+        json(&ServerMessage::Tail { tail });
+      } else {
+        for item in tail.transcript.items() {
+          if let Item::Message { text } = item {
+            print!("{text}");
+          }
+        }
+      }
+    }
+
     while remote.running(self.thread).is_some() {
       match remote
         .notifications
@@ -25,6 +41,7 @@ impl Watch {
             json(&ServerMessage::Event(record));
           }
         }
+        Notification::Tail(_) => {}
         Notification::Update(update) => {
           if !remote.owns(self.thread, update.session) {
             continue;

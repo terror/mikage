@@ -1,11 +1,11 @@
 use {
-  self::{effect::Effect, live::Live, repository::Repository},
+  self::{effect::Effect, live::Live, repository::Repository, stream::Stream},
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
-    ApprovalId, ApprovalResponse, Command, CommandId, Event, HarnessName,
-    Project, ProjectId, Record, Response, RunId, RunState, SessionId,
-    SessionState, State, StateError, Thread, ThreadId, Timestamp, Transcript,
-    Update, WorktreeState,
+    AgentEvent, ApprovalId, ApprovalResponse, Command, CommandId, Event,
+    HarnessName, Project, ProjectId, Record, Response, RunId, RunState,
+    SessionId, SessionState, State, StateError, Tail, Thread, ThreadId,
+    Timestamp, Transcript, Update, WorktreeState,
   },
   mikage_provider::{
     Driver, Harness, OpenSession, Opened, ProviderEvent, Session, TurnInput,
@@ -16,7 +16,7 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io,
     string::FromUtf8Error,
     sync::{Arc, Mutex},
@@ -40,6 +40,7 @@ mod fixture;
 mod live;
 mod orchestrator;
 mod repository;
+mod stream;
 mod worktree;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

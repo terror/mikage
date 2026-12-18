@@ -13,6 +13,11 @@ pub enum Event {
     id: ApprovalId,
     response: ApprovalResponse,
   },
+  ItemUpdated {
+    index: usize,
+    item: Item,
+    run: RunId,
+  },
   ProjectCreated {
     id: ProjectId,
     name: String,
@@ -21,11 +26,13 @@ pub enum Event {
   RunCompleted {
     id: RunId,
     stop_reason: StopReason,
+    #[serde(default, skip_serializing_if = "Transcript::is_empty")]
     transcript: Transcript,
   },
   RunFailed {
     id: RunId,
     message: String,
+    #[serde(default, skip_serializing_if = "Transcript::is_empty")]
     transcript: Transcript,
   },
   RunStarted {

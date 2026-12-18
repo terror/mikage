@@ -4,7 +4,7 @@ use {
   mikage_protocol::{
     ApprovalId, ApprovalResponse, ClientMessage, Command, CommandId,
     HarnessName, ProjectId, Record, Response, RunId, ServerMessage, SessionId,
-    ThreadId, Update,
+    Tail, ThreadId, Update,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

@@ -5,6 +5,7 @@ use {
   snafu::{OptionExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
+    cmp::Ordering,
     collections::BTreeMap,
     fmt::{self, Display, Formatter},
     str::FromStr,
@@ -22,7 +23,7 @@ pub use self::{
   project::Project, project_id::ProjectId, record::Record, response::Response,
   run::Run, run_id::RunId, run_state::RunState, server_message::ServerMessage,
   session::Session, session_id::SessionId, session_state::SessionState,
-  state::State, state_error::StateError, stop_reason::StopReason,
+  state::State, state_error::StateError, stop_reason::StopReason, tail::Tail,
   thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
   timestamp::Timestamp, tool_call_status::ToolCallStatus,
   transcript::Transcript, update::Update, worktree_state::WorktreeState,
@@ -58,6 +59,7 @@ mod session_state;
 mod state;
 mod state_error;
 mod stop_reason;
+mod tail;
 mod thread;
 mod thread_id;
 mod thread_state;

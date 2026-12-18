@@ -255,6 +255,9 @@ impl State {
           self.error = Some(error.to_string());
         }
       }
+      Message::Notification(Notification::Tail(tail)) => {
+        self.streams.insert(tail.session, tail.transcript);
+      }
       Message::Notification(Notification::Update(update)) => {
         self
           .streams
@@ -564,7 +567,7 @@ fn expand_home(path: &str, home: Option<&Utf8Path>) -> Utf8PathBuf {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{AgentEvent, Item, Record, Timestamp, Update},
+    mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
   };
 
   #[test]
@@ -594,6 +597,7 @@ mod tests {
     state.receive(
       Message::Notification(Notification::Update(Update {
         event: AgentEvent::MessageChunk { text: "foo".into() },
+        run: RunId::generate(),
         session,
       })),
       0,
@@ -618,6 +622,22 @@ mod tests {
     );
 
     assert_eq!(state.streams.get(&session), None);
+
+    state.receive(
+      Message::Notification(Notification::Tail(Tail {
+        run: RunId::generate(),
+        session,
+        transcript: Transcript::from(vec![Item::Message {
+          text: "bar".into(),
+        }]),
+      })),
+      0,
+    );
+
+    assert_eq!(
+      state.streams[&session].items(),
+      [Item::Message { text: "bar".into() }],
+    );
 
     assert_eq!(
       state.error.as_deref(),

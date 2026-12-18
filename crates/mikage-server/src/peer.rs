@@ -53,7 +53,7 @@ impl Peer {
     id: u64,
     sender: mpsc::UnboundedSender<Outgoing>,
   ) {
-    let mut updates = orchestrator.updates();
+    let (tails, mut updates) = orchestrator.tail();
 
     let (records, mut events) = match orchestrator.subscribe(after) {
       Ok(subscription) => subscription,
@@ -68,12 +68,14 @@ impl Peer {
       }
     };
 
-    let replay = records.into_iter().map(ServerMessage::Event).chain([
-      ServerMessage::Response {
+    let replay = records
+      .into_iter()
+      .map(ServerMessage::Event)
+      .chain(tails.into_iter().map(|tail| ServerMessage::Tail { tail }))
+      .chain([ServerMessage::Response {
         id,
         response: Response::Done,
-      },
-    ]);
+      }]);
 
     for message in replay {
       if sender.send(Outgoing::Message(message)).is_err() {

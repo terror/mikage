@@ -9,7 +9,7 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalOption, ApprovalResponse, Event, HarnessName, Item,
     Run, RunId, RunState, ServerMessage, SessionId, SessionState, State,
-    StateError, Thread, ThreadId, ThreadState, Update,
+    StateError, Tail, Thread, ThreadId, ThreadState, Update,
   },
   mikage_provider_acp::Acp,
   mikage_server::{Server, Token},

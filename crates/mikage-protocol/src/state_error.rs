@@ -24,6 +24,12 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("run `{run}` has no item before index {index}"))]
+  ItemIndex {
+    backtrace: Option<Backtrace>,
+    index: usize,
+    run: RunId,
+  },
   #[snafu(display("project `{id}` already exists"))]
   ProjectExists {
     backtrace: Option<Backtrace>,

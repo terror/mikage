@@ -72,6 +72,14 @@ impl State {
 
         approval.response = Some(response.clone());
       }
+      Event::ItemUpdated { index, item, run } => {
+        let transcript = &mut self.running_run(*run)?.transcript;
+
+        ensure! {
+          transcript.set(*index, item.clone()),
+          state_error::ItemIndex { index: *index, run: *run },
+        }
+      }
       Event::ProjectCreated { id, name, root } => {
         ensure! {
           !self.projects.contains_key(id),
@@ -98,7 +106,9 @@ impl State {
       } => {
         let run = self.running_run(*id)?;
 
-        run.transcript.clone_from(transcript);
+        if !transcript.is_empty() {
+          run.transcript.clone_from(transcript);
+        }
 
         run.state = RunState::Completed {
           stop_reason: *stop_reason,
@@ -111,7 +121,9 @@ impl State {
       } => {
         let run = self.running_run(*id)?;
 
-        run.transcript.clone_from(transcript);
+        if !transcript.is_empty() {
+          run.transcript.clone_from(transcript);
+        }
 
         run.state = RunState::Failed {
           message: message.clone(),

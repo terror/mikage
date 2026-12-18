@@ -6,6 +6,7 @@ pub enum ServerMessage {
   Error { id: u64, message: String },
   Event(Record),
   Response { id: u64, response: Response },
+  Tail { tail: Tail },
   Update { update: Update },
 }
 

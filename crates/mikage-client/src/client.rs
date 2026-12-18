@@ -120,6 +120,10 @@ impl Client {
               continue;
             }
             ServerMessage::Response { id, response } => (id, Ok(response)),
+            ServerMessage::Tail { tail } => {
+              notify.send(Notification::Tail(tail)).ok();
+              continue;
+            }
             ServerMessage::Update { update } => {
               notify.send(Notification::Update(update)).ok();
               continue;

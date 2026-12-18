@@ -4,6 +4,7 @@ pub(crate) struct Remote {
   pub(crate) client: Client,
   pub(crate) notifications: mpsc::UnboundedReceiver<Notification>,
   pub(crate) state: State,
+  pub(crate) tails: Vec<Tail>,
 }
 
 impl Remote {
@@ -20,9 +21,13 @@ impl Remote {
 
     let mut state = State::default();
 
+    let mut tails = Vec::new();
+
     while let Ok(notification) = notifications.try_recv() {
-      if let Notification::Event(record) = notification {
-        state.apply(&record.event)?;
+      match notification {
+        Notification::Event(record) => state.apply(&record.event)?,
+        Notification::Tail(tail) => tails.push(tail),
+        Notification::Update(_) => {}
       }
     }
 
@@ -30,6 +35,7 @@ impl Remote {
       client,
       notifications,
       state,
+      tails,
     })
   }
 

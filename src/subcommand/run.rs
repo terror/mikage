@@ -115,6 +115,7 @@ impl Run {
 
               client.resolve(id, Self::response(&options, &answer)).await?;
             }
+            Notification::Tail(_) => {}
             Notification::Update(update) => {
               if update.session == session {
                 Self::print(update);

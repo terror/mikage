@@ -12,6 +12,7 @@ struct Inner {
   notify: Notify,
   state: watch::Sender<State>,
   store: Mutex<Store>,
+  streams: Mutex<HashMap<RunId, Stream>>,
   updates: broadcast::Sender<Update>,
 }
 
@@ -21,6 +22,8 @@ impl Orchestrator {
   const DATABASE: &str = "mikage.db";
 
   const EVENT_CAPACITY: usize = 1024;
+
+  const FLUSH: Duration = Duration::from_secs(2);
 
   const LOGS: &str = "logs";
 
@@ -267,6 +270,34 @@ impl Orchestrator {
     Ok(response)
   }
 
+  fn flush(&self, run: RunId) {
+    let events = {
+      let mut streams = self.0.streams.lock().unwrap();
+
+      let Some(stream) = streams.get_mut(&run) else {
+        return;
+      };
+
+      std::mem::take(&mut stream.dirty)
+        .into_iter()
+        .map(|index| Event::ItemUpdated {
+          index,
+          item: stream.transcript.items()[index].clone(),
+          run,
+        })
+        .collect::<Vec<Event>>()
+    };
+
+    if !events.is_empty() {
+      self
+        .commit(Commit {
+          events,
+          ..Commit::default()
+        })
+        .ok();
+    }
+  }
+
   pub fn open(
     data: &Utf8Path,
     driver: impl Driver,
@@ -292,6 +323,7 @@ impl Orchestrator {
       notify: Notify::new(),
       state,
       store: Mutex::new(store),
+      streams: Mutex::default(),
       updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
     }));
 
@@ -424,10 +456,10 @@ impl Orchestrator {
       .runs()
       .iter()
       .filter(|(_, run)| run.state == RunState::Running)
-      .map(|(id, run)| Event::RunFailed {
+      .map(|(id, _)| Event::RunFailed {
         id: *id,
         message: "server restarted".into(),
-        transcript: run.transcript.clone(),
+        transcript: Transcript::default(),
       });
 
     let approvals =
@@ -481,6 +513,17 @@ impl Orchestrator {
     session.respond(id, response).await?;
 
     Ok(())
+  }
+
+  fn running(&self, session: SessionId) -> Option<RunId> {
+    self
+      .0
+      .state
+      .borrow()
+      .runs()
+      .iter()
+      .find(|(_, run)| run.session == session && run.state == RunState::Running)
+      .map(|(id, _)| *id)
   }
 
   fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
@@ -573,6 +616,46 @@ impl Orchestrator {
     self.0.state.subscribe()
   }
 
+  fn stream(&self, session: SessionId, event: AgentEvent) {
+    let Some(run) = self.running(session) else {
+      return;
+    };
+
+    let started = {
+      let mut streams = self.0.streams.lock().unwrap();
+
+      let stream = streams.entry(run).or_insert_with(|| Stream {
+        dirty: BTreeSet::new(),
+        session,
+        transcript: Transcript::default(),
+      });
+
+      let length = stream.transcript.items().len();
+
+      let index = stream.transcript.push(event.clone());
+
+      self
+        .0
+        .updates
+        .send(Update {
+          event,
+          run,
+          session,
+        })
+        .ok();
+
+      if let Some(index) = index {
+        stream.dirty.insert(index);
+      }
+
+      stream.transcript.items().len() > length
+    };
+
+    if started {
+      self.flush(run);
+    }
+  }
+
   pub fn subscribe(
     &self,
     after: u64,
@@ -590,15 +673,36 @@ impl Orchestrator {
     mut events: mpsc::UnboundedReceiver<ProviderEvent>,
     session: Arc<dyn Session>,
   ) {
-    let mut transcript = Transcript::default();
+    let mut flush = tokio::time::interval(Self::FLUSH);
 
-    while let Some(event) = events.recv().await {
-      match event {
-        ProviderEvent::ItemDelta { event } => {
-          transcript.push(event.clone());
+    loop {
+      let event = tokio::select! {
+        event = events.recv() => event,
+        _ = flush.tick() => {
+          let runs = self
+            .0
+            .streams
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, stream)| stream.session == id)
+            .map(|(run, _)| *run)
+            .collect::<Vec<RunId>>();
 
-          self.0.updates.send(Update { event, session: id }).ok();
+          for run in runs {
+            self.flush(run);
+          }
+
+          continue;
         }
+      };
+
+      let Some(event) = event else {
+        break;
+      };
+
+      match event {
+        ProviderEvent::ItemDelta { event } => self.stream(id, event),
         ProviderEvent::RequestOpened {
           options,
           request,
@@ -620,18 +724,20 @@ impl Orchestrator {
           }
         }
         ProviderEvent::TurnEnded { outcome, run } => {
-          let transcript = std::mem::take(&mut transcript);
+          self.flush(run);
+
+          self.0.streams.lock().unwrap().remove(&run);
 
           let event = match outcome {
             TurnOutcome::Completed { stop_reason } => Event::RunCompleted {
               id: run,
               stop_reason,
-              transcript,
+              transcript: Transcript::default(),
             },
             TurnOutcome::Failed { message } => Event::RunFailed {
               id: run,
               message,
-              transcript,
+              transcript: Transcript::default(),
             },
           };
 
@@ -639,6 +745,21 @@ impl Orchestrator {
         }
       }
     }
+  }
+
+  pub fn tail(&self) -> (Vec<Tail>, broadcast::Receiver<Update>) {
+    let streams = self.0.streams.lock().unwrap();
+
+    let tails = streams
+      .iter()
+      .map(|(run, stream)| Tail {
+        run: *run,
+        session: stream.session,
+        transcript: stream.transcript.clone(),
+      })
+      .collect();
+
+    (tails, self.0.updates.subscribe())
   }
 
   fn thread(&self, id: ThreadId) -> Result<Thread> {
@@ -652,9 +773,6 @@ impl Orchestrator {
       .context(error::ThreadNotFound { id })
   }
 
-  pub fn updates(&self) -> broadcast::Receiver<Update> {
-    self.0.updates.subscribe()
-  }
   async fn work(self) {
     loop {
       let claim = self.0.store.lock().unwrap().claim(Timestamp::now());
@@ -680,8 +798,8 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      AgentEvent, Approval, ApprovalOption, ApprovalOptionKind, Item, Run,
-      StopReason, ThreadState,
+      Approval, ApprovalOption, ApprovalOptionKind, Item, Run, StopReason,
+      ThreadState,
     },
     tempfile::TempDir,
   };
@@ -1048,7 +1166,7 @@ mod tests {
 
     assert!(worktree.join(".git").exists());
 
-    let mut updates = orchestrator.updates();
+    let (_, mut updates) = orchestrator.tail();
 
     let run = orchestrator.prompt(session, "bar").unwrap();
 
@@ -1061,6 +1179,19 @@ mod tests {
       .next()
       .unwrap()
       .0;
+
+    let transcript = Transcript::from(vec![Item::Message {
+      text: "hello".into(),
+    }]);
+
+    assert_eq!(
+      orchestrator.tail().0,
+      [Tail {
+        run,
+        session,
+        transcript: transcript.clone(),
+      }],
+    );
 
     orchestrator
       .resolve(
@@ -1078,6 +1209,7 @@ mod tests {
         event: AgentEvent::MessageChunk {
           text: "hello".into(),
         },
+        run,
         session,
       },
     );
@@ -1087,6 +1219,13 @@ mod tests {
       .wait_for(|state| state.runs()[&run].state != RunState::Running)
       .await
       .unwrap();
+
+    assert_eq!(
+      orchestrator.state().borrow().runs()[&run].transcript,
+      transcript,
+    );
+
+    assert_eq!(orchestrator.tail().0, []);
 
     orchestrator.end_session(session).await.unwrap();
 
