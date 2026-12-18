@@ -136,12 +136,47 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
       thought(s, theme, run, *index, *live, text)
     }
     Step::Tool {
+      change,
       index,
       kind,
       live,
       status,
       title,
-    } => tool(theme, run, *index, *kind, *status, title, *live),
+    } => {
+      let row = tool(theme, run, *index, *kind, *status, title, *live);
+
+      let Some(change) = change else {
+        return row;
+      };
+
+      let key = format!("run-{run}/change-{index}");
+
+      let open = s.expanded.contains(&key);
+
+      let toggle = key.clone();
+
+      let mut group = col().w_full().child(
+        row
+          .hover_group()
+          .child(
+            text(format!("+{} −{}", change.added, change.removed))
+              .font(typography::CAPTION)
+              .color(p.ink_tertiary),
+          )
+          .child(chevron(theme, open).group_opacity(0.6, 1.0))
+          .on_press(move |s: &mut State| s.toggle(&toggle)),
+      );
+
+      if open {
+        group = group.child(rail(
+          theme,
+          transcript::answer(theme, key, &change.markdown, false)
+            .py(space::SPACE_1),
+        ));
+      }
+
+      group
+    }
   }
 }
 

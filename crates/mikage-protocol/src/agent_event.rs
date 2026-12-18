@@ -6,15 +6,22 @@ pub enum AgentEvent {
   MessageChunk {
     text: String,
   },
+  Plan {
+    entries: Vec<PlanEntry>,
+  },
   ThoughtChunk {
     text: String,
   },
   ToolCall {
+    #[serde(default, skip_serializing_if = "ToolDetail::is_empty")]
+    detail: ToolDetail,
     id: String,
     status: ToolCallStatus,
     title: String,
   },
   ToolCallUpdate {
+    #[serde(default, skip_serializing_if = "ToolDetail::is_empty")]
+    detail: ToolDetail,
     id: String,
     status: Option<ToolCallStatus>,
     title: Option<String>,

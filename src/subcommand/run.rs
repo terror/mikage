@@ -19,7 +19,9 @@ impl Run {
         print!("{text}");
         io::stdout().flush().ok();
       }
-      AgentEvent::ThoughtChunk { .. } | AgentEvent::ToolCallUpdate { .. } => {}
+      AgentEvent::Plan { .. }
+      | AgentEvent::ThoughtChunk { .. }
+      | AgentEvent::ToolCallUpdate { .. } => {}
       AgentEvent::ToolCall { title, .. } => println!("\n→ {title}"),
     }
   }

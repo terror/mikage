@@ -51,6 +51,17 @@ impl WorkKind {
       _ => Self::Other,
     }
   }
+
+  pub(crate) fn of(kind: ToolKind, title: &str) -> Self {
+    match kind {
+      ToolKind::Delete | ToolKind::Edit | ToolKind::Move => Self::Edit,
+      ToolKind::Execute => Self::Run,
+      ToolKind::Fetch => Self::Fetch,
+      ToolKind::Other | ToolKind::Think => Self::infer(title),
+      ToolKind::Read => Self::Read,
+      ToolKind::Search => Self::Search,
+    }
+  }
 }
 
 #[cfg(test)]
@@ -73,5 +84,16 @@ mod tests {
     case("Fetch https://foo", WorkKind::Fetch);
     case("foo", WorkKind::Other);
     case("", WorkKind::Other);
+  }
+
+  #[test]
+  fn of() {
+    #[track_caller]
+    fn case(kind: ToolKind, title: &str, expected: WorkKind) {
+      assert_eq!(WorkKind::of(kind, title), expected);
+    }
+
+    case(ToolKind::Execute, "foo", WorkKind::Run);
+    case(ToolKind::Other, "Read foo", WorkKind::Read);
   }
 }

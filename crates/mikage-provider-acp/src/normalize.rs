@@ -15,12 +15,37 @@ impl Normalize<Option<AgentEvent>> for v1::SessionUpdate {
         content: v1::ContentBlock::Text(content),
         ..
       }) => Some(AgentEvent::ThoughtChunk { text: content.text }),
+      Self::Plan(plan) => Some(AgentEvent::Plan {
+        entries: plan
+          .entries
+          .into_iter()
+          .map(|entry| PlanEntry {
+            content: entry.content,
+            status: entry.status.normalize(),
+          })
+          .collect(),
+      }),
       Self::ToolCall(tool_call) => Some(AgentEvent::ToolCall {
+        detail: ToolDetail {
+          content: tool_call.content.normalize(),
+          input: tool_call.raw_input.as_ref().map(ToString::to_string),
+          kind: tool_call.kind.normalize(),
+          locations: tool_call.locations.normalize(),
+        },
         id: tool_call.tool_call_id.0.to_string(),
         status: tool_call.status.normalize(),
         title: tool_call.title,
       }),
       Self::ToolCallUpdate(update) => Some(AgentEvent::ToolCallUpdate {
+        detail: ToolDetail {
+          content: update.fields.content.unwrap_or_default().normalize(),
+          input: update.fields.raw_input.as_ref().map(ToString::to_string),
+          kind: update
+            .fields
+            .kind
+            .map_or(ToolKind::Other, Normalize::normalize),
+          locations: update.fields.locations.unwrap_or_default().normalize(),
+        },
         id: update.tool_call_id.0.to_string(),
         status: update.fields.status.map(Normalize::normalize),
         title: update.fields.title,
@@ -52,6 +77,16 @@ impl Normalize<ApprovalOptionKind> for v1::PermissionOptionKind {
   }
 }
 
+impl Normalize<PlanStatus> for v1::PlanEntryStatus {
+  fn normalize(self) -> PlanStatus {
+    match self {
+      Self::Completed => PlanStatus::Completed,
+      Self::InProgress => PlanStatus::InProgress,
+      _ => PlanStatus::Pending,
+    }
+  }
+}
+
 impl Normalize<StopReason> for v1::StopReason {
   fn normalize(self) -> StopReason {
     match self {
@@ -65,6 +100,40 @@ impl Normalize<StopReason> for v1::StopReason {
   }
 }
 
+impl Normalize<Vec<ToolContent>> for Vec<v1::ToolCallContent> {
+  fn normalize(self) -> Vec<ToolContent> {
+    self
+      .into_iter()
+      .filter_map(|content| match content {
+        v1::ToolCallContent::Content(v1::Content {
+          content: v1::ContentBlock::Text(text),
+          ..
+        }) => Some(ToolContent::Text { text: text.text }),
+        v1::ToolCallContent::Diff(diff) => Some(ToolContent::Diff {
+          new: diff.new_text,
+          old: diff.old_text,
+          path: Utf8PathBuf::from_path_buf(diff.path).ok()?,
+        }),
+        v1::ToolCallContent::Terminal(terminal) => {
+          Some(ToolContent::Terminal {
+            id: terminal.terminal_id.0.to_string(),
+          })
+        }
+        _ => None,
+      })
+      .collect()
+  }
+}
+
+impl Normalize<Vec<Utf8PathBuf>> for Vec<v1::ToolCallLocation> {
+  fn normalize(self) -> Vec<Utf8PathBuf> {
+    self
+      .into_iter()
+      .filter_map(|location| Utf8PathBuf::from_path_buf(location.path).ok())
+      .collect()
+  }
+}
+
 impl Normalize<ToolCallStatus> for v1::ToolCallStatus {
   fn normalize(self) -> ToolCallStatus {
     match self {
@@ -72,6 +141,22 @@ impl Normalize<ToolCallStatus> for v1::ToolCallStatus {
       Self::Failed => ToolCallStatus::Failed,
       Self::InProgress => ToolCallStatus::InProgress,
       _ => ToolCallStatus::Pending,
+    }
+  }
+}
+
+impl Normalize<ToolKind> for v1::ToolKind {
+  fn normalize(self) -> ToolKind {
+    match self {
+      Self::Delete => ToolKind::Delete,
+      Self::Edit => ToolKind::Edit,
+      Self::Execute => ToolKind::Execute,
+      Self::Fetch => ToolKind::Fetch,
+      Self::Move => ToolKind::Move,
+      Self::Read => ToolKind::Read,
+      Self::Search => ToolKind::Search,
+      Self::Think => ToolKind::Think,
+      _ => ToolKind::Other,
     }
   }
 }
@@ -104,8 +189,32 @@ mod tests {
     );
 
     case(
-      r#"{"sessionUpdate":"tool_call","toolCallId":"foo","title":"bar"}"#,
+      r#"{"sessionUpdate":"plan","entries":[{"content":"foo","priority":"high","status":"in_progress"}]}"#,
+      Some(&AgentEvent::Plan {
+        entries: vec![PlanEntry {
+          content: "foo".into(),
+          status: PlanStatus::InProgress,
+        }],
+      }),
+    );
+
+    case(
+      r#"{"sessionUpdate":"tool_call","toolCallId":"foo","title":"bar","kind":"edit","rawInput":{"baz":1},"locations":[{"path":"/qux"}],"content":[{"type":"diff","path":"/qux","oldText":"a","newText":"b"},{"type":"content","content":{"type":"text","text":"bob"}},{"type":"terminal","terminalId":"t"}]}"#,
       Some(&AgentEvent::ToolCall {
+        detail: ToolDetail {
+          content: vec![
+            ToolContent::Diff {
+              new: "b".into(),
+              old: Some("a".into()),
+              path: "/qux".into(),
+            },
+            ToolContent::Text { text: "bob".into() },
+            ToolContent::Terminal { id: "t".into() },
+          ],
+          input: Some(r#"{"baz":1}"#.into()),
+          kind: ToolKind::Edit,
+          locations: vec!["/qux".into()],
+        },
         id: "foo".into(),
         status: ToolCallStatus::Pending,
         title: "bar".into(),
@@ -115,6 +224,7 @@ mod tests {
     case(
       r#"{"sessionUpdate":"tool_call_update","toolCallId":"foo","status":"completed"}"#,
       Some(&AgentEvent::ToolCallUpdate {
+        detail: ToolDetail::default(),
         id: "foo".into(),
         status: Some(ToolCallStatus::Completed),
         title: None,

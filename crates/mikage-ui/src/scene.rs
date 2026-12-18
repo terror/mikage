@@ -298,15 +298,42 @@ fn populate(s: &mut State) -> Demo {
     running(s, sidebar_session),
     vec![
       thought("Rows need a stable key per thread so Reorder can track them."),
+      Item::Plan {
+        entries: vec![
+          PlanEntry {
+            content: "Key rows by thread".into(),
+            status: PlanStatus::Completed,
+          },
+          PlanEntry {
+            content: "Sort rows by status".into(),
+            status: PlanStatus::InProgress,
+          },
+          PlanEntry {
+            content: "Run the UI tests".into(),
+            status: PlanStatus::Pending,
+          },
+        ],
+      },
       tool(
         ToolCallStatus::Completed,
         "Read crates/mikage-ui/src/sidebar.rs",
       ),
       tool(ToolCallStatus::Completed, "grep Reorder"),
-      tool(
-        ToolCallStatus::Completed,
-        "Edit crates/mikage-ui/src/sidebar.rs",
-      ),
+      Item::ToolCall {
+        detail: ToolDetail {
+          content: vec![ToolContent::Diff {
+            new: "rows.sort_by_key(|row| row.status);\nReorder::new(rows)"
+              .into(),
+            old: Some("Reorder::new(rows)".into()),
+            path: "crates/mikage-ui/src/sidebar.rs".into(),
+          }],
+          kind: ToolKind::Edit,
+          ..ToolDetail::default()
+        },
+        id: "edit".into(),
+        status: ToolCallStatus::Completed,
+        title: "Edit crates/mikage-ui/src/sidebar.rs".into(),
+      },
       message(
         "Rows now sort by status first, so a thread that starts waiting \
          floats to the top of its project. Running the UI tests before \
@@ -441,6 +468,7 @@ fn thread(
 
 fn tool(status: ToolCallStatus, title: &str) -> Item {
   Item::ToolCall {
+    detail: ToolDetail::default(),
     id: title.into(),
     status,
     title: title.into(),

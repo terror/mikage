@@ -3,9 +3,9 @@ use {
     backend::Backend,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
-      button_variant::ButtonVariant, composer, count::Count, elapsed::Elapsed,
-      empty_state, header, send_state::SendState, sidebar, status::Status,
-      step::Step, transcript, work_kind::WorkKind,
+      button_variant::ButtonVariant, change::Change, composer, count::Count,
+      elapsed::Elapsed, empty_state, header, send_state::SendState, sidebar,
+      status::Status, step::Step, transcript, work_kind::WorkKind,
     },
     connection::Connection,
     error::Error,
@@ -23,8 +23,9 @@ use {
   mikage_client::{Client, Notification},
   mikage_protocol::{
     Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
-    Event, HarnessName, Item, ProjectId, Record, Run, RunId, RunState,
-    SessionId, StopReason, ThreadId, ToolCallStatus, Transcript,
+    Event, HarnessName, Item, PlanEntry, PlanStatus, ProjectId, Record, Run,
+    RunId, RunState, SessionId, StopReason, ThreadId, ToolCallStatus,
+    ToolContent, ToolDetail, ToolKind, Transcript,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,

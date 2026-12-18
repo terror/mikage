@@ -36,24 +36,61 @@ impl Transcript {
         self.0.push(Item::Thought { text });
         Some(self.0.len() - 1)
       }
-      (_, AgentEvent::ToolCall { id, status, title }) => {
-        self.0.push(Item::ToolCall { id, status, title });
+      (_, AgentEvent::Plan { entries }) => {
+        if let Some(index) = self
+          .0
+          .iter()
+          .rposition(|item| matches!(item, Item::Plan { .. }))
+        {
+          self.0[index] = Item::Plan { entries };
+          return Some(index);
+        }
+
+        self.0.push(Item::Plan { entries });
         Some(self.0.len() - 1)
       }
-      (_, AgentEvent::ToolCallUpdate { id, status, title }) => {
-        let (index, current_status, current_title) = self
+      (
+        _,
+        AgentEvent::ToolCall {
+          detail,
+          id,
+          status,
+          title,
+        },
+      ) => {
+        self.0.push(Item::ToolCall {
+          detail,
+          id,
+          status,
+          title,
+        });
+        Some(self.0.len() - 1)
+      }
+      (
+        _,
+        AgentEvent::ToolCallUpdate {
+          detail,
+          id,
+          status,
+          title,
+        },
+      ) => {
+        let (index, current_detail, current_status, current_title) = self
           .0
           .iter_mut()
           .enumerate()
           .rev()
           .find_map(|(index, item)| match item {
             Item::ToolCall {
+              detail,
               id: candidate,
               status,
               title,
-            } if *candidate == id => Some((index, status, title)),
+            } if *candidate == id => Some((index, detail, status, title)),
             _ => None,
           })?;
+
+        current_detail.merge(detail);
 
         if let Some(status) = status {
           *current_status = status;
@@ -101,28 +138,44 @@ mod tests {
       AgentEvent::ThoughtChunk { text: "foo".into() },
       AgentEvent::ThoughtChunk { text: "bar".into() },
       AgentEvent::ToolCall {
+        detail: ToolDetail::default(),
         id: "baz".into(),
         status: ToolCallStatus::Pending,
         title: "qux".into(),
       },
       AgentEvent::MessageChunk { text: "foo".into() },
       AgentEvent::ToolCallUpdate {
+        detail: ToolDetail::default(),
         id: "baz".into(),
         status: Some(ToolCallStatus::Completed),
         title: None,
       },
       AgentEvent::ToolCallUpdate {
+        detail: ToolDetail::default(),
         id: "baz".into(),
         status: None,
         title: Some("bob".into()),
       },
       AgentEvent::ToolCallUpdate {
+        detail: ToolDetail::default(),
         id: "qux".into(),
         status: Some(ToolCallStatus::Failed),
         title: None,
       },
       AgentEvent::MessageChunk { text: "bar".into() },
       AgentEvent::ThoughtChunk { text: "baz".into() },
+      AgentEvent::Plan {
+        entries: vec![PlanEntry {
+          content: "foo".into(),
+          status: PlanStatus::Pending,
+        }],
+      },
+      AgentEvent::Plan {
+        entries: vec![PlanEntry {
+          content: "foo".into(),
+          status: PlanStatus::Completed,
+        }],
+      },
     ]
     .into_iter()
     .zip([
@@ -135,6 +188,8 @@ mod tests {
       None,
       Some(2),
       Some(3),
+      Some(4),
+      Some(4),
     ]) {
       assert_eq!(transcript.push(event), expected);
     }
@@ -146,6 +201,7 @@ mod tests {
           text: "foobar".into(),
         },
         Item::ToolCall {
+          detail: ToolDetail::default(),
           id: "baz".into(),
           status: ToolCallStatus::Completed,
           title: "bob".into(),
@@ -154,6 +210,12 @@ mod tests {
           text: "foobar".into(),
         },
         Item::Thought { text: "baz".into() },
+        Item::Plan {
+          entries: vec![PlanEntry {
+            content: "foo".into(),
+            status: PlanStatus::Completed,
+          }],
+        },
       ],
     );
   }

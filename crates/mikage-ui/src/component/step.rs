@@ -12,6 +12,7 @@ pub(crate) enum Step {
     text: String,
   },
   Tool {
+    change: Option<Change>,
     index: usize,
     kind: WorkKind,
     live: bool,
@@ -27,6 +28,7 @@ impl Step {
   ) {
     if pending.len() < 2 {
       steps.extend(pending.drain(..).map(|(index, kind, title)| Self::Tool {
+        change: None,
         index,
         kind,
         live: false,
@@ -93,7 +95,7 @@ impl Step {
       let index = *index;
 
       match item {
-        Item::Message { .. } => {}
+        Item::Message { .. } | Item::Plan { .. } => {}
         Item::Thought { text } => {
           Self::flush(&mut steps, &mut pending);
           steps.push(Self::Thought {
@@ -102,8 +104,13 @@ impl Step {
             text: text.clone(),
           });
         }
-        Item::ToolCall { status, title, .. } => {
-          let kind = WorkKind::infer(title);
+        Item::ToolCall {
+          detail,
+          status,
+          title,
+          ..
+        } => {
+          let kind = WorkKind::of(detail.kind, title);
 
           let live = live == Some(index);
 
@@ -118,6 +125,7 @@ impl Step {
           Self::flush(&mut steps, &mut pending);
 
           steps.push(Self::Tool {
+            change: Change::new(&detail.content),
             index,
             kind,
             live,
@@ -140,6 +148,7 @@ mod tests {
 
   fn tool(status: ToolCallStatus, title: &str) -> Item {
     Item::ToolCall {
+      detail: ToolDetail::default(),
       id: title.into(),
       status,
       title: title.into(),
@@ -194,6 +203,7 @@ mod tests {
           ],
         },
         Step::Tool {
+          change: None,
           index: 3,
           kind: WorkKind::Edit,
           live: false,
@@ -201,6 +211,7 @@ mod tests {
           title: "Edit baz".into(),
         },
         Step::Tool {
+          change: None,
           index: 4,
           kind: WorkKind::Read,
           live: false,
@@ -208,6 +219,7 @@ mod tests {
           title: "Read qux".into(),
         },
         Step::Tool {
+          change: None,
           index: 5,
           kind: WorkKind::Run,
           live: true,

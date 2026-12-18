@@ -1,6 +1,11 @@
 use super::*;
 
-fn answer(theme: &Theme, key: String, source: &str, streaming: bool) -> El {
+pub(crate) fn answer(
+  theme: &Theme,
+  key: String,
+  source: &str,
+  streaming: bool,
+) -> El {
   let p = theme.palette;
 
   let style = MarkdownStyle::from_kit(theme.kit)
@@ -227,7 +232,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
   let work = items
     .iter()
-    .filter(|item| !matches!(item, Item::Message { .. }))
+    .filter(|item| !matches!(item, Item::Message { .. } | Item::Plan { .. }))
     .count();
 
   let folds = matches!(
@@ -235,7 +240,11 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     RunState::Completed { stop_reason } if stop_reason != StopReason::Cancelled
   ) && work > 0;
 
-  let row_first = folds || !matches!(items.first(), Some(Item::Message { .. }));
+  let row_first = folds
+    || !matches!(
+      items.first(),
+      Some(Item::Message { .. } | Item::Plan { .. })
+    );
 
   let mut body = col()
     .w_full()
@@ -299,13 +308,23 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       .gap(space::SPACE_3);
 
     for (index, item) in items.iter().enumerate() {
-      if let Item::Message { text } = item {
-        answers = answers.child(answer(
-          theme,
-          format!("run-{id}/message-{index}"),
-          text,
-          false,
-        ));
+      match item {
+        Item::Message { text } => {
+          answers = answers.child(answer(
+            theme,
+            format!("run-{id}/message-{index}"),
+            text,
+            false,
+          ));
+        }
+        Item::Plan { entries } => {
+          answers = answers.child(plan::plan(
+            theme,
+            format!("run-{id}/plan-{index}"),
+            entries,
+          ));
+        }
+        Item::Thought { .. } | Item::ToolCall { .. } => {}
       }
     }
 
@@ -328,29 +347,33 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     };
 
     for (index, item) in items.iter().enumerate() {
-      if let Item::Message { text } = item {
-        if !group.is_empty() {
-          let steps = Step::plan(&group, live);
-          body = body.child(
-            work::steps(s, theme, id, &steps)
-              .key(format!("run-{id}/steps-{}", group[0].0))
-              .mt(gap()),
-          );
-          group.clear();
+      let shown = match item {
+        Item::Message { text } => answer(
+          theme,
+          format!("run-{id}/message-{index}"),
+          text,
+          running && index + 1 == items.len(),
+        ),
+        Item::Plan { entries } => {
+          plan::plan(theme, format!("run-{id}/plan-{index}"), entries)
         }
+        Item::Thought { .. } | Item::ToolCall { .. } => {
+          group.push((index, item));
+          continue;
+        }
+      };
 
+      if !group.is_empty() {
+        let steps = Step::plan(&group, live);
         body = body.child(
-          answer(
-            theme,
-            format!("run-{id}/message-{index}"),
-            text,
-            running && index + 1 == items.len(),
-          )
-          .mt(gap()),
+          work::steps(s, theme, id, &steps)
+            .key(format!("run-{id}/steps-{}", group[0].0))
+            .mt(gap()),
         );
-      } else {
-        group.push((index, item));
+        group.clear();
       }
+
+      body = body.child(shown.mt(gap()));
     }
 
     if !group.is_empty() {
