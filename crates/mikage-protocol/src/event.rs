@@ -54,6 +54,8 @@ pub enum Event {
   SessionStarted {
     harness: HarnessName,
     id: SessionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native: Option<String>,
     thread: ThreadId,
   },
   ThreadClosed {

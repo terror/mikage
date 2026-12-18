@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Thread {
+  pub harness: Option<HarnessName>,
   pub project: ProjectId,
   pub state: ThreadState,
   pub title: String,

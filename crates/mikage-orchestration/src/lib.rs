@@ -3,7 +3,7 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Command, CommandId, Event,
-    HarnessName, Project, ProjectId, Record, Response, RunId, RunState,
+    HarnessName, Item, Project, ProjectId, Record, Response, RunId, RunState,
     SessionId, SessionState, State, StateError, Tail, Thread, ThreadId,
     Timestamp, Transcript, Update, WorktreeState,
   },

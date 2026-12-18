@@ -12,6 +12,12 @@ impl Method for v1::InitializeRequest {
   type Response = v1::InitializeResponse;
 }
 
+impl Method for v1::LoadSessionRequest {
+  const NAME: &'static str = AGENT_METHOD_NAMES.session_load;
+
+  type Response = v1::LoadSessionResponse;
+}
+
 impl Method for v1::NewSessionRequest {
   const NAME: &'static str = AGENT_METHOD_NAMES.session_new;
 

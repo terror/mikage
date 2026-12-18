@@ -73,24 +73,49 @@ impl Acp {
     })?;
 
     let Connection {
-      agent,
+      mut agent,
       capabilities,
     } = Self::connect(&request.harness, log).await?;
 
-    let response = agent
-      .client
-      .request(v1::NewSessionRequest::new(request.cwd))
-      .await?;
+    let loaded = match request.resume {
+      Some(resume) if capabilities.contains(Capability::LoadSession) => agent
+        .client
+        .request(v1::LoadSessionRequest::new(
+          resume.clone(),
+          request.cwd.clone(),
+        ))
+        .await
+        .ok()
+        .map(|_| resume),
+      _ => None,
+    };
+
+    agent.inbox.drain();
+
+    let resumed = loaded.is_some();
+
+    let native = match loaded {
+      Some(native) => native,
+      None => agent
+        .client
+        .request(v1::NewSessionRequest::new(request.cwd))
+        .await?
+        .session_id
+        .0
+        .to_string(),
+    };
 
     let (events, receiver) = mpsc::unbounded_channel();
 
     Ok(Opened {
       events: receiver,
+      native: native.clone(),
+      resumed,
       session: Box::new(AcpSession::spawn(
         agent,
         capabilities,
         events,
-        response.session_id,
+        v1::SessionId::new(native),
       )),
     })
   }
@@ -145,8 +170,9 @@ mod tests {
       while IFS= read -r line; do
         id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
         case "$line" in
-          *'"method":"initialize"'*) reply "$id" '{"protocolVersion":1}' ;;
+          *'"method":"initialize"'*) reply "$id" '{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}' ;;
           *'"method":"session/new"'*) reply "$id" '{"sessionId":"foo"}' ;;
+          *'"method":"session/load"'*) chunk bar; reply "$id" '{}' ;;
           *'"method":"session/prompt"'*)
             prompt=$id
             case "$line" in
@@ -173,6 +199,7 @@ mod tests {
           program: "sh".into(),
         },
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+        resume: None,
       },
     )
     .await;
@@ -217,6 +244,7 @@ mod tests {
         cwd: "/".into(),
         harness: fake(r#"{"protocolVersion":0}"#),
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+        resume: None,
       })
       .await
       .err()

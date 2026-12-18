@@ -92,12 +92,7 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
       );
     }
 
-    let harness = s
-      .model
-      .sessions()
-      .values()
-      .rfind(|session| session.thread == id)
-      .map(|session| session.harness.to_string());
+    let harness = thread.harness.as_ref().map(ToString::to_string);
 
     if let Some(harness) = harness {
       let status = match Status::of_session(s, id) {

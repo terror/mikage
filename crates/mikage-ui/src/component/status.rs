@@ -118,6 +118,7 @@ mod tests {
       Event::SessionStarted {
         harness: "baz".parse().unwrap(),
         id: session,
+        native: None,
         thread,
       },
     );

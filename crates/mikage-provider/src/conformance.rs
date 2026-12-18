@@ -1,15 +1,20 @@
 use super::*;
 
-pub async fn conformance(driver: &dyn Driver, request: OpenSession) {
+pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   let Opened {
     mut events,
+    native,
+    resumed,
     session,
-  } = driver.open(request).await.unwrap();
+  } = driver.open(open.clone()).await.unwrap();
+
+  assert!(!resumed);
 
   let run = RunId::generate();
 
   session
     .start_turn(TurnInput {
+      handoff: None,
       run,
       text: "foo".into(),
     })
@@ -36,6 +41,7 @@ pub async fn conformance(driver: &dyn Driver, request: OpenSession) {
 
   session
     .start_turn(TurnInput {
+      handoff: None,
       run,
       text: "request".into(),
     })
@@ -83,6 +89,7 @@ pub async fn conformance(driver: &dyn Driver, request: OpenSession) {
 
   session
     .start_turn(TurnInput {
+      handoff: None,
       run,
       text: "foo".into(),
     })
@@ -103,6 +110,7 @@ pub async fn conformance(driver: &dyn Driver, request: OpenSession) {
 
     session
       .start_turn(TurnInput {
+        handoff: None,
         run,
         text: "wait".into(),
       })
@@ -142,6 +150,7 @@ pub async fn conformance(driver: &dyn Driver, request: OpenSession) {
   assert_eq!(
     session
       .start_turn(TurnInput {
+        handoff: None,
         run: RunId::generate(),
         text: "foo".into(),
       })
@@ -149,4 +158,40 @@ pub async fn conformance(driver: &dyn Driver, request: OpenSession) {
       .to_string(),
     "session closed",
   );
+
+  let Opened {
+    mut events,
+    native: loaded,
+    resumed,
+    session,
+  } = driver
+    .open(OpenSession {
+      resume: Some(native.clone()),
+      ..open
+    })
+    .await
+    .unwrap();
+
+  assert!(resumed);
+
+  assert_eq!(loaded, native);
+
+  let run = RunId::generate();
+
+  session
+    .start_turn(TurnInput {
+      handoff: Some("bar".into()),
+      run,
+      text: "foo".into(),
+    })
+    .unwrap();
+
+  assert_eq!(
+    events.recv().await.unwrap(),
+    ProviderEvent::ItemDelta {
+      event: AgentEvent::MessageChunk { text: "foo".into() },
+    },
+  );
+
+  session.close().await;
 }

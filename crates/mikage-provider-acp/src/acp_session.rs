@@ -89,7 +89,7 @@ impl AcpSession {
           }
         }
         turn = channels.turns.recv(), if pending.is_none() => {
-          let Some(TurnInput { run, text }) = turn else {
+          let Some(TurnInput { handoff, run, text }) = turn else {
             break;
           };
 
@@ -110,7 +110,11 @@ impl AcpSession {
 
           let request = v1::PromptRequest::new(
             acp.clone(),
-            vec![v1::ContentBlock::Text(v1::TextContent::new(text))],
+            handoff
+              .into_iter()
+              .chain([text])
+              .map(|text| v1::ContentBlock::Text(v1::TextContent::new(text)))
+              .collect(),
           );
 
           pending = Some((

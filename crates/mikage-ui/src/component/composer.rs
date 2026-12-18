@@ -103,9 +103,8 @@ fn harness(s: &State, theme: &Theme) -> El {
 
   let locked = s
     .thread()
-    .and_then(|thread| s.session(thread))
-    .and_then(|session| s.model.sessions().get(&session))
-    .map(|session| session.harness.clone());
+    .and_then(|thread| s.model.threads().get(&thread))
+    .and_then(|thread| thread.harness.clone());
 
   if let Some(harness) = locked {
     return chip::chip(

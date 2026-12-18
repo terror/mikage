@@ -406,17 +406,6 @@ impl State {
     }
   }
 
-  pub(crate) fn session(&self, thread: ThreadId) -> Option<SessionId> {
-    self
-      .model
-      .sessions()
-      .iter()
-      .find(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id)
-  }
-
   pub(crate) fn setup(&mut self, waker: Waker) {
     self.waker = Some(waker.clone());
 

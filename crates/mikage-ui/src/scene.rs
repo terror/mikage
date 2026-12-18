@@ -431,6 +431,7 @@ fn thread(
     &Event::SessionStarted {
       harness: HARNESS.parse().unwrap(),
       id: session,
+      native: None,
       thread,
     },
   );

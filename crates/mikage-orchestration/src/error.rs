@@ -32,6 +32,12 @@ pub enum Error {
     command: String,
     source: FromUtf8Error,
   },
+  #[snafu(display("thread `{thread}` uses harness `{harness}`"))]
+  HarnessLocked {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    thread: ThreadId,
+  },
   #[snafu(display("harness `{name}` not found"))]
   HarnessNotFound {
     backtrace: Option<Backtrace>,

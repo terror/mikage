@@ -207,6 +207,7 @@ impl State {
       Event::SessionStarted {
         harness,
         id,
+        native,
         thread,
       } => {
         ensure! {
@@ -214,12 +215,16 @@ impl State {
           state_error::SessionExists { id: *id },
         }
 
-        self.open_thread(*thread)?;
+        self
+          .open_thread(*thread)?
+          .harness
+          .get_or_insert_with(|| harness.clone());
 
         self.sessions.insert(
           *id,
           Session {
             harness: harness.clone(),
+            native: native.clone(),
             state: SessionState::Running,
             thread: *thread,
           },
@@ -255,6 +260,7 @@ impl State {
         self.threads.insert(
           *id,
           Thread {
+            harness: None,
             project: *project,
             state: ThreadState::Open,
             title: title.clone(),
@@ -489,6 +495,7 @@ mod tests {
       Event::SessionStarted {
         harness: "bar".parse().unwrap(),
         id: self.session,
+        native: Some("foo".into()),
         thread: self.thread,
       }
     }
@@ -583,6 +590,7 @@ mod tests {
           ids.session,
           Session {
             harness: "bar".parse().unwrap(),
+            native: Some("foo".into()),
             state: SessionState::Ended,
             thread: ids.thread,
           },
@@ -591,6 +599,7 @@ mod tests {
         threads: [(
           ids.thread,
           Thread {
+            harness: Some("bar".parse().unwrap()),
             project: ids.project,
             state: ThreadState::Closed,
             title: "bar".into(),

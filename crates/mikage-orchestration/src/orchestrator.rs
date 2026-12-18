@@ -323,6 +323,58 @@ impl Orchestrator {
       .context(error::HarnessNotFound { name: name.clone() })
   }
 
+  fn history(state: &State, thread: ThreadId) -> Option<String> {
+    let turns = state
+      .runs()
+      .values()
+      .filter(|run| {
+        run.thread == thread
+          && matches!(
+            run.state,
+            RunState::Completed { .. } | RunState::Failed { .. }
+          )
+      })
+      .map(|run| {
+        let reply = run
+          .transcript
+          .items()
+          .iter()
+          .filter_map(|item| match item {
+            Item::Message { text } => Some(text.as_str()),
+            Item::Thought { .. } | Item::ToolCall { .. } => None,
+          })
+          .collect::<Vec<&str>>()
+          .join("\n\n");
+
+        format!("User: {}\n\nAssistant: {reply}", run.prompt)
+      })
+      .collect::<Vec<String>>();
+
+    if turns.is_empty() {
+      return None;
+    }
+
+    Some(format!(
+      "This conversation continues from an earlier session that could not \
+       be resumed. The conversation so far:\n\n{}\n\nContinue from here.",
+      turns.join("\n\n"),
+    ))
+  }
+
+  fn lock(&self, thread: ThreadId, harness: &HarnessName) -> Result {
+    if let Some(locked) = self.thread(thread)?.harness
+      && locked != *harness
+    {
+      return error::HarnessLocked {
+        harness: locked,
+        thread,
+      }
+      .fail();
+    }
+
+    Ok(())
+  }
+
   pub fn open(
     data: &Utf8Path,
     driver: impl Driver,
@@ -541,6 +593,8 @@ impl Orchestrator {
   ) -> Result<RunId> {
     self.harness(&harness)?;
 
+    self.lock(thread, &harness)?;
+
     let run = RunId::generate();
 
     self.commit(Commit {
@@ -592,6 +646,14 @@ impl Orchestrator {
   fn start(&self, session: SessionId, run: RunId, text: &str) -> Result {
     let live = self.session(session)?;
 
+    let handoff = self
+      .0
+      .live
+      .lock()
+      .unwrap()
+      .get_mut(&session)
+      .and_then(|live| live.handoff.take());
+
     self.append(Event::RunStarted {
       id: run,
       prompt: text.into(),
@@ -600,6 +662,7 @@ impl Orchestrator {
 
     if live
       .start_turn(TurnInput {
+        handoff,
         run,
         text: text.into(),
       })
@@ -647,23 +710,46 @@ impl Orchestrator {
       .fail();
     }
 
+    self.lock(thread, harness)?;
+
     let harness = self.harness(harness)?.clone();
+
+    let (resume, history) = {
+      let state = self.0.state.borrow();
+
+      let resume = state
+        .sessions()
+        .values()
+        .rfind(|session| {
+          session.thread == thread && session.harness == harness.name
+        })
+        .and_then(|session| session.native.clone());
+
+      (resume, Self::history(&state, thread))
+    };
 
     let id = SessionId::generate();
 
-    let Opened { events, session } = self
+    let Opened {
+      events,
+      native,
+      resumed,
+      session,
+    } = self
       .0
       .driver
       .open(OpenSession {
         cwd: worktree,
         harness: harness.clone(),
         log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
+        resume,
       })
       .await?;
 
     self.append(Event::SessionStarted {
       harness: harness.name.clone(),
       id,
+      native: Some(native),
       thread,
     })?;
 
@@ -675,6 +761,7 @@ impl Orchestrator {
     self.0.live.lock().unwrap().insert(
       id,
       Live {
+        handoff: if resumed { None } else { history },
         session,
         supervisor,
       },
@@ -923,7 +1010,7 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      Approval, ApprovalOption, ApprovalOptionKind, Item, Run, StopReason,
+      Approval, ApprovalOption, ApprovalOptionKind, Run, StopReason,
       ThreadState,
     },
     tempfile::TempDir,
@@ -1131,6 +1218,7 @@ mod tests {
       Event::SessionStarted {
         harness: "foo".parse().unwrap(),
         id: session,
+        native: None,
         thread,
       },
       Event::RunStarted {
@@ -1481,5 +1569,107 @@ mod tests {
     );
 
     assert_eq!(state.runs()[&second].state, RunState::Cancelled);
+  }
+
+  #[test]
+  fn history() {
+    let project = ProjectId::generate();
+
+    let thread = ThreadId::generate();
+
+    let session = SessionId::generate();
+
+    let mut state = State::default();
+
+    assert_eq!(Orchestrator::history(&state, thread), None);
+
+    for event in [
+      Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      },
+      Event::ThreadCreated {
+        id: thread,
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree: "/foo".into(),
+      },
+      Event::SessionStarted {
+        harness: "foo".parse().unwrap(),
+        id: session,
+        native: None,
+        thread,
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    for (prompt, reply) in [("foo", "bar"), ("baz", "qux")] {
+      let run = RunId::generate();
+
+      for event in [
+        Event::RunStarted {
+          id: run,
+          prompt: prompt.into(),
+          session,
+        },
+        Event::RunCompleted {
+          id: run,
+          stop_reason: StopReason::EndTurn,
+          transcript: vec![
+            Item::Thought { text: "bob".into() },
+            Item::Message { text: reply.into() },
+          ]
+          .into(),
+        },
+      ] {
+        state.apply(&event).unwrap();
+      }
+    }
+
+    assert_eq!(
+      Orchestrator::history(&state, thread).unwrap(),
+      "This conversation continues from an earlier session that could not \
+       be resumed. The conversation so far:\n\nUser: foo\n\nAssistant: \
+       bar\n\nUser: baz\n\nAssistant: qux\n\nContinue from here.",
+    );
+  }
+
+  #[tokio::test]
+  async fn harness_locked() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+      )
+      .unwrap();
+
+    orchestrator
+      .start_session(thread, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator
+        .send(
+          CommandId::generate(),
+          thread,
+          "bar".parse().unwrap(),
+          "baz".into(),
+        )
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{thread}` uses harness `foo`"),
+    );
   }
 }
