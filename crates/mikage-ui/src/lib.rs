@@ -6,13 +6,14 @@ use {
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
       button_variant::ButtonVariant, change::Change, composer, count::Count,
-      elapsed::Elapsed, empty_state, header, inspector, palette,
+      elapsed::Elapsed, empty_state, header, inspector, now, palette,
       send_state::SendState, sidebar, status::Status, step::Step, transcript,
       work_kind::WorkKind,
     },
     connection::Connection,
     entry::Entry,
     error::Error,
+    lane::Lane,
     message::Message,
     selection::Selection,
     state::State,
@@ -71,6 +72,7 @@ mod component;
 mod connection;
 mod entry;
 mod error;
+mod lane;
 mod logo;
 mod message;
 mod scene;
@@ -108,6 +110,7 @@ pub fn run() {
       ("failed", scene::failed),
       ("hero", scene::hero),
       ("inspector", scene::inspector),
+      ("now", scene::now),
       ("palette", scene::palette),
       ("question", scene::question),
       ("thinking", scene::thinking),

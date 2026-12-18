@@ -12,6 +12,7 @@ pub(crate) struct State {
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Connection>,
+  pub(crate) cursor: usize,
   pub(crate) diff: Option<(ThreadId, Vec<FileDiff>)>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
@@ -40,6 +41,16 @@ pub(crate) struct State {
 }
 
 impl State {
+  pub(crate) fn advance(&mut self, forward: bool) {
+    let last = self.waiting().len().saturating_sub(1);
+
+    self.cursor = if forward {
+      (self.cursor + 1).min(last)
+    } else {
+      self.cursor.min(last).saturating_sub(1)
+    };
+  }
+
   pub(crate) fn approval(&self) -> Option<ApprovalId> {
     if let Some(question) = self.question() {
       return Some(question);
@@ -49,7 +60,7 @@ impl State {
       return None;
     }
 
-    self.pending(self.thread()?).map(|(id, _)| id)
+    self.pending(self.attended()?).map(|(id, _)| id)
   }
 
   pub(crate) fn attend(&mut self) -> bool {
@@ -77,6 +88,19 @@ impl State {
     })
   }
 
+  pub(crate) fn attended(&self) -> Option<ThreadId> {
+    match self.selection {
+      Selection::None | Selection::Project(_) => None,
+      Selection::Now => {
+        let waiting = self.waiting();
+        waiting
+          .get(self.cursor.min(waiting.len().saturating_sub(1)))
+          .copied()
+      }
+      Selection::Thread(thread) => Some(thread),
+    }
+  }
+
   pub(crate) fn attention(&self) -> u32 {
     let count = self
       .model
@@ -86,6 +110,25 @@ impl State {
       .count();
 
     u32::try_from(count).unwrap_or(u32::MAX)
+  }
+
+  pub(crate) fn board(&self, now: i64) -> Vec<(Lane, ThreadId, Status)> {
+    let mut board = self
+      .model
+      .threads()
+      .keys()
+      .rev()
+      .filter_map(|thread| {
+        let status = Status::of_thread(self, *thread);
+        let lane = Lane::of(status)?;
+        (lane != Lane::Recent || now::fresh(self, *thread, now))
+          .then_some((lane, *thread, status))
+      })
+      .collect::<Vec<(Lane, ThreadId, Status)>>();
+
+    board.sort_by_key(|(lane, ..)| lane.rank());
+
+    board
   }
 
   pub(crate) fn browse(tx: &mut Tx) {
@@ -230,7 +273,7 @@ impl State {
     match self.selection {
       Selection::None => self.projects().first().copied(),
       Selection::Project(project) => Some(project),
-      Selection::Thread(_) => None,
+      Selection::Now | Selection::Thread(_) => None,
     }
   }
 
@@ -275,6 +318,7 @@ impl State {
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
+      cursor: 0,
       diff: None,
       error: None,
       expanded: HashSet::new(),
@@ -415,12 +459,15 @@ impl State {
   }
 
   pub(crate) fn project(&self) -> Option<ProjectId> {
-    self.hero().or_else(|| {
-      self
-        .thread()
-        .and_then(|thread| self.model.threads().get(&thread))
-        .map(|thread| thread.project)
-    })
+    match self.selection {
+      Selection::Now => self.projects().first().copied(),
+      Selection::None | Selection::Project(_) => self.hero(),
+      Selection::Thread(thread) => self
+        .model
+        .threads()
+        .get(&thread)
+        .map(|thread| thread.project),
+    }
   }
 
   pub(crate) fn projects(&self) -> Vec<ProjectId> {
@@ -444,7 +491,7 @@ impl State {
 
   pub(crate) fn question(&self) -> Option<ApprovalId> {
     self
-      .pending(self.thread()?)
+      .pending(self.attended()?)
       .filter(|(_, approval)| approval.input)
       .map(|(id, _)| id)
   }
@@ -617,6 +664,7 @@ impl State {
   }
 
   pub(crate) fn select(&mut self, selection: Selection) {
+    self.cursor = 0;
     self.picker = false;
     self.review = false;
     self.selection = selection;
@@ -649,6 +697,7 @@ impl State {
           Ok(())
         })
       }
+      Selection::Now => false,
       Selection::Thread(thread) => self.spawn(move |client, _| async move {
         client.send(thread, harness, &text).await?;
         Ok(())
@@ -731,7 +780,7 @@ impl State {
   pub(crate) fn thread(&self) -> Option<ThreadId> {
     match self.selection {
       Selection::Thread(thread) => Some(thread),
-      Selection::None | Selection::Project(_) => None,
+      Selection::None | Selection::Now | Selection::Project(_) => None,
     }
   }
 
@@ -794,6 +843,17 @@ impl State {
     self.spawn(move |client, _| async move {
       client.view_thread(thread, run).await
     });
+  }
+
+  pub(crate) fn waiting(&self) -> Vec<ThreadId> {
+    self
+      .model
+      .threads()
+      .keys()
+      .rev()
+      .copied()
+      .filter(|thread| self.pending(*thread).is_some())
+      .collect()
   }
 }
 

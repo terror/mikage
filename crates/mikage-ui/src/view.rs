@@ -1,6 +1,10 @@
 use super::*;
 
 fn body(s: &State, theme: &Theme, now: i64) -> El {
+  if s.selection == Selection::Now {
+    return now::now(s, theme, now);
+  }
+
   if let Selection::Thread(thread) = s.selection {
     return col()
       .key("body")
@@ -115,7 +119,28 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         && s.respond(ApprovalOptionKind::AllowOnce)
     }
     (Key::Escape, false) => escape(s, tx, unix_ms()),
+    (Key::Text(text), false) if s.selection == Selection::Now && !typing => {
+      match text.as_str() {
+        "j" => {
+          s.advance(true);
+          true
+        }
+        "k" => {
+          s.advance(false);
+          true
+        }
+        "o" => s.attended().is_some_and(|thread| {
+          s.select(Selection::Thread(thread));
+          true
+        }),
+        _ => false,
+      }
+    }
     (Key::Command(c), _) => match c {
+      '0' => {
+        s.select(Selection::Now);
+        true
+      }
       '1'..='9' => s
         .numbered(c.to_digit(10).unwrap() as usize - 1)
         .is_some_and(|thread| {
@@ -289,6 +314,46 @@ mod tests {
     case(Key::Enter, false, false, true);
     case(Key::Enter, false, true, false);
     case(Key::Enter, true, false, true);
+  }
+
+  #[test]
+  fn now() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let title = |state: &State, thread: ThreadId| {
+      state.model.threads()[&thread].title.clone()
+    };
+
+    assert!(key(&mut state, Key::Command('0'), true, false));
+
+    assert_eq!(state.selection, Selection::Now);
+
+    assert_eq!(
+      title(&state, state.attended().unwrap()),
+      "Fix flaky reconnect test",
+    );
+
+    assert!(key(&mut state, Key::Text("j".into()), false, false));
+
+    assert_eq!(state.cursor, 0);
+
+    assert!(key(&mut state, Key::Command('n'), true, false));
+
+    assert_eq!(
+      state.selection,
+      Selection::Project(state.project().unwrap())
+    );
+
+    assert!(key(&mut state, Key::Command('0'), true, false));
+
+    assert!(key(&mut state, Key::Text("o".into()), false, false));
+
+    assert_eq!(
+      title(&state, state.thread().unwrap()),
+      "Fix flaky reconnect test",
+    );
   }
 
   #[test]

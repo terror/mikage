@@ -65,6 +65,11 @@ pub(crate) fn inspector(s: &mut State) {
   ));
 }
 
+pub(crate) fn now(s: &mut State) {
+  demo(s);
+  s.select(Selection::Now);
+}
+
 pub(crate) fn palette(s: &mut State) {
   demo(s);
   s.palette = Visibility::Shown;

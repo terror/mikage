@@ -180,6 +180,124 @@ fn project(
   )
 }
 
+fn now_row(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let selected = s.selection == Selection::Now;
+
+  let board = s.board(unix_ms());
+
+  let waiting = board
+    .iter()
+    .filter(|(lane, ..)| *lane == Lane::NeedsYou)
+    .count();
+
+  let working = board
+    .iter()
+    .filter(|(lane, ..)| *lane == Lane::Working)
+    .count();
+
+  let trailing = if waiting > 0 {
+    Some(
+      el()
+        .h(18.0)
+        .px(6.0)
+        .center()
+        .radius(radius::FULL)
+        .fill(p.blush_wash)
+        .child(
+          text(waiting.to_string())
+            .font(typography::LABEL)
+            .color(p.blush),
+        ),
+    )
+  } else if working > 0 {
+    Some(
+      text(working.to_string())
+        .font(typography::MONO_SM)
+        .color(p.ink_tertiary),
+    )
+  } else {
+    None
+  };
+
+  row()
+    .key("now-row")
+    .w_full()
+    .h(32.0)
+    .px(space::SPACE_2)
+    .gap(space::SPACE_2)
+    .center_y()
+    .radius(radius::SM)
+    .fill(if selected {
+      p.fill_selected
+    } else {
+      Color::TRANSPARENT
+    })
+    .hover_fill(if selected {
+      p.fill_selected
+    } else {
+      p.fill_hover
+    })
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .help("Now  ⌘0")
+    .child(
+      canvas(
+        Shape::new()
+          .view_box(14.0, 14.0)
+          .stroke_svg(
+            &status_glyph::circle(7.0, 7.0, 5.0),
+            1.0,
+            LineCap::Round,
+            p.ink_secondary,
+          )
+          .fill_svg(&status_glyph::circle(7.0, 7.0, 2.0), p.ink_secondary),
+      )
+      .size(14.0, 14.0),
+    )
+    .child(
+      text("Now")
+        .font(if selected {
+          typography::UI_STRONG
+        } else {
+          typography::UI
+        })
+        .color(if selected { p.ink_strong } else { p.ink })
+        .grow(1.0),
+    )
+    .children(trailing)
+    .on_press(|s: &mut State| s.select(Selection::Now))
+}
+
+fn search(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  row()
+    .key("search-row")
+    .w_full()
+    .h(32.0)
+    .mb(space::SPACE_1)
+    .px(space::SPACE_2)
+    .gap(space::SPACE_2)
+    .center_y()
+    .radius(radius::MD)
+    .fill(p.fill_hover)
+    .child(icon(&glyph::SEARCH, 14.0).color(p.ink_tertiary))
+    .child(
+      text("Search or jump")
+        .font(typography::UI)
+        .color(p.ink_tertiary)
+        .grow(1.0),
+    )
+    .child(keycap::keycap(theme, &["⌘", "K"]))
+    .on_press(|s: &mut State, tx: &mut Tx| {
+      s.palette = Visibility::Shown;
+      s.choice = 0;
+      s.query = TextEdit::default();
+      tx.focus_when_shown("palette-input", false);
+    })
+}
+
 pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
   let p = theme.palette;
 
@@ -191,6 +309,9 @@ pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
     .px(space::SPACE_2)
     .pt(space::SPACE_2)
     .pb(space::SPACE_4)
+    .child(search(theme))
+    .child(now_row(s, theme))
+    .child(el().h(space::SPACE_5))
     .children(
       projects
         .iter()

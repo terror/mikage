@@ -15,6 +15,7 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
       Some(thread),
     ),
     Selection::None | Selection::Project(_) => (s.hero(), None),
+    Selection::Now => (None, None),
   };
 
   let mut crumb = row()
@@ -57,6 +58,39 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
   }
 
   let mut chips = row().gap(space::SPACE_1_5).center_y();
+
+  if s.selection == Selection::Now {
+    crumb = crumb.child(text("Now").font(typography::UI_STRONG).color(p.ink));
+
+    let board = s.board(unix_ms());
+
+    let count =
+      |lane: Lane| board.iter().filter(|(other, ..)| *other == lane).count();
+
+    let parts = [
+      (count(Lane::Working), "working"),
+      (count(Lane::NeedsYou), "waiting"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .enumerate()
+    .flat_map(|(index, (count, word))| {
+      (index > 0)
+        .then(|| text(" · ").font(typography::CAPTION).color(p.ink_tertiary))
+        .into_iter()
+        .chain([
+          text(count.to_string())
+            .font(typography::MONO_SM)
+            .color(p.ink_secondary),
+          text(format!(" {word}"))
+            .font(typography::CAPTION)
+            .color(p.ink_secondary),
+        ])
+    })
+    .collect::<Vec<El>>();
+
+    chips = chips.child(row().key("now-summary").center_y().children(parts));
+  }
 
   if let Some(id) = thread
     && let Some(thread) = s.model.threads().get(&id)
