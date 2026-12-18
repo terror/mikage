@@ -57,10 +57,10 @@ impl Repository {
     utf8(output.stdout)
   }
 
-  pub async fn remove_worktree(&self, worktree: &Worktree) -> Result {
+  pub async fn remove_worktree(&self, path: &Utf8Path) -> Result {
     Self::git(
       &self.root,
-      &["worktree", "remove", "--force", worktree.path.as_str()],
+      &["worktree", "remove", "--force", path.as_str()],
     )
     .await?;
 
@@ -177,7 +177,7 @@ mod tests {
       "bar\n",
     );
 
-    repository.remove_worktree(&worktree).await.unwrap();
+    repository.remove_worktree(&path).await.unwrap();
 
     assert!(!path.exists());
   }

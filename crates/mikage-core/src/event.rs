@@ -25,7 +25,9 @@ pub enum Event {
   },
   TaskCreated {
     id: TaskId,
+    repository: Utf8PathBuf,
     title: String,
+    worktree: Utf8PathBuf,
   },
 }
 
@@ -38,10 +40,12 @@ mod tests {
     assert_eq!(
       serde_json::to_string(&Event::TaskCreated {
         id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
-        title: "foo".into(),
+        repository: "/foo".into(),
+        title: "bar".into(),
+        worktree: "/baz".into(),
       })
       .unwrap(),
-      r#"{"type":"task-created","id":"00000000-0000-0000-0000-000000000000","title":"foo"}"#,
+      r#"{"type":"task-created","id":"00000000-0000-0000-0000-000000000000","repository":"/foo","title":"bar","worktree":"/baz"}"#,
     );
   }
 }

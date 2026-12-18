@@ -61,9 +61,21 @@ impl State {
         );
       }
       Event::TaskClosed { id } => {
+        ensure! {
+          !self.sessions.values().any(|session| {
+            session.task == *id && session.state == SessionState::Running
+          }),
+          state_error::TaskSessionsRunning { id: *id },
+        }
+
         self.open_task(*id)?.state = TaskState::Closed;
       }
-      Event::TaskCreated { id, title } => {
+      Event::TaskCreated {
+        id,
+        repository,
+        title,
+        worktree,
+      } => {
         ensure! {
           !self.tasks.contains_key(id),
           state_error::TaskExists { id: *id },
@@ -72,8 +84,10 @@ impl State {
         self.tasks.insert(
           *id,
           Task {
+            repository: repository.clone(),
             state: TaskState::Open,
             title: title.clone(),
+            worktree: worktree.clone(),
           },
         );
       }
@@ -188,7 +202,9 @@ mod tests {
     fn task_created(&self) -> Event {
       Event::TaskCreated {
         id: self.task,
-        title: "foo".into(),
+        repository: "/foo".into(),
+        title: "bar".into(),
+        worktree: "/baz".into(),
       }
     }
   }
@@ -249,8 +265,10 @@ mod tests {
         tasks: [(
           ids.task,
           Task {
+            repository: "/foo".into(),
             state: TaskState::Closed,
-            title: "foo".into(),
+            title: "bar".into(),
+            worktree: "/baz".into(),
           },
         )]
         .into(),
@@ -363,6 +381,11 @@ mod tests {
     case(
       &[ids.task_created(), ids.task_closed(), ids.task_closed()],
       &format!("task `{task}` is closed"),
+    );
+
+    case(
+      &[ids.task_created(), ids.session_started(), ids.task_closed()],
+      &format!("task `{task}` has running sessions"),
     );
 
     case(

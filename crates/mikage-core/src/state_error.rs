@@ -48,4 +48,9 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: TaskId,
   },
+  #[snafu(display("task `{id}` has running sessions"))]
+  TaskSessionsRunning {
+    backtrace: Option<Backtrace>,
+    id: TaskId,
+  },
 }

@@ -145,7 +145,9 @@ mod tests {
     store
       .append(&Event::TaskCreated {
         id: TaskId::generate(),
-        title: "bar".into(),
+        repository: "/bar".into(),
+        title: "baz".into(),
+        worktree: "/qux".into(),
       })
       .unwrap();
 
