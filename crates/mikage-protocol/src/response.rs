@@ -4,6 +4,7 @@ use super::*;
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Response {
   Done,
+  Harnesses { harnesses: Vec<HarnessName> },
   ProjectOpened { project: ProjectId },
   RunStarted { run: RunId },
   SessionStarted { session: SessionId },

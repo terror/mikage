@@ -6,8 +6,25 @@ pub(crate) struct Backend {
 }
 
 impl Backend {
+  const ATTEMPTS: u32 = 100;
+
+  const LOG: &str = "serve.log";
+
+  const RETRY: Duration = Duration::from_millis(100);
+
+  const TOKEN: &str = "token";
+
   pub(crate) fn address() -> String {
     env::var("MIKAGE_ADDRESS").unwrap_or_else(|_| ADDRESS.into())
+  }
+
+  async fn attach(address: SocketAddr, data: &Utf8Path) -> Result<Attached> {
+    let path = data.join(Self::TOKEN);
+
+    let token =
+      std::fs::read_to_string(&path).context(error::TokenRead { path })?;
+
+    Ok(Client::connect(address, token.trim()).await?)
   }
 
   async fn connect(&self) -> Result {
@@ -17,26 +34,15 @@ impl Backend {
 
     let data = Self::data()?;
 
-    std::fs::create_dir_all(&data)
-      .context(error::DataDirCreate { path: &data })?;
+    let (client, mut notifications) =
+      if let Ok(attached) = Self::attach(address, &data).await {
+        attached
+      } else {
+        Self::spawn(address, &data)?;
+        Self::wait(address, &data).await?
+      };
 
-    let token = Token::load_or_generate(&data)?;
-
-    let bearer = token.to_string();
-
-    let connection = Client::connect(address, &bearer).await;
-
-    let (client, mut notifications) = if let Ok(connection) = connection {
-      connection
-    } else {
-      let daemon = Daemon::open(&data, Harness::builtins())?;
-
-      let server = Server::bind(daemon, address, token).await?;
-
-      tokio::spawn(server.run());
-
-      Client::connect(address, &bearer).await?
-    };
+    self.send(Message::Harnesses(client.harnesses().await?));
 
     client.subscribe(None).await?;
 
@@ -73,6 +79,38 @@ impl Backend {
     (self.waker)();
   }
 
+  fn spawn(address: SocketAddr, data: &Utf8Path) -> Result {
+    std::fs::create_dir_all(data)
+      .context(error::DataDirCreate { path: data })?;
+
+    let path = data.join(Self::LOG);
+
+    let log = File::options()
+      .create(true)
+      .append(true)
+      .open(&path)
+      .context(error::ServerLog { path })?;
+
+    let program = env::current_exe()
+      .context(error::CurrentExe)?
+      .with_file_name("mikage");
+
+    process::Command::new(&program)
+      .arg("--data")
+      .arg(data)
+      .arg("serve")
+      .arg("--address")
+      .arg(address.to_string())
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(log)
+      .process_group(0)
+      .spawn()
+      .context(error::ServerSpawn { program })?;
+
+    Ok(())
+  }
+
   pub(crate) fn start(self) {
     std::thread::spawn(move || {
       let result = tokio::runtime::Runtime::new()
@@ -83,5 +121,20 @@ impl Backend {
         self.send(Message::Error(error.to_string()));
       }
     });
+  }
+
+  async fn wait(address: SocketAddr, data: &Utf8Path) -> Result<Attached> {
+    for _ in 0..Self::ATTEMPTS {
+      tokio::time::sleep(Self::RETRY).await;
+
+      if let Ok(attached) = Self::attach(address, data).await {
+        return Ok(attached);
+      }
+    }
+
+    error::ServerStart {
+      log: data.join(Self::LOG),
+    }
+    .fail()
   }
 }

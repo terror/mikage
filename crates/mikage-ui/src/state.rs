@@ -11,6 +11,7 @@ pub(crate) struct State {
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) harness: HarnessName,
+  pub(crate) harnesses: Vec<HarnessName>,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
   pub(crate) path: TextEdit,
@@ -125,6 +126,7 @@ impl State {
       error: None,
       expanded: HashSet::new(),
       harness: HARNESS.parse().unwrap(),
+      harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
       offline: false,
       path: TextEdit::default(),
@@ -245,6 +247,7 @@ impl State {
         self.error = Some("Lost connection to the mikage server.".into());
       }
       Message::Error(error) => self.error = Some(error),
+      Message::Harnesses(harnesses) => self.harnesses = harnesses,
       Message::Notification(Notification::Event(record)) => {
         self.record(&record.event, now);
 

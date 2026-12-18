@@ -259,17 +259,26 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       body = body.child(work::steps(s, theme, id, &steps));
     }
 
-    body = body.child(hairline(p.line).mt(space::SPACE_1));
+    body = body.child(
+      hairline(p.line)
+        .key(format!("run-{id}/rule"))
+        .mt(space::SPACE_1),
+    );
 
     let kept = steps.into_iter().filter(Step::kept).collect::<Vec<Step>>();
 
     let shown = !open && !kept.is_empty();
 
     if shown {
-      body = body.child(work::steps(s, theme, id, &kept).mt(space::SPACE_2));
+      body = body.child(
+        work::steps(s, theme, id, &kept)
+          .key(format!("run-{id}/kept"))
+          .mt(space::SPACE_2),
+      );
     }
 
     let mut answers = col()
+      .key(format!("run-{id}/answers"))
       .w_full()
       .pt(if shown {
         space::SPACE_5 - work::ROW_AIR
@@ -311,7 +320,11 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       if let Item::Message { text } = item {
         if !group.is_empty() {
           let steps = Step::plan(&group, live);
-          body = body.child(work::steps(s, theme, id, &steps).mt(gap()));
+          body = body.child(
+            work::steps(s, theme, id, &steps)
+              .key(format!("run-{id}/steps-{}", group[0].0))
+              .mt(gap()),
+          );
           group.clear();
         }
 
@@ -331,7 +344,11 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
     if !group.is_empty() {
       let steps = Step::plan(&group, live);
-      body = body.child(work::steps(s, theme, id, &steps).mt(gap()));
+      body = body.child(
+        work::steps(s, theme, id, &steps)
+          .key(format!("run-{id}/steps-{}", group[0].0))
+          .mt(gap()),
+      );
     }
 
     if running
@@ -345,11 +362,13 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
   match &run.state {
     RunState::Completed { .. } => {
-      body = if folds {
-        body.child(footer(s, theme, run, 0, None))
+      let footer = if folds {
+        footer(s, theme, run, 0, None)
       } else {
-        body.child(footer(s, theme, run, work, elapsed))
+        footer(s, theme, run, work, elapsed)
       };
+
+      body = body.child(footer.key(format!("run-{id}/footer")));
     }
     RunState::Failed { message } => {
       body = body.child(failed(theme, id, message, elapsed));

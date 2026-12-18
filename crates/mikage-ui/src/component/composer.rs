@@ -146,15 +146,15 @@ fn harness(s: &State, theme: &Theme) -> El {
         .fill(p.surface_raised)
         .elevate(&shadow::pop(theme.dark))
         .pin(Some(0.0), None, None, Some(32.0))
-        .children(Harness::builtins().into_iter().map(|harness| {
-          let current = harness.name == s.harness;
+        .children(s.harnesses.iter().map(|harness| {
+          let current = *harness == s.harness;
 
-          let name = harness.name.clone();
+          let name = harness.clone();
 
           row()
-            .key(format!("harness-{}", harness.name))
+            .key(format!("harness-{harness}"))
             .w_full()
-            .h(40.0)
+            .h(32.0)
             .px(space::SPACE_2)
             .gap(space::SPACE_2)
             .center_y()
@@ -166,21 +166,12 @@ fn harness(s: &State, theme: &Theme) -> El {
               current.then(|| icon(&glyph::CHECK, 14.0).color(p.ink)),
             ))
             .child(
-              col()
+              text(harness.to_string())
+                .font(typography::UI_STRONG)
+                .color(p.ink)
                 .grow(1.0)
                 .shrink()
-                .min_w(0.0)
-                .child(
-                  text(harness.name.to_string())
-                    .font(typography::UI_STRONG)
-                    .color(p.ink),
-                )
-                .child(
-                  text(harness.args.last().cloned().unwrap_or_default())
-                    .font(typography::CAPTION)
-                    .color(p.ink_secondary)
-                    .truncate_fade(),
-                ),
+                .truncate_fade(),
             )
             .on_press(move |s: &mut State| {
               s.harness = name.clone();

@@ -861,8 +861,6 @@ dependencies = [
  "dirs",
  "mikage-client",
  "mikage-protocol",
- "mikage-provider-acp",
- "mikage-server",
  "rune",
  "rune-kit",
  "serde_json",

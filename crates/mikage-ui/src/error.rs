@@ -13,6 +13,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_client::Error,
   },
+  #[snafu(display("failed to locate the mikage-ui executable"))]
+  CurrentExe {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
   #[snafu(display("failed to determine data directory"))]
   DataDir { backtrace: Option<Backtrace> },
   #[snafu(display("failed to create data directory `{path}`"))]
@@ -31,9 +36,27 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
-  #[snafu(transparent)]
-  Server {
+  #[snafu(display("failed to open server log `{path}`"))]
+  ServerLog {
     backtrace: Option<Backtrace>,
-    source: mikage_server::Error,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to start `{}`", program.display()))]
+  ServerSpawn {
+    backtrace: Option<Backtrace>,
+    program: PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("mikage server did not start, see `{log}`"))]
+  ServerStart {
+    backtrace: Option<Backtrace>,
+    log: Utf8PathBuf,
+  },
+  #[snafu(display("failed to read server token `{path}`"))]
+  TokenRead {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
   },
 }

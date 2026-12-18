@@ -26,8 +26,6 @@ use {
     Event, HarnessName, Item, ProjectId, Run, RunId, RunState, SessionId,
     SessionState, StopReason, ThreadId, ToolCallStatus, Transcript,
   },
-  mikage_provider_acp::Harness,
-  mikage_server::{Daemon, Server, Token},
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,
     FileDialogOptions, Icon, Key, KeyEvent, LineCap, Live, LoopSpec, PopupItem,
@@ -47,10 +45,14 @@ use {
     env,
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
+    fs::File,
     io, mem,
     net::{AddrParseError, SocketAddr},
+    os::unix::process::CommandExt,
+    path::PathBuf,
+    process::{self, Stdio},
     sync::{OnceLock, mpsc},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
   },
   tokio::runtime::Handle,
 };
@@ -68,6 +70,8 @@ mod theme;
 mod timing;
 mod view;
 mod visibility;
+
+type Attached = (Client, tokio::sync::mpsc::UnboundedReceiver<Notification>);
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 

@@ -12,6 +12,11 @@ alias t := test
 all: build test clippy fmt-check
 
 [group: 'dev']
+app:
+  cargo build -p mikage -p mikage-ui
+  ./target/debug/mikage-ui
+
+[group: 'dev']
 build:
   cargo build
 

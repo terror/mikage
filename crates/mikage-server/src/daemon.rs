@@ -147,6 +147,14 @@ impl Daemon {
         self.end_session(session).await?;
         Ok(Response::Done)
       }
+      Command::Harnesses => Ok(Response::Harnesses {
+        harnesses: self
+          .0
+          .harnesses
+          .iter()
+          .map(|harness| harness.name.clone())
+          .collect(),
+      }),
       Command::OpenProject { root } => Ok(Response::ProjectOpened {
         project: self.open_project(&root).await?,
       }),
@@ -664,6 +672,18 @@ mod tests {
         .unwrap_err()
         .to_string(),
       "harness `baz` not found",
+    );
+  }
+
+  #[tokio::test]
+  async fn harnesses() {
+    let fixture = Fixture::new();
+
+    assert_eq!(
+      fixture.daemon.execute(Command::Harnesses).await.unwrap(),
+      Response::Harnesses {
+        harnesses: vec!["foo".parse().unwrap(), "bar".parse().unwrap()],
+      },
     );
   }
 

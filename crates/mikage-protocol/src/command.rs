@@ -16,6 +16,7 @@ pub enum Command {
   EndSession {
     session: SessionId,
   },
+  Harnesses,
   OpenProject {
     root: Utf8PathBuf,
   },

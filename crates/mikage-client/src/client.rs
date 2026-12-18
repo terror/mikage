@@ -152,6 +152,13 @@ impl Client {
       .await
   }
 
+  pub async fn harnesses(&self) -> Result<Vec<HarnessName>> {
+    match self.execute(Command::Harnesses).await? {
+      Response::Harnesses { harnesses } => Ok(harnesses),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
     match self
       .execute(Command::OpenProject { root: root.into() })
