@@ -1,15 +1,18 @@
 use super::*;
 
 pub(crate) struct Peer {
+  pub(crate) build: Arc<str>,
   pub(crate) orchestrator: Orchestrator,
+  pub(crate) shutdown: Arc<Notify>,
   pub(crate) token: Arc<Token>,
 }
 
 impl Peer {
   fn authorize(
     bearer: &str,
+    build: &str,
     request: &tungstenite::handshake::server::Request,
-    response: tungstenite::handshake::server::Response,
+    mut response: tungstenite::handshake::server::Response,
   ) -> std::result::Result<
     tungstenite::handshake::server::Response,
     tungstenite::handshake::server::ErrorResponse,
@@ -19,6 +22,10 @@ impl Peer {
       .get(header::AUTHORIZATION)
       .is_some_and(|value| value.as_bytes() == bearer.as_bytes())
     {
+      if let Ok(build) = build.parse() {
+        response.headers_mut().insert(BUILD, build);
+      }
+
       Ok(response)
     } else {
       let mut error = tungstenite::handshake::server::ErrorResponse::new(None);
@@ -139,6 +146,16 @@ impl Peer {
                 sender.clone(),
               ));
             }
+            ClientMessage::Shutdown { id } => {
+              sender
+                .send(Outgoing::Message(ServerMessage::Response {
+                  id,
+                  response: Response::Done,
+                }))
+                .ok();
+
+              self.shutdown.notify_one();
+            }
             ClientMessage::Subscribe { after, id } => {
               tasks.spawn(Self::forward(
                 self.orchestrator.clone(),
@@ -158,7 +175,7 @@ impl Peer {
 
     let websocket =
       tokio_tungstenite::accept_hdr_async(stream, |request: &_, response| {
-        Self::authorize(&bearer, request, response)
+        Self::authorize(&bearer, &self.build, request, response)
       })
       .await
       .context(error::Handshake)?;

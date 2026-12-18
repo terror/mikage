@@ -94,3 +94,5 @@ mod transcript;
 mod update;
 mod workspace;
 mod worktree_state;
+
+pub const BUILD: &str = "mikage-build";

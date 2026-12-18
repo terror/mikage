@@ -12,6 +12,8 @@ impl Backend {
 
   const RETRY: Duration = Duration::from_millis(100);
 
+  const SHUTDOWN: Duration = Duration::from_secs(5);
+
   const TOKEN: &str = "token";
 
   pub(crate) fn address() -> String {
@@ -34,13 +36,34 @@ impl Backend {
 
     let data = Self::data()?;
 
-    let (client, mut notifications) =
-      if let Ok(attached) = Self::attach(address, &data).await {
-        attached
-      } else {
-        Self::spawn(address, &data)?;
-        Self::wait(address, &data).await?
-      };
+    let current = Self::program()
+      .ok()
+      .and_then(|program| mikage_client::fingerprint(&program).ok());
+
+    let attached = match Self::attach(address, &data).await {
+      Ok((client, notifications))
+        if current.is_none() || client.build() == current.as_deref() =>
+      {
+        Some((client, notifications))
+      }
+      Ok((client, mut notifications)) => {
+        client.shutdown().await.ok();
+        tokio::time::timeout(Self::SHUTDOWN, async {
+          while notifications.recv().await.is_some() {}
+        })
+        .await
+        .ok();
+        None
+      }
+      Err(_) => None,
+    };
+
+    let (client, mut notifications) = if let Some(attached) = attached {
+      attached
+    } else {
+      Self::spawn(address, &data)?;
+      Self::wait(address, &data).await?
+    };
 
     self.send(Message::Harnesses(client.harnesses().await?));
 
@@ -74,6 +97,14 @@ impl Backend {
       .map(|data| data.join("mikage"))
   }
 
+  fn program() -> Result<PathBuf> {
+    Ok(
+      env::current_exe()
+        .context(error::CurrentExe)?
+        .with_file_name("mikage"),
+    )
+  }
+
   fn send(&self, message: Message) {
     self.sender.send(message).ok();
     (self.waker)();
@@ -91,9 +122,7 @@ impl Backend {
       .open(&path)
       .context(error::ServerLog { path })?;
 
-    let program = env::current_exe()
-      .context(error::CurrentExe)?
-      .with_file_name("mikage");
+    let program = Self::program()?;
 
     process::Command::new(&program)
       .arg("--data")

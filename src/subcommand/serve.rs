@@ -33,14 +33,21 @@ impl Serve {
         .context(error::CurrentExeUtf8)?;
 
     orchestrator.serve_tools(Arc::new(Tools {
-      bridge,
+      bridge: bridge.clone(),
       credentials,
       url: listener.url.clone(),
     }));
 
     let token = Token::load_or_generate(data)?;
 
-    let server = Server::bind(orchestrator, self.address, token).await?;
+    let build = mikage_client::fingerprint(bridge.as_std_path()).context(
+      error::Fingerprint {
+        path: bridge.clone(),
+      },
+    )?;
+
+    let server =
+      Server::bind(orchestrator, self.address, token, &build).await?;
 
     eprintln!("listening on ws://{}", server.local_addr()?);
 

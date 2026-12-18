@@ -1,8 +1,10 @@
 use super::*;
 
 pub struct Server {
+  build: Arc<str>,
   listener: TcpListener,
   orchestrator: Orchestrator,
+  shutdown: Arc<Notify>,
   token: Arc<Token>,
 }
 
@@ -11,14 +13,17 @@ impl Server {
     orchestrator: Orchestrator,
     address: SocketAddr,
     token: Token,
+    build: &str,
   ) -> Result<Self> {
     let listener = TcpListener::bind(address)
       .await
       .context(error::Bind { address })?;
 
     Ok(Self {
-      orchestrator,
+      build: build.into(),
       listener,
+      orchestrator,
+      shutdown: Arc::new(Notify::new()),
       token: Arc::new(token),
     })
   }
@@ -29,11 +34,15 @@ impl Server {
 
   pub async fn run(self) -> Result {
     loop {
-      let (stream, address) =
-        self.listener.accept().await.context(error::Accept)?;
+      let (stream, address) = tokio::select! {
+        accepted = self.listener.accept() => accepted.context(error::Accept)?,
+        () = self.shutdown.notified() => return Ok(()),
+      };
 
       let peer = Peer {
+        build: self.build.clone(),
         orchestrator: self.orchestrator.clone(),
+        shutdown: self.shutdown.clone(),
         token: self.token.clone(),
       };
 
@@ -90,6 +99,7 @@ mod tests {
       fixture.orchestrator.clone(),
       "127.0.0.1:0".parse().unwrap(),
       Token::load_or_generate(&fixture.data).unwrap(),
+      "foo",
     )
     .await
     .unwrap();
@@ -99,6 +109,44 @@ mod tests {
     tokio::spawn(server.run());
 
     (address, token)
+  }
+
+  #[tokio::test]
+  async fn shutdown() {
+    let fixture = Fixture::default();
+
+    let token = Token::load_or_generate(&fixture.data).unwrap();
+
+    let server = Server::bind(
+      fixture.orchestrator.clone(),
+      "127.0.0.1:0".parse().unwrap(),
+      Token::load_or_generate(&fixture.data).unwrap(),
+      "foo",
+    )
+    .await
+    .unwrap();
+
+    let address = server.local_addr().unwrap();
+
+    let running = tokio::spawn(server.run());
+
+    let mut request = format!("ws://{address}").into_client_request().unwrap();
+
+    request.headers_mut().insert(
+      header::AUTHORIZATION,
+      format!("Bearer {token}").parse().unwrap(),
+    );
+
+    let (websocket, response) =
+      tokio_tungstenite::connect_async(request).await.unwrap();
+
+    assert_eq!(response.headers()[BUILD], "foo");
+
+    Client(websocket)
+      .send(&ClientMessage::Shutdown { id: 0 })
+      .await;
+
+    running.await.unwrap().unwrap();
   }
 
   #[tokio::test]

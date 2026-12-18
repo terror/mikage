@@ -49,6 +49,12 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
+  #[snafu(display("failed to fingerprint `{path}`"))]
+  Fingerprint {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(transparent)]
   Mcp {
     backtrace: Option<Backtrace>,

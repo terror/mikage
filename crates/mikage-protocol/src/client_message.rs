@@ -9,6 +9,9 @@ pub enum ClientMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     request: Option<CommandId>,
   },
+  Shutdown {
+    id: u64,
+  },
   Subscribe {
     after: Option<u64>,
     id: u64,

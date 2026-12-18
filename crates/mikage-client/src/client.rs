@@ -5,12 +5,18 @@ type Pending =
 
 #[derive(Clone)]
 pub struct Client {
+  build: Option<String>,
   next: Arc<AtomicU64>,
   pending: Pending,
   sender: mpsc::UnboundedSender<ClientMessage>,
 }
 
 impl Client {
+  #[must_use]
+  pub fn build(&self) -> Option<&str> {
+    self.build.as_deref()
+  }
+
   pub async fn cancel(&self, run: RunId) -> Result {
     self.done(Command::Cancel { run }).await
   }
@@ -47,9 +53,15 @@ impl Client {
       format!("Bearer {token}").parse().context(error::Token)?,
     );
 
-    let (websocket, _) = tokio_tungstenite::connect_async(request)
+    let (websocket, response) = tokio_tungstenite::connect_async(request)
       .await
       .context(error::Connect { address })?;
+
+    let build = response
+      .headers()
+      .get(BUILD)
+      .and_then(|build| build.to_str().ok())
+      .map(str::to_owned);
 
     let (sender, outgoing) = mpsc::unbounded_channel();
 
@@ -61,6 +73,7 @@ impl Client {
 
     Ok((
       Self {
+        build,
         next: Arc::default(),
         pending,
         sender,
@@ -268,6 +281,13 @@ impl Client {
     }
   }
 
+  pub async fn shutdown(&self) -> Result {
+    match self.request(|id| ClientMessage::Shutdown { id }).await? {
+      Response::Done => Ok(()),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   pub async fn start_session(
     &self,
     thread: ThreadId,
@@ -378,7 +398,8 @@ mod tests {
                 request: None,
               }
             }
-            message @ ClientMessage::Subscribe { .. } => message,
+            message @ (ClientMessage::Shutdown { .. }
+            | ClientMessage::Subscribe { .. }) => message,
           };
 
           assert_eq!(message, expected);

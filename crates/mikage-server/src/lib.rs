@@ -7,7 +7,7 @@ use {
   },
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
-    ClientMessage, Command, CommandId, Response, ServerMessage,
+    BUILD, ClientMessage, Command, CommandId, Response, ServerMessage,
   },
   snafu::{ResultExt, Snafu},
   std::{
@@ -20,7 +20,7 @@ use {
   },
   tokio::{
     net::{TcpListener, TcpStream},
-    sync::mpsc,
+    sync::{Notify, mpsc},
     task::JoinSet,
   },
   tokio_tungstenite::{
