@@ -1,0 +1,57 @@
+use super::*;
+
+#[derive(Debug, Snafu)]
+#[snafu(context(suffix(false)), visibility(pub(crate)))]
+pub enum Error {
+  #[snafu(display("failed to open database at `{path}`"))]
+  DatabaseOpen {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: rusqlite::Error,
+  },
+  #[snafu(display("failed to deserialize event {sequence}"))]
+  EventDeserialize {
+    backtrace: Option<Backtrace>,
+    sequence: i64,
+    source: serde_json::Error,
+  },
+  #[snafu(display("failed to insert event"))]
+  EventInsert {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
+  #[snafu(display("failed to query events"))]
+  EventQuery {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
+  #[snafu(display("failed to replay event {sequence}"))]
+  EventReplay {
+    backtrace: Option<Backtrace>,
+    sequence: i64,
+    source: StateError,
+  },
+  #[snafu(display("failed to create database schema"))]
+  SchemaCreate {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
+  #[snafu(display(
+    "database schema version `{actual}` does not match expected `{expected}`"
+  ))]
+  SchemaVersionMismatch {
+    actual: i64,
+    backtrace: Option<Backtrace>,
+    expected: i64,
+  },
+  #[snafu(display("failed to query database schema version"))]
+  SchemaVersionQuery {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
+  #[snafu(transparent)]
+  State {
+    backtrace: Option<Backtrace>,
+    source: StateError,
+  },
+}

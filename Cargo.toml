@@ -17,7 +17,11 @@ unreachable_pub = "deny"
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 arbitrary_source_item_ordering = "deny"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
 pedantic = { level = "deny", priority = -1 }
+result_large_err = "allow"
 too_many_lines = "allow"
 wildcard_imports = "allow"
 
