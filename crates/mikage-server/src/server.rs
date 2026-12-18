@@ -51,7 +51,7 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{Event, Record},
+    mikage_protocol::{Event, Record, WorktreeState},
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -154,6 +154,15 @@ mod tests {
       panic!("expected thread created response");
     };
 
+    fixture
+      .orchestrator
+      .state()
+      .wait_for(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await
+      .unwrap();
+
     client
       .send(&ClientMessage::Subscribe {
         after: Some(1),
@@ -177,6 +186,15 @@ mod tests {
           worktree,
         },
         sequence: 2,
+      }),
+    );
+
+    assert_eq!(
+      client.recv().await,
+      ServerMessage::Event(Record {
+        at: None,
+        event: Event::WorktreeAdded { thread },
+        sequence: 3,
       }),
     );
 
@@ -206,7 +224,7 @@ mod tests {
         ServerMessage::Event(Record {
           at: None,
           event: Event::ThreadClosed { id: thread },
-          sequence: 3,
+          sequence: 4,
         }),
         ServerMessage::Response {
           id: 3,
