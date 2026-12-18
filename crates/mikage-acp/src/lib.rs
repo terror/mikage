@@ -1,1 +1,48 @@
+use {
+  self::{envelope::Envelope, pending::Pending, writer::Writer},
+  agent_client_protocol_schema::v1::{
+    AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
+  },
+  serde::{Deserialize, Serialize, de::DeserializeOwned},
+  serde_json::Value,
+  snafu::{OptionExt, ResultExt, Snafu},
+  std::{
+    backtrace::Backtrace,
+    collections::HashMap,
+    io,
+    pin::Pin,
+    process::Stdio,
+    sync::{
+      Arc, Mutex,
+      atomic::{AtomicI64, Ordering},
+    },
+  },
+  tokio::{
+    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
+    process::{Child, Command},
+    sync::{mpsc, oneshot},
+  },
+};
 
+pub use {
+  self::{
+    agent::Agent, client::Client, error::Error, inbox::Inbox,
+    incoming::Incoming, method::Method, notification::Notification,
+    permission::Permission,
+  },
+  agent_client_protocol_schema::{ProtocolVersion, v1},
+};
+
+mod agent;
+mod client;
+mod envelope;
+mod error;
+mod inbox;
+mod incoming;
+mod method;
+mod notification;
+mod pending;
+mod permission;
+mod writer;
+
+type Result<T = (), E = Error> = std::result::Result<T, E>;
