@@ -103,6 +103,7 @@ mod tests {
         &mut state,
         Event::ThreadCreated {
           id: thread,
+          pending: false,
           project,
           title: "bar".into(),
           worktree: "/bar".into(),

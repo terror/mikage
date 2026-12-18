@@ -94,4 +94,9 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` has no worktree being added"))]
+  WorktreeNotAdding {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
 }

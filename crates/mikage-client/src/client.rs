@@ -148,7 +148,11 @@ impl Client {
 
   pub async fn execute(&self, command: Command) -> Result<Response> {
     self
-      .request(|id| ClientMessage::Command { command, id })
+      .request(|id| ClientMessage::Command {
+        command,
+        id,
+        request: Some(CommandId::generate()),
+      })
       .await
   }
 
@@ -287,6 +291,7 @@ mod tests {
             ClientMessage::Command {
               command: Command::CloseThread { thread },
               id: 0,
+              request: None,
             },
             vec![ServerMessage::Error {
               id: 0,
@@ -311,10 +316,23 @@ mod tests {
             panic!("expected text message");
           };
 
-          assert_eq!(
-            serde_json::from_str::<ClientMessage>(&text).unwrap(),
-            expected,
-          );
+          let message = match serde_json::from_str(&text).unwrap() {
+            ClientMessage::Command {
+              command,
+              id,
+              request,
+            } => {
+              assert!(request.is_some());
+              ClientMessage::Command {
+                command,
+                id,
+                request: None,
+              }
+            }
+            message @ ClientMessage::Subscribe { .. } => message,
+          };
+
+          assert_eq!(message, expected);
 
           for reply in replies {
             websocket

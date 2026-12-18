@@ -6,4 +6,5 @@ pub struct Thread {
   pub state: ThreadState,
   pub title: String,
   pub worktree: Utf8PathBuf,
+  pub worktree_state: WorktreeState,
 }

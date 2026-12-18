@@ -10,6 +10,23 @@ pub struct State {
 }
 
 impl State {
+  fn adding_worktree(
+    &mut self,
+    id: ThreadId,
+  ) -> Result<&mut Thread, StateError> {
+    let thread = self
+      .threads
+      .get_mut(&id)
+      .context(state_error::ThreadNotFound { id })?;
+
+    ensure! {
+      thread.worktree_state == WorktreeState::Adding,
+      state_error::WorktreeNotAdding { id },
+    }
+
+    Ok(thread)
+  }
+
   pub fn apply(&mut self, event: &Event) -> Result<(), StateError> {
     match event {
       Event::ApprovalRequested {
@@ -158,6 +175,7 @@ impl State {
       }
       Event::ThreadCreated {
         id,
+        pending,
         project,
         title,
         worktree,
@@ -179,8 +197,21 @@ impl State {
             state: ThreadState::Open,
             title: title.clone(),
             worktree: worktree.clone(),
+            worktree_state: if *pending {
+              WorktreeState::Adding
+            } else {
+              WorktreeState::Ready
+            },
           },
         );
+      }
+      Event::WorktreeAdded { thread } => {
+        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Ready;
+      }
+      Event::WorktreeFailed { message, thread } => {
+        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Failed {
+          message: message.clone(),
+        };
       }
     }
 
@@ -381,6 +412,7 @@ mod tests {
     fn thread_created(&self) -> Event {
       Event::ThreadCreated {
         id: self.thread,
+        pending: false,
         project: self.project,
         title: "bar".into(),
         worktree: "/baz".into(),
@@ -474,9 +506,64 @@ mod tests {
             state: ThreadState::Closed,
             title: "bar".into(),
             worktree: "/baz".into(),
+            worktree_state: WorktreeState::Ready,
           },
         )]
         .into(),
+      },
+    );
+  }
+
+  #[test]
+  fn worktree() {
+    #[track_caller]
+    fn case(event: fn(ThreadId) -> Event, expected: &WorktreeState) {
+      let ids = Ids::new();
+
+      let mut state = State::default();
+
+      for event in [
+        ids.project_created(),
+        Event::ThreadCreated {
+          id: ids.thread,
+          pending: true,
+          project: ids.project,
+          title: "bar".into(),
+          worktree: "/baz".into(),
+        },
+      ] {
+        state.apply(&event).unwrap();
+      }
+
+      assert_eq!(
+        state.threads()[&ids.thread].worktree_state,
+        WorktreeState::Adding,
+      );
+
+      let event = event(ids.thread);
+
+      state.apply(&event).unwrap();
+
+      assert_eq!(state.threads()[&ids.thread].worktree_state, *expected);
+
+      assert_eq!(
+        state.apply(&event).unwrap_err().to_string(),
+        format!("thread `{}` has no worktree being added", ids.thread),
+      );
+    }
+
+    case(
+      |thread| Event::WorktreeAdded { thread },
+      &WorktreeState::Ready,
+    );
+
+    case(
+      |thread| Event::WorktreeFailed {
+        message: "foo".into(),
+        thread,
+      },
+      &WorktreeState::Failed {
+        message: "foo".into(),
       },
     );
   }

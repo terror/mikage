@@ -53,6 +53,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_provider_acp::Error,
   },
+  #[snafu(display("failed to deserialize command receipt"))]
+  ReceiptDeserialize {
+    backtrace: Option<Backtrace>,
+    source: serde_json::Error,
+  },
   #[snafu(display("run `{id}` not found"))]
   RunNotFound {
     backtrace: Option<Backtrace>,
@@ -82,5 +87,11 @@ pub enum Error {
   ThreadNotFound {
     backtrace: Option<Backtrace>,
     id: ThreadId,
+  },
+  #[snafu(display("worktree for thread `{id}` failed: {message}"))]
+  WorktreeFailed {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+    message: String,
   },
 }

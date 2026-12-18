@@ -18,6 +18,8 @@ camino.workspace = true
 mikage-protocol.workspace = true
 mikage-provider-acp.workspace = true
 mikage-storage.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 snafu.workspace = true
 tempfile = { workspace = true, optional = true }
 tokio.workspace = true

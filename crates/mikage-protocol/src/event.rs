@@ -46,9 +46,18 @@ pub enum Event {
   },
   ThreadCreated {
     id: ThreadId,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pending: bool,
     project: ProjectId,
     title: String,
     worktree: Utf8PathBuf,
+  },
+  WorktreeAdded {
+    thread: ThreadId,
+  },
+  WorktreeFailed {
+    message: String,
+    thread: ThreadId,
   },
 }
 
@@ -61,6 +70,7 @@ mod tests {
     assert_eq!(
       serde_json::to_string(&Event::ThreadCreated {
         id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
+        pending: false,
         project: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
         title: "bar".into(),
         worktree: "/baz".into(),

@@ -812,6 +812,8 @@ dependencies = [
  "mikage-protocol",
  "mikage-provider-acp",
  "mikage-storage",
+ "serde",
+ "serde_json",
  "snafu",
  "tempfile",
  "tokio",

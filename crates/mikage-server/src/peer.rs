@@ -31,11 +31,12 @@ impl Peer {
 
   async fn execute(
     orchestrator: Orchestrator,
+    request: Option<CommandId>,
     command: Command,
     id: u64,
     sender: mpsc::UnboundedSender<Outgoing>,
   ) {
-    let message = match orchestrator.execute(command).await {
+    let message = match orchestrator.execute(request, command).await {
       Ok(response) => ServerMessage::Response { id, response },
       Err(error) => ServerMessage::Error {
         id,
@@ -123,9 +124,14 @@ impl Peer {
           match serde_json::from_str::<ClientMessage>(&text)
             .context(error::ClientMessageDeserialize)?
           {
-            ClientMessage::Command { command, id } => {
+            ClientMessage::Command {
+              command,
+              id,
+              request,
+            } => {
               tasks.spawn(Self::execute(
                 self.orchestrator.clone(),
+                request,
                 command,
                 id,
                 sender.clone(),

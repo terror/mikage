@@ -6,7 +6,9 @@ use {
     stream::{SplitSink, SplitStream},
   },
   mikage_orchestration::Orchestrator,
-  mikage_protocol::{ClientMessage, Command, Response, ServerMessage},
+  mikage_protocol::{
+    ClientMessage, Command, CommandId, Response, ServerMessage,
+  },
   snafu::{ResultExt, Snafu},
   std::{
     backtrace::Backtrace,

@@ -79,26 +79,134 @@ impl Store {
   ";
 
   pub fn append(&mut self, at: Timestamp, event: Event) -> Result<Record> {
-    let mut state = self.state.clone();
+    Ok(
+      self
+        .commit(
+          at,
+          Commit {
+            events: vec![event],
+            ..Commit::default()
+          },
+        )?
+        .remove(0),
+    )
+  }
 
-    state.apply(&event)?;
-
-    let sequence = self
+  pub fn claim(&mut self, now: Timestamp) -> Result<Option<Claim>> {
+    self
       .connection
       .query_row(
-        "INSERT INTO events (at, event) VALUES (?1, ?2) RETURNING sequence",
-        (i64::from(at), serde_json::to_string(&event).unwrap()),
-        |row| row.get::<_, u64>(0),
+        "
+          UPDATE outbox SET status = 'running', updated_at = ?1
+          WHERE id = (
+            SELECT id FROM outbox AS head
+            WHERE status = 'pending'
+              AND available_at <= ?1
+              AND NOT EXISTS (
+                SELECT 1 FROM outbox AS earlier
+                WHERE earlier.thread_id IS head.thread_id
+                  AND earlier.status IN ('pending', 'running')
+                  AND earlier.rowid < head.rowid
+              )
+            ORDER BY rowid
+            LIMIT 1
+          )
+          RETURNING id, effect, attempts
+        ",
+        [i64::from(now)],
+        |row| {
+          Ok(Claim {
+            attempts: row.get(2)?,
+            effect: row.get(1)?,
+            id: row.get(0)?,
+          })
+        },
       )
-      .context(error::EventInsert)?;
+      .optional()
+      .context(error::Outbox)
+  }
+
+  pub fn commit(
+    &mut self,
+    at: Timestamp,
+    commit: Commit,
+  ) -> Result<Vec<Record>> {
+    let mut state = self.state.clone();
+
+    for event in &commit.events {
+      state.apply(event)?;
+    }
+
+    let transaction =
+      self.connection.transaction().context(error::Transaction)?;
+
+    let mut records = Vec::new();
+
+    for event in commit.events {
+      let sequence = transaction
+        .query_row(
+          "INSERT INTO events (at, event) VALUES (?1, ?2) RETURNING sequence",
+          (i64::from(at), serde_json::to_string(&event).unwrap()),
+          |row| row.get::<_, u64>(0),
+        )
+        .context(error::EventInsert)?;
+
+      records.push(Record {
+        at: Some(at),
+        event,
+        sequence,
+      });
+    }
+
+    for enqueue in commit.enqueue {
+      transaction
+        .execute(
+          "
+            INSERT INTO outbox (
+              id, command_id, thread_id, lane, effect, status, available_at,
+              created_at, updated_at
+            ) VALUES (
+              lower(hex(randomblob(16))), ?1, ?2, 'default', ?3, 'pending',
+              ?4, ?4, ?4
+            )
+          ",
+          (
+            enqueue.command.to_string(),
+            enqueue.thread.map(|thread| thread.to_string()),
+            enqueue.effect,
+            i64::from(at),
+          ),
+        )
+        .context(error::Outbox)?;
+    }
+
+    if let Some(receipt) = commit.receipt {
+      transaction
+        .execute(
+          "
+            INSERT OR IGNORE INTO receipts (
+              command_id, sequence, status, response, accepted_at
+            ) VALUES (?1, ?2, 'accepted', ?3, ?4)
+          ",
+          (
+            receipt.command.to_string(),
+            records.last().map_or(0, |record| record.sequence),
+            receipt.response,
+            i64::from(at),
+          ),
+        )
+        .context(error::Receipt)?;
+    }
+
+    if let Some(settle) = commit.settle {
+      Self::settle(&transaction, at, settle)?;
+    }
+
+    transaction.commit().context(error::Transaction)?;
 
     self.state = state;
 
-    Ok(Record {
-      at: Some(at),
-      event,
-      sequence,
-    })
+    Ok(records)
   }
 
   fn migrate(connection: &mut Connection, version: i64) -> Result {
@@ -151,6 +259,13 @@ impl Store {
       Self::migrate(&mut connection, version)?;
     }
 
+    connection
+      .execute(
+        "UPDATE outbox SET status = 'pending' WHERE status = 'running'",
+        [],
+      )
+      .context(error::Outbox)?;
+
     let mut state = State::default();
 
     for Record {
@@ -200,8 +315,65 @@ impl Store {
     Ok(records)
   }
 
+  pub fn receipt(&self, command: CommandId) -> Result<Option<String>> {
+    self
+      .connection
+      .query_row(
+        "SELECT response FROM receipts WHERE command_id = ?1",
+        [command.to_string()],
+        |row| row.get(0),
+      )
+      .optional()
+      .context(error::Receipt)
+  }
+
   pub fn records(&self, after: u64) -> Result<Vec<Record>> {
     Self::query(&self.connection, after)
+  }
+
+  pub fn retry(
+    &mut self,
+    id: &str,
+    error: &str,
+    available: Timestamp,
+  ) -> Result {
+    self
+      .connection
+      .execute(
+        "
+          UPDATE outbox
+          SET status = 'pending', attempts = attempts + 1, last_error = ?2,
+            available_at = ?3, updated_at = ?3
+          WHERE id = ?1
+        ",
+        (id, error, i64::from(available)),
+      )
+      .context(error::Outbox)?;
+
+    Ok(())
+  }
+
+  fn settle(
+    transaction: &Transaction,
+    at: Timestamp,
+    settle: Settle,
+  ) -> Result {
+    let (id, status, error) = match settle {
+      Settle::Done { id } => (id, "done", None),
+      Settle::Failed { error, id } => (id, "failed", Some(error)),
+    };
+
+    transaction
+      .execute(
+        "
+          UPDATE outbox SET status = ?2, last_error = ?3, updated_at = ?4
+          WHERE id = ?1
+        ",
+        (id, status, error, i64::from(at)),
+      )
+      .context(error::Outbox)?;
+
+    Ok(())
   }
 
   #[must_use]
@@ -213,9 +385,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
   use {
-    super::*,
-    camino::Utf8PathBuf,
-    mikage_protocol::{ProjectId, ThreadId},
+    super::*, camino::Utf8PathBuf, mikage_protocol::ProjectId,
     tempfile::TempDir,
   };
 
@@ -308,6 +478,105 @@ mod tests {
         .unwrap(),
       32,
     );
+  }
+
+  #[test]
+  fn outbox() {
+    let (_dir, path) = tempdir();
+
+    let mut store = Store::open(&path).unwrap();
+
+    let command = CommandId::generate();
+
+    let foo = ThreadId::generate();
+
+    let enqueue = |effect: &str, thread| Enqueue {
+      command,
+      effect: effect.into(),
+      thread: Some(thread),
+    };
+
+    store
+      .commit(
+        Timestamp::from(1),
+        Commit {
+          enqueue: vec![
+            enqueue("foo", foo),
+            enqueue("bar", foo),
+            enqueue("baz", ThreadId::generate()),
+          ],
+          ..Commit::default()
+        },
+      )
+      .unwrap();
+
+    let claim = |store: &mut Store, now| {
+      store
+        .claim(Timestamp::from(now))
+        .unwrap()
+        .map(|claim| (claim.effect, claim.attempts))
+    };
+
+    assert_eq!(claim(&mut store, 1), Some(("foo".into(), 0)));
+
+    assert_eq!(claim(&mut store, 1), Some(("baz".into(), 0)));
+
+    assert_eq!(claim(&mut store, 1), None);
+
+    let id = Store::open(&path)
+      .unwrap()
+      .claim(Timestamp::from(1))
+      .unwrap();
+
+    assert_eq!(id.as_ref().map(|claim| claim.effect.as_str()), Some("foo"));
+
+    let id = id.unwrap().id;
+
+    store.retry(&id, "qux", Timestamp::from(5)).unwrap();
+
+    assert_eq!(claim(&mut store, 4), Some(("baz".into(), 0)));
+
+    assert_eq!(claim(&mut store, 4), None);
+
+    assert_eq!(claim(&mut store, 5), Some(("foo".into(), 1)));
+
+    store
+      .commit(
+        Timestamp::from(6),
+        Commit {
+          settle: Some(Settle::Done { id }),
+          ..Commit::default()
+        },
+      )
+      .unwrap();
+
+    assert_eq!(claim(&mut store, 6), Some(("bar".into(), 0)));
+  }
+
+  #[test]
+  fn receipt() {
+    let (_dir, path) = tempdir();
+
+    let mut store = Store::open(&path).unwrap();
+
+    let command = CommandId::generate();
+
+    assert_eq!(store.receipt(command).unwrap(), None);
+
+    store
+      .commit(
+        Timestamp::from(1),
+        Commit {
+          receipt: Some(Receipt {
+            command,
+            response: "foo".into(),
+          }),
+          ..Commit::default()
+        },
+      )
+      .unwrap();
+
+    assert_eq!(store.receipt(command).unwrap(), Some("foo".into()));
   }
 
   #[test]

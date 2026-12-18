@@ -403,6 +403,7 @@ fn thread(
     s,
     &Event::ThreadCreated {
       id: thread,
+      pending: false,
       project,
       title: title.into(),
       worktree: format!(

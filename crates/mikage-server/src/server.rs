@@ -123,6 +123,7 @@ mod tests {
           root: fixture.repository.clone(),
         },
         id: 0,
+        request: None,
       })
       .await;
 
@@ -141,6 +142,7 @@ mod tests {
           title: "foo".into(),
         },
         id: 1,
+        request: None,
       })
       .await;
 
@@ -169,6 +171,7 @@ mod tests {
         at: None,
         event: Event::ThreadCreated {
           id: thread,
+          pending: true,
           project,
           title: "foo".into(),
           worktree,
@@ -189,6 +192,7 @@ mod tests {
       .send(&ClientMessage::Command {
         command: Command::CloseThread { thread },
         id: 3,
+        request: None,
       })
       .await;
 

@@ -8,6 +8,7 @@ struct Inner {
   events: broadcast::Sender<Record>,
   harnesses: Vec<Harness>,
   live: Mutex<HashMap<SessionId, Live>>,
+  notify: Notify,
   permissions: Mutex<HashMap<ApprovalId, Permission>>,
   state: watch::Sender<State>,
   store: Mutex<Store>,
@@ -15,26 +16,25 @@ struct Inner {
 }
 
 impl Orchestrator {
+  const ATTEMPTS: u32 = 5;
+
   const DATABASE: &str = "mikage.db";
 
   const EVENT_CAPACITY: usize = 1024;
 
   const LOGS: &str = "logs";
 
+  const POLL: Duration = Duration::from_secs(1);
+
   const UPDATE_CAPACITY: usize = 1024;
 
   const WORKTREES: &str = "worktrees";
 
   fn append(&self, event: Event) -> Result {
-    let mut store = self.0.store.lock().unwrap();
-
-    let record = store.append(Timestamp::now(), event)?;
-
-    self.0.state.send_replace(store.state().clone());
-
-    self.0.events.send(record).ok();
-
-    Ok(())
+    self.commit(Commit {
+      events: vec![event],
+      ..Commit::default()
+    })
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
@@ -75,73 +75,90 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub async fn close_thread(&self, id: ThreadId) -> Result {
-    let thread = self.thread(id)?;
+  pub fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
+    self.thread(id)?;
 
-    self.append(Event::ThreadClosed { id })?;
+    self.commit(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::RemoveWorktree { thread: id },
+      )],
+      events: vec![Event::ThreadClosed { id }],
+      ..Commit::default()
+    })
+  }
 
-    Repository::discover(&self.project(thread.project)?.root)
-      .await?
-      .remove_worktree(&thread.worktree)
-      .await?;
+  fn commit(&self, commit: Commit) -> Result {
+    let enqueued = !commit.enqueue.is_empty();
+
+    let mut store = self.0.store.lock().unwrap();
+
+    let records = store.commit(Timestamp::now(), commit)?;
+
+    self.0.state.send_replace(store.state().clone());
+
+    for record in records {
+      self.0.events.send(record).ok();
+    }
+
+    if enqueued {
+      self.0.notify.notify_one();
+    }
 
     Ok(())
   }
 
-  pub async fn create_thread(
+  pub fn create_thread(
     &self,
+    command: CommandId,
     project: ProjectId,
     title: &str,
   ) -> Result<ThreadId> {
-    let repository = Repository::discover(&self.project(project)?.root).await?;
+    self.project(project)?;
 
     let id = ThreadId::generate();
 
-    let worktree = repository
-      .add_worktree(
-        &self.0.data.join(Self::WORKTREES).join(id.to_string()),
-        &format!("mikage/{id}"),
-      )
-      .await?;
-
-    self.append(Event::ThreadCreated {
-      id,
-      project,
-      title: title.into(),
-      worktree: worktree.path,
+    self.commit(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::AddWorktree { thread: id },
+      )],
+      events: vec![Event::ThreadCreated {
+        id,
+        pending: true,
+        project,
+        title: title.into(),
+        worktree: self.0.data.join(Self::WORKTREES).join(id.to_string()),
+      }],
+      receipt: Some(Receipt {
+        command,
+        response: serde_json::to_string(&Response::ThreadCreated {
+          thread: id,
+        })
+        .unwrap(),
+      }),
+      ..Commit::default()
     })?;
 
     Ok(id)
   }
 
-  pub async fn end_session(&self, id: SessionId) -> Result {
-    let live = self
-      .0
-      .live
-      .lock()
-      .unwrap()
-      .remove(&id)
-      .context(error::SessionNotLive { id })?;
-
-    live.stop.send(()).ok();
-
-    live.supervisor.await.ok();
-
-    self.append(Event::SessionEnded { id })
-  }
-
-  pub async fn execute(&self, command: Command) -> Result<Response> {
-    match command {
+  async fn dispatch(
+    &self,
+    command: CommandId,
+    request: Command,
+  ) -> Result<Response> {
+    match request {
       Command::Cancel { run } => {
         self.cancel(run).await?;
         Ok(Response::Done)
       }
       Command::CloseThread { thread } => {
-        self.close_thread(thread).await?;
+        self.close_thread(command, thread)?;
         Ok(Response::Done)
       }
       Command::CreateThread { project, title } => Ok(Response::ThreadCreated {
-        thread: self.create_thread(project, &title).await?,
+        thread: self.create_thread(command, project, &title)?,
       }),
       Command::EndSession { session } => {
         self.end_session(session).await?;
@@ -173,6 +190,92 @@ impl Orchestrator {
     }
   }
 
+  async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
+    let id = effect.thread();
+
+    let thread = self.thread(id)?;
+
+    let root = self.project(thread.project)?.root;
+
+    match effect {
+      Effect::AddWorktree { .. } => {
+        if !thread.worktree.exists() {
+          Repository::discover(&root)
+            .await?
+            .add_worktree(&thread.worktree, &format!("mikage/{id}"))
+            .await?;
+        }
+
+        Ok(vec![Event::WorktreeAdded { thread: id }])
+      }
+      Effect::RemoveWorktree { .. } => {
+        if thread.worktree.exists() {
+          Repository::discover(&root)
+            .await?
+            .remove_worktree(&thread.worktree)
+            .await?;
+        }
+
+        Ok(Vec::new())
+      }
+    }
+  }
+
+  pub async fn end_session(&self, id: SessionId) -> Result {
+    let live = self
+      .0
+      .live
+      .lock()
+      .unwrap()
+      .remove(&id)
+      .context(error::SessionNotLive { id })?;
+
+    live.stop.send(()).ok();
+
+    live.supervisor.await.ok();
+
+    self.append(Event::SessionEnded { id })
+  }
+
+  fn enqueue(command: CommandId, effect: &Effect) -> Enqueue {
+    Enqueue {
+      command,
+      effect: serde_json::to_string(effect).unwrap(),
+      thread: Some(effect.thread()),
+    }
+  }
+
+  pub async fn execute(
+    &self,
+    request: Option<CommandId>,
+    command: Command,
+  ) -> Result<Response> {
+    if let Some(request) = request {
+      let receipt = self.0.store.lock().unwrap().receipt(request)?;
+
+      if let Some(response) = receipt {
+        return serde_json::from_str(&response)
+          .context(error::ReceiptDeserialize);
+      }
+    }
+
+    let id = request.unwrap_or_else(CommandId::generate);
+
+    let response = self.dispatch(id, command).await?;
+
+    if request.is_some() {
+      self.commit(Commit {
+        receipt: Some(Receipt {
+          command: id,
+          response: serde_json::to_string(&response).unwrap(),
+        }),
+        ..Commit::default()
+      })?;
+    }
+
+    Ok(response)
+  }
+
   pub fn open(data: &Utf8Path, harnesses: Vec<Harness>) -> Result<Self> {
     let logs = data.join(Self::LOGS);
 
@@ -185,16 +288,21 @@ impl Orchestrator {
 
     let (state, _) = watch::channel(store.state().clone());
 
-    Ok(Self(Arc::new(Inner {
+    let orchestrator = Self(Arc::new(Inner {
       data: data.into(),
       events: broadcast::channel(Self::EVENT_CAPACITY).0,
       harnesses,
       live: Mutex::default(),
+      notify: Notify::new(),
       permissions: Mutex::default(),
       state,
       store: Mutex::new(store),
       updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
-    })))
+    }));
+
+    tokio::spawn(orchestrator.clone().work());
+
+    Ok(orchestrator)
   }
 
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
@@ -224,6 +332,55 @@ impl Orchestrator {
     })?;
 
     Ok(id)
+  }
+
+  async fn perform(&self, claim: Claim) {
+    let effect = serde_json::from_str::<Effect>(&claim.effect);
+
+    let outcome = match &effect {
+      Ok(effect) => {
+        self.effect(effect).await.map_err(|error| error.to_string())
+      }
+      Err(error) => Err(error.to_string()),
+    };
+
+    let result = match outcome {
+      Ok(events) => self.commit(Commit {
+        events,
+        settle: Some(Settle::Done { id: claim.id }),
+        ..Commit::default()
+      }),
+      Err(error) if claim.attempts + 1 < Self::ATTEMPTS => {
+        let delay = Duration::from_millis(100 << claim.attempts)
+          .min(Duration::from_secs(30));
+
+        let available = Timestamp::from(
+          i64::from(Timestamp::now())
+            + i64::try_from(delay.as_millis()).unwrap_or_default(),
+        );
+
+        self
+          .0
+          .store
+          .lock()
+          .unwrap()
+          .retry(&claim.id, &error, available)
+          .map_err(Error::from)
+      }
+      Err(error) => self.commit(Commit {
+        events: effect
+          .map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
+        settle: Some(Settle::Failed {
+          error,
+          id: claim.id,
+        }),
+        ..Commit::default()
+      }),
+    };
+
+    if let Err(error) = result {
+      eprintln!("error: failed to settle effect: {error}");
+    }
   }
 
   fn project(&self, id: ProjectId) -> Result<Project> {
@@ -385,7 +542,32 @@ impl Orchestrator {
     thread: ThreadId,
     harness: &HarnessName,
   ) -> Result<SessionId> {
-    let worktree = self.thread(thread)?.worktree;
+    self
+      .0
+      .state
+      .subscribe()
+      .wait_for(|state| {
+        state
+          .threads()
+          .get(&thread)
+          .is_none_or(|thread| thread.worktree_state != WorktreeState::Adding)
+      })
+      .await
+      .ok();
+
+    let Thread {
+      worktree,
+      worktree_state,
+      ..
+    } = self.thread(thread)?;
+
+    if let WorktreeState::Failed { message } = worktree_state {
+      return error::WorktreeFailed {
+        id: thread,
+        message,
+      }
+      .fail();
+    }
 
     let harness = self
       .0
@@ -569,6 +751,24 @@ impl Orchestrator {
   pub fn updates(&self) -> broadcast::Receiver<Update> {
     self.0.updates.subscribe()
   }
+  async fn work(self) {
+    loop {
+      let claim = self.0.store.lock().unwrap().claim(Timestamp::now());
+
+      match claim {
+        Ok(Some(claim)) => self.perform(claim).await,
+        Ok(None) => {
+          tokio::time::timeout(Self::POLL, self.0.notify.notified())
+            .await
+            .ok();
+        }
+        Err(error) => {
+          eprintln!("error: failed to claim effect: {error}");
+          tokio::time::sleep(Self::POLL).await;
+        }
+      }
+    }
+  }
 }
 
 #[cfg(test)]
@@ -590,13 +790,13 @@ mod tests {
 
     let thread = orchestrator
       .create_thread(
+        CommandId::generate(),
         orchestrator
           .open_project(&fixture.repository)
           .await
           .unwrap(),
         "foo",
       )
-      .await
       .unwrap();
 
     let session = orchestrator
@@ -665,10 +865,10 @@ mod tests {
 
     let thread = orchestrator
       .create_thread(
+        CommandId::generate(),
         orchestrator.open_project(repository).await.unwrap(),
         "foo",
       )
-      .await
       .unwrap();
 
     assert_eq!(
@@ -688,7 +888,7 @@ mod tests {
     assert_eq!(
       fixture
         .orchestrator
-        .execute(Command::Harnesses)
+        .execute(None, Command::Harnesses)
         .await
         .unwrap(),
       Response::Harnesses {
@@ -716,7 +916,9 @@ mod tests {
       project,
     );
 
-    let thread = orchestrator.create_thread(project, "foo").await.unwrap();
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo")
+      .unwrap();
 
     let (records, mut events) = orchestrator.subscribe(0).unwrap();
 
@@ -730,7 +932,9 @@ mod tests {
 
     assert_eq!(orchestrator.subscribe(2).unwrap().0, []);
 
-    orchestrator.close_thread(thread).await.unwrap();
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .unwrap();
 
     let record = events.recv().await.unwrap();
 
@@ -746,8 +950,8 @@ mod tests {
     );
   }
 
-  #[test]
-  fn recover() {
+  #[tokio::test]
+  async fn recover() {
     let dir = TempDir::new().unwrap();
 
     let data = Utf8Path::from_path(dir.path()).unwrap();
@@ -772,6 +976,7 @@ mod tests {
       },
       Event::ThreadCreated {
         id: thread,
+        pending: false,
         project,
         title: "bar".into(),
         worktree: "/baz".into(),
@@ -820,6 +1025,90 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn effects_resume_after_restart() {
+    let fixture = Fixture::default();
+
+    let dir = TempDir::new().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    let project = ProjectId::generate();
+
+    let thread = ThreadId::generate();
+
+    let worktree = data.join("worktrees").join(thread.to_string());
+
+    Store::open(&data.join("mikage.db"))
+      .unwrap()
+      .commit(
+        Timestamp::from(1),
+        Commit {
+          enqueue: vec![Orchestrator::enqueue(
+            CommandId::generate(),
+            &Effect::AddWorktree { thread },
+          )],
+          events: vec![
+            Event::ProjectCreated {
+              id: project,
+              name: "foo".into(),
+              root: fixture.repository.clone(),
+            },
+            Event::ThreadCreated {
+              id: thread,
+              pending: true,
+              project,
+              title: "bar".into(),
+              worktree: worktree.clone(),
+            },
+          ],
+          ..Commit::default()
+        },
+      )
+      .unwrap();
+
+    Orchestrator::open(data, Vec::new())
+      .unwrap()
+      .state()
+      .wait_for(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await
+      .unwrap();
+
+    assert!(worktree.join(".git").is_file());
+  }
+
+  #[tokio::test]
+  async fn receipts() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let request = CommandId::generate();
+
+    let create = || {
+      orchestrator.execute(
+        Some(request),
+        Command::CreateThread {
+          project,
+          title: "foo".into(),
+        },
+      )
+    };
+
+    let response = create().await.unwrap();
+
+    assert_eq!(create().await.unwrap(), response);
+
+    assert_eq!(orchestrator.state().borrow().threads().len(), 1);
+  }
+
+  #[tokio::test]
   async fn session() {
     let fixture = Fixture::default();
 
@@ -829,10 +1118,10 @@ mod tests {
 
     let thread = orchestrator
       .create_thread(
+        CommandId::generate(),
         orchestrator.open_project(repository).await.unwrap(),
         "foo",
       )
-      .await
       .unwrap();
 
     let worktree = orchestrator.state().borrow().threads()[&thread]
@@ -848,12 +1137,12 @@ mod tests {
         .join(thread.to_string()),
     );
 
-    assert!(worktree.join(".git").exists());
-
     let session = orchestrator
       .start_session(thread, &"foo".parse().unwrap())
       .await
       .unwrap();
+
+    assert!(worktree.join(".git").exists());
 
     let mut updates = orchestrator.updates();
 
@@ -909,7 +1198,17 @@ mod tests {
       "foo\n",
     );
 
-    orchestrator.close_thread(thread).await.unwrap();
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .unwrap();
+
+    for _ in 0..100 {
+      if !worktree.exists() {
+        break;
+      }
+
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 
     assert!(!worktree.exists());
 

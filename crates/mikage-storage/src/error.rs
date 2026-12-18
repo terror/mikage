@@ -31,6 +31,16 @@ pub enum Error {
     sequence: u64,
     source: StateError,
   },
+  #[snafu(display("failed to update effect outbox"))]
+  Outbox {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
+  #[snafu(display("failed to access command receipts"))]
+  Receipt {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
   #[snafu(display("failed to migrate database schema"))]
   SchemaMigrate {
     backtrace: Option<Backtrace>,
@@ -53,5 +63,10 @@ pub enum Error {
   State {
     backtrace: Option<Backtrace>,
     source: StateError,
+  },
+  #[snafu(display("failed to commit transaction"))]
+  Transaction {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
   },
 }
