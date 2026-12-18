@@ -812,6 +812,7 @@ version = "0.1.0"
 dependencies = [
  "camino",
  "mikage-protocol",
+ "mikage-provider",
  "mikage-provider-acp",
  "mikage-storage",
  "serde",
@@ -836,17 +837,25 @@ dependencies = [
 [[package]]
 name = "mikage-provider"
 version = "0.1.0"
+dependencies = [
+ "camino",
+ "mikage-protocol",
+ "snafu",
+ "tokio",
+]
 
 [[package]]
 name = "mikage-provider-acp"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol-schema",
+ "camino",
  "mikage-protocol",
  "mikage-provider",
  "serde",
  "serde_json",
  "snafu",
+ "tempfile",
  "tokio",
 ]
 

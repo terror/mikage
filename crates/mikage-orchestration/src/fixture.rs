@@ -1,4 +1,4 @@
-use {super::*, tempfile::TempDir};
+use {super::*, mikage_provider_acp::Acp, tempfile::TempDir};
 
 pub struct Fixture {
   _dir: TempDir,
@@ -82,6 +82,7 @@ impl Default for Fixture {
 
     let orchestrator = Orchestrator::open(
       &data,
+      Acp,
       vec![
         Harness {
           args: vec!["-c".into(), script.into()],

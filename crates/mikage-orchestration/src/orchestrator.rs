@@ -5,11 +5,11 @@ pub struct Orchestrator(Arc<Inner>);
 
 struct Inner {
   data: Utf8PathBuf,
+  driver: Box<dyn Driver>,
   events: broadcast::Sender<Record>,
   harnesses: Vec<Harness>,
   live: Mutex<HashMap<SessionId, Live>>,
   notify: Notify,
-  permissions: Mutex<HashMap<ApprovalId, Permission>>,
   state: watch::Sender<State>,
   store: Mutex<Store>,
   updates: broadcast::Sender<Update>,
@@ -57,16 +57,7 @@ impl Orchestrator {
       (run.session, approvals)
     };
 
-    self
-      .0
-      .live
-      .lock()
-      .unwrap()
-      .get(&session)
-      .context(error::SessionNotLive { id: session })?
-      .cancels
-      .send(id)
-      .ok();
+    self.session(session)?.interrupt(id).ok();
 
     for approval in approvals {
       self.resolve(approval, ApprovalResponse::Declined).await?;
@@ -230,7 +221,7 @@ impl Orchestrator {
       .remove(&id)
       .context(error::SessionNotLive { id })?;
 
-    live.stop.send(()).ok();
+    live.session.close().await;
 
     live.supervisor.await.ok();
 
@@ -276,7 +267,11 @@ impl Orchestrator {
     Ok(response)
   }
 
-  pub fn open(data: &Utf8Path, harnesses: Vec<Harness>) -> Result<Self> {
+  pub fn open(
+    data: &Utf8Path,
+    driver: impl Driver,
+    harnesses: Vec<Harness>,
+  ) -> Result<Self> {
     let logs = data.join(Self::LOGS);
 
     std::fs::create_dir_all(&logs)
@@ -290,11 +285,11 @@ impl Orchestrator {
 
     let orchestrator = Self(Arc::new(Inner {
       data: data.into(),
+      driver: Box::new(driver),
       events: broadcast::channel(Self::EVENT_CAPACITY).0,
       harnesses,
       live: Mutex::default(),
       notify: Notify::new(),
-      permissions: Mutex::default(),
       state,
       store: Mutex::new(store),
       updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
@@ -395,11 +390,7 @@ impl Orchestrator {
   }
 
   pub fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
-    let live = self.0.live.lock().unwrap();
-
-    let live = live
-      .get(&session)
-      .context(error::SessionNotLive { id: session })?;
+    let live = self.session(session)?;
 
     let run = RunId::generate();
 
@@ -409,12 +400,13 @@ impl Orchestrator {
       session,
     })?;
 
-    let prompt = Prompt {
-      run,
-      text: text.into(),
-    };
-
-    if live.prompts.send(prompt).is_err() {
+    if live
+      .start_turn(TurnInput {
+        run,
+        text: text.into(),
+      })
+      .is_err()
+    {
       self.append(Event::RunFailed {
         id: run,
         message: "session supervisor exited".into(),
@@ -464,77 +456,42 @@ impl Orchestrator {
     Ok(())
   }
 
-  async fn request_approval(&self, session: SessionId, permission: Permission) {
-    let id = ApprovalId::generate();
-
-    let title = permission
-      .request
-      .tool_call
-      .fields
-      .title
-      .clone()
-      .unwrap_or_default();
-
-    let options = permission
-      .request
-      .options
-      .iter()
-      .cloned()
-      .map(Normalize::normalize)
-      .collect();
-
-    self.0.permissions.lock().unwrap().insert(id, permission);
-
-    if self
-      .append(Event::ApprovalRequested {
-        id,
-        options,
-        session,
-        title,
-      })
-      .is_err()
-    {
-      let permission = self.0.permissions.lock().unwrap().remove(&id);
-
-      if let Some(permission) = permission {
-        permission
-          .respond(v1::RequestPermissionOutcome::Cancelled)
-          .await
-          .ok();
-      }
-    }
-  }
-
   pub async fn resolve(
     &self,
     id: ApprovalId,
     response: ApprovalResponse,
   ) -> Result {
+    let session = self
+      .0
+      .state
+      .borrow()
+      .approvals()
+      .get(&id)
+      .map(|approval| approval.session);
+
     self.append(Event::ApprovalResolved {
       id,
       response: response.clone(),
     })?;
 
-    let permission = self
-      .0
-      .permissions
-      .lock()
-      .unwrap()
-      .remove(&id)
+    let session = session
+      .and_then(|session| self.session(session).ok())
       .context(error::ApprovalNotLive { id })?;
 
-    let outcome = match response {
-      ApprovalResponse::Declined => v1::RequestPermissionOutcome::Cancelled,
-      ApprovalResponse::Selected { option } => {
-        v1::RequestPermissionOutcome::Selected(
-          v1::SelectedPermissionOutcome::new(option),
-        )
-      }
-    };
-
-    permission.respond(outcome).await?;
+    session.respond(id, response).await?;
 
     Ok(())
+  }
+
+  fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
+    self
+      .0
+      .live
+      .lock()
+      .unwrap()
+      .get(&id)
+      .map(|live| live.session.clone())
+      .context(error::SessionNotLive { id })
   }
 
   pub async fn start_session(
@@ -580,16 +537,14 @@ impl Orchestrator {
 
     let id = SessionId::generate();
 
-    let log = self.0.data.join(Self::LOGS).join(format!("{id}.log"));
-
-    let connection = harness
-      .connect(File::create(&log).context(error::LogCreate { path: log })?)
-      .await?;
-
-    let response = connection
-      .agent
-      .client
-      .request(v1::NewSessionRequest::new(worktree))
+    let Opened { events, session } = self
+      .0
+      .driver
+      .open(OpenSession {
+        cwd: worktree,
+        harness: harness.clone(),
+        log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
+      })
       .await?;
 
     self.append(Event::SessionStarted {
@@ -598,29 +553,15 @@ impl Orchestrator {
       thread,
     })?;
 
-    let (cancels, cancelled) = mpsc::unbounded_channel();
+    let session = Arc::<dyn Session>::from(session);
 
-    let (prompts, prompted) = mpsc::unbounded_channel();
-
-    let (stop, stopped) = oneshot::channel();
-
-    let supervisor = tokio::spawn(self.clone().supervise(
-      id,
-      connection.agent,
-      response.session_id,
-      Channels {
-        cancels: cancelled,
-        prompts: prompted,
-        stop: stopped,
-      },
-    ));
+    let supervisor =
+      tokio::spawn(self.clone().supervise(id, events, session.clone()));
 
     self.0.live.lock().unwrap().insert(
       id,
       Live {
-        cancels,
-        prompts,
-        stop,
+        session,
         supervisor,
       },
     );
@@ -645,96 +586,59 @@ impl Orchestrator {
 
   async fn supervise(
     self,
-    session: SessionId,
-    mut agent: Agent,
-    acp: v1::SessionId,
-    mut channels: Channels,
+    id: SessionId,
+    mut events: mpsc::UnboundedReceiver<ProviderEvent>,
+    session: Arc<dyn Session>,
   ) {
-    let mut pending = None::<(RunId, PromptFuture)>;
-
     let mut transcript = Transcript::default();
 
-    loop {
-      tokio::select! {
-        biased;
-        incoming = agent.inbox.recv() => match incoming {
-          Some(Incoming::Permission(permission)) => {
-            self.request_approval(session, permission).await;
-          }
-          Some(Incoming::Update(notification)) => {
-            if let Some(event) = notification.update.normalize() {
-              transcript.push(event.clone());
+    while let Some(event) = events.recv().await {
+      match event {
+        ProviderEvent::ItemDelta { event } => {
+          transcript.push(event.clone());
 
-              self.0.updates.send(Update { event, session }).ok();
-            }
+          self.0.updates.send(Update { event, session: id }).ok();
+        }
+        ProviderEvent::RequestOpened {
+          options,
+          request,
+          title,
+        } => {
+          if self
+            .append(Event::ApprovalRequested {
+              id: request,
+              options,
+              session: id,
+              title,
+            })
+            .is_err()
+          {
+            session
+              .respond(request, ApprovalResponse::Declined)
+              .await
+              .ok();
           }
-          None => break,
-        },
-        result = async { pending.as_mut().unwrap().1.as_mut().await },
-          if pending.is_some() =>
-        {
-          let (run, _) = pending.take().unwrap();
-
+        }
+        ProviderEvent::TurnEnded { outcome, run } => {
           let transcript = std::mem::take(&mut transcript);
 
-          let event = match result {
-            Ok(result) => Event::RunCompleted {
+          let event = match outcome {
+            TurnOutcome::Completed { stop_reason } => Event::RunCompleted {
               id: run,
-              stop_reason: result.stop_reason.normalize(),
+              stop_reason,
               transcript,
             },
-            Err(error) => Event::RunFailed {
+            TurnOutcome::Failed { message } => Event::RunFailed {
               id: run,
-              message: error.to_string(),
+              message,
               transcript,
             },
           };
 
           self.append(event).ok();
         }
-        prompt = channels.prompts.recv(), if pending.is_none() => {
-          let Some(Prompt { run, text }) = prompt else {
-            break;
-          };
-
-          let client = agent.client.clone();
-
-          let request = v1::PromptRequest::new(
-            acp.clone(),
-            vec![v1::ContentBlock::Text(v1::TextContent::new(text))],
-          );
-
-          transcript = Transcript::default();
-
-          pending = Some((
-            run,
-            Box::pin(async move { client.request(request).await }),
-          ));
-        }
-        Some(run) = channels.cancels.recv() => {
-          if pending.as_ref().is_some_and(|(current, _)| *current == run) {
-            let client = agent.client.clone();
-
-            let notification = v1::CancelNotification::new(acp.clone());
-
-            tokio::spawn(async move { client.notify(notification).await });
-          }
-        }
-        _ = &mut channels.stop => break,
       }
     }
-
-    if let Some((run, _)) = pending {
-      self
-        .append(Event::RunFailed {
-          id: run,
-          message: "session ended".into(),
-          transcript,
-        })
-        .ok();
-    }
-
-    agent.kill().await.ok();
   }
 
   fn thread(&self, id: ThreadId) -> Result<Thread> {
@@ -1003,7 +907,7 @@ mod tests {
 
     drop(store);
 
-    let state = Orchestrator::open(data, Vec::new())
+    let state = Orchestrator::open(data, mikage_provider_acp::Acp, Vec::new())
       .unwrap()
       .state()
       .borrow()
@@ -1066,7 +970,7 @@ mod tests {
       )
       .unwrap();
 
-    Orchestrator::open(data, Vec::new())
+    Orchestrator::open(data, mikage_provider_acp::Acp, Vec::new())
       .unwrap()
       .state()
       .wait_for(|state| {

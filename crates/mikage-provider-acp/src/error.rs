@@ -13,6 +13,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("failed to create log file `{path}`"))]
+  LogCreate {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("agent returned error for `{method}`"))]
   Remote {
     backtrace: Option<Backtrace>,

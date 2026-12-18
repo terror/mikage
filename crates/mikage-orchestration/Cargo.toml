@@ -11,12 +11,13 @@ version.workspace = true
 workspace = true
 
 [features]
-fixture = ["dep:tempfile"]
+fixture = ["dep:mikage-provider-acp", "dep:tempfile"]
 
 [dependencies]
 camino.workspace = true
 mikage-protocol.workspace = true
-mikage-provider-acp.workspace = true
+mikage-provider.workspace = true
+mikage-provider-acp = { workspace = true, optional = true }
 mikage-storage.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,4 +26,5 @@ tempfile = { workspace = true, optional = true }
 tokio.workspace = true
 
 [dev-dependencies]
+mikage-provider-acp.workspace = true
 tempfile.workspace = true

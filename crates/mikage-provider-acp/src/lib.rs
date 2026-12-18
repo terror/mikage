@@ -1,19 +1,27 @@
 use {
-  self::{envelope::Envelope, pending::Pending, writer::Writer},
+  self::{
+    acp_session::AcpSession, channels::Channels, envelope::Envelope,
+    pending::Pending, writer::Writer,
+  },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
   },
+  camino::Utf8PathBuf,
   mikage_protocol::{
-    AgentEvent, ApprovalOption, ApprovalOptionKind, HarnessName, StopReason,
-    ToolCallStatus,
+    AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
+    ApprovalResponse, RunId, StopReason, ToolCallStatus,
   },
-  mikage_provider::{Capabilities, Capability},
+  mikage_provider::{
+    BoxFuture, Capabilities, Capability, Driver, Harness, OpenSession, Opened,
+    ProviderEvent, Session, TurnInput, TurnOutcome,
+  },
   serde::{Deserialize, Serialize, de::DeserializeOwned},
   serde_json::Value,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
     collections::HashMap,
+    fs::File,
     io,
     pin::Pin,
     process::Stdio,
@@ -26,24 +34,27 @@ use {
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     process::{Child, Command},
     sync::{mpsc, oneshot},
+    task::JoinHandle,
   },
 };
 
 pub use {
   self::{
-    agent::Agent, client::Client, connection::Connection, error::Error,
-    harness::Harness, inbox::Inbox, incoming::Incoming, method::Method,
+    acp::Acp, agent::Agent, client::Client, connection::Connection,
+    error::Error, inbox::Inbox, incoming::Incoming, method::Method,
     normalize::Normalize, notification::Notification, permission::Permission,
   },
   agent_client_protocol_schema::{ProtocolVersion, v1},
 };
 
+mod acp;
+mod acp_session;
 mod agent;
+mod channels;
 mod client;
 mod connection;
 mod envelope;
 mod error;
-mod harness;
 mod inbox;
 mod incoming;
 mod method;
@@ -52,5 +63,10 @@ mod notification;
 mod pending;
 mod permission;
 mod writer;
+
+type Permissions = Arc<Mutex<HashMap<ApprovalId, Permission>>>;
+
+type PromptFuture =
+  Pin<Box<dyn Future<Output = Result<v1::PromptResponse, Error>> + Send>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

@@ -37,12 +37,6 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     name: HarnessName,
   },
-  #[snafu(display("failed to create log file `{path}`"))]
-  LogCreate {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: io::Error,
-  },
   #[snafu(display("project `{id}` not found"))]
   ProjectNotFound {
     backtrace: Option<Backtrace>,
@@ -51,7 +45,7 @@ pub enum Error {
   #[snafu(transparent)]
   Provider {
     backtrace: Option<Backtrace>,
-    source: mikage_provider_acp::Error,
+    source: mikage_provider::Error,
   },
   #[snafu(display("failed to deserialize command receipt"))]
   ReceiptDeserialize {

@@ -8,7 +8,7 @@ pub(crate) struct Serve {
 
 impl Serve {
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let orchestrator = Orchestrator::open(data, Harness::builtins())?;
+    let orchestrator = Orchestrator::open(data, Acp, Acp::harnesses())?;
 
     let token = Token::load_or_generate(data)?;
 

@@ -11,7 +11,7 @@ use {
     Run, RunId, RunState, ServerMessage, SessionId, SessionState, State,
     StateError, Thread, ThreadId, ThreadState, Update,
   },
-  mikage_provider_acp::Harness,
+  mikage_provider_acp::Acp,
   mikage_server::{Server, Token},
   serde::Serialize,
   snafu::{OptionExt, ResultExt, Snafu},

@@ -1,0 +1,25 @@
+use super::*;
+
+#[derive(Debug, Snafu)]
+#[snafu(context(suffix(false)), visibility(pub))]
+pub enum Error {
+  #[snafu(display("failed to open session with `{harness}`"))]
+  Open {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    source: BoxError,
+  },
+  #[snafu(display("request `{request}` is not open"))]
+  RequestNotOpen {
+    backtrace: Option<Backtrace>,
+    request: ApprovalId,
+  },
+  #[snafu(display("failed to respond to request `{request}`"))]
+  Respond {
+    backtrace: Option<Backtrace>,
+    request: ApprovalId,
+    source: BoxError,
+  },
+  #[snafu(display("session closed"))]
+  SessionClosed { backtrace: Option<Backtrace> },
+}

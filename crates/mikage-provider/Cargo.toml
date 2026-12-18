@@ -9,3 +9,12 @@ version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+camino.workspace = true
+mikage-protocol.workspace = true
+snafu.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[features]
+conformance = []

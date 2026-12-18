@@ -1,0 +1,232 @@
+use super::*;
+
+pub struct Acp;
+
+impl Acp {
+  fn capabilities(capabilities: &v1::AgentCapabilities) -> Capabilities {
+    let prompt = &capabilities.prompt_capabilities;
+
+    let mcp = &capabilities.mcp_capabilities;
+
+    [
+      (Capability::AudioPrompts, prompt.audio),
+      (Capability::EmbeddedContext, prompt.embedded_context),
+      (Capability::ImagePrompts, prompt.image),
+      (
+        Capability::ListSessions,
+        capabilities.session_capabilities.list.is_some(),
+      ),
+      (Capability::LoadSession, capabilities.load_session),
+      (Capability::McpHttp, mcp.http),
+      (Capability::McpSse, mcp.sse),
+    ]
+    .into_iter()
+    .filter_map(|(capability, supported)| supported.then_some(capability))
+    .collect()
+  }
+
+  pub async fn connect(
+    harness: &Harness,
+    stderr: impl Into<Stdio>,
+  ) -> Result<Connection> {
+    let agent = Agent::spawn(&harness.program, &harness.args, stderr)?;
+
+    let response = agent
+      .client
+      .request(v1::InitializeRequest::new(ProtocolVersion::V1).client_info(
+        v1::Implementation::new("mikage", env!("CARGO_PKG_VERSION")),
+      ))
+      .await?;
+
+    ensure! {
+      response.protocol_version == ProtocolVersion::V1,
+      error::UnsupportedProtocolVersion {
+        actual: response.protocol_version,
+      },
+    }
+
+    Ok(Connection {
+      agent,
+      capabilities: Self::capabilities(&response.agent_capabilities),
+    })
+  }
+
+  pub fn harnesses() -> Vec<Harness> {
+    vec![
+      Self::npx("claude-code", "@agentclientprotocol/claude-agent-acp"),
+      Self::npx("codex", "@agentclientprotocol/codex-acp"),
+      Self::npx("pi", "pi-acp"),
+    ]
+  }
+
+  fn npx(name: &str, package: &str) -> Harness {
+    Harness {
+      args: vec!["-y".into(), package.into()],
+      name: name.parse().unwrap(),
+      program: "npx".into(),
+    }
+  }
+
+  async fn start(request: OpenSession) -> Result<Opened> {
+    let log = File::create(&request.log).context(error::LogCreate {
+      path: request.log.clone(),
+    })?;
+
+    let Connection {
+      agent,
+      capabilities,
+    } = Self::connect(&request.harness, log).await?;
+
+    let response = agent
+      .client
+      .request(v1::NewSessionRequest::new(request.cwd))
+      .await?;
+
+    let (events, receiver) = mpsc::unbounded_channel();
+
+    Ok(Opened {
+      events: receiver,
+      session: Box::new(AcpSession::spawn(
+        agent,
+        capabilities,
+        events,
+        response.session_id,
+      )),
+    })
+  }
+}
+
+impl Driver for Acp {
+  fn open(
+    &self,
+    request: OpenSession,
+  ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {
+    Box::pin(async move {
+      let harness = request.harness.name.clone();
+
+      Self::start(request)
+        .await
+        .boxed()
+        .context(mikage_provider::error::Open { harness })
+    })
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, camino::Utf8PathBuf, tempfile::TempDir};
+
+  fn fake(result: &str) -> Harness {
+    Harness {
+      args: vec![
+        "-c".into(),
+        format!(
+          r#"read line && echo '{{"jsonrpc":"2.0","id":0,"result":{result}}}' && cat"#
+        ),
+      ],
+      name: "foo".parse().unwrap(),
+      program: "sh".into(),
+    }
+  }
+
+  #[tokio::test]
+  async fn conformance() {
+    let dir = TempDir::new().unwrap();
+
+    let script = r#"
+      reply() {
+        printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$1" "$2"
+      }
+
+      chunk() {
+        printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$1"
+      }
+
+      while IFS= read -r line; do
+        id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+        case "$line" in
+          *'"method":"initialize"'*) reply "$id" '{"protocolVersion":1}' ;;
+          *'"method":"session/new"'*) reply "$id" '{"sessionId":"foo"}' ;;
+          *'"method":"session/prompt"'*)
+            prompt=$id
+            case "$line" in
+              *'"text":"request"'*)
+                echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
+                ;;
+              *'"text":"wait"'*) chunk wait ;;
+              *) chunk foo; reply "$id" '{"stopReason":"end_turn"}' ;;
+            esac
+            ;;
+          *'"method":"session/cancel"'*) reply "$prompt" '{"stopReason":"cancelled"}' ;;
+          *'"optionId":"allow"'*) reply "$prompt" '{"stopReason":"end_turn"}' ;;
+        esac
+      done
+    "#;
+
+    mikage_provider::conformance(
+      &Acp,
+      OpenSession {
+        cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
+        harness: Harness {
+          args: vec!["-c".into(), script.into()],
+          name: "foo".parse().unwrap(),
+          program: "sh".into(),
+        },
+        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+      },
+    )
+    .await;
+  }
+
+  #[tokio::test]
+  async fn connect() {
+    let connection = Acp::connect(
+      &fake(
+        r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
+      ),
+      Stdio::null(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+      connection.capabilities,
+      [Capability::ImagePrompts, Capability::LoadSession]
+        .into_iter()
+        .collect(),
+    );
+  }
+
+  #[test]
+  fn harnesses() {
+    assert_eq!(
+      Acp::harnesses()
+        .into_iter()
+        .map(|harness| harness.name.to_string())
+        .collect::<Vec<String>>(),
+      ["claude-code", "codex", "pi"],
+    );
+  }
+
+  #[tokio::test]
+  async fn open_error() {
+    let dir = TempDir::new().unwrap();
+
+    let error = Acp
+      .open(OpenSession {
+        cwd: "/".into(),
+        harness: fake(r#"{"protocolVersion":0}"#),
+        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+      })
+      .await
+      .err()
+      .unwrap();
+
+    assert_eq!(error.to_string(), "failed to open session with `foo`");
+
+    assert_eq!(
+      std::error::Error::source(&error).unwrap().to_string(),
+      "unsupported protocol version `0`",
+    );
+  }
+}
