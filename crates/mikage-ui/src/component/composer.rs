@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) const WIDTH: f32 = 744.0;
+pub(crate) const WIDTH: f32 = 652.0;
 
 pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   let p = theme.palette;
@@ -27,7 +27,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   let mut card = col()
     .key("composer-card")
     .w_full()
-    .radius(radius::XXL)
+    .radius(radius::XL)
     .fill(p.surface_float)
     .elevate(&shadow::float(theme.dark))
     .motion(motion::REFLOW);

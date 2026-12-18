@@ -2,9 +2,9 @@ use super::*;
 
 const LANE: f32 = 16.0;
 
-const ROW: f32 = 28.0;
+const ROW: f32 = 24.0;
 
-pub(crate) const ROW_AIR: f32 = (ROW - typography::UI.line_height) / 2.0;
+pub(crate) const ROW_AIR: f32 = (ROW - typography::BODY.line_height) / 2.0;
 
 fn chevron(theme: &Theme, open: bool) -> El {
   let glyph = icon(&glyph::CHEVRON, 12.0).color(theme.palette.ink_tertiary);
@@ -34,7 +34,7 @@ pub(crate) fn disclosure(
     .children(leading)
     .child(
       text(label)
-        .font(typography::UI)
+        .font(typography::BODY)
         .color(p.ink_secondary)
         .truncate_fade()
         .shrink()
@@ -224,12 +224,12 @@ fn thought(
             theme,
             "thinking",
             "Thinking",
-            typography::UI,
+            typography::BODY,
           )),
       )
       .child(
         text(tail.trim().to_owned())
-          .font(typography::UI)
+          .font(typography::BODY)
           .color(p.ink_tertiary)
           .wrap()
           .max_lines(3)
@@ -252,7 +252,7 @@ fn thought(
     group = group.child(rail(
       theme,
       text(content.trim().to_owned())
-        .font(typography::UI)
+        .font(typography::BODY)
         .color(p.ink_secondary)
         .wrap()
         .w_full()
@@ -282,10 +282,10 @@ fn tool(
   };
 
   let label = if live {
-    shimmer::shimmer(theme, "shimmer", title, typography::UI)
+    shimmer::shimmer(theme, "shimmer", title, typography::BODY)
   } else {
     text(title.to_owned())
-      .font(typography::UI)
+      .font(typography::BODY)
       .color(if status == ToolCallStatus::Pending {
         p.ink_tertiary
       } else {

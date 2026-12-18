@@ -59,7 +59,7 @@ logo's cheeks. In the working UI it means one thing only: *mikage needs you*.
 
 ## 2. Principles
 
-1. **The conversation is the product.** One reading column, 720 wide, centred. Nothing
+1. **The conversation is the product.** One reading column, 644 wide, centred. Nothing
    competes with the text for the middle of the screen.
 2. **You speak in a bubble; the agent speaks on the page.** User prompts are right-aligned
    bubbles. Agent answers are flat prose: no bubble, no avatar, no name.
@@ -138,11 +138,11 @@ Translucent values are 8-digit hex authored for an sRGB blend over the surface b
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| `bg.sidebar` | #000000 | #f7f7f7 | sidebar and its title bar strip |
-| `bg.page` | #0a0a0a | #ffffff | main pane, reading column |
+| `bg.sidebar` | #040404 | #f7f7f7 | sidebar and its title bar strip |
+| `bg.page` | #000000 | #ffffff | main pane, reading column |
 | `surface.recessed` | #050505 | #f7f7f7 | code blocks, command wells, tool output, inspector |
-| `surface.float` | #141414 | #ffffff | composer and its approval face, status strip |
-| `surface.soft` | #1a1a1a | #f0f0f0 | user bubble, banner |
+| `surface.float` | #0e0e0e | #ffffff | composer and its approval face, status strip |
+| `surface.soft` | #1e1e1e | #f0f0f0 | user bubble, banner |
 | `surface.raised` | #1c1c1c | #ffffff | menus, popovers, palette, toasts |
 
 Rules:
@@ -155,10 +155,10 @@ Rules:
 
 | Token | Dark | Light | Min contrast on any surface (dark / light) | Use |
 |---|---|---|---|---|
-| `ink.strong` | #fafafa | #0a0a0a | 16.3 / 16.2 | display, headings, selected title |
-| `ink` | #e6e6e6 | #1a1a1a | 13.7 / 14.2 | prose, bubble text, composer |
-| `ink.secondary` | #a3a3a3 | #525252 | 6.8 / 6.4 | work rows, labels, sidebar titles at rest, keycap text |
-| `ink.tertiary` | #8f8f8f | #636363 | 5.3 / 4.9 | meta, timestamps, placeholders, section headers |
+| `ink.strong` | #fafafa | #0a0a0a | 16.0 / 16.2 | display, headings, selected title |
+| `ink` | #f5f5f5 | #1a1a1a | 15.3 / 14.2 | prose, bubble text, composer |
+| `ink.secondary` | #a3a3a3 | #525252 | 6.6 / 6.4 | work rows, labels, sidebar titles at rest, keycap text |
+| `ink.tertiary` | #8f8f8f | #636363 | 5.2 / 4.9 | meta, timestamps, placeholders, section headers |
 | `ink.disabled` | #4d4d4d | #b3b3b3 | exempt | disabled controls only |
 
 `ink.tertiary` clears 4.5:1 on every ladder surface. It does **not** clear 4.5:1 on a filled
@@ -242,7 +242,7 @@ text in dark mode; it replaces the bundled Inter, so it is a deliberate change, 
 | `display` | 28 / 34 | 500 | −0.5 | sans | empty-state headline, hero question |
 | `title` | 15 / 22 | 600 | −0.1 | sans | approval sentence, dialog and palette titles, Now section titles, markdown h1 |
 | `heading` | 14 / 22 | 600 | 0 | sans | markdown h2 and h3 |
-| `body` | 14 / 22 | 400 | 0 | sans | assistant prose, user bubble, composer |
+| `body` | 14 / 22.75 | 400 | 0 | sans | assistant prose, user bubble, composer |
 | `ui` | 13 / 16 | 400 | 0 | sans | sidebar rows, work rows, thoughts, menus, Now rows |
 | `ui-strong` | 13 / 16 | 500 | 0 | sans | buttons, chips, header title, selected and needs-you row titles |
 | `label` | 12 / 16 | 500 | 0 | sans | project headers, section headers, small buttons, count pills |
@@ -253,8 +253,8 @@ text in dark mode; it replaces the bundled Inter, so it is a deliberate change, 
 
 Rules:
 
-- Two densities: chrome reads at `ui` 13/16, so a 28 row is 6 + 16 + 6; prose reads at `body`
-  14/22. Never set an answer at `ui` size or a row at `body` size.
+- Two densities: chrome reads at `ui` 13/16, so a 28 row is 6 + 16 + 6; prose and the work log
+  read at `body` 14/22.75, work rows 24 tall. Never set an answer at `ui` size.
 - Weight 600 only for `title`, `heading` and markdown headings. Emphasis in chrome is
   `ui-strong` plus a stronger ink, never bold.
 - Every number that ticks or lines up in a column uses `.features("'tnum' 1")` **[ok]**.
@@ -349,13 +349,13 @@ spike shows it reads well **[verify]**; opaque is the default.
 | Top bar | 48 tall across sidebar, main and inspector; a drag region; traffic lights centred at y 24 |
 | Sidebar | 256 default, resizable 208 to 400, hidden with ⌘B (instant); hover the left 16pt edge to peek |
 | Main pane | fills the rest, `bg.page`, 1pt `line` seam against the sidebar, no rounded inset card |
-| Reading column | max 720, centred, gutters at least 24 (`space-6`) |
+| Reading column | max 644, centred, gutters at least 24 (`space-6`) |
 | Wide lane | max 880, same centre: code blocks, tables, diffs in the transcript, the Now list |
 | Inspector | 400 default, 320 to 640, ⌘D or ⌥⌘I; inline when the window is 1240 or wider, else it floats over main with `shadow.pop` |
 | Narrow window | below 900 wide the sidebar collapses and opens as an overlay with `shadow.pop` |
 
 The wide lane is how code breaks out of the prose column: the scroll content is 880 wide and
-prose children are capped at 720 with `max_w`, centred. No negative margins.
+prose children are capped at 644 with `max_w`, centred. No negative margins.
 
 ### 7.2 Main pane, top to bottom
 
@@ -367,7 +367,7 @@ transcript (scrolls) ........ top padding 40 (space-10)
   gap between runs .......... 32 (space-8)
   bottom padding ............ composer stack height + 16 + 48
 bottom fade ................. 40 tall, page colour 0% → 100%, directly above the composer stack
-composer stack .............. 16 (space-4) above the window bottom, 744 (the column + 12 a side)
+composer stack .............. 16 (space-4) above the window bottom, 652 (the column + 4 a side)
 ```
 
 ### 7.3 Rhythm of one run
@@ -557,7 +557,7 @@ mikage / Fix flaky reconnect test ⌄           ⎇ fix-reconnect   +12 −3   �
 ### 9.4 User message
 
 - Right-aligned bubble, max 80% of the column (576), min 40.
-- `surface.soft`, `radius-2xl`, padding 10×16, `body` in `ink`, wraps, selectable.
+- `surface.soft`, `radius-xl`, padding 12, `body` in `ink`, wraps, selectable.
 - Two prompts in a row: the joined corners drop to 6.
 - Longer than 12 lines: clamp with `max_lines(12)` **[ok]**, a 48 bottom fade (`mask_fade_y`
   **[ok]**) and a "Show more" ghost button in `caption`.
@@ -706,7 +706,7 @@ old words hand off to the new (`motion.handoff`).
 ╰──────────────────────────────────────────────────────────────────────╯
 ```
 
-- Card: 744 (the column plus 12 a side), `surface.float`, `radius-2xl`, `shadow.float` (its
+- Card: 652 (the column plus 4 a side), `surface.float`, `radius-xl`, `shadow.float` (its
   ring is the outline); 16 above the window bottom.
 - Editor: `TextArea::new(&s.draft).auto_grow(1, 10).plain()` **[ok]**, `body` `ink`, padding
   14 top, 12 sides, so typed text starts where the prose does; Return sends, Shift+Return inserts a newline (TextArea default) **[ok]**.
@@ -766,7 +766,7 @@ meant for the composer.
   its height on `motion.morph`, the editor face fading out over 0.15s while the approval face
   rises 6 and fades in. The transcript rides the surface's top edge. When answered, it morphs
   back and the draft, caret and focus return. Never a modal, never a second card.
-- Surface: the composer's (744, `surface.float`, `radius-2xl`, `shadow.float`), padding 16,
+- Surface: the composer's (652, `surface.float`, `radius-xl`, `shadow.float`), padding 16,
   gap 12. A `blush.wash` fades down 24 from the top edge.
 - Row 1: ringed blush dot (section 8) + the approval title as a sentence in `title` `ink.strong`
   (backticked spans in `mono`). Right: harness and time waited in `caption` `ink.tertiary`
@@ -1137,7 +1137,7 @@ the tooltip.
 
 | Do | Don't |
 |---|---|
-| Keep the reading column at 720 and let code break out to 880 | Stretch prose across the whole pane |
+| Keep the reading column at 644 and let code break out to 880 | Stretch prose across the whole pane |
 | Put the user in a bubble and the agent on the page | Give the agent a bubble, an avatar or a name label |
 | Name each finished step in one line ("Thought for 4s", "Ran 3 commands") and fold the run into "Worked for 41s · 9 steps" | Leave every tool call expanded after the run ends |
 | Keep edits and failures visible under the fold | Hide what the agent changed or where it broke |

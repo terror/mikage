@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0);
+pub(crate) const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(22.75);
 
 pub(crate) const CAPTION: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
 

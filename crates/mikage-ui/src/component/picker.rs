@@ -253,7 +253,7 @@ fn list(s: &State, theme: &Theme) -> El {
     .key("models")
     .w(LIST)
     .h_full()
-    .fill(p.ink.alpha(0.015))
+    .fill(p.ink.alpha(0.025))
     .child(
       row()
         .w_full()

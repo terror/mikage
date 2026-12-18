@@ -9,7 +9,7 @@ pub(crate) fn answer(
   let p = theme.palette;
 
   let style = MarkdownStyle::from_kit(theme.kit)
-    .text(p.ink)
+    .text(p.ink.alpha(0.9))
     .muted(p.ink_secondary)
     .body_font(typography::BODY)
     .heading_font(1, typography::TITLE)
@@ -57,9 +57,9 @@ fn bubble(theme: &Theme, prompt: &str) -> El {
       .max_w_frac(0.8)
       .min_w(40.0)
       .shrink()
-      .px(space::SPACE_4)
-      .py(space::SPACE_2_5)
-      .radius(radius::XXL)
+      .px(space::SPACE_3)
+      .py(space::SPACE_3)
+      .radius(radius::XL)
       .fill(p.surface_soft)
       .child(
         text(prompt.to_owned())
@@ -139,50 +139,21 @@ fn failed(
     )
 }
 
-fn footer(
-  s: &State,
-  theme: &Theme,
-  run: &Run,
-  steps: usize,
-  elapsed: Option<Elapsed>,
-) -> El {
-  let p = theme.palette;
+fn footer(theme: &Theme, run: &Run) -> Option<El> {
+  let RunState::Completed { stop_reason } = run.state else {
+    return None;
+  };
 
-  let mut parts = Vec::new();
+  let reason = match stop_reason {
+    StopReason::Cancelled => "Stopped",
+    StopReason::EndTurn => return None,
+    StopReason::MaxTokens => "Hit the token limit",
+    StopReason::MaxTurnRequests => "Hit the turn limit",
+    StopReason::Other => "Ended",
+    StopReason::Refusal => "The model declined",
+  };
 
-  if let Some(session) = run
-    .session
-    .and_then(|session| s.model.sessions().get(&session))
-  {
-    parts.push(session.harness.to_string());
-  }
-
-  if let Some(elapsed) = elapsed {
-    parts.push(elapsed.prose());
-  }
-
-  if steps > 0 {
-    parts.push(Count::new(steps, "step", "steps").to_string());
-  }
-
-  if let RunState::Completed { stop_reason } = run.state {
-    let reason = match stop_reason {
-      StopReason::Cancelled => Some("Stopped"),
-      StopReason::EndTurn => None,
-      StopReason::MaxTokens => Some("Hit the token limit"),
-      StopReason::MaxTurnRequests => Some("Hit the turn limit"),
-      StopReason::Other => Some("Ended"),
-      StopReason::Refusal => Some("The model declined"),
-    };
-
-    parts.extend(reason.map(str::to_owned));
-  }
-
-  row().h(22.0).mt(space::SPACE_2).center_y().child(
-    text(parts.join(" · "))
-      .font(typography::CAPTION)
-      .color(p.ink_tertiary),
-  )
+  Some(note(theme, reason))
 }
 
 fn marker(theme: &Theme, approval: &Approval) -> El {
@@ -264,14 +235,10 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
     let open = s.expanded.contains(&key);
 
-    let label = match elapsed {
-      Some(elapsed) => format!(
-        "Worked for {} · {}",
-        elapsed.prose(),
-        Count::new(work, "step", "steps")
-      ),
-      None => format!("Worked · {}", Count::new(work, "step", "steps")),
-    };
+    let label = elapsed.map_or_else(
+      || "Worked".to_owned(),
+      |elapsed| format!("Worked for {}", elapsed.prose()),
+    );
 
     body = body.child(work::disclosure(s, theme, key, None, label));
 
@@ -398,13 +365,9 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
   match &run.state {
     RunState::Completed { .. } => {
-      let footer = if folds {
-        footer(s, theme, run, 0, None)
-      } else {
-        footer(s, theme, run, work, elapsed)
-      };
-
-      body = body.child(footer.key(format!("run-{id}/footer")));
+      body = body.children(
+        footer(theme, run).map(|footer| footer.key(format!("run-{id}/footer"))),
+      );
     }
     RunState::Failed { message } => {
       body = body.child(failed(theme, id, message, elapsed));
@@ -495,4 +458,4 @@ pub(crate) fn transcript(
     .min_h(0.0)
 }
 
-pub(crate) const COLUMN: f32 = 720.0;
+pub(crate) const COLUMN: f32 = 644.0;

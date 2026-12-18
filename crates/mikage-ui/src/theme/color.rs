@@ -1,8 +1,8 @@
 use super::*;
 
-pub(crate) const BG_PAGE: Swatch = Swatch::new(0x0a0a_0aff, 0xffff_ffff);
+pub(crate) const BG_PAGE: Swatch = Swatch::new(0x0000_00ff, 0xffff_ffff);
 
-pub(crate) const BG_SIDEBAR: Swatch = Swatch::new(0x0000_00ff, 0xf7f7_f7ff);
+pub(crate) const BG_SIDEBAR: Swatch = Swatch::new(0x0404_04ff, 0xf7f7_f7ff);
 
 pub(crate) const BLUSH: Swatch = Swatch::new(0xff8f_a3ff, 0xb52d_57ff);
 
@@ -45,7 +45,7 @@ pub(crate) const FILL_SELECTED: Swatch = Swatch::new(0xffff_ff14, 0x0000_000f);
 
 pub(crate) const FOCUS: Swatch = Swatch::new(0xffff_ff73, 0x0000_008c);
 
-pub(crate) const INK: Swatch = Swatch::new(0xe6e6_e6ff, 0x1a1a_1aff);
+pub(crate) const INK: Swatch = Swatch::new(0xf5f5_f5ff, 0x1a1a_1aff);
 
 pub(crate) const INK_DISABLED: Swatch = Swatch::new(0x4d4d_4dff, 0xb3b3_b3ff);
 
@@ -75,14 +75,14 @@ pub(crate) const SCRIM: Swatch = Swatch::new(0x0000_00a6, 0x0000_0040);
 
 pub(crate) const SELECTION: Swatch = Swatch::new(0xffff_ff38, 0x0000_0026);
 
-pub(crate) const SURFACE_FLOAT: Swatch = Swatch::new(0x1414_14ff, 0xffff_ffff);
+pub(crate) const SURFACE_FLOAT: Swatch = Swatch::new(0x0e0e_0eff, 0xffff_ffff);
 
 pub(crate) const SURFACE_RAISED: Swatch = Swatch::new(0x1c1c_1cff, 0xffff_ffff);
 
 pub(crate) const SURFACE_RECESSED: Swatch =
   Swatch::new(0x0505_05ff, 0xf7f7_f7ff);
 
-pub(crate) const SURFACE_SOFT: Swatch = Swatch::new(0x1a1a_1aff, 0xf0f0_f0ff);
+pub(crate) const SURFACE_SOFT: Swatch = Swatch::new(0x1e1e_1eff, 0xf0f0_f0ff);
 
 #[cfg(test)]
 pub(crate) const ALL: &[(&str, Swatch)] = &[

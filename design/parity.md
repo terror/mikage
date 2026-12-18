@@ -12,7 +12,7 @@ Shell
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Page | Pure black page and sidebar; 1px sidebar border at 8% white | Page `#0a0a0a`, sidebar black, hairline | partial |
+| Page | Black page, `#040404` sidebar, 1px border at 8% white | Same | match |
 | Sidebar width | 256 | 256 | match |
 | Header | 52 tall, 20 side padding; breadcrumb `project / title`; right: thread details, terminal drawer and right panel toggles | Breadcrumb, then branch chip, diffstat and status on the right | partial |
 | Thread details column | 276-wide card column at the top right: environment, open in editor, project scripts, branch, commit, changes with diffstat; content centers in the space left of it | Branch and diffstat live in the header | missing |
@@ -33,11 +33,11 @@ Thread
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Column | 652 wide, shared by transcript and composer | 720 transcript, 744 composer | partial |
-| User message | Right-aligned bubble, radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75 | Bubble | partial |
-| Run fold | `Worked for 16s >` (14px gray, 4px padding, radius 6) over a hairline; expands to thoughts and grouped tool rows | `Worked for` fold | partial |
-| Tool groups | `Ran 2 commands` with terminal icon; reads and edits group the same way | Per-kind rows (`Explored 1 file`, `Edit ... +1 -0`) | partial |
-| Prose | 14px on 22.75 at 90% white; inline code 11.9px on 10% white, radius 4; file names render as teal (`rgb(13,154,180)`) 14/500 links with a language icon | Markdown at 14/22 | partial |
+| Column | 644 transcript, 652 composer card (`#0e0e0e`, radius 16, 1px `#1a1a1a` edge) | Same | match |
+| User message | Right-aligned bubble, radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75; hover shows time, edit-from-here and copy | Bubble matches; no hover actions | partial |
+| Run fold | `Worked for 16s >` (14px gray) over a hairline; expands to thoughts and grouped tool rows; no run footer | Same | match |
+| Tool groups | 24-tall 14px rows: `Ran 2 commands` with terminal icon; reads and edits group the same way | 24-tall 14px rows grouped per kind | match |
+| Prose | 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4; file names render as teal (`rgb(13,154,180)`) 14/500 links with a language icon | Markdown at 14/22 | partial |
 
 Composer
 --------
