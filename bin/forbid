@@ -7,5 +7,5 @@ which rg
 ! rg \
   --color always \
   --ignore-case \
-  --glob !scripts/forbid \
+  --glob !bin/forbid \
   'dbg!|fixme|todo|xxx'

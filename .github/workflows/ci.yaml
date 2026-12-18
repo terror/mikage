@@ -36,10 +36,10 @@ jobs:
         sudo apt-get install ripgrep shellcheck
 
     - name: Check for Forbidden Words
-      run: ./scripts/forbid
+      run: ./bin/forbid
 
-    - name: Check scripts
-      run: shellcheck scripts/*
+    - name: Check bin scripts
+      run: shellcheck bin/*
 
   msrv:
     runs-on: ubuntu-latest

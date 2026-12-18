@@ -38,7 +38,7 @@ fmt-check:
 
 [group: 'check']
 forbid:
-  ./scripts/forbid
+  ./bin/forbid
 
 [group: 'dev']
 run *args:
