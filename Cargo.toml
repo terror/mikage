@@ -25,12 +25,14 @@ clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 futures-util = "0.3.34"
 mikage-client = { path = "crates/mikage-client" }
+mikage-mcp = { path = "crates/mikage-mcp" }
 mikage-orchestration = { path = "crates/mikage-orchestration" }
 mikage-protocol = { path = "crates/mikage-protocol" }
 mikage-provider = { path = "crates/mikage-provider" }
 mikage-provider-acp = { path = "crates/mikage-provider-acp" }
 mikage-server = { path = "crates/mikage-server" }
 mikage-storage = { path = "crates/mikage-storage" }
+mikage-tools = { path = "crates/mikage-tools" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", default-features = false, features = ["markdown", "syntax"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
@@ -64,10 +66,13 @@ camino.workspace = true
 clap.workspace = true
 dirs.workspace = true
 mikage-client.workspace = true
+mikage-mcp.workspace = true
 mikage-orchestration.workspace = true
 mikage-protocol.workspace = true
+mikage-provider.workspace = true
 mikage-provider-acp.workspace = true
 mikage-server.workspace = true
+mikage-tools.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true

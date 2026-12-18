@@ -13,6 +13,7 @@ struct Inner {
   state: watch::Sender<State>,
   store: Mutex<Store>,
   streams: Mutex<HashMap<RunId, Stream>>,
+  tools: OnceLock<Arc<dyn ToolServer>>,
   updates: broadcast::Sender<Update>,
 }
 
@@ -471,6 +472,7 @@ impl Orchestrator {
       state,
       store: Mutex::new(store),
       streams: Mutex::default(),
+      tools: OnceLock::new(),
       updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
     }));
 
@@ -641,6 +643,12 @@ impl Orchestrator {
     Ok(())
   }
 
+  fn revoke(&self, session: SessionId) {
+    if let Some(tools) = self.0.tools.get() {
+      tools.revoke(session);
+    }
+  }
+
   fn running(&self, session: SessionId) -> Option<RunId> {
     self
       .0
@@ -685,6 +693,10 @@ impl Orchestrator {
     })?;
 
     Ok(run)
+  }
+
+  pub fn serve_tools(&self, tools: Arc<dyn ToolServer>) {
+    self.0.tools.set(tools).ok();
   }
 
   fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
@@ -767,6 +779,7 @@ impl Orchestrator {
       .ok();
 
     let Thread {
+      project,
       worktree,
       worktree_state,
       ..
@@ -800,22 +813,33 @@ impl Orchestrator {
 
     let id = SessionId::generate();
 
-    let Opened {
-      events,
-      native,
-      options,
-      resumed,
-      session,
-    } = self
+    let opened = self
       .0
       .driver
       .open(OpenSession {
         cwd: worktree,
         harness: harness.clone(),
         log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
+        mcp: self
+          .0
+          .tools
+          .get()
+          .map(|tools| tools.issue(project, thread, id, &harness.name)),
         resume,
       })
-      .await?;
+      .await;
+
+    if opened.is_err() {
+      self.revoke(id);
+    }
+
+    let Opened {
+      events,
+      native,
+      options,
+      resumed,
+      session,
+    } = opened?;
 
     self.append(Event::SessionStarted {
       harness: harness.name.clone(),
@@ -1031,6 +1055,8 @@ impl Orchestrator {
         }
       }
     }
+
+    self.revoke(id);
   }
 
   pub fn tail(&self) -> (Vec<Tail>, broadcast::Receiver<Update>) {
@@ -1798,6 +1824,65 @@ mod tests {
       [ApprovalState::Expired {
         reason: "turn ended".into(),
       }],
+    );
+  }
+
+  #[tokio::test]
+  async fn tools() {
+    #[derive(Default)]
+    struct Recorder(Mutex<Vec<(&'static str, SessionId)>>);
+
+    impl ToolServer for Recorder {
+      fn issue(
+        &self,
+        _project: ProjectId,
+        _thread: ThreadId,
+        session: SessionId,
+        _harness: &HarnessName,
+      ) -> Mcp {
+        self.0.lock().unwrap().push(("issue", session));
+
+        Mcp {
+          bridge: "foo".into(),
+          token: "bar".into(),
+          url: "baz".into(),
+        }
+      }
+
+      fn revoke(&self, session: SessionId) {
+        self.0.lock().unwrap().push(("revoke", session));
+      }
+    }
+
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let recorder = Arc::new(Recorder::default());
+
+    orchestrator.serve_tools(recorder.clone());
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+      )
+      .unwrap();
+
+    let session = orchestrator
+      .start_session(thread, &"bar".parse().unwrap())
+      .await
+      .unwrap();
+
+    orchestrator.end_session(session).await.unwrap();
+
+    assert_eq!(
+      *recorder.0.lock().unwrap(),
+      [("issue", session), ("revoke", session)],
     );
   }
 

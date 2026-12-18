@@ -20,12 +20,32 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
+  #[snafu(display("failed to get current executable"))]
+  CurrentExe {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
+  #[snafu(display("current executable path is not valid UTF-8"))]
+  CurrentExeUtf8 {
+    backtrace: Option<Backtrace>,
+    source: camino::FromPathBufError,
+  },
   #[snafu(display("failed to determine data directory"))]
   DataDir { backtrace: Option<Backtrace> },
   #[snafu(display("data directory is not valid UTF-8"))]
   DataDirUtf8 {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
+  },
+  #[snafu(transparent)]
+  Mcp {
+    backtrace: Option<Backtrace>,
+    source: mikage_mcp::Error,
+  },
+  #[snafu(display("`{name}` is not set"))]
+  McpEnvironment {
+    backtrace: Option<Backtrace>,
+    name: &'static str,
   },
   #[snafu(transparent)]
   Orchestration {

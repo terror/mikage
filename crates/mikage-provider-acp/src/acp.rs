@@ -3,6 +3,8 @@ use super::*;
 pub struct Acp;
 
 impl Acp {
+  const MCP: &'static str = "mikage";
+
   fn capabilities(capabilities: &v1::AgentCapabilities) -> Capabilities {
     let prompt = &capabilities.prompt_capabilities;
 
@@ -59,6 +61,25 @@ impl Acp {
     ]
   }
 
+  fn mcp(capabilities: &Capabilities, mcp: Mcp) -> v1::McpServer {
+    if capabilities.contains(Capability::McpHttp) {
+      return v1::McpServer::Http(
+        v1::McpServerHttp::new(Self::MCP, mcp.url).headers(vec![
+          v1::HttpHeader::new("Authorization", format!("Bearer {}", mcp.token)),
+        ]),
+      );
+    }
+
+    v1::McpServer::Stdio(
+      v1::McpServerStdio::new(Self::MCP, mcp.bridge)
+        .args(vec!["mcp-bridge".into()])
+        .env(vec![
+          v1::EnvVariable::new("MIKAGE_MCP_TOKEN", mcp.token),
+          v1::EnvVariable::new("MIKAGE_MCP_URL", mcp.url),
+        ]),
+    )
+  }
+
   fn npx(name: &str, package: &str) -> Harness {
     Harness {
       args: vec!["-y".into(), package.into()],
@@ -77,13 +98,19 @@ impl Acp {
       capabilities,
     } = Self::connect(&request.harness, log).await?;
 
+    let servers = request
+      .mcp
+      .map(|mcp| Self::mcp(&capabilities, mcp))
+      .into_iter()
+      .collect::<Vec<v1::McpServer>>();
+
     let loaded = match request.resume {
       Some(resume) if capabilities.contains(Capability::LoadSession) => agent
         .client
-        .request(v1::LoadSessionRequest::new(
-          resume.clone(),
-          request.cwd.clone(),
-        ))
+        .request(
+          v1::LoadSessionRequest::new(resume.clone(), request.cwd.clone())
+            .mcp_servers(servers.clone()),
+        )
         .await
         .ok()
         .map(|response| (resume, response.config_options)),
@@ -99,7 +126,7 @@ impl Acp {
     } else {
       let response = agent
         .client
-        .request(v1::NewSessionRequest::new(request.cwd))
+        .request(v1::NewSessionRequest::new(request.cwd).mcp_servers(servers))
         .await?;
 
       (response.session_id.0.to_string(), response.config_options)
@@ -141,6 +168,48 @@ impl Driver for Acp {
 #[cfg(test)]
 mod tests {
   use {super::*, camino::Utf8PathBuf, tempfile::TempDir};
+
+  #[test]
+  fn mcp() {
+    #[track_caller]
+    fn case(capabilities: &[Capability], expected: &serde_json::Value) {
+      assert_eq!(
+        serde_json::to_value(Acp::mcp(
+          &capabilities.iter().copied().collect(),
+          Mcp {
+            bridge: "/foo".into(),
+            token: "bar".into(),
+            url: "baz".into(),
+          },
+        ))
+        .unwrap(),
+        *expected,
+      );
+    }
+
+    case(
+      &[Capability::McpHttp],
+      &serde_json::json!({
+        "type": "http",
+        "name": "mikage",
+        "url": "baz",
+        "headers": [{"name": "Authorization", "value": "Bearer bar"}],
+      }),
+    );
+
+    case(
+      &[],
+      &serde_json::json!({
+        "name": "mikage",
+        "command": "/foo",
+        "args": ["mcp-bridge"],
+        "env": [
+          {"name": "MIKAGE_MCP_TOKEN", "value": "bar"},
+          {"name": "MIKAGE_MCP_URL", "value": "baz"},
+        ],
+      }),
+    );
+  }
 
   fn fake(result: &str) -> Harness {
     Harness {
@@ -205,6 +274,7 @@ mod tests {
           program: "sh".into(),
         },
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+        mcp: None,
         resume: None,
       },
     )
@@ -250,6 +320,7 @@ mod tests {
         cwd: "/".into(),
         harness: fake(r#"{"protocolVersion":0}"#),
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+        mcp: None,
         resume: None,
       })
       .await

@@ -1,0 +1,19 @@
+[package]
+name = "mikage-tools"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+mikage-mcp.workspace = true
+mikage-protocol.workspace = true
+rmcp = { version = "3.16.0", default-features = false, features = ["server", "schemars"] }
+serde.workspace = true
+serde_json.workspace = true
+snafu.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

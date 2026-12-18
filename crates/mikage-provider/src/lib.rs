@@ -14,9 +14,9 @@ pub use self::conformance::conformance;
 
 pub use self::{
   capabilities::Capabilities, capability::Capability, driver::Driver,
-  error::Error, harness::Harness, open_session::OpenSession, opened::Opened,
-  provider_event::ProviderEvent, session::Session, turn_input::TurnInput,
-  turn_outcome::TurnOutcome,
+  error::Error, harness::Harness, mcp::Mcp, open_session::OpenSession,
+  opened::Opened, provider_event::ProviderEvent, session::Session,
+  turn_input::TurnInput, turn_outcome::TurnOutcome,
 };
 
 mod capabilities;
@@ -26,6 +26,7 @@ mod conformance;
 mod driver;
 pub mod error;
 mod harness;
+mod mcp;
 mod open_session;
 mod opened;
 mod provider_event;

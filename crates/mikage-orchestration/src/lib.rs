@@ -8,8 +8,8 @@ use {
     Timestamp, Transcript, Update, WorktreeState,
   },
   mikage_provider::{
-    Driver, Harness, OpenSession, Opened, ProviderEvent, Session, TurnInput,
-    TurnOutcome,
+    Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,
+    TurnInput, TurnOutcome,
   },
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
   serde::{Deserialize, Serialize},
@@ -19,7 +19,7 @@ use {
     collections::{BTreeSet, HashMap},
     io,
     string::FromUtf8Error,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
   },
   tokio::{
@@ -31,7 +31,10 @@ use {
 #[cfg(any(test, feature = "fixture"))]
 pub use self::fixture::Fixture;
 
-pub use self::{error::Error, orchestrator::Orchestrator, worktree::Worktree};
+pub use self::{
+  error::Error, orchestrator::Orchestrator, tool_server::ToolServer,
+  worktree::Worktree,
+};
 
 mod effect;
 mod error;
@@ -41,6 +44,7 @@ mod live;
 mod orchestrator;
 mod repository;
 mod stream;
+mod tool_server;
 mod worktree;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
