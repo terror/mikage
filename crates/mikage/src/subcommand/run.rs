@@ -50,7 +50,7 @@ impl Run {
 
     let mut updates = daemon.updates();
 
-    let mut state = daemon.subscribe();
+    let mut state = daemon.state();
 
     let mut prompt = tokio::spawn({
       let daemon = daemon.clone();
@@ -96,9 +96,7 @@ impl Run {
 
     daemon.end_session(session).await?;
 
-    let worktree = daemon.subscribe().borrow().threads()[&thread]
-      .worktree
-      .clone();
+    let worktree = daemon.state().borrow().threads()[&thread].worktree.clone();
 
     println!("\n{stop:?}: {worktree}");
 

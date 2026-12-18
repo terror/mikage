@@ -23,7 +23,7 @@ pub enum Error {
   #[snafu(display("failed to deserialize event {sequence}"))]
   EventDeserialize {
     backtrace: Option<Backtrace>,
-    sequence: i64,
+    sequence: u64,
     source: serde_json::Error,
   },
   #[snafu(display("failed to insert event"))]
@@ -39,7 +39,7 @@ pub enum Error {
   #[snafu(display("failed to replay event {sequence}"))]
   EventReplay {
     backtrace: Option<Backtrace>,
-    sequence: i64,
+    sequence: u64,
     source: StateError,
   },
   #[snafu(display("failed to invoke `git {command}`"))]

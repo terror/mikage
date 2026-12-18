@@ -2,7 +2,7 @@ use {
   self::{live::Live, repository::Repository, store::Store},
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
-    ApprovalId, ApprovalResponse, Event, HarnessName, SessionId, State,
+    ApprovalId, ApprovalResponse, Event, HarnessName, Record, SessionId, State,
     StateError, StopReason, Thread, ThreadId, Update,
   },
   mikage_provider_acp::{

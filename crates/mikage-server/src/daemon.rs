@@ -5,6 +5,7 @@ pub struct Daemon(Arc<Inner>);
 
 struct Inner {
   data: Utf8PathBuf,
+  events: broadcast::Sender<Record>,
   harnesses: Vec<Harness>,
   live: Mutex<HashMap<SessionId, Live>>,
   permissions: Mutex<HashMap<ApprovalId, Permission>>,
@@ -16,18 +17,22 @@ struct Inner {
 impl Daemon {
   const DATABASE: &str = "mikage.db";
 
+  const EVENT_CAPACITY: usize = 1024;
+
   const LOGS: &str = "logs";
 
   const UPDATE_CAPACITY: usize = 1024;
 
   const WORKTREES: &str = "worktrees";
 
-  fn append(&self, event: &Event) -> Result {
+  fn append(&self, event: Event) -> Result {
     let mut store = self.0.store.lock().unwrap();
 
-    store.append(event)?;
+    let record = store.append(event)?;
 
     self.0.state.send_replace(store.state().clone());
+
+    self.0.events.send(record).ok();
 
     Ok(())
   }
@@ -35,7 +40,7 @@ impl Daemon {
   pub async fn close_thread(&self, id: ThreadId) -> Result {
     let thread = self.thread(id)?;
 
-    self.append(&Event::ThreadClosed { id })?;
+    self.append(Event::ThreadClosed { id })?;
 
     Repository::discover(&thread.repository)
       .await?
@@ -61,7 +66,7 @@ impl Daemon {
       )
       .await?;
 
-    self.append(&Event::ThreadCreated {
+    self.append(Event::ThreadCreated {
       id,
       repository: repository.root().into(),
       title: title.into(),
@@ -84,7 +89,7 @@ impl Daemon {
 
     live.supervisor.await.ok();
 
-    self.append(&Event::SessionEnded { id })
+    self.append(Event::SessionEnded { id })
   }
 
   pub fn open(data: &Utf8Path, harnesses: Vec<Harness>) -> Result<Self> {
@@ -99,6 +104,7 @@ impl Daemon {
 
     Ok(Self(Arc::new(Inner {
       data: data.into(),
+      events: broadcast::channel(Self::EVENT_CAPACITY).0,
       harnesses,
       live: Mutex::default(),
       permissions: Mutex::default(),
@@ -149,7 +155,7 @@ impl Daemon {
     self.0.permissions.lock().unwrap().insert(id, permission);
 
     if self
-      .append(&Event::ApprovalRequested {
+      .append(Event::ApprovalRequested {
         id,
         options,
         session,
@@ -173,7 +179,7 @@ impl Daemon {
     id: ApprovalId,
     response: ApprovalResponse,
   ) -> Result {
-    self.append(&Event::ApprovalResolved {
+    self.append(Event::ApprovalResolved {
       id,
       response: response.clone(),
     })?;
@@ -230,7 +236,7 @@ impl Daemon {
       .request(v1::NewSessionRequest::new(worktree))
       .await?;
 
-    self.append(&Event::SessionStarted {
+    self.append(Event::SessionStarted {
       harness: harness.name.clone(),
       id,
       thread,
@@ -256,8 +262,19 @@ impl Daemon {
     Ok(id)
   }
 
-  pub fn subscribe(&self) -> watch::Receiver<State> {
+  pub fn state(&self) -> watch::Receiver<State> {
     self.0.state.subscribe()
+  }
+
+  pub fn subscribe(
+    &self,
+    after: u64,
+  ) -> Result<(Vec<Record>, broadcast::Receiver<Record>)> {
+    let store = self.0.store.lock().unwrap();
+
+    let events = self.0.events.subscribe();
+
+    Ok((store.records(after)?, events))
   }
 
   async fn supervise(
@@ -433,6 +450,40 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn subscribe() {
+    let fixture = Fixture::new();
+
+    let daemon = &fixture.daemon;
+
+    let thread = daemon
+      .create_thread(&fixture.repository, "foo")
+      .await
+      .unwrap();
+
+    let (records, mut events) = daemon.subscribe(0).unwrap();
+
+    assert_eq!(
+      records
+        .iter()
+        .map(|record| record.sequence)
+        .collect::<Vec<u64>>(),
+      [1],
+    );
+
+    assert_eq!(daemon.subscribe(1).unwrap().0, []);
+
+    daemon.close_thread(thread).await.unwrap();
+
+    assert_eq!(
+      events.recv().await.unwrap(),
+      Record {
+        event: Event::ThreadClosed { id: thread },
+        sequence: 2,
+      },
+    );
+  }
+
+  #[tokio::test]
   async fn session() {
     let fixture = Fixture::new();
 
@@ -442,9 +493,7 @@ mod tests {
 
     let thread = daemon.create_thread(repository, "foo").await.unwrap();
 
-    let worktree = daemon.subscribe().borrow().threads()[&thread]
-      .worktree
-      .clone();
+    let worktree = daemon.state().borrow().threads()[&thread].worktree.clone();
 
     assert_eq!(
       worktree,
@@ -466,7 +515,7 @@ mod tests {
     });
 
     let approval = *daemon
-      .subscribe()
+      .state()
       .wait_for(|state| state.pending_approvals().count() > 0)
       .await
       .unwrap()
@@ -511,7 +560,7 @@ mod tests {
 
     assert!(!worktree.exists());
 
-    let state = daemon.subscribe().borrow().clone();
+    let state = daemon.state().borrow().clone();
 
     assert_eq!(
       state.approvals()[&approval],

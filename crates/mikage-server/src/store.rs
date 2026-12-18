@@ -15,22 +15,23 @@ impl Store {
 
   const SCHEMA_VERSION: i64 = 1;
 
-  pub(crate) fn append(&mut self, event: &Event) -> Result {
+  pub(crate) fn append(&mut self, event: Event) -> Result<Record> {
     let mut state = self.state.clone();
 
-    state.apply(event)?;
+    state.apply(&event)?;
 
-    self
+    let sequence = self
       .connection
-      .execute(
-        "INSERT INTO events (event) VALUES (?1)",
-        [serde_json::to_string(event).unwrap()],
+      .query_row(
+        "INSERT INTO events (event) VALUES (?1) RETURNING sequence",
+        [serde_json::to_string(&event).unwrap()],
+        |row| row.get::<_, u64>(0),
       )
       .context(error::EventInsert)?;
 
     self.state = state;
 
-    Ok(())
+    Ok(Record { event, sequence })
   }
 
   fn create_schema(connection: &mut Connection) -> Result {
@@ -69,23 +70,31 @@ impl Store {
       }
     }
 
-    let state = Self::replay(&connection)?;
+    let mut state = State::default();
+
+    for Record { event, sequence } in Self::query(&connection, 0)? {
+      state
+        .apply(&event)
+        .context(error::EventReplay { sequence })?;
+    }
 
     Ok(Self { connection, state })
   }
 
-  fn replay(connection: &Connection) -> Result<State> {
+  fn query(connection: &Connection, after: u64) -> Result<Vec<Record>> {
     let mut statement = connection
-      .prepare("SELECT sequence, event FROM events ORDER BY sequence")
+      .prepare(
+        "SELECT sequence, event FROM events WHERE sequence > ?1 ORDER BY sequence",
+      )
       .context(error::EventQuery)?;
 
     let rows = statement
-      .query_map([], |row| {
-        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+      .query_map([after], |row| {
+        Ok((row.get::<_, u64>(0)?, row.get::<_, String>(1)?))
       })
       .context(error::EventQuery)?;
 
-    let mut state = State::default();
+    let mut records = Vec::new();
 
     for row in rows {
       let (sequence, json) = row.context(error::EventQuery)?;
@@ -93,12 +102,14 @@ impl Store {
       let event = serde_json::from_str::<Event>(&json)
         .context(error::EventDeserialize { sequence })?;
 
-      state
-        .apply(&event)
-        .context(error::EventReplay { sequence })?;
+      records.push(Record { event, sequence });
     }
 
-    Ok(state)
+    Ok(records)
+  }
+
+  pub(crate) fn records(&self, after: u64) -> Result<Vec<Record>> {
+    Self::query(&self.connection, after)
   }
 
   pub(crate) fn state(&self) -> &State {
@@ -127,7 +138,7 @@ mod tests {
     assert_eq!(
       Store::open(&path)
         .unwrap()
-        .append(&Event::ThreadClosed { id })
+        .append(Event::ThreadClosed { id })
         .unwrap_err()
         .to_string(),
       format!("thread `{id}` not found"),
@@ -142,16 +153,28 @@ mod tests {
 
     let mut store = Store::open(&path).unwrap();
 
-    store
-      .append(&Event::ThreadCreated {
-        id: ThreadId::generate(),
-        repository: "/bar".into(),
-        title: "baz".into(),
-        worktree: "/qux".into(),
-      })
-      .unwrap();
+    let created = Event::ThreadCreated {
+      id: ThreadId::generate(),
+      repository: "/bar".into(),
+      title: "baz".into(),
+      worktree: "/qux".into(),
+    };
 
-    assert_eq!(Store::open(&path).unwrap().state(), store.state());
+    store.append(created.clone()).unwrap();
+
+    let reopened = Store::open(&path).unwrap();
+
+    assert_eq!(reopened.state(), store.state());
+
+    assert_eq!(
+      reopened.records(0).unwrap(),
+      [Record {
+        event: created,
+        sequence: 1,
+      }],
+    );
+
+    assert_eq!(reopened.records(1).unwrap(), []);
   }
 
   #[test]
