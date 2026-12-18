@@ -102,6 +102,16 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_provider_acp::Error,
   },
+  #[snafu(display("run `{id}` not found"))]
+  RunNotFound {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("run `{id}` is not running"))]
+  RunNotRunning {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("failed to create database schema"))]
   SchemaCreate {
     backtrace: Option<Backtrace>,

@@ -11,6 +11,10 @@ pub struct Client {
 }
 
 impl Client {
+  pub async fn cancel(&self, run: RunId) -> Result {
+    self.done(Command::Cancel { run }).await
+  }
+
   pub async fn close_thread(&self, thread: ThreadId) -> Result {
     self.done(Command::CloseThread { thread }).await
   }

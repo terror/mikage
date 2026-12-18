@@ -37,6 +37,44 @@ impl Daemon {
     Ok(())
   }
 
+  pub async fn cancel(&self, id: RunId) -> Result {
+    let (session, approvals) = {
+      let state = self.0.state.borrow();
+
+      let run = state.runs().get(&id).context(error::RunNotFound { id })?;
+
+      ensure! {
+        run.state == RunState::Running,
+        error::RunNotRunning { id },
+      }
+
+      let approvals = state
+        .pending_approvals()
+        .filter(|(_, approval)| approval.session == run.session)
+        .map(|(approval, _)| *approval)
+        .collect::<Vec<ApprovalId>>();
+
+      (run.session, approvals)
+    };
+
+    self
+      .0
+      .live
+      .lock()
+      .unwrap()
+      .get(&session)
+      .context(error::SessionNotLive { id: session })?
+      .cancels
+      .send(id)
+      .ok();
+
+    for approval in approvals {
+      self.resolve(approval, ApprovalResponse::Declined).await?;
+    }
+
+    Ok(())
+  }
+
   pub async fn close_thread(&self, id: ThreadId) -> Result {
     let thread = self.thread(id)?;
 
@@ -94,6 +132,10 @@ impl Daemon {
 
   pub async fn execute(&self, command: Command) -> Result<Response> {
     match command {
+      Command::Cancel { run } => {
+        self.cancel(run).await?;
+        Ok(Response::Done)
+      }
       Command::CloseThread { thread } => {
         self.close_thread(thread).await?;
         Ok(Response::Done)
@@ -128,7 +170,9 @@ impl Daemon {
     std::fs::create_dir_all(&logs)
       .context(error::DataDirectory { path: &logs })?;
 
-    let store = Store::open(&data.join(Self::DATABASE))?;
+    let mut store = Store::open(&data.join(Self::DATABASE))?;
+
+    Self::recover(&mut store)?;
 
     let (state, _) = watch::channel(store.state().clone());
 
@@ -173,6 +217,45 @@ impl Daemon {
     }
 
     Ok(run)
+  }
+
+  fn recover(store: &mut Store) -> Result {
+    let state = store.state();
+
+    let runs = state
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.state == RunState::Running)
+      .map(|(id, run)| Event::RunFailed {
+        id: *id,
+        message: "server restarted".into(),
+        response: run.response.clone(),
+      });
+
+    let approvals =
+      state
+        .pending_approvals()
+        .map(|(id, _)| Event::ApprovalResolved {
+          id: *id,
+          response: ApprovalResponse::Declined,
+        });
+
+    let sessions = state
+      .sessions()
+      .iter()
+      .filter(|(_, session)| session.state == SessionState::Running)
+      .map(|(id, _)| Event::SessionEnded { id: *id });
+
+    let events = runs
+      .chain(approvals)
+      .chain(sessions)
+      .collect::<Vec<Event>>();
+
+    for event in events {
+      store.append(event)?;
+    }
+
+    Ok(())
   }
 
   async fn request_approval(&self, session: SessionId, permission: Permission) {
@@ -284,7 +367,9 @@ impl Daemon {
       thread,
     })?;
 
-    let (prompts, receiver) = mpsc::unbounded_channel();
+    let (cancels, cancelled) = mpsc::unbounded_channel();
+
+    let (prompts, prompted) = mpsc::unbounded_channel();
 
     let (stop, stopped) = oneshot::channel();
 
@@ -292,13 +377,17 @@ impl Daemon {
       id,
       connection.agent,
       response.session_id,
-      receiver,
-      stopped,
+      Channels {
+        cancels: cancelled,
+        prompts: prompted,
+        stop: stopped,
+      },
     ));
 
     self.0.live.lock().unwrap().insert(
       id,
       Live {
+        cancels,
         prompts,
         stop,
         supervisor,
@@ -328,8 +417,7 @@ impl Daemon {
     session: SessionId,
     mut agent: Agent,
     acp: v1::SessionId,
-    mut prompts: mpsc::UnboundedReceiver<Prompt>,
-    mut stop: oneshot::Receiver<()>,
+    mut channels: Channels,
   ) {
     let mut pending = None::<(RunId, PromptFuture)>;
 
@@ -375,7 +463,7 @@ impl Daemon {
 
           self.append(event).ok();
         }
-        prompt = prompts.recv(), if pending.is_none() => {
+        prompt = channels.prompts.recv(), if pending.is_none() => {
           let Some(Prompt { run, text }) = prompt else {
             break;
           };
@@ -394,7 +482,16 @@ impl Daemon {
             Box::pin(async move { client.request(request).await }),
           ));
         }
-        _ = &mut stop => break,
+        Some(run) = channels.cancels.recv() => {
+          if pending.as_ref().is_some_and(|(current, _)| *current == run) {
+            let client = agent.client.clone();
+
+            let notification = v1::CancelNotification::new(acp.clone());
+
+            tokio::spawn(async move { client.notify(notification).await });
+          }
+        }
+        _ = &mut channels.stop => break,
       }
     }
 
@@ -432,10 +529,60 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      Approval, ApprovalOption, ApprovalOptionKind, Run, RunState,
-      SessionState, StopReason, ThreadState,
+      Approval, ApprovalOption, ApprovalOptionKind, Run, StopReason,
+      ThreadState,
     },
+    tempfile::TempDir,
   };
+
+  #[tokio::test]
+  async fn cancel() {
+    let fixture = Fixture::new();
+
+    let daemon = &fixture.daemon;
+
+    let thread = daemon
+      .create_thread(&fixture.repository, "foo")
+      .await
+      .unwrap();
+
+    let session = daemon
+      .start_session(thread, &"bar".parse().unwrap())
+      .await
+      .unwrap();
+
+    let run = daemon.prompt(session, "foo").unwrap();
+
+    daemon.cancel(run).await.unwrap();
+
+    let state = daemon
+      .state()
+      .wait_for(|state| state.runs()[&run].state != RunState::Running)
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+    );
+
+    assert_eq!(
+      daemon.cancel(run).await.unwrap_err().to_string(),
+      format!("run `{run}` is not running"),
+    );
+
+    let missing = RunId::generate();
+
+    assert_eq!(
+      daemon.cancel(missing).await.unwrap_err().to_string(),
+      format!("run `{missing}` not found"),
+    );
+
+    daemon.end_session(session).await.unwrap();
+  }
 
   #[tokio::test]
   async fn errors() {
@@ -467,11 +614,11 @@ mod tests {
 
     assert_eq!(
       daemon
-        .start_session(thread, &"bar".parse().unwrap())
+        .start_session(thread, &"baz".parse().unwrap())
         .await
         .unwrap_err()
         .to_string(),
-      "harness `bar` not found",
+      "harness `baz` not found",
     );
   }
 
@@ -507,6 +654,72 @@ mod tests {
         sequence: 2,
       },
     );
+  }
+
+  #[test]
+  fn recover() {
+    let dir = TempDir::new().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    let approval = ApprovalId::generate();
+
+    let run = RunId::generate();
+
+    let session = SessionId::generate();
+
+    let thread = ThreadId::generate();
+
+    let mut store = Store::open(&data.join("mikage.db")).unwrap();
+
+    for event in [
+      Event::ThreadCreated {
+        id: thread,
+        repository: "/foo".into(),
+        title: "bar".into(),
+        worktree: "/baz".into(),
+      },
+      Event::SessionStarted {
+        harness: "foo".parse().unwrap(),
+        id: session,
+        thread,
+      },
+      Event::RunStarted {
+        id: run,
+        prompt: "foo".into(),
+        session,
+      },
+      Event::ApprovalRequested {
+        id: approval,
+        options: Vec::new(),
+        session,
+        title: "foo".into(),
+      },
+    ] {
+      store.append(event).unwrap();
+    }
+
+    drop(store);
+
+    let state = Daemon::open(data, Vec::new())
+      .unwrap()
+      .state()
+      .borrow()
+      .clone();
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Failed {
+        message: "server restarted".into(),
+      },
+    );
+
+    assert_eq!(
+      state.approvals()[&approval].response,
+      Some(ApprovalResponse::Declined),
+    );
+
+    assert_eq!(state.sessions()[&session].state, SessionState::Ended);
   }
 
   #[tokio::test]

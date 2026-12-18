@@ -63,15 +63,37 @@ impl Fixture {
       cat
     "#;
 
+    let cancel = r#"
+      read line
+      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
+      read line
+      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
+      read line
+      read line
+      case "$line" in
+        *'"session/cancel"'*) reason=cancelled ;;
+        *) reason=refusal ;;
+      esac
+      echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"stopReason\":\"$reason\"}}"
+      cat
+    "#;
+
     let data = root.join("data");
 
     let daemon = Daemon::open(
       &data,
-      vec![Harness {
-        args: vec!["-c".into(), script.into()],
-        name: "foo".parse().unwrap(),
-        program: "sh".into(),
-      }],
+      vec![
+        Harness {
+          args: vec!["-c".into(), script.into()],
+          name: "foo".parse().unwrap(),
+          program: "sh".into(),
+        },
+        Harness {
+          args: vec!["-c".into(), cancel.into()],
+          name: "bar".parse().unwrap(),
+          program: "sh".into(),
+        },
+      ],
     )
     .unwrap();
 

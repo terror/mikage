@@ -65,6 +65,10 @@ impl Run {
 
     loop {
       tokio::select! {
+        result = tokio::signal::ctrl_c() => {
+          result.context(error::Signal)?;
+          client.cancel(run).await?;
+        }
         notification = notifications.recv() => {
           match notification.context(error::ConnectionClosed)? {
             Notification::Event(record) => {

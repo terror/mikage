@@ -1,7 +1,7 @@
 use {
   self::{
-    live::Live, outgoing::Outgoing, peer::Peer, prompt::Prompt,
-    repository::Repository, store::Store,
+    channels::Channels, live::Live, outgoing::Outgoing, peer::Peer,
+    prompt::Prompt, repository::Repository, store::Store,
   },
   camino::{Utf8Path, Utf8PathBuf},
   futures_util::{
@@ -10,8 +10,8 @@ use {
   },
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, ClientMessage, Command, Event,
-    HarnessName, Record, Response, RunId, ServerMessage, SessionId, State,
-    StateError, Thread, ThreadId, Update,
+    HarnessName, Record, Response, RunId, RunState, ServerMessage, SessionId,
+    SessionState, State, StateError, Thread, ThreadId, Update,
   },
   mikage_provider_acp::{Agent, Harness, Incoming, Normalize, Permission, v1},
   rusqlite::Connection,
@@ -51,6 +51,7 @@ pub use self::{
 #[cfg(test)]
 use self::fixture::Fixture;
 
+mod channels;
 mod daemon;
 mod error;
 #[cfg(test)]

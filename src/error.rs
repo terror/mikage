@@ -37,6 +37,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_server::Error,
   },
+  #[snafu(display("failed to listen for interrupt signal"))]
+  Signal {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
   #[snafu(transparent)]
   State {
     backtrace: Option<Backtrace>,
