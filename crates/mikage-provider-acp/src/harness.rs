@@ -18,6 +18,7 @@ impl Harness {
     vec![
       Self::npx("claude-code", "@agentclientprotocol/claude-agent-acp"),
       Self::npx("codex", "@agentclientprotocol/codex-acp"),
+      Self::npx("pi", "pi-acp"),
     ]
   }
 
