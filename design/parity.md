@@ -1,0 +1,68 @@
+Parity
+======
+
+mikage is specced against the reference app, run locally and measured in a
+browser. Each surface below records what the reference does, with measured
+sizes at a 1280-wide window, and where mikage stands.
+
+Status: **match**, **partial**, or **missing**.
+
+Shell
+-----
+
+| Surface | Reference | mikage | Status |
+| --- | --- | --- | --- |
+| Page | Pure black page and sidebar; 1px sidebar border at 8% white | Page `#0a0a0a`, sidebar black, hairline | partial |
+| Sidebar width | 256 | 256 | match |
+| Header | 52 tall, 20 side padding; breadcrumb `project / title`; right: thread details, terminal drawer and right panel toggles | Breadcrumb, then branch chip, diffstat and status on the right | partial |
+| Thread details column | 276-wide card column at the top right: environment, open in editor, project scripts, branch, commit, changes with diffstat; content centers in the space left of it | Branch and diffstat live in the header | missing |
+| Terminal drawer | Bottom drawer with split, new and delete controls | None | missing |
+
+Sidebar
+-------
+
+| Surface | Reference | mikage | Status |
+| --- | --- | --- | --- |
+| Top | App mark and name, collapse toggle; `Search` row with open-folder and new-thread icons | Search-or-jump field, Now row | partial |
+| Thread rows | Flat list of 239x78 cards, radius 6, selected fill 11% white: project chip and relative time (12px gray), title (14/500), environment line with device icon and harness icon on the right; snooze and settle on hover | One-line rows grouped by project with status glyph and elapsed time | partial |
+| Settled shelf | `Settled N >` above the footer | Closed threads shelf | partial |
+| Footer | Settings, pull requests, issues and usage icons | Logo, running and waiting counts | partial |
+
+Thread
+------
+
+| Surface | Reference | mikage | Status |
+| --- | --- | --- | --- |
+| Column | 652 wide, shared by transcript and composer | 720 transcript, 744 composer | partial |
+| User message | Right-aligned bubble, radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75 | Bubble | partial |
+| Run fold | `Worked for 16s >` (14px gray, 4px padding, radius 6) over a hairline; expands to thoughts and grouped tool rows | `Worked for` fold | partial |
+| Tool groups | `Ran 2 commands` with terminal icon; reads and edits group the same way | Per-kind rows (`Explored 1 file`, `Edit ... +1 -0`) | partial |
+| Prose | 14px on 22.75 at 90% white; inline code 11.9px on 10% white, radius 4; file names render as teal (`rgb(13,154,180)`) 14/500 links with a language icon | Markdown at 14/22 | partial |
+
+Composer
+--------
+
+| Surface | Reference | mikage | Status |
+| --- | --- | --- | --- |
+| Card | Placeholder `Ask anything. @ files, $ skills, / commands`; attach button bottom left; model trigger, voice and send bottom right | Placeholder `Describe a task` / `Reply`; branch chip, model trigger, send | partial |
+| Model picker | 552x391 popover: 44 provider rail, 316 searchable model list, 192 reasoning column, 45 footer | Same layout | match |
+| Slash menu | Drawer under the card's top edge, max 288 tall, `No matching command.` | Same | match |
+| Permissions | Mode control under the card, right-aligned | Same | match |
+
+Command palette
+---------------
+
+| Surface | Reference | mikage | Status |
+| --- | --- | --- | --- |
+| Frame | 576 wide at y=100; `Search commands, projects, and threads...` with search icon | 600 wide at 18%; no icon | partial |
+| Rows | Grouped (`Actions`, ...) with leading icons and keycap shortcuts | Flat rows, status glyph, keycaps | partial |
+| Footer | `↑ ↓ Navigate · Enter Select · Esc Close` | None | missing |
+
+Diff
+----
+
+| Surface | Reference | mikage | Status |
+| --- | --- | --- | --- |
+| Panel | Right panel with tabs (`Diff`, `+`), expand, bottom and side toggles | Changes inspector | partial |
+| Toolbar | `Changes` scope menu, `vs Automatic` base menu, diffstat, refresh, expand all, unified/split, wrap, whitespace, file tree | Title and file count | missing |
+| Files | Collapsible rows: chevron, file icon, path, `+N -N` | Every hunk expanded | partial |
