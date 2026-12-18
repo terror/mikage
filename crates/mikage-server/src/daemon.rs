@@ -32,27 +32,27 @@ impl Daemon {
     Ok(())
   }
 
-  pub async fn close_task(&self, id: TaskId) -> Result {
-    let task = self.task(id)?;
+  pub async fn close_thread(&self, id: ThreadId) -> Result {
+    let thread = self.thread(id)?;
 
-    self.append(&Event::TaskClosed { id })?;
+    self.append(&Event::ThreadClosed { id })?;
 
-    Repository::discover(&task.repository)
+    Repository::discover(&thread.repository)
       .await?
-      .remove_worktree(&task.worktree)
+      .remove_worktree(&thread.worktree)
       .await?;
 
     Ok(())
   }
 
-  pub async fn create_task(
+  pub async fn create_thread(
     &self,
     repository: &Utf8Path,
     title: &str,
-  ) -> Result<TaskId> {
+  ) -> Result<ThreadId> {
     let repository = Repository::discover(repository).await?;
 
-    let id = TaskId::generate();
+    let id = ThreadId::generate();
 
     let worktree = repository
       .add_worktree(
@@ -61,7 +61,7 @@ impl Daemon {
       )
       .await?;
 
-    self.append(&Event::TaskCreated {
+    self.append(&Event::ThreadCreated {
       id,
       repository: repository.root().into(),
       title: title.into(),
@@ -195,10 +195,10 @@ impl Daemon {
 
   pub async fn start_session(
     &self,
-    task: TaskId,
+    thread: ThreadId,
     harness: &HarnessName,
   ) -> Result<SessionId> {
-    let worktree = self.task(task)?.worktree;
+    let worktree = self.thread(thread)?.worktree;
 
     let harness = self
       .0
@@ -226,7 +226,7 @@ impl Daemon {
     self.append(&Event::SessionStarted {
       harness: harness.name.clone(),
       id,
-      task,
+      thread,
     })?;
 
     let client = connection.agent.client.clone();
@@ -284,15 +284,15 @@ impl Daemon {
     agent.kill().await.ok();
   }
 
-  fn task(&self, id: TaskId) -> Result<Task> {
+  fn thread(&self, id: ThreadId) -> Result<Thread> {
     self
       .0
       .state
       .borrow()
-      .tasks()
+      .threads()
       .get(&id)
       .cloned()
-      .context(error::TaskNotFound { id })
+      .context(error::ThreadNotFound { id })
   }
 
   pub fn updates(&self) -> broadcast::Receiver<Update> {
@@ -304,7 +304,7 @@ impl Daemon {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Approval, SessionState, TaskState},
+    mikage_protocol::{Approval, SessionState, ThreadState},
     std::process::Command,
     tempfile::TempDir,
   };
@@ -404,22 +404,22 @@ mod tests {
       format!("session `{session}` is not live"),
     );
 
-    let task = TaskId::generate();
+    let thread = ThreadId::generate();
 
     assert_eq!(
       daemon
-        .start_session(task, &"foo".parse().unwrap())
+        .start_session(thread, &"foo".parse().unwrap())
         .await
         .unwrap_err()
         .to_string(),
-      format!("task `{task}` not found"),
+      format!("thread `{thread}` not found"),
     );
 
-    let task = daemon.create_task(repository, "foo").await.unwrap();
+    let thread = daemon.create_thread(repository, "foo").await.unwrap();
 
     assert_eq!(
       daemon
-        .start_session(task, &"bar".parse().unwrap())
+        .start_session(thread, &"bar".parse().unwrap())
         .await
         .unwrap_err()
         .to_string(),
@@ -435,19 +435,21 @@ mod tests {
 
     let repository = &fixture.repository;
 
-    let task = daemon.create_task(repository, "foo").await.unwrap();
+    let thread = daemon.create_thread(repository, "foo").await.unwrap();
 
-    let worktree = daemon.subscribe().borrow().tasks()[&task].worktree.clone();
+    let worktree = daemon.subscribe().borrow().threads()[&thread]
+      .worktree
+      .clone();
 
     assert_eq!(
       worktree,
-      daemon.0.data.join("worktrees").join(task.to_string()),
+      daemon.0.data.join("worktrees").join(thread.to_string()),
     );
 
     assert!(worktree.join(".git").exists());
 
     let session = daemon
-      .start_session(task, &"foo".parse().unwrap())
+      .start_session(thread, &"foo".parse().unwrap())
       .await
       .unwrap();
 
@@ -492,7 +494,7 @@ mod tests {
       "foo\n",
     );
 
-    daemon.close_task(task).await.unwrap();
+    daemon.close_thread(thread).await.unwrap();
 
     assert!(!worktree.exists());
 
@@ -509,6 +511,6 @@ mod tests {
 
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
 
-    assert_eq!(state.tasks()[&task].state, TaskState::Closed);
+    assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
   }
 }

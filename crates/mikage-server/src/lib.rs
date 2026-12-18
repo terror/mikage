@@ -3,7 +3,7 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     ApprovalId, Decision, Event, HarnessName, SessionId, State, StateError,
-    Task, TaskId,
+    Thread, ThreadId,
   },
   mikage_provider_acp::{Agent, Client, Harness, Incoming, Permission, v1},
   rusqlite::Connection,

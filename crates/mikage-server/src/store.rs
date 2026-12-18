@@ -122,15 +122,15 @@ mod tests {
   fn invalid_events_are_not_persisted() {
     let (_dir, path) = tempdir();
 
-    let id = TaskId::generate();
+    let id = ThreadId::generate();
 
     assert_eq!(
       Store::open(&path)
         .unwrap()
-        .append(&Event::TaskClosed { id })
+        .append(&Event::ThreadClosed { id })
         .unwrap_err()
         .to_string(),
-      format!("task `{id}` not found"),
+      format!("thread `{id}` not found"),
     );
 
     assert_eq!(Store::open(&path).unwrap().state(), &State::default());
@@ -143,8 +143,8 @@ mod tests {
     let mut store = Store::open(&path).unwrap();
 
     store
-      .append(&Event::TaskCreated {
-        id: TaskId::generate(),
+      .append(&Event::ThreadCreated {
+        id: ThreadId::generate(),
         repository: "/bar".into(),
         title: "baz".into(),
         worktree: "/qux".into(),

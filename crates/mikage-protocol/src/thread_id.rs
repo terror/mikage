@@ -1,3 +1,3 @@
 use super::*;
 
-id!(TaskId);
+id!(ThreadId);

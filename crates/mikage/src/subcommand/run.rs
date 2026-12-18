@@ -6,7 +6,7 @@ pub(crate) struct Run {
   harness: HarnessName,
   #[arg(help = "Send <PROMPT> to the agent")]
   prompt: String,
-  #[arg(long, help = "Create task in <REPOSITORY>")]
+  #[arg(long, help = "Create thread in <REPOSITORY>")]
   repository: Option<Utf8PathBuf>,
 }
 
@@ -42,9 +42,9 @@ impl Run {
       }
     };
 
-    let task = daemon.create_task(&repository, &self.prompt).await?;
+    let thread = daemon.create_thread(&repository, &self.prompt).await?;
 
-    let session = daemon.start_session(task, &self.harness).await?;
+    let session = daemon.start_session(thread, &self.harness).await?;
 
     let mut updates = daemon.updates();
 
@@ -86,7 +86,9 @@ impl Run {
 
     daemon.end_session(session).await?;
 
-    let worktree = daemon.subscribe().borrow().tasks()[&task].worktree.clone();
+    let worktree = daemon.subscribe().borrow().threads()[&thread]
+      .worktree
+      .clone();
 
     println!("\n{stop:?}: {worktree}");
 

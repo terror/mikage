@@ -4,7 +4,7 @@ use super::*;
 pub struct State {
   approvals: BTreeMap<ApprovalId, Approval>,
   sessions: BTreeMap<SessionId, Session>,
-  tasks: BTreeMap<TaskId, Task>,
+  threads: BTreeMap<ThreadId, Thread>,
 }
 
 impl State {
@@ -43,49 +43,53 @@ impl State {
       Event::SessionEnded { id } => {
         self.running_session(*id)?.state = SessionState::Ended;
       }
-      Event::SessionStarted { harness, id, task } => {
+      Event::SessionStarted {
+        harness,
+        id,
+        thread,
+      } => {
         ensure! {
           !self.sessions.contains_key(id),
           state_error::SessionExists { id: *id },
         }
 
-        self.open_task(*task)?;
+        self.open_thread(*thread)?;
 
         self.sessions.insert(
           *id,
           Session {
             harness: harness.clone(),
             state: SessionState::Running,
-            task: *task,
+            thread: *thread,
           },
         );
       }
-      Event::TaskClosed { id } => {
+      Event::ThreadClosed { id } => {
         ensure! {
           !self.sessions.values().any(|session| {
-            session.task == *id && session.state == SessionState::Running
+            session.thread == *id && session.state == SessionState::Running
           }),
-          state_error::TaskSessionsRunning { id: *id },
+          state_error::ThreadSessionsRunning { id: *id },
         }
 
-        self.open_task(*id)?.state = TaskState::Closed;
+        self.open_thread(*id)?.state = ThreadState::Closed;
       }
-      Event::TaskCreated {
+      Event::ThreadCreated {
         id,
         repository,
         title,
         worktree,
       } => {
         ensure! {
-          !self.tasks.contains_key(id),
-          state_error::TaskExists { id: *id },
+          !self.threads.contains_key(id),
+          state_error::ThreadExists { id: *id },
         }
 
-        self.tasks.insert(
+        self.threads.insert(
           *id,
-          Task {
+          Thread {
             repository: repository.clone(),
-            state: TaskState::Open,
+            state: ThreadState::Open,
             title: title.clone(),
             worktree: worktree.clone(),
           },
@@ -100,18 +104,18 @@ impl State {
     &self.approvals
   }
 
-  fn open_task(&mut self, id: TaskId) -> Result<&mut Task, StateError> {
-    let task = self
-      .tasks
+  fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+    let thread = self
+      .threads
       .get_mut(&id)
-      .context(state_error::TaskNotFound { id })?;
+      .context(state_error::ThreadNotFound { id })?;
 
     ensure! {
-      task.state == TaskState::Open,
-      state_error::TaskClosed { id },
+      thread.state == ThreadState::Open,
+      state_error::ThreadClosed { id },
     }
 
-    Ok(task)
+    Ok(thread)
   }
 
   pub fn pending_approvals(
@@ -144,8 +148,8 @@ impl State {
     &self.sessions
   }
 
-  pub fn tasks(&self) -> &BTreeMap<TaskId, Task> {
-    &self.tasks
+  pub fn threads(&self) -> &BTreeMap<ThreadId, Thread> {
+    &self.threads
   }
 }
 
@@ -156,7 +160,7 @@ mod tests {
   struct Ids {
     approval: ApprovalId,
     session: SessionId,
-    task: TaskId,
+    thread: ThreadId,
   }
 
   impl Ids {
@@ -179,7 +183,7 @@ mod tests {
       Self {
         approval: ApprovalId::generate(),
         session: SessionId::generate(),
-        task: TaskId::generate(),
+        thread: ThreadId::generate(),
       }
     }
 
@@ -191,17 +195,17 @@ mod tests {
       Event::SessionStarted {
         harness: "bar".parse().unwrap(),
         id: self.session,
-        task: self.task,
+        thread: self.thread,
       }
     }
 
-    fn task_closed(&self) -> Event {
-      Event::TaskClosed { id: self.task }
+    fn thread_closed(&self) -> Event {
+      Event::ThreadClosed { id: self.thread }
     }
 
-    fn task_created(&self) -> Event {
-      Event::TaskCreated {
-        id: self.task,
+    fn thread_created(&self) -> Event {
+      Event::ThreadCreated {
+        id: self.thread,
         repository: "/foo".into(),
         title: "bar".into(),
         worktree: "/baz".into(),
@@ -216,7 +220,7 @@ mod tests {
     let mut state = State::default();
 
     for event in [
-      ids.task_created(),
+      ids.thread_created(),
       ids.session_started(),
       ids.approval_requested(),
     ] {
@@ -234,7 +238,7 @@ mod tests {
     for event in [
       ids.approval_resolved(),
       ids.session_ended(),
-      ids.task_closed(),
+      ids.thread_closed(),
     ] {
       state.apply(&event).unwrap();
     }
@@ -258,15 +262,15 @@ mod tests {
           Session {
             harness: "bar".parse().unwrap(),
             state: SessionState::Ended,
-            task: ids.task,
+            thread: ids.thread,
           },
         )]
         .into(),
-        tasks: [(
-          ids.task,
-          Task {
+        threads: [(
+          ids.thread,
+          Thread {
             repository: "/foo".into(),
-            state: TaskState::Closed,
+            state: ThreadState::Closed,
             title: "bar".into(),
             worktree: "/baz".into(),
           },
@@ -300,12 +304,12 @@ mod tests {
     let Ids {
       approval,
       session,
-      task,
+      thread,
     } = ids;
 
     case(
       &[
-        ids.task_created(),
+        ids.thread_created(),
         ids.session_started(),
         ids.approval_requested(),
         ids.approval_requested(),
@@ -320,7 +324,7 @@ mod tests {
 
     case(
       &[
-        ids.task_created(),
+        ids.thread_created(),
         ids.session_started(),
         ids.approval_requested(),
         ids.approval_resolved(),
@@ -336,7 +340,7 @@ mod tests {
 
     case(
       &[
-        ids.task_created(),
+        ids.thread_created(),
         ids.session_started(),
         ids.session_ended(),
         ids.approval_requested(),
@@ -351,7 +355,7 @@ mod tests {
 
     case(
       &[
-        ids.task_created(),
+        ids.thread_created(),
         ids.session_started(),
         ids.session_ended(),
         ids.session_ended(),
@@ -361,7 +365,7 @@ mod tests {
 
     case(
       &[
-        ids.task_created(),
+        ids.thread_created(),
         ids.session_started(),
         ids.session_started(),
       ],
@@ -370,27 +374,39 @@ mod tests {
 
     case(
       &[ids.session_started()],
-      &format!("task `{task}` not found"),
+      &format!("thread `{thread}` not found"),
     );
 
     case(
-      &[ids.task_created(), ids.task_closed(), ids.session_started()],
-      &format!("task `{task}` is closed"),
+      &[
+        ids.thread_created(),
+        ids.thread_closed(),
+        ids.session_started(),
+      ],
+      &format!("thread `{thread}` is closed"),
     );
 
     case(
-      &[ids.task_created(), ids.task_closed(), ids.task_closed()],
-      &format!("task `{task}` is closed"),
+      &[
+        ids.thread_created(),
+        ids.thread_closed(),
+        ids.thread_closed(),
+      ],
+      &format!("thread `{thread}` is closed"),
     );
 
     case(
-      &[ids.task_created(), ids.session_started(), ids.task_closed()],
-      &format!("task `{task}` has running sessions"),
+      &[
+        ids.thread_created(),
+        ids.session_started(),
+        ids.thread_closed(),
+      ],
+      &format!("thread `{thread}` has running sessions"),
     );
 
     case(
-      &[ids.task_created(), ids.task_created()],
-      &format!("task `{task}` already exists"),
+      &[ids.thread_created(), ids.thread_created()],
+      &format!("thread `{thread}` already exists"),
     );
   }
 }

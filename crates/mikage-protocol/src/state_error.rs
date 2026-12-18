@@ -33,24 +33,24 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: SessionId,
   },
-  #[snafu(display("task `{id}` is closed"))]
-  TaskClosed {
+  #[snafu(display("thread `{id}` is closed"))]
+  ThreadClosed {
     backtrace: Option<Backtrace>,
-    id: TaskId,
+    id: ThreadId,
   },
-  #[snafu(display("task `{id}` already exists"))]
-  TaskExists {
+  #[snafu(display("thread `{id}` already exists"))]
+  ThreadExists {
     backtrace: Option<Backtrace>,
-    id: TaskId,
+    id: ThreadId,
   },
-  #[snafu(display("task `{id}` not found"))]
-  TaskNotFound {
+  #[snafu(display("thread `{id}` not found"))]
+  ThreadNotFound {
     backtrace: Option<Backtrace>,
-    id: TaskId,
+    id: ThreadId,
   },
-  #[snafu(display("task `{id}` has running sessions"))]
-  TaskSessionsRunning {
+  #[snafu(display("thread `{id}` has running sessions"))]
+  ThreadSessionsRunning {
     backtrace: Option<Backtrace>,
-    id: TaskId,
+    id: ThreadId,
   },
 }

@@ -104,9 +104,9 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: StateError,
   },
-  #[snafu(display("task `{id}` not found"))]
-  TaskNotFound {
+  #[snafu(display("thread `{id}` not found"))]
+  ThreadNotFound {
     backtrace: Option<Backtrace>,
-    id: TaskId,
+    id: ThreadId,
   },
 }

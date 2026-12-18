@@ -4,7 +4,7 @@ mod run;
 
 #[derive(Parser)]
 pub(crate) enum Subcommand {
-  #[command(about = "Run a prompt in a new task")]
+  #[command(about = "Run a prompt in a new thread")]
   Run(run::Run),
 }
 

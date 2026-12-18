@@ -4,5 +4,5 @@ use super::*;
 pub struct Session {
   pub harness: HarnessName,
   pub state: SessionState,
-  pub task: TaskId,
+  pub thread: ThreadId,
 }

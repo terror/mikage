@@ -18,13 +18,13 @@ pub enum Event {
   SessionStarted {
     harness: HarnessName,
     id: SessionId,
-    task: TaskId,
+    thread: ThreadId,
   },
-  TaskClosed {
-    id: TaskId,
+  ThreadClosed {
+    id: ThreadId,
   },
-  TaskCreated {
-    id: TaskId,
+  ThreadCreated {
+    id: ThreadId,
     repository: Utf8PathBuf,
     title: String,
     worktree: Utf8PathBuf,
@@ -38,14 +38,14 @@ mod tests {
   #[test]
   fn serialization() {
     assert_eq!(
-      serde_json::to_string(&Event::TaskCreated {
+      serde_json::to_string(&Event::ThreadCreated {
         id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
         repository: "/foo".into(),
         title: "bar".into(),
         worktree: "/baz".into(),
       })
       .unwrap(),
-      r#"{"type":"task-created","id":"00000000-0000-0000-0000-000000000000","repository":"/foo","title":"bar","worktree":"/baz"}"#,
+      r#"{"type":"thread-created","id":"00000000-0000-0000-0000-000000000000","repository":"/foo","title":"bar","worktree":"/baz"}"#,
     );
   }
 }
