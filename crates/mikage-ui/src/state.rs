@@ -23,7 +23,7 @@ pub(crate) struct State {
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) sidebar: Visibility,
   pub(crate) stopping: HashMap<RunId, i64>,
-  pub(crate) streams: HashMap<SessionId, Transcript>,
+  pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) unseen: HashSet<ThreadId>,
   pub(crate) waker: Option<Waker>,
@@ -106,13 +106,7 @@ impl State {
       .model
       .runs()
       .iter()
-      .rfind(|(_, run)| {
-        self
-          .model
-          .sessions()
-          .get(&run.session)
-          .is_some_and(|session| session.thread == thread)
-      })
+      .rfind(|(_, run)| run.thread == thread)
       .map(|(id, run)| (*id, run))
   }
 
@@ -256,12 +250,12 @@ impl State {
         }
       }
       Message::Notification(Notification::Tail(tail)) => {
-        self.streams.insert(tail.session, tail.transcript);
+        self.streams.insert(tail.run, tail.transcript);
       }
       Message::Notification(Notification::Update(update)) => {
         self
           .streams
-          .entry(update.session)
+          .entry(update.run)
           .or_default()
           .push(update.event);
       }
@@ -272,13 +266,10 @@ impl State {
   fn record(&mut self, record: &Record, now: i64) {
     let event = &record.event;
 
-    if let Event::RunStarted { session, .. } = event {
-      self.streams.remove(session);
-    }
-
     if let Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } = event
     {
       self.stopping.remove(id);
+      self.streams.remove(id);
     }
 
     let at = record
@@ -316,12 +307,7 @@ impl State {
       }
       Event::ApprovalResolved { .. } => self.review = false,
       Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } => {
-        let thread = self
-          .model
-          .runs()
-          .get(id)
-          .and_then(|run| self.model.sessions().get(&run.session))
-          .map(|session| session.thread);
+        let thread = self.model.runs().get(id).map(|run| run.thread);
 
         if let Some(thread) = thread
           && self.selection != Selection::Thread(thread)
@@ -371,13 +357,7 @@ impl State {
 
     let prompt = data.prompt.clone();
 
-    let thread = self
-      .model
-      .sessions()
-      .get(&data.session)
-      .map(|session| session.thread);
-
-    if thread.is_none_or(|thread| self.running(thread).is_some()) {
+    if self.running(data.thread).is_some() {
       return;
     }
 
@@ -389,14 +369,7 @@ impl State {
       .model
       .runs()
       .iter()
-      .find(|(_, run)| {
-        run.state == RunState::Running
-          && self
-            .model
-            .sessions()
-            .get(&run.session)
-            .is_some_and(|session| session.thread == thread)
-      })
+      .find(|(_, run)| run.state == RunState::Running && run.thread == thread)
       .map(|(id, _)| *id)
   }
 
@@ -422,23 +395,14 @@ impl State {
         self.spawn(move |client, sender| async move {
           let thread = client.create_thread(project, &text).await?;
           sender.send(Message::Select(Selection::Thread(thread))).ok();
-          let session = client.start_session(thread, harness).await?;
-          client.prompt(session, &text).await?;
+          client.send(thread, harness, &text).await?;
           Ok(())
         })
       }
-      Selection::Thread(thread) => {
-        let session = self.session(thread);
-
-        self.spawn(move |client, _| async move {
-          let session = match session {
-            Some(session) => session,
-            None => client.start_session(thread, harness).await?,
-          };
-          client.prompt(session, &text).await?;
-          Ok(())
-        })
-      }
+      Selection::Thread(thread) => self.spawn(move |client, _| async move {
+        client.send(thread, harness, &text).await?;
+        Ok(())
+      }),
     }
   }
 
@@ -594,18 +558,36 @@ mod tests {
 
     let thread = ThreadId::generate();
 
+    let run = RunId::generate();
+
     state.receive(
       Message::Notification(Notification::Update(Update {
         event: AgentEvent::MessageChunk { text: "foo".into() },
-        run: RunId::generate(),
+        run,
         session,
       })),
       0,
     );
 
     assert_eq!(
-      state.streams[&session].items(),
+      state.streams[&run].items(),
       [Item::Message { text: "foo".into() }],
+    );
+
+    state.receive(
+      Message::Notification(Notification::Tail(Tail {
+        run,
+        session,
+        transcript: Transcript::from(vec![Item::Message {
+          text: "bar".into(),
+        }]),
+      })),
+      0,
+    );
+
+    assert_eq!(
+      state.streams[&run].items(),
+      [Item::Message { text: "bar".into() }],
     );
 
     state.receive(
@@ -619,24 +601,6 @@ mod tests {
         sequence: 1,
       })),
       0,
-    );
-
-    assert_eq!(state.streams.get(&session), None);
-
-    state.receive(
-      Message::Notification(Notification::Tail(Tail {
-        run: RunId::generate(),
-        session,
-        transcript: Transcript::from(vec![Item::Message {
-          text: "bar".into(),
-        }]),
-      })),
-      0,
-    );
-
-    assert_eq!(
-      state.streams[&session].items(),
-      [Item::Message { text: "bar".into() }],
     );
 
     assert_eq!(
@@ -675,8 +639,7 @@ mod tests {
       .runs()
       .iter()
       .find(|(_, run)| {
-        matches!(run.state, RunState::Completed { .. })
-          && state.model.sessions()[&run.session].thread == thread
+        matches!(run.state, RunState::Completed { .. }) && run.thread == thread
       })
       .unwrap();
 

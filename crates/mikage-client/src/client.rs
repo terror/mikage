@@ -227,6 +227,25 @@ impl Client {
     self.done(Command::Resolve { approval, response }).await
   }
 
+  pub async fn send(
+    &self,
+    thread: ThreadId,
+    harness: HarnessName,
+    text: &str,
+  ) -> Result<RunId> {
+    match self
+      .execute(Command::Send {
+        harness,
+        text: text.into(),
+        thread,
+      })
+      .await?
+    {
+      Response::RunQueued { run } => Ok(run),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   pub async fn start_session(
     &self,
     thread: ThreadId,

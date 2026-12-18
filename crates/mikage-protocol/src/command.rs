@@ -28,6 +28,11 @@ pub enum Command {
     approval: ApprovalId,
     response: ApprovalResponse,
   },
+  Send {
+    harness: HarnessName,
+    text: String,
+    thread: ThreadId,
+  },
   StartSession {
     harness: HarnessName,
     thread: ThreadId,

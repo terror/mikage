@@ -274,7 +274,7 @@ fn populate(s: &mut State) -> Demo {
   );
 
   s.streams.insert(
-    reconnect_session,
+    running(s, reconnect_session),
     vec![
       thought("The test sleeps 100ms and hopes the listener is bound."),
       tool(
@@ -290,12 +290,12 @@ fn populate(s: &mut State) -> Demo {
   );
 
   s.streams.insert(
-    bench_session,
+    running(s, bench_session),
     vec![thought("A 50k log should replay in well under a second.")].into(),
   );
 
   s.streams.insert(
-    sidebar_session,
+    running(s, sidebar_session),
     vec![
       thought("Rows need a stable key per thread so Reorder can track them."),
       tool(
@@ -374,7 +374,8 @@ fn run(
         transcript: items.into(),
       },
     ),
-    Some((RunState::Running, _)) | None => {}
+    Some((RunState::Cancelled | RunState::Queued | RunState::Running, _))
+    | None => {}
   }
 
   s.timings.insert(
@@ -384,6 +385,17 @@ fn run(
       started: now - started,
     },
   );
+}
+
+fn running(s: &State, session: SessionId) -> RunId {
+  s.model
+    .runs()
+    .iter()
+    .find(|(_, run)| {
+      run.session == Some(session) && run.state == RunState::Running
+    })
+    .map(|(id, _)| *id)
+    .unwrap()
 }
 
 fn thought(text: &str) -> Item {

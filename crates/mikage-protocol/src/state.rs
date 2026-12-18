@@ -99,6 +99,9 @@ impl State {
           },
         );
       }
+      Event::RunCancelled { id } => {
+        self.queued_run(*id)?.state = RunState::Cancelled;
+      }
       Event::RunCompleted {
         id,
         stop_reason,
@@ -119,7 +122,15 @@ impl State {
         message,
         transcript,
       } => {
-        let run = self.running_run(*id)?;
+        let run = self
+          .runs
+          .get_mut(id)
+          .context(state_error::RunNotFound { id: *id })?;
+
+        ensure! {
+          matches!(run.state, RunState::Queued | RunState::Running),
+          state_error::RunFinished { id: *id },
+        }
 
         if !transcript.is_empty() {
           run.transcript.clone_from(transcript);
@@ -129,27 +140,66 @@ impl State {
           message: message.clone(),
         };
       }
-      Event::RunStarted {
-        id,
-        prompt,
-        session,
-      } => {
+      Event::RunQueued { id, prompt, thread } => {
         ensure! {
           !self.runs.contains_key(id),
           state_error::RunExists { id: *id },
         }
 
-        self.idle_session(*session)?;
+        self.open_thread(*thread)?;
 
         self.runs.insert(
           *id,
           Run {
             prompt: prompt.clone(),
-            session: *session,
-            state: RunState::Running,
+            session: None,
+            state: RunState::Queued,
+            thread: *thread,
             transcript: Transcript::default(),
           },
         );
+      }
+      Event::RunStarted {
+        id,
+        prompt,
+        session,
+      } => {
+        let thread = self.idle_session(*session)?.thread;
+
+        match self.runs.get(id) {
+          Some(run) => {
+            ensure! {
+              run.state == RunState::Queued,
+              state_error::RunExists { id: *id },
+            }
+
+            ensure! {
+              run.thread == thread,
+              state_error::SessionThread {
+                session: *session,
+                thread: run.thread,
+              },
+            }
+          }
+          None => {
+            self.runs.insert(
+              *id,
+              Run {
+                prompt: prompt.clone(),
+                session: None,
+                state: RunState::Queued,
+                thread,
+                transcript: Transcript::default(),
+              },
+            );
+          }
+        }
+
+        let run = self.runs.get_mut(id).unwrap();
+
+        run.session = Some(*session);
+
+        run.state = RunState::Running;
       }
       Event::SessionEnded { id } => {
         self.idle_session(*id)?.state = SessionState::Ended;
@@ -240,7 +290,7 @@ impl State {
   ) -> Result<&mut Session, StateError> {
     ensure! {
       !self.runs.values().any(|run| {
-        run.session == id && run.state == RunState::Running
+        run.session == Some(id) && run.state == RunState::Running
       }),
       state_error::SessionBusy { id },
     }
@@ -273,6 +323,20 @@ impl State {
 
   pub fn projects(&self) -> &BTreeMap<ProjectId, Project> {
     &self.projects
+  }
+
+  fn queued_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
+    let run = self
+      .runs
+      .get_mut(&id)
+      .context(state_error::RunNotFound { id })?;
+
+    ensure! {
+      run.state == RunState::Queued,
+      state_error::RunNotQueued { id },
+    }
+
+    Ok(run)
   }
 
   fn running_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
@@ -381,6 +445,10 @@ mod tests {
       }
     }
 
+    fn run_cancelled(&self) -> Event {
+      Event::RunCancelled { id: self.run }
+    }
+
     fn run_completed(&self) -> Event {
       Event::RunCompleted {
         id: self.run,
@@ -394,6 +462,14 @@ mod tests {
         id: self.run,
         message: "bar".into(),
         transcript: Transcript::default(),
+      }
+    }
+
+    fn run_queued(&self) -> Event {
+      Event::RunQueued {
+        id: self.run,
+        prompt: "foo".into(),
+        thread: self.thread,
       }
     }
 
@@ -494,10 +570,11 @@ mod tests {
           ids.run,
           Run {
             prompt: "foo".into(),
-            session: ids.session,
+            session: Some(ids.session),
             state: RunState::Completed {
               stop_reason: StopReason::EndTurn,
             },
+            thread: ids.thread,
             transcript: vec![Item::Message { text: "bar".into() }].into(),
           },
         )]
@@ -523,6 +600,61 @@ mod tests {
         )]
         .into(),
       },
+    );
+  }
+
+  #[test]
+  fn queue() {
+    #[track_caller]
+    fn case(events: &[fn(&Ids) -> Event], state: RunState, started: bool) {
+      let ids = Ids::new();
+
+      let mut actual = State::default();
+
+      for event in [
+        Ids::project_created,
+        Ids::thread_created,
+        Ids::session_started,
+        Ids::run_queued,
+      ]
+      .iter()
+      .chain(events)
+      {
+        actual.apply(&event(&ids)).unwrap();
+      }
+
+      assert_eq!(
+        actual.runs()[&ids.run],
+        Run {
+          prompt: "foo".into(),
+          session: started.then_some(ids.session),
+          state,
+          thread: ids.thread,
+          transcript: Transcript::default(),
+        },
+      );
+    }
+
+    case(&[], RunState::Queued, false);
+
+    case(&[Ids::run_cancelled], RunState::Cancelled, false);
+
+    case(
+      &[Ids::run_failed],
+      RunState::Failed {
+        message: "bar".into(),
+      },
+      false,
+    );
+
+    case(&[Ids::run_started], RunState::Running, true);
+
+    case(
+      &[Ids::run_started, Ids::run_failed],
+      RunState::Failed {
+        message: "bar".into(),
+      },
+      true,
     );
   }
 
@@ -655,6 +787,58 @@ mod tests {
     );
 
     case(&[ids.run_completed()], &format!("run `{run}` not found"));
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.run_queued(),
+        ids.run_queued(),
+      ],
+      &format!("run `{run}` already exists"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.run_queued(),
+        ids.run_cancelled(),
+        ids.run_cancelled(),
+      ],
+      &format!("run `{run}` is not queued"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.run_queued(),
+        ids.run_cancelled(),
+        ids.run_failed(),
+      ],
+      &format!("run `{run}` already finished"),
+    );
+
+    let elsewhere = Ids {
+      thread: ThreadId::generate(),
+      ..ids
+    };
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        elsewhere.thread_created(),
+        elsewhere.run_queued(),
+        ids.run_started(),
+      ],
+      &format!(
+        "session `{session}` does not belong to thread `{}`",
+        elsewhere.thread,
+      ),
+    );
 
     case(
       &[

@@ -46,18 +46,25 @@ impl Orchestrator {
 
       let run = state.runs().get(&id).context(error::RunNotFound { id })?;
 
+      if run.state == RunState::Queued {
+        drop(state);
+        return self.append(Event::RunCancelled { id });
+      }
+
       ensure! {
         run.state == RunState::Running,
         error::RunNotRunning { id },
       }
 
+      let session = run.session.context(error::RunNotRunning { id })?;
+
       let approvals = state
         .pending_approvals()
-        .filter(|(_, approval)| approval.session == run.session)
+        .filter(|(_, approval)| approval.session == session)
         .map(|(approval, _)| *approval)
         .collect::<Vec<ApprovalId>>();
 
-      (run.session, approvals)
+      (session, approvals)
     };
 
     self.session(session)?.interrupt(id).ok();
@@ -176,6 +183,13 @@ impl Orchestrator {
         self.resolve(approval, response).await?;
         Ok(Response::Done)
       }
+      Command::Send {
+        harness,
+        text,
+        thread,
+      } => Ok(Response::RunQueued {
+        run: self.send(command, thread, harness, text)?,
+      }),
       Command::StartSession { harness, thread } => {
         Ok(Response::SessionStarted {
           session: self.start_session(thread, &harness).await?,
@@ -189,12 +203,10 @@ impl Orchestrator {
 
     let thread = self.thread(id)?;
 
-    let root = self.project(thread.project)?.root;
-
     match effect {
       Effect::AddWorktree { .. } => {
         if !thread.worktree.exists() {
-          Repository::discover(&root)
+          Repository::discover(&self.project(thread.project)?.root)
             .await?
             .add_worktree(&thread.worktree, &format!("mikage/{id}"))
             .await?;
@@ -204,12 +216,16 @@ impl Orchestrator {
       }
       Effect::RemoveWorktree { .. } => {
         if thread.worktree.exists() {
-          Repository::discover(&root)
+          Repository::discover(&self.project(thread.project)?.root)
             .await?
             .remove_worktree(&thread.worktree)
             .await?;
         }
 
+        Ok(Vec::new())
+      }
+      Effect::StartTurn { harness, run, .. } => {
+        self.start_turn(id, harness, *run).await?;
         Ok(Vec::new())
       }
     }
@@ -298,6 +314,15 @@ impl Orchestrator {
     }
   }
 
+  fn harness(&self, name: &HarnessName) -> Result<&Harness> {
+    self
+      .0
+      .harnesses
+      .iter()
+      .find(|candidate| candidate.name == *name)
+      .context(error::HarnessNotFound { name: name.clone() })
+  }
+
   pub fn open(
     data: &Utf8Path,
     driver: impl Driver,
@@ -361,7 +386,7 @@ impl Orchestrator {
     Ok(id)
   }
 
-  async fn perform(&self, claim: Claim) {
+  async fn perform(self, claim: Claim) {
     let effect = serde_json::from_str::<Effect>(&claim.effect);
 
     let outcome = match &effect {
@@ -372,12 +397,11 @@ impl Orchestrator {
     };
 
     let result = match outcome {
-      Ok(events) => self.commit(Commit {
-        events,
-        settle: Some(Settle::Done { id: claim.id }),
-        ..Commit::default()
-      }),
-      Err(error) if claim.attempts + 1 < Self::ATTEMPTS => {
+      Ok(events) => self.settle(events, Settle::Done { id: claim.id }),
+      Err(error)
+        if effect.as_ref().is_ok_and(Effect::retryable)
+          && claim.attempts + 1 < Self::ATTEMPTS =>
+      {
         let delay = Duration::from_millis(100 << claim.attempts)
           .min(Duration::from_secs(30));
 
@@ -394,20 +418,20 @@ impl Orchestrator {
           .retry(&claim.id, &error, available)
           .map_err(Error::from)
       }
-      Err(error) => self.commit(Commit {
-        events: effect
-          .map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
-        settle: Some(Settle::Failed {
+      Err(error) => self.settle(
+        effect.map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
+        Settle::Failed {
           error,
           id: claim.id,
-        }),
-        ..Commit::default()
-      }),
+        },
+      ),
     };
 
     if let Err(error) = result {
       eprintln!("error: failed to settle effect: {error}");
     }
+
+    self.0.notify.notify_one();
   }
 
   fn project(&self, id: ProjectId) -> Result<Project> {
@@ -422,29 +446,9 @@ impl Orchestrator {
   }
 
   pub fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
-    let live = self.session(session)?;
-
     let run = RunId::generate();
 
-    self.append(Event::RunStarted {
-      id: run,
-      prompt: text.into(),
-      session,
-    })?;
-
-    if live
-      .start_turn(TurnInput {
-        run,
-        text: text.into(),
-      })
-      .is_err()
-    {
-      self.append(Event::RunFailed {
-        id: run,
-        message: "session supervisor exited".into(),
-        transcript: Transcript::default(),
-      })?;
-    }
+    self.start(session, run, text)?;
 
     Ok(run)
   }
@@ -522,8 +526,41 @@ impl Orchestrator {
       .borrow()
       .runs()
       .iter()
-      .find(|(_, run)| run.session == session && run.state == RunState::Running)
+      .find(|(_, run)| {
+        run.session == Some(session) && run.state == RunState::Running
+      })
       .map(|(id, _)| *id)
+  }
+
+  pub fn send(
+    &self,
+    command: CommandId,
+    thread: ThreadId,
+    harness: HarnessName,
+    text: String,
+  ) -> Result<RunId> {
+    self.harness(&harness)?;
+
+    let run = RunId::generate();
+
+    self.commit(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::StartTurn {
+          harness,
+          run,
+          thread,
+        },
+      )],
+      events: vec![Event::RunQueued {
+        id: run,
+        prompt: text,
+        thread,
+      }],
+      ..Commit::default()
+    })?;
+
+    Ok(run)
   }
 
   fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
@@ -535,6 +572,47 @@ impl Orchestrator {
       .get(&id)
       .map(|live| live.session.clone())
       .context(error::SessionNotLive { id })
+  }
+
+  fn settle(&self, events: Vec<Event>, settle: Settle) -> Result {
+    self
+      .commit(Commit {
+        events,
+        settle: Some(settle.clone()),
+        ..Commit::default()
+      })
+      .or_else(|_| {
+        self.commit(Commit {
+          settle: Some(settle),
+          ..Commit::default()
+        })
+      })
+  }
+
+  fn start(&self, session: SessionId, run: RunId, text: &str) -> Result {
+    let live = self.session(session)?;
+
+    self.append(Event::RunStarted {
+      id: run,
+      prompt: text.into(),
+      session,
+    })?;
+
+    if live
+      .start_turn(TurnInput {
+        run,
+        text: text.into(),
+      })
+      .is_err()
+    {
+      self.append(Event::RunFailed {
+        id: run,
+        message: "session supervisor exited".into(),
+        transcript: Transcript::default(),
+      })?;
+    }
+
+    Ok(())
   }
 
   pub async fn start_session(
@@ -569,14 +647,7 @@ impl Orchestrator {
       .fail();
     }
 
-    let harness = self
-      .0
-      .harnesses
-      .iter()
-      .find(|candidate| candidate.name == *harness)
-      .context(error::HarnessNotFound {
-        name: harness.clone(),
-      })?;
+    let harness = self.harness(harness)?.clone();
 
     let id = SessionId::generate();
 
@@ -610,6 +681,58 @@ impl Orchestrator {
     );
 
     Ok(id)
+  }
+
+  async fn start_turn(
+    &self,
+    thread: ThreadId,
+    harness: &HarnessName,
+    run: RunId,
+  ) -> Result {
+    let prompt = {
+      let state = self.0.state.borrow();
+
+      match state.runs().get(&run) {
+        Some(queued) if queued.state == RunState::Queued => {
+          queued.prompt.clone()
+        }
+        _ => return Ok(()),
+      }
+    };
+
+    let live = {
+      let live = self.0.live.lock().unwrap();
+
+      self
+        .0
+        .state
+        .borrow()
+        .sessions()
+        .iter()
+        .find(|(id, session)| {
+          session.thread == thread
+            && session.state == SessionState::Running
+            && live.contains_key(id)
+        })
+        .map(|(id, _)| *id)
+    };
+
+    let session = match live {
+      Some(session) => session,
+      None => self.start_session(thread, harness).await?,
+    };
+
+    self.start(session, run, &prompt)?;
+
+    self
+      .0
+      .state
+      .subscribe()
+      .wait_for(|state| state.runs()[&run].state != RunState::Running)
+      .await
+      .ok();
+
+    Ok(())
   }
 
   pub fn state(&self) -> watch::Receiver<State> {
@@ -778,7 +901,9 @@ impl Orchestrator {
       let claim = self.0.store.lock().unwrap().claim(Timestamp::now());
 
       match claim {
-        Ok(Some(claim)) => self.perform(claim).await,
+        Ok(Some(claim)) => {
+          tokio::spawn(self.clone().perform(claim));
+        }
         Ok(None) => {
           tokio::time::timeout(Self::POLL, self.0.notify.notified())
             .await
@@ -1277,10 +1402,11 @@ mod tests {
       state.runs()[&run],
       Run {
         prompt: "bar".into(),
-        session,
+        session: Some(session),
         state: RunState::Completed {
           stop_reason: StopReason::EndTurn,
         },
+        thread,
         transcript: vec![Item::Message {
           text: "hello".into(),
         }]
@@ -1291,5 +1417,69 @@ mod tests {
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+  }
+
+  #[tokio::test]
+  async fn queue() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+      )
+      .unwrap();
+
+    let send = |text: &str| {
+      orchestrator
+        .send(
+          CommandId::generate(),
+          thread,
+          "bar".parse().unwrap(),
+          text.into(),
+        )
+        .unwrap()
+    };
+
+    let first = send("foo");
+
+    let second = send("bar");
+
+    orchestrator
+      .state()
+      .wait_for(|state| state.runs()[&first].state == RunState::Running)
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator.state().borrow().runs()[&second].state,
+      RunState::Queued,
+    );
+
+    orchestrator.cancel(second).await.unwrap();
+
+    orchestrator.cancel(first).await.unwrap();
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| state.runs()[&first].state != RunState::Running)
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(
+      state.runs()[&first].state,
+      RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+    );
+
+    assert_eq!(state.runs()[&second].state, RunState::Cancelled);
   }
 }

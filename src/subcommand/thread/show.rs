@@ -30,7 +30,7 @@ impl Show {
       .state
       .runs()
       .iter()
-      .filter(|(_, run)| remote.owns(self.thread, run.session))
+      .filter(|(_, run)| run.thread == self.thread)
       .map(|(id, run)| ShownRun { id: *id, run })
       .collect::<Vec<ShownRun>>();
 
@@ -58,6 +58,8 @@ impl Show {
       match &run.state {
         RunState::Completed { stop_reason } => println!("[{stop_reason:?}]"),
         RunState::Failed { message } => println!("[failed: {message}]"),
+        RunState::Cancelled => println!("[cancelled]"),
+        RunState::Queued => println!("[queued]"),
         RunState::Running => println!("[running]"),
       }
     }

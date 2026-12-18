@@ -77,6 +77,27 @@ pub async fn conformance(driver: &dyn Driver, request: OpenSession) {
     format!("request `{request}` is not open"),
   );
 
+  let run = RunId::generate();
+
+  session.interrupt(run).unwrap();
+
+  session
+    .start_turn(TurnInput {
+      run,
+      text: "foo".into(),
+    })
+    .unwrap();
+
+  assert_eq!(
+    events.recv().await.unwrap(),
+    ProviderEvent::TurnEnded {
+      outcome: TurnOutcome::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+      run,
+    },
+  );
+
   for close in [false, true] {
     let run = RunId::generate();
 

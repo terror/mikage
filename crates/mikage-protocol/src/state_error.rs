@@ -60,6 +60,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("run `{id}` is not queued"))]
+  RunNotQueued {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("session `{id}` has a running run"))]
   SessionBusy {
     backtrace: Option<Backtrace>,
@@ -79,6 +84,12 @@ pub enum StateError {
   SessionNotFound {
     backtrace: Option<Backtrace>,
     id: SessionId,
+  },
+  #[snafu(display("session `{session}` does not belong to thread `{thread}`"))]
+  SessionThread {
+    backtrace: Option<Backtrace>,
+    session: SessionId,
+    thread: ThreadId,
   },
   #[snafu(display("thread `{id}` is closed"))]
   ThreadClosed {

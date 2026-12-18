@@ -3,8 +3,17 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub(crate) enum Effect {
-  AddWorktree { thread: ThreadId },
-  RemoveWorktree { thread: ThreadId },
+  AddWorktree {
+    thread: ThreadId,
+  },
+  RemoveWorktree {
+    thread: ThreadId,
+  },
+  StartTurn {
+    harness: HarnessName,
+    run: RunId,
+    thread: ThreadId,
+  },
 }
 
 impl Effect {
@@ -15,12 +24,26 @@ impl Effect {
         thread: *thread,
       }],
       Self::RemoveWorktree { .. } => Vec::new(),
+      Self::StartTurn { run, .. } => vec![Event::RunFailed {
+        id: *run,
+        message: message.into(),
+        transcript: Transcript::default(),
+      }],
+    }
+  }
+
+  pub(crate) fn retryable(&self) -> bool {
+    match self {
+      Self::AddWorktree { .. } | Self::RemoveWorktree { .. } => true,
+      Self::StartTurn { .. } => false,
     }
   }
 
   pub(crate) fn thread(&self) -> ThreadId {
     match self {
-      Self::AddWorktree { thread } | Self::RemoveWorktree { thread } => *thread,
+      Self::AddWorktree { thread }
+      | Self::RemoveWorktree { thread }
+      | Self::StartTurn { thread, .. } => *thread,
     }
   }
 }

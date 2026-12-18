@@ -266,11 +266,7 @@ fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
 
   let data = &s.model.runs()[&run];
 
-  let items = s
-    .streams
-    .get(&data.session)
-    .unwrap_or(&data.transcript)
-    .items();
+  let items = s.streams.get(&run).unwrap_or(&data.transcript).items();
 
   let elapsed = s
     .timings

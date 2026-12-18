@@ -22,10 +22,11 @@ impl Status {
     };
 
     match last.state {
-      RunState::Running if s.offline => Self::Unknown,
-      RunState::Running => Self::Working,
+      RunState::Queued | RunState::Running if s.offline => Self::Unknown,
+      RunState::Queued | RunState::Running => Self::Working,
       _ if !unseen => Self::Idle,
-      RunState::Completed {
+      RunState::Cancelled
+      | RunState::Completed {
         stop_reason: StopReason::Cancelled,
       } => Self::Stopped,
       RunState::Completed { .. } => Self::Unread,

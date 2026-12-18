@@ -20,20 +20,13 @@ impl Send {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
-    let session = match remote.sessions(self.thread).first() {
-      Some(session) => *session,
-      None => {
-        remote
-          .client
-          .start_session(self.thread, self.harness)
-          .await?
-      }
-    };
-
-    let run = remote.client.prompt(session, &self.prompt).await?;
+    let run = remote
+      .client
+      .send(self.thread, self.harness, &self.prompt)
+      .await?;
 
     if self.json {
-      json(&serde_json::json!({ "run": run, "session": session }));
+      json(&serde_json::json!({ "run": run }));
     } else {
       println!("{run}");
     }

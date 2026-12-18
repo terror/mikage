@@ -23,6 +23,9 @@ pub enum Event {
     name: String,
     root: Utf8PathBuf,
   },
+  RunCancelled {
+    id: RunId,
+  },
   RunCompleted {
     id: RunId,
     stop_reason: StopReason,
@@ -34,6 +37,11 @@ pub enum Event {
     message: String,
     #[serde(default, skip_serializing_if = "Transcript::is_empty")]
     transcript: Transcript,
+  },
+  RunQueued {
+    id: RunId,
+    prompt: String,
+    thread: ThreadId,
   },
   RunStarted {
     id: RunId,

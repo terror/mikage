@@ -19,6 +19,8 @@ impl AcpSession {
   ) {
     let mut pending = None::<(RunId, PromptFuture)>;
 
+    let mut interrupted = None::<RunId>;
+
     loop {
       tokio::select! {
         biased;
@@ -75,10 +77,34 @@ impl AcpSession {
 
           events.send(ProviderEvent::TurnEnded { outcome, run }).ok();
         }
+        Some(run) = channels.interrupts.recv() => {
+          if pending.as_ref().is_some_and(|(current, _)| *current == run) {
+            let client = agent.client.clone();
+
+            let notification = v1::CancelNotification::new(acp.clone());
+
+            tokio::spawn(async move { client.notify(notification).await });
+          } else {
+            interrupted = Some(run);
+          }
+        }
         turn = channels.turns.recv(), if pending.is_none() => {
           let Some(TurnInput { run, text }) = turn else {
             break;
           };
+
+          if interrupted == Some(run) {
+            events
+              .send(ProviderEvent::TurnEnded {
+                outcome: TurnOutcome::Completed {
+                  stop_reason: StopReason::Cancelled,
+                },
+                run,
+              })
+              .ok();
+
+            continue;
+          }
 
           let client = agent.client.clone();
 
@@ -91,15 +117,6 @@ impl AcpSession {
             run,
             Box::pin(async move { client.request(request).await }),
           ));
-        }
-        Some(run) = channels.interrupts.recv() => {
-          if pending.as_ref().is_some_and(|(current, _)| *current == run) {
-            let client = agent.client.clone();
-
-            let notification = v1::CancelNotification::new(acp.clone());
-
-            tokio::spawn(async move { client.notify(notification).await });
-          }
         }
         _ = &mut channels.stop => break,
       }

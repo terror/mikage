@@ -135,7 +135,9 @@ impl Run {
         println!("\n{stop_reason:?}: {worktree}");
       }
       RunState::Failed { message } => println!("\nfailed: {message}"),
-      RunState::Running => unreachable!(),
+      RunState::Cancelled | RunState::Queued | RunState::Running => {
+        unreachable!()
+      }
     }
 
     Ok(())

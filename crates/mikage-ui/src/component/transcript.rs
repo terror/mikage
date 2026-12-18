@@ -145,7 +145,10 @@ fn footer(
 
   let mut parts = Vec::new();
 
-  if let Some(session) = s.model.sessions().get(&run.session) {
+  if let Some(session) = run
+    .session
+    .and_then(|session| s.model.sessions().get(&session))
+  {
     parts.push(session.harness.to_string());
   }
 
@@ -199,13 +202,21 @@ fn marker(theme: &Theme, approval: &Approval) -> El {
     )
 }
 
+fn note(theme: &Theme, label: &str) -> El {
+  row().h(22.0).mt(space::SPACE_2).center_y().child(
+    text(label.to_owned())
+      .font(typography::CAPTION)
+      .color(theme.palette.ink_tertiary),
+  )
+}
+
 fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   let p = theme.palette;
 
   let running = run.state == RunState::Running;
 
   let transcript = if running {
-    s.streams.get(&run.session).unwrap_or(&run.transcript)
+    s.streams.get(&id).unwrap_or(&run.transcript)
   } else {
     &run.transcript
   };
@@ -353,8 +364,8 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
     if running
       && let Some((_, approval)) = s
-        .pending(s.model.sessions()[&run.session].thread)
-        .filter(|(_, approval)| approval.session == run.session)
+        .pending(run.thread)
+        .filter(|(_, approval)| Some(approval.session) == run.session)
     {
       body = body.child(marker(theme, approval).mt(space::SPACE_1));
     }
@@ -373,6 +384,12 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     RunState::Failed { message } => {
       body = body.child(failed(theme, id, message, elapsed));
     }
+    RunState::Cancelled => {
+      body = body.child(note(theme, "Cancelled").key(format!("run-{id}/note")));
+    }
+    RunState::Queued => {
+      body = body.child(note(theme, "Queued").key(format!("run-{id}/note")));
+    }
     RunState::Running => {}
   }
 
@@ -389,12 +406,11 @@ pub(crate) fn transcript(
   thread: ThreadId,
   now: i64,
 ) -> El {
-  let runs = s.model.runs().iter().filter(|(_, run)| {
-    s.model
-      .sessions()
-      .get(&run.session)
-      .is_some_and(|session| session.thread == thread)
-  });
+  let runs = s
+    .model
+    .runs()
+    .iter()
+    .filter(|(_, run)| run.thread == thread);
 
   col()
     .key("transcript")
