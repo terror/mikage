@@ -14,7 +14,6 @@ pub(crate) const DANGER: Swatch = Swatch::new(0xf07a_72ff, 0xb835_2dff);
 
 pub(crate) const DANGER_WASH: Swatch = Swatch::new(0xf07a_7214, 0xb835_2d0f);
 
-#[cfg(test)]
 pub(crate) const DIFF_ADD_TINTED: Swatch =
   Swatch::new(0x7fcf_9aff, 0x1a70_40ff);
 

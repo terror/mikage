@@ -11,6 +11,7 @@ pub(crate) mod change;
 pub(crate) mod chip;
 pub(crate) mod composer;
 pub(crate) mod count;
+pub(crate) mod details;
 pub(crate) mod elapsed;
 pub(crate) mod empty_state;
 pub(crate) mod glyph;

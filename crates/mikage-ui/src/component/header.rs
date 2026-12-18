@@ -1,12 +1,12 @@
 use super::*;
 
-pub(crate) const HEIGHT: f32 = 48.0;
+const BADGE: TextStyle = TextStyle::new(8.5, 700.0).lh(10.0);
 
-const WIDE: f32 = 900.0;
+const CRUMB: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
-const WORKTREE: f32 = 640.0;
+pub(crate) const HEIGHT: f32 = 52.0;
 
-pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
+pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
   let p = theme.palette;
 
   let (project, thread) = match s.selection {
@@ -19,6 +19,7 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
   };
 
   let mut crumb = row()
+    .key("crumb")
     .gap(space::SPACE_1_5)
     .center_y()
     .grow(1.0)
@@ -40,24 +41,40 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
   }
 
   if let Some(project) = project.and_then(|id| s.model.projects().get(&id)) {
+    let initial = project
+      .name
+      .chars()
+      .next()
+      .map_or_else(String::new, |initial| initial.to_uppercase().to_string());
+
+    crumb = crumb.child(
+      el()
+        .size(14.0, 14.0)
+        .center()
+        .radius(3.5)
+        .fill(p.fill_selected)
+        .child(text(initial).font(BADGE).color(p.ink_secondary)),
+    );
+
     crumb = if thread.is_some() {
       crumb
         .child(
           text(project.name.clone())
-            .font(typography::UI)
-            .color(p.ink_tertiary),
+            .font(CRUMB)
+            .color(p.ink_secondary),
         )
-        .child(text("/").font(typography::UI).color(p.ink_tertiary))
+        .child(
+          text("/")
+            .font(CRUMB)
+            .color(p.ink_secondary)
+            .mx(space::SPACE_1_5),
+        )
     } else {
-      crumb.child(
-        text(project.name.clone())
-          .font(typography::UI_STRONG)
-          .color(p.ink),
-      )
+      crumb.child(text(project.name.clone()).font(CRUMB).color(p.ink))
     };
   }
 
-  let mut chips = row().gap(space::SPACE_1_5).center_y();
+  let mut chips = row().key("chips").gap(space::SPACE_1).center_y();
 
   if s.selection == Selection::Now {
     crumb = crumb.child(text("Now").font(typography::UI_STRONG).color(p.ink));
@@ -97,108 +114,46 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
   {
     crumb = crumb.child(
       text(thread.title.clone())
-        .font(typography::UI_STRONG)
+        .font(CRUMB)
         .color(p.ink)
         .truncate_fade()
         .shrink()
         .min_w(0.0),
     );
 
-    let worktree = thread
-      .worktree
-      .file_name()
-      .unwrap_or(thread.worktree.as_str())
-      .to_owned();
+    let toggle = |key: &str, glyph: &'static Icon, help: &str, on: bool| {
+      icon_button::icon_button(theme, key, glyph, 28.0, help)
+        .radius(radius::MD)
+        .fill(if on { p.fill_hover } else { Color::TRANSPARENT })
+    };
 
-    if width >= WORKTREE {
-      chips = chips.child(
-        chip::chip(
-          theme,
-          Some(&glyph::BRANCH),
-          worktree,
-          typography::MONO_SM,
-          p.ink_secondary,
+    chips = chips
+      .child(
+        toggle(
+          "toggle-details",
+          &glyph::DETAILS,
+          "Toggle thread details",
+          s.details == Visibility::Shown,
         )
-        .key("worktree")
-        .h(24.0)
-        .max_w(200.0)
-        .help(thread.worktree.to_string()),
-      );
-    }
-
-    if !thread.changes.is_empty() {
-      let (additions, deletions) = inspector::totals(&thread.changes);
-
-      let files = thread.changes.len();
-
-      chips = chips.child(
-        chip::chip(
-          theme,
-          None,
-          format!("+{additions} −{deletions}"),
-          typography::MONO_SM,
-          p.ink_secondary,
+        .on_press(|s: &mut State| s.details = s.details.toggle()),
+      )
+      .child(
+        toggle(
+          "toggle-panel",
+          &glyph::PANEL,
+          "Toggle right panel",
+          s.inspector == Visibility::Shown,
         )
-        .key("changes")
-        .h(24.0)
-        .fill(if s.inspector == Visibility::Shown {
-          p.fill_selected
-        } else {
-          Color::TRANSPARENT
-        })
-        .help(if files == 1 {
-          "1 changed file".to_owned()
-        } else {
-          format!("{files} changed files")
-        })
         .on_press(|s: &mut State| s.inspect()),
       );
-    }
-
-    let harness = thread.harness.as_ref().map(ToString::to_string);
-
-    if let Some(harness) = harness {
-      let status = match Status::of_session(s, id) {
-        Status::Unread => Status::Idle,
-        status => status,
-      };
-
-      let word = match status {
-        Status::Failed => "failed",
-        Status::Idle | Status::Unread => "ended",
-        Status::NeedsYou => "waiting",
-        Status::Stopped => "stopped",
-        Status::Unknown => "offline",
-        Status::Working => "working",
-      };
-
-      chips = chips.child(
-        row()
-          .key("session")
-          .h(24.0)
-          .px(space::SPACE_2_5)
-          .gap(space::SPACE_1_5)
-          .center_y()
-          .radius(radius::FULL)
-          .label(word)
-          .help(format!("This thread uses {harness}"))
-          .children(
-            (status != Status::Idle)
-              .then(|| status_glyph::status_glyph(theme, status)),
-          )
-          .children((width >= WIDE).then(|| {
-            text(word).font(typography::CAPTION).color(p.ink_secondary)
-          })),
-      );
-    }
   }
 
   let mut bar = row()
     .key("titlebar")
     .w_full()
     .h(HEIGHT)
-    .pl((inset + space::SPACE_2).max(space::SPACE_4))
-    .pr(space::SPACE_4)
+    .pl((inset + space::SPACE_2).max(space::SPACE_5))
+    .pr(space::SPACE_3)
     .gap(space::SPACE_3)
     .center_y()
     .window_drag()
@@ -208,6 +163,7 @@ pub(crate) fn header(s: &State, theme: &Theme, width: f32, inset: f32) -> El {
   if thread.is_some() {
     bar = bar.child(
       hairline(p.line)
+        .key("titlebar-rule")
         .pin(Some(0.0), None, Some(0.0), Some(0.0))
         .live_opacity(s.scrolled.smooth_with(motion::CSS_ENTER)),
     );

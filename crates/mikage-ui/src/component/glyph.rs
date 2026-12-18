@@ -42,6 +42,12 @@ pub(crate) static EYE: Icon = Icon {
   body: r#"<path d="M1.5 8C3 5 5.3 3.5 8 3.5C10.7 3.5 13 5 14.5 8C13 11 10.7 12.5 8 12.5C5.3 12.5 3 11 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static DETAILS: Icon = Icon {
+  name: "mikage-details",
+  view: 16.0,
+  body: r#"<rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 6H10.5M5.5 8.5H10.5M5.5 11H8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+};
+
 pub(crate) static FILE: Icon = Icon {
   name: "mikage-file",
   view: 16.0,
@@ -64,6 +70,12 @@ pub(crate) static MORE: Icon = Icon {
   name: "mikage-more",
   view: 16.0,
   body: r#"<circle cx="3.5" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="12.5" cy="8" r="1.25" fill="currentColor"/>"#,
+};
+
+pub(crate) static PANEL: Icon = Icon {
+  name: "mikage-panel",
+  view: 16.0,
+  body: r#"<rect x="2" y="2.5" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10 2.5V13.5" fill="none" stroke="currentColor" stroke-width="1.4"/>"#,
 };
 
 pub(crate) static PENCIL: Icon = Icon {

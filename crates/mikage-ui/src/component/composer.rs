@@ -148,12 +148,9 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .gap(space::SPACE_1_5)
         .center_y()
         .children(branch(s, theme))
-        .child(el().grow(1.0))
-        .children(
-          (state == SendState::Send).then(|| keycap::keycap(theme, &["↩"])),
-        )
+        .child(el().key("toolbar-spacer").grow(1.0))
         .child(picker::picker(s, theme))
-        .child(send(theme, state, running)),
+        .child(send(theme, state, running).key("send")),
     )
 }
 

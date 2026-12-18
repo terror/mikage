@@ -1,22 +1,38 @@
 use super::*;
 
-fn body(s: &State, theme: &Theme, now: i64) -> El {
+const DETAILED: f32 = 996.0;
+
+fn body(s: &State, theme: &Theme, now: i64, width: f32) -> El {
   if s.selection == Selection::Now {
     return now::now(s, theme, now);
   }
 
   if let Selection::Thread(thread) = s.selection {
+    let details = s
+      .model
+      .threads()
+      .get(&thread)
+      .filter(|_| s.details == Visibility::Shown && width >= DETAILED);
+
+    let inset = if details.is_some() {
+      details::WIDTH + space::SPACE_6
+    } else {
+      0.0
+    };
+
     return col()
       .key("body")
       .w_full()
       .grow(1.0)
       .shrink()
       .min_h(0.0)
-      .child(transcript::transcript(s, theme, thread, now))
+      .child(transcript::transcript(s, theme, thread, now, inset))
       .child(
         col()
+          .key("composer-dock")
           .w_full()
           .px(space::SPACE_6)
+          .pr(space::SPACE_6 + inset)
           .pb(space::SPACE_4)
           .items_center()
           .child(
@@ -25,7 +41,15 @@ fn body(s: &State, theme: &Theme, now: i64) -> El {
               .max_w(composer::WIDTH)
               .child(composer::composer(s, theme, now)),
           ),
-      );
+      )
+      .children(details.map(|thread| {
+        details::details(s, theme, thread).pin(
+          None,
+          Some(space::SPACE_3),
+          Some(space::SPACE_3),
+          None,
+        )
+      }));
   }
 
   match s.hero() {
@@ -237,9 +261,9 @@ fn main(s: &State, theme: &Theme, now: i64, width: f32, inset: f32) -> El {
     .h_full()
     .min_h(0.0)
     .fill(theme.palette.bg_page)
-    .child(header::header(s, theme, width, inset))
+    .child(header::header(s, theme, inset))
     .children(banner::banner(s, theme))
-    .child(body(s, theme, now))
+    .child(body(s, theme, now, width))
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {

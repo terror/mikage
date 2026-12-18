@@ -34,10 +34,6 @@ impl Status {
     }
   }
 
-  pub(crate) fn of_session(s: &State, thread: ThreadId) -> Self {
-    Self::of(s, thread, true)
-  }
-
   pub(crate) fn of_thread(s: &State, thread: ThreadId) -> Self {
     Self::of(s, thread, s.model.unread(thread).is_some())
   }
@@ -183,8 +179,6 @@ mod tests {
       apply(&mut state, Event::ThreadViewed { run, thread }),
       Status::Idle,
     );
-
-    assert_eq!(Status::of_session(&state, thread), Status::Failed);
   }
 
   #[test]

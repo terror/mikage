@@ -424,6 +424,7 @@ pub(crate) fn transcript(
   theme: &Theme,
   thread: ThreadId,
   now: i64,
+  inset: f32,
 ) -> El {
   let runs = s
     .model
@@ -435,6 +436,7 @@ pub(crate) fn transcript(
     .key("transcript")
     .w_full()
     .px(space::SPACE_6)
+    .pr(space::SPACE_6 + inset)
     .pt(space::SPACE_10)
     .pb(space::SPACE_12)
     .items_center()

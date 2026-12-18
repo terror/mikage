@@ -14,8 +14,8 @@ Shell
 | --- | --- | --- | --- |
 | Page | Black page, `#040404` sidebar, 1px border at 8% white | Same | match |
 | Sidebar width | 256 | 256 | match |
-| Header | 52 tall, 20 side padding; breadcrumb `project / title`; right: thread details, terminal drawer and right panel toggles | Breadcrumb, then branch chip, diffstat and status on the right | partial |
-| Thread details column | 276-wide card column at the top right: environment, open in editor, project scripts, branch, commit, changes with diffstat; content centers in the space left of it | Branch and diffstat live in the header | missing |
+| Header | 52 tall, 20 side padding; breadcrumb: 14px project badge, `project / title` at 14/500; right: 28px thread details, terminal drawer and right panel toggles, radius 8 | Same, without the terminal toggle | partial |
+| Thread details | 280-wide card 12 from the top right (radius 16, `#111` at 84%, 10% ring, 32-tall 13/500 rows): environment, open in editor (split button with chooser), project scripts, then branch, commit (split), `Changes Uncommitted +N −N`; the column centers in the space left of it; hidden when the right panel is open | Card with worktree (reveals in Finder), open in editor with chooser (Zed, Cursor, VS Code, Xcode, Finder), changes; no project scripts, branch or commit rows yet | partial |
 | Terminal drawer | Bottom drawer with split, new and delete controls | None | missing |
 
 Sidebar
