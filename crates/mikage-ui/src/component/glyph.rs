@@ -42,6 +42,12 @@ pub(crate) static EYE: Icon = Icon {
   body: r#"<path d="M1.5 8C3 5 5.3 3.5 8 3.5C10.7 3.5 13 5 14.5 8C13 11 10.7 12.5 8 12.5C5.3 12.5 3 11 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static FILE: Icon = Icon {
+  name: "mikage-file",
+  view: 16.0,
+  body: r#"<path d="M4 2.5H9.5L12.5 5.5V13C12.5 13.28 12.28 13.5 12 13.5H4C3.72 13.5 3.5 13.28 3.5 13V3C3.5 2.72 3.72 2.5 4 2.5Z M9.5 2.5V5.5H12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static FOLDER: Icon = Icon {
   name: "mikage-folder",
   view: 16.0,

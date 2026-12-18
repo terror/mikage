@@ -7,6 +7,7 @@ pub(crate) enum Message {
   Diff(ThreadId, Vec<FileDiff>),
   Disconnected,
   Error(String),
+  Files((ProjectId, Option<ThreadId>), Vec<String>),
   Harnesses(Vec<HarnessName>),
   Notification(Notification),
   Select(Selection),

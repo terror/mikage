@@ -36,6 +36,11 @@ pub enum Command {
   EndSession {
     session: SessionId,
   },
+  Files {
+    project: ProjectId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thread: Option<ThreadId>,
+  },
   Harnesses,
   Message {
     from: ThreadId,

@@ -554,6 +554,16 @@ impl Orchestrator {
         self.end_session(session).await?;
         Ok(Response::Done)
       }
+      Command::Files { project, thread } => {
+        let root = match thread {
+          Some(thread) => self.thread(thread)?.worktree,
+          None => self.project(project)?.root,
+        };
+
+        Ok(Response::Files {
+          files: Repository::discover(&root).await?.files().await?,
+        })
+      }
       Command::Harnesses => Ok(Response::Harnesses {
         harnesses: self
           .0

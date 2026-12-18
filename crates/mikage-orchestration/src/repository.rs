@@ -90,6 +90,34 @@ impl Repository {
     })
   }
 
+  pub(crate) async fn files(&self) -> Result<Vec<String>> {
+    let output = Self::output(
+      &self.root,
+      &[
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+      ],
+      None,
+    )
+    .await?;
+
+    let mut files = output
+      .split(|byte| *byte == 0)
+      .filter(|file| !file.is_empty())
+      .filter_map(|file| str::from_utf8(file).ok())
+      .map(str::to_owned)
+      .collect::<Vec<String>>();
+
+    files.sort();
+
+    files.dedup();
+
+    Ok(files)
+  }
+
   async fn git(dir: &Utf8Path, args: &[&str]) -> Result<String> {
     let command = args.join(" ");
 
@@ -294,6 +322,33 @@ mod tests {
 
       fixture
     }
+  }
+
+  #[tokio::test]
+  async fn files() {
+    let fixture = Fixture::repository();
+
+    std::fs::write(fixture.path.join(".gitignore"), "baz\n").unwrap();
+
+    std::fs::write(fixture.path.join("foo"), "").unwrap();
+
+    std::fs::write(fixture.path.join("baz"), "").unwrap();
+
+    std::fs::create_dir(fixture.path.join("bar")).unwrap();
+
+    std::fs::write(fixture.path.join("bar/qux"), "").unwrap();
+
+    fixture.git(&["add", "foo"]);
+
+    assert_eq!(
+      Repository::discover(&fixture.path)
+        .await
+        .unwrap()
+        .files()
+        .await
+        .unwrap(),
+      [".gitignore", "bar/qux", "foo"],
+    );
   }
 
   #[tokio::test]

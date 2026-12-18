@@ -215,6 +215,17 @@ impl Client {
       .await
   }
 
+  pub async fn files(
+    &self,
+    project: ProjectId,
+    thread: Option<ThreadId>,
+  ) -> Result<Vec<String>> {
+    match self.execute(Command::Files { project, thread }).await? {
+      Response::Files { files } => Ok(files),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   pub async fn harnesses(&self) -> Result<Vec<HarnessName>> {
     match self.execute(Command::Harnesses).await? {
       Response::Harnesses { harnesses } => Ok(harnesses),

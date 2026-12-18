@@ -19,6 +19,7 @@ pub(crate) struct State {
   pub(crate) dismissed: Option<String>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
+  pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) harness: HarnessName,
   pub(crate) harnesses: Vec<HarnessName>,
   pub(crate) inspector: Visibility,
@@ -224,17 +225,50 @@ impl State {
     self.configure(option, value);
   }
 
-  pub(crate) fn complete(&mut self, name: &str) {
-    self.composer = TextEdit::new(format!("/{name} "));
+  pub(crate) fn complete(&mut self, index: usize) -> bool {
+    let text = &self.composer.text;
+
+    let completed = match self
+      .completions()
+      .and_then(|completions| completions.get(index).copied())
+    {
+      Some(Completion::Command(command)) => format!("/{} ", command.name),
+      Some(Completion::File(path)) => {
+        let query = self.mention().map_or(0, str::len);
+        format!("{}@{path} ", &text[..text.len() - query - 1])
+      }
+      None => return false,
+    };
+
+    self.composer = TextEdit::new(completed);
     self.slash = Highlight::default();
+
+    true
   }
 
-  pub(crate) fn completions(&self) -> Option<Vec<&SlashCommand>> {
+  pub(crate) fn completions(&self) -> Option<Vec<Completion<'_>>> {
+    if self.dismissed.as_deref() == Some(self.composer.text.as_str()) {
+      return None;
+    }
+
+    if let Some(query) = self.mention() {
+      let files = self
+        .scope()
+        .and_then(|scope| self.files.get(&scope))
+        .and_then(Option::as_deref)
+        .unwrap_or_default();
+
+      return Some(
+        matching(files, query)
+          .into_iter()
+          .map(Completion::File)
+          .collect(),
+      );
+    }
+
     let query = self.composer.text.strip_prefix('/')?;
 
-    if query.contains(char::is_whitespace)
-      || self.dismissed.as_deref() == Some(self.composer.text.as_str())
-    {
+    if query.contains(char::is_whitespace) {
       return None;
     }
 
@@ -265,7 +299,7 @@ impl State {
 
     completions.sort_by_key(|command| !command.name.starts_with(query));
 
-    Some(completions)
+    Some(completions.into_iter().map(Completion::Command).collect())
   }
 
   pub(crate) fn configure(&mut self, option: String, value: String) {
@@ -398,12 +432,30 @@ impl State {
       Ok(())
     });
   }
+  fn list_files(&mut self, scope: (ProjectId, Option<ThreadId>)) {
+    self.files.insert(scope, None);
+
+    self.spawn(move |client, sender| async move {
+      let files = client.files(scope.0, scope.1).await?;
+      sender.send(Message::Files(scope, files)).ok();
+      Ok(())
+    });
+  }
 
   pub(crate) fn locked(&self) -> Option<&HarnessName> {
     self
       .thread()
       .and_then(|thread| self.model.threads().get(&thread))
       .and_then(|thread| thread.harness.as_ref())
+  }
+  pub(crate) fn mention(&self) -> Option<&str> {
+    let text = &self.composer.text;
+
+    if text.ends_with(char::is_whitespace) {
+      return None;
+    }
+
+    text.rsplit(char::is_whitespace).next()?.strip_prefix('@')
   }
 
   pub(crate) fn models(
@@ -460,6 +512,7 @@ impl State {
       dismissed: None,
       error: None,
       expanded: HashSet::new(),
+      files: HashMap::new(),
       inspector: Visibility::Hidden,
       harness: HARNESS.parse().unwrap(),
       harnesses: Vec::new(),
@@ -584,6 +637,14 @@ impl State {
       self.list_branches(project);
     }
 
+    if self.connection.is_some()
+      && self.mention().is_some()
+      && let Some(scope) = self.scope()
+      && !self.files.contains_key(&scope)
+    {
+      self.list_files(scope);
+    }
+
     for alert in self.alerts.drain(..) {
       alert.post();
     }
@@ -641,6 +702,9 @@ impl State {
     match message {
       Message::Branches(project, branches, current) => {
         self.branches.insert(project, (branches, current));
+      }
+      Message::Files(scope, files) => {
+        self.files.insert(scope, Some(files));
       }
       Message::CancelFailed(run) => {
         self.stopping.remove(&run);
@@ -807,6 +871,10 @@ impl State {
       .map(|(id, _)| *id)
   }
 
+  pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
+    Some((self.project()?, self.thread()))
+  }
+
   pub(crate) fn select(&mut self, selection: Selection) {
     self.base = None;
     self.cursor = 0;
@@ -927,6 +995,7 @@ impl State {
 
     if self.send(text) {
       self.composer = TextEdit::default();
+      self.files.clear();
     }
   }
 
@@ -1044,6 +1113,36 @@ fn expand_home(path: &str, home: Option<&Utf8Path>) -> Utf8PathBuf {
   }
 }
 
+fn matching<'a>(files: &'a [String], query: &str) -> Vec<&'a str> {
+  const LIMIT: usize = 50;
+
+  let fold = rune_kit::search::Fold::default();
+
+  let found =
+    |text: &str| query.is_empty() || !fold.find(text, query).is_empty();
+
+  let mut matches = files
+    .iter()
+    .map(String::as_str)
+    .filter(|path| found(path))
+    .collect::<Vec<&str>>();
+
+  matches.sort_by_cached_key(|path| {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    (
+      fold
+        .find(name, query)
+        .first()
+        .is_none_or(|range| range.start != 0),
+      !found(name),
+    )
+  });
+
+  matches.truncate(LIMIT);
+
+  matches
+}
+
 #[cfg(test)]
 mod tests {
   use {
@@ -1061,7 +1160,10 @@ mod tests {
       state.completions().map(|completions| {
         completions
           .into_iter()
-          .map(|command| command.name.clone())
+          .map(|completion| match completion {
+            Completion::Command(command) => command.name.clone(),
+            Completion::File(path) => path.to_owned(),
+          })
           .collect::<Vec<String>>()
       })
     };
@@ -1089,9 +1191,42 @@ mod tests {
 
     assert_eq!(names(&state), None);
 
-    state.complete("init");
+    state.composer = TextEdit::new("/re");
 
-    assert_eq!(state.composer.text, "/init ");
+    assert!(state.complete(1));
+
+    assert_eq!(state.composer.text, "/release-notes ");
+
+    state.files.insert(
+      state.scope().unwrap(),
+      Some(vec!["bar/foo.rs".into(), "foo/bar.rs".into(), "baz".into()]),
+    );
+
+    state.composer = TextEdit::new("see @");
+
+    assert_eq!(
+      names(&state),
+      Some(vec!["bar/foo.rs".into(), "foo/bar.rs".into(), "baz".into()]),
+    );
+
+    state.composer = TextEdit::new("see @ba");
+
+    assert_eq!(
+      names(&state),
+      Some(vec!["foo/bar.rs".into(), "baz".into(), "bar/foo.rs".into()]),
+    );
+
+    state.composer = TextEdit::new("see @ba ");
+
+    assert_eq!(names(&state), None);
+
+    state.composer = TextEdit::new("see @ba");
+
+    assert!(state.complete(2));
+
+    assert_eq!(state.composer.text, "see @bar/foo.rs ");
+
+    assert!(!state.complete(0));
   }
 
   #[test]

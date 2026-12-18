@@ -1,5 +1,7 @@
 use super::*;
 
+const PLACEHOLDER: &str = "Ask anything. @ files, / commands";
+
 pub(crate) const WIDTH: f32 = 652.0;
 
 pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
@@ -101,11 +103,10 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let draft = !s.composer.text.trim().is_empty();
 
-  let placeholder = match (s.offline, s.thread(), running) {
-    (true, _, _) => "Offline. Your draft is kept.",
-    (false, None, _) => "Describe a task",
-    (false, Some(_), Some(_)) => "Running · esc to stop",
-    (false, Some(_), None) => "Reply",
+  let placeholder = match (s.offline, running) {
+    (true, _) => "Offline. Your draft is kept.",
+    (false, Some(_)) => "Running · esc to stop",
+    (false, None) => PLACEHOLDER,
   };
 
   let field = text_input(&s.composer, typography::BODY)
@@ -197,8 +198,22 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
   let start = chosen.saturating_sub(ROWS - 1);
 
   let rows = completions.iter().enumerate().skip(start).take(ROWS).map(
-    |(index, command)| {
-      let name = command.name.clone();
+    |(index, completion)| {
+      let (glyph, name, detail) = match completion {
+        Completion::Command(command) => (
+          None,
+          format!("/{}", command.name),
+          command.description.clone(),
+        ),
+        Completion::File(path) => {
+          let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
+          (
+            Some(icon(&glyph::FILE, 14.0).color(p.ink_tertiary)),
+            name.to_owned(),
+            directory.to_owned(),
+          )
+        }
+      };
 
       row()
         .key(format!("slash-{index}"))
@@ -219,8 +234,9 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
           p.fill_hover
         })
         .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .children(glyph)
         .child(
-          text(format!("/{}", command.name))
+          text(name)
             .font(typography::LABEL)
             .color(p.ink)
             .truncate_fade()
@@ -228,17 +244,17 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
             .shrink(),
         )
         .child(
-          text(command.description.clone())
+          text(detail.clone())
             .font(typography::CAPTION)
             .color(p.ink_secondary)
             .truncate_fade()
             .grow(1.0)
             .shrink()
             .min_w(0.0)
-            .help(command.description.clone()),
+            .help(detail),
         )
         .on_press(move |s: &mut State, tx: &mut Tx| {
-          s.complete(&name);
+          s.complete(index);
           tx.focus("composer", false);
         })
     },
@@ -246,9 +262,20 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
 
   let empty = completions.is_empty().then(|| {
     el().w_full().h(30.0).px(space::SPACE_2).center_y().child(
-      text("No matching command.")
-        .font(typography::CAPTION)
-        .color(p.ink_secondary),
+      text(match s.mention() {
+        None => "No matching command.",
+        Some(_)
+          if s
+            .scope()
+            .and_then(|scope| s.files.get(&scope))
+            .is_some_and(Option::is_some) =>
+        {
+          "No matching files."
+        }
+        Some(_) => "Searching workspace files...",
+      })
+      .font(typography::CAPTION)
+      .color(p.ink_secondary),
     )
   });
 

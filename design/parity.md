@@ -44,7 +44,8 @@ Composer
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Card | Placeholder `Ask anything. @ files, $ skills, / commands`; attach button bottom left; model trigger, voice and send bottom right | Placeholder `Describe a task` / `Reply`; branch chip, model trigger, send | partial |
+| Card | Placeholder `Ask anything. @ files, $ skills, / commands`; attach button bottom left; model trigger, voice and send bottom right | Placeholder `Ask anything. @ files, / commands`; branch chip, model trigger, send | partial |
+| File mentions | `@` opens a `Files and folders` drawer (28 rows, file-type icon, 12/500 name, dim directory); `Searching workspace files...` while it lists, about 5s on first use | Same drawer, listed by `git ls-files` in the thread's worktree and cached until the next send | match |
 | Model picker | 552x391 popover: 44 provider rail, 316 searchable model list, 192 reasoning column, 45 footer | Same layout | match |
 | Slash menu | Drawer under the card's top edge, max 288 tall, `No matching command.` | Same | match |
 | Permissions | Mode control under the card, right-aligned | Same | match |

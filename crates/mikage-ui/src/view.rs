@@ -141,9 +141,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   {
     let len = completions.len();
 
-    let chosen = completions
-      .get(s.slash.get(&s.composer.text).min(len.saturating_sub(1)))
-      .map(|command| command.name.clone());
+    let chosen = s.slash.get(&s.composer.text).min(len.saturating_sub(1));
 
     match &event.key {
       Key::Down => {
@@ -151,8 +149,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
       }
       Key::Enter | Key::Tab => {
-        if let Some(name) = chosen {
-          s.complete(&name);
+        if s.complete(chosen) {
           return true;
         }
       }

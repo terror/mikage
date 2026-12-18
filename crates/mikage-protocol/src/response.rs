@@ -16,6 +16,9 @@ pub enum Response {
     files: Vec<FileDiff>,
   },
   Done,
+  Files {
+    files: Vec<String>,
+  },
   Harnesses {
     harnesses: Vec<HarnessName>,
   },

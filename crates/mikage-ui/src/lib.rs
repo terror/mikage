@@ -3,6 +3,7 @@ use {
     action::Action,
     alert::Alert,
     backend::Backend,
+    completion::Completion,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
       button_variant::ButtonVariant, change::Change, composer, count::Count,
@@ -70,6 +71,7 @@ use {
 mod action;
 mod alert;
 mod backend;
+mod completion;
 mod component;
 mod connection;
 mod entry;
