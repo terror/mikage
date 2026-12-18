@@ -38,6 +38,7 @@ impl State {
       }
       Event::ApprovalRequested {
         id,
+        input,
         options,
         session,
         title,
@@ -52,6 +53,7 @@ impl State {
         self.approvals.insert(
           *id,
           Approval {
+            input: *input,
             options: options.clone(),
             session: *session,
             state: ApprovalState::Pending,
@@ -62,11 +64,16 @@ impl State {
       Event::ApprovalResolved { id, response } => {
         let approval = self.pending_approval(*id)?;
 
-        if let ApprovalResponse::Selected { option } = response {
-          ensure! {
+        match response {
+          ApprovalResponse::Answered { .. } => ensure! {
+            approval.input,
+            state_error::ApprovalInput { id: *id },
+          },
+          ApprovalResponse::Declined => {}
+          ApprovalResponse::Selected { option } => ensure! {
             approval.options.iter().any(|candidate| candidate.id == *option),
             state_error::ApprovalOptionNotFound { id: *id, option },
-          }
+          },
         }
 
         approval.state = ApprovalState::Resolved {
@@ -560,6 +567,7 @@ mod tests {
     fn approval_requested(&self) -> Event {
       Event::ApprovalRequested {
         id: self.approval,
+        input: false,
         options: vec![Self::option()],
         session: self.session,
         title: "baz".into(),
@@ -731,6 +739,7 @@ mod tests {
         approvals: [(
           ids.approval,
           Approval {
+            input: false,
             options: vec![Ids::option()],
             session: ids.session,
             state: ApprovalState::Resolved {

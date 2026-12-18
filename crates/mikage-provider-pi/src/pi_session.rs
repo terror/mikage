@@ -14,8 +14,7 @@ pub(crate) struct PiSession {
 }
 
 impl PiSession {
-  async fn dialog(
-    rpc: &Rpc,
+  fn dialog(
     dialogs: &Dialogs,
     events: &mpsc::UnboundedSender<ProviderEvent>,
     id: String,
@@ -50,18 +49,7 @@ impl PiSession {
           })
           .collect(),
       ),
-      "editor" | "input" => {
-        rpc
-          .send(&json!({
-            "cancelled": true,
-            "id": id,
-            "type": "extension_ui_response",
-          }))
-          .await
-          .ok();
-
-        return;
-      }
+      "editor" | "input" => (Dialog::Input, Vec::new()),
       _ => return,
     };
 
@@ -71,6 +59,7 @@ impl PiSession {
 
     events
       .send(ProviderEvent::RequestOpened {
+        input: dialog == Dialog::Input,
         options,
         request,
         title,
@@ -128,8 +117,7 @@ impl PiSession {
               (None, None) => String::new(),
             };
 
-            Self::dialog(&rpc, &dialogs, &events, id, &method, title, options)
-              .await;
+            Self::dialog(&dialogs, &events, id, &method, title, options);
           }
           Some(Record::MessageEnd { message }) if message.role == "assistant" => {
             match message.stop_reason.as_deref() {
@@ -387,7 +375,13 @@ impl Session for PiSession {
         .context(mikage_provider::error::RequestNotOpen { request })?;
 
       let record = match (response, dialog) {
-        (ApprovalResponse::Declined, _) => json!({ "cancelled": true }),
+        (ApprovalResponse::Answered { text }, Dialog::Input) => {
+          json!({ "value": text })
+        }
+        (ApprovalResponse::Answered { .. } | ApprovalResponse::Declined, _)
+        | (ApprovalResponse::Selected { .. }, Dialog::Input) => {
+          json!({ "cancelled": true })
+        }
         (ApprovalResponse::Selected { option }, Dialog::Confirm) => {
           json!({ "confirmed": option == "allow" })
         }

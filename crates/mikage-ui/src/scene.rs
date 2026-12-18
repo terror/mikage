@@ -65,6 +65,33 @@ pub(crate) fn inspector(s: &mut State) {
   ));
 }
 
+pub(crate) fn question(s: &mut State) {
+  approval(s);
+
+  let (id, approval) = s.pending(s.thread().unwrap()).unwrap();
+
+  let session = approval.session;
+
+  apply(
+    s,
+    &Event::ApprovalResolved {
+      id,
+      response: ApprovalResponse::Declined,
+    },
+  );
+
+  apply(
+    s,
+    &Event::ApprovalRequested {
+      id: ApprovalId::generate(),
+      input: true,
+      options: Vec::new(),
+      session,
+      title: "Which port should the reconnect test listen on?".into(),
+    },
+  );
+}
+
 pub(crate) fn thinking(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.bench));
@@ -241,6 +268,7 @@ fn populate(s: &mut State) -> Demo {
     s,
     &Event::ApprovalRequested {
       id: ApprovalId::generate(),
+      input: false,
       options: vec![
         ApprovalOption {
           id: "allow".into(),

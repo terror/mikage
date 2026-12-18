@@ -26,7 +26,17 @@ impl Run {
     }
   }
 
-  fn response(options: &[ApprovalOption], answer: &str) -> ApprovalResponse {
+  fn response(
+    input: bool,
+    options: &[ApprovalOption],
+    answer: &str,
+  ) -> ApprovalResponse {
+    if input && !answer.trim().is_empty() {
+      return ApprovalResponse::Answered {
+        text: answer.into(),
+      };
+    }
+
     answer
       .trim()
       .parse::<usize>()
@@ -88,6 +98,7 @@ impl Run {
 
               let Event::ApprovalRequested {
                 id,
+                input,
                 options,
                 session: requester,
                 title,
@@ -106,7 +117,11 @@ impl Run {
                 println!("  {}. {}", i + 1, option.name);
               }
 
-              print!("choice (blank to decline): ");
+              if input {
+                print!("answer (blank to decline): ");
+              } else {
+                print!("choice (blank to decline): ");
+              }
               io::stdout().flush().ok();
 
               let answer = stdin
@@ -115,7 +130,9 @@ impl Run {
                 .context(error::Stdin)?
                 .unwrap_or_default();
 
-              client.resolve(id, Self::response(&options, &answer)).await?;
+              client
+                .resolve(id, Self::response(input, &options, &answer))
+                .await?;
             }
             Notification::Tail(_) => {}
             Notification::Update(update) => {
@@ -153,7 +170,7 @@ mod tests {
   #[test]
   fn response() {
     #[track_caller]
-    fn case(answer: &str, expected: &ApprovalResponse) {
+    fn case(input: bool, answer: &str, expected: &ApprovalResponse) {
       let options = ["foo", "bar"]
         .map(|id| ApprovalOption {
           id: id.into(),
@@ -162,7 +179,7 @@ mod tests {
         })
         .to_vec();
 
-      assert_eq!(&Run::response(&options, answer), expected);
+      assert_eq!(&Run::response(input, &options, answer), expected);
     }
 
     let foo = ApprovalResponse::Selected {
@@ -173,11 +190,17 @@ mod tests {
       option: "bar".into(),
     };
 
-    case("1", &foo);
-    case("2\n", &bar);
-    case("", &ApprovalResponse::Declined);
-    case("0", &ApprovalResponse::Declined);
-    case("3", &ApprovalResponse::Declined);
-    case("foo", &ApprovalResponse::Declined);
+    case(false, "1", &foo);
+    case(false, "2\n", &bar);
+    case(false, "", &ApprovalResponse::Declined);
+    case(false, "0", &ApprovalResponse::Declined);
+    case(false, "3", &ApprovalResponse::Declined);
+    case(false, "foo", &ApprovalResponse::Declined);
+    case(
+      true,
+      "baz",
+      &ApprovalResponse::Answered { text: "baz".into() },
+    );
+    case(true, " ", &ApprovalResponse::Declined);
   }
 }

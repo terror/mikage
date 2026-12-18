@@ -51,6 +51,7 @@ impl AcpSession {
 
             events
               .send(ProviderEvent::RequestOpened {
+                input: false,
                 options,
                 request,
                 title,
@@ -263,7 +264,9 @@ impl Session for AcpSession {
         .context(mikage_provider::error::RequestNotOpen { request })?;
 
       let outcome = match response {
-        ApprovalResponse::Declined => v1::RequestPermissionOutcome::Cancelled,
+        ApprovalResponse::Answered { .. } | ApprovalResponse::Declined => {
+          v1::RequestPermissionOutcome::Cancelled
+        }
         ApprovalResponse::Selected { option } => {
           v1::RequestPermissionOutcome::Selected(
             v1::SelectedPermissionOutcome::new(option),

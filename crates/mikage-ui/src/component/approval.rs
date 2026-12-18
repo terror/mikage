@@ -51,6 +51,33 @@ pub(crate) fn approval(
     .gap(space::SPACE_2)
     .child(more(theme, id, approval));
 
+  let choices = approval
+    .options
+    .iter()
+    .all(|option| option.kind == ApprovalOptionKind::Other);
+
+  if choices {
+    for option in &approval.options {
+      actions = actions.child(option_button(
+        id,
+        option,
+        ButtonVariant::Outline,
+        &[],
+        theme,
+      ));
+    }
+  }
+
+  if approval.input {
+    actions = actions.child(
+      Button::new(format!("approval-{id}-answer"), "Answer")
+        .variant(ButtonVariant::Primary)
+        .keys(&["↩"])
+        .build(theme)
+        .on_press(|s: &mut State| s.submit()),
+    );
+  }
+
   for (kind, variant, keys) in [
     (
       ApprovalOptionKind::RejectOnce,
@@ -119,7 +146,26 @@ pub(crate) fn approval(
         )
         .child(row().h(22.0).center_y().children(meta)),
     )
+    .children(approval.input.then(|| answer(s, theme)))
     .child(actions)
+}
+
+fn answer(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let field = text_input(&s.composer, typography::BODY)
+    .key("composer")
+    .label("Answer")
+    .placeholder("Type your answer", p.ink_tertiary)
+    .color(p.ink)
+    .w_full()
+    .on_edit(|s: &mut State| &mut s.composer)
+    .on_submit(|s: &mut State, _| s.submit());
+
+  el()
+    .w_full()
+    .px(space::SPACE_1)
+    .child(auto_grow(field, 1, 6))
 }
 
 fn more(theme: &Theme, id: ApprovalId, approval: &Approval) -> El {
@@ -129,11 +175,14 @@ fn more(theme: &Theme, id: ApprovalId, approval: &Approval) -> El {
 
   let mut responses = HashMap::new();
 
+  let choices = approval
+    .options
+    .iter()
+    .all(|option| option.kind == ApprovalOptionKind::Other);
+
   for option in approval.options.iter().filter(|option| {
-    matches!(
-      option.kind,
-      ApprovalOptionKind::Other | ApprovalOptionKind::RejectAlways
-    )
+    option.kind == ApprovalOptionKind::RejectAlways
+      || (option.kind == ApprovalOptionKind::Other && !choices)
   }) {
     menu = menu.item(PopupItem::new(option.id.clone(), &option.name));
     responses.insert(

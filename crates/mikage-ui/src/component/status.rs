@@ -141,6 +141,7 @@ mod tests {
         &mut state,
         Event::ApprovalRequested {
           id: approval,
+          input: false,
           options: Vec::new(),
           session,
           title: "quux".into(),

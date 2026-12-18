@@ -38,6 +38,10 @@ pub(crate) struct State {
 
 impl State {
   pub(crate) fn approval(&self) -> Option<ApprovalId> {
+    if let Some(question) = self.question() {
+      return Some(question);
+    }
+
     if !self.composer.text.trim().is_empty() && !self.review {
       return None;
     }
@@ -337,6 +341,13 @@ impl State {
     projects
   }
 
+  pub(crate) fn question(&self) -> Option<ApprovalId> {
+    self
+      .pending(self.thread()?)
+      .filter(|(_, approval)| approval.input)
+      .map(|(id, _)| id)
+  }
+
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
     match message {
       Message::CancelFailed(run) => {
@@ -599,6 +610,12 @@ impl State {
       return;
     }
 
+    if let Some(question) = self.question() {
+      self.resolve(question, ApprovalResponse::Answered { text });
+      self.composer = TextEdit::default();
+      return;
+    }
+
     if let Some(thread) = self.thread()
       && self.running(thread).is_some()
     {
@@ -790,6 +807,31 @@ mod tests {
   }
 
   #[test]
+  fn question() {
+    let mut state = State::new();
+
+    scene::question(&mut state);
+
+    let question = state.question().unwrap();
+
+    state.composer = TextEdit::new("foo");
+
+    assert_eq!(state.approval(), Some(question));
+
+    state.submit();
+
+    assert_eq!(state.composer.text, "");
+
+    assert_eq!(state.error.as_deref(), Some(OFFLINE));
+
+    let mut state = State::new();
+
+    scene::approval(&mut state);
+
+    assert_eq!(state.question(), None);
+  }
+
+  #[test]
   fn retry() {
     let mut state = State::new();
 
@@ -965,6 +1007,7 @@ mod tests {
       },
       Event::ApprovalRequested {
         id: ApprovalId::generate(),
+        input: false,
         options: Vec::new(),
         session,
         title: "bar".into(),

@@ -9,6 +9,7 @@ pub enum ProviderEvent {
     event: AgentEvent,
   },
   RequestOpened {
+    input: bool,
     options: Vec<ApprovalOption>,
     request: ApprovalId,
     title: String,

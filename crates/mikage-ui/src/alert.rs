@@ -167,6 +167,7 @@ mod tests {
       &model,
       &Event::ApprovalRequested {
         id: ApprovalId::generate(),
+        input: false,
         options: Vec::new(),
         session: other,
         title: "qux".into(),

@@ -9,6 +9,7 @@ pub enum Event {
   },
   ApprovalRequested {
     id: ApprovalId,
+    input: bool,
     options: Vec<ApprovalOption>,
     session: SessionId,
     title: String,

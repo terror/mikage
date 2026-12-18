@@ -103,6 +103,7 @@ pub fn run() {
       ("failed", scene::failed),
       ("hero", scene::hero),
       ("inspector", scene::inspector),
+      ("question", scene::question),
       ("thinking", scene::thinking),
     ],
     setup: Some(State::setup),

@@ -1610,6 +1610,7 @@ impl Orchestrator {
         }
         ProviderEvent::ItemDelta { event } => self.stream(id, event),
         ProviderEvent::RequestOpened {
+          input,
           options,
           request,
           title,
@@ -1617,6 +1618,7 @@ impl Orchestrator {
           if self
             .append(Event::ApprovalRequested {
               id: request,
+              input,
               options,
               session: id,
               title,
@@ -1993,6 +1995,7 @@ mod tests {
       },
       Event::ApprovalRequested {
         id: approval,
+        input: false,
         options: Vec::new(),
         session,
         title: "foo".into(),
@@ -2241,6 +2244,7 @@ mod tests {
     assert_eq!(
       state.approvals()[&approval],
       Approval {
+        input: false,
         options: vec![ApprovalOption {
           id: "allow".into(),
           kind: ApprovalOptionKind::AllowOnce,
