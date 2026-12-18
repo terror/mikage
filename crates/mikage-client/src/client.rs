@@ -148,11 +148,7 @@ impl Client {
       .await
   }
 
-  pub async fn prompt(
-    &self,
-    session: SessionId,
-    text: &str,
-  ) -> Result<StopReason> {
+  pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
     match self
       .execute(Command::Prompt {
         session,
@@ -160,7 +156,7 @@ impl Client {
       })
       .await?
     {
-      Response::Prompted { stop_reason } => Ok(stop_reason),
+      Response::RunStarted { run } => Ok(run),
       response => error::UnexpectedResponse { response }.fail(),
     }
   }

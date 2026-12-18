@@ -57,22 +57,26 @@ impl Run {
 
     client.subscribe(None).await?;
 
-    let mut state = State::default();
+    let run = client.prompt(session, &self.prompt).await?;
 
-    let mut prompt = tokio::spawn({
-      let client = client.clone();
-      async move { client.prompt(session, &self.prompt).await }
-    });
+    let mut state = State::default();
 
     let mut stdin = BufReader::new(tokio::io::stdin()).lines();
 
-    let stop = loop {
+    loop {
       tokio::select! {
-        result = &mut prompt => break result.unwrap()?,
         notification = notifications.recv() => {
           match notification.context(error::ConnectionClosed)? {
             Notification::Event(record) => {
               state.apply(&record.event)?;
+
+              if state
+                .runs()
+                .get(&run)
+                .is_some_and(|run| run.state != RunState::Running)
+              {
+                break;
+              }
 
               let Event::ApprovalRequested {
                 id,
@@ -113,13 +117,19 @@ impl Run {
           }
         }
       }
-    };
+    }
 
     client.end_session(session).await?;
 
     let worktree = &state.threads()[&thread].worktree;
 
-    println!("\n{stop:?}: {worktree}");
+    match &state.runs()[&run].state {
+      RunState::Completed { stop_reason } => {
+        println!("\n{stop_reason:?}: {worktree}");
+      }
+      RunState::Failed { message } => println!("\nfailed: {message}"),
+      RunState::Running => unreachable!(),
+    }
 
     Ok(())
   }

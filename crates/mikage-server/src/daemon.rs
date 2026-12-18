@@ -107,8 +107,8 @@ impl Daemon {
         self.end_session(session).await?;
         Ok(Response::Done)
       }
-      Command::Prompt { session, text } => Ok(Response::Prompted {
-        stop_reason: self.prompt(session, &text).await?,
+      Command::Prompt { session, text } => Ok(Response::RunStarted {
+        run: self.prompt(session, &text)?,
       }),
       Command::Resolve { approval, response } => {
         self.resolve(approval, response).await?;
@@ -144,23 +144,35 @@ impl Daemon {
     })))
   }
 
-  pub async fn prompt(&self, id: SessionId, text: &str) -> Result<StopReason> {
-    let (client, session) = {
-      let live = self.0.live.lock().unwrap();
+  pub fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
+    let live = self.0.live.lock().unwrap();
 
-      let live = live.get(&id).context(error::SessionNotLive { id })?;
+    let live = live
+      .get(&session)
+      .context(error::SessionNotLive { id: session })?;
 
-      (live.client.clone(), live.session.clone())
+    let run = RunId::generate();
+
+    self.append(Event::RunStarted {
+      id: run,
+      prompt: text.into(),
+      session,
+    })?;
+
+    let prompt = Prompt {
+      run,
+      text: text.into(),
     };
 
-    let response = client
-      .request(v1::PromptRequest::new(
-        session,
-        vec![v1::ContentBlock::Text(v1::TextContent::new(text))],
-      ))
-      .await?;
+    if live.prompts.send(prompt).is_err() {
+      self.append(Event::RunFailed {
+        id: run,
+        message: "session supervisor exited".into(),
+        response: String::new(),
+      })?;
+    }
 
-    Ok(response.stop_reason.normalize())
+    Ok(run)
   }
 
   async fn request_approval(&self, session: SessionId, permission: Permission) {
@@ -272,18 +284,22 @@ impl Daemon {
       thread,
     })?;
 
-    let client = connection.agent.client.clone();
+    let (prompts, receiver) = mpsc::unbounded_channel();
 
     let (stop, stopped) = oneshot::channel();
 
-    let supervisor =
-      tokio::spawn(self.clone().supervise(id, connection.agent, stopped));
+    let supervisor = tokio::spawn(self.clone().supervise(
+      id,
+      connection.agent,
+      response.session_id,
+      receiver,
+      stopped,
+    ));
 
     self.0.live.lock().unwrap().insert(
       id,
       Live {
-        client,
-        session: response.session_id,
+        prompts,
         stop,
         supervisor,
       },
@@ -311,23 +327,85 @@ impl Daemon {
     self,
     session: SessionId,
     mut agent: Agent,
+    acp: v1::SessionId,
+    mut prompts: mpsc::UnboundedReceiver<Prompt>,
     mut stop: oneshot::Receiver<()>,
   ) {
+    let mut pending = None::<(RunId, PromptFuture)>;
+
+    let mut response = String::new();
+
     loop {
       tokio::select! {
-        _ = &mut stop => break,
+        biased;
         incoming = agent.inbox.recv() => match incoming {
           Some(Incoming::Permission(permission)) => {
             self.request_approval(session, permission).await;
           }
           Some(Incoming::Update(notification)) => {
             if let Some(event) = notification.update.normalize() {
+              if let AgentEvent::MessageChunk { text } = &event {
+                response.push_str(text);
+              }
+
               self.0.updates.send(Update { event, session }).ok();
             }
           }
           None => break,
         },
+        result = async { pending.as_mut().unwrap().1.as_mut().await },
+          if pending.is_some() =>
+        {
+          let (run, _) = pending.take().unwrap();
+
+          let response = std::mem::take(&mut response);
+
+          let event = match result {
+            Ok(result) => Event::RunCompleted {
+              id: run,
+              response,
+              stop_reason: result.stop_reason.normalize(),
+            },
+            Err(error) => Event::RunFailed {
+              id: run,
+              message: error.to_string(),
+              response,
+            },
+          };
+
+          self.append(event).ok();
+        }
+        prompt = prompts.recv(), if pending.is_none() => {
+          let Some(Prompt { run, text }) = prompt else {
+            break;
+          };
+
+          let client = agent.client.clone();
+
+          let request = v1::PromptRequest::new(
+            acp.clone(),
+            vec![v1::ContentBlock::Text(v1::TextContent::new(text))],
+          );
+
+          response.clear();
+
+          pending = Some((
+            run,
+            Box::pin(async move { client.request(request).await }),
+          ));
+        }
+        _ = &mut stop => break,
       }
+    }
+
+    if let Some((run, _)) = pending {
+      self
+        .append(Event::RunFailed {
+          id: run,
+          message: "session ended".into(),
+          response,
+        })
+        .ok();
     }
 
     agent.kill().await.ok();
@@ -354,8 +432,8 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      AgentEvent, Approval, ApprovalOption, ApprovalOptionKind, SessionState,
-      ThreadState,
+      Approval, ApprovalOption, ApprovalOptionKind, Run, RunState,
+      SessionState, StopReason, ThreadState,
     },
   };
 
@@ -370,7 +448,7 @@ mod tests {
     let session = SessionId::generate();
 
     assert_eq!(
-      daemon.prompt(session, "foo").await.unwrap_err().to_string(),
+      daemon.prompt(session, "foo").unwrap_err().to_string(),
       format!("session `{session}` is not live"),
     );
 
@@ -457,10 +535,7 @@ mod tests {
 
     let mut updates = daemon.updates();
 
-    let prompt = tokio::spawn({
-      let daemon = daemon.clone();
-      async move { daemon.prompt(session, "bar").await }
-    });
+    let run = daemon.prompt(session, "bar").unwrap();
 
     let approval = *daemon
       .state()
@@ -492,7 +567,11 @@ mod tests {
       },
     );
 
-    assert_eq!(prompt.await.unwrap().unwrap(), StopReason::EndTurn);
+    daemon
+      .state()
+      .wait_for(|state| state.runs()[&run].state != RunState::Running)
+      .await
+      .unwrap();
 
     daemon.end_session(session).await.unwrap();
 
@@ -523,6 +602,18 @@ mod tests {
         }),
         session,
         title: "qux".into(),
+      },
+    );
+
+    assert_eq!(
+      state.runs()[&run],
+      Run {
+        prompt: "bar".into(),
+        response: "hello".into(),
+        session,
+        state: RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
       },
     );
 

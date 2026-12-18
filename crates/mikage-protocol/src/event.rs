@@ -13,6 +13,21 @@ pub enum Event {
     id: ApprovalId,
     response: ApprovalResponse,
   },
+  RunCompleted {
+    id: RunId,
+    response: String,
+    stop_reason: StopReason,
+  },
+  RunFailed {
+    id: RunId,
+    message: String,
+    response: String,
+  },
+  RunStarted {
+    id: RunId,
+    prompt: String,
+    session: SessionId,
+  },
   SessionEnded {
     id: SessionId,
   },

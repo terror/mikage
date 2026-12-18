@@ -24,6 +24,26 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("run `{id}` already exists"))]
+  RunExists {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("run `{id}` already finished"))]
+  RunFinished {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("run `{id}` not found"))]
+  RunNotFound {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("session `{id}` has a running run"))]
+  SessionBusy {
+    backtrace: Option<Backtrace>,
+    id: SessionId,
+  },
   #[snafu(display("session `{id}` already ended"))]
   SessionEnded {
     backtrace: Option<Backtrace>,

@@ -1,7 +1,7 @@
 use {
   self::{
-    live::Live, outgoing::Outgoing, peer::Peer, repository::Repository,
-    store::Store,
+    live::Live, outgoing::Outgoing, peer::Peer, prompt::Prompt,
+    repository::Repository, store::Store,
   },
   camino::{Utf8Path, Utf8PathBuf},
   futures_util::{
@@ -9,13 +9,11 @@ use {
     stream::{SplitSink, SplitStream},
   },
   mikage_protocol::{
-    ApprovalId, ApprovalResponse, ClientMessage, Command, Event, HarnessName,
-    Record, Response, ServerMessage, SessionId, State, StateError, StopReason,
-    Thread, ThreadId, Update,
+    AgentEvent, ApprovalId, ApprovalResponse, ClientMessage, Command, Event,
+    HarnessName, Record, Response, RunId, ServerMessage, SessionId, State,
+    StateError, Thread, ThreadId, Update,
   },
-  mikage_provider_acp::{
-    Agent, Client, Harness, Incoming, Normalize, Permission, v1,
-  },
+  mikage_provider_acp::{Agent, Harness, Incoming, Normalize, Permission, v1},
   rusqlite::Connection,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
@@ -26,6 +24,7 @@ use {
     io::{self, Write},
     net::SocketAddr,
     os::unix::fs::OpenOptionsExt,
+    pin::Pin,
     string::FromUtf8Error,
     sync::{Arc, Mutex},
   },
@@ -59,6 +58,7 @@ mod fixture;
 mod live;
 mod outgoing;
 mod peer;
+mod prompt;
 mod repository;
 mod server;
 mod store;
@@ -66,3 +66,10 @@ mod token;
 mod worktree;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
+
+type PromptFuture = Pin<
+  Box<
+    dyn Future<Output = Result<v1::PromptResponse, mikage_provider_acp::Error>>
+      + Send,
+  >,
+>;

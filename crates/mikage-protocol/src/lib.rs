@@ -18,10 +18,11 @@ pub use self::{
   approval_response::ApprovalResponse, client_message::ClientMessage,
   command::Command, event::Event, harness_name::HarnessName,
   harness_name_error::HarnessNameError, record::Record, response::Response,
-  server_message::ServerMessage, session::Session, session_id::SessionId,
-  session_state::SessionState, state::State, state_error::StateError,
-  stop_reason::StopReason, thread::Thread, thread_id::ThreadId,
-  thread_state::ThreadState, update::Update,
+  run::Run, run_id::RunId, run_state::RunState, server_message::ServerMessage,
+  session::Session, session_id::SessionId, session_state::SessionState,
+  state::State, state_error::StateError, stop_reason::StopReason,
+  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
+  update::Update,
 };
 
 #[macro_use]
@@ -40,6 +41,9 @@ mod harness_name;
 mod harness_name_error;
 mod record;
 mod response;
+mod run;
+mod run_id;
+mod run_state;
 mod server_message;
 mod session;
 mod session_id;

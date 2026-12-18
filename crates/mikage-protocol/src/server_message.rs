@@ -33,11 +33,11 @@ mod tests {
     case(
       &ServerMessage::Response {
         id: 0,
-        response: Response::Prompted {
-          stop_reason: StopReason::EndTurn,
+        response: Response::RunStarted {
+          run: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
         },
       },
-      r#"{"type":"response","id":0,"response":{"type":"prompted","stop_reason":"end-turn"}}"#,
+      r#"{"type":"response","id":0,"response":{"type":"run-started","run":"00000000-0000-0000-0000-000000000000"}}"#,
     );
   }
 }

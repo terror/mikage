@@ -3,7 +3,7 @@ use {
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
     ApprovalId, ApprovalResponse, ClientMessage, Command, HarnessName, Record,
-    Response, ServerMessage, SessionId, StopReason, ThreadId, Update,
+    Response, RunId, ServerMessage, SessionId, ThreadId, Update,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

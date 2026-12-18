@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
   approvals: BTreeMap<ApprovalId, Approval>,
+  runs: BTreeMap<RunId, Run>,
   sessions: BTreeMap<SessionId, Session>,
   threads: BTreeMap<ThreadId, Thread>,
 }
@@ -53,8 +54,56 @@ impl State {
 
         approval.response = Some(response.clone());
       }
+      Event::RunCompleted {
+        id,
+        response,
+        stop_reason,
+      } => {
+        let run = self.running_run(*id)?;
+
+        run.response.clone_from(response);
+
+        run.state = RunState::Completed {
+          stop_reason: *stop_reason,
+        };
+      }
+      Event::RunFailed {
+        id,
+        message,
+        response,
+      } => {
+        let run = self.running_run(*id)?;
+
+        run.response.clone_from(response);
+
+        run.state = RunState::Failed {
+          message: message.clone(),
+        };
+      }
+      Event::RunStarted {
+        id,
+        prompt,
+        session,
+      } => {
+        ensure! {
+          !self.runs.contains_key(id),
+          state_error::RunExists { id: *id },
+        }
+
+        self.idle_session(*session)?;
+
+        self.runs.insert(
+          *id,
+          Run {
+            prompt: prompt.clone(),
+            response: String::new(),
+            session: *session,
+            state: RunState::Running,
+          },
+        );
+      }
       Event::SessionEnded { id } => {
-        self.running_session(*id)?.state = SessionState::Ended;
+        self.idle_session(*id)?.state = SessionState::Ended;
       }
       Event::SessionStarted {
         harness,
@@ -117,6 +166,20 @@ impl State {
     &self.approvals
   }
 
+  fn idle_session(
+    &mut self,
+    id: SessionId,
+  ) -> Result<&mut Session, StateError> {
+    ensure! {
+      !self.runs.values().any(|run| {
+        run.session == id && run.state == RunState::Running
+      }),
+      state_error::SessionBusy { id },
+    }
+
+    self.running_session(id)
+  }
+
   fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
     let thread = self
       .threads
@@ -140,6 +203,20 @@ impl State {
       .filter(|(_, approval)| approval.response.is_none())
   }
 
+  fn running_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
+    let run = self
+      .runs
+      .get_mut(&id)
+      .context(state_error::RunNotFound { id })?;
+
+    ensure! {
+      run.state == RunState::Running,
+      state_error::RunFinished { id },
+    }
+
+    Ok(run)
+  }
+
   fn running_session(
     &mut self,
     id: SessionId,
@@ -157,6 +234,10 @@ impl State {
     Ok(session)
   }
 
+  pub fn runs(&self) -> &BTreeMap<RunId, Run> {
+    &self.runs
+  }
+
   pub fn sessions(&self) -> &BTreeMap<SessionId, Session> {
     &self.sessions
   }
@@ -170,8 +251,10 @@ impl State {
 mod tests {
   use super::*;
 
+  #[derive(Clone, Copy)]
   struct Ids {
     approval: ApprovalId,
+    run: RunId,
     session: SessionId,
     thread: ThreadId,
   }
@@ -202,6 +285,7 @@ mod tests {
     fn new() -> Self {
       Self {
         approval: ApprovalId::generate(),
+        run: RunId::generate(),
         session: SessionId::generate(),
         thread: ThreadId::generate(),
       }
@@ -212,6 +296,30 @@ mod tests {
         id: "qux".into(),
         kind: ApprovalOptionKind::AllowOnce,
         name: "quux".into(),
+      }
+    }
+
+    fn run_completed(&self) -> Event {
+      Event::RunCompleted {
+        id: self.run,
+        response: "bar".into(),
+        stop_reason: StopReason::EndTurn,
+      }
+    }
+
+    fn run_failed(&self) -> Event {
+      Event::RunFailed {
+        id: self.run,
+        message: "bar".into(),
+        response: "baz".into(),
+      }
+    }
+
+    fn run_started(&self) -> Event {
+      Event::RunStarted {
+        id: self.run,
+        prompt: "foo".into(),
+        session: self.session,
       }
     }
 
@@ -250,6 +358,7 @@ mod tests {
     for event in [
       ids.thread_created(),
       ids.session_started(),
+      ids.run_started(),
       ids.approval_requested(),
     ] {
       state.apply(&event).unwrap();
@@ -265,6 +374,7 @@ mod tests {
 
     for event in [
       ids.approval_resolved(),
+      ids.run_completed(),
       ids.session_ended(),
       ids.thread_closed(),
     ] {
@@ -285,6 +395,18 @@ mod tests {
             }),
             session: ids.session,
             title: "baz".into(),
+          },
+        )]
+        .into(),
+        runs: [(
+          ids.run,
+          Run {
+            prompt: "foo".into(),
+            response: "bar".into(),
+            session: ids.session,
+            state: RunState::Completed {
+              stop_reason: StopReason::EndTurn,
+            },
           },
         )]
         .into(),
@@ -334,9 +456,59 @@ mod tests {
 
     let Ids {
       approval,
+      run,
       session,
       thread,
     } = ids;
+
+    let other = Ids {
+      run: RunId::generate(),
+      ..ids
+    };
+
+    case(
+      &[
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_started(),
+        ids.run_completed(),
+        ids.run_started(),
+      ],
+      &format!("run `{run}` already exists"),
+    );
+
+    case(
+      &[
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_started(),
+        ids.run_completed(),
+        ids.run_failed(),
+      ],
+      &format!("run `{run}` already finished"),
+    );
+
+    case(&[ids.run_completed()], &format!("run `{run}` not found"));
+
+    case(
+      &[
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_started(),
+        other.run_started(),
+      ],
+      &format!("session `{session}` has a running run"),
+    );
+
+    case(
+      &[
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_started(),
+        ids.session_ended(),
+      ],
+      &format!("session `{session}` has a running run"),
+    );
 
     case(
       &[
