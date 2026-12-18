@@ -51,7 +51,9 @@ impl Run {
     let (client, mut notifications) =
       Client::connect(self.server, &token.to_string()).await?;
 
-    let thread = client.create_thread(&repository, &self.prompt).await?;
+    let project = client.open_project(&repository).await?;
+
+    let thread = client.create_thread(project, &self.prompt).await?;
 
     let session = client.start_session(thread, self.harness).await?;
 

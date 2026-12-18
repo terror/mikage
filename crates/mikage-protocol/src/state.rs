@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
   approvals: BTreeMap<ApprovalId, Approval>,
+  projects: BTreeMap<ProjectId, Project>,
   runs: BTreeMap<RunId, Run>,
   sessions: BTreeMap<SessionId, Session>,
   threads: BTreeMap<ThreadId, Thread>,
@@ -53,6 +54,25 @@ impl State {
         }
 
         approval.response = Some(response.clone());
+      }
+      Event::ProjectCreated { id, name, root } => {
+        ensure! {
+          !self.projects.contains_key(id),
+          state_error::ProjectExists { id: *id },
+        }
+
+        ensure! {
+          !self.projects.values().any(|project| project.root == *root),
+          state_error::ProjectRootExists { root },
+        }
+
+        self.projects.insert(
+          *id,
+          Project {
+            name: name.clone(),
+            root: root.clone(),
+          },
+        );
       }
       Event::RunCompleted {
         id,
@@ -138,7 +158,7 @@ impl State {
       }
       Event::ThreadCreated {
         id,
-        repository,
+        project,
         title,
         worktree,
       } => {
@@ -147,10 +167,15 @@ impl State {
           state_error::ThreadExists { id: *id },
         }
 
+        ensure! {
+          self.projects.contains_key(project),
+          state_error::ProjectNotFound { id: *project },
+        }
+
         self.threads.insert(
           *id,
           Thread {
-            repository: repository.clone(),
+            project: *project,
             state: ThreadState::Open,
             title: title.clone(),
             worktree: worktree.clone(),
@@ -201,6 +226,10 @@ impl State {
       .approvals
       .iter()
       .filter(|(_, approval)| approval.response.is_none())
+  }
+
+  pub fn projects(&self) -> &BTreeMap<ProjectId, Project> {
+    &self.projects
   }
 
   fn running_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
@@ -254,6 +283,7 @@ mod tests {
   #[derive(Clone, Copy)]
   struct Ids {
     approval: ApprovalId,
+    project: ProjectId,
     run: RunId,
     session: SessionId,
     thread: ThreadId,
@@ -285,6 +315,7 @@ mod tests {
     fn new() -> Self {
       Self {
         approval: ApprovalId::generate(),
+        project: ProjectId::generate(),
         run: RunId::generate(),
         session: SessionId::generate(),
         thread: ThreadId::generate(),
@@ -296,6 +327,14 @@ mod tests {
         id: "qux".into(),
         kind: ApprovalOptionKind::AllowOnce,
         name: "quux".into(),
+      }
+    }
+
+    fn project_created(&self) -> Event {
+      Event::ProjectCreated {
+        id: self.project,
+        name: "foo".into(),
+        root: "/foo".into(),
       }
     }
 
@@ -342,7 +381,7 @@ mod tests {
     fn thread_created(&self) -> Event {
       Event::ThreadCreated {
         id: self.thread,
-        repository: "/foo".into(),
+        project: self.project,
         title: "bar".into(),
         worktree: "/baz".into(),
       }
@@ -356,6 +395,7 @@ mod tests {
     let mut state = State::default();
 
     for event in [
+      ids.project_created(),
       ids.thread_created(),
       ids.session_started(),
       ids.run_started(),
@@ -398,6 +438,14 @@ mod tests {
           },
         )]
         .into(),
+        projects: [(
+          ids.project,
+          Project {
+            name: "foo".into(),
+            root: "/foo".into(),
+          },
+        )]
+        .into(),
         runs: [(
           ids.run,
           Run {
@@ -422,7 +470,7 @@ mod tests {
         threads: [(
           ids.thread,
           Thread {
-            repository: "/foo".into(),
+            project: ids.project,
             state: ThreadState::Closed,
             title: "bar".into(),
             worktree: "/baz".into(),
@@ -456,18 +504,36 @@ mod tests {
 
     let Ids {
       approval,
+      project,
       run,
       session,
       thread,
     } = ids;
 
     let other = Ids {
+      project: ProjectId::generate(),
       run: RunId::generate(),
       ..ids
     };
 
     case(
+      &[ids.project_created(), ids.project_created()],
+      &format!("project `{project}` already exists"),
+    );
+
+    case(
+      &[ids.project_created(), other.project_created()],
+      "project already exists at `/foo`",
+    );
+
+    case(
+      &[ids.thread_created()],
+      &format!("project `{project}` not found"),
+    );
+
+    case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.run_started(),
@@ -479,6 +545,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.run_started(),
@@ -492,6 +559,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.run_started(),
@@ -502,6 +570,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.run_started(),
@@ -512,6 +581,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.approval_requested(),
@@ -527,6 +597,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.approval_requested(),
@@ -537,6 +608,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.approval_requested(),
@@ -553,6 +625,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.session_ended(),
@@ -568,6 +641,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.session_ended(),
@@ -578,6 +652,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.session_started(),
@@ -592,6 +667,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.thread_closed(),
         ids.session_started(),
@@ -601,6 +677,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.thread_closed(),
         ids.thread_closed(),
@@ -610,6 +687,7 @@ mod tests {
 
     case(
       &[
+        ids.project_created(),
         ids.thread_created(),
         ids.session_started(),
         ids.thread_closed(),
@@ -618,7 +696,11 @@ mod tests {
     );
 
     case(
-      &[ids.thread_created(), ids.thread_created()],
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.thread_created(),
+      ],
       &format!("thread `{thread}` already exists"),
     );
   }

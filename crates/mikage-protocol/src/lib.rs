@@ -17,8 +17,9 @@ pub use self::{
   approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, client_message::ClientMessage,
   command::Command, event::Event, harness_name::HarnessName,
-  harness_name_error::HarnessNameError, record::Record, response::Response,
-  run::Run, run_id::RunId, run_state::RunState, server_message::ServerMessage,
+  harness_name_error::HarnessNameError, project::Project,
+  project_id::ProjectId, record::Record, response::Response, run::Run,
+  run_id::RunId, run_state::RunState, server_message::ServerMessage,
   session::Session, session_id::SessionId, session_state::SessionState,
   state::State, state_error::StateError, stop_reason::StopReason,
   thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
@@ -39,6 +40,8 @@ mod command;
 mod event;
 mod harness_name;
 mod harness_name_error;
+mod project;
+mod project_id;
 mod record;
 mod response;
 mod run;

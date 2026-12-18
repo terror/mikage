@@ -13,6 +13,11 @@ pub enum Event {
     id: ApprovalId,
     response: ApprovalResponse,
   },
+  ProjectCreated {
+    id: ProjectId,
+    name: String,
+    root: Utf8PathBuf,
+  },
   RunCompleted {
     id: RunId,
     response: String,
@@ -41,7 +46,7 @@ pub enum Event {
   },
   ThreadCreated {
     id: ThreadId,
-    repository: Utf8PathBuf,
+    project: ProjectId,
     title: String,
     worktree: Utf8PathBuf,
   },
@@ -56,12 +61,12 @@ mod tests {
     assert_eq!(
       serde_json::to_string(&Event::ThreadCreated {
         id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
-        repository: "/foo".into(),
+        project: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
         title: "bar".into(),
         worktree: "/baz".into(),
       })
       .unwrap(),
-      r#"{"type":"thread-created","id":"00000000-0000-0000-0000-000000000000","repository":"/foo","title":"bar","worktree":"/baz"}"#,
+      r#"{"type":"thread-created","id":"00000000-0000-0000-0000-000000000000","project":"00000000-0000-0000-0000-000000000000","title":"bar","worktree":"/baz"}"#,
     );
   }
 }

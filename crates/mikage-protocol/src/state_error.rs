@@ -24,6 +24,21 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("project `{id}` already exists"))]
+  ProjectExists {
+    backtrace: Option<Backtrace>,
+    id: ProjectId,
+  },
+  #[snafu(display("project `{id}` not found"))]
+  ProjectNotFound {
+    backtrace: Option<Backtrace>,
+    id: ProjectId,
+  },
+  #[snafu(display("project already exists at `{root}`"))]
+  ProjectRootExists {
+    backtrace: Option<Backtrace>,
+    root: Utf8PathBuf,
+  },
   #[snafu(display("run `{id}` already exists"))]
   RunExists {
     backtrace: Option<Backtrace>,

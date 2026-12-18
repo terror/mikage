@@ -10,8 +10,9 @@ use {
   },
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, ClientMessage, Command, Event,
-    HarnessName, Record, Response, RunId, RunState, ServerMessage, SessionId,
-    SessionState, State, StateError, Thread, ThreadId, Update,
+    HarnessName, Project, ProjectId, Record, Response, RunId, RunState,
+    ServerMessage, SessionId, SessionState, State, StateError, Thread,
+    ThreadId, Update,
   },
   mikage_provider_acp::{Agent, Harness, Incoming, Normalize, Permission, v1},
   rusqlite::Connection,

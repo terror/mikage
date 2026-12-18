@@ -111,9 +111,8 @@ mod tests {
 
     client
       .send(&ClientMessage::Command {
-        command: Command::CreateThread {
-          repository: fixture.repository.clone(),
-          title: "foo".into(),
+        command: Command::OpenProject {
+          root: fixture.repository.clone(),
         },
         id: 0,
       })
@@ -121,6 +120,24 @@ mod tests {
 
     let ServerMessage::Response {
       id: 0,
+      response: Response::ProjectOpened { project },
+    } = client.recv().await
+    else {
+      panic!("expected project opened response");
+    };
+
+    client
+      .send(&ClientMessage::Command {
+        command: Command::CreateThread {
+          project,
+          title: "foo".into(),
+        },
+        id: 1,
+      })
+      .await;
+
+    let ServerMessage::Response {
+      id: 1,
       response: Response::ThreadCreated { thread },
     } = client.recv().await
     else {
@@ -128,7 +145,10 @@ mod tests {
     };
 
     client
-      .send(&ClientMessage::Subscribe { after: None, id: 1 })
+      .send(&ClientMessage::Subscribe {
+        after: Some(1),
+        id: 2,
+      })
       .await;
 
     let worktree = fixture.daemon.state().borrow().threads()[&thread]
@@ -140,18 +160,18 @@ mod tests {
       ServerMessage::Event(Record {
         event: Event::ThreadCreated {
           id: thread,
-          repository: fixture.repository.clone(),
+          project,
           title: "foo".into(),
           worktree,
         },
-        sequence: 1,
+        sequence: 2,
       }),
     );
 
     assert_eq!(
       client.recv().await,
       ServerMessage::Response {
-        id: 1,
+        id: 2,
         response: Response::Done,
       },
     );
@@ -159,7 +179,7 @@ mod tests {
     client
       .send(&ClientMessage::Command {
         command: Command::CloseThread { thread },
-        id: 2,
+        id: 3,
       })
       .await;
 
@@ -172,10 +192,10 @@ mod tests {
       [
         ServerMessage::Event(Record {
           event: Event::ThreadClosed { id: thread },
-          sequence: 2,
+          sequence: 3,
         }),
         ServerMessage::Response {
-          id: 2,
+          id: 3,
           response: Response::Done,
         },
       ],

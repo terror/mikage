@@ -21,12 +21,12 @@ mod tests {
     case(
       &ClientMessage::Command {
         command: Command::CreateThread {
-          repository: "/foo".into(),
+          project: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
           title: "bar".into(),
         },
         id: 0,
       },
-      r#"{"type":"command","command":{"type":"create-thread","repository":"/foo","title":"bar"},"id":0}"#,
+      r#"{"type":"command","command":{"type":"create-thread","project":"00000000-0000-0000-0000-000000000000","title":"bar"},"id":0}"#,
     );
 
     case(

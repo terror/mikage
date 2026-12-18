@@ -10,11 +10,14 @@ pub enum Command {
     thread: ThreadId,
   },
   CreateThread {
-    repository: Utf8PathBuf,
+    project: ProjectId,
     title: String,
   },
   EndSession {
     session: SessionId,
+  },
+  OpenProject {
+    root: Utf8PathBuf,
   },
   Prompt {
     session: SessionId,

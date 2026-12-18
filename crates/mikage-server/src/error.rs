@@ -97,6 +97,11 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display("project `{id}` not found"))]
+  ProjectNotFound {
+    backtrace: Option<Backtrace>,
+    id: ProjectId,
+  },
   #[snafu(transparent)]
   Provider {
     backtrace: Option<Backtrace>,

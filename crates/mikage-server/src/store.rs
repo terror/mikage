@@ -13,7 +13,7 @@ impl Store {
     ) STRICT;
   ";
 
-  const SCHEMA_VERSION: i64 = 1;
+  const SCHEMA_VERSION: i64 = 2;
 
   pub(crate) fn append(&mut self, event: Event) -> Result<Record> {
     let mut state = self.state.clone();
@@ -153,11 +153,10 @@ mod tests {
 
     let mut store = Store::open(&path).unwrap();
 
-    let created = Event::ThreadCreated {
-      id: ThreadId::generate(),
-      repository: "/bar".into(),
-      title: "baz".into(),
-      worktree: "/qux".into(),
+    let created = Event::ProjectCreated {
+      id: ProjectId::generate(),
+      name: "bar".into(),
+      root: "/baz".into(),
     };
 
     store.append(created.clone()).unwrap();
@@ -183,12 +182,12 @@ mod tests {
 
     Connection::open(&path)
       .unwrap()
-      .pragma_update(None, "user_version", 2)
+      .pragma_update(None, "user_version", 3)
       .unwrap();
 
     assert_eq!(
       Store::open(&path).err().unwrap().to_string(),
-      "database schema version `2` does not match expected `1`",
+      "database schema version `3` does not match expected `2`",
     );
   }
 }

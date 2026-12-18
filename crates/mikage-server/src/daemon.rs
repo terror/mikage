@@ -80,7 +80,7 @@ impl Daemon {
 
     self.append(Event::ThreadClosed { id })?;
 
-    Repository::discover(&thread.repository)
+    Repository::discover(&self.project(thread.project)?.root)
       .await?
       .remove_worktree(&thread.worktree)
       .await?;
@@ -90,10 +90,10 @@ impl Daemon {
 
   pub async fn create_thread(
     &self,
-    repository: &Utf8Path,
+    project: ProjectId,
     title: &str,
   ) -> Result<ThreadId> {
-    let repository = Repository::discover(repository).await?;
+    let repository = Repository::discover(&self.project(project)?.root).await?;
 
     let id = ThreadId::generate();
 
@@ -106,7 +106,7 @@ impl Daemon {
 
     self.append(Event::ThreadCreated {
       id,
-      repository: repository.root().into(),
+      project,
       title: title.into(),
       worktree: worktree.path,
     })?;
@@ -140,15 +140,16 @@ impl Daemon {
         self.close_thread(thread).await?;
         Ok(Response::Done)
       }
-      Command::CreateThread { repository, title } => {
-        Ok(Response::ThreadCreated {
-          thread: self.create_thread(&repository, &title).await?,
-        })
-      }
+      Command::CreateThread { project, title } => Ok(Response::ThreadCreated {
+        thread: self.create_thread(project, &title).await?,
+      }),
       Command::EndSession { session } => {
         self.end_session(session).await?;
         Ok(Response::Done)
       }
+      Command::OpenProject { root } => Ok(Response::ProjectOpened {
+        project: self.open_project(&root).await?,
+      }),
       Command::Prompt { session, text } => Ok(Response::RunStarted {
         run: self.prompt(session, &text)?,
       }),
@@ -186,6 +187,46 @@ impl Daemon {
       store: Mutex::new(store),
       updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
     })))
+  }
+
+  pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
+    let repository = Repository::discover(root).await?;
+
+    let root = repository.root();
+
+    let existing = self
+      .0
+      .state
+      .borrow()
+      .projects()
+      .iter()
+      .find(|(_, project)| project.root == root)
+      .map(|(id, _)| *id);
+
+    if let Some(id) = existing {
+      return Ok(id);
+    }
+
+    let id = ProjectId::generate();
+
+    self.append(Event::ProjectCreated {
+      id,
+      name: root.file_name().unwrap_or(root.as_str()).into(),
+      root: root.into(),
+    })?;
+
+    Ok(id)
+  }
+
+  fn project(&self, id: ProjectId) -> Result<Project> {
+    self
+      .0
+      .state
+      .borrow()
+      .projects()
+      .get(&id)
+      .cloned()
+      .context(error::ProjectNotFound { id })
   }
 
   pub fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
@@ -542,7 +583,10 @@ mod tests {
     let daemon = &fixture.daemon;
 
     let thread = daemon
-      .create_thread(&fixture.repository, "foo")
+      .create_thread(
+        daemon.open_project(&fixture.repository).await.unwrap(),
+        "foo",
+      )
       .await
       .unwrap();
 
@@ -610,7 +654,10 @@ mod tests {
       format!("thread `{thread}` not found"),
     );
 
-    let thread = daemon.create_thread(repository, "foo").await.unwrap();
+    let thread = daemon
+      .create_thread(daemon.open_project(repository).await.unwrap(), "foo")
+      .await
+      .unwrap();
 
     assert_eq!(
       daemon
@@ -628,10 +675,14 @@ mod tests {
 
     let daemon = &fixture.daemon;
 
-    let thread = daemon
-      .create_thread(&fixture.repository, "foo")
-      .await
-      .unwrap();
+    let project = daemon.open_project(&fixture.repository).await.unwrap();
+
+    assert_eq!(
+      daemon.open_project(&fixture.repository).await.unwrap(),
+      project,
+    );
+
+    let thread = daemon.create_thread(project, "foo").await.unwrap();
 
     let (records, mut events) = daemon.subscribe(0).unwrap();
 
@@ -640,10 +691,10 @@ mod tests {
         .iter()
         .map(|record| record.sequence)
         .collect::<Vec<u64>>(),
-      [1],
+      [1, 2],
     );
 
-    assert_eq!(daemon.subscribe(1).unwrap().0, []);
+    assert_eq!(daemon.subscribe(2).unwrap().0, []);
 
     daemon.close_thread(thread).await.unwrap();
 
@@ -651,7 +702,7 @@ mod tests {
       events.recv().await.unwrap(),
       Record {
         event: Event::ThreadClosed { id: thread },
-        sequence: 2,
+        sequence: 3,
       },
     );
   }
@@ -664,6 +715,8 @@ mod tests {
 
     let approval = ApprovalId::generate();
 
+    let project = ProjectId::generate();
+
     let run = RunId::generate();
 
     let session = SessionId::generate();
@@ -673,9 +726,14 @@ mod tests {
     let mut store = Store::open(&data.join("mikage.db")).unwrap();
 
     for event in [
+      Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      },
       Event::ThreadCreated {
         id: thread,
-        repository: "/foo".into(),
+        project,
         title: "bar".into(),
         worktree: "/baz".into(),
       },
@@ -730,7 +788,10 @@ mod tests {
 
     let repository = &fixture.repository;
 
-    let thread = daemon.create_thread(repository, "foo").await.unwrap();
+    let thread = daemon
+      .create_thread(daemon.open_project(repository).await.unwrap(), "foo")
+      .await
+      .unwrap();
 
     let worktree = daemon.state().borrow().threads()[&thread].worktree.clone();
 

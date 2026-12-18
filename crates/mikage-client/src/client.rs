@@ -56,12 +56,12 @@ impl Client {
 
   pub async fn create_thread(
     &self,
-    repository: &Utf8Path,
+    project: ProjectId,
     title: &str,
   ) -> Result<ThreadId> {
     match self
       .execute(Command::CreateThread {
-        repository: repository.into(),
+        project,
         title: title.into(),
       })
       .await?
@@ -150,6 +150,16 @@ impl Client {
     self
       .request(|id| ClientMessage::Command { command, id })
       .await
+  }
+
+  pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
+    match self
+      .execute(Command::OpenProject { root: root.into() })
+      .await?
+    {
+      Response::ProjectOpened { project } => Ok(project),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
   }
 
   pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
