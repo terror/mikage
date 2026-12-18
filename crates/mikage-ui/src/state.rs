@@ -5,7 +5,9 @@ const OFFLINE: &str = "Not connected to the mikage server.";
 const STOP_TIMEOUT: i64 = 10_000;
 
 pub(crate) struct State {
+  pub(crate) alerts: Vec<Alert>,
   pub(crate) asked: HashMap<ApprovalId, i64>,
+  pub(crate) badge: u32,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Connection>,
@@ -29,8 +31,9 @@ pub(crate) struct State {
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) timings: HashMap<RunId, Timing>,
-  pub(crate) unseen: HashSet<ThreadId>,
+  pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
+  pub(crate) window: WindowFocus,
 }
 
 impl State {
@@ -65,6 +68,17 @@ impl State {
       self.select(Selection::Thread(thread));
       true
     })
+  }
+
+  pub(crate) fn attention(&self) -> u32 {
+    let count = self
+      .model
+      .threads()
+      .keys()
+      .filter(|thread| self.pending(**thread).is_some())
+      .count();
+
+    u32::try_from(count).unwrap_or(u32::MAX)
   }
 
   pub(crate) fn browse(tx: &mut Tx) {
@@ -109,6 +123,16 @@ impl State {
     });
   }
 
+  pub(crate) fn focus(&mut self, focused: bool) {
+    self.window = if focused {
+      WindowFocus::Focused
+    } else {
+      WindowFocus::Blurred
+    };
+
+    self.view();
+  }
+
   pub(crate) fn hero(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::None => self.projects().first().copied(),
@@ -151,7 +175,9 @@ impl State {
     let (sender, receiver) = mpsc::channel();
 
     Self {
+      alerts: Vec::new(),
       asked: HashMap::new(),
+      badge: 0,
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
@@ -175,8 +201,9 @@ impl State {
       stopping: HashMap::new(),
       streams: HashMap::new(),
       timings: HashMap::new(),
-      unseen: HashSet::new(),
+      viewing: None,
       waker: None,
+      window: WindowFocus::Focused,
     }
   }
 
@@ -267,6 +294,18 @@ impl State {
       changed = true;
     }
 
+    for alert in self.alerts.drain(..) {
+      alert.post();
+    }
+
+    let badge = self.attention();
+
+    if badge != self.badge {
+      self.badge = badge;
+      rune::taskbar::set_badge((badge > 0).then_some(AppBadge::Count(badge)))
+        .ok();
+    }
+
     changed
   }
 
@@ -321,6 +360,8 @@ impl State {
         if let Err(error) = self.model.apply(&record.event) {
           self.error = Some(error.to_string());
         }
+
+        self.view();
 
         if let Event::WorktreeChanged { thread, .. } = record.event
           && self.inspector == Visibility::Shown
@@ -386,16 +427,13 @@ impl State {
         self.asked.insert(*id, now);
       }
       Event::ApprovalResolved { .. } => self.review = false,
-      Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } => {
-        let thread = self.model.runs().get(id).map(|run| run.thread);
-
-        if let Some(thread) = thread
-          && self.selection != Selection::Thread(thread)
-        {
-          self.unseen.insert(thread);
-        }
-      }
       _ => {}
+    }
+
+    if self.window == WindowFocus::Blurred
+      && let Some(alert) = Alert::new(&self.model, event)
+    {
+      self.alerts.push(alert);
     }
   }
 
@@ -467,10 +505,6 @@ impl State {
   }
 
   pub(crate) fn select(&mut self, selection: Selection) {
-    if let Selection::Thread(thread) = selection {
-      self.unseen.remove(&thread);
-    }
-
     self.picker = false;
     self.review = false;
     self.selection = selection;
@@ -478,6 +512,8 @@ impl State {
     if self.inspector == Visibility::Shown {
       self.refresh();
     }
+
+    self.view();
   }
 
   pub(crate) fn send(&mut self, text: String) -> bool {
@@ -595,8 +631,16 @@ impl State {
       .map(|(id, _)| (*id, Status::of_thread(self, *id)))
       .collect::<Vec<(ThreadId, Status)>>();
 
-    roots
-      .sort_by_key(|(thread, status)| (status.rank().min(2), Reverse(*thread)));
+    roots.sort_by_key(|(thread, _)| {
+      let rank = self
+        .lineage(*thread)
+        .iter()
+        .map(|(_, status)| status.rank())
+        .min()
+        .unwrap_or_default();
+
+      (rank.min(2), Reverse(*thread))
+    });
 
     roots
       .into_iter()
@@ -608,6 +652,30 @@ impl State {
     if !self.expanded.remove(key) {
       self.expanded.insert(key.to_owned());
     }
+  }
+
+  fn view(&mut self) {
+    if self.window == WindowFocus::Blurred || self.connection.is_none() {
+      return;
+    }
+
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let Some(run) = self.model.unread(thread) else {
+      return;
+    };
+
+    if self.viewing == Some(run) {
+      return;
+    }
+
+    self.viewing = Some(run);
+
+    self.spawn(move |client, _| async move {
+      client.view_thread(thread, run).await
+    });
   }
 }
 
@@ -707,13 +775,9 @@ mod tests {
       Some(format!("session `{session}` not found").as_str()),
     );
 
-    state.unseen.insert(thread);
-
     state.receive(Message::Select(Selection::Thread(thread)), 0);
 
     assert_eq!(state.selection, Selection::Thread(thread));
-
-    assert_eq!(state.unseen, HashSet::new());
 
     state.receive(Message::Disconnected, 0);
 
@@ -868,6 +932,64 @@ mod tests {
         ("Migrate blog to markdown".into(), Status::Stopped),
       ],
     );
+
+    let (tidy, project) = state
+      .model
+      .threads()
+      .iter()
+      .find(|(_, thread)| thread.title == "Tidy error types")
+      .map(|(id, thread)| (*id, thread.project))
+      .unwrap();
+
+    let (child, session) = (ThreadId::generate(), SessionId::generate());
+
+    for event in [
+      Event::ThreadCreated {
+        id: child,
+        parent: Some(tidy),
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree: "/foo".into(),
+      },
+      Event::SessionStarted {
+        harness: state.harness.clone(),
+        id: session,
+        native: None,
+        thread: child,
+      },
+      Event::RunStarted {
+        id: RunId::generate(),
+        prompt: "foo".into(),
+        session,
+      },
+      Event::ApprovalRequested {
+        id: ApprovalId::generate(),
+        options: Vec::new(),
+        session,
+        title: "bar".into(),
+      },
+    ] {
+      state.model.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state
+        .threads(project)
+        .into_iter()
+        .take(3)
+        .map(|(thread, status)| {
+          (state.model.threads()[&thread].title.clone(), status)
+        })
+        .collect::<Vec<(String, Status)>>(),
+      [
+        ("Fix flaky reconnect test".into(), Status::NeedsYou),
+        ("Tidy error types".into(), Status::Idle),
+        ("foo".into(), Status::NeedsYou),
+      ],
+    );
+
+    assert_eq!(state.attention(), 2);
   }
 
   #[test]

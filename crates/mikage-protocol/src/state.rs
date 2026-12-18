@@ -353,6 +353,7 @@ impl State {
             project: *project,
             state: ThreadState::Open,
             title: title.clone(),
+            viewed: None,
             worktree: worktree.clone(),
             worktree_state: if *pending {
               WorktreeState::Adding
@@ -361,6 +362,19 @@ impl State {
             },
           },
         );
+      }
+      Event::ThreadViewed { run, thread } => {
+        ensure! {
+          self.runs.get(run).is_some_and(|run| run.thread == *thread),
+          state_error::RunNotFound { id: *run },
+        }
+
+        let thread = self
+          .threads
+          .get_mut(thread)
+          .context(state_error::ThreadNotFound { id: *thread })?;
+
+        thread.viewed = thread.viewed.max(Some(*run));
       }
       Event::WorktreeAdded { base, thread } => {
         let thread = self.adding_worktree(*thread)?;
@@ -504,6 +518,20 @@ impl State {
 
   pub fn threads(&self) -> &BTreeMap<ThreadId, Thread> {
     &self.threads
+  }
+
+  pub fn unread(&self, id: ThreadId) -> Option<RunId> {
+    let viewed = self.threads.get(&id)?.viewed;
+
+    self
+      .runs
+      .iter()
+      .rfind(|(_, run)| {
+        run.thread == id
+          && !matches!(run.state, RunState::Queued | RunState::Running)
+      })
+      .map(|(run, _)| *run)
+      .filter(|run| viewed < Some(*run))
   }
 }
 
@@ -751,6 +779,7 @@ mod tests {
             project: ids.project,
             state: ThreadState::Closed,
             title: "bar".into(),
+            viewed: None,
             worktree: "/baz".into(),
             worktree_state: WorktreeState::Ready,
           },
@@ -900,6 +929,50 @@ mod tests {
         expected,
       );
     }
+  }
+
+  #[test]
+  fn unread() {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      ids.session_started(),
+      ids.run_started(),
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(state.unread(ids.thread), None);
+
+    state.apply(&ids.run_completed()).unwrap();
+
+    assert_eq!(state.unread(ids.thread), Some(ids.run));
+
+    let other = RunId::generate();
+
+    assert_eq!(
+      state
+        .apply(&Event::ThreadViewed {
+          run: other,
+          thread: ids.thread,
+        })
+        .unwrap_err()
+        .to_string(),
+      format!("run `{other}` not found"),
+    );
+
+    state
+      .apply(&Event::ThreadViewed {
+        run: ids.run,
+        thread: ids.thread,
+      })
+      .unwrap();
+
+    assert_eq!(state.unread(ids.thread), None);
   }
 
   #[test]

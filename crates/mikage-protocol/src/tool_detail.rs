@@ -6,7 +6,6 @@ pub struct ToolDetail {
   pub content: Vec<ToolContent>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub input: Option<String>,
-  #[serde(default)]
   pub kind: ToolKind,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub locations: Vec<Utf8PathBuf>,

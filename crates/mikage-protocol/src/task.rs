@@ -5,7 +5,6 @@ pub struct Task {
   pub acknowledged: bool,
   pub child: ThreadId,
   pub parent: ThreadId,
-  #[serde(default)]
   pub parent_run: Option<RunId>,
   pub run: RunId,
   pub state: TaskState,

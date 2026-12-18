@@ -1,5 +1,6 @@
 use {
   self::{
+    alert::Alert,
     backend::Backend,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
@@ -18,6 +19,7 @@ use {
     },
     timing::Timing,
     visibility::Visibility,
+    window_focus::WindowFocus,
   },
   camino::{Utf8Path, Utf8PathBuf},
   mikage_client::{Client, Notification},
@@ -33,7 +35,7 @@ use {
     FileDialogOptions, Icon, Key, KeyEvent, LineCap, Live, LoopSpec, PopupItem,
     PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, TextDecoration, TextEdit,
     TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline, icon, row,
-    text, text_input,
+    taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -59,6 +61,7 @@ use {
   tokio::runtime::Handle,
 };
 
+mod alert;
 mod backend;
 mod component;
 mod connection;
@@ -72,6 +75,7 @@ mod theme;
 mod timing;
 mod view;
 mod visibility;
+mod window_focus;
 
 type Attached = (Client, tokio::sync::mpsc::UnboundedReceiver<Notification>);
 
@@ -88,7 +92,7 @@ pub fn run() {
     eprintln!("failed to set app icon: {error}");
   }
 
-  App::new(AppSpec::<State> {
+  let app = App::new(AppSpec::<State> {
     min_size: Some((760.0, 520.0)),
     poll: Some(State::poll),
     scenes: &[
@@ -109,8 +113,22 @@ pub fn run() {
     drag_regions: true,
     full_size_content: true,
     traffic_lights: Some((16.0, 17.0)),
-  })
-  .run();
+  });
+
+  let handle = app.handle();
+
+  rune_notify::on_click(move |click| {
+    if let Some(thread) = click
+      .get("thread")
+      .and_then(|thread| thread.parse::<ThreadId>().ok())
+    {
+      handle.update(move |s: &mut State, _: &mut Tx| {
+        s.select(Selection::Thread(thread));
+      });
+    }
+  });
+
+  app.run();
 }
 
 fn unix_ms() -> i64 {

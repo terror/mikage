@@ -104,8 +104,11 @@ pub enum Event {
     title: String,
     worktree: Utf8PathBuf,
   },
+  ThreadViewed {
+    run: RunId,
+    thread: ThreadId,
+  },
   WorktreeAdded {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
     thread: ThreadId,
   },

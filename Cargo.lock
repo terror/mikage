@@ -1219,6 +1219,7 @@ dependencies = [
  "mikage-protocol",
  "rune",
  "rune-kit",
+ "rune-notify",
  "serde_json",
  "snafu",
  "tokio",
@@ -1902,6 +1903,19 @@ dependencies = [
 name = "rune-motion"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-dbus",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "rune-objc"

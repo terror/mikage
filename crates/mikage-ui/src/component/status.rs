@@ -39,7 +39,7 @@ impl Status {
   }
 
   pub(crate) fn of_thread(s: &State, thread: ThreadId) -> Self {
-    Self::of(s, thread, s.unseen.contains(&thread))
+    Self::of(s, thread, s.model.unread(thread).is_some())
   }
 
   pub(crate) fn rank(self) -> u8 {
@@ -175,14 +175,15 @@ mod tests {
           transcript: Transcript::default(),
         },
       ),
+      Status::Failed,
+    );
+
+    assert_eq!(
+      apply(&mut state, Event::ThreadViewed { run, thread }),
       Status::Idle,
     );
 
     assert_eq!(Status::of_session(&state, thread), Status::Failed);
-
-    state.unseen.insert(thread);
-
-    assert_eq!(Status::of_thread(&state, thread), Status::Failed);
   }
 
   #[test]

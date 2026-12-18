@@ -171,12 +171,14 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       ))
   };
 
-  match inspected {
+  let shell = match inspected {
     Some(thread) => shell
       .child(el().w(1.0).h_full().fill(theme.palette.line))
       .child(inspector::inspector(s, &theme, thread)),
     None => shell,
-  }
+  };
+
+  shell.on_window_focus(|s: &mut State, focused, _| s.focus(focused))
 }
 
 #[cfg(test)]
@@ -334,16 +336,10 @@ mod tests {
 
     state.selection = Selection::None;
 
-    let unseen = state.unseen.clone();
-
-    state.unseen.insert(thread);
-
     let mut runtime = runtime(state);
 
     press(&mut runtime, &format!("thread-{thread}"));
 
     assert_eq!(runtime.state.selection, Selection::Thread(thread));
-
-    assert_eq!(runtime.state.unseen, unseen);
   }
 }

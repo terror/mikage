@@ -17,6 +17,7 @@ mikage-client.workspace = true
 mikage-protocol.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", version = "0.0.1" }
 snafu.workspace = true
 tokio.workspace = true
 

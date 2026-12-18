@@ -2,7 +2,6 @@ use super::*;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Run {
-  #[serde(default)]
   pub origin: Origin,
   pub prompt: String,
   pub session: Option<SessionId>,

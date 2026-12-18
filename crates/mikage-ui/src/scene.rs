@@ -429,7 +429,22 @@ fn populate(s: &mut State) -> Demo {
   s.asked
     .extend(asked.into_iter().map(|id| (id, now - 34 * SECOND)));
 
-  s.unseen.extend([notes, og, blog]);
+  let read = s
+    .model
+    .threads()
+    .keys()
+    .filter(|thread| ![notes, og, blog].contains(thread))
+    .filter_map(|thread| {
+      s.model.unread(*thread).map(|run| Event::ThreadViewed {
+        run,
+        thread: *thread,
+      })
+    })
+    .collect::<Vec<Event>>();
+
+  for event in read {
+    apply(s, &event);
+  }
 
   apply(
     s,

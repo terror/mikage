@@ -58,4 +58,8 @@ pub enum Command {
     harness: HarnessName,
     thread: ThreadId,
   },
+  ViewThread {
+    run: RunId,
+    thread: ThreadId,
+  },
 }

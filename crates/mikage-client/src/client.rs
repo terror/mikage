@@ -291,6 +291,10 @@ impl Client {
       response => error::UnexpectedResponse { response }.fail(),
     }
   }
+
+  pub async fn view_thread(&self, thread: ThreadId, run: RunId) -> Result {
+    self.done(Command::ViewThread { run, thread }).await
+  }
 }
 
 #[cfg(test)]

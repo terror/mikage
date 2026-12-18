@@ -562,6 +562,10 @@ impl Orchestrator {
       } => Ok(Response::RunQueued {
         run: self.send(command, thread, harness, text)?,
       }),
+      Command::ViewThread { run, thread } => {
+        self.view_thread(run, thread)?;
+        Ok(Response::Done)
+      }
       Command::StartSession { harness, thread } => {
         Ok(Response::SessionStarted {
           session: self.start_session(thread, &harness).await?,
@@ -1642,6 +1646,14 @@ impl Orchestrator {
       .context(error::ThreadNotFound { id })
   }
 
+  pub fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
+    if self.thread(thread)?.viewed >= Some(run) {
+      return Ok(());
+    }
+
+    self.append(Event::ThreadViewed { run, thread })
+  }
+
   pub async fn wait_task(&self, id: TaskId, timeout: Duration) -> Result<bool> {
     self.0.waiting.lock().unwrap().insert(id);
 
@@ -2266,6 +2278,34 @@ mod tests {
     };
 
     Ok((task, thread, run))
+  }
+
+  #[tokio::test]
+  async fn view_thread() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, run) = delegation(&fixture, "echo").await;
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| state.unread(thread).is_some())
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(state.unread(thread), Some(run));
+
+    orchestrator.view_thread(run, thread).unwrap();
+
+    orchestrator.view_thread(run, thread).unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(state.unread(thread), None);
+
+    assert_eq!(state.threads()[&thread].viewed, Some(run));
   }
 
   #[tokio::test]
