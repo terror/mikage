@@ -9,3 +9,14 @@ version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+camino.workspace = true
+dirs.workspace = true
+mikage-client.workspace = true
+mikage-protocol.workspace = true
+mikage-provider-acp.workspace = true
+mikage-server.workspace = true
+rune.workspace = true
+snafu.workspace = true
+tokio.workspace = true

@@ -1,0 +1,364 @@
+use super::*;
+
+pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
+  let t = tok::theme(cx.system_dark());
+
+  row()
+    .w_full()
+    .h_full()
+    .fill(t.bg)
+    .child(sidebar(s, t))
+    .child(main(s, t))
+}
+
+fn approvals(s: &State, thread: ThreadId, t: Theme) -> El {
+  let mut list = col().key("approvals").w_full().gap(8.0);
+
+  for (id, approval) in s.model.pending_approvals() {
+    if s.model.sessions()[&approval.session].thread != thread {
+      continue;
+    }
+
+    let id = *id;
+
+    let mut options = row().gap(8.0);
+
+    for option in &approval.options {
+      let response = ApprovalResponse::Selected {
+        option: option.id.clone(),
+      };
+
+      options = options.child(button(
+        &format!("approval-{id}-{}", option.id),
+        &option.name,
+        t,
+        move |s: &mut State| s.resolve(id, response.clone()),
+      ));
+    }
+
+    options = options.child(button(
+      &format!("approval-{id}-decline"),
+      "Decline",
+      t,
+      move |s: &mut State| s.resolve(id, ApprovalResponse::Declined),
+    ));
+
+    list = list.child(
+      col()
+        .key(format!("approval-{id}"))
+        .w_full()
+        .padding(12.0)
+        .gap(8.0)
+        .radius(10.0)
+        .fill(t.card)
+        .child(
+          text(approval.title.clone())
+            .font(type_::LABEL)
+            .color(t.text),
+        )
+        .child(options),
+    );
+  }
+
+  list
+}
+
+fn button(
+  key: &str,
+  label: &str,
+  t: Theme,
+  on_press: impl Fn(&mut State) + 'static,
+) -> El {
+  el()
+    .key(key.to_owned())
+    .h(28.0)
+    .px(12.0)
+    .center()
+    .radius(8.0)
+    .fill(t.control_off)
+    .child(text(label.to_owned()).font(type_::LABEL).color(t.text))
+    .on_press(on_press)
+}
+
+fn composer(s: &State, placeholder: &str, t: Theme) -> El {
+  text_input(&s.composer, type_::BODY)
+    .key("composer")
+    .label("Prompt")
+    .placeholder(placeholder.to_owned(), t.text_secondary)
+    .color(t.text)
+    .w_full()
+    .min_h(44.0)
+    .padding(12.0)
+    .radius(10.0)
+    .fill(t.card)
+    .on_edit(|s: &mut State| &mut s.composer)
+    .on_submit(|s: &mut State, _| s.submit())
+}
+
+fn main(s: &State, t: Theme) -> El {
+  let body = match s.selection {
+    Selection::None => col().w_full().grow(1.0).center().child(
+      text("Open a project to start a thread")
+        .font(type_::BODY)
+        .color(t.text_secondary),
+    ),
+    Selection::Project(project) => {
+      let name = s
+        .model
+        .projects()
+        .get(&project)
+        .map_or_else(String::new, |project| project.name.clone());
+
+      col()
+        .w_full()
+        .grow(1.0)
+        .gap(12.0)
+        .child(
+          text(format!("New thread in {name}"))
+            .font(type_::TITLE)
+            .color(t.text),
+        )
+        .child(el().grow(1.0))
+        .child(composer(s, "Describe a task", t))
+    }
+    Selection::Thread(thread) => thread_view(s, thread, t),
+  };
+
+  let mut main = col()
+    .key("main")
+    .grow(1.0)
+    .shrink()
+    .h_full()
+    .min_h(0.0)
+    .padding(16.0)
+    .gap(12.0);
+
+  if let Some(error) = &s.error {
+    main = main.child(
+      row()
+        .key("error")
+        .w_full()
+        .padding(8.0)
+        .radius(8.0)
+        .fill(t.card)
+        .child(
+          text(error.clone())
+            .font(type_::LABEL)
+            .color(t.text)
+            .wrap()
+            .w_full(),
+        ),
+    );
+  }
+
+  main.child(body)
+}
+
+fn sidebar(s: &State, t: Theme) -> El {
+  let mut projects = col().key("projects").w_full().gap(4.0);
+
+  let mut sorted = s.model.projects().iter().collect::<Vec<_>>();
+
+  sorted.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+
+  for (id, project) in sorted {
+    let id = *id;
+
+    let selected = s.selection == Selection::Project(id);
+
+    projects = projects.child(
+      text(project.name.clone())
+        .key(format!("project-{id}"))
+        .font(type_::LABEL)
+        .color(if selected {
+          tok::accent(0, true)
+        } else {
+          t.text
+        })
+        .py(4.0)
+        .truncate()
+        .on_press(move |s: &mut State| s.selection = Selection::Project(id)),
+    );
+
+    for (thread_id, thread) in s.model.threads() {
+      if thread.project != id {
+        continue;
+      }
+
+      let thread_id = *thread_id;
+
+      let selected = s.selection == Selection::Thread(thread_id);
+
+      projects = projects.child(
+        text(thread.title.clone())
+          .key(format!("thread-{thread_id}"))
+          .font(type_::LABEL)
+          .color(if selected { t.text } else { t.text_secondary })
+          .pl(12.0)
+          .py(2.0)
+          .truncate()
+          .on_press(move |s: &mut State| {
+            s.selection = Selection::Thread(thread_id);
+          }),
+      );
+    }
+  }
+
+  let status = if s.connection.is_some() {
+    "connected"
+  } else {
+    "connecting…"
+  };
+
+  col()
+    .key("sidebar")
+    .w(260.0)
+    .h_full()
+    .min_h(0.0)
+    .padding(16.0)
+    .gap(12.0)
+    .fill(t.card)
+    .child(text("mikage").font(type_::TITLE).color(t.text))
+    .child(text(status).font(type_::LABEL).color(t.text_secondary))
+    .child(
+      projects
+        .scroll(ScrollSpec {
+          stick_bottom: false,
+        })
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0),
+    )
+    .child(
+      text_input(&s.path, type_::LABEL)
+        .key("path")
+        .label("Project path")
+        .placeholder("Open project at path", t.text_secondary)
+        .color(t.text)
+        .w_full()
+        .h(32.0)
+        .padding(8.0)
+        .radius(8.0)
+        .fill(t.bg)
+        .on_edit(|s: &mut State| &mut s.path)
+        .on_submit(|s: &mut State, _| s.open_project()),
+    )
+}
+
+fn thread_view(s: &State, thread: ThreadId, t: Theme) -> El {
+  let title = s
+    .model
+    .threads()
+    .get(&thread)
+    .map_or_else(String::new, |thread| thread.title.clone());
+
+  let mut transcript = col().key("transcript").w_full().gap(16.0);
+
+  for (id, run) in s.model.runs() {
+    if s.model.sessions()[&run.session].thread != thread {
+      continue;
+    }
+
+    let (response, status) = match &run.state {
+      RunState::Completed { stop_reason } => {
+        (run.response.clone(), format!("{stop_reason:?}"))
+      }
+      RunState::Failed { message } => {
+        (run.response.clone(), format!("failed: {message}"))
+      }
+      RunState::Running => (
+        s.streams.get(&run.session).cloned().unwrap_or_default(),
+        "running…".into(),
+      ),
+    };
+
+    transcript = transcript.child(
+      col()
+        .key(format!("run-{id}"))
+        .w_full()
+        .gap(8.0)
+        .child(
+          col()
+            .w_full()
+            .padding(12.0)
+            .radius(10.0)
+            .fill(t.card)
+            .child(
+              text(run.prompt.clone())
+                .font(type_::BODY)
+                .color(t.text)
+                .wrap()
+                .w_full(),
+            ),
+        )
+        .child(
+          text(response)
+            .font(type_::BODY)
+            .color(t.text)
+            .wrap()
+            .w_full(),
+        )
+        .child(text(status).font(type_::LABEL).color(t.text_secondary)),
+    );
+  }
+
+  col()
+    .w_full()
+    .grow(1.0)
+    .shrink()
+    .min_h(0.0)
+    .gap(12.0)
+    .child(text(title).font(type_::TITLE).color(t.text).truncate())
+    .child(
+      transcript
+        .scroll(ScrollSpec::stick_bottom())
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0),
+    )
+    .child(approvals(s, thread, t))
+    .child(composer(s, "Send a follow-up", t))
+}
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*,
+    rune::{Env, Runtime},
+  };
+
+  #[test]
+  fn select_thread() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let Selection::Thread(thread) = state.selection else {
+      panic!("expected thread selection");
+    };
+
+    state.selection = Selection::None;
+
+    let mut runtime = Runtime::new(
+      state,
+      view,
+      (1100.0, 720.0),
+      Env {
+        scale: 2.0,
+        system_dark: true,
+      },
+    );
+
+    runtime.frame(0.0);
+
+    let (x, y) = runtime.find(&format!("thread-{thread}")).unwrap();
+
+    runtime.pointer_down(x, y);
+
+    runtime.pointer_up(x, y);
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.selection, Selection::Thread(thread));
+  }
+}
