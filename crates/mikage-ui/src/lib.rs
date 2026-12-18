@@ -1,34 +1,62 @@
 use {
   self::{
-    backend::Backend, connection::Connection, error::Error, message::Message,
-    selection::Selection, state::State,
+    backend::Backend,
+    component::{
+      activity::Activity, banner, button::Button, button_size::ButtonSize,
+      button_variant::ButtonVariant, composer, count::Count, elapsed::Elapsed,
+      empty_state, header, send_state::SendState, sidebar, status::Status,
+      step::Step, transcript, work_kind::WorkKind,
+    },
+    connection::Connection,
+    error::Error,
+    message::Message,
+    selection::Selection,
+    state::State,
+    theme::{
+      Theme, elevate::Elevate, motion, palette::Palette, radius, shadow, space,
+      swatch::Swatch, syntax, typography,
+    },
+    timing::Timing,
+    visibility::Visibility,
   },
   camino::{Utf8Path, Utf8PathBuf},
   mikage_client::{Client, Notification},
   mikage_protocol::{
-    ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse, Event,
-    HarnessName, Item, ProjectId, RunId, RunState, SessionId, SessionState,
-    StopReason, ThreadId, ToolCallStatus, Transcript,
+    Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
+    Event, HarnessName, Item, ProjectId, Run, RunId, RunState, SessionId,
+    SessionState, StopReason, ThreadId, ToolCallStatus, Transcript,
   },
   mikage_provider_acp::Harness,
   mikage_server::{Daemon, Server, Token},
   rune::{
-    AppSpec, Color, Cx, El, ScrollSpec, Shape, TextEdit, Tx, Waker, canvas,
-    col, el, row, text, text_input,
-    tok::{self, Theme, type_},
+    Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,
+    FileDialogOptions, Icon, Key, KeyEvent, LineCap, Live, LoopSpec, PopupItem,
+    PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, TextDecoration, TextEdit,
+    TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline, icon, row,
+    text, text_input,
+  },
+  rune_kit::{
+    Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
+    syntax::{Syntax, SyntaxTheme},
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
-    collections::HashMap,
-    env, io,
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    env,
+    f32::consts::{FRAC_PI_2, PI},
+    fmt::{self, Display, Formatter},
+    io, mem,
     net::{AddrParseError, SocketAddr},
-    sync::mpsc,
+    sync::{OnceLock, mpsc},
+    time::{SystemTime, UNIX_EPOCH},
   },
   tokio::runtime::Handle,
 };
 
 mod backend;
+mod component;
 mod connection;
 mod error;
 mod logo;
@@ -36,7 +64,10 @@ mod message;
 mod scene;
 mod selection;
 mod state;
+mod theme;
+mod timing;
 mod view;
+mod visibility;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 
@@ -51,11 +82,34 @@ pub fn run() {
     eprintln!("failed to set app icon: {error}");
   }
 
-  rune::run(AppSpec::<State> {
-    scenes: &[("demo", scene::demo)],
-    setup: Some(State::setup),
+  App::new(AppSpec::<State> {
+    min_size: Some((760.0, 520.0)),
     poll: Some(State::poll),
-    min_size: Some((640.0, 400.0)),
-    ..AppSpec::new("mikage", (1100.0, 720.0), State::new, view::view)
-  });
+    scenes: &[
+      ("approval", scene::approval),
+      ("approval-held", scene::approval_held),
+      ("demo", scene::demo),
+      ("empty", scene::empty),
+      ("failed", scene::failed),
+      ("hero", scene::hero),
+      ("thinking", scene::thinking),
+    ],
+    setup: Some(State::setup),
+    ..AppSpec::new("mikage", (1200.0, 800.0), State::new, view::view)
+  })
+  .on_key_capture(view::key)
+  .chrome(Chrome {
+    drag_regions: true,
+    full_size_content: true,
+    traffic_lights: Some((16.0, 17.0)),
+  })
+  .run();
+}
+
+fn unix_ms() -> i64 {
+  SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .ok()
+    .and_then(|duration| i64::try_from(duration.as_millis()).ok())
+    .unwrap_or_default()
 }

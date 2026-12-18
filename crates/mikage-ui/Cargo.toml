@@ -18,5 +18,9 @@ mikage-protocol.workspace = true
 mikage-provider-acp.workspace = true
 mikage-server.workspace = true
 rune.workspace = true
+rune-kit.workspace = true
 snafu.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

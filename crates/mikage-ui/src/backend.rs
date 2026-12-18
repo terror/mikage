@@ -6,9 +6,12 @@ pub(crate) struct Backend {
 }
 
 impl Backend {
+  pub(crate) fn address() -> String {
+    env::var("MIKAGE_ADDRESS").unwrap_or_else(|_| ADDRESS.into())
+  }
+
   async fn connect(&self) -> Result {
-    let address = env::var("MIKAGE_ADDRESS")
-      .unwrap_or_else(|_| ADDRESS.into())
+    let address = Self::address()
       .parse::<SocketAddr>()
       .context(error::Address)?;
 
@@ -36,6 +39,10 @@ impl Backend {
     };
 
     client.subscribe(None).await?;
+
+    while let Ok(notification) = notifications.try_recv() {
+      self.send(Message::Notification(notification));
+    }
 
     self.send(Message::Connected(Connection {
       client,

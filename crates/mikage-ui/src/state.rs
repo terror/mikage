@@ -1,41 +1,144 @@
 use super::*;
 
+const OFFLINE: &str = "Not connected to the mikage server.";
+
+const STOP_TIMEOUT: i64 = 10_000;
+
 pub(crate) struct State {
+  pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) composer: TextEdit,
   pub(crate) connection: Option<Connection>,
   pub(crate) error: Option<String>,
+  pub(crate) expanded: HashSet<String>,
   pub(crate) harness: HarnessName,
   pub(crate) model: mikage_protocol::State,
+  pub(crate) offline: bool,
   pub(crate) path: TextEdit,
+  pub(crate) picker: bool,
   pub(crate) receiver: mpsc::Receiver<Message>,
+  pub(crate) review: bool,
+  pub(crate) scrolled: Live<f32>,
   pub(crate) selection: Selection,
   pub(crate) sender: mpsc::Sender<Message>,
+  pub(crate) sidebar: Visibility,
+  pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<SessionId, Transcript>,
+  pub(crate) timings: HashMap<RunId, Timing>,
+  pub(crate) unseen: HashSet<ThreadId>,
   pub(crate) waker: Option<Waker>,
 }
 
 impl State {
-  pub(crate) fn cancel(&self, run: RunId) {
-    self.spawn(move |client, _| async move {
-      client.cancel(run).await?;
-      Ok(())
+  pub(crate) fn approval(&self) -> Option<ApprovalId> {
+    if !self.composer.text.trim().is_empty() && !self.review {
+      return None;
+    }
+
+    self.pending(self.thread()?).map(|(id, _)| id)
+  }
+
+  pub(crate) fn attend(&mut self) -> bool {
+    if let Some(thread) = self.thread()
+      && self.pending(thread).is_some()
+      && self.approval().is_none()
+    {
+      self.review = true;
+      return true;
+    }
+
+    let next = self.projects().into_iter().find_map(|project| {
+      self
+        .threads(project)
+        .into_iter()
+        .find(|(thread, status)| {
+          *status == Status::NeedsYou && self.thread() != Some(*thread)
+        })
+        .map(|(thread, _)| thread)
     });
+
+    next.is_some_and(|thread| {
+      self.select(Selection::Thread(thread));
+      true
+    })
+  }
+
+  pub(crate) fn browse(tx: &mut Tx) {
+    tx.open_folder(FileDialogOptions::default(), |s: &mut State, result, _| {
+      if let Ok(Some(path)) = result
+        && let Ok(root) = Utf8PathBuf::try_from(path)
+      {
+        s.open_root(root);
+      }
+    });
+  }
+
+  pub(crate) fn cancel(&mut self, run: RunId, now: i64) {
+    if self.stopping(run, now) {
+      return;
+    }
+
+    let sent = self.spawn(move |client, sender| async move {
+      let result = client.cancel(run).await;
+
+      if result.is_err() {
+        sender.send(Message::CancelFailed(run)).ok();
+      }
+
+      result
+    });
+
+    if sent {
+      self.stopping.insert(run, now);
+    }
+  }
+
+  pub(crate) fn hero(&self) -> Option<ProjectId> {
+    match self.selection {
+      Selection::None => self.projects().first().copied(),
+      Selection::Project(project) => Some(project),
+      Selection::Thread(_) => None,
+    }
+  }
+
+  pub(crate) fn last_run(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
+    self
+      .model
+      .runs()
+      .iter()
+      .rfind(|(_, run)| {
+        self
+          .model
+          .sessions()
+          .get(&run.session)
+          .is_some_and(|session| session.thread == thread)
+      })
+      .map(|(id, run)| (*id, run))
   }
 
   pub(crate) fn new() -> Self {
     let (sender, receiver) = mpsc::channel();
 
     Self {
+      asked: HashMap::new(),
       composer: TextEdit::default(),
       connection: None,
       error: None,
+      expanded: HashSet::new(),
       harness: HARNESS.parse().unwrap(),
       model: mikage_protocol::State::default(),
+      offline: false,
       path: TextEdit::default(),
+      picker: false,
       receiver,
+      review: false,
+      scrolled: Live::new(0.0),
       selection: Selection::None,
       sender,
+      sidebar: Visibility::Shown,
+      stopping: HashMap::new(),
       streams: HashMap::new(),
+      timings: HashMap::new(),
+      unseen: HashSet::new(),
       waker: None,
     }
   }
@@ -54,6 +157,10 @@ impl State {
 
     self.path = TextEdit::default();
 
+    self.open_root(root);
+  }
+
+  pub(crate) fn open_root(&mut self, root: Utf8PathBuf) {
     self.spawn(move |client, sender| async move {
       let project = client.open_project(&root).await?;
 
@@ -65,29 +172,81 @@ impl State {
     });
   }
 
+  pub(crate) fn pending(
+    &self,
+    thread: ThreadId,
+  ) -> Option<(ApprovalId, &Approval)> {
+    self
+      .model
+      .pending_approvals()
+      .find(|(_, approval)| {
+        self
+          .model
+          .sessions()
+          .get(&approval.session)
+          .is_some_and(|session| session.thread == thread)
+      })
+      .map(|(id, approval)| (*id, approval))
+  }
+
   pub(crate) fn poll(&mut self, _: f64, _: &mut Tx) -> bool {
+    let now = unix_ms();
+
     let mut changed = false;
 
     while let Ok(message) = self.receiver.try_recv() {
-      self.receive(message);
+      self.receive(message, now);
       changed = true;
     }
 
     changed
   }
 
-  pub(crate) fn receive(&mut self, message: Message) {
+  pub(crate) fn project(&self) -> Option<ProjectId> {
+    self.hero().or_else(|| {
+      self
+        .thread()
+        .and_then(|thread| self.model.threads().get(&thread))
+        .map(|thread| thread.project)
+    })
+  }
+
+  pub(crate) fn projects(&self) -> Vec<ProjectId> {
+    let latest = |project: ProjectId| {
+      self
+        .model
+        .threads()
+        .iter()
+        .filter(|(_, thread)| thread.project == project)
+        .map(|(id, _)| *id)
+        .max()
+    };
+
+    let mut projects =
+      self.model.projects().keys().copied().collect::<Vec<_>>();
+
+    projects.sort_by_key(|project| Reverse((latest(*project), *project)));
+
+    projects
+  }
+
+  pub(crate) fn receive(&mut self, message: Message, now: i64) {
     match message {
-      Message::Connected(connection) => self.connection = Some(connection),
+      Message::CancelFailed(run) => {
+        self.stopping.remove(&run);
+      }
+      Message::Connected(connection) => {
+        self.connection = Some(connection);
+        self.offline = false;
+      }
       Message::Disconnected => {
         self.connection = None;
-        self.error = Some("disconnected from server".into());
+        self.offline = true;
+        self.error = Some("Lost connection to the mikage server.".into());
       }
       Message::Error(error) => self.error = Some(error),
       Message::Notification(Notification::Event(record)) => {
-        if let Event::RunStarted { session, .. } = &record.event {
-          self.streams.remove(session);
-        }
+        self.record(&record.event, now);
 
         if let Err(error) = self.model.apply(&record.event) {
           self.error = Some(error.to_string());
@@ -100,12 +259,62 @@ impl State {
           .or_default()
           .push(update.event);
       }
-      Message::Select(selection) => self.selection = selection,
+      Message::Select(selection) => self.select(selection),
+    }
+  }
+
+  fn record(&mut self, event: &Event, now: i64) {
+    if let Event::RunStarted { session, .. } = event {
+      self.streams.remove(session);
+    }
+
+    if let Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } = event
+    {
+      self.stopping.remove(id);
+    }
+
+    if self.connection.is_none() {
+      return;
+    }
+
+    match event {
+      Event::ApprovalRequested { id, .. } => {
+        self.asked.insert(*id, now);
+      }
+      Event::ApprovalResolved { .. } => self.review = false,
+      Event::RunCompleted { id, .. } | Event::RunFailed { id, .. } => {
+        if let Some(timing) = self.timings.get_mut(id) {
+          timing.ended = Some(now);
+        }
+
+        let thread = self
+          .model
+          .runs()
+          .get(id)
+          .and_then(|run| self.model.sessions().get(&run.session))
+          .map(|session| session.thread);
+
+        if let Some(thread) = thread
+          && self.selection != Selection::Thread(thread)
+        {
+          self.unseen.insert(thread);
+        }
+      }
+      Event::RunStarted { id, .. } => {
+        self.timings.insert(
+          *id,
+          Timing {
+            ended: None,
+            started: now,
+          },
+        );
+      }
+      _ => {}
     }
   }
 
   pub(crate) fn resolve(
-    &self,
+    &mut self,
     approval: ApprovalId,
     response: ApprovalResponse,
   ) {
@@ -113,6 +322,104 @@ impl State {
       client.resolve(approval, response).await?;
       Ok(())
     });
+  }
+
+  pub(crate) fn respond(&mut self, kind: ApprovalOptionKind) -> bool {
+    let Some(id) = self.approval() else {
+      return false;
+    };
+
+    let option = self.model.approvals()[&id]
+      .options
+      .iter()
+      .find(|option| option.kind == kind)
+      .map(|option| option.id.clone());
+
+    let Some(option) = option else {
+      return false;
+    };
+
+    self.resolve(id, ApprovalResponse::Selected { option });
+
+    true
+  }
+
+  pub(crate) fn retry(&mut self, run: RunId) {
+    let Some(data) = self.model.runs().get(&run) else {
+      return;
+    };
+
+    let prompt = data.prompt.clone();
+
+    let thread = self
+      .model
+      .sessions()
+      .get(&data.session)
+      .map(|session| session.thread);
+
+    if thread.is_none_or(|thread| self.running(thread).is_some()) {
+      return;
+    }
+
+    self.send(prompt);
+  }
+
+  pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
+    self
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| {
+        run.state == RunState::Running
+          && self
+            .model
+            .sessions()
+            .get(&run.session)
+            .is_some_and(|session| session.thread == thread)
+      })
+      .map(|(id, _)| *id)
+  }
+
+  pub(crate) fn select(&mut self, selection: Selection) {
+    if let Selection::Thread(thread) = selection {
+      self.unseen.remove(&thread);
+    }
+
+    self.picker = false;
+    self.review = false;
+    self.selection = selection;
+  }
+
+  pub(crate) fn send(&mut self, text: String) -> bool {
+    let harness = self.harness.clone();
+
+    match self.selection {
+      Selection::None | Selection::Project(_) => {
+        let Some(project) = self.hero() else {
+          return false;
+        };
+
+        self.spawn(move |client, sender| async move {
+          let thread = client.create_thread(project, &text).await?;
+          sender.send(Message::Select(Selection::Thread(thread))).ok();
+          let session = client.start_session(thread, harness).await?;
+          client.prompt(session, &text).await?;
+          Ok(())
+        })
+      }
+      Selection::Thread(thread) => {
+        let session = self.session(thread);
+
+        self.spawn(move |client, _| async move {
+          let session = match session {
+            Some(session) => session,
+            None => client.start_session(thread, harness).await?,
+          };
+          client.prompt(session, &text).await?;
+          Ok(())
+        })
+      }
+    }
   }
 
   pub(crate) fn session(&self, thread: ThreadId) -> Option<SessionId> {
@@ -136,13 +443,16 @@ impl State {
     .start();
   }
 
-  fn spawn<F, Fut>(&self, f: F)
+  fn spawn<F, Fut>(&mut self, f: F) -> bool
   where
     F: FnOnce(Client, mpsc::Sender<Message>) -> Fut,
     Fut: Future<Output = Result<(), mikage_client::Error>> + Send + 'static,
   {
     let Some(connection) = &self.connection else {
-      return;
+      if !self.offline {
+        self.error = Some(OFFLINE.into());
+      }
+      return false;
     };
 
     let sender = self.sender.clone();
@@ -160,6 +470,15 @@ impl State {
         waker();
       }
     });
+
+    true
+  }
+
+  pub(crate) fn stopping(&self, run: RunId, now: i64) -> bool {
+    self
+      .stopping
+      .get(&run)
+      .is_some_and(|at| now - at < STOP_TIMEOUT)
   }
 
   pub(crate) fn submit(&mut self) {
@@ -169,33 +488,42 @@ impl State {
       return;
     }
 
-    self.composer = TextEdit::default();
+    if let Some(thread) = self.thread()
+      && self.running(thread).is_some()
+    {
+      return;
+    }
 
-    let harness = self.harness.clone();
+    if self.send(text) {
+      self.composer = TextEdit::default();
+    }
+  }
 
+  pub(crate) fn thread(&self) -> Option<ThreadId> {
     match self.selection {
-      Selection::None => {}
-      Selection::Project(project) => {
-        self.spawn(move |client, sender| async move {
-          let thread = client.create_thread(project, &text).await?;
-          sender.send(Message::Select(Selection::Thread(thread))).ok();
-          let session = client.start_session(thread, harness).await?;
-          client.prompt(session, &text).await?;
-          Ok(())
-        });
-      }
-      Selection::Thread(thread) => {
-        let session = self.session(thread);
+      Selection::Thread(thread) => Some(thread),
+      Selection::None | Selection::Project(_) => None,
+    }
+  }
 
-        self.spawn(move |client, _| async move {
-          let session = match session {
-            Some(session) => session,
-            None => client.start_session(thread, harness).await?,
-          };
-          client.prompt(session, &text).await?;
-          Ok(())
-        });
-      }
+  pub(crate) fn threads(&self, project: ProjectId) -> Vec<(ThreadId, Status)> {
+    let mut threads = self
+      .model
+      .threads()
+      .iter()
+      .filter(|(_, thread)| thread.project == project)
+      .map(|(id, _)| (*id, Status::of_thread(self, *id)))
+      .collect::<Vec<(ThreadId, Status)>>();
+
+    threads
+      .sort_by_key(|(thread, status)| (status.rank().min(2), Reverse(*thread)));
+
+    threads
+  }
+
+  pub(crate) fn toggle(&mut self, key: &str) {
+    if !self.expanded.remove(key) {
+      self.expanded.insert(key.to_owned());
     }
   }
 }
@@ -246,24 +574,30 @@ mod tests {
 
     let thread = ThreadId::generate();
 
-    state.receive(Message::Notification(Notification::Update(Update {
-      event: AgentEvent::MessageChunk { text: "foo".into() },
-      session,
-    })));
+    state.receive(
+      Message::Notification(Notification::Update(Update {
+        event: AgentEvent::MessageChunk { text: "foo".into() },
+        session,
+      })),
+      0,
+    );
 
     assert_eq!(
       state.streams[&session].items(),
       [Item::Message { text: "foo".into() }],
     );
 
-    state.receive(Message::Notification(Notification::Event(Record {
-      event: Event::RunStarted {
-        id: RunId::generate(),
-        prompt: "foo".into(),
-        session,
-      },
-      sequence: 1,
-    })));
+    state.receive(
+      Message::Notification(Notification::Event(Record {
+        event: Event::RunStarted {
+          id: RunId::generate(),
+          prompt: "foo".into(),
+          session,
+        },
+        sequence: 1,
+      })),
+      0,
+    );
 
     assert_eq!(state.streams.get(&session), None);
 
@@ -272,12 +606,150 @@ mod tests {
       Some(format!("session `{session}` not found").as_str()),
     );
 
-    state.receive(Message::Select(Selection::Thread(thread)));
+    state.unseen.insert(thread);
+
+    state.receive(Message::Select(Selection::Thread(thread)), 0);
 
     assert_eq!(state.selection, Selection::Thread(thread));
 
-    state.receive(Message::Disconnected);
+    assert_eq!(state.unseen, HashSet::new());
 
-    assert_eq!(state.error.as_deref(), Some("disconnected from server"));
+    state.receive(Message::Disconnected, 0);
+
+    assert_eq!(
+      state.error.as_deref(),
+      Some("Lost connection to the mikage server."),
+    );
+
+    assert!(state.offline);
+  }
+
+  #[test]
+  fn retry() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let (completed, _) = state
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| {
+        matches!(run.state, RunState::Completed { .. })
+          && state.model.sessions()[&run.session].thread == thread
+      })
+      .unwrap();
+
+    state.retry(*completed);
+
+    assert_eq!(state.error, None);
+
+    let mut state = State::new();
+
+    scene::failed(&mut state);
+
+    let (failed, _) = state.last_run(state.thread().unwrap()).unwrap();
+
+    state.retry(failed);
+
+    assert_eq!(state.error.as_deref(), Some(OFFLINE));
+  }
+
+  #[test]
+  fn stopping() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let run = state.running(state.thread().unwrap()).unwrap();
+
+    state.cancel(run, 0);
+
+    assert_eq!(state.stopping, HashMap::new());
+
+    state.stopping.insert(run, 0);
+
+    assert!(state.stopping(run, STOP_TIMEOUT - 1));
+
+    assert!(!state.stopping(run, STOP_TIMEOUT));
+
+    state.receive(Message::CancelFailed(run), 0);
+
+    assert_eq!(state.stopping, HashMap::new());
+
+    state.stopping.insert(run, 0);
+
+    state.receive(
+      Message::Notification(Notification::Event(Record {
+        event: Event::RunCompleted {
+          id: run,
+          stop_reason: StopReason::Cancelled,
+          transcript: Transcript::default(),
+        },
+        sequence: 1,
+      })),
+      0,
+    );
+
+    assert_eq!(state.stopping, HashMap::new());
+  }
+
+  #[test]
+  fn submit() {
+    let mut state = State::new();
+
+    scene::hero(&mut state);
+
+    state.composer = TextEdit::new("foo");
+
+    state.submit();
+
+    assert_eq!(state.composer.text, "foo");
+
+    assert_eq!(state.error.as_deref(), Some(OFFLINE));
+  }
+
+  #[test]
+  fn threads() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let titles = state
+      .projects()
+      .into_iter()
+      .flat_map(|project| state.threads(project))
+      .map(|(thread, status)| {
+        (state.model.threads()[&thread].title.clone(), status)
+      })
+      .collect::<Vec<(String, Status)>>();
+
+    assert_eq!(
+      titles,
+      [
+        ("Fix flaky reconnect test".into(), Status::NeedsYou),
+        ("Port sidebar to SplitView".into(), Status::Working),
+        ("Bench log replay".into(), Status::Working),
+        ("Write release notes".into(), Status::Unread),
+        ("Tidy error types".into(), Status::Idle),
+        ("Fix og images".into(), Status::Failed),
+        ("Migrate blog to markdown".into(), Status::Stopped),
+      ],
+    );
+  }
+
+  #[test]
+  fn toggle() {
+    let mut state = State::new();
+
+    state.toggle("foo");
+
+    assert_eq!(state.expanded, HashSet::from(["foo".to_owned()]));
+
+    state.toggle("foo");
+
+    assert_eq!(state.expanded, HashSet::new());
   }
 }

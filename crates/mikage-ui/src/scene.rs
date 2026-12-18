@@ -1,62 +1,197 @@
 use super::*;
 
+const MINUTE: i64 = 60_000;
+
+const SECOND: i64 = 1000;
+
+struct Demo {
+  approval: ThreadId,
+  bench: ThreadId,
+  failed: ThreadId,
+  main: ThreadId,
+  project: ProjectId,
+}
+
+pub(crate) fn approval(s: &mut State) {
+  let demo = populate(s);
+  s.select(Selection::Thread(demo.approval));
+}
+
+pub(crate) fn approval_held(s: &mut State) {
+  approval(s);
+  s.composer = TextEdit::new("Also check the listener backlog");
+}
+
 pub(crate) fn demo(s: &mut State) {
-  let project = ProjectId::generate();
+  let demo = populate(s);
+  s.select(Selection::Thread(demo.main));
+}
 
-  let thread = ThreadId::generate();
+pub(crate) fn empty(_: &mut State) {}
 
-  let session = SessionId::generate();
+pub(crate) fn failed(s: &mut State) {
+  let demo = populate(s);
+  s.select(Selection::Thread(demo.failed));
+}
 
-  let first = RunId::generate();
+pub(crate) fn hero(s: &mut State) {
+  let demo = populate(s);
+  s.select(Selection::Project(demo.project));
+}
 
-  let second = RunId::generate();
+pub(crate) fn thinking(s: &mut State) {
+  let demo = populate(s);
+  s.select(Selection::Thread(demo.bench));
+}
 
-  let events = [
-    Event::ProjectCreated {
-      id: project,
+fn apply(s: &mut State, event: &Event) {
+  s.model.apply(event).unwrap();
+}
+
+fn message(text: &str) -> Item {
+  Item::Message { text: text.into() }
+}
+
+fn populate(s: &mut State) -> Demo {
+  let now = unix_ms();
+
+  let mikage = ProjectId::generate();
+
+  let site = ProjectId::generate();
+
+  apply(
+    s,
+    &Event::ProjectCreated {
+      id: site,
+      name: "site".into(),
+      root: "/src/site".into(),
+    },
+  );
+
+  apply(
+    s,
+    &Event::ProjectCreated {
+      id: mikage,
       name: "mikage".into(),
       root: "/src/mikage".into(),
     },
-    Event::ThreadCreated {
-      id: thread,
-      project,
-      title: "Add a README".into(),
-      worktree: "/data/worktrees/foo".into(),
-    },
-    Event::SessionStarted {
-      harness: HARNESS.parse().unwrap(),
-      id: session,
-      thread,
-    },
-    Event::RunStarted {
-      id: first,
-      prompt: "Add a README describing the project".into(),
-      session,
-    },
-    Event::RunCompleted {
-      id: first,
-      stop_reason: StopReason::EndTurn,
-      transcript: vec![
-        Item::Thought {
-          text: "The project has no README yet.".into(),
-        },
-        Item::ToolCall {
-          id: "foo".into(),
-          status: ToolCallStatus::Completed,
-          title: "Write README.md".into(),
-        },
-        Item::Message {
-          text: "I added README.md with a short description and usage.".into(),
-        },
-      ]
-      .into(),
-    },
-    Event::RunStarted {
-      id: second,
-      prompt: "Also add a license".into(),
-      session,
-    },
-    Event::ApprovalRequested {
+  );
+
+  let (_, tidy_session) = thread(s, mikage, "Tidy error types");
+  let (blog, blog_session) = thread(s, site, "Migrate blog to markdown");
+  let (og, og_session) = thread(s, site, "Fix og images");
+  let (notes, notes_session) = thread(s, mikage, "Write release notes");
+  let (bench, bench_session) = thread(s, mikage, "Bench log replay");
+  let (reconnect, reconnect_session) =
+    thread(s, mikage, "Fix flaky reconnect test");
+  let (sidebar, sidebar_session) =
+    thread(s, mikage, "Port sidebar to SplitView");
+
+  run(
+    s,
+    now,
+    tidy_session,
+    "Collapse the error variants that only wrap io::Error.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![
+        tool(
+          ToolCallStatus::Completed,
+          "Read crates/mikage-ui/src/error.rs",
+        ),
+        tool(
+          ToolCallStatus::Completed,
+          "Edit crates/mikage-ui/src/error.rs",
+        ),
+        message("Merged three variants into `Io` with a path context."),
+      ],
+    )),
+    125 * MINUTE,
+    Some(122 * MINUTE),
+  );
+
+  run(
+    s,
+    now,
+    blog_session,
+    "Move the blog posts from HTML to markdown.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+      vec![
+        thought("There are 41 posts, most with inline styles."),
+        tool(ToolCallStatus::Completed, "Read posts/index.html"),
+        tool(ToolCallStatus::Completed, "Edit posts/first.md"),
+      ],
+    )),
+    9 * MINUTE,
+    Some(3 * MINUTE),
+  );
+
+  run(
+    s,
+    now,
+    og_session,
+    "The og images render blank on Safari. Fix them.",
+    Some((
+      RunState::Failed {
+        message: "harness exited with status 1: could not find Cargo.toml \
+                  in /src/site"
+          .into(),
+      },
+      vec![tool(ToolCallStatus::Failed, "Run cargo build")],
+    )),
+    25 * MINUTE,
+    Some(25 * MINUTE - 12 * SECOND),
+  );
+
+  run(
+    s,
+    now,
+    notes_session,
+    "Write release notes for 0.1.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![
+        tool(
+          ToolCallStatus::Completed,
+          "Run git log --oneline v0.0.9..HEAD",
+        ),
+        message("Drafted NOTES.md with 12 changes grouped by crate."),
+      ],
+    )),
+    14 * MINUTE,
+    Some(12 * MINUTE),
+  );
+
+  run(
+    s,
+    now,
+    bench_session,
+    "Benchmark replaying a 50k event log.",
+    None,
+    48 * SECOND,
+    None,
+  );
+
+  run(
+    s,
+    now,
+    reconnect_session,
+    "The reconnect test is flaky on CI. Make it deterministic.",
+    None,
+    61 * SECOND,
+    None,
+  );
+
+  apply(
+    s,
+    &Event::ApprovalRequested {
       id: ApprovalId::generate(),
       options: vec![
         ApprovalOption {
@@ -69,23 +204,226 @@ pub(crate) fn demo(s: &mut State) {
           kind: ApprovalOptionKind::AllowAlways,
           name: "Always allow".into(),
         },
+        ApprovalOption {
+          id: "reject".into(),
+          kind: ApprovalOptionKind::RejectOnce,
+          name: "Reject".into(),
+        },
       ],
-      session,
-      title: "Write LICENSE".into(),
+      session: reconnect_session,
+      title: "Run cargo test -p mikage-server --test reconnect".into(),
     },
-  ];
+  );
 
-  for event in events {
-    s.model.apply(&event).unwrap();
-  }
+  run(
+    s,
+    now,
+    sidebar_session,
+    "Port the sidebar to SplitView and draw thread status with our own \
+     glyphs.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![
+        thought(
+          "The sidebar is a hand-rolled column. SplitView gives \
+                 resizing and peeking for free.",
+        ),
+        tool(
+          ToolCallStatus::Completed,
+          "Read crates/rune-kit-core/src/shell/split_view.rs",
+        ),
+        tool(
+          ToolCallStatus::Completed,
+          "Read crates/mikage-ui/src/view.rs",
+        ),
+        tool(ToolCallStatus::Completed, "grep RowStatus"),
+        tool(
+          ToolCallStatus::Completed,
+          "Edit crates/mikage-ui/src/view.rs",
+        ),
+        tool(ToolCallStatus::Completed, "Run cargo test -p mikage-ui"),
+        message(
+          "Done. The sidebar is a `SplitView` now, and rows draw their \
+           status through `RowStatus::Other`, so the glyphs match the rest \
+           of the app.\n\n```rust\nSplitView::new(main)\n  \
+           .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))\n  \
+           .build(&k)\n```\n\nThe pane springs open on `GLIDE` and keeps \
+           its width between launches.",
+        ),
+      ],
+    )),
+    10 * MINUTE,
+    Some(7 * MINUTE - 5 * SECOND),
+  );
+
+  run(
+    s,
+    now,
+    sidebar_session,
+    "Now make rows re-sort when a thread starts waiting, with a spring.",
+    None,
+    4 * MINUTE + 12 * SECOND,
+    None,
+  );
 
   s.streams.insert(
-    session,
-    vec![Item::Message {
-      text: "Adding a CC0 license".into(),
-    }]
+    reconnect_session,
+    vec![
+      thought("The test sleeps 100ms and hopes the listener is bound."),
+      tool(
+        ToolCallStatus::Completed,
+        "Read crates/mikage-server/tests/reconnect.rs",
+      ),
+      tool(
+        ToolCallStatus::Completed,
+        "Edit crates/mikage-server/tests/reconnect.rs",
+      ),
+    ]
     .into(),
   );
 
-  s.selection = Selection::Thread(thread);
+  s.streams.insert(
+    bench_session,
+    vec![thought("A 50k log should replay in well under a second.")].into(),
+  );
+
+  s.streams.insert(
+    sidebar_session,
+    vec![
+      thought("Rows need a stable key per thread so Reorder can track them."),
+      tool(
+        ToolCallStatus::Completed,
+        "Read crates/mikage-ui/src/sidebar.rs",
+      ),
+      tool(ToolCallStatus::Completed, "grep Reorder"),
+      tool(
+        ToolCallStatus::Completed,
+        "Edit crates/mikage-ui/src/sidebar.rs",
+      ),
+      message(
+        "Rows now sort by status first, so a thread that starts waiting \
+         floats to the top of its project. Running the UI tests before \
+         wiring the spring.",
+      ),
+      tool(ToolCallStatus::InProgress, "Run cargo test -p mikage-ui"),
+    ]
+    .into(),
+  );
+
+  let asked = s
+    .model
+    .pending_approvals()
+    .map(|(id, _)| *id)
+    .collect::<Vec<ApprovalId>>();
+
+  s.asked
+    .extend(asked.into_iter().map(|id| (id, now - 34 * SECOND)));
+
+  s.unseen.extend([notes, og, blog]);
+
+  Demo {
+    approval: reconnect,
+    bench,
+    failed: og,
+    main: sidebar,
+    project: mikage,
+  }
+}
+
+fn run(
+  s: &mut State,
+  now: i64,
+  session: SessionId,
+  prompt: &str,
+  end: Option<(RunState, Vec<Item>)>,
+  started: i64,
+  ended: Option<i64>,
+) {
+  let id = RunId::generate();
+
+  apply(
+    s,
+    &Event::RunStarted {
+      id,
+      prompt: prompt.into(),
+      session,
+    },
+  );
+
+  match end {
+    Some((RunState::Completed { stop_reason }, items)) => apply(
+      s,
+      &Event::RunCompleted {
+        id,
+        stop_reason,
+        transcript: items.into(),
+      },
+    ),
+    Some((RunState::Failed { message }, items)) => apply(
+      s,
+      &Event::RunFailed {
+        id,
+        message,
+        transcript: items.into(),
+      },
+    ),
+    Some((RunState::Running, _)) | None => {}
+  }
+
+  s.timings.insert(
+    id,
+    Timing {
+      ended: ended.map(|ended| now - ended),
+      started: now - started,
+    },
+  );
+}
+
+fn thought(text: &str) -> Item {
+  Item::Thought { text: text.into() }
+}
+
+fn thread(
+  s: &mut State,
+  project: ProjectId,
+  title: &str,
+) -> (ThreadId, SessionId) {
+  let thread = ThreadId::generate();
+
+  let session = SessionId::generate();
+
+  apply(
+    s,
+    &Event::ThreadCreated {
+      id: thread,
+      project,
+      title: title.into(),
+      worktree: format!(
+        "/data/worktrees/{}",
+        title.to_lowercase().replace(' ', "-")
+      )
+      .into(),
+    },
+  );
+
+  apply(
+    s,
+    &Event::SessionStarted {
+      harness: HARNESS.parse().unwrap(),
+      id: session,
+      thread,
+    },
+  );
+
+  (thread, session)
+}
+
+fn tool(status: ToolCallStatus, title: &str) -> Item {
+  Item::ToolCall {
+    id: title.into(),
+    status,
+    title: title.into(),
+  }
 }
