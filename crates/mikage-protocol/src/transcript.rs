@@ -27,8 +27,30 @@ impl Transcript {
       (_, AgentEvent::ThoughtChunk { text }) => {
         self.0.push(Item::Thought { text });
       }
-      (_, AgentEvent::ToolCall { id, title }) => {
-        self.0.push(Item::ToolCall { id, title });
+      (_, AgentEvent::ToolCall { id, status, title }) => {
+        self.0.push(Item::ToolCall { id, status, title });
+      }
+      (_, AgentEvent::ToolCallUpdate { id, status, title }) => {
+        let item = self.0.iter_mut().rev().find_map(|item| match item {
+          Item::ToolCall {
+            id: candidate,
+            status,
+            title,
+          } if *candidate == id => Some((status, title)),
+          _ => None,
+        });
+
+        let Some((current_status, current_title)) = item else {
+          return;
+        };
+
+        if let Some(status) = status {
+          *current_status = status;
+        }
+
+        if let Some(title) = title {
+          *current_title = title;
+        }
       }
     }
   }
@@ -53,9 +75,25 @@ mod tests {
       AgentEvent::ThoughtChunk { text: "bar".into() },
       AgentEvent::ToolCall {
         id: "baz".into(),
+        status: ToolCallStatus::Pending,
         title: "qux".into(),
       },
       AgentEvent::MessageChunk { text: "foo".into() },
+      AgentEvent::ToolCallUpdate {
+        id: "baz".into(),
+        status: Some(ToolCallStatus::Completed),
+        title: None,
+      },
+      AgentEvent::ToolCallUpdate {
+        id: "baz".into(),
+        status: None,
+        title: Some("bob".into()),
+      },
+      AgentEvent::ToolCallUpdate {
+        id: "qux".into(),
+        status: Some(ToolCallStatus::Failed),
+        title: None,
+      },
       AgentEvent::MessageChunk { text: "bar".into() },
       AgentEvent::ThoughtChunk { text: "baz".into() },
     ] {
@@ -70,7 +108,8 @@ mod tests {
         },
         Item::ToolCall {
           id: "baz".into(),
-          title: "qux".into(),
+          status: ToolCallStatus::Completed,
+          title: "bob".into(),
         },
         Item::Message {
           text: "foobar".into(),

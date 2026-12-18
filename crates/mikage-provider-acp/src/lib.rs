@@ -5,6 +5,7 @@ use {
   },
   mikage_protocol::{
     AgentEvent, ApprovalOption, ApprovalOptionKind, HarnessName, StopReason,
+    ToolCallStatus,
   },
   mikage_provider::{Capabilities, Capability},
   serde::{Deserialize, Serialize, de::DeserializeOwned},

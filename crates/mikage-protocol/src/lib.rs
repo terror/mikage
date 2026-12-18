@@ -23,7 +23,7 @@ pub use self::{
   session::Session, session_id::SessionId, session_state::SessionState,
   state::State, state_error::StateError, stop_reason::StopReason,
   thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  transcript::Transcript, update::Update,
+  tool_call_status::ToolCallStatus, transcript::Transcript, update::Update,
 };
 
 #[macro_use]
@@ -58,5 +58,6 @@ mod stop_reason;
 mod thread;
 mod thread_id;
 mod thread_state;
+mod tool_call_status;
 mod transcript;
 mod update;

@@ -8,7 +8,7 @@ use {
   mikage_protocol::{
     ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse, Event,
     HarnessName, Item, ProjectId, RunId, RunState, SessionId, SessionState,
-    StopReason, ThreadId, Transcript,
+    StopReason, ThreadId, ToolCallStatus, Transcript,
   },
   mikage_provider_acp::Harness,
   mikage_server::{Daemon, Server, Token},

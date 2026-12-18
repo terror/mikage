@@ -17,7 +17,13 @@ impl Normalize<Option<AgentEvent>> for v1::SessionUpdate {
       }) => Some(AgentEvent::ThoughtChunk { text: content.text }),
       Self::ToolCall(tool_call) => Some(AgentEvent::ToolCall {
         id: tool_call.tool_call_id.0.to_string(),
+        status: tool_call.status.normalize(),
         title: tool_call.title,
+      }),
+      Self::ToolCallUpdate(update) => Some(AgentEvent::ToolCallUpdate {
+        id: update.tool_call_id.0.to_string(),
+        status: update.fields.status.map(Normalize::normalize),
+        title: update.fields.title,
       }),
       _ => None,
     }
@@ -59,6 +65,17 @@ impl Normalize<StopReason> for v1::StopReason {
   }
 }
 
+impl Normalize<ToolCallStatus> for v1::ToolCallStatus {
+  fn normalize(self) -> ToolCallStatus {
+    match self {
+      Self::Completed => ToolCallStatus::Completed,
+      Self::Failed => ToolCallStatus::Failed,
+      Self::InProgress => ToolCallStatus::InProgress,
+      _ => ToolCallStatus::Pending,
+    }
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -90,7 +107,17 @@ mod tests {
       r#"{"sessionUpdate":"tool_call","toolCallId":"foo","title":"bar"}"#,
       Some(&AgentEvent::ToolCall {
         id: "foo".into(),
+        status: ToolCallStatus::Pending,
         title: "bar".into(),
+      }),
+    );
+
+    case(
+      r#"{"sessionUpdate":"tool_call_update","toolCallId":"foo","status":"completed"}"#,
+      Some(&AgentEvent::ToolCallUpdate {
+        id: "foo".into(),
+        status: Some(ToolCallStatus::Completed),
+        title: None,
       }),
     );
 

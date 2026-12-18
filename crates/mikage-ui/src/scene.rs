@@ -42,6 +42,7 @@ pub(crate) fn demo(s: &mut State) {
         },
         Item::ToolCall {
           id: "foo".into(),
+          status: ToolCallStatus::Completed,
           title: "Write README.md".into(),
         },
         Item::Message {

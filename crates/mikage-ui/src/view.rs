@@ -112,11 +112,26 @@ fn items(transcript: &Transcript, t: Theme) -> El {
         .color(t.text_secondary)
         .wrap()
         .w_full(),
-      Item::ToolCall { title, .. } => text(title.clone())
-        .font(type_::LABEL)
-        .color(t.text_secondary)
-        .truncate()
-        .w_full(),
+      Item::ToolCall { status, title, .. } => {
+        let status = match status {
+          ToolCallStatus::Completed => "done",
+          ToolCallStatus::Failed => "failed",
+          ToolCallStatus::InProgress => "running",
+          ToolCallStatus::Pending => "pending",
+        };
+
+        row()
+          .w_full()
+          .gap(8.0)
+          .child(
+            text(title.clone())
+              .font(type_::LABEL)
+              .color(t.text_secondary)
+              .truncate()
+              .shrink(),
+          )
+          .child(text(status).font(type_::LABEL).color(t.text_secondary))
+      }
     });
   }
 
