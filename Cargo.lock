@@ -783,6 +783,7 @@ dependencies = [
  "clap",
  "dirs",
  "mikage-client",
+ "mikage-orchestration",
  "mikage-protocol",
  "mikage-provider-acp",
  "mikage-server",
@@ -801,6 +802,19 @@ dependencies = [
  "snafu",
  "tokio",
  "tokio-tungstenite",
+]
+
+[[package]]
+name = "mikage-orchestration"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "mikage-protocol",
+ "mikage-provider-acp",
+ "mikage-storage",
+ "snafu",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -842,9 +856,8 @@ version = "0.1.0"
 dependencies = [
  "camino",
  "futures-util",
+ "mikage-orchestration",
  "mikage-protocol",
- "mikage-provider-acp",
- "mikage-storage",
  "serde_json",
  "snafu",
  "tempfile",

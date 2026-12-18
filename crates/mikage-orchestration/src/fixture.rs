@@ -1,14 +1,14 @@
 use {super::*, tempfile::TempDir};
 
-pub(crate) struct Fixture {
+pub struct Fixture {
   _dir: TempDir,
-  pub(crate) daemon: Daemon,
-  pub(crate) data: Utf8PathBuf,
-  pub(crate) repository: Utf8PathBuf,
+  pub data: Utf8PathBuf,
+  pub orchestrator: Orchestrator,
+  pub repository: Utf8PathBuf,
 }
 
-impl Fixture {
-  pub(crate) fn new() -> Self {
+impl Default for Fixture {
+  fn default() -> Self {
     let dir = TempDir::new().unwrap();
 
     let root =
@@ -80,7 +80,7 @@ impl Fixture {
 
     let data = root.join("data");
 
-    let daemon = Daemon::open(
+    let orchestrator = Orchestrator::open(
       &data,
       vec![
         Harness {
@@ -99,7 +99,7 @@ impl Fixture {
 
     Self {
       _dir: dir,
-      daemon,
+      orchestrator,
       data,
       repository,
     }

@@ -27,6 +27,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
+  #[snafu(transparent)]
+  Orchestration {
+    backtrace: Option<Backtrace>,
+    source: mikage_orchestration::Error,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

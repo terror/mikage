@@ -3,12 +3,13 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
   mikage_client::{Client, Notification},
+  mikage_orchestration::Orchestrator,
   mikage_protocol::{
     AgentEvent, ApprovalOption, ApprovalResponse, Event, HarnessName, RunState,
     State, StateError, Update,
   },
   mikage_provider_acp::Harness,
-  mikage_server::{Daemon, Server, Token},
+  mikage_server::{Server, Token},
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,

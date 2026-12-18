@@ -1,14 +1,14 @@
 use super::*;
 
 pub struct Server {
-  daemon: Daemon,
   listener: TcpListener,
+  orchestrator: Orchestrator,
   token: Arc<Token>,
 }
 
 impl Server {
   pub async fn bind(
-    daemon: Daemon,
+    orchestrator: Orchestrator,
     address: SocketAddr,
     token: Token,
   ) -> Result<Self> {
@@ -17,7 +17,7 @@ impl Server {
       .context(error::Bind { address })?;
 
     Ok(Self {
-      daemon,
+      orchestrator,
       listener,
       token: Arc::new(token),
     })
@@ -33,7 +33,7 @@ impl Server {
         self.listener.accept().await.context(error::Accept)?;
 
       let peer = Peer {
-        daemon: self.daemon.clone(),
+        orchestrator: self.orchestrator.clone(),
         token: self.token.clone(),
       };
 
@@ -50,6 +50,8 @@ impl Server {
 mod tests {
   use {
     super::*,
+    mikage_orchestration::Fixture,
+    mikage_protocol::{Event, Record},
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -85,7 +87,7 @@ mod tests {
     let token = Token::load_or_generate(&fixture.data).unwrap();
 
     let server = Server::bind(
-      fixture.daemon.clone(),
+      fixture.orchestrator.clone(),
       "127.0.0.1:0".parse().unwrap(),
       Token::load_or_generate(&fixture.data).unwrap(),
     )
@@ -101,7 +103,7 @@ mod tests {
 
   #[tokio::test]
   async fn rpc() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::default();
 
     let (address, token) = server(&fixture).await;
 
@@ -157,7 +159,7 @@ mod tests {
       })
       .await;
 
-    let worktree = fixture.daemon.state().borrow().threads()[&thread]
+    let worktree = fixture.orchestrator.state().borrow().threads()[&thread]
       .worktree
       .clone();
 
@@ -212,7 +214,7 @@ mod tests {
 
   #[tokio::test]
   async fn unauthorized() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::default();
 
     let (address, _) = server(&fixture).await;
 

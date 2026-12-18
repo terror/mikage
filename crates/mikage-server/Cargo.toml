@@ -13,9 +13,8 @@ workspace = true
 [dependencies]
 camino.workspace = true
 futures-util.workspace = true
+mikage-orchestration.workspace = true
 mikage-protocol.workspace = true
-mikage-provider-acp.workspace = true
-mikage-storage.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
 tokio.workspace = true
@@ -23,4 +22,5 @@ tokio-tungstenite.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
+mikage-orchestration = { workspace = true, features = ["fixture"] }
 tempfile.workspace = true

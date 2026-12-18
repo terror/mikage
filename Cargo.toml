@@ -25,6 +25,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 futures-util = "0.3.34"
 mikage-client = { path = "crates/mikage-client" }
+mikage-orchestration = { path = "crates/mikage-orchestration" }
 mikage-protocol = { path = "crates/mikage-protocol" }
 mikage-provider = { path = "crates/mikage-provider" }
 mikage-provider-acp = { path = "crates/mikage-provider-acp" }
@@ -63,6 +64,7 @@ camino.workspace = true
 clap.workspace = true
 dirs.workspace = true
 mikage-client.workspace = true
+mikage-orchestration.workspace = true
 mikage-protocol.workspace = true
 mikage-provider-acp.workspace = true
 mikage-server.workspace = true

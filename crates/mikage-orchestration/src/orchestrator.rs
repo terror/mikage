@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Clone)]
-pub struct Daemon(Arc<Inner>);
+pub struct Orchestrator(Arc<Inner>);
 
 struct Inner {
   data: Utf8PathBuf,
@@ -14,7 +14,7 @@ struct Inner {
   updates: broadcast::Sender<Update>,
 }
 
-impl Daemon {
+impl Orchestrator {
   const DATABASE: &str = "mikage.db";
 
   const EVENT_CAPACITY: usize = 1024;
@@ -584,28 +584,31 @@ mod tests {
 
   #[tokio::test]
   async fn cancel() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::default();
 
-    let daemon = &fixture.daemon;
+    let orchestrator = &fixture.orchestrator;
 
-    let thread = daemon
+    let thread = orchestrator
       .create_thread(
-        daemon.open_project(&fixture.repository).await.unwrap(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
         "foo",
       )
       .await
       .unwrap();
 
-    let session = daemon
+    let session = orchestrator
       .start_session(thread, &"bar".parse().unwrap())
       .await
       .unwrap();
 
-    let run = daemon.prompt(session, "foo").unwrap();
+    let run = orchestrator.prompt(session, "foo").unwrap();
 
-    daemon.cancel(run).await.unwrap();
+    orchestrator.cancel(run).await.unwrap();
 
-    let state = daemon
+    let state = orchestrator
       .state()
       .wait_for(|state| state.runs()[&run].state != RunState::Running)
       .await
@@ -620,39 +623,39 @@ mod tests {
     );
 
     assert_eq!(
-      daemon.cancel(run).await.unwrap_err().to_string(),
+      orchestrator.cancel(run).await.unwrap_err().to_string(),
       format!("run `{run}` is not running"),
     );
 
     let missing = RunId::generate();
 
     assert_eq!(
-      daemon.cancel(missing).await.unwrap_err().to_string(),
+      orchestrator.cancel(missing).await.unwrap_err().to_string(),
       format!("run `{missing}` not found"),
     );
 
-    daemon.end_session(session).await.unwrap();
+    orchestrator.end_session(session).await.unwrap();
   }
 
   #[tokio::test]
   async fn errors() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::default();
 
-    let daemon = &fixture.daemon;
+    let orchestrator = &fixture.orchestrator;
 
     let repository = &fixture.repository;
 
     let session = SessionId::generate();
 
     assert_eq!(
-      daemon.prompt(session, "foo").unwrap_err().to_string(),
+      orchestrator.prompt(session, "foo").unwrap_err().to_string(),
       format!("session `{session}` is not live"),
     );
 
     let thread = ThreadId::generate();
 
     assert_eq!(
-      daemon
+      orchestrator
         .start_session(thread, &"foo".parse().unwrap())
         .await
         .unwrap_err()
@@ -660,13 +663,16 @@ mod tests {
       format!("thread `{thread}` not found"),
     );
 
-    let thread = daemon
-      .create_thread(daemon.open_project(repository).await.unwrap(), "foo")
+    let thread = orchestrator
+      .create_thread(
+        orchestrator.open_project(repository).await.unwrap(),
+        "foo",
+      )
       .await
       .unwrap();
 
     assert_eq!(
-      daemon
+      orchestrator
         .start_session(thread, &"baz".parse().unwrap())
         .await
         .unwrap_err()
@@ -677,10 +683,14 @@ mod tests {
 
   #[tokio::test]
   async fn harnesses() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::default();
 
     assert_eq!(
-      fixture.daemon.execute(Command::Harnesses).await.unwrap(),
+      fixture
+        .orchestrator
+        .execute(Command::Harnesses)
+        .await
+        .unwrap(),
       Response::Harnesses {
         harnesses: vec!["foo".parse().unwrap(), "bar".parse().unwrap()],
       },
@@ -689,20 +699,26 @@ mod tests {
 
   #[tokio::test]
   async fn subscribe() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::default();
 
-    let daemon = &fixture.daemon;
+    let orchestrator = &fixture.orchestrator;
 
-    let project = daemon.open_project(&fixture.repository).await.unwrap();
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
 
     assert_eq!(
-      daemon.open_project(&fixture.repository).await.unwrap(),
+      orchestrator
+        .open_project(&fixture.repository)
+        .await
+        .unwrap(),
       project,
     );
 
-    let thread = daemon.create_thread(project, "foo").await.unwrap();
+    let thread = orchestrator.create_thread(project, "foo").await.unwrap();
 
-    let (records, mut events) = daemon.subscribe(0).unwrap();
+    let (records, mut events) = orchestrator.subscribe(0).unwrap();
 
     assert_eq!(
       records
@@ -712,9 +728,9 @@ mod tests {
       [1, 2],
     );
 
-    assert_eq!(daemon.subscribe(2).unwrap().0, []);
+    assert_eq!(orchestrator.subscribe(2).unwrap().0, []);
 
-    daemon.close_thread(thread).await.unwrap();
+    orchestrator.close_thread(thread).await.unwrap();
 
     let record = events.recv().await.unwrap();
 
@@ -782,7 +798,7 @@ mod tests {
 
     drop(store);
 
-    let state = Daemon::open(data, Vec::new())
+    let state = Orchestrator::open(data, Vec::new())
       .unwrap()
       .state()
       .borrow()
@@ -805,36 +821,45 @@ mod tests {
 
   #[tokio::test]
   async fn session() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::default();
 
-    let daemon = &fixture.daemon;
+    let orchestrator = &fixture.orchestrator;
 
     let repository = &fixture.repository;
 
-    let thread = daemon
-      .create_thread(daemon.open_project(repository).await.unwrap(), "foo")
+    let thread = orchestrator
+      .create_thread(
+        orchestrator.open_project(repository).await.unwrap(),
+        "foo",
+      )
       .await
       .unwrap();
 
-    let worktree = daemon.state().borrow().threads()[&thread].worktree.clone();
+    let worktree = orchestrator.state().borrow().threads()[&thread]
+      .worktree
+      .clone();
 
     assert_eq!(
       worktree,
-      daemon.0.data.join("worktrees").join(thread.to_string()),
+      orchestrator
+        .0
+        .data
+        .join("worktrees")
+        .join(thread.to_string()),
     );
 
     assert!(worktree.join(".git").exists());
 
-    let session = daemon
+    let session = orchestrator
       .start_session(thread, &"foo".parse().unwrap())
       .await
       .unwrap();
 
-    let mut updates = daemon.updates();
+    let mut updates = orchestrator.updates();
 
-    let run = daemon.prompt(session, "bar").unwrap();
+    let run = orchestrator.prompt(session, "bar").unwrap();
 
-    let approval = *daemon
+    let approval = *orchestrator
       .state()
       .wait_for(|state| state.pending_approvals().count() > 0)
       .await
@@ -844,7 +869,7 @@ mod tests {
       .unwrap()
       .0;
 
-    daemon
+    orchestrator
       .resolve(
         approval,
         ApprovalResponse::Selected {
@@ -864,27 +889,31 @@ mod tests {
       },
     );
 
-    daemon
+    orchestrator
       .state()
       .wait_for(|state| state.runs()[&run].state != RunState::Running)
       .await
       .unwrap();
 
-    daemon.end_session(session).await.unwrap();
+    orchestrator.end_session(session).await.unwrap();
 
     assert_eq!(
       std::fs::read_to_string(
-        daemon.0.data.join("logs").join(format!("{session}.log"))
+        orchestrator
+          .0
+          .data
+          .join("logs")
+          .join(format!("{session}.log"))
       )
       .unwrap(),
       "foo\n",
     );
 
-    daemon.close_thread(thread).await.unwrap();
+    orchestrator.close_thread(thread).await.unwrap();
 
     assert!(!worktree.exists());
 
-    let state = daemon.state().borrow().clone();
+    let state = orchestrator.state().borrow().clone();
 
     assert_eq!(
       state.approvals()[&approval],

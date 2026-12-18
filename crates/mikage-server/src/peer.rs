@@ -1,7 +1,7 @@
 use super::*;
 
 pub(crate) struct Peer {
-  pub(crate) daemon: Daemon,
+  pub(crate) orchestrator: Orchestrator,
   pub(crate) token: Arc<Token>,
 }
 
@@ -30,12 +30,12 @@ impl Peer {
   }
 
   async fn execute(
-    daemon: Daemon,
+    orchestrator: Orchestrator,
     command: Command,
     id: u64,
     sender: mpsc::UnboundedSender<Outgoing>,
   ) {
-    let message = match daemon.execute(command).await {
+    let message = match orchestrator.execute(command).await {
       Ok(response) => ServerMessage::Response { id, response },
       Err(error) => ServerMessage::Error {
         id,
@@ -47,14 +47,14 @@ impl Peer {
   }
 
   async fn forward(
-    daemon: Daemon,
+    orchestrator: Orchestrator,
     after: u64,
     id: u64,
     sender: mpsc::UnboundedSender<Outgoing>,
   ) {
-    let mut updates = daemon.updates();
+    let mut updates = orchestrator.updates();
 
-    let (records, mut events) = match daemon.subscribe(after) {
+    let (records, mut events) = match orchestrator.subscribe(after) {
       Ok(subscription) => subscription,
       Err(error) => {
         sender
@@ -125,7 +125,7 @@ impl Peer {
           {
             ClientMessage::Command { command, id } => {
               tasks.spawn(Self::execute(
-                self.daemon.clone(),
+                self.orchestrator.clone(),
                 command,
                 id,
                 sender.clone(),
@@ -133,7 +133,7 @@ impl Peer {
             }
             ClientMessage::Subscribe { after, id } => {
               tasks.spawn(Self::forward(
-                self.daemon.clone(),
+                self.orchestrator.clone(),
                 after.unwrap_or_default(),
                 id,
                 sender.clone(),

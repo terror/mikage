@@ -1,38 +1,25 @@
 use {
-  self::{
-    channels::Channels, live::Live, outgoing::Outgoing, peer::Peer,
-    prompt::Prompt, repository::Repository,
-  },
+  self::{outgoing::Outgoing, peer::Peer},
   camino::{Utf8Path, Utf8PathBuf},
   futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
   },
-  mikage_protocol::{
-    ApprovalId, ApprovalResponse, ClientMessage, Command, Event, HarnessName,
-    Project, ProjectId, Record, Response, RunId, RunState, ServerMessage,
-    SessionId, SessionState, State, StateError, Thread, ThreadId, Timestamp,
-    Transcript, Update,
-  },
-  mikage_provider_acp::{Agent, Harness, Incoming, Normalize, Permission, v1},
-  mikage_storage::Store,
-  snafu::{OptionExt, ResultExt, Snafu, ensure},
+  mikage_orchestration::Orchestrator,
+  mikage_protocol::{ClientMessage, Command, Response, ServerMessage},
+  snafu::{ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
-    collections::HashMap,
     fmt::{self, Display, Formatter},
-    fs::File,
     io::{self, Write},
     net::SocketAddr,
     os::unix::fs::OpenOptionsExt,
-    pin::Pin,
-    string::FromUtf8Error,
-    sync::{Arc, Mutex},
+    sync::Arc,
   },
   tokio::{
     net::{TcpListener, TcpStream},
-    sync::{broadcast, mpsc, oneshot, watch},
-    task::{JoinHandle, JoinSet},
+    sync::mpsc,
+    task::JoinSet,
   },
   tokio_tungstenite::{
     WebSocketStream,
@@ -44,33 +31,12 @@ use {
   uuid::Uuid,
 };
 
-pub use self::{
-  daemon::Daemon, error::Error, server::Server, token::Token,
-  worktree::Worktree,
-};
+pub use self::{error::Error, server::Server, token::Token};
 
-#[cfg(test)]
-use self::fixture::Fixture;
-
-mod channels;
-mod daemon;
 mod error;
-#[cfg(test)]
-mod fixture;
-mod live;
 mod outgoing;
 mod peer;
-mod prompt;
-mod repository;
 mod server;
 mod token;
-mod worktree;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
-
-type PromptFuture = Pin<
-  Box<
-    dyn Future<Output = Result<v1::PromptResponse, mikage_provider_acp::Error>>
-      + Send,
-  >,
->;
