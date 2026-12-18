@@ -78,6 +78,17 @@ impl Default for Fixture {
       cat
     "#;
 
+    let expire = r#"
+      read line
+      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
+      read line
+      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
+      read line
+      echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
+      echo '{"jsonrpc":"2.0","id":2,"result":{"stopReason":"end_turn"}}'
+      cat
+    "#;
+
     let data = root.join("data");
 
     let orchestrator = Orchestrator::open(
@@ -92,6 +103,11 @@ impl Default for Fixture {
         Harness {
           args: vec!["-c".into(), cancel.into()],
           name: "bar".parse().unwrap(),
+          program: "sh".into(),
+        },
+        Harness {
+          args: vec!["-c".into(), expire.into()],
+          name: "expire".parse().unwrap(),
           program: "sh".into(),
         },
       ],

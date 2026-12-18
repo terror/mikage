@@ -8,6 +8,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("approval `{id}` expired"))]
+  ApprovalExpired {
+    backtrace: Option<Backtrace>,
+    id: ApprovalId,
+  },
   #[snafu(display("approval `{id}` not found"))]
   ApprovalNotFound {
     backtrace: Option<Backtrace>,

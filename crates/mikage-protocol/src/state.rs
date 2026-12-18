@@ -29,6 +29,11 @@ impl State {
 
   pub fn apply(&mut self, event: &Event) -> Result<(), StateError> {
     match event {
+      Event::ApprovalExpired { id, reason } => {
+        self.pending_approval(*id)?.state = ApprovalState::Expired {
+          reason: reason.clone(),
+        };
+      }
       Event::ApprovalRequested {
         id,
         options,
@@ -46,22 +51,14 @@ impl State {
           *id,
           Approval {
             options: options.clone(),
-            response: None,
             session: *session,
+            state: ApprovalState::Pending,
             title: title.clone(),
           },
         );
       }
       Event::ApprovalResolved { id, response } => {
-        let approval = self
-          .approvals
-          .get_mut(id)
-          .context(state_error::ApprovalNotFound { id: *id })?;
-
-        ensure! {
-          approval.response.is_none(),
-          state_error::ApprovalResolved { id: *id },
-        }
+        let approval = self.pending_approval(*id)?;
 
         if let ApprovalResponse::Selected { option } = response {
           ensure! {
@@ -70,7 +67,9 @@ impl State {
           }
         }
 
-        approval.response = Some(response.clone());
+        approval.state = ApprovalState::Resolved {
+          response: response.clone(),
+        };
       }
       Event::ItemUpdated { index, item, run } => {
         let transcript = &mut self.running_run(*run)?.transcript;
@@ -318,13 +317,33 @@ impl State {
     Ok(thread)
   }
 
+  fn pending_approval(
+    &mut self,
+    id: ApprovalId,
+  ) -> Result<&mut Approval, StateError> {
+    let approval = self
+      .approvals
+      .get_mut(&id)
+      .context(state_error::ApprovalNotFound { id })?;
+
+    match approval.state {
+      ApprovalState::Expired { .. } => {
+        state_error::ApprovalExpired { id }.fail()
+      }
+      ApprovalState::Pending => Ok(approval),
+      ApprovalState::Resolved { .. } => {
+        state_error::ApprovalResolved { id }.fail()
+      }
+    }
+  }
+
   pub fn pending_approvals(
     &self,
   ) -> impl Iterator<Item = (&ApprovalId, &Approval)> {
     self
       .approvals
       .iter()
-      .filter(|(_, approval)| approval.response.is_none())
+      .filter(|(_, approval)| approval.state == ApprovalState::Pending)
   }
 
   pub fn projects(&self) -> &BTreeMap<ProjectId, Project> {
@@ -557,10 +576,12 @@ mod tests {
           ids.approval,
           Approval {
             options: vec![Ids::option()],
-            response: Some(ApprovalResponse::Selected {
-              option: "qux".into(),
-            }),
             session: ids.session,
+            state: ApprovalState::Resolved {
+              response: ApprovalResponse::Selected {
+                option: "qux".into(),
+              },
+            },
             title: "baz".into(),
           },
         )]
@@ -908,6 +929,21 @@ mod tests {
         ids.approval_resolved(),
       ],
       &format!("approval `{approval}` already resolved"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        ids.approval_requested(),
+        Event::ApprovalExpired {
+          id: ids.approval,
+          reason: "foo".into(),
+        },
+        ids.approval_resolved(),
+      ],
+      &format!("approval `{approval}` expired"),
     );
 
     case(

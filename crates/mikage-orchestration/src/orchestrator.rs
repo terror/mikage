@@ -244,6 +244,8 @@ impl Orchestrator {
 
     live.supervisor.await.ok();
 
+    self.expire(id, "session ended");
+
     self.append(Event::SessionEnded { id })
   }
 
@@ -284,6 +286,26 @@ impl Orchestrator {
     }
 
     Ok(response)
+  }
+
+  fn expire(&self, session: SessionId, reason: &str) {
+    let approvals = self
+      .0
+      .state
+      .borrow()
+      .pending_approvals()
+      .filter(|(_, approval)| approval.session == session)
+      .map(|(id, _)| *id)
+      .collect::<Vec<ApprovalId>>();
+
+    for id in approvals {
+      self
+        .append(Event::ApprovalExpired {
+          id,
+          reason: reason.into(),
+        })
+        .ok();
+    }
   }
 
   fn flush(&self, run: RunId) {
@@ -523,9 +545,9 @@ impl Orchestrator {
     let approvals =
       state
         .pending_approvals()
-        .map(|(id, _)| Event::ApprovalResolved {
+        .map(|(id, _)| Event::ApprovalExpired {
           id: *id,
-          response: ApprovalResponse::Declined,
+          reason: "server restarted".into(),
         });
 
     let sessions = state
@@ -534,8 +556,8 @@ impl Orchestrator {
       .filter(|(_, session)| session.state == SessionState::Running)
       .map(|(id, _)| Event::SessionEnded { id: *id });
 
-    let events = runs
-      .chain(approvals)
+    let events = approvals
+      .chain(runs)
       .chain(sessions)
       .collect::<Vec<Event>>();
 
@@ -936,6 +958,8 @@ impl Orchestrator {
           }
         }
         ProviderEvent::TurnEnded { outcome, run } => {
+          self.expire(id, "turn ended");
+
           self.flush(run);
 
           self.0.streams.lock().unwrap().remove(&run);
@@ -1012,8 +1036,8 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      Approval, ApprovalOption, ApprovalOptionKind, Run, StopReason,
-      ThreadState,
+      Approval, ApprovalOption, ApprovalOptionKind, ApprovalState, Run,
+      StopReason, ThreadState,
     },
     tempfile::TempDir,
   };
@@ -1128,7 +1152,11 @@ mod tests {
         .await
         .unwrap(),
       Response::Harnesses {
-        harnesses: vec!["foo".parse().unwrap(), "bar".parse().unwrap()],
+        harnesses: vec![
+          "foo".parse().unwrap(),
+          "bar".parse().unwrap(),
+          "expire".parse().unwrap(),
+        ],
       },
     );
   }
@@ -1254,8 +1282,10 @@ mod tests {
     );
 
     assert_eq!(
-      state.approvals()[&approval].response,
-      Some(ApprovalResponse::Declined),
+      state.approvals()[&approval].state,
+      ApprovalState::Expired {
+        reason: "server restarted".into(),
+      },
     );
 
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
@@ -1480,10 +1510,12 @@ mod tests {
           kind: ApprovalOptionKind::AllowOnce,
           name: "Allow".into(),
         }],
-        response: Some(ApprovalResponse::Selected {
-          option: "allow".into(),
-        }),
         session,
+        state: ApprovalState::Resolved {
+          response: ApprovalResponse::Selected {
+            option: "allow".into(),
+          },
+        },
         title: "qux".into(),
       },
     );
@@ -1672,6 +1704,49 @@ mod tests {
         .unwrap_err()
         .to_string(),
       format!("thread `{thread}` uses harness `foo`"),
+    );
+  }
+
+  #[tokio::test]
+  async fn expire() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+      )
+      .unwrap();
+
+    let session = orchestrator
+      .start_session(thread, &"expire".parse().unwrap())
+      .await
+      .unwrap();
+
+    let run = orchestrator.prompt(session, "foo").unwrap();
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| state.runs()[&run].state != RunState::Running)
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(
+      state
+        .approvals()
+        .values()
+        .map(|approval| approval.state.clone())
+        .collect::<Vec<ApprovalState>>(),
+      [ApprovalState::Expired {
+        reason: "turn ended".into(),
+      }],
     );
   }
 }

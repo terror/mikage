@@ -17,18 +17,19 @@ use {
 pub use self::{
   agent_event::AgentEvent, approval::Approval, approval_id::ApprovalId,
   approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
-  approval_response::ApprovalResponse, client_message::ClientMessage,
-  command::Command, command_id::CommandId, event::Event,
-  harness_name::HarnessName, harness_name_error::HarnessNameError, item::Item,
-  plan_entry::PlanEntry, plan_status::PlanStatus, project::Project,
-  project_id::ProjectId, record::Record, response::Response, run::Run,
-  run_id::RunId, run_state::RunState, server_message::ServerMessage,
-  session::Session, session_id::SessionId, session_state::SessionState,
-  state::State, state_error::StateError, stop_reason::StopReason, tail::Tail,
-  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  timestamp::Timestamp, tool_call_status::ToolCallStatus,
-  tool_content::ToolContent, tool_detail::ToolDetail, tool_kind::ToolKind,
-  transcript::Transcript, update::Update, worktree_state::WorktreeState,
+  approval_response::ApprovalResponse, approval_state::ApprovalState,
+  client_message::ClientMessage, command::Command, command_id::CommandId,
+  event::Event, harness_name::HarnessName,
+  harness_name_error::HarnessNameError, item::Item, plan_entry::PlanEntry,
+  plan_status::PlanStatus, project::Project, project_id::ProjectId,
+  record::Record, response::Response, run::Run, run_id::RunId,
+  run_state::RunState, server_message::ServerMessage, session::Session,
+  session_id::SessionId, session_state::SessionState, state::State,
+  state_error::StateError, stop_reason::StopReason, tail::Tail, thread::Thread,
+  thread_id::ThreadId, thread_state::ThreadState, timestamp::Timestamp,
+  tool_call_status::ToolCallStatus, tool_content::ToolContent,
+  tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
+  update::Update, worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -40,6 +41,7 @@ mod approval_id;
 mod approval_option;
 mod approval_option_kind;
 mod approval_response;
+mod approval_state;
 mod client_message;
 mod command;
 mod command_id;
