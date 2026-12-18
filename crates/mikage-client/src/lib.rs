@@ -1,0 +1,38 @@
+use {
+  camino::Utf8Path,
+  futures_util::{SinkExt, StreamExt},
+  mikage_protocol::{
+    ApprovalId, ApprovalResponse, ClientMessage, Command, HarnessName, Record,
+    Response, ServerMessage, SessionId, StopReason, ThreadId, Update,
+  },
+  snafu::{OptionExt, ResultExt, Snafu},
+  std::{
+    backtrace::Backtrace,
+    collections::HashMap,
+    net::SocketAddr,
+    sync::{
+      Arc, Mutex,
+      atomic::{AtomicU64, Ordering},
+    },
+  },
+  tokio::{
+    net::TcpStream,
+    sync::{mpsc, oneshot},
+  },
+  tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream,
+    tungstenite::{
+      self, Message,
+      client::IntoClientRequest,
+      http::{header, header::InvalidHeaderValue},
+    },
+  },
+};
+
+pub use self::{client::Client, error::Error, notification::Notification};
+
+mod client;
+mod error;
+mod notification;
+
+type Result<T = (), E = Error> = std::result::Result<T, E>;

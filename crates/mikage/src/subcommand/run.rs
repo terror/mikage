@@ -8,6 +8,8 @@ pub(crate) struct Run {
   prompt: String,
   #[arg(long, help = "Create thread in <REPOSITORY>")]
   repository: Option<Utf8PathBuf>,
+  #[arg(long, default_value = ADDRESS, help = "Connect to server at <SERVER>")]
+  server: SocketAddr,
 }
 
 impl Run {
@@ -36,8 +38,6 @@ impl Run {
   }
 
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let daemon = Daemon::open(data, Harness::builtins())?;
-
     let repository = match self.repository {
       Some(repository) => repository,
       None => {
@@ -46,17 +46,22 @@ impl Run {
       }
     };
 
-    let thread = daemon.create_thread(&repository, &self.prompt).await?;
+    let token = Token::load_or_generate(data)?;
 
-    let session = daemon.start_session(thread, &self.harness).await?;
+    let (client, mut notifications) =
+      Client::connect(self.server, &token.to_string()).await?;
 
-    let mut updates = daemon.updates();
+    let thread = client.create_thread(&repository, &self.prompt).await?;
 
-    let mut state = daemon.state();
+    let session = client.start_session(thread, self.harness).await?;
+
+    client.subscribe(None).await?;
+
+    let mut state = State::default();
 
     let mut prompt = tokio::spawn({
-      let daemon = daemon.clone();
-      async move { daemon.prompt(session, &self.prompt).await }
+      let client = client.clone();
+      async move { client.prompt(session, &self.prompt).await }
     });
 
     let mut stdin = BufReader::new(tokio::io::stdin()).lines();
@@ -64,41 +69,55 @@ impl Run {
     let stop = loop {
       tokio::select! {
         result = &mut prompt => break result.unwrap()?,
-        Ok(update) = updates.recv() => Self::print(update),
-        Ok(()) = state.changed() => {
-          let pending = state
-            .borrow_and_update()
-            .pending_approvals()
-            .map(|(id, approval)| (*id, approval.clone()))
-            .collect::<Vec<_>>();
+        notification = notifications.recv() => {
+          match notification.context(error::ConnectionClosed)? {
+            Notification::Event(record) => {
+              state.apply(&record.event)?;
 
-          for (id, approval) in pending {
-            println!("\n{}", approval.title);
+              let Event::ApprovalRequested {
+                id,
+                options,
+                session: requester,
+                title,
+              } = record.event
+              else {
+                continue;
+              };
 
-            for (i, option) in approval.options.iter().enumerate() {
-              println!("  {}. {}", i + 1, option.name);
+              if requester != session {
+                continue;
+              }
+
+              println!("\n{title}");
+
+              for (i, option) in options.iter().enumerate() {
+                println!("  {}. {}", i + 1, option.name);
+              }
+
+              print!("choice (blank to decline): ");
+              io::stdout().flush().ok();
+
+              let answer = stdin
+                .next_line()
+                .await
+                .context(error::Stdin)?
+                .unwrap_or_default();
+
+              client.resolve(id, Self::response(&options, &answer)).await?;
             }
-
-            print!("choice (blank to decline): ");
-            io::stdout().flush().ok();
-
-            let answer = stdin
-              .next_line()
-              .await
-              .context(error::Stdin)?
-              .unwrap_or_default();
-
-            daemon
-              .resolve(id, Self::response(&approval.options, &answer))
-              .await?;
+            Notification::Update(update) => {
+              if update.session == session {
+                Self::print(update);
+              }
+            }
           }
         }
       }
     };
 
-    daemon.end_session(session).await?;
+    client.end_session(session).await?;
 
-    let worktree = daemon.state().borrow().threads()[&thread].worktree.clone();
+    let worktree = &state.threads()[&thread].worktree;
 
     println!("\n{stop:?}: {worktree}");
 

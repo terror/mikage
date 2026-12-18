@@ -3,6 +3,13 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
+  #[snafu(transparent)]
+  Client {
+    backtrace: Option<Backtrace>,
+    source: mikage_client::Error,
+  },
+  #[snafu(display("connection to server closed"))]
+  ConnectionClosed { backtrace: Option<Backtrace> },
   #[snafu(display("failed to get current directory"))]
   CurrentDir {
     backtrace: Option<Backtrace>,
@@ -29,6 +36,11 @@ pub(crate) enum Error {
   Server {
     backtrace: Option<Backtrace>,
     source: mikage_server::Error,
+  },
+  #[snafu(transparent)]
+  State {
+    backtrace: Option<Backtrace>,
+    source: StateError,
   },
   #[snafu(display("failed to read from standard input"))]
   Stdin {

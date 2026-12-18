@@ -16,6 +16,7 @@ camino = { version = "1.2.6", features = ["serde1"] }
 clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 futures-util = "0.3.34"
+mikage-client = { path = "crates/mikage-client" }
 mikage-protocol = { path = "crates/mikage-protocol" }
 mikage-provider = { path = "crates/mikage-provider" }
 mikage-provider-acp = { path = "crates/mikage-provider-acp" }

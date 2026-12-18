@@ -776,11 +776,25 @@ dependencies = [
  "camino",
  "clap",
  "dirs",
+ "mikage-client",
  "mikage-protocol",
  "mikage-provider-acp",
  "mikage-server",
  "snafu",
  "tokio",
+]
+
+[[package]]
+name = "mikage-client"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "futures-util",
+ "mikage-protocol",
+ "serde_json",
+ "snafu",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

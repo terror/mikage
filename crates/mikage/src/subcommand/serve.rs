@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Parser)]
 pub(crate) struct Serve {
-  #[arg(long, default_value = "127.0.0.1:7271", help = "Listen on <ADDRESS>")]
+  #[arg(long, default_value = ADDRESS, help = "Listen on <ADDRESS>")]
   address: SocketAddr,
 }
 

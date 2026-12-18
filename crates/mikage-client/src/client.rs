@@ -1,0 +1,337 @@
+use super::*;
+
+type Pending =
+  Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Result<Response, String>>>>>>;
+
+#[derive(Clone)]
+pub struct Client {
+  next: Arc<AtomicU64>,
+  pending: Pending,
+  sender: mpsc::UnboundedSender<ClientMessage>,
+}
+
+impl Client {
+  pub async fn close_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::CloseThread { thread }).await
+  }
+
+  pub async fn connect(
+    address: SocketAddr,
+    token: &str,
+  ) -> Result<(Self, mpsc::UnboundedReceiver<Notification>)> {
+    let mut request = format!("ws://{address}")
+      .into_client_request()
+      .context(error::Connect { address })?;
+
+    request.headers_mut().insert(
+      header::AUTHORIZATION,
+      format!("Bearer {token}").parse().context(error::Token)?,
+    );
+
+    let (websocket, _) = tokio_tungstenite::connect_async(request)
+      .await
+      .context(error::Connect { address })?;
+
+    let (sender, outgoing) = mpsc::unbounded_channel();
+
+    let (notify, notifications) = mpsc::unbounded_channel();
+
+    let pending = Arc::new(Mutex::new(Some(HashMap::new())));
+
+    tokio::spawn(Self::drive(websocket, outgoing, pending.clone(), notify));
+
+    Ok((
+      Self {
+        next: Arc::default(),
+        pending,
+        sender,
+      },
+      notifications,
+    ))
+  }
+
+  pub async fn create_thread(
+    &self,
+    repository: &Utf8Path,
+    title: &str,
+  ) -> Result<ThreadId> {
+    match self
+      .execute(Command::CreateThread {
+        repository: repository.into(),
+        title: title.into(),
+      })
+      .await?
+    {
+      Response::ThreadCreated { thread } => Ok(thread),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
+  async fn done(&self, command: Command) -> Result {
+    match self.execute(command).await? {
+      Response::Done => Ok(()),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
+  async fn drive(
+    websocket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    mut outgoing: mpsc::UnboundedReceiver<ClientMessage>,
+    pending: Pending,
+    notify: mpsc::UnboundedSender<Notification>,
+  ) {
+    let (mut sink, mut stream) = websocket.split();
+
+    loop {
+      tokio::select! {
+        message = outgoing.recv() => {
+          let Some(message) = message else {
+            break;
+          };
+
+          let message =
+            Message::text(serde_json::to_string(&message).unwrap());
+
+          if sink.send(message).await.is_err() {
+            break;
+          }
+        }
+        message = stream.next() => {
+          let Some(Ok(message)) = message else {
+            break;
+          };
+
+          let Message::Text(text) = message else {
+            continue;
+          };
+
+          let Ok(message) = serde_json::from_str::<ServerMessage>(&text) else {
+            break;
+          };
+
+          let (id, result) = match message {
+            ServerMessage::Error { id, message } => (id, Err(message)),
+            ServerMessage::Event(record) => {
+              notify.send(Notification::Event(record)).ok();
+              continue;
+            }
+            ServerMessage::Response { id, response } => (id, Ok(response)),
+            ServerMessage::Update { update } => {
+              notify.send(Notification::Update(update)).ok();
+              continue;
+            }
+          };
+
+          let sender = pending
+            .lock()
+            .unwrap()
+            .as_mut()
+            .and_then(|pending| pending.remove(&id));
+
+          if let Some(sender) = sender {
+            sender.send(result).ok();
+          }
+        }
+      }
+    }
+
+    pending.lock().unwrap().take();
+  }
+
+  pub async fn end_session(&self, session: SessionId) -> Result {
+    self.done(Command::EndSession { session }).await
+  }
+
+  pub async fn execute(&self, command: Command) -> Result<Response> {
+    self
+      .request(|id| ClientMessage::Command { command, id })
+      .await
+  }
+
+  pub async fn prompt(
+    &self,
+    session: SessionId,
+    text: &str,
+  ) -> Result<StopReason> {
+    match self
+      .execute(Command::Prompt {
+        session,
+        text: text.into(),
+      })
+      .await?
+    {
+      Response::Prompted { stop_reason } => Ok(stop_reason),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
+  async fn request(
+    &self,
+    message: impl FnOnce(u64) -> ClientMessage,
+  ) -> Result<Response> {
+    let id = self.next.fetch_add(1, Ordering::Relaxed);
+
+    let (sender, receiver) = oneshot::channel();
+
+    self
+      .pending
+      .lock()
+      .unwrap()
+      .as_mut()
+      .context(error::ConnectionClosed)?
+      .insert(id, sender);
+
+    self
+      .sender
+      .send(message(id))
+      .ok()
+      .context(error::ConnectionClosed)?;
+
+    receiver
+      .await
+      .ok()
+      .context(error::ConnectionClosed)?
+      .map_err(|message| error::Remote { message }.build())
+  }
+
+  pub async fn resolve(
+    &self,
+    approval: ApprovalId,
+    response: ApprovalResponse,
+  ) -> Result {
+    self.done(Command::Resolve { approval, response }).await
+  }
+
+  pub async fn start_session(
+    &self,
+    thread: ThreadId,
+    harness: HarnessName,
+  ) -> Result<SessionId> {
+    match self
+      .execute(Command::StartSession { harness, thread })
+      .await?
+    {
+      Response::SessionStarted { session } => Ok(session),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
+  pub async fn subscribe(&self, after: Option<u64>) -> Result {
+    match self
+      .request(|id| ClientMessage::Subscribe { after, id })
+      .await?
+    {
+      Response::Done => Ok(()),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*, mikage_protocol::Event, tokio::net::TcpListener,
+    tungstenite::handshake::server,
+  };
+
+  #[tokio::test]
+  async fn client() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+    let address = listener.local_addr().unwrap();
+
+    let thread = "00000000-0000-0000-0000-000000000000"
+      .parse::<ThreadId>()
+      .unwrap();
+
+    let record = Record {
+      event: Event::ThreadClosed { id: thread },
+      sequence: 1,
+    };
+
+    let server = tokio::spawn({
+      let record = record.clone();
+      async move {
+        let (stream, _) = listener.accept().await.unwrap();
+
+        let mut websocket = tokio_tungstenite::accept_hdr_async(
+          stream,
+          |request: &server::Request, response: server::Response| {
+            assert_eq!(request.headers()[header::AUTHORIZATION], "Bearer foo");
+            Ok(response)
+          },
+        )
+        .await
+        .unwrap();
+
+        let script = [
+          (
+            ClientMessage::Command {
+              command: Command::CloseThread { thread },
+              id: 0,
+            },
+            vec![ServerMessage::Error {
+              id: 0,
+              message: "bar".into(),
+            }],
+          ),
+          (
+            ClientMessage::Subscribe { after: None, id: 1 },
+            vec![
+              ServerMessage::Event(record),
+              ServerMessage::Response {
+                id: 1,
+                response: Response::Done,
+              },
+            ],
+          ),
+        ];
+
+        for (expected, replies) in script {
+          let Message::Text(text) = websocket.next().await.unwrap().unwrap()
+          else {
+            panic!("expected text message");
+          };
+
+          assert_eq!(
+            serde_json::from_str::<ClientMessage>(&text).unwrap(),
+            expected,
+          );
+
+          for reply in replies {
+            websocket
+              .send(Message::text(serde_json::to_string(&reply).unwrap()))
+              .await
+              .unwrap();
+          }
+        }
+
+        websocket.close(None).await.unwrap();
+      }
+    });
+
+    let (client, mut notifications) =
+      Client::connect(address, "foo").await.unwrap();
+
+    assert_eq!(
+      client.close_thread(thread).await.unwrap_err().to_string(),
+      "server error: bar",
+    );
+
+    client.subscribe(None).await.unwrap();
+
+    assert_eq!(
+      notifications.recv().await.unwrap(),
+      Notification::Event(record),
+    );
+
+    server.await.unwrap();
+
+    assert_eq!(notifications.recv().await, None);
+
+    assert_eq!(
+      client.close_thread(thread).await.unwrap_err().to_string(),
+      "connection closed",
+    );
+  }
+}

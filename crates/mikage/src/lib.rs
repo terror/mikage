@@ -2,8 +2,10 @@ use {
   self::{arguments::Arguments, error::Error, subcommand::Subcommand},
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
+  mikage_client::{Client, Notification},
   mikage_protocol::{
-    AgentEvent, ApprovalOption, ApprovalResponse, HarnessName, Update,
+    AgentEvent, ApprovalOption, ApprovalResponse, Event, HarnessName, State,
+    StateError, Update,
   },
   mikage_provider_acp::Harness,
   mikage_server::{Daemon, Server, Token},
@@ -23,6 +25,8 @@ mod error;
 mod subcommand;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
+
+const ADDRESS: &str = "127.0.0.1:7271";
 
 pub fn run() -> ExitCode {
   if let Err(error) = Arguments::parse().run() {
