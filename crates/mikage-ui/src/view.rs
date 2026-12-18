@@ -7,9 +7,11 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     .w_full()
     .h_full()
     .fill(t.bg)
-    .child(sidebar(s, t))
+    .child(sidebar(s, cx.titlebar_inset(), t))
     .child(main(s, t))
 }
+
+const TITLEBAR: f32 = 52.0;
 
 fn approvals(s: &State, thread: ThreadId, t: Theme) -> El {
   let mut list = col().key("approvals").w_full().gap(8.0);
@@ -96,6 +98,20 @@ fn composer(s: &State, placeholder: &str, t: Theme) -> El {
 }
 
 fn main(s: &State, t: Theme) -> El {
+  let title = match s.selection {
+    Selection::None => String::new(),
+    Selection::Project(project) => s
+      .model
+      .projects()
+      .get(&project)
+      .map_or_else(String::new, |project| project.name.clone()),
+    Selection::Thread(thread) => s
+      .model
+      .threads()
+      .get(&thread)
+      .map_or_else(String::new, |thread| thread.title.clone()),
+  };
+
   let body = match s.selection {
     Selection::None => col().w_full().grow(1.0).center().child(
       text("Open a project to start a thread")
@@ -113,13 +129,8 @@ fn main(s: &State, t: Theme) -> El {
         .w_full()
         .grow(1.0)
         .gap(12.0)
-        .child(
-          text(format!("New thread in {name}"))
-            .font(type_::TITLE)
-            .color(t.text),
-        )
         .child(el().grow(1.0))
-        .child(composer(s, "Describe a task", t))
+        .child(composer(s, &format!("Describe a task in {name}"), t))
     }
     Selection::Thread(thread) => thread_view(s, thread, t),
   };
@@ -130,8 +141,18 @@ fn main(s: &State, t: Theme) -> El {
     .shrink()
     .h_full()
     .min_h(0.0)
-    .padding(16.0)
-    .gap(12.0);
+    .px(16.0)
+    .pb(16.0)
+    .gap(12.0)
+    .child(
+      row()
+        .key("titlebar")
+        .w_full()
+        .h(TITLEBAR)
+        .center_y()
+        .window_drag()
+        .child(text(title).font(type_::TITLE).color(t.text).truncate()),
+    );
 
   if let Some(error) = &s.error {
     main = main.child(
@@ -154,7 +175,7 @@ fn main(s: &State, t: Theme) -> El {
   main.child(body)
 }
 
-fn sidebar(s: &State, t: Theme) -> El {
+fn sidebar(s: &State, inset: f32, t: Theme) -> El {
   let mut projects = col().key("projects").w_full().gap(4.0);
 
   let mut sorted = s.model.projects().iter().collect::<Vec<_>>();
@@ -170,11 +191,7 @@ fn sidebar(s: &State, t: Theme) -> El {
       text(project.name.clone())
         .key(format!("project-{id}"))
         .font(type_::LABEL)
-        .color(if selected {
-          tok::accent(0, true)
-        } else {
-          t.text
-        })
+        .color(if selected { t.text } else { t.text_secondary })
         .py(4.0)
         .truncate()
         .on_press(move |s: &mut State| s.selection = Selection::Project(id)),
@@ -215,11 +232,22 @@ fn sidebar(s: &State, t: Theme) -> El {
     .w(260.0)
     .h_full()
     .min_h(0.0)
-    .padding(16.0)
+    .px(16.0)
+    .pb(16.0)
     .gap(12.0)
     .fill(t.card)
-    .child(text("mikage").font(type_::TITLE).color(t.text))
-    .child(text(status).font(type_::LABEL).color(t.text_secondary))
+    .child(
+      row()
+        .key("sidebar-titlebar")
+        .w_full()
+        .h(TITLEBAR)
+        .pl((inset - 16.0).max(0.0))
+        .center_y()
+        .justify_between()
+        .window_drag()
+        .child(logo::logo(22.0, t.text, t.card))
+        .child(text(status).font(type_::LABEL).color(t.text_secondary)),
+    )
     .child(
       projects
         .scroll(ScrollSpec {
@@ -246,12 +274,6 @@ fn sidebar(s: &State, t: Theme) -> El {
 }
 
 fn thread_view(s: &State, thread: ThreadId, t: Theme) -> El {
-  let title = s
-    .model
-    .threads()
-    .get(&thread)
-    .map_or_else(String::new, |thread| thread.title.clone());
-
   let mut transcript = col().key("transcript").w_full().gap(16.0);
 
   for (id, run) in s.model.runs() {
@@ -308,7 +330,6 @@ fn thread_view(s: &State, thread: ThreadId, t: Theme) -> El {
     .shrink()
     .min_h(0.0)
     .gap(12.0)
-    .child(text(title).font(type_::TITLE).color(t.text).truncate())
     .child(
       transcript
         .scroll(ScrollSpec::stick_bottom())

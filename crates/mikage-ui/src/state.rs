@@ -32,11 +32,16 @@ impl State {
   }
 
   pub(crate) fn open_project(&mut self) {
-    let root = Utf8PathBuf::from(self.path.text.trim());
+    let path = self.path.text.trim();
 
-    if root.as_str().is_empty() {
+    if path.is_empty() {
       return;
     }
+
+    let home =
+      dirs::home_dir().and_then(|home| Utf8PathBuf::try_from(home).ok());
+
+    let root = expand_home(path, home.as_deref());
 
     self.path = TextEdit::default();
 
@@ -188,12 +193,43 @@ impl State {
   }
 }
 
+fn expand_home(path: &str, home: Option<&Utf8Path>) -> Utf8PathBuf {
+  let Some(home) = home else {
+    return path.into();
+  };
+
+  if path == "~" {
+    return home.into();
+  }
+
+  match path.strip_prefix("~/") {
+    Some(rest) => home.join(rest),
+    None => path.into(),
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use {
     super::*,
     mikage_protocol::{Record, Update},
   };
+
+  #[test]
+  fn expand_home() {
+    #[track_caller]
+    fn case(path: &str, expected: &str) {
+      assert_eq!(
+        super::expand_home(path, Some(Utf8Path::new("/foo"))),
+        expected
+      );
+    }
+
+    case("~", "/foo");
+    case("~/bar", "/foo/bar");
+    case("~bar", "~bar");
+    case("/bar", "/bar");
+  }
 
   #[test]
   fn receive() {

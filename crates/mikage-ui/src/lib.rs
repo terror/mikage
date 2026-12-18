@@ -3,7 +3,7 @@ use {
     backend::Backend, connection::Connection, error::Error, message::Message,
     selection::Selection, state::State,
   },
-  camino::Utf8PathBuf,
+  camino::{Utf8Path, Utf8PathBuf},
   mikage_client::{Client, Notification},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
@@ -13,8 +13,8 @@ use {
   mikage_provider_acp::Harness,
   mikage_server::{Daemon, Server, Token},
   rune::{
-    AppSpec, Cx, El, ScrollSpec, TextEdit, Tx, Waker, col, el, row, text,
-    text_input,
+    AppSpec, Color, Cx, El, ScrollSpec, Shape, TextEdit, Tx, Waker, canvas,
+    col, el, row, text, text_input,
     tok::{self, Theme, type_},
   },
   snafu::{OptionExt, ResultExt, Snafu},
@@ -31,6 +31,7 @@ use {
 mod backend;
 mod connection;
 mod error;
+mod logo;
 mod message;
 mod scene;
 mod selection;
@@ -43,7 +44,13 @@ const ADDRESS: &str = "127.0.0.1:7271";
 
 const HARNESS: &str = "claude-code";
 
+const ICON: &[u8] = include_bytes!("../assets/icon.png");
+
 pub fn run() {
+  if let Err(error) = rune::set_app_icon(ICON) {
+    eprintln!("failed to set app icon: {error}");
+  }
+
   rune::run(AppSpec::<State> {
     scenes: &[("demo", scene::demo)],
     setup: Some(State::setup),
