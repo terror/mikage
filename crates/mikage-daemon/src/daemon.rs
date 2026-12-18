@@ -10,10 +10,15 @@ struct Inner {
   permissions: Mutex<HashMap<ApprovalId, Permission>>,
   state: watch::Sender<State>,
   store: Mutex<Store>,
+  updates: broadcast::Sender<Update>,
 }
 
 impl Daemon {
   const DATABASE: &str = "mikage.db";
+
+  const LOGS: &str = "logs";
+
+  const UPDATE_CAPACITY: usize = 1024;
 
   const WORKTREES: &str = "worktrees";
 
@@ -83,8 +88,10 @@ impl Daemon {
   }
 
   pub fn open(data: &Utf8Path, harnesses: Vec<Harness>) -> Result<Self> {
-    std::fs::create_dir_all(data)
-      .context(error::DataDirectory { path: data })?;
+    let logs = data.join(Self::LOGS);
+
+    std::fs::create_dir_all(&logs)
+      .context(error::DataDirectory { path: &logs })?;
 
     let store = Store::open(&data.join(Self::DATABASE))?;
 
@@ -97,6 +104,7 @@ impl Daemon {
       permissions: Mutex::default(),
       state,
       store: Mutex::new(store),
+      updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
     })))
   }
 
@@ -201,15 +209,19 @@ impl Daemon {
         name: harness.clone(),
       })?;
 
-    let connection = harness.connect().await?;
+    let id = SessionId::generate();
+
+    let log = self.0.data.join(Self::LOGS).join(format!("{id}.log"));
+
+    let connection = harness
+      .connect(File::create(&log).context(error::LogCreate { path: log })?)
+      .await?;
 
     let response = connection
       .agent
       .client
       .request(v1::NewSessionRequest::new(worktree))
       .await?;
-
-    let id = SessionId::generate();
 
     self.append(&Event::SessionStarted {
       harness: harness.name.clone(),
@@ -254,7 +266,16 @@ impl Daemon {
           Some(Incoming::Permission(permission)) => {
             self.request_approval(session, permission).await;
           }
-          Some(Incoming::Update(_)) => {}
+          Some(Incoming::Update(notification)) => {
+            self
+              .0
+              .updates
+              .send(Update {
+                session,
+                update: notification.update,
+              })
+              .ok();
+          }
           None => break,
         },
       }
@@ -272,6 +293,10 @@ impl Daemon {
       .get(&id)
       .cloned()
       .context(error::TaskNotFound { id })
+  }
+
+  pub fn updates(&self) -> broadcast::Receiver<Update> {
+    self.0.updates.subscribe()
   }
 }
 
@@ -329,11 +354,13 @@ mod tests {
       }
 
       let script = r#"
+        echo foo >&2
         read line
         echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
         read line
         echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
         read line
+        echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
         echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
         read line
         case "$line" in
@@ -424,6 +451,8 @@ mod tests {
       .await
       .unwrap();
 
+    let mut updates = daemon.updates();
+
     let prompt = tokio::spawn({
       let daemon = daemon.clone();
       async move { daemon.prompt(session, "bar").await }
@@ -441,9 +470,27 @@ mod tests {
 
     daemon.resolve(approval, Decision::AllowOnce).await.unwrap();
 
+    assert_eq!(
+      updates.recv().await.unwrap(),
+      Update {
+        session,
+        update: v1::SessionUpdate::AgentMessageChunk(v1::ContentChunk::new(
+          "hello".into(),
+        )),
+      },
+    );
+
     assert_eq!(prompt.await.unwrap().unwrap(), v1::StopReason::EndTurn);
 
     daemon.end_session(session).await.unwrap();
+
+    assert_eq!(
+      std::fs::read_to_string(
+        daemon.0.data.join("logs").join(format!("{session}.log"))
+      )
+      .unwrap(),
+      "foo\n",
+    );
 
     daemon.close_task(task).await.unwrap();
 

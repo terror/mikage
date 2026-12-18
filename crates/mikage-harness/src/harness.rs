@@ -21,8 +21,8 @@ impl Harness {
     ]
   }
 
-  pub async fn connect(&self) -> Result<Connection> {
-    let agent = Agent::spawn(&self.program, &self.args)?;
+  pub async fn connect(&self, stderr: impl Into<Stdio>) -> Result<Connection> {
+    let agent = Agent::spawn(&self.program, &self.args, stderr)?;
 
     let response = agent
       .client
@@ -87,7 +87,7 @@ mod tests {
     let connection = fake(
       r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
     )
-    .connect()
+    .connect(Stdio::null())
     .await
     .unwrap();
 
@@ -101,7 +101,7 @@ mod tests {
   async fn unsupported_protocol_version() {
     assert_eq!(
       fake(r#"{"protocolVersion":0}"#)
-        .connect()
+        .connect(Stdio::null())
         .await
         .err()
         .unwrap()

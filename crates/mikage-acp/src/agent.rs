@@ -11,11 +11,16 @@ impl Agent {
     self.child.kill().await.context(error::Kill)
   }
 
-  pub fn spawn(program: &str, args: &[String]) -> Result<Self> {
+  pub fn spawn(
+    program: &str,
+    args: &[String],
+    stderr: impl Into<Stdio>,
+  ) -> Result<Self> {
     let mut child = Command::new(program)
       .args(args)
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
+      .stderr(stderr)
       .kill_on_drop(true)
       .spawn()
       .context(error::Spawn { program })?;
@@ -39,7 +44,7 @@ mod tests {
 
   #[tokio::test]
   async fn spawn() {
-    let mut agent = Agent::spawn("cat", &[]).unwrap();
+    let mut agent = Agent::spawn("cat", &[], Stdio::null()).unwrap();
 
     let error = agent
       .client
@@ -55,7 +60,10 @@ mod tests {
   #[test]
   fn spawn_error() {
     assert_eq!(
-      Agent::spawn("/foo", &[]).err().unwrap().to_string(),
+      Agent::spawn("/foo", &[], Stdio::null())
+        .err()
+        .unwrap()
+        .to_string(),
       "failed to spawn agent `/foo`",
     );
   }

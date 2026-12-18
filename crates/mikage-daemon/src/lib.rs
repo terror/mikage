@@ -12,19 +12,21 @@ use {
   std::{
     backtrace::Backtrace,
     collections::HashMap,
+    fs::File,
     io,
     sync::{Arc, Mutex},
   },
   tokio::{
-    sync::{oneshot, watch},
+    sync::{broadcast, oneshot, watch},
     task::JoinHandle,
   },
 };
 
-pub use self::{daemon::Daemon, error::Error};
+pub use self::{daemon::Daemon, error::Error, update::Update};
 
 mod daemon;
 mod error;
 mod live;
+mod update;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

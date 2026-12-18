@@ -34,6 +34,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     name: HarnessName,
   },
+  #[snafu(display("failed to create log file `{path}`"))]
+  LogCreate {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("session `{id}` is not live"))]
   SessionNotLive {
     backtrace: Option<Backtrace>,

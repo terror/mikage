@@ -2,7 +2,7 @@ use {
   mikage_acp::{Agent, ProtocolVersion, v1},
   mikage_core::HarnessName,
   snafu::{Snafu, ensure},
-  std::{backtrace::Backtrace, collections::BTreeSet},
+  std::{backtrace::Backtrace, collections::BTreeSet, process::Stdio},
 };
 
 pub use self::{
