@@ -26,7 +26,7 @@ ci: test clippy forbid
 
 [group: 'check']
 clippy:
-  cargo clippy --all --all-targets
+  cargo clippy --workspace --all-targets
 
 [group: 'format']
 fmt:
@@ -38,7 +38,7 @@ fmt-check:
 
 [group: 'check']
 forbid:
-  ./bin/forbid
+  ./scripts/forbid
 
 [group: 'dev']
 run *args:
@@ -46,7 +46,7 @@ run *args:
 
 [group: 'test']
 test:
-  cargo test --all
+  cargo test --workspace
 
 [group: 'dev']
 watch +COMMAND='test':

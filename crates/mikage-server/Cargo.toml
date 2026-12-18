@@ -1,0 +1,23 @@
+[package]
+name = "mikage-server"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+camino.workspace = true
+mikage-protocol.workspace = true
+mikage-provider-acp.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+snafu.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

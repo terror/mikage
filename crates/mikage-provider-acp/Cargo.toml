@@ -1,0 +1,20 @@
+[package]
+name = "mikage-provider-acp"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agent-client-protocol-schema.workspace = true
+mikage-protocol.workspace = true
+mikage-provider.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+snafu.workspace = true
+tokio.workspace = true

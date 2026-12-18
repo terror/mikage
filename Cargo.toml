@@ -1,18 +1,36 @@
-[package]
-name = "mikage"
-version = "0.0.0"
-description = "A control plane for coding agents"
+[workspace]
+members = ["crates/*"]
+default-members = ["crates/mikage"]
+resolver = "3"
+
+[workspace.package]
 authors = ["Liam <liam@scalzulli.com>"]
+edition = "2024"
 license = "CC0-1.0"
 repository = "https://github.com/terror/mikage"
-edition = "2024"
-publish = false
+version = "0.1.0"
 
-[workspace]
-members = [".", "crates/*"]
+[workspace.dependencies]
+agent-client-protocol-schema = { version = "1.26.0", default-features = false }
+camino = { version = "1.2.6", features = ["serde1"] }
+clap = { version = "4.6.10", features = ["derive"] }
+dirs = "7.0.0"
+mikage-protocol = { path = "crates/mikage-protocol" }
+mikage-provider = { path = "crates/mikage-provider" }
+mikage-provider-acp = { path = "crates/mikage-provider-acp" }
+mikage-server = { path = "crates/mikage-server" }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_with = "3.25.0"
+snafu = "0.9.2"
+tempfile = "3.27.0"
+tokio = { version = "1.54.2", features = ["full"] }
+uuid = { version = "1.29.3", features = ["serde", "v7"] }
 
 [workspace.lints.rust]
 unreachable_pub = "deny"
+unsafe_code = "warn"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
@@ -26,20 +44,6 @@ result_large_err = "allow"
 too_many_lines = "allow"
 wildcard_imports = "allow"
 
-[lints]
-workspace = true
-
 [profile.release]
 codegen-units = 1
 lto = true
-
-[dependencies]
-camino = "1.2.6"
-clap = { version = "4.6.10", features = ["derive"] }
-dirs = "7.0.0"
-mikage-acp = { version = "0.0.0", path = "crates/mikage-acp" }
-mikage-core = { version = "0.0.0", path = "crates/mikage-core" }
-mikage-daemon = { version = "0.0.0", path = "crates/mikage-daemon" }
-mikage-harness = { version = "0.0.0", path = "crates/mikage-harness" }
-snafu = "0.9.2"
-tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "io-std", "io-util"] }

@@ -1,0 +1,38 @@
+use super::*;
+
+#[derive(Debug, Snafu)]
+#[snafu(context(suffix(false)), visibility(pub(crate)))]
+pub(crate) enum Error {
+  #[snafu(display("failed to get current directory"))]
+  CurrentDir {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
+  #[snafu(display("current directory is not valid UTF-8"))]
+  CurrentDirUtf8 {
+    backtrace: Option<Backtrace>,
+    source: camino::FromPathBufError,
+  },
+  #[snafu(transparent)]
+  Daemon {
+    backtrace: Option<Backtrace>,
+    source: mikage_server::Error,
+  },
+  #[snafu(display("failed to determine data directory"))]
+  DataDir { backtrace: Option<Backtrace> },
+  #[snafu(display("data directory is not valid UTF-8"))]
+  DataDirUtf8 {
+    backtrace: Option<Backtrace>,
+    source: camino::FromPathBufError,
+  },
+  #[snafu(display("failed to start async runtime"))]
+  Runtime {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
+  #[snafu(display("failed to read from standard input"))]
+  Stdin {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
+}
