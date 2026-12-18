@@ -180,6 +180,7 @@ mod tests {
         at: None,
         event: Event::ThreadCreated {
           id: thread,
+          parent: None,
           pending: true,
           project,
           title: "foo".into(),

@@ -104,6 +104,7 @@ mod tests {
         &mut state,
         Event::ThreadCreated {
           id: thread,
+          parent: None,
           pending: false,
           project,
           title: "bar".into(),

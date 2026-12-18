@@ -394,6 +394,8 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     }
   }
 
+  body = body.children(task::tasks(s, theme, id));
+
   match &run.state {
     RunState::Completed { .. } => {
       let footer = if folds {
@@ -416,10 +418,36 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     RunState::Running => {}
   }
 
+  let task = match run.origin {
+    Origin::Task { task } => s.model.tasks().get(&task),
+    Origin::User => None,
+  };
+
+  let head = match task {
+    Some(task) if task.parent == run.thread => task::result(s, theme, id, task),
+    Some(task) => col()
+      .w_full()
+      .gap(space::SPACE_1_5)
+      .items_end()
+      .child(
+        text(format!(
+          "From {}",
+          s.model
+            .threads()
+            .get(&task.parent)
+            .map_or("another thread", |parent| parent.title.as_str())
+        ))
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary),
+      )
+      .child(bubble(theme, &run.prompt)),
+    None => bubble(theme, &run.prompt),
+  };
+
   col()
     .key(format!("run-{id}"))
     .w_full()
-    .child(bubble(theme, &run.prompt))
+    .child(head)
     .child(body)
 }
 

@@ -18,6 +18,13 @@ pub enum Command {
     project: ProjectId,
     title: String,
   },
+  Delegate {
+    harness: HarnessName,
+    parent: ThreadId,
+    prompt: String,
+    title: String,
+    workspace: Workspace,
+  },
   EndSession {
     session: SessionId,
   },

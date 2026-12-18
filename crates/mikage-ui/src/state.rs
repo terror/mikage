@@ -124,6 +124,19 @@ impl State {
       .map(|(id, run)| (*id, run))
   }
 
+  fn lineage(&self, thread: ThreadId) -> Vec<(ThreadId, Status)> {
+    std::iter::once((thread, Status::of_thread(self, thread)))
+      .chain(
+        self
+          .model
+          .threads()
+          .iter()
+          .filter(|(_, child)| child.parent == Some(thread))
+          .flat_map(|(child, _)| self.lineage(*child)),
+      )
+      .collect()
+  }
+
   pub(crate) fn new() -> Self {
     let (sender, receiver) = mpsc::channel();
 
@@ -532,18 +545,26 @@ impl State {
   }
 
   pub(crate) fn threads(&self, project: ProjectId) -> Vec<(ThreadId, Status)> {
-    let mut threads = self
-      .model
-      .threads()
+    let threads = self.model.threads();
+
+    let mut roots = threads
       .iter()
-      .filter(|(_, thread)| thread.project == project)
+      .filter(|(_, thread)| {
+        thread.project == project
+          && thread
+            .parent
+            .is_none_or(|parent| !threads.contains_key(&parent))
+      })
       .map(|(id, _)| (*id, Status::of_thread(self, *id)))
       .collect::<Vec<(ThreadId, Status)>>();
 
-    threads
+    roots
       .sort_by_key(|(thread, status)| (status.rank().min(2), Reverse(*thread)));
 
-    threads
+    roots
+      .into_iter()
+      .flat_map(|(root, _)| self.lineage(root))
+      .collect()
   }
 
   pub(crate) fn toggle(&mut self, key: &str) {
@@ -803,6 +824,7 @@ mod tests {
         ("Fix flaky reconnect test".into(), Status::NeedsYou),
         ("Port sidebar to SplitView".into(), Status::Working),
         ("Bench log replay".into(), Status::Working),
+        ("Profile replay allocations".into(), Status::Idle),
         ("Write release notes".into(), Status::Unread),
         ("Tidy error types".into(), Status::Idle),
         ("Fix og images".into(), Status::Failed),
@@ -850,6 +872,7 @@ mod tests {
       },
       Event::ThreadCreated {
         id: thread,
+        parent: None,
         pending: false,
         project,
         title: "foo".into(),

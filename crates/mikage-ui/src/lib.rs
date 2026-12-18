@@ -23,9 +23,10 @@ use {
   mikage_client::{Client, Notification},
   mikage_protocol::{
     Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
-    ConfigOption, Event, HarnessName, Item, PlanEntry, PlanStatus, ProjectId,
-    Record, Run, RunId, RunState, SessionId, StopReason, ThreadId,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
+    ConfigOption, Event, HarnessName, Item, Origin, PlanEntry, PlanStatus,
+    ProjectId, Record, Run, RunId, RunState, SessionId, StopReason, Task,
+    TaskId, TaskState, ThreadId, ToolCallStatus, ToolContent, ToolDetail,
+    ToolKind, Transcript,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,

@@ -82,15 +82,32 @@ fn populate(s: &mut State) -> Demo {
     },
   );
 
-  let (_, tidy_session) = thread(s, mikage, "Tidy error types");
-  let (blog, blog_session) = thread(s, site, "Migrate blog to markdown");
-  let (og, og_session) = thread(s, site, "Fix og images");
-  let (notes, notes_session) = thread(s, mikage, "Write release notes");
-  let (bench, bench_session) = thread(s, mikage, "Bench log replay");
+  let (_, tidy_session) = thread(s, mikage, "Tidy error types", None);
+  let (blog, blog_session) = thread(s, site, "Migrate blog to markdown", None);
+  let (og, og_session) = thread(s, site, "Fix og images", None);
+  let (notes, notes_session) = thread(s, mikage, "Write release notes", None);
+  let (bench, bench_session) = thread(s, mikage, "Bench log replay", None);
   let (reconnect, reconnect_session) =
-    thread(s, mikage, "Fix flaky reconnect test");
+    thread(s, mikage, "Fix flaky reconnect test", None);
   let (sidebar, sidebar_session) =
-    thread(s, mikage, "Port sidebar to SplitView");
+    thread(s, mikage, "Port sidebar to SplitView", None);
+  let (profile, profile_session) =
+    thread(s, mikage, "Profile replay allocations", Some(bench));
+
+  run(
+    s,
+    now,
+    profile_session,
+    "Profile allocations during log replay and report the top three sites.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![message("Most allocations come from cloning transcripts.")],
+    )),
+    20 * MINUTE,
+    Some(14 * MINUTE),
+  );
 
   run(
     s,
@@ -344,6 +361,39 @@ fn populate(s: &mut State) -> Demo {
     .into(),
   );
 
+  let profile_run = s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == profile)
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  let task = TaskId::generate();
+
+  apply(
+    s,
+    &Event::TaskCreated {
+      child: profile,
+      id: task,
+      parent: bench,
+      parent_run: Some(running(s, bench_session)),
+      run: profile_run,
+      title: "Profile replay allocations".into(),
+    },
+  );
+
+  apply(
+    s,
+    &Event::TaskEnded {
+      id: task,
+      state: TaskState::Completed {
+        result: "Most allocations come from cloning transcripts.".into(),
+      },
+      wake: None,
+    },
+  );
+
   let asked = s
     .model
     .pending_approvals()
@@ -433,6 +483,7 @@ fn thread(
   s: &mut State,
   project: ProjectId,
   title: &str,
+  parent: Option<ThreadId>,
 ) -> (ThreadId, SessionId) {
   let thread = ThreadId::generate();
 
@@ -442,6 +493,7 @@ fn thread(
     s,
     &Event::ThreadCreated {
       id: thread,
+      parent,
       pending: false,
       project,
       title: title.into(),

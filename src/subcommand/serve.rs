@@ -21,7 +21,7 @@ impl Serve {
     let listener = Listener::bind(
       self.mcp_address,
       credentials.clone(),
-      mikage_tools::registry(orchestrator.state()),
+      mikage_tools::registry(&orchestrator),
     )
     .await?;
 

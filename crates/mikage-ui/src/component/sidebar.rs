@@ -1,5 +1,7 @@
 use super::*;
 
+const INDENT: f32 = 16.0;
+
 pub(crate) const WIDTH: f32 = 256.0;
 
 fn footer(s: &State, theme: &Theme) -> El {
@@ -259,6 +261,17 @@ pub(crate) fn thread_row(
 
   let thread = &s.model.threads()[&id];
 
+  let depth = u16::try_from(
+    std::iter::successors(thread.parent, |parent| {
+      s.model
+        .threads()
+        .get(parent)
+        .and_then(|thread| thread.parent)
+    })
+    .count(),
+  )
+  .unwrap_or_default();
+
   let selected = s.selection == Selection::Thread(id);
 
   let (font, ink) = match (selected, status) {
@@ -285,7 +298,8 @@ pub(crate) fn thread_row(
     .key(format!("{prefix}-{id}"))
     .w_full()
     .h(30.0)
-    .px(space::SPACE_2)
+    .pl(space::SPACE_2 + INDENT * f32::from(depth))
+    .pr(space::SPACE_2)
     .gap(space::SPACE_2)
     .center_y()
     .radius(radius::SM)

@@ -21,15 +21,16 @@ pub use self::{
   client_message::ClientMessage, command::Command, command_id::CommandId,
   config_option::ConfigOption, config_value::ConfigValue, event::Event,
   harness_name::HarnessName, harness_name_error::HarnessNameError, item::Item,
-  plan_entry::PlanEntry, plan_status::PlanStatus, project::Project,
-  project_id::ProjectId, record::Record, response::Response, run::Run,
-  run_id::RunId, run_state::RunState, server_message::ServerMessage,
+  origin::Origin, plan_entry::PlanEntry, plan_status::PlanStatus,
+  project::Project, project_id::ProjectId, record::Record, response::Response,
+  run::Run, run_id::RunId, run_state::RunState, server_message::ServerMessage,
   session::Session, session_id::SessionId, session_state::SessionState,
   state::State, state_error::StateError, stop_reason::StopReason, tail::Tail,
-  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  timestamp::Timestamp, tool_call_status::ToolCallStatus,
-  tool_content::ToolContent, tool_detail::ToolDetail, tool_kind::ToolKind,
-  transcript::Transcript, update::Update, worktree_state::WorktreeState,
+  task::Task, task_id::TaskId, task_state::TaskState, thread::Thread,
+  thread_id::ThreadId, thread_state::ThreadState, timestamp::Timestamp,
+  tool_call_status::ToolCallStatus, tool_content::ToolContent,
+  tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
+  update::Update, workspace::Workspace, worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -51,6 +52,7 @@ mod event;
 mod harness_name;
 mod harness_name_error;
 mod item;
+mod origin;
 mod plan_entry;
 mod plan_status;
 mod project;
@@ -68,6 +70,9 @@ mod state;
 mod state_error;
 mod stop_reason;
 mod tail;
+mod task;
+mod task_id;
+mod task_state;
 mod thread;
 mod thread_id;
 mod thread_state;
@@ -78,4 +83,5 @@ mod tool_detail;
 mod tool_kind;
 mod transcript;
 mod update;
+mod workspace;
 mod worktree_state;

@@ -14,6 +14,17 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display("threads may delegate at most {max} levels deep"))]
+  DelegationDepth {
+    backtrace: Option<Backtrace>,
+    max: usize,
+  },
+  #[snafu(display("thread `{thread}` already has {max} running tasks"))]
+  DelegationLimit {
+    backtrace: Option<Backtrace>,
+    max: usize,
+    thread: ThreadId,
+  },
   #[snafu(display("failed to invoke `git {command}`"))]
   GitInvoke {
     backtrace: Option<Backtrace>,
@@ -82,6 +93,11 @@ pub enum Error {
   Storage {
     backtrace: Option<Backtrace>,
     source: mikage_storage::Error,
+  },
+  #[snafu(display("task `{id}` not found"))]
+  TaskNotFound {
+    backtrace: Option<Backtrace>,
+    id: TaskId,
   },
   #[snafu(display("thread `{id}` not found"))]
   ThreadNotFound {

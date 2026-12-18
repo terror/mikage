@@ -44,6 +44,8 @@ pub enum Event {
   },
   RunQueued {
     id: RunId,
+    #[serde(default, skip_serializing_if = "Origin::is_user")]
+    origin: Origin,
     prompt: String,
     thread: ThreadId,
   },
@@ -66,6 +68,24 @@ pub enum Event {
     native: Option<String>,
     thread: ThreadId,
   },
+  TaskAcknowledged {
+    id: TaskId,
+  },
+  TaskCreated {
+    child: ThreadId,
+    id: TaskId,
+    parent: ThreadId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parent_run: Option<RunId>,
+    run: RunId,
+    title: String,
+  },
+  TaskEnded {
+    id: TaskId,
+    state: TaskState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wake: Option<RunId>,
+  },
   ThreadClosed {
     id: ThreadId,
   },
@@ -76,6 +96,8 @@ pub enum Event {
   },
   ThreadCreated {
     id: ThreadId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parent: Option<ThreadId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pending: bool,
     project: ProjectId,
@@ -100,6 +122,7 @@ mod tests {
     assert_eq!(
       serde_json::to_string(&Event::ThreadCreated {
         id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
+        parent: None,
         pending: false,
         project: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
         title: "bar".into(),

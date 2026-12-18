@@ -96,6 +96,26 @@ pub enum StateError {
     session: SessionId,
     thread: ThreadId,
   },
+  #[snafu(display("task `{id}` already exists"))]
+  TaskExists {
+    backtrace: Option<Backtrace>,
+    id: TaskId,
+  },
+  #[snafu(display("task `{id}` already ended"))]
+  TaskFinished {
+    backtrace: Option<Backtrace>,
+    id: TaskId,
+  },
+  #[snafu(display("task `{id}` not found"))]
+  TaskNotFound {
+    backtrace: Option<Backtrace>,
+    id: TaskId,
+  },
+  #[snafu(display("task `{id}` cannot end as running"))]
+  TaskRunning {
+    backtrace: Option<Backtrace>,
+    id: TaskId,
+  },
   #[snafu(display("thread `{id}` is closed"))]
   ThreadClosed {
     backtrace: Option<Backtrace>,

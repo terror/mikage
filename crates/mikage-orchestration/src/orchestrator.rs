@@ -15,9 +15,12 @@ struct Inner {
   streams: Mutex<HashMap<RunId, Stream>>,
   tools: OnceLock<Arc<dyn ToolServer>>,
   updates: broadcast::Sender<Update>,
+  waiting: Mutex<HashSet<TaskId>>,
 }
 
 impl Orchestrator {
+  const ANSWER: usize = 8000;
+
   const ATTEMPTS: u32 = 5;
 
   const DATABASE: &str = "mikage.db";
@@ -28,11 +31,64 @@ impl Orchestrator {
 
   const LOGS: &str = "logs";
 
+  const MAX_CHILDREN: usize = 4;
+
+  const MAX_DEPTH: usize = 2;
+
   const POLL: Duration = Duration::from_secs(1);
 
   const UPDATE_CAPACITY: usize = 1024;
 
   const WORKTREES: &str = "worktrees";
+
+  pub fn acknowledge(&self, id: TaskId) -> Result {
+    let (acknowledged, wake) = {
+      let state = self.0.state.borrow();
+
+      let task = state.tasks().get(&id).context(error::TaskNotFound { id })?;
+
+      let wake = task.wake.filter(|run| {
+        state
+          .runs()
+          .get(run)
+          .is_some_and(|run| run.state == RunState::Queued)
+      });
+
+      (task.acknowledged, wake)
+    };
+
+    if acknowledged {
+      return Ok(());
+    }
+
+    let mut events = vec![Event::TaskAcknowledged { id }];
+
+    events.extend(wake.map(|id| Event::RunCancelled { id }));
+
+    self
+      .commit(Commit {
+        events,
+        ..Commit::default()
+      })
+      .or_else(|_| self.append(Event::TaskAcknowledged { id }))
+  }
+
+  fn answer(run: &Run) -> String {
+    run
+      .transcript
+      .items()
+      .iter()
+      .rev()
+      .find_map(|item| match item {
+        Item::Message { text } => {
+          Some(text.chars().take(Self::ANSWER).collect::<String>())
+        }
+        Item::Plan { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
+          None
+        }
+      })
+      .unwrap_or_default()
+  }
 
   fn append(&self, event: Event) -> Result {
     self.commit(Commit {
@@ -77,14 +133,90 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
-    self.thread(id)?;
+  pub async fn cancel_task(&self, id: TaskId) -> Result {
+    let tasks = {
+      let state = self.0.state.borrow();
 
-    self.commit(Commit {
-      enqueue: vec![Self::enqueue(
+      ensure! {
+        state.tasks().contains_key(&id),
+        error::TaskNotFound { id },
+      }
+
+      let mut tasks = vec![id];
+
+      let mut index = 0;
+
+      while let Some(task) = tasks.get(index) {
+        let child = state.tasks()[task].child;
+
+        tasks.extend(
+          state
+            .tasks()
+            .iter()
+            .filter(|(_, task)| task.parent == child)
+            .map(|(id, _)| *id),
+        );
+
+        index += 1;
+      }
+
+      tasks
+        .into_iter()
+        .filter(|task| state.tasks()[task].state == TaskState::Running)
+        .map(|task| (task, state.tasks()[&task].child))
+        .collect::<Vec<(TaskId, ThreadId)>>()
+    };
+
+    for (task, child) in tasks {
+      self
+        .append(Event::TaskEnded {
+          id: task,
+          state: TaskState::Cancelled,
+          wake: None,
+        })
+        .ok();
+
+      let runs = self
+        .0
+        .state
+        .borrow()
+        .runs()
+        .iter()
+        .filter(|(_, run)| {
+          run.thread == child
+            && matches!(run.state, RunState::Queued | RunState::Running)
+        })
+        .map(|(id, _)| *id)
+        .collect::<Vec<RunId>>();
+
+      for run in runs {
+        self.cancel(run).await.ok();
+      }
+    }
+
+    Ok(())
+  }
+
+  pub fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
+    let thread = self.thread(id)?;
+
+    let shared = self.0.state.borrow().threads().iter().any(|(other, open)| {
+      *other != id
+        && open.state == ThreadState::Open
+        && open.worktree == thread.worktree
+    });
+
+    let enqueue = if shared {
+      Vec::new()
+    } else {
+      vec![Self::enqueue(
         command,
         &Effect::RemoveWorktree { thread: id },
-      )],
+      )]
+    };
+
+    self.commit(Commit {
+      enqueue,
       events: vec![Event::ThreadClosed { id }],
       ..Commit::default()
     })
@@ -148,6 +280,7 @@ impl Orchestrator {
       )],
       events: vec![Event::ThreadCreated {
         id,
+        parent: None,
         pending: true,
         project,
         title: title.into(),
@@ -164,6 +297,134 @@ impl Orchestrator {
     })?;
 
     Ok(id)
+  }
+
+  pub fn delegate(
+    &self,
+    command: CommandId,
+    delegation: Delegation,
+  ) -> Result<Response> {
+    let Delegation {
+      harness,
+      parent,
+      prompt,
+      title,
+      workspace,
+    } = delegation;
+
+    self.harness(&harness)?;
+
+    let (project, worktree, depth, running, parent_run) = {
+      let state = self.0.state.borrow();
+
+      let parent_run = state
+        .runs()
+        .iter()
+        .find(|(_, run)| run.thread == parent && run.state == RunState::Running)
+        .map(|(id, _)| *id);
+
+      let thread = state
+        .threads()
+        .get(&parent)
+        .context(error::ThreadNotFound { id: parent })?;
+
+      let running = state
+        .tasks()
+        .values()
+        .filter(|task| {
+          task.parent == parent && task.state == TaskState::Running
+        })
+        .count();
+
+      (
+        thread.project,
+        thread.worktree.clone(),
+        Self::depth(&state, parent),
+        running,
+        parent_run,
+      )
+    };
+
+    ensure! {
+      depth < Self::MAX_DEPTH,
+      error::DelegationDepth { max: Self::MAX_DEPTH },
+    }
+
+    ensure! {
+      running < Self::MAX_CHILDREN,
+      error::DelegationLimit { max: Self::MAX_CHILDREN, thread: parent },
+    }
+
+    let (task, thread, run) =
+      (TaskId::generate(), ThreadId::generate(), RunId::generate());
+
+    let isolated = workspace == Workspace::Worktree;
+
+    let worktree = if isolated {
+      self.0.data.join(Self::WORKTREES).join(thread.to_string())
+    } else {
+      worktree
+    };
+
+    let mut enqueue = Vec::new();
+
+    if isolated {
+      enqueue.push(Self::enqueue(command, &Effect::AddWorktree { thread }));
+    }
+
+    enqueue.push(Self::enqueue(
+      command,
+      &Effect::StartTurn {
+        harness,
+        run,
+        thread,
+      },
+    ));
+
+    let response = Response::Delegated { run, task, thread };
+
+    self.commit(Commit {
+      enqueue,
+      events: vec![
+        Event::ThreadCreated {
+          id: thread,
+          parent: Some(parent),
+          pending: isolated,
+          project,
+          title: title.clone(),
+          worktree,
+        },
+        Event::RunQueued {
+          id: run,
+          origin: Origin::Task { task },
+          prompt,
+          thread,
+        },
+        Event::TaskCreated {
+          child: thread,
+          id: task,
+          parent,
+          parent_run,
+          run,
+          title,
+        },
+      ],
+      receipt: Some(Receipt {
+        command,
+        response: serde_json::to_string(&response).unwrap(),
+      }),
+      ..Commit::default()
+    })?;
+
+    Ok(response)
+  }
+
+  fn depth(state: &State, thread: ThreadId) -> usize {
+    std::iter::successors(Some(thread), |thread| {
+      state.threads().get(thread).and_then(|thread| thread.parent)
+    })
+    .count()
+      - 1
   }
 
   async fn dispatch(
@@ -191,6 +452,22 @@ impl Orchestrator {
       Command::CreateThread { project, title } => Ok(Response::ThreadCreated {
         thread: self.create_thread(command, project, &title)?,
       }),
+      Command::Delegate {
+        harness,
+        parent,
+        prompt,
+        title,
+        workspace,
+      } => self.delegate(
+        command,
+        Delegation {
+          harness,
+          parent,
+          prompt,
+          title,
+          workspace,
+        },
+      ),
       Command::EndSession { session } => {
         self.end_session(session).await?;
         Ok(Response::Done)
@@ -236,9 +513,20 @@ impl Orchestrator {
     match effect {
       Effect::AddWorktree { .. } => {
         if !thread.worktree.exists() {
+          let base = match thread.parent {
+            Some(parent) => {
+              Some(Repository::head(&self.thread(parent)?.worktree).await?)
+            }
+            None => None,
+          };
+
           Repository::discover(&self.project(thread.project)?.root)
             .await?
-            .add_worktree(&thread.worktree, &format!("mikage/{id}"))
+            .add_worktree(
+              &thread.worktree,
+              &format!("mikage/{id}"),
+              base.as_deref(),
+            )
             .await?;
         }
 
@@ -335,6 +623,84 @@ impl Orchestrator {
           reason: reason.into(),
         })
         .ok();
+    }
+  }
+
+  fn finish_tasks(&self) {
+    let finished = {
+      let state = self.0.state.borrow();
+
+      state
+        .tasks()
+        .iter()
+        .filter(|(_, task)| task.state == TaskState::Running)
+        .filter_map(|(id, task)| {
+          let run = state.runs().get(&task.run)?;
+
+          let ended = match &run.state {
+            RunState::Cancelled => TaskState::Cancelled,
+            RunState::Completed { .. } => TaskState::Completed {
+              result: Self::answer(run),
+            },
+            RunState::Failed { message } => TaskState::Failed {
+              message: message.clone(),
+            },
+            RunState::Queued | RunState::Running => return None,
+          };
+
+          let waited = self.0.waiting.lock().unwrap().contains(id);
+
+          let harness = state
+            .threads()
+            .get(&task.parent)
+            .filter(|parent| {
+              !task.acknowledged && !waited && parent.state == ThreadState::Open
+            })
+            .and_then(|parent| parent.harness.clone());
+
+          Some((*id, task.clone(), ended, harness))
+        })
+        .collect::<Vec<_>>()
+    };
+
+    for (id, task, ended, harness) in finished {
+      let wake = harness.map(|harness| (RunId::generate(), harness));
+
+      let mut events = Vec::new();
+
+      let mut enqueue = Vec::new();
+
+      if let Some((run, harness)) = &wake {
+        events.push(Event::RunQueued {
+          id: *run,
+          origin: Origin::Task { task: id },
+          prompt: Self::report(id, &task, &ended),
+          thread: task.parent,
+        });
+
+        enqueue.push(Self::enqueue(
+          CommandId::derive(&[&id.to_string(), "wake"]),
+          &Effect::StartTurn {
+            harness: harness.clone(),
+            run: *run,
+            thread: task.parent,
+          },
+        ));
+      }
+
+      events.push(Event::TaskEnded {
+        id,
+        state: ended,
+        wake: wake.map(|(run, _)| run),
+      });
+
+      if let Err(error) = self.commit(Commit {
+        enqueue,
+        events,
+        ..Commit::default()
+      }) {
+        eprintln!("error: failed to finish task `{id}`: {error}");
+      }
     }
   }
 
@@ -474,9 +840,12 @@ impl Orchestrator {
       streams: Mutex::default(),
       tools: OnceLock::new(),
       updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
+      waiting: Mutex::default(),
     }));
 
     tokio::spawn(orchestrator.clone().work());
+
+    tokio::spawn(orchestrator.clone().react());
 
     Ok(orchestrator)
   }
@@ -577,6 +946,18 @@ impl Orchestrator {
     Ok(run)
   }
 
+  async fn react(self) {
+    let mut state = self.state();
+
+    loop {
+      self.finish_tasks();
+
+      if state.changed().await.is_err() {
+        break;
+      }
+    }
+  }
+
   fn recover(store: &mut Store) -> Result {
     let state = store.state();
 
@@ -614,6 +995,21 @@ impl Orchestrator {
     }
 
     Ok(())
+  }
+
+  fn report(id: TaskId, task: &Task, state: &TaskState) -> String {
+    let body = match state {
+      TaskState::Cancelled | TaskState::Running => "",
+      TaskState::Completed { result } => result,
+      TaskState::Failed { message } => message,
+    };
+
+    format!(
+      "<task_result task=\"{id}\" thread=\"{}\" title=\"{}\" status=\"{}\">\n{body}\n</task_result>",
+      task.child,
+      task.title,
+      state.name(),
+    )
   }
 
   pub async fn resolve(
@@ -686,6 +1082,7 @@ impl Orchestrator {
       )],
       events: vec![Event::RunQueued {
         id: run,
+        origin: Origin::User,
         prompt: text,
         thread,
       }],
@@ -770,10 +1167,15 @@ impl Orchestrator {
       .state
       .subscribe()
       .wait_for(|state| {
+        let Some(current) = state.threads().get(&thread) else {
+          return true;
+        };
+
         state
           .threads()
-          .get(&thread)
-          .is_none_or(|thread| thread.worktree_state != WorktreeState::Adding)
+          .values()
+          .filter(|other| other.worktree == current.worktree)
+          .all(|other| other.worktree_state != WorktreeState::Adding)
       })
       .await
       .ok();
@@ -1085,6 +1487,40 @@ impl Orchestrator {
       .context(error::ThreadNotFound { id })
   }
 
+  pub async fn wait_task(&self, id: TaskId, timeout: Duration) -> Result<bool> {
+    self.0.waiting.lock().unwrap().insert(id);
+
+    tokio::time::timeout(
+      timeout,
+      self.state().wait_for(|state| {
+        state
+          .tasks()
+          .get(&id)
+          .is_none_or(|task| task.state != TaskState::Running)
+      }),
+    )
+    .await
+    .ok();
+
+    self.0.waiting.lock().unwrap().remove(&id);
+
+    let finished = self
+      .0
+      .state
+      .borrow()
+      .tasks()
+      .get(&id)
+      .context(error::TaskNotFound { id })?
+      .state
+      != TaskState::Running;
+
+    if finished {
+      self.acknowledge(id)?;
+    }
+
+    Ok(finished)
+  }
+
   async fn work(self) {
     loop {
       let claim = self.0.store.lock().unwrap().claim(Timestamp::now());
@@ -1233,6 +1669,7 @@ mod tests {
           "bar".parse().unwrap(),
           "config".parse().unwrap(),
           "expire".parse().unwrap(),
+          "echo".parse().unwrap(),
         ],
       },
     );
@@ -1317,6 +1754,7 @@ mod tests {
       },
       Event::ThreadCreated {
         id: thread,
+        parent: None,
         pending: false,
         project,
         title: "bar".into(),
@@ -1399,6 +1837,7 @@ mod tests {
             },
             Event::ThreadCreated {
               id: thread,
+              parent: None,
               pending: true,
               project,
               title: "bar".into(),
@@ -1600,6 +2039,7 @@ mod tests {
     assert_eq!(
       state.runs()[&run],
       Run {
+        origin: Origin::User,
         prompt: "bar".into(),
         session: Some(session),
         state: RunState::Completed {
@@ -1616,6 +2056,258 @@ mod tests {
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+  }
+
+  async fn delegation(fixture: &Fixture, harness: &str) -> (ThreadId, RunId) {
+    let orchestrator = &fixture.orchestrator;
+
+    let parent = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+      )
+      .unwrap();
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        parent,
+        harness.parse().unwrap(),
+        "foo".into(),
+      )
+      .unwrap();
+
+    orchestrator
+      .state()
+      .wait_for(|state| state.runs()[&run].state != RunState::Queued)
+      .await
+      .unwrap();
+
+    (parent, run)
+  }
+
+  fn delegate(
+    orchestrator: &Orchestrator,
+    parent: ThreadId,
+    harness: &str,
+  ) -> Result<(TaskId, ThreadId, RunId)> {
+    let Response::Delegated { run, task, thread } = orchestrator.delegate(
+      CommandId::generate(),
+      Delegation {
+        harness: harness.parse().unwrap(),
+        parent,
+        prompt: "bar".into(),
+        title: "baz".into(),
+        workspace: Workspace::Shared,
+      },
+    )?
+    else {
+      unreachable!()
+    };
+
+    Ok((task, thread, run))
+  }
+
+  #[tokio::test]
+  async fn delegate_wakes_parent() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, _) = delegation(&fixture, "echo").await;
+
+    let command = Command::Delegate {
+      harness: "echo".parse().unwrap(),
+      parent,
+      prompt: "bar".into(),
+      title: "baz".into(),
+      workspace: Workspace::Shared,
+    };
+
+    let id = CommandId::generate();
+
+    let response = orchestrator
+      .execute(Some(id), command.clone())
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator.execute(Some(id), command).await.unwrap(),
+      response,
+    );
+
+    let Response::Delegated { task, thread, .. } = response else {
+      unreachable!()
+    };
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| {
+        state.tasks()[&task].wake.is_some_and(|wake| {
+          matches!(state.runs()[&wake].state, RunState::Completed { .. })
+        })
+      })
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(state.tasks().len(), 1);
+
+    assert_eq!(state.threads()[&thread].parent, Some(parent));
+
+    assert_eq!(
+      state.threads()[&thread].worktree,
+      state.threads()[&parent].worktree,
+    );
+
+    let task_ = &state.tasks()[&task];
+
+    assert_eq!(
+      task_.state,
+      TaskState::Completed {
+        result: "bar".into(),
+      },
+    );
+
+    let wake = &state.runs()[&task_.wake.unwrap()];
+
+    assert_eq!(wake.origin, Origin::Task { task });
+
+    assert_eq!(wake.thread, parent);
+
+    assert_eq!(
+      wake.prompt,
+      format!(
+        "<task_result task=\"{task}\" thread=\"{thread}\" title=\"baz\" \
+         status=\"completed\">\nbar\n</task_result>"
+      ),
+    );
+
+    let session = orchestrator.live(thread).unwrap();
+
+    orchestrator.end_session(session).await.unwrap();
+
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    assert!(state.threads()[&parent].worktree.exists());
+  }
+
+  #[tokio::test]
+  async fn delegate_limits() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, _) = delegation(&fixture, "echo").await;
+
+    let (_, child, _) = delegate(orchestrator, parent, "bar").unwrap();
+
+    let (_, grandchild, _) = delegate(orchestrator, child, "bar").unwrap();
+
+    assert_eq!(
+      delegate(orchestrator, grandchild, "bar")
+        .unwrap_err()
+        .to_string(),
+      "threads may delegate at most 2 levels deep",
+    );
+
+    for _ in 0..3 {
+      delegate(orchestrator, parent, "bar").unwrap();
+    }
+
+    assert_eq!(
+      delegate(orchestrator, parent, "bar")
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{parent}` already has 4 running tasks"),
+    );
+  }
+
+  #[tokio::test]
+  async fn acknowledge() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, busy) = delegation(&fixture, "bar").await;
+
+    let (task, _, _) = delegate(orchestrator, parent, "echo").unwrap();
+
+    let wake = orchestrator
+      .state()
+      .wait_for(|state| state.tasks()[&task].wake.is_some())
+      .await
+      .unwrap()
+      .tasks()[&task]
+      .wake
+      .unwrap();
+
+    orchestrator.acknowledge(task).unwrap();
+
+    orchestrator.cancel(busy).await.unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert!(state.tasks()[&task].acknowledged);
+
+    assert_eq!(state.runs()[&wake].state, RunState::Cancelled);
+  }
+
+  #[tokio::test]
+  async fn cancel_task() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, _) = delegation(&fixture, "echo").await;
+
+    let (task, child, run) = delegate(orchestrator, parent, "bar").unwrap();
+
+    let (grandtask, _, grandrun) =
+      delegate(orchestrator, child, "bar").unwrap();
+
+    orchestrator
+      .state()
+      .wait_for(|state| {
+        state.runs()[&run].state == RunState::Running
+          && state.runs()[&grandrun].state == RunState::Running
+      })
+      .await
+      .unwrap();
+
+    orchestrator.cancel_task(task).await.unwrap();
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| {
+        [run, grandrun]
+          .iter()
+          .all(|run| state.runs()[run].state != RunState::Running)
+      })
+      .await
+      .unwrap()
+      .clone();
+
+    for (task, run) in [(task, run), (grandtask, grandrun)] {
+      assert_eq!(state.tasks()[&task].state, TaskState::Cancelled);
+
+      assert_eq!(state.tasks()[&task].wake, None);
+
+      assert_eq!(
+        state.runs()[&run].state,
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
+        },
+      );
+    }
   }
 
   #[tokio::test]
@@ -1702,6 +2394,7 @@ mod tests {
       },
       Event::ThreadCreated {
         id: thread,
+        parent: None,
         pending: false,
         project,
         title: "foo".into(),

@@ -3,9 +3,10 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Command, CommandId, Event,
-    HarnessName, Item, Project, ProjectId, Record, Response, RunId, RunState,
-    SessionId, SessionState, State, StateError, Tail, Thread, ThreadId,
-    Timestamp, Transcript, Update, WorktreeState,
+    HarnessName, Item, Origin, Project, ProjectId, Record, Response, Run,
+    RunId, RunState, SessionId, SessionState, State, StateError, Tail, Task,
+    TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp, Transcript,
+    Update, Workspace, WorktreeState,
   },
   mikage_provider::{
     Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,
@@ -16,7 +17,7 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     io,
     string::FromUtf8Error,
     sync::{Arc, Mutex, OnceLock},
@@ -32,10 +33,11 @@ use {
 pub use self::fixture::Fixture;
 
 pub use self::{
-  error::Error, orchestrator::Orchestrator, tool_server::ToolServer,
-  worktree::Worktree,
+  delegation::Delegation, error::Error, orchestrator::Orchestrator,
+  tool_server::ToolServer, worktree::Worktree,
 };
 
+mod delegation;
 mod effect;
 mod error;
 #[cfg(any(test, feature = "fixture"))]

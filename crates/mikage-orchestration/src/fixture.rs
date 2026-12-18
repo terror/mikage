@@ -102,6 +102,22 @@ impl Default for Fixture {
       cat
     "#;
 
+    let echo = r#"
+      read line
+      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
+      read line
+      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
+      while read line; do
+        case "$line" in
+          *'"session/prompt"'*)
+            id=$(printf '%s' "$line" | sed 's/^{"jsonrpc":"2.0","id":\([0-9]*\).*/\1/')
+            echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"bar"}}}}'
+            echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"stopReason\":\"end_turn\"}}"
+            ;;
+        esac
+      done
+    "#;
+
     let data = root.join("data");
 
     let orchestrator = Orchestrator::open(
@@ -126,6 +142,11 @@ impl Default for Fixture {
         Harness {
           args: vec!["-c".into(), expire.into()],
           name: "expire".parse().unwrap(),
+          program: "sh".into(),
+        },
+        Harness {
+          args: vec!["-c".into(), echo.into()],
+          name: "echo".parse().unwrap(),
           program: "sh".into(),
         },
       ],

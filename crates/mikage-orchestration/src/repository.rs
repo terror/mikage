@@ -10,12 +10,13 @@ impl Repository {
     &self,
     path: &Utf8Path,
     branch: &str,
+    base: Option<&str>,
   ) -> Result<Worktree> {
-    Self::git(
-      &self.root,
-      &["worktree", "add", "-b", branch, path.as_str()],
-    )
-    .await?;
+    let mut args = vec!["worktree", "add", "-b", branch, path.as_str()];
+
+    args.extend(base);
+
+    Self::git(&self.root, &args).await?;
 
     Ok(Worktree {
       branch: branch.into(),
@@ -55,6 +56,15 @@ impl Repository {
     }
 
     utf8(output.stdout)
+  }
+
+  pub(crate) async fn head(path: &Utf8Path) -> Result<String> {
+    Ok(
+      Self::git(path, &["rev-parse", "HEAD"])
+        .await?
+        .trim_end()
+        .into(),
+    )
   }
 
   pub(crate) async fn remove_worktree(&self, path: &Utf8Path) -> Result {
@@ -162,7 +172,7 @@ mod tests {
 
     let path = fixture.path.join("foo");
 
-    let worktree = repository.add_worktree(&path, "bar").await.unwrap();
+    let worktree = repository.add_worktree(&path, "bar", None).await.unwrap();
 
     assert_eq!(
       worktree,

@@ -9,12 +9,22 @@ enum Filter {
   Open,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Scope {
+  Children,
+  #[default]
+  Project,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Arguments {
   #[serde(default = "Arguments::limit")]
   #[schemars(range(min = 1, max = 100))]
   limit: usize,
+  #[serde(default)]
+  scope: Scope,
   #[serde(default)]
   state: Filter,
 }
@@ -30,21 +40,16 @@ struct Output {
   threads: Vec<Summary>,
 }
 
-#[derive(Clone, Copy, Debug, JsonSchema, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Status {
-  Closed,
-  Failed,
-  Idle,
-  Working,
-}
-
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
 struct Summary {
   harness: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   last_message: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  parent_thread_id: Option<String>,
   status: Status,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  task_id: Option<String>,
   thread_id: String,
   title: String,
 }
@@ -59,6 +64,10 @@ impl ListThreads {
       .threads()
       .iter()
       .filter(|(_, thread)| thread.project == caller.project)
+      .filter(|(_, thread)| {
+        arguments.scope == Scope::Project
+          || thread.parent == Some(caller.thread)
+      })
       .filter(|(_, thread)| match arguments.state {
         Filter::Any => true,
         Filter::Closed => thread.state == ThreadState::Closed,
@@ -70,22 +79,6 @@ impl ListThreads {
           .values()
           .filter(|run| run.thread == *id)
           .collect::<Vec<_>>();
-
-        let status = if thread.state == ThreadState::Closed {
-          Status::Closed
-        } else if runs
-          .iter()
-          .any(|run| matches!(run.state, RunState::Queued | RunState::Running))
-        {
-          Status::Working
-        } else if runs
-          .last()
-          .is_some_and(|run| matches!(run.state, RunState::Failed { .. }))
-        {
-          Status::Failed
-        } else {
-          Status::Idle
-        };
 
         let last_message = runs.iter().rev().find_map(|run| {
           run
@@ -101,10 +94,18 @@ impl ListThreads {
             })
         });
 
+        let task = state
+          .tasks()
+          .iter()
+          .find(|(_, task)| task.child == *id)
+          .map(|(task, _)| task.to_string());
+
         Summary {
           harness: thread.harness.as_ref().map(ToString::to_string),
           last_message,
-          status,
+          parent_thread_id: thread.parent.map(|parent| parent.to_string()),
+          status: Status::of(state, *id),
+          task_id: task,
           thread_id: id.to_string(),
           title: thread.title.clone(),
         }
@@ -165,13 +166,20 @@ mod tests {
   #[test]
   fn list() {
     #[track_caller]
-    fn case(state: &State, caller: &Caller, filter: Filter, expected: &[&str]) {
+    fn case(
+      state: &State,
+      caller: &Caller,
+      scope: Scope,
+      filter: Filter,
+      expected: &[&str],
+    ) {
       assert_eq!(
         ListThreads::list(
           state,
           caller,
           &Arguments {
             limit: 25,
+            scope,
             state: filter,
           },
         )
@@ -185,7 +193,8 @@ mod tests {
 
     let project = ProjectId::generate();
 
-    let [foo, bar, baz] = [
+    let [foo, bar, baz, qux] = [
+      ThreadId::generate(),
       ThreadId::generate(),
       ThreadId::generate(),
       ThreadId::generate(),
@@ -208,13 +217,15 @@ mod tests {
       },
     ];
 
-    for (thread, project, title) in [
-      (foo, project, "foo"),
-      (bar, project, "bar"),
-      (baz, other, "baz"),
+    for (thread, project, title, parent) in [
+      (foo, project, "foo", None),
+      (bar, project, "bar", None),
+      (baz, other, "baz", None),
+      (qux, project, "qux", Some(foo)),
     ] {
       events.push(Event::ThreadCreated {
         id: thread,
+        parent,
         pending: false,
         project,
         title: title.into(),
@@ -235,8 +246,21 @@ mod tests {
       thread: foo,
     };
 
-    case(&state, &caller, Filter::Open, &["foo"]);
-    case(&state, &caller, Filter::Closed, &["bar"]);
-    case(&state, &caller, Filter::Any, &["bar", "foo"]);
+    case(
+      &state,
+      &caller,
+      Scope::Project,
+      Filter::Open,
+      &["qux", "foo"],
+    );
+    case(&state, &caller, Scope::Project, Filter::Closed, &["bar"]);
+    case(
+      &state,
+      &caller,
+      Scope::Project,
+      Filter::Any,
+      &["qux", "bar", "foo"],
+    );
+    case(&state, &caller, Scope::Children, Filter::Any, &["qux"]);
   }
 }

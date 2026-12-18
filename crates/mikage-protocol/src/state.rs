@@ -6,6 +6,7 @@ pub struct State {
   projects: BTreeMap<ProjectId, Project>,
   runs: BTreeMap<RunId, Run>,
   sessions: BTreeMap<SessionId, Session>,
+  tasks: BTreeMap<TaskId, Task>,
   threads: BTreeMap<ThreadId, Thread>,
 }
 
@@ -139,7 +140,12 @@ impl State {
           message: message.clone(),
         };
       }
-      Event::RunQueued { id, prompt, thread } => {
+      Event::RunQueued {
+        id,
+        origin,
+        prompt,
+        thread,
+      } => {
         ensure! {
           !self.runs.contains_key(id),
           state_error::RunExists { id: *id },
@@ -150,6 +156,7 @@ impl State {
         self.runs.insert(
           *id,
           Run {
+            origin: *origin,
             prompt: prompt.clone(),
             session: None,
             state: RunState::Queued,
@@ -184,6 +191,7 @@ impl State {
             self.runs.insert(
               *id,
               Run {
+                origin: Origin::User,
                 prompt: prompt.clone(),
                 session: None,
                 state: RunState::Queued,
@@ -233,6 +241,69 @@ impl State {
           },
         );
       }
+      Event::TaskAcknowledged { id } => {
+        self
+          .tasks
+          .get_mut(id)
+          .context(state_error::TaskNotFound { id: *id })?
+          .acknowledged = true;
+      }
+      Event::TaskCreated {
+        child,
+        id,
+        parent,
+        parent_run,
+        run,
+        title,
+      } => {
+        ensure! {
+          !self.tasks.contains_key(id),
+          state_error::TaskExists { id: *id },
+        }
+
+        self.open_thread(*parent)?;
+
+        self.open_thread(*child)?;
+
+        ensure! {
+          self.runs.get(run).is_some_and(|candidate| candidate.thread == *child),
+          state_error::RunNotFound { id: *run },
+        }
+
+        self.tasks.insert(
+          *id,
+          Task {
+            acknowledged: false,
+            child: *child,
+            parent: *parent,
+            parent_run: *parent_run,
+            run: *run,
+            state: TaskState::Running,
+            title: title.clone(),
+            wake: None,
+          },
+        );
+      }
+      Event::TaskEnded { id, state, wake } => {
+        ensure! {
+          *state != TaskState::Running,
+          state_error::TaskRunning { id: *id },
+        }
+
+        let task = self
+          .tasks
+          .get_mut(id)
+          .context(state_error::TaskNotFound { id: *id })?;
+
+        ensure! {
+          task.state == TaskState::Running,
+          state_error::TaskFinished { id: *id },
+        }
+
+        task.state = state.clone();
+
+        task.wake = *wake;
+      }
       Event::ThreadClosed { id } => {
         ensure! {
           !self.sessions.values().any(|session| {
@@ -251,6 +322,7 @@ impl State {
       }
       Event::ThreadCreated {
         id,
+        parent,
         pending,
         project,
         title,
@@ -266,11 +338,16 @@ impl State {
           state_error::ProjectNotFound { id: *project },
         }
 
+        if let Some(parent) = parent {
+          self.open_thread(*parent)?;
+        }
+
         self.threads.insert(
           *id,
           Thread {
             config: BTreeMap::new(),
             harness: None,
+            parent: *parent,
             project: *project,
             state: ThreadState::Open,
             title: title.clone(),
@@ -414,6 +491,10 @@ impl State {
     &self.sessions
   }
 
+  pub fn tasks(&self) -> &BTreeMap<TaskId, Task> {
+    &self.tasks
+  }
+
   pub fn threads(&self) -> &BTreeMap<ThreadId, Thread> {
     &self.threads
   }
@@ -514,6 +595,7 @@ mod tests {
     fn run_queued(&self) -> Event {
       Event::RunQueued {
         id: self.run,
+        origin: Origin::User,
         prompt: "foo".into(),
         thread: self.thread,
       }
@@ -547,6 +629,7 @@ mod tests {
     fn thread_created(&self) -> Event {
       Event::ThreadCreated {
         id: self.thread,
+        parent: None,
         pending: false,
         project: self.project,
         title: "bar".into(),
@@ -627,6 +710,7 @@ mod tests {
         runs: [(
           ids.run,
           Run {
+            origin: Origin::User,
             prompt: "foo".into(),
             session: Some(ids.session),
             state: RunState::Completed {
@@ -648,11 +732,13 @@ mod tests {
           },
         )]
         .into(),
+        tasks: BTreeMap::new(),
         threads: [(
           ids.thread,
           Thread {
             config: [("foo".into(), "bar".into())].into(),
             harness: Some("bar".parse().unwrap()),
+            parent: None,
             project: ids.project,
             state: ThreadState::Closed,
             title: "bar".into(),
@@ -688,6 +774,7 @@ mod tests {
       assert_eq!(
         actual.runs()[&ids.run],
         Run {
+          origin: Origin::User,
           prompt: "foo".into(),
           session: started.then_some(ids.session),
           state,
@@ -721,6 +808,92 @@ mod tests {
   }
 
   #[test]
+  fn task() {
+    let ids = Ids::new();
+
+    let (child, task, wake) =
+      (ThreadId::generate(), TaskId::generate(), RunId::generate());
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      Event::ThreadCreated {
+        id: child,
+        parent: Some(ids.thread),
+        pending: false,
+        project: ids.project,
+        title: "foo".into(),
+        worktree: "/baz".into(),
+      },
+      Event::RunQueued {
+        id: ids.run,
+        origin: Origin::Task { task },
+        prompt: "foo".into(),
+        thread: child,
+      },
+      Event::TaskCreated {
+        child,
+        id: task,
+        parent: ids.thread,
+        parent_run: None,
+        run: ids.run,
+        title: "foo".into(),
+      },
+      Event::TaskEnded {
+        id: task,
+        state: TaskState::Completed {
+          result: "bar".into(),
+        },
+        wake: Some(wake),
+      },
+      Event::TaskAcknowledged { id: task },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(state.threads()[&child].parent, Some(ids.thread));
+
+    assert_eq!(
+      state.tasks()[&task],
+      Task {
+        acknowledged: true,
+        child,
+        parent: ids.thread,
+        parent_run: None,
+        run: ids.run,
+        state: TaskState::Completed {
+          result: "bar".into(),
+        },
+        title: "foo".into(),
+        wake: Some(wake),
+      },
+    );
+
+    for (state_, expected) in [
+      (TaskState::Cancelled, format!("task `{task}` already ended")),
+      (
+        TaskState::Running,
+        format!("task `{task}` cannot end as running"),
+      ),
+    ] {
+      assert_eq!(
+        state
+          .clone()
+          .apply(&Event::TaskEnded {
+            id: task,
+            state: state_,
+            wake: None,
+          })
+          .unwrap_err()
+          .to_string(),
+        expected,
+      );
+    }
+  }
+
+  #[test]
   fn worktree() {
     #[track_caller]
     fn case(event: fn(ThreadId) -> Event, expected: &WorktreeState) {
@@ -732,6 +905,7 @@ mod tests {
         ids.project_created(),
         Event::ThreadCreated {
           id: ids.thread,
+          parent: None,
           pending: true,
           project: ids.project,
           title: "bar".into(),

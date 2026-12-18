@@ -5,6 +5,8 @@ pub struct Thread {
   #[serde(default)]
   pub config: BTreeMap<String, String>,
   pub harness: Option<HarnessName>,
+  #[serde(default)]
+  pub parent: Option<ThreadId>,
   pub project: ProjectId,
   pub state: ThreadState,
   pub title: String,
