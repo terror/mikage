@@ -14,10 +14,12 @@ impl Agent {
   pub fn spawn(
     program: &str,
     args: &[String],
+    env: &BTreeMap<String, String>,
     stderr: impl Into<Stdio>,
   ) -> Result<Self> {
     let mut child = Command::new(program)
       .args(args)
+      .envs(env)
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
       .stderr(stderr)
@@ -44,7 +46,8 @@ mod tests {
 
   #[tokio::test]
   async fn spawn() {
-    let mut agent = Agent::spawn("cat", &[], Stdio::null()).unwrap();
+    let mut agent =
+      Agent::spawn("cat", &[], &BTreeMap::new(), Stdio::null()).unwrap();
 
     let error = agent
       .client
@@ -60,7 +63,7 @@ mod tests {
   #[test]
   fn spawn_error() {
     assert_eq!(
-      Agent::spawn("/foo", &[], Stdio::null())
+      Agent::spawn("/foo", &[], &BTreeMap::new(), Stdio::null())
         .err()
         .unwrap()
         .to_string(),

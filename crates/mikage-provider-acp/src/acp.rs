@@ -5,6 +5,8 @@ pub struct Acp;
 impl Acp {
   const MCP: &'static str = "mikage";
 
+  const PROBE_TIMEOUT: Duration = Duration::from_mins(2);
+
   fn capabilities(capabilities: &v1::AgentCapabilities) -> Capabilities {
     let prompt = &capabilities.prompt_capabilities;
 
@@ -31,7 +33,8 @@ impl Acp {
     harness: &Harness,
     stderr: impl Into<Stdio>,
   ) -> Result<Connection> {
-    let agent = Agent::spawn(&harness.program, &harness.args, stderr)?;
+    let agent =
+      Agent::spawn(&harness.program, &harness.args, &harness.env, stderr)?;
 
     let response = agent
       .client
@@ -49,16 +52,18 @@ impl Acp {
 
     Ok(Connection {
       agent,
+      auth: response
+        .auth_methods
+        .iter()
+        .map(|method| AuthMethod {
+          description: method.description().map(Into::into),
+          id: method.id().0.to_string(),
+          name: method.name().into(),
+        })
+        .collect(),
       capabilities: Self::capabilities(&response.agent_capabilities),
+      version: response.agent_info.map(|info| info.version),
     })
-  }
-
-  pub fn harnesses() -> Vec<Harness> {
-    vec![
-      Self::npx("claude-code", "@agentclientprotocol/claude-agent-acp"),
-      Self::npx("codex", "@agentclientprotocol/codex-acp"),
-      Self::npx("pi", "pi-acp"),
-    ]
   }
 
   fn mcp(capabilities: &Capabilities, mcp: Mcp) -> v1::McpServer {
@@ -80,11 +85,41 @@ impl Acp {
     )
   }
 
-  fn npx(name: &str, package: &str) -> Harness {
-    Harness {
-      args: vec!["-y".into(), package.into()],
-      name: name.parse().unwrap(),
-      program: "npx".into(),
+  async fn probe(harness: Harness) -> Probe {
+    let error = match tokio::time::timeout(
+      Self::PROBE_TIMEOUT,
+      Self::connect(&harness, Stdio::null()),
+    )
+    .await
+    {
+      Ok(Ok(connection)) => {
+        return Probe {
+          auth: connection.auth,
+          message: None,
+          status: ProbeStatus::Ready,
+          version: connection.version,
+        };
+      }
+      Ok(Err(error)) => {
+        std::iter::successors(Some(&error as &dyn std::error::Error), |error| {
+          error.source()
+        })
+        .map(ToString::to_string)
+        .collect::<Vec<String>>()
+        .join(": ")
+      }
+      Err(_) => format!(
+        "`{}` did not start within {} seconds",
+        harness.name,
+        Self::PROBE_TIMEOUT.as_secs(),
+      ),
+    };
+
+    Probe {
+      auth: Vec::new(),
+      message: Some(error),
+      status: ProbeStatus::Error,
+      version: None,
     }
   }
 
@@ -96,6 +131,7 @@ impl Acp {
     let Connection {
       mut agent,
       capabilities,
+      ..
     } = Self::connect(&request.harness, log).await?;
 
     let servers = request
@@ -157,11 +193,19 @@ impl Driver for Acp {
     Box::pin(async move {
       let harness = request.harness.name.clone();
 
-      Self::start(request)
-        .await
-        .boxed()
-        .context(mikage_provider::error::Open { harness })
+      match Self::start(request).await {
+        Err(error) if error.unauthenticated() => {
+          mikage_provider::error::Unauthenticated { harness }.fail()
+        }
+        result => result
+          .boxed()
+          .context(mikage_provider::error::Open { harness }),
+      }
     })
+  }
+
+  fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
+    Box::pin(Self::probe(harness.clone()))
   }
 }
 
@@ -219,6 +263,7 @@ mod tests {
           r#"read line && echo '{{"jsonrpc":"2.0","id":0,"result":{result}}}' && cat"#
         ),
       ],
+      env: BTreeMap::new(),
       name: "foo".parse().unwrap(),
       program: "sh".into(),
     }
@@ -270,6 +315,7 @@ mod tests {
         cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
         harness: Harness {
           args: vec!["-c".into(), script.into()],
+          env: BTreeMap::new(),
           name: "foo".parse().unwrap(),
           program: "sh".into(),
         },
@@ -300,14 +346,76 @@ mod tests {
     );
   }
 
-  #[test]
-  fn harnesses() {
+  #[tokio::test]
+  async fn open_unauthenticated() {
+    let dir = TempDir::new().unwrap();
+
+    let error = Acp
+      .open(OpenSession {
+        cwd: "/".into(),
+        harness: Harness {
+          args: vec![
+            "-c".into(),
+            r#"
+              read line
+              echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
+              read line
+              echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"foo"}}'
+              cat
+            "#
+            .into(),
+          ],
+          env: BTreeMap::new(),
+          name: "foo".parse().unwrap(),
+          program: "sh".into(),
+        },
+        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+        mcp: None,
+        resume: None,
+      })
+      .await
+      .err()
+      .unwrap();
+
+    assert_eq!(error.to_string(), "`foo` is not signed in");
+  }
+
+  #[tokio::test]
+  async fn probe() {
     assert_eq!(
-      Acp::harnesses()
-        .into_iter()
-        .map(|harness| harness.name.to_string())
-        .collect::<Vec<String>>(),
-      ["claude-code", "codex", "pi"],
+      Acp
+        .probe(&fake(
+          r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"}]}"#,
+        ))
+        .await,
+      Probe {
+        auth: vec![AuthMethod {
+          description: Some("baz".into()),
+          id: "bar".into(),
+          name: "Bar".into(),
+        }],
+        message: None,
+        status: ProbeStatus::Ready,
+        version: Some("1.2.3".into()),
+      },
+    );
+
+    assert_eq!(
+      Acp
+        .probe(&Harness {
+          program: "/foo".into(),
+          ..fake("{}")
+        })
+        .await,
+      Probe {
+        auth: Vec::new(),
+        message: Some(
+          "failed to spawn agent `/foo`: No such file or directory (os error 2)"
+            .into(),
+        ),
+        status: ProbeStatus::Error,
+        version: None,
+      },
     );
   }
 

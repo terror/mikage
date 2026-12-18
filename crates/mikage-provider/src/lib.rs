@@ -2,10 +2,14 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, ConfigOption,
-    HarnessName, RunId, StopReason,
+    HarnessName, Probe, RunId, StopReason,
   },
   snafu::Snafu,
-  std::{backtrace::Backtrace, collections::BTreeSet, pin::Pin},
+  std::{
+    backtrace::Backtrace,
+    collections::{BTreeMap, BTreeSet},
+    pin::Pin,
+  },
   tokio::sync::mpsc,
 };
 

@@ -17,6 +17,10 @@ pub enum Event {
     id: ApprovalId,
     response: ApprovalResponse,
   },
+  HarnessProbed {
+    harness: HarnessName,
+    probe: Probe,
+  },
   ItemUpdated {
     index: usize,
     item: Item,

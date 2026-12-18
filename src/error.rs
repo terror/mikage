@@ -8,6 +8,18 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_client::Error,
   },
+  #[snafu(display("failed to parse `{path}`"))]
+  ConfigParse {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: toml::de::Error,
+  },
+  #[snafu(display("failed to read `{path}`"))]
+  ConfigRead {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("connection to server closed"))]
   ConnectionClosed { backtrace: Option<Backtrace> },
   #[snafu(display("failed to get current directory"))]

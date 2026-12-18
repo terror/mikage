@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
   approvals: BTreeMap<ApprovalId, Approval>,
+  harnesses: BTreeMap<HarnessName, Probe>,
   projects: BTreeMap<ProjectId, Project>,
   runs: BTreeMap<RunId, Run>,
   sessions: BTreeMap<SessionId, Session>,
@@ -71,6 +72,9 @@ impl State {
         approval.state = ApprovalState::Resolved {
           response: response.clone(),
         };
+      }
+      Event::HarnessProbed { harness, probe } => {
+        self.harnesses.insert(harness.clone(), probe.clone());
       }
       Event::ItemUpdated { index, item, run } => {
         let transcript = &mut self.running_run(*run)?.transcript;
@@ -396,6 +400,10 @@ impl State {
 
   pub fn approvals(&self) -> &BTreeMap<ApprovalId, Approval> {
     &self.approvals
+  }
+
+  pub fn harnesses(&self) -> &BTreeMap<HarnessName, Probe> {
+    &self.harnesses
   }
 
   fn idle_session(
@@ -734,6 +742,7 @@ mod tests {
           },
         )]
         .into(),
+        harnesses: BTreeMap::new(),
         projects: [(
           ids.project,
           Project {

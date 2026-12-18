@@ -1,0 +1,11 @@
+[claude-code]
+args = ["-y", "@agentclientprotocol/claude-agent-acp"]
+program = "npx"
+
+[codex]
+args = ["-y", "@agentclientprotocol/codex-acp"]
+program = "npx"
+
+[pi]
+args = ["-y", "pi-acp"]
+program = "npx"

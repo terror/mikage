@@ -3,10 +3,11 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Command, CommandId, Event,
-    FileChange, FileDiff, HarnessName, Item, Origin, Project, ProjectId,
-    Record, Response, Run, RunId, RunState, SessionId, SessionState, State,
-    StateError, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
-    Timestamp, Transcript, Update, Workspace, WorktreeState,
+    FileChange, FileDiff, HarnessName, Item, Origin, Probe, ProbeStatus,
+    Project, ProjectId, Record, Response, Run, RunId, RunState, SessionId,
+    SessionState, State, StateError, Tail, Task, TaskId, TaskState, Thread,
+    ThreadId, ThreadState, Timestamp, Transcript, Update, Workspace,
+    WorktreeState,
   },
   mikage_provider::{
     Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,

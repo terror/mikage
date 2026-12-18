@@ -48,3 +48,12 @@ pub enum Error {
     source: io::Error,
   },
 }
+
+impl Error {
+  pub fn unauthenticated(&self) -> bool {
+    matches!(
+      self,
+      Self::Remote { source, .. } if source.code == v1::ErrorCode::AuthRequired,
+    )
+  }
+}

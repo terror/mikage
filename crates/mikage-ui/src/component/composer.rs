@@ -16,7 +16,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   let strip = match (shown, pending, running) {
     (false, Some(_), _) => Some(held(theme)),
     (false, None, Some(run)) => Some(strip(s, theme, run, now)),
-    _ => None,
+    _ => notice(s, theme),
   };
 
   let face = match pending.filter(|_| shown) {
@@ -37,6 +37,13 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   }
 
   card.child(face)
+}
+
+fn current(s: &State) -> HarnessName {
+  s.thread()
+    .and_then(|thread| s.model.threads().get(&thread))
+    .and_then(|thread| thread.harness.clone())
+    .unwrap_or_else(|| s.harness.clone())
 }
 
 fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
@@ -151,7 +158,33 @@ fn harness(s: &State, theme: &Theme) -> El {
 
           let name = harness.clone();
 
-          row()
+          let probe = s.model.harnesses().get(harness);
+
+          let (caption, color) = match probe {
+            None => ("Checking…".to_string(), p.ink_tertiary),
+            Some(Probe {
+              status: ProbeStatus::Error,
+              ..
+            }) => ("Unavailable".into(), p.danger),
+            Some(Probe {
+              status: ProbeStatus::Ready,
+              version,
+              ..
+            }) => (version.clone().unwrap_or_default(), p.ink_tertiary),
+            Some(Probe {
+              status: ProbeStatus::Unauthenticated,
+              ..
+            }) => ("Sign in".into(), p.ink_secondary),
+          };
+
+          let help = probe.and_then(|probe| unavailable(harness, probe)).map(
+            |(title, detail)| match detail {
+              Some(detail) => format!("{title}: {detail}"),
+              None => title,
+            },
+          );
+
+          let item = row()
             .key(format!("harness-{harness}"))
             .w_full()
             .h(32.0)
@@ -173,13 +206,19 @@ fn harness(s: &State, theme: &Theme) -> El {
                 .shrink()
                 .truncate_fade(),
             )
+            .child(text(caption).font(typography::CAPTION).color(color))
             .on_press(move |s: &mut State| {
               if s.harness != name {
                 s.config.clear();
               }
               s.harness = name.clone();
               s.picker = false;
-            })
+            });
+
+          match help {
+            Some(help) => item.help(help),
+            None => item,
+          }
         })),
     );
   }
@@ -209,6 +248,45 @@ fn held(theme: &Theme) -> El {
         .build(theme)
         .on_press(|s: &mut State| s.review = true),
     )
+}
+
+fn notice(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
+
+  let harness = current(s);
+
+  let probe = s.model.harnesses().get(&harness)?;
+
+  let (title, detail) = unavailable(&harness, probe)?;
+
+  let status = if probe.status == ProbeStatus::Error {
+    Status::Failed
+  } else {
+    Status::NeedsYou
+  };
+
+  Some(
+    row()
+      .key("notice")
+      .w_full()
+      .h(32.0)
+      .pl(14.0)
+      .pr(space::SPACE_3)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(status_glyph::status_glyph(theme, status))
+      .child(text(title).font(typography::UI).color(p.ink))
+      .children(detail.map(|detail| {
+        text(detail.clone())
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .truncate_fade()
+          .help(detail)
+      })),
+  )
 }
 
 fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
@@ -339,4 +417,81 @@ fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
           .color(p.ink_tertiary),
       ),
   )
+}
+
+fn unavailable(
+  harness: &HarnessName,
+  probe: &Probe,
+) -> Option<(String, Option<String>)> {
+  match probe.status {
+    ProbeStatus::Error => {
+      Some((format!("{harness} is unavailable"), probe.message.clone()))
+    }
+    ProbeStatus::Ready => None,
+    ProbeStatus::Unauthenticated => Some((
+      format!("Sign in to {harness}"),
+      probe.auth.first().map(|method| {
+        method
+          .description
+          .clone()
+          .unwrap_or_else(|| method.name.clone())
+      }),
+    )),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, mikage_protocol::AuthMethod};
+
+  #[test]
+  fn unavailable() {
+    #[track_caller]
+    fn case(
+      status: ProbeStatus,
+      auth: Vec<AuthMethod>,
+      expected: Option<(&str, Option<&str>)>,
+    ) {
+      assert_eq!(
+        super::unavailable(
+          &"foo".parse().unwrap(),
+          &Probe {
+            auth,
+            message: Some("bar".into()),
+            status,
+            version: None,
+          },
+        ),
+        expected.map(|(title, detail)| (title.into(), detail.map(Into::into))),
+      );
+    }
+
+    let method = |description: Option<&str>| AuthMethod {
+      description: description.map(Into::into),
+      id: "baz".into(),
+      name: "qux".into(),
+    };
+
+    case(ProbeStatus::Ready, Vec::new(), None);
+    case(
+      ProbeStatus::Error,
+      Vec::new(),
+      Some(("foo is unavailable", Some("bar"))),
+    );
+    case(
+      ProbeStatus::Unauthenticated,
+      Vec::new(),
+      Some(("Sign in to foo", None)),
+    );
+    case(
+      ProbeStatus::Unauthenticated,
+      vec![method(None)],
+      Some(("Sign in to foo", Some("qux"))),
+    );
+    case(
+      ProbeStatus::Unauthenticated,
+      vec![method(Some("quux"))],
+      Some(("Sign in to foo", Some("quux"))),
+    );
+  }
 }

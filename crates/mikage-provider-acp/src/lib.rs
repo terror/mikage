@@ -9,8 +9,9 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, ConfigOption, ConfigValue, PlanEntry, PlanStatus, RunId,
-    StopReason, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
+    ApprovalResponse, AuthMethod, ConfigOption, ConfigValue, PlanEntry,
+    PlanStatus, Probe, ProbeStatus, RunId, StopReason, ToolCallStatus,
+    ToolContent, ToolDetail, ToolKind,
   },
   mikage_provider::{
     BoxFuture, Capabilities, Capability, Driver, Harness, Mcp, OpenSession,
@@ -21,7 +22,7 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs::File,
     io,
     pin::Pin,
@@ -30,6 +31,7 @@ use {
       Arc, Mutex,
       atomic::{AtomicI64, Ordering},
     },
+    time::Duration,
   },
   tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},

@@ -1,7 +1,7 @@
 use {
   self::{
-    arguments::Arguments, error::Error, remote::Remote, subcommand::Subcommand,
-    tools::Tools,
+    arguments::Arguments, error::Error, harness_config::HarnessConfig,
+    remote::Remote, subcommand::Subcommand, tools::Tools,
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -13,14 +13,15 @@ use {
     ProjectId, Run, RunId, RunState, ServerMessage, SessionId, SessionState,
     State, StateError, Tail, Thread, ThreadId, ThreadState, Update,
   },
-  mikage_provider::Mcp,
+  mikage_provider::{Harness, Mcp},
   mikage_provider_acp::Acp,
   mikage_server::{Server, Token},
-  serde::Serialize,
+  serde::{Deserialize, Serialize},
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
-    env,
+    collections::BTreeMap,
+    env, fs,
     io::{self, Write},
     net::SocketAddr,
     process::ExitCode,
@@ -34,6 +35,7 @@ use {
 
 mod arguments;
 mod error;
+mod harness_config;
 mod remote;
 mod subcommand;
 mod tools;

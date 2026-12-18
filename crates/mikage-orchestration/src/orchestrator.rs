@@ -1036,6 +1036,27 @@ impl Orchestrator {
     self.0.notify.notify_one();
   }
 
+  pub fn probe(&self) {
+    for harness in &self.0.harnesses {
+      self.probe_harness(harness.clone());
+    }
+  }
+
+  fn probe_harness(&self, harness: Harness) {
+    let orchestrator = self.clone();
+
+    tokio::spawn(async move {
+      let probe = orchestrator.0.driver.probe(&harness).await;
+
+      orchestrator
+        .append(Event::HarnessProbed {
+          harness: harness.name,
+          probe,
+        })
+        .ok();
+    });
+  }
+
   fn project(&self, id: ProjectId) -> Result<Project> {
     self
       .0
@@ -1394,6 +1415,10 @@ impl Orchestrator {
       self.revoke(id);
     }
 
+    if let Err(mikage_provider::Error::Unauthenticated { .. }) = &opened {
+      self.unauthenticated(&harness.name)?;
+    }
+
     let Opened {
       events,
       native,
@@ -1408,6 +1433,18 @@ impl Orchestrator {
       native: Some(native),
       thread,
     })?;
+
+    let stale = self
+      .0
+      .state
+      .borrow()
+      .harnesses()
+      .get(&harness.name)
+      .is_some_and(|probe| probe.status != ProbeStatus::Ready);
+
+    if stale {
+      self.probe_harness(harness.clone());
+    }
 
     let session = Arc::<dyn Session>::from(session);
 
@@ -1646,6 +1683,20 @@ impl Orchestrator {
       .context(error::ThreadNotFound { id })
   }
 
+  fn unauthenticated(&self, harness: &HarnessName) -> Result {
+    let probe = self.0.state.borrow().harnesses().get(harness).cloned();
+
+    self.append(Event::HarnessProbed {
+      harness: harness.clone(),
+      probe: Probe {
+        auth: probe.map_or_default(|probe| probe.auth),
+        message: None,
+        status: ProbeStatus::Unauthenticated,
+        version: None,
+      },
+    })
+  }
+
   pub fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
     if self.thread(thread)?.viewed >= Some(run) {
       return Ok(());
@@ -1838,6 +1889,7 @@ mod tests {
           "config".parse().unwrap(),
           "expire".parse().unwrap(),
           "echo".parse().unwrap(),
+          "auth".parse().unwrap(),
         ],
       },
     );
@@ -2278,6 +2330,67 @@ mod tests {
     };
 
     Ok((task, thread, run))
+  }
+
+  #[tokio::test]
+  async fn probe() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    orchestrator.probe();
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| state.harnesses().len() == 6)
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(
+      state.harnesses()[&"foo".parse::<HarnessName>().unwrap()],
+      Probe {
+        auth: Vec::new(),
+        message: None,
+        status: ProbeStatus::Ready,
+        version: None,
+      },
+    );
+  }
+
+  #[tokio::test]
+  async fn unauthenticated() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (_, run) = delegation(&fixture, "auth").await;
+
+    let state = orchestrator
+      .state()
+      .wait_for(|state| {
+        matches!(state.runs()[&run].state, RunState::Failed { .. })
+      })
+      .await
+      .unwrap()
+      .clone();
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Failed {
+        message: "`auth` is not signed in".into(),
+      },
+    );
+
+    assert_eq!(
+      state.harnesses()[&"auth".parse::<HarnessName>().unwrap()],
+      Probe {
+        auth: Vec::new(),
+        message: None,
+        status: ProbeStatus::Unauthenticated,
+        version: None,
+      },
+    );
   }
 
   #[tokio::test]

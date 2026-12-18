@@ -29,4 +29,9 @@ pub enum Error {
   },
   #[snafu(display("session closed"))]
   SessionClosed { backtrace: Option<Backtrace> },
+  #[snafu(display("`{harness}` is not signed in"))]
+  Unauthenticated {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+  },
 }
