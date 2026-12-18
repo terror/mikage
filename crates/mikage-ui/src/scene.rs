@@ -35,8 +35,20 @@ pub(crate) fn demo(s: &mut State) {
     },
     Event::RunCompleted {
       id: first,
-      response: "I added README.md with a short description and usage.".into(),
       stop_reason: StopReason::EndTurn,
+      transcript: vec![
+        Item::Thought {
+          text: "The project has no README yet.".into(),
+        },
+        Item::ToolCall {
+          id: "foo".into(),
+          title: "Write README.md".into(),
+        },
+        Item::Message {
+          text: "I added README.md with a short description and usage.".into(),
+        },
+      ]
+      .into(),
     },
     Event::RunStarted {
       id: second,
@@ -66,7 +78,13 @@ pub(crate) fn demo(s: &mut State) {
     s.model.apply(&event).unwrap();
   }
 
-  s.streams.insert(session, "Adding a CC0 license".into());
+  s.streams.insert(
+    session,
+    vec![Item::Message {
+      text: "Adding a CC0 license".into(),
+    }]
+    .into(),
+  );
 
   s.selection = Selection::Thread(thread);
 }

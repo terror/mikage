@@ -6,6 +6,21 @@ pub(crate) struct Store {
 }
 
 impl Store {
+  const MIGRATION: &str = "
+    UPDATE events SET event = json_set(
+      json_remove(event, '$.response'),
+      '$.transcript',
+      json(CASE json_extract(event, '$.response')
+        WHEN '' THEN '[]'
+        ELSE json_array(json_object(
+          'type', 'message',
+          'text', json_extract(event, '$.response')
+        ))
+      END)
+    )
+    WHERE json_extract(event, '$.type') IN ('run-completed', 'run-failed');
+  ";
+
   const SCHEMA: &str = "
     CREATE TABLE events (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -13,7 +28,7 @@ impl Store {
     ) STRICT;
   ";
 
-  const SCHEMA_VERSION: i64 = 2;
+  const SCHEMA_VERSION: i64 = 3;
 
   pub(crate) fn append(&mut self, event: Event) -> Result<Record> {
     let mut state = self.state.clone();
@@ -50,6 +65,22 @@ impl Store {
     Ok(())
   }
 
+  fn migrate(connection: &mut Connection) -> Result {
+    let transaction = connection.transaction().context(error::SchemaMigrate)?;
+
+    transaction
+      .execute_batch(Self::MIGRATION)
+      .context(error::SchemaMigrate)?;
+
+    transaction
+      .pragma_update(None, "user_version", Self::SCHEMA_VERSION)
+      .context(error::SchemaMigrate)?;
+
+    transaction.commit().context(error::SchemaMigrate)?;
+
+    Ok(())
+  }
+
   pub(crate) fn open(path: &Utf8Path) -> Result<Self> {
     let mut connection =
       Connection::open(path).context(error::DatabaseOpen { path })?;
@@ -60,6 +91,8 @@ impl Store {
 
     if version == 0 {
       Self::create_schema(&mut connection)?;
+    } else if version == Self::SCHEMA_VERSION - 1 {
+      Self::migrate(&mut connection)?;
     } else {
       ensure! {
         version == Self::SCHEMA_VERSION,
@@ -148,6 +181,52 @@ mod tests {
   }
 
   #[test]
+  fn migrate() {
+    let (_dir, path) = tempdir();
+
+    let mut connection = Connection::open(&path).unwrap();
+
+    connection.execute_batch(Store::SCHEMA).unwrap();
+
+    connection
+      .execute_batch(
+        r#"
+          INSERT INTO events (event) VALUES
+            ('{"type":"run-completed","id":"foo","response":"bar","stop_reason":"end-turn"}'),
+            ('{"type":"run-failed","id":"foo","message":"bar","response":""}'),
+            ('{"type":"thread-closed","id":"foo"}');
+        "#,
+      )
+      .unwrap();
+
+    Store::migrate(&mut connection).unwrap();
+
+    let events = connection
+      .prepare("SELECT event FROM events ORDER BY sequence")
+      .unwrap()
+      .query_map([], |row| row.get::<_, String>(0))
+      .unwrap()
+      .collect::<Result<Vec<_>, _>>()
+      .unwrap();
+
+    assert_eq!(
+      events,
+      [
+        r#"{"type":"run-completed","id":"foo","stop_reason":"end-turn","transcript":[{"type":"message","text":"bar"}]}"#,
+        r#"{"type":"run-failed","id":"foo","message":"bar","transcript":[]}"#,
+        r#"{"type":"thread-closed","id":"foo"}"#,
+      ],
+    );
+
+    assert_eq!(
+      connection
+        .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+        .unwrap(),
+      3,
+    );
+  }
+
+  #[test]
   fn reopen() {
     let (_dir, path) = tempdir();
 
@@ -182,12 +261,12 @@ mod tests {
 
     Connection::open(&path)
       .unwrap()
-      .pragma_update(None, "user_version", 3)
+      .pragma_update(None, "user_version", 4)
       .unwrap();
 
     assert_eq!(
       Store::open(&path).err().unwrap().to_string(),
-      "database schema version `3` does not match expected `2`",
+      "database schema version `4` does not match expected `3`",
     );
   }
 }

@@ -6,9 +6,9 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_client::{Client, Notification},
   mikage_protocol::{
-    AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, Event, HarnessName, ProjectId, RunId, RunState,
-    SessionId, SessionState, StopReason, ThreadId,
+    ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse, Event,
+    HarnessName, Item, ProjectId, RunId, RunState, SessionId, SessionState,
+    StopReason, ThreadId, Transcript,
   },
   mikage_provider_acp::Harness,
   mikage_server::{Daemon, Server, Token},

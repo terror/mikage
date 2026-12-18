@@ -20,13 +20,13 @@ pub enum Event {
   },
   RunCompleted {
     id: RunId,
-    response: String,
     stop_reason: StopReason,
+    transcript: Transcript,
   },
   RunFailed {
     id: RunId,
     message: String,
-    response: String,
+    transcript: Transcript,
   },
   RunStarted {
     id: RunId,

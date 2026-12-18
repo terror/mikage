@@ -76,12 +76,12 @@ impl State {
       }
       Event::RunCompleted {
         id,
-        response,
         stop_reason,
+        transcript,
       } => {
         let run = self.running_run(*id)?;
 
-        run.response.clone_from(response);
+        run.transcript.clone_from(transcript);
 
         run.state = RunState::Completed {
           stop_reason: *stop_reason,
@@ -90,11 +90,11 @@ impl State {
       Event::RunFailed {
         id,
         message,
-        response,
+        transcript,
       } => {
         let run = self.running_run(*id)?;
 
-        run.response.clone_from(response);
+        run.transcript.clone_from(transcript);
 
         run.state = RunState::Failed {
           message: message.clone(),
@@ -116,9 +116,9 @@ impl State {
           *id,
           Run {
             prompt: prompt.clone(),
-            response: String::new(),
             session: *session,
             state: RunState::Running,
+            transcript: Transcript::default(),
           },
         );
       }
@@ -341,8 +341,8 @@ mod tests {
     fn run_completed(&self) -> Event {
       Event::RunCompleted {
         id: self.run,
-        response: "bar".into(),
         stop_reason: StopReason::EndTurn,
+        transcript: vec![Item::Message { text: "bar".into() }].into(),
       }
     }
 
@@ -350,7 +350,7 @@ mod tests {
       Event::RunFailed {
         id: self.run,
         message: "bar".into(),
-        response: "baz".into(),
+        transcript: Transcript::default(),
       }
     }
 
@@ -450,11 +450,11 @@ mod tests {
           ids.run,
           Run {
             prompt: "foo".into(),
-            response: "bar".into(),
             session: ids.session,
             state: RunState::Completed {
               stop_reason: StopReason::EndTurn,
             },
+            transcript: vec![Item::Message { text: "bar".into() }].into(),
           },
         )]
         .into(),

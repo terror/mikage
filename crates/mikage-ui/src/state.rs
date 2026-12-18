@@ -9,7 +9,7 @@ pub(crate) struct State {
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) selection: Selection,
   pub(crate) sender: mpsc::Sender<Message>,
-  pub(crate) streams: HashMap<SessionId, String>,
+  pub(crate) streams: HashMap<SessionId, Transcript>,
   pub(crate) waker: Option<Waker>,
 }
 
@@ -85,13 +85,11 @@ impl State {
         }
       }
       Message::Notification(Notification::Update(update)) => {
-        if let AgentEvent::MessageChunk { text } = update.event {
-          self
-            .streams
-            .entry(update.session)
-            .or_default()
-            .push_str(&text);
-        }
+        self
+          .streams
+          .entry(update.session)
+          .or_default()
+          .push(update.event);
       }
       Message::Select(selection) => self.selection = selection,
     }
@@ -212,7 +210,7 @@ fn expand_home(path: &str, home: Option<&Utf8Path>) -> Utf8PathBuf {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Record, Update},
+    mikage_protocol::{AgentEvent, Item, Record, Update},
   };
 
   #[test]
@@ -239,14 +237,15 @@ mod tests {
 
     let thread = ThreadId::generate();
 
-    state.streams.insert(session, "foo".into());
-
     state.receive(Message::Notification(Notification::Update(Update {
-      event: AgentEvent::MessageChunk { text: "bar".into() },
+      event: AgentEvent::MessageChunk { text: "foo".into() },
       session,
     })));
 
-    assert_eq!(state.streams[&session], "foobar");
+    assert_eq!(
+      state.streams[&session].items(),
+      [Item::Message { text: "foo".into() }],
+    );
 
     state.receive(Message::Notification(Notification::Event(Record {
       event: Event::RunStarted {

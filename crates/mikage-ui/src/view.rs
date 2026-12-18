@@ -97,6 +97,32 @@ fn composer(s: &State, placeholder: &str, t: Theme) -> El {
     .on_submit(|s: &mut State, _| s.submit())
 }
 
+fn items(transcript: &Transcript, t: Theme) -> El {
+  let mut list = col().w_full().gap(6.0);
+
+  for item in transcript.items() {
+    list = list.child(match item {
+      Item::Message { text: message } => text(message.clone())
+        .font(type_::BODY)
+        .color(t.text)
+        .wrap()
+        .w_full(),
+      Item::Thought { text: thought } => text(thought.clone())
+        .font(type_::LABEL)
+        .color(t.text_secondary)
+        .wrap()
+        .w_full(),
+      Item::ToolCall { title, .. } => text(title.clone())
+        .font(type_::LABEL)
+        .color(t.text_secondary)
+        .truncate()
+        .w_full(),
+    });
+  }
+
+  list
+}
+
 fn main(s: &State, t: Theme) -> El {
   let title = match s.selection {
     Selection::None => String::new(),
@@ -281,15 +307,15 @@ fn thread_view(s: &State, thread: ThreadId, t: Theme) -> El {
       continue;
     }
 
-    let (response, status) = match &run.state {
+    let (transcript_, status) = match &run.state {
       RunState::Completed { stop_reason } => {
-        (run.response.clone(), format!("{stop_reason:?}"))
+        (&run.transcript, format!("{stop_reason:?}"))
       }
       RunState::Failed { message } => {
-        (run.response.clone(), format!("failed: {message}"))
+        (&run.transcript, format!("failed: {message}"))
       }
       RunState::Running => (
-        s.streams.get(&run.session).cloned().unwrap_or_default(),
+        s.streams.get(&run.session).unwrap_or(&run.transcript),
         "running…".into(),
       ),
     };
@@ -313,13 +339,7 @@ fn thread_view(s: &State, thread: ThreadId, t: Theme) -> El {
                 .w_full(),
             ),
         )
-        .child(
-          text(response)
-            .font(type_::BODY)
-            .color(t.text)
-            .wrap()
-            .w_full(),
-        )
+        .child(items(transcript_, t))
         .child(text(status).font(type_::LABEL).color(t.text_secondary)),
     );
   }

@@ -122,6 +122,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: rusqlite::Error,
   },
+  #[snafu(display("failed to migrate database schema"))]
+  SchemaMigrate {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
   #[snafu(display(
     "database schema version `{actual}` does not match expected `{expected}`"
   ))]

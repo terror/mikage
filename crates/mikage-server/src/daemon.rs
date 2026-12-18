@@ -253,7 +253,7 @@ impl Daemon {
       self.append(Event::RunFailed {
         id: run,
         message: "session supervisor exited".into(),
-        response: String::new(),
+        transcript: Transcript::default(),
       })?;
     }
 
@@ -270,7 +270,7 @@ impl Daemon {
       .map(|(id, run)| Event::RunFailed {
         id: *id,
         message: "server restarted".into(),
-        response: run.response.clone(),
+        transcript: run.transcript.clone(),
       });
 
     let approvals =
@@ -462,7 +462,7 @@ impl Daemon {
   ) {
     let mut pending = None::<(RunId, PromptFuture)>;
 
-    let mut response = String::new();
+    let mut transcript = Transcript::default();
 
     loop {
       tokio::select! {
@@ -473,9 +473,7 @@ impl Daemon {
           }
           Some(Incoming::Update(notification)) => {
             if let Some(event) = notification.update.normalize() {
-              if let AgentEvent::MessageChunk { text } = &event {
-                response.push_str(text);
-              }
+              transcript.push(event.clone());
 
               self.0.updates.send(Update { event, session }).ok();
             }
@@ -487,18 +485,18 @@ impl Daemon {
         {
           let (run, _) = pending.take().unwrap();
 
-          let response = std::mem::take(&mut response);
+          let transcript = std::mem::take(&mut transcript);
 
           let event = match result {
             Ok(result) => Event::RunCompleted {
               id: run,
-              response,
               stop_reason: result.stop_reason.normalize(),
+              transcript,
             },
             Err(error) => Event::RunFailed {
               id: run,
               message: error.to_string(),
-              response,
+              transcript,
             },
           };
 
@@ -516,7 +514,7 @@ impl Daemon {
             vec![v1::ContentBlock::Text(v1::TextContent::new(text))],
           );
 
-          response.clear();
+          transcript = Transcript::default();
 
           pending = Some((
             run,
@@ -541,7 +539,7 @@ impl Daemon {
         .append(Event::RunFailed {
           id: run,
           message: "session ended".into(),
-          response,
+          transcript,
         })
         .ok();
     }
@@ -570,8 +568,8 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      Approval, ApprovalOption, ApprovalOptionKind, Run, StopReason,
-      ThreadState,
+      AgentEvent, Approval, ApprovalOption, ApprovalOptionKind, Item, Run,
+      StopReason, ThreadState,
     },
     tempfile::TempDir,
   };
@@ -883,11 +881,14 @@ mod tests {
       state.runs()[&run],
       Run {
         prompt: "bar".into(),
-        response: "hello".into(),
         session,
         state: RunState::Completed {
           stop_reason: StopReason::EndTurn,
         },
+        transcript: vec![Item::Message {
+          text: "hello".into(),
+        }]
+        .into(),
       },
     );
 
