@@ -330,9 +330,15 @@ Behaviour:
 - A new database gets the current schema, version 5. A database from version 4
   up is migrated forward on open: the store first copies it to `PATH.vN`
   (`VACUUM INTO`), then runs each migration in `migrations::MIGRATIONS` past
-  its version in one transaction, rewriting stored events as JSON, and sets the
-  new version. Any other version fails to open with ``database `PATH` has schema
-  version `N`, but this mikage reads `4` to `5`: remove it to start over``.
+  its version in one transaction, rewriting stored events and effects as JSON
+  or running SQL, and sets the new version. Any other version fails to open
+  with ``database `PATH` has schema version `N`, but this mikage reads `4` to
+  `5`: remove it to start over``.
+- `crates/mikage-storage/fixtures/vN` holds the schema and one sample of every
+  stored event and effect shape as version N wrote them. A shape that differs
+  from the current version's fixtures fails the format tests until a migration
+  bumps the version and `just bless` writes the new fixtures; every older
+  version's fixtures must load after migrating.
 - In debug builds, after every orchestrator commit `State::check` asserts that
   no approval is pending outside a running run of its session and that no
   thread has two running runs; a violation panics with `commit broke an
@@ -345,6 +351,10 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::invalid_events_are_not_persisted`
 - `crates/mikage-storage/src/store.rs::schema_version_mismatch`
 - `crates/mikage-storage/src/store.rs::migrate`
+- `crates/mikage-storage/src/store.rs::formats`
+- `crates/mikage-storage/src/store.rs::migrations`
+- `crates/mikage-orchestration/src/effect.rs::formats`
+- `crates/mikage-orchestration/src/effect.rs::migrations`
 - `crates/mikage-protocol/src/state.rs::errors`
 - `crates/mikage-protocol/src/state.rs::check`
 - `crates/mikage-orchestration/src/orchestrator.rs::replay` (replaying the log

@@ -63,7 +63,50 @@ impl Effect {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {
+    super::*,
+    mikage_storage::{assert_format, assert_migrations, assert_samples},
+  };
+
+  #[test]
+  fn formats() {
+    let thread = "00000000-0000-0000-0000-000000000000".parse().unwrap();
+
+    let effects = [
+      Effect::AddWorktree {
+        base: Some("foo".into()),
+        thread,
+      },
+      Effect::Commit {
+        message: "foo".into(),
+        push: true,
+        thread,
+      },
+      Effect::RemoveWorktree { thread },
+      Effect::StartTurn {
+        harness: "foo".parse().unwrap(),
+        run: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
+        thread,
+      },
+    ]
+    .iter()
+    .map(|effect| serde_json::to_string(effect).unwrap())
+    .collect::<Vec<String>>();
+
+    assert_samples(
+      &effects,
+      &[serde_json::from_str::<Effect>(r#"{"type":"~"}"#).unwrap_err()],
+    );
+
+    assert_format("effects.jsonl", &effects);
+  }
+
+  #[test]
+  fn migrations() {
+    assert_migrations("effects.jsonl", |json| {
+      serde_json::from_str::<Effect>(json).map(drop)
+    });
+  }
 
   #[test]
   fn retryable() {

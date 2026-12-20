@@ -10,6 +10,9 @@ use {
   std::backtrace::Backtrace,
 };
 
+#[cfg(any(test, feature = "format"))]
+pub use self::format::{assert_format, assert_migrations, assert_samples};
+
 pub use self::{
   claim::Claim, commit::Commit, enqueue::Enqueue, error::Error,
   receipt::Receipt, settle::Settle, store::Store,
@@ -19,9 +22,13 @@ mod claim;
 mod commit;
 mod enqueue;
 mod error;
+#[cfg(any(test, feature = "format"))]
+mod format;
 mod migration;
 mod migrations;
 mod receipt;
+#[cfg(test)]
+mod samples;
 mod settle;
 mod store;
 

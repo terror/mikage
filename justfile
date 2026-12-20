@@ -19,6 +19,10 @@ e2e:
   cargo build -p mikage-ui
   cargo test -p mikage --test integration -- --ignored
 
+[group: 'test']
+bless:
+  MIKAGE_BLESS=1 cargo nextest run -p mikage-storage -p mikage-orchestration formats
+
 [group: 'dev']
 build:
   cargo build

@@ -45,6 +45,15 @@ pub enum Error {
     path: camino::Utf8PathBuf,
     source: rusqlite::Error,
   },
+  #[snafu(display(
+    "failed to deserialize row {rowid} of `{table}` while migrating"
+  ))]
+  MigrateDeserialize {
+    backtrace: Option<Backtrace>,
+    rowid: i64,
+    source: serde_json::Error,
+    table: &'static str,
+  },
   #[snafu(display("failed to update effect outbox"))]
   Outbox {
     backtrace: Option<Backtrace>,

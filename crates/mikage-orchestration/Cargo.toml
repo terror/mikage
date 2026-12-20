@@ -29,4 +29,5 @@ toml = "1.2.3"
 [dev-dependencies]
 indoc = "2.0.9"
 mikage-provider-acp.workspace = true
+mikage-storage = { workspace = true, features = ["format"] }
 tempfile.workspace = true

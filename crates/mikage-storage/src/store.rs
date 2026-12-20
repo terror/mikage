@@ -196,7 +196,7 @@ impl Store {
     Ok(records)
   }
 
-  fn create(connection: &mut Connection) -> Result {
+  pub(crate) fn create(connection: &mut Connection) -> Result {
     let transaction = connection.transaction().context(error::SchemaCreate)?;
 
     transaction
@@ -210,7 +210,7 @@ impl Store {
     transaction.commit().context(error::SchemaCreate)
   }
 
-  fn migrate(
+  pub(crate) fn migrate(
     connection: &mut Connection,
     path: &Utf8Path,
     version: i64,
@@ -383,7 +383,7 @@ impl Store {
     &self.state
   }
 
-  fn version() -> i64 {
+  pub(crate) fn version() -> i64 {
     migrations::OLDEST
       + i64::try_from(migrations::MIGRATIONS.len()).unwrap_or_default()
   }
@@ -394,7 +394,11 @@ mod tests {
   use {
     super::*,
     camino::Utf8PathBuf,
-    mikage_protocol::{Probe, ProbeStatus, ProjectId},
+    mikage_protocol::{
+      ApprovalOptionKind, ApprovalResponse, Item, Origin, PlanStatus,
+      ProbeStatus, ProjectId, StopReason, TaskState, ToolCallStatus,
+      ToolContent, ToolKind,
+    },
     tempfile::TempDir,
   };
 
@@ -425,50 +429,98 @@ mod tests {
   }
 
   #[test]
+  fn formats() {
+    const TAG: &str = r#"{"type":"~"}"#;
+
+    const UNIT: &str = r#""~""#;
+
+    let events = samples::events()
+      .iter()
+      .map(|event| serde_json::to_string(event).unwrap())
+      .collect::<Vec<String>>();
+
+    assert_samples(
+      &[
+        events.clone(),
+        vec![serde_json::to_string(&Origin::User).unwrap()],
+      ]
+      .concat(),
+      &[
+        serde_json::from_str::<ApprovalOptionKind>(UNIT).unwrap_err(),
+        serde_json::from_str::<ApprovalResponse>(TAG).unwrap_err(),
+        serde_json::from_str::<Event>(TAG).unwrap_err(),
+        serde_json::from_str::<Item>(TAG).unwrap_err(),
+        serde_json::from_str::<Origin>(TAG).unwrap_err(),
+        serde_json::from_str::<PlanStatus>(UNIT).unwrap_err(),
+        serde_json::from_str::<ProbeStatus>(UNIT).unwrap_err(),
+        serde_json::from_str::<StopReason>(UNIT).unwrap_err(),
+        serde_json::from_str::<TaskState>(TAG).unwrap_err(),
+        serde_json::from_str::<ToolCallStatus>(UNIT).unwrap_err(),
+        serde_json::from_str::<ToolContent>(TAG).unwrap_err(),
+        serde_json::from_str::<ToolKind>(UNIT).unwrap_err(),
+      ],
+    );
+
+    assert_format("events.jsonl", &events);
+
+    let mut connection = Connection::open_in_memory().unwrap();
+
+    Store::create(&mut connection).unwrap();
+
+    let schema = connection
+      .prepare(
+        "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY rowid",
+      )
+      .unwrap()
+      .query_map([], |row| row.get::<_, String>(0))
+      .unwrap()
+      .map(|sql| {
+        sql
+          .unwrap()
+          .split_whitespace()
+          .collect::<Vec<&str>>()
+          .join(" ")
+      })
+      .collect::<Vec<String>>();
+
+    assert_format("schema.sql", &schema);
+  }
+
+  #[test]
   fn migrate() {
     let (_dir, path) = tempdir();
 
-    let event = Event::HarnessProbed {
-      harness: "foo".parse().unwrap(),
-      probe: Probe {
-        auth: Vec::new(),
-        message: None,
-        options: Vec::new(),
-        status: ProbeStatus::Ready,
-        version: None,
-      },
-    };
+    let backup = |version: i64| Utf8PathBuf::from(format!("{path}.v{version}"));
 
-    Store::open(&path)
+    Store::open(&path).unwrap();
+
+    Store::open(&path).unwrap();
+
+    assert!(!backup(Store::version()).exists());
+
+    Connection::open(&path)
       .unwrap()
-      .append(Timestamp::from(1), event.clone())
+      .pragma_update(None, "user_version", migrations::OLDEST)
       .unwrap();
 
-    let connection = Connection::open(&path).unwrap();
+    Store::open(&path).unwrap();
 
-    connection
-      .execute(
-        "UPDATE events SET event = json_remove(event, '$.probe.options')",
-        [],
-      )
-      .unwrap();
-
-    connection.pragma_update(None, "user_version", 4).unwrap();
-
-    drop(connection);
+    assert!(backup(migrations::OLDEST).exists());
 
     assert_eq!(
-      Store::open(&path)
+      Connection::open(&path)
         .unwrap()
-        .records(0)
-        .unwrap()
-        .into_iter()
-        .map(|record| record.event)
-        .collect::<Vec<Event>>(),
-      [event],
+        .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+        .unwrap(),
+      Store::version(),
     );
+  }
 
-    assert!(Utf8PathBuf::from(format!("{path}.v4")).exists());
+  #[test]
+  fn migrations() {
+    assert_migrations("events.jsonl", |json| {
+      serde_json::from_str::<Event>(json).map(drop)
+    });
   }
 
   #[test]
@@ -626,12 +678,14 @@ mod tests {
         Store::open(&path).err().unwrap().to_string(),
         format!(
           "database `{path}` has schema version `{version}`, but this mikage reads \
-          `4` to `5`: remove it to start over"
+          `{}` to `{}`: remove it to start over",
+          migrations::OLDEST,
+          Store::version(),
         ),
       );
     }
 
-    case(3);
-    case(6);
+    case(migrations::OLDEST - 1);
+    case(Store::version() + 1);
   }
 }
