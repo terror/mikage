@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+out=${1:-www/public/media/live.png}
+
+config=$(mktemp -d)
+trap 'rm -rf "$config"' EXIT
+
+cargo build --quiet -p mikage-ui
+
+MIKAGE_DEMO=1 MIKAGE_CONFIG="$config" ./target/debug/mikage-ui \
+  --size 1440x900 \
+  --scale 1 \
+  --theme dark \
+  --at 1 \
+  --snap "$out" \
+  > /dev/null 2>&1
+
+echo "$out"
