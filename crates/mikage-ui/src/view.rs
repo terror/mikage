@@ -90,19 +90,21 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       true
     }
     (Key::Down, false) => {
-      s.choice = (s.choice + 1).min(entries.len().saturating_sub(1));
+      s.choice.step(&s.query.text, entries.len(), true);
       true
     }
     (Key::Enter, false) => {
-      if let Some(entry) =
-        entries.get(s.choice.min(entries.len().saturating_sub(1)))
-      {
+      if let Some(entry) = entries.get(
+        s.choice
+          .get(&s.query.text)
+          .min(entries.len().saturating_sub(1)),
+      ) {
         s.choose(*entry, tx);
       }
       true
     }
     (Key::Up, false) => {
-      s.choice = s.choice.saturating_sub(1);
+      s.choice.step(&s.query.text, entries.len(), false);
       true
     }
     _ => false,
@@ -123,6 +125,8 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   if mods.shift {
     return match &event.key {
       Key::Command('a') => s.attend(),
+      Key::Command('c') => Action::CopyThread.perform(s, tx),
+      Key::Command('s') => Action::SettleThread.perform(s, tx),
       _ => false,
     };
   }
@@ -238,7 +242,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       'd' => Action::ToggleInspector.perform(s, tx),
       'k' => {
         s.palette = Visibility::Shown;
-        s.choice = 0;
+        s.choice = Highlight::default();
         s.query = TextEdit::default();
         tx.focus_when_shown("palette-input", false);
         true

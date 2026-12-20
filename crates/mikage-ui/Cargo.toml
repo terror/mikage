@@ -22,4 +22,5 @@ snafu.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+indoc = "2.0.9"
 serde_json.workspace = true

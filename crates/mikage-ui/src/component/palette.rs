@@ -1,8 +1,178 @@
 use super::*;
 
-const VISIBLE: usize = 8;
+const VISIBLE: usize = 9;
 
-const WIDTH: f32 = 600.0;
+const WIDTH: f32 = 576.0;
+
+fn footer(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let hint = |keys: &[&str], label: &str| {
+    row()
+      .gap(space::SPACE_1_5)
+      .center_y()
+      .child(keycap::keycap(theme, keys))
+      .child(
+        text(label.to_owned())
+          .font(typography::UI)
+          .color(p.ink_secondary),
+      )
+  };
+
+  row()
+    .key("palette-footer")
+    .w_full()
+    .h(40.0)
+    .px(space::SPACE_4)
+    .gap(space::SPACE_3)
+    .center_y()
+    .child(hint(&["↑", "↓"], "Navigate"))
+    .child(hint(&["Enter"], "Select"))
+    .child(hint(&["Esc"], "Close"))
+}
+
+fn group(entry: Entry) -> &'static str {
+  match entry {
+    Entry::Action(_) | Entry::Create => "Actions",
+    Entry::Project(_) => "Projects",
+    Entry::Thread(..) => "Threads",
+  }
+}
+
+fn item(
+  s: &State,
+  theme: &Theme,
+  entry: Entry,
+  index: usize,
+  chosen: bool,
+) -> El {
+  let p = theme.palette;
+
+  let (leading, title, detail, trailing, keys) = match entry {
+    Entry::Action(action) => (
+      icon(action.glyph(), 16.0).color(p.ink_secondary),
+      action.name().to_owned(),
+      None,
+      None,
+      action.keys().iter().map(|key| (*key).to_owned()).collect(),
+    ),
+    Entry::Create => (
+      icon(&glyph::COMPOSE, 16.0).color(p.ink_secondary),
+      format!("New thread \"{}\"", s.query.text.trim()),
+      None,
+      None,
+      vec!["Enter".to_owned()],
+    ),
+    Entry::Project(project) => (
+      icon(&glyph::FOLDER, 16.0).color(p.ink_secondary),
+      s.model.projects()[&project].name.clone(),
+      None,
+      None,
+      Vec::new(),
+    ),
+    Entry::Thread(id, status) => {
+      let position = (0..9).find(|n| s.numbered(*n) == Some(id));
+
+      let thread = &s.model.threads()[&id];
+
+      let project = s
+        .model
+        .projects()
+        .get(&thread.project)
+        .map_or("", |project| project.name.as_str());
+
+      let word = match status {
+        Status::Idle => thread
+          .harness
+          .as_ref()
+          .map_or_else(|| "New".to_owned(), ToString::to_string),
+        status => status.word().to_owned(),
+      };
+
+      let current = s.thread() == Some(id);
+
+      let detail = row()
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .child(sidebar::badge(theme, project))
+        .child(
+          text(
+            [project.to_owned(), word]
+              .into_iter()
+              .chain(current.then(|| "Current thread".to_owned()))
+              .collect::<Vec<String>>()
+              .join(" · "),
+          )
+          .font(typography::CAPTION)
+          .color(p.ink_secondary)
+          .truncate_fade()
+          .shrink()
+          .min_w(0.0),
+        );
+
+      (
+        el()
+          .size(16.0, 16.0)
+          .center()
+          .child(status_glyph::status_glyph(theme, status)),
+        thread.title.clone(),
+        Some(detail),
+        Some(
+          text(format!(
+            "{} ago",
+            Elapsed::between(s.active_at(id), unix_ms()).ago()
+          ))
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary),
+        ),
+        position
+          .map_or_else(Vec::new, |n| vec!["⌘".to_owned(), (n + 1).to_string()]),
+      )
+    }
+  };
+
+  let keys = keys.iter().map(String::as_str).collect::<Vec<&str>>();
+
+  let two = detail.is_some();
+
+  row()
+    .key(format!("palette-{index}"))
+    .w_full()
+    .h(if two { 46.0 } else { 32.0 })
+    .px(space::SPACE_2)
+    .gap(space::SPACE_2_5)
+    .center_y()
+    .radius(radius::MD)
+    .fill(if chosen {
+      p.fill_selected
+    } else {
+      Color::TRANSPARENT
+    })
+    .hover_fill(if chosen {
+      p.fill_selected
+    } else {
+      p.fill_hover
+    })
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .child(el().size(16.0, 16.0).center().child(leading))
+    .child(
+      col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(space::SPACE_0_5)
+        .child(
+          text(title)
+            .font(typography::BODY)
+            .color(p.ink)
+            .truncate_fade(),
+        )
+        .children(detail),
+    )
+    .children(trailing)
+    .children((!keys.is_empty()).then(|| keycap::keycap(theme, &keys)))
+    .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry, tx))
+}
 
 pub(crate) fn palette(
   s: &State,
@@ -18,40 +188,51 @@ pub(crate) fn palette(
 
   let entries = s.entries();
 
-  let choice = s.choice.min(entries.len().saturating_sub(1));
+  let choice = s
+    .choice
+    .get(&s.query.text)
+    .min(entries.len().saturating_sub(1));
 
   let start = choice.saturating_sub(VISIBLE - 1);
 
   let field = text_input(&s.query, typography::BODY)
     .key("palette-input")
     .label("Search")
-    .placeholder("Search threads, projects and actions", p.ink_tertiary)
+    .placeholder("Search commands, projects, and threads...", p.ink_tertiary)
     .color(p.ink)
     .w_full()
-    .on_edit(|s: &mut State| {
-      s.choice = 0;
-      &mut s.query
-    });
+    .on_edit(|s: &mut State| &mut s.query);
 
-  let rows = entries
-    .iter()
-    .enumerate()
-    .skip(start)
-    .take(VISIBLE)
-    .map(|(index, entry)| item(s, theme, *entry, index, index == choice));
+  let mut list = col().w_full().px(space::SPACE_2).pb(space::SPACE_2);
+
+  let mut previous = None;
+
+  for (index, entry) in entries.iter().enumerate().skip(start).take(VISIBLE) {
+    let heading = group(*entry);
+
+    if previous != Some(heading) {
+      list = list.child(
+        el()
+          .key(format!("palette-group-{heading}"))
+          .w_full()
+          .h(28.0)
+          .px(space::SPACE_2)
+          .center_y()
+          .child(text(heading).font(typography::LABEL).color(p.ink_secondary)),
+      );
+      previous = Some(heading);
+    }
+
+    list = list.child(item(s, theme, *entry, index, index == choice));
+  }
 
   let query = s.query.text.trim();
 
-  let empty = (entries.is_empty() && !query.is_empty()).then(|| {
-    el().w_full().h(36.0).px(space::SPACE_2).center_y().child(
-      text(format!("Nothing called \"{query}\"."))
-        .font(typography::UI)
-        .color(p.ink_secondary),
-    )
-  });
+  let missing =
+    (entries.is_empty() || entries == [Entry::Create]) && !query.is_empty();
 
-  let missing = (entries == [Entry::Create]).then(|| {
-    el().w_full().h(36.0).px(space::SPACE_2).center_y().child(
+  let empty = missing.then(|| {
+    el().w_full().h(36.0).px(space::SPACE_4).center_y().child(
       text(format!("Nothing called \"{query}\"."))
         .font(typography::UI)
         .color(p.ink_secondary),
@@ -61,32 +242,31 @@ pub(crate) fn palette(
   let card = col()
     .key("palette")
     .w(WIDTH)
+    .max_h((height - 140.0).max(200.0))
     .radius(radius::XL)
-    .fill(p.surface_raised)
+    .clip_x()
+    .fill(p.surface_float)
     .elevate(&shadow::overlay(theme.dark))
     .pin(
       Some(((width - WIDTH) / 2.0).max(0.0)),
-      Some(height * 0.18),
+      Some(100.0),
       None,
       None,
     )
     .child(
-      el()
+      row()
         .w_full()
-        .h(48.0)
+        .h(50.0)
         .px(space::SPACE_4)
+        .gap(space::SPACE_2_5)
         .center_y()
-        .child(field),
+        .child(icon(&glyph::SEARCH, 16.0).color(p.ink_tertiary))
+        .child(el().grow(1.0).shrink().min_w(0.0).child(field)),
     )
+    .children(empty)
+    .child(list)
     .child(hairline(p.line))
-    .child(
-      col()
-        .w_full()
-        .padding(space::SPACE_1)
-        .children(missing)
-        .children(rows)
-        .children(empty),
-    );
+    .child(footer(theme));
 
   Some(
     el()
@@ -100,91 +280,4 @@ pub(crate) fn palette(
       )
       .child(card),
   )
-}
-
-fn item(
-  s: &State,
-  theme: &Theme,
-  entry: Entry,
-  index: usize,
-  chosen: bool,
-) -> El {
-  let p = theme.palette;
-
-  let (leading, title, caption, keys) = match entry {
-    Entry::Action(action) => (
-      icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary),
-      action.name().to_owned(),
-      None,
-      action.keys().iter().map(|key| (*key).to_owned()).collect(),
-    ),
-    Entry::Create => (
-      icon(&glyph::PLUS, 12.0).color(p.ink_tertiary),
-      format!("New thread \"{}\"", s.query.text.trim()),
-      None,
-      vec!["↩".to_owned()],
-    ),
-    Entry::Project(project) => (
-      icon(&glyph::FOLDER, 12.0).color(p.ink_tertiary),
-      s.model.projects()[&project].name.clone(),
-      Some("Project".to_owned()),
-      Vec::new(),
-    ),
-    Entry::Thread(thread, status) => {
-      let position = (0..9).find(|n| s.numbered(*n) == Some(thread));
-
-      let thread = &s.model.threads()[&thread];
-
-      (
-        status_glyph::status_glyph(theme, status),
-        thread.title.clone(),
-        s.model
-          .projects()
-          .get(&thread.project)
-          .map(|project| project.name.clone()),
-        position
-          .map_or_else(Vec::new, |n| vec!["⌘".to_owned(), (n + 1).to_string()]),
-      )
-    }
-  };
-
-  let keys = keys.iter().map(String::as_str).collect::<Vec<&str>>();
-
-  row()
-    .key(format!("palette-{index}"))
-    .w_full()
-    .h(36.0)
-    .px(space::SPACE_2)
-    .gap(space::SPACE_2)
-    .center_y()
-    .radius(radius::SM)
-    .fill(if chosen {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if chosen {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .child(el().size(16.0, 16.0).center().child(leading))
-    .child(
-      text(title)
-        .font(typography::UI)
-        .color(p.ink)
-        .truncate_fade()
-        .shrink()
-        .min_w(0.0),
-    )
-    .children(caption.map(|caption| {
-      text(caption)
-        .font(typography::CAPTION)
-        .color(p.ink_secondary)
-        .truncate_fade()
-    }))
-    .child(el().grow(1.0))
-    .children((!keys.is_empty()).then(|| keycap::keycap(theme, &keys)))
-    .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry, tx))
 }

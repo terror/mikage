@@ -84,12 +84,6 @@ pub(crate) static PENCIL: Icon = Icon {
   body: r#"<path d="M10.5 2.5L13.5 5.5L5.5 13.5H2.5V10.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-pub(crate) static PLUS: Icon = Icon {
-  name: "mikage-plus",
-  view: 16.0,
-  body: r#"<path d="M8 3V13M3 8H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
 pub(crate) static SEARCH: Icon = Icon {
   name: "mikage-search",
   view: 16.0,

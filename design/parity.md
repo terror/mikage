@@ -56,9 +56,10 @@ Command palette
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Frame | 576 wide at y=100; `Search commands, projects, and threads...` with search icon | 600 wide at 18%; no icon | partial |
-| Rows | Grouped (`Actions`, ...) with leading icons and keycap shortcuts | Flat rows, status glyph, keycaps | partial |
-| Footer | `↑ ↓ Navigate · Enter Select · Esc Close` | None | missing |
+| Frame | 576 wide at y=100, radius 16; `Search commands, projects, and threads...` with search icon | Same | match |
+| Rows | `Actions` first, then `Settings`, `Threads`; 32-tall rows, radius 8, 16 icons, keycaps; thread rows two lines (project chip, env, `Current thread`) with `1d ago` | Same groups minus Settings, plus `Projects`; actions include copy thread (markdown) and settle thread | partial |
+| Actions | ~25 actions: new thread variants, find, copy, link PR, pin, settle, snooze, rename, archive, go to file, search contents, theme | New thread, add project, review, retry, copy, settle, details, diff panel, sidebar | partial |
+| Footer | `↑ ↓ Navigate · Enter Select · Esc Close` | Same | match |
 
 Diff
 ----

@@ -11,7 +11,7 @@ pub(crate) struct State {
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
-  pub(crate) choice: usize,
+  pub(crate) choice: Highlight,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Connection>,
@@ -365,9 +365,10 @@ impl State {
 
     threads.sort_by_key(|(_, status)| *status != Status::NeedsYou);
 
-    let entries = threads
+    let entries = Action::ALL
       .into_iter()
-      .map(|(thread, status)| Entry::Thread(thread, status))
+      .filter(|action| action.available(self) && matches(action.name()))
+      .map(Entry::Action)
       .chain(
         projects
           .iter()
@@ -375,10 +376,9 @@ impl State {
           .map(|project| Entry::Project(*project)),
       )
       .chain(
-        Action::ALL
+        threads
           .into_iter()
-          .filter(|action| action.available(self) && matches(action.name()))
-          .map(Entry::Action),
+          .map(|(thread, status)| Entry::Thread(thread, status)),
       )
       .collect::<Vec<Entry>>();
 
@@ -472,6 +472,43 @@ impl State {
       .and_then(|thread| self.model.threads().get(&thread))
       .and_then(|thread| thread.harness.as_ref())
   }
+
+  pub(crate) fn markdown(&self, thread: ThreadId) -> String {
+    let title = self
+      .model
+      .threads()
+      .get(&thread)
+      .map_or("", |thread| thread.title.as_str());
+
+    let runs = self
+      .model
+      .runs()
+      .values()
+      .filter(|run| run.thread == thread)
+      .flat_map(|run| {
+        let answer = run
+          .transcript
+          .items()
+          .iter()
+          .filter_map(|item| match item {
+            Item::Message { text } => Some(text.trim()),
+            _ => None,
+          })
+          .collect::<Vec<&str>>()
+          .join("\n\n");
+
+        [format!("## You\n\n{}", run.prompt.trim())]
+          .into_iter()
+          .chain((!answer.is_empty()).then(|| format!("## Agent\n\n{answer}")))
+      });
+
+    [format!("# {title}")]
+      .into_iter()
+      .chain(runs)
+      .collect::<Vec<String>>()
+      .join("\n\n")
+      + "\n"
+  }
   pub(crate) fn mention(&self) -> Option<&str> {
     let text = &self.composer.text;
 
@@ -528,7 +565,7 @@ impl State {
       badge: 0,
       base: None,
       branches: HashMap::new(),
-      choice: 0,
+      choice: Highlight::default(),
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
@@ -1197,6 +1234,7 @@ fn matching<'a>(files: &'a [String], query: &str) -> Vec<&'a str> {
 mod tests {
   use {
     super::*,
+    indoc::indoc,
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
   };
 
@@ -1293,6 +1331,40 @@ mod tests {
     case("~/bar", "/foo/bar");
     case("~bar", "~bar");
     case("/bar", "/bar");
+  }
+
+  #[test]
+  fn markdown() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    assert_eq!(
+      state.markdown(state.thread().unwrap()),
+      indoc! {"
+        # Port sidebar to SplitView
+
+        ## You
+
+        Port the sidebar to SplitView and draw thread status with our own glyphs.
+
+        ## Agent
+
+        Done. The sidebar is a `SplitView` now, and rows draw their status through `RowStatus::Other`, so the glyphs match the rest of the app.
+
+        ```rust
+        SplitView::new(main)
+          .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))
+          .build(&k)
+        ```
+
+        The pane springs open on `GLIDE` and keeps its width between launches.
+
+        ## You
+
+        Now make rows re-sort when a thread starts waiting, with a spring.
+      "},
+    );
   }
 
   #[test]

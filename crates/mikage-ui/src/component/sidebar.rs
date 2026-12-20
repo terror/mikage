@@ -134,7 +134,7 @@ fn now_row(s: &State, theme: &Theme) -> El {
     .on_press(|s: &mut State| s.select(Selection::Now))
 }
 
-fn badge(theme: &Theme, name: &str) -> El {
+pub(crate) fn badge(theme: &Theme, name: &str) -> El {
   let p = theme.palette;
 
   let initial = name
@@ -270,7 +270,7 @@ fn search(s: &State, theme: &Theme) -> El {
         .child(text("Search").font(typography::BODY).color(p.ink_secondary))
         .on_press(|s: &mut State, tx: &mut Tx| {
           s.palette = Visibility::Shown;
-          s.choice = 0;
+          s.choice = Highlight::default();
           s.query = TextEdit::default();
           tx.focus_when_shown("palette-input", false);
         }),
