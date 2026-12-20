@@ -99,7 +99,9 @@ word of the prompt picks what it does:
 `Fixture` tests of native steering. It answers `get_state` (the model from
 `MODEL`, `foo` when unset; none when empty), the model, thinking-level and
 command lists, `set_model`, `abort` (settling aborted) and `clear_queue`.
-A `prompt` of `ask` opens a `confirm` dialog; a `prompt` or `steer` of
+A `prompt` of `ask` opens a `confirm` dialog; `error` and `length` end the
+assistant message with that stop reason (`error` with the message `bar`) and
+settle; a `prompt` or `steer` of
 `wait` streams `wait` and holds, and anything else streams `bar` and settles. A `steer` is
 queued and read at once, with a `queue_update` for each.
 
@@ -1241,6 +1243,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
+- `crates/mikage-provider-pi/src/pi.rs::stop_reason` (Pi's `error` and
+  `length`)
 
 **`run.cancel`** Stop a run.
 

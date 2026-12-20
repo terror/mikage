@@ -1,381 +1,42 @@
 use super::*;
 
-type Accepting = Pin<Box<dyn Future<Output = Result<Option<Accepted>>> + Send>>;
-
 pub(crate) struct PiSession {
   capabilities: Capabilities,
   dialogs: Dialogs,
-  interrupts: mpsc::UnboundedSender<RunId>,
   mode: Mutex<PiMode>,
   rpc: Arc<Rpc>,
   steers: mpsc::UnboundedSender<(RunId, TurnInput)>,
-  stop: Mutex<Option<oneshot::Sender<()>>>,
-  task: Mutex<Option<JoinHandle<()>>>,
-  turns: mpsc::UnboundedSender<TurnInput>,
+  worker: Worker,
 }
 
 impl PiSession {
-  fn dialog(
-    dialogs: &Dialogs,
-    events: &mpsc::UnboundedSender<ProviderEvent>,
-    id: String,
-    method: DialogMethod,
-    title: String,
-    options: Vec<String>,
-  ) {
-    let (dialog, options) = match method {
-      DialogMethod::Confirm => (
-        Dialog::Confirm,
-        vec![
-          ApprovalOption {
-            id: "allow".into(),
-            kind: ApprovalOptionKind::AllowOnce,
-            name: "Allow".into(),
-          },
-          ApprovalOption {
-            id: "reject".into(),
-            kind: ApprovalOptionKind::RejectOnce,
-            name: "Reject".into(),
-          },
-        ],
-      ),
-      DialogMethod::Select => (
-        Dialog::Select,
-        options
-          .into_iter()
-          .map(|option| ApprovalOption {
-            id: option.clone(),
-            kind: ApprovalOptionKind::Other,
-            name: option,
-          })
-          .collect(),
-      ),
-      DialogMethod::Editor | DialogMethod::Input => (Dialog::Input, Vec::new()),
-      DialogMethod::Unknown => return,
-    };
-
-    let request = ApprovalId::generate();
-
-    dialogs.lock().unwrap().insert(request, (id, dialog));
-
-    events
-      .send(ProviderEvent::RequestOpened {
-        detail: ToolDetail::default(),
-        input: dialog == Dialog::Input,
-        options,
-        request,
-        title,
-      })
-      .ok();
-  }
-
-  fn outcome(
-    aborted: bool,
-    failure: Option<String>,
-    stop_reason: StopReason,
-  ) -> TurnOutcome {
-    match (aborted, failure) {
-      (true, _) => TurnOutcome::Completed {
-        stop_reason: StopReason::Cancelled,
-      },
-      (false, Some(message)) => TurnOutcome::Failed { message },
-      (false, None) => TurnOutcome::Completed { stop_reason },
-    }
-  }
-
-  async fn pump(
-    rpc: Arc<Rpc>,
-    mut channels: Channels,
-    events: mpsc::UnboundedSender<ProviderEvent>,
-    dialogs: Dialogs,
-  ) {
-    let mut current = None::<RunId>;
-
-    let mut accepting = None::<Accepting>;
-
-    let mut interrupted = None::<RunId>;
-
-    let mut failure = None::<String>;
-
-    let mut stop_reason = StopReason::EndTurn;
-
-    let mut steering = VecDeque::<RunId>::new();
-
-    loop {
-      tokio::select! {
-        biased;
-        record = channels.records.recv() => match record {
-          Some(Record::AgentSettled { aborted }) => {
-            let Some(run) = current.take() else {
-              continue;
-            };
-
-            if !steering.is_empty() {
-              steering.clear();
-
-              rpc.send(ClearQueue).await.ok();
-            }
-
-            let outcome = Self::outcome(aborted, failure.take(), stop_reason);
-
-            events.send(ProviderEvent::TurnEnded { outcome, run }).ok();
-          }
-          Some(Record::ExtensionUiRequest {
-            id,
-            message,
-            method,
-            options,
-            title,
-          }) => {
-            let message = message.filter(|message| !message.is_empty());
-
-            let title = match (title, message) {
-              (Some(title), Some(message)) => format!("{title}\n\n{message}"),
-              (Some(text), None) | (None, Some(text)) => text,
-              (None, None) => String::new(),
-            };
-
-            Self::dialog(&dialogs, &events, id, method, title, options);
-          }
-          Some(Record::MessageEnd { message }) if message.role == Role::Assistant => {
-            match message.stop_reason {
-              Some(PiStopReason::Error) => {
-                failure = Some(message.error.unwrap_or_default());
-              }
-              Some(PiStopReason::Length) => stop_reason = StopReason::MaxTokens,
-              _ => stop_reason = StopReason::EndTurn,
-            }
-          }
-          Some(Record::QueueUpdate { steering: queued }) => {
-            while steering.len() > queued.len() {
-              let (Some(run), Some(next)) = (current, steering.pop_front()) else {
-                break;
-              };
-
-              let outcome = Self::outcome(false, failure.take(), stop_reason);
-
-              events
-                .send(ProviderEvent::TurnSteered { next, outcome, run })
-                .ok();
-
-              current = Some(next);
-
-              stop_reason = StopReason::EndTurn;
-            }
-          }
-          Some(Record::MessageUpdate { update }) => {
-            let event = match update {
-              Update::TextDelta { delta } => AgentEvent::MessageChunk { text: delta },
-              Update::ThinkingDelta { delta } => {
-                AgentEvent::ThoughtChunk { text: delta }
-              }
-              Update::Unknown => continue,
-            };
-
-            events.send(ProviderEvent::ItemDelta { event }).ok();
-          }
-          Some(Record::ToolExecutionEnd { error, result, tool }) => {
-            events
-              .send(ProviderEvent::ItemDelta {
-                event: normalize::ended(tool, error, result),
-              })
-              .ok();
-          }
-          Some(Record::ToolExecutionStart { args, name, tool }) => {
-            events
-              .send(ProviderEvent::ItemDelta {
-                event: normalize::started(tool, &name, &args),
-              })
-              .ok();
-          }
-          Some(_) => {}
-          None => break,
-        },
-        accepted = async { accepting.as_mut().unwrap().as_mut().await },
-          if accepting.is_some() =>
-        {
-          accepting = None;
-
-          let outcome = match accepted {
-            Ok(Some(Accepted {
-              disposition: Disposition::Handled,
-            })) => {
-              TurnOutcome::Completed {
-                stop_reason: StopReason::EndTurn,
-              }
-            }
-            Ok(_) => continue,
-            Err(error) => TurnOutcome::Failed {
-              message: error.to_string(),
-            },
-          };
-
-          if let Some(run) = current.take() {
-            events.send(ProviderEvent::TurnEnded { outcome, run }).ok();
-          }
-        }
-        Some(run) = channels.interrupts.recv() => {
-          let steered = steering.contains(&run);
-
-          if current != Some(run) && !steered {
-            interrupted = Some(run);
-            continue;
-          }
-
-          let clear = !steering.is_empty();
-
-          steering.clear();
-
-          let rpc = rpc.clone();
-
-          tokio::spawn(async move {
-            if clear {
-              rpc.send(ClearQueue).await.ok();
-            }
-
-            if !steered {
-              rpc.request(Abort).await.ok();
-            }
-          });
-        }
-        turn = channels.turns.recv(), if current.is_none() => {
-          let Some(TurnInput {
-            attachments,
-            handoff,
-            run,
-            text,
-          }) = turn
-          else {
-            break;
-          };
-
-          if interrupted == Some(run) {
-            events
-              .send(ProviderEvent::TurnEnded {
-                outcome: TurnOutcome::Completed {
-                  stop_reason: StopReason::Cancelled,
-                },
-                run,
-              })
-              .ok();
-
-            continue;
-          }
-
-          let attachments = match attachments
-            .iter()
-            .map(|attachment| mikage_provider::Content::read(attachment, true))
-            .collect::<mikage_provider::Result<Vec<mikage_provider::Content>>>()
-          {
-            Ok(attachments) => attachments,
-            Err(error) => {
-              events
-                .send(ProviderEvent::TurnEnded {
-                  outcome: TurnOutcome::Failed {
-                    message: ErrorChain(&error).to_string(),
-                  },
-                  run,
-                })
-                .ok();
-
-              continue;
-            }
-          };
-
-          let message = match handoff {
-            Some(handoff) => format!("{handoff}\n\n{text}"),
-            None => text,
-          };
-
-          let prompt = Prompt::new(message, attachments);
-
-          current = Some(run);
-
-          failure = None;
-
-          stop_reason = StopReason::EndTurn;
-
-          let rpc = rpc.clone();
-
-          accepting = Some(Box::pin(async move {
-            rpc.request(prompt).await
-          }));
-        }
-        Some((run, turn)) = channels.steers.recv() => {
-          if current != Some(run) {
-            continue;
-          }
-
-          let Ok(attachments) = turn
-            .attachments
-            .iter()
-            .map(|attachment| mikage_provider::Content::read(attachment, true))
-            .collect::<mikage_provider::Result<Vec<mikage_provider::Content>>>()
-          else {
-            continue;
-          };
-
-          let accepted = rpc
-            .request(Steer(Prompt::new(turn.text, attachments)))
-            .await;
-
-          if matches!(
-            accepted,
-            Ok(Some(Accepted {
-              disposition: Disposition::Queued,
-            })),
-          ) {
-            steering.push_back(turn.run);
-          }
-        }
-        _ = &mut channels.stop => break,
-      }
-    }
-
-    if let Some(run) = current {
-      events
-        .send(ProviderEvent::TurnEnded {
-          outcome: TurnOutcome::Failed {
-            message: "session ended".into(),
-          },
-          run,
-        })
-        .ok();
-    }
-
-    dialogs.lock().unwrap().clear();
-
-    rpc.kill().await;
-  }
-
   pub(crate) fn spawn(
     rpc: Arc<Rpc>,
     records: mpsc::UnboundedReceiver<Record>,
     events: mpsc::UnboundedSender<ProviderEvent>,
     mode: PiMode,
   ) -> Self {
-    let (interrupts, interrupted) = mpsc::unbounded_channel();
-
     let (steers, steered) = mpsc::unbounded_channel();
-
-    let (turns, turned) = mpsc::unbounded_channel();
-
-    let (stop, stopped) = oneshot::channel();
 
     let dialogs = Dialogs::default();
 
-    let task = tokio::spawn(Self::pump(
-      rpc.clone(),
-      Channels {
-        interrupts: interrupted,
+    let worker = Worker::spawn(|controls| {
+      Pump {
+        accepting: None,
+        controls,
+        current: None,
+        dialogs: dialogs.clone(),
+        events,
+        failure: None,
+        interrupted: None,
         records,
+        rpc: rpc.clone(),
+        steering: VecDeque::new(),
         steers: steered,
-        stop: stopped,
-        turns: turned,
-      },
-      events,
-      dialogs.clone(),
-    ));
+        stop_reason: StopReason::EndTurn,
+      }
+      .run()
+    });
 
     Self {
       capabilities: [
@@ -388,13 +49,10 @@ impl PiSession {
       .into_iter()
       .collect(),
       dialogs,
-      interrupts,
       mode: Mutex::new(mode),
       rpc,
       steers,
-      stop: Mutex::new(Some(stop)),
-      task: Mutex::new(Some(task)),
-      turns,
+      worker,
     }
   }
 }
@@ -405,17 +63,7 @@ impl Session for PiSession {
   }
 
   fn close(&self) -> BoxFuture<'_, ()> {
-    Box::pin(async move {
-      if let Some(stop) = self.stop.lock().unwrap().take() {
-        stop.send(()).ok();
-      }
-
-      let task = self.task.lock().unwrap().take();
-
-      if let Some(task) = task {
-        task.await.ok();
-      }
-    })
+    Box::pin(self.worker.close())
   }
 
   fn configure(
@@ -471,11 +119,7 @@ impl Session for PiSession {
   }
 
   fn interrupt(&self, run: RunId) -> mikage_provider::Result {
-    self
-      .interrupts
-      .send(run)
-      .ok()
-      .context(mikage_provider::error::SessionClosed)
+    self.worker.interrupt(run)
   }
 
   fn respond(
@@ -519,11 +163,7 @@ impl Session for PiSession {
   }
 
   fn start_turn(&self, turn: TurnInput) -> mikage_provider::Result {
-    self
-      .turns
-      .send(turn)
-      .ok()
-      .context(mikage_provider::error::SessionClosed)
+    self.worker.start_turn(turn)
   }
 
   fn steer(&self, run: RunId, turn: TurnInput) -> mikage_provider::Result {

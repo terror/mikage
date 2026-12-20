@@ -1,17 +1,17 @@
 use {
   self::{
-    abort::Abort, accepted::Accepted, channels::Channels,
-    clear_queue::ClearQueue, command_entry::CommandEntry, commands::Commands,
-    content::Content, dialog::Dialog, dialog_answer::DialogAnswer,
-    dialog_method::DialogMethod, dialogs::Dialogs, disposition::Disposition,
-    envelope::Envelope, extension_ui_response::ExtensionUiResponse,
+    abort::Abort, accepted::Accepted, clear_queue::ClearQueue,
+    command_entry::CommandEntry, commands::Commands, content::Content,
+    dialog::Dialog, dialog_answer::DialogAnswer, dialog_method::DialogMethod,
+    dialogs::Dialogs, disposition::Disposition, envelope::Envelope,
+    extension_ui_response::ExtensionUiResponse,
     get_available_models::GetAvailableModels,
     get_available_thinking_levels::GetAvailableThinkingLevels,
     get_commands::GetCommands, get_state::GetState, image::Image,
     message::Message, model::Model, models::Models, pi_command::PiCommand,
     pi_mode::PiMode, pi_session::PiSession, pi_stop_reason::PiStopReason,
-    pi_tool::PiTool, prompt::Prompt, record::Record, response::Response,
-    role::Role, rpc::Rpc, set_model::SetModel,
+    pi_tool::PiTool, prompt::Prompt, pump::Pump, record::Record,
+    response::Response, role::Role, rpc::Rpc, set_model::SetModel,
     set_thinking_level::SetThinkingLevel, spawn::Spawn, state::State,
     steer::Steer, thinking_levels::ThinkingLevels, tool_result::ToolResult,
     update::Update,
@@ -24,8 +24,9 @@ use {
     StopReason, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
   mikage_provider::{
-    BoxFuture, Driver, ErrorChain, Harness, OpenSession, Opened, ProcessGroup,
-    ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome, command_line,
+    BoxFuture, Controls, Driver, ErrorChain, Harness, OpenSession, Opened,
+    ProcessGroup, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome,
+    Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -52,7 +53,6 @@ use {
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
     sync::{mpsc, oneshot},
-    task::JoinHandle,
   },
 };
 
@@ -60,7 +60,6 @@ pub use self::{error::Error, pi::Pi};
 
 mod abort;
 mod accepted;
-mod channels;
 mod clear_queue;
 mod command_entry;
 mod commands;
@@ -89,6 +88,7 @@ mod pi_session;
 mod pi_stop_reason;
 mod pi_tool;
 mod prompt;
+mod pump;
 mod record;
 mod response;
 mod role;

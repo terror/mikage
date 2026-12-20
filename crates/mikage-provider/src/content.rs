@@ -21,6 +21,16 @@ impl Content {
       mime,
     })
   }
+
+  pub fn read_all(
+    attachments: &[Attachment],
+    images: bool,
+  ) -> Result<Vec<Self>> {
+    attachments
+      .iter()
+      .map(|attachment| Self::read(attachment, images))
+      .collect()
+  }
 }
 
 #[cfg(test)]
@@ -54,6 +64,11 @@ mod tests {
     assert_eq!(
       Content::read(&image, false).unwrap(),
       Content::File(image.clone()),
+    );
+
+    assert_eq!(
+      Content::read_all(std::slice::from_ref(&file), true).unwrap(),
+      vec![Content::File(file.clone())],
     );
 
     assert_eq!(Content::read(&file, true).unwrap(), Content::File(file));

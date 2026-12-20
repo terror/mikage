@@ -491,4 +491,45 @@ mod tests {
       },
     );
   }
+
+  #[tokio::test]
+  async fn stop_reason() {
+    async fn case(opened: &mut Opened, text: &str, outcome: TurnOutcome) {
+      let run = RunId::generate();
+
+      opened
+        .session
+        .start_turn(TurnInput::new(run, text))
+        .unwrap();
+
+      assert_eq!(
+        opened.events.recv().await.unwrap(),
+        ProviderEvent::TurnEnded { outcome, run },
+      );
+    }
+
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Pi::default().open(open(&dir, "foo")).await.unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    case(
+      &mut opened,
+      "error",
+      TurnOutcome::Failed {
+        message: "bar".into(),
+      },
+    )
+    .await;
+
+    case(
+      &mut opened,
+      "length",
+      TurnOutcome::Completed {
+        stop_reason: StopReason::MaxTokens,
+      },
+    )
+    .await;
+  }
 }

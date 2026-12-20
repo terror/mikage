@@ -62,6 +62,14 @@ while IFS= read -r line; do
           chunk ask
           printf '{"type":"extension_ui_request","id":"bar","method":"confirm","title":"baz"}\n'
           ;;
+        *'"message":"error"'*)
+          printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"bar"}}\n'
+          settled false
+          ;;
+        *'"message":"length"'*)
+          printf '{"type":"message_end","message":{"role":"assistant","stopReason":"length"}}\n'
+          settled false
+          ;;
         *'"message":"wait"'*) chunk wait ;;
         *) chunk bar; settled false ;;
       esac

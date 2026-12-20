@@ -18,29 +18,34 @@ use {
     pin::Pin,
     process::{Child, Command, Output, Stdio},
     str::FromStr,
-    sync::{PoisonError, RwLock},
+    sync::{Mutex, PoisonError, RwLock},
     time::Duration,
   },
-  tokio::sync::mpsc,
+  tokio::{
+    sync::{mpsc, oneshot},
+    task::JoinHandle,
+  },
 };
 
 #[cfg(feature = "conformance")]
 pub use self::conformance::conformance;
 
 pub use self::{
-  command_line::command_line, content::Content, driver::Driver,
-  driver_kind::DriverKind, error::Error, error_chain::ErrorChain,
-  harness::Harness, instructions::Instructions, mcp::Mcp,
-  open_session::OpenSession, opened::Opened, process_group::ProcessGroup,
-  provider_event::ProviderEvent, session::Session, spawn_ext::SpawnExt,
-  turn_input::TurnInput, turn_outcome::TurnOutcome, version::Version,
-  version_error::VersionError, version_range::VersionRange, versions::Versions,
+  command_line::command_line, content::Content, controls::Controls,
+  driver::Driver, driver_kind::DriverKind, error::Error,
+  error_chain::ErrorChain, harness::Harness, instructions::Instructions,
+  mcp::Mcp, open_session::OpenSession, opened::Opened,
+  process_group::ProcessGroup, provider_event::ProviderEvent, session::Session,
+  spawn_ext::SpawnExt, turn_input::TurnInput, turn_outcome::TurnOutcome,
+  version::Version, version_error::VersionError, version_range::VersionRange,
+  versions::Versions, worker::Worker,
 };
 
 mod command_line;
 #[cfg(feature = "conformance")]
 mod conformance;
 mod content;
+mod controls;
 mod driver;
 mod driver_kind;
 pub mod error;
@@ -60,6 +65,7 @@ mod version;
 mod version_error;
 mod version_range;
 mod versions;
+mod worker;
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 

@@ -1,7 +1,7 @@
 use {
   self::{
-    acp_session::AcpSession, channels::Channels, envelope::Envelope,
-    pending::Pending, writer::Writer,
+    acp_session::AcpSession, envelope::Envelope, pending::Pending, pump::Pump,
+    writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -15,9 +15,9 @@ use {
     ToolKind,
   },
   mikage_provider::{
-    BoxFuture, Content, Driver, ErrorChain, Harness, Instructions, Mcp,
-    OpenSession, Opened, ProcessGroup, ProviderEvent, Session, SpawnExt,
-    TurnInput, TurnOutcome, command_line,
+    BoxFuture, Content, Controls, Driver, ErrorChain, Harness, Instructions,
+    Mcp, OpenSession, Opened, ProcessGroup, ProviderEvent, Session, SpawnExt,
+    TurnInput, TurnOutcome, Worker, command_line,
   },
   serde::{Deserialize, Serialize, de::DeserializeOwned},
   serde_json::Value,
@@ -39,7 +39,6 @@ use {
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     process::{Child, Command},
     sync::{mpsc, oneshot},
-    task::JoinHandle,
   },
 };
 
@@ -55,7 +54,6 @@ pub use {
 mod acp;
 mod acp_session;
 mod agent;
-mod channels;
 mod client;
 mod connection;
 mod envelope;
@@ -67,6 +65,7 @@ mod normalize;
 mod notification;
 mod pending;
 mod permission;
+mod pump;
 mod writer;
 
 type Modes = Arc<Mutex<Option<v1::SessionModeState>>>;
