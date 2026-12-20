@@ -30,19 +30,19 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
 | [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 13 | 30 | 34 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 14 | 30 | 33 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
 | [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 80 | 253 | 574 | 17 | 35 | 959 |
+| **Total** | 81 | 253 | 573 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 54 | 164 | 165 | 3 | 3 | 389 |
+| core | 55 | 164 | 164 | 3 | 3 | 389 |
 | common | 18 | 80 | 282 | 6 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
@@ -131,7 +131,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 ### Command palette
 
 - `done` **Open and close** (core). ⌘K or `search` opens `palette` with `Search commands, projects, and threads...`, grouped results and the footer `↑↓ Navigate · Enter Select · Esc Close`. Pages show `palette-back`, `Backspace Back · Esc Back`, and Backspace on an empty query goes back (flows `app.palette`; component/palette.rs, view.rs). Measured: 576 wide at y=100, radius 16. mikage matches.
-- `partial` **Root list** (core). Actions, shown only when available: New thread in PROJECT, New thread without a project, Go to what needs you, Retry failed run, Copy thread, Pin/Unpin thread, Settle thread, Copy other ▸, Open in EDITOR, Add project, Change appearance ▸, Toggle thread details, diff panel, terminal, sidebar (action.rs). Then Projects and Threads (every thread, including settled ones, needs-you first) (state.rs). Missing: Recent Threads capped at 12 with branch and "Current thread" first (current is marked but not ordered by visit), New thread in… ▸, Find in thread, Go to file, Search project contents, New project, Open settings, Project settings, Pin project, Snooze, Archive, Delete, Restart agent session, focus area actions. Measured: 32-tall rows, radius 8, 16 icons, keycaps; footer `↑ ↓ Navigate · Enter Select · Esc Close`. mikage matches.
+- `partial` **Root list** (core). Actions, shown only when available: New thread in PROJECT, New thread without a project, Go to what needs you, Retry failed run, Find in thread, Copy thread, Pin/Unpin thread, Settle thread, Copy other ▸, Open in EDITOR, Add project, Change appearance ▸, Toggle thread details, diff panel, terminal, sidebar (action.rs). Then Projects and Threads (every thread, including settled ones, needs-you first) (state.rs). Missing: Recent Threads capped at 12 with branch and "Current thread" first (current is marked but not ordered by visit), New thread in… ▸, Go to file, Search project contents, New project, Open settings, Project settings, Pin project, Snooze, Archive, Delete, Restart agent session, focus area actions. Measured: 32-tall rows, radius 8, 16 icons, keycaps; footer `↑ ↓ Navigate · Enter Select · Esc Close`. mikage matches.
 - `partial` **Unified search** (core). Typing searches Actions, Settings rows (`Editor` in General, `Color scheme` in Appearance, found by name, pane or "Settings"), Projects and Threads by title or project (state.rs). Missing: "Suggestions" (page options inline, such as `Change appearance: Dark`) and "In messages" (see **Sidebar thread search**). The empty copy is `Nothing called "QUERY".` with `New thread "QUERY"`, worded per design §9.20.
 - `missing` **Actions-only filter** (common). A leading ">" is matched literally.
 - `missing` **Restart agent session** (niche). `end-session` exists over the protocol (flows `harness.session-end`) but has no app action.
@@ -391,7 +391,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `missing` **Open at your last message** (niche). No setting; threads open at the end.
 - `missing` **Keyboard scrolling from the composer** (common). PageUp/PageDown/Home/End are not routed from the composer to the transcript (`view.rs` has no handling).
 - `missing` **Timeline minimap** (common). No minimap or turn navigation.
-- `missing` **Find in thread** (core). No find; the palette lists no find action.
+- `done` **Find in thread** (core). ⌘F, or `Find in thread` in the palette, opens `find` at the top right of the transcript (rune-kit's `FindBar`; component/finder.rs): `Find in thread`, `N of M` or `No matches`, `Previous match`, `Next match` and `Close find`. Typing highlights every match in prompts, answers, thoughts and tool detail (command, input, target, output and edit diffs), in `find.match`, the current one in `find.current`, and moves to the first; Enter and ⌘G go to the next, ⇧Enter and ⇧⌘G to the previous, opening the turn fold, summary, thought or tool row and `Show all` that hold it and scrolling it into view; Escape closes it and clears the query (find.rs, state.rs; flow `app.find`). "Searching…" and "Search failed" do not apply: the search is local and synchronous. mikage has no tool-call visibility setting to override.
 - `missing` **Prompt deep links** (niche). mikage registers no URL scheme, so there is nothing to link to.
 
 ### Thread titles

@@ -31,6 +31,10 @@ pub(crate) const FILL_PRESS: Swatch = Swatch::new(0xffff_ff17, 0x0000_0014);
 
 pub(crate) const FILL_SELECTED: Swatch = Swatch::new(0xffff_ff14, 0x0000_000f);
 
+pub(crate) const FIND_CURRENT: Swatch = Swatch::new(0xf0c4_5480, 0xf0c4_54e6);
+
+pub(crate) const FIND_MATCH: Swatch = Swatch::new(0xf0c4_5433, 0xf0c4_5466);
+
 pub(crate) const FOCUS: Swatch = Swatch::new(0xffff_ff73, 0x0000_008c);
 
 pub(crate) const INK: Swatch = Swatch::new(0xf5f5_f5ff, 0x1a1a_1aff);
@@ -96,6 +100,8 @@ pub(crate) const ALL: &[(&str, Swatch)] = &[
   ("fill.hover", FILL_HOVER),
   ("fill.press", FILL_PRESS),
   ("fill.selected", FILL_SELECTED),
+  ("find.current", FIND_CURRENT),
+  ("find.match", FIND_MATCH),
   ("focus", FOCUS),
   ("ink", INK),
   ("ink.disabled", INK_DISABLED),

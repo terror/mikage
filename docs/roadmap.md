@@ -387,6 +387,8 @@ Features:
 - [Virtualized timeline](parity.md#layout-and-timeline-structure), [Paged history](parity.md#layout-and-timeline-structure) and
   [Keyboard scrolling from the composer](parity.md#scrolling-and-navigation).
 - [Find in thread](parity.md#scrolling-and-navigation) and [Stick to bottom](parity.md#scrolling-and-navigation).
+  Find is done (`app.find`, `--scene find`): ⌘F, highlights across prompts,
+  answers, thoughts and tool detail, Enter and ⌘G to move, folds open on the way.
 - Polish: [To-do checklist row](parity.md#plans-and-to-do-lists), [Assistant message](parity.md#assistant-messages-and-markdown),
   [Markdown rendering](parity.md#assistant-messages-and-markdown), [File links](parity.md#assistant-messages-and-markdown),
   [External links](parity.md#assistant-messages-and-markdown), [Tables](parity.md#assistant-messages-and-markdown).

@@ -72,6 +72,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("demo", |s| detached(s, demo)),
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
+  ("find", |s| detached(s, find)),
   ("hero", |s| detached(s, hero)),
   ("inspector", |s| detached(s, inspector)),
   ("now", |s| detached(s, now)),
@@ -205,6 +206,21 @@ pub(crate) fn empty(_: &mut State) {}
 pub(crate) fn failed(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.failed));
+}
+
+pub(crate) fn find(s: &mut State) {
+  demo(s);
+
+  s.find = Some(Find {
+    current: None,
+    query: TextEdit::new("spring"),
+  });
+
+  let hit = s.hits().pop();
+
+  if let Some(find) = &mut s.find {
+    find.current = hit.map(|hit| hit.spot);
+  }
 }
 
 pub(crate) fn hero(s: &mut State) {

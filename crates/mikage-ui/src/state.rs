@@ -41,6 +41,7 @@ pub(crate) struct State {
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
+  pub(crate) find: Option<Find>,
   pub(crate) harness: HarnessName,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) inspector: Visibility,
@@ -386,6 +387,10 @@ impl State {
       .collect::<Vec<SessionId>>();
 
     self.request(Request::Close { sessions, thread });
+  }
+
+  pub(crate) fn close_find(&mut self) {
+    self.find = None;
   }
 
   pub(crate) fn close_palette(&mut self) {
@@ -748,6 +753,24 @@ impl State {
     }
   }
 
+  pub(crate) fn highlights(
+    &self,
+    site: &str,
+    source: &str,
+  ) -> Vec<(Vec<Range<usize>>, markdown::Highlight)> {
+    self
+      .find
+      .as_ref()
+      .map_or_default(|find| find.highlights(site, source))
+  }
+
+  pub(crate) fn hits(&self) -> Vec<Hit> {
+    match (&self.find, self.thread()) {
+      (Some(find), Some(thread)) => find.hits(&transcript::sites(self, thread)),
+      _ => Vec::new(),
+    }
+  }
+
   pub(crate) fn ignored(&self, run: RunId, now: i64) -> bool {
     self
       .stopping
@@ -906,6 +929,19 @@ impl State {
       + "\n"
   }
 
+  pub(crate) fn marks(
+    &self,
+    theme: &Theme,
+    site: &str,
+    text: &str,
+    window: &Range<usize>,
+  ) -> Vec<TextHighlight> {
+    self
+      .find
+      .as_ref()
+      .map_or_default(|find| find.marks(theme, site, text, window))
+  }
+
   pub(crate) fn measure_terminals(&mut self, cell: f32) {
     for drawer in self.drawers.values_mut() {
       drawer.measure(cell);
@@ -993,6 +1029,7 @@ impl State {
       error: None,
       expanded: HashSet::new(),
       files: HashMap::new(),
+      find: None,
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
       link: Link::Pending,
@@ -1040,6 +1077,16 @@ impl State {
 
   pub(crate) fn offline(&self) -> bool {
     self.link == Link::Offline
+  }
+
+  pub(crate) fn open_find(&mut self, tx: &mut Tx) {
+    let find = self.find.get_or_insert_default();
+
+    find.query.anchor = 0;
+
+    find.query.focus = find.query.text.len();
+
+    tx.focus_when_shown("find", false);
   }
 
   pub(crate) fn open_palette(&mut self, page: Option<Page>, tx: &mut Tx) {
@@ -1661,6 +1708,25 @@ impl State {
     self.send(prompt, false);
   }
 
+  fn reveal(&mut self, hit: Option<Hit>, tx: &mut Tx) {
+    let Some(find) = &mut self.find else {
+      return;
+    };
+
+    let Some(hit) = hit else {
+      find.current = None;
+      return;
+    };
+
+    self.expanded.extend(hit.opens);
+
+    find.current = Some(hit.spot);
+
+    tx.release_stick_bottom("transcript");
+
+    tx.scroll_center_unless_visible_in("transcript", Find::CURRENT);
+  }
+
   pub(crate) fn rewind(&mut self, files: bool, tx: &mut Tx) {
     let Some(run) = self.rewinding.take() else {
       return;
@@ -1691,8 +1757,36 @@ impl State {
     Some((self.project()?, self.thread()))
   }
 
+  pub(crate) fn search(&mut self, tx: &mut Tx) {
+    let hit = self.hits().into_iter().next();
+
+    self.reveal(hit, tx);
+  }
+
+  pub(crate) fn seek(&mut self, forward: bool, tx: &mut Tx) {
+    let hits = self.hits();
+
+    let len = hits.len();
+
+    let at = self
+      .find
+      .as_ref()
+      .and_then(|find| find.current.as_ref())
+      .and_then(|spot| hits.iter().position(|hit| hit.spot == *spot));
+
+    let next = match (at, forward) {
+      (Some(at), true) => (at + 1) % len,
+      (Some(at), false) => (at + len - 1) % len,
+      (None, true) => 0,
+      (None, false) => len.saturating_sub(1),
+    };
+
+    self.reveal(hits.into_iter().nth(next), tx);
+  }
+
   pub(crate) fn select(&mut self, selection: Selection) {
     self.base = None;
+    self.find = None;
     self.cursor = 0;
     self.picker = false;
     self.review = false;

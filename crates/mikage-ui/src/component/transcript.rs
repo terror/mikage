@@ -27,6 +27,7 @@ pub(crate) fn answer(
   key: String,
   source: &str,
   streaming: bool,
+  highlights: Vec<(Vec<Range<usize>>, markdown::Highlight)>,
 ) -> El {
   let p = theme.palette;
 
@@ -55,6 +56,9 @@ pub(crate) fn answer(
     .syntax_theme(syntax::get(theme.dark))
     .diff(p.diff_add_wash, p.diff_del_wash)
     .diff_text(p.diff_add, p.diff_del)
+    .highlight_bg(p.find_match)
+    .highlight_current_bg(p.find_current)
+    .highlight_current_ring(None)
     .selection(p.selection);
 
   let link = p.link;
@@ -71,6 +75,7 @@ pub(crate) fn answer(
       })
     })
     .on_link_tx(follow)
+    .highlights(highlights)
     .streaming(streaming)
     .reveal(if theme.reduced_motion {
       0.0
@@ -110,7 +115,13 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
           .color(p.ink)
           .wrap()
           .w_full()
-          .selectable(true),
+          .selectable(true)
+          .text_highlights(s.marks(
+            theme,
+            &format!("run-{run}/prompt"),
+            prompt,
+            &(0..prompt.len()),
+          )),
       ),
   );
 
@@ -269,60 +280,34 @@ fn flow(
   running: bool,
   now: i64,
 ) -> Vec<El> {
-  let live = Step::live(items, running);
-
   let streaming = items.last().map(|(index, _)| *index).filter(|_| running);
 
-  let mut shown = Vec::new();
-
-  let mut group = Vec::new();
-
-  let steps = |group: &[(usize, &Item)]| {
-    work::steps(s, theme, id, &Step::plan(group, live))
-      .key(format!("run-{id}/steps-{}", group[0].0))
-  };
-
-  for &(index, item) in items {
-    let next = match item {
-      Item::Message { text } => {
-        let answer = answer(
-          theme,
-          format!("run-{id}/message-{index}"),
-          text,
-          streaming == Some(index),
-        );
-
-        if Some(index) == last {
-          reply(s, theme, id, answer, text, now)
-        } else {
-          answer
-        }
-      }
-      Item::Plan { entries } => {
-        plan::plan(theme, format!("run-{id}/plan-{index}"), entries)
-      }
-      Item::Thought { .. } | Item::ToolCall { .. } => {
-        group.push((index, item));
-        continue;
-      }
-    };
-
-    if !group.is_empty() {
-      shown.push(steps(&group));
-      group.clear();
-    }
-
-    shown.push(next);
-  }
-
-  if !group.is_empty() {
-    shown.push(steps(&group));
-  }
-
-  shown
+  Part::split(items, Step::live(items, running))
     .into_iter()
     .enumerate()
-    .map(|(n, el)| {
+    .map(|(n, part)| {
+      let el = match part {
+        Part::Message { index, text } => {
+          let key = format!("run-{id}/message-{index}");
+
+          let highlights = s.highlights(&key, text);
+
+          let answer =
+            answer(theme, key, text, streaming == Some(index), highlights);
+
+          if Some(index) == last {
+            reply(s, theme, id, answer, text, now)
+          } else {
+            answer
+          }
+        }
+        Part::Plan { entries, index } => {
+          plan::plan(theme, format!("run-{id}/plan-{index}"), entries)
+        }
+        Part::Steps { first, steps } => work::steps(s, theme, id, &steps)
+          .key(format!("run-{id}/steps-{first}")),
+      };
+
       el.mt(if n == 0 {
         0.0
       } else {
@@ -431,32 +416,16 @@ fn note(theme: &Theme, label: &str) -> El {
 fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   let p = theme.palette;
 
-  let running = run.state == RunState::Running;
+  let layout = Layout::new(s, id, run);
 
-  let transcript = if running {
-    s.streams.get(&id).unwrap_or(&run.transcript)
-  } else {
-    &run.transcript
-  };
-
-  let items = transcript.items();
+  let Layout {
+    folds,
+    items,
+    last,
+    running,
+  } = layout;
 
   let elapsed = s.timings.get(&id).map(|timing| timing.elapsed(now));
-
-  let work = items
-    .iter()
-    .filter(|item| !matches!(item, Item::Message { .. } | Item::Plan { .. }))
-    .count();
-
-  let folds = matches!(
-    run.state,
-    RunState::Completed { stop_reason } if stop_reason != StopReason::Cancelled
-  ) && work > 0;
-
-  let last = items
-    .iter()
-    .rposition(|item| matches!(item, Item::Message { .. }))
-    .filter(|_| !running);
 
   let row_first = folds
     || !matches!(
@@ -473,16 +442,10 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     })
     .motion(motion::SETTLE);
 
-  let indexed = items.iter().enumerate().collect::<Vec<_>>();
+  let indexed = layout.indexed();
 
   if folds {
-    let inside = indexed
-      .iter()
-      .filter(|(index, item)| {
-        Some(*index) != last && !matches!(item, Item::Plan { .. })
-      })
-      .copied()
-      .collect::<Vec<_>>();
+    let inside = layout.inside();
 
     let key = format!("run-{id}/fold");
 
@@ -521,14 +484,20 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     }
 
     let answers = indexed.iter().filter_map(|(index, item)| match item {
-      Item::Message { text } if Some(*index) == last => Some(reply(
-        s,
-        theme,
-        id,
-        answer(theme, format!("run-{id}/message-{index}"), text, false),
-        text,
-        now,
-      )),
+      Item::Message { text } if Some(*index) == last => {
+        let key = format!("run-{id}/message-{index}");
+
+        let highlights = s.highlights(&key, text);
+
+        Some(reply(
+          s,
+          theme,
+          id,
+          answer(theme, key, text, false, highlights),
+          text,
+          now,
+        ))
+      }
       Item::Plan { entries } => {
         Some(plan::plan(theme, format!("run-{id}/plan-{index}"), entries))
       }
@@ -611,6 +580,12 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .w_full()
     .child(head)
     .child(body)
+}
+
+fn runs(s: &State, thread: ThreadId) -> impl Iterator<Item = (&RunId, &Run)> {
+  s.model.runs().iter().filter(move |(_, run)| {
+    run.thread == thread && !run.rewound && run.state != RunState::Queued
+  })
 }
 
 fn sender(s: &State, thread: ThreadId) -> &str {
@@ -697,6 +672,62 @@ fn stamp(theme: &Theme, at: i64, now: i64) -> El {
     .help(stamp.long())
 }
 
+pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
+  let mut sites = Vec::new();
+
+  for (&id, run) in runs(s, thread) {
+    let task = match run.origin {
+      Origin::Task { task } => s.model.tasks().get(&task),
+      Origin::Agent { .. } | Origin::Automation { .. } | Origin::User => None,
+    };
+
+    if task.is_none_or(|task| task.parent != run.thread) {
+      sites.push(Site::text(
+        format!("run-{id}/prompt"),
+        &run.prompt,
+        Vec::new(),
+      ));
+    }
+
+    let layout = Layout::new(s, id, run);
+
+    let (items, opens) = if layout.folds {
+      (layout.inside(), vec![format!("run-{id}/fold")])
+    } else {
+      (layout.indexed(), Vec::new())
+    };
+
+    for part in Part::split(&items, Step::live(&items, layout.running)) {
+      match part {
+        Part::Message { index, text } => sites.push(Site::markdown(
+          format!("run-{id}/message-{index}"),
+          text,
+          opens.clone(),
+        )),
+        Part::Plan { .. } => {}
+        Part::Steps { steps, .. } => {
+          for step in &steps {
+            work::sites(id, step, &opens, &mut sites);
+          }
+        }
+      }
+    }
+
+    if layout.folds
+      && let Some(index) = layout.last
+      && let Some(Item::Message { text }) = layout.items.get(index)
+    {
+      sites.push(Site::markdown(
+        format!("run-{id}/message-{index}"),
+        text,
+        Vec::new(),
+      ));
+    }
+  }
+
+  sites
+}
+
 pub(crate) fn transcript(
   s: &State,
   theme: &Theme,
@@ -704,10 +735,6 @@ pub(crate) fn transcript(
   now: i64,
   inset: f32,
 ) -> El {
-  let runs = s.model.runs().iter().filter(|(_, run)| {
-    run.thread == thread && !run.rewound && run.state != RunState::Queued
-  });
-
   col()
     .key("transcript")
     .w_full()
@@ -716,13 +743,9 @@ pub(crate) fn transcript(
     .pt(space::SPACE_10)
     .pb(space::SPACE_12)
     .items_center()
-    .child(
-      col()
-        .w_full()
-        .max_w(COLUMN)
-        .gap(space::SPACE_8)
-        .children(runs.map(|(id, data)| run(s, theme, *id, data, now))),
-    )
+    .child(col().w_full().max_w(COLUMN).gap(space::SPACE_8).children(
+      runs(s, thread).map(|(id, data)| run(s, theme, *id, data, now)),
+    ))
     .scroll(ScrollSpec::stick_bottom())
     .on_scroll_offset({
       let scrolled = s.scrolled.clone();

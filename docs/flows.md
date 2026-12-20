@@ -162,7 +162,7 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`inspector`, `now`, `palette`, `paused`, `picker`, `question`, `readme`, `settings`,
+`find`, `inspector`, `now`, `palette`, `paused`, `picker`, `question`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -2828,7 +2828,8 @@ Behaviour:
   `palette-group-Threads`; rows are `palette-N` and `palette-footer` shows key
   hints. Threads that need you sort first.
 - Actions are listed only when available: `New thread in PROJECT` (⇧⌘N, also
-  ⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Copy thread`
+  ⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
+  thread` (⌘F, `app.find`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` (⇧⌘S), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Change appearance` (⌥⇧⌘A), `Toggle thread
@@ -3055,6 +3056,35 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::quote`
 - `crates/mikage-ui/src/component/stamp.rs::display`
 - `crates/mikage-ui/src/component/stamp.rs::long`
+
+**`app.find`** Find in thread.
+
+Behaviour:
+
+- ⌘F, or `Find in thread` in the palette, opens `find` at the top right of
+  the transcript (left of `details` when it shows) and focuses its query; ⌘F
+  again selects the query. It reads `N of M`, or `No matches`, with
+  `Previous match`, `Next match` and `Close find`.
+- Typing highlights every match, folding case, width and unaccented letters,
+  in prompts, answers (as rendered Markdown, across formatting), thoughts and
+  tool detail (a command, input, target or output, and an edit's diff), and
+  moves to the first match. Enter and ⌘G go to the next, ⇧Enter and ⇧⌘G to the
+  previous, wrapping at the ends.
+- The current match is drawn stronger and scrolled into view. A match inside
+  a closed turn fold, summary, thought or tool row, or in output lines hidden
+  behind `Show all N lines`, opens them; they stay open.
+- Escape, or `Close find`, closes it and clears the query; switching threads
+  closes it too.
+
+Verify: `--scene find`; UI script on a thread: ⌘F, type a word from a
+folded turn, Enter; the tree shows `find/status` reading `2 of N` and the
+fold open.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::find`
+- `crates/mikage-ui/src/component/work.rs::window`
+- `crates/mikage-ui/src/action.rs::available`
 
 **`app.rewind`** Edit from here.
 

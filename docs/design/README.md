@@ -204,6 +204,7 @@ One primary button per surface. The send button counts as the composer's primary
 | `danger` | #f07a72 | #b8352d | something failed | the word "Failed", the failure cross, destructive menu items |
 | `danger.wash` | #f07a7214 | #b8352d0f | (same) | failed-run block, destructive hover |
 | `link` | #0d9ab4 | #0a7c91 | a file you can open | file links in agent prose |
+| `find.match` / `find.current` | #f0c45433 / #f0c45480 | #f0c45466 / #f0c454e6 | a match of find in thread | behind matched text in the transcript; the current match is the stronger one |
 | `logo.cheek` | #ff8fa3 | #ff8fa3 | the logo | logo cheeks only |
 | `signal.connected` | #5cc98a | #1a8a4a | connected to the server | the sidebar footer dot |
 | `signal.connecting` | #f0c454 | #b07d0a | connecting | the sidebar footer dot, breathing; `danger` when offline or not connected |
@@ -979,6 +980,17 @@ the name.
 - Blinking and sleeping need the eyes as separate elements over the body (`El::cycle` or timed
   `scale_motion`) **[helper]**; ship the static mark first.
 
+### 9.24 Find bar
+
+- ⌘F over a thread. rune-kit's `FindBar` (floating: `surface.raised`, `radius-md`,
+  `shadow.pop`) **[ok]**, 340 wide, pinned 12 below the header and 12 from the right edge of
+  the main pane, or 24 left of the details card when it shows.
+- Search icon, query (placeholder "Find in thread"), "N of M" or "No matches" in `small`
+  tabular figures, then Previous, Next and Close icon buttons with their keys in the tooltip.
+- Matches sit on `find.match`, the current one on `find.current`, painted behind the glyphs
+  without reflowing text (`TextHighlight`, `Markdown::highlights`). Moving to a match opens
+  the fold, row or "Show all" that hides it and centres it unless it is already in view.
+
 ## 10. Screens
 
 Full ASCII wireframes with dimensions live with the design working files; these recipes are
@@ -1090,6 +1102,7 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 | Action | Keys |
 |---|---|
 | Command palette | ⌘K |
+| Find in thread / next / previous match | ⌘F / ↩ or ⌘G / ⇧↩ or ⇧⌘G |
 | Now | ⌘0 |
 | Thread 1 to 9 in sidebar order | ⌘1 … ⌘9 |
 | Previous / next thread | ⌥↑ / ⌥↓ (j / k in Sidebar and Now) |

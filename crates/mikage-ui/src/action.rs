@@ -7,6 +7,7 @@ pub(crate) enum Action {
   CopyPath,
   CopyThread,
   CopyThreadId,
+  FindInThread,
   NewScratchThread,
   NewThread,
   OpenEditor,
@@ -22,11 +23,12 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 15] = [
+  pub(crate) const ALL: [Self; 16] = [
     Self::NewThread,
     Self::NewScratchThread,
     Self::Review,
     Self::Retry,
+    Self::FindInThread,
     Self::CopyThread,
     Self::PinThread,
     Self::SettleThread,
@@ -52,6 +54,7 @@ impl Action {
       | Self::CopyPath
       | Self::CopyThread
       | Self::CopyThreadId
+      | Self::FindInThread
       | Self::ToggleDetails
       | Self::ToggleInspector
       | Self::ToggleTerminal => s.thread().is_some(),
@@ -90,6 +93,7 @@ impl Action {
       Self::CopyThreadId => Some(thread.to_string()),
       Self::ChangeAppearance
       | Self::CopyOther
+      | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
       | Self::OpenEditor
@@ -115,6 +119,7 @@ impl Action {
       | Self::CopyOther
       | Self::CopyPath
       | Self::CopyThreadId
+      | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
       | Self::OpenEditor
@@ -137,6 +142,7 @@ impl Action {
       Self::CopyPath | Self::OpenFolder => &component::glyph::FOLDER,
       Self::CopyThread => &component::glyph::FILE,
       Self::CopyThreadId => &component::glyph::HASH,
+      Self::FindInThread => &component::glyph::SEARCH,
       Self::NewScratchThread | Self::NewThread => &component::glyph::COMPOSE,
       Self::OpenEditor => &component::glyph::PENCIL,
       Self::PinThread => &component::glyph::PIN,
@@ -159,6 +165,7 @@ impl Action {
       | Self::OpenEditor
       | Self::ToggleDetails => &[],
       Self::CopyThread => &["⇧", "⌘", "C"],
+      Self::FindInThread => &["⌘", "F"],
       Self::NewScratchThread => &["⌥", "⌘", "N"],
       Self::NewThread => &["⇧", "⌘", "N"],
       Self::OpenFolder => &["⌘", "O"],
@@ -179,6 +186,7 @@ impl Action {
       Self::CopyPath => "Path".into(),
       Self::CopyThread => "Copy thread".into(),
       Self::CopyThreadId => "Thread ID".into(),
+      Self::FindInThread => "Find in thread".into(),
       Self::NewScratchThread => "New thread without a project".into(),
       Self::NewThread => s
         .project()
@@ -227,6 +235,7 @@ impl Action {
         };
         tx.copy(text);
       }
+      Self::FindInThread => s.open_find(tx),
       Self::NewScratchThread => s.start_scratch(),
       Self::NewThread => {
         if let Some(project) = s.project() {
@@ -290,6 +299,7 @@ mod tests {
     case(Action::ChangeAppearance, true);
     case(Action::CopyOther, false);
     case(Action::CopyPath, false);
+    case(Action::FindInThread, false);
     case(Action::NewThread, true);
     case(Action::OpenEditor, false);
   }

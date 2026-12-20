@@ -47,6 +47,14 @@ fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
           ),
       )
       .children(drawer)
+      .children(finder::finder(s, theme).map(|bar| {
+        bar.pin(
+          None,
+          Some(space::SPACE_3),
+          Some(space::SPACE_3 + inset),
+          None,
+        )
+      }))
       .children(details.map(|thread| {
         details::details(s, theme, thread).pin(
           None,
@@ -101,6 +109,11 @@ fn escape(s: &mut State, now: i64) -> bool {
 
   if s.commit_push.is_some() {
     s.commit_push = None;
+    return true;
+  }
+
+  if s.find.is_some() {
+    s.close_find();
     return true;
   }
 
@@ -207,6 +220,12 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     && s.thread().and_then(|thread| s.running(thread)).is_some()
   {
     s.submit(true);
+    return true;
+  }
+
+  if mods.cmd && !mods.alt && event.key == Key::Command('g') && s.find.is_some()
+  {
+    s.seek(!mods.shift, tx);
     return true;
   }
 
@@ -344,6 +363,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       }
       'j' => Action::ToggleTerminal.perform(s, tx),
       'd' => Action::ToggleInspector.perform(s, tx),
+      'f' => Action::FindInThread.perform(s, tx),
       'k' => {
         s.open_palette(None, tx);
         true
@@ -1541,6 +1561,230 @@ mod tests {
         .map(|key| y(&runtime, key).unwrap());
 
     assert!(before < inside && inside < after && after < rule && rule < answer);
+  }
+
+  #[test]
+  fn find() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let run = |state: &State, prompt: &str| {
+      state
+        .model
+        .runs()
+        .iter()
+        .find(|(_, run)| run.thread == thread && run.prompt.starts_with(prompt))
+        .map(|(id, _)| *id)
+        .unwrap()
+    };
+
+    let folded = run(&state, "Port the sidebar");
+
+    let running = state
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+      .map(|(id, _)| *id)
+      .unwrap();
+
+    let call = |kind: ToolKind, input: &str, output: &str| Item::ToolCall {
+      detail: ToolDetail {
+        content: vec![ToolContent::Text {
+          text: output.into(),
+        }],
+        input: Some(input.into()),
+        kind,
+        locations: Vec::new(),
+      },
+      id: format!("{kind:?}"),
+      status: ToolCallStatus::Completed,
+      title: "bar".into(),
+    };
+
+    let output = (2..=14)
+      .map(|n| n.to_string())
+      .fold("foo".to_owned(), |output, line| format!("{output}\n{line}"));
+
+    state.streams.insert(
+      running,
+      vec![
+        Item::Thought {
+          text: " foo ".into(),
+        },
+        call(ToolKind::Execute, r#"{"command":"foo"}"#, &output),
+        call(ToolKind::Read, r#"{"file_path":"bar"}"#, "baz"),
+        Item::Message {
+          text: "**fo**o".into(),
+        },
+      ]
+      .into(),
+    );
+
+    let mut runtime = runtime(state);
+
+    assert!(key(&mut runtime.state, Key::Command('f'), true, false));
+
+    let search = |runtime: &mut Runtime<State>, query: &str| {
+      runtime.update(|s, tx| {
+        s.find.as_mut().unwrap().query = TextEdit::new(query);
+        s.search(tx);
+      });
+
+      runtime.frame(1.0 / 60.0);
+    };
+
+    let current = |runtime: &Runtime<State>| {
+      runtime
+        .state
+        .find
+        .as_ref()
+        .unwrap()
+        .current
+        .clone()
+        .unwrap()
+        .site
+    };
+
+    let status = |runtime: &Runtime<State>| {
+      runtime
+        .elements()
+        .into_iter()
+        .find(|element| {
+          element.role == "status" && element.path.contains("find")
+        })
+        .and_then(|element| element.label)
+    };
+
+    search(&mut runtime, "foo");
+
+    let spot = |site: String, index: usize| Spot { index, site };
+
+    let r = format!("run-{running}");
+
+    assert_eq!(
+      runtime.state.hits(),
+      [
+        Hit {
+          opens: vec![format!("{r}/thought-0")],
+          spot: spot(format!("{r}/thought-0"), 0),
+        },
+        Hit {
+          opens: vec![format!("{r}/summary-1"), format!("{r}/tool-1")],
+          spot: spot(format!("{r}/tool-1/command"), 0),
+        },
+        Hit {
+          opens: vec![
+            format!("{r}/summary-1"),
+            format!("{r}/tool-1"),
+            format!("{r}/tool-1/all"),
+          ],
+          spot: spot(format!("{r}/tool-1/output"), 0),
+        },
+        Hit {
+          opens: Vec::new(),
+          spot: spot(format!("{r}/message-3"), 0),
+        },
+      ],
+    );
+
+    assert_eq!(status(&runtime).as_deref(), Some("1 of 4"));
+
+    assert!(runtime.state.expanded.contains(&format!("{r}/thought-0")));
+
+    assert!(runtime.find(Find::CURRENT).is_some());
+
+    assert!(key(&mut runtime.state, Key::Command('g'), true, false));
+
+    assert!(key(&mut runtime.state, Key::Command('g'), true, false));
+
+    runtime.invalidate();
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(current(&runtime), format!("{r}/tool-1/output"));
+
+    assert_eq!(status(&runtime).as_deref(), Some("3 of 4"));
+
+    assert!(runtime.state.expanded.contains(&format!("{r}/tool-1/all")));
+
+    assert!(runtime.find(Find::CURRENT).is_some());
+
+    assert!(key(&mut runtime.state, Key::Command('g'), true, true));
+
+    assert_eq!(current(&runtime), format!("{r}/tool-1/command"));
+
+    runtime.update(|s, tx| {
+      s.seek(true, tx);
+      s.seek(true, tx);
+      s.seek(true, tx);
+    });
+
+    assert_eq!(current(&runtime), format!("{r}/thought-0"));
+
+    runtime.update(|s, tx| s.seek(false, tx));
+
+    assert_eq!(current(&runtime), format!("{r}/message-3"));
+
+    runtime.frame(1.0 / 60.0);
+
+    assert!(runtime.find(Find::CURRENT).is_some());
+
+    let f = format!("run-{folded}");
+
+    search(&mut runtime, "own glyphs");
+
+    assert_eq!(
+      runtime.state.hits(),
+      [Hit {
+        opens: Vec::new(),
+        spot: spot(format!("{f}/prompt"), 0),
+      }],
+    );
+
+    search(&mut runtime, "hand-rolled");
+
+    assert_eq!(
+      runtime.state.hits(),
+      [Hit {
+        opens: vec![format!("{f}/fold"), format!("{f}/thought-0")],
+        spot: spot(format!("{f}/thought-0"), 0),
+      }],
+    );
+
+    assert!(runtime.state.expanded.contains(&format!("{f}/fold")));
+
+    runtime.frame(1.0);
+
+    let (_, y) = runtime.find(Find::CURRENT).unwrap();
+
+    let [_, top, _, height] = runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.key.as_deref() == Some("transcript"))
+      .unwrap()
+      .rect;
+
+    assert!(top < y && y < top + height, "{y}");
+
+    search(&mut runtime, "qux");
+
+    assert_eq!(status(&runtime).as_deref(), Some("No matches"));
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
+
+    assert!(runtime.state.find.is_none());
+
+    runtime.invalidate();
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.find(Find::CURRENT), None);
+
+    assert!(!key(&mut runtime.state, Key::Command('g'), true, false));
   }
 
   #[test]

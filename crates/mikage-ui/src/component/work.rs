@@ -51,8 +51,16 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
       theme,
       match change {
         Some(change) => {
-          transcript::answer(theme, key.clone(), &change.markdown, false)
-            .py(space::SPACE_1)
+          let highlights = s.highlights(&key, &change.markdown);
+
+          transcript::answer(
+            theme,
+            key.clone(),
+            &change.markdown,
+            false,
+            highlights,
+          )
+          .py(space::SPACE_1)
         }
         None => detail(s, theme, &key, call),
       },
@@ -113,11 +121,17 @@ fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
           .gap(space::SPACE_1_5)
           .child(text("$").font(typography::MONO).color(p.ink_tertiary))
           .child(
-            text(command)
+            text(command.clone())
               .font(typography::MONO)
               .color(p.ink)
               .wrap()
               .selectable(true)
+              .text_highlights(s.marks(
+                theme,
+                &format!("{key}/command"),
+                &command,
+                &(0..command.len()),
+              ))
               .grow(1.0)
               .shrink()
               .min_w(0.0),
@@ -132,17 +146,25 @@ fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
     Detail::Input {
       input,
       output: result,
-    } => well
-      .child(
-        text(input)
-          .font(typography::MONO_SM)
-          .color(p.ink_secondary)
-          .wrap()
-          .max_lines(8)
-          .selectable(true)
-          .w_full(),
-      )
-      .children(output(s, theme, key, &result, false, false)),
+    } => {
+      let marks =
+        s.marks(theme, &format!("{key}/input"), &input, &(0..input.len()));
+
+      let input = text(input)
+        .font(typography::MONO_SM)
+        .color(p.ink_secondary)
+        .wrap()
+        .selectable(true)
+        .w_full();
+
+      well
+        .child(if marks.is_empty() {
+          input.max_lines(8)
+        } else {
+          input.text_highlights(marks)
+        })
+        .children(output(s, theme, key, &result, false, false))
+    }
     Detail::Output { output: result } => {
       well.children(output(s, theme, key, &result, false, done))
     }
@@ -155,6 +177,12 @@ fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
           .font(typography::MONO)
           .color(p.ink)
           .truncate_middle()
+          .text_highlights(s.marks(
+            theme,
+            &format!("{key}/target"),
+            &target,
+            &(0..target.len()),
+          ))
           .help(target)
           .w_full(),
       )
@@ -253,25 +281,28 @@ fn output(
 
   let all = format!("{key}/all");
 
-  let lines = output.lines().collect::<Vec<&str>>();
+  let window = window(output, tail);
 
-  let shown = if lines.len() <= LINES || s.expanded.contains(&all) {
-    output.to_owned()
-  } else if tail {
-    lines[lines.len() - LINES..].join("\n")
-  } else {
-    lines[..LINES].join("\n")
-  };
+  let shown = window
+    .clone()
+    .filter(|_| !s.expanded.contains(&all))
+    .unwrap_or(0..output.len());
 
   let body = col()
     .w_full()
     .max_h(WELL)
     .child(
-      text(shown)
+      text(output[shown.clone()].to_owned())
         .font(typography::MONO_SM)
         .color(p.ink_secondary)
         .wrap()
         .selectable(true)
+        .text_highlights(s.marks(
+          theme,
+          &format!("{key}/output"),
+          output,
+          &shown,
+        ))
         .w_full(),
     )
     .scroll(if tail {
@@ -280,14 +311,14 @@ fn output(
       ScrollSpec::default()
     });
 
-  if lines.len() <= LINES {
+  if window.is_none() {
     return vec![body];
   }
 
   let label = if s.expanded.contains(&all) {
     "Show less".to_owned()
   } else {
-    format!("Show all {} lines", lines.len())
+    format!("Show all {} lines", output.lines().count())
   };
 
   let toggle = all.clone();
@@ -316,6 +347,36 @@ pub(crate) fn rail(theme: &Theme, child: El) -> El {
         .fill(theme.palette.line),
     )
     .child(col().grow(1.0).shrink().min_w(0.0).child(child))
+}
+
+pub(crate) fn sites(
+  run: RunId,
+  step: &Step,
+  opens: &[String],
+  sites: &mut Vec<Site>,
+) {
+  let within = |key: String| [opens, &[key]].concat();
+
+  match step {
+    Step::Summary { calls, .. } => {
+      let opens = within(format!("run-{run}/summary-{}", calls[0].index));
+
+      for call in calls {
+        targets(run, call, &opens, sites);
+      }
+    }
+    Step::Thought {
+      index,
+      live: false,
+      text,
+    } => {
+      let key = format!("run-{run}/thought-{index}");
+
+      sites.push(Site::text(key.clone(), text.trim(), within(key)));
+    }
+    Step::Thought { live: true, .. } => {}
+    Step::Tool(call) => targets(run, call, opens, sites),
+  }
 }
 
 pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
@@ -364,6 +425,53 @@ pub(crate) fn steps(
     .w_full()
     .gap(space::SPACE_1)
     .children(steps.iter().map(|item| step(s, theme, run, item)))
+}
+
+fn targets(run: RunId, call: &Call, opens: &[String], sites: &mut Vec<Site>) {
+  if let Some(change) = Change::new(&call.detail.content) {
+    let key = format!("run-{run}/change-{}", call.index);
+
+    sites.push(Site::markdown(
+      key.clone(),
+      &change.markdown,
+      [opens, &[key]].concat(),
+    ));
+
+    return;
+  }
+
+  if !Detail::shown(call.detail) {
+    return;
+  }
+
+  let key = format!("run-{run}/tool-{}", call.index);
+
+  let opens = [opens, std::slice::from_ref(&key)].concat();
+
+  let site = |name: &str, text: &str| {
+    Site::text(format!("{key}/{name}"), text, opens.clone())
+  };
+
+  let (shown, output, tail) =
+    match Detail::new(call.kind, call.status, call.title, call.detail) {
+      Detail::Command {
+        command, output, ..
+      } => (Some(site("command", &command)), output, true),
+      Detail::Input { input, output } => {
+        (Some(site("input", &input)), output, false)
+      }
+      Detail::Output { output } => (None, output, false),
+      Detail::Target { output, target } => {
+        (Some(site("target", &target)), output, false)
+      }
+    };
+
+  sites.extend(shown);
+
+  sites.push(Site {
+    window: window(&output, tail).map(|window| (window, format!("{key}/all"))),
+    ..site("output", &output)
+  });
 }
 
 fn thought(
@@ -417,20 +525,23 @@ fn thought(
   let mut group = col().w_full().child(disclosure(
     s,
     theme,
-    key,
+    key.clone(),
     Some(eyes(theme, false)),
     "Thought".into(),
   ));
 
   if open {
+    let content = content.trim();
+
     group = group.child(rail(
       theme,
-      text(content.trim().to_owned())
+      text(content.to_owned())
         .font(typography::BODY)
         .color(p.ink_secondary)
         .wrap()
         .w_full()
         .selectable(true)
+        .text_highlights(s.marks(theme, &key, content, &(0..content.len())))
         .py(space::SPACE_1),
     ));
   }
@@ -475,4 +586,52 @@ fn tool(theme: &Theme, run: RunId, call: &Call) -> El {
     .help(help)
     .child(glyph)
     .child(label.shrink().min_w(0.0))
+}
+
+pub(crate) fn window(output: &str, tail: bool) -> Option<Range<usize>> {
+  let mut lines = Vec::new();
+
+  let mut start = 0;
+
+  for line in output.split_inclusive('\n') {
+    let content = line
+      .strip_suffix('\n')
+      .map_or(line, |line| line.strip_suffix('\r').unwrap_or(line));
+
+    lines.push(start..start + content.len());
+
+    start += line.len();
+  }
+
+  if lines.len() <= LINES {
+    return None;
+  }
+
+  let (first, last) = if tail {
+    (lines.len() - LINES, lines.len() - 1)
+  } else {
+    (0, LINES - 1)
+  };
+
+  Some(lines[first].start..lines[last].end)
+}
+
+#[cfg(test)]
+mod tests {
+  #[test]
+  fn window() {
+    #[track_caller]
+    fn case(output: &str, tail: bool, expected: Option<&str>) {
+      assert_eq!(
+        super::window(output, tail).map(|window| &output[window]),
+        expected,
+      );
+    }
+
+    let lines = (1..=13).map(|n| n.to_string()).collect::<Vec<String>>();
+
+    case(&lines[..12].join("\n"), true, None);
+    case(&lines.join("\n"), false, Some(&lines[..12].join("\n")));
+    case(&lines.join("\r\n"), true, Some(&lines[1..].join("\r\n")));
+  }
 }

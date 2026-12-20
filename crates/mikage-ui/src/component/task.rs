@@ -56,7 +56,13 @@ pub(crate) fn result(s: &State, theme: &Theme, run: RunId, task: &Task) -> El {
     .gap(space::SPACE_2)
     .child(line(s, theme, format!("run-{run}/task"), task))
     .children((!body.is_empty()).then(|| {
-      transcript::answer(theme, format!("run-{run}/task-result"), body, false)
+      transcript::answer(
+        theme,
+        format!("run-{run}/task-result"),
+        body,
+        false,
+        Vec::new(),
+      )
     }))
 }
 

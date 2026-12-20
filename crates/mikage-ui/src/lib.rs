@@ -10,9 +10,9 @@ use {
       activity::Activity, banner, button::Button, button_size::ButtonSize,
       button_variant::ButtonVariant, call::Call, change::Change, composer,
       count::Count, detail::Detail, details, elapsed::Elapsed, empty_state,
-      header, inspector, now, palette, rewind, send_state::SendState, settings,
-      sidebar, stamp::Stamp, status::Status, step::Step, terminals, transcript,
-      work_kind::WorkKind,
+      finder, header, inspector, layout::Layout, now, palette, part::Part,
+      rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
+      status::Status, step::Step, terminals, transcript, work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage},
     diff_panel::DiffPanel,
@@ -21,8 +21,10 @@ use {
     drawer::Drawer,
     editor::Editor,
     entry::Entry,
+    find::Find,
     group::Group,
     highlight::Highlight,
+    hit::Hit,
     lane::Lane,
     link::Link,
     message::Message,
@@ -37,7 +39,9 @@ use {
     schedule_kind::ScheduleKind,
     selection::Selection,
     send_key::SendKey,
+    site::Site,
     split::Split,
+    spot::Spot,
     state::State,
     terminal::Terminal,
     theme::{
@@ -68,12 +72,14 @@ use {
     FillRule, Icon, Key, KeyEvent, LineCap, LinkPaint, Live, LocalTime,
     LoopSpec, Mods, Phase, PopupAnchor, PopupItem, PopupMenu, ScrollPos,
     ScrollSpec, Shadow, Shape, Shortcut, Side, Span, TextDecoration, TextEdit,
-    TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline, icon, rich,
-    row, taskbar::AppBadge, text, text_input,
+    TextHighlight, TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline,
+    icon, rich, row, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
-    Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
+    FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
     diff::{DiffLook, DiffMode, DiffState, DiffView, FoldRow},
+    markdown::{self, Case},
+    search::Fold,
     syntax::{Syntax, SyntaxTheme},
   },
   serde::{Deserialize, Serialize},
@@ -85,6 +91,7 @@ use {
     fmt::{self, Display, Formatter},
     mem,
     num::{NonZeroU16, NonZeroU32},
+    ops::Range,
     sync::{Arc, Mutex, OnceLock, mpsc},
     time::Duration,
   },
@@ -135,8 +142,10 @@ mod editor;
 mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
+mod find;
 mod group;
 mod highlight;
+mod hit;
 mod lane;
 mod link;
 mod logo;
@@ -157,9 +166,11 @@ mod scene;
 mod schedule_kind;
 mod selection;
 mod send_key;
+mod site;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
 mod split;
+mod spot;
 mod state;
 mod terminal;
 mod theme;
