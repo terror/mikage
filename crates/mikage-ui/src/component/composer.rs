@@ -408,6 +408,25 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
 
   let (title, detail) = unavailable(&s.label(&harness), probe)?;
 
+  let sign_in = probe
+    .auth
+    .iter()
+    .find(|method| method.kind == AuthKind::Agent)
+    .filter(|_| probe.status == ProbeStatus::Unauthenticated)
+    .map(|method| {
+      let harness = harness.clone();
+
+      let method = method.id.clone();
+
+      Button::new("notice-sign-in", "Sign in")
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Ghost)
+        .build(theme)
+        .on_press(move |s: &mut State| {
+          s.sign_in(harness.clone(), method.clone());
+        })
+    });
+
   let status =
     if matches!(probe.status, ProbeStatus::Error | ProbeStatus::Missing)
       || probe.support == Some(Support::Broken)
@@ -443,6 +462,7 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
       .child(status_glyph::status_glyph(theme, status))
       .child(text(title).font(typography::UI).color(p.ink))
       .child(detail)
+      .children(sign_in)
       .child(
         Button::new("notice-refresh", "Refresh")
           .size(ButtonSize::Sm)
@@ -749,10 +769,13 @@ pub(crate) fn unavailable(
     ProbeStatus::Unauthenticated => Some((
       format!("Sign in to {harness}"),
       probe.auth.first().map(|method| {
-        method
-          .description
-          .clone()
-          .unwrap_or_else(|| method.name.clone())
+        match (&method.description, &method.kind) {
+          (Some(description), _) => description.clone(),
+          (None, AuthKind::Agent) => method.name.clone(),
+          (None, AuthKind::Terminal { command }) => {
+            format!("Run `{command}` in a terminal")
+          }
+        }
       }),
     )),
   }
@@ -833,10 +856,10 @@ mod tests {
       );
     }
 
-    let method = |description: Option<&str>| AuthMethod {
+    let method = |description: Option<&str>, kind: AuthKind| AuthMethod {
       description: description.map(Into::into),
       id: "baz".into(),
-      kind: AuthKind::Agent,
+      kind,
       name: "qux".into(),
     };
 
@@ -869,12 +892,22 @@ mod tests {
     );
     case(
       ProbeStatus::Unauthenticated,
-      vec![method(None)],
+      vec![method(None, AuthKind::Agent)],
       Some(("Sign in to foo", Some("qux"))),
     );
     case(
       ProbeStatus::Unauthenticated,
-      vec![method(Some("quux"))],
+      vec![method(
+        None,
+        AuthKind::Terminal {
+          command: "foo login".into(),
+        },
+      )],
+      Some(("Sign in to foo", Some("Run `foo login` in a terminal"))),
+    );
+    case(
+      ProbeStatus::Unauthenticated,
+      vec![method(Some("quux"), AuthKind::Agent)],
       Some(("Sign in to foo", Some("quux"))),
     );
   }

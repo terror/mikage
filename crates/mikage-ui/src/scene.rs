@@ -545,12 +545,22 @@ fn probe(
       harness: harness.parse().unwrap(),
       probe: Probe {
         account: account.map(Into::into),
-        auth: vec![AuthMethod {
-          description: Some(format!("Run `{harness} login` in a terminal")),
-          id: "login".into(),
-          kind: AuthKind::Terminal,
-          name: "Log in".into(),
-        }],
+        auth: vec![
+          AuthMethod {
+            description: Some("Opens your browser".into()),
+            id: "browser".into(),
+            kind: AuthKind::Agent,
+            name: "Sign in".into(),
+          },
+          AuthMethod {
+            description: None,
+            id: "login".into(),
+            kind: AuthKind::Terminal {
+              command: format!("{harness} login"),
+            },
+            name: "Log in".into(),
+          },
+        ],
         message: message.map(Into::into),
         options: Vec::new(),
         status,

@@ -10,6 +10,8 @@ impl Acp {
 
   const PROBE_TIMEOUT: Duration = Duration::from_mins(2);
 
+  const SIGN_IN_TIMEOUT: Duration = Duration::from_mins(10);
+
   fn account(status: &v1::AuthStatusResponse) -> Option<String> {
     status
       .accounts
@@ -17,6 +19,22 @@ impl Acp {
       .find(|account| account.active == Some(true))
       .or_else(|| status.accounts.first())
       .map(|account| account.label.clone())
+  }
+
+  async fn authenticate(&self, harness: &Harness, method: &str) -> Result {
+    let Connection { mut agent, .. } =
+      self.connect(harness, Stdio::null()).await?;
+
+    let response = agent
+      .client
+      .request(v1::AuthenticateRequest::new(method.to_owned()))
+      .await;
+
+    agent.kill().await.ok();
+
+    response?;
+
+    Ok(())
   }
 
   fn capabilities(capabilities: &v1::AgentCapabilities) -> Capabilities {
@@ -102,7 +120,19 @@ impl Acp {
           description: method.description().map(Into::into),
           id: method.id().0.to_string(),
           kind: match method {
-            v1::AuthMethod::Terminal(_) => AuthKind::Terminal,
+            v1::AuthMethod::Terminal(terminal) => AuthKind::Terminal {
+              command: command_line(
+                terminal
+                  .env
+                  .iter()
+                  .collect::<BTreeMap<&String, &String>>()
+                  .into_iter()
+                  .map(|(key, value)| (key.as_str(), value.as_str())),
+                std::iter::once(harness.program.as_str())
+                  .chain(harness.args.iter().map(String::as_str))
+                  .chain(terminal.args.iter().map(String::as_str)),
+              ),
+            },
             _ => AuthKind::Agent,
           },
           name: method.name().into(),
@@ -327,6 +357,26 @@ impl Driver for Acp {
 
   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
     Box::pin(self.ready(harness.clone()))
+  }
+
+  fn sign_in(
+    &self,
+    harness: Harness,
+    method: String,
+  ) -> BoxFuture<'_, mikage_provider::Result> {
+    Box::pin(async move {
+      tokio::time::timeout(
+        Self::SIGN_IN_TIMEOUT,
+        self.authenticate(&harness, &method),
+      )
+      .await
+      .boxed()
+      .and_then(ResultExt::boxed)
+      .context(mikage_provider::error::SignIn {
+        harness: harness.name,
+        method,
+      })
+    })
   }
 }
 
@@ -606,7 +656,7 @@ mod tests {
     assert_eq!(
       Acp::default()
         .probe(&initialize(
-          r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"},{"type":"terminal","id":"qux","name":"Qux"}]}"#,
+          r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"},{"type":"terminal","id":"qux","name":"Qux","args":["--login"],"env":{"FOO":"bar baz"}}]}"#,
         ))
         .await,
       Probe {
@@ -620,7 +670,12 @@ mod tests {
           AuthMethod {
             description: None,
             id: "qux".into(),
-            kind: AuthKind::Terminal,
+            kind: AuthKind::Terminal {
+              command: command_line(
+                [("FOO", "bar baz")],
+                ["sh", "-c", AGENT, "--login"],
+              ),
+            },
             name: "Qux".into(),
           },
         ],

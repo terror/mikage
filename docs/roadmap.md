@@ -180,19 +180,30 @@ leaving mikage.
 Features:
 
 - [Status line copy](parity.md#settings-providers-page): richer probe states (`checking`,
-  `disabled`, `warning`, not installed) and the account.
+  `disabled`, `warning`, not installed) and the account. Done (`harness.probe`).
+  Left: "Sign-in not checked", update available.
 - [Built-in drivers](parity.md#harness-catalog): display labels and an `enabled` key, so
-  disabled harnesses are not probed.
+  disabled harnesses are not probed. Done (`server.harness-config`); every
+  built-in stays enabled until the app can toggle them (milestone 5).
 - [Provider list](parity.md#settings-providers-page) with refresh, and
   [Advanced provider settings](parity.md#settings-providers-page) (periodic reprobe): a read-only
-  Providers pane over `State::harnesses()`.
+  Providers pane over `State::harnesses()`. Done (`app.settings.providers`,
+  `probe` every five minutes recording only changes). Left: the interval as a
+  setting (milestone 4).
 - [Banner for a missing or signed-out provider](parity.md#authentication) and
-  [System banners above the composer](parity.md#links-banners-and-settings) for it.
+  [System banners above the composer](parity.md#links-banners-and-settings) for it. Done
+  (`app.composer.strip`, with Sign in, Refresh and Open provider setup). Left:
+  "No models are available", the host name.
 - [Version compatibility gating](parity.md#harness-catalog): a version policy per harness and
-  a verdict in the probe.
+  a verdict in the probe. Done (`versions` in `harnesses.toml`); the verdict
+  warns and does not block sends.
 - [In-app browser sign-in](parity.md#authentication) (ACP `authenticate`),
   [Device code sign-in (Codex)](parity.md#authentication),
   [Terminal sign-in fallback](parity.md#authentication) and [API key sign-in](parity.md#authentication).
+  Done: `sign-in {harness, method}` over ACP `authenticate` with a reprobe,
+  and terminal methods carrying their command (`harness.sign-in`). Left:
+  device code and paste-back (ACP has neither), opening the terminal drawer
+  with the command and reprobing when it exits, API key entry, sign-out.
 
 Flows: change `harness.probe`, `harness.unauthenticated` and
 `harness.list`; add `harness.sign-in` and `app.settings.providers`.

@@ -1794,6 +1794,10 @@ impl State {
     }
   }
 
+  pub(crate) fn sign_in(&mut self, harness: HarnessName, method: String) {
+    self.request(Request::SignIn { harness, method });
+  }
+
   pub(crate) fn start_scratch(&mut self) {
     match self.model.scratch() {
       Some(project) => self.select(Selection::Project(project)),

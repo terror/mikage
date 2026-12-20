@@ -239,14 +239,19 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     harness: "foo".parse().unwrap(),
     probe: Probe {
       account: Some("baz".into()),
-      auth: [AuthKind::Agent, AuthKind::Terminal]
-        .map(|kind| AuthMethod {
-          description: Some("foo".into()),
-          id: "bar".into(),
-          kind,
-          name: "baz".into(),
-        })
-        .to_vec(),
+      auth: [
+        AuthKind::Agent,
+        AuthKind::Terminal {
+          command: "qux".into(),
+        },
+      ]
+      .map(|kind| AuthMethod {
+        description: Some("foo".into()),
+        id: "bar".into(),
+        kind,
+        name: "baz".into(),
+      })
+      .to_vec(),
       message: Some("foo".into()),
       options: vec![config_option()],
       status,

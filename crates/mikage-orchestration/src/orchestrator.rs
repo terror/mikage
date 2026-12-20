@@ -829,6 +829,10 @@ impl Orchestrator {
         self.view_thread(run, thread)?;
         Ok(Response::Done)
       }
+      Command::SignIn { harness, method } => {
+        self.sign_in(&harness, &method)?;
+        Ok(Response::Done)
+      }
       Command::StartSession { harness, thread } => {
         Ok(Response::SessionStarted {
           session: self.start_session(thread, &harness).await?,
@@ -2125,6 +2129,58 @@ impl Orchestrator {
 
       Setup::run(command, worktree, root).await?;
     }
+
+    Ok(())
+  }
+
+  fn sign_in(&self, name: &HarnessName, method: &str) -> Result {
+    let harness = self.harness(name)?.clone();
+
+    let previous = self
+      .0
+      .state
+      .borrow()
+      .harnesses()
+      .get(name)
+      .filter(|probe| {
+        probe.auth.iter().any(|candidate| {
+          candidate.id == method && candidate.kind == AuthKind::Agent
+        })
+      })
+      .cloned()
+      .context(error::SignInMethodNotFound {
+        harness: name.clone(),
+        method,
+      })?;
+
+    self.record(&Event::HarnessProbed {
+      harness: name.clone(),
+      probe: Probe {
+        message: None,
+        status: ProbeStatus::Checking,
+        ..previous.clone()
+      },
+    });
+
+    let orchestrator = self.clone();
+
+    let method = method.to_owned();
+
+    tokio::spawn(async move {
+      let probe =
+        match orchestrator.0.driver.sign_in(harness.clone(), method).await {
+          Ok(()) => orchestrator.inspect(&harness).await,
+          Err(error) => Probe {
+            message: Some(mikage_provider::chain(&error)),
+            ..previous
+          },
+        };
+
+      orchestrator.record(&Event::HarnessProbed {
+        harness: harness.name,
+        probe,
+      });
+    });
 
     Ok(())
   }
@@ -4147,6 +4203,92 @@ mod tests {
         .unwrap_err()
         .to_string(),
       "harness `bar` not found",
+    );
+  }
+
+  #[tokio::test]
+  async fn sign_in() {
+    let dir = TempDir::new().unwrap();
+
+    let fixture = Fixture::open(
+      Acp::default(),
+      vec![
+        Fixture::harness(
+          "foo",
+          &[("FAKE_AGENT_AUTH", dir.path().join("foo").to_str().unwrap())],
+        ),
+        Fixture::harness(
+          "bar",
+          &[(
+            "FAKE_AGENT_AUTH",
+            dir.path().join("bar/baz").to_str().unwrap(),
+          )],
+        ),
+      ],
+      Timing::default(),
+    );
+
+    let orchestrator = &fixture.orchestrator;
+
+    let sign_in = async |harness: &str, method: &str| {
+      orchestrator
+        .execute(
+          None,
+          Command::SignIn {
+            harness: harness.parse().unwrap(),
+            method: method.into(),
+          },
+        )
+        .await
+    };
+
+    orchestrator.probe();
+
+    fixture
+      .wait(|state| {
+        state
+          .harnesses()
+          .values()
+          .all(|probe| probe.status == ProbeStatus::Unauthenticated)
+      })
+      .await;
+
+    assert_eq!(
+      sign_in("foo", "baz").await.unwrap_err().to_string(),
+      "harness `foo` has no sign-in method `baz`",
+    );
+
+    sign_in("foo", "foo").await.unwrap();
+
+    sign_in("bar", "foo").await.unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        state
+          .harnesses()
+          .values()
+          .all(|probe| probe.status != ProbeStatus::Checking)
+      })
+      .await;
+
+    let probe = |name: &str| {
+      let probe = &state.harnesses()[&name.parse::<HarnessName>().unwrap()];
+      (probe.status, probe.account.clone(), probe.message.clone())
+    };
+
+    assert_eq!(probe("foo"), (ProbeStatus::Ready, Some("foo".into()), None),);
+
+    assert_eq!(
+      probe("bar"),
+      (
+        ProbeStatus::Unauthenticated,
+        None,
+        Some(
+          "failed to sign in to `bar` with `foo`: agent returned error for \
+           `authenticate`: foo"
+            .into()
+        ),
+      ),
     );
   }
 

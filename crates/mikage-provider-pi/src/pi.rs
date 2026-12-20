@@ -159,7 +159,13 @@ impl Pi {
         auth: vec![AuthMethod {
           description: Some("Run `pi` and sign in with /login".into()),
           id: "login".into(),
-          kind: AuthKind::Terminal,
+          kind: AuthKind::Terminal {
+            command: command_line(
+              [],
+              std::iter::once(harness.program.as_str())
+                .chain(harness.args.iter().map(String::as_str)),
+            ),
+          },
           name: "Log in".into(),
         }],
         status: ProbeStatus::Unauthenticated,
@@ -287,6 +293,19 @@ impl Driver for Pi {
 
   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
     Box::pin(self.ready(harness.clone()))
+  }
+
+  fn sign_in(
+    &self,
+    harness: Harness,
+    _method: String,
+  ) -> BoxFuture<'_, mikage_provider::Result> {
+    Box::pin(async move {
+      mikage_provider::error::SignInUnsupported {
+        harness: harness.name,
+      }
+      .fail()
+    })
   }
 }
 
@@ -439,7 +458,9 @@ mod tests {
         auth: vec![AuthMethod {
           description: Some("Run `pi` and sign in with /login".into()),
           id: "login".into(),
-          kind: AuthKind::Terminal,
+          kind: AuthKind::Terminal {
+            command: command_line([], ["sh", "-c", SCRIPT, "pi"]),
+          },
           name: "Log in".into(),
         }],
         message: None,

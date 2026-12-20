@@ -59,6 +59,10 @@ pub(crate) enum Request {
     prompt: Prompt,
     thread: ThreadId,
   },
+  SignIn {
+    harness: HarnessName,
+    method: String,
+  },
   Stop(RunId),
   View {
     run: RunId,

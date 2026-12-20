@@ -173,6 +173,9 @@ impl Socket {
           });
         }
       }
+      Request::SignIn { harness, method } => {
+        client.sign_in(harness, method).await?;
+      }
       Request::Stop(run) => {
         let result = client.stop(run).await;
 

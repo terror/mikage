@@ -35,6 +35,18 @@ pub enum Error {
   },
   #[snafu(display("session closed"))]
   SessionClosed { backtrace: Option<Backtrace> },
+  #[snafu(display("failed to sign in to `{harness}` with `{method}`"))]
+  SignIn {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    method: String,
+    source: BoxError,
+  },
+  #[snafu(display("`{harness}` signs in from a terminal"))]
+  SignInUnsupported {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+  },
   #[snafu(display("session cannot steer"))]
   SteerUnsupported { backtrace: Option<Backtrace> },
   #[snafu(display("`{harness}` is not signed in"))]

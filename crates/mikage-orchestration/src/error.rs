@@ -157,6 +157,12 @@ pub enum Error {
     command: String,
     source: io::Error,
   },
+  #[snafu(display("harness `{harness}` has no sign-in method `{method}`"))]
+  SignInMethodNotFound {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    method: String,
+  },
   #[snafu(transparent)]
   State {
     backtrace: Option<Backtrace>,

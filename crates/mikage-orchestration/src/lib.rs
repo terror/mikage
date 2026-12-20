@@ -6,7 +6,7 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
   mikage_protocol::{
-    AgentEvent, ApprovalId, ApprovalResponse, Attachment, Automation,
+    AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind, Automation,
     AutomationId, AutomationSpec, Capability, Command, CommandId, Destination,
     DiffOptions, DiffScope, Event, FileChange, FileDiff, HarnessInfo,
     HarnessName, Item, Origin, Probe, ProbeStatus, Project, ProjectId, Record,

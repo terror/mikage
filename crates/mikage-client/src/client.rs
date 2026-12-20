@@ -433,6 +433,10 @@ impl Client {
     }
   }
 
+  pub async fn sign_in(&self, harness: HarnessName, method: String) -> Result {
+    self.done(Command::SignIn { harness, method }).await
+  }
+
   pub async fn start_session(
     &self,
     thread: ThreadId,

@@ -153,8 +153,11 @@ while IFS= read -r line; do
       fi
       ;;
     authenticate)
-      : > "$FAKE_AGENT_AUTH"
-      reply "$id" '{}'
+      if ( : > "$FAKE_AGENT_AUTH" ) 2> /dev/null; then
+        reply "$id" '{}'
+      else
+        send "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32000,\"message\":\"foo\"}}"
+      fi
       ;;
     initialize)
       reply "$id" "${FAKE_AGENT_INITIALIZE:-$initialize}"

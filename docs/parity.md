@@ -31,12 +31,12 @@ Summary
 | [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
 | [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 12 | 30 | 35 | 0 | 5 | 82 |
-| [Providers](#providers) | 8 | 42 | 33 | 3 | 1 | 87 |
+| [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
 | [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 79 | 252 | 576 | 17 | 35 | 959 |
+| **Total** | 79 | 253 | 575 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
@@ -448,10 +448,10 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Authentication
 
-- `missing` **In-app browser sign-in** (core). ACP `authMethods` are recorded (`crates/mikage-provider-acp/src/acp.rs`) and the strip shows the first method's description, but mikage never sends ACP `authenticate`; Pi gets ``Run `pi` and sign in with /login`` (`crates/mikage-provider-pi/src/pi.rs`).
-- `missing` **Device code sign-in (Codex)** (core). No sign-in flow; with `codex-acp` the methods are whatever the adapter advertises.
-- `missing` **Paste-back code sign-in (Claude, Antigravity, remote hosts)** (common). No sign-in flow.
-- `partial` **Terminal sign-in fallback** (common). The app has a terminal drawer (login shell in the thread's worktree, `app.terminal`) and the strip names the command for Pi; nothing opens a terminal with the CLI's login command from a provider row, and nothing reprobes when it finishes (`harness.probe` only reprobes after a session start).
+- `partial` **In-app browser sign-in** (core). `sign-in {harness, method}` drives ACP `authenticate` for an agent method in a fresh agent process, then reprobes; a failure or a ten-minute timeout stays on the probe as its message (`harness.sign-in`, `orchestrator.rs::sign_in`). Settings → Providers shows a button per agent method and the composer notice a `Sign in` (`--scene providers`, `--scene signed-out`). What the agent does to sign in (open a browser, a local callback) is up to the adapter. Missing: Claude's and Codex's own browser flows when their adapter offers no agent method, Cancel, and an embedded browser.
+- `missing` **Device code sign-in (Codex)** (core). ACP has no device-code method; with `codex-acp` the methods are whatever the adapter advertises, which `harness.sign-in` drives when they are agent methods. Showing a user code and verification URL needs the adapter to report them.
+- `missing` **Paste-back code sign-in (Claude, Antigravity, remote hosts)** (common). No way to hand a pasted code to the agent: ACP `authenticate` takes only a method id.
+- `partial` **Terminal sign-in fallback** (common). Terminal methods (ACP terminal auth, which mikage declares, and Pi's `/login`) carry the command to run: Settings → Providers shows `` Run `COMMAND` in a terminal, then Refresh `` with Copy command, and the composer notice names it (`harness.sign-in`). Missing: opening the terminal drawer with the command, and a reprobe when it exits (Refresh, or the five-minute check, picks it up).
 - `n/a` **Managed ChatGPT connection (Codex)** (common). Depends on the reference vendor's own ChatGPT OAuth client, token broker and a Codex download it manages; mikage runs the user's installed adapter.
 - `partial` **API key sign-in** (common). Keys can be set per harness through `env` in `harnesses.toml` (`ANTHROPIC_API_KEY`, `CURSOR_API_KEY`, `KIRO_API_KEY`, Gemini keys). ACP env-var auth methods are listed but not driven; no UI, no account label ("OpenAI API Key").
 - `partial` **Banner for a missing or signed-out provider** (core). The composer `notice` names the harness by label: `Sign in to NAME`, `NAME is not installed`, `NAME needs attention`, `NAME is unavailable`, `NAME is turned off`, or `NAME VERSION is known to be broken` / `is unsupported`, with the probe's detail and the actions Refresh and Open provider setup (`composer.rs`, `app.composer.strip`, `--scene signed-out`); a send still fails with `` `NAME` is not signed in `` (`harness.unauthenticated`). Missing: the host name in the copy, "No models are available for this provider." (ACP agents need not offer a model option), installing from the banner.

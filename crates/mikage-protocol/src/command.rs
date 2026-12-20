@@ -108,6 +108,10 @@ pub enum Command {
     text: PromptText,
     thread: ThreadId,
   },
+  SignIn {
+    harness: HarnessName,
+    method: String,
+  },
   StartSession {
     harness: HarnessName,
     thread: ThreadId,

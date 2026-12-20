@@ -1,8 +1,8 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case", tag = "kind")]
 pub enum AuthKind {
   Agent,
-  Terminal,
+  Terminal { command: String },
 }

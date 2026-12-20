@@ -33,6 +33,12 @@ fn card(s: &State, theme: &Theme, harness: &HarnessName) -> El {
 
   let line = probe.map_or_else(|| "Waiting for the server".to_owned(), status);
 
+  let methods = probe
+    .filter(|probe| probe.status == ProbeStatus::Unauthenticated)
+    .map_or_else(Vec::new, |probe| probe.auth.clone())
+    .into_iter()
+    .map(|method| sign_in(s, theme, harness, method));
+
   row()
     .key(format!("provider-{harness}"))
     .w_full()
@@ -58,7 +64,8 @@ fn card(s: &State, theme: &Theme, harness: &HarnessName) -> El {
             .color(p.ink_secondary)
             .w_full(),
         )
-        .children(message),
+        .children(message)
+        .children(methods),
     )
 }
 
@@ -116,6 +123,71 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
     .child(header)
     .children(empty)
     .children(s.harnesses.iter().map(|info| card(s, theme, &info.name)))
+}
+
+fn sign_in(
+  s: &State,
+  theme: &Theme,
+  harness: &HarnessName,
+  method: AuthMethod,
+) -> El {
+  let p = theme.palette;
+
+  let key = format!("provider-{harness}/sign-in-{}", method.id);
+
+  let (detail, button) = match method.kind {
+    AuthKind::Agent => {
+      let harness = harness.clone();
+
+      (
+        method.description.unwrap_or_default(),
+        Button::new(key, &method.name)
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Outline)
+          .build(theme)
+          .on_press(move |s: &mut State| {
+            s.sign_in(harness.clone(), method.id.clone());
+          }),
+      )
+    }
+    AuthKind::Terminal { command } => {
+      let label = if s.copied(&key, unix_ms()) {
+        "Copied"
+      } else {
+        "Copy command"
+      };
+
+      (
+        format!("Run `{command}` in a terminal, then Refresh"),
+        Button::new(key.clone(), label)
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Outline)
+          .build(theme)
+          .on_press(move |s: &mut State, tx: &mut Tx| {
+            let now = unix_ms();
+            tx.copy(command.clone());
+            tx.wake_at_unix(now + State::COPIED);
+            s.copied = Some((key.clone(), now));
+          }),
+      )
+    }
+  };
+
+  row()
+    .w_full()
+    .gap(space::SPACE_2)
+    .center_y()
+    .child(
+      text(detail.clone())
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .truncate_fade()
+        .help(detail),
+    )
+    .child(button)
 }
 
 pub(crate) fn status(probe: &Probe) -> String {

@@ -31,4 +31,15 @@ impl Driver for Drivers {
       DriverKind::Pi => self.pi.probe(harness),
     }
   }
+
+  fn sign_in(
+    &self,
+    harness: Harness,
+    method: String,
+  ) -> BoxFuture<'_, mikage_provider::Result> {
+    match harness.driver {
+      DriverKind::Acp => self.acp.sign_in(harness, method),
+      DriverKind::Pi => self.pi.sign_in(harness, method),
+    }
+  }
 }

@@ -461,6 +461,20 @@ impl Stage {
 
         return promoted.or(started);
       }
+      Request::SignIn { harness, .. } => {
+        if let Some(probe) = self.model.harnesses().get(&harness).cloned() {
+          self.emit(
+            Event::HarnessProbed {
+              harness,
+              probe: Probe {
+                status: ProbeStatus::Ready,
+                ..probe
+              },
+            },
+            now,
+          );
+        }
+      }
       Request::Stop(run) => return self.stop(run, now),
       Request::View { run, thread } => {
         self.emit(Event::ThreadViewed { run, thread }, now);

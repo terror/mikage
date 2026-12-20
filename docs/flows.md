@@ -71,9 +71,10 @@ receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `FAKE_AGENT_AUTH=PATH` makes it a signed-out agent until `PATH` exists: its
 `initialize` advertises `auth/status` and the sign-in methods `foo` (agent) and
 `baz` (terminal, argument `login`), `auth/status` answers `unauthenticated`, or
-`authenticated` with the account `foo`, `session/new` fails with
-`auth_required`, and `authenticate`, or running it with the argument `login`,
-creates `PATH`. The first
+`authenticated` with the accounts `bar` and `foo` (active), `session/new` fails
+with `auth_required`, and `authenticate`, or running it with the argument
+`login`, creates `PATH`; an `authenticate` that cannot create `PATH` fails
+with `foo`. The first
 word of the prompt picks what it does:
 
 | Prompt | Agent does |
@@ -1389,7 +1390,8 @@ Coverage:
 Behaviour: when opening a session fails because the agent requires
 authentication (ACP error code `auth_required`, or Pi with no model), the
 harness's probe becomes `unauthenticated` and the run fails with `` `NAME` is
-not signed in ``. The app shows `Sign in to NAME` (`app.composer.strip`).
+not signed in ``. The app shows `Sign in to NAME` (`app.composer.strip`) and
+the harness's sign-in methods (`harness.sign-in`).
 
 Verify: a fake agent that answers `session/new` with error code -32000; `t show`
 prints ``[failed: `claude-code` is not signed in]``.
@@ -1399,6 +1401,43 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
 - `crates/mikage-provider-acp/src/acp.rs::open_unauthenticated`
 - `crates/mikage-provider-pi/src/pi.rs::open_unauthenticated`
+- `crates/mikage-ui/src/component/composer.rs::unavailable`
+
+**`harness.sign-in`** Sign in to a harness from the app.
+
+Behaviour:
+
+- A probe lists the harness's sign-in methods, each `agent` (the agent signs
+  in itself, ACP `authenticate`) or `terminal` with the command to run: the
+  harness's program and arguments, then the method's arguments, preceded by
+  the method's environment (ACP terminal auth; mikage declares
+  `clientCapabilities.auth.terminal`). Pi's `login` method is `terminal` with
+  Pi's own command, where the user runs `/login`.
+- `sign-in {harness, method}` for an `agent` method of the harness's current
+  probe records the probe as `checking`, answers `done`, and in the background
+  starts the agent, sends `authenticate` and probes again, recording the
+  outcome (`harness.probe`). A failed or timed-out (ten minutes)
+  `authenticate` records the previous probe with `` failed to sign in to
+  `NAME` with `METHOD`: CAUSE `` as its message. Any other method fails with
+  `` harness `NAME` has no sign-in method `METHOD` ``; a disabled or unknown
+  harness fails as for `probe`.
+- In the app a signed-out harness's card in Settings → Providers shows each
+  method: an `agent` method's description and a button named after it
+  (`provider-NAME/sign-in-ID`, sends `sign-in`), a `terminal` method's
+  `` Run `COMMAND` in a terminal, then Refresh `` and `Copy command`, which
+  copies it (`Copied` for a moment). The composer notice's `notice-sign-in`
+  signs in with the first `agent` method. The web demo signs in at once.
+
+Verify: `--scene providers` and `--scene signed-out`; against a harness with
+`FAKE_AGENT_AUTH=PATH`, `Sign in` on its card turns it to `Checking provider
+status`, then `Authenticated · foo`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::sign_in`
+- `crates/mikage-provider-acp/src/acp.rs::probe`
+- `crates/mikage-provider-pi/src/pi.rs::probe`
+- `crates/mikage-provider/src/command_line.rs::command_line`
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
 
 **`harness.session`** Start an agent session for a thread.
@@ -2679,8 +2718,9 @@ Behaviour:
   to be broken` or `NAME VERSION is unsupported`; nothing otherwise. Its
   `notice-refresh` probes the harness again (`harness.probe`) and
   `notice-setup` (`Open provider setup`) opens Settings on Providers
-  (`app.settings.providers`). `worktree-notice` shows `Creating worktree`,
-  `Setting up` or `Worktree setup failed`.
+  (`app.settings.providers`); a signed-out harness with an `agent` method also
+  gets `notice-sign-in` (`harness.sign-in`). `worktree-notice` shows
+  `Creating worktree`, `Setting up` or `Worktree setup failed`.
 
 Verify: `--scene thinking`; `--scene signed-out`; UI script against a fake
 harness that is not signed in.
@@ -2875,8 +2915,9 @@ Behaviour:
 - The header shows `Checking…` while any probe is `checking`, else `Updated
   DURATION ago` (or `Updated just now`) from the latest probe outcome the app
   has seen, and `providers-refresh` sends `probe` for every enabled harness
-  (`harness.probe`). The pane is read-only: harnesses are configured in
-  `harnesses.toml` (`server.harness-config`).
+  (`harness.probe`). Harnesses are configured in `harnesses.toml`
+  (`server.harness-config`), not here; a signed-out card offers its sign-in
+  methods (`harness.sign-in`).
 
 Verify: `--scene providers` (every status); in the app, Refresh turns each card
 to `Checking provider status` and back.

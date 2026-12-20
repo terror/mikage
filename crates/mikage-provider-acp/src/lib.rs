@@ -17,7 +17,7 @@ use {
   mikage_provider::{
     BoxFuture, Content, Driver, Harness, Instructions, Mcp, OpenSession,
     Opened, ProcessGroup, ProviderEvent, Session, SpawnExt, TurnInput,
-    TurnOutcome, chain,
+    TurnOutcome, chain, command_line,
   },
   serde::{Deserialize, Serialize, de::DeserializeOwned},
   serde_json::Value,

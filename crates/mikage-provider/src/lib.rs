@@ -26,14 +26,16 @@ use {
 pub use self::conformance::conformance;
 
 pub use self::{
-  content::Content, driver::Driver, driver_kind::DriverKind, error::Error,
-  harness::Harness, instructions::Instructions, mcp::Mcp,
-  open_session::OpenSession, opened::Opened, process_group::ProcessGroup,
-  provider_event::ProviderEvent, session::Session, spawn_ext::SpawnExt,
-  turn_input::TurnInput, turn_outcome::TurnOutcome, version::Version,
-  version_error::VersionError, version_range::VersionRange, versions::Versions,
+  command_line::command_line, content::Content, driver::Driver,
+  driver_kind::DriverKind, error::Error, harness::Harness,
+  instructions::Instructions, mcp::Mcp, open_session::OpenSession,
+  opened::Opened, process_group::ProcessGroup, provider_event::ProviderEvent,
+  session::Session, spawn_ext::SpawnExt, turn_input::TurnInput,
+  turn_outcome::TurnOutcome, version::Version, version_error::VersionError,
+  version_range::VersionRange, versions::Versions,
 };
 
+mod command_line;
 #[cfg(feature = "conformance")]
 mod conformance;
 mod content;
