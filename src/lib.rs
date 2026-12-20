@@ -11,9 +11,9 @@ use {
   mikage_orchestration::{Orchestrator, Timing, ToolServer},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
-    Event, Exposure, HarnessName, Item, Notification, Probe, ProjectId, Run,
-    RunId, RunState, ServerMessage, SessionId, SessionState, State, StateError,
-    Tail, Thread, ThreadId, ThreadState, Update,
+    Event, Exposure, HEARTBEAT, HarnessName, Item, Notification, Probe,
+    ProjectId, Run, RunId, RunState, ServerMessage, SessionId, SessionState,
+    State, StateError, Tail, Thread, ThreadId, ThreadState, Update,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Harness, Instructions, Mcp, OpenSession,

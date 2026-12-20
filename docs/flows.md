@@ -246,6 +246,12 @@ Behaviour:
   server produced them, so a run's updates arrive before its `run-completed`.
 - A subscriber that falls more than 1024 events and updates behind is
   disconnected.
+- The server sends every connection a WebSocket ping every 15 seconds. The
+  `mikage-client` `Client` treats a connection that delivers no frame for 30
+  seconds, or a handshake that takes longer (``timed out connecting to
+  `ADDRESS```), as dead: it closes it, fails pending requests with `connection
+  closed` and ends its notifications, so a half-open socket after sleep or a
+  network change, or a stopped server, drops like a closed one.
 - `Subscription` in `mikage-client` (used by the app and `thread watch`)
   reconnects when the connection drops and resubscribes with `after` set to
   the last event it applied. It skips events it already applied and, on a gap
@@ -266,6 +272,12 @@ Coverage:
   the last applied event; duplicates are skipped)
 - `crates/mikage-client/src/subscription.rs::backoff` (the retry delay doubles
   up to 30 seconds)
+- `crates/mikage-server/src/server.rs::heartbeat` (pings every interval, paused
+  time)
+- `crates/mikage-client/src/client.rs::heartbeat` (a ping keeps the connection;
+  2 intervals of silence end it, paused time)
+- `crates/mikage-client/src/client.rs::connect_timeout` (a server that accepts
+  and never answers the handshake)
 - `crates/mikage-server/src/server.rs::rpc` (replay after a sequence, then live)
 - `crates/mikage-server/src/server.rs::ordered` (updates before `run-completed`)
 - `crates/mikage-orchestration/src/orchestrator.rs::subscribe`
@@ -1895,7 +1907,8 @@ Coverage:
 
 Behaviour:
 
-- When the connection drops and an immediate reconnect fails, the banner
+- When the connection drops, or goes silent for 30 seconds (`server.subscribe`),
+  and an immediate reconnect fails, the banner
   (`error`) shows `Lost connection to the mikage server.`, the sidebar footer
   shows `Offline`, running threads show status `Offline`, and the composer
   placeholder becomes `Offline. Your draft is kept.` Actions that need the
@@ -1913,6 +1926,7 @@ presses Enter; restart `serve` on the same address and `t send` a prompt; the
 Coverage:
 
 - `tests/ui.rs::reconnect`
+- `crates/mikage-client/src/client.rs::heartbeat` (a silent connection drops)
 
 - `crates/mikage-ui/src/state.rs::receive`
 - `crates/mikage-ui/src/state.rs::submit`

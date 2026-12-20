@@ -2,6 +2,7 @@ use super::*;
 
 pub struct Server {
   build: Arc<str>,
+  heartbeat: Duration,
   listener: TcpListener,
   orchestrator: Orchestrator,
   shutdown: Arc<Notify>,
@@ -14,6 +15,7 @@ impl Server {
     address: SocketAddr,
     token: Token,
     build: &str,
+    heartbeat: Duration,
   ) -> Result<Self> {
     let listener = TcpListener::bind(address)
       .await
@@ -21,6 +23,7 @@ impl Server {
 
     Ok(Self {
       build: build.into(),
+      heartbeat,
       listener,
       orchestrator,
       shutdown: Arc::new(Notify::new()),
@@ -41,6 +44,7 @@ impl Server {
 
       let peer = Peer {
         build: self.build.clone(),
+        heartbeat: self.heartbeat,
         orchestrator: self.orchestrator.clone(),
         shutdown: self.shutdown.clone(),
         token: self.token.clone(),
@@ -60,7 +64,7 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{Event, Record, WorktreeState},
+    mikage_protocol::{Event, HEARTBEAT, Record, WorktreeState},
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -111,6 +115,7 @@ mod tests {
       "127.0.0.1:0".parse().unwrap(),
       Token::load_or_generate(&fixture.data).unwrap(),
       "foo",
+      HEARTBEAT,
     )
     .await
     .unwrap();
@@ -133,6 +138,7 @@ mod tests {
       "127.0.0.1:0".parse().unwrap(),
       Token::load_or_generate(&fixture.data).unwrap(),
       "foo",
+      HEARTBEAT,
     )
     .await
     .unwrap();
@@ -163,6 +169,22 @@ mod tests {
       .await;
 
     running.await.unwrap().unwrap();
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn heartbeat() {
+    let fixture = Fixture::default();
+
+    let (address, token) = server(&fixture).await;
+
+    let mut client = connect(address, &token).await;
+
+    for _ in 0..2 {
+      assert_eq!(
+        client.0.next().await.unwrap().unwrap(),
+        Message::Ping(Bytes::new()),
+      );
+    }
   }
 
   #[tokio::test]

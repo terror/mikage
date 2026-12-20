@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct Peer {
   pub(crate) build: Arc<str>,
+  pub(crate) heartbeat: Duration,
   pub(crate) orchestrator: Orchestrator,
   pub(crate) shutdown: Arc<Notify>,
   pub(crate) token: Arc<Token>,
@@ -188,7 +189,7 @@ impl Peer {
     let (sender, receiver) = mpsc::unbounded_channel();
 
     tokio::select! {
-      result = Self::write(sink, receiver) => result,
+      result = Self::write(sink, receiver, self.heartbeat) => result,
       result = self.read(stream, sender) => result,
     }
   }
@@ -196,12 +197,25 @@ impl Peer {
   async fn write(
     mut sink: SplitSink<WebSocketStream<TcpStream>, Message>,
     mut receiver: mpsc::UnboundedReceiver<Outgoing>,
+    heartbeat: Duration,
   ) -> Result {
-    while let Some(Outgoing::Message(message)) = receiver.recv().await {
-      sink
-        .send(Message::text(serde_json::to_string(&message).unwrap()))
-        .await
-        .context(error::WebSocketSend)?;
+    let mut interval = tokio::time::interval(heartbeat);
+
+    interval.tick().await;
+
+    loop {
+      let message = tokio::select! {
+        outgoing = receiver.recv() => {
+          let Some(Outgoing::Message(message)) = outgoing else {
+            break;
+          };
+
+          Message::text(serde_json::to_string(&message).unwrap())
+        }
+        _ = interval.tick() => Message::Ping(Bytes::new()),
+      };
+
+      sink.send(message).await.context(error::WebSocketSend)?;
     }
 
     sink.close().await.ok();

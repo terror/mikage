@@ -22,3 +22,4 @@ tokio-tungstenite.workspace = true
 [dev-dependencies]
 mikage-orchestration = { workspace = true, features = ["fixture"] }
 mikage-server.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

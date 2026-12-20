@@ -24,3 +24,4 @@ uuid = { workspace = true, features = ["v4"] }
 [dev-dependencies]
 mikage-orchestration = { workspace = true, features = ["fixture"] }
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

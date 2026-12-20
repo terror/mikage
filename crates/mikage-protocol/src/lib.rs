@@ -109,4 +109,6 @@ mod worktree_state;
 
 pub const BUILD: &str = "mikage-build";
 
+pub const HEARTBEAT: Duration = Duration::from_secs(15);
+
 pub const PID: &str = "mikage-pid";

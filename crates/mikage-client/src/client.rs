@@ -79,9 +79,14 @@ impl Client {
       format!("Bearer {token}").parse().context(error::Token)?,
     );
 
-    let (websocket, response) = tokio_tungstenite::connect_async(request)
-      .await
-      .context(error::Connect { address })?;
+    let timeout = HEARTBEAT * 2;
+
+    let (websocket, response) =
+      tokio::time::timeout(timeout, tokio_tungstenite::connect_async(request))
+        .await
+        .ok()
+        .context(error::ConnectTimeout { address })?
+        .context(error::Connect { address })?;
 
     let build = response
       .headers()
@@ -101,7 +106,13 @@ impl Client {
 
     let pending = Arc::new(Mutex::new(Some(HashMap::new())));
 
-    tokio::spawn(Self::drive(websocket, outgoing, pending.clone(), notify));
+    tokio::spawn(Self::drive(
+      websocket,
+      outgoing,
+      pending.clone(),
+      notify,
+      timeout,
+    ));
 
     Ok((
       Self {
@@ -152,16 +163,22 @@ impl Client {
     }
   }
 
-  async fn drive(
-    websocket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+  async fn drive<S: AsyncRead + AsyncWrite + Unpin>(
+    websocket: WebSocketStream<S>,
     mut outgoing: mpsc::UnboundedReceiver<ClientMessage>,
     pending: Pending,
     notify: mpsc::UnboundedSender<Notification>,
+    timeout: Duration,
   ) {
     let (mut sink, mut stream) = websocket.split();
 
+    let deadline = tokio::time::sleep(timeout);
+
+    tokio::pin!(deadline);
+
     loop {
       tokio::select! {
+        () = &mut deadline => break,
         message = outgoing.recv() => {
           let Some(message) = message else {
             break;
@@ -178,6 +195,8 @@ impl Client {
           let Some(Ok(message)) = message else {
             break;
           };
+
+          deadline.as_mut().reset(tokio::time::Instant::now() + timeout);
 
           let Message::Text(text) = message else {
             continue;
@@ -403,7 +422,7 @@ mod tests {
     super::*,
     mikage_protocol::{Event, Record},
     tokio::net::TcpListener,
-    tungstenite::handshake::server,
+    tungstenite::{Bytes, handshake::server, protocol::Role},
   };
 
   #[tokio::test]
@@ -521,5 +540,68 @@ mod tests {
       client.close_thread(thread).await.unwrap_err().to_string(),
       "connection closed",
     );
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn connect_timeout() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+    let address = listener.local_addr().unwrap();
+
+    let connect = Client::connect(address, "foo");
+
+    tokio::pin!(connect);
+
+    assert!(
+      tokio::time::timeout(HEARTBEAT * 3 / 2, &mut connect)
+        .await
+        .is_err()
+    );
+
+    assert_eq!(
+      connect.await.err().unwrap().to_string(),
+      format!("timed out connecting to `{address}`"),
+    );
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn heartbeat() {
+    let (client, server) = tokio::io::duplex(1024);
+
+    let client =
+      WebSocketStream::from_raw_socket(client, Role::Client, None).await;
+
+    let mut server =
+      WebSocketStream::from_raw_socket(server, Role::Server, None).await;
+
+    let (_sender, outgoing) = mpsc::unbounded_channel();
+
+    let (notify, mut notifications) = mpsc::unbounded_channel();
+
+    tokio::spawn(Client::drive(
+      client,
+      outgoing,
+      Pending::default(),
+      notify,
+      Duration::from_secs(2),
+    ));
+
+    let silence = Duration::from_millis(1500);
+
+    assert!(
+      tokio::time::timeout(silence, notifications.recv())
+        .await
+        .is_err()
+    );
+
+    server.send(Message::Ping(Bytes::new())).await.unwrap();
+
+    assert!(
+      tokio::time::timeout(silence, notifications.recv())
+        .await
+        .is_err()
+    );
+
+    assert_eq!(notifications.recv().await, None);
   }
 }

@@ -3,8 +3,8 @@ use {
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
     ApprovalId, ApprovalResponse, Attachment, BUILD, ClientMessage, Command,
-    CommandId, DiffOptions, FileDiff, HarnessName, Notification, PID,
-    ProjectId, Response, RunId, ServerMessage, SessionId, ThreadId,
+    CommandId, DiffOptions, FileDiff, HEARTBEAT, HarnessName, Notification,
+    PID, ProjectId, Response, RunId, ServerMessage, SessionId, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
@@ -21,14 +21,14 @@ use {
     time::{Duration, UNIX_EPOCH},
   },
   tokio::{
-    net::TcpStream,
+    io::{AsyncRead, AsyncWrite},
     sync::{
       mpsc::{self, error::TryRecvError},
       oneshot,
     },
   },
   tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream,
+    WebSocketStream,
     tungstenite::{
       self, Message,
       client::IntoClientRequest,

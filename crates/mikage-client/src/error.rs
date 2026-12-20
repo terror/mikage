@@ -14,6 +14,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: tungstenite::Error,
   },
+  #[snafu(display("timed out connecting to `{address}`"))]
+  ConnectTimeout {
+    address: SocketAddr,
+    backtrace: Option<Backtrace>,
+  },
   #[snafu(display("connection closed"))]
   ConnectionClosed { backtrace: Option<Backtrace> },
   #[snafu(display("server error: {message}"))]

@@ -83,10 +83,10 @@ own permissions, and no work lost on settle or send.
 
 Features:
 
-- [Server lifecycle stream and heartbeat](parity.md#server-process): a WebSocket ping every
-  20 s, a dropped connection after two missed pongs, and a `hello` message
-  with the version, so a build mismatch shows a notice instead of a silent
-  refusal.
+- [Server lifecycle stream and heartbeat](parity.md#server-process): the heartbeat is done
+  (a WebSocket ping every 15 s; a connection silent for 30 s drops); left is
+  a `hello` message with the version, so a build mismatch shows a notice
+  instead of a silent refusal.
 - [Tool access by mode](parity.md#mcp-tools-exposed-to-agents): a child delegated over MCP runs with at
   most its parent session's permission mode.
 - [Keep worktrees with local changes](parity.md#worktrees-and-workspace-modes): settling (`thread.close`) checks
@@ -101,7 +101,7 @@ Features:
   error at the protocol boundary.
 
 Flows: change `app.connect` (the
-heartbeat and version notice), `server.subscribe` (dropped dead sockets),
+version notice),
 `task.delegate` and `mcp.delegate_task` (the mode ceiling),
 `thread.close` and `worktree.remove` (a dirty worktree is kept),
 `app.composer.submit` (the unsent prompt comes back) and `run.send` (the
@@ -111,13 +111,12 @@ Stored: a kept worktree needs a worktree state the log can show, a new
 `WorktreeState` variant (`Additive` migration, a sample in `crates/mikage-orchestration/src/formats.rs`).
 Nothing else is stored.
 
-Tests: client unit test with paused Tokio time, two missed pongs close the
-connection; `mikage-tools` unit test, a plan-mode parent's child gets plan
+Tests: `mikage-tools` unit test, a plan-mode parent's child gets plan
 mode; `Fixture`, closing a thread with an uncommitted file keeps the
 worktree and the file; UI unit test, a rejected send restores the draft.
 
-Parallel: all five are independent. The heartbeat touches the server and
-client; the mode ceiling touches tools and orchestration; the dirty check
+Parallel: all five are independent. The version notice touches the server,
+client and UI; the mode ceiling touches tools and orchestration; the dirty check
 touches orchestration; the last two are UI and protocol.
 
 Size: M (four S items and one M).

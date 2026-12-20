@@ -53,7 +53,8 @@ impl Serve {
     )?;
 
     let server =
-      Server::bind(orchestrator, self.address, token, &build).await?;
+      Server::bind(orchestrator, self.address, token, &build, HEARTBEAT)
+        .await?;
 
     eprintln!("listening on ws://{}", server.local_addr()?);
 

@@ -128,7 +128,7 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{Event, Record, ThreadId, WorktreeState},
+    mikage_protocol::{Event, HEARTBEAT, Record, ThreadId, WorktreeState},
     mikage_server::{Server, Token},
     tokio::net::TcpListener,
   };
@@ -253,6 +253,7 @@ mod tests {
       "127.0.0.1:0".parse().unwrap(),
       Token::load_or_generate(&fixture.data).unwrap(),
       "foo",
+      HEARTBEAT,
     )
     .await
     .unwrap();
