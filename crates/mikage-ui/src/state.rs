@@ -940,12 +940,7 @@ impl State {
   }
 
   pub(crate) fn numbered(&self, index: usize) -> Option<ThreadId> {
-    self
-      .projects()
-      .into_iter()
-      .flat_map(|project| self.threads(project))
-      .nth(index)
-      .map(|(thread, _)| thread)
+    self.recent(false).get(index).map(|(thread, _)| *thread)
   }
 
   pub(crate) fn offline(&self) -> bool {

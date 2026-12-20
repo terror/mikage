@@ -870,7 +870,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Command('1'), true, false));
 
-    assert_eq!(title(&state), "Fix flaky reconnect test");
+    assert_eq!(title(&state), "Tidy error types");
 
     assert!(key(&mut state, Key::Command('k'), true, false));
 
