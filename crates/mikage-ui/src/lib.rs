@@ -11,6 +11,7 @@ use {
       work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage},
+    diff_panel::DiffPanel,
     editor::Editor,
     entry::Entry,
     highlight::Highlight,
@@ -49,11 +50,12 @@ use {
   },
   rune_kit::{
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
+    diff::{DiffLook, DiffMode, DiffState, DiffView, FoldRow},
     syntax::{Syntax, SyntaxTheme},
   },
   std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
     mem,
@@ -87,6 +89,7 @@ mod backend;
 mod completion;
 mod component;
 mod demo;
+mod diff_panel;
 mod editor;
 mod entry;
 #[cfg(not(target_arch = "wasm32"))]

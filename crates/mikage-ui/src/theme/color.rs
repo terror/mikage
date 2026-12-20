@@ -17,17 +17,14 @@ pub(crate) const DANGER_WASH: Swatch = Swatch::new(0xf07a_7214, 0xb835_2d0f);
 pub(crate) const DIFF_ADD_TINTED: Swatch =
   Swatch::new(0x7fcf_9aff, 0x1a70_40ff);
 
-#[cfg(test)]
 pub(crate) const DIFF_ADD_TINTED_WASH: Swatch =
   Swatch::new(0x7fcf_9a14, 0x1a70_400f);
 
 pub(crate) const DIFF_ADD_WASH: Swatch = Swatch::new(0xffff_ff12, 0x0000_000d);
 
-#[cfg(test)]
 pub(crate) const DIFF_DEL_TINTED: Swatch =
   Swatch::new(0xf092_8aff, 0xb036_2dff);
 
-#[cfg(test)]
 pub(crate) const DIFF_DEL_TINTED_WASH: Swatch =
   Swatch::new(0xf092_8a14, 0xb036_2d0f);
 

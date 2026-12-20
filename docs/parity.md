@@ -66,6 +66,6 @@ Diff
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Panel | Right panel with tabs (`Diff`, `+`), expand, bottom and side toggles | Changes inspector | partial |
-| Toolbar | `Changes` scope menu, `vs Automatic` base menu, diffstat, refresh, expand all, unified/split, wrap, whitespace, file tree | Title and file count | missing |
-| Files | Collapsible rows: chevron, file icon, path, `+N -N` | Every hunk expanded | partial |
+| Panel | 540 wide; 52-tall bar with tabs (`Diff` chip 24 tall, radius 6, `+`), expand, bottom and side toggles; the header hides its panel toggle while open | Same width and bar with the `Diff` chip and the side toggle; no `+`, expand or bottom toggle | partial |
+| Toolbar | 28 tall: `Changes` scope menu, `vs Automatic` base menu, 11px mono `+N -N`, 28px refresh and expand/collapse all, stacked/split segment (32×24, radius 6), wrap (on by default), whitespace, file tree | `Changes` label, diffstat, refresh, expand/collapse all, stacked/split, wrap; no scope or base menus, whitespace or file tree | partial |
+| Files | 32-tall rows collapsed by default: chevron, file-type icon, 12px path, 12px mono `+N -N`; 13/20 mono lines, one line-number column, green and red washes and 4px bars, `More unchanged context` folds | Same rows with a plain file icon, kept expanded by path across refreshes; two line-number columns in stacked view, tinted tokens for washes and 3px bars, `N unmodified lines` folds | partial |

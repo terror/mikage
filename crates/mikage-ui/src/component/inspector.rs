@@ -1,102 +1,124 @@
 use super::*;
 
-pub(crate) const WIDTH: f32 = 480.0;
+const BAR: f32 = 28.0;
 
-const LINES: usize = 600;
+const COUNT: TextStyle = TextStyle::new(12.0, 400.0)
+  .lh(16.0)
+  .family(Family::SystemMono)
+  .features("'tnum' 1");
 
-fn hunks(patch: &str) -> Option<String> {
-  let lines = patch
-    .lines()
-    .skip_while(|line| !line.starts_with("@@"))
-    .collect::<Vec<&str>>();
+const FILE: f32 = 32.0;
 
-  if lines.is_empty() {
-    return None;
-  }
+const STAT: TextStyle = TextStyle::new(11.0, 400.0)
+  .lh(16.0)
+  .family(Family::SystemMono)
+  .features("'tnum' 1");
 
-  let shown = lines.iter().take(LINES).copied().collect::<Vec<&str>>();
+pub(crate) const WIDTH: f32 = 540.0;
 
-  let hidden = lines.len() - shown.len();
+fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
+  let p = theme.palette;
 
-  let more = if hidden == 0 {
-    String::new()
-  } else {
-    format!("\n\n{hidden} more lines")
+  let Some(diff) = s.diff.state.files().get(file) else {
+    return el();
   };
 
-  Some(format!("```diff\n{}\n```{more}", shown.join("\n")))
+  let path = diff.path().to_owned();
+
+  let chevron = if collapsed {
+    &glyph::CHEVRON
+  } else {
+    &glyph::CHEVRON_DOWN
+  };
+
+  row()
+    .key(format!("change-{path}"))
+    .w_full()
+    .h(FILE)
+    .fill(p.bg_page)
+    .pl(space::SPACE_1_5)
+    .pr(space::SPACE_3)
+    .gap(space::SPACE_2)
+    .center_y()
+    .label(path.clone())
+    .on_press(move |s: &mut State| s.diff.toggle(file))
+    .child(
+      el()
+        .size(20.0, 20.0)
+        .center()
+        .radius(radius::XS)
+        .hover_fill(p.fill_hover)
+        .child(icon(chevron, 16.0).color(p.ink_tertiary)),
+    )
+    .child(icon(&glyph::FILE, 16.0).color(p.ink_tertiary))
+    .child(
+      text(path)
+        .font(typography::CAPTION)
+        .color(p.ink)
+        .truncate_middle()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0),
+    )
+    .child(
+      text(format!("+{}", diff.additions()))
+        .font(COUNT)
+        .color(p.diff_add_tinted)
+        .min_w(30.0)
+        .align(Align::End),
+    )
+    .child(
+      text(format!("-{}", diff.deletions()))
+        .font(COUNT)
+        .color(p.diff_del_tinted)
+        .min_w(30.0)
+        .align(Align::End),
+    )
 }
 
 pub(crate) fn inspector(s: &State, theme: &Theme, thread: ThreadId) -> El {
   let p = theme.palette;
 
-  let changes = s
-    .model
-    .threads()
-    .get(&thread)
-    .map_or(&[][..], |thread| thread.changes.as_slice());
+  let loaded = s.diff.thread == Some(thread);
 
-  let diffs = s
-    .diff
-    .as_ref()
-    .filter(|(id, _)| *id == thread)
-    .map(|(_, files)| files.as_slice());
-
-  let (additions, deletions) = totals(changes);
-
-  let summary = match changes.len() {
-    0 => "No changes".to_owned(),
-    1 => format!("1 file  +{additions} −{deletions}"),
-    n => format!("{n} files  +{additions} −{deletions}"),
-  };
-
-  let files = changes.iter().map(|change| {
-    let diff = diffs
-      .and_then(|diffs| diffs.iter().find(|diff| diff.path == change.path));
+  let body = if !loaded {
+    el().grow(1.0)
+  } else if s.diff.state.files().is_empty() {
+    col()
+      .key("inspector-empty")
+      .w_full()
+      .grow(1.0)
+      .center()
+      .child(
+        text("No changes")
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary),
+      )
+  } else {
+    let theme = *theme;
 
     col()
-      .key(format!("change-{}", change.path))
       .w_full()
-      .gap(space::SPACE_2)
+      .grow(1.0)
+      .shrink()
+      .min_h(0.0)
+      .pt(space::SPACE_3)
       .child(
-        row()
-          .w_full()
-          .gap(space::SPACE_2)
-          .center_y()
-          .child(
-            text(change.path.clone())
-              .font(typography::MONO_SM)
-              .color(p.ink)
-              .truncate_middle()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
-          )
-          .child(
-            text(format!("+{}", change.additions))
-              .font(typography::MONO_SM)
-              .color(p.ink_secondary),
-          )
-          .child(
-            text(format!("−{}", change.deletions))
-              .font(typography::MONO_SM)
-              .color(p.ink_tertiary),
-          ),
+        DiffView::new(
+          |s: &State| &s.diff.state,
+          |s: &mut State| &mut s.diff.state,
+        )
+        .key("inspector-files")
+        .header_height(FILE)
+        .file_header(move |s: &State, index, collapsed| {
+          file(s, &theme, index, collapsed)
+        })
+        .fold_row(FoldRow::LineInfo)
+        .look(look(&theme))
+        .syntax_theme(syntax::get(theme.dark))
+        .build(s, theme.kit),
       )
-      .children(diff.map(|diff| {
-        match hunks(&diff.patch) {
-          Some(markdown) => transcript::answer(
-            theme,
-            format!("patch-{}", change.path),
-            &markdown,
-            false,
-          ),
-          None => text("Binary file")
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary),
-        }
-      }))
-  });
+  };
 
   col()
     .key("inspector")
@@ -108,41 +130,225 @@ pub(crate) fn inspector(s: &State, theme: &Theme, thread: ThreadId) -> El {
       row()
         .w_full()
         .h(header::HEIGHT)
-        .px(space::SPACE_4)
-        .gap(space::SPACE_2)
+        .pl(space::SPACE_2)
+        .pr(space::SPACE_3)
+        .gap(space::SPACE_1)
         .center_y()
         .window_drag()
-        .child(text("Changes").font(typography::UI_STRONG).color(p.ink))
         .child(
-          text(summary)
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary)
-            .grow(1.0),
+          row()
+            .key("inspector-tab")
+            .h(24.0)
+            .px(space::SPACE_2)
+            .gap(space::SPACE_1)
+            .center_y()
+            .radius(radius::SM)
+            .fill(p.fill_hover)
+            .child(icon(&glyph::FILE, 12.0).color(p.ink))
+            .child(text("Diff").font(typography::CAPTION).color(p.ink)),
         )
+        .child(el().grow(1.0))
         .child(
           icon_button::icon_button(
             theme,
             "close-inspector",
-            &glyph::CROSS,
-            28.0,
-            "Close changes",
+            &glyph::PANEL,
+            BAR,
+            "Toggle right panel",
           )
+          .radius(radius::MD)
+          .fill(p.fill_hover)
           .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
         ),
     )
-    .child(el().w_full().h(1.0).fill(p.line))
+    .child(toolbar(s, theme, thread, loaded))
+    .child(body)
+}
+
+fn look(theme: &Theme) -> DiffLook {
+  let p = theme.palette;
+
+  let word = |color: Color| color.alpha(0.1);
+
+  DiffLook::from_kit(theme.kit)
+    .bg(p.bg_page)
+    .text(p.ink)
+    .muted(p.ink_tertiary)
+    .faint(p.ink_tertiary)
+    .border(p.line)
+    .header(p.bg_page)
+    .hover(p.fill_hover)
+    .added(
+      p.diff_add_tinted_wash,
+      p.diff_add_tinted_wash,
+      word(p.diff_add_tinted),
+    )
+    .added_bar(p.diff_add_tinted)
+    .added_number(p.diff_add_tinted)
+    .added_count(p.diff_add_tinted)
+    .removed(
+      p.diff_del_tinted_wash,
+      p.diff_del_tinted_wash,
+      word(p.diff_del_tinted),
+    )
+    .removed_bar(p.diff_del_tinted)
+    .removed_number(p.diff_del_tinted)
+    .removed_count(p.diff_del_tinted)
+    .separator(p.surface_recessed)
+}
+
+fn tool(
+  theme: &Theme,
+  key: &str,
+  glyph: &'static Icon,
+  help: &str,
+  on: bool,
+) -> El {
+  let p = theme.palette;
+
+  el()
+    .key(key.to_owned())
+    .size(BAR, BAR)
+    .center()
+    .radius(radius::MD)
+    .fill(if on { p.fill_hover } else { Color::TRANSPARENT })
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(help.to_owned())
+    .help(help.to_owned())
+    .child(icon(glyph, 14.0).color(if on { p.ink } else { p.ink_tertiary }))
+}
+
+fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
+  let p = theme.palette;
+
+  let changes = s
+    .model
+    .threads()
+    .get(&thread)
+    .map_or(&[][..], |thread| thread.changes.as_slice());
+
+  let (additions, deletions) = totals(changes);
+
+  let collapsed = !loaded || s.diff.collapsed();
+
+  let (expand, expand_help) = if collapsed {
+    (&glyph::CHEVRONS_UP_DOWN, "Expand all files")
+  } else {
+    (&glyph::CHEVRONS_DOWN_UP, "Collapse all files")
+  };
+
+  let mode = s.diff.state.mode();
+
+  let wrap = s.diff.state.wrap();
+
+  let layout =
+    |key: &str, glyph: &'static Icon, help: &str, target: DiffMode| {
+      let on = mode == target;
+
+      el()
+        .key(key.to_owned())
+        .size(32.0, 24.0)
+        .center()
+        .radius(radius::SM)
+        .fill(if on {
+          p.fill_selected
+        } else {
+          Color::TRANSPARENT
+        })
+        .hover_fill(p.fill_hover)
+        .label(help.to_owned())
+        .help(help.to_owned())
+        .child(icon(glyph, 14.0).color(if on { p.ink } else { p.ink_tertiary }))
+        .on_press(move |s: &mut State| s.diff.state.set_mode(target))
+    };
+
+  row()
+    .key("inspector-toolbar")
+    .w_full()
+    .h(BAR)
+    .px(space::SPACE_2)
+    .gap(space::SPACE_1)
+    .center_y()
     .child(
-      col()
-        .key("inspector-files")
-        .w_full()
-        .px(space::SPACE_4)
-        .py(space::SPACE_4)
-        .gap(space::SPACE_6)
-        .children(files)
-        .scroll(ScrollSpec::default())
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0),
+      row()
+        .h(24.0)
+        .px(space::SPACE_2)
+        .center_y()
+        .radius(radius::MD)
+        .fill(p.fill_hover)
+        .child(text("Changes").font(typography::LABEL).color(p.ink)),
+    )
+    .child(el().grow(1.0))
+    .child(
+      row()
+        .key("inspector-stat")
+        .gap(space::SPACE_1)
+        .mr(space::SPACE_1)
+        .child(
+          text(format!("+{additions}"))
+            .font(STAT)
+            .color(p.diff_add_tinted),
+        )
+        .child(
+          text(format!("-{deletions}"))
+            .font(STAT)
+            .color(p.diff_del_tinted),
+        ),
+    )
+    .child(
+      tool(
+        theme,
+        "inspector-refresh",
+        &glyph::REFRESH,
+        "Refresh diff",
+        false,
+      )
+      .on_press(|s: &mut State| s.refresh()),
+    )
+    .child(
+      tool(theme, "inspector-expand", expand, expand_help, false)
+        .on_press(|s: &mut State| s.diff.toggle_all()),
+    )
+    .child(
+      row()
+        .key("inspector-layout")
+        .h(BAR)
+        .px(2.0)
+        .gap(2.0)
+        .center_y()
+        .radius(radius::MD)
+        .fill(p.fill_hover)
+        .child(layout(
+          "inspector-stacked",
+          &glyph::ROWS,
+          "Stacked diff view",
+          DiffMode::Unified,
+        ))
+        .child(layout(
+          "inspector-split",
+          &glyph::COLUMNS,
+          "Split diff view",
+          DiffMode::Split,
+        )),
+    )
+    .child(
+      tool(
+        theme,
+        "inspector-wrap",
+        &glyph::WRAP,
+        if wrap {
+          "Disable diff line wrapping"
+        } else {
+          "Enable diff line wrapping"
+        },
+        wrap,
+      )
+      .on_press(|s: &mut State| {
+        let wrap = s.diff.state.wrap();
+        s.diff.state.set_wrap(!wrap);
+      }),
     )
 }
 
@@ -152,31 +358,4 @@ pub(crate) fn totals(changes: &[FileChange]) -> (u64, u64) {
     .fold((0, 0), |(additions, deletions), change| {
       (additions + change.additions, deletions + change.deletions)
     })
-}
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn hunks() {
-    #[track_caller]
-    fn case(patch: &str, expected: Option<&str>) {
-      assert_eq!(super::hunks(patch).as_deref(), expected);
-    }
-
-    case("Binary files a/foo and b/foo differ\n", None);
-
-    case(
-      "diff --git a/foo b/foo\n--- a/foo\n+++ b/foo\n@@ -1 +1 @@\n-bar\n+baz\n",
-      Some("```diff\n@@ -1 +1 @@\n-bar\n+baz\n```"),
-    );
-
-    let long = format!("@@ -0,0 +1,601 @@\n{}", "+foo\n".repeat(LINES + 1));
-
-    assert_eq!(
-      super::hunks(&long).unwrap().lines().last(),
-      Some("2 more lines"),
-    );
-  }
 }

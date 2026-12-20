@@ -69,9 +69,9 @@ pub(crate) fn inspector(s: &mut State) {
 
   s.inspector = Visibility::Shown;
 
-  s.diff = Some((
+  s.diff.load(
     thread,
-    vec![
+    &[
       FileDiff {
         additions: 3,
         deletions: 1,
@@ -85,7 +85,9 @@ pub(crate) fn inspector(s: &mut State) {
         path: "src/split_view.rs".into(),
       },
     ],
-  ));
+  );
+
+  s.diff.toggle(0);
 }
 
 pub(crate) fn now(s: &mut State) {

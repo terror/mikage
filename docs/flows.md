@@ -1840,19 +1840,27 @@ Coverage: none.
 
 **`app.inspector`** Review the diff.
 
-Behaviour: ⌘D, `toggle-panel` and `details-changes` toggle `inspector` for the
-selected thread. It fetches `diff.files` when shown, when the selection changes
-and when the thread's changes change, and lists files (`inspector-files`,
-`change-PATH`) under a summary: `No changes`, `1 file  +A −D` or `N files  +A
-−D`. Hunks show up to 600 lines, then `N more lines`; binary files show `Binary
-file`. `close-inspector` hides it.
+Behaviour: ⌘D, `toggle-panel` (shown while the panel is hidden) and
+`details-changes` toggle `inspector` for the selected thread; its
+`close-inspector` hides it. It fetches `diff.files` when shown, when the
+selection changes, when the thread's changes change and on
+`inspector-refresh`. The `inspector-toolbar` shows `Changes`, the thread's
+`+A -D` (`inspector-stat`), `inspector-refresh`, `inspector-expand` (`Expand
+all files` while every file is collapsed, else `Collapse all files`),
+`inspector-stacked` and `inspector-split`, and `inspector-wrap` (on by
+default). `inspector-files` lists each file as a `change-PATH` row (chevron,
+icon, path, `+N -N`), collapsed by default; pressing it toggles its hunks, and
+a file stays expanded across refreshes of the same thread. Unchanged lines fold
+to `N unmodified lines`; binary files read `Binary file not shown`; a thread
+without changes reads `No changes` (`inspector-empty`).
 
-Verify: `--scene inspector`; UI script after a fake agent writes a file: ⌘D,
-read `change-PATH`.
+Verify: `--scene inspector`; UI script: tap `inspector-split`,
+`inspector-expand` and `change-PATH`, then snap.
 
 Coverage:
 
-- `crates/mikage-ui/src/component/inspector.rs::hunks`
+- `crates/mikage-ui/src/diff_panel.rs::load`
+- `crates/mikage-ui/src/diff_panel.rs::toggle_all`
 
 **`app.now`** Triage everything in one place.
 

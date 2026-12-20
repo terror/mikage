@@ -24,6 +24,30 @@ pub(crate) static CHEVRON: Icon = Icon {
   body: r#"<path d="M6 3.5L10.5 8L6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static CHEVRON_DOWN: Icon = Icon {
+  name: "mikage-chevron-down",
+  view: 24.0,
+  body: r#"<path d="M6 9L12 15L18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static CHEVRONS_DOWN_UP: Icon = Icon {
+  name: "mikage-chevrons-down-up",
+  view: 24.0,
+  body: r#"<path d="M7 20L12 15L17 20M7 4L12 9L17 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static CHEVRONS_UP_DOWN: Icon = Icon {
+  name: "mikage-chevrons-up-down",
+  view: 24.0,
+  body: r#"<path d="M7 15L12 20L17 15M7 9L12 4L17 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static COLUMNS: Icon = Icon {
+  name: "mikage-columns",
+  view: 24.0,
+  body: r#"<rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 3V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static COMPOSE: Icon = Icon {
   name: "mikage-compose",
   view: 16.0,
@@ -84,6 +108,18 @@ pub(crate) static PENCIL: Icon = Icon {
   body: r#"<path d="M10.5 2.5L13.5 5.5L5.5 13.5H2.5V10.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static REFRESH: Icon = Icon {
+  name: "mikage-refresh",
+  view: 24.0,
+  body: r#"<path d="M3 12A9 9 0 0 1 12 3A9.75 9.75 0 0 1 18.74 5.74L21 8M21 3V8H16M21 12A9 9 0 0 1 12 21A9.75 9.75 0 0 1 5.26 18.26L3 16M8 16H3V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static ROWS: Icon = Icon {
+  name: "mikage-rows",
+  view: 24.0,
+  body: r#"<rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 9H3M21 15H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static SEARCH: Icon = Icon {
   name: "mikage-search",
   view: 16.0,
@@ -106,4 +142,10 @@ pub(crate) static TERMINAL: Icon = Icon {
   name: "mikage-terminal",
   view: 16.0,
   body: r#"<path d="M3 4.5L6.5 8L3 11.5M8.5 12H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static WRAP: Icon = Icon {
+  name: "mikage-wrap",
+  view: 24.0,
+  body: r#"<path d="M16 16L13 19L16 22M3 12H17.5A3.5 3.5 0 0 1 17.5 19H13M3 19H9M3 5H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };

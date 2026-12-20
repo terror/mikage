@@ -9,7 +9,10 @@ pub(crate) struct Palette {
   pub(crate) danger: Color,
   pub(crate) danger_wash: Color,
   pub(crate) diff_add_tinted: Color,
+  pub(crate) diff_add_tinted_wash: Color,
   pub(crate) diff_add_wash: Color,
+  pub(crate) diff_del_tinted: Color,
+  pub(crate) diff_del_tinted_wash: Color,
   pub(crate) diff_del_wash: Color,
   pub(crate) fill_hover: Color,
   pub(crate) fill_press: Color,
@@ -53,7 +56,14 @@ impl Palette {
       danger: color::DANGER.resolve(dark),
       danger_wash: color::DANGER_WASH.resolve(dark),
       diff_add_tinted: color::DIFF_ADD_TINTED.resolve(dark),
+      diff_add_tinted_wash: color::DIFF_ADD_TINTED_WASH
+        .over(color::BG_PAGE)
+        .resolve(dark),
       diff_add_wash: color::DIFF_ADD_WASH.resolve(dark),
+      diff_del_tinted: color::DIFF_DEL_TINTED.resolve(dark),
+      diff_del_tinted_wash: color::DIFF_DEL_TINTED_WASH
+        .over(color::BG_PAGE)
+        .resolve(dark),
       diff_del_wash: color::DIFF_DEL_WASH.resolve(dark),
       fill_hover: color::FILL_HOVER.resolve(dark),
       fill_press: color::FILL_PRESS.resolve(dark),

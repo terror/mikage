@@ -17,7 +17,7 @@ pub(crate) struct State {
   pub(crate) connection: Option<Arc<dyn Remote>>,
   pub(crate) cursor: usize,
   pub(crate) details: Visibility,
-  pub(crate) diff: Option<(ThreadId, Vec<FileDiff>)>,
+  pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
   pub(crate) editor: usize,
   pub(crate) editors: Vec<Editor>,
@@ -574,7 +574,7 @@ impl State {
       connection: None,
       cursor: 0,
       details: Visibility::Shown,
-      diff: None,
+      diff: DiffPanel::default(),
       dismissed: None,
       editor: 0,
       editors: Editor::installed(),
@@ -782,7 +782,7 @@ impl State {
         self.connection = Some(connection);
         self.offline = false;
       }
-      Message::Diff(thread, files) => self.diff = Some((thread, files)),
+      Message::Diff(thread, files) => self.diff.load(thread, &files),
       Message::Disconnected => {
         self.connection = None;
         self.offline = true;
@@ -895,7 +895,7 @@ impl State {
     }
   }
 
-  fn refresh(&mut self) {
+  pub(crate) fn refresh(&mut self) {
     let Some(thread) = self.thread() else {
       return;
     };

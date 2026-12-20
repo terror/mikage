@@ -127,25 +127,22 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
         .fill(if on { p.fill_hover } else { Color::TRANSPARENT })
     };
 
-    chips = chips
-      .child(
-        toggle(
-          "toggle-details",
-          &glyph::DETAILS,
-          "Toggle thread details",
-          s.details == Visibility::Shown,
-        )
-        .on_press(|s: &mut State| s.details = s.details.toggle()),
+    chips = chips.child(
+      toggle(
+        "toggle-details",
+        &glyph::DETAILS,
+        "Toggle thread details",
+        s.details == Visibility::Shown,
       )
-      .child(
-        toggle(
-          "toggle-panel",
-          &glyph::PANEL,
-          "Toggle right panel",
-          s.inspector == Visibility::Shown,
-        )
-        .on_press(|s: &mut State| s.inspect()),
+      .on_press(|s: &mut State| s.details = s.details.toggle()),
+    );
+
+    if s.inspector == Visibility::Hidden {
+      chips = chips.child(
+        toggle("toggle-panel", &glyph::PANEL, "Toggle right panel", false)
+          .on_press(|s: &mut State| s.inspect()),
       );
+    }
   }
 
   let mut bar = row()
