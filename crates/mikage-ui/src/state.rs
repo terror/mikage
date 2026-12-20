@@ -600,6 +600,18 @@ impl State {
     self.attachments.retain(|candidate| candidate != attachment);
   }
 
+  pub(crate) fn diff_scope(&self, thread: ThreadId) -> Scope {
+    match self.diff.scope(thread) {
+      Scope::Tool { index, run } if self.tool(run, index).is_none() => {
+        Scope::Changes
+      }
+      Scope::Turn { run } if !self.turns(thread).contains(&run) => {
+        Scope::Latest
+      }
+      scope => scope,
+    }
+  }
+
   pub(crate) fn drag_terminal(&mut self, id: u32, drag: &Drag, tx: &mut Tx) {
     let Some(drawer) = self.drawer_mut() else {
       return;
@@ -1205,6 +1217,25 @@ impl State {
     self.link == Link::Offline
   }
 
+  pub(crate) fn open_diff(&mut self, scope: Scope, path: Option<String>) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.diff.pick(thread, scope);
+
+    if self.diff.thread != Some(thread) {
+      self.diff.expanded.clear();
+      self.diff.thread = Some(thread);
+    }
+
+    self.diff.expanded.extend(path);
+
+    self.inspector = Visibility::Shown;
+
+    self.refresh();
+  }
+
   pub(crate) fn open_find(&mut self, tx: &mut Tx) {
     let find = self.find.get_or_insert_default();
 
@@ -1551,6 +1582,11 @@ impl State {
           thread.is_none_or(|thread| self.model.threads().contains_key(&thread))
         });
 
+        self
+          .diff
+          .scopes
+          .retain(|thread, _| self.model.threads().contains_key(thread));
+
         if let Some(Self::LOST | Self::NEWER | Self::OLDER) =
           self.error.as_deref()
         {
@@ -1558,7 +1594,11 @@ impl State {
         }
       }
       Message::Diff(thread, options, files) => {
-        self.diff.load(thread, &options, &files);
+        self.diff.load(
+          thread,
+          &options,
+          files.as_deref().map_err(String::as_str),
+        );
       }
       Message::Disconnected => {
         self.connection = None;
@@ -1591,9 +1631,18 @@ impl State {
 
         self.view();
 
-        if let Event::WorktreeChanged { thread, .. } = record.event
-          && self.inspector == Visibility::Shown
-          && self.thread() == Some(thread)
+        let changed = match record.event {
+          Event::RunDiffed { id, .. } => {
+            self.model.runs().get(&id).map(|run| run.thread)
+          }
+          Event::ThreadRewound { thread, .. }
+          | Event::WorktreeChanged { thread, .. } => Some(thread),
+          _ => None,
+        };
+
+        if self.inspector == Visibility::Shown
+          && changed.is_some()
+          && changed == self.thread()
         {
           self.refresh();
         }
@@ -1707,7 +1756,28 @@ impl State {
       return;
     };
 
-    self.request(Request::Diff(thread, self.diff.options.clone()));
+    match self.source(thread) {
+      Source::Files(files) => {
+        self.diff.show(thread, &files);
+
+        if self.diff.collapsed() {
+          self.diff.toggle_all();
+        }
+      }
+      Source::NoTurns => self.diff.show(thread, &[]),
+      Source::Remote(scope) => {
+        let options = DiffOptions {
+          scope,
+          ..self.diff.options.clone()
+        };
+
+        if self.request(Request::Diff(thread, options.clone())) {
+          self.diff.request(thread, options);
+        } else {
+          self.diff.options = options;
+        }
+      }
+    }
   }
 
   pub(crate) fn relative(&self, path: &Utf8Path) -> Utf8PathBuf {
@@ -2045,6 +2115,29 @@ impl State {
     self.request(Request::SignIn { harness, method });
   }
 
+  pub(crate) fn source(&self, thread: ThreadId) -> Source {
+    match self.diff_scope(thread) {
+      Scope::Changes => Source::Remote(DiffScope::Changes),
+      Scope::Latest => {
+        self.turns(thread).last().map_or(Source::NoTurns, |run| {
+          Source::Remote(DiffScope::Turn { run: *run })
+        })
+      }
+      Scope::Tool { index, run } => Source::Files(
+        self
+          .model
+          .threads()
+          .get(&thread)
+          .zip(self.tool(run, index))
+          .map_or_default(|(thread, content)| {
+            Change::files(content, &thread.worktree)
+          }),
+      ),
+      Scope::Turn { run } => Source::Remote(DiffScope::Turn { run }),
+      Scope::Uncommitted => Source::Remote(DiffScope::Uncommitted),
+    }
+  }
+
   pub(crate) fn start_scratch(&mut self) {
     match self.model.scratch() {
       Some(project) => self.select(Selection::Project(project)),
@@ -2220,6 +2313,65 @@ impl State {
     }
   }
 
+  fn tool(&self, run: RunId, index: usize) -> Option<&[ToolContent]> {
+    let data = self.model.runs().get(&run).filter(|run| !run.rewound)?;
+
+    match self
+      .streams
+      .get(&run)
+      .unwrap_or(&data.transcript)
+      .items()
+      .get(index)?
+    {
+      Item::ToolCall { detail, .. } => Some(&detail.content),
+      Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => None,
+    }
+  }
+
+  pub(crate) fn turn_of(&self, url: &str) -> Option<(RunId, String)> {
+    let thread = self.thread()?;
+
+    let path = Utf8Path::new(transcript::local(url)?);
+
+    let path = path
+      .strip_prefix(&self.model.threads().get(&thread)?.worktree)
+      .unwrap_or(path)
+      .as_str();
+
+    let suffix = format!("/{path}");
+
+    for run in self.turns(thread).iter().rev() {
+      let matches = self.model.runs()[run]
+        .changes
+        .iter()
+        .filter(|change| {
+          change.path == path
+            || (!path.contains('/') && change.path.ends_with(&suffix))
+        })
+        .collect::<Vec<&FileChange>>();
+
+      match matches.as_slice() {
+        [] => {}
+        [change] => return Some((*run, change.path.clone())),
+        _ => return None,
+      }
+    }
+
+    None
+  }
+
+  pub(crate) fn turns(&self, thread: ThreadId) -> Vec<RunId> {
+    self
+      .model
+      .runs()
+      .iter()
+      .filter(|(_, run)| {
+        run.thread == thread && !run.rewound && run.end.is_some()
+      })
+      .map(|(id, _)| *id)
+      .collect()
+  }
+
   pub(crate) fn unsaved(&self) -> Vec<Setting> {
     if self.thread().is_some() {
       return Vec::new();
@@ -2392,12 +2544,325 @@ pub(crate) mod tests {
     }
   }
 
+  fn turned(state: &mut State, turns: &[&[&str]]) -> (ThreadId, Vec<RunId>) {
+    let project = ProjectId::generate();
+
+    let thread = ThreadId::generate();
+
+    let session = SessionId::generate();
+
+    let runs = turns
+      .iter()
+      .map(|_| RunId::generate())
+      .collect::<Vec<RunId>>();
+
+    let events = [
+      Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      },
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: false,
+        project,
+        title: "bar".into(),
+        worktree: "/foo/bar".into(),
+      },
+      Event::SessionStarted {
+        capabilities: Capabilities::default(),
+        harness: "foo".parse().unwrap(),
+        id: session,
+        native: None,
+        thread,
+      },
+    ]
+    .into_iter()
+    .chain(runs.iter().zip(turns).flat_map(|(run, files)| {
+      [
+        Event::RunQueued {
+          attachments: Vec::new(),
+          id: *run,
+          origin: Origin::User,
+          prompt: "foo".into(),
+          steer: false,
+          thread,
+        },
+        Event::RunCheckpointed {
+          checkpoint: "foo".into(),
+          id: *run,
+        },
+        Event::RunStarted {
+          id: *run,
+          prompt: "foo".into(),
+          session,
+        },
+        Event::ItemUpdated {
+          index: 0,
+          item: Item::ToolCall {
+            detail: ToolDetail {
+              content: vec![ToolContent::Diff {
+                new: "foo".into(),
+                old: None,
+                path: "/foo/bar/baz".into(),
+              }],
+              kind: ToolKind::Edit,
+              ..ToolDetail::default()
+            },
+            id: "foo".into(),
+            status: ToolCallStatus::Completed,
+            title: "bar".into(),
+          },
+          run: *run,
+        },
+        Event::RunDiffed {
+          checkpoint: "bar".into(),
+          files: files
+            .iter()
+            .map(|path| FileChange {
+              additions: 1,
+              deletions: 0,
+              path: (*path).into(),
+            })
+            .collect(),
+          id: *run,
+        },
+        Event::RunCompleted {
+          id: *run,
+          stop_reason: StopReason::EndTurn,
+          transcript: Transcript::default(),
+        },
+      ]
+    }))
+    .collect::<Vec<Event>>();
+
+    for event in events {
+      state.model.apply(&event).unwrap();
+    }
+
+    state.selection = Selection::Thread(thread);
+
+    (thread, runs)
+  }
+
   pub(crate) fn recorded(state: &mut State) -> Arc<Mutex<Vec<Request>>> {
     let requests = Arc::new(Mutex::new(Vec::new()));
 
     state.connection = Some(Arc::new(Recorder(requests.clone())));
 
     requests
+  }
+
+  #[test]
+  fn diff_source() {
+    let mut state = State::new();
+
+    let (thread, runs) = turned(&mut state, &[&["foo"], &["bar"]]);
+
+    let requests = recorded(&mut state);
+
+    state.diff.expanded.insert("bar".into());
+
+    let turn = |run| {
+      Request::Diff(
+        thread,
+        DiffOptions {
+          base: None,
+          ignore_whitespace: true,
+          scope: DiffScope::Turn { run },
+        },
+      )
+    };
+
+    state.open_diff(Scope::Latest, None);
+
+    assert_eq!(state.inspector, Visibility::Shown);
+
+    assert!(state.diff.loading(thread));
+
+    state.open_diff(
+      Scope::Turn {
+        run: RunId::generate(),
+      },
+      None,
+    );
+
+    assert_eq!(state.diff_scope(thread), Scope::Latest);
+
+    state.open_diff(Scope::Turn { run: runs[0] }, Some("foo".into()));
+
+    assert_eq!(state.diff.expanded, ["foo".to_owned()].into());
+
+    state.open_diff(
+      Scope::Tool {
+        index: 0,
+        run: runs[0],
+      },
+      None,
+    );
+
+    assert_eq!(
+      state
+        .diff
+        .state
+        .files()
+        .iter()
+        .map(rune_kit::diff::FileDiff::path)
+        .collect::<Vec<&str>>(),
+      ["baz"],
+    );
+
+    assert!(!state.diff.collapsed());
+
+    state.open_diff(
+      Scope::Tool {
+        index: 1,
+        run: runs[0],
+      },
+      None,
+    );
+
+    assert_eq!(state.diff_scope(thread), Scope::Changes);
+
+    state.open_diff(Scope::Latest, None);
+
+    let notify = |state: &mut State, event: Event| {
+      state.receive(
+        Message::Notification(Notification::Event(Record {
+          at: None,
+          event,
+          sequence: 1,
+        })),
+        0,
+      );
+    };
+
+    let run = RunId::generate();
+
+    for event in [
+      Event::RunQueued {
+        attachments: Vec::new(),
+        id: run,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread,
+      },
+      Event::RunCheckpointed {
+        checkpoint: "foo".into(),
+        id: run,
+      },
+      Event::RunStarted {
+        id: run,
+        prompt: "foo".into(),
+        session: state.model.runs()[&runs[0]].session.unwrap(),
+      },
+    ] {
+      state.model.apply(&event).unwrap();
+    }
+
+    notify(
+      &mut state,
+      Event::RunDiffed {
+        checkpoint: "bar".into(),
+        files: Vec::new(),
+        id: run,
+      },
+    );
+
+    state
+      .model
+      .apply(&Event::RunCompleted {
+        id: run,
+        stop_reason: StopReason::EndTurn,
+        transcript: Transcript::default(),
+      })
+      .unwrap();
+
+    notify(
+      &mut state,
+      Event::ThreadRewound {
+        run: runs[1],
+        thread,
+      },
+    );
+
+    state.diff.pick(thread, Scope::Changes);
+
+    state.inspector = Visibility::Hidden;
+
+    notify(
+      &mut state,
+      Event::ThreadRewound {
+        run: runs[0],
+        thread,
+      },
+    );
+
+    assert_eq!(
+      requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|request| matches!(request, Request::Diff(..)))
+        .cloned()
+        .collect::<Vec<Request>>(),
+      [
+        turn(runs[1]),
+        turn(runs[1]),
+        turn(runs[0]),
+        Request::Diff(
+          thread,
+          DiffOptions {
+            base: None,
+            ignore_whitespace: true,
+            scope: DiffScope::Changes,
+          },
+        ),
+        turn(runs[1]),
+        turn(run),
+        turn(runs[0]),
+      ],
+    );
+
+    state.diff.pick(thread, Scope::Latest);
+
+    assert_eq!(state.source(thread), Source::NoTurns);
+  }
+
+  #[test]
+  fn turn_of() {
+    #[track_caller]
+    fn case(state: &State, url: &str, expected: Option<(RunId, &str)>) {
+      assert_eq!(
+        state.turn_of(url),
+        expected.map(|(run, path)| (run, path.to_owned())),
+      );
+    }
+
+    let mut state = State::new();
+
+    let (_, runs) = turned(
+      &mut state,
+      &[
+        &["foo/bar.rs", "baz.rs"],
+        &["qux/bar.rs"],
+        &["foo/baz.rs", "qux/baz.rs"],
+      ],
+    );
+
+    case(&state, "/foo/bar/foo/bar.rs", Some((runs[0], "foo/bar.rs")));
+
+    case(&state, "qux/bar.rs:3", Some((runs[1], "qux/bar.rs")));
+
+    case(&state, "bar.rs", Some((runs[1], "qux/bar.rs")));
+
+    case(&state, "baz.rs", None);
+
+    case(&state, "/foo/bar.rs", None);
+
+    case(&state, "https://foo", None);
   }
 
   #[test]
@@ -2570,10 +3035,13 @@ pub(crate) mod tests {
     let options = DiffOptions {
       base: Some("foo".into()),
       ignore_whitespace: false,
-      scope: DiffScope::Uncommitted,
+      scope: DiffScope::Changes,
     };
 
-    state.compare(options.clone());
+    state.compare(DiffOptions {
+      scope: DiffScope::Uncommitted,
+      ..options.clone()
+    });
 
     assert_eq!(state.diff.options, options);
 
@@ -3061,6 +3529,10 @@ pub(crate) mod tests {
 
     saved.diff.state.set_mode(DiffMode::Split);
 
+    let thread = ThreadId::generate();
+
+    saved.diff.pick(thread, Scope::Latest);
+
     saved.inspector_width = 400.0;
 
     saved.resizing = Some(Divider::Inspector);
@@ -3088,6 +3560,8 @@ pub(crate) mod tests {
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
         inspector_width: 400.0,
+        scope: Scope::Latest,
+        scopes: [(thread, Scope::Latest)].into(),
         send_key: SendKey::CommandEnter,
         sidebar: Visibility::Hidden,
         sidebar_width: 300.0,

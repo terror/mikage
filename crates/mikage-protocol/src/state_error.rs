@@ -117,6 +117,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     project: ProjectId,
   },
+  #[snafu(display("run `{id}` already has an end checkpoint"))]
+  RunDiffed {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("run `{id}` already exists"))]
   RunExists {
     backtrace: Option<Backtrace>,
@@ -124,6 +129,11 @@ pub enum StateError {
   },
   #[snafu(display("run `{id}` already finished"))]
   RunFinished {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
+  #[snafu(display("run `{id}` has no checkpoint"))]
+  RunNoCheckpoint {
     backtrace: Option<Backtrace>,
     id: RunId,
   },

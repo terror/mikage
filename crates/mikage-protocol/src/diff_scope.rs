@@ -7,5 +7,8 @@ use super::*;
 pub enum DiffScope {
   #[default]
   Changes,
+  Turn {
+    run: RunId,
+  },
   Uncommitted,
 }

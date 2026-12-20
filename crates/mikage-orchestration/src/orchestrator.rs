@@ -244,6 +244,39 @@ impl Orchestrator {
     })
   }
 
+  async fn checkpoint_end(&self, run: RunId) -> Result {
+    let Some((thread, start)) = self
+      .0
+      .state
+      .borrow()
+      .runs()
+      .get(&run)
+      .and_then(|run| Some((run.thread, run.checkpoint.clone()?)))
+    else {
+      return Ok(());
+    };
+
+    let worktree = self.thread(thread)?.worktree;
+
+    let end = Repository::checkpoint(
+      &worktree,
+      &format!("{}/{thread}/{run}-end", Self::CHECKPOINTS),
+    )
+    .await?;
+
+    let files = Repository::compare(&worktree, &start, &end, false)
+      .await?
+      .iter()
+      .map(FileDiff::change)
+      .collect();
+
+    self.append(Event::RunDiffed {
+      checkpoint: end,
+      files,
+      id: run,
+    })
+  }
+
   pub fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
     let thread = self.thread(id)?;
 
@@ -710,6 +743,17 @@ impl Orchestrator {
         Repository::merge_base(&worktree, base).await?
       }
       (DiffScope::Changes, None) => base.to_owned(),
+      (DiffScope::Turn { run }, _) => {
+        let (start, end) = self.turn(thread, run)?;
+
+        return Repository::compare(
+          &worktree,
+          &start,
+          &end,
+          options.ignore_whitespace,
+        )
+        .await;
+      }
       (DiffScope::Uncommitted, _) => "HEAD".into(),
     };
 
@@ -2764,6 +2808,12 @@ impl Orchestrator {
 
           self.0.streams.lock().unwrap().remove(&run);
 
+          if let Err(error) = self.checkpoint_end(run).await {
+            eprintln!(
+              "error: failed to checkpoint the end of run `{run}`: {error}"
+            );
+          }
+
           self.record(&Self::finished(run, outcome));
         }
         ProviderEvent::TurnSteered { next, outcome, run } => {
@@ -2772,6 +2822,12 @@ impl Orchestrator {
           self.flush(run);
 
           self.0.streams.lock().unwrap().remove(&run);
+
+          if let Err(error) = self.checkpoint_end(run).await {
+            eprintln!(
+              "error: failed to checkpoint the end of run `{run}`: {error}"
+            );
+          }
 
           let finished = Self::finished(run, outcome);
 
@@ -2902,6 +2958,23 @@ impl Orchestrator {
         eprintln!("error: failed to run automation `{id}`: {error}");
       }
     }
+  }
+
+  fn turn(&self, thread: ThreadId, id: RunId) -> Result<(String, String)> {
+    let state = self.0.state.borrow();
+
+    let run = state.runs().get(&id).context(error::RunNotFound { id })?;
+
+    ensure! {
+      run.thread == thread,
+      error::RunThread { run: id, thread },
+    }
+
+    run
+      .checkpoint
+      .clone()
+      .zip(run.end.clone())
+      .context(error::RunNoTurnDiff { id })
   }
 
   fn unauthenticated(&self, harness: &HarnessName) -> Result {
@@ -3797,7 +3870,9 @@ mod tests {
       state.runs()[&run],
       Run {
         attachments: Vec::new(),
+        changes: Vec::new(),
         checkpoint: None,
+        end: None,
         origin: Origin::User,
         prompt: "ask".into(),
         rewound: false,
@@ -3985,11 +4060,22 @@ mod tests {
 
     assert_eq!(
       references(),
-      format!(
-        "refs/mikage/checkpoints/{thread}/{first} {}\nrefs/mikage/checkpoints/{thread}/{second} {}\n",
-        state.runs()[&first].checkpoint.as_ref().unwrap(),
-        state.runs()[&second].checkpoint.as_ref().unwrap(),
-      ),
+      [first, second]
+        .iter()
+        .flat_map(|run| {
+          let run_state = &state.runs()[run];
+          [
+            format!(
+              "refs/mikage/checkpoints/{thread}/{run} {}\n",
+              run_state.checkpoint.as_ref().unwrap(),
+            ),
+            format!(
+              "refs/mikage/checkpoints/{thread}/{run}-end {}\n",
+              run_state.end.as_ref().unwrap(),
+            ),
+          ]
+        })
+        .collect::<String>(),
     );
 
     assert_eq!(
@@ -4691,6 +4777,130 @@ mod tests {
         .map(|change| change.path)
         .collect::<Vec<String>>(),
       ["bar", "foo"],
+    );
+  }
+
+  #[tokio::test]
+  async fn turn_diff() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, first) = delegation(&fixture, "foo", "foo").await;
+
+    let second = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "tool".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        !matches!(
+          state.runs()[&second].state,
+          RunState::Queued | RunState::Running
+        )
+      })
+      .await;
+
+    let runs = state.runs();
+
+    assert_eq!(runs[&first].changes, []);
+
+    assert_eq!(
+      runs[&second].changes,
+      [FileChange {
+        additions: 1,
+        deletions: 0,
+        path: "foo".into(),
+      }],
+    );
+
+    let tree = |commit: &Option<String>| {
+      let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&fixture.repository)
+        .args([
+          "rev-parse",
+          &format!("{}^{{tree}}", commit.as_ref().unwrap()),
+        ])
+        .output()
+        .unwrap();
+      String::from_utf8(output.stdout).unwrap()
+    };
+
+    assert_eq!(tree(&runs[&first].end), tree(&runs[&second].checkpoint));
+
+    let turn = |thread, run| async move {
+      orchestrator
+        .diff(
+          thread,
+          &DiffOptions {
+            scope: DiffScope::Turn { run },
+            ..DiffOptions::default()
+          },
+        )
+        .await
+        .map_err(|error| error.to_string())
+    };
+
+    assert_eq!(turn(thread, first).await.unwrap(), []);
+
+    assert_eq!(
+      turn(thread, second).await.unwrap(),
+      [FileDiff {
+        additions: 1,
+        deletions: 0,
+        patch: indoc! {"
+          diff --git a/foo b/foo
+          new file mode 100644
+          index 0000000..5716ca5
+          --- /dev/null
+          +++ b/foo
+          @@ -0,0 +1 @@
+          +bar
+        "}
+        .into(),
+        path: "foo".into(),
+      }],
+    );
+
+    let (other, _) = delegation(&fixture, "foo", "foo").await;
+
+    assert_eq!(
+      turn(other, second).await.unwrap_err(),
+      format!("run `{second}` is not in thread `{other}`"),
+    );
+
+    let unknown = RunId::generate();
+
+    assert_eq!(
+      turn(thread, unknown).await.unwrap_err(),
+      format!("run `{unknown}` not found"),
+    );
+
+    let prompted = orchestrator
+      .prompt(runs[&second].session.unwrap(), "foo")
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        !matches!(
+          state.runs()[&prompted].state,
+          RunState::Queued | RunState::Running
+        )
+      })
+      .await;
+
+    assert_eq!(
+      turn(thread, prompted).await.unwrap_err(),
+      format!("run `{prompted}` has no turn diff"),
     );
   }
 

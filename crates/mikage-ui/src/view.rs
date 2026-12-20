@@ -508,7 +508,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   if let Some(thread) = inspected.filter(|_| s.diff.maximized) {
     let shell =
-      shell.child(inspector::inspector(s, &theme, thread, inset, panel));
+      shell.child(inspector::inspector(s, &theme, thread, inset, panel, now));
 
     return overlays(s, &theme, cx, shell);
   }
@@ -548,7 +548,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
           }
         },
       ))
-      .child(inspector::inspector(s, &theme, thread, 0.0, panel)),
+      .child(inspector::inspector(s, &theme, thread, 0.0, panel, now)),
     None => shell,
   };
 
@@ -765,6 +765,17 @@ mod tests {
 
   #[test]
   fn inspector() {
+    fn checked(entries: &[PopupEntry]) -> Vec<String> {
+      entries
+        .iter()
+        .flat_map(|entry| match entry {
+          PopupEntry::Item(item) if item.checked => vec![item.id.clone()],
+          PopupEntry::Submenu { menu, .. } => checked(menu.entries()),
+          _ => Vec::new(),
+        })
+        .collect()
+    }
+
     let mut state = State::new();
 
     scene::inspector(&mut state);
@@ -780,16 +791,7 @@ mod tests {
     let pick = |runtime: &mut Runtime<State>, key: &str, id: &str| {
       press(runtime, key);
 
-      let checked = runtime
-        .popup_menu()
-        .unwrap()
-        .entries()
-        .iter()
-        .filter_map(|entry| match entry {
-          PopupEntry::Item(item) if item.checked => Some(item.id.clone()),
-          _ => None,
-        })
-        .collect::<Vec<String>>();
+      let checked = checked(runtime.popup_menu().unwrap().entries());
 
       runtime.resolve_popup(Some(id)).unwrap();
       runtime.frame(1.0 / 60.0);
@@ -841,6 +843,207 @@ mod tests {
     );
 
     assert_eq!(runtime.state.diff.options.base, None);
+
+    let thread = runtime.state.thread().unwrap();
+
+    let turns = runtime.state.turns(thread);
+
+    let label = |runtime: &Runtime<State>| {
+      runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.contains("inspector-scope"))
+        .filter_map(|element| element.text)
+        .collect::<Vec<String>>()
+    };
+
+    assert_eq!(pick(&mut runtime, "inspector-scope", "latest"), ["changes"]);
+
+    assert_eq!(label(&runtime), ["Latest turn"]);
+
+    assert_eq!(runtime.find("inspector-base"), None);
+
+    assert_eq!(
+      runtime.state.diff.options.scope,
+      DiffScope::Turn {
+        run: *turns.last().unwrap(),
+      },
+    );
+
+    assert_eq!(
+      pick(
+        &mut runtime,
+        "inspector-scope",
+        &format!("turn-{}", turns[0])
+      ),
+      ["latest"],
+    );
+
+    assert_eq!(label(&runtime), ["Turn 1"]);
+
+    assert_eq!(
+      runtime.state.diff.options.scope,
+      DiffScope::Turn { run: turns[0] },
+    );
+
+    press(&mut runtime, "inspector-scope");
+
+    let Some(PopupEntry::Submenu {
+      enabled: true,
+      menu,
+      ..
+    }) = runtime.popup_menu().unwrap().entries().last().cloned()
+    else {
+      panic!("no enabled turn submenu");
+    };
+
+    assert_eq!(
+      menu
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry {
+          PopupEntry::Item(item) => Some((
+            item.id.clone(),
+            item.title.split(" · ").next().unwrap().to_owned(),
+          )),
+          _ => None,
+        })
+        .collect::<Vec<(String, String)>>(),
+      turns
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(n, run)| (format!("turn-{run}"), format!("Turn {}", n + 1)))
+        .collect::<Vec<(String, String)>>(),
+    );
+  }
+
+  #[test]
+  fn open_diff() {
+    let mut state = State::new();
+
+    scene::readme(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let (run, index) = state
+      .expanded
+      .iter()
+      .find_map(|key| {
+        let (run, index) = key.strip_prefix("run-")?.split_once("/change-")?;
+        Some((run.parse::<RunId>().ok()?, index.parse::<usize>().ok()?))
+      })
+      .unwrap();
+
+    state.inspector = Visibility::Hidden;
+
+    let mut runtime = Runtime::new(
+      state,
+      view,
+      (1100.0, 1400.0),
+      Env {
+        scale: 2.0,
+        system_dark: true,
+      },
+    );
+
+    runtime.frame(0.0);
+
+    press(&mut runtime, &format!("run-{run}/change-{index}/open"));
+
+    assert_eq!(runtime.state.inspector, Visibility::Shown);
+
+    assert_eq!(runtime.state.diff_scope(thread), Scope::Tool { index, run },);
+
+    assert_eq!(
+      runtime
+        .state
+        .diff
+        .state
+        .files()
+        .iter()
+        .map(rune_kit::diff::FileDiff::path)
+        .collect::<Vec<&str>>(),
+      ["crates/mikage-ui/src/component/sidebar.rs"],
+    );
+
+    assert_eq!(
+      runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.contains("inspector-scope"))
+        .filter_map(|element| element.text)
+        .collect::<Vec<String>>(),
+      ["Tool call"],
+    );
+  }
+
+  #[test]
+  fn inspector_states() {
+    #[track_caller]
+    fn case(scene: fn(&mut State), expected: &[&str]) {
+      let mut state = State::new();
+
+      scene(&mut state);
+
+      let elements = runtime(state).elements();
+
+      assert_eq!(
+        [
+          "inspector-empty",
+          "inspector-error",
+          "inspector-files",
+          "inspector-loading",
+        ]
+        .into_iter()
+        .filter_map(|key| {
+          let texts = elements
+            .iter()
+            .filter(|element| element.path.contains(key))
+            .filter_map(|element| element.text.clone())
+            .collect::<Vec<String>>();
+
+          match (key, texts.as_slice()) {
+            (_, []) => None,
+            ("inspector-files", _) => Some(key.to_owned()),
+            _ => Some(format!("{key}: {}", texts.join(" "))),
+          }
+        })
+        .collect::<Vec<String>>(),
+        expected,
+      );
+    }
+
+    case(scene::inspector, &["inspector-files"]);
+
+    case(scene::turn, &["inspector-files"]);
+
+    case(
+      scene::no_turns,
+      &["inspector-empty: No completed turns yet."],
+    );
+
+    case(
+      scene::diff_error,
+      &["inspector-error: no common commit between `origin/main` and HEAD"],
+    );
+
+    case(
+      |s| {
+        scene::inspector(s);
+        s.diff.thread = None;
+      },
+      &[],
+    );
+
+    case(
+      |s| {
+        scene::inspector(s);
+        let thread = s.thread().unwrap();
+        s.diff.request(thread, s.diff.options.clone());
+      },
+      &["inspector-loading: Loading changes…"],
+    );
   }
 
   #[test]

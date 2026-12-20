@@ -153,24 +153,52 @@ pub(crate) fn inspector(
   thread: ThreadId,
   inset: f32,
   width: f32,
+  now: i64,
 ) -> El {
   let p = theme.palette;
 
   let loaded = s.diff.thread == Some(thread);
 
-  let body = if !loaded {
+  let scope = s.diff_scope(thread);
+
+  let note = |key: &str, message: &str| {
+    col().key(key.to_owned()).w_full().grow(1.0).center().child(
+      text(message.to_owned())
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary),
+    )
+  };
+
+  let error = s.diff.error.as_ref().filter(|_| loaded).map(|error| {
+    row()
+      .key("inspector-error")
+      .w_full()
+      .px(space::SPACE_3)
+      .pt(space::SPACE_2)
+      .child(
+        text(error.clone())
+          .font(typography::CAPTION)
+          .color(p.danger)
+          .wrap(),
+      )
+  });
+
+  let body = if scope == Scope::Latest && s.turns(thread).is_empty() {
+    note("inspector-empty", "No completed turns yet.")
+  } else if s.diff.loading(thread) {
+    note(
+      "inspector-loading",
+      match scope {
+        Scope::Changes => "Loading changes…",
+        Scope::Latest | Scope::Turn { .. } => "Loading checkpoint diff…",
+        Scope::Tool { .. } => "Loading tool call diff…",
+        Scope::Uncommitted => "Loading uncommitted changes…",
+      },
+    )
+  } else if !loaded || error.is_some() {
     el().grow(1.0)
   } else if s.diff.state.files().is_empty() {
-    col()
-      .key("inspector-empty")
-      .w_full()
-      .grow(1.0)
-      .center()
-      .child(
-        text("No changes")
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary),
-      )
+    note("inspector-empty", "No net changes in this selection.")
   } else {
     let theme = *theme;
 
@@ -262,7 +290,8 @@ pub(crate) fn inspector(
           .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
         ),
     )
-    .child(toolbar(s, theme, thread, loaded))
+    .child(toolbar(s, theme, thread, loaded, now))
+    .children(error)
     .child(body)
 }
 
@@ -324,44 +353,86 @@ pub(crate) fn menu_button(
     .child(icon(&glyph::CHEVRON_DOWN, 14.0).color(color))
 }
 
-fn scope(s: &State, theme: &Theme) -> El {
+fn scope(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
   let p = theme.palette;
 
-  let options = s.diff.options.clone();
+  let current = s.diff_scope(thread);
+
+  let turns = s.turns(thread);
+
+  let turn = |n: usize, run: RunId| match s
+    .timings
+    .get(&run)
+    .and_then(|timing| timing.ended)
+  {
+    Some(ended) => format!("Turn {n} · {}", Stamp::new(ended, now)),
+    None => format!("Turn {n}"),
+  };
+
+  let label = match current {
+    Scope::Changes => "Changes".into(),
+    Scope::Latest => "Latest turn".into(),
+    Scope::Tool { .. } => "Tool call".into(),
+    Scope::Turn { run } => format!(
+      "Turn {}",
+      turns
+        .iter()
+        .position(|turn| *turn == run)
+        .unwrap_or_default()
+        + 1,
+    ),
+    Scope::Uncommitted => "Uncommitted".into(),
+  };
 
   let menu = [
-    (DiffScope::Changes, "changes", "Changes"),
-    (DiffScope::Uncommitted, "uncommitted", "Uncommitted"),
+    (Scope::Changes, "changes", "Changes"),
+    (Scope::Uncommitted, "uncommitted", "Uncommitted"),
+    (Scope::Latest, "latest", "Latest turn"),
   ]
   .into_iter()
   .fold(PopupMenu::new(), |menu, (scope, id, name)| {
-    menu.item(PopupItem::new(id, name).checked(options.scope == scope))
-  });
+    menu.item(PopupItem::new(id, name).checked(current == scope))
+  })
+  .submenu_enabled(
+    "Turn",
+    turns
+      .iter()
+      .enumerate()
+      .rev()
+      .fold(PopupMenu::new(), |menu, (n, run)| {
+        menu.item(
+          PopupItem::new(format!("turn-{run}"), turn(n + 1, *run))
+            .checked(current == Scope::Turn { run: *run }),
+        )
+      }),
+    !turns.is_empty(),
+  );
 
-  let label = match options.scope {
-    DiffScope::Changes => "Changes",
-    DiffScope::Uncommitted => "Uncommitted",
-  };
-
-  menu_button(theme, "inspector-scope", label, p.ink, p.fill_hover)
+  menu_button(theme, "inspector-scope", &label, p.ink, p.fill_hover)
     .help(format!("Diff scope: {label}"))
     .on_press(move |_: &mut State, tx: &mut Tx| {
-      let options = options.clone();
-
       tx.popup_menu(
         menu.clone(),
         "inspector-scope",
         move |s: &mut State, picked, _| {
           let scope = match picked.map(ToString::to_string).as_deref() {
-            Some("changes") => DiffScope::Changes,
-            Some("uncommitted") => DiffScope::Uncommitted,
-            _ => return,
+            Some("changes") => Scope::Changes,
+            Some("latest") => Scope::Latest,
+            Some("uncommitted") => Scope::Uncommitted,
+            Some(picked) => {
+              let Some(run) = picked
+                .strip_prefix("turn-")
+                .and_then(|run| run.parse::<RunId>().ok())
+              else {
+                return;
+              };
+
+              Scope::Turn { run }
+            }
+            None => return,
           };
 
-          s.compare(DiffOptions {
-            scope,
-            ..options.clone()
-          });
+          s.open_diff(scope, None);
         },
       );
     })
@@ -390,7 +461,13 @@ fn tool(
     .child(icon(glyph, 14.0).color(if on { p.ink } else { p.ink_tertiary }))
 }
 
-fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
+fn toolbar(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  loaded: bool,
+  now: i64,
+) -> El {
   let p = theme.palette;
 
   let (additions, deletions) =
@@ -444,10 +521,9 @@ fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
     .px(space::SPACE_2)
     .gap(space::SPACE_1)
     .center_y()
-    .child(scope(s, theme))
+    .child(scope(s, theme, thread, now))
     .children(
-      (s.diff.options.scope == DiffScope::Changes)
-        .then(|| base(s, theme, thread)),
+      (s.diff_scope(thread) == Scope::Changes).then(|| base(s, theme, thread)),
     )
     .child(el().grow(1.0))
     .children(loaded.then(|| {

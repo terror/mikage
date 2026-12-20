@@ -799,21 +799,33 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
 
   let relative = s.relative(&path);
 
+  let turn = s.turn_of(&url);
+
   let menu = editor
     .map_or_else(PopupMenu::new, |editor| {
       PopupMenu::new()
         .item(PopupItem::new("open", format!("Open in {}", editor.name)))
     })
+    .items(
+      turn
+        .is_some()
+        .then(|| PopupItem::new("open-diff", "Open diff")),
+    )
     .item(PopupItem::new("reveal", "Reveal in Finder"))
     .separator()
     .item(PopupItem::new("relative", "Copy relative path"))
     .item(PopupItem::new("full", "Copy full path"));
 
-  tx.popup_menu(menu, at, move |_: &mut State, picked, tx| match picked {
+  tx.popup_menu(menu, at, move |s: &mut State, picked, tx| match picked {
     Some("full") => tx.copy(path.to_string()),
     Some("open") => {
       if let Some(editor) = editor {
         editor.open(&path);
+      }
+    }
+    Some("open-diff") => {
+      if let Some((run, file)) = turn.clone() {
+        s.open_diff(Scope::Turn { run }, Some(file));
       }
     }
     Some("relative") => tx.copy(relative.to_string()),

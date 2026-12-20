@@ -396,10 +396,23 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
     Event::RunCancelled { id: id(1) },
     Event::RunCancelled { id: id(2) },
+    Event::RunCheckpointed {
+      checkpoint: "foo".into(),
+      id: id(3),
+    },
     Event::RunStarted {
       id: id(3),
       prompt: "bar".into(),
       session,
+    },
+    Event::RunDiffed {
+      checkpoint: "bar".into(),
+      files: vec![FileChange {
+        additions: 1,
+        deletions: 2,
+        path: "baz".into(),
+      }],
+      id: id(3),
     },
   ]);
 

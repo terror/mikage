@@ -11,6 +11,7 @@ pub(crate) struct Stage {
   pub(crate) scripts: HashMap<RunId, VecDeque<(u64, Beat)>>,
   pub(crate) sequence: u64,
   pub(crate) streams: HashMap<RunId, Transcript>,
+  pub(crate) turns: HashMap<RunId, Vec<FileDiff>>,
 }
 
 impl Stage {
@@ -143,6 +144,15 @@ impl Stage {
       return;
     };
 
+    let turn = self.turns.entry(run).or_default();
+
+    for diff in &diffs {
+      match turn.iter_mut().find(|current| current.path == diff.path) {
+        Some(current) => current.clone_from(diff),
+        None => turn.push(diff.clone()),
+      }
+    }
+
     let current = self.diffs.entry(thread).or_default();
 
     for diff in diffs {
@@ -271,6 +281,22 @@ impl Stage {
     self.start(thread, harness, prompt, false, now)
   }
 
+  pub(crate) fn diff(&mut self, run: RunId, now: i64) {
+    let files = self
+      .turns
+      .get(&run)
+      .map_or_default(|turn| turn.iter().map(FileDiff::change).collect());
+
+    self.emit(
+      Event::RunDiffed {
+        checkpoint: format!("{run}-end"),
+        files,
+        id: run,
+      },
+      now,
+    );
+  }
+
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
     if let Err(error) = self.model.apply(&event) {
       self.outbox.send(Message::Error(error.to_string()));
@@ -362,8 +388,16 @@ impl Stage {
         prompt,
       } => return self.create(base, config, harness, project, prompt, now),
       Request::Diff(thread, options) => {
-        let diffs = self.diffs.get(&thread).cloned().unwrap_or_default();
-        self.outbox.send(Message::Diff(thread, options, diffs));
+        let diffs = match options.scope {
+          DiffScope::Turn { run } => self.turns.get(&run),
+          DiffScope::Changes | DiffScope::Uncommitted => {
+            self.diffs.get(&thread)
+          }
+        };
+
+        let diffs = diffs.cloned().unwrap_or_default();
+
+        self.outbox.send(Message::Diff(thread, options, Ok(diffs)));
       }
       Request::EndSession(session) => return self.end(session, now),
       Request::Files(project, thread) => {
@@ -501,6 +535,7 @@ impl Stage {
       scripts: HashMap::new(),
       sequence: 0,
       streams: HashMap::new(),
+      turns: HashMap::new(),
     }
   }
 
@@ -537,6 +572,12 @@ impl Stage {
       .map(|(id, _)| *id)?;
 
     if !self.emit(
+      Event::RunCheckpointed {
+        checkpoint: run.to_string(),
+        id: run,
+      },
+      now,
+    ) || !self.emit(
       Event::RunStarted {
         id: run,
         prompt,
@@ -718,6 +759,8 @@ impl Stage {
         self.scripts.remove(&run);
 
         let transcript = self.streams.remove(&run).unwrap_or_default();
+
+        self.diff(run, now);
 
         self.emit(
           Event::RunCompleted {

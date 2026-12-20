@@ -50,15 +50,17 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call, now: i64) -> El {
     Some(rail(
       theme,
       match change {
-        Some(change) => transcript::answer(
-          s,
-          theme,
-          key.clone(),
-          &change.markdown,
-          false,
-          now,
-        )
-        .py(space::SPACE_1),
+        Some(change) => col().w_full().child(files(s, theme, run, call)).child(
+          transcript::answer(
+            s,
+            theme,
+            key.clone(),
+            &change.markdown,
+            false,
+            now,
+          )
+          .py(space::SPACE_1),
+        ),
         None => detail(s, theme, &key, call),
       },
     ))
@@ -253,6 +255,65 @@ fn eyes(theme: &Theme, blinking: bool) -> El {
   } else {
     eyes
   }
+}
+
+fn files(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
+  let p = theme.palette;
+
+  let worktree = s
+    .model
+    .runs()
+    .get(&run)
+    .and_then(|run| s.model.threads().get(&run.thread))
+    .map_or_default(|thread| thread.worktree.clone());
+
+  let index = call.index;
+
+  col()
+    .key(format!("run-{run}/change-{index}/files"))
+    .w_full()
+    .pt(space::SPACE_1)
+    .gap(space::SPACE_1)
+    .children(
+      Change::files(&call.detail.content, &worktree)
+        .into_iter()
+        .map(|file| {
+          row()
+            .w_full()
+            .h(ROW)
+            .gap(space::SPACE_1)
+            .center_y()
+            .child(
+              text(file.path)
+                .font(typography::CAPTION)
+                .color(p.ink_secondary)
+                .truncate_middle()
+                .shrink()
+                .min_w(0.0),
+            )
+            .child(
+              text(format!("+{}", file.additions))
+                .font(typography::CAPTION)
+                .color(p.diff_add),
+            )
+            .child(
+              text(format!("−{}", file.deletions))
+                .font(typography::CAPTION)
+                .color(p.diff_del),
+            )
+        }),
+    )
+    .child(
+      row().child(
+        Button::new(format!("run-{run}/change-{index}/open"), "Open diff")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Outline)
+          .build(theme)
+          .on_press(move |s: &mut State| {
+            s.open_diff(Scope::Tool { index, run }, None);
+          }),
+      ),
+    )
 }
 
 pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {

@@ -5,7 +5,7 @@ pub(crate) enum Message {
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   CancelFailed(RunId),
   Connected(Arc<dyn Remote>),
-  Diff(ThreadId, DiffOptions, Vec<FileDiff>),
+  Diff(ThreadId, DiffOptions, Result<Vec<FileDiff>, String>),
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Disconnected,
   Error(String),

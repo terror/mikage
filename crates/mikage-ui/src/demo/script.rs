@@ -334,6 +334,8 @@ fn finish(
 
   let transcript = stage.streams.remove(&id).unwrap_or_default();
 
+  stage.diff(id, ended);
+
   stage.emit(
     Event::RunCompleted {
       id,
@@ -833,6 +835,28 @@ fn start(
   at: i64,
 ) -> RunId {
   let id = RunId::generate_at(self::at(at));
+
+  let thread = stage.model.sessions()[&session].thread;
+
+  stage.emit(
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id,
+      origin: Origin::User,
+      prompt: prompt.into(),
+      steer: false,
+      thread,
+    },
+    at,
+  );
+
+  stage.emit(
+    Event::RunCheckpointed {
+      checkpoint: id.to_string(),
+      id,
+    },
+    at,
+  );
 
   stage.emit(
     Event::RunStarted {

@@ -31,20 +31,20 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
 | [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 18 | 28 | 31 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 19 | 28 | 30 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
-| [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
-| [Panels](#panels) | 25 | 47 | 124 | 0 | 1 | 197 |
+| [Git](#git) | 8 | 33 | 158 | 1 | 4 | 204 |
+| [Panels](#panels) | 29 | 44 | 123 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 85 | 254 | 568 | 17 | 35 | 959 |
+| **Total** | 94 | 248 | 565 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 55 | 166 | 162 | 3 | 3 | 389 |
-| common | 18 | 81 | 281 | 6 | 10 | 396 |
+| core | 62 | 161 | 160 | 3 | 3 | 389 |
+| common | 24 | 78 | 278 | 6 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
 Navigation
@@ -317,7 +317,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `partial` **Markdown rendering** (core). GFM through rune-kit's `Markdown` with headings, lists, tables, quotes, inline code and task lists (`transcript.rs`). Task checkboxes are read-only (`on_task` unset); no GitHub alert / Insight callouts, no math (rune's `math_renderer` hooks are not installed), no source/rendered toggle or markdown-fence preview. Measured: 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4.
 - `partial` **Code blocks** (core). Syntax highlighted with the theme's syntax palette in a recessed card; hovering shows the language and `…/code-N/copy` "Copy code", which shows a check and "Copied" for a second (`transcript.rs::code` through `Markdown::code_frame`, `--scene reading`). No wrap toggle and no "Run in terminal".
 - `partial` **Tables** (common). Tables render full width with hairline rules and a row hover (`transcript.rs::markdown`, `--scene reading`). No "Copy table" button or menu: rune-kit has no per-table frame hook to attach one to.
-- `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). Right-click opens the file options: "Open in EDITOR", "Reveal in Finder", "Copy relative path" and "Copy full path" (`transcript.rs::options`, `state.rs::relative`). No file-type icon, no "Open diff", no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
+- `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). Right-click opens the file options: "Open in EDITOR", "Reveal in Finder", "Copy relative path" and "Copy full path", plus "Open diff" when one recent turn changed the file (`transcript.rs::options`, `state.rs::relative`, `state.rs::turn_of`). No file-type icon, no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
 - `partial` **External links** (core). Web links open in the system browser, with a globe before them, or the GitHub mark for github.com; right-click offers "Open link" and "Copy link" (`transcript.rs`, `--scene reading`). No fetched favicon (`Markdown::link_favicon` needs a network loader), no PR linking (mikage has no PR integration).
 - `missing` **Images and media in replies** (common). `Markdown::images`/`on_image` are not set, so image references render as broken glyphs or text; no audio/video.
 - `missing` **Expanded image viewer** (common). No image dialog in the app.
@@ -344,8 +344,8 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `partial` **Command rows** (core). Run-kind rows (terminal icon) show the harness's own title, shimmering while in progress (`work.rs`, `work_kind.rs`). Expanded: a `$ command` line in `mono` from the call's input (`command` as a string, or an argv with a `sh -c`/`-lc` wrapper stripped; else the title), then the output (`detail.rs`, `view.rs::tool_detail`). Missing: status verbs ("Running/Ran/Failed X") and shell highlighting; long commands wrap instead of folding with "Show more".
 - `done` **Failed command** (core). A failed call gets a red cross and the tooltip "Failed: TITLE", and never folds away (`work.rs`, `step.rs`). Expanded, a red `exit N` sits at the right of the command line when the output names it (`Exit code N`, `Exit code: N`, `exit status N`, `exited with code N`), and the output follows (`detail.rs::new`, `view.rs::tool_detail`, `--scene tools`).
 - `partial` **Streaming command output panel** (core). The output well shows the call's `ToolContent::Text` (a Markdown code fence around it is removed) and updates as the harness streams it; it keeps the last 12 lines with `Show all N lines` / `Show less`, scrolls past 280 sticking to the bottom, and says `No output.` once a call that printed nothing has finished (`work.rs::output`, `view.rs::tool_detail`, `--scene tools`). Missing: a resize handle, "Loading output…" and "Output is no longer available."; ANSI colour is not rendered. The ACP client still advertises `terminal: false` (`crates/mikage-provider-acp/src/client.rs`), so output arrives as text, and `ToolContent::Terminal` keeps only an id.
-- `partial` **File change rows** (core). Edit rows always stand alone with "+A −D" and open to a diff of each changed region (`work.rs`, `change.rs`; `app.transcript` `run-ID/change-N`). Label is the harness title, not "Edited/Created X" by status; no per-file lines and no "Open diff".
-- `missing` **Open diff from a tool call** (core). The inspector offers only the Changes and Uncommitted scopes (`crates/mikage-ui/src/component/inspector.rs`, `app.inspector`); no "Tool call" scope.
+- `partial` **File change rows** (core). Edit rows always stand alone with "+A −D" and open to each file's `+A −D`, `run-ID/change-N/open` "Open diff" and a diff of each changed region (`work.rs`, `change.rs`; `app.transcript` `run-ID/change-N`). Missing: the label is the harness title, not "Edited/Created X" by status.
+- `done` **Open diff from a tool call** (core). `run-ID/change-N/open` opens the inspector on that call's edits under the `Tool call` scope, with paths relative to the worktree and every file expanded (`work.rs`, `state.rs::open_diff`, `change.rs::files`; `app.inspector`, `view.rs::open_diff`).
 - `partial` **File read rows** (common). Read rows show an eye icon and the harness title, e.g. "Read crates/…/reconnect.rs" (`--scene question`); expanded, the path with its lines (`foo.rs:12-31` from the input's `offset` and `limit`) and the first 12 lines of the contents, with `Show all N lines` (`detail.rs`, `view.rs::tool_detail`). Missing: reads of other threads (`mcp.read_thread`) show as generic tool rows, not "Read thread “title”" links.
 - `partial` **File and code search rows** (common). Search-kind rows (magnifier) show the harness title; expanded, `PATTERN in PATH` and the result text (`detail.rs`, `view.rs::tool_detail`). Missing: the match count and match highlights.
 - `partial` **Web search rows** (common). Fetch-kind rows get a globe icon and the title (`work_kind.rs`); expanded, the URL or query and the result text (`detail.rs`, `view.rs::tool_detail`). Missing: result links with snippets.
@@ -633,8 +633,8 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 
 ### Checkpoints, rewind and fork
 
-- `partial` **Per-turn checkpoints (capture)** (core). When a queued run starts, the worktree (tracked + untracked, not ignored) is written through a scratch index and committed to `refs/mikage/checkpoints/THREAD/RUN`, recorded as `run-checkpointed` (repository.rs, orchestrator.rs, `run.checkpoint`). Missing: an end-of-run checkpoint (so a run's own diff is unknown), checkpoint status (ready/missing/error/stale), capture time budget, file totals; `prompt` runs get none.
-- `missing` **Turn diff excludes pulled-in changes** (common). No turn diffs.
+- `partial` **Per-turn checkpoints (capture)** (core). When a queued run starts, the worktree (tracked + untracked, not ignored) is written through a scratch index and committed to `refs/mikage/checkpoints/THREAD/RUN`, recorded as `run-checkpointed`; when its turn ends a second commit goes to `refs/mikage/checkpoints/THREAD/RUN-end`, recorded with the turn's file totals as `run-diffed` (repository.rs, orchestrator.rs, `run.checkpoint`, `orchestrator.rs::turn_diff`). Missing: checkpoint status (ready/missing/error/stale) and a capture time budget; `prompt` runs get none.
+- `missing` **Turn diff excludes pulled-in changes** (common). A turn diff is its run's start checkpoint against its end checkpoint (`diff.files`), so edits made between turns are left out, but changes a pull brings in during the turn are not.
 - `missing` **Multi-repository checkpoints** (niche). Single-repo projects only.
 - `done` **"Edit from here" (rewind button on user messages)** (core). `run-ID/edit` under each prompt opens the dialog; while a run is queued or running it shows "Interrupt the current turn before reverting checkpoints." (`app.rewind`, `tests/ui.rs::rewind`).
 - `done` **Rewind confirmation dialog** (core). `rewind-dialog` "Edit from here?" with `Cancel`, `Revert files too` (danger) and `Revert and keep changes` (rewind.rs, `app.rewind`). Small differences: body copy omits attachments; `Revert files too` is hidden rather than disabled without a checkpoint. Measured: a 512-wide alert, radius 16, 24 padding, `Edit from here?` at 20/600; 32-tall buttons; a black scrim at 64% with blur. mikage uses its 28-tall pill buttons and no blur.
@@ -648,8 +648,8 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 
 ### Diff pane, diff statistics and inline review comments
 
-- `partial` **Opening the Diff pane** (core). ⌘D, `toggle-panel` and `details-changes` toggle the `inspector` (`app.inspector`). Missing: "Open diff" from tool rows and file links, a right-panel "+" menu, proactive opening, availability messages.
-- `partial` **Diff source (scope) picker** (core). `inspector-scope` offers `Changes` and `Uncommitted` (diff_scope.rs, inspector.rs). Missing: "Latest turn", "Turn N", "Commits ›", "Tool call"; the pick is not remembered per thread or as a default.
+- `partial` **Opening the Diff pane** (core). ⌘D, `toggle-panel` and `details-changes` toggle the `inspector`; "Open diff" on file change rows and in the file link menu opens it on the tool call or turn (`app.inspector`, `app.transcript`). Missing: a right-panel "+" menu, proactive opening, availability messages.
+- `partial` **Diff source (scope) picker** (core). `inspector-scope` offers `Changes`, `Uncommitted`, `Latest turn` and a `Turn` submenu of `Turn N · TIME`, newest first, and reads `Tool call` while one is shown (diff_scope.rs, scope.rs, inspector.rs; `view.rs::inspector`). The pick is kept per thread and, for the first three, as the default (`app.inspector`). Missing: "Commits ›".
 - `missing` **Commits submenu** (common). No commit listing.
 - `partial` **Base ref ("compare against") picker** (common). `inspector-base` menu of `Automatic` plus up to 40 branches and remotes; a chosen ref is compared from its merge base (inspector.rs, orchestrator.rs, `diff.files`). Missing: search, "head → base" label, Branch/Remote columns and remote switch, per-thread memory.
 - `missing` **Repository picker** (niche). Single-repo projects only.
@@ -658,17 +658,17 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **File tree** (common). No file tree in the inspector (design README §9.21 plans a `FileTree`).
 - `missing` **Hide test files** (common). Not supported.
 - `missing` **Large diffs, lazy loading and limits** (common). `diff.files` returns every patch at once with no size caps (repository.rs).
-- `partial` **Diff pane empty, loading and error states** (core). A thread without changes reads `No changes` (`inspector-empty`); an unloaded diff is blank (inspector.rs). Missing: loading skeleton, "No completed turns yet.", inline errors, raw-patch fallback.
-- `partial` **Tool-call diff** (common). A file-change tool row expands to an inline unified diff built from the ACP diff content (work.rs, change.rs). Missing: "Open diff" into the pane with scope "Tool call", relative paths.
+- `done` **Diff pane empty, loading and error states** (core). `inspector-empty` reads `No net changes in this selection.` or, for `Latest turn` without turns, `No completed turns yet.`; `inspector-loading` reads `Loading changes…`, `Loading uncommitted changes…`, `Loading checkpoint diff…` or `Loading tool call diff…`; a failed fetch shows its error in red (`inspector-error`) above the files (inspector.rs, diff_panel.rs; `diff_panel.rs::load`). Differences: loading is a line of text, not a skeleton, and there is no raw-patch fallback.
+- `done` **Tool-call diff** (common). A file-change tool row expands to an inline unified diff built from the ACP diff content, and "Open diff" shows the same edits in the pane under scope "Tool call", with paths relative to the worktree (work.rs, change.rs; `change.rs::files`, `view.rs::open_diff`).
 - `missing` **Image previews in diffs** (niche). Binary files read `Binary file not shown` (`app.inspector`).
 - `missing` **Find in diff** (common). No find in the inspector.
 - `partial` **Live refresh** (common). The inspector refetches when shown, on selection change, when the thread's `changes` change and on refresh (`app.inspector`); `changes` are recomputed only after a run ends (`diff.changes`). Missing: refresh on workspace/git status change mid-run.
 - `done` **No revert-file or discard-hunk actions** (niche). Matches: the inspector has no per-file revert, discard or staging; undo is rewind (`app.inspector`, `app.rewind`).
-- `missing` **File links in assistant messages open the turn diff** (common). File links open in the chosen editor or Finder (transcript.rs); no "Open diff".
+- `done` **File links in assistant messages open the turn diff** (common). A file link's menu offers "Open diff" (`open-diff`) when the newest turn that changed a matching file is unambiguous, by worktree-relative path or a bare name matching one of its files, and opens that `Turn N` with the file expanded (transcript.rs, `state.rs::turn_of`; `app.transcript`). The file is expanded but not scrolled to.
 - `missing` **Local commit links open in the Diff pane** (niche). No commit scope.
 - `partial` **Diff stat label** (core). `+N −N` in `diff.add`/`diff.del` in the details Changes row, `inspector-stat`, file headers and tool rows (details.rs, inspector.rs, work.rs; design README §4.6). Missing: compact form (1.2k…), accessible label, the header diff chip the design specifies (README line 557).
 - `partial` **Thread details "Changes" row** (common). `details-changes` reads `Changes`, `Uncommitted`/`Committed`, `+N −N` and toggles the inspector (details.rs). Missing: "vs REF" base label, breakdown tooltip, using the panel's chosen base/whitespace.
-- `partial` **Tool-row file change counts** (common). File-change rows show `+N −N` (work.rs). Missing: the outline "Open diff" button.
+- `done` **Tool-row file change counts** (common). File-change rows show `+N −N`, per-file counts when open and the outline "Open diff" button (work.rs; `app.transcript`).
 - `missing` **Inline review comments: create** (core). No line selection or comment drafts in the inspector.
 - `missing` **Inline review comments: queued in composer** (core). The composer holds text and file attachments only (`app.composer.attach`).
 - `missing` **Review comment card in sent messages** (common). Not supported.
@@ -848,17 +848,17 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 ### Diff panel
 
 - `done` **Diff surface** (core). `inspector` with bar and `inspector-toolbar`: scope, vs base, +N −N, refresh, expand/collapse all, stacked/split, wrap, whitespace (crates/mikage-ui/src/component/inspector.rs; flow `app.inspector`; test `view.rs::inspector`). The bar is a window drag region (inspector.rs). Test-file toggle and file tree are separate rows below.
-- `partial` **Opening the diff** (core). ⌘D, `toggle-panel`, `details-changes` and the palette (crates/mikage-ui/src/view.rs, header.rs, details.rs). Missing: "Open diff" on tool calls and chat file links; toggling closes only when Diff is active (there is only Diff).
+- `done` **Opening the diff** (core). ⌘D, `toggle-panel`, `details-changes` and the palette, "Open diff" on file change rows and in the chat file link menu (crates/mikage-ui/src/view.rs, header.rs, details.rs, work.rs, transcript.rs). Toggling always closes, since Diff is the only panel.
 - `missing` **Proactive diff open** (common). see Proactive panels.
-- `partial` **Scope picker** (core). `inspector-scope` with "Changes" and "Uncommitted" (inspector.rs; `DiffScope` in crates/mikage-protocol/src/diff_scope.rs). Missing: "Latest turn", "Turn ›", "Commits ›", saving the pick as the default scope. Measured: a 28-tall toolbar; the scope menu is 24 tall, radius 8, 12/500; the stacked/split segment is 32×24, radius 6.
-- `partial` **Per-thread scope persistence** (core). one global `DiffOptions` for all threads, in memory (crates/mikage-ui/src/diff_panel.rs); only `ignore_whitespace` is saved (preferences.rs).
+- `partial` **Scope picker** (core). `inspector-scope` with "Changes", "Uncommitted", "Latest turn" and "Turn ›"; picking one of the first three saves it as the default scope (inspector.rs; `DiffScope` in crates/mikage-protocol/src/diff_scope.rs, `Scope` in crates/mikage-ui/src/scope.rs). Missing: "Commits ›". Measured: a 28-tall toolbar; the scope menu is 24 tall, radius 8, 12/500; the stacked/split segment is 32×24, radius 6.
+- `done` **Per-thread scope persistence** (core). Each thread's scope and the default are saved in `settings.json` (crates/mikage-ui/src/diff_panel.rs, preferences.rs; `state.rs::persist`); a scope whose turn or tool call is gone falls back to `Latest turn` or `Changes`.
 - `done` **Changes scope and automatic base** (core). diffs the worktree against the thread's base, or the merge base of a named ref and HEAD; error "no common commit between `REF` and HEAD" (flow `diff.files`; crates/mikage-orchestration/src/repository.rs `diff`, `merge_base`). Automatic means the thread's recorded base rather than the git-config/origin-HEAD chain.
 - `partial` **Comparison target picker** (common). `inspector-base` menu: "Automatic" then up to 40 branches and remotes, help "Change comparison target. Currently X" (inspector.rs). Missing: search field, BRANCH/REMOTE columns, "use remote version" switch, "head → base" label, "No matching refs.".
 - `done` **Uncommitted scope** (core). `DiffScope::Uncommitted` against HEAD through a scratch index, so untracked files are included (flow `diff.files`; repository.rs `diff`/`scratch_diff`). No two-phase loading or untracked caps.
 - `missing` **Commits submenu** (common). no commit listing.
-- `missing` **Turn diffs** (core). runs record a checkpoint commit (`refs/mikage/checkpoints/THREAD/RUN`, flow `run.checkpoint`; `Run::checkpoint` in crates/mikage-protocol/src/run.rs) but no diff scope reads them.
+- `done` **Turn diffs** (core). `DiffScope::Turn` diffs a run's start checkpoint against its end checkpoint (`refs/mikage/checkpoints/THREAD/RUN` and `RUN-end`, flows `run.checkpoint`, `diff.files`; `Run::end` and `Run::changes` in crates/mikage-protocol/src/run.rs; `orchestrator.rs::turn_diff`).
 - `missing` **Repository filters** (common). threads are single-repository.
-- `partial` **Tool-call diff** (common). edit rows in the transcript expand an inline tinted diff ("Edit PATH +1 −0 ›", crates/mikage-ui/src/component/change.rs builds a Markdown diff from `ToolContent::Diff`, counts in work.rs). No "Open diff" into the panel, no "Tool call" scope.
+- `done` **Tool-call diff** (common). edit rows in the transcript expand an inline tinted diff ("Edit PATH +1 −0 ›", crates/mikage-ui/src/component/change.rs builds a Markdown diff from `ToolContent::Diff`, counts in work.rs), and "Open diff" shows it in the panel under the "Tool call" scope (`view.rs::open_diff`).
 - `done` **Stacked / split layout** (core). `inspector-stacked`/`inspector-split` segment (inspector.rs), saved as `split` in `settings.json` (preferences.rs).
 - `done` **Line wrapping toggle** (common). `inspector-wrap`, on by default (diff_panel.rs, inspector.rs); persisted, where the reference only keeps a session override.
 - `done` **Whitespace toggle** (common). `inspector-whitespace`, whitespace ignored by default, git `--ignore-all-space` (inspector.rs; flow `diff.files`).
@@ -874,7 +874,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `done` **Syntax highlighting and theming** (core). `syntax_theme(syntax::get(theme.dark))` follows light/dark (inspector.rs). No "Blue & orange" diff colour setting.
 - `missing` **Lazy per-file loading for large diffs** (core). `diff` answers every file's full patch in one response (flow `diff.files`), with no metadata-first pass, per-file or total size caps, or partial-preview status.
 - `done` **Refresh and live revalidation** (core). `inspector-refresh`; refetches when shown, on selection change and when the thread's changes change (state.rs; flow `app.inspector`). Event-driven, no polling.
-- `partial` **Banners, empty and error states** (core). `inspector-empty` "No changes" (inspector.rs); "Binary file not shown"; errors surface in the app error banner (flow `app.errors`). Missing: loading labels, size-limit banner, raw-patch fallback, per-scope empty copy.
+- `partial` **Banners, empty and error states** (core). `inspector-empty` "No net changes in this selection." or "No completed turns yet.", per-scope loading labels (`inspector-loading`) and inline red errors (`inspector-error`) (inspector.rs); "Binary file not shown". Missing: the size-limit banner and raw-patch fallback.
 - `missing` **Image change preview** (niche). binary files read "Binary file not shown" (flow `app.inspector`).
 - `missing` **Line review comments** (core). not wired; rune-kit DiffView already offers `on_comment`, `on_select` and annotation gutters (rune-kit `diff/view/actions.rs`, `rows.rs`).
 - `missing` **Review comment payload** (core). the composer has text and attachments only (flow `app.composer.submit`).
@@ -993,7 +993,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Open-in-editor split button** (core). only in the details card (details.rs); "Open in NAME" plus "Choose editor" that only sets the preference. Missing: editor icons, ⌘O hint, "No installed editors found", the file-viewer variant, "Opened in NAME" announcement.
 - `partial` **Supported editors and detection** (core). Zed, Cursor, VS Code, Xcode and Finder, detected by their `.app` bundles and launched with `open -a` (crates/mikage-ui/src/editor.rs). Missing: Trae, Kiro, VS Code Insiders, VSCodium, JetBrains IDEs, Windsurf-style forks; PATH detection; line/column launch styles.
 - `partial` **Preferred editor and Mod+O** (core). the chosen editor is saved by name in `settings.json` (preferences.rs; flow `app.settings`) and used by the palette's "Open in NAME" (action.rs). ⌘O is bound to "Add project" (view.rs, action.rs), so there is no Open Favorite shortcut.
-- `partial` **Open at a line and file context menus** (common). chat file links open in the preferred editor, else reveal in Finder (transcript.rs), but the line suffix is stripped and no Open/Reveal/Open with menus exist.
+- `partial` **Open at a line and file context menus** (common). chat file links open in the preferred editor, else reveal in Finder (transcript.rs), and a right-click offers Open in EDITOR, Open diff, Reveal in Finder and Copy relative or full path, but the line suffix is stripped and there is no Open with.
 - `missing` **Remote editor links** (niche). the app opens local paths only (editor.rs); a server on another machine would hand it remote paths.
 
 ### Project scripts (actions) and dev servers

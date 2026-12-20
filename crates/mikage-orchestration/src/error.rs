@@ -115,6 +115,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("run `{id}` has no turn diff"))]
+  RunNoTurnDiff {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("run `{id}` not found"))]
   RunNotFound {
     backtrace: Option<Backtrace>,
@@ -124,6 +129,12 @@ pub enum Error {
   RunNotRunning {
     backtrace: Option<Backtrace>,
     id: RunId,
+  },
+  #[snafu(display("run `{run}` is not in thread `{thread}`"))]
+  RunThread {
+    backtrace: Option<Backtrace>,
+    run: RunId,
+    thread: ThreadId,
   },
   #[snafu(display("schedule has no run in the future"))]
   ScheduleExpired { backtrace: Option<Backtrace> },

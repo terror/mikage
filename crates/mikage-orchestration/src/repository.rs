@@ -108,6 +108,15 @@ impl Repository {
     Self::head(path).await
   }
 
+  pub(crate) async fn compare(
+    path: &Utf8Path,
+    from: &str,
+    to: &str,
+    ignore_whitespace: bool,
+  ) -> Result<Vec<FileDiff>> {
+    Self::patches(path, &[from, to], ignore_whitespace, None).await
+  }
+
   pub(crate) async fn delete_refs(&self, prefix: &str) -> Result {
     let references =
       Self::git(&self.root, &["for-each-ref", "--format=%(refname)", prefix])
@@ -276,6 +285,75 @@ impl Repository {
     Ok(output.stdout)
   }
 
+  async fn patches(
+    worktree: &Utf8Path,
+    revisions: &[&str],
+    ignore_whitespace: bool,
+    index: Option<&Utf8Path>,
+  ) -> Result<Vec<FileDiff>> {
+    const DIFF: [&str; 4] =
+      ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
+
+    let whitespace = if ignore_whitespace {
+      &["--ignore-all-space"][..]
+    } else {
+      &[]
+    };
+
+    let numstat =
+      [DIFF.as_slice(), whitespace, &["--numstat", "-z"], revisions].concat();
+
+    let numstat = Self::output(worktree, &numstat, index).await?;
+
+    let unified = [DIFF.as_slice(), whitespace, revisions].concat();
+
+    let unified = Self::output(worktree, &unified, index).await?;
+
+    let mut chunks = Vec::<Vec<u8>>::new();
+
+    for line in unified.split_inclusive(|byte| *byte == b'\n') {
+      match chunks.last_mut() {
+        Some(chunk) if !line.starts_with(b"diff --git ") => {
+          chunk.extend_from_slice(line);
+        }
+        _ => chunks.push(line.to_vec()),
+      }
+    }
+
+    let count = |count: &[u8]| {
+      str::from_utf8(count)
+        .ok()
+        .and_then(|count| count.parse::<u64>().ok())
+        .unwrap_or_default()
+    };
+
+    numstat
+      .split(|byte| *byte == 0)
+      .filter(|record| !record.is_empty())
+      .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
+      .map(|(record, chunk)| {
+        let mut fields = record.splitn(3, |byte| *byte == b'\t');
+
+        let additions = count(fields.next().unwrap_or_default());
+
+        let deletions = count(fields.next().unwrap_or_default());
+
+        let path = fields.next().unwrap_or_default().to_vec();
+
+        Ok(FileDiff {
+          additions,
+          deletions,
+          patch: chunk
+            .and_then(|chunk| String::from_utf8(chunk).ok())
+            .unwrap_or_default(),
+          path: String::from_utf8(path).context(error::GitUtf8 {
+            command: "diff --numstat",
+          })?,
+        })
+      })
+      .collect()
+  }
+
   pub(crate) async fn push(path: &Utf8Path, remote: &str) -> Result {
     Self::git(path, &["push", "--quiet", "--set-upstream", remote, "HEAD"])
       .await?;
@@ -368,74 +446,15 @@ impl Repository {
     ignore_whitespace: bool,
     index: &Utf8Path,
   ) -> Result<Vec<FileDiff>> {
-    const DIFF: [&str; 5] = [
-      "diff",
-      "--cached",
-      "--no-renames",
-      "--no-color",
-      "--no-ext-diff",
-    ];
-
     Self::output(worktree, &["add", "-A"], Some(index)).await?;
 
-    let whitespace = if ignore_whitespace {
-      &["--ignore-all-space"][..]
-    } else {
-      &[]
-    };
-
-    let numstat =
-      [DIFF.as_slice(), whitespace, &["--numstat", "-z", base]].concat();
-
-    let numstat = Self::output(worktree, &numstat, Some(index)).await?;
-
-    let unified = [DIFF.as_slice(), whitespace, &[base]].concat();
-
-    let unified = Self::output(worktree, &unified, Some(index)).await?;
-
-    let mut chunks = Vec::<Vec<u8>>::new();
-
-    for line in unified.split_inclusive(|byte| *byte == b'\n') {
-      match chunks.last_mut() {
-        Some(chunk) if !line.starts_with(b"diff --git ") => {
-          chunk.extend_from_slice(line);
-        }
-        _ => chunks.push(line.to_vec()),
-      }
-    }
-
-    let count = |count: &[u8]| {
-      str::from_utf8(count)
-        .ok()
-        .and_then(|count| count.parse::<u64>().ok())
-        .unwrap_or_default()
-    };
-
-    numstat
-      .split(|byte| *byte == 0)
-      .filter(|record| !record.is_empty())
-      .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
-      .map(|(record, chunk)| {
-        let mut fields = record.splitn(3, |byte| *byte == b'\t');
-
-        let additions = count(fields.next().unwrap_or_default());
-
-        let deletions = count(fields.next().unwrap_or_default());
-
-        let path = fields.next().unwrap_or_default().to_vec();
-
-        Ok(FileDiff {
-          additions,
-          deletions,
-          patch: chunk
-            .and_then(|chunk| String::from_utf8(chunk).ok())
-            .unwrap_or_default(),
-          path: String::from_utf8(path).context(error::GitUtf8 {
-            command: "diff --numstat",
-          })?,
-        })
-      })
-      .collect()
+    Self::patches(
+      worktree,
+      &["--cached", base],
+      ignore_whitespace,
+      Some(index),
+    )
+    .await
   }
 
   async fn tree(path: &Utf8Path, index: &Utf8Path) -> Result<String> {

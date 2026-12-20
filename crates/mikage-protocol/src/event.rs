@@ -88,6 +88,11 @@ pub enum Event {
     #[serde(default, skip_serializing_if = "Transcript::is_empty")]
     transcript: Transcript,
   },
+  RunDiffed {
+    checkpoint: String,
+    files: Vec<FileChange>,
+    id: RunId,
+  },
   RunFailed {
     id: RunId,
     message: String,

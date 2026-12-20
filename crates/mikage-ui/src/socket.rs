@@ -113,7 +113,10 @@ impl Socket {
         }
       }
       Request::Diff(thread, options) => {
-        let files = client.diff(thread, options.clone()).await?;
+        let files = client
+          .diff(thread, options.clone())
+          .await
+          .map_err(|error| error.to_string());
         outbox.send(Message::Diff(thread, options, files));
       }
       Request::EndSession(session) => client.end_session(session).await?,

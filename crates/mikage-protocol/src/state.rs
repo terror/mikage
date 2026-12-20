@@ -215,6 +215,27 @@ impl State {
       Event::RunCheckpointed { checkpoint, id } => {
         self.queued_run(*id)?.checkpoint = Some(checkpoint.clone());
       }
+      Event::RunDiffed {
+        checkpoint,
+        files,
+        id,
+      } => {
+        let run = self.running_run(*id)?;
+
+        ensure! {
+          run.checkpoint.is_some(),
+          state_error::RunNoCheckpoint { id: *id },
+        }
+
+        ensure! {
+          run.end.is_none(),
+          state_error::RunDiffed { id: *id },
+        }
+
+        run.end = Some(checkpoint.clone());
+
+        run.changes.clone_from(files);
+      }
       Event::RunCompleted {
         id,
         stop_reason,
@@ -272,7 +293,9 @@ impl State {
           *id,
           Run {
             attachments: attachments.clone(),
+            changes: Vec::new(),
             checkpoint: None,
+            end: None,
             origin: *origin,
             prompt: prompt.clone(),
             rewound: false,
@@ -311,7 +334,9 @@ impl State {
               *id,
               Run {
                 attachments: Vec::new(),
+                changes: Vec::new(),
                 checkpoint: None,
+                end: None,
                 origin: Origin::User,
                 prompt: prompt.clone(),
                 rewound: false,
@@ -1285,7 +1310,9 @@ mod tests {
           ids.run,
           Run {
             attachments: Vec::new(),
+            changes: Vec::new(),
             checkpoint: None,
+            end: None,
             origin: Origin::User,
             prompt: "foo".into(),
             rewound: false,
@@ -1523,7 +1550,9 @@ mod tests {
         actual.runs()[&ids.run],
         Run {
           attachments: Vec::new(),
+          changes: Vec::new(),
           checkpoint: None,
+          end: None,
           origin: Origin::User,
           prompt: "foo".into(),
           rewound: false,
@@ -1599,6 +1628,15 @@ mod tests {
         id: ids.run,
       },
       ids.run_started(),
+      Event::RunDiffed {
+        checkpoint: "qux".into(),
+        files: vec![FileChange {
+          additions: 1,
+          deletions: 2,
+          path: "foo".into(),
+        }],
+        id: ids.run,
+      },
       ids.run_completed(),
       later.run_started(),
       later.run_completed(),
@@ -1618,7 +1656,13 @@ mod tests {
       state.runs()[&ids.run],
       Run {
         attachments: Vec::new(),
+        changes: vec![FileChange {
+          additions: 1,
+          deletions: 2,
+          path: "foo".into(),
+        }],
         checkpoint: Some("baz".into()),
+        end: Some("qux".into()),
         origin: Origin::User,
         prompt: "foo".into(),
         rewound: true,
@@ -2604,6 +2648,40 @@ mod tests {
         },
       ],
       &format!("run `{run}` is not queued"),
+    );
+
+    let diffed = Event::RunDiffed {
+      checkpoint: "foo".into(),
+      files: Vec::new(),
+      id: run,
+    };
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_started(),
+        diffed.clone(),
+      ],
+      &format!("run `{run}` has no checkpoint"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_queued(),
+        Event::RunCheckpointed {
+          checkpoint: "foo".into(),
+          id: run,
+        },
+        ids.run_started(),
+        diffed.clone(),
+        diffed,
+      ],
+      &format!("run `{run}` already has an end checkpoint"),
     );
 
     let committing = Event::WorktreeCommitting {

@@ -40,9 +40,11 @@ use {
     remote::Remote,
     request::Request,
     schedule_kind::ScheduleKind,
+    scope::Scope,
     selection::Selection,
     send_key::SendKey,
     site::Site,
+    source::Source,
     split::Split,
     spot::Spot,
     state::State,
@@ -172,11 +174,13 @@ mod remote;
 mod request;
 mod scene;
 mod schedule_kind;
+mod scope;
 mod selection;
 mod send_key;
 mod site;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
+mod source;
 mod split;
 mod spot;
 mod state;

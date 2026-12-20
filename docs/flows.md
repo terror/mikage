@@ -1285,7 +1285,7 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (handoff text reaches the
   agent)
 
-**`run.checkpoint`** Snapshot the worktree when a run starts.
+**`run.checkpoint`** Snapshot the worktree when a run starts and ends.
 
 Behaviour: when a queued run's turn starts, after its session is ready and
 before the prompt is sent, the server writes the worktree's tracked and
@@ -1293,19 +1293,27 @@ untracked files (not ignored ones) to a tree through a scratch index, commits it
 on top of `HEAD` and points `refs/mikage/checkpoints/THREAD/RUN` at it. The
 branch, index and files the agent sees are untouched. The run records the
 commit as `checkpoint` (`run-checkpointed`). A failed snapshot is logged and
-the run starts without one. Runs started with `prompt` (`run.prompt`) have
-no checkpoint. Removing the worktree (`worktree.remove`) deletes the thread's
-checkpoint refs.
+the run starts without one. When a checkpointed run's turn ends (or is
+steered), before it completes, the server snapshots the worktree again to
+`refs/mikage/checkpoints/THREAD/RUN-end` and records the commit as `end`,
+with the files the turn changed (`path`, `additions`, `deletions`) as
+`changes` (`run-diffed`); a failed snapshot is logged and the run completes
+without one. Runs started with `prompt` (`run.prompt`), and runs failed by a
+restart, have no end checkpoint. Removing the worktree (`worktree.remove`)
+deletes the thread's checkpoint refs.
 
 Verify: `t send $THREAD foo`; `t show --json $THREAD` shows the run's
-`checkpoint`, and `git for-each-ref refs/mikage/checkpoints` in the
-repository lists it.
+`checkpoint`, `end` and `changes`, and `git for-each-ref
+refs/mikage/checkpoints` in the repository lists both.
 
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind`
+- `crates/mikage-orchestration/src/orchestrator.rs::turn_diff`
+- `crates/mikage-protocol/src/state.rs::rewind`
 - `crates/mikage-orchestration/src/repository.rs::checkpoint`
-- `crates/mikage-protocol/src/state.rs::errors` (`is not queued`)
+- `crates/mikage-protocol/src/state.rs::errors` (`is not queued`, `has no
+  checkpoint`, `already has an end checkpoint`)
 
 Harnesses and models
 --------------------
@@ -2310,10 +2318,14 @@ Behaviour: `diff {options, thread}` answers `diff {files}`, each with `path`,
 in git's order, and refreshes `diff.changes` (always from the default
 comparison). `options` has `scope` (`changes`: against the thread's base as in
 `diff.changes`, or against the merge base of `base` and `HEAD` when `base` names
-a ref; `uncommitted`: against `HEAD`) and `ignore_whitespace` (git's
-`--ignore-all-space`; a file whose only changes are whitespace is left out). A
-`base` with no common commit fails with ``no common commit between `REF` and
-HEAD``. A thread whose worktree no longer exists has no files.
+a ref; `uncommitted`: against `HEAD`; `turn {run}`: what run `run` changed,
+from its start checkpoint to its end checkpoint, `run.checkpoint`) and
+`ignore_whitespace` (git's `--ignore-all-space`; a file whose only changes
+are whitespace is left out). A `base` with no common commit fails with ``no
+common commit between `REF` and HEAD``. A turn fails with ``run `RUN` not
+found``, ``run `RUN` is not in thread `THREAD``` or, without both
+checkpoints, ``run `RUN` has no turn diff``. A thread whose worktree no
+longer exists has no files.
 
 Verify: protocol `diff`; the app's diff panel (`app.inspector`).
 
@@ -2321,6 +2333,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::diff`
 - `crates/mikage-orchestration/src/orchestrator.rs::diff_options`
+- `crates/mikage-orchestration/src/orchestrator.rs::turn_diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
 
 Desktop app
@@ -3070,6 +3083,9 @@ Behaviour:
   thoughts (`run-ID/thought-N`). A plan is one row, `Tasks DONE/TOTAL ·
   STEP`, that opens (`run-ID/plan-N`) to its steps. A pending approval adds
   `Waiting for you · TITLE`.
+- An expanded file change lists each file with `+A −D` and
+  `run-ID/change-N/open` (`Open diff`), which opens the inspector on that
+  call's edits (`app.inspector`, `Tool call`).
 - A tool row with detail shows a chevron on hover and opens on click to a well
   (`run-ID/tool-N/detail`): a command shows `$ COMMAND` and its output, with
   `exit N` when a failed call's output names its exit code; a read, search or
@@ -3094,8 +3110,12 @@ Behaviour:
   check for a second.
 - Links to local files (absolute, `file://`, or relative to the worktree, with
   an optional `:LINE`) are teal and open in the chosen editor, or in Finder
-  when there is none; right-click offers `Open in EDITOR`, `Reveal in
-  Finder`, `Copy relative path` and `Copy full path`. Web links carry a
+  when there is none; right-click offers `Open in EDITOR`, `Open diff`
+  (`open-diff`), `Reveal in Finder`, `Copy relative path` and `Copy full
+  path`. `Open diff` shows when the newest of the thread's turns that changed
+  a file matching the link (its path relative to the worktree, or a bare name
+  that matches exactly one of that turn's files) is unambiguous; it opens the
+  inspector on that `Turn N` with the file expanded. Web links carry a
   globe, or the GitHub mark, open in the browser, and right-click offers
   `Open link` and `Copy link`. Hovering a code block shows its language
   and `…/code-N/copy` (`Copy code`). Tables span the column.
@@ -3115,10 +3135,13 @@ Coverage:
 - `crates/mikage-ui/src/component/step.rs::plan`
 - `crates/mikage-ui/src/component/work_kind.rs::infer`
 - `crates/mikage-ui/src/component/work_kind.rs::of`
+- `crates/mikage-ui/src/component/change.rs::files`
 - `crates/mikage-ui/src/component/change.rs::new`
 - `crates/mikage-ui/src/component/detail.rs::new`
 - `crates/mikage-ui/src/component/detail.rs::shown`
+- `crates/mikage-ui/src/state.rs::turn_of`
 - `crates/mikage-ui/src/view.rs::fold`
+- `crates/mikage-ui/src/view.rs::open_diff`
 - `crates/mikage-ui/src/view.rs::tool_detail`
 - `crates/mikage-ui/src/view.rs::prompt`
 - `crates/mikage-ui/src/view.rs::scroll`
@@ -3222,8 +3245,12 @@ panel size`) widens it over the conversation, leaving the sidebar. Dragging
 `inspector-resize`, its left edge, sets its width from 360 up to 70% of the
 window, leaving the conversation at least 360 (540 by default). It fetches `diff.files` when shown, when the
 selection changes, when the thread's changes change and on
-`inspector-refresh`. The `inspector-toolbar` shows `inspector-scope` (a menu of
-`Changes` and `Uncommitted`), then, for `Changes`, `vs` and `inspector-base` (a
+`inspector-refresh`, and refetches a turn when the thread is rewound or a run
+records its end checkpoint. The `inspector-toolbar` shows `inspector-scope` (a
+menu of `Changes`, `Uncommitted`, `Latest turn` and a `Turn` submenu of
+`Turn N · TIME` for each of the thread's turns with an end checkpoint, newest
+first, disabled when there are none; `Tool call` while showing one call's
+edits), then, for `Changes`, `vs` and `inspector-base` (a
 menu of `Automatic`, the thread's base, and the project's branches and
 remotes), the shown diff's `+A -D` (`inspector-stat`), `inspector-refresh`,
 `inspector-expand` (`Expand all files` while every file is collapsed, else
@@ -3231,19 +3258,34 @@ remotes), the shown diff's `+A -D` (`inspector-stat`), `inspector-refresh`,
 `inspector-wrap` (on by default) and `inspector-whitespace` (`Show whitespace
 changes` while whitespace is ignored, the default). Changing the scope, base or
 whitespace refetches `diff.files` with those `options`; a response for other
-options is dropped. `inspector-files` lists each file as a `change-PATH` row (chevron,
+options is dropped. The scope is kept per thread in `settings.json`; picking
+`Changes`, `Uncommitted` or `Latest turn` also makes it the default for
+threads without one. `Latest turn` shows the newest turn, a `Turn N` whose
+run was rewound falls back to `Latest turn`, and a vanished tool call to
+`Changes`. A tool call's diff is built from its edits in the app, with paths
+relative to the worktree and every file expanded. `inspector-files` lists each file as a `change-PATH` row (chevron,
 icon, path, `+N -N`), collapsed by default; pressing it toggles its hunks, and
 a file stays expanded across refreshes of the same thread. Unchanged lines fold
-to `N unmodified lines`; binary files read `Binary file not shown`; a thread
-without changes reads `No changes` (`inspector-empty`).
+to `N unmodified lines`; binary files read `Binary file not shown`; a diff
+without files reads `No net changes in this selection.` and `Latest turn`
+without turns `No completed turns yet.` (`inspector-empty`). Until the first
+response for the thread and options arrives `inspector-loading` reads
+`Loading changes…`, `Loading uncommitted changes…`, `Loading checkpoint
+diff…` or `Loading tool call diff…`; a failed fetch shows its error in red
+(`inspector-error`) above the files.
 
-Verify: `--scene inspector`; UI script: tap `inspector-scope` and pick
-`uncommitted`, tap `inspector-split`,
-`inspector-expand` and `change-PATH`, then snap.
+Verify: `--scene inspector`, `--scene turn`, `--scene tool-diff`,
+`--scene no-turns`, `--scene diff-error`; UI script: tap `inspector-scope`
+and pick `uncommitted`, tap `inspector-split`, `inspector-expand` and
+`change-PATH`, then snap.
 
 Coverage:
 
 - `crates/mikage-ui/src/diff_panel.rs::load`
+- `crates/mikage-ui/src/diff_panel.rs::pick`
+- `crates/mikage-ui/src/preferences.rs::load`
+- `crates/mikage-ui/src/state.rs::diff_source`
+- `crates/mikage-ui/src/state.rs::persist`
 - `crates/mikage-ui/src/diff_panel.rs::toggle_all`
 - `crates/mikage-ui/src/state.rs::branches`
 - `crates/mikage-ui/src/state.rs::compare`

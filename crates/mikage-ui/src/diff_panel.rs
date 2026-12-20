@@ -1,9 +1,14 @@
 use super::*;
 
 pub(crate) struct DiffPanel {
+  pub(crate) default: Scope,
+  pub(crate) error: Option<String>,
   pub(crate) expanded: BTreeSet<String>,
+  pub(crate) fetched: Option<DiffOptions>,
   pub(crate) maximized: bool,
   pub(crate) options: DiffOptions,
+  pub(crate) pending: Option<ThreadId>,
+  pub(crate) scopes: BTreeMap<ThreadId, Scope>,
   pub(crate) state: DiffState,
   pub(crate) thread: Option<ThreadId>,
 }
@@ -15,12 +20,17 @@ impl Default for DiffPanel {
     state.set_wrap(true);
 
     Self {
+      default: Scope::default(),
+      error: None,
       expanded: BTreeSet::new(),
+      fetched: None,
       maximized: false,
       options: DiffOptions {
         ignore_whitespace: true,
         ..DiffOptions::default()
       },
+      pending: None,
+      scopes: BTreeMap::new(),
       state,
       thread: None,
     }
@@ -36,16 +46,63 @@ impl DiffPanel {
     &mut self,
     thread: ThreadId,
     options: &DiffOptions,
-    files: &[FileDiff],
+    files: Result<&[FileDiff], &str>,
   ) {
-    if *options != self.options {
+    if *options != self.options || self.pending != Some(thread) {
       return;
     }
 
+    let (files, error) = match files {
+      Ok(files) => (files, None),
+      Err(error) => (&[][..], Some(error.to_owned())),
+    };
+
+    self.show(thread, files);
+
+    self.error = error;
+
+    self.fetched = Some(options.clone());
+  }
+
+  pub(crate) fn loading(&self, thread: ThreadId) -> bool {
+    self.pending == Some(thread)
+      && (self.thread != Some(thread)
+        || self.fetched.as_ref() != Some(&self.options))
+  }
+
+  fn paths(&self) -> impl Iterator<Item = String> {
+    self.state.files().iter().map(|file| file.path().to_owned())
+  }
+
+  pub(crate) fn pick(&mut self, thread: ThreadId, scope: Scope) {
+    self.scopes.insert(thread, scope);
+
+    if scope.remembered() {
+      self.default = scope;
+    }
+  }
+
+  pub(crate) fn request(&mut self, thread: ThreadId, options: DiffOptions) {
+    self.options = options;
+
+    self.pending = Some(thread);
+  }
+
+  pub(crate) fn scope(&self, thread: ThreadId) -> Scope {
+    self.scopes.get(&thread).copied().unwrap_or(self.default)
+  }
+
+  pub(crate) fn show(&mut self, thread: ThreadId, files: &[FileDiff]) {
     if self.thread != Some(thread) {
       self.expanded.clear();
       self.thread = Some(thread);
     }
+
+    self.error = None;
+
+    self.fetched = None;
+
+    self.pending = None;
 
     self.state.set_files(
       files
@@ -55,10 +112,6 @@ impl DiffPanel {
     );
 
     self.sync();
-  }
-
-  fn paths(&self) -> impl Iterator<Item = String> {
-    self.state.files().iter().map(|file| file.path().to_owned())
   }
 
   fn sync(&mut self) {
@@ -123,32 +176,85 @@ mod tests {
 
     let options = panel.options.clone();
 
-    panel.load(thread, &options, &[file("foo"), file("bar")]);
+    panel.load(thread, &options, Ok(&[file("foo")]));
+
+    assert_eq!(collapsed(&panel), Vec::<bool>::new());
+
+    panel.request(thread, options.clone());
+
+    assert!(panel.loading(thread));
+
+    panel.load(thread, &options, Ok(&[file("foo"), file("bar")]));
 
     assert_eq!(collapsed(&panel), [true, true]);
 
+    assert!(!panel.loading(thread));
+
     panel.toggle(1);
 
-    panel.load(thread, &options, &[file("bar"), file("baz")]);
+    panel.request(thread, options.clone());
+
+    assert!(!panel.loading(thread));
+
+    panel.load(thread, &options, Ok(&[file("bar"), file("baz")]));
 
     assert_eq!(collapsed(&panel), [false, true]);
 
-    panel.load(ThreadId::generate(), &options, &[file("bar")]);
+    let other = ThreadId::generate();
+
+    panel.request(other, options.clone());
+
+    assert!(panel.loading(other));
+
+    panel.load(thread, &options, Ok(&[file("foo")]));
+
+    panel.load(other, &DiffOptions::default(), Ok(&[file("foo")]));
+
+    panel.load(other, &options, Ok(&[file("bar")]));
 
     assert_eq!(collapsed(&panel), [true]);
 
-    panel.load(thread, &DiffOptions::default(), &[file("foo")]);
+    panel.request(other, DiffOptions::default());
 
-    assert_eq!(collapsed(&panel), [true]);
+    assert!(panel.loading(other));
+
+    panel.load(other, &DiffOptions::default(), Err("foo"));
+
+    assert_eq!(panel.error.as_deref(), Some("foo"));
+
+    assert_eq!(collapsed(&panel), Vec::<bool>::new());
+
+    panel.show(other, &[file("foo")]);
+
+    assert_eq!(panel.error, None);
+  }
+
+  #[test]
+  fn pick() {
+    let mut panel = DiffPanel::default();
+
+    let thread = ThreadId::generate();
+
+    let other = ThreadId::generate();
+
+    let run = RunId::generate();
+
+    panel.pick(thread, Scope::Turn { run });
+
+    assert_eq!(panel.scope(thread), Scope::Turn { run });
+
+    assert_eq!(panel.scope(other), Scope::Changes);
+
+    panel.pick(thread, Scope::Latest);
+
+    assert_eq!(panel.scope(other), Scope::Latest);
   }
 
   #[test]
   fn toggle_all() {
     let mut panel = DiffPanel::default();
 
-    let options = panel.options.clone();
-
-    panel.load(ThreadId::generate(), &options, &[file("foo"), file("bar")]);
+    panel.show(ThreadId::generate(), &[file("foo"), file("bar")]);
 
     panel.toggle_all();
 

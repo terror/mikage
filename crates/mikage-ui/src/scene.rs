@@ -108,11 +108,13 @@ pub(crate) const SCENES: &[Scene] = &[
   ("commit", |s| detached(s, commit)),
   ("defaults", |s| detached(s, defaults)),
   ("demo", |s| detached(s, demo)),
+  ("diff-error", |s| detached(s, diff_error)),
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
   ("find", |s| detached(s, find)),
   ("hero", |s| detached(s, hero)),
   ("inspector", |s| detached(s, inspector)),
+  ("no-turns", |s| detached(s, no_turns)),
   ("now", |s| detached(s, now)),
   ("palette", |s| detached(s, palette)),
   ("paused", |s| detached(s, paused)),
@@ -132,7 +134,9 @@ pub(crate) const SCENES: &[Scene] = &[
   ("terminal-split", |s| detached(s, terminal_split)),
   ("thinking", |s| detached(s, thinking)),
   ("threads", |s| detached(s, threads)),
+  ("tool-diff", |s| detached(s, tool_diff)),
   ("tools", |s| detached(s, tools)),
+  ("turn", |s| detached(s, turn)),
 ];
 
 const SECOND: i64 = 1000;
@@ -244,6 +248,18 @@ pub(crate) fn demo(s: &mut State) {
   s.select(Selection::Thread(demo.main));
 }
 
+pub(crate) fn diff_error(s: &mut State) {
+  inspector(s);
+
+  let thread = s.thread().unwrap();
+
+  s.diff.options.base = Some("origin/main".into());
+
+  s.diff.show(thread, &[]);
+
+  s.diff.error = Some("no common commit between `origin/main` and HEAD".into());
+}
+
 fn detached(s: &mut State, scene: fn(&mut State)) {
   s.mode = Mode::Scene;
   scene(s);
@@ -283,11 +299,8 @@ pub(crate) fn inspector(s: &mut State) {
 
   s.inspector = Visibility::Shown;
 
-  let options = s.diff.options.clone();
-
-  s.diff.load(
+  s.diff.show(
     thread,
-    &options,
     &[
       FileDiff {
         additions: 3,
@@ -305,6 +318,24 @@ pub(crate) fn inspector(s: &mut State) {
   );
 
   s.diff.toggle(0);
+}
+
+pub(crate) fn no_turns(s: &mut State) {
+  inspector(s);
+
+  let thread = s
+    .model
+    .threads()
+    .keys()
+    .copied()
+    .find(|thread| s.turns(*thread).is_empty())
+    .unwrap();
+
+  s.select(Selection::Thread(thread));
+
+  s.diff.pick(thread, Scope::Latest);
+
+  s.error = None;
 }
 
 pub(crate) fn now(s: &mut State) {
@@ -662,11 +693,8 @@ pub(crate) fn readme(s: &mut State) {
 
   s.inspector = Visibility::Shown;
 
-  let options = s.diff.options.clone();
-
-  s.diff.load(
+  s.diff.show(
     thread,
-    &options,
     &[
       FileDiff {
         additions: 3,
@@ -1490,6 +1518,34 @@ fn run(
     },
   );
 
+  if let Some((RunState::Completed { .. } | RunState::Failed { .. }, items)) =
+    &end
+  {
+    let content = items
+      .iter()
+      .flat_map(|item| match item {
+        Item::ToolCall { detail, .. } => detail.content.clone(),
+        Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => {
+          Vec::new()
+        }
+      })
+      .collect::<Vec<ToolContent>>();
+
+    let files = Change::files(&content, &s.model.threads()[&thread].worktree)
+      .iter()
+      .map(FileDiff::change)
+      .collect();
+
+    apply(
+      s,
+      &Event::RunDiffed {
+        checkpoint: format!("{id}-end"),
+        files,
+        id,
+      },
+    );
+  }
+
   match end {
     Some((RunState::Completed { stop_reason }, items)) => apply(
       s,
@@ -1675,6 +1731,21 @@ pub(crate) fn tools(s: &mut State) {
   s.expanded.insert(format!("run-{run}/tool-6"));
 }
 
+pub(crate) fn tool_diff(s: &mut State) {
+  readme(s);
+
+  let (run, index) = s
+    .expanded
+    .iter()
+    .find_map(|key| {
+      let (run, index) = key.strip_prefix("run-")?.split_once("/change-")?;
+      Some((run.parse::<RunId>().ok()?, index.parse::<usize>().ok()?))
+    })
+    .unwrap();
+
+  s.open_diff(Scope::Tool { index, run }, None);
+}
+
 fn tool(status: ToolCallStatus, title: &str) -> Item {
   Item::ToolCall {
     detail: ToolDetail::default(),
@@ -1682,4 +1753,12 @@ fn tool(status: ToolCallStatus, title: &str) -> Item {
     status,
     title: title.into(),
   }
+}
+
+pub(crate) fn turn(s: &mut State) {
+  inspector(s);
+
+  let thread = s.thread().unwrap();
+
+  s.diff.pick(thread, Scope::Latest);
 }

@@ -313,23 +313,29 @@ that made the change.
 Features:
 
 - [Per-turn checkpoints (capture)](parity.md#checkpoints-rewind-and-fork): a second checkpoint when a run
-  ends, beside the one taken when it starts.
+  ends, beside the one taken when it starts. Done (`run.checkpoint`); left:
+  checkpoint status and a capture time budget.
 - [Turn diffs](parity.md#diff-panel) and [Diff source (scope) picker](parity.md#diff-pane-diff-statistics-and-inline-review-comments): "Latest turn"
-  and "Turn N"; [Per-thread scope persistence](parity.md#diff-panel).
+  and "Turn N"; [Per-thread scope persistence](parity.md#diff-panel). Done;
+  "Commits ›" waits for git actions.
 - [Open diff from a tool call](parity.md#work-rows-tool-calls), [Tool-call diff](parity.md#diff-pane-diff-statistics-and-inline-review-comments),
   [Tool-call diff](parity.md#diff-panel) and [File change rows](parity.md#work-rows-tool-calls).
+  Done; left: "Edited/Created X" labels on file change rows.
 - [Diff pane empty, loading and error states](parity.md#diff-pane-diff-statistics-and-inline-review-comments) and
-  [Banners, empty and error states](parity.md#diff-panel).
-- [File links in assistant messages open the turn diff](parity.md#diff-pane-diff-statistics-and-inline-review-comments).
+  [Banners, empty and error states](parity.md#diff-panel). Done; left: the
+  size-limit banner and raw-patch fallback.
+- [File links in assistant messages open the turn diff](parity.md#diff-pane-diff-statistics-and-inline-review-comments). Done.
 
-Flows: change `run.checkpoint`, `diff.changes`, `app.inspector` and
-`app.transcript`; add `diff.turn`.
+Flows: change `run.checkpoint`, `diff.files`, `app.inspector` and
+`app.transcript` (done; turn diffs live in `diff.files` rather than a new
+`diff.turn`).
 
-Stored: the end checkpoint on the run (`RunCheckpointed { end }` or a field on
-the settled run; `Events` migration).
+Stored: the end checkpoint and the turn's file totals on the run, as a
+`RunDiffed` event (done: `Additive`, fixture `v12`).
 
 Tests: `Fixture` test that a run's end checkpoint is the next run's start
-and the turn diff is their difference; UI unit test for the scope menu.
+and the turn diff is their difference (done: `orchestrator.rs::turn_diff`); UI
+unit test for the scope menu (done: `view.rs::inspector`).
 
 Parallel: capture first; the panel scope and the work-row links after.
 

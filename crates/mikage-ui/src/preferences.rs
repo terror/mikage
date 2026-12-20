@@ -9,6 +9,8 @@ pub(crate) struct Preferences {
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) scope: Scope,
+  pub(crate) scopes: BTreeMap<ThreadId, Scope>,
   pub(crate) send_key: SendKey,
   pub(crate) sidebar: Visibility,
   pub(crate) sidebar_width: f32,
@@ -31,6 +33,8 @@ impl Preferences {
       ignore_whitespace,
       inspector,
       inspector_width,
+      scope,
+      scopes,
       send_key,
       sidebar,
       sidebar_width,
@@ -56,6 +60,10 @@ impl Preferences {
     state.inspector = inspector;
 
     state.inspector_width = inspector_width;
+
+    state.diff.default = scope;
+
+    state.diff.scopes = scopes;
 
     state.send_key = send_key;
 
@@ -83,6 +91,8 @@ impl Preferences {
       ignore_whitespace: state.diff.options.ignore_whitespace,
       inspector: state.inspector,
       inspector_width: state.inspector_width,
+      scope: state.diff.default,
+      scopes: state.diff.scopes.clone(),
       send_key: state.send_key,
       sidebar: state.sidebar,
       sidebar_width: state.sidebar_width,
@@ -122,6 +132,14 @@ mod tests {
       ignore_whitespace: false,
       inspector: Visibility::Shown,
       inspector_width: 400.0,
+      scope: Scope::Latest,
+      scopes: [(
+        "00000000-0000-0000-0000-000000000000".parse().unwrap(),
+        Scope::Turn {
+          run: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
+        },
+      )]
+      .into(),
       send_key: SendKey::CommandEnter,
       sidebar: Visibility::Hidden,
       sidebar_width: 300.0,
@@ -141,6 +159,14 @@ mod tests {
           "ignore-whitespace": false,
           "inspector": "shown",
           "inspector-width": 400.0,
+          "scope": "latest",
+          "scopes": {
+            "00000000-0000-0000-0000-000000000000": {
+              "turn": {
+                "run": "00000000-0000-0000-0000-000000000001"
+              }
+            }
+          },
           "send-key": "command-enter",
           "sidebar": "hidden",
           "sidebar-width": 300.0,
