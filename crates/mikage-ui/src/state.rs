@@ -15,6 +15,7 @@ pub(crate) struct State {
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) attachments: Vec<Attachment>,
   pub(crate) automation: AutomationForm,
+  pub(crate) automation_draft: AutomationDraft,
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) behind: bool,
@@ -362,6 +363,64 @@ impl State {
           .map(|probe| probe.options.as_slice())
       })
       .unwrap_or_default()
+  }
+
+  pub(crate) fn change_automation(&mut self, id: AutomationId) {
+    let Some(automation) = self.model.automations().get(&id) else {
+      return;
+    };
+
+    let spec = &automation.spec;
+
+    let prompt = Prompt {
+      attachments: Vec::new(),
+      text: AutomationDraft::change(id, automation, unix_ms()),
+    };
+
+    let linked = match spec.destination {
+      Destination::NewThread => None,
+      Destination::Thread { thread } => self
+        .model
+        .threads()
+        .get(&thread)
+        .filter(|linked| linked.state == ThreadState::Open)
+        .map(|linked| {
+          (
+            thread,
+            linked
+              .harness
+              .clone()
+              .unwrap_or_else(|| spec.harness.clone()),
+          )
+        }),
+    };
+
+    let Some((thread, harness)) = linked else {
+      let project = spec.project;
+
+      let harness = self.model.settings().harness(Some(project));
+
+      self.request(Request::Create {
+        base: None,
+        config: BTreeMap::new(),
+        harness,
+        project,
+        prompt,
+      });
+
+      return;
+    };
+
+    let sent = self.request(Request::Send {
+      harness,
+      interrupt: false,
+      prompt,
+      thread,
+    });
+
+    if sent {
+      self.select(Selection::Thread(thread));
+    }
   }
 
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
@@ -1261,6 +1320,7 @@ impl State {
       asked: HashMap::new(),
       attachments: Vec::new(),
       automation: AutomationForm::default(),
+      automation_draft: AutomationDraft::default(),
       badge: 0,
       base: None,
       behind: false,
@@ -2281,6 +2341,44 @@ impl State {
     }
   }
 
+  pub(crate) fn set_up_automation(&mut self) {
+    let request = self.automation_draft.prompt.text.trim().to_owned();
+
+    if request.is_empty() {
+      return;
+    }
+
+    let Some(project) =
+      self.automation_draft.project.or_else(|| self.project())
+    else {
+      return;
+    };
+
+    let text = AutomationDraft::setup(&request);
+
+    if let Err(error) = text.parse::<PromptText>() {
+      self.error = Some(Self::unsent_notice(&error));
+      return;
+    }
+
+    let harness = self.model.settings().harness(Some(project));
+
+    let created = self.request(Request::Create {
+      base: None,
+      config: BTreeMap::new(),
+      harness,
+      project,
+      prompt: Prompt {
+        attachments: Vec::new(),
+        text,
+      },
+    });
+
+    if created {
+      self.automation_draft.prompt = TextEdit::default();
+    }
+  }
+
   pub(crate) fn setup(&mut self, waker: Waker) {
     self.waker = Some(waker);
 
@@ -3283,6 +3381,48 @@ pub(crate) mod tests {
 
     state.automate(automation, AutomationAction::Pause);
 
+    let main = state.thread().unwrap();
+
+    let linked = AutomationId::generate();
+
+    for (id, destination) in [
+      (automation, Destination::NewThread),
+      (linked, Destination::Thread { thread: main }),
+    ] {
+      state
+        .model
+        .apply(&Event::AutomationCreated {
+          id,
+          next: None,
+          spec: AutomationSpec {
+            destination,
+            ..edited.clone()
+          },
+        })
+        .unwrap();
+    }
+
+    state.select(Selection::Automations);
+
+    state.set_up_automation();
+
+    state.automation_draft.prompt = TextEdit::new(" foo ");
+
+    state.set_up_automation();
+
+    assert_eq!(state.automation_draft.prompt.text, "");
+
+    state.change_automation(automation);
+
+    state.change_automation(linked);
+
+    assert_eq!(state.selection, Selection::Thread(main));
+
+    let change = |id: AutomationId| Prompt {
+      attachments: Vec::new(),
+      text: AutomationDraft::change(id, &state.model.automations()[&id], 0),
+    };
+
     assert_eq!(
       *requests.lock().unwrap(),
       [
@@ -3304,6 +3444,29 @@ pub(crate) mod tests {
         Request::Automate {
           action: AutomationAction::Pause,
           automation,
+        },
+        Request::Create {
+          base: None,
+          config: BTreeMap::new(),
+          harness: state.model.settings().harness(state.project()),
+          project: state.project().unwrap(),
+          prompt: Prompt {
+            attachments: Vec::new(),
+            text: AutomationDraft::setup("foo"),
+          },
+        },
+        Request::Create {
+          base: None,
+          config: BTreeMap::new(),
+          harness: state.model.settings().harness(state.project()),
+          project: state.project().unwrap(),
+          prompt: change(automation),
+        },
+        Request::Send {
+          harness: state.model.threads()[&main].harness.clone().unwrap(),
+          interrupt: false,
+          prompt: change(linked),
+          thread: main,
         },
       ],
     );

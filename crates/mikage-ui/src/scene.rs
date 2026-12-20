@@ -105,7 +105,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("approval-held", |s| detached(s, approval_held)),
   ("attachments", |s| detached(s, attachments)),
   ("automation-edit", |s| detached(s, automation_edit)),
-  ("automation-new", |s| detached(s, automation_new)),
+  ("automation-setup", |s| detached(s, automation_setup)),
   ("automations", |s| detached(s, automations)),
   ("automations-empty", |s| detached(s, automations_empty)),
   ("commit", |s| detached(s, commit)),
@@ -230,12 +230,45 @@ pub(crate) fn automation_edit(s: &mut State) {
   s.edit_automation(id);
 }
 
-pub(crate) fn automation_new(s: &mut State) {
+pub(crate) fn automation_setup(s: &mut State) {
   automations(s);
 
-  probed(s);
+  let project = s
+    .model
+    .projects()
+    .iter()
+    .find(|(_, project)| project.name == "mikage")
+    .map(|(id, _)| *id)
+    .unwrap();
 
-  s.automation = AutomationForm::template(Template::Dependencies);
+  let request = Example::Commits.text();
+
+  let (thread, session) =
+    thread(s, ThreadId::generate(), project, request, None);
+
+  run(
+    s,
+    unix_ms(),
+    session,
+    &AutomationDraft::setup(request),
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![
+        tool(ToolCallStatus::Completed, "create_automation"),
+        message(
+          "Done. “Summarise yesterday's commits” runs on weekdays at 9:00 AM \
+           server time and posts in this thread. Pause, change or delete it \
+           from Automations.",
+        ),
+      ],
+    )),
+    2 * MINUTE,
+    Some(MINUTE),
+  );
+
+  s.select(Selection::Thread(thread));
 }
 
 pub(crate) fn automations(s: &mut State) {

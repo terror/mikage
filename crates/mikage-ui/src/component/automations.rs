@@ -35,43 +35,26 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
 
   let now = unix_ms();
 
-  let header = row()
-    .w_full()
-    .center_y()
-    .child(settings::heading(theme, "Automations").grow(1.0))
-    .child(
-      row()
-        .key("automation-new")
-        .h(28.0)
-        .px(space::SPACE_2_5)
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .radius(radius::MD)
-        .hover_fill(p.fill_hover)
-        .press_fill(p.fill_press)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .label("New automation")
-        .child(icon(&glyph::PLUS, 14.0).color(p.ink_secondary))
-        .child(
-          text("New automation")
-            .font(typography::UI)
-            .color(p.ink_secondary),
-        )
-        .on_press(|s: &mut State| s.automation = AutomationForm::new(true)),
-    );
-
   let automations = s.model.automations();
 
-  let content = if automations.is_empty() {
-    empty(theme, now)
-  } else {
-    settings::group(
-      theme,
-      automations
-        .iter()
-        .map(|(id, automation)| entry(s, theme, *id, automation, now)),
-    )
-  };
+  let list = (!automations.is_empty()).then(|| {
+    col()
+      .w_full()
+      .gap(space::SPACE_3)
+      .pt(space::SPACE_8)
+      .child(
+        text("Scheduled")
+          .font(DESCRIPTION)
+          .color(p.ink_secondary)
+          .px(space::SPACE_4),
+      )
+      .child(settings::group(
+        theme,
+        automations
+          .iter()
+          .map(|(id, automation)| entry(s, theme, *id, automation, now)),
+      ))
+  });
 
   col()
     .key("automations")
@@ -85,26 +68,15 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
         .w_full()
         .max_w(WIDTH)
         .gap(space::SPACE_3)
-        .child(header)
-        .child(content),
+        .child(settings::heading(theme, "Automations"))
+        .child(describe(s, theme))
+        .child(examples(theme))
+        .children(list),
     )
     .scroll(ScrollSpec::default())
     .grow(1.0)
     .shrink()
     .min_h(0.0)
-}
-
-fn card(theme: &Theme, key: String) -> El {
-  col()
-    .key(key)
-    .grow(1.0)
-    .flex_basis(0.0)
-    .min_w(0.0)
-    .px(space::SPACE_3)
-    .py(space::SPACE_3)
-    .gap(space::SPACE_1)
-    .radius(radius::LG)
-    .box_shadow(shadow::ring(theme.palette.line))
 }
 
 pub(crate) fn clock(hour: u32, minute: u32) -> String {
@@ -440,147 +412,113 @@ pub(crate) fn dialog(
   )
 }
 
-fn empty(theme: &Theme, now: i64) -> El {
+fn describe(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let section = |title: &str, cards: Vec<El>| {
-    col()
-      .w_full()
-      .gap(space::SPACE_3)
-      .child(
-        text(title.to_owned())
-          .font(DESCRIPTION)
-          .color(p.ink_secondary),
-      )
-      .child(row().w_full().gap(space::SPACE_3).children(cards))
+  let draft = &s.automation_draft;
+
+  let project = draft.project.or_else(|| s.project());
+
+  let field = text_input(&draft.prompt, typography::BODY)
+    .key("automation-request")
+    .label("Describe an automation")
+    .placeholder("Describe what should run and when…", p.ink_tertiary)
+    .color(p.ink)
+    .w_full()
+    .return_inserts_newline(s.send_key == SendKey::CommandEnter)
+    .on_edit(|s: &mut State| &mut s.automation_draft.prompt)
+    .on_submit(|s: &mut State, _| s.set_up_automation());
+
+  let projects = s.projects().into_iter().fold(PopupMenu::new(), |menu, id| {
+    menu.item(
+      PopupItem::new(id.to_string(), name(s, id)).checked(project == Some(id)),
+    )
+  });
+
+  let target = project.map(|project| {
+    chip::chip(
+      theme,
+      Some(&glyph::FOLDER),
+      name(s, project),
+      typography::UI,
+      p.ink_tertiary,
+    )
+    .key("automation-request-project")
+    .max_w(200.0)
+    .help("Project to set it up in")
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      tx.popup_menu(
+        projects.clone(),
+        "automation-request-project",
+        |s: &mut State, picked, _| {
+          if let Some(project) =
+            picked.and_then(|picked| picked.parse::<ProjectId>().ok())
+          {
+            s.automation_draft.project = Some(project);
+          }
+        },
+      );
+    })
+  });
+
+  let harness = project.map(|project| {
+    text(s.label(&s.model.settings().harness(Some(project))))
+      .key("automation-request-harness")
+      .font(typography::UI)
+      .color(p.ink_tertiary)
+      .px(space::SPACE_1_5)
+  });
+
+  let send = el()
+    .key("automation-submit")
+    .size(32.0, 32.0)
+    .center()
+    .radius(radius::FULL)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT);
+
+  let send = if draft.prompt.text.trim().is_empty() {
+    send
+      .fill(p.keycap)
+      .child(icon(&glyph::ARROW_UP, 14.0).color(p.ink_disabled))
+  } else {
+    send
+      .fill(p.primary)
+      .hover_fill(p.primary_hover)
+      .press_fill(p.primary_press)
+      .press_scale(motion::PRESS)
+      .label("Set up automation")
+      .help("Set up automation")
+      .child(icon(&glyph::ARROW_UP, 14.0).color(p.on_primary))
+      .on_press(|s: &mut State| s.set_up_automation())
   };
 
-  let templates = Template::ALL
-    .into_iter()
-    .enumerate()
-    .map(|(index, template)| {
-      card(theme, format!("automation-template-{index}"))
-        .hover_fill(p.fill_hover)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .label(template.title())
-        .child(
-          row()
-            .w_full()
-            .center_y()
-            .child(icon(template.glyph(), 14.0).color(p.ink_secondary))
-            .child(el().grow(1.0))
-            .child(
-              text(words(&template.schedule(), now))
-                .font(typography::LABEL)
-                .color(p.ink_secondary),
-            ),
-        )
-        .child(
-          text(template.title())
-            .font(TITLE)
-            .color(p.ink)
-            .pt(space::SPACE_2),
-        )
-        .child(
-          text(template.prompt())
-            .font(typography::CAPTION)
-            .color(p.ink_secondary)
-            .wrap()
-            .w_full(),
-        )
-        .child(
-          row()
-            .pt(space::SPACE_2)
-            .gap(space::SPACE_1)
-            .center_y()
-            .child(text("Use template").font(typography::LABEL).color(p.ink))
-            .child(icon(&glyph::CHEVRON, 12.0).color(p.ink)),
-        )
-        .on_press(move |s: &mut State| {
-          s.automation = AutomationForm::template(template);
-        })
-    })
-    .collect::<Vec<El>>();
-
-  let steps = [
-    (
-      &glyph::CLOCK,
-      "On schedule",
-      "An automation starts at its time while the mikage server is running.",
-    ),
-    (
-      &glyph::BRANCH,
-      "In its worktree",
-      "Each run gets a fresh worktree, with the harness and options you chose.",
-    ),
-    (
-      &glyph::COMPOSE,
-      "As a thread",
-      "It lands in the sidebar as a thread, like any other run.",
-    ),
-  ]
-  .into_iter()
-  .enumerate()
-  .map(|(index, (glyph, title, description))| {
-    card(theme, format!("automation-step-{index}"))
-      .child(
-        row()
-          .gap(space::SPACE_2)
-          .center_y()
-          .child(icon(glyph, 14.0).color(p.ink_secondary))
-          .child(text(title).font(TITLE).color(p.ink)),
-      )
-      .child(
-        text(description)
-          .font(typography::CAPTION)
-          .color(p.ink_secondary)
-          .wrap()
-          .w_full(),
-      )
-  })
-  .collect::<Vec<El>>();
-
   col()
+    .key("automation-describe")
     .w_full()
-    .gap(space::SPACE_8)
+    .radius(radius::XL)
+    .fill(p.surface_float)
+    .elevate(&shadow::float(theme.dark))
     .child(
       col()
-        .key("automations-empty")
         .w_full()
-        .px(space::SPACE_6)
-        .py(space::SPACE_8)
-        .gap(space::SPACE_2)
-        .items_center()
-        .radius(radius::LG)
-        .box_shadow(shadow::ring(p.line))
-        .child(
-          el()
-            .size(36.0, 36.0)
-            .center()
-            .radius(radius::MD)
-            .box_shadow(shadow::ring(p.line_strong))
-            .child(icon(&glyph::CLOCK, 18.0).color(p.ink_secondary)),
-        )
-        .child(
-          text("No automations yet")
-            .font(typography::HEADING)
-            .color(p.ink)
-            .pt(space::SPACE_2),
-        )
-        .child(
-          text(
-            "An automation runs a prompt on a schedule, in a new worktree or \
-             a thread, and shows up in the sidebar as a thread when it runs.",
-          )
-          .font(DESCRIPTION)
-          .color(p.ink_secondary)
-          .align(Align::Center)
-          .wrap()
-          .max_w(440.0),
-        ),
+        .pt(space::SPACE_4)
+        .px(space::SPACE_4)
+        .pb(space::SPACE_2)
+        .child(auto_grow(field, 2, 6)),
     )
-    .child(section("Start from an example", templates))
-    .child(section("How a run works", steps))
+    .child(
+      row()
+        .w_full()
+        .h(40.0)
+        .px(space::SPACE_2)
+        .pb(space::SPACE_2)
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .children(target)
+        .child(el().grow(1.0))
+        .children(harness)
+        .child(send),
+    )
 }
 
 fn entry(
@@ -629,7 +567,8 @@ fn entry(
   let anchor = format!("automation-{id}/menu");
 
   let menu = PopupMenu::new()
-    .item(PopupItem::new("edit", "Edit"))
+    .item(PopupItem::new("change", "Edit"))
+    .item(PopupItem::new("edit", "Edit manually"))
     .item(PopupItem::new("run", "Run now"))
     .separator()
     .item(PopupItem::new("delete", "Delete"));
@@ -693,6 +632,32 @@ fn entry(
         );
       }),
     )
+}
+
+fn examples(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  row().w_full().flex_wrap().gap(space::SPACE_2).children(
+    Example::ALL
+      .into_iter()
+      .enumerate()
+      .map(|(index, example)| {
+        chip::chip(
+          theme,
+          Some(example.glyph()),
+          example.text().to_owned(),
+          typography::UI,
+          p.ink_secondary,
+        )
+        .key(format!("automation-example-{index}"))
+        .box_shadow(shadow::ring(p.line))
+        .label(example.text())
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+          s.automation_draft.prompt = TextEdit::new(example.text());
+          tx.focus("automation-request", false);
+        })
+      }),
+  )
 }
 
 fn field(
@@ -813,6 +778,7 @@ fn options(
 
 fn pick(s: &mut State, id: AutomationId, picked: &str) {
   match picked {
+    "change" => s.change_automation(id),
     "delete" => s.automate(id, AutomationAction::Delete),
     "edit" => s.edit_automation(id),
     "run" => s.automate(id, AutomationAction::Run),

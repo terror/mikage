@@ -4,6 +4,7 @@ use {
     alert::Alert,
     appearance::Appearance,
     automation_action::AutomationAction,
+    automation_draft::AutomationDraft,
     automation_form::AutomationForm,
     cell::Cell,
     completion::Completion,
@@ -23,6 +24,7 @@ use {
     drawer::Drawer,
     editor::Editor,
     entry::Entry,
+    example::Example,
     favorite::Favorite,
     find::Find,
     group::Group,
@@ -55,7 +57,6 @@ use {
     split::Split,
     spot::Spot,
     state::State,
-    template::Template,
     terminal::Terminal,
     theme::{
       Theme, elevate::Elevate, motion, palette::Palette, radius, shadow, space,
@@ -140,6 +141,7 @@ mod action;
 mod alert;
 mod appearance;
 mod automation_action;
+mod automation_draft;
 mod automation_form;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
@@ -159,6 +161,7 @@ mod editor;
 mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
+mod example;
 mod favorite;
 mod find;
 mod group;
@@ -199,7 +202,6 @@ mod source;
 mod split;
 mod spot;
 mod state;
-mod template;
 mod terminal;
 mod theme;
 mod timing;

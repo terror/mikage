@@ -2220,11 +2220,13 @@ Behaviour: arguments `prompt`, `schedule` (`{"type": "cron", "expression":
 EXPR}`, `{"type": "interval", "minutes": N}` or `{"type": "once", "at":
 RFC3339}`), `title` (default: the prompt's first line, cut to 60
 characters), `harness` (default: the caller's), `this_thread` (default
-`true`: each run posts in the caller's thread; `false`: a new thread per run)
-and `request_id`. Runs `automation.create` in the caller's project and
-returns `automation_id`, `title`, `prompt`, `harness`, `schedule` (as
-`cli.automation` lists it), `next_run` (RFC 3339 UTC or null), `paused` and
-`thread_id` (null for a new thread per run). Schedule errors are the
+`true`: each run posts in the caller's thread; `false`: a new thread per run),
+`options` (harness options for the threads a new-thread automation starts;
+default: none, so the settings apply) and `request_id`. Runs
+`automation.create` in the caller's project and returns `automation_id`,
+`title`, `prompt`, `harness`, `options`, `schedule` (as `cli.automation` lists
+it), `next_run` (RFC 3339 UTC or null), `paused` and `thread_id` (null for a
+new thread per run). Schedule errors are the
 `automation.create` messages, and `minutes must be at least 1`.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
@@ -2245,6 +2247,26 @@ Verify: as `mcp.create_automation`.
 Coverage:
 
 - `crates/mikage-tools/src/list_automations.rs::list`
+
+**`mcp.update_automation`** Tool: change an automation in the caller's
+project.
+
+Behaviour: `automation_id`, then any of `title`, `prompt`, `schedule`,
+`harness`, `options` (replaces them), `this_thread` (`true`: runs post in
+the caller's thread; `false`: a new thread per run) and `paused`; fields
+left out keep their value. Runs `update-automation` (`automation.create`),
+then `pause-automation` or `resume-automation` when `paused` changes, and
+returns the fields `mcp.create_automation` returns. An id that is unknown or
+belongs to another project fails with ``automation \`ID\` not found``; other
+errors are the `automation.create` and `automation.manage` messages.
+
+Verify: as `mcp.create_automation`, then `mikage automation list` after the
+change.
+
+Coverage:
+
+- `crates/mikage-tools/src/update_automation.rs::update`
+- `crates/mikage-tools/src/lib.rs::registry`
 
 Worktrees and diffs
 -------------------
@@ -3121,64 +3143,78 @@ Coverage:
 - `crates/mikage-ui/src/component/providers.rs::status`
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 
-**`app.automations`** See, schedule, edit and run automations.
+**`app.automations`** Describe, see, change and run automations.
 
 Behaviour:
 
 - The sidebar's `automations` row and the `Open automations` palette action
   open `automations` in the main pane under the header `Automations`: a
-  heading `Automations` with `automation-new` (`New automation`) on its
-  right, then one bordered list on the page background, one row per
-  automation in id order (`automation-ID`): its title, the first line of
-  its prompt, and a line joining the schedule in words (`Every 6 hours`,
-  `Daily at 2:00 AM`, `Weekdays at 9:30 AM`, `Mondays at …`, `Mon, Wed,
-  Fri at …`, `Hourly at :05`, `Once at TIME`, else `Cron EXPR`), `Next run
-  in DURATION` (or `Paused`, `Not scheduled`), the run count, project and
-  harness. A skipped fire shows `Skipped: REASON`.
+  heading `Automations`, then `automation-describe`, a prompt box
+  (`automation-request`, placeholder `Describe what should run and when…`)
+  with the project it sets up in (`automation-request-project`, a menu of
+  projects; default: the first project), that project's default harness
+  (`automation-request-harness`) and `automation-submit`, then three
+  example chips (`automation-example-N`: `Every weekday at 9am, summarise
+  yesterday's commits`, `Every hour, check CI on master and fix failures`,
+  `Every Monday, update dependencies and open a PR`) that fill the box.
+- `automation-submit` (or the send key in the box) starts a thread in that
+  project with its default harness and settings (`thread.create`) and opens
+  it. The first prompt is the request, a blank line, then instructions: set
+  it up with `create_automation` (`mcp.create_automation`), post runs in
+  this thread unless each should start fresh (`this_thread: false`), confirm
+  the title and schedule, and do the work now only for a dry run. The box
+  empties; an empty box sends nothing.
+- Under `Scheduled`, one bordered list on the page background, one row per
+  automation in id order (`automation-ID`): its title, the first line of its
+  prompt, and a line joining the schedule in words (`Every 6 hours`, `Daily
+  at 2:00 AM`, `Weekdays at 9:30 AM`, `Mondays at …`, `Mon, Wed, Fri at
+  …`, `Hourly at :05`, `Once at TIME`, else `Cron EXPR`), `Next run in
+  DURATION` (or `Paused`, `Not scheduled`), the run count, project and
+  harness. A skipped fire shows `Skipped: REASON`. With no automations the
+  view is the prompt box and the examples only.
 - Each row ends in a switch, `automation-ID/toggle` (`Pause TITLE` or
   `Resume TITLE`), which pauses or resumes it (`automation.manage`), and
-  `automation-ID/menu` (`Actions for TITLE`): `Edit` opens the form on it,
-  `Run now` runs it now and opens the new thread, `Delete` deletes it.
-- With no automations the list is an empty state, `automations-empty` (`No
-  automations yet`), then `Start from an example` with three templates
-  (`automation-template-N`: `Nightly dependency check` daily at 2:00 AM,
-  `Triage new issues` weekdays at 9:30 AM, `Watch flaky tests` every 6
-  hours) that open the form filled in, and `How a run works` in three
-  cards.
-- `automation-new` opens `automation-form`, a dialog titled `New
-  automation` (`Edit automation` when editing): `automation-title` (Name;
-  empty means the prompt's first line), `automation-destination` (`New
-  thread each run` or `Continue THREAD` for an open thread of the project),
-  `automation-project` and `automation-harness` (defaults: the selected
-  project and its default harness; a destination thread fixes both),
+  `automation-ID/menu` (`Actions for TITLE`): `Edit` asks an agent to
+  change it, `Edit manually` opens the form on it, `Run now` runs it now
+  and opens the new thread, `Delete` deletes it.
+- `Edit` sends `Change the automation "TITLE"` with its id, schedule,
+  harness and prompt, asking the agent to use `update_automation`
+  (`mcp.update_automation`) after asking what to change. It goes to the
+  automation's destination thread when that thread is open, which it then
+  selects, else to a new thread in the automation's project with that
+  project's default harness.
+- `Edit manually` opens `automation-form`, a dialog titled `Edit
+  automation`: `automation-title` (Name; empty means the prompt's first
+  line), `automation-destination` (`New thread each run` or `Continue
+  THREAD` for an open thread of the project), `automation-project` and
+  `automation-harness` (a destination thread fixes both),
   `automation-prompt` (multi-line), `Options` with one
   `automation-option-ID` menu per harness option for new threads (default:
   the settings' value, else the harness's), and a schedule: `At a time`
   (`automation-time` such as `9:00 AM` or `14:30`, and day toggles
-  `automation-day-N`, weekdays by default), `Once` (an RFC 3339 time),
-  `Every interval` (minutes) or `Cron` (an expression in server time),
-  picked with `automation-kind-daily`, `-once`, `-interval` and `-cron`.
-  Editing opens the automation's values; a cron of the form `M H * * DAYS`
-  opens as `At a time`.
-- `automation-save` (`Create automation` or `Save automation`, or Enter
-  in a one-line field) creates it (`create-automation`) or saves it
-  (`update-automation`), or shows `automation-error`: `Enter a prompt.`,
-  `Enter a time such as 9:00 AM.`, `Pick at least one day.`, `Enter a whole
-  number of minutes.` or the schedule's parse error. `automation-cancel`,
-  `automation-close`, the scrim and Escape discard the form.
+  `automation-day-N`), `Once` (an RFC 3339 time), `Every interval`
+  (minutes) or `Cron` (an expression in server time), picked with
+  `automation-kind-daily`, `-once`, `-interval` and `-cron`. It opens
+  with the automation's values; a cron of the form `M H * * DAYS` opens as
+  `At a time`.
+- `automation-save` (`Save automation`, or Enter in a one-line field)
+  saves it (`update-automation`), or shows `automation-error`: `Enter a
+  prompt.`, `Enter a time such as 9:00 AM.`, `Pick at least one day.`,
+  `Enter a whole number of minutes.` or the schedule's parse error.
+  `automation-cancel`, `automation-close`, the scrim and Escape discard the
+  form.
 - The web demo seeds three automations, one skipped and one paused, and answers
   every action, edits included.
 
-Verify: `--scene automations`, `automations-empty`, `automation-new` and
-`automation-edit`; UI script: tap `automation-new`, type a prompt into
-`automation-prompt`, tap `automation-kind-cron`, type `0 9 * *` into
-`automation-schedule`, tap `automation-save`: `automation-error` reads
-``cron expression `0 9 * *` must have 5 fields``.
+Verify: `--scene automations`, `automations-empty`, `automation-setup` and
+`automation-edit`; UI script: tap `automation-example-0`, tap
+`automation-submit`: the app opens a new thread whose first message starts
+`Every weekday at 9am, summarise yesterday's commits`.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::automation` (create, edit and the form's
-  errors)
+- `crates/mikage-ui/src/state.rs::automation` (setting up and changing
+  through a thread, the form's edit and errors)
 - `crates/mikage-ui/src/automation_form.rs::clock`
 - `crates/mikage-ui/src/automation_form.rs::schedule` (a cron opens as
   `At a time` or `Cron` and saves unchanged)

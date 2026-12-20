@@ -22,7 +22,7 @@ pub use self::{
   cancel_task::CancelTask, create_automation::CreateAutomation,
   delegate_task::DelegateTask, list_automations::ListAutomations,
   list_threads::ListThreads, read_thread::ReadThread,
-  send_message::SendMessage,
+  send_message::SendMessage, update_automation::UpdateAutomation,
 };
 
 use self::{
@@ -40,6 +40,7 @@ mod schedule_argument;
 mod send_message;
 mod status;
 mod summary;
+mod update_automation;
 mod workspace;
 
 pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
@@ -48,7 +49,7 @@ pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
   (delegate_task), check on threads (list_threads, read_thread), message the \
   thread that started you or threads you started (send_message), cancel \
   tasks you started (cancel_task), and schedule prompts to run later or on a \
-  repeat (create_automation, list_automations). When a delegated task finishes, its result \
+  repeat (create_automation, list_automations, update_automation). When a delegated task finishes, its result \
   arrives in this thread as a new message, so keep working or end your turn \
   instead of polling.";
 
@@ -82,6 +83,7 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .register(Arc::new(ListThreads(orchestrator.state())))
     .register(Arc::new(ReadThread(orchestrator.clone())))
     .register(Arc::new(SendMessage(orchestrator.clone())))
+    .register(Arc::new(UpdateAutomation(orchestrator.clone())))
 }
 
 fn success(output: impl Serialize) -> CallToolResult {
@@ -110,6 +112,7 @@ mod tests {
         "list_threads",
         "read_thread",
         "send_message",
+        "update_automation",
       ],
     );
   }

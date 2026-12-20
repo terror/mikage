@@ -1203,7 +1203,7 @@ mod tests {
 
     assert_eq!(runtime.state.selection, Selection::Automations);
 
-    assert_ne!(runtime.find("automation-new"), None);
+    assert_ne!(runtime.find("automation-request"), None);
 
     press(&mut runtime, "inbox");
 

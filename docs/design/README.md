@@ -537,10 +537,15 @@ hero (9.22, 10.2), or a thread without a project when there is none, and is sele
 hero shows. Inbox opens the Inbox view (9.19) and carries, on the right, a count pill when
 anything needs you: 18 tall, `radius-full`, padding 0×6, `blush` on `blush.wash`; with nothing
 waiting but something working, the working count in `mono-sm` `ink.tertiary` instead.
-Automations opens the automations view in the main pane: "Automations" with a ghost
-"New automation", then one bordered list on the page background, a row per automation with
-its title, prompt and schedule line, a switch and a "…" menu, in a 720 column. The add and
-edit form is a 576 dialog over the scrim.
+Automations opens the automations view in the main pane, in a 720 column: "Automations",
+then a prompt box styled as the hero's composer card ("Describe what should run and when…",
+the project as a chip, the default harness in `ink.tertiary`, a 32 round send button), then
+three example chips with a `line` ring that fill the box. Sending starts a thread whose agent
+sets the automation up with its tools. Under "Scheduled", one bordered list on the page
+background, a row per automation with its title, prompt and schedule line, a switch and a "…"
+menu (Edit, which opens a thread to change it, Edit manually, Run now, Delete). The manual
+edit form is a 576 dialog over the scrim. With no automations the view is just the prompt box
+and the examples.
 
 **Thread card.** The flat list, the Settled shelf and the hero's recent threads.
 
@@ -1546,6 +1551,7 @@ Three layers decide how a screen looks. A higher layer wins.
 
 | Date | Where | Decision |
 | --- | --- | --- |
+| 2026-12-20 | Automations | Automations are created by describing them in a prompt; an agent thread sets them up. |
 | 2026-12-20 | Sidebar | New thread, Inbox and Automations rows at the top; search is a magnifier beside the collapse button. |
 | 2026-12-20 | Sidebar | Unsettled threads are grouped by project by default; a setting shows one flat list. Settled threads stay on the Settled shelf. |
 | 2026-12-20 | Icons | No square placeholder glyphs: tool groups use the wrench, and threads without a project use a dashed folder. |

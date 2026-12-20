@@ -657,6 +657,47 @@ impl Stage {
       .map(|(id, _)| *id)
   }
 
+  fn schedule(
+    &mut self,
+    run: RunId,
+    prompt: String,
+    schedule: Schedule,
+    title: String,
+    now: i64,
+  ) {
+    let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
+      return;
+    };
+
+    let Some((project, Some(harness))) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| (thread.project, thread.harness.clone()))
+    else {
+      return;
+    };
+
+    let next = schedule.next(Timestamp::from(now), &Utc);
+
+    self.emit(
+      Event::AutomationCreated {
+        id: AutomationId::generate(),
+        next,
+        spec: AutomationSpec {
+          config: BTreeMap::new(),
+          destination: Destination::Thread { thread },
+          harness,
+          project,
+          prompt,
+          schedule,
+          title,
+        },
+      },
+      now,
+    );
+  }
+
   fn session(
     &mut self,
     thread: ThreadId,
@@ -720,8 +761,10 @@ impl Stage {
 
     let project = self.model.threads().get(&thread)?.project;
 
-    let script =
-      script::turn(&self.model.projects().get(&project)?.name, &text);
+    let script = match AutomationDraft::request(&text) {
+      Some(request) => script::setup(request),
+      None => script::turn(&self.model.projects().get(&project)?.name, &text),
+    };
 
     self.session(thread, harness, now)?;
 
@@ -775,6 +818,11 @@ impl Stage {
         return None;
       }
       Beat::Change(diffs) => self.change(run, diffs, now),
+      Beat::Schedule {
+        prompt,
+        schedule,
+        title,
+      } => self.schedule(run, prompt, schedule, title, now),
       Beat::Complete => {
         self.scripts.remove(&run);
 

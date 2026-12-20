@@ -8,6 +8,13 @@ struct Arguments {
                    Defaults to this thread's harness."
   )]
   harness: Option<String>,
+  #[schemars(
+    description = "Harness options for the threads a new-thread automation \
+                   starts, such as {\"effort\": \"high\"}. Defaults to the \
+                   settings."
+  )]
+  #[serde(default)]
+  options: BTreeMap<String, String>,
   #[schemars(description = "The prompt each run sends.")]
   prompt: String,
   #[schemars(
@@ -76,7 +83,7 @@ impl CreateAutomation {
         command,
         Command::CreateAutomation {
           spec: AutomationSpec {
-            config: BTreeMap::new(),
+            config: arguments.options,
             destination: if arguments.this_thread {
               Destination::Thread {
                 thread: caller.thread,
@@ -200,6 +207,7 @@ mod tests {
         "automation_id": first["automation_id"],
         "harness": "foo",
         "next_run": "2999-01-01T00:00:00Z",
+        "options": {},
         "paused": false,
         "prompt": "bar\nbaz",
         "schedule": "once at 2999-01-01T00:00:00Z",
@@ -210,6 +218,7 @@ mod tests {
 
     let created = call(serde_json::json!({
       "prompt": "bar",
+      "options": {"effort": "high"},
       "schedule": {"type": "interval", "minutes": 5},
       "this_thread": false,
       "title": "baz",
@@ -219,6 +228,8 @@ mod tests {
     .unwrap();
 
     assert_eq!(created["thread_id"], serde_json::Value::Null);
+
+    assert_eq!(created["options"], serde_json::json!({"effort": "high"}));
 
     assert_eq!(orchestrator.state().borrow().automations().len(), 2);
 

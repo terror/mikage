@@ -58,7 +58,7 @@ fn restart() {
       (list_threads, read_thread), message the thread that started you or \
       threads you started (send_message), cancel tasks you started \
       (cancel_task), and schedule prompts to run later or on a repeat \
-      (create_automation, list_automations). When a delegated task finishes, \
+      (create_automation, list_automations, update_automation). When a delegated task finishes, \
       its result arrives in this thread as a new message, so keep working or \
       end your turn instead of polling. This conversation continues from an earlier session that could \
       not be resumed. The conversation so far:

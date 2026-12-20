@@ -124,6 +124,7 @@ mod tests {
           "automation_id": foo.to_string(),
           "harness": "foo",
           "next_run": "1970-01-01T00:00:00Z",
+          "options": {},
           "paused": false,
           "prompt": "bar",
           "schedule": "once at 1970-01-01T00:00:00Z",

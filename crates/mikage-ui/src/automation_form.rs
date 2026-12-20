@@ -95,13 +95,6 @@ impl AutomationForm {
     }
   }
 
-  pub(crate) fn new(open: bool) -> Self {
-    Self {
-      open,
-      ..Self::default()
-    }
-  }
-
   fn parse_days(field: &str) -> Option<[bool; 7]> {
     let mut days = [false; 7];
 
@@ -204,16 +197,6 @@ impl AutomationForm {
       schedule,
       title,
     })
-  }
-
-  pub(crate) fn template(template: Template) -> Self {
-    Self {
-      open: true,
-      prompt: TextEdit::new(template.prompt()),
-      title: TextEdit::new(template.title()),
-      ..Self::default()
-    }
-    .with_schedule(&template.schedule())
   }
 
   fn with_schedule(self, schedule: &Schedule) -> Self {
