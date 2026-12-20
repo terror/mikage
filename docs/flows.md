@@ -3371,26 +3371,28 @@ Coverage:
 Behaviour: ⌘J and `toggle-terminal` show or hide the selected thread's
 `terminal-drawer` below the composer, opening `Terminal 1` the first time. Each
 terminal is a login shell on a pty in the thread's worktree, kept per thread
-while the app runs; scenes and the web demo show a canned session instead. The
-drawer is 280 tall, resizable by `terminal-resize` between 180 and 75% of the
-window. With the terminal focused, ⌘D splits side by side and ⇧⌘D stacked (at
-most 4 per group), ⌘N opens a terminal in a new group and ⌘W closes the active
-one; other keys and pastes go to the shell. With one terminal the
-`terminal-toolbar` floats top right; with more, `terminal-list` lists groups
-(`Single`, `Side by side` or `Stacked`) and `terminal-tab-N` rows whose
-icon closes them. A shell that exits closes its terminal; closing the last
+while the app runs and emulated by libghostty-vt, which also answers the shell's
+terminal queries; scenes show a canned session, and the web demo, which has no
+emulator, an empty one. The drawer is 280 tall, resizable by `terminal-resize`
+between 180 and 75% of the window. With the terminal focused, ⌘D splits side by
+side and ⇧⌘D stacked (at most 4 per group), ⌘N opens a terminal in a new group
+and ⌘W closes the active one; other keys and pastes go to the shell. With one
+terminal the `terminal-toolbar` floats top right; with more, `terminal-list`
+lists groups (`Single`, `Side by side` or `Stacked`) and `terminal-tab-N` rows
+whose icon closes them. A shell that exits closes its terminal; closing the last
 hides the drawer. Closing a terminal whose shell runs a foreground job asks
 `close-terminal-dialog` (`Close terminal “Terminal N”?`, Cancel or Confirm;
 Escape cancels); an idle shell closes at once.
 
-The wheel and trackpad scroll through the last 1,000 lines, holding the view
-while output arrives; in full-screen programs they send arrow keys. Output that
-arrives while scrolled up shows `terminal-jump-N` (`Jump to bottom`), and
+The wheel and trackpad scroll through at least the last 1,000 lines, holding the
+view while output arrives; in full-screen programs they send arrow keys. Output
+that arrives while scrolled up shows `terminal-jump-N` (`Jump to bottom`), and
 typing or pasting returns to the bottom. Dragging selects (double click a word,
-triple click a line, past an edge scrolls), ⌘C copies the selection, and a
-right click offers Copy, Paste and Clear. Hovering a URL, or a path that exists
-relative to the worktree (`path`, `path:line`, `path:line:col`), underlines
-it; clicking opens the URL in the browser or the file in the preferred editor.
+triple click a line, past an edge scrolls), ⌘C copies the selection, and a right
+click offers Copy, Paste and Clear. Hovering a URL, an OSC 8 hyperlink, or a
+path that exists relative to the worktree (`path`, `path:line`,
+`path:line:col`), underlines it; clicking opens the URL in the browser or the
+file in the preferred editor.
 
 Verify: `--scene terminal`, `--scene terminal-split`,
 `--scene terminal-scrollback` (scrolled up with a selection, a hovered link and

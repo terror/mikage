@@ -40,6 +40,10 @@ jobs:
         sudo apt-get update
         sudo apt-get install ripgrep shellcheck
 
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: 0.17.1
+
     - name: CI
       run: just ci
 

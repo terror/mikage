@@ -4,12 +4,12 @@ pub(crate) struct Terminal {
   area: Option<[f32; 2]>,
   pub(crate) id: u32,
   pub(crate) link: Option<(usize, Hyperlink)>,
-  parser: vt100::Parser<Tally>,
   press: Option<Point>,
   #[cfg(not(target_arch = "wasm32"))]
   pty: Option<Pty>,
   pub(crate) selection: Option<Region>,
   pub(crate) unseen: bool,
+  vt: Vt,
   wheel: f32,
 }
 
@@ -62,10 +62,8 @@ impl Terminal {
 
   pub(crate) const PADDING: f32 = 4.0;
 
-  const SCROLLBACK: usize = 1000;
-
   pub(crate) fn bottom(&mut self) {
-    self.parser.screen_mut().set_scrollback(0);
+    self.vt.bottom();
     self.unseen = false;
   }
 
@@ -106,13 +104,11 @@ impl Terminal {
 
     self.bottom();
 
-    let screen = self.parser.screen();
-
-    if screen.alternate_screen() {
+    if self.vt.alternate() {
       return;
     }
 
-    let (row, _) = screen.cursor_position();
+    let (row, _) = self.vt.cursor();
 
     let scroll = if row > 0 {
       format!("\x1b[{row}S\x1b[{row}A")
@@ -123,28 +119,22 @@ impl Terminal {
     self.process(format!("{scroll}\x1b[3J").as_bytes());
   }
 
-  fn color(color: vt100::Color, dark: bool) -> Option<Color> {
-    match color {
-      vt100::Color::Default => None,
-      vt100::Color::Idx(index) => Some(Self::indexed(index, dark)),
-      vt100::Color::Rgb(r, g, b) => Some(Color::srgba_u8(r, g, b, 255)),
+  fn color(ink: Option<Ink>, dark: bool) -> Option<Color> {
+    match ink? {
+      Ink::Indexed(index) => Some(Self::indexed(index, dark)),
+      Ink::Rgb(r, g, b) => Some(Color::srgba_u8(r, g, b, 255)),
     }
   }
 
-  fn contents(
-    screen: &vt100::Screen,
-    row: u16,
-    first: u16,
-    last: u16,
-  ) -> String {
+  fn contents(&self, line: usize, first: u16, last: u16) -> String {
     (first..=last)
-      .filter_map(|col| screen.cell(row, col))
-      .filter(|cell| !cell.is_wide_continuation())
+      .filter_map(|col| self.vt.cell(line, col))
+      .filter(|cell| !cell.spacer)
       .map(|cell| {
-        if cell.has_contents() {
-          cell.contents()
+        if cell.text.is_empty() {
+          " ".into()
         } else {
-          " "
+          cell.text
         }
       })
       .collect()
@@ -177,7 +167,7 @@ impl Terminal {
         return b"\x1bb".to_vec();
       }
 
-      let prefix = if self.parser.screen().application_cursor() {
+      let prefix = if self.vt.application_cursor() {
         "\x1bO"
       } else {
         "\x1b["
@@ -291,18 +281,29 @@ impl Terminal {
   }
 
   pub(crate) fn link_at(&self, point: Point) -> Option<Hyperlink> {
-    let row = u16::try_from(point.line.checked_sub(self.top())?).ok()?;
+    let cols = self.vt.size().1;
 
-    let screen = self.parser.screen();
+    if let Some(target) = self.vt.uri(point.line, point.col) {
+      let linked =
+        |col: &u16| self.vt.uri(point.line, *col).as_ref() == Some(&target);
 
-    let cols = screen.size().1.get();
+      let start = (0..point.col).rev().take_while(linked).last();
+
+      let end = (point.col..cols).take_while(linked).last();
+
+      return Some(Hyperlink {
+        end: usize::from(end.unwrap_or(point.col)) + 1,
+        start: usize::from(start.unwrap_or(point.col)),
+        target,
+      });
+    }
 
     let mut text = String::new();
 
     let mut columns = Vec::new();
 
     for col in 0..cols {
-      for c in Self::contents(screen, row, col, col).chars() {
+      for c in self.contents(point.line, col, col).chars() {
         text.push(c);
         columns.push(usize::from(col));
       }
@@ -323,17 +324,12 @@ impl Terminal {
       area: None,
       id,
       link: None,
-      parser: vt100::Parser::new_with_callbacks(
-        vt100::Parser::DEFAULT_ROWS,
-        vt100::Parser::DEFAULT_COLS,
-        Self::SCROLLBACK,
-        Tally::default(),
-      ),
       press: None,
       #[cfg(not(target_arch = "wasm32"))]
       pty: None,
       selection: None,
       unseen: false,
+      vt: Vt::new(),
       wheel: 0.0,
     }
   }
@@ -347,7 +343,7 @@ impl Terminal {
   fn pasted(&self, text: &str) -> String {
     let text = text.replace("\r\n", "\r").replace('\n', "\r");
 
-    if self.parser.screen().bracketed_paste() {
+    if self.vt.bracketed_paste() {
       format!("\x1b[200~{text}\x1b[201~")
     } else {
       text
@@ -355,7 +351,7 @@ impl Terminal {
   }
 
   pub(crate) fn point(&self, x: f32, y: f32, cell: f32) -> Point {
-    let (rows, cols) = self.parser.screen().size();
+    let (rows, cols) = self.vt.size();
 
     let index = |offset: f32, size: f32, count: u16| {
       let index = ((offset - Self::PADDING) / size)
@@ -369,8 +365,8 @@ impl Terminal {
     };
 
     Point {
-      col: index(x, cell, cols.get()),
-      line: self.top() + usize::from(index(y, Self::CELL_HEIGHT, rows.get())),
+      col: index(x, cell, cols),
+      line: self.top() + usize::from(index(y, Self::CELL_HEIGHT, rows)),
     }
   }
 
@@ -385,7 +381,7 @@ impl Terminal {
           line: point.line,
         },
         head: Point {
-          col: self.parser.screen().size().1.get() - 1,
+          col: self.vt.size().1 - 1,
           line: point.line,
         },
       }),
@@ -394,9 +390,13 @@ impl Terminal {
   }
 
   fn process(&mut self, bytes: &[u8]) {
-    self.parser.process(bytes);
+    let reply = self.vt.process(bytes);
 
-    if self.parser.screen().scrollback() > 0 {
+    if !reply.is_empty() {
+      self.write(&reply);
+    }
+
+    if self.vt.scrollback() > 0 {
       self.unseen = true;
     }
   }
@@ -439,18 +439,17 @@ impl Terminal {
   ) -> (String, Vec<Span>) {
     let dark = theme.dark;
 
-    let screen = self.parser.screen();
-
-    let (rows, cols) = screen.size();
+    let (rows, cols) = self.vt.size();
 
     let top = self.top();
 
-    let cursor = (!screen.hide_cursor())
-      .then(|| screen.cursor_position())
-      .and_then(|(row, col)| {
-        let row = u16::try_from(usize::from(row) + screen.scrollback()).ok()?;
-        (row < rows.get()).then_some((row, col))
-      });
+    let cursor = self.vt.cursor_visible().then(|| self.vt.cursor()).and_then(
+      |(row, col)| {
+        let row =
+          u16::try_from(usize::from(row) + self.vt.scrollback()).ok()?;
+        (row < rows).then_some((row, col))
+      },
+    );
 
     let cursor_color = Color::srgba(if dark {
       Self::CURSOR_DARK
@@ -462,31 +461,33 @@ impl Terminal {
 
     let mut spans = Vec::<Span>::new();
 
-    for row in 0..rows.get() {
+    for row in 0..rows {
       if row > 0 {
         text.push('\n');
       }
 
-      let used = (0..cols.get())
-        .rev()
-        .find(|col| {
-          screen.cell(row, *col).is_some_and(|cell| {
-            cell.has_contents()
-              || cell.bgcolor() != vt100::Color::Default
-              || cell.inverse()
+      let absolute = top + usize::from(row);
+
+      let cells = (0..cols)
+        .map(|col| self.vt.cell(absolute, col))
+        .collect::<Vec<Option<Cell>>>();
+
+      let used = cells
+        .iter()
+        .rposition(|cell| {
+          cell.as_ref().is_some_and(|cell| {
+            !cell.text.is_empty() || cell.bg.is_some() || cell.inverse
           })
         })
         .map_or(0, |col| col + 1);
 
       let end = match cursor {
-        Some((line, col)) if line == row => used.max(col + 1),
+        Some((cursor, col)) if cursor == row => used.max(usize::from(col) + 1),
         _ => used,
       };
 
-      for col in 0..end {
-        let cell = screen.cell(row, col);
-
-        if cell.is_some_and(vt100::Cell::is_wide_continuation) {
+      for (col, cell) in (0..cols).zip(&cells).take(end) {
+        if cell.as_ref().is_some_and(|cell| cell.spacer) {
           continue;
         }
 
@@ -494,8 +495,9 @@ impl Terminal {
 
         text.push_str(
           cell
-            .filter(|cell| cell.has_contents())
-            .map_or(" ", vt100::Cell::contents),
+            .as_ref()
+            .filter(|cell| !cell.text.is_empty())
+            .map_or(" ", |cell| cell.text.as_str()),
         );
 
         let span = Span::new(start, text.len());
@@ -507,7 +509,7 @@ impl Terminal {
 
         let point = Point {
           col,
-          line: top + usize::from(row),
+          line: absolute,
         };
 
         let span = if self
@@ -567,20 +569,15 @@ impl Terminal {
 
     let cols = Self::cells(width, cell);
 
-    let (current_rows, current_cols) = self.parser.screen().size();
-
-    if (current_rows.get(), current_cols.get()) == (rows, cols) {
+    if self.vt.size() == (rows, cols) {
       return false;
     }
 
-    let offset = self.parser.screen().scrollback();
+    let offset = self.vt.scrollback();
 
-    self.parser.set_size(
-      NonZeroU16::new(rows).unwrap(),
-      NonZeroU16::new(cols).unwrap(),
-    );
+    self.vt.resize(rows, cols, cell);
 
-    self.parser.screen_mut().set_scrollback(offset);
+    self.vt.set_scrollback(offset);
 
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(pty) = &self.pty {
@@ -588,35 +585,6 @@ impl Terminal {
     }
 
     true
-  }
-
-  fn reveal(&mut self, line: usize) -> Option<u16> {
-    let screen = self.parser.screen();
-
-    let length = screen.scrollback_len();
-
-    let rows = usize::from(screen.size().0.get());
-
-    let index = line.checked_sub(self.parser.callbacks().dropped)?;
-
-    if index >= length + rows {
-      return None;
-    }
-
-    let top = length - screen.scrollback();
-
-    if (top..top + rows).contains(&index) {
-      return u16::try_from(index - top).ok();
-    }
-
-    if index >= length {
-      self.parser.screen_mut().set_scrollback(0);
-      return u16::try_from(index - length).ok();
-    }
-
-    self.parser.screen_mut().set_scrollback(length - index);
-
-    Some(0)
   }
 
   pub(crate) fn scroll(&mut self, dy: f32) {
@@ -634,7 +602,7 @@ impl Terminal {
     #[expect(clippy::cast_possible_truncation)]
     let lines = lines as isize;
 
-    if self.parser.screen().alternate_screen() {
+    if self.vt.alternate() {
       let key = KeyEvent {
         key: if lines > 0 { Key::Up } else { Key::Down },
         mods: Mods::default(),
@@ -646,68 +614,40 @@ impl Terminal {
         .repeat(lines.unsigned_abs());
     }
 
-    let offset = self
-      .parser
-      .screen()
-      .scrollback()
-      .saturating_add_signed(lines);
+    self.vt.scroll(lines);
 
-    self.parser.screen_mut().set_scrollback(offset);
-
-    if self.parser.screen().scrollback() == 0 {
+    if self.vt.scrollback() == 0 {
       self.unseen = false;
     }
 
     Vec::new()
   }
 
-  pub(crate) fn selected(&mut self) -> Option<String> {
+  pub(crate) fn selected(&self) -> Option<String> {
     let (start, end) = self.selection?.bounds();
 
-    let screen = self.parser.screen();
-
-    let offset = screen.scrollback();
-
-    let (rows, cols) = screen.size();
-
-    let last = cols.get() - 1;
-
-    let dropped = self.parser.callbacks().dropped;
-
-    let bottom =
-      dropped + screen.scrollback_len() + usize::from(rows.get()) - 1;
+    let last = self.vt.size().1 - 1;
 
     let start = start.max(Point {
       col: 0,
-      line: dropped,
+      line: self.vt.first(),
     });
 
     let end = end.min(Point {
       col: last,
-      line: bottom,
+      line: self.vt.lines() - 1,
     });
 
     let mut text = String::new();
 
     for line in start.line..=end.line {
-      let Some(row) = self.reveal(line) else {
-        continue;
-      };
-
-      let screen = self.parser.screen();
-
-      let cells = Self::contents(
-        screen,
-        row,
+      let cells = self.contents(
+        line,
         if line == start.line { start.col } else { 0 },
-        if line == end.line {
-          end.col.min(last)
-        } else {
-          last
-        },
+        if line == end.line { end.col } else { last },
       );
 
-      if line != end.line && screen.row_wrapped(row) {
+      if line != end.line && self.vt.wrapped(line) {
         text.push_str(&cells);
       } else {
         text.push_str(cells.trim_end());
@@ -718,8 +658,6 @@ impl Terminal {
       }
     }
 
-    self.parser.screen_mut().set_scrollback(offset);
-
     Some(text)
   }
 
@@ -729,30 +667,31 @@ impl Terminal {
     cwd: &Utf8Path,
     waker: Option<Waker>,
   ) -> Result<Self> {
-    let (rows, cols) =
-      (vt100::Parser::DEFAULT_ROWS, vt100::Parser::DEFAULT_COLS);
+    let terminal = Self::new(id);
+
+    let (rows, cols) = terminal.vt.size();
 
     Ok(Self {
-      pty: Some(Pty::spawn(cwd, rows.get(), cols.get(), waker)?),
-      ..Self::new(id)
+      pty: Some(Pty::spawn(cwd, rows, cols, waker)?),
+      ..terminal
     })
   }
 
-  fn style(span: Span, cell: &vt100::Cell, theme: &Theme) -> Span {
+  fn style(span: Span, cell: &Cell, theme: &Theme) -> Span {
     let p = theme.palette;
 
     let (fg, bg) = (
-      Self::color(cell.fgcolor(), theme.dark),
-      Self::color(cell.bgcolor(), theme.dark),
+      Self::color(cell.fg, theme.dark),
+      Self::color(cell.bg, theme.dark),
     );
 
-    let (fg, bg) = if cell.inverse() {
+    let (fg, bg) = if cell.inverse {
       (Some(bg.unwrap_or(p.bg_page)), Some(fg.unwrap_or(p.ink)))
     } else {
       (fg, bg)
     };
 
-    let fg = if cell.dim() {
+    let fg = if cell.dim {
       Some(fg.unwrap_or(p.ink).alpha(0.5))
     } else {
       fg
@@ -768,11 +707,11 @@ impl Terminal {
       None => span,
     };
 
-    let span = if cell.bold() { span.bold() } else { span };
+    let span = if cell.bold { span.bold() } else { span };
 
-    let span = if cell.italic() { span.italic() } else { span };
+    let span = if cell.italic { span.italic() } else { span };
 
-    if cell.underline() {
+    if cell.underline {
       span.underline(fg.unwrap_or(p.ink))
     } else {
       span
@@ -790,32 +729,34 @@ impl Terminal {
   }
 
   fn top(&self) -> usize {
-    let screen = self.parser.screen();
-
-    self.parser.callbacks().dropped + screen.scrollback_len()
-      - screen.scrollback()
+    self.vt.top()
   }
 
   fn word(&self, point: Point) -> Option<Region> {
-    let row = u16::try_from(point.line.checked_sub(self.top())?).ok()?;
-
-    let screen = self.parser.screen();
-
-    let cols = screen.size().1.get();
+    let cols = self.vt.size().1;
 
     let word = |col: u16| {
-      Self::contents(screen, row, col, col)
+      self
+        .contents(point.line, col, col)
         .chars()
         .next()
         .is_some_and(|c| !Hyperlink::separator(c))
     };
 
-    let point = match screen.cell(row, point.col) {
-      Some(cell) if cell.is_wide_continuation() => Point {
+    let spacer = |col: u16| {
+      self
+        .vt
+        .cell(point.line, col)
+        .is_some_and(|cell| cell.spacer)
+    };
+
+    let point = if spacer(point.col) {
+      Point {
         col: point.col - 1,
         line: point.line,
-      },
-      _ => point,
+      }
+    } else {
+      point
     };
 
     if !word(point.col) {
@@ -824,22 +765,12 @@ impl Terminal {
 
     let start = (0..point.col)
       .rev()
-      .take_while(|col| {
-        word(*col)
-          || screen
-            .cell(row, *col)
-            .is_some_and(vt100::Cell::is_wide_continuation)
-      })
+      .take_while(|col| word(*col) || spacer(*col))
       .last()
       .unwrap_or(point.col);
 
     let end = (point.col..cols)
-      .take_while(|col| {
-        word(*col)
-          || screen
-            .cell(row, *col)
-            .is_some_and(vt100::Cell::is_wide_continuation)
-      })
+      .take_while(|col| word(*col) || spacer(*col))
       .last()
       .unwrap_or(point.col);
 
@@ -909,9 +840,8 @@ mod tests {
     });
 
     while !terminal
-      .parser
-      .screen()
-      .contents()
+      .render(&Theme::new(true, false), false)
+      .0
       .lines()
       .any(|line| line == "foobar")
     {
@@ -935,11 +865,15 @@ mod tests {
       (
         terminal.render(&Theme::new(true, false), false).0,
         terminal.selection,
-        terminal.parser.screen().scrollback_len(),
+        terminal.vt.history(),
         terminal.top(),
       ),
       ("baz \n".into(), None, 0, 2),
     );
+
+    terminal.selection = Some(region((0, 0), (2, 9)));
+
+    assert_eq!(terminal.selected().as_deref(), Some("baz"));
 
     let mut other = self::terminal("foo");
 
@@ -983,6 +917,11 @@ mod tests {
     case("界 foo/bar.rs:3 baz", 3, Some((3, 15, "foo/bar.rs:3")));
     case("foo bar/baz", 6, Some((4, 11, "bar/baz")));
     case("foo\r\nbar/baz", 6, None);
+    case(
+      "\x1b]8;;https://foo.com\x1b\\bar\x1b]8;;\x1b\\ baz",
+      1,
+      Some((0, 3, "https://foo.com")),
+    );
   }
 
   #[test]
@@ -1279,10 +1218,7 @@ mod tests {
       terminal.selection = Some(region(anchor, head));
 
       assert_eq!(
-        (
-          terminal.selected().as_deref(),
-          terminal.parser.screen().scrollback(),
-        ),
+        (terminal.selected().as_deref(), terminal.vt.scrollback(),),
         (Some(expected), 1),
       );
     }
@@ -1312,10 +1248,6 @@ mod tests {
     terminal.selection = Some(region((500, 0), (500, 9)));
 
     assert_eq!(terminal.selected().as_deref(), Some("500"));
-
-    terminal.selection = Some(region((0, 0), (1, 9)));
-
-    assert_eq!(terminal.selected().as_deref(), Some("1"));
   }
 
   #[test]
@@ -1332,30 +1264,15 @@ mod tests {
 
     terminal.scrolled(Terminal::CELL_HEIGHT);
 
-    assert_eq!(
-      terminal.parser.screen().size(),
-      (NonZeroU16::new(2).unwrap(), NonZeroU16::new(10).unwrap(),)
-    );
+    assert_eq!(terminal.vt.size(), (2, 10));
 
     assert!(terminal.refit(8.0));
 
-    assert_eq!(
-      (
-        terminal.parser.screen().size(),
-        terminal.parser.screen().scrollback()
-      ),
-      (
-        (NonZeroU16::new(2).unwrap(), NonZeroU16::new(9).unwrap()),
-        1
-      ),
-    );
+    assert_eq!((terminal.vt.size(), terminal.vt.scrollback()), ((2, 9), 1));
 
     assert!(terminal.resize([0.0, 0.0], 7.2));
 
-    assert_eq!(
-      terminal.parser.screen().size(),
-      (NonZeroU16::new(1).unwrap(), NonZeroU16::new(1).unwrap(),)
-    );
+    assert_eq!(terminal.vt.size(), (1, 1));
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -1374,7 +1291,7 @@ mod tests {
 
     while !terminal.exited() {
       terminal.pump();
-      output = terminal.parser.screen().contents();
+      output = terminal.render(&Theme::new(true, false), false).0;
     }
 
     assert!(output.lines().any(|line| line == "foobar"), "{output}");

@@ -5,6 +5,7 @@ use {
     appearance::Appearance,
     automation_action::AutomationAction,
     automation_form::AutomationForm,
+    cell::Cell,
     completion::Completion,
     component::{
       activity::Activity, automations, banner, button::Button,
@@ -28,6 +29,7 @@ use {
     highlight::Highlight,
     hit::Hit,
     hyperlink::Hyperlink,
+    ink::Ink,
     lane::Lane,
     link::Link,
     message::Message,
@@ -51,7 +53,6 @@ use {
     split::Split,
     spot::Spot,
     state::State,
-    tally::Tally,
     template::Template,
     terminal::Terminal,
     theme::{
@@ -60,6 +61,7 @@ use {
     },
     timing::Timing,
     visibility::Visibility,
+    vt::Vt,
     window_focus::WindowFocus,
   },
   camino::{Utf8Path, Utf8PathBuf},
@@ -101,7 +103,7 @@ use {
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
     mem,
-    num::{NonZeroU16, NonZeroU32},
+    num::NonZeroU32,
     ops::Range,
     sync::{Arc, Mutex, OnceLock, mpsc},
     time::Duration,
@@ -138,6 +140,7 @@ mod automation_action;
 mod automation_form;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
+mod cell;
 mod completion;
 mod component;
 #[cfg(not(target_arch = "wasm32"))]
@@ -159,6 +162,7 @@ mod grouping;
 mod highlight;
 mod hit;
 mod hyperlink;
+mod ink;
 mod lane;
 mod link;
 mod logo;
@@ -190,13 +194,13 @@ mod source;
 mod split;
 mod spot;
 mod state;
-mod tally;
 mod template;
 mod terminal;
 mod theme;
 mod timing;
 mod view;
 mod visibility;
+mod vt;
 mod window_focus;
 
 #[cfg(not(target_arch = "wasm32"))]

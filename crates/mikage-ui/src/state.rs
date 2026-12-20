@@ -597,7 +597,10 @@ impl State {
   }
 
   pub(crate) fn copy_terminal(&mut self, id: u32, tx: &mut Tx) -> bool {
-    let Some(text) = self.terminal_mut(id).and_then(Terminal::selected) else {
+    let Some(text) = self
+      .terminal_mut(id)
+      .and_then(|terminal| terminal.selected())
+    else {
       return false;
     };
 
