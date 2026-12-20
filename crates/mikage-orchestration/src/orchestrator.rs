@@ -922,19 +922,16 @@ impl Orchestrator {
   ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
     let _diffing = self.0.diffing.lock().await;
 
-    let (worktree, base) = {
-      let state = self.0.state.borrow();
+    let worktree = self.thread(thread)?.worktree;
 
-      let worktree = self.thread(thread)?.worktree;
-
-      let base = state
-        .threads()
-        .values()
-        .filter(|thread| thread.worktree == worktree)
-        .find_map(|thread| thread.base.clone());
-
-      (worktree, base)
-    };
+    let base = self
+      .0
+      .state
+      .borrow()
+      .threads()
+      .values()
+      .filter(|thread| thread.worktree == worktree)
+      .find_map(|thread| thread.base.clone());
 
     if !worktree.exists() {
       return Ok(None);
