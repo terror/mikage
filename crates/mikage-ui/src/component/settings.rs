@@ -323,7 +323,6 @@ pub(crate) fn settings(
 
   let content = match pane {
     Pane::Appearance => appearance(s, theme),
-    Pane::Automations => automations::automations(s, theme),
     Pane::General => general(s, theme),
     Pane::Providers => providers::providers(s, theme),
     Pane::Threads => threads::threads(s, theme),

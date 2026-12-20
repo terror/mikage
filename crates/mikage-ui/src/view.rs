@@ -3,8 +3,12 @@ use super::*;
 const DETAILED: f32 = 996.0;
 
 fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
-  if s.selection == Selection::Now {
-    return now::now(s, theme, now);
+  if s.selection == Selection::Automations {
+    return automations::automations(s, theme);
+  }
+
+  if s.selection == Selection::Inbox {
+    return inbox::inbox(s, theme, now);
   }
 
   if let Selection::Thread(thread) = s.selection {
@@ -334,7 +338,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       scroll(s, &event.key, tx)
     }
     (Key::Escape, false) => escape(s, unix_ms()),
-    (Key::Text(text), false) if s.selection == Selection::Now && !typing => {
+    (Key::Text(text), false) if s.selection == Selection::Inbox && !typing => {
       match text.as_str() {
         "j" => {
           s.advance(true);
@@ -357,7 +361,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         true
       }
       '0' => {
-        s.select(Selection::Now);
+        s.select(Selection::Inbox);
         true
       }
       '1'..='9' => s
@@ -1114,7 +1118,7 @@ mod tests {
   }
 
   #[test]
-  fn now() {
+  fn inbox() {
     let mut state = State::new();
 
     scene::demo(&mut state);
@@ -1125,7 +1129,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Command('0'), true, false));
 
-    assert_eq!(state.selection, Selection::Now);
+    assert_eq!(state.selection, Selection::Inbox);
 
     assert_eq!(
       title(&state, state.attended().unwrap()),
@@ -1151,6 +1155,36 @@ mod tests {
       title(&state, state.thread().unwrap()),
       "Fix flaky reconnect test",
     );
+  }
+
+  #[test]
+  fn nav() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "automations");
+
+    assert_eq!(runtime.state.selection, Selection::Automations);
+
+    assert_ne!(runtime.find("automation-new"), None);
+
+    press(&mut runtime, "inbox");
+
+    assert_eq!(runtime.state.selection, Selection::Inbox);
+
+    press(&mut runtime, "new-thread");
+
+    assert_eq!(
+      runtime.state.selection,
+      Selection::Project(runtime.state.project().unwrap()),
+    );
+
+    press(&mut runtime, "search");
+
+    assert_eq!(runtime.state.palette, Visibility::Shown);
   }
 
   #[test]
@@ -1320,7 +1354,6 @@ mod tests {
         Entry::Setting(Pane::Appearance),
         Entry::Setting(Pane::Providers),
         Entry::Setting(Pane::Threads),
-        Entry::Setting(Pane::Automations),
       ],
     );
 

@@ -15,7 +15,7 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
       Some(thread),
     ),
     Selection::None | Selection::Project(_) => (s.hero(), None),
-    Selection::Now => (None, None),
+    Selection::Automations | Selection::Inbox => (None, None),
   };
 
   let mut crumb = row()
@@ -76,8 +76,8 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
 
   let mut chips = row().key("chips").gap(space::SPACE_1).center_y();
 
-  if s.selection == Selection::Now {
-    crumb = crumb.child(text("Now").font(typography::UI_STRONG).color(p.ink));
+  if s.selection == Selection::Inbox {
+    crumb = crumb.child(text("Inbox").font(typography::UI_STRONG).color(p.ink));
 
     let board = s.board(unix_ms());
 
@@ -106,7 +106,12 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
     })
     .collect::<Vec<El>>();
 
-    chips = chips.child(row().key("now-summary").center_y().children(parts));
+    chips = chips.child(row().key("inbox-summary").center_y().children(parts));
+  }
+
+  if s.selection == Selection::Automations {
+    crumb =
+      crumb.child(text("Automations").font(typography::UI_STRONG).color(p.ink));
   }
 
   if let Some(id) = thread

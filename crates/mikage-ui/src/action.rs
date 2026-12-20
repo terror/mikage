@@ -10,6 +10,7 @@ pub(crate) enum Action {
   FindInThread,
   NewScratchThread,
   NewThread,
+  OpenAutomations,
   OpenEditor,
   OpenFolder,
   PinThread,
@@ -23,7 +24,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 16] = [
+  pub(crate) const ALL: [Self; 17] = [
     Self::NewThread,
     Self::NewScratchThread,
     Self::Review,
@@ -35,6 +36,7 @@ impl Action {
     Self::CopyOther,
     Self::OpenEditor,
     Self::OpenFolder,
+    Self::OpenAutomations,
     Self::ChangeAppearance,
     Self::ToggleDetails,
     Self::ToggleInspector,
@@ -48,6 +50,7 @@ impl Action {
     match self {
       Self::ChangeAppearance
       | Self::NewScratchThread
+      | Self::OpenAutomations
       | Self::OpenFolder
       | Self::ToggleSidebar => true,
       Self::CopyOther
@@ -96,6 +99,7 @@ impl Action {
       | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
+      | Self::OpenAutomations
       | Self::OpenEditor
       | Self::OpenFolder
       | Self::PinThread
@@ -122,6 +126,7 @@ impl Action {
       | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
+      | Self::OpenAutomations
       | Self::OpenEditor
       | Self::OpenFolder
       | Self::PinThread
@@ -144,6 +149,7 @@ impl Action {
       Self::CopyThreadId => &component::glyph::HASH,
       Self::FindInThread => &component::glyph::SEARCH,
       Self::NewScratchThread | Self::NewThread => &component::glyph::COMPOSE,
+      Self::OpenAutomations => &component::glyph::CLOCK,
       Self::OpenEditor => &component::glyph::PENCIL,
       Self::PinThread => &component::glyph::PIN,
       Self::Retry => &component::glyph::ARROW_UP,
@@ -162,6 +168,7 @@ impl Action {
       Self::CopyOther
       | Self::CopyPath
       | Self::CopyThreadId
+      | Self::OpenAutomations
       | Self::OpenEditor
       | Self::ToggleDetails => &[],
       Self::CopyThread => &["⇧", "⌘", "C"],
@@ -195,6 +202,7 @@ impl Action {
           || "New thread".into(),
           |project| format!("New thread in {}", project.name),
         ),
+      Self::OpenAutomations => "Open automations".into(),
       Self::OpenEditor => s.editors.get(s.editor).map_or_else(
         || "Open in editor".into(),
         |editor| format!("Open in {}", editor.name),
@@ -250,6 +258,7 @@ impl Action {
           editor.open(&thread.worktree);
         }
       }
+      Self::OpenAutomations => s.select(Selection::Automations),
       Self::OpenFolder => State::browse(tx),
       Self::PinThread => {
         if let Some(thread) = s.thread() {

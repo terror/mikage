@@ -162,7 +162,7 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inspector`, `now`, `palette`, `paused`, `picker`, `question`, `readme`, `settings`,
+`find`, `inbox`, `inspector`, `palette`, `paused`, `picker`, `question`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -2449,8 +2449,8 @@ Behaviour:
 
 - With no projects the main area shows `empty` with `Point me at a folder.` and
   `open-folder` (⌘O), which opens a folder dialog.
-- `add-project` in the sidebar, ⌘O and the `Add project` palette action open
-  the same native folder dialog. Choosing a folder opens the project
+- ⌘O and the `Add project` palette action open the same native folder
+  dialog. Choosing a folder opens the project
   (`project.open`) and selects it. A dialog that cannot open shows its error in
   the banner.
 - `start-scratch` on the empty screen, `or start without a project` under the
@@ -2461,7 +2461,7 @@ Behaviour:
   project (the current one checked), `No project` and `Add project…`. Choosing
   one selects it; the composer's draft stays.
 
-Verify: UI script: click `add-project`; the headless runner answers the dialog
+Verify: UI script: ⌘O; the headless runner answers the dialog
 with a folder and the tree shows the hero `What should we build in NAME?`.
 
 Coverage:
@@ -2486,7 +2486,11 @@ Behaviour:
   when it is queued behind a paused queue (`run.resume`); else an unread
   last run is `Stopped` (cancelled), `New answer` (completed) or `Failed`; else
   idle.
-- `now-row` shows the count of waiting threads, or else of working ones.
+- Above the list sit three nav rows: `new-thread` (`New thread`, `app.hero`),
+  `inbox` (`Inbox`, `app.inbox`), showing the count of waiting threads, or
+  else of working ones, and `automations` (`Automations`, `app.automations`).
+  The selected view's row is highlighted. `search`, beside `hide-sidebar` in
+  the title bar, opens the palette (`app.palette`).
   `settled` toggles the shelf of closed threads under `settled-heading`,
   listed in the same order.
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows in
@@ -2509,6 +2513,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::resize`
 - `crates/mikage-ui/src/state.rs::resize`
 - `crates/mikage-ui/src/view.rs::palette` (⌘1)
+- `crates/mikage-ui/src/view.rs::nav`
 - `crates/mikage-ui/src/state.rs::pin` (pinned first)
 
 **`app.sidebar.settle`** Settle a thread.
@@ -2582,15 +2587,17 @@ Coverage:
 
 Behaviour: selecting a project (or the first project when nothing is selected)
 shows `hero`: `What should we build in NAME?`, the composer, and the project's
-three most recent threads (`recent-ID`). ⌘N, `new-thread` and the `New thread`
-action select the current project's hero.
+three most recent threads (`recent-ID`). ⌘N, the sidebar's `new-thread` row and
+the `New thread` action select the current project's hero; with no project the
+row opens a thread without one (`app.project.open`).
 
 Verify: UI script: ⌘N, then read `hero` in the tree.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::shortcuts` (⌘N)
-- `crates/mikage-ui/src/view.rs::now` (⌘N from Now)
+- `crates/mikage-ui/src/view.rs::inbox` (⌘N from the Inbox)
+- `crates/mikage-ui/src/view.rs::nav` (`new-thread`)
 
 **`app.composer.submit`** Send a prompt.
 
@@ -2883,7 +2890,7 @@ Coverage:
 
 Behaviour:
 
-- ⌘K (or `search`) opens `palette` with `palette-input` (`Search commands,
+- ⌘K (or `search` in the sidebar title bar) opens `palette` with `palette-input` (`Search commands,
   projects, and threads...`), grouped under `palette-group-Actions`,
   `palette-group-Settings` (only while searching), `palette-group-Projects` and
   `palette-group-Threads`; rows are `palette-N` and `palette-footer` shows key
@@ -2893,7 +2900,7 @@ Behaviour:
   thread` (⌘F, `app.find`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` (⇧⌘S), `Copy other`, `Open in EDITOR` (the editor chosen in
-  settings), `Add project` (⌘O), `Change appearance` (⌥⇧⌘A), `Toggle thread
+  settings), `Add project` (⌘O), `Open automations`, `Change appearance` (⌥⇧⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D) and `Toggle sidebar` (⌘B).
 - `Copy other` and `Change appearance` open a page in the palette: the
   placeholder becomes `Search...`, `palette-back` replaces the search icon and
@@ -2928,7 +2935,7 @@ Behaviour:
 - `settings` in the sidebar footer, ⌘, and the palette's Settings rows open
   `settings-dialog`, 40 in from each window edge over `settings-scrim`: a nav
   (`settings-general`, `settings-appearance`, `settings-providers`,
-  `settings-threads`, `settings-automations`) beside `settings-header`
+  `settings-threads`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
@@ -3003,18 +3010,20 @@ Coverage:
 - `crates/mikage-ui/src/component/providers.rs::status`
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 
-**`app.automations`** See, run and schedule automations in Settings.
+**`app.automations`** See, run and schedule automations.
 
 Behaviour:
 
-- `settings-automations` opens `Scheduled prompts`: one card per automation
+- The sidebar's `automations` row and the `Open automations` palette action
+  open `automations` in the main pane, with the header `Automations`, and
+  `Scheduled prompts`: one card per automation
   in id order (`automation-ID`) with its title, prompt, and a line joining the
   schedule in words (`Every 6 hours`, `Daily at 2:00 AM`, `Weekdays at 9:30
   AM`, `Mondays at …`, `Hourly at :05`, `Once at TIME`, else `Cron EXPR`),
   `Next run in DURATION` (or `Paused`, `Not scheduled`), the run count,
   project and harness. A skipped fire shows `Skipped: REASON`.
-- `automation-ID/run` runs it now (`automation.manage`) and selects the new
-  thread behind the dialog; `automation-ID/toggle` pauses or resumes it;
+- `automation-ID/run` runs it now (`automation.manage`) and opens the new
+  thread; `automation-ID/toggle` pauses or resumes it;
   `automation-ID/delete` deletes it.
 - `automation-new` opens `automation-form`: title (default: the prompt's first
   line), prompt, project and harness choices (default: the selected project and
@@ -3034,6 +3043,7 @@ must have 5 fields``.
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::automation`
+- `crates/mikage-ui/src/view.rs::nav`
 - `crates/mikage-ui/src/component/automations.rs::words`
 - `crates/mikage-ui/src/component/automations.rs::upcoming`
 
@@ -3348,25 +3358,26 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::terminal_jump`
 - `tests/ui.rs::terminal`
 
-**`app.now`** Triage everything in one place.
+**`app.inbox`** Triage everything that needs you in one place.
 
 Behaviour:
 
-- ⌘0 and `now-row` open `now` with lanes `now-lane-0` (Needs you), `now-lane-1`
-  (Working) and `now-lane-2` (Recent, threads finished in the last 24 hours),
-  rows `now-ID`, and the hint `now-hint`: `j k move · ↩ allow once · ⌘↩ always ·
+- ⌘0 and the sidebar's `inbox` row open `inbox` with lanes `inbox-lane-0`
+  (Needs you), `inbox-lane-1` (Working) and `inbox-lane-2` (Recent, threads
+  finished in the last 24 hours), rows `inbox-ID`, and the hint `inbox-hint`: `j k move · ↩ allow once · ⌘↩ always ·
   ⌘⌫ reject · o open`. With nothing to show it reads `All quiet.` with
   `quiet-new-thread`.
 - The approval of the waiting row under the cursor is shown inline and answered
   with the `app.approval` keys. j and k move the cursor, o opens the thread;
   clicking a waiting row moves the cursor, clicking another row opens it.
-- The header shows `now-summary` (`N working · N waiting`).
+- The header shows `Inbox` and `inbox-summary` (`N working · N waiting`).
 
-Verify: `--scene now`; UI script: ⌘0, j, Enter.
+Verify: `--scene inbox`; UI script: ⌘0, j, Enter.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::now`
+- `crates/mikage-ui/src/view.rs::inbox`
+- `crates/mikage-ui/src/view.rs::nav` (`inbox`)
 
 **`app.unread`** Mark answers read.
 

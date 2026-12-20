@@ -14,10 +14,28 @@ pub(crate) const ROOM: f32 = 640.0;
 
 pub(crate) const WIDTH: f32 = 256.0;
 
-fn now_row(s: &State, theme: &Theme) -> El {
+pub(crate) fn badge(theme: &Theme, name: &str) -> El {
   let p = theme.palette;
 
-  let selected = s.selection == Selection::Now;
+  let initial = name
+    .chars()
+    .next()
+    .map_or_else(String::new, |initial| initial.to_uppercase().to_string());
+
+  el()
+    .size(14.0, 14.0)
+    .center()
+    .radius(3.5)
+    .fill(p.fill_selected)
+    .child(
+      text(initial)
+        .font(TextStyle::new(8.5, 700.0).lh(10.0))
+        .color(p.ink_secondary),
+    )
+}
+
+fn count(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
 
   let board = s.board(unix_ms());
 
@@ -31,7 +49,7 @@ fn now_row(s: &State, theme: &Theme) -> El {
     .filter(|(lane, ..)| *lane == Lane::Working)
     .count();
 
-  let trailing = if waiting > 0 {
+  if waiting > 0 {
     Some(
       el()
         .h(18.0)
@@ -53,74 +71,7 @@ fn now_row(s: &State, theme: &Theme) -> El {
     )
   } else {
     None
-  };
-
-  row()
-    .key("now-row")
-    .w_full()
-    .h(32.0)
-    .px(space::SPACE_2)
-    .gap(space::SPACE_2)
-    .center_y()
-    .radius(radius::SM)
-    .fill(if selected {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if selected {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .help("Now  ⌘0")
-    .child(
-      canvas(
-        Shape::new()
-          .view_box(14.0, 14.0)
-          .stroke_svg(
-            &status_glyph::circle(7.0, 7.0, 5.0),
-            1.0,
-            LineCap::Round,
-            p.ink_secondary,
-          )
-          .fill_svg(&status_glyph::circle(7.0, 7.0, 2.0), p.ink_secondary),
-      )
-      .size(14.0, 14.0),
-    )
-    .child(
-      text("Now")
-        .font(if selected {
-          typography::UI_STRONG
-        } else {
-          typography::UI
-        })
-        .color(if selected { p.ink_strong } else { p.ink })
-        .grow(1.0),
-    )
-    .children(trailing)
-    .on_press(|s: &mut State| s.select(Selection::Now))
-}
-
-pub(crate) fn badge(theme: &Theme, name: &str) -> El {
-  let p = theme.palette;
-
-  let initial = name
-    .chars()
-    .next()
-    .map_or_else(String::new, |initial| initial.to_uppercase().to_string());
-
-  el()
-    .size(14.0, 14.0)
-    .center()
-    .radius(3.5)
-    .fill(p.fill_selected)
-    .child(
-      text(initial)
-        .font(TextStyle::new(8.5, 700.0).lh(10.0))
-        .color(p.ink_secondary),
-    )
+  }
 }
 
 fn footer(s: &State, theme: &Theme) -> El {
@@ -229,47 +180,98 @@ fn footer(s: &State, theme: &Theme) -> El {
     )
 }
 
-fn search(s: &State, theme: &Theme) -> El {
+fn nav(s: &State, theme: &Theme) -> El {
+  col()
+    .key("nav")
+    .w_full()
+    .px(space::SPACE_2)
+    .pt(space::SPACE_2_5)
+    .pb(space::SPACE_2)
+    .gap(space::SPACE_0_5)
+    .child(
+      nav_row(
+        theme,
+        (
+          "new-thread",
+          &glyph::COMPOSE,
+          "New thread",
+          "New thread  ⌘N",
+        ),
+        matches!(s.selection, Selection::Project(_)),
+        None,
+      )
+      .on_press(|s: &mut State, tx: &mut Tx| {
+        if !Action::NewThread.perform(s, tx) {
+          Action::NewScratchThread.perform(s, tx);
+        }
+      }),
+    )
+    .child(
+      nav_row(
+        theme,
+        ("inbox", &glyph::INBOX, "Inbox", "Inbox  ⌘0"),
+        s.selection == Selection::Inbox,
+        count(s, theme),
+      )
+      .on_press(|s: &mut State| s.select(Selection::Inbox)),
+    )
+    .child(
+      nav_row(
+        theme,
+        ("automations", &glyph::CLOCK, "Automations", "Automations"),
+        s.selection == Selection::Automations,
+        None,
+      )
+      .on_press(|s: &mut State| s.select(Selection::Automations)),
+    )
+}
+
+fn nav_row(
+  theme: &Theme,
+  (key, glyph, label, help): (&str, &'static Icon, &str, &str),
+  selected: bool,
+  trailing: Option<El>,
+) -> El {
   let p = theme.palette;
 
-  let action = |key: &str, glyph: &'static Icon, help: &str| {
-    icon_button::icon_button(theme, key, glyph, 28.0, help).radius(radius::MD)
-  };
-
   row()
-    .key("search-row")
+    .key(key)
     .w_full()
-    .h(28.0)
-    .mb(space::SPACE_2_5)
-    .gap(space::SPACE_0_5)
+    .h(32.0)
+    .px(space::SPACE_2)
+    .gap(space::SPACE_2)
     .center_y()
-    .child(
-      row()
-        .key("search")
-        .h_full()
-        .grow(1.0)
-        .px(space::SPACE_2)
-        .gap(space::SPACE_2)
-        .center_y()
-        .radius(radius::MD)
-        .hover_fill(p.fill_hover)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .help("Search  ⌘K")
-        .child(icon(&glyph::SEARCH, 16.0).color(p.ink_secondary))
-        .child(text("Search").font(typography::BODY).color(p.ink_secondary))
-        .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
-    )
-    .child(
-      action("add-project", &glyph::FOLDER, "Open a folder  ⌘O")
-        .on_press(|_: &mut State, tx: &mut Tx| State::browse(tx)),
-    )
-    .children(s.project().map(|project| {
-      action("new-thread", &glyph::COMPOSE, "New thread  ⌘N").on_press(
-        move |s: &mut State| {
-          s.select(Selection::Project(project));
-        },
-      )
+    .radius(radius::SM)
+    .fill(if selected {
+      p.fill_selected
+    } else {
+      Color::TRANSPARENT
+    })
+    .hover_fill(if selected {
+      p.fill_selected
+    } else {
+      p.fill_hover
+    })
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(label)
+    .help(help)
+    .child(icon(glyph, 16.0).color(if selected {
+      p.ink_strong
+    } else {
+      p.ink_secondary
     }))
+    .child(
+      text(label)
+        .font(if selected {
+          typography::UI_STRONG
+        } else {
+          typography::UI
+        })
+        .color(if selected { p.ink_strong } else { p.ink })
+        .grow(1.0),
+    )
+    .children(trailing)
 }
 
 pub(crate) fn sidebar(
@@ -285,12 +287,9 @@ pub(crate) fn sidebar(
     .key("threads")
     .w_full()
     .px(space::SPACE_2)
-    .pt(space::SPACE_2_5)
+    .pt(space::SPACE_2)
     .pb(space::SPACE_4)
     .gap(space::SPACE_0_5)
-    .child(search(s, theme))
-    .child(now_row(s, theme))
-    .child(el().key("now-gap").h(space::SPACE_2))
     .children(s.recent(false).into_iter().map(|(thread, status)| {
       thread_row(s, theme, "thread", thread, status, now)
     }));
@@ -332,6 +331,17 @@ pub(crate) fn sidebar(
         .child(
           icon_button::icon_button(
             theme,
+            "search",
+            &glyph::SEARCH,
+            28.0,
+            "Search  ⌘K",
+          )
+          .radius(radius::MD)
+          .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
+        )
+        .child(
+          icon_button::icon_button(
+            theme,
             "hide-sidebar",
             &glyph::SIDEBAR,
             28.0,
@@ -341,6 +351,7 @@ pub(crate) fn sidebar(
           .on_press(|s: &mut State| s.sidebar = Visibility::Hidden),
         ),
     )
+    .child(nav(s, theme))
     .child(
       list
         .scroll(ScrollSpec::default())

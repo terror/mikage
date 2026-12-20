@@ -113,9 +113,9 @@ pub(crate) const SCENES: &[Scene] = &[
   ("failed", |s| detached(s, failed)),
   ("find", |s| detached(s, find)),
   ("hero", |s| detached(s, hero)),
+  ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
   ("no-turns", |s| detached(s, no_turns)),
-  ("now", |s| detached(s, now)),
   ("palette", |s| detached(s, palette)),
   ("paused", |s| detached(s, paused)),
   ("picker", |s| detached(s, picker)),
@@ -228,8 +228,7 @@ pub(crate) fn automations(s: &mut State) {
     apply(s, &event);
   }
 
-  s.select(Selection::Thread(demo.main));
-  s.settings = Some(Pane::Automations);
+  s.select(Selection::Automations);
 }
 
 pub(crate) fn commit(s: &mut State) {
@@ -338,9 +337,9 @@ pub(crate) fn no_turns(s: &mut State) {
   s.error = None;
 }
 
-pub(crate) fn now(s: &mut State) {
+pub(crate) fn inbox(s: &mut State) {
   demo(s);
-  s.select(Selection::Now);
+  s.select(Selection::Inbox);
 }
 
 pub(crate) fn palette(s: &mut State) {

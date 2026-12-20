@@ -14,6 +14,8 @@ const LABEL: f32 = 72.0;
 
 const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
+const WIDTH: f32 = 720.0;
+
 pub(crate) fn automations(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -22,7 +24,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
   let header = row()
     .w_full()
     .center_y()
-    .child(settings::heading(theme, Pane::Automations.setting()).grow(1.0))
+    .child(settings::heading(theme, "Scheduled prompts").grow(1.0))
     .children((!s.automation.open).then(|| {
       Button::new("automation-new", "New automation")
         .size(ButtonSize::Sm)
@@ -41,16 +43,30 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
   });
 
   col()
+    .key("automations")
     .w_full()
-    .gap(space::SPACE_3)
-    .child(header)
-    .children(s.automation.open.then(|| form(s, theme)))
-    .children(empty)
-    .children(
-      automations
-        .iter()
-        .map(|(id, automation)| card(s, theme, *id, automation, now)),
+    .px(space::SPACE_6)
+    .pt(space::SPACE_10)
+    .pb(space::SPACE_6)
+    .items_center()
+    .child(
+      col()
+        .w_full()
+        .max_w(WIDTH)
+        .gap(space::SPACE_3)
+        .child(header)
+        .children(s.automation.open.then(|| form(s, theme)))
+        .children(empty)
+        .children(
+          automations
+            .iter()
+            .map(|(id, automation)| card(s, theme, *id, automation, now)),
+        ),
     )
+    .scroll(ScrollSpec::default())
+    .grow(1.0)
+    .shrink()
+    .min_h(0.0)
 }
 
 fn card(

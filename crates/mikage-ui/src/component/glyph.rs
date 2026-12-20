@@ -126,6 +126,12 @@ pub(crate) static HASH: Icon = Icon {
   body: r#"<path d="M4 9H20M4 15H20M10 3L8 21M16 3L14 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static INBOX: Icon = Icon {
+  name: "mikage-inbox",
+  view: 16.0,
+  body: r#"<path d="M14.5 8.5H11L10 10.5H6L5 8.5H1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.7 3.3L1.5 8.5V12.5C1.5 13.05 1.95 13.5 2.5 13.5H13.5C14.05 13.5 14.5 13.05 14.5 12.5V8.5L12.3 3.3C12.13 2.9 11.75 2.5 11.2 2.5H4.8C4.25 2.5 3.87 2.9 3.7 3.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static MAXIMIZE: Icon = Icon {
   name: "mikage-maximize",
   view: 24.0,

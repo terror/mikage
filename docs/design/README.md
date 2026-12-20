@@ -50,7 +50,7 @@ where you act: send, stop, pick a harness, and answer an approval, which takes t
 place until you do.
 
 Around that column sits operator power for running many agents at once: one status vocabulary
-told by shape and motion, a sidebar that sorts threads by who needs you, a **Now** view that
+told by shape and motion, a sidebar that sorts threads by who needs you, an **Inbox** view that
 lists everything working or waiting across projects, and a key for every action, shown next
 to the action.
 
@@ -68,7 +68,7 @@ logo's cheeks. In the working UI it means one thing only: *mikage needs you*.
    ("Thought for 4s", "Ran 3 commands · 2 reads") and its detail opens under it. When the run
    ends, the rows fold into one line. Edits and failures never fold out of sight.
 4. **Your turn is the only loud thing.** Needs you outranks working, which outranks unread,
-   which outranks idle. Every list (sidebar, Now, toasts, dock badge) sorts and weighs by that
+   which outranks idle. Every list (sidebar, Inbox, toasts, dock badge) sorts and weighs by that
    order.
 5. **Motion means working, blush means you.** A turning arc says an agent is working. A blush
    dot in a ring says it is waiting on you. Nothing else moves in a loop and nothing else is pink.
@@ -129,7 +129,7 @@ Copy for common states:
 | Composer, running | placeholder | Running · esc to stop |
 | Composer, closed thread | placeholder | This thread is closed |
 | Composer, offline | placeholder | Offline. Your draft is kept. |
-| Now, nothing going on | empty state | All quiet. Nothing running, nothing waiting. |
+| Inbox, nothing going on | empty state | All quiet. Nothing running, nothing waiting. |
 
 ## 4. Colour
 
@@ -173,7 +173,7 @@ row inside `surface.raised` (menus), so meta inside menus and keycap text everyw
 |---|---|---|---|
 | `fill.hover` | #ffffff0d | #0000000a | row, ghost, chip hover |
 | `fill.press` | #ffffff17 | #00000014 | pressed |
-| `fill.selected` | #ffffff14 | #0000000f | selected sidebar and Now row |
+| `fill.selected` | #ffffff14 | #0000000f | selected sidebar and Inbox row |
 | `line` | #ffffff14 | #00000014 | seams, header hairline, fold rule, well rings, rails |
 | `line.strong` | #ffffff26 | #00000024 | the ring of every floating surface and outline button |
 | `focus` | #ffffff73 | #0000008c | 2pt focus ring, 2pt offset |
@@ -199,8 +199,8 @@ One primary button per surface. The send button counts as the composer's primary
 
 | Token | Dark | Light | Means | Allowed on |
 |---|---|---|---|---|
-| `blush` | #ff8fa3 | #b52d57 | mikage needs you | needs-you glyph, approval dot, needs-you toast dot, jump button dot, Now count pill |
-| `blush.wash` | #ff8fa314 | #b52d570d | (same) | approval top wash, Now count pill fill |
+| `blush` | #ff8fa3 | #b52d57 | mikage needs you | needs-you glyph, approval dot, needs-you toast dot, jump button dot, Inbox count pill |
+| `blush.wash` | #ff8fa314 | #b52d570d | (same) | approval top wash, Inbox count pill fill |
 | `danger` | #f07a72 | #b8352d | something failed | the word "Failed", the failure cross, destructive menu items |
 | `danger.wash` | #f07a7214 | #b8352d0f | (same) | failed-run block, destructive hover |
 | `link` | #0d9ab4 | #0a7c91 | a file you can open | file links in agent prose |
@@ -249,10 +249,10 @@ text in dark mode; it replaces the bundled Inter, so it is a deliberate change, 
 | Style | Size / line | Weight | Tracking | Family | Use |
 |---|---|---|---|---|---|
 | `display` | 28 / 34 | 500 | −0.5 | sans | empty-state headline, hero question |
-| `title` | 15 / 22 | 600 | −0.1 | sans | approval sentence, dialog and palette titles, Now section titles, markdown h1 |
+| `title` | 15 / 22 | 600 | −0.1 | sans | approval sentence, dialog and palette titles, Inbox section titles, markdown h1 |
 | `heading` | 14 / 22 | 600 | 0 | sans | markdown h2 and h3 |
 | `body` | 14 / 22.75 | 400 | 0 | sans | assistant prose, user bubble, composer |
-| `ui` | 13 / 16 | 400 | 0 | sans | sidebar rows, work rows, thoughts, menus, Now rows |
+| `ui` | 13 / 16 | 400 | 0 | sans | sidebar rows, work rows, thoughts, menus, Inbox rows |
 | `ui-strong` | 13 / 16 | 500 | 0 | sans | buttons, chips, header title, selected and needs-you row titles |
 | `label` | 12 / 16 | 500 | 0 | sans | project headers, section headers, small buttons, count pills |
 | `caption` | 12 / 16 | 400 | 0 | sans | meta, run footer, status strip, tooltips |
@@ -300,10 +300,10 @@ A 4pt grid with half steps for optical fixes.
 | Token | pt | Use |
 |---|---|---|
 | `radius-xs` | 4 | keycaps, inline code |
-| `radius-sm` | 6 | sidebar rows, Now rows, menu items, icon buttons |
+| `radius-sm` | 6 | sidebar rows, Inbox rows, menu items, icon buttons |
 | `radius-md` | 8 | command wells, tool detail, inputs, search field |
 | `radius-lg` | 12 | code blocks, menus, popovers, toasts, failed-run block |
-| `radius-xl` | 16 | approval in the Now view, command palette, dialogs |
+| `radius-xl` | 16 | approval in the Inbox view, command palette, dialogs |
 | `radius-2xl` | 20 | composer, user bubble (joined corner 6) |
 | `radius-full` | 999 | buttons, chips, send and stop, dots, pills |
 
@@ -359,7 +359,7 @@ spike shows it reads well **[verify]**; opaque is the default.
 | Sidebar | 256 default, resizable 208 to 400, hidden with ⌘B (instant); hover the left 16pt edge to peek |
 | Main pane | fills the rest, `bg.page`, 1pt `line` seam against the sidebar, no rounded inset card |
 | Reading column | max 644, centred, gutters at least 24 (`space-6`) |
-| Wide lane | max 880, same centre: code blocks, tables, diffs in the transcript, the Now list |
+| Wide lane | max 880, same centre: code blocks, tables, diffs in the transcript, the Inbox list |
 | Inspector | 400 default, 320 to 640, ⌘D or ⌥⌘I; inline when the window is 1240 or wider, else it floats over main with `shadow.pop` |
 | Narrow window | below 900 wide the sidebar collapses and opens as an overlay with `shadow.pop` |
 
@@ -433,10 +433,10 @@ Banners never go inside the composer. Toasts never sit on the composer.
 
 ## 8. Status vocabulary
 
-One vocabulary, used in sidebar rows, Now rows, the header session chip, toasts and the status
+One vocabulary, used in sidebar rows, Inbox rows, the header session chip, toasts and the status
 strip. A 14×14 slot, glyph centred.
 
-| Status | Glyph | Drawing | Motion | Word (tooltip, strip, Now) | Derived from |
+| Status | Glyph | Drawing | Motion | Word (tooltip, strip, Inbox) | Derived from |
 |---|---|---|---|---|---|
 | `NeedsYou` | ringed dot | 6 solid `blush` dot inside an 11 ring, 1pt `blush` | none; `motion.arrive` scale once when it appears | Waiting for you | an approval in the thread with `response: None` |
 | `Working` | arc | 10 circle, 1.5pt `ink` stroke, 90° gap | turns, 0.9s per turn | Working | a run in `RunState::Running` and no pending approval |
@@ -476,10 +476,11 @@ Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow
 
 ```
 256 ────────────────────────────────
- 52  ● ● ●  (o_o) mikage          ▤    title bar: logo, name, hide sidebar ⌘B
- 28  ⌕ Search            ▢  ✎         search trigger ⌘K, open folder ⌘O, new thread ⌘N
- 32  ◉ Now                     2       Now row; count = needs you
-  8
+ 52  ● ● ●  (o_o) mikage        ⌕ ▤    title bar: logo, name, search ⌘K, hide sidebar ⌘B
+ 32  ✎ New thread                      new thread ⌘N
+ 32  ⊡ Inbox                     2     count = needs you; ⌘0
+ 32  ◷ Automations                     scheduled prompts
+ 16
      mikage · 0:34                     thread card: project chip and time
      Fix flaky reconnect               title
      Waiting for you                   status word
@@ -493,14 +494,22 @@ Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow
 
 **List.** One flat list across projects: pinned threads first, then by most recent activity
 (`State::recent`), each root followed by its children, indented. ⌘1 to ⌘9 select the first
-nine rows in this order. The list scrolls between the Now row and the footer.
+nine rows in this order. The list scrolls between the nav rows and the footer.
 
-**Search row.** 28 tall, `radius-md`. A trigger for the command palette (9.20), not a live
-filter, with the open-folder and new-thread icon buttons beside it.
+**Search.** A 28 icon button with a 16 magnifier beside the hide-sidebar button in the title
+bar (`Search  ⌘K`). A trigger for the command palette (9.20), not a live filter. Projects are
+added with ⌘O, the palette or the hero's project menu, not from the sidebar.
 
-**Now row.** 32 tall, `radius-sm`. Label "Now" in `ui`, and on the right a count pill when
-anything needs you: 18 tall, `radius-full`, padding 0×6. With nothing waiting but something
-working, it shows the working count instead. Selected when the Now view is open.
+**Nav rows.** Three rows under the title bar, fixed above the list: **New thread**,
+**Inbox**, **Automations**. Each is 32 tall, `radius-sm`, padding 0×8: a 16 glyph (compose,
+inbox tray, clock) in `ink.secondary`, 8, then the label in `ui` `ink`. Selected: `fill.selected`,
+glyph and label in `ink.strong`, label in `ui-strong`. New thread opens the current project's
+hero (9.22, 10.2), or a thread without a project when there is none, and is selected while the
+hero shows. Inbox opens the Inbox view (9.19) and carries, on the right, a count pill when
+anything needs you: 18 tall, `radius-full`, padding 0×6, `blush` on `blush.wash`; with nothing
+waiting but something working, the working count in `mono-sm` `ink.tertiary` instead.
+Automations opens the automations view in the main pane: "Scheduled prompts" with
+"New automation", then one card per automation, in a 720 column.
 
 **Thread card.**
 
@@ -807,7 +816,7 @@ meant for the composer.
   `tx.motion_curve(theme::motion::MORPH)` and `tx.follow_edge()`; both faces carry
   `.transition(theme::motion::face())` (section 11) **[ok]**. `animated()` is needed
   because the change comes from the server, not from input in this window.
-- **Elsewhere:** the sidebar glyph, the Now count, a toast (9.17) when another thread is open, a
+- **Elsewhere:** the sidebar glyph, the Inbox count, a toast (9.17) when another thread is open, a
   system notification with Allow once and Reject actions when the window is unfocused, and the
   dock badge count **[verify]** (`rune-notify` needs an app identity in dev builds; fallback:
   sidebar and toast only).
@@ -898,12 +907,12 @@ padding 0×14, glyph + one sentence in `caption` `ink.secondary` + ghost sm acti
   the composer is disabled with the draft kept, and cached state stays readable.
 - Closed thread: "This thread is closed." + "Reopen" **[protocol]**.
 
-### 9.19 Now view
+### 9.19 Inbox view
 
-The operator's home: everything working or waiting, across projects. Opened with ⌘0 or the Now
+The operator's home: everything working or waiting, across projects. Opened with ⌘0 or the Inbox
 row.
 
-- Header: "Now" in `title`, and on the right a live summary in `caption` with `mono-sm`
+- Header: "Inbox" in `title`, and on the right a live summary in `caption` with `mono-sm`
   numbers: "3 working · 2 waiting".
 - Body: the wide lane (880), top padding 40, three sections: **Needs you**, **Working**,
   **Recent** (unread, failed and stopped from the last 24h). Section title in `title` + count in
@@ -951,7 +960,7 @@ action, one keyboard hint. No illustrations, no starter-prompt grids.
 | Where | Logo | Headline | Line | Action |
 |---|---|---|---|---|
 | No projects | 72, awake, blinking | Point me at a folder. | mikage runs coding agents in your projects. Each thread gets its own worktree. | Open folder…  ⌘O (lg primary); "or drop a folder anywhere" in `caption` |
-| Now, nothing going on | 40, asleep | All quiet. | Nothing running, nothing waiting. | New thread  ⌘N |
+| Inbox, nothing going on | 40, asleep | All quiet. | Nothing running, nothing waiting. | New thread  ⌘N |
 | New thread / nothing selected | none | the hero (10.2) | | the composer |
 | Inspector, no changes | none | No changes yet | The diff appears when an agent edits a file. | |
 | Palette, no results | none | Nothing called "foo". | | New thread "foo"  ↩ |
@@ -969,7 +978,7 @@ the name.
 | Size | Where | Behaviour |
 |---|---|---|
 | 18 | sidebar footer, next to "mikage" | blinks every 5 to 7s while any run is working (the heartbeat); asleep (closed arcs) when offline |
-| 40 | Now, all quiet | asleep: closed arcs, shadow at 20% |
+| 40 | Inbox, all quiet | asleep: closed arcs, shadow at 20% |
 | 72 | no projects, fatal | awake, one blink on appear, then every 5 to 7s; press squashes to (1.06, 0.94) on `motion.pop` |
 | app icon | dock | white ghost and blush cheeks on a black squircle, the same in both themes |
 
@@ -998,7 +1007,7 @@ the rules they follow.
 
 ### 10.1 No projects
 
-Sidebar shows the top bar, the search row, Now and the footer. Main pane: the "No projects"
+Sidebar shows the title bar, the nav rows and the footer. Main pane: the "No projects"
 empty state (9.22). Folder picker through `Tx::open_folders` **[ok]**; dropping a folder on the
 window (`El::on_drop_files` **[verify]**) shows a 2pt dashed `ink.tertiary` outline inset 8.
 
@@ -1035,9 +1044,9 @@ words fade in behind a feathered edge.
 
 The composer has become the approval (9.11), or, when it is held back, the strip reads
 "Waiting for you · ⌘⇧A to review"; a marker row sits after the work group that asked; the
-sidebar row shows `NeedsYou` and floats to the top of its project; the Now count pill appears.
+sidebar row shows `NeedsYou` and floats to the top of its project; the Inbox count pill appears.
 
-### 10.6 Now
+### 10.6 Inbox
 
 See 9.19.
 
@@ -1096,16 +1105,16 @@ Rules:
 ## 12. Keyboard
 
 Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts set by
-`El::key_context`: `Sidebar`, `Transcript`, `Composer`, `Approval`, `Now`, `Palette` **[ok]**.
+`El::key_context`: `Sidebar`, `Transcript`, `Composer`, `Approval`, `Inbox`, `Palette` **[ok]**.
 `mod` is ⌘ on macOS and Ctrl elsewhere.
 
 | Action | Keys |
 |---|---|
 | Command palette | ⌘K |
 | Find in thread / next / previous match | ⌘F / ↩ or ⌘G / ⇧↩ or ⇧⌘G |
-| Now | ⌘0 |
+| Inbox | ⌘0 |
 | Thread 1 to 9 in sidebar order | ⌘1 … ⌘9 |
-| Previous / next thread | ⌥↑ / ⌥↓ (j / k in Sidebar and Now) |
+| Previous / next thread | ⌥↑ / ⌥↓ (j / k in Sidebar and Inbox) |
 | Next thing that needs you, or show a held-back approval | ⌘⇧A |
 | New thread / in another project | ⌘N / ⌘⇧N |
 | Focus composer | ⌘L, or any printable key when nothing has focus |
@@ -1114,7 +1123,7 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 | Queue / steer while running | ↩ / ⌘↩ |
 | Stop run | esc (composer empty or unfocused), ⌘. |
 | Allow once / always allow / reject | ↩ (approval focused) / ⌘↩ / ⌘⌫ |
-| Open from Now | o |
+| Open from Inbox | o |
 | Diff inspector / inspector | ⌘D / ⌥⌘I |
 | Open worktree in editor / copy path | ⌘E / ⌘⇧C |
 | Retry failed run | ⌘R |
@@ -1182,7 +1191,7 @@ rest:
 
 | Need | Unlocks |
 |---|---|
-| Timestamps on records (`Record { at, .. }`) | durations after restart, "waiting 0:34", relative ages, Now's Recent section |
+| Timestamps on records (`Record { at, .. }`) | durations after restart, "waiting 0:34", relative ages, Inbox's Recent section |
 | Tool call kind and raw input | icons without guessing, grouping, the approval command well |
 | Worktree branch name and diff summary | worktree chip, diff chip, edit counts, the inspector |
 | Thread rename and reopen | inline rename, the closed-thread composer |
@@ -1227,7 +1236,7 @@ crates/mikage-ui/src/
                                keycap, chip, icon_button, run_footer, composer, approval,
                                toast, banner, now, command_palette, inspector, empty_state
   logo.rs, mood.rs             the mark and its Mood
-  view.rs                      composition only: shell, routing between hero, thread and Now
+  view.rs                      composition only: shell, routing between hero, thread and Inbox
 ```
 
 ### 16.3 Theme
@@ -1392,7 +1401,7 @@ pub(crate) fn face() -> Transition {
 ### 16.4 Components
 
 Every view function takes `&Theme` first and returns `El`, reaching rune-kit through
-`theme.kit`. Only the top-level views (`sidebar`, `composer`, `now`, `command_palette`,
+`theme.kit`. Only the top-level views (`sidebar`, `composer`, `inbox`, `automations`, `command_palette`,
 `inspector`) read `&State`, and no component owns a handler it cannot name: the caller adds
 `.on_press(..)` with a `State` method. Keys follow section 9.
 
@@ -1408,7 +1417,7 @@ an order that matters is a method, never a derived `Ord`.
 | `ComposerFace` | `Approval(ApprovalId)`, `Editor`: what the composer's surface shows |
 | `ComposerMode` | `Docked`, `Hero` |
 | `Meta` | `Age(String)`, `Elapsed(LiveText)`, `Waited(LiveText)` |
-| `Placement` | `Composer`, `Now`: where an approval face is drawn |
+| `Placement` | `Composer`, `Inbox`: where an approval face is drawn |
 | `SendState` | `Empty`, `Queue`, `Send`, `Stop`, `Stopping` |
 | `Status` | `Failed`, `Idle`, `NeedsYou`, `Stopped`, `Unknown`, `Unread`, `Working`; `of_thread`, `rank` (section 8's priority), `word` |
 | `ThreadRow` | `id`, `meta`, `selected`, `status`, `title` |
@@ -1427,7 +1436,7 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 - `theme::tests::contrast` checks every text token on every surface at 4.5:1 (section 13).
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `approval-held`, `failed`,
-  `offline`, `now`, `now-empty`, `no-projects`, `palette`, `inspector`, `harness-picker`.
+  `offline`, `inbox`, `automations`, `no-projects`, `palette`, `inspector`, `harness-picker`.
   Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.
 - Headless tests drive components by key (`runtime.find("approval-{id}/allow-once")`) and assert
   state changes, never pixels.
@@ -1444,7 +1453,7 @@ Three directions were drawn and scored from 1 to 10.
 
 Operator totals one point more, but Calm is the base: elegance and intuitiveness are the
 hardest qualities to add later, and Operator's power features graft cleanly onto a calm base
-while the reverse does not hold. From Operator it takes the status vocabulary, attention ordering, the Now view, visible keycaps,
+while the reverse does not hold. From Operator it takes the status vocabulary, attention ordering, the Now view (now the Inbox), visible keycaps,
 approval focus safety, the status strip attached to the composer, monochrome diffs and the
 inspector. From Native it takes the logo's eyes as the thinking glyph, scrolling a new prompt to
 the top, native tooltips and menus, folder drop, and notifications with a dock badge. It leaves

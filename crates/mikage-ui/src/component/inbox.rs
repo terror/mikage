@@ -33,7 +33,7 @@ fn hint(theme: &Theme) -> El {
   let p = theme.palette;
 
   row()
-    .key("now-hint")
+    .key("inbox-hint")
     .w_full()
     .h(28.0)
     .px(space::SPACE_6)
@@ -112,7 +112,7 @@ fn item(
   let step = if status == Status::Working {
     shimmer::shimmer(
       theme,
-      &format!("now-step-{thread}"),
+      &format!("inbox-step-{thread}"),
       &step,
       typography::UI,
     )
@@ -121,7 +121,7 @@ fn item(
   };
 
   row()
-    .key(format!("now-{thread}"))
+    .key(format!("inbox-{thread}"))
     .w_full()
     .h(36.0)
     .px(space::SPACE_2)
@@ -175,7 +175,7 @@ fn item(
     })
 }
 
-pub(crate) fn now(s: &State, theme: &Theme, now: i64) -> El {
+pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
   let p = theme.palette;
 
   let board = s.board(now);
@@ -198,7 +198,7 @@ pub(crate) fn now(s: &State, theme: &Theme, now: i64) -> El {
 
     Some(
       col()
-        .key(format!("now-lane-{}", lane.rank()))
+        .key(format!("inbox-lane-{}", lane.rank()))
         .w_full()
         .gap(space::SPACE_0_5)
         .child(
@@ -239,7 +239,7 @@ pub(crate) fn now(s: &State, theme: &Theme, now: i64) -> El {
   });
 
   col()
-    .key("now")
+    .key("inbox")
     .w_full()
     .grow(1.0)
     .shrink()

@@ -209,8 +209,8 @@ impl State {
 
   pub(crate) fn attended(&self) -> Option<ThreadId> {
     match self.selection {
-      Selection::None | Selection::Project(_) => None,
-      Selection::Now => {
+      Selection::Automations | Selection::None | Selection::Project(_) => None,
+      Selection::Inbox => {
         let waiting = self.waiting();
         waiting
           .get(self.cursor.min(waiting.len().saturating_sub(1)))
@@ -262,7 +262,7 @@ impl State {
       .filter_map(|thread| {
         let status = Status::of_thread(self, *thread);
         let lane = Lane::of(status)?;
-        (lane != Lane::Recent || now::fresh(self, *thread, now))
+        (lane != Lane::Recent || inbox::fresh(self, *thread, now))
           .then_some((lane, *thread, status))
       })
       .collect::<Vec<(Lane, ThreadId, Status)>>();
@@ -864,7 +864,7 @@ impl State {
     match self.selection {
       Selection::None => self.projects().first().copied(),
       Selection::Project(project) => Some(project),
-      Selection::Now | Selection::Thread(_) => None,
+      Selection::Automations | Selection::Inbox | Selection::Thread(_) => None,
     }
   }
 
@@ -1504,7 +1504,9 @@ impl State {
 
   pub(crate) fn project(&self) -> Option<ProjectId> {
     match self.selection {
-      Selection::Now => self.projects().first().copied(),
+      Selection::Automations | Selection::Inbox => {
+        self.projects().first().copied()
+      }
       Selection::None | Selection::Project(_) => self.hero(),
       Selection::Thread(thread) => self
         .model
@@ -2069,7 +2071,7 @@ impl State {
           prompt,
         })
       }
-      Selection::Now => false,
+      Selection::Automations | Selection::Inbox => false,
       Selection::Thread(thread) => self.request(Request::Send {
         harness,
         interrupt,
@@ -2237,7 +2239,10 @@ impl State {
   pub(crate) fn thread(&self) -> Option<ThreadId> {
     match self.selection {
       Selection::Thread(thread) => Some(thread),
-      Selection::None | Selection::Now | Selection::Project(_) => None,
+      Selection::Automations
+      | Selection::Inbox
+      | Selection::None
+      | Selection::Project(_) => None,
     }
   }
 

@@ -34,7 +34,7 @@ Principles
    drivers. The app is a GPU-rendered function of `State` that also runs on the
    web and renders headlessly for tests and screenshots.
 6. **Quiet until it matters.** Ink instead of colour, status told by shape and
-   a word, and a `Now` inbox that orders threads by what needs you. See the
+   a word, and an `Inbox` that orders threads by what needs you. See the
    [design system](design/README.md).
 7. **Proof over promises.** Every behaviour is a flow in [flows.md](flows.md)
    with the tests that prove it. Tests are deterministic: they wait on events,

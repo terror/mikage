@@ -842,7 +842,9 @@ Features:
 
 - [Task form](parity.md#scheduled-tasks), [Schedule types](parity.md#scheduled-tasks), [Run behaviour](parity.md#scheduled-tasks),
   [Destination](parity.md#scheduled-tasks), [Workspace](parity.md#scheduled-tasks), [Row actions](parity.md#scheduled-tasks)
-  and [Scheduled tasks list and empty state](parity.md#scheduled-tasks).
+  and [Scheduled tasks list and empty state](parity.md#scheduled-tasks). The list opens from the
+  sidebar's `Automations` row in the main pane (`app.automations`), beside `New thread` and
+  `Inbox`.
 - [Webhook trigger](parity.md#webhooks), then [Webhook signature](parity.md#webhooks),
   [Webhook filters](parity.md#webhooks) and [Deliveries log](parity.md#webhooks).
 
