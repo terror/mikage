@@ -263,3 +263,9 @@ pub(crate) static WRAP: Icon = Icon {
   view: 24.0,
   body: r#"<path d="M16 16L13 19L16 22M3 12H17.5A3.5 3.5 0 0 1 17.5 19H13M3 19H9M3 5H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
+
+pub(crate) static WRENCH: Icon = Icon {
+  name: "mikage-wrench",
+  view: 24.0,
+  body: r#"<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};

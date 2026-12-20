@@ -15,7 +15,7 @@ impl WorkKind {
     match self {
       Self::Edit => &glyph::PENCIL,
       Self::Fetch => &glyph::GLOBE,
-      Self::Other => &glyph::SQUARE,
+      Self::Other => &glyph::WRENCH,
       Self::Read => &glyph::EYE,
       Self::Run => &glyph::TERMINAL,
       Self::Search => &glyph::SEARCH,
@@ -48,6 +48,7 @@ impl WorkKind {
       "find" | "glob" | "grep" | "list" | "ls" | "search" | "searched" => {
         Self::Search
       }
+      _ if Self::shell(&word, title) => Self::Run,
       _ => Self::Other,
     }
   }
@@ -61,6 +62,51 @@ impl WorkKind {
       ToolKind::Read => Self::Read,
       ToolKind::Search => Self::Search,
     }
+  }
+
+  fn shell(word: &str, title: &str) -> bool {
+    const COMMANDS: &[&str] = &[
+      "awk",
+      "bun",
+      "cargo",
+      "cd",
+      "chmod",
+      "cp",
+      "docker",
+      "echo",
+      "gh",
+      "git",
+      "go",
+      "head",
+      "jq",
+      "just",
+      "make",
+      "mkdir",
+      "mv",
+      "node",
+      "npm",
+      "npx",
+      "pnpm",
+      "python",
+      "python3",
+      "rm",
+      "rustc",
+      "sed",
+      "sh",
+      "sort",
+      "swift",
+      "tail",
+      "touch",
+      "wc",
+      "xcodebuild",
+      "yarn",
+      "zsh",
+    ];
+
+    COMMANDS.contains(&word)
+      || [" && ", " || ", " | ", "; "]
+        .iter()
+        .any(|operator| title.contains(operator))
   }
 }
 
@@ -82,6 +128,10 @@ mod tests {
     case("Terminal", WorkKind::Run);
     case("grep foo", WorkKind::Search);
     case("Fetch https://foo", WorkKind::Fetch);
+    case("cd crates; cargo test", WorkKind::Run);
+    case("cargo test", WorkKind::Run);
+    case("foo && bar", WorkKind::Run);
+    case("foo | bar", WorkKind::Run);
     case("foo", WorkKind::Other);
     case("", WorkKind::Other);
   }
