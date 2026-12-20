@@ -43,10 +43,11 @@ use {
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,
-    FileDialogOptions, FillRule, Icon, Key, KeyEvent, LineCap, Live, LocalTime,
-    LoopSpec, PopupItem, PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, Side,
-    TextDecoration, TextEdit, TextStyle, Tx, Waker, auto_grow, canvas, col, el,
-    hairline, icon, row, taskbar::AppBadge, text, text_input,
+    FileDialogOptions, FillRule, Icon, Key, KeyEvent, LineCap, LinkPaint, Live,
+    LocalTime, LoopSpec, PopupItem, PopupMenu, ScrollPos, ScrollSpec, Shadow,
+    Shape, Side, Span, TextDecoration, TextEdit, TextStyle, Tx, Waker,
+    auto_grow, canvas, col, el, hairline, icon, row, taskbar::AppBadge, text,
+    text_input,
   },
   rune_kit::{
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,

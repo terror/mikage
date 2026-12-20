@@ -45,8 +45,9 @@ pub(crate) fn answer(
     .quote(p.line_strong, 2.0, space::SPACE_3, p.ink_secondary)
     .link(p.ink)
     .link_underline(p.ink_tertiary)
-    .inline_code_bg(p.fill_hover)
-    .inline_code_font(0.88, 400.0)
+    .inline_code_bg(p.ink.alpha(0.1))
+    .inline_code_font(0.85, 400.0)
+    .inline_code_pad(4.0)
     .code_block(p.surface_recessed, p.line)
     .code_block_font(typography::MONO)
     .code_block_padding(14.0, space::SPACE_3)
@@ -56,9 +57,20 @@ pub(crate) fn answer(
     .diff_text(p.ink, p.ink_tertiary)
     .selection(p.selection);
 
+  let link = p.link;
+
   Markdown::new(source)
     .key(key)
     .style(style)
+    .link_style(move |url| {
+      local(url).map(|_| {
+        (
+          Span::new(0, 0).color(link).weight(500.0),
+          LinkPaint::new().underline(link.alpha(0.4)),
+        )
+      })
+    })
+    .on_link_tx(follow)
     .streaming(streaming)
     .reveal(if theme.reduced_motion {
       0.0
@@ -221,6 +233,20 @@ fn failed(
     )
 }
 
+fn follow(s: &mut State, url: &str, tx: &mut Tx) {
+  let Some(path) = s.locate(url) else {
+    tx.open_url(url).ok();
+    return;
+  };
+
+  match s.editors.get(s.editor) {
+    Some(editor) => editor.open(&path),
+    None => {
+      tx.reveal_path(&path).ok();
+    }
+  }
+}
+
 fn footer(theme: &Theme, run: &Run) -> Option<El> {
   let RunState::Completed { stop_reason } = run.state else {
     return None;
@@ -236,6 +262,26 @@ fn footer(theme: &Theme, run: &Run) -> Option<El> {
   };
 
   Some(note(theme, reason))
+}
+
+pub(crate) fn local(url: &str) -> Option<&str> {
+  let path = url.strip_prefix("file://").unwrap_or(url);
+
+  let path = path.split('#').next().unwrap_or_default();
+
+  let path = match path.split_once(':') {
+    Some((path, line))
+      if line.split(':').all(|part| {
+        !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
+      }) =>
+    {
+      path
+    }
+    Some(_) => return None,
+    None => path,
+  };
+
+  (!path.is_empty()).then_some(path)
 }
 
 fn marker(theme: &Theme, approval: &Approval) -> El {

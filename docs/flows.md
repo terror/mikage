@@ -1812,6 +1812,9 @@ Behaviour:
   cannot be rewound. Hovering a finished run's last message reveals
   `run-ID/meta` with `run-ID/copy-reply` and the time it finished. A copy
   button shows a check for a second.
+- Links to local files (absolute, `file://`, or relative to the worktree, with
+  an optional `:LINE`) are teal and open in the chosen editor, or in Finder
+  when there is none; web links open in the browser.
 - `task-ID` rows open the child thread.
 
 Verify: `--scene demo`; UI script against a fake agent that streams a tool call
@@ -1832,6 +1835,7 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::toggle`
 - `crates/mikage-ui/src/state.rs::copied`
 - `crates/mikage-ui/src/state.rs::edit`
+- `crates/mikage-ui/src/state.rs::locate`
 - `crates/mikage-ui/src/component/stamp.rs::display`
 - `crates/mikage-ui/src/component/stamp.rs::long`
 

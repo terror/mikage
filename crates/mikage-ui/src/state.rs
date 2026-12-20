@@ -482,6 +482,18 @@ impl State {
     self.request(Request::Files(scope.0, scope.1));
   }
 
+  pub(crate) fn locate(&self, url: &str) -> Option<Utf8PathBuf> {
+    let path = Utf8Path::new(transcript::local(url)?);
+
+    if path.is_absolute() {
+      return Some(path.into());
+    }
+
+    let thread = self.thread()?;
+
+    Some(self.model.threads().get(&thread)?.worktree.join(path))
+  }
+
   pub(crate) fn locked(&self) -> Option<&HarnessName> {
     self
       .thread()
@@ -1369,6 +1381,31 @@ mod tests {
   }
 
   #[test]
+  fn locate() {
+    #[track_caller]
+    fn case(state: &State, url: &str, expected: Option<&str>) {
+      assert_eq!(state.locate(url).as_deref().map(Utf8Path::as_str), expected);
+    }
+
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let worktree = state.model.threads()[&state.thread().unwrap()]
+      .worktree
+      .clone();
+
+    case(&state, "/foo/bar.rs", Some("/foo/bar.rs"));
+    case(&state, "file:///foo/bar.rs#L1", Some("/foo/bar.rs"));
+    case(&state, "/foo/bar.rs:1:2", Some("/foo/bar.rs"));
+    case(&state, "bar.rs", Some(worktree.join("bar.rs").as_str()));
+    case(&state, "bar.rs:12", Some(worktree.join("bar.rs").as_str()));
+    case(&state, "https://foo.com/bar", None);
+    case(&state, "mailto:foo", None);
+    case(&state, "#bar", None);
+  }
+
+  #[test]
   fn markdown() {
     let mut state = State::new();
 
@@ -1385,7 +1422,7 @@ mod tests {
 
         ## Agent
 
-        Done. The sidebar is a `SplitView` now, and rows draw their status through `RowStatus::Other`, so the glyphs match the rest of the app.
+        Done. [sidebar.rs](crates/mikage-ui/src/sidebar.rs) is a `SplitView` now, and rows draw their status through `RowStatus::Other`, so the glyphs match the rest of the app.
 
         ```rust
         SplitView::new(main)

@@ -490,7 +490,7 @@ fn populate(s: &mut State) -> Demo {
         ),
         tool(ToolCallStatus::Completed, "Run cargo test -p mikage-ui"),
         message(
-          "Done. The sidebar is a `SplitView` now, and rows draw their \
+          "Done. [sidebar.rs](crates/mikage-ui/src/sidebar.rs) is a `SplitView` now, and rows draw their \
            status through `RowStatus::Other`, so the glyphs match the rest \
            of the app.\n\n```rust\nSplitView::new(main)\n  \
            .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))\n  \

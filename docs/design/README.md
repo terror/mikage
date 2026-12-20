@@ -201,6 +201,7 @@ One primary button per surface. The send button counts as the composer's primary
 | `blush.wash` | #ff8fa314 | #b52d570d | (same) | approval top wash, Now count pill fill |
 | `danger` | #f07a72 | #b8352d | something failed | the word "Failed", the failure cross, destructive menu items |
 | `danger.wash` | #f07a7214 | #b8352d0f | (same) | failed-run block, destructive hover |
+| `link` | #0d9ab4 | #0a7c91 | a file you can open | file links in agent prose |
 | `logo.cheek` | #ff8fa3 | #ff8fa3 | the logo | logo cheeks only |
 
 - Blush never marks "working", "selected", "focused", "new" or "success".
@@ -260,9 +261,9 @@ Rules:
 - Every number that ticks or lines up in a column uses `.features("'tnum' 1")` **[ok]**.
 - Markdown inside an answer: paragraphs 12 apart; h1 = `title`, h2 and h3 = `heading`, 20 above
   and 8 below; lists indent 20, items 4 apart; blockquote 2pt rule in `line.strong` with
-  `ink.secondary` text; inline code `mono` at 0.88em on `fill.hover`, `radius-xs`, padding 1×5;
-  links in `ink` with a 1pt underline in `ink.tertiary`, never coloured. All through
-  `MarkdownStyle` builders **[ok]**.
+  `ink.secondary` text; inline code `mono` at 0.85em on `ink` at 10%, `radius-xs`, padding
+  1×4; links in `ink` with a 1pt underline in `ink.tertiary`; links to local files in `link`
+  at weight 500, underlined only on hover. All through `MarkdownStyle` builders **[ok]**.
 
 ## 6. Space, radius, lines and depth
 

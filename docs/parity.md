@@ -39,7 +39,7 @@ Thread
 | Assistant message | 6 below a turn's last message, hover fades in copy, fork, reply and the time | Copy and the time | partial |
 | Run fold | `Worked for 16s >` (14px gray) over a hairline; expands to thoughts and grouped tool rows; no run footer | Same | match |
 | Tool groups | 24-tall 14px rows: `Ran 2 commands` with terminal icon; reads and edits group the same way | 24-tall 14px rows grouped per kind | match |
-| Prose | 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4; file names render as teal (`rgb(13,154,180)`) 14/500 links with a language icon | Markdown at 14/22 | partial |
+| Prose | 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4; file names render as teal (`rgb(13,154,180)`) 14/500 links with a language icon | Same, without the language icon; file links open in the chosen editor | partial |
 
 Composer
 --------
