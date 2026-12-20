@@ -411,6 +411,12 @@ pub(crate) fn thread_row(
 
   let open = thread.state != ThreadState::Closed;
 
+  let meta = if open {
+    meta.group_opacity(1.0, 0.0)
+  } else {
+    meta
+  };
+
   let settle = open.then(|| {
     row()
       .key(format!("settle-{id}"))
@@ -418,7 +424,6 @@ pub(crate) fn thread_row(
       .px(space::SPACE_1_5)
       .center_y()
       .radius(radius::SM)
-      .fill(p.bg_sidebar)
       .hover_fill(p.fill_hover)
       .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .group_opacity(0.0, 1.0)
