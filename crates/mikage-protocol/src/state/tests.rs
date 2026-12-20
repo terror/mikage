@@ -1,0 +1,1904 @@
+use super::*;
+
+#[derive(Clone, Copy)]
+struct Ids {
+  approval: ApprovalId,
+  automation: AutomationId,
+  project: ProjectId,
+  run: RunId,
+  session: SessionId,
+  thread: ThreadId,
+}
+
+impl Ids {
+  fn approval_requested(&self) -> Event {
+    Event::ApprovalRequested {
+      detail: ToolDetail {
+        input: Some("foo".into()),
+        kind: ToolKind::Execute,
+        ..ToolDetail::default()
+      },
+      id: self.approval,
+      input: false,
+      options: vec![Self::option()],
+      session: self.session,
+      title: "baz".into(),
+    }
+  }
+
+  fn approval_resolved(&self) -> Event {
+    self.approval_selected("qux")
+  }
+
+  fn approval_selected(&self, option: &str) -> Event {
+    Event::ApprovalResolved {
+      id: self.approval,
+      response: ApprovalResponse::Selected {
+        option: option.into(),
+      },
+    }
+  }
+
+  fn automation_created(&self, destination: Destination) -> Event {
+    Event::AutomationCreated {
+      id: self.automation,
+      next: Some(Timestamp::from(1)),
+      spec: self.spec(destination),
+    }
+  }
+
+  fn config() -> ConfigOption {
+    ConfigOption {
+      category: None,
+      current: "bar".into(),
+      id: "foo".into(),
+      name: "baz".into(),
+      values: Vec::new(),
+    }
+  }
+
+  fn new() -> Self {
+    Self {
+      approval: ApprovalId::generate(),
+      automation: AutomationId::generate(),
+      project: ProjectId::generate(),
+      run: RunId::generate(),
+      session: SessionId::generate(),
+      thread: ThreadId::generate(),
+    }
+  }
+
+  fn option() -> ApprovalOption {
+    ApprovalOption {
+      id: "qux".into(),
+      kind: ApprovalOptionKind::AllowOnce,
+      name: "quux".into(),
+    }
+  }
+
+  fn project_created(&self) -> Event {
+    Event::ProjectCreated {
+      id: self.project,
+      name: "foo".into(),
+      root: "/foo".into(),
+    }
+  }
+
+  fn run_cancelled(&self) -> Event {
+    Event::RunCancelled { id: self.run }
+  }
+
+  fn run_completed(&self) -> Event {
+    Event::RunCompleted {
+      id: self.run,
+      stop_reason: StopReason::EndTurn,
+      transcript: vec![Item::Message { text: "bar".into() }].into(),
+    }
+  }
+
+  fn run_failed(&self) -> Event {
+    Event::RunFailed {
+      id: self.run,
+      message: "bar".into(),
+      transcript: Transcript::default(),
+    }
+  }
+
+  fn run_queued(&self) -> Event {
+    Event::RunQueued {
+      attachments: vec!["/foo".parse().unwrap()],
+      id: self.run,
+      origin: Origin::Agent {
+        thread: self.thread,
+      },
+      prompt: "foo".into(),
+      steer: false,
+      thread: self.thread,
+    }
+  }
+
+  fn run_started(&self) -> Event {
+    Event::RunStarted {
+      id: self.run,
+      prompt: "foo".into(),
+      session: self.session,
+    }
+  }
+
+  fn session(&self, events: impl IntoIterator<Item = Event>) -> Vec<Event> {
+    self.thread([self.session_started()].into_iter().chain(events))
+  }
+
+  fn session_ended(&self) -> Event {
+    Event::SessionEnded { id: self.session }
+  }
+
+  fn session_started(&self) -> Event {
+    Event::SessionStarted {
+      capabilities: [Capability::Steer].into_iter().collect(),
+      harness: "bar".parse().unwrap(),
+      id: self.session,
+      native: Some("foo".into()),
+      thread: self.thread,
+    }
+  }
+
+  fn spec(&self, destination: Destination) -> AutomationSpec {
+    AutomationSpec {
+      config: BTreeMap::new(),
+      destination,
+      harness: "foo".parse().unwrap(),
+      project: self.project,
+      prompt: "bar".into(),
+      schedule: Schedule::Once {
+        at: Timestamp::from(1),
+      },
+      title: "baz".into(),
+    }
+  }
+
+  fn thread(&self, events: impl IntoIterator<Item = Event>) -> Vec<Event> {
+    [self.project_created(), self.thread_created()]
+      .into_iter()
+      .chain(events)
+      .collect()
+  }
+
+  fn thread_closed(&self) -> Event {
+    Event::ThreadClosed { id: self.thread }
+  }
+
+  fn thread_created(&self) -> Event {
+    Event::ThreadCreated {
+      id: self.thread,
+      parent: None,
+      pending: false,
+      project: self.project,
+      title: "bar".into(),
+      worktree: "/baz".into(),
+    }
+  }
+
+  fn thread_pinned(&self) -> Event {
+    Event::ThreadPinned { id: self.thread }
+  }
+}
+
+#[test]
+fn accessors() {
+  let ids = Ids::new();
+
+  let probe = Probe {
+    account: None,
+    auth: Vec::new(),
+    message: None,
+    options: Vec::new(),
+    status: ProbeStatus::Ready,
+    support: None,
+    version: None,
+  };
+
+  let mut state = State::default();
+
+  for event in [
+    Event::HarnessProbed {
+      harness: "foo".parse().unwrap(),
+      probe: probe.clone(),
+    },
+    ids.project_created(),
+    ids.thread_created(),
+    ids.session_started(),
+    ids.run_started(),
+    ids.approval_requested(),
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.approvals().keys().collect::<Vec<_>>(),
+    [&ids.approval],
+  );
+
+  assert_eq!(state.harnesses(), &[("foo".parse().unwrap(), probe)].into(),);
+
+  assert_eq!(state.projects().keys().collect::<Vec<_>>(), [&ids.project]);
+
+  assert_eq!(state.sessions().keys().collect::<Vec<_>>(), [&ids.session]);
+}
+
+#[test]
+fn apply() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    ids.run_started(),
+    Event::ItemUpdated {
+      index: 0,
+      item: Item::Message { text: "foo".into() },
+      run: ids.run,
+    },
+    ids.approval_requested(),
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state
+      .pending_approvals()
+      .map(|(id, _)| *id)
+      .collect::<Vec<_>>(),
+    [ids.approval],
+  );
+
+  for event in [
+    ids.approval_resolved(),
+    ids.run_completed(),
+    Event::SessionCommands {
+      commands: vec![SlashCommand {
+        description: "foo".into(),
+        hint: Some("bar".into()),
+        name: "baz".into(),
+      }],
+      id: ids.session,
+    },
+    Event::SessionConfigured {
+      id: ids.session,
+      options: vec![Ids::config()],
+    },
+    Event::ThreadConfigured {
+      id: ids.thread,
+      option: "foo".into(),
+      value: "bar".into(),
+    },
+    Event::ThreadRenamed {
+      id: ids.thread,
+      title: "qux".into(),
+    },
+    ids.thread_pinned(),
+    Event::ThreadUnpinned { id: ids.thread },
+    ids.session_ended(),
+    ids.thread_closed(),
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.pending_approvals().count(), 0);
+
+  assert_eq!(
+    state,
+    State {
+      approvals: [(
+        ids.approval,
+        Approval {
+          detail: ToolDetail {
+            input: Some("foo".into()),
+            kind: ToolKind::Execute,
+            ..ToolDetail::default()
+          },
+          index: 1,
+          input: false,
+          options: vec![Ids::option()],
+          run: Some(ids.run),
+          session: ids.session,
+          state: ApprovalState::Resolved {
+            response: ApprovalResponse::Selected {
+              option: "qux".into(),
+            },
+          },
+          title: "baz".into(),
+        },
+      )]
+      .into(),
+      automations: BTreeMap::new(),
+      harnesses: BTreeMap::new(),
+      projects: [(
+        ids.project,
+        Project {
+          name: "foo".into(),
+          root: "/foo".into(),
+          scratch: false,
+        },
+      )]
+      .into(),
+      runs: [(
+        ids.run,
+        Run {
+          attachments: Vec::new(),
+          changes: Vec::new(),
+          checkpoint: None,
+          end: None,
+          origin: Origin::User,
+          prompt: "foo".into(),
+          rewound: false,
+          session: Some(ids.session),
+          state: RunState::Completed {
+            stop_reason: StopReason::EndTurn,
+          },
+          steer: false,
+          thread: ids.thread,
+          transcript: vec![Item::Message { text: "bar".into() }].into(),
+        },
+      )]
+      .into(),
+      sessions: [(
+        ids.session,
+        Session {
+          capabilities: [Capability::Steer].into_iter().collect(),
+          commands: vec![SlashCommand {
+            description: "foo".into(),
+            hint: Some("bar".into()),
+            name: "baz".into(),
+          }],
+          harness: "bar".parse().unwrap(),
+          native: Some("foo".into()),
+          options: vec![Ids::config()],
+          state: SessionState::Ended,
+          thread: ids.thread,
+        },
+      )]
+      .into(),
+      settings: Settings::default(),
+      tasks: BTreeMap::new(),
+      threads: [(
+        ids.thread,
+        Thread {
+          base: None,
+          branch: None,
+          changes: Vec::new(),
+          commit: None,
+          config: [("foo".into(), "bar".into())].into(),
+          harness: Some("bar".parse().unwrap()),
+          parent: None,
+          paused: false,
+          pinned: false,
+          project: ids.project,
+          remote: None,
+          state: ThreadState::Closed,
+          title: "qux".into(),
+          uncommitted: false,
+          viewed: None,
+          worktree: "/baz".into(),
+          worktree_state: WorktreeState::Ready,
+        },
+      )]
+      .into(),
+    },
+  );
+}
+
+#[test]
+fn approval_outside_run() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    ids.run_started(),
+    ids.run_completed(),
+    ids.approval_requested(),
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.approvals()[&ids.approval],
+    Approval {
+      detail: ToolDetail {
+        input: Some("foo".into()),
+        kind: ToolKind::Execute,
+        ..ToolDetail::default()
+      },
+      index: 0,
+      input: false,
+      options: vec![Ids::option()],
+      run: None,
+      session: ids.session,
+      state: ApprovalState::Pending,
+      title: "baz".into(),
+    },
+  );
+}
+
+#[track_caller]
+fn assert_rejected(events: &[Event], expected: &str) {
+  let mut state = State::default();
+
+  let (last, rest) = events.split_last().unwrap();
+
+  for event in rest {
+    state.apply(event).unwrap();
+  }
+
+  let before = state.clone();
+
+  assert_eq!(state.apply(last).unwrap_err().to_string(), expected);
+
+  assert_eq!(state, before);
+}
+
+#[test]
+fn automation() {
+  let ids = Ids::new();
+
+  let id = ids.automation;
+
+  let mut state = State::default();
+
+  for event in ids.thread([
+    ids.automation_created(Destination::NewThread),
+    Event::AutomationPaused { id },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.automations()[&id],
+    Automation {
+      next: None,
+      paused: true,
+      runs: Vec::new(),
+      skipped: None,
+      spec: ids.spec(Destination::NewThread),
+    },
+  );
+
+  for event in [
+    Event::AutomationResumed {
+      id,
+      next: Some(Timestamp::from(2)),
+    },
+    Event::AutomationSkipped {
+      id,
+      next: Some(Timestamp::from(3)),
+      reason: "foo".into(),
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.automations()[&id],
+    Automation {
+      next: Some(Timestamp::from(3)),
+      paused: false,
+      runs: Vec::new(),
+      skipped: Some("foo".into()),
+      spec: ids.spec(Destination::NewThread),
+    },
+  );
+
+  let destination = Destination::Thread { thread: ids.thread };
+
+  for event in [
+    ids.run_queued(),
+    Event::AutomationTriggered {
+      id,
+      next: Some(Timestamp::from(4)),
+      run: ids.run,
+      thread: ids.thread,
+    },
+    Event::AutomationUpdated {
+      id,
+      next: Some(Timestamp::from(5)),
+      spec: ids.spec(destination),
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.automations()[&id],
+    Automation {
+      next: Some(Timestamp::from(5)),
+      paused: false,
+      runs: vec![ids.run],
+      skipped: None,
+      spec: ids.spec(destination),
+    },
+  );
+
+  state.apply(&Event::AutomationDeleted { id }).unwrap();
+
+  assert!(state.automations().is_empty());
+}
+
+#[test]
+fn failed_run_keeps_transcript() {
+  let ids = Ids::new();
+
+  let transcript = Transcript::from(vec![Item::Message { text: "bar".into() }]);
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    ids.run_started(),
+    Event::RunFailed {
+      id: ids.run,
+      message: "baz".into(),
+      transcript: transcript.clone(),
+    },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.runs()[&ids.run].transcript, transcript);
+}
+
+#[test]
+fn pause() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.thread([]) {
+    state.apply(&event).unwrap();
+  }
+
+  for (event, paused) in [
+    (Event::QueuePaused { thread: ids.thread }, true),
+    (Event::QueueResumed { thread: ids.thread }, false),
+  ] {
+    state.apply(&event).unwrap();
+    assert_eq!(state.threads()[&ids.thread].paused, paused);
+  }
+}
+
+#[test]
+fn pin() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.thread([ids.thread_pinned()]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert!(state.threads()[&ids.thread].pinned);
+
+  state.apply(&ids.thread_closed()).unwrap();
+
+  assert!(!state.threads()[&ids.thread].pinned);
+}
+
+#[test]
+fn queue() {
+  #[track_caller]
+  fn case(events: &[fn(&Ids) -> Event], state: RunState, started: bool) {
+    let ids = Ids::new();
+
+    let mut actual = State::default();
+
+    for event in [
+      Ids::project_created,
+      Ids::thread_created,
+      Ids::session_started,
+      Ids::run_queued,
+    ]
+    .iter()
+    .chain(events)
+    {
+      actual.apply(&event(&ids)).unwrap();
+    }
+
+    assert_eq!(
+      actual.runs()[&ids.run],
+      Run {
+        attachments: vec!["/foo".parse().unwrap()],
+        changes: Vec::new(),
+        checkpoint: None,
+        end: None,
+        origin: Origin::Agent { thread: ids.thread },
+        prompt: "foo".into(),
+        rewound: false,
+        session: started.then_some(ids.session),
+        state,
+        steer: false,
+        thread: ids.thread,
+        transcript: Transcript::default(),
+      },
+    );
+  }
+
+  case(&[], RunState::Queued, false);
+
+  case(&[Ids::run_cancelled], RunState::Cancelled, false);
+
+  case(
+    &[Ids::run_failed],
+    RunState::Failed {
+      message: "bar".into(),
+    },
+    false,
+  );
+
+  case(&[Ids::run_started], RunState::Running, true);
+
+  case(
+    &[Ids::run_started, Ids::run_failed],
+    RunState::Failed {
+      message: "bar".into(),
+    },
+    true,
+  );
+}
+
+#[test]
+fn rewind() {
+  let earlier = RunId::generate();
+
+  let ids = Ids::new();
+
+  let later = Ids {
+    run: RunId::generate(),
+    ..ids
+  };
+
+  let elsewhere = Ids {
+    run: RunId::generate(),
+    session: SessionId::generate(),
+    thread: ThreadId::generate(),
+    ..ids
+  };
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    Event::RunStarted {
+      id: earlier,
+      prompt: "foo".into(),
+      session: ids.session,
+    },
+    Event::RunFailed {
+      id: earlier,
+      message: "bar".into(),
+      transcript: Transcript::default(),
+    },
+    ids.run_queued(),
+    Event::RunCheckpointed {
+      checkpoint: "baz".into(),
+      id: ids.run,
+    },
+    ids.run_started(),
+    Event::RunDiffed {
+      checkpoint: "qux".into(),
+      files: vec![FileChange {
+        additions: 1,
+        deletions: 2,
+        path: "foo".into(),
+      }],
+      id: ids.run,
+    },
+    ids.run_completed(),
+    later.run_started(),
+    later.run_completed(),
+    elsewhere.thread_created(),
+    elsewhere.session_started(),
+    elsewhere.run_started(),
+    elsewhere.run_completed(),
+    Event::ThreadRewound {
+      run: ids.run,
+      thread: ids.thread,
+    },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.runs()[&ids.run],
+    Run {
+      attachments: vec!["/foo".parse().unwrap()],
+      changes: vec![FileChange {
+        additions: 1,
+        deletions: 2,
+        path: "foo".into(),
+      }],
+      checkpoint: Some("baz".into()),
+      end: Some("qux".into()),
+      origin: Origin::Agent { thread: ids.thread },
+      prompt: "foo".into(),
+      rewound: true,
+      session: Some(ids.session),
+      state: RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      steer: false,
+      thread: ids.thread,
+      transcript: vec![Item::Message { text: "bar".into() }].into(),
+    },
+  );
+
+  assert_eq!(
+    state
+      .runs()
+      .iter()
+      .map(|(id, run)| (*id, run.rewound))
+      .collect::<Vec<(RunId, bool)>>(),
+    [
+      (earlier, false),
+      (ids.run, true),
+      (later.run, true),
+      (elsewhere.run, false),
+    ],
+  );
+
+  assert_eq!(state.sessions()[&ids.session].native, None);
+
+  assert_eq!(
+    state.sessions()[&elsewhere.session].native,
+    Some("foo".into()),
+  );
+}
+
+#[test]
+fn steer() {
+  let ids = Ids::new();
+
+  let (queued, steered) = (RunId::generate(), RunId::generate());
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    ids.run_queued(),
+    ids.run_started(),
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: queued,
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: false,
+      thread: ids.thread,
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: steered,
+      origin: Origin::User,
+      prompt: "bar".into(),
+      steer: true,
+      thread: ids.thread,
+    },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state
+      .queue(ids.thread)
+      .into_iter()
+      .map(|(id, run)| (id, run.steer))
+      .collect::<Vec<(RunId, bool)>>(),
+    [(steered, true), (queued, false)],
+  );
+}
+
+#[test]
+fn task() {
+  let ids = Ids::new();
+
+  let (child, task, wake) =
+    (ThreadId::generate(), TaskId::generate(), RunId::generate());
+
+  let mut state = State::default();
+
+  for event in ids.thread([
+    Event::ThreadCreated {
+      id: child,
+      parent: Some(ids.thread),
+      pending: false,
+      project: ids.project,
+      title: "foo".into(),
+      worktree: "/baz".into(),
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: ids.run,
+      origin: Origin::Task { task },
+      prompt: "foo".into(),
+      steer: false,
+      thread: child,
+    },
+    Event::TaskCreated {
+      child,
+      id: task,
+      parent: ids.thread,
+      parent_run: None,
+      run: ids.run,
+      title: "foo".into(),
+    },
+    Event::TaskEnded {
+      id: task,
+      state: TaskState::Completed {
+        result: "bar".into(),
+      },
+      wake: Some(wake),
+    },
+    Event::TaskAcknowledged { id: task },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.threads()[&child].parent, Some(ids.thread));
+
+  assert_eq!(
+    state.tasks()[&task],
+    Task {
+      acknowledged: true,
+      child,
+      parent: ids.thread,
+      parent_run: None,
+      run: ids.run,
+      state: TaskState::Completed {
+        result: "bar".into(),
+      },
+      title: "foo".into(),
+      wake: Some(wake),
+    },
+  );
+
+  for (state_, expected) in [
+    (TaskState::Cancelled, format!("task `{task}` already ended")),
+    (
+      TaskState::Running,
+      format!("task `{task}` cannot end as running"),
+    ),
+  ] {
+    assert_eq!(
+      state
+        .clone()
+        .apply(&Event::TaskEnded {
+          id: task,
+          state: state_,
+          wake: None,
+        })
+        .unwrap_err()
+        .to_string(),
+      expected,
+    );
+  }
+}
+
+#[test]
+fn unread() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.session([ids.run_started()]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.unread(ids.thread), None);
+
+  state.apply(&ids.run_completed()).unwrap();
+
+  assert_eq!(state.unread(ids.thread), Some(ids.run));
+
+  let other = RunId::generate();
+
+  assert_eq!(
+    state
+      .apply(&Event::ThreadViewed {
+        run: other,
+        thread: ids.thread,
+      })
+      .unwrap_err()
+      .to_string(),
+    format!("run `{other}` not found"),
+  );
+
+  state
+    .apply(&Event::ThreadViewed {
+      run: ids.run,
+      thread: ids.thread,
+    })
+    .unwrap();
+
+  assert_eq!(state.unread(ids.thread), None);
+}
+
+#[test]
+fn worktree_changed() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  let files = vec![FileChange {
+    additions: 1,
+    deletions: 2,
+    path: "foo".into(),
+  }];
+
+  for event in [
+    ids.project_created(),
+    Event::ThreadCreated {
+      id: ids.thread,
+      parent: None,
+      pending: true,
+      project: ids.project,
+      title: "bar".into(),
+      worktree: "/baz".into(),
+    },
+    Event::WorktreeAdded {
+      base: Some("qux".into()),
+      branch: Some("quux".into()),
+      remote: Some("corge".into()),
+      thread: ids.thread,
+    },
+    Event::WorktreeChanged {
+      files: files.clone(),
+      thread: ids.thread,
+      uncommitted: true,
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  let thread = &state.threads()[&ids.thread];
+
+  assert_eq!(thread.base.as_deref(), Some("qux"));
+
+  assert_eq!(thread.branch.as_deref(), Some("quux"));
+
+  assert_eq!(thread.remote.as_deref(), Some("corge"));
+
+  assert_eq!(thread.changes, files);
+
+  assert!(thread.uncommitted);
+}
+
+#[test]
+fn worktree() {
+  #[track_caller]
+  fn case(event: fn(ThreadId) -> Event, expected: &WorktreeState) {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      Event::ThreadCreated {
+        id: ids.thread,
+        parent: None,
+        pending: true,
+        project: ids.project,
+        title: "bar".into(),
+        worktree: "/baz".into(),
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.threads()[&ids.thread].worktree_state,
+      WorktreeState::Adding,
+    );
+
+    let event = event(ids.thread);
+
+    state.apply(&event).unwrap();
+
+    assert_eq!(state.threads()[&ids.thread].worktree_state, *expected);
+
+    assert_eq!(
+      state.apply(&event).unwrap_err().to_string(),
+      format!("thread `{}` has no worktree being added", ids.thread),
+    );
+  }
+
+  case(
+    |thread| Event::WorktreeAdded {
+      base: None,
+      branch: None,
+      remote: None,
+      thread,
+    },
+    &WorktreeState::Ready,
+  );
+
+  case(
+    |thread| Event::WorktreeFailed {
+      message: "foo".into(),
+      thread,
+    },
+    &WorktreeState::Failed {
+      message: "foo".into(),
+    },
+  );
+
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in [
+    ids.project_created(),
+    Event::ThreadCreated {
+      id: ids.thread,
+      parent: None,
+      pending: true,
+      project: ids.project,
+      title: "bar".into(),
+      worktree: "/baz".into(),
+    },
+    Event::WorktreeSetup {
+      command: "foo".into(),
+      thread: ids.thread,
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.threads()[&ids.thread].worktree_state,
+    WorktreeState::Setup {
+      command: "foo".into(),
+    },
+  );
+
+  state
+    .apply(&Event::WorktreeAdded {
+      base: None,
+      branch: None,
+      remote: None,
+      thread: ids.thread,
+    })
+    .unwrap();
+
+  assert_eq!(
+    state.threads()[&ids.thread].worktree_state,
+    WorktreeState::Ready,
+  );
+}
+
+#[test]
+fn check() {
+  #[track_caller]
+  fn case(events: &[Event], expected: Option<&str>) {
+    let mut state = State::default();
+
+    for event in events {
+      state.apply(event).unwrap();
+    }
+
+    assert_eq!(
+      state
+        .check()
+        .err()
+        .map(|error| error.to_string())
+        .as_deref(),
+      expected,
+    );
+  }
+
+  let ids = Ids::new();
+
+  let other = Ids {
+    run: RunId::generate(),
+    session: SessionId::generate(),
+    ..ids
+  };
+
+  case(
+    &ids.session([ids.run_started(), ids.approval_requested()]),
+    None,
+  );
+
+  case(
+    &ids.session([ids.approval_requested()]),
+    Some(&format!(
+      "approval `{}` is pending outside a running run",
+      ids.approval,
+    )),
+  );
+
+  case(
+    &ids.session([
+      other.session_started(),
+      ids.run_started(),
+      other.run_started(),
+    ]),
+    Some(&format!(
+      "thread `{}` has more than one running run",
+      ids.thread,
+    )),
+  );
+}
+
+#[test]
+fn commit() {
+  let ids = Ids::new();
+
+  let other = ThreadId::generate();
+
+  let mut state = State::default();
+
+  let committing = Event::WorktreeCommitting {
+    message: "foo".into(),
+    push: true,
+    thread: ids.thread,
+  };
+
+  for event in ids.thread([
+    Event::ThreadCreated {
+      id: other,
+      parent: Some(ids.thread),
+      pending: false,
+      project: ids.project,
+      title: "qux".into(),
+      worktree: "/baz".into(),
+    },
+    Event::WorktreeChanged {
+      files: Vec::new(),
+      thread: ids.thread,
+      uncommitted: true,
+    },
+    Event::WorktreeChanged {
+      files: Vec::new(),
+      thread: other,
+      uncommitted: true,
+    },
+    committing.clone(),
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.threads()[&ids.thread].commit,
+    Some(CommitState::Committing { push: true }),
+  );
+
+  state
+    .apply(&Event::WorktreeCommitted {
+      commit: "bar".into(),
+      pushed: true,
+      thread: ids.thread,
+    })
+    .unwrap();
+
+  assert_eq!(
+    state.threads()[&ids.thread].commit,
+    Some(CommitState::Committed {
+      commit: "bar".into(),
+      pushed: true,
+    }),
+  );
+
+  assert_eq!(
+    state
+      .threads()
+      .values()
+      .map(|thread| thread.uncommitted)
+      .collect::<Vec<bool>>(),
+    [false, false],
+  );
+
+  for event in [
+    Event::WorktreeChanged {
+      files: Vec::new(),
+      thread: other,
+      uncommitted: true,
+    },
+    committing,
+    Event::WorktreeCommitFailed {
+      commit: Some("qux".into()),
+      message: "baz".into(),
+      thread: ids.thread,
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert!(!state.threads()[&other].uncommitted);
+
+  assert_eq!(
+    state.threads()[&ids.thread].commit,
+    Some(CommitState::Failed {
+      message: "baz".into(),
+    }),
+  );
+}
+
+#[test]
+fn errors() {
+  let ids = Ids::new();
+
+  let Ids {
+    approval,
+    automation,
+    project,
+    run,
+    session,
+    thread,
+  } = ids;
+
+  let other = Ids {
+    project: ProjectId::generate(),
+    run: RunId::generate(),
+    ..ids
+  };
+
+  assert_rejected(
+    &[ids.project_created(), ids.project_created()],
+    &format!("project `{project}` already exists"),
+  );
+
+  assert_rejected(
+    &[ids.project_created(), other.project_created()],
+    "project already exists at `/foo`",
+  );
+
+  assert_rejected(
+    &[
+      Event::ScratchCreated {
+        id: ids.project,
+        root: "/foo".into(),
+      },
+      Event::ScratchCreated {
+        id: other.project,
+        root: "/bar".into(),
+      },
+    ],
+    &format!("scratch project `{project}` already exists"),
+  );
+
+  assert_rejected(
+    &[ids.thread_created()],
+    &format!("project `{project}` not found"),
+  );
+
+  assert_rejected(
+    &[Event::SettingChanged {
+      key: SettingKey::Harness,
+      scope: Scope::Project(project),
+      value: None,
+    }],
+    &format!("project `{project}` not found"),
+  );
+
+  assert_rejected(
+    &[
+      ids.project_created(),
+      Event::SettingChanged {
+        key: SettingKey::Reprobe,
+        scope: Scope::Project(project),
+        value: None,
+      },
+    ],
+    &format!(
+      "setting `harness.reprobe` cannot be set in scope `project:{project}`"
+    ),
+  );
+
+  assert_rejected(
+    &[Event::SettingChanged {
+      key: SettingKey::Reprobe,
+      scope: Scope::Global,
+      value: Some("foo".into()),
+    }],
+    "setting `harness.reprobe` must be a whole number of minutes from 1, \
+    not `foo`",
+  );
+
+  assert_rejected(
+    &ids.session([ids.run_started(), ids.run_completed(), ids.run_started()]),
+    &format!("run `{run}` already exists"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.run_started(), ids.run_completed(), ids.run_failed()]),
+    &format!("run `{run}` already finished"),
+  );
+
+  assert_rejected(&[ids.run_completed()], &format!("run `{run}` not found"));
+
+  assert_rejected(
+    &ids.thread([ids.run_queued(), ids.run_queued()]),
+    &format!("run `{run}` already exists"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.run_queued(), ids.run_cancelled(), ids.run_cancelled()]),
+    &format!("run `{run}` is not queued"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.run_queued(), ids.run_cancelled(), ids.run_failed()]),
+    &format!("run `{run}` already finished"),
+  );
+
+  let elsewhere = Ids {
+    thread: ThreadId::generate(),
+    ..ids
+  };
+
+  assert_rejected(
+    &ids.session([
+      elsewhere.thread_created(),
+      elsewhere.run_queued(),
+      ids.run_started(),
+    ]),
+    &format!(
+      "session `{session}` does not belong to thread `{}`",
+      elsewhere.thread,
+    ),
+  );
+
+  assert_rejected(
+    &ids.session([ids.run_started(), other.run_started()]),
+    &format!("session `{session}` has a running run"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.run_started(), ids.session_ended()]),
+    &format!("session `{session}` has a running run"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.approval_requested(), ids.approval_requested()]),
+    &format!("approval `{approval}` already exists"),
+  );
+
+  assert_rejected(
+    &[ids.approval_resolved()],
+    &format!("approval `{approval}` not found"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.approval_requested(), ids.approval_selected("foo")]),
+    &format!("approval `{approval}` has no option `foo`"),
+  );
+
+  assert_rejected(
+    &ids.session([
+      ids.approval_requested(),
+      ids.approval_resolved(),
+      ids.approval_resolved(),
+    ]),
+    &format!("approval `{approval}` already resolved"),
+  );
+
+  assert_rejected(
+    &ids.session([
+      ids.approval_requested(),
+      Event::ApprovalExpired {
+        id: ids.approval,
+        reason: "foo".into(),
+      },
+      ids.approval_resolved(),
+    ]),
+    &format!("approval `{approval}` expired"),
+  );
+
+  assert_rejected(
+    &[ids.approval_requested()],
+    &format!("session `{session}` not found"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.session_ended(), ids.approval_requested()]),
+    &format!("session `{session}` already ended"),
+  );
+
+  assert_rejected(
+    &[ids.session_ended()],
+    &format!("session `{session}` not found"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.session_ended(), ids.session_ended()]),
+    &format!("session `{session}` already ended"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.session_started()]),
+    &format!("session `{session}` already exists"),
+  );
+
+  assert_rejected(
+    &[ids.session_started()],
+    &format!("thread `{thread}` not found"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.thread_closed(), ids.session_started()]),
+    &format!("thread `{thread}` is closed"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.thread_closed(), ids.thread_closed()]),
+    &format!("thread `{thread}` is closed"),
+  );
+
+  assert_rejected(
+    &ids.session([ids.thread_closed()]),
+    &format!("thread `{thread}` has running sessions"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.thread_created()]),
+    &format!("thread `{thread}` already exists"),
+  );
+
+  assert_rejected(
+    &[Event::ThreadRenamed {
+      id: thread,
+      title: "foo".into(),
+    }],
+    &format!("thread `{thread}` not found"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::ThreadRenamed {
+      id: thread,
+      title: " ".into(),
+    }]),
+    &format!("thread `{thread}` title is empty"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.thread_closed(), ids.thread_pinned()]),
+    &format!("thread `{thread}` is closed"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.thread_pinned(), ids.thread_pinned()]),
+    &format!("thread `{thread}` is already pinned"),
+  );
+
+  assert_rejected(
+    &[Event::ThreadUnpinned { id: thread }],
+    &format!("thread `{thread}` not found"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::ThreadUnpinned { id: thread }]),
+    &format!("thread `{thread}` is not pinned"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::QueuePaused { thread }, Event::QueuePaused { thread }]),
+    &format!("thread `{thread}` queue is already paused"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::QueueResumed { thread }]),
+    &format!("thread `{thread}` queue is not paused"),
+  );
+
+  let rewound = Event::ThreadRewound { run, thread };
+
+  assert_rejected(
+    &ids.thread([
+      elsewhere.thread_created(),
+      elsewhere.run_queued(),
+      elsewhere.run_cancelled(),
+      rewound.clone(),
+    ]),
+    &format!("run `{run}` not found"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      ids.run_queued(),
+      ids.run_cancelled(),
+      rewound.clone(),
+      rewound.clone(),
+    ]),
+    &format!("run `{run}` is already rewound"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.run_queued(), rewound.clone()]),
+    &format!("thread `{thread}` has a queued or running run"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      ids.run_queued(),
+      ids.run_cancelled(),
+      ids.thread_closed(),
+      rewound,
+    ]),
+    &format!("thread `{thread}` is closed"),
+  );
+
+  assert_rejected(
+    &ids.session([
+      ids.run_started(),
+      Event::RunCheckpointed {
+        checkpoint: "foo".into(),
+        id: run,
+      },
+    ]),
+    &format!("run `{run}` is not queued"),
+  );
+
+  let diffed = Event::RunDiffed {
+    checkpoint: "foo".into(),
+    files: Vec::new(),
+    id: run,
+  };
+
+  assert_rejected(
+    &ids.session([ids.run_started(), diffed.clone()]),
+    &format!("run `{run}` has no checkpoint"),
+  );
+
+  assert_rejected(
+    &ids.session([
+      ids.run_queued(),
+      Event::RunCheckpointed {
+        checkpoint: "foo".into(),
+        id: run,
+      },
+      ids.run_started(),
+      diffed.clone(),
+      diffed,
+    ]),
+    &format!("run `{run}` already has an end checkpoint"),
+  );
+
+  let committing = Event::WorktreeCommitting {
+    message: "foo".into(),
+    push: false,
+    thread,
+  };
+
+  assert_rejected(
+    &ids.thread([committing.clone(), committing.clone()]),
+    &format!("thread `{thread}` already has a commit in progress"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::WorktreeCommitFailed {
+      commit: None,
+      message: "bar".into(),
+      thread,
+    }]),
+    &format!("thread `{thread}` has no commit in progress"),
+  );
+
+  assert_rejected(
+    &[
+      ids.project_created(),
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: true,
+        project,
+        title: "bar".into(),
+        worktree: "/baz".into(),
+      },
+      committing,
+    ],
+    &format!("thread `{thread}` has no ready worktree"),
+  );
+  let elsewhere = Ids {
+    project: ProjectId::generate(),
+    thread: ThreadId::generate(),
+    ..ids
+  };
+
+  let destination = Destination::Thread { thread };
+
+  let sibling = Ids {
+    thread: ThreadId::generate(),
+    ..ids
+  };
+
+  let empty = |title: &str, prompt: &str| Event::AutomationCreated {
+    id: automation,
+    next: None,
+    spec: AutomationSpec {
+      prompt: prompt.into(),
+      title: title.into(),
+      ..ids.spec(Destination::NewThread)
+    },
+  };
+
+  for (events, expected) in [
+    (
+      vec![
+        ids.project_created(),
+        ids.automation_created(Destination::NewThread),
+        ids.automation_created(Destination::NewThread),
+      ],
+      format!("automation `{automation}` already exists"),
+    ),
+    (
+      vec![ids.project_created(), empty(" ", "bar")],
+      format!("automation `{automation}` title is empty"),
+    ),
+    (
+      vec![ids.project_created(), empty("foo", " ")],
+      format!("automation `{automation}` prompt is empty"),
+    ),
+    (
+      vec![ids.automation_created(Destination::NewThread)],
+      format!("project `{project}` not found"),
+    ),
+    (
+      vec![ids.project_created(), ids.automation_created(destination)],
+      format!("thread `{thread}` not found"),
+    ),
+    (
+      ids.thread([ids.thread_closed(), ids.automation_created(destination)]),
+      format!("thread `{thread}` is closed"),
+    ),
+    (
+      vec![
+        ids.project_created(),
+        Event::ProjectCreated {
+          id: elsewhere.project,
+          name: "foo".into(),
+          root: "/bar".into(),
+        },
+        elsewhere.thread_created(),
+        ids.automation_created(Destination::Thread {
+          thread: elsewhere.thread,
+        }),
+      ],
+      format!(
+        "thread `{}` is not in project `{project}`",
+        elsewhere.thread,
+      ),
+    ),
+    (
+      vec![Event::AutomationPaused { id: automation }],
+      format!("automation `{automation}` not found"),
+    ),
+    (
+      vec![
+        ids.project_created(),
+        ids.automation_created(Destination::NewThread),
+        Event::AutomationPaused { id: automation },
+        Event::AutomationPaused { id: automation },
+      ],
+      format!("automation `{automation}` is already paused"),
+    ),
+    (
+      vec![
+        ids.project_created(),
+        ids.automation_created(Destination::NewThread),
+        Event::AutomationResumed {
+          id: automation,
+          next: None,
+        },
+      ],
+      format!("automation `{automation}` is not paused"),
+    ),
+    (
+      ids.thread([
+        sibling.thread_created(),
+        ids.run_queued(),
+        ids.automation_created(Destination::NewThread),
+        Event::AutomationTriggered {
+          id: automation,
+          next: None,
+          run,
+          thread: sibling.thread,
+        },
+      ]),
+      format!("run `{run}` not found"),
+    ),
+    (
+      ids.thread([
+        ids.run_queued(),
+        Event::AutomationTriggered {
+          id: automation,
+          next: None,
+          run,
+          thread,
+        },
+      ]),
+      format!("automation `{automation}` not found"),
+    ),
+    (
+      vec![
+        ids.project_created(),
+        Event::AutomationUpdated {
+          id: automation,
+          next: None,
+          spec: ids.spec(Destination::NewThread),
+        },
+      ],
+      format!("automation `{automation}` not found"),
+    ),
+    (
+      vec![
+        ids.project_created(),
+        ids.automation_created(Destination::NewThread),
+        Event::AutomationUpdated {
+          id: automation,
+          next: None,
+          spec: ids.spec(destination),
+        },
+      ],
+      format!("thread `{thread}` not found"),
+    ),
+    (
+      vec![Event::AutomationDeleted { id: automation }],
+      format!("automation `{automation}` not found"),
+    ),
+  ] {
+    assert_rejected(&events, &expected);
+  }
+}
+
+#[test]
+fn settings() {
+  #[track_caller]
+  fn change(state: &mut State, scope: Scope, key: &SettingKey, value: &str) {
+    state
+      .apply(&Event::SettingChanged {
+        key: key.clone(),
+        scope,
+        value: (!value.is_empty()).then(|| key.value(value)),
+      })
+      .unwrap();
+  }
+
+  fn resolved(
+    entries: &[(&SettingKey, &str, Option<Scope>)],
+  ) -> BTreeMap<SettingKey, Resolved> {
+    entries
+      .iter()
+      .map(|(key, value, source)| {
+        (
+          (*key).clone(),
+          Resolved {
+            source: *source,
+            value: key.value(value),
+          },
+        )
+      })
+      .collect()
+  }
+
+  let ids = Ids::new();
+
+  let other = ProjectId::generate();
+
+  let (global, project) = (Scope::Global, Scope::Project(ids.project));
+
+  let (foo, bar) = (
+    "foo".parse::<HarnessName>().unwrap(),
+    "bar".parse::<HarnessName>().unwrap(),
+  );
+
+  let option = |harness: &HarnessName, option: &str| SettingKey::Option {
+    harness: harness.clone(),
+    option: option.into(),
+  };
+
+  let (harness, reprobe) = (SettingKey::Harness, SettingKey::Reprobe);
+
+  let (foo_baz, foo_qux, bar_baz) = (
+    option(&foo, "baz"),
+    option(&foo, "qux"),
+    option(&bar, "baz"),
+  );
+
+  let mut state = State::default();
+
+  for event in [
+    ids.project_created(),
+    Event::ProjectCreated {
+      id: other,
+      name: "bar".into(),
+      root: "/bar".into(),
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  let settings = state.settings();
+
+  assert_eq!(
+    settings.harness(Some(ids.project)),
+    "claude-code".parse().unwrap()
+  );
+
+  assert_eq!(settings.config(Some(ids.project), &foo), BTreeMap::new());
+
+  assert_eq!(settings.reprobe(), Duration::from_mins(5));
+
+  assert_eq!(settings.resolve(project, &foo_baz), None);
+
+  assert_eq!(
+    settings.resolved(project),
+    resolved(&[(&harness, "claude-code", None), (&reprobe, "5", None)]),
+  );
+
+  change(&mut state, global, &harness, "foo");
+
+  change(&mut state, global, &foo_baz, "a");
+
+  change(&mut state, global, &foo_qux, "b");
+
+  change(&mut state, global, &bar_baz, "c");
+
+  change(&mut state, project, &harness, "bar");
+
+  change(&mut state, project, &foo_qux, "d");
+
+  change(&mut state, global, &reprobe, "2");
+
+  let settings = state.settings();
+
+  assert_eq!(settings.harness(None), foo);
+
+  assert_eq!(settings.harness(Some(ids.project)), bar);
+
+  assert_eq!(settings.harness(Some(other)), foo);
+
+  assert_eq!(
+    settings.config(Some(ids.project), &foo),
+    [("baz".into(), "a".into()), ("qux".into(), "d".into())].into(),
+  );
+
+  assert_eq!(
+    settings.config(Some(other), &foo),
+    [("baz".into(), "a".into()), ("qux".into(), "b".into())].into(),
+  );
+
+  assert_eq!(
+    settings.config(Some(ids.project), &bar),
+    [("baz".into(), "c".into())].into(),
+  );
+
+  assert_eq!(settings.reprobe(), Duration::from_mins(2));
+
+  assert_eq!(settings.get(project, &harness), Some(&"bar".into()));
+
+  assert_eq!(settings.get(project, &reprobe), None);
+
+  assert_eq!(
+    settings.resolved(project),
+    resolved(&[
+      (&harness, "bar", Some(project)),
+      (&bar_baz, "c", Some(global)),
+      (&foo_baz, "a", Some(global)),
+      (&foo_qux, "d", Some(project)),
+      (&reprobe, "2", Some(global)),
+    ]),
+  );
+
+  change(&mut state, project, &harness, "");
+
+  change(&mut state, project, &foo_qux, "");
+
+  change(&mut state, global, &bar_baz, "");
+
+  change(&mut state, global, &reprobe, "");
+
+  assert_eq!(
+    state.settings().resolved(project),
+    resolved(&[
+      (&harness, "foo", Some(global)),
+      (&foo_baz, "a", Some(global)),
+      (&foo_qux, "b", Some(global)),
+      (&reprobe, "5", None),
+    ]),
+  );
+}

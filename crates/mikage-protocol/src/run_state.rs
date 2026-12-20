@@ -9,3 +9,9 @@ pub enum RunState {
   Queued,
   Running,
 }
+
+impl RunState {
+  pub fn is_active(&self) -> bool {
+    matches!(self, Self::Queued | Self::Running)
+  }
+}

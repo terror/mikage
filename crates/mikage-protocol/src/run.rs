@@ -15,3 +15,22 @@ pub struct Run {
   pub thread: ThreadId,
   pub transcript: Transcript,
 }
+
+impl Run {
+  pub fn queued(thread: ThreadId, prompt: String) -> Self {
+    Self {
+      attachments: Vec::new(),
+      changes: Vec::new(),
+      checkpoint: None,
+      end: None,
+      origin: Origin::User,
+      prompt,
+      rewound: false,
+      session: None,
+      state: RunState::Queued,
+      steer: false,
+      thread,
+      transcript: Transcript::default(),
+    }
+  }
+}
