@@ -31,12 +31,12 @@ Summary
 | [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
 | [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 12 | 30 | 35 | 0 | 5 | 82 |
-| [Providers](#providers) | 8 | 40 | 35 | 3 | 1 | 87 |
+| [Providers](#providers) | 8 | 42 | 33 | 3 | 1 | 87 |
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
 | [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 79 | 250 | 578 | 17 | 35 | 959 |
+| **Total** | 79 | 252 | 576 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
@@ -157,7 +157,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 ### Empty states and onboarding
 
 - `partial` **First-run gate** (core). With no projects the app shows the `Point me at a folder.` empty state (empty_state.rs). There is no welcome wizard gate and no record of onboarding completion. Connection states are in the footer and banner (flows `app.connect`).
-- `missing` **Welcome page** (core). No onboarding. Harness readiness is only visible as `Sign in to NAME` or `NAME is unavailable` notices in the composer strip (flows `app.composer.strip`, `harness.probe`).
+- `missing` **Welcome page** (core). No onboarding. Harness readiness shows in Settings → Providers and as notices in the composer strip (flows `app.settings.providers`, `app.composer.strip`, `harness.probe`).
 - `done` **No projects hero** (core). `Point me at a folder.` / `mikage runs coding agents in your projects. Each thread gets its own worktree.` with `Open folder…  ⌘O` and `Start without a project  ⌥⌘N` (empty_state.rs; flows `app.project.open`). The copy follows design §9.22. Not present: the sidebar "No projects yet"/"No threads yet" lines (the sidebar list is just empty).
 - `done` **No active thread** (common). With nothing selected the main view falls back to the first project's hero (state.rs, flows `app.hero`). Drafts are local, so "Couldn't start a new thread" cannot happen.
 - `n/a` **Hosted empty states** (niche). No hosted relay. The app talks to a local `mikage serve` (flows `app.connect`).
@@ -278,7 +278,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 ### Links, banners and settings
 
 - `missing` **Prompt links** (common). No URL scheme or prefill entry point.
-- `partial` **System banners above the composer** (common). The strip shows "Sign in to NAME" or "NAME is unavailable" from the probe, worktree progress and failure (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/composer.rs; flow `app.composer.strip`); offline is a top banner plus the offline placeholder and an empty send button (flow `app.offline`). Missing: "not installed" with setup help, a Refresh action (re-probe), dismiss, "known broken version", "No models are available"; "Environment disconnected" on the send button.
+- `partial` **System banners above the composer** (common). The strip shows the harness notice (signed out, not installed, needs attention, unavailable, turned off, broken or unsupported version) with Refresh and Open provider setup, worktree progress and failure (crates/mikage-ui/src/component/composer.rs; flow `app.composer.strip`); offline is a top banner plus the offline placeholder and an empty send button (flow `app.offline`). Missing: dismiss, "No models are available"; "Environment disconnected" on the send button.
 - `missing` **Read aloud** (niche). No text-to-speech.
 - `partial` **Composer keybindings** (core). Bound: ⌘N and ⇧⌘N new thread, ⌥⌘N without a project, Escape stop, ⇧⌘A go to what needs you, ⌘1–9 threads, ⌘K palette (crates/mikage-ui/src/view.rs; crates/mikage-ui/src/action.rs). Missing: ⌘S stash, ⇧⌘M model, ⇧⌘E effort and ⌃⇧,/., permissions, ⇧⌘X workspace, ⇧⌘G branch, ⇧⌘L, ⇧⌘D dictation, ⌘Enter/⌥⌘Enter variants, Ctrl+Enter and ⇧⌘Enter queue keys, ⌥↑; bindings are not remappable. ⇧⌘A means "go to what needs you" in mikage, not permissions.
 - `partial` **Composer settings** (common). Settings → General has a Composer section with "Send shortcut" (crates/mikage-ui/src/component/settings.rs; flow `app.settings`). Missing: a Chat pane, Rich text composer, Resize image attachments, Show skills in slash menu and Follow-up behavior.
@@ -420,7 +420,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Settings, Providers page
 
-- `missing` **Provider list** (core). Settings has only General and Appearance (`crates/mikage-ui/src/component/settings.rs`, `app.settings`; `--scene settings`). The data exists: `State::harnesses()` holds each probe (status, version, auth methods, options). Probes run only at startup and again after a session starts for a harness that was not ready (`crates/mikage-orchestration/src/orchestrator.rs`, `harness.probe`), so there is no "Checked 1h ago" or refresh.
+- `partial` **Provider list** (core). Settings → Providers (`crates/mikage-ui/src/component/providers.rs`, `app.settings.providers`, `--scene providers`) lists every harness with its brand mark, label, version and status line, the probe's message, `Updated … ago` and Refresh (`probe`, `harness.probe`); `No providers configured.` when empty. Missing: the enable switch and the instance card behind each row (harnesses are still edited in `harnesses.toml`), "Limited permissions". The footer says Updated, not Checked, because the periodic check records nothing when nothing changed.
 - `partial` **Status line copy** (core). Probes record `checking`, `ready`, `unauthenticated`, `warning`, `error`, `missing` and `disabled`, and the account from ACP `auth/status` (`harness.probe`); the composer strip names each with the harness's label (`Sign in to NAME`, `NAME is not installed`, `NAME needs attention`, `NAME is unavailable`, `NAME is turned off`; `app.composer.strip`). Missing: "Installed · Sign-in not checked", custom endpoint, update available.
 - `missing` **Instance card** (core). No per-harness settings surface; configuration is hand-edited `DIR/harnesses.toml`, read once at `serve` start (`src/harness_config.rs`). No reset or remove.
 - `missing` **Setup section: Environment, Runtime, Account** (core). No install, update or managed runtime, no account display or sign-out. The host name is not shown anywhere.
@@ -430,7 +430,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Driver fields: OpenCode, Pi, fx, Kiro, Muse Code, Grok Build** (common). `program`/`args`/`env` cover binary paths, Pi launch args, `KIRO_API_KEY` and `CURSOR_API_KEY` (`src/harnesses.toml`). OpenCode's server URL and password do not apply (mikage runs `opencode acp`). Muse Code has no driver. No field copy or API-key account row.
 - `partial` **Driver fields: ACP Registry and local ACP** (common). A local ACP command is a `harnesses.toml` table with `program`, `args` and `env` (`server.harness-config`). No registry agent id, distribution choice (binary/npx/uvx), install under a tools dir with SHA-256 check, or auth method id.
 - `partial` **Per-instance environment variables** (core). `env` table per harness (`src/harness_config.rs`, `crates/mikage-provider/src/harness.rs`) passed to the agent at spawn (`harness.acp`). No UI, no sensitive/write-only values or secret store, no name validation (any TOML key is accepted).
-- `missing` **Advanced provider settings** (common). No periodic health check (probe at startup and after a session only), no update checks, no auto-update.
+- `partial` **Advanced provider settings** (common). `serve` reprobes every enabled harness every 300 seconds, recording only changes (`Timing::reprobe`, `harness.probe`). Missing: the "Health check interval" setting (fixed until settings live in the log), update checks and auto-update.
 - `missing` **Provider updates** (common). No update detection or runner. `npx -y` fetches the latest Claude and Codex adapters on each spawn, an implicit update the user never sees; Antigravity's own auto-update is switched off (`src/harnesses.toml`).
 
 ### Add provider wizard
@@ -454,7 +454,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Terminal sign-in fallback** (common). The app has a terminal drawer (login shell in the thread's worktree, `app.terminal`) and the strip names the command for Pi; nothing opens a terminal with the CLI's login command from a provider row, and nothing reprobes when it finishes (`harness.probe` only reprobes after a session start).
 - `n/a` **Managed ChatGPT connection (Codex)** (common). Depends on the reference vendor's own ChatGPT OAuth client, token broker and a Codex download it manages; mikage runs the user's installed adapter.
 - `partial` **API key sign-in** (common). Keys can be set per harness through `env` in `harnesses.toml` (`ANTHROPIC_API_KEY`, `CURSOR_API_KEY`, `KIRO_API_KEY`, Gemini keys). ACP env-var auth methods are listed but not driven; no UI, no account label ("OpenAI API Key").
-- `partial` **Banner for a missing or signed-out provider** (core). Composer `notice` shows `Sign in to NAME` or `NAME is unavailable` with detail (`composer.rs`), and a send fails with `` `NAME` is not signed in `` (`harness.unauthenticated`, `orchestrator.rs`). Missing: not-installed wording, "No models are available for this provider.", "Open provider setup" and "Refresh" actions.
+- `partial` **Banner for a missing or signed-out provider** (core). The composer `notice` names the harness by label: `Sign in to NAME`, `NAME is not installed`, `NAME needs attention`, `NAME is unavailable`, `NAME is turned off`, or `NAME VERSION is known to be broken` / `is unsupported`, with the probe's detail and the actions Refresh and Open provider setup (`composer.rs`, `app.composer.strip`, `--scene signed-out`); a send still fails with `` `NAME` is not signed in `` (`harness.unauthenticated`). Missing: the host name in the copy, "No models are available for this provider." (ACP agents need not offer a model option), installing from the banner.
 
 ### Models
 
@@ -1106,7 +1106,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### Agents panes (brief)
 
-- `partial` **Providers** (core). Harnesses are configured in `DIR/harnesses.toml` (program, args, driver, env, exposure, instructions; `server.harness-config`, `src/harness_config.rs`) and probed at startup with status, version, sign-in methods and model catalog (`harness.probe`); the picker rail lists them and the composer strip says "Sign in to NAME" (`harness.unauthenticated`). Missing: a Providers pane with status, version and "Checked … ago", Refresh, adding or editing instances from the app, account sign-in/out, per-model enable and custom models, health-check interval, and auto-update.
+- `partial` **Providers** (core). Harnesses are configured in `DIR/harnesses.toml` (program, args, driver, env, exposure, instructions, label, enabled, versions; `server.harness-config`, `src/harness_config.rs`) and probed at startup, on Refresh and every five minutes with status, version, verdict, account, sign-in methods and model catalog (`harness.probe`); Settings → Providers lists them read-only with Refresh (`app.settings.providers`). Missing: adding or editing instances from the app, account sign-out, per-model enable and custom models, the health-check interval setting, and auto-update.
 - `missing` **Tools (MCP servers)** (common). mikage serves only its own tools over its MCP listener (`mcp.listener`, invariant 8); agents keep using MCP servers from their own config. No user-added MCP servers or "Found in your agents" import.
 - `missing` **Browser** (common). No in-app browser.
 - `missing` **Devices** (niche). No simulator or emulator support.

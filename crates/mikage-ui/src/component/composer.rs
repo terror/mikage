@@ -409,11 +409,27 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
   let (title, detail) = unavailable(&s.label(&harness), probe)?;
 
   let status =
-    if matches!(probe.status, ProbeStatus::Error | ProbeStatus::Missing) {
+    if matches!(probe.status, ProbeStatus::Error | ProbeStatus::Missing)
+      || probe.support == Some(Support::Broken)
+    {
       Status::Failed
     } else {
       Status::NeedsYou
     };
+
+  let detail = detail.map_or_else(
+    || el().grow(1.0),
+    |detail| {
+      text(detail.clone())
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .truncate_fade()
+        .help(detail)
+    },
+  );
 
   Some(
     row()
@@ -421,21 +437,26 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
       .w_full()
       .h(32.0)
       .pl(14.0)
-      .pr(space::SPACE_3)
+      .pr(space::SPACE_1)
       .gap(space::SPACE_2)
       .center_y()
       .child(status_glyph::status_glyph(theme, status))
       .child(text(title).font(typography::UI).color(p.ink))
-      .children(detail.map(|detail| {
-        text(detail.clone())
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
-          .truncate_fade()
-          .help(detail)
-      })),
+      .child(detail)
+      .child(
+        Button::new("notice-refresh", "Refresh")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Ghost)
+          .build(theme)
+          .on_press(move |s: &mut State| s.probe(Some(harness.clone()))),
+      )
+      .child(
+        Button::new("notice-setup", "Open provider setup")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Ghost)
+          .build(theme)
+          .on_press(|s: &mut State| s.settings = Some(Pane::Providers)),
+      ),
   )
 }
 
@@ -702,7 +723,19 @@ pub(crate) fn unavailable(
   probe: &Probe,
 ) -> Option<(String, Option<String>)> {
   match probe.status {
-    ProbeStatus::Checking | ProbeStatus::Ready => None,
+    ProbeStatus::Checking | ProbeStatus::Ready => {
+      let version = probe.version.as_deref()?;
+
+      match probe.support? {
+        Support::Broken => {
+          Some((format!("{harness} {version} is known to be broken"), None))
+        }
+        Support::Limited | Support::Supported => None,
+        Support::Unsupported => {
+          Some((format!("{harness} {version} is unsupported"), None))
+        }
+      }
+    }
     ProbeStatus::Disabled => Some((format!("{harness} is turned off"), None)),
     ProbeStatus::Error => {
       Some((format!("{harness} is unavailable"), probe.message.clone()))
@@ -773,10 +806,7 @@ fn worktree(s: &State, theme: &Theme) -> Option<El> {
 
 #[cfg(test)]
 mod tests {
-  use {
-    super::*,
-    mikage_protocol::{AuthKind, AuthMethod},
-  };
+  use super::*;
 
   #[test]
   fn unavailable() {
@@ -847,5 +877,32 @@ mod tests {
       vec![method(Some("quux"))],
       Some(("Sign in to foo", Some("quux"))),
     );
+  }
+
+  #[test]
+  fn unavailable_version() {
+    #[track_caller]
+    fn case(support: Support, expected: Option<&str>) {
+      assert_eq!(
+        super::unavailable(
+          "foo",
+          &Probe {
+            account: None,
+            auth: Vec::new(),
+            message: None,
+            options: Vec::new(),
+            status: ProbeStatus::Ready,
+            support: Some(support),
+            version: Some("1.2".into()),
+          },
+        ),
+        expected.map(|title| (title.into(), None)),
+      );
+    }
+
+    case(Support::Broken, Some("foo 1.2 is known to be broken"));
+    case(Support::Limited, None);
+    case(Support::Supported, None);
+    case(Support::Unsupported, Some("foo 1.2 is unsupported"));
   }
 }

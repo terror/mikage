@@ -355,7 +355,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   ) {
     (Some(model), Some(level)) => format!("{} {level}", short(model)),
     (Some(model), None) => short(model),
-    (None, _) => harness.to_string(),
+    (None, _) => s.label(&harness),
   };
 
   let trigger = row()
@@ -374,7 +374,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
     .press_fill(p.fill_press)
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label("Model")
-    .help(format!("{harness} · {label}"))
+    .help(format!("{} · {label}", s.label(&harness)))
     .child(brand::mark(theme, &harness, 16.0))
     .child(
       text(label)

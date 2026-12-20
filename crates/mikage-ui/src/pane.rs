@@ -5,17 +5,23 @@ pub(crate) enum Pane {
   Appearance,
   Automations,
   General,
+  Providers,
 }
 
 impl Pane {
-  pub(crate) const ALL: [Self; 3] =
-    [Self::General, Self::Appearance, Self::Automations];
+  pub(crate) const ALL: [Self; 4] = [
+    Self::General,
+    Self::Appearance,
+    Self::Providers,
+    Self::Automations,
+  ];
 
   pub(crate) fn glyph(self) -> &'static Icon {
     match self {
       Self::Appearance => &component::glyph::PALETTE,
       Self::Automations => &component::glyph::CLOCK,
       Self::General => &component::glyph::SLIDERS,
+      Self::Providers => &component::glyph::TERMINAL_SQUARE,
     }
   }
 
@@ -24,6 +30,7 @@ impl Pane {
       Self::Appearance => "Appearance",
       Self::Automations => "Automations",
       Self::General => "General",
+      Self::Providers => "Providers",
     }
   }
 
@@ -32,6 +39,7 @@ impl Pane {
       Self::Appearance => "Color scheme",
       Self::Automations => "Scheduled prompts",
       Self::General => "Editor",
+      Self::Providers => "Coding agents",
     }
   }
 }

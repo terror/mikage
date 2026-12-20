@@ -776,6 +776,10 @@ impl Orchestrator {
         self.pin_thread(thread, true)?;
         Ok(Response::Done)
       }
+      Command::Probe { harness } => {
+        self.reprobe(harness.as_ref())?;
+        Ok(Response::Done)
+      }
       Command::Prompt { session, text } => Ok(Response::RunStarted {
         run: self.prompt(session, &text)?,
       }),
@@ -1303,6 +1307,15 @@ impl Orchestrator {
     ))
   }
 
+  async fn inspect(&self, harness: &Harness) -> Probe {
+    let probe = self.0.driver.probe(harness).await;
+
+    Probe {
+      support: harness.versions.support(probe.version.as_deref()),
+      ..probe
+    }
+  }
+
   fn live(&self, thread: ThreadId) -> Option<SessionId> {
     let live = self.0.live.lock().unwrap();
 
@@ -1522,6 +1535,24 @@ impl Orchestrator {
   }
 
   pub fn probe(&self) {
+    if let Some(period) = self.0.timing.reprobe {
+      let orchestrator = self.clone();
+
+      tokio::spawn(async move {
+        let mut ticks = tokio::time::interval_at(
+          tokio::time::Instant::now() + period,
+          period,
+        );
+
+        ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+        loop {
+          ticks.tick().await;
+          orchestrator.recheck().await;
+        }
+      });
+    }
+
     for harness in &self.0.harnesses {
       if harness.enabled {
         self.probe_harness(harness.clone());
@@ -1571,14 +1602,11 @@ impl Orchestrator {
     let orchestrator = self.clone();
 
     tokio::spawn(async move {
-      let probe = orchestrator.0.driver.probe(&harness).await;
+      let probe = orchestrator.inspect(&harness).await;
 
       orchestrator.record(&Event::HarnessProbed {
-        probe: Probe {
-          support: harness.versions.support(probe.version.as_deref()),
-          ..probe
-        },
         harness: harness.name,
+        probe,
       });
     });
   }
@@ -1693,6 +1721,30 @@ impl Orchestrator {
     }
   }
 
+  pub async fn recheck(&self) {
+    let mut probes = JoinSet::new();
+
+    for harness in self.0.harnesses.iter().filter(|harness| harness.enabled) {
+      let orchestrator = self.clone();
+
+      let harness = harness.clone();
+
+      probes.spawn(async move {
+        let probe = orchestrator.inspect(&harness).await;
+        (harness.name, probe)
+      });
+    }
+
+    while let Some(Ok((harness, probe))) = probes.join_next().await {
+      let changed =
+        self.0.state.borrow().harnesses().get(&harness) != Some(&probe);
+
+      if changed {
+        self.record(&Event::HarnessProbed { harness, probe });
+      }
+    }
+  }
+
   fn record(&self, event: &Event) {
     if let Err(error) = self.append(event.clone()) {
       eprintln!("error: failed to record {event:?}: {error}");
@@ -1798,6 +1850,20 @@ impl Orchestrator {
       task.title,
       state.name(),
     )
+  }
+
+  pub fn reprobe(&self, harness: Option<&HarnessName>) -> Result {
+    match harness {
+      Some(harness) => self.probe_harness(self.harness(harness)?.clone()),
+      None => {
+        for harness in self.0.harnesses.iter().filter(|harness| harness.enabled)
+        {
+          self.probe_harness(harness.clone());
+        }
+      }
+    }
+
+    Ok(())
   }
 
   pub async fn resolve(
@@ -4007,6 +4073,80 @@ mod tests {
         .unwrap_err()
         .to_string(),
       "harness `bar` is disabled",
+    );
+  }
+
+  #[tokio::test]
+  async fn refresh() {
+    let dir = TempDir::new().unwrap();
+
+    let path = dir.path().join("foo");
+
+    let fixture = Fixture::open(
+      Acp::default(),
+      vec![Fixture::harness(
+        "foo",
+        &[("FAKE_AGENT_AUTH", path.to_str().unwrap())],
+      )],
+      Timing::default(),
+    );
+
+    let orchestrator = &fixture.orchestrator;
+
+    let foo = "foo".parse::<HarnessName>().unwrap();
+
+    orchestrator
+      .execute(
+        None,
+        Command::Probe {
+          harness: Some(foo.clone()),
+        },
+      )
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state.harnesses()[&foo].status == ProbeStatus::Unauthenticated
+      })
+      .await;
+
+    orchestrator.recheck().await;
+
+    std::fs::write(&path, "").unwrap();
+
+    orchestrator.recheck().await;
+
+    assert_eq!(
+      orchestrator
+        .subscribe(0)
+        .unwrap()
+        .records
+        .into_iter()
+        .filter_map(|record| match record.event {
+          Event::HarnessProbed { probe, .. } => Some(probe.status),
+          _ => None,
+        })
+        .collect::<Vec<ProbeStatus>>(),
+      [
+        ProbeStatus::Checking,
+        ProbeStatus::Unauthenticated,
+        ProbeStatus::Ready,
+      ],
+    );
+
+    assert_eq!(
+      orchestrator
+        .execute(
+          None,
+          Command::Probe {
+            harness: Some("bar".parse().unwrap()),
+          },
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+      "harness `bar` not found",
     );
   }
 

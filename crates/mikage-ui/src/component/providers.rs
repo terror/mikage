@@ -1,0 +1,212 @@
+use super::*;
+
+const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
+
+fn card(s: &State, theme: &Theme, harness: &HarnessName) -> El {
+  let p = theme.palette;
+
+  let probe = s.model.harnesses().get(harness);
+
+  let title =
+    row()
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(text(s.label(harness)).font(TITLE).color(p.ink))
+      .children(probe.and_then(|probe| probe.version.as_ref()).map(
+        |version| {
+          text(format!("v{version}"))
+            .font(typography::CAPTION)
+            .color(p.ink_tertiary)
+        },
+      ));
+
+  let message = probe
+    .and_then(|probe| probe.message.clone())
+    .map(|message| {
+      text(message.clone())
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary)
+        .max_lines(2)
+        .w_full()
+        .help(message)
+    });
+
+  let line = probe.map_or_else(|| "Waiting for the server".to_owned(), status);
+
+  row()
+    .key(format!("provider-{harness}"))
+    .w_full()
+    .px(space::SPACE_4)
+    .py(space::SPACE_3)
+    .gap(space::SPACE_3)
+    .center_y()
+    .radius(radius::LG)
+    .fill(p.surface_soft)
+    .box_shadow(shadow::ring(p.line))
+    .child(brand::mark(theme, harness, 20.0))
+    .child(
+      col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(space::SPACE_1)
+        .child(title)
+        .child(
+          text(line)
+            .key(format!("provider-{harness}/status"))
+            .font(typography::CAPTION)
+            .color(p.ink_secondary)
+            .w_full(),
+        )
+        .children(message),
+    )
+}
+
+pub(crate) fn providers(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let now = unix_ms();
+
+  let checking = s
+    .model
+    .harnesses()
+    .values()
+    .any(|probe| probe.status == ProbeStatus::Checking);
+
+  let checked = if checking {
+    "Checking…".to_owned()
+  } else {
+    s.checked.map_or_else(String::new, |checked| {
+      match Elapsed::between(checked, now).ago().as_str() {
+        "now" => "Updated just now".to_owned(),
+        ago => format!("Updated {ago} ago"),
+      }
+    })
+  };
+
+  let header = row()
+    .w_full()
+    .gap(space::SPACE_3)
+    .center_y()
+    .child(settings::heading(theme, Pane::Providers.setting()).grow(1.0))
+    .child(
+      text(checked)
+        .key("providers-checked")
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary),
+    )
+    .child(
+      Button::new("providers-refresh", "Refresh")
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Outline)
+        .build(theme)
+        .on_press(|s: &mut State| s.probe(None)),
+    );
+
+  let empty = s.harnesses.is_empty().then(|| {
+    text("No providers configured.")
+      .font(typography::UI)
+      .color(p.ink_tertiary)
+      .px(space::SPACE_4)
+  });
+
+  col()
+    .w_full()
+    .gap(space::SPACE_3)
+    .child(header)
+    .children(empty)
+    .children(s.harnesses.iter().map(|info| card(s, theme, &info.name)))
+}
+
+pub(crate) fn status(probe: &Probe) -> String {
+  let status = match probe.status {
+    ProbeStatus::Checking => "Checking provider status".to_owned(),
+    ProbeStatus::Disabled => "Disabled for new sessions".to_owned(),
+    ProbeStatus::Error => "Failed its startup checks".to_owned(),
+    ProbeStatus::Missing => "Not installed".to_owned(),
+    ProbeStatus::Ready => probe.account.as_ref().map_or_else(
+      || "Ready".to_owned(),
+      |account| format!("Authenticated · {account}"),
+    ),
+    ProbeStatus::Unauthenticated => "Not signed in".to_owned(),
+    ProbeStatus::Warning => "Needs attention".to_owned(),
+  };
+
+  match probe.support {
+    Some(Support::Broken) => format!("{status} · Known broken version"),
+    Some(Support::Limited) => format!("{status} · Limited support"),
+    Some(Support::Unsupported) => format!("{status} · Unsupported version"),
+    Some(Support::Supported) | None => status,
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn status() {
+    #[track_caller]
+    fn case(
+      status: ProbeStatus,
+      account: Option<&str>,
+      support: Option<Support>,
+      expected: &str,
+    ) {
+      assert_eq!(
+        super::status(&Probe {
+          account: account.map(Into::into),
+          auth: Vec::new(),
+          message: None,
+          options: Vec::new(),
+          status,
+          support,
+          version: None,
+        }),
+        expected,
+      );
+    }
+
+    case(
+      ProbeStatus::Checking,
+      None,
+      None,
+      "Checking provider status",
+    );
+    case(
+      ProbeStatus::Disabled,
+      None,
+      None,
+      "Disabled for new sessions",
+    );
+    case(ProbeStatus::Error, None, None, "Failed its startup checks");
+    case(ProbeStatus::Missing, None, None, "Not installed");
+    case(ProbeStatus::Ready, None, None, "Ready");
+    case(
+      ProbeStatus::Ready,
+      Some("foo"),
+      Some(Support::Supported),
+      "Authenticated · foo",
+    );
+    case(ProbeStatus::Unauthenticated, None, None, "Not signed in");
+    case(ProbeStatus::Warning, None, None, "Needs attention");
+    case(
+      ProbeStatus::Ready,
+      None,
+      Some(Support::Broken),
+      "Ready · Known broken version",
+    );
+    case(
+      ProbeStatus::Ready,
+      None,
+      Some(Support::Limited),
+      "Ready · Limited support",
+    );
+    case(
+      ProbeStatus::Ready,
+      None,
+      Some(Support::Unsupported),
+      "Ready · Unsupported version",
+    );
+  }
+}

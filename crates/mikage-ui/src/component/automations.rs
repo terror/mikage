@@ -81,7 +81,7 @@ fn card(
     Some(upcoming(automation, now)),
     runs,
     Some(project.to_owned()),
-    Some(spec.harness.to_string()),
+    Some(s.label(&spec.harness)),
   ]
   .into_iter()
   .flatten()

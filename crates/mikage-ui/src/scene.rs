@@ -37,11 +37,13 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette", |s| detached(s, palette)),
   ("paused", |s| detached(s, paused)),
   ("picker", |s| detached(s, picker)),
+  ("providers", |s| detached(s, providers)),
   ("question", |s| detached(s, question)),
   ("queued", |s| detached(s, queued)),
   ("readme", |s| detached(s, readme)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
+  ("signed-out", |s| detached(s, signed_out)),
   ("slash", |s| detached(s, slash)),
   ("terminal", |s| detached(s, terminal)),
   ("terminal-split", |s| detached(s, terminal_split)),
@@ -207,6 +209,20 @@ pub(crate) fn now(s: &mut State) {
 pub(crate) fn palette(s: &mut State) {
   demo(s);
   s.palette = Visibility::Shown;
+}
+
+pub(crate) fn signed_out(s: &mut State) {
+  hero(s);
+
+  probe(
+    s,
+    HARNESS,
+    ProbeStatus::Unauthenticated,
+    Some("0.31.4"),
+    None,
+    None,
+    None,
+  );
 }
 
 pub(crate) fn slash(s: &mut State) {
@@ -512,6 +528,107 @@ pub(crate) fn rewind(s: &mut State) {
     .iter()
     .find(|(_, run)| run.thread == demo.failed)
     .map(|(id, _)| *id);
+}
+
+fn probe(
+  s: &mut State,
+  harness: &str,
+  status: ProbeStatus,
+  version: Option<&str>,
+  account: Option<&str>,
+  support: Option<Support>,
+  message: Option<&str>,
+) {
+  apply(
+    s,
+    &Event::HarnessProbed {
+      harness: harness.parse().unwrap(),
+      probe: Probe {
+        account: account.map(Into::into),
+        auth: vec![AuthMethod {
+          description: Some(format!("Run `{harness} login` in a terminal")),
+          id: "login".into(),
+          kind: AuthKind::Terminal,
+          name: "Log in".into(),
+        }],
+        message: message.map(Into::into),
+        options: Vec::new(),
+        status,
+        support,
+        version: version.map(Into::into),
+      },
+    },
+  );
+}
+
+pub(crate) fn providers(s: &mut State) {
+  demo(s);
+
+  for (harness, status, version, account, support, message) in [
+    (
+      "antigravity",
+      ProbeStatus::Ready,
+      Some("1.4.0"),
+      None,
+      Some(Support::Broken),
+      None,
+    ),
+    (
+      "claude-code",
+      ProbeStatus::Ready,
+      Some("0.31.4"),
+      Some("Claude Max"),
+      None,
+      None,
+    ),
+    (
+      "codex",
+      ProbeStatus::Unauthenticated,
+      Some("0.14.0"),
+      None,
+      None,
+      None,
+    ),
+    ("cursor", ProbeStatus::Disabled, None, None, None, None),
+    (
+      "fx",
+      ProbeStatus::Error,
+      None,
+      None,
+      None,
+      Some("`fx` did not start within 120 seconds"),
+    ),
+    (
+      "kiro",
+      ProbeStatus::Warning,
+      Some("2.28.1"),
+      None,
+      Some(Support::Supported),
+      Some("agent returned error for `session/new`: model unavailable"),
+    ),
+    (
+      "opencode",
+      ProbeStatus::Checking,
+      Some("1.16.2"),
+      None,
+      None,
+      None,
+    ),
+    (
+      "pi",
+      ProbeStatus::Missing,
+      None,
+      None,
+      None,
+      Some("failed to spawn pi `pi`: No such file or directory (os error 2)"),
+    ),
+  ] {
+    probe(s, harness, status, version, account, support, message);
+  }
+
+  s.checked = Some(unix_ms() - 3 * MINUTE);
+
+  s.settings = Some(Pane::Providers);
 }
 
 pub(crate) fn settings(s: &mut State) {

@@ -303,6 +303,10 @@ impl Client {
     self.done(Command::PinThread { thread }).await
   }
 
+  pub async fn probe(&self, harness: Option<HarnessName>) -> Result {
+    self.done(Command::Probe { harness }).await
+  }
+
   pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
     match self
       .execute(Command::Prompt {

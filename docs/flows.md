@@ -1358,6 +1358,15 @@ Behaviour:
   answered but RPC failed, `error` otherwise, with a 60 second limit.
 - After a session starts for a harness whose probe is not `ready`, it is probed
   again.
+- `probe {harness}` probes that harness again the same way (`checking`, then
+  the outcome), and `probe` without a harness every enabled one; an unknown
+  or disabled harness fails with `` harness `NAME` not found `` or `` harness
+  `NAME` is disabled ``. The app sends it from Refresh in Settings and in the
+  composer notice.
+- Every five minutes after startup `serve` probes every enabled harness again
+  in the background, without `checking`, and records an outcome only when it
+  differs from the harness's current probe, so an unchanged harness adds
+  nothing to the log.
 
 Verify: `t watch --json` or a subscription after `serve` starts shows a
 `checking` and an outcome `harness-probed` per harness; a harness whose program
@@ -1367,6 +1376,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::probe`
 - `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
+- `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 - `crates/mikage-orchestration/src/orchestrator.rs::reprobe`
 - `crates/mikage-provider-acp/src/acp.rs::probe`
 - `crates/mikage-provider-acp/src/acp.rs::probe_account`
@@ -2322,6 +2332,7 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::submit`
 - `crates/mikage-ui/src/state.rs::question` (offline error)
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
+- `crates/mikage-ui/src/component/composer.rs::unavailable_version`
 
 **`app.errors`** Show server errors.
 
@@ -2661,12 +2672,16 @@ Behaviour:
   `Sign in to NAME` (`unauthenticated`), `NAME is not installed`
   (`missing`), `NAME is unavailable` (`error`), `NAME needs attention`
   (`warning`) or `NAME is turned off` (`disabled`), with the probe's message
-  or the first sign-in method beside it; nothing while it is `checking` or
-  `ready`. `worktree-notice` shows `Creating worktree`, `Setting up` or `Worktree
-  setup failed`.
+  or the first sign-in method beside it, or, for a `ready` or `checking`
+  harness whose version is `broken` or `unsupported`, `NAME VERSION is known
+  to be broken` or `NAME VERSION is unsupported`; nothing otherwise. Its
+  `notice-refresh` probes the harness again (`harness.probe`) and
+  `notice-setup` (`Open provider setup`) opens Settings on Providers
+  (`app.settings.providers`). `worktree-notice` shows `Creating worktree`,
+  `Setting up` or `Worktree setup failed`.
 
-Verify: `--scene thinking`; UI script against a fake harness that is not signed
-in.
+Verify: `--scene thinking`; `--scene signed-out`; UI script against a fake
+harness that is not signed in.
 
 Coverage:
 
@@ -2808,7 +2823,8 @@ Behaviour:
 
 - `settings` in the sidebar footer, ⌘, and the palette's Settings rows open
   `settings-dialog`, 40 in from each window edge over `settings-scrim`: a nav
-  (`settings-general`, `settings-appearance`, `settings-automations`) beside `settings-header`
+  (`settings-general`, `settings-appearance`, `settings-providers`,
+  `settings-automations`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
@@ -2839,6 +2855,34 @@ Coverage:
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::persist`
+
+**`app.settings.providers`** See every harness's health in Settings.
+
+Behaviour:
+
+- `settings-providers` opens `Coding agents`: one card per harness from
+  `harnesses` (`harness.list`) in its order, `provider-NAME`, with the brand
+  mark, the label, `vVERSION` when the probe has one, a status line
+  (`provider-NAME/status`) and the probe's message below it. The status line
+  is `Checking provider status`, `Disabled for new sessions`, `Failed its
+  startup checks`, `Not installed`, `Ready` or `Authenticated · ACCOUNT`,
+  `Not signed in` or `Needs attention`, followed by `· Known broken
+  version`, `· Unsupported version` or `· Limited support` from the probe's
+  verdict; a harness with no probe yet reads `Waiting for the server`.
+  `No providers configured.` when there are none.
+- The header shows `Checking…` while any probe is `checking`, else `Updated
+  DURATION ago` (or `Updated just now`) from the latest probe outcome the app
+  has seen, and `providers-refresh` sends `probe` for every enabled harness
+  (`harness.probe`). The pane is read-only: harnesses are configured in
+  `harnesses.toml` (`server.harness-config`).
+
+Verify: `--scene providers` (every status); in the app, Refresh turns each card
+to `Checking provider status` and back.
+
+Coverage:
+
+- `crates/mikage-ui/src/component/providers.rs::status`
+- `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 
 **`app.automations`** See, run and schedule automations in Settings.
 

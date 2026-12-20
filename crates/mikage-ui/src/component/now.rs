@@ -64,7 +64,7 @@ fn item(
     .map_or_else(String::new, |project| project.name.clone());
 
   let caption = match &data.harness {
-    Some(harness) => format!("{project} · {harness}"),
+    Some(harness) => format!("{project} · {}", s.label(harness)),
     None => project,
   };
 

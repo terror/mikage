@@ -71,6 +71,10 @@ pub enum Command {
   PinThread {
     thread: ThreadId,
   },
+  Probe {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    harness: Option<HarnessName>,
+  },
   Prompt {
     session: SessionId,
     text: String,

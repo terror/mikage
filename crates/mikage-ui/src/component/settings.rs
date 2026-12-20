@@ -320,6 +320,7 @@ pub(crate) fn settings(
     Pane::Appearance => appearance(s, theme),
     Pane::Automations => automations::automations(s, theme),
     Pane::General => general(s, theme),
+    Pane::Providers => providers::providers(s, theme),
   };
 
   let card = row()

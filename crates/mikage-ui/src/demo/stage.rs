@@ -384,6 +384,21 @@ impl Stage {
 
         self.emit(event, now);
       }
+      Request::Probe(harness) => {
+        let probes = self
+          .model
+          .harnesses()
+          .iter()
+          .filter(|(name, _)| {
+            harness.as_ref().is_none_or(|harness| harness == *name)
+          })
+          .map(|(name, probe)| (name.clone(), probe.clone()))
+          .collect::<Vec<(HarnessName, Probe)>>();
+
+        for (harness, probe) in probes {
+          self.emit(Event::HarnessProbed { harness, probe }, now);
+        }
+      }
       Request::Rename { thread, title } => {
         self.emit(Event::ThreadRenamed { id: thread, title }, now);
       }

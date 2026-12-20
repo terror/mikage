@@ -18,6 +18,7 @@ pub(crate) struct State {
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
+  pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
   pub(crate) commit_message: TextEdit,
   pub(crate) commit_push: Option<bool>,
@@ -969,6 +970,7 @@ impl State {
       badge: 0,
       base: None,
       branches: HashMap::new(),
+      checked: None,
       choice: Highlight::default(),
       commit_message: TextEdit::default(),
       commit_push: None,
@@ -1279,6 +1281,10 @@ impl State {
     changed
   }
 
+  pub(crate) fn probe(&mut self, harness: Option<HarnessName>) {
+    self.request(Request::Probe(harness));
+  }
+
   pub(crate) fn project(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::Now => self.projects().first().copied(),
@@ -1472,6 +1478,11 @@ impl State {
           if let Some(timing) = self.timings.get_mut(id) {
             timing.ended = Some(at);
           }
+        }
+        Event::HarnessProbed { probe, .. }
+          if probe.status != ProbeStatus::Checking =>
+        {
+          self.checked = Some(at);
         }
         Event::RunStarted { id, .. } => {
           self.timings.insert(

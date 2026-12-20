@@ -138,6 +138,7 @@ impl Socket {
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }
+      Request::Probe(harness) => client.probe(harness).await?,
       Request::Resume(thread) => client.resume(thread).await?,
       Request::Rewind { files, run } => {
         client.rewind(run, files).await?;

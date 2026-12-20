@@ -1017,6 +1017,7 @@ mod tests {
       [
         Entry::Setting(Pane::General),
         Entry::Setting(Pane::Appearance),
+        Entry::Setting(Pane::Providers),
         Entry::Setting(Pane::Automations),
       ],
     );

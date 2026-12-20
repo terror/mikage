@@ -37,7 +37,7 @@ pub(crate) fn approval(
   }
 
   if let Some(session) = s.model.sessions().get(&approval.session) {
-    meta.push((session.harness.to_string(), typography::CAPTION));
+    meta.push((s.label(&session.harness), typography::CAPTION));
   }
 
   if let Some(asked) = s.asked.get(&id) {
