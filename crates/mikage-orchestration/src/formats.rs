@@ -478,11 +478,18 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     }),
   );
 
-  events.push(Event::RunFailed {
-    id: id(3),
-    message: "foo".into(),
-    transcript: transcript(),
-  });
+  events.extend([
+    Event::RunFailed {
+      id: id(3),
+      message: "foo".into(),
+      transcript: transcript(),
+    },
+    Event::StepsSummarized {
+      first: 2,
+      run: id(3),
+      summary: "foo".into(),
+    },
+  ]);
 
   events.extend(
     [
@@ -705,6 +712,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       run: id(1),
       thread,
     },
+    Effect::Summarize { run: id(1), thread },
     Effect::Title {
       harness: "foo".parse().unwrap(),
       run: id(1),

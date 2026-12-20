@@ -141,6 +141,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("sidebar-flat", |s| detached(s, sidebar_flat)),
   ("signed-out", |s| detached(s, signed_out)),
   ("slash", |s| detached(s, slash)),
+  ("summary", |s| detached(s, summary)),
   ("terminal", |s| detached(s, terminal)),
   ("terminal-close", |s| detached(s, terminal_close)),
   ("terminal-scrollback", |s| detached(s, terminal_scrollback)),
@@ -2082,6 +2083,28 @@ pub(crate) fn turn(s: &mut State) {
   let thread = s.thread().unwrap();
 
   s.diff.pick(thread, Scope::Latest);
+}
+
+pub(crate) fn summary(s: &mut State) {
+  worklog(s);
+
+  let run = s
+    .model
+    .runs()
+    .iter()
+    .rfind(|(_, run)| Some(run.thread) == s.thread())
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  s.model
+    .apply(&Event::StepsSummarized {
+      first: 0,
+      run,
+      summary: "Linked the notes and checked every link".into(),
+    })
+    .unwrap();
+
+  s.expanded.remove(&format!("run-{run}/group-0"));
 }
 
 pub(crate) fn worklog(s: &mut State) {

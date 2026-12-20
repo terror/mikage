@@ -6,9 +6,14 @@ pub(crate) struct Layout<'a> {
   pub(crate) items: &'a [Item],
   pub(crate) last: Option<usize>,
   pub(crate) running: bool,
+  pub(crate) transcript: &'a Transcript,
 }
 
 impl<'a> Layout<'a> {
+  pub(crate) fn groups(&self) -> Vec<Range<usize>> {
+    self.transcript.groups()
+  }
+
   pub(crate) fn indexed(&self) -> Vec<(usize, &'a Item)> {
     self.items.iter().enumerate().collect()
   }
@@ -51,6 +56,7 @@ impl<'a> Layout<'a> {
         .rposition(|item| matches!(item, Item::Message { .. }))
         .filter(|_| !running),
       running,
+      transcript,
     }
   }
 }

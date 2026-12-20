@@ -331,6 +331,7 @@ fn finish(
   for (_, beat) in beats {
     match beat {
       Beat::Change(diffs) => stage.change(id, diffs, ended),
+      Beat::Summary(summary) => stage.summarize(id, summary),
       Beat::Update(event) => {
         stage.streams.entry(id).or_default().push(event);
       }
@@ -353,6 +354,8 @@ fn finish(
     },
     ended,
   );
+
+  stage.summarized(id, ended);
 
   id
 }
@@ -534,6 +537,7 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
         "Run cargo clippy --workspace",
         Some("Finished `dev` profile in 4.21s"),
       ),
+      summary("Merged the io::Error variants"),
       message(
         "Merged the three variants into one `Io` variant with a path \
          context. Clippy is clean.",
@@ -576,6 +580,7 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
         "Run npm run build",
         Some("24 page(s) built in 1.92s"),
       ),
+      summary("Sized the og images for Safari"),
       message(
         "Added the image type and size to the og tags. Safari renders \
          the previews now.",
@@ -618,6 +623,7 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
         "Run cargo test -p mikage-ui",
         Some("test result: ok. 64 passed; 0 failed"),
       ),
+      summary("Ported the sidebar to SplitView"),
       message(
         "Done. The sidebar is a `SplitView` now, and rows draw their \
          status through `RowStatus::Other`, so the glyphs match the rest \
@@ -817,6 +823,7 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
         ("Sort rows by status", PlanStatus::Completed),
         ("Run the UI tests", PlanStatus::Completed),
       ]),
+      summary("Sorted waiting threads to the top"),
       message(
         "\n\nThe tests pass. Rows glide to their new place on \
          `motion::GLIDE` when a thread starts waiting, and keep their \
@@ -841,6 +848,7 @@ fn replay(stage: &mut Stage, run: RunId, beats: Vec<(u64, Beat)>, at: i64) {
       Beat::Ask(_)
       | Beat::Complete
       | Beat::Schedule { .. }
+      | Beat::Summary(_)
       | Beat::Title(_) => {}
     }
   }
@@ -935,6 +943,10 @@ fn start(
   );
 
   id
+}
+
+fn summary(text: &str) -> Vec<(u64, Beat)> {
+  vec![(0, Beat::Summary(text.into()))]
 }
 
 fn thought(text: &str) -> Vec<(u64, Beat)> {
@@ -1092,6 +1104,7 @@ pub(crate) fn turn(project: &str, prompt: &str) -> VecDeque<(u64, Beat)> {
         ("Make the change", PlanStatus::Completed),
         ("Run the UI tests", PlanStatus::Completed),
       ]),
+      summary("Added a ⌘B sidebar shortcut"),
       message(
         "Done. The change lives in `view.rs` next to the existing key \
          handling, so it goes through the same path as every other \
@@ -1132,6 +1145,7 @@ pub(crate) fn turn(project: &str, prompt: &str) -> VecDeque<(u64, Beat)> {
         "Run npm run build",
         Some("24 page(s) built in 1.88s"),
       ),
+      summary("Added a dark color scheme"),
       message(
         "Done. The styles read from two custom properties now, so the \
          change is one media query in `global.css`. The build passes.",

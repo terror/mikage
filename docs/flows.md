@@ -86,6 +86,7 @@ word of the prompt picks what it does:
 | `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
 | `expire` | permission `bar`, then `end_turn` without waiting |
 | `tool` | writes `bar` to `foo` in its working directory, reports an edit tool call with the diff, `end_turn` |
+| `steps` | three finished read tool calls (`Read foo`, `Read bar`, `Read baz`), message `foo`, one more (`Read qux`), `end_turn` |
 | `commands` | reports slash command `foo` described `bar`, `end_turn` |
 | `config` | reports option `foo` set to `foo`, `end_turn` |
 | `mode MODE` | reports the current mode as MODE, `end_turn` |
@@ -439,7 +440,9 @@ Behaviour:
 - Worktree creation, worktree removal and turn starts are queued in an outbox.
   Effects for one thread run one at a time in the order queued; effects for
   different threads run concurrently. A turn's effect lasts until the run ends,
-  so a thread's runs never overlap.
+  so a thread's runs never overlap. Generated text (`thread.title`,
+  `run.summaries`) runs in one lane of its own, shared by every thread, one request at a time, and is
+  not retried.
 - Worktree effects are retried up to 5 attempts, waiting 100 ms doubled per
   attempt; each retry runs as soon as its wait ends. A final failure marks the
   worktree failed with the error text (`worktree.add`).
@@ -1418,6 +1421,57 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is not queued`, `has no
   checkpoint`, `already has an end checkpoint`)
 
+**`run.summaries`** Label finished groups of steps with a generated summary.
+
+Behaviour:
+
+- A run's transcript splits into groups of steps: each stretch of thoughts
+  and tool calls between messages, with plans left out
+  (`Transcript::groups`). The server and the app split it the same way, so
+  a group's first item index names it on both sides. A group is finished when
+  a message follows it or the run ends.
+- When a flush finishes a group, or a run ends, and `text.summaries` is on
+  for the thread's project, the server queues a `summarize` effect for every
+  finished group with at least 3 tool calls and no summary yet. It runs
+  outside the thread's lane (in one lane shared by all generated text), so it
+  never waits for the run, and it asks for every such group of the run in one
+  request, capped at 6 000 characters of prompt. A run makes at most 6
+  requests; later groups keep the tally.
+- The request names the user's prompt, the message before each group, and
+  each tool call's kind, title and paths (relative to the worktree), never
+  tool output, diffs, file contents or thoughts. It goes to `text.harness`,
+  else the thread's harness, else the first enabled one, with
+  `harness.NAME.text-model` (`harness.text`), and gives up after 30 seconds.
+- A reply with one summary of at most 60 characters per group records
+  `steps-summarized` (`run`, `first`, `summary`) for each. Anything else
+  fails the effect, logged to `serve.log`, and the groups keep the tally.
+  `State` rejects a summary that is empty or longer than 60 characters, and
+  one for a group that is not finished.
+- In a folded run, a summarized group's header (`run-ID/group-N`) shows the
+  summary (`run-ID/group-N/summary`) instead of the tally
+  (`run-ID/group-N/tally`), with the tally on hover and the group's icon
+  kept. A summary that arrives while the run is on screen crossfades in place.
+- The demo labels its finished groups the same way.
+
+Verify: `--scene summary`; `t send $THREAD` a prompt that makes Claude Code
+read several files, then `t show --json $THREAD` shows the run's
+`summaries`.
+
+Coverage:
+
+- `crates/mikage-protocol/src/transcript.rs::groups`
+- `crates/mikage-protocol/src/state/tests.rs::steps_summarized`
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`has no finished group
+  of steps`, `must have 1 to 60 characters`)
+- `crates/mikage-orchestration/src/orchestrator/summaries.rs::summarize`
+- `crates/mikage-orchestration/src/orchestrator/summaries.rs::summarizable`
+- `crates/mikage-orchestration/src/summarizing.rs::enqueue`, `request`
+- `crates/mikage-orchestration/src/effect.rs::lane`
+- `crates/mikage-orchestration/src/step_group.rs::action`, `new`
+- `crates/mikage-orchestration/src/summary_prompt.rs::display`
+- `crates/mikage-ui/src/component/part.rs::split`
+- `crates/mikage-ui/src/demo/stage.rs::script`
+
 Harnesses and models
 --------------------
 
@@ -1796,8 +1850,8 @@ Coverage:
 Behaviour:
 
 - A generation sends one prompt to a harness, with a model when one is given,
-  and returns the reply's text, trimmed. Thread titles call it
-  (`thread.title`); step summaries will.
+  and returns the reply's text, trimmed. Thread titles (`thread.title`) and
+  step summaries (`run.summaries`) call it.
 - It runs in a fresh, empty temporary directory, removed afterwards, so no
   project instructions or files are in reach, and its processes join
   `serve`'s process group.

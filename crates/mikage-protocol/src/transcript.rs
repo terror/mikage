@@ -5,6 +5,27 @@ use super::*;
 pub struct Transcript(Vec<Item>);
 
 impl Transcript {
+  #[must_use]
+  pub fn groups(&self) -> Vec<Range<usize>> {
+    let mut groups = Vec::new();
+
+    let mut group = None::<Range<usize>>;
+
+    for (index, item) in self.0.iter().enumerate() {
+      match item {
+        Item::Message { .. } => groups.extend(group.take()),
+        Item::Plan { .. } => {}
+        Item::Thought { .. } | Item::ToolCall { .. } => {
+          group = Some(group.map_or(index, |group| group.start)..index + 1);
+        }
+      }
+    }
+
+    groups.extend(group);
+
+    groups
+  }
+
   pub fn is_empty(&self) -> bool {
     self.0.is_empty()
   }
@@ -129,6 +150,47 @@ impl From<Vec<Item>> for Transcript {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn groups() {
+    #[track_caller]
+    fn case(items: &str, expected: &[(usize, usize)]) {
+      let transcript = Transcript::from(
+        items
+          .chars()
+          .map(|c| match c {
+            'm' => Item::Message { text: "foo".into() },
+            'p' => Item::Plan {
+              entries: Vec::new(),
+            },
+            't' => Item::Thought { text: "foo".into() },
+            _ => Item::ToolCall {
+              detail: ToolDetail::default(),
+              id: "foo".into(),
+              status: ToolCallStatus::Completed,
+              title: "bar".into(),
+            },
+          })
+          .collect::<Vec<Item>>(),
+      );
+
+      assert_eq!(
+        transcript
+          .groups()
+          .into_iter()
+          .map(|group| (group.start, group.end))
+          .collect::<Vec<(usize, usize)>>(),
+        expected,
+      );
+    }
+
+    case("", &[]);
+    case("m", &[]);
+    case("tcc", &[(0, 3)]);
+    case("mtcmcm", &[(1, 3), (4, 5)]);
+    case("tpcpm", &[(0, 3)]);
+    case("pmcp", &[(2, 3)]);
+  }
 
   #[test]
   fn push() {

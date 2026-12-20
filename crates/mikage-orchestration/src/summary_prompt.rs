@@ -1,16 +1,32 @@
 use super::*;
 
-pub struct SummaryPrompt<'a> {
-  pub groups: &'a [StepGroup],
-  pub request: &'a str,
+pub(crate) struct SummaryPrompt<'a> {
+  pub(crate) groups: &'a [StepGroup],
+  pub(crate) request: &'a str,
 }
 
-impl SummaryPrompt<'_> {
+impl<'a> SummaryPrompt<'a> {
   const ACTIONS: usize = 40;
+
+  const LEN: usize = 6000;
 
   const NOTE_LEN: usize = 400;
 
   const REQUEST_LEN: usize = 1000;
+
+  pub(crate) fn fit(groups: &'a [StepGroup], request: &'a str) -> Self {
+    (2..=groups.len())
+      .rev()
+      .map(|count| Self {
+        groups: &groups[..count],
+        request,
+      })
+      .find(|prompt| prompt.to_string().chars().count() <= Self::LEN)
+      .unwrap_or(Self {
+        groups: &groups[..groups.len().min(1)],
+        request,
+      })
+  }
 }
 
 impl Display for SummaryPrompt<'_> {
@@ -60,6 +76,26 @@ impl Display for SummaryPrompt<'_> {
 #[cfg(test)]
 mod tests {
   use {super::*, indoc::indoc};
+
+  #[test]
+  fn fit() {
+    #[track_caller]
+    fn case(length: usize, expected: usize) {
+      let group = StepGroup {
+        actions: vec!["a".repeat(length); SummaryPrompt::ACTIONS],
+        note: None,
+      };
+
+      let groups = [group.clone(), group.clone(), group];
+
+      assert_eq!(SummaryPrompt::fit(&groups, "foo").groups.len(), expected);
+    }
+
+    case(10, 3);
+    case(60, 2);
+    case(100, 1);
+    case(200, 1);
+  }
 
   #[test]
   fn display() {

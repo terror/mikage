@@ -1633,7 +1633,7 @@ impl State {
 
     while let Ok(message) = self.receiver.try_recv() {
       if let Message::Notification(Notification::Event(Record {
-        event: Event::ThreadTitled { .. },
+        event: Event::StepsSummarized { .. } | Event::ThreadTitled { .. },
         ..
       })) = message
       {

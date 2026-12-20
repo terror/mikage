@@ -162,4 +162,30 @@ impl State {
 
     Ok(())
   }
+
+  pub(super) fn steps_summarized(
+    &mut self,
+    first: usize,
+    id: RunId,
+    summary: &str,
+  ) -> Result<(), StateError> {
+    let run = self.run(id)?;
+
+    ensure! {
+      !summary.trim().is_empty() && summary.chars().count() <= Run::SUMMARY_LEN,
+      state_error::SummaryLength {
+        max: Run::SUMMARY_LEN,
+        run: id,
+      },
+    }
+
+    ensure! {
+      run.closed().iter().any(|group| group.start == first),
+      state_error::StepsOpen { first, run: id },
+    }
+
+    run.summaries.insert(first, summary.into());
+
+    Ok(())
+  }
 }

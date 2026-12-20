@@ -11,7 +11,7 @@ use {
     collections::{BTreeMap, BTreeSet},
     fmt::{self, Display, Formatter},
     num::NonZeroU32,
-    ops::{Add, Sub},
+    ops::{Add, Range, Sub},
     str::FromStr,
     time::{Duration, SystemTime, UNIX_EPOCH},
   },

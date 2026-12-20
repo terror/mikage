@@ -358,7 +358,7 @@ fn flow(
 
   let mut blocks = Vec::new();
 
-  for part in Part::split(items, Step::live(items, running)) {
+  for part in Part::split(items, &layout.groups(), Step::live(items, running)) {
     let start = match &part {
       Part::Message { index, .. } | Part::Plan { index, .. } => *index,
       Part::Steps { first, .. } => *first,
@@ -612,6 +612,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     items,
     last,
     running,
+    ..
   } = layout;
 
   let elapsed = s.timings.get(&id).map(|timing| timing.elapsed(now));
@@ -992,7 +993,9 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
       (layout.indexed(), Vec::new())
     };
 
-    for part in Part::split(&items, Step::live(&items, layout.running)) {
+    for part in
+      Part::split(&items, &layout.groups(), Step::live(&items, layout.running))
+    {
       match part {
         Part::Message { index, text } => sites.push(Site::markdown(
           format!("run-{id}/message-{index}"),

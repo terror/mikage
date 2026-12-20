@@ -217,33 +217,7 @@ pub(crate) fn disclosure(
   leading: Option<El>,
   label: String,
 ) -> El {
-  let p = theme.palette;
-
-  let open = s.expanded.contains(&key);
-
-  let toggle = key.clone();
-
-  row()
-    .key(key)
-    .h(ROW)
-    .gap(space::SPACE_1_5)
-    .center_y()
-    .hover_group()
-    .children(leading)
-    .child(
-      text(label)
-        .font(typography::BODY)
-        .color(p.ink_secondary)
-        .truncate_fade()
-        .shrink()
-        .min_w(0.0),
-    )
-    .child(chevron(theme, open).group_opacity(0.6, 1.0))
-    .focusable(true)
-    .keyboard_focus_only()
-    .press_on_return()
-    .expanded(open)
-    .on_press(move |s: &mut State| s.toggle(&toggle))
+  heading(s, theme, key, leading, self::label(theme, label))
 }
 
 fn eyes(theme: &Theme, blinking: bool) -> El {
@@ -357,15 +331,28 @@ pub(crate) fn group(
     .get(&run)
     .map(|timing| Stamp::new(timing.started, now));
 
+  let summary = s
+    .model
+    .runs()
+    .get(&run)
+    .and_then(|run| run.summaries.get(&first));
+
+  let title = match summary {
+    Some(summary) => label(theme, summary.clone())
+      .key(format!("{key}/summary"))
+      .help(tally.to_string()),
+    None => label(theme, tally.to_string()).key(format!("{key}/tally")),
+  };
+
   col()
     .w_full()
     .child(
-      disclosure(
+      heading(
         s,
         theme,
         key,
         Some(lane(tally.icon(), p.ink_tertiary)),
-        tally.to_string(),
+        title,
       )
       .w_full()
       .child(el().grow(1.0))
@@ -380,6 +367,42 @@ pub(crate) fn group(
     .children(
       open.then(|| rail(theme, self::steps(s, theme, run, &steps, now))),
     )
+}
+
+fn heading(
+  s: &State,
+  theme: &Theme,
+  key: String,
+  leading: Option<El>,
+  label: El,
+) -> El {
+  let open = s.expanded.contains(&key);
+
+  let toggle = key.clone();
+
+  row()
+    .key(key)
+    .h(ROW)
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .hover_group()
+    .children(leading)
+    .child(label)
+    .child(chevron(theme, open).group_opacity(0.6, 1.0))
+    .focusable(true)
+    .keyboard_focus_only()
+    .press_on_return()
+    .expanded(open)
+    .on_press(move |s: &mut State| s.toggle(&toggle))
+}
+
+fn label(theme: &Theme, label: String) -> El {
+  text(label)
+    .font(typography::BODY)
+    .color(theme.palette.ink_secondary)
+    .truncate_fade()
+    .shrink()
+    .min_w(0.0)
 }
 
 pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {

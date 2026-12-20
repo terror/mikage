@@ -162,6 +162,14 @@ start() {
       update "{\"sessionUpdate\":\"current_mode_update\",\"currentModeId\":\"$argument\"}"
       finish end_turn
       ;;
+    steps)
+      for name in foo bar baz; do
+        update "{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"$name\",\"title\":\"Read $name\",\"kind\":\"read\",\"status\":\"completed\"}"
+      done
+      chunk foo
+      update '{"sessionUpdate":"tool_call","toolCallId":"qux","title":"Read qux","kind":"read","status":"completed"}'
+      finish end_turn
+      ;;
     stuck)
       stuck=1
       chunk stuck

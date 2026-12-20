@@ -191,6 +191,20 @@ pub enum StateError {
     key: SettingKey,
     scope: Scope,
   },
+  #[snafu(display(
+    "run `{run}` has no finished group of steps at item {first}"
+  ))]
+  StepsOpen {
+    backtrace: Option<Backtrace>,
+    first: usize,
+    run: RunId,
+  },
+  #[snafu(display("summary of run `{run}` must have 1 to {max} characters"))]
+  SummaryLength {
+    backtrace: Option<Backtrace>,
+    max: usize,
+    run: RunId,
+  },
   #[snafu(display("task `{id}` already exists"))]
   TaskExists {
     backtrace: Option<Backtrace>,

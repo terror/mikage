@@ -140,6 +140,11 @@ impl State {
       Event::SettingChanged { key, scope, value } => {
         self.setting_changed(key, *scope, value.as_ref())
       }
+      Event::StepsSummarized {
+        first,
+        run,
+        summary,
+      } => self.steps_summarized(*first, *run, summary),
       Event::TaskAcknowledged { id } => self.task_acknowledged(*id),
       Event::TaskCreated {
         child,

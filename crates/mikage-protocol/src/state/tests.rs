@@ -58,6 +58,14 @@ impl Ids {
     }
   }
 
+  fn item_updated(&self, index: usize, item: Item) -> Event {
+    Event::ItemUpdated {
+      index,
+      item,
+      run: self.run,
+    }
+  }
+
   fn new() -> Self {
     Self {
       approval: ApprovalId::generate(),
@@ -157,6 +165,14 @@ impl Ids {
     }
   }
 
+  fn steps_summarized(&self, first: usize, summary: &str) -> Event {
+    Event::StepsSummarized {
+      first,
+      run: self.run,
+      summary: summary.into(),
+    }
+  }
+
   fn thread(&self, events: impl IntoIterator<Item = Event>) -> Vec<Event> {
     [self.project_created(), self.thread_created()]
       .into_iter()
@@ -181,6 +197,15 @@ impl Ids {
 
   fn thread_pinned(&self) -> Event {
     Event::ThreadPinned { id: self.thread }
+  }
+
+  fn tool() -> Item {
+    Item::ToolCall {
+      detail: ToolDetail::default(),
+      id: "foo".into(),
+      status: ToolCallStatus::Completed,
+      title: "bar".into(),
+    }
   }
 }
 
@@ -337,6 +362,7 @@ fn apply() {
             stop_reason: StopReason::EndTurn,
           },
           steer: false,
+          summaries: BTreeMap::new(),
           thread: ids.thread,
           transcript: vec![Item::Message { text: "bar".into() }].into(),
         },
@@ -620,6 +646,7 @@ fn queue() {
         session: started.then_some(ids.session),
         state,
         steer: false,
+        summaries: BTreeMap::new(),
         thread: ids.thread,
         transcript: Transcript::default(),
       },
@@ -729,6 +756,7 @@ fn rewind() {
         stop_reason: StopReason::EndTurn,
       },
       steer: false,
+      summaries: BTreeMap::new(),
       thread: ids.thread,
       transcript: vec![Item::Message { text: "bar".into() }].into(),
     },
@@ -794,6 +822,34 @@ fn steer() {
       .map(|(id, run)| (id, run.steer))
       .collect::<Vec<(RunId, bool)>>(),
     [(steered, true), (queued, false)],
+  );
+}
+
+#[test]
+fn steps_summarized() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    ids.run_started(),
+    ids.item_updated(0, Ids::tool()),
+    ids.item_updated(1, Item::Message { text: "foo".into() }),
+    ids.item_updated(2, Ids::tool()),
+    ids.steps_summarized(0, "foo"),
+    Event::RunCompleted {
+      id: ids.run,
+      stop_reason: StopReason::EndTurn,
+      transcript: Transcript::default(),
+    },
+    ids.steps_summarized(2, &"a".repeat(Run::SUMMARY_LEN)),
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.runs()[&ids.run].summaries,
+    [(0, "foo".into()), (2, "a".repeat(60))].into(),
   );
 }
 
@@ -1786,6 +1842,39 @@ fn errors() {
     (
       vec![Event::AutomationDeleted { id: automation }],
       format!("automation `{automation}` not found"),
+    ),
+    (
+      vec![ids.steps_summarized(0, "foo")],
+      format!("run `{run}` not found"),
+    ),
+    (
+      ids.session([
+        ids.run_started(),
+        ids.item_updated(0, Ids::tool()),
+        ids.steps_summarized(0, "foo"),
+      ]),
+      format!("run `{run}` has no finished group of steps at item 0"),
+    ),
+    (
+      ids.session([
+        ids.run_started(),
+        ids.item_updated(0, Ids::tool()),
+        ids.item_updated(1, Ids::tool()),
+        ids.item_updated(2, Item::Message { text: "foo".into() }),
+        ids.steps_summarized(1, "foo"),
+      ]),
+      format!("run `{run}` has no finished group of steps at item 1"),
+    ),
+    (
+      ids.session([ids.run_started(), ids.steps_summarized(0, " ")]),
+      format!("summary of run `{run}` must have 1 to 60 characters"),
+    ),
+    (
+      ids.session([
+        ids.run_started(),
+        ids.steps_summarized(0, &"a".repeat(Run::SUMMARY_LEN + 1)),
+      ]),
+      format!("summary of run `{run}` must have 1 to 60 characters"),
     ),
   ] {
     assert_rejected(&events, &expected);

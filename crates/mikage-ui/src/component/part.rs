@@ -33,6 +33,7 @@ impl<'a> Part<'a> {
 
   pub(crate) fn split(
     items: &[(usize, &'a Item)],
+    groups: &[Range<usize>],
     live: Option<usize>,
   ) -> Vec<Self> {
     let mut parts = Vec::new();
@@ -44,7 +45,18 @@ impl<'a> Part<'a> {
         Item::Message { text } => Self::Message { index, text },
         Item::Plan { entries } => Self::Plan { entries, index },
         Item::Thought { .. } | Item::ToolCall { .. } => {
+          let joined = group.first().is_none_or(|&(first, _)| {
+            groups
+              .iter()
+              .any(|range| range.contains(&first) && range.contains(&index))
+          });
+
+          if !joined {
+            Self::flush(&mut parts, &mut group, live);
+          }
+
           group.push((index, item));
+
           continue;
         }
       };
@@ -57,5 +69,37 @@ impl<'a> Part<'a> {
     Self::flush(&mut parts, &mut group, live);
 
     parts
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn split() {
+    let tool = Item::ToolCall {
+      detail: ToolDetail::default(),
+      id: "foo".into(),
+      status: ToolCallStatus::Completed,
+      title: "bar".into(),
+    };
+
+    let items = [tool.clone(), Item::Message { text: "foo".into() }, tool];
+
+    assert_eq!(
+      Part::split(
+        &[(0, &items[0]), (2, &items[2])],
+        &Transcript::from(items.to_vec()).groups(),
+        None,
+      )
+      .iter()
+      .filter_map(|part| match part {
+        Part::Steps { first, .. } => Some(*first),
+        Part::Message { .. } | Part::Plan { .. } => None,
+      })
+      .collect::<Vec<usize>>(),
+      [0, 2],
+    );
   }
 }

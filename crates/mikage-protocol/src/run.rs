@@ -12,11 +12,31 @@ pub struct Run {
   pub session: Option<SessionId>,
   pub state: RunState,
   pub steer: bool,
+  pub summaries: BTreeMap<usize, String>,
   pub thread: ThreadId,
   pub transcript: Transcript,
 }
 
 impl Run {
+  pub const SUMMARY_LEN: usize = 60;
+
+  #[must_use]
+  pub fn closed(&self) -> Vec<Range<usize>> {
+    let items = self.transcript.items();
+
+    self
+      .transcript
+      .groups()
+      .into_iter()
+      .filter(|group| {
+        !self.state.is_active()
+          || items[group.end..]
+            .iter()
+            .any(|item| matches!(item, Item::Message { .. }))
+      })
+      .collect()
+  }
+
   pub fn queued(thread: ThreadId, prompt: String) -> Self {
     Self {
       attachments: Vec::new(),
@@ -29,6 +49,7 @@ impl Run {
       session: None,
       state: RunState::Queued,
       steer: false,
+      summaries: BTreeMap::new(),
       thread,
       transcript: Transcript::default(),
     }

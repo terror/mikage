@@ -151,6 +151,11 @@ pub enum Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     value: Option<SettingValue>,
   },
+  StepsSummarized {
+    first: usize,
+    run: RunId,
+    summary: String,
+  },
   TaskAcknowledged {
     id: TaskId,
   },

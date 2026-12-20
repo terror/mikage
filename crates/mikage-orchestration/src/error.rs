@@ -222,6 +222,14 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_storage::Error,
   },
+  #[snafu(display(
+    "`{harness}` did not reply with one summary per group of steps of run `{run}`"
+  ))]
+  SummaryReply {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    run: RunId,
+  },
   #[snafu(display("task `{id}` not found"))]
   TaskNotFound {
     backtrace: Option<Backtrace>,

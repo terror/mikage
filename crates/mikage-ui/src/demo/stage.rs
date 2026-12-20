@@ -11,6 +11,7 @@ pub(crate) struct Stage {
   pub(crate) scripts: HashMap<RunId, VecDeque<(u64, Beat)>>,
   pub(crate) sequence: u64,
   pub(crate) streams: HashMap<RunId, Transcript>,
+  pub(crate) summaries: HashMap<RunId, Vec<(usize, String)>>,
   pub(crate) turns: HashMap<RunId, Vec<FileDiff>>,
 }
 
@@ -425,6 +426,7 @@ impl Stage {
       scripts: HashMap::new(),
       sequence: 0,
       streams: HashMap::new(),
+      summaries: HashMap::new(),
       turns: HashMap::new(),
     }
   }
@@ -727,6 +729,8 @@ impl Stage {
     let transcript = self.streams.remove(&run).unwrap_or_default();
 
     self.emit(event(transcript), now);
+
+    self.summarized(run, now);
   }
 
   fn sign_in(&mut self, harness: HarnessName, now: i64) {
@@ -841,6 +845,7 @@ impl Stage {
 
         return None;
       }
+      Beat::Summary(summary) => self.summarize(run, summary),
       Beat::Title(title) => {
         let id = self.model.runs().get(&run)?.thread;
 
@@ -865,6 +870,33 @@ impl Stage {
     }
 
     self.cancel(run, now)
+  }
+
+  pub(crate) fn summarize(&mut self, run: RunId, summary: String) {
+    let Some(first) = self.streams.get(&run).and_then(|transcript| {
+      transcript.groups().last().map(|group| group.start)
+    }) else {
+      return;
+    };
+
+    self
+      .summaries
+      .entry(run)
+      .or_default()
+      .push((first, summary));
+  }
+
+  pub(crate) fn summarized(&mut self, run: RunId, now: i64) {
+    for (first, summary) in self.summaries.remove(&run).unwrap_or_default() {
+      self.emit(
+        Event::StepsSummarized {
+          first,
+          run,
+          summary,
+        },
+        now,
+      );
+    }
   }
 
   pub(crate) fn tail(&mut self, run: RunId, events: Vec<AgentEvent>) {
@@ -1023,6 +1055,11 @@ mod tests {
       RunState::Completed {
         stop_reason: StopReason::EndTurn,
       },
+    );
+
+    assert_eq!(
+      stage.model.runs()[&run].summaries,
+      [(0, "Added a ⌘B sidebar shortcut".into())].into(),
     );
 
     assert_eq!(

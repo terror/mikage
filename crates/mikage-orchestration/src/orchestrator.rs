@@ -1,5 +1,7 @@
 use super::*;
 
+mod summaries;
+
 #[derive(Clone)]
 pub struct Orchestrator(Arc<Inner>);
 
@@ -14,6 +16,7 @@ struct Inner {
   state: watch::Sender<State>,
   store: Mutex<Store>,
   streams: Mutex<HashMap<RunId, Stream>>,
+  summarizing: Mutex<HashMap<RunId, Summarizing>>,
   timing: Timing,
   tools: OnceLock<Arc<dyn ToolServer>>,
   waiting: Mutex<HashSet<TaskId>>,
@@ -1109,6 +1112,11 @@ impl Orchestrator {
       Effect::StartTurn { harness, .. } => {
         Ok(self.start_turn(id, harness).await)
       }
+      Effect::Summarize { run, .. } => {
+        self.summarize(*run).await.inspect_err(|error| {
+          eprintln!("error: failed to summarize run `{run}`: {error}");
+        })
+      }
       Effect::Title { harness, run, .. } => {
         self.title(id, harness, *run).await.inspect_err(|error| {
           eprintln!("error: failed to title thread `{id}`: {error}");
@@ -1367,13 +1375,16 @@ impl Orchestrator {
         .collect::<Vec<Event>>()
     };
 
-    if !events.is_empty()
-      && let Err(error) = self.commit(Commit {
-        events,
-        ..Commit::default()
-      })
-    {
-      eprintln!("error: failed to flush run `{run}`: {error}");
+    if events.is_empty() {
+      return;
+    }
+
+    match self.commit(Commit {
+      events,
+      ..Commit::default()
+    }) {
+      Ok(()) => self.queue_summaries(run),
+      Err(error) => eprintln!("error: failed to flush run `{run}`: {error}"),
     }
   }
 
@@ -1565,6 +1576,7 @@ impl Orchestrator {
       state,
       store: Mutex::new(store),
       streams: Mutex::default(),
+      summarizing: Mutex::default(),
       timing,
       tools: OnceLock::new(),
       waiting: Mutex::default(),
@@ -1996,7 +2008,7 @@ impl Orchestrator {
   }
 
   fn refresh(&self, ended: &mut HashSet<RunId>) {
-    let threads = self
+    let runs = self
       .0
       .state
       .borrow()
@@ -2006,7 +2018,16 @@ impl Orchestrator {
         !matches!(run.state, RunState::Queued | RunState::Running)
           && ended.insert(**id)
       })
-      .map(|(_, run)| run.thread)
+      .map(|(id, run)| (*id, run.thread))
+      .collect::<Vec<(RunId, ThreadId)>>();
+
+    for (run, _) in &runs {
+      self.queue_summaries(*run);
+    }
+
+    let threads = runs
+      .into_iter()
+      .map(|(_, thread)| thread)
       .collect::<BTreeSet<ThreadId>>();
 
     for thread in threads {
@@ -4028,6 +4049,7 @@ mod tests {
           stop_reason: StopReason::EndTurn,
         },
         steer: false,
+        summaries: BTreeMap::new(),
         thread,
         transcript: vec![Item::Message { text: "ask".into() }].into(),
       },

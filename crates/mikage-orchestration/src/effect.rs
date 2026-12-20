@@ -22,6 +22,10 @@ pub(crate) enum Effect {
     run: RunId,
     thread: ThreadId,
   },
+  Summarize {
+    run: RunId,
+    thread: ThreadId,
+  },
   Title {
     harness: HarnessName,
     run: RunId,
@@ -41,7 +45,9 @@ impl Effect {
         message: message.into(),
         thread: *thread,
       }],
-      Self::RemoveWorktree { .. } | Self::Title { .. } => Vec::new(),
+      Self::RemoveWorktree { .. }
+      | Self::Summarize { .. }
+      | Self::Title { .. } => Vec::new(),
       Self::StartTurn { run, .. } => vec![Event::RunFailed {
         id: *run,
         message: message.into(),
@@ -52,17 +58,21 @@ impl Effect {
 
   pub(crate) fn lane(&self) -> Option<ThreadId> {
     match self {
-      Self::Title { .. } => None,
-      _ => Some(self.thread()),
+      Self::AddWorktree { .. }
+      | Self::Commit { .. }
+      | Self::RemoveWorktree { .. }
+      | Self::StartTurn { .. } => Some(self.thread()),
+      Self::Summarize { .. } | Self::Title { .. } => None,
     }
   }
 
   pub(crate) fn retryable(&self) -> bool {
     match self {
       Self::AddWorktree { .. } | Self::RemoveWorktree { .. } => true,
-      Self::Commit { .. } | Self::StartTurn { .. } | Self::Title { .. } => {
-        false
-      }
+      Self::Commit { .. }
+      | Self::StartTurn { .. }
+      | Self::Summarize { .. }
+      | Self::Title { .. } => false,
     }
   }
 
@@ -72,6 +82,7 @@ impl Effect {
       | Self::Commit { thread, .. }
       | Self::RemoveWorktree { thread }
       | Self::StartTurn { thread, .. }
+      | Self::Summarize { thread, .. }
       | Self::Title { thread, .. } => *thread,
     }
   }
@@ -80,6 +91,22 @@ impl Effect {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn lane() {
+    let thread = ThreadId::generate();
+
+    assert_eq!(Effect::RemoveWorktree { thread }.lane(), Some(thread));
+
+    assert_eq!(
+      Effect::Summarize {
+        run: RunId::generate(),
+        thread,
+      }
+      .lane(),
+      None,
+    );
+  }
 
   #[test]
   fn retryable() {
