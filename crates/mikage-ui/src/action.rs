@@ -18,13 +18,14 @@ pub(crate) enum Action {
   Review,
   SettleThread,
   ToggleDetails,
+  ToggleGrouping,
   ToggleInspector,
   ToggleSidebar,
   ToggleTerminal,
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 17] = [
+  pub(crate) const ALL: [Self; 18] = [
     Self::NewThread,
     Self::NewScratchThread,
     Self::Review,
@@ -42,6 +43,7 @@ impl Action {
     Self::ToggleInspector,
     Self::ToggleTerminal,
     Self::ToggleSidebar,
+    Self::ToggleGrouping,
   ];
 
   pub(crate) const COPY_OTHER: [Self; 2] = [Self::CopyThreadId, Self::CopyPath];
@@ -52,6 +54,7 @@ impl Action {
       | Self::NewScratchThread
       | Self::OpenAutomations
       | Self::OpenFolder
+      | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
       Self::CopyOther
       | Self::CopyPath
@@ -107,6 +110,7 @@ impl Action {
       | Self::Review
       | Self::SettleThread
       | Self::ToggleDetails
+      | Self::ToggleGrouping
       | Self::ToggleInspector
       | Self::ToggleSidebar
       | Self::ToggleTerminal => None,
@@ -134,6 +138,7 @@ impl Action {
       | Self::Review
       | Self::SettleThread
       | Self::ToggleDetails
+      | Self::ToggleGrouping
       | Self::ToggleInspector
       | Self::ToggleSidebar
       | Self::ToggleTerminal => None,
@@ -156,6 +161,7 @@ impl Action {
       Self::Review => &component::glyph::EYE,
       Self::SettleThread => &component::glyph::CHECK,
       Self::ToggleDetails => &component::glyph::DETAILS,
+      Self::ToggleGrouping => &component::glyph::ROWS,
       Self::ToggleInspector => &component::glyph::PANEL,
       Self::ToggleSidebar => &component::glyph::SIDEBAR,
       Self::ToggleTerminal => &component::glyph::PANEL_BOTTOM,
@@ -170,7 +176,8 @@ impl Action {
       | Self::CopyThreadId
       | Self::OpenAutomations
       | Self::OpenEditor
-      | Self::ToggleDetails => &[],
+      | Self::ToggleDetails
+      | Self::ToggleGrouping => &[],
       Self::CopyThread => &["⇧", "⌘", "C"],
       Self::FindInThread => &["⌘", "F"],
       Self::NewScratchThread => &["⌥", "⌘", "N"],
@@ -223,6 +230,10 @@ impl Action {
       Self::Review => "Go to what needs you".into(),
       Self::SettleThread => "Settle thread".into(),
       Self::ToggleDetails => "Toggle thread details".into(),
+      Self::ToggleGrouping => match s.grouping {
+        Grouping::Flat => "Group sidebar threads by project".into(),
+        Grouping::Project => "Ungroup sidebar threads".into(),
+      },
       Self::ToggleInspector => "Toggle diff panel".into(),
       Self::ToggleSidebar => "Toggle sidebar".into(),
       Self::ToggleTerminal => "Toggle terminal".into(),
@@ -277,6 +288,7 @@ impl Action {
         }
       }
       Self::ToggleDetails => s.details = s.details.toggle(),
+      Self::ToggleGrouping => s.grouping = s.grouping.toggle(),
       Self::ToggleInspector => s.inspect(),
       Self::ToggleSidebar => s.sidebar = s.sidebar.toggle(),
       Self::ToggleTerminal => {

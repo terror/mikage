@@ -126,6 +126,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("readme", |s| detached(s, readme)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
+  ("sidebar", |s| detached(s, sidebar)),
+  ("sidebar-flat", |s| detached(s, sidebar_flat)),
   ("signed-out", |s| detached(s, signed_out)),
   ("slash", |s| detached(s, slash)),
   ("terminal", |s| detached(s, terminal)),
@@ -840,6 +842,54 @@ pub(crate) fn providers(s: &mut State) {
 pub(crate) fn settings(s: &mut State) {
   demo(s);
   s.settings = Some(Pane::Appearance);
+}
+
+pub(crate) fn sidebar(s: &mut State) {
+  demo(s);
+
+  let scratch = ProjectId::generate();
+
+  apply(
+    s,
+    &Event::ScratchCreated {
+      id: scratch,
+      root: "/data/scratch".into(),
+    },
+  );
+
+  apply(
+    s,
+    &Event::ThreadCreated {
+      id: ThreadId::generate(),
+      parent: None,
+      pending: false,
+      project: scratch,
+      title: "Sketch a pricing page".into(),
+      worktree: "/data/scratch".into(),
+    },
+  );
+
+  let titled = |s: &State, title: &str| {
+    s.model
+      .threads()
+      .iter()
+      .find(|(_, thread)| thread.title == title)
+      .map(|(id, thread)| (*id, thread.project))
+      .unwrap()
+  };
+
+  let (flaky, _) = titled(s, "Fix flaky reconnect test");
+
+  apply(s, &Event::ThreadPinned { id: flaky });
+
+  let (_, site) = titled(s, "Fix og images");
+
+  s.fold(site);
+}
+
+pub(crate) fn sidebar_flat(s: &mut State) {
+  sidebar(s);
+  s.grouping = Grouping::Flat;
 }
 
 pub(crate) fn threads(s: &mut State) {

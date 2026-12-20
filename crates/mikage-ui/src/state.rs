@@ -22,6 +22,7 @@ pub(crate) struct State {
   pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
   pub(crate) closing: Option<u32>,
+  pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) commit_message: TextEdit,
   pub(crate) commit_push: Option<bool>,
   pub(crate) composer: TextEdit,
@@ -44,6 +45,7 @@ pub(crate) struct State {
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
+  pub(crate) grouping: Grouping,
   pub(crate) harness: Option<HarnessName>,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) inspector: Visibility,
@@ -834,6 +836,12 @@ impl State {
     }
   }
 
+  pub(crate) fn fold(&mut self, project: ProjectId) {
+    if !self.collapsed_projects.remove(&project) {
+      self.collapsed_projects.insert(project);
+    }
+  }
+
   pub(crate) fn follow_link(&self, target: &str, tx: &mut Tx) {
     if Hyperlink::url(target) {
       tx.open_url(target).ok();
@@ -1145,6 +1153,7 @@ impl State {
       checked: None,
       choice: Highlight::default(),
       closing: None,
+      collapsed_projects: BTreeSet::new(),
       commit_message: TextEdit::default(),
       commit_push: None,
       composer: TextEdit::default(),
@@ -1167,6 +1176,7 @@ impl State {
       expanded: HashSet::new(),
       files: HashMap::new(),
       find: None,
+      grouping: Grouping::Project,
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
       link: Link::Pending,
@@ -1210,7 +1220,14 @@ impl State {
   }
 
   pub(crate) fn numbered(&self, index: usize) -> Option<ThreadId> {
-    self.recent(false).get(index).map(|(thread, _)| *thread)
+    self
+      .rows()
+      .into_iter()
+      .filter_map(|row| match row {
+        Row::Project { .. } => None,
+        Row::Thread(thread, _) => Some(thread),
+      })
+      .nth(index)
   }
 
   pub(crate) fn offline(&self) -> bool {
@@ -1669,27 +1686,8 @@ impl State {
   }
 
   pub(crate) fn recent(&self, settled: bool) -> Vec<(ThreadId, Status)> {
-    let threads = self.model.threads();
-
-    let mut roots = threads
-      .iter()
-      .filter(|(_, thread)| {
-        (thread.state == ThreadState::Closed) == settled
-          && thread
-            .parent
-            .is_none_or(|parent| !threads.contains_key(&parent))
-      })
-      .map(|(id, _)| *id)
-      .collect::<Vec<ThreadId>>();
-
-    roots.sort_by_key(|thread| {
-      (
-        Reverse(threads[thread].pinned),
-        Reverse(self.active_at(*thread)),
-      )
-    });
-
-    roots
+    self
+      .roots(settled)
       .into_iter()
       .flat_map(|root| self.lineage(root))
       .collect()
@@ -1962,6 +1960,80 @@ impl State {
       self.composer = TextEdit::new(prompt);
       tx.focus("composer", false);
     }
+  }
+
+  fn roots(&self, settled: bool) -> Vec<ThreadId> {
+    let threads = self.model.threads();
+
+    let mut roots = threads
+      .iter()
+      .filter(|(_, thread)| {
+        (thread.state == ThreadState::Closed) == settled
+          && thread
+            .parent
+            .is_none_or(|parent| !threads.contains_key(&parent))
+      })
+      .map(|(id, _)| *id)
+      .collect::<Vec<ThreadId>>();
+
+    roots.sort_by_key(|thread| {
+      (
+        Reverse(threads[thread].pinned),
+        Reverse(self.active_at(*thread)),
+      )
+    });
+
+    roots
+  }
+
+  pub(crate) fn rows(&self) -> Vec<Row> {
+    let thread = |(thread, status)| Row::Thread(thread, status);
+
+    if self.grouping == Grouping::Flat {
+      return self.recent(false).into_iter().map(thread).collect();
+    }
+
+    let threads = self.model.threads();
+
+    let (pinned, roots) = self
+      .roots(false)
+      .into_iter()
+      .partition::<Vec<ThreadId>, _>(|root| threads[root].pinned);
+
+    let mut projects = Vec::<(ProjectId, Vec<(ThreadId, Status)>)>::new();
+
+    for root in roots {
+      let project = threads[&root].project;
+
+      let lineage = self.lineage(root);
+
+      match projects.iter_mut().find(|(id, _)| *id == project) {
+        Some((_, rows)) => rows.extend(lineage),
+        None => projects.push((project, lineage)),
+      }
+    }
+
+    pinned
+      .into_iter()
+      .flat_map(|root| self.lineage(root))
+      .map(thread)
+      .chain(projects.into_iter().flat_map(|(id, rows)| {
+        let collapsed = self.collapsed_projects.contains(&id);
+
+        let (shown, hidden) = rows
+          .into_iter()
+          .partition::<Vec<(ThreadId, Status)>, _>(|(thread, _)| {
+            !collapsed || self.selection == Selection::Thread(*thread)
+          });
+
+        std::iter::once(Row::Project {
+          collapsed,
+          hidden: hidden.into_iter().map(|(_, status)| status).collect(),
+          id,
+        })
+        .chain(shown.into_iter().map(thread))
+      }))
+      .collect()
   }
 
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
@@ -3530,6 +3602,12 @@ pub(crate) mod tests {
 
     saved.send_key = SendKey::CommandEnter;
 
+    saved.grouping = Grouping::Flat;
+
+    let project = ProjectId::generate();
+
+    saved.fold(project);
+
     saved.sidebar = Visibility::Hidden;
 
     saved.diff.state.set_mode(DiffMode::Split);
@@ -3560,8 +3638,10 @@ pub(crate) mod tests {
       Preferences::of(&restored),
       Preferences {
         appearance: Appearance::Light,
+        collapsed_projects: [project].into(),
         details: Visibility::Shown,
         editor: Some("Bar".into()),
+        grouping: Grouping::Flat,
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
         inspector_width: 400.0,
@@ -4183,6 +4263,99 @@ pub(crate) mod tests {
     );
 
     assert_eq!(state.attention(), 2);
+  }
+
+  #[test]
+  fn rows() {
+    #[track_caller]
+    fn case(state: &State, expected: &[&str]) {
+      assert_eq!(
+        state
+          .rows()
+          .into_iter()
+          .map(|row| match row {
+            Row::Project {
+              collapsed,
+              hidden,
+              id,
+            } => format!(
+              "{} {collapsed} {hidden:?}",
+              state.model.projects()[&id].name,
+            ),
+            Row::Thread(thread, _) =>
+              state.model.threads()[&thread].title.clone(),
+          })
+          .collect::<Vec<String>>(),
+        expected,
+      );
+    }
+
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    case(
+      &state,
+      &[
+        "mikage false []",
+        "Tidy error types",
+        "Write release notes",
+        "Bench log replay",
+        "Profile replay allocations",
+        "Fix flaky reconnect test",
+        "Port sidebar to SplitView",
+        "site false []",
+        "Migrate blog to markdown",
+        "Fix og images",
+      ],
+    );
+
+    let titled = |state: &State, title: &str| {
+      state
+        .model
+        .threads()
+        .iter()
+        .find(|(_, thread)| thread.title == title)
+        .map(|(id, thread)| (*id, thread.project))
+        .unwrap()
+    };
+
+    let (og, site) = titled(&state, "Fix og images");
+
+    state.model.apply(&Event::ThreadPinned { id: og }).unwrap();
+
+    state.fold(site);
+
+    let (main, mikage) = titled(&state, "Port sidebar to SplitView");
+
+    state.fold(mikage);
+
+    case(
+      &state,
+      &[
+        "Fix og images",
+        "mikage true [Idle, Unread, Working, Idle, NeedsYou]",
+        "Port sidebar to SplitView",
+        "site true [Stopped]",
+      ],
+    );
+
+    assert_eq!(state.numbered(1), Some(main));
+
+    state.fold(mikage);
+
+    state.grouping = Grouping::Flat;
+
+    assert_eq!(
+      state.rows(),
+      state
+        .recent(false)
+        .into_iter()
+        .map(|(thread, status)| Row::Thread(thread, status))
+        .collect::<Vec<Row>>(),
+    );
+
+    assert_eq!(state.collapsed_projects, BTreeSet::from([site]));
   }
 
   #[test]

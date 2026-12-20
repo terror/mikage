@@ -2474,13 +2474,23 @@ Coverage:
 
 Behaviour:
 
-- Open root threads form one flat list across projects: pinned ones first
-  (`thread.pin`), then by most recent activity (`State::recent`), each
-  followed by its children, indented. Each row (`thread-ID`) shows a project
-  chip, the time since the last activity (a live clock while working or
-  waiting), the title, and a status word: `Waiting for you`, `Working`, `Failed`, `New answer`,
-  `Stopped` or `Offline`; idle threads show their harness, or `New` before the
-  first session.
+- Open root threads are ordered pinned first (`thread.pin`), then by most
+  recent activity (`State::recent`), each followed by its children, indented.
+  By default (`State::rows`) pinned threads stay on top and the rest are
+  grouped by project: a `project-ID` header (the project chip and name) per
+  project, in the order of its most recent thread, with the scratch project's
+  threads under `No project`, then that project's threads in the same order.
+  Clicking a header collapses or expands it; a collapsed header shows how many
+  threads it hides, and a dot when one of them waits for you, and keeps the
+  selected thread listed. Hovering a header reveals `new-thread-ID` (`New
+  thread in NAME`), which opens that project's hero (`app.hero`). With
+  grouping off (`app.settings`, or `Ungroup sidebar threads` in the palette)
+  the list is flat.
+- Each row (`thread-ID`) shows the time since the last activity (a live clock
+  while working or waiting), the title, and a status word: `Waiting for you`,
+  `Working`, `Failed`, `New answer`, `Stopped` or `Offline`; idle threads
+  show their harness, or `New` before the first session. Rows outside a
+  project group (pinned, flat, settled) also show a project chip.
 - Status precedence: a pending approval is `Waiting for you`; else a queued or
   running last run is `Working` (`Offline` when disconnected), or `Stopped`
   when it is queued behind a paused queue (`run.resume`); else an unread
@@ -2493,14 +2503,15 @@ Behaviour:
   the title bar, opens the palette (`app.palette`).
   `settled` toggles the shelf of closed threads under `settled-heading`,
   listed in the same order.
-- Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows in
-  that order. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
+- Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows
+  shown, in the order shown, skipping threads hidden in collapsed groups. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
 - Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
   the window less 640 (256 by default); a double-click restores 256 and a
   drag below 52 hides the sidebar.
 
 Verify: UI script: create two threads, click `thread-ID`, read `crumb` in the
-tree.
+tree. `--scene sidebar` and `--scene sidebar-flat` show the grouped and flat
+lists.
 
 Coverage:
 
@@ -2515,6 +2526,9 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::palette` (⌘1)
 - `crates/mikage-ui/src/view.rs::nav`
 - `crates/mikage-ui/src/state.rs::pin` (pinned first)
+- `crates/mikage-ui/src/state.rs::rows` (groups, collapse, pinned on top, ⌘1
+  order, flat)
+- `crates/mikage-ui/src/view.rs::nav` (`project-ID`, `new-thread-ID`)
 
 **`app.sidebar.settle`** Settle a thread.
 
@@ -2901,7 +2915,8 @@ Behaviour:
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` (⇧⌘S), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open automations`, `Change appearance` (⌥⇧⌘A), `Toggle thread
-  details`, `Toggle diff panel` (⌘D) and `Toggle sidebar` (⌘B).
+  details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
+  sidebar threads` or `Group sidebar threads by project`.
 - `Copy other` and `Change appearance` open a page in the palette: the
   placeholder becomes `Search...`, `palette-back` replaces the search icon and
   the footer reads `Backspace Back` and `Esc Back`. `Copy other` offers `Thread
@@ -2942,7 +2957,9 @@ Behaviour:
   that thread details and the `Open in` action use. `Send shortcut`, under
   Composer, picks the key that sends a prompt: `send-key-0` (Enter; ⇧Enter
   is a newline, the default) or `send-key-1` (⌘Enter; Enter is a newline)
-  (`app.composer.submit`).
+  (`app.composer.submit`). `Group threads`, under Sidebar, picks
+  `grouping-project` (By project, the default) or `grouping-flat` (None)
+  (`app.sidebar`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
   `appearance-dark` with previews; System follows macOS.
 - Threads (`New threads`): `threads-scope` picks All projects or one project;
@@ -2955,7 +2972,8 @@ Behaviour:
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
   them at launch: the color scheme, the editor (by name), the send shortcut,
-  whether the sidebar, thread details and diff panel are shown, the sidebar's
+  the sidebar grouping and its collapsed projects, whether the sidebar, thread
+  details and diff panel are shown, the sidebar's
   and diff panel's widths (once a drag ends), and the diff panel's split, wrap
   and whitespace toggles. A setting missing from the file keeps its default, so
   a file written before a setting existed still loads. A file that does not
@@ -2971,7 +2989,7 @@ Verify: `--scene settings`, `--scene threads`; UI script: drag `sidebar-resize` 
 Coverage:
 
 - `tests/ui.rs::settings`
-- `crates/mikage-ui/src/view.rs::settings`
+- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`)
 - `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
   reset, Check every)
 - `crates/mikage-ui/src/appearance.rs::dark`

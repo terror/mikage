@@ -1182,6 +1182,25 @@ mod tests {
       Selection::Project(runtime.state.project().unwrap()),
     );
 
+    let site = runtime
+      .state
+      .model
+      .projects()
+      .iter()
+      .find(|(_, project)| project.name == "site")
+      .map(|(id, _)| *id)
+      .unwrap();
+
+    press(&mut runtime, &format!("project-{site}"));
+
+    assert_eq!(runtime.state.collapsed_projects, BTreeSet::from([site]));
+
+    press(&mut runtime, &format!("new-thread-{site}"));
+
+    assert_eq!(runtime.state.selection, Selection::Project(site));
+
+    assert_eq!(runtime.state.collapsed_projects, BTreeSet::from([site]));
+
     press(&mut runtime, "search");
 
     assert_eq!(runtime.state.palette, Visibility::Shown);
@@ -1400,6 +1419,10 @@ mod tests {
     press(&mut runtime, "editor-1");
 
     assert_eq!(runtime.state.editor, 1);
+
+    press(&mut runtime, "grouping-flat");
+
+    assert_eq!(runtime.state.grouping, Grouping::Flat);
 
     press(&mut runtime, "settings-appearance");
 

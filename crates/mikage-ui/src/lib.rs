@@ -24,6 +24,7 @@ use {
     entry::Entry,
     find::Find,
     group::Group,
+    grouping::Grouping,
     highlight::Highlight,
     hit::Hit,
     hyperlink::Hyperlink,
@@ -40,6 +41,7 @@ use {
     region::Region,
     remote::Remote,
     request::Request,
+    row::Row,
     schedule_kind::ScheduleKind,
     scope::Scope,
     selection::Selection,
@@ -152,6 +154,7 @@ mod entry;
 mod error;
 mod find;
 mod group;
+mod grouping;
 mod highlight;
 mod hit;
 mod hyperlink;
@@ -173,6 +176,7 @@ mod pty;
 mod region;
 mod remote;
 mod request;
+mod row;
 mod scene;
 mod schedule_kind;
 mod scope;

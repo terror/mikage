@@ -29,15 +29,15 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 11 | 25 | 39 | 1 | 6 | 82 |
 | [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 19 | 28 | 30 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 8 | 33 | 158 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 44 | 123 | 0 | 1 | 197 |
-| [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
+| [Settings](#settings) | 2 | 25 | 91 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 94 | 248 | 565 | 17 | 35 | 959 |
+| **Total** | 95 | 250 | 562 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
@@ -67,7 +67,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 ### Thread list (sidebar inbox)
 
-- `partial` **Inbox sections** (core). The sidebar is one flat list of open root threads, pinned first, with child threads indented under their parent, and a `Settled N` shelf toggled from the footer (state.rs, sidebar.rs). Missing: Snoozed and Working shelves, a `Pinned` boundary while dragging, and empty headers with count 0 (Settled does show 0).
+- `partial` **Inbox sections** (core). Open root threads list pinned first, then grouped by project (or one flat list with grouping off), with child threads indented under their parent, and a `Settled N` shelf toggled from the footer (state.rs, sidebar.rs; flows `app.sidebar`). Missing: Snoozed and Working shelves, a `Pinned` boundary while dragging, and empty headers with count 0 (Settled does show 0).
 - `different` **Working shelf** (common). mikage has no Working shelf. Its `Inbox` row and view (⌘0) list everything waiting, working or recently finished across projects, by design (docs/design/README.md §1 "an **Inbox** view that lists everything working or waiting", §9.19; flows `app.inbox`).
 - `partial` **Sort order** (core). Open roots sort pinned first, then by latest activity (newest run or creation id) (state.rs, `active_at` state.rs). Missing: manual drag order; a thread that starts needing you does not rise to the top, although design §2 principle 4 says "Every list (sidebar, …) sorts and weighs by that order" (the palette and `State::threads` do rank by status, state.rs and 1673-1682); settled threads sort by activity rather than settle time; no `updated_at`/`created_at` setting.
 - `n/a` **Settled paging** (common). The app holds the whole projected `State` (AGENTS.md invariant 3; flows `server.subscribe` replays the log), so there is nothing to page from the server. A long shelf would use `Sidebar::virtual_rows` (design §9.2).
@@ -107,17 +107,17 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `missing` **Recent searches** (common). The palette query is cleared on open (state.rs) and nothing is remembered.
 - `missing` **Project scope filter** (core). No way to scope the sidebar to projects. Every project's threads are mixed in one list.
 - `n/a` **Environment filter** (niche). One server per app with no multiple machines (flows `app.connect`), so there are no environments to filter.
-- `missing` **"Show more" for long lists** (niche). Only relevant to project-grouped lists. See **Boring sidebar (Labs)**.
+- `missing` **"Show more" for long lists** (niche). Project groups list every thread; there is no preview limit with "Show all" / "Show less".
 
 ### Projects
 
 - `partial` **Project identity in the list** (core). Each row and the breadcrumb show a 14 pt badge with the project's first letter and the project name (sidebar.rs, header.rs). Missing: two-letter monograms, a per-project tint, a chosen icon or favicon, and a dashed square for no project (scratch threads show an "N" badge and "No project", flows `project.scratch`). Combining projects across machines does not apply.
-- `missing` **Project grouping and order settings** (common). No sidebar settings. Projects order by newest thread (state.rs), which affects only the palette and hero menu. Grouping across environments does not apply.
+- `partial` **Project grouping and order settings** (common). Settings → General → Sidebar → `Group threads` picks By project or None (app-side `settings.json`; flows `app.settings`). Groups order by their most recent thread (`State::rows`). Missing: the "Project order" choice (Created at, Manual) and project drag reordering. Grouping across environments does not apply.
 - `partial` **Add project: sources** (core). ⌘O, the palette `Add project` and the empty state's `Open folder…` open a native folder dialog (flows `app.project.open`). Missing: the source chooser with New project, Git URL and GitHub repository.
 - `partial` **Add project: browse local folder** (core). The native dialog does the same job: choosing a folder opens the project and selects its hero `What should we build in NAME?` (flows `app.project.open`, `app.hero`). Missing: a typed path field with directory completion in the palette (keyboard-only flow), and the "Add project starts in" setting. Errors go to the banner.
 - `missing` **Add project: clone and create** (common). See **Add project: sources**.
 - `missing` **Drop folders to add projects** (common). No drop target. Design §9.22 planned "or drop a folder anywhere" on the empty state but it is not built (empty_state.rs).
-- `missing` **Project context menu** (common). The sidebar has no project headers, so there is no project menu (the hero's `hero-project` menu only switches projects).
+- `missing` **Project context menu** (common). Project headers exist in the sidebar (`project-ID`) but secondary click opens nothing: no New thread, Copy path, Pin project or Project settings menu (the hero's `hero-project` menu only switches projects).
 - `missing` **Project settings page** (core). The settings dialog has only General and Appearance (pane.rs). Per-project setup is only `.mikage.toml` in the repository (flows `worktree.setup`).
 - `missing` **Remove project** (core). No `remove-project` command. Projects live for ever in `State`.
 - `missing` **Projects settings list** (common). No project list in settings.
@@ -126,7 +126,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 ### Boring sidebar and thread groups
 
-- `missing` **Boring sidebar (Labs)** (niche). No project-folder sidebar and no Labs settings. Design §9.2 described project-grouped sections, but the code is a flat list.
+- `done` **Boring sidebar (Labs)** (niche). mikage makes it the default rather than a Labs option: open threads group under a 32-tall `project-ID` header (chip, name, `new-thread-ID` plus and a chevron on hover) that collapses on click, showing the hidden count and a dot when a hidden thread waits; collapsed projects persist and the selected thread stays listed; pinned threads stay on top and Settled stays below (`State::rows`, sidebar.rs; flows `app.sidebar`; `--scene sidebar`). Settings → General → Sidebar → `Group threads` and the palette action `Ungroup sidebar threads` turn it off (`app.settings`). Differences: rows inside a group keep the two-line card (title and time, then status) instead of one-line rows, threads sort by most recent activity rather than the latest user message, there is still no Working shelf to drop, and "Two-line folder rows" does not apply.
 - `missing` **Thread groups (Labs)** (niche). No thread groups.
 
 ### Command palette

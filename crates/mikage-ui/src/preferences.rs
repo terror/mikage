@@ -4,8 +4,10 @@ use super::*;
 #[serde(rename_all = "kebab-case")]
 pub(crate) struct Preferences {
   pub(crate) appearance: Appearance,
+  pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) details: Visibility,
   pub(crate) editor: Option<String>,
+  pub(crate) grouping: Grouping,
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
@@ -28,8 +30,10 @@ impl Preferences {
   pub(crate) fn apply(self, state: &mut State) {
     let Self {
       appearance,
+      collapsed_projects,
       details,
       editor,
+      grouping,
       ignore_whitespace,
       inspector,
       inspector_width,
@@ -44,6 +48,8 @@ impl Preferences {
 
     state.appearance = appearance;
 
+    state.collapsed_projects = collapsed_projects;
+
     state.details = details;
 
     if let Some(index) = editor.and_then(|editor| {
@@ -54,6 +60,8 @@ impl Preferences {
     }) {
       state.editor = index;
     }
+
+    state.grouping = grouping;
 
     state.diff.options.ignore_whitespace = ignore_whitespace;
 
@@ -83,11 +91,13 @@ impl Preferences {
   pub(crate) fn of(state: &State) -> Self {
     Self {
       appearance: state.appearance,
+      collapsed_projects: state.collapsed_projects.clone(),
       details: state.details,
       editor: state
         .editors
         .get(state.editor)
         .map(|editor| editor.name.to_owned()),
+      grouping: state.grouping,
       ignore_whitespace: state.diff.options.ignore_whitespace,
       inspector: state.inspector,
       inspector_width: state.inspector_width,
@@ -129,8 +139,13 @@ mod tests {
 
     let preferences = Preferences {
       appearance: Appearance::Light,
+      collapsed_projects: ["00000000-0000-0000-0000-000000000002"
+        .parse()
+        .unwrap()]
+      .into(),
       details: Visibility::Hidden,
       editor: Some("Zed".into()),
+      grouping: Grouping::Flat,
       ignore_whitespace: false,
       inspector: Visibility::Shown,
       inspector_width: 400.0,
@@ -156,8 +171,12 @@ mod tests {
       indoc! {r#"
         {
           "appearance": "light",
+          "collapsed-projects": [
+            "00000000-0000-0000-0000-000000000002"
+          ],
           "details": "hidden",
           "editor": "Zed",
+          "grouping": "flat",
           "ignore-whitespace": false,
           "inspector": "shown",
           "inspector-width": 400.0,

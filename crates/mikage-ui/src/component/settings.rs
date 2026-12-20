@@ -124,6 +124,16 @@ fn general(s: &State, theme: &Theme) -> El {
       .color(p.ink_tertiary)
   });
 
+  let groupings = Grouping::ALL.into_iter().map(|grouping| {
+    choice(
+      theme,
+      format!("grouping-{}", grouping.key()),
+      grouping.name(),
+      grouping == s.grouping,
+    )
+    .on_press(move |s: &mut State| s.grouping = grouping)
+  });
+
   let keys = SendKey::ALL.into_iter().enumerate().map(|(index, key)| {
     choice(
       theme,
@@ -155,6 +165,16 @@ fn general(s: &State, theme: &Theme) -> El {
         "Send shortcut",
         "Choose whether Enter sends a prompt or starts a new line.",
         row().gap(space::SPACE_1).children(keys),
+      )],
+    ))
+    .child(heading(theme, "Sidebar").pt(space::SPACE_4))
+    .child(group(
+      theme,
+      [setting(
+        theme,
+        "Group threads",
+        "List open threads under their project. Pinned threads stay on top.",
+        row().gap(space::SPACE_1).children(groupings),
       )],
     ))
 }

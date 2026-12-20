@@ -137,7 +137,7 @@ pub(crate) fn hero(
             .pb(space::SPACE_1_5),
         )
         .children(recent.into_iter().take(3).map(|(thread, status)| {
-          sidebar::thread_row(s, theme, "recent", thread, status, now)
+          sidebar::thread_row(s, theme, ("recent", false), thread, status, now)
         })),
     );
   }

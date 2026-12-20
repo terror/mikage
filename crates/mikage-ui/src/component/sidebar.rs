@@ -1,5 +1,7 @@
 use super::*;
 
+const BADGE: f32 = 14.0;
+
 const INDENT: f32 = 12.0;
 
 const META: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
@@ -23,7 +25,7 @@ pub(crate) fn badge(theme: &Theme, name: &str) -> El {
     .map_or_else(String::new, |initial| initial.to_uppercase().to_string());
 
   el()
-    .size(14.0, 14.0)
+    .size(BADGE, BADGE)
     .center()
     .radius(3.5)
     .fill(p.fill_selected)
@@ -274,6 +276,98 @@ fn nav_row(
     .children(trailing)
 }
 
+fn project_row(
+  s: &State,
+  theme: &Theme,
+  id: ProjectId,
+  collapsed: bool,
+  hidden: &[Status],
+) -> El {
+  let p = theme.palette;
+
+  let name = s
+    .model
+    .projects()
+    .get(&id)
+    .map_or("", |project| project.name.as_str());
+
+  let help = format!("New thread in {name}");
+
+  let count = (collapsed && !hidden.is_empty()).then(|| {
+    text(hidden.len().to_string())
+      .font(typography::CAPTION)
+      .color(p.ink_tertiary)
+      .group_opacity(1.0, 0.0)
+  });
+
+  let waiting = hidden.contains(&Status::NeedsYou).then(|| {
+    el()
+      .size(6.0, 6.0)
+      .radius(radius::FULL)
+      .fill(p.blush)
+      .label("Needs you")
+  });
+
+  let chevron = icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary);
+
+  let chevron = if collapsed {
+    chevron
+  } else {
+    chevron.rotate(FRAC_PI_2).group_opacity(0.0, 1.0)
+  };
+
+  col().key(format!("group-{id}")).w_full().child(
+    row()
+      .key(format!("project-{id}"))
+      .w_full()
+      .h(32.0)
+      .px(space::SPACE_2_5)
+      .gap(space::SPACE_2)
+      .center_y()
+      .radius(radius::SM)
+      .hover_fill(p.fill_hover)
+      .press_fill(p.fill_press)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .hover_group()
+      .label(name)
+      .help(if collapsed {
+        "Show threads"
+      } else {
+        "Hide threads"
+      })
+      .child(badge(theme, name))
+      .child(
+        text(name.to_owned())
+          .font(typography::UI_STRONG)
+          .color(p.ink_secondary)
+          .truncate_fade()
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0),
+      )
+      .children(waiting)
+      .child(
+        el().min_w(20.0).h(20.0).center().children(count).child(
+          el()
+            .key(format!("new-thread-{id}"))
+            .size(20.0, 20.0)
+            .center()
+            .radius(radius::SM)
+            .hover_fill(p.fill_hover)
+            .hover_motion(Anim::INSTANT, Anim::INSTANT)
+            .group_opacity(0.0, 1.0)
+            .label(help.clone())
+            .help(help)
+            .child(icon(&glyph::PLUS, 12.0).color(p.ink_secondary))
+            .on_press(move |s: &mut State| s.select(Selection::Project(id)))
+            .pin(None, Some(0.0), Some(0.0), None),
+        ),
+      )
+      .child(chevron)
+      .on_press(move |s: &mut State| s.fold(id)),
+  )
+}
+
 pub(crate) fn sidebar(
   s: &State,
   theme: &Theme,
@@ -290,9 +384,28 @@ pub(crate) fn sidebar(
     .pt(space::SPACE_2)
     .pb(space::SPACE_4)
     .gap(space::SPACE_0_5)
-    .children(s.recent(false).into_iter().map(|(thread, status)| {
-      thread_row(s, theme, "thread", thread, status, now)
-    }));
+    .children(s.rows().into_iter().enumerate().scan(
+      false,
+      |grouped, (index, row)| {
+        Some(match row {
+          Row::Project {
+            collapsed,
+            hidden,
+            id,
+          } => {
+            *grouped = true;
+            project_row(s, theme, id, collapsed, &hidden).pt(if index > 0 {
+              space::SPACE_2
+            } else {
+              0.0
+            })
+          }
+          Row::Thread(thread, status) => {
+            thread_row(s, theme, ("thread", *grouped), thread, status, now)
+          }
+        })
+      },
+    ));
 
   if s.settled == Visibility::Shown {
     list = list
@@ -306,7 +419,7 @@ pub(crate) fn sidebar(
           .pb(space::SPACE_1),
       )
       .children(s.recent(true).into_iter().map(|(thread, status)| {
-        thread_row(s, theme, "thread", thread, status, now)
+        thread_row(s, theme, ("thread", false), thread, status, now)
       }));
   }
 
@@ -365,7 +478,7 @@ pub(crate) fn sidebar(
 pub(crate) fn thread_row(
   s: &State,
   theme: &Theme,
-  prefix: &str,
+  (prefix, grouped): (&str, bool),
   id: ThreadId,
   status: Status,
   now: i64,
@@ -474,13 +587,51 @@ pub(crate) fn thread_row(
   });
 
   let title = if s.renaming == Some((id, Place::Sidebar)) {
-    thread_menu::title(s, theme, TITLE).w_full()
+    thread_menu::title(s, theme, TITLE)
   } else {
     text(thread.title.clone())
       .font(TITLE)
       .color(if selected { p.ink_strong } else { p.ink })
       .truncate_fade()
-      .w_full()
+  };
+
+  let (lines, inset) = if grouped {
+    (
+      vec![
+        row()
+          .w_full()
+          .h(20.0)
+          .gap(space::SPACE_2)
+          .center_y()
+          .child(title.grow(1.0).shrink().min_w(0.0))
+          .child(meta),
+      ],
+      BADGE + space::SPACE_2,
+    )
+  } else {
+    (
+      vec![
+        row()
+          .w_full()
+          .h(16.0)
+          .gap(space::SPACE_2)
+          .center_y()
+          .child(badge(theme, project))
+          .children(pin)
+          .child(
+            text(project.to_owned())
+              .font(META)
+              .color(p.ink_secondary)
+              .truncate_fade()
+              .grow(1.0)
+              .shrink()
+              .min_w(0.0),
+          )
+          .child(meta),
+        title.w_full(),
+      ],
+      0.0,
+    )
   };
 
   let word = match status {
@@ -493,7 +644,7 @@ pub(crate) fn thread_row(
     .w_full()
     .pt(space::SPACE_2_5)
     .pb(space::SPACE_2)
-    .pl(space::SPACE_2_5 + INDENT * f32::from(depth))
+    .pl(space::SPACE_2_5 + inset + INDENT * f32::from(depth))
     .pr(space::SPACE_2_5)
     .gap(space::SPACE_1)
     .radius(radius::SM)
@@ -510,26 +661,7 @@ pub(crate) fn thread_row(
     .press_fill(p.fill_press)
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .hover_group()
-    .child(
-      row()
-        .w_full()
-        .h(16.0)
-        .gap(space::SPACE_2)
-        .center_y()
-        .child(badge(theme, project))
-        .children(pin)
-        .child(
-          text(project.to_owned())
-            .font(META)
-            .color(p.ink_secondary)
-            .truncate_fade()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
-        )
-        .child(meta),
-    )
-    .child(title)
+    .children(lines)
     .child(
       row()
         .w_full()
