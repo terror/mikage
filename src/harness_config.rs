@@ -100,6 +100,7 @@ mod tests {
         &["-y", "@agentclientprotocol/codex-acp"][..],
       ),
       ("cursor", "cursor-agent", &["acp"][..]),
+      ("fx", "fx", &["acp"][..]),
       (
         "kiro",
         "kiro-cli",
@@ -124,6 +125,7 @@ mod tests {
         builtin[4],
         builtin[5],
         builtin[6],
+        builtin[7],
       ],
     );
   }

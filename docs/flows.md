@@ -84,7 +84,7 @@ DATA=$(mktemp -d) REPO=$(mktemp -d) ADDR=127.0.0.1:7399
 git -C $REPO init -q
 git -C $REPO -c user.name=foo -c user.email=foo@bar \
   commit -q --allow-empty -m foo
-for h in antigravity claude-code codex cursor kiro opencode pi; do
+for h in antigravity claude-code codex cursor fx kiro opencode pi; do
   printf '[%s]\nprogram = "sh"\nargs = ["%s"]\n' $h $PWD/tests/fake-agent.sh
 done > $DATA/harnesses.toml
 mikage --data $DATA serve --address $ADDR &
@@ -378,9 +378,10 @@ Behaviour:
   `AGY_CLI_DISABLE_AUTO_UPDATE=true`), `claude-code` (`npx -y
   @agentclientprotocol/claude-agent-acp`, instructions via the MCP server),
   `codex` (`npx -y @agentclientprotocol/codex-acp`), `cursor` (`cursor-agent
-  acp`), `kiro` (`kiro-cli acp --agent-engine=v3 --auth-method=cli`),
-  `opencode` (`opencode acp`) and `pi` (`pi --mode rpc`, Pi driver). A
-  built-in whose program is not installed probes as `error` (`harness.probe`).
+  acp`), `fx` (`fx acp`), `kiro` (`kiro-cli acp --agent-engine=v3
+  --auth-method=cli`), `opencode` (`opencode acp`) and `pi` (`pi --mode rpc`,
+  Pi driver). A built-in whose program is not installed probes as `error`
+  (`harness.probe`).
 - `DIR/harnesses.toml` is optional. Each table names a harness; a table with a
   built-in name replaces it. Keys: `program` (required), `args`, `driver` (`acp`
   or `pi`, default `acp`), `env`, `exposure` (`direct` or `proxy`, see
@@ -392,7 +393,7 @@ Behaviour:
   one of `args`, `driver`, `env`, `exposure`, `instructions`, `program` ``.
 
 Verify: the e2e setup's `harnesses.toml`; `harness.list` still lists the
-seven built-in names, now running the fake agent.
+eight built-in names, now running the fake agent.
 
 Coverage:
 
@@ -1078,7 +1079,7 @@ order (built-ins and `harnesses.toml` entries, sorted by name). The app fetches
 it once per connection for the model picker rail.
 
 Verify: protocol `harnesses`; with the e2e setup the answer is `antigravity`,
-`claude-code`, `codex`, `cursor`, `kiro`, `opencode`, `pi`.
+`claude-code`, `codex`, `cursor`, `fx`, `kiro`, `opencode`, `pi`.
 
 Coverage:
 

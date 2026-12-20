@@ -16,6 +16,10 @@ program = "npx"
 args = ["acp"]
 program = "cursor-agent"
 
+[fx]
+args = ["acp"]
+program = "fx"
+
 [kiro]
 args = ["acp", "--agent-engine=v3", "--auth-method=cli"]
 program = "kiro-cli"

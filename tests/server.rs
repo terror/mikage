@@ -120,6 +120,7 @@ impl Server {
         "claude-code",
         "codex",
         "cursor",
+        "fx",
         "kiro",
         "opencode",
         "pi",

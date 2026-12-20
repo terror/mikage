@@ -79,12 +79,12 @@ See `reference/harnesses.md` for the full inventory.
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Catalog | Claude, Codex, Grok Build (Cursor), OpenCode, Pi, Antigravity, Kiro, fx, Muse Code, any ACP registry agent | `antigravity` (`agy acp`), `claude-code`, `codex`, `cursor` (`cursor-agent acp`), `kiro` (`kiro-cli acp`), `opencode` (`opencode acp`), `pi` built in; any ACP agent through `harnesses.toml`; no fx or Muse | partial |
+| Catalog | Claude, Codex, Grok Build (Cursor), OpenCode, Pi, Antigravity, Kiro, fx, Muse Code, any ACP registry agent | `antigravity` (`agy acp`), `claude-code`, `codex`, `cursor` (`cursor-agent acp`), `fx` (`fx acp`), `kiro` (`kiro-cli acp`), `opencode` (`opencode acp`), `pi` built in; any ACP agent through `harnesses.toml`; no Muse | partial |
 | Models before first use | The status probe reports each provider's models, cached on disk | The probe opens a throwaway session (Pi: asks its RPC) and records the config options, so every ready harness lists its models at startup | match |
 | Effort and options | Per-model descriptors: effort, fast mode, service tier, ultracode | The agent's ACP config options (`thought_level` in the reasoning column, the rest as settings); Pi `thinking` | match |
 | Modes | Runtime mode (approval-required to full-access) and plan mode, mapped per driver | The agent's own `mode` option, or its ACP session modes when it reports no options | partial |
 | Health and sign-in | Version with compatibility verdict, auth state with account and plan, one-click sign-in and install | `ready`, `unauthenticated` (from `auth_required` at `session/new`) or `error` with the agent's version and sign-in methods; `Sign in to NAME` strip; no install, update or account details | partial |
-| Brand marks | Per-provider icons | Claude in its colour; Antigravity, Codex, Cursor, Kiro, OpenCode and Pi marks in ink | match |
+| Brand marks | Per-provider icons | Claude in its colour; Antigravity, Codex, Cursor, fx, Kiro, OpenCode and Pi marks in ink | match |
 
 Settings
 --------

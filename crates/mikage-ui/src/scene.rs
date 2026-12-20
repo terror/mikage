@@ -532,6 +532,7 @@ fn populate(s: &mut State) -> Demo {
     "claude-code",
     "codex",
     "cursor",
+    "fx",
     "kiro",
     "opencode",
     "pi",

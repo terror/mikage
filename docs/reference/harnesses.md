@@ -57,10 +57,10 @@ build has no launcher for it.
 
 mikage runs every harness that speaks ACP through its one ACP adapter and Pi
 through its RPC adapter (`server.harness-config`): `antigravity`,
-`claude-code`, `codex`, `cursor`, `kiro`, `opencode` and `pi`. The probe
+`claude-code`, `codex`, `cursor`, `fx`, `kiro`, `opencode` and `pi`. The probe
 opens a throwaway ACP session (or asks Pi) for the model catalog
 (`harness.probe`), so the picker lists models before a harness's first
-session. Not covered: fx and Muse (no public CLI here), the ACP registry
+session. Not covered: Muse (its own protocol), the ACP registry
 browser (any registry agent can be added in `harnesses.toml`), per-instance
 homes, install and update flows, usage limits and the version compatibility
 table.

@@ -133,7 +133,7 @@ fn watch() {
         "message": "server restarted",
         "type": "run-failed",
       },
-      "sequence": 17,
+      "sequence": 18,
       "type": "event",
     })],
   );
