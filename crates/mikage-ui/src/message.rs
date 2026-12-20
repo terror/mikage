@@ -12,7 +12,7 @@ pub(crate) enum Message {
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Failed(String),
   Files((ProjectId, Option<ThreadId>), Vec<String>),
-  Harnesses(Vec<HarnessName>),
+  Harnesses(Vec<HarnessInfo>),
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Mismatch(Skew),
   Notification(Notification),

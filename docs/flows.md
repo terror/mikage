@@ -67,7 +67,13 @@ option `foo` with values `foo` and `baz`), `session/load`,
 receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `FAKE_AGENT_ERROR` makes `session/new` fail with that error, and
 `FAKE_AGENT_MODES` makes `session/new` report it as session modes (an ACP
-`modes` object) instead of config options (answering `session/set_mode`). The first
+`modes` object) instead of config options (answering `session/set_mode`).
+`FAKE_AGENT_AUTH=PATH` makes it a signed-out agent until `PATH` exists: its
+`initialize` advertises `auth/status` and the sign-in methods `foo` (agent) and
+`baz` (terminal, argument `login`), `auth/status` answers `unauthenticated`, or
+`authenticated` with the account `foo`, `session/new` fails with
+`auth_required`, and `authenticate`, or running it with the argument `login`,
+creates `PATH`. The first
 word of the prompt picks what it does:
 
 | Prompt | Agent does |
@@ -446,25 +452,45 @@ Behaviour:
   `codex` (`npx -y @agentclientprotocol/codex-acp`), `cursor` (`cursor-agent
   acp`), `fx` (`fx acp`), `kiro` (`kiro-cli acp --agent-engine=v3
   --auth-method=cli`), `opencode` (`opencode acp`) and `pi` (`pi --mode rpc`,
-  Pi driver). A built-in whose program is not installed probes as `error`
-  (`harness.probe`).
+  Pi driver). Their labels are `Antigravity`, `Claude`, `Codex`, `Cursor`,
+  `fx`, `Kiro`, `OpenCode` and `Pi`. `antigravity` is broken below 1.5.1,
+  `fx` unsupported below 0.0.13, `kiro` unsupported below 2.27.0 and `pi`
+  broken below 0.84.3. A built-in whose program is not installed probes as
+  `missing` (`harness.probe`).
 - `DIR/harnesses.toml` is optional. Each table names a harness; a table with a
   built-in name replaces it. Keys: `program` (required), `args`, `driver` (`acp`
-  or `pi`, default `acp`), `env`, `exposure` (`direct` or `proxy`, see
-  `mcp.exposure`) and `instructions` (`prompt` or `server`, see `harness.acp`).
+  or `pi`, default `acp`), `enabled` (default `true`), `env`, `exposure`
+  (`direct` or `proxy`, see `mcp.exposure`), `instructions` (`prompt` or
+  `server`, see `harness.acp`), `label` (default the name) and `versions`.
+- A disabled harness is not probed: `serve` records it as `disabled`, the app
+  leaves it out of the picker rail and the automation form (unless the thread
+  is locked to it), and a send, delegation, automation or session on it fails
+  with `` harness `NAME` is disabled ``.
+- `versions` maps `broken`, `unsupported` and `limited` to version ranges,
+  comma-separated comparisons such as `">=1.14.19, <2"`; the probe's version
+  (its first run of digits and dots) gets the first verdict whose range holds it,
+  in that order, or `supported` (`harness.probe`). A malformed range fails
+  `serve` with `` invalid version range `RANGE` ``.
 - Harness names are lowercase ASCII words of letters and digits joined by single
   hyphens; anything else fails with `` invalid harness name `NAME` ``.
 - An unknown key fails `serve` with `` error: failed to parse
   `DIR/harnesses.toml` `` and a cause such as `` unknown field `bar`, expected
-  one of `args`, `driver`, `env`, `exposure`, `instructions`, `program` ``.
+  one of `args`, `driver`, `enabled`, `env`, `exposure`, `instructions`,
+  `label`, `program`, `versions` ``.
 
 Verify: the e2e setup's `harnesses.toml`; `harness.list` still lists the
 eight built-in names, now running the fake agent.
 
 Coverage:
 
+- `src/harness_config.rs::harness`
 - `src/harness_config.rs::harnesses`
 - `src/harness_config.rs::harnesses_error`
+- `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
+- `crates/mikage-provider/src/version.rs::from_str`
+- `crates/mikage-provider/src/version_range.rs::contains`
+- `crates/mikage-provider/src/version_range.rs::from_str_error`
+- `crates/mikage-provider/src/versions.rs::support`
 - `crates/mikage-protocol/src/harness_name.rs::from_str`
 - `crates/mikage-protocol/src/harness_name.rs::from_str_error`
 
@@ -1283,12 +1309,14 @@ Harnesses and models
 
 **`harness.list`** List harnesses.
 
-Behaviour: `harnesses` answers the configured harness names in configuration
-order (built-ins and `harnesses.toml` entries, sorted by name). The app fetches
-it once per connection for the model picker rail.
+Behaviour: `harnesses` answers each configured harness's name and label in
+configuration order (built-ins and `harnesses.toml` entries, sorted by name),
+disabled ones included. The app fetches it once per connection for the model
+picker rail, which shows the labels.
 
-Verify: protocol `harnesses`; with the e2e setup the answer is `antigravity`,
-`claude-code`, `codex`, `cursor`, `fx`, `kiro`, `opencode`, `pi`.
+Verify: protocol `harnesses`; with the e2e setup the answer names
+`antigravity`, `claude-code`, `codex`, `cursor`, `fx`, `kiro`,
+`opencode`, `pi`.
 
 Coverage:
 
@@ -1298,35 +1326,50 @@ Coverage:
 
 Behaviour:
 
-- `serve` probes every harness in the background and records `harness-probed
-  {harness, probe}` with `status` `ready`, `unauthenticated` or `error`, the
-  agent's version, its sign-in methods, its config options (the model, reasoning
-  and mode catalog the picker shows before any session exists) and an error
-  message.
-- ACP: spawn the agent, send `initialize`, then `session/new` in the system
-  temporary directory without MCP servers, and stop the agent; `ready` with the
-  advertised auth methods and the session's config options, `unauthenticated`
-  when `session/new` fails with `auth_required`, or `error` with the cause
-  chain (for example ``failed to spawn agent `/foo`: No such file or directory
-  (os error 2)`` or ``agent returned error for `session/new`: foo``), or ``
-  `NAME` did not start within 120 seconds ``.
+- `serve` probes every enabled harness in the background and records
+  `harness-probed {harness, probe}` twice: first with `status` `checking`
+  (keeping the last probe's sign-in methods, options, account and version),
+  then with the outcome: `ready`, `unauthenticated`, `warning` (the agent
+  started but could not be fully checked), `error` or `missing` (its program
+  is not installed). A probe carries the agent's version, a version verdict
+  (`support`: `supported`, `limited`, `unsupported` or `broken`, from the
+  harness's `versions`, see `server.harness-config`; none without a version
+  or a policy), the signed-in account, its sign-in methods (each `agent` or
+  `terminal`), its config options (the model, reasoning and mode catalog the
+  picker shows before any session exists) and a message. A disabled harness is
+  recorded as `disabled` and not started.
+- ACP: spawn the agent, send `initialize` (declaring terminal sign-in), then
+  `auth/status` when the agent advertises it, then `session/new` in the system
+  temporary directory without MCP servers, and stop the agent. `auth/status`
+  answering `unauthenticated` makes the probe `unauthenticated` without a
+  session; its active account's label (else its first) is the account.
+  `session/new` succeeding makes it `ready` with the session's config
+  options, failing with `auth_required` `unauthenticated`, and failing
+  otherwise `warning` with the cause chain (``agent returned error for
+  `session/new`: foo``). A spawn that finds no program is `missing`
+  (``failed to spawn agent `/foo`: No such file or directory (os error 2)``);
+  any other failure to start or initialize is `error` with the cause chain,
+  or `` `NAME` did not start within 120 seconds ``.
 - Pi: run `pi --mode rpc --version`, `get_state`, `get_available_models` and
   `get_available_thinking_levels`; `ready` with the `model`, `thinking` and
-  `mode` options when a model is configured, `unauthenticated` with method
-  `Log in` (``Run `pi` and sign in with /login``) when none is, `error`
-  otherwise, with a 60 second limit.
+  `mode` options when a model is configured, `unauthenticated` with the
+  terminal method `Log in` (``Run `pi` and sign in with /login``) when none
+  is, `missing` when `pi` is not installed, `warning` when `--version`
+  answered but RPC failed, `error` otherwise, with a 60 second limit.
 - After a session starts for a harness whose probe is not `ready`, it is probed
   again.
 
-Verify: `t watch --json` or a subscription after `serve` starts shows one
-`harness-probed` per harness; a harness whose program does not exist reports
-`error`.
+Verify: `t watch --json` or a subscription after `serve` starts shows a
+`checking` and an outcome `harness-probed` per harness; a harness whose program
+does not exist reports `missing`.
 
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::probe`
+- `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
 - `crates/mikage-orchestration/src/orchestrator.rs::reprobe`
 - `crates/mikage-provider-acp/src/acp.rs::probe`
+- `crates/mikage-provider-acp/src/acp.rs::probe_account`
 - `crates/mikage-provider-pi/src/pi.rs::probe`
 
 **`harness.unauthenticated`** Report an agent that needs sign-in.
@@ -2614,8 +2657,12 @@ Behaviour:
 - While the thread works, `strip` shows `Working` or `Thinking`, the elapsed
   time, the latest tool, and `esc to stop`; while it waits, `Waiting for you`
   and a review button. The composer placeholder becomes `Running · esc to stop`.
-- `notice` shows `Sign in to NAME` or `NAME is unavailable` from the harness
-  probe. `worktree-notice` shows `Creating worktree`, `Setting up` or `Worktree
+- `notice` shows, from the harness probe and with the harness's label,
+  `Sign in to NAME` (`unauthenticated`), `NAME is not installed`
+  (`missing`), `NAME is unavailable` (`error`), `NAME needs attention`
+  (`warning`) or `NAME is turned off` (`disabled`), with the probe's message
+  or the first sign-in method beside it; nothing while it is `checking` or
+  `ready`. `worktree-notice` shows `Creating worktree`, `Setting up` or `Worktree
   setup failed`.
 
 Verify: `--scene thinking`; UI script against a fake harness that is not signed

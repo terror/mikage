@@ -406,13 +406,14 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
 
   let probe = s.model.harnesses().get(&harness)?;
 
-  let (title, detail) = unavailable(&harness, probe)?;
+  let (title, detail) = unavailable(&s.label(&harness), probe)?;
 
-  let status = if probe.status == ProbeStatus::Error {
-    Status::Failed
-  } else {
-    Status::NeedsYou
-  };
+  let status =
+    if matches!(probe.status, ProbeStatus::Error | ProbeStatus::Missing) {
+      Status::Failed
+    } else {
+      Status::NeedsYou
+    };
 
   Some(
     row()
@@ -697,14 +698,21 @@ fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
 }
 
 pub(crate) fn unavailable(
-  harness: &HarnessName,
+  harness: &str,
   probe: &Probe,
 ) -> Option<(String, Option<String>)> {
   match probe.status {
+    ProbeStatus::Checking | ProbeStatus::Ready => None,
+    ProbeStatus::Disabled => Some((format!("{harness} is turned off"), None)),
     ProbeStatus::Error => {
       Some((format!("{harness} is unavailable"), probe.message.clone()))
     }
-    ProbeStatus::Ready => None,
+    ProbeStatus::Missing => {
+      Some((format!("{harness} is not installed"), probe.message.clone()))
+    }
+    ProbeStatus::Warning => {
+      Some((format!("{harness} needs attention"), probe.message.clone()))
+    }
     ProbeStatus::Unauthenticated => Some((
       format!("Sign in to {harness}"),
       probe.auth.first().map(|method| {
@@ -765,7 +773,10 @@ fn worktree(s: &State, theme: &Theme) -> Option<El> {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_protocol::AuthMethod};
+  use {
+    super::*,
+    mikage_protocol::{AuthKind, AuthMethod},
+  };
 
   #[test]
   fn unavailable() {
@@ -777,12 +788,14 @@ mod tests {
     ) {
       assert_eq!(
         super::unavailable(
-          &"foo".parse().unwrap(),
+          "foo",
           &Probe {
+            account: None,
             auth,
             message: Some("bar".into()),
             options: Vec::new(),
             status,
+            support: None,
             version: None,
           },
         ),
@@ -793,14 +806,31 @@ mod tests {
     let method = |description: Option<&str>| AuthMethod {
       description: description.map(Into::into),
       id: "baz".into(),
+      kind: AuthKind::Agent,
       name: "qux".into(),
     };
 
+    case(ProbeStatus::Checking, Vec::new(), None);
     case(ProbeStatus::Ready, Vec::new(), None);
+    case(
+      ProbeStatus::Disabled,
+      Vec::new(),
+      Some(("foo is turned off", None)),
+    );
     case(
       ProbeStatus::Error,
       Vec::new(),
       Some(("foo is unavailable", Some("bar"))),
+    );
+    case(
+      ProbeStatus::Missing,
+      Vec::new(),
+      Some(("foo is not installed", Some("bar"))),
+    );
+    case(
+      ProbeStatus::Warning,
+      Vec::new(),
+      Some(("foo needs attention", Some("bar"))),
     );
     case(
       ProbeStatus::Unauthenticated,

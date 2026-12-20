@@ -41,7 +41,7 @@ pub(crate) struct State {
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) harness: HarnessName,
-  pub(crate) harnesses: Vec<HarnessName>,
+  pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
   pub(crate) link: Link,
@@ -769,6 +769,14 @@ impl State {
     }
   }
 
+  pub(crate) fn label(&self, harness: &HarnessName) -> String {
+    self
+      .harnesses
+      .iter()
+      .find(|info| info.name == *harness)
+      .map_or_else(|| harness.to_string(), |info| info.label.clone())
+  }
+
   pub(crate) fn last_run(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
     self
       .model
@@ -821,6 +829,24 @@ impl State {
     self.files.insert(scope, None);
 
     self.request(Request::Files(scope.0, scope.1));
+  }
+
+  pub(crate) fn listed(&self) -> Vec<&HarnessName> {
+    let locked = self.locked();
+
+    self
+      .harnesses
+      .iter()
+      .map(|info| &info.name)
+      .filter(|name| {
+        locked == Some(*name)
+          || self
+            .model
+            .harnesses()
+            .get(*name)
+            .is_none_or(|probe| probe.status != ProbeStatus::Disabled)
+      })
+      .collect()
   }
 
   pub(crate) fn locate(&self, url: &str) -> Option<Utf8PathBuf> {
@@ -905,8 +931,8 @@ impl State {
     let fold = rune_kit::search::Fold::default();
 
     self
-      .harnesses
-      .iter()
+      .listed()
+      .into_iter()
       .filter(|harness| match self.locked() {
         Some(locked) => *harness == locked,
         None => !query.is_empty() || **harness == tab,
@@ -3367,10 +3393,12 @@ pub(crate) mod tests {
       .apply(&Event::HarnessProbed {
         harness: harness.clone(),
         probe: Probe {
+          account: None,
           auth: Vec::new(),
           message: None,
           options: vec![option("foo")],
           status: ProbeStatus::Ready,
+          support: None,
           version: None,
         },
       })

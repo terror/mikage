@@ -9,9 +9,9 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, AuthMethod, Capabilities, Capability, ConfigOption,
-    ConfigValue, PlanEntry, PlanStatus, Probe, ProbeStatus, RunId,
-    SlashCommand, StopReason, ToolCallStatus, ToolContent, ToolDetail,
+    ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability,
+    ConfigOption, ConfigValue, PlanEntry, PlanStatus, Probe, ProbeStatus,
+    RunId, SlashCommand, StopReason, ToolCallStatus, ToolContent, ToolDetail,
     ToolKind,
   },
   mikage_provider::{

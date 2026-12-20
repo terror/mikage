@@ -50,6 +50,13 @@ pub enum Error {
 }
 
 impl Error {
+  pub fn missing(&self) -> bool {
+    matches!(
+      self,
+      Self::Spawn { source, .. } if source.kind() == io::ErrorKind::NotFound,
+    )
+  }
+
   pub fn unauthenticated(&self) -> bool {
     matches!(
       self,

@@ -163,7 +163,7 @@ mod tests {
   use {
     super::*,
     mikage_protocol::Exposure,
-    mikage_provider::{DriverKind, Instructions},
+    mikage_provider::{DriverKind, Instructions, Versions},
     std::os::unix::process::ExitStatusExt,
   };
 
@@ -175,11 +175,14 @@ mod tests {
       &Harness {
         args: vec!["60".into()],
         driver: DriverKind::Pi,
+        enabled: true,
         env: BTreeMap::new(),
         exposure: Exposure::Direct,
         instructions: Instructions::Prompt,
+        label: "foo".into(),
         name: "foo".parse().unwrap(),
         program: "sleep".into(),
+        versions: Versions::default(),
       },
       &[],
       &BTreeMap::new(),

@@ -1,9 +1,9 @@
 use {
   super::*,
   mikage_protocol::{
-    ApprovalOption, ApprovalOptionKind, AuthMethod, ConfigOption, ConfigValue,
-    PlanEntry, PlanStatus, SlashCommand, StopReason, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind,
+    ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, ConfigOption,
+    ConfigValue, PlanEntry, PlanStatus, SlashCommand, StopReason, Support,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
   rusqlite::{Connection, OpenFlags},
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
@@ -227,21 +227,30 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
   let child = id::<ThreadId>(2);
 
   let mut events = [
-    ProbeStatus::Error,
-    ProbeStatus::Ready,
-    ProbeStatus::Unauthenticated,
+    (ProbeStatus::Checking, Some(Support::Broken)),
+    (ProbeStatus::Disabled, Some(Support::Limited)),
+    (ProbeStatus::Error, Some(Support::Supported)),
+    (ProbeStatus::Missing, Some(Support::Unsupported)),
+    (ProbeStatus::Ready, None),
+    (ProbeStatus::Unauthenticated, None),
+    (ProbeStatus::Warning, None),
   ]
-  .map(|status| Event::HarnessProbed {
+  .map(|(status, support)| Event::HarnessProbed {
     harness: "foo".parse().unwrap(),
     probe: Probe {
-      auth: vec![AuthMethod {
-        description: Some("foo".into()),
-        id: "bar".into(),
-        name: "baz".into(),
-      }],
+      account: Some("baz".into()),
+      auth: [AuthKind::Agent, AuthKind::Terminal]
+        .map(|kind| AuthMethod {
+          description: Some("foo".into()),
+          id: "bar".into(),
+          kind,
+          name: "baz".into(),
+        })
+        .to_vec(),
       message: Some("foo".into()),
       options: vec![config_option()],
       status,
+      support,
       version: Some("bar".into()),
     },
   })

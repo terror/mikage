@@ -46,3 +46,12 @@ pub enum Error {
     source: io::Error,
   },
 }
+
+impl Error {
+  pub(crate) fn missing(&self) -> bool {
+    matches!(
+      self,
+      Self::Spawn { source, .. } if source.kind() == io::ErrorKind::NotFound,
+    )
+  }
+}

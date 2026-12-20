@@ -7,19 +7,28 @@ pub(crate) struct HarnessConfig {
   args: Vec<String>,
   #[serde(default)]
   driver: DriverKind,
+  #[serde(default = "HarnessConfig::enabled")]
+  enabled: bool,
   #[serde(default)]
   env: BTreeMap<String, String>,
   #[serde(default)]
   exposure: Exposure,
   #[serde(default)]
   instructions: Instructions,
+  label: Option<String>,
   program: String,
+  #[serde(default)]
+  versions: Versions,
 }
 
 impl HarnessConfig {
   const BUILTIN: &'static str = include_str!("harnesses.toml");
 
   const PATH: &'static str = "harnesses.toml";
+
+  fn enabled() -> bool {
+    true
+  }
 
   fn harnesses(config: Option<&str>) -> Result<Vec<Harness>, toml::de::Error> {
     let mut harnesses =
@@ -35,11 +44,14 @@ impl HarnessConfig {
         .map(|(name, config)| Harness {
           args: config.args,
           driver: config.driver,
+          enabled: config.enabled,
           env: config.env,
           exposure: config.exposure,
           instructions: config.instructions,
+          label: config.label.unwrap_or_else(|| name.to_string()),
           name,
           program: config.program,
+          versions: config.versions,
         })
         .collect(),
     )
@@ -60,7 +72,7 @@ impl HarnessConfig {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, indoc::indoc};
 
   #[test]
   fn harnesses() {
@@ -131,12 +143,69 @@ mod tests {
   }
 
   #[test]
+  fn harness() {
+    assert_eq!(
+      HarnessConfig::harnesses(Some(indoc! {r#"
+        [foo]
+        enabled = false
+        label = "Foo"
+        program = "bar"
+        versions = { broken = "<1", limited = "<2", unsupported = "<3" }
+      "#}))
+      .unwrap()
+      .into_iter()
+      .find(|harness| harness.name == "foo".parse().unwrap())
+      .unwrap(),
+      Harness {
+        args: Vec::new(),
+        driver: DriverKind::Acp,
+        enabled: false,
+        env: BTreeMap::new(),
+        exposure: Exposure::Direct,
+        instructions: Instructions::Prompt,
+        label: "Foo".into(),
+        name: "foo".parse().unwrap(),
+        program: "bar".into(),
+        versions: Versions {
+          broken: Some("<1".parse().unwrap()),
+          limited: Some("<2".parse().unwrap()),
+          unsupported: Some("<3".parse().unwrap()),
+        },
+      },
+    );
+
+    assert_eq!(
+      HarnessConfig::harnesses(Some("[foo]\nprogram = \"bar\"\n"))
+        .unwrap()
+        .into_iter()
+        .map(|harness| (
+          harness.name.to_string(),
+          harness.label,
+          harness.enabled
+        ))
+        .collect::<Vec<(String, String, bool)>>(),
+      [
+        ("antigravity", "Antigravity"),
+        ("claude-code", "Claude"),
+        ("codex", "Codex"),
+        ("cursor", "Cursor"),
+        ("foo", "foo"),
+        ("fx", "fx"),
+        ("kiro", "Kiro"),
+        ("opencode", "OpenCode"),
+        ("pi", "Pi"),
+      ]
+      .map(|(name, label)| (name.to_owned(), label.to_owned(), true)),
+    );
+  }
+
+  #[test]
   fn harnesses_error() {
     assert_eq!(
       HarnessConfig::harnesses(Some("[foo]\nbar = 1\n"))
         .unwrap_err()
         .message(),
-      "unknown field `bar`, expected one of `args`, `driver`, `env`, `exposure`, `instructions`, `program`",
+      "unknown field `bar`, expected one of `args`, `driver`, `enabled`, `env`, `exposure`, `instructions`, `label`, `program`, `versions`",
     );
   }
 }

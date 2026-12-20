@@ -143,42 +143,47 @@ impl Pi {
     })
     .await;
 
+    let probe = Probe {
+      account: None,
+      auth: Vec::new(),
+      message: None,
+      options: Vec::new(),
+      status: ProbeStatus::Ready,
+      support: None,
+      version,
+    };
+
     match state {
-      Ok(Ok(Some(options))) => Probe {
-        auth: Vec::new(),
-        message: None,
-        options,
-        status: ProbeStatus::Ready,
-        version,
-      },
+      Ok(Ok(Some(options))) => Probe { options, ..probe },
       Ok(Ok(None)) => Probe {
         auth: vec![AuthMethod {
           description: Some("Run `pi` and sign in with /login".into()),
           id: "login".into(),
+          kind: AuthKind::Terminal,
           name: "Log in".into(),
         }],
-        message: None,
-        options: Vec::new(),
         status: ProbeStatus::Unauthenticated,
-        version,
+        ..probe
       },
       Ok(Err(error)) => Probe {
-        auth: Vec::new(),
         message: Some(mikage_provider::chain(&error)),
-        options: Vec::new(),
-        status: ProbeStatus::Error,
-        version: None,
+        status: if error.missing() {
+          ProbeStatus::Missing
+        } else if probe.version.is_some() {
+          ProbeStatus::Warning
+        } else {
+          ProbeStatus::Error
+        },
+        ..probe
       },
       Err(_) => Probe {
-        auth: Vec::new(),
         message: Some(format!(
           "`{}` did not start within {} seconds",
           harness.name,
           Self::PROBE_TIMEOUT.as_secs(),
         )),
-        options: Vec::new(),
         status: ProbeStatus::Error,
-        version: None,
+        ..probe
       },
     }
   }
@@ -290,7 +295,7 @@ mod tests {
   use {
     super::*,
     mikage_protocol::Exposure,
-    mikage_provider::{DriverKind, Instructions},
+    mikage_provider::{DriverKind, Instructions, Versions},
     tempfile::TempDir,
   };
 
@@ -300,11 +305,14 @@ mod tests {
     Harness {
       args: vec!["-c".into(), SCRIPT.into(), "pi".into()],
       driver: DriverKind::Pi,
+      enabled: true,
       env: [("MODEL".into(), model.into())].into(),
       exposure: Exposure::Direct,
       instructions: Instructions::Prompt,
+      label: "foo".into(),
       name: "foo".parse().unwrap(),
       program: "sh".into(),
+      versions: Versions::default(),
     }
   }
 
@@ -392,6 +400,7 @@ mod tests {
     assert_eq!(
       Pi::default().probe(&fake("foo")).await,
       Probe {
+        account: None,
         auth: Vec::new(),
         message: None,
         options: vec![
@@ -418,6 +427,7 @@ mod tests {
           ),
         ],
         status: ProbeStatus::Ready,
+        support: None,
         version: None,
       },
     );
@@ -425,6 +435,27 @@ mod tests {
     assert_eq!(
       Pi::default().probe(&fake("")).await.status,
       ProbeStatus::Unauthenticated
+    );
+
+    assert_eq!(
+      Pi::default()
+        .probe(&Harness {
+          program: "/foo".into(),
+          ..fake("foo")
+        })
+        .await,
+      Probe {
+        account: None,
+        auth: Vec::new(),
+        message: Some(
+          "failed to spawn pi `/foo`: No such file or directory (os error 2)"
+            .into()
+        ),
+        options: Vec::new(),
+        status: ProbeStatus::Missing,
+        support: None,
+        version: None,
+      },
     );
   }
 }

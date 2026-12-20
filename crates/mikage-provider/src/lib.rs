@@ -4,17 +4,19 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
     Capabilities, ConfigOption, Exposure, HarnessName, Probe, RunId,
-    SlashCommand, StopReason,
+    SlashCommand, StopReason, Support,
   },
   serde::Deserialize,
-  snafu::{ResultExt, Snafu},
+  snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
+    cmp::Ordering,
     collections::BTreeMap,
     fs, io,
     os::unix::process::CommandExt,
     pin::Pin,
     process::{Child, Command, Output, Stdio},
+    str::FromStr,
     sync::{PoisonError, RwLock},
   },
   tokio::sync::mpsc,
@@ -28,7 +30,8 @@ pub use self::{
   harness::Harness, instructions::Instructions, mcp::Mcp,
   open_session::OpenSession, opened::Opened, process_group::ProcessGroup,
   provider_event::ProviderEvent, session::Session, spawn_ext::SpawnExt,
-  turn_input::TurnInput, turn_outcome::TurnOutcome,
+  turn_input::TurnInput, turn_outcome::TurnOutcome, version::Version,
+  version_error::VersionError, version_range::VersionRange, versions::Versions,
 };
 
 #[cfg(feature = "conformance")]
@@ -48,6 +51,10 @@ mod session;
 mod spawn_ext;
 mod turn_input;
 mod turn_outcome;
+mod version;
+mod version_error;
+mod version_range;
+mod versions;
 
 pub fn chain(error: &dyn std::error::Error) -> String {
   std::iter::successors(Some(error), |error| error.source())

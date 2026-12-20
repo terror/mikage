@@ -6,6 +6,18 @@ pub trait Method: Serialize {
   type Response: DeserializeOwned;
 }
 
+impl Method for v1::AuthStatusRequest {
+  const NAME: &'static str = AGENT_METHOD_NAMES.auth_status;
+
+  type Response = v1::AuthStatusResponse;
+}
+
+impl Method for v1::AuthenticateRequest {
+  const NAME: &'static str = AGENT_METHOD_NAMES.authenticate;
+
+  type Response = v1::AuthenticateResponse;
+}
+
 impl Method for v1::InitializeRequest {
   const NAME: &'static str = AGENT_METHOD_NAMES.initialize;
 

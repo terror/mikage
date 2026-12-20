@@ -301,13 +301,13 @@ fn form(s: &State, theme: &Theme) -> El {
 
   let harness = s.automation_harness();
 
-  let harnesses = s.harnesses.iter().map(|name| {
+  let harnesses = s.listed().into_iter().map(|name| {
     let picked = name.clone();
 
     choice(
       theme,
       format!("automation-harness-{name}"),
-      &name.to_string(),
+      &s.label(name),
       *name == harness,
     )
     .on_press(move |s: &mut State| s.automation.harness = Some(picked.clone()))

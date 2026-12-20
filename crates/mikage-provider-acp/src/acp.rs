@@ -10,6 +10,15 @@ impl Acp {
 
   const PROBE_TIMEOUT: Duration = Duration::from_mins(2);
 
+  fn account(status: &v1::AuthStatusResponse) -> Option<String> {
+    status
+      .accounts
+      .iter()
+      .find(|account| account.active == Some(true))
+      .or_else(|| status.accounts.first())
+      .map(|account| account.label.clone())
+  }
+
   fn capabilities(capabilities: &v1::AgentCapabilities) -> Capabilities {
     let prompt = &capabilities.prompt_capabilities;
 
@@ -64,9 +73,17 @@ impl Acp {
 
     let response = agent
       .client
-      .request(v1::InitializeRequest::new(ProtocolVersion::V1).client_info(
-        v1::Implementation::new("mikage", env!("CARGO_PKG_VERSION")),
-      ))
+      .request(
+        v1::InitializeRequest::new(ProtocolVersion::V1)
+          .client_capabilities(
+            v1::ClientCapabilities::new()
+              .auth(v1::AuthCapabilities::new().terminal(true)),
+          )
+          .client_info(v1::Implementation::new(
+            "mikage",
+            env!("CARGO_PKG_VERSION"),
+          )),
+      )
       .await?;
 
     ensure! {
@@ -84,10 +101,15 @@ impl Acp {
         .map(|method| AuthMethod {
           description: method.description().map(Into::into),
           id: method.id().0.to_string(),
+          kind: match method {
+            v1::AuthMethod::Terminal(_) => AuthKind::Terminal,
+            _ => AuthKind::Agent,
+          },
           name: method.name().into(),
         })
         .collect(),
       capabilities: Self::capabilities(&response.agent_capabilities),
+      status: response.agent_capabilities.auth.status.is_some(),
       version: response.agent_info.map(|info| info.version),
     })
   }
@@ -96,9 +118,37 @@ impl Acp {
     let Connection {
       mut agent,
       auth,
+      status,
       version,
       ..
     } = self.connect(harness, Stdio::null()).await?;
+
+    let status = if status {
+      agent
+        .client
+        .request(v1::AuthStatusRequest::new())
+        .await
+        .ok()
+    } else {
+      None
+    };
+
+    let probe = Probe {
+      account: status.as_ref().and_then(Self::account),
+      auth,
+      message: None,
+      options: Vec::new(),
+      status: ProbeStatus::Unauthenticated,
+      support: None,
+      version,
+    };
+
+    if status
+      .is_some_and(|status| status.state == v1::AuthState::Unauthenticated)
+    {
+      agent.kill().await.ok();
+      return Ok(probe);
+    }
 
     let response = agent
       .client
@@ -107,23 +157,18 @@ impl Acp {
 
     agent.kill().await.ok();
 
-    let (options, status) = match response {
-      Ok(response) => (
-        Self::catalog(response.config_options, response.modes).0,
-        ProbeStatus::Ready,
-      ),
-      Err(error) if error.unauthenticated() => {
-        (Vec::new(), ProbeStatus::Unauthenticated)
-      }
-      Err(error) => return Err(error),
-    };
-
-    Ok(Probe {
-      auth,
-      message: None,
-      options,
-      status,
-      version,
+    Ok(match response {
+      Ok(response) => Probe {
+        options: Self::catalog(response.config_options, response.modes).0,
+        status: ProbeStatus::Ready,
+        ..probe
+      },
+      Err(error) if error.unauthenticated() => probe,
+      Err(error) => Probe {
+        message: Some(chain(&error)),
+        status: ProbeStatus::Warning,
+        ..probe
+      },
     })
   }
 
@@ -152,24 +197,32 @@ impl Acp {
   }
 
   async fn ready(&self, harness: Harness) -> Probe {
-    let error =
+    let (status, message) =
       match tokio::time::timeout(Self::PROBE_TIMEOUT, self.inspect(&harness))
         .await
       {
         Ok(Ok(probe)) => return probe,
-        Ok(Err(error)) => mikage_provider::chain(&error),
-        Err(_) => format!(
-          "`{}` did not start within {} seconds",
-          harness.name,
-          Self::PROBE_TIMEOUT.as_secs(),
+        Ok(Err(error)) if error.missing() => {
+          (ProbeStatus::Missing, chain(&error))
+        }
+        Ok(Err(error)) => (ProbeStatus::Error, chain(&error)),
+        Err(_) => (
+          ProbeStatus::Error,
+          format!(
+            "`{}` did not start within {} seconds",
+            harness.name,
+            Self::PROBE_TIMEOUT.as_secs(),
+          ),
         ),
       };
 
     Probe {
+      account: None,
       auth: Vec::new(),
-      message: Some(error),
+      message: Some(message),
       options: Vec::new(),
-      status: ProbeStatus::Error,
+      status,
+      support: None,
       version: None,
     }
   }
@@ -280,8 +333,11 @@ impl Driver for Acp {
 #[cfg(test)]
 mod tests {
   use {
-    super::*, camino::Utf8PathBuf, mikage_protocol::Exposure,
-    mikage_provider::DriverKind, tempfile::TempDir,
+    super::*,
+    camino::Utf8PathBuf,
+    mikage_protocol::Exposure,
+    mikage_provider::{DriverKind, Versions},
+    tempfile::TempDir,
   };
 
   #[test]
@@ -333,11 +389,14 @@ mod tests {
     Harness {
       args: vec!["-c".into(), AGENT.into()],
       driver: DriverKind::Acp,
+      enabled: true,
       env: [(key.into(), value.into())].into(),
       exposure: Exposure::Direct,
       instructions: Instructions::Prompt,
+      label: "foo".into(),
       name: "foo".parse().unwrap(),
       program: "sh".into(),
+      versions: Versions::default(),
     }
   }
 
@@ -527,19 +586,44 @@ mod tests {
 
   #[tokio::test]
   async fn probe() {
+    #[track_caller]
+    fn probe(
+      status: ProbeStatus,
+      message: Option<&str>,
+      version: Option<&str>,
+    ) -> Probe {
+      Probe {
+        account: None,
+        auth: Vec::new(),
+        message: message.map(Into::into),
+        options: Vec::new(),
+        status,
+        support: None,
+        version: version.map(Into::into),
+      }
+    }
+
     assert_eq!(
       Acp::default()
         .probe(&initialize(
-          r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"}]}"#,
+          r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"},{"type":"terminal","id":"qux","name":"Qux"}]}"#,
         ))
         .await,
       Probe {
-        auth: vec![AuthMethod {
-          description: Some("baz".into()),
-          id: "bar".into(),
-          name: "Bar".into(),
-        }],
-        message: None,
+        auth: vec![
+          AuthMethod {
+            description: Some("baz".into()),
+            id: "bar".into(),
+            kind: AuthKind::Agent,
+            name: "Bar".into(),
+          },
+          AuthMethod {
+            description: None,
+            id: "qux".into(),
+            kind: AuthKind::Terminal,
+            name: "Qux".into(),
+          },
+        ],
         options: vec![ConfigOption {
           category: None,
           current: "foo".into(),
@@ -556,8 +640,7 @@ mod tests {
             },
           ],
         }],
-        status: ProbeStatus::Ready,
-        version: Some("1.2.3".into()),
+        ..probe(ProbeStatus::Ready, None, Some("1.2.3"))
       },
     );
 
@@ -568,13 +651,7 @@ mod tests {
           r#"{"code":-32000,"message":"foo"}"#
         ))
         .await,
-      Probe {
-        auth: Vec::new(),
-        message: None,
-        options: Vec::new(),
-        status: ProbeStatus::Unauthenticated,
-        version: None,
-      },
+      probe(ProbeStatus::Unauthenticated, None, None),
     );
 
     assert_eq!(
@@ -584,13 +661,22 @@ mod tests {
           r#"{"code":-32603,"message":"foo"}"#
         ))
         .await,
-      Probe {
-        auth: Vec::new(),
-        message: Some("agent returned error for `session/new`: foo".into(),),
-        options: Vec::new(),
-        status: ProbeStatus::Error,
-        version: None,
-      },
+      probe(
+        ProbeStatus::Warning,
+        Some("agent returned error for `session/new`: foo"),
+        None,
+      ),
+    );
+
+    assert_eq!(
+      Acp::default()
+        .probe(&initialize(r#"{"protocolVersion":0}"#))
+        .await,
+      probe(
+        ProbeStatus::Error,
+        Some("unsupported protocol version `0`"),
+        None,
+      ),
     );
 
     assert_eq!(
@@ -600,16 +686,38 @@ mod tests {
           ..initialize("{}")
         })
         .await,
-      Probe {
-        auth: Vec::new(),
-        message: Some(
+      probe(
+        ProbeStatus::Missing,
+        Some(
           "failed to spawn agent `/foo`: No such file or directory (os error 2)"
-            .into(),
         ),
-        options: Vec::new(),
-        status: ProbeStatus::Error,
-        version: None,
-      },
+        None,
+      ),
+    );
+  }
+
+  #[tokio::test]
+  async fn probe_account() {
+    let dir = TempDir::new().unwrap();
+
+    let path = dir.path().join("foo");
+
+    let harness = fake("FAKE_AGENT_AUTH", path.to_str().unwrap());
+
+    let probe = Acp::default().probe(&harness).await;
+
+    assert_eq!(
+      (probe.account, probe.status),
+      (None, ProbeStatus::Unauthenticated),
+    );
+
+    std::fs::write(&path, "").unwrap();
+
+    let probe = Acp::default().probe(&harness).await;
+
+    assert_eq!(
+      (probe.account, probe.status),
+      (Some("foo".into()), ProbeStatus::Ready),
     );
   }
 

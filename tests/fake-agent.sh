@@ -2,8 +2,16 @@
 
 set -eu
 
+if [ "${1:-$0}" = login ]; then
+  : > "$FAKE_AGENT_AUTH"
+  exit 0
+fi
+
 cwd=
 initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}'
+if [ -n "${FAKE_AGENT_AUTH:-}" ]; then
+  initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true},"auth":{"status":{}}},"authMethods":[{"id":"foo","name":"Foo","description":"bar"},{"type":"terminal","id":"baz","name":"Baz","args":["login"]}]}'
+fi
 prompt=
 session="foo-$$"
 stuck=
@@ -137,6 +145,17 @@ while IFS= read -r line; do
   method=$(field method)
   printf '%s\n' "${method:-response}" >&2
   case $method in
+    auth/status)
+      if [ -e "$FAKE_AGENT_AUTH" ]; then
+        reply "$id" '{"state":"authenticated","accounts":[{"label":"foo","active":true}]}'
+      else
+        reply "$id" '{"state":"unauthenticated"}'
+      fi
+      ;;
+    authenticate)
+      : > "$FAKE_AGENT_AUTH"
+      reply "$id" '{}'
+      ;;
     initialize)
       reply "$id" "${FAKE_AGENT_INITIALIZE:-$initialize}"
       ;;
@@ -154,6 +173,8 @@ while IFS= read -r line; do
       token=$(printf '%s\n' "$line" | sed -n 's/.*"Bearer \([^"]*\)".*/\1/p')
       if [ -n "${FAKE_AGENT_ERROR:-}" ]; then
         send "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":$FAKE_AGENT_ERROR}"
+      elif [ -n "${FAKE_AGENT_AUTH:-}" ] && [ ! -e "$FAKE_AGENT_AUTH" ]; then
+        send "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32000,\"message\":\"Authentication required\"}}"
       elif [ -n "${FAKE_AGENT_MODES:-}" ]; then
         reply "$id" "{\"sessionId\":\"$session\",\"modes\":$FAKE_AGENT_MODES}"
       else

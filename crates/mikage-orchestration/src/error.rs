@@ -64,6 +64,11 @@ pub enum Error {
     command: String,
     source: FromUtf8Error,
   },
+  #[snafu(display("harness `{name}` is disabled"))]
+  HarnessDisabled {
+    backtrace: Option<Backtrace>,
+    name: HarnessName,
+  },
   #[snafu(display("thread `{thread}` uses harness `{harness}`"))]
   HarnessLocked {
     backtrace: Option<Backtrace>,

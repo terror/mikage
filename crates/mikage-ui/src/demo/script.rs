@@ -427,10 +427,12 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
       Event::HarnessProbed {
         harness: harness.clone(),
         probe: Probe {
+          account: None,
           auth: Vec::new(),
           message: None,
           options: Vec::new(),
           status: ProbeStatus::Ready,
+          support: None,
           version: Some("1.0.0".into()),
         },
       },
@@ -438,7 +440,16 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
     );
   }
 
-  stage.outbox.send(Message::Harnesses(harnesses.to_vec()));
+  stage.outbox.send(Message::Harnesses(
+    harnesses
+      .iter()
+      .zip(["Claude", "Codex", "Pi"])
+      .map(|(name, label)| HarnessInfo {
+        label: label.into(),
+        name: name.clone(),
+      })
+      .collect(),
+  ));
 
   let site = project(stage, "site", now - 30 * 24 * HOUR);
 

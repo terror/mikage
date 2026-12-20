@@ -1,0 +1,105 @@
+use super::*;
+
+#[derive(Clone, Debug)]
+pub struct Version(Vec<u64>);
+
+impl Eq for Version {}
+
+impl FromStr for Version {
+  type Err = VersionError;
+
+  fn from_str(s: &str) -> Result<Self, Self::Err> {
+    let start = s
+      .find(|c: char| c.is_ascii_digit())
+      .context(version_error::Version { version: s })?;
+
+    let rest = &s[start..];
+
+    let end = rest
+      .find(|c: char| !c.is_ascii_digit() && c != '.')
+      .unwrap_or(rest.len());
+
+    rest[..end]
+      .trim_end_matches('.')
+      .split('.')
+      .map(|component| {
+        component
+          .parse::<u64>()
+          .ok()
+          .context(version_error::Version { version: s })
+      })
+      .collect::<Result<Vec<u64>, VersionError>>()
+      .map(Self)
+  }
+}
+
+impl Ord for Version {
+  fn cmp(&self, other: &Self) -> Ordering {
+    (0..self.0.len().max(other.0.len()))
+      .map(|i| {
+        self
+          .0
+          .get(i)
+          .copied()
+          .unwrap_or_default()
+          .cmp(&other.0.get(i).copied().unwrap_or_default())
+      })
+      .find(|ordering| ordering.is_ne())
+      .unwrap_or(Ordering::Equal)
+  }
+}
+
+impl PartialEq for Version {
+  fn eq(&self, other: &Self) -> bool {
+    self.cmp(other).is_eq()
+  }
+}
+
+impl PartialOrd for Version {
+  fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+    Some(self.cmp(other))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn from_str() {
+    #[track_caller]
+    fn case(s: &str, expected: &[u64]) {
+      assert_eq!(s.parse::<Version>().unwrap().0, expected);
+    }
+
+    case("1", &[1]);
+    case("1.2.3", &[1, 2, 3]);
+    case("foo 1.2.3-bar", &[1, 2, 3]);
+    case("v2026.05.09", &[2026, 5, 9]);
+    case("1.2.", &[1, 2]);
+  }
+
+  #[test]
+  fn from_str_error() {
+    assert_eq!(
+      "foo".parse::<Version>().unwrap_err().to_string(),
+      "invalid version `foo`",
+    );
+  }
+
+  #[test]
+  fn ord() {
+    #[track_caller]
+    fn case(a: &str, b: &str, expected: Ordering) {
+      assert_eq!(
+        a.parse::<Version>().unwrap().cmp(&b.parse().unwrap()),
+        expected,
+      );
+    }
+
+    case("1.2", "1.2.0", Ordering::Equal);
+    case("1.2.1", "1.2", Ordering::Greater);
+    case("1.10", "1.9", Ordering::Greater);
+    case("0.9", "1", Ordering::Less);
+  }
+}

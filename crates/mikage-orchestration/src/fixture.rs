@@ -1,7 +1,7 @@
 use {
   super::*,
   mikage_protocol::Exposure,
-  mikage_provider::{DriverKind, Instructions},
+  mikage_provider::{DriverKind, Instructions, Versions},
   mikage_provider_acp::Acp,
   std::collections::BTreeMap,
   tempfile::TempDir,
@@ -23,14 +23,17 @@ impl Fixture {
     Harness {
       args: vec!["-c".into(), Self::AGENT.into()],
       driver: DriverKind::Acp,
+      enabled: true,
       env: env
         .iter()
         .map(|(key, value)| ((*key).into(), (*value).into()))
         .collect::<BTreeMap<String, String>>(),
       exposure: Exposure::Direct,
       instructions: Instructions::Prompt,
+      label: name.into(),
       name: name.parse().unwrap(),
       program: "sh".into(),
+      versions: Versions::default(),
     }
   }
 

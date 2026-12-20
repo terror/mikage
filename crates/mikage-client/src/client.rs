@@ -266,7 +266,7 @@ impl Client {
     }
   }
 
-  pub async fn harnesses(&self) -> Result<Vec<HarnessName>> {
+  pub async fn harnesses(&self) -> Result<Vec<HarnessInfo>> {
     match self.execute(Command::Harnesses).await? {
       Response::Harnesses { harnesses } => Ok(harnesses),
       response => error::UnexpectedResponse { response }.fail(),

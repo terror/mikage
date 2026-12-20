@@ -748,7 +748,10 @@ impl Orchestrator {
           .0
           .harnesses
           .iter()
-          .map(|harness| harness.name.clone())
+          .map(|harness| HarnessInfo {
+            label: harness.label.clone(),
+            name: harness.name.clone(),
+          })
           .collect(),
       }),
       Command::Message {
@@ -1244,12 +1247,19 @@ impl Orchestrator {
   }
 
   fn harness(&self, name: &HarnessName) -> Result<&Harness> {
-    self
+    let harness = self
       .0
       .harnesses
       .iter()
       .find(|candidate| candidate.name == *name)
-      .context(error::HarnessNotFound { name: name.clone() })
+      .context(error::HarnessNotFound { name: name.clone() })?;
+
+    ensure! {
+      harness.enabled,
+      error::HarnessDisabled { name: name.clone() },
+    }
+
+    Ok(harness)
   }
 
   fn history(state: &State, thread: ThreadId) -> Option<String> {
@@ -1513,19 +1523,62 @@ impl Orchestrator {
 
   pub fn probe(&self) {
     for harness in &self.0.harnesses {
-      self.probe_harness(harness.clone());
+      if harness.enabled {
+        self.probe_harness(harness.clone());
+      } else {
+        self.record(&Event::HarnessProbed {
+          harness: harness.name.clone(),
+          probe: Probe {
+            account: None,
+            auth: Vec::new(),
+            message: None,
+            options: Vec::new(),
+            status: ProbeStatus::Disabled,
+            support: None,
+            version: None,
+          },
+        });
+      }
     }
   }
 
   fn probe_harness(&self, harness: Harness) {
+    let previous = self
+      .0
+      .state
+      .borrow()
+      .harnesses()
+      .get(&harness.name)
+      .cloned();
+
+    self.record(&Event::HarnessProbed {
+      harness: harness.name.clone(),
+      probe: Probe {
+        message: None,
+        status: ProbeStatus::Checking,
+        ..previous.unwrap_or(Probe {
+          account: None,
+          auth: Vec::new(),
+          message: None,
+          options: Vec::new(),
+          status: ProbeStatus::Checking,
+          support: None,
+          version: None,
+        })
+      },
+    });
+
     let orchestrator = self.clone();
 
     tokio::spawn(async move {
       let probe = orchestrator.0.driver.probe(&harness).await;
 
       orchestrator.record(&Event::HarnessProbed {
+        probe: Probe {
+          support: harness.versions.support(probe.version.as_deref()),
+          ..probe
+        },
         harness: harness.name,
-        probe,
       });
     });
   }
@@ -2638,10 +2691,12 @@ impl Orchestrator {
     self.append(Event::HarnessProbed {
       harness: harness.clone(),
       probe: Probe {
+        account: None,
         auth: probe.map_or_default(|probe| probe.auth),
         message: None,
         options: Vec::new(),
         status: ProbeStatus::Unauthenticated,
+        support: None,
         version: None,
       },
     })
@@ -2766,9 +2821,10 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Run,
-      SlashCommand, StopReason, ThreadState,
+      SlashCommand, StopReason, Support, ThreadState,
     },
-    mikage_provider::{DriverKind, Instructions},
+    mikage_provider::{DriverKind, Instructions, Versions},
+    mikage_provider_acp::Acp,
     mikage_provider_pi::Pi,
     std::collections::BTreeMap,
     tempfile::TempDir,
@@ -2924,11 +2980,12 @@ mod tests {
         .await
         .unwrap(),
       Response::Harnesses {
-        harnesses: vec![
-          "foo".parse().unwrap(),
-          "bar".parse().unwrap(),
-          "auth".parse().unwrap(),
-        ],
+        harnesses: ["foo", "bar", "auth"]
+          .map(|name| HarnessInfo {
+            label: name.into(),
+            name: name.parse().unwrap(),
+          })
+          .to_vec(),
       },
     );
   }
@@ -3831,11 +3888,30 @@ mod tests {
 
     orchestrator.probe();
 
-    let state = fixture.wait(|state| state.harnesses().len() == 3).await;
+    assert_eq!(
+      orchestrator
+        .state()
+        .borrow()
+        .harnesses()
+        .values()
+        .map(|probe| probe.status)
+        .collect::<Vec<ProbeStatus>>(),
+      [ProbeStatus::Checking; 3],
+    );
+
+    let state = fixture
+      .wait(|state| {
+        state
+          .harnesses()
+          .values()
+          .all(|probe| probe.status != ProbeStatus::Checking)
+      })
+      .await;
 
     assert_eq!(
       state.harnesses()[&"foo".parse::<HarnessName>().unwrap()],
       Probe {
+        account: None,
         auth: Vec::new(),
         message: None,
         options: vec![ConfigOption {
@@ -3855,8 +3931,82 @@ mod tests {
           ],
         }],
         status: ProbeStatus::Ready,
+        support: None,
         version: None,
       },
+    );
+  }
+
+  #[tokio::test]
+  async fn probe_config() {
+    let fixture = Fixture::open(
+      Acp::default(),
+      vec![
+        Harness {
+          enabled: false,
+          ..Fixture::harness("bar", &[])
+        },
+        Harness {
+          versions: Versions {
+            broken: Some("<1".parse().unwrap()),
+            ..Versions::default()
+          },
+          ..Fixture::harness(
+            "foo",
+            &[(
+              "FAKE_AGENT_INITIALIZE",
+              r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"0.1"}}"#,
+            )],
+          )
+        },
+      ],
+      Timing::default(),
+    );
+
+    let orchestrator = &fixture.orchestrator;
+
+    orchestrator.probe();
+
+    let foo = "foo".parse::<HarnessName>().unwrap();
+
+    let state = fixture
+      .wait(|state| state.harnesses()[&foo].status == ProbeStatus::Ready)
+      .await;
+
+    assert_eq!(
+      state.harnesses()[&"bar".parse::<HarnessName>().unwrap()].status,
+      ProbeStatus::Disabled,
+    );
+
+    assert_eq!(state.harnesses()[&foo].support, Some(Support::Broken));
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator
+        .send(
+          CommandId::generate(),
+          thread,
+          "bar".parse().unwrap(),
+          "foo".into(),
+          Vec::new(),
+          false,
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+      "harness `bar` is disabled",
     );
   }
 
@@ -3880,10 +4030,12 @@ mod tests {
     assert_eq!(
       state.harnesses()[&"auth".parse::<HarnessName>().unwrap()],
       Probe {
+        account: None,
         auth: Vec::new(),
         message: None,
         options: Vec::new(),
         status: ProbeStatus::Unauthenticated,
+        support: None,
         version: None,
       },
     );
@@ -5118,11 +5270,14 @@ mod tests {
           "pi".into(),
         ],
         driver: DriverKind::Pi,
+        enabled: true,
         env: BTreeMap::new(),
         exposure: Exposure::Direct,
         instructions: Instructions::Prompt,
+        label: "foo".into(),
         name: "foo".parse().unwrap(),
         program: "sh".into(),
+        versions: Versions::default(),
       }],
       Timing::default(),
     );

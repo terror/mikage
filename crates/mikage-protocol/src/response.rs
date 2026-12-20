@@ -27,7 +27,7 @@ pub enum Response {
     files: Vec<String>,
   },
   Harnesses {
-    harnesses: Vec<HarnessName>,
+    harnesses: Vec<HarnessInfo>,
   },
   ProjectOpened {
     project: ProjectId,

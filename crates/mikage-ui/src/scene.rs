@@ -602,17 +602,20 @@ fn populate(s: &mut State) -> Demo {
   let now = unix_ms();
 
   s.harnesses = [
-    "antigravity",
-    "claude-code",
-    "codex",
-    "cursor",
-    "fx",
-    "kiro",
-    "opencode",
-    "pi",
+    ("antigravity", "Antigravity"),
+    ("claude-code", "Claude"),
+    ("codex", "Codex"),
+    ("cursor", "Cursor"),
+    ("fx", "fx"),
+    ("kiro", "Kiro"),
+    ("opencode", "OpenCode"),
+    ("pi", "Pi"),
   ]
   .into_iter()
-  .map(|harness| harness.parse().unwrap())
+  .map(|(name, label)| HarnessInfo {
+    label: label.into(),
+    name: name.parse().unwrap(),
+  })
   .collect();
 
   let mikage = ProjectId::generate();

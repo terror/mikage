@@ -4,5 +4,6 @@ use super::*;
 pub struct AuthMethod {
   pub description: Option<String>,
   pub id: String,
+  pub kind: AuthKind,
   pub name: String,
 }

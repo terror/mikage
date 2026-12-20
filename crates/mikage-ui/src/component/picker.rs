@@ -433,8 +433,10 @@ fn rail(s: &State, theme: &Theme) -> El {
     .h_full()
     .padding(space::SPACE_1)
     .gap(space::SPACE_1)
-    .children(s.harnesses.iter().map(|harness| {
+    .children(s.listed().into_iter().map(|harness| {
       let selected = *harness == tab;
+
+      let label = s.label(harness);
 
       let item = el()
         .key(format!("rail-{harness}"))
@@ -444,7 +446,7 @@ fn rail(s: &State, theme: &Theme) -> El {
         .hover_fill(p.fill_hover)
         .press_fill(p.fill_press)
         .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .label(harness.to_string())
+        .label(label.clone())
         .child(brand::mark(theme, harness, 20.0))
         .children(selected.then(|| {
           el().size(3.0, 20.0).radius(radius::FULL).fill(p.ink).pin(
@@ -457,7 +459,7 @@ fn rail(s: &State, theme: &Theme) -> El {
 
       if locked.is_some_and(|locked| locked != harness) {
         return item.opacity(0.4).help(format!(
-          "{harness} is unavailable in this thread. Start a new thread to \
+          "{label} is unavailable in this thread. Start a new thread to \
            switch harnesses."
         ));
       }
@@ -468,8 +470,8 @@ fn rail(s: &State, theme: &Theme) -> El {
         .model
         .harnesses()
         .get(harness)
-        .and_then(|probe| composer::unavailable(harness, probe))
-        .map_or_else(|| harness.to_string(), |(title, _)| title);
+        .and_then(|probe| composer::unavailable(&label, probe))
+        .map_or(label, |(title, _)| title);
 
       item.help(help).on_press(move |s: &mut State| {
         s.tab = Some(name.clone());

@@ -24,14 +24,15 @@ pub use self::{
   approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   attachment::Attachment, attachment_error::AttachmentError,
-  auth_method::AuthMethod, automation::Automation, automation_id::AutomationId,
-  automation_spec::AutomationSpec, capabilities::Capabilities,
-  capability::Capability, client_message::ClientMessage, command::Command,
-  command_id::CommandId, commit_state::CommitState,
-  config_option::ConfigOption, config_value::ConfigValue, cron::Cron,
-  cron_error::CronError, destination::Destination, diff_options::DiffOptions,
-  diff_scope::DiffScope, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, harness_name::HarnessName,
+  auth_kind::AuthKind, auth_method::AuthMethod, automation::Automation,
+  automation_id::AutomationId, automation_spec::AutomationSpec,
+  capabilities::Capabilities, capability::Capability,
+  client_message::ClientMessage, command::Command, command_id::CommandId,
+  commit_state::CommitState, config_option::ConfigOption,
+  config_value::ConfigValue, cron::Cron, cron_error::CronError,
+  destination::Destination, diff_options::DiffOptions, diff_scope::DiffScope,
+  event::Event, exposure::Exposure, file_change::FileChange,
+  file_diff::FileDiff, harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item,
   notification::Notification, origin::Origin, plan_entry::PlanEntry,
   plan_status::PlanStatus, probe::Probe, probe_status::ProbeStatus,
@@ -40,9 +41,10 @@ pub use self::{
   run::Run, run_id::RunId, run_state::RunState, schedule::Schedule,
   server_message::ServerMessage, session::Session, session_id::SessionId,
   session_state::SessionState, skew::Skew, slash_command::SlashCommand,
-  state::State, state_error::StateError, stop_reason::StopReason, tail::Tail,
-  task::Task, task_id::TaskId, task_state::TaskState, thread::Thread,
-  thread_id::ThreadId, thread_state::ThreadState, timestamp::Timestamp,
+  state::State, state_error::StateError, stop_reason::StopReason,
+  support::Support, tail::Tail, task::Task, task_id::TaskId,
+  task_state::TaskState, thread::Thread, thread_id::ThreadId,
+  thread_state::ThreadState, timestamp::Timestamp,
   timestamp_error::TimestampError, tool_call_status::ToolCallStatus,
   tool_content::ToolContent, tool_detail::ToolDetail, tool_kind::ToolKind,
   transcript::Transcript, update::Update, workspace::Workspace,
@@ -61,6 +63,7 @@ mod approval_response;
 mod approval_state;
 mod attachment;
 mod attachment_error;
+mod auth_kind;
 mod auth_method;
 mod automation;
 mod automation_id;
@@ -82,6 +85,7 @@ mod event;
 mod exposure;
 mod file_change;
 mod file_diff;
+mod harness_info;
 mod harness_name;
 mod harness_name_error;
 mod hello;
@@ -111,6 +115,7 @@ mod slash_command;
 mod state;
 mod state_error;
 mod stop_reason;
+mod support;
 mod tail;
 mod task;
 mod task_id;

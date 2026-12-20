@@ -4,8 +4,8 @@ use {
   mikage_protocol::{
     ApprovalId, ApprovalResponse, Attachment, AutomationId, AutomationSpec,
     ClientMessage, Command, CommandId, DiffOptions, FileDiff, HEARTBEAT,
-    HarnessName, Hello, Notification, ProjectId, PromptTextError, Response,
-    RunId, ServerMessage, SessionId, Skew, ThreadId,
+    HarnessInfo, HarnessName, Hello, Notification, ProjectId, PromptTextError,
+    Response, RunId, ServerMessage, SessionId, Skew, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

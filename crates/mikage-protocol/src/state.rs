@@ -1142,10 +1142,12 @@ mod tests {
     let ids = Ids::new();
 
     let probe = Probe {
+      account: None,
       auth: Vec::new(),
       message: None,
       options: Vec::new(),
       status: ProbeStatus::Ready,
+      support: None,
       version: None,
     };
 

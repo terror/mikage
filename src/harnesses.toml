@@ -1,34 +1,46 @@
 [antigravity]
 args = ["acp"]
 env = { AGY_CLI_DISABLE_AUTO_UPDATE = "true" }
+label = "Antigravity"
 program = "agy"
+versions = { broken = "<1.5.1" }
 
 [claude-code]
 args = ["-y", "@agentclientprotocol/claude-agent-acp"]
 instructions = "server"
+label = "Claude"
 program = "npx"
 
 [codex]
 args = ["-y", "@agentclientprotocol/codex-acp"]
+label = "Codex"
 program = "npx"
 
 [cursor]
 args = ["acp"]
+label = "Cursor"
 program = "cursor-agent"
 
 [fx]
 args = ["acp"]
+label = "fx"
 program = "fx"
+versions = { unsupported = "<0.0.13" }
 
 [kiro]
 args = ["acp", "--agent-engine=v3", "--auth-method=cli"]
+label = "Kiro"
 program = "kiro-cli"
+versions = { unsupported = "<2.27.0" }
 
 [opencode]
 args = ["acp"]
+label = "OpenCode"
 program = "opencode"
 
 [pi]
 args = ["--mode", "rpc"]
 driver = "pi"
+label = "Pi"
 program = "pi"
+versions = { broken = "<0.84.3" }
