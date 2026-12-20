@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+set -euxo pipefail
+
+ROOT_DIR="$(pwd)"
+TMP_DIR="$ROOT_DIR/tmp/release"
+
+cleanup() {
+  if [[ -d "$TMP_DIR" ]]; then
+    rm -rf "$TMP_DIR"
+  fi
+}
+
+trap cleanup EXIT
+
+rm -rf "$TMP_DIR"
+mkdir -p "$ROOT_DIR/tmp"
+
+gh repo clone https://github.com/terror/mikage "$TMP_DIR"
+
+cd "$TMP_DIR"
+
+VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
+
+cargo publish --workspace --dry-run
+
+git tag -a "$VERSION" -m "Release $VERSION"
+git push origin "$VERSION"
+
+cargo publish --workspace
+
+cd "$ROOT_DIR"

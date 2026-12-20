@@ -1,10 +1,13 @@
 [package]
 name = "mikage-web"
 authors.workspace = true
+description = "The mikage desktop app in the browser, against a scripted demo server"
 edition.workspace = true
+homepage.workspace = true
 license.workspace = true
 publish = false
 repository.workspace = true
+rust-version.workspace = true
 version.workspace = true
 
 [lib]

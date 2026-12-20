@@ -1,9 +1,14 @@
 [package]
 name = "mikage-mcp"
 authors.workspace = true
+categories.workspace = true
+description = "MCP listener with per-session tokens for mikage"
 edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
 license.workspace = true
 repository.workspace = true
+rust-version.workspace = true
 version.workspace = true
 
 [dependencies]

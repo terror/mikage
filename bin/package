@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+
+set -euxo pipefail
+
+VERSION=${REF#"refs/tags/"}
+DIST=$(pwd)/dist
+
+echo "Packaging mikage $VERSION for $TARGET..."
+
+test -f Cargo.lock || cargo generate-lockfile
+
+echo "Installing rust toolchain for $TARGET..."
+rustup target add "$TARGET"
+
+echo "Building mikage..."
+
+RUSTFLAGS="--deny warnings" \
+  cargo build --bins --locked --package mikage --package mikage-ui --release --target "$TARGET"
+
+echo "Copying release files..."
+
+mkdir dist
+
+cp \
+  "target/$TARGET/release/mikage" \
+  "target/$TARGET/release/mikage-ui" \
+  CHANGELOG.md \
+  CONTRIBUTING \
+  Cargo.lock \
+  Cargo.toml \
+  LICENSE \
+  README.md \
+  "$DIST"
+
+cd "$DIST"
+
+echo "Creating release archive..."
+
+ARCHIVE=mikage-$VERSION-$TARGET.tar.gz
+tar czf "$ARCHIVE" ./*
+echo "archive=$DIST/$ARCHIVE" >> "$GITHUB_OUTPUT"

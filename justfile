@@ -27,6 +27,11 @@ bless:
 build:
   cargo build
 
+[group: 'release']
+bump version:
+  perl -pi -e 's/version = "[^"]+"/version = "{{ version }}"/ if /^version = |path = "(crates|\.\.)\//' Cargo.toml crates/*/Cargo.toml
+  cargo update --workspace
+
 [group: 'check']
 check: fmt-check clippy forbid test
 
@@ -60,6 +65,10 @@ mutants base='HEAD':
 live-shot:
   ./bin/live-shot
 
+[group: 'release']
+publish:
+  ./bin/publish
+
 [group: 'dev']
 readme-shot:
   ./bin/readme-shot
@@ -71,6 +80,18 @@ run *args:
 [group: 'test']
 test:
   cargo nextest run --workspace
+
+[group: 'test']
+test-release-workflow:
+  -git tag -d test-release
+  -git push origin :test-release
+  git tag test-release
+  git push origin test-release
+
+[group: 'release']
+update-changelog:
+  echo >> CHANGELOG.md
+  git log --pretty='format:- %s' >> CHANGELOG.md
 
 [group: 'dev']
 watch +COMMAND='test':

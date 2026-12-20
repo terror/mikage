@@ -1,9 +1,14 @@
 [package]
 name = "mikage-tools"
 authors.workspace = true
+categories.workspace = true
+description = "Tools mikage offers agents over MCP"
 edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
 license.workspace = true
 repository.workspace = true
+rust-version.workspace = true
 version.workspace = true
 
 [dependencies]
