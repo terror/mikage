@@ -1620,3 +1620,4 @@ Three layers decide how a screen looks. A higher layer wins.
 | 2026-12-19 | Transcript | Colour is allowed in the transcript: diffs, syntax and status. |
 | 2026-12-19 | Status bar | The connection dot is green when connected, yellow while connecting and red when disconnected. |
 | 2026-12-19 | Projects | Opening a folder uses the native folder picker. |
+| 2026-12-20 | Launch | Launch shows nothing for 400 ms, then the logo with a working arc and the startup phase, instead of a bare logo. |
