@@ -52,6 +52,7 @@ impl Server {
 
     let child = Command::new(ui)
       .env("MIKAGE_ADDRESS", &self.address)
+      .env("MIKAGE_CONFIG", &self.data)
       .env("MIKAGE_DATA", &self.data)
       .env("SHELL", "/bin/sh")
       .arg("--realtime")
@@ -224,6 +225,13 @@ impl Server {
     };
 
     (address, child)
+  }
+
+  pub(crate) fn settings(&self) -> Value {
+    serde_json::from_str(
+      &fs::read_to_string(self.data.join("settings.json")).unwrap(),
+    )
+    .unwrap()
   }
 
   pub(crate) fn show(&self, thread: &str, last: &str) -> String {

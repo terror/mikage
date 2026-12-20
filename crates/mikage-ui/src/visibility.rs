@@ -1,4 +1,7 @@
-#[derive(Clone, Copy, Debug, PartialEq)]
+use super::*;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub(crate) enum Visibility {
   Hidden,
   Shown,

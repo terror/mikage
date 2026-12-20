@@ -26,6 +26,7 @@ use {
     page::Page,
     pane::Pane,
     place::Place,
+    preferences::Preferences,
     prompt::Prompt,
     remote::Remote,
     request::Request,
@@ -65,6 +66,7 @@ use {
     diff::{DiffLook, DiffMode, DiffState, DiffView, FoldRow},
     syntax::{Syntax, SyntaxTheme},
   },
+  serde::{Deserialize, Serialize},
   std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
@@ -120,6 +122,7 @@ mod outbox;
 mod page;
 mod pane;
 mod place;
+mod preferences;
 mod prompt;
 #[cfg(not(target_arch = "wasm32"))]
 mod pty;

@@ -1283,8 +1283,10 @@ dependencies = [
  "rune",
  "rune-kit",
  "rune-notify",
+ "serde",
  "serde_json",
  "snafu",
+ "tempfile",
  "tokio",
  "vt100",
 ]

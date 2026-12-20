@@ -2208,17 +2208,27 @@ Behaviour:
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
   that thread details and the `Open in` action use.
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
-  `appearance-dark` with previews; System follows macOS. The choice lasts until
-  the app quits.
+  `appearance-dark` with previews; System follows macOS.
+- The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
+  `mikage` in the user's config directory) whenever one changes and restores
+  them at launch: the color scheme, the editor (by name), whether the sidebar,
+  thread details and diff panel are shown, and the diff panel's split, wrap and
+  whitespace toggles. A file that does not parse shows ``failed to parse
+  settings `PATH` `` and is replaced on the next change. Scenes and the web demo
+  keep settings in memory.
 
 Verify: `--scene settings`; UI script: tap `settings`, tap
-`settings-appearance`, tap `appearance-light`.
+`settings-appearance`, tap `appearance-light`, ⌘B; `settings.json` reads
+`"appearance": "light"` and `"sidebar": "hidden"`, and the next launch
+opens light without the sidebar.
 
 Coverage:
 
 - `tests/ui.rs::settings`
 - `crates/mikage-ui/src/view.rs::settings`
 - `crates/mikage-ui/src/appearance.rs::dark`
+- `crates/mikage-ui/src/preferences.rs::load`
+- `crates/mikage-ui/src/state.rs::persist`
 
 **`app.copy`** Copy a thread as markdown.
 
@@ -2370,6 +2380,7 @@ Coverage:
 
 - `crates/mikage-ui/src/diff_panel.rs::load`
 - `crates/mikage-ui/src/diff_panel.rs::toggle_all`
+- `crates/mikage-ui/src/state.rs::branches`
 - `crates/mikage-ui/src/state.rs::compare`
 - `crates/mikage-ui/src/view.rs::inspector`
 

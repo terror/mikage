@@ -79,8 +79,10 @@ fn settings() {
     &json!([
       {"t": 0.5, "type": "tap", "key": "settings"},
       {"t": 0.8, "type": "tap", "key": "settings-appearance"},
+      {"t": 1.1, "type": "tap", "key": "appearance-light"},
+      {"t": 1.3, "type": "key", "name": "b", "cmd": true},
     ]),
-    1.2,
+    1.7,
   );
 
   assert_eq!(
@@ -88,7 +90,15 @@ fn settings() {
     ["Settings", "/", "Appearance"],
   );
 
-  assert_eq!(tree.texts("appearance-light"), ["Light"]);
+  assert_eq!(
+    (
+      &server.settings()["appearance"],
+      &server.settings()["sidebar"]
+    ),
+    (&json!("light"), &json!("hidden")),
+  );
+
+  assert_eq!(server.ui(&json!([]), 0.5).label("settings"), None);
 }
 
 #[test]

@@ -78,7 +78,7 @@ Settings
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
 | Frame | Dialog 40 in from the window edges, radius 16, black with an 8% ring; 240-wide nav (search, 32-tall 14/500 items, selected at 3% white) beside a 48-tall `Settings / PAGE` header with a close button | Same frame and header; the nav has no search | partial |
-| Pages | ~20 pages: general, appearance, chat, diffs, keybindings, voice, providers, worktrees and more | General (`Open in` editor) and Appearance (`Color scheme` cards for System, Light and Dark); no themes, and choices last until quit | partial |
+| Pages | ~20 pages: general, appearance, chat, diffs, keybindings, voice, providers, worktrees and more | General (`Open in` editor) and Appearance (`Color scheme` cards for System, Light and Dark), saved across launches with the panel and diff toggles; no themes | partial |
 
 Diff
 ----

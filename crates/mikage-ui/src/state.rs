@@ -47,6 +47,7 @@ pub(crate) struct State {
   pub(crate) path: TextEdit,
   pub(crate) pick: Highlight,
   pub(crate) picker: bool,
+  pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) query: TextEdit,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<(ThreadId, Place)>,
@@ -847,6 +848,7 @@ impl State {
       path: TextEdit::default(),
       pick: Highlight::default(),
       picker: false,
+      preferences: None,
       query: TextEdit::default(),
       receiver,
       renaming: None,
@@ -991,6 +993,27 @@ impl State {
       .map(|(id, approval)| (*id, approval))
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn persist(&mut self) {
+    let Some((path, saved)) = &self.preferences else {
+      return;
+    };
+
+    let current = Preferences::of(self);
+
+    if *saved == current {
+      return;
+    }
+
+    let path = path.clone();
+
+    if let Err(error) = current.save(&path) {
+      self.error = Some(error.to_string());
+    }
+
+    self.preferences = Some((path, current));
+  }
+
   pub(crate) fn pin(&mut self, thread: ThreadId) {
     let Some(pinned) = self
       .model
@@ -1020,6 +1043,9 @@ impl State {
     for drawer in self.drawers.values_mut() {
       changed |= drawer.pump();
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    self.persist();
 
     let inspected = self
       .thread()
@@ -1320,6 +1346,17 @@ impl State {
     true
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn restore(&mut self, path: Utf8PathBuf) {
+    match Preferences::load(&path) {
+      Ok(Some(preferences)) => preferences.apply(self),
+      Ok(None) => {}
+      Err(error) => self.error = Some(error.to_string()),
+    }
+
+    self.preferences = Some((path, Preferences::of(self)));
+  }
+
   pub(crate) fn retry(&mut self, run: RunId) {
     let Some(data) = self.model.runs().get(&run) else {
       return;
@@ -1443,6 +1480,12 @@ impl State {
 
     if self.mode == Mode::Scene {
       return;
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    match Preferences::path() {
+      Ok(path) => self.restore(path),
+      Err(error) => self.error = Some(error.to_string()),
     }
 
     let outbox = self.outbox();
@@ -1672,6 +1715,7 @@ mod tests {
     super::*,
     indoc::indoc,
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
+    tempfile::TempDir,
   };
 
   struct Foo;
@@ -1781,6 +1825,27 @@ mod tests {
     assert_eq!(state.composer.text, "see @bar/foo.rs ");
 
     assert!(!state.complete(0));
+  }
+
+  #[test]
+  fn branches() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let requests = recorded(&mut state);
+
+    let project = state.project().unwrap();
+
+    state.poll(0.0, &mut Tx::default());
+
+    assert_eq!(*requests.lock().unwrap(), []);
+
+    state.inspector = Visibility::Shown;
+
+    state.poll(0.0, &mut Tx::default());
+
+    assert_eq!(*requests.lock().unwrap(), [Request::Branches(project)]);
   }
 
   #[test]
@@ -2103,6 +2168,77 @@ mod tests {
     assert_eq!(state.error, None);
 
     assert!(!state.offline);
+  }
+
+  #[test]
+  fn persist() {
+    fn state() -> State {
+      let mut state = State::new();
+
+      state.editors = vec![
+        Editor {
+          app: "Foo",
+          name: "Foo",
+        },
+        Editor {
+          app: "Bar",
+          name: "Bar",
+        },
+      ];
+
+      state
+    }
+
+    let dir = TempDir::new().unwrap();
+
+    let path = Utf8Path::from_path(dir.path()).unwrap().join("foo.json");
+
+    let mut saved = state();
+
+    saved.restore(path.clone());
+
+    saved.persist();
+
+    assert!(!path.exists());
+
+    saved.appearance = Appearance::Light;
+
+    saved.editor = 1;
+
+    saved.sidebar = Visibility::Hidden;
+
+    saved.diff.state.set_mode(DiffMode::Split);
+
+    saved.persist();
+
+    let mut restored = state();
+
+    restored.restore(path.clone());
+
+    assert_eq!(
+      Preferences::of(&restored),
+      Preferences {
+        appearance: Appearance::Light,
+        details: Visibility::Shown,
+        editor: Some("Bar".into()),
+        ignore_whitespace: true,
+        inspector: Visibility::Hidden,
+        sidebar: Visibility::Hidden,
+        split: true,
+        wrap: true,
+      },
+    );
+
+    std::fs::write(&path, "foo").unwrap();
+
+    let mut broken = state();
+
+    broken.restore(path.clone());
+
+    assert_eq!(
+      broken.error,
+      Some(format!("failed to parse settings `{path}`")),
+    );
   }
 
   #[test]
