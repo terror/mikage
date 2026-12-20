@@ -225,10 +225,6 @@ const ADDRESS: &str = "127.0.0.1:7271";
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 
 pub fn run() {
-  if let Err(error) = rune::set_app_icon(ICON) {
-    eprintln!("failed to set app icon: {error}");
-  }
-
   let app = App::new(AppSpec::<State> {
     min_size: Some((760.0, 520.0)),
     poll: Some(State::poll),
@@ -237,6 +233,11 @@ pub fn run() {
     ..AppSpec::new("mikage", (1200.0, 800.0), State::new, view::view)
   })
   .on_key_capture(view::key)
+  .on_ready(|_| {
+    if let Err(error) = rune::set_app_icon(ICON) {
+      eprintln!("failed to set app icon: {error}");
+    }
+  })
   .chrome(Chrome {
     drag_regions: true,
     full_size_content: true,
