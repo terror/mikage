@@ -88,6 +88,7 @@ mod tests {
     }
 
     let builtin = [
+      ("antigravity", "agy", &["acp"][..]),
       (
         "claude-code",
         "npx",
@@ -98,6 +99,13 @@ mod tests {
         "npx",
         &["-y", "@agentclientprotocol/codex-acp"][..],
       ),
+      ("cursor", "cursor-agent", &["acp"][..]),
+      (
+        "kiro",
+        "kiro-cli",
+        &["acp", "--agent-engine=v3", "--auth-method=cli"][..],
+      ),
+      ("opencode", "opencode", &["acp"][..]),
       ("pi", "pi", &["--mode", "rpc"][..]),
     ];
 
@@ -108,10 +116,14 @@ mod tests {
         "[codex]\nprogram = \"foo\"\n\n[bar]\nargs = [\"baz\"]\nprogram = \"qux\"\n",
       ),
       &[
-        ("bar", "qux", &["baz"]),
         builtin[0],
+        ("bar", "qux", &["baz"]),
+        builtin[1],
         ("codex", "foo", &[]),
-        builtin[2],
+        builtin[3],
+        builtin[4],
+        builtin[5],
+        builtin[6],
       ],
     );
   }

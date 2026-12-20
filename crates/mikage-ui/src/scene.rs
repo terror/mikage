@@ -527,10 +527,18 @@ fn message(text: &str) -> Item {
 fn populate(s: &mut State) -> Demo {
   let now = unix_ms();
 
-  s.harnesses = ["claude-code", "codex", "pi"]
-    .into_iter()
-    .map(|harness| harness.parse().unwrap())
-    .collect();
+  s.harnesses = [
+    "antigravity",
+    "claude-code",
+    "codex",
+    "cursor",
+    "kiro",
+    "opencode",
+    "pi",
+  ]
+  .into_iter()
+  .map(|harness| harness.parse().unwrap())
+  .collect();
 
   let mikage = ProjectId::generate();
 

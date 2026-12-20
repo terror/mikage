@@ -115,18 +115,26 @@ impl Server {
 
     fs::write(
       data.join("harnesses.toml"),
-      ["claude-code", "codex", "pi"]
-        .iter()
-        .map(|name| {
-          format!(
-            "[{name}]\nargs = ['{}']\nprogram = 'sh'\n",
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-              .join("tests/fake-agent.sh")
-              .display(),
-          )
-        })
-        .collect::<Vec<String>>()
-        .join("\n"),
+      [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "cursor",
+        "kiro",
+        "opencode",
+        "pi",
+      ]
+      .iter()
+      .map(|name| {
+        format!(
+          "[{name}]\nargs = ['{}']\nprogram = 'sh'\n",
+          Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fake-agent.sh")
+            .display(),
+        )
+      })
+      .collect::<Vec<String>>()
+      .join("\n"),
     )
     .unwrap();
 

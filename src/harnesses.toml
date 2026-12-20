@@ -1,3 +1,8 @@
+[antigravity]
+args = ["acp"]
+env = { AGY_CLI_DISABLE_AUTO_UPDATE = "true" }
+program = "agy"
+
 [claude-code]
 args = ["-y", "@agentclientprotocol/claude-agent-acp"]
 instructions = "server"
@@ -6,6 +11,18 @@ program = "npx"
 [codex]
 args = ["-y", "@agentclientprotocol/codex-acp"]
 program = "npx"
+
+[cursor]
+args = ["acp"]
+program = "cursor-agent"
+
+[kiro]
+args = ["acp", "--agent-engine=v3", "--auth-method=cli"]
+program = "kiro-cli"
+
+[opencode]
+args = ["acp"]
+program = "opencode"
 
 [pi]
 args = ["--mode", "rpc"]

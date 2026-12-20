@@ -34,8 +34,8 @@ Verification layers
    --workspace` and CI). `Server` in `tests/server.rs` creates a temporary data
    directory and git repository, starts the real `mikage serve` on port 0
    (`Server::restart` kills it and starts it again on the same address), and
-   drives it with the `mikage` CLI. Its `harnesses.toml` points
-   `claude-code`, `codex` and `pi` at the fake agent.
+   drives it with the `mikage` CLI. Its `harnesses.toml` points every
+   built-in harness at the fake agent.
 3. **UI script**: the desktop app run headlessly, `mikage-ui --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
@@ -81,7 +81,7 @@ DATA=$(mktemp -d) REPO=$(mktemp -d) ADDR=127.0.0.1:7399
 git -C $REPO init -q
 git -C $REPO -c user.name=foo -c user.email=foo@bar \
   commit -q --allow-empty -m foo
-for h in claude-code codex pi; do
+for h in antigravity claude-code codex cursor kiro opencode pi; do
   printf '[%s]\nprogram = "sh"\nargs = ["%s"]\n' $h $PWD/tests/fake-agent.sh
 done > $DATA/harnesses.toml
 mikage --data $DATA serve --address $ADDR &
@@ -371,10 +371,13 @@ Coverage:
 
 Behaviour:
 
-- Built-in harnesses: `claude-code` (`npx -y
+- Built-in harnesses, all ACP but Pi: `antigravity` (`agy acp` with
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`), `claude-code` (`npx -y
   @agentclientprotocol/claude-agent-acp`, instructions via the MCP server),
-  `codex` (`npx -y @agentclientprotocol/codex-acp`) and `pi` (`pi --mode rpc`,
-  Pi driver).
+  `codex` (`npx -y @agentclientprotocol/codex-acp`), `cursor` (`cursor-agent
+  acp`), `kiro` (`kiro-cli acp --agent-engine=v3 --auth-method=cli`),
+  `opencode` (`opencode acp`) and `pi` (`pi --mode rpc`, Pi driver). A
+  built-in whose program is not installed probes as `error` (`harness.probe`).
 - `DIR/harnesses.toml` is optional. Each table names a harness; a table with a
   built-in name replaces it. Keys: `program` (required), `args`, `driver` (`acp`
   or `pi`, default `acp`), `env`, `exposure` (`direct` or `proxy`, see
@@ -385,8 +388,8 @@ Behaviour:
   `DIR/harnesses.toml` `` and a cause such as `` unknown field `bar`, expected
   one of `args`, `driver`, `env`, `exposure`, `instructions`, `program` ``.
 
-Verify: the e2e setup's `harnesses.toml`; `harness.list` still lists the three
-built-in names, now running the fake agent.
+Verify: the e2e setup's `harnesses.toml`; `harness.list` still lists the
+seven built-in names, now running the fake agent.
 
 Coverage:
 
@@ -1071,8 +1074,8 @@ Behaviour: `harnesses` answers the configured harness names in configuration
 order (built-ins and `harnesses.toml` entries, sorted by name). The app fetches
 it once per connection for the model picker rail.
 
-Verify: protocol `harnesses`; with the e2e setup the answer is `claude-code`,
-`codex`, `pi`.
+Verify: protocol `harnesses`; with the e2e setup the answer is `antigravity`,
+`claude-code`, `codex`, `cursor`, `kiro`, `opencode`, `pi`.
 
 Coverage:
 
