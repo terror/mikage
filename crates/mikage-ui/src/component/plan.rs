@@ -52,7 +52,7 @@ pub(crate) fn plan(
     theme,
     key,
     Some(work::lane(&glyph::ROWS, p.ink_tertiary)),
-    label(entries),
+    &label(entries),
   );
 
   if !open {

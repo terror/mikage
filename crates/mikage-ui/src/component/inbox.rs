@@ -117,7 +117,9 @@ fn item(
       typography::UI,
     )
   } else {
-    text(step).font(typography::UI).color(p.ink_secondary)
+    text(line::flatten(&step))
+      .font(typography::UI)
+      .color(p.ink_secondary)
   };
 
   row()
@@ -141,7 +143,7 @@ fn item(
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .child(status_glyph::status_glyph(theme, status))
     .child(
-      text(data.title.clone())
+      text(line::flatten(&data.title))
         .font(typography::UI_STRONG)
         .color(p.ink)
         .truncate_fade()

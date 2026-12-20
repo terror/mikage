@@ -55,6 +55,12 @@ test state::tests::pin ... ok
 
 const MINUTE: i64 = 60_000;
 
+const MULTILINE: &str = r#"cd /tmp; T=$(($(date +%s)-86400));
+f='.hits[]|"\(.points)p \(.num_comments)c id=\(.objectID) | \(.title) | \(.url // "")"'
+echo "== top"; curl -s "https://hn.algolia.com/api/v1/search?tags=story&numericFilters=created_at_i>$T&hitsPerPage=30" | jq -r "$f"
+echo "== front"; curl -s 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30' | jq -r "$f"
+echo "== showhn"; curl -s "https://hn.algolia.com/api/v1/search?tags=show_hn&numericFilters=created_at_i>$T&hitsPerPage=20" | jq -r "$f""#;
+
 const READING_ANSWER: &str = "\
 The log is one SQLite table, and `State` is its projection. \
 [store.rs](crates/mikage-storage/src/store.rs:42) commits each event with \
@@ -125,6 +131,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("inspector", |s| detached(s, inspector)),
   ("launcher", |s| detached(s, launcher)),
   ("loading", |s| detached(s, loading)),
+  ("multiline", |s| detached(s, multiline)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
   ("palette-projects", |s| detached(s, palette_projects)),
@@ -617,6 +624,65 @@ pub(crate) fn launcher(s: &mut State) {
 
 pub(crate) fn loading(s: &mut State) {
   s.boot = Some(Boot::Starting);
+}
+
+pub(crate) fn multiline(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  apply(
+    s,
+    &Event::ThreadRenamed {
+      id: thread,
+      title: "Daily Hacker News digest\nTop stories, front page and Show HN"
+        .into(),
+    },
+  );
+
+  let run = s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  let command = |status: ToolCallStatus, command: &str, output: &str| {
+    tool_call(
+      ToolKind::Execute,
+      status,
+      command,
+      &json!({ "command": command }),
+      output,
+    )
+  };
+
+  s.streams.insert(
+    run,
+    vec![
+      thought("Pull the last day of stories from the Algolia API."),
+      command(ToolCallStatus::Failed, MULTILINE, "jq: error: syntax error"),
+      command(ToolCallStatus::Completed, MULTILINE, "== top\n== front"),
+      command(ToolCallStatus::Completed, "jq --version", "jq-1.7.1"),
+      command(ToolCallStatus::Completed, "date +%s", "1766275200"),
+      message("The filter needs its quotes escaped. Retrying."),
+      command(ToolCallStatus::Completed, MULTILINE, "== top\n== front"),
+      command(ToolCallStatus::Completed, "jq --version", "jq-1.7.1"),
+      command(ToolCallStatus::Completed, "date +%s", "1766275200"),
+      command(
+        ToolCallStatus::Failed,
+        MULTILINE,
+        "curl: (6) Could not resolve host",
+      ),
+      command(ToolCallStatus::InProgress, MULTILINE, "== top"),
+    ]
+    .into(),
+  );
+
+  s.expanded.insert(format!("run-{run}/summary-6"));
+
+  s.expanded.insert(format!("run-{run}/tool-9"));
 }
 
 pub(crate) fn no_turns(s: &mut State) {

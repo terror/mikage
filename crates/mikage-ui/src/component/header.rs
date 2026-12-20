@@ -137,7 +137,7 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
               .shrink()
               .min_w(0.0)
               .child(
-                text(thread.title.clone())
+                text(line::flatten(&thread.title))
                   .key(format!("crumb-title/{id}/{}", thread.title))
                   .font(CRUMB)
                   .color(p.ink)

@@ -215,7 +215,7 @@ pub(crate) fn disclosure(
   theme: &Theme,
   key: String,
   leading: Option<El>,
-  label: String,
+  label: &str,
 ) -> El {
   heading(s, theme, key, leading, self::label(theme, label))
 }
@@ -338,10 +338,10 @@ pub(crate) fn group(
     .and_then(|run| run.summaries.get(&first));
 
   let title = match summary {
-    Some(summary) => label(theme, summary.clone())
+    Some(summary) => label(theme, summary)
       .key(format!("{key}/summary"))
       .help(tally.to_string()),
-    None => label(theme, tally.to_string()).key(format!("{key}/tally")),
+    None => label(theme, &tally.to_string()).key(format!("{key}/tally")),
   };
 
   col()
@@ -385,6 +385,7 @@ fn heading(
     .h(ROW)
     .gap(space::SPACE_1_5)
     .center_y()
+    .clip_y()
     .hover_group()
     .children(leading)
     .child(label)
@@ -396,21 +397,13 @@ fn heading(
     .on_press(move |s: &mut State| s.toggle(&toggle))
 }
 
-fn label(theme: &Theme, label: String) -> El {
-  text(line(label))
+fn label(theme: &Theme, label: &str) -> El {
+  text(line::flatten(label))
     .font(typography::BODY)
     .color(theme.palette.ink_secondary)
     .truncate_fade()
     .shrink()
     .min_w(0.0)
-}
-
-fn line(text: impl AsRef<str>) -> String {
-  text
-    .as_ref()
-    .split_whitespace()
-    .collect::<Vec<&str>>()
-    .join(" ")
 }
 
 pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {
@@ -569,7 +562,7 @@ pub(crate) fn step(
         theme,
         key,
         Some(lane(activity.icon(), p.ink_tertiary)),
-        activity.label(),
+        &activity.label(),
       ));
 
       if open {
@@ -698,7 +691,7 @@ fn thought(
     theme,
     key.clone(),
     Some(eyes(theme, false)),
-    "Thought".into(),
+    "Thought",
   ));
 
   if open {
@@ -730,9 +723,9 @@ fn tool(theme: &Theme, run: RunId, call: &Call) -> El {
   };
 
   let label = if call.live {
-    shimmer::shimmer(theme, "shimmer", &line(call.title), typography::BODY)
+    shimmer::shimmer(theme, "shimmer", call.title, typography::BODY)
   } else {
-    text(line(call.title))
+    text(line::flatten(call.title))
       .font(typography::BODY)
       .color(if call.status == ToolCallStatus::Pending {
         p.ink_tertiary
@@ -756,6 +749,7 @@ fn tool(theme: &Theme, run: RunId, call: &Call) -> El {
     .h(ROW)
     .gap(space::SPACE_1_5)
     .center_y()
+    .clip_y()
     .help(help)
     .child(glyph)
     .child(label.shrink().min_w(0.0))

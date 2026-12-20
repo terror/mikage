@@ -199,7 +199,7 @@ fn entry(
     theme,
     format!("automation-{id}"),
     glyph,
-    (spec.title.clone(), meta),
+    (line::flatten(&spec.title), meta),
     automation.paused,
     more,
   )

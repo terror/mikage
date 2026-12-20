@@ -87,7 +87,7 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
     .model
     .threads()
     .get(&id)
-    .map_or_else(String::new, |thread| thread.title.clone());
+    .map_or_else(String::new, |thread| line::flatten(&thread.title));
 
   let created = id.unix_ms().map_or_else(String::new, |at| {
     format!("Created {}", Elapsed::between(at, now).ago())

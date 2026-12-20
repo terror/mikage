@@ -34,7 +34,7 @@ fn line(s: &State, theme: &Theme, key: String, task: &Task) -> El {
         .child(status_glyph::status_glyph(theme, status)),
     )
     .child(
-      text(format!("{} · {word}", task.title))
+      text(format!("{} · {word}", line::flatten(&task.title)))
         .font(typography::UI)
         .color(p.ink_secondary)
         .truncate_fade()

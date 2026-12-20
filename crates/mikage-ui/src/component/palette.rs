@@ -223,7 +223,7 @@ fn item(
 
       (
         None,
-        thread.title.clone(),
+        line::flatten(&thread.title),
         None,
         Some(detail),
         Some(

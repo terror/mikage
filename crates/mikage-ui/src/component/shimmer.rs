@@ -8,8 +8,13 @@ pub(crate) fn shimmer(
 ) -> El {
   let p = theme.palette;
 
+  let label = line::flatten(label);
+
   if theme.reduced_motion {
-    return text(format!("{label}…")).font(font).color(p.ink_secondary);
+    return text(format!("{label}…"))
+      .font(font)
+      .color(p.ink_secondary)
+      .truncate_fade();
   }
 
   let band = motion::SHIMMER_BAND;
@@ -30,7 +35,7 @@ pub(crate) fn shimmer(
     .h_full()
     .looping(slide(1.0, -width / band))
     .child(
-      text(label.to_owned())
+      text(label.clone())
         .font(font)
         .color(p.ink_strong)
         .nowrap()
@@ -48,6 +53,12 @@ pub(crate) fn shimmer(
 
   row()
     .key(key.to_owned())
-    .child(text(label.to_owned()).font(font).color(p.ink_secondary))
+    .clip_x()
+    .child(
+      text(label)
+        .font(font)
+        .color(p.ink_secondary)
+        .truncate_fade(),
+    )
     .child(sheen)
 }

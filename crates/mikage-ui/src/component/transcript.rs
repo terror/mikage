@@ -673,7 +673,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     );
 
     let mut work =
-      vec![(Block::Row, work::disclosure(s, theme, key, None, label))];
+      vec![(Block::Row, work::disclosure(s, theme, key, None, &label))];
 
     if open {
       work.extend(flow(s, theme, id, &inside, layout, now));
@@ -849,7 +849,7 @@ fn sent(
     .gap(space::SPACE_1_5)
     .items_end()
     .child(
-      text(format!("From {from}"))
+      text(format!("From {}", line::flatten(from)))
         .font(typography::CAPTION)
         .color(theme.palette.ink_tertiary),
     )

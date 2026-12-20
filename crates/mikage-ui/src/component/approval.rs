@@ -164,7 +164,7 @@ pub(crate) fn asked(
     ),
     Some(answer) => row
       .child(
-        text(approval.title.clone())
+        text(line::flatten(&approval.title))
           .font(typography::UI)
           .color(p.ink_secondary)
           .truncate_fade()
@@ -172,7 +172,7 @@ pub(crate) fn asked(
           .min_w(0.0),
       )
       .child(
-        text(answer)
+        text(line::flatten(&answer))
           .font(typography::UI)
           .color(p.ink)
           .truncate_fade()
@@ -277,7 +277,7 @@ pub(crate) fn question(
     })
     .child(
       text(if collapsed {
-        format!("Question · {}", approval.title)
+        format!("Question · {}", line::flatten(&approval.title))
       } else {
         "Question".to_owned()
       })

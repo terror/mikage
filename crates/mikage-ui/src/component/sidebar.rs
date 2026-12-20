@@ -84,7 +84,7 @@ fn compact_row(
   let title = if s.renaming == Some((id, Place::Sidebar)) {
     thread_menu::title(s, theme, font)
   } else {
-    text(thread.title.clone())
+    text(line::flatten(&thread.title))
       .key(format!("thread-{id}/title/{}", thread.title))
       .font(font)
       .color(color)
@@ -103,8 +103,16 @@ fn compact_row(
     )
     .child(meta(s, theme, id, status, now));
 
+  let hovered = open && s.hovered == Some(id);
+
   let trailing = if open {
     trailing.group_opacity(1.0, 0.0)
+  } else {
+    trailing
+  };
+
+  let trailing = if hovered {
+    trailing.pin(None, Some(8.0), Some(space::SPACE_2_5), None)
   } else {
     trailing
   };
@@ -162,7 +170,15 @@ fn compact_row(
       .children(leading)
       .child(title.grow(1.0).shrink().min_w(0.0))
       .child(trailing)
-      .children(open.then(|| actions(theme, id, thread))),
+      .children(open.then(|| {
+        let actions = actions(theme, id, thread);
+
+        if hovered {
+          actions.mr(-4.0)
+        } else {
+          actions.pin(None, Some(8.0), Some(6.0), None)
+        }
+      })),
     id,
   )
 }
@@ -278,6 +294,9 @@ fn footer(s: &State, theme: &Theme) -> El {
 
 fn interact(row: El, id: ThreadId) -> El {
   row
+    .on_hover_change(move |s: &mut State, hovered: bool, _: &mut Tx| {
+      s.hover_thread(id, hovered);
+    })
     .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
     .on_double_press(move |s: &mut State, tx: &mut Tx| {
       s.rename(id, Place::Sidebar, tx);
@@ -592,7 +611,6 @@ fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
     .group_opacity(0.0, 1.0)
     .child(snooze)
     .child(settle(theme, id, thread.uncommitted))
-    .pin(None, Some(8.0), Some(6.0), None)
 }
 
 fn settle(theme: &Theme, id: ThreadId, uncommitted: bool) -> El {
@@ -839,10 +857,18 @@ pub(crate) fn thread_row(
 
   let open = thread.state != ThreadState::Closed;
 
+  let hovered = open && s.hovered == Some(id);
+
   let meta = meta(s, theme, id, status, now);
 
   let meta = if open {
     meta.group_opacity(1.0, 0.0)
+  } else {
+    meta
+  };
+
+  let meta = if hovered {
+    meta.pin(None, Some(0.0), Some(0.0), None)
   } else {
     meta
   };
@@ -872,7 +898,7 @@ pub(crate) fn thread_row(
   let title = if s.renaming == Some((id, Place::Sidebar)) {
     thread_menu::title(s, theme, TITLE)
   } else {
-    text(thread.title.clone())
+    text(line::flatten(&thread.title))
       .key(format!("{prefix}-{id}/title/{}", thread.title))
       .font(TITLE)
       .color(if selected { p.ink_strong } else { p.ink })
@@ -924,7 +950,16 @@ pub(crate) fn thread_row(
               .shrink()
               .min_w(0.0),
           )
-          .child(meta),
+          .child(meta)
+          .children(open.then(|| {
+            let actions = actions(theme, id, thread);
+
+            if hovered {
+              actions.mr(-4.0)
+            } else {
+              actions.pin(None, Some(-2.0), Some(-4.0), None)
+            }
+          })),
       )
       .child(title.w_full())
       .child(
@@ -954,8 +989,7 @@ pub(crate) fn thread_row(
               .as_ref()
               .map(|harness| brand::mark(theme, harness, 12.0)),
           ),
-      )
-      .children(open.then(|| actions(theme, id, thread))),
+      ),
     id,
   )
 }
