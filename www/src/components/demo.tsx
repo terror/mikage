@@ -72,11 +72,6 @@ export const Demo = forwardRef<
           </button>
         )}
       </div>
-      <p className='text-ink-3 mx-2 mt-3.5 text-center text-[13px] leading-[1.5] sm:mt-5 sm:text-[14px]'>
-        {source === 'video'
-          ? 'A recording of the real app.'
-          : 'The real app, compiled to WebAssembly. Only the agents are scripted.'}
-      </p>
     </section>
   );
 });
