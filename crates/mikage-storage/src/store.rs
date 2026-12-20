@@ -585,8 +585,10 @@ mod tests {
 
     let mut store = Store::open(&path).unwrap();
 
+    let id = ProjectId::generate();
+
     let created = Event::ProjectCreated {
-      id: ProjectId::generate(),
+      id,
       name: "bar".into(),
       root: "/baz".into(),
     };
@@ -596,6 +598,11 @@ mod tests {
     let reopened = Store::open(&path).unwrap();
 
     assert_eq!(reopened.state(), store.state());
+
+    assert_eq!(
+      reopened.state().projects().keys().collect::<Vec<_>>(),
+      [&id]
+    );
 
     assert_eq!(
       reopened.records(0).unwrap(),

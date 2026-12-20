@@ -699,6 +699,45 @@ mod tests {
   }
 
   #[test]
+  fn accessors() {
+    let ids = Ids::new();
+
+    let probe = Probe {
+      auth: Vec::new(),
+      message: None,
+      status: ProbeStatus::Ready,
+      version: None,
+    };
+
+    let mut state = State::default();
+
+    for event in [
+      Event::HarnessProbed {
+        harness: "foo".parse().unwrap(),
+        probe: probe.clone(),
+      },
+      ids.project_created(),
+      ids.thread_created(),
+      ids.session_started(),
+      ids.run_started(),
+      ids.approval_requested(),
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.approvals().keys().collect::<Vec<_>>(),
+      [&ids.approval],
+    );
+
+    assert_eq!(state.harnesses(), &[("foo".parse().unwrap(), probe)].into(),);
+
+    assert_eq!(state.projects().keys().collect::<Vec<_>>(), [&ids.project]);
+
+    assert_eq!(state.sessions().keys().collect::<Vec<_>>(), [&ids.session]);
+  }
+
+  #[test]
   fn apply() {
     let ids = Ids::new();
 
@@ -827,6 +866,32 @@ mod tests {
         .into(),
       },
     );
+  }
+
+  #[test]
+  fn failed_run_keeps_transcript() {
+    let ids = Ids::new();
+
+    let transcript =
+      Transcript::from(vec![Item::Message { text: "bar".into() }]);
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      ids.session_started(),
+      ids.run_started(),
+      Event::RunFailed {
+        id: ids.run,
+        message: "baz".into(),
+        transcript: transcript.clone(),
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(state.runs()[&ids.run].transcript, transcript);
   }
 
   #[test]
