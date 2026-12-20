@@ -359,14 +359,23 @@ fn flow(
 
   let mut els = Vec::new();
 
-  for (n, part) in Part::split(items, Step::live(items, running))
-    .into_iter()
-    .enumerate()
-  {
+  let mut previous = None;
+
+  for part in Part::split(items, Step::live(items, running)) {
     let start = match &part {
       Part::Message { index, .. } | Part::Plan { index, .. } => *index,
       Part::Steps { first, .. } => *first,
     };
+
+    let message = matches!(part, Part::Message { .. });
+
+    let gap = match previous {
+      None => 0.0,
+      Some(false) if !message => 0.0,
+      Some(_) => space::SPACE_5 - work::ROW_AIR,
+    };
+
+    previous = Some(message);
 
     while let Some((_, row)) = asked.next_if(|(index, _)| *index <= start) {
       els.push(row.mt(space::SPACE_1));
@@ -400,11 +409,7 @@ fn flow(
       .key(format!("run-{id}/steps-{first}")),
     };
 
-    els.push(el.mt(if n == 0 {
-      0.0
-    } else {
-      space::SPACE_5 - work::ROW_AIR
-    }));
+    els.push(el.mt(gap));
   }
 
   els.extend(asked.map(|(_, row)| row.mt(space::SPACE_1)));
