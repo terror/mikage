@@ -68,16 +68,16 @@ mod tests {
   #[test]
   fn retryable() {
     #[track_caller]
-    fn case(effect: Effect, expected: bool) {
+    fn case(effect: &Effect, expected: bool) {
       assert_eq!(effect.retryable(), expected);
     }
 
     let thread = ThreadId::generate();
 
-    case(Effect::AddWorktree { base: None, thread }, true);
+    case(&Effect::AddWorktree { base: None, thread }, true);
 
     case(
-      Effect::Commit {
+      &Effect::Commit {
         message: "foo".into(),
         push: false,
         thread,
