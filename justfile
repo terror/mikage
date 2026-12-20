@@ -83,3 +83,4 @@ web-demo:
   manifest=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "rune") | .manifest_path')
   rune=$(dirname "$(dirname "$(dirname "$manifest")")")
   RUSTC=$(rustup which rustc) "$rune/scripts/web-build.sh" mikage-web --size --out www/public/demo
+  ./bin/demo-loading
