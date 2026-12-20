@@ -6,6 +6,9 @@ pub(crate) struct Repository {
 }
 
 impl Repository {
+  const DIFF: [&str; 4] =
+    ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
+
   pub(crate) async fn add_worktree(
     &self,
     path: &Utf8Path,
@@ -57,6 +60,14 @@ impl Repository {
       Some(current.trim_end().to_owned()).filter(|current| !current.is_empty());
 
     Ok((branches, current))
+  }
+
+  pub(crate) async fn changes(
+    path: &Utf8Path,
+    from: &str,
+    to: &str,
+  ) -> Result<Vec<FileChange>> {
+    Self::numstat(path, &[from, to], false, None).await
   }
 
   pub(crate) async fn checkpoint(
@@ -252,6 +263,52 @@ impl Repository {
       .context(error::MergeBaseNotFound { base })
   }
 
+  async fn numstat(
+    worktree: &Utf8Path,
+    revisions: &[&str],
+    ignore_whitespace: bool,
+    index: Option<&Utf8Path>,
+  ) -> Result<Vec<FileChange>> {
+    let numstat = [
+      Self::DIFF.as_slice(),
+      Self::whitespace(ignore_whitespace),
+      &["--numstat", "-z"],
+      revisions,
+    ]
+    .concat();
+
+    let numstat = Self::output(worktree, &numstat, index).await?;
+
+    let count = |count: &[u8]| {
+      str::from_utf8(count)
+        .ok()
+        .and_then(|count| count.parse::<u64>().ok())
+        .unwrap_or_default()
+    };
+
+    numstat
+      .split(|byte| *byte == 0)
+      .filter(|record| !record.is_empty())
+      .map(|record| {
+        let mut fields = record.splitn(3, |byte| *byte == b'\t');
+
+        let additions = count(fields.next().unwrap_or_default());
+
+        let deletions = count(fields.next().unwrap_or_default());
+
+        let path = fields.next().unwrap_or_default().to_vec();
+
+        Ok(FileChange {
+          additions,
+          deletions,
+          path: String::from_utf8(path).context(error::GitUtf8 {
+            command: "diff --numstat",
+          })?,
+        })
+      })
+      .collect()
+  }
+
   async fn output(
     dir: &Utf8Path,
     args: &[&str],
@@ -295,21 +352,15 @@ impl Repository {
     ignore_whitespace: bool,
     index: Option<&Utf8Path>,
   ) -> Result<Vec<FileDiff>> {
-    const DIFF: [&str; 4] =
-      ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
+    let changes =
+      Self::numstat(worktree, revisions, ignore_whitespace, index).await?;
 
-    let whitespace = if ignore_whitespace {
-      &["--ignore-all-space"][..]
-    } else {
-      &[]
-    };
-
-    let numstat =
-      [DIFF.as_slice(), whitespace, &["--numstat", "-z"], revisions].concat();
-
-    let numstat = Self::output(worktree, &numstat, index).await?;
-
-    let unified = [DIFF.as_slice(), whitespace, revisions].concat();
+    let unified = [
+      Self::DIFF.as_slice(),
+      Self::whitespace(ignore_whitespace),
+      revisions,
+    ]
+    .concat();
 
     let unified = Self::output(worktree, &unified, index).await?;
 
@@ -324,38 +375,20 @@ impl Repository {
       }
     }
 
-    let count = |count: &[u8]| {
-      str::from_utf8(count)
-        .ok()
-        .and_then(|count| count.parse::<u64>().ok())
-        .unwrap_or_default()
-    };
-
-    numstat
-      .split(|byte| *byte == 0)
-      .filter(|record| !record.is_empty())
-      .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
-      .map(|(record, chunk)| {
-        let mut fields = record.splitn(3, |byte| *byte == b'\t');
-
-        let additions = count(fields.next().unwrap_or_default());
-
-        let deletions = count(fields.next().unwrap_or_default());
-
-        let path = fields.next().unwrap_or_default().to_vec();
-
-        Ok(FileDiff {
-          additions,
-          deletions,
+    Ok(
+      changes
+        .into_iter()
+        .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
+        .map(|(change, chunk)| FileDiff {
+          additions: change.additions,
+          deletions: change.deletions,
           patch: chunk
             .and_then(|chunk| String::from_utf8(chunk).ok())
             .unwrap_or_default(),
-          path: String::from_utf8(path).context(error::GitUtf8 {
-            command: "diff --numstat",
-          })?,
+          path: change.path,
         })
-      })
-      .collect()
+        .collect(),
+    )
   }
 
   pub(crate) async fn push(path: &Utf8Path, remote: &str) -> Result {
@@ -474,6 +507,10 @@ impl Repository {
         .trim_end()
         .into(),
     )
+  }
+
+  fn whitespace(ignore: bool) -> &'static [&'static str] {
+    if ignore { &["--ignore-all-space"] } else { &[] }
   }
 }
 

@@ -264,11 +264,7 @@ impl Orchestrator {
     )
     .await?;
 
-    let files = Repository::compare(&worktree, &start, &end, false)
-      .await?
-      .iter()
-      .map(FileDiff::change)
-      .collect();
+    let files = Repository::changes(&worktree, &start, &end).await?;
 
     self.append(Event::RunDiffed {
       checkpoint: end,
@@ -4890,7 +4886,24 @@ mod tests {
       }],
     );
 
-    let (other, _) = delegation(&fixture, "foo", "foo").await;
+    let other = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state.threads()[&other].worktree_state == WorktreeState::Ready
+      })
+      .await;
 
     assert_eq!(
       turn(other, second).await.unwrap_err(),
