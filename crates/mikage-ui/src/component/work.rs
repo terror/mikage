@@ -46,21 +46,25 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call, now: i64) -> El {
 
   let (counts, change) = trailing.unzip();
 
+  let diff = change.is_some();
+
   let body = if open {
     Some(rail(
       theme,
       match change {
-        Some(change) => col().w_full().child(files(s, theme, run, call)).child(
-          transcript::answer(
-            s,
-            theme,
-            key.clone(),
-            &change.markdown,
-            false,
-            now,
+        Some(change) => {
+          col().w_full().children(files(s, theme, run, call)).child(
+            transcript::answer(
+              s,
+              theme,
+              key.clone(),
+              &change.markdown,
+              false,
+              now,
+            )
+            .py(space::SPACE_1),
           )
-          .py(space::SPACE_1),
-        ),
+        }
         None => detail(s, theme, &key, call),
       },
     ))
@@ -79,6 +83,21 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call, now: i64) -> El {
         .expanded(open)
         .hover_group()
         .children(counts)
+        .children(diff.then(|| {
+          let index = call.index;
+
+          icon_button::icon_button(
+            theme,
+            format!("run-{run}/change-{index}/open"),
+            &glyph::MAXIMIZE,
+            20.0,
+            "Open diff",
+          )
+          .group_opacity(0.0, 1.0)
+          .on_press(move |s: &mut State| {
+            s.open_diff(Scope::Tool { index, run }, None);
+          })
+        }))
         .child(
           chevron(theme, open).group_opacity(if open { 1.0 } else { 0.0 }, 1.0),
         )
@@ -257,7 +276,7 @@ fn eyes(theme: &Theme, blinking: bool) -> El {
   }
 }
 
-fn files(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
+fn files(s: &State, theme: &Theme, run: RunId, call: &Call) -> Option<El> {
   let p = theme.palette;
 
   let worktree = s
@@ -267,53 +286,40 @@ fn files(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
     .and_then(|run| s.model.threads().get(&run.thread))
     .map_or_default(|thread| thread.worktree.clone());
 
-  let index = call.index;
+  let files = Change::files(&call.detail.content, &worktree);
 
-  col()
-    .key(format!("run-{run}/change-{index}/files"))
-    .w_full()
-    .pt(space::SPACE_1)
-    .gap(space::SPACE_1)
-    .children(
-      Change::files(&call.detail.content, &worktree)
-        .into_iter()
-        .map(|file| {
-          row()
-            .w_full()
-            .h(ROW)
-            .gap(space::SPACE_1)
-            .center_y()
-            .child(
-              text(file.path)
-                .font(typography::CAPTION)
-                .color(p.ink_secondary)
-                .truncate_middle()
-                .shrink()
-                .min_w(0.0),
-            )
-            .child(
-              text(format!("+{}", file.additions))
-                .font(typography::CAPTION)
-                .color(p.diff_add),
-            )
-            .child(
-              text(format!("−{}", file.deletions))
-                .font(typography::CAPTION)
-                .color(p.diff_del),
-            )
-        }),
-    )
-    .child(
-      row().child(
-        Button::new(format!("run-{run}/change-{index}/open"), "Open diff")
-          .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Outline)
-          .build(theme)
-          .on_press(move |s: &mut State| {
-            s.open_diff(Scope::Tool { index, run }, None);
-          }),
-      ),
-    )
+  (files.len() > 1).then(|| {
+    col()
+      .key(format!("run-{run}/change-{}/files", call.index))
+      .w_full()
+      .pt(space::SPACE_1)
+      .gap(space::SPACE_1)
+      .children(files.into_iter().map(|file| {
+        row()
+          .w_full()
+          .h(ROW)
+          .gap(space::SPACE_1)
+          .center_y()
+          .child(
+            text(file.path)
+              .font(typography::CAPTION)
+              .color(p.ink_secondary)
+              .truncate_middle()
+              .shrink()
+              .min_w(0.0),
+          )
+          .child(
+            text(format!("+{}", file.additions))
+              .font(typography::CAPTION)
+              .color(p.diff_add),
+          )
+          .child(
+            text(format!("−{}", file.deletions))
+              .font(typography::CAPTION)
+              .color(p.diff_del),
+          )
+      }))
+  })
 }
 
 pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {

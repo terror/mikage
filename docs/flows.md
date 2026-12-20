@@ -3211,9 +3211,10 @@ Behaviour:
   thoughts (`run-ID/thought-N`). A plan is one row, `Tasks DONE/TOTAL ·
   STEP`, that opens (`run-ID/plan-N`) to its steps. A pending approval adds
   `Waiting for you · TITLE`.
-- An expanded file change lists each file with `+A −D` and
-  `run-ID/change-N/open` (`Open diff`), which opens the inspector on that
-  call's edits (`app.inspector`, `Tool call`).
+- An expanded file change shows its diff, preceded by each file with `+A −D`
+  when it touched more than one. Hovering the row shows
+  `run-ID/change-N/open` (`Open diff`), an icon beside the counts that opens
+  the inspector on that call's edits (`app.inspector`, `Tool call`).
 - A tool row with detail shows a chevron on hover and opens on click to a well
   (`run-ID/tool-N/detail`): a command shows `$ COMMAND` and its output, with
   `exit N` when a failed call's output names its exit code; a read, search or
