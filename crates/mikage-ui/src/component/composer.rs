@@ -136,8 +136,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         let directory = attachment
           .path()
           .parent()
-          .map(ToString::to_string)
-          .unwrap_or_default();
+          .map_or_default(ToString::to_string);
 
         let removed = attachment.clone();
 
