@@ -524,6 +524,8 @@ fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {
     _ => return false,
   }
 
+  tx.live_only();
+
   true
 }
 
@@ -543,14 +545,9 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   }
 
   if !s.offline()
-    && (s
-      .model
-      .runs()
-      .values()
-      .any(|run| run.state == RunState::Running)
-      || s.model.pending_approvals().next().is_some())
+    && let Some(tick) = s.tick(now)
   {
-    cx.wake_at_unix(now - now.rem_euclid(1000) + 1000);
+    cx.wake_at_unix(tick);
   }
 
   let inset = cx.titlebar_inset();

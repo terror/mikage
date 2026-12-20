@@ -10,9 +10,19 @@ alias r := run
 alias t := test
 
 [group: 'dev']
-app:
+app *args:
+  #!/usr/bin/env bash
+  set -euo pipefail
   cargo build -p mikage -p mikage-ui
-  ./target/debug/mikage-ui
+  if [[ $(uname) != Darwin ]]; then
+    exec target/debug/mikage-ui {{ args }}
+  fi
+  contents=target/debug/mikage.app/Contents
+  mkdir -p "$contents/MacOS"
+  ln -f target/debug/mikage target/debug/mikage-ui "$contents/MacOS"
+  cp crates/mikage-ui/assets/Info.plist "$contents"
+  plutil -replace CFBundleIdentifier -string io.github.terror.mikage.dev "$contents/Info.plist"
+  exec "$contents/MacOS/mikage-ui" {{ args }}
 
 [group: 'test']
 e2e:

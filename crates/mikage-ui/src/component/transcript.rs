@@ -131,7 +131,7 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
       row()
         .key(format!("run-{run}/attachments"))
         .max_w_frac(0.8)
-        .wrap()
+        .flex_wrap()
         .justify_end()
         .gap(space::SPACE_1_5)
         .children(attachments.iter().map(|attachment| {

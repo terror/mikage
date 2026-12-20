@@ -3100,6 +3100,23 @@ impl State {
       .collect()
   }
 
+  pub(crate) fn tick(&self, now: i64) -> Option<i64> {
+    self
+      .model
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.state == RunState::Running)
+      .filter_map(|(id, _)| self.timings.get(id).map(|timing| timing.started))
+      .chain(
+        self
+          .model
+          .pending_approvals()
+          .filter_map(|(id, _)| self.asked.get(id).copied()),
+      )
+      .map(|start| now + 1000 - (now - start).rem_euclid(1000))
+      .min()
+  }
+
   pub(crate) fn toggle(&mut self, key: &str) {
     if !self.expanded.remove(key) {
       self.expanded.insert(key.to_owned());
