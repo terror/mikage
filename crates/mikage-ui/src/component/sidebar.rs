@@ -346,7 +346,7 @@ pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
         .key("sidebar-titlebar")
         .w_full()
         .h(header::HEIGHT)
-        .pl(inset.max(space::SPACE_4))
+        .pl(inset + space::SPACE_4)
         .pr(space::SPACE_2)
         .gap(space::SPACE_2)
         .center_y()

@@ -131,7 +131,7 @@ pub fn run() {
   .chrome(Chrome {
     drag_regions: true,
     full_size_content: true,
-    traffic_lights: Some((16.0, 17.0)),
+    traffic_lights: Some((20.0, 19.0)),
   });
 
   let handle = app.handle();
