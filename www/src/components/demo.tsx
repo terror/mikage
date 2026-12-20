@@ -61,7 +61,9 @@ export const Demo = forwardRef<
             className='group absolute inset-0 flex items-center justify-center'
           >
             <img
-              src={BASE + 'media/demo.png'}
+              src={
+                BASE + (source === 'app' ? 'media/live.png' : 'media/demo.png')
+              }
               alt='The mikage app: a sidebar of threads, a conversation and the changes panel'
               className='absolute inset-0 size-full object-cover opacity-55 transition-opacity group-hover:opacity-45'
             />
