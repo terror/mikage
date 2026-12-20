@@ -7,6 +7,7 @@ pub(crate) enum Action {
   CopyPath,
   CopyThread,
   CopyThreadId,
+  NewScratchThread,
   NewThread,
   OpenEditor,
   OpenFolder,
@@ -21,8 +22,9 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 14] = [
+  pub(crate) const ALL: [Self; 15] = [
     Self::NewThread,
+    Self::NewScratchThread,
     Self::Review,
     Self::Retry,
     Self::CopyThread,
@@ -42,7 +44,10 @@ impl Action {
 
   pub(crate) fn available(self, s: &State) -> bool {
     match self {
-      Self::ChangeAppearance | Self::OpenFolder | Self::ToggleSidebar => true,
+      Self::ChangeAppearance
+      | Self::NewScratchThread
+      | Self::OpenFolder
+      | Self::ToggleSidebar => true,
       Self::CopyOther
       | Self::CopyPath
       | Self::CopyThread
@@ -85,6 +90,7 @@ impl Action {
       Self::CopyThreadId => Some(thread.to_string()),
       Self::ChangeAppearance
       | Self::CopyOther
+      | Self::NewScratchThread
       | Self::NewThread
       | Self::OpenEditor
       | Self::OpenFolder
@@ -109,6 +115,7 @@ impl Action {
       | Self::CopyOther
       | Self::CopyPath
       | Self::CopyThreadId
+      | Self::NewScratchThread
       | Self::NewThread
       | Self::OpenEditor
       | Self::OpenFolder
@@ -130,7 +137,7 @@ impl Action {
       Self::CopyPath | Self::OpenFolder => &component::glyph::FOLDER,
       Self::CopyThread => &component::glyph::FILE,
       Self::CopyThreadId => &component::glyph::HASH,
-      Self::NewThread => &component::glyph::COMPOSE,
+      Self::NewScratchThread | Self::NewThread => &component::glyph::COMPOSE,
       Self::OpenEditor => &component::glyph::PENCIL,
       Self::PinThread => &component::glyph::PIN,
       Self::Retry => &component::glyph::ARROW_UP,
@@ -152,6 +159,7 @@ impl Action {
       | Self::OpenEditor
       | Self::ToggleDetails => &[],
       Self::CopyThread => &["⇧", "⌘", "C"],
+      Self::NewScratchThread => &["⌥", "⌘", "N"],
       Self::NewThread => &["⇧", "⌘", "N"],
       Self::OpenFolder => &["⌘", "O"],
       Self::PinThread => &["⇧", "⌘", "P"],
@@ -171,6 +179,7 @@ impl Action {
       Self::CopyPath => "Path".into(),
       Self::CopyThread => "Copy thread".into(),
       Self::CopyThreadId => "Thread ID".into(),
+      Self::NewScratchThread => "New thread without a project".into(),
       Self::NewThread => s
         .project()
         .and_then(|project| s.model.projects().get(&project))
@@ -218,6 +227,7 @@ impl Action {
         };
         tx.copy(text);
       }
+      Self::NewScratchThread => s.start_scratch(),
       Self::NewThread => {
         if let Some(project) = s.project() {
           s.select(Selection::Project(project));

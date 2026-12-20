@@ -95,6 +95,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("scratch project `{id}` already exists"))]
+  ScratchExists {
+    backtrace: Option<Backtrace>,
+    id: ProjectId,
+  },
   #[snafu(display("session `{id}` has a running run"))]
   SessionBusy {
     backtrace: Option<Backtrace>,

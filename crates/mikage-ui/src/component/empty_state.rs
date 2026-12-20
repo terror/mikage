@@ -1,5 +1,109 @@
 use super::*;
 
+fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
+  let p = theme.palette;
+
+  let current = s.model.projects().get(&project);
+
+  if current.is_some_and(|project| project.scratch) {
+    return col()
+      .w_full()
+      .items_center()
+      .child(
+        text("What should we work on?")
+          .font(typography::DISPLAY)
+          .color(p.ink_strong)
+          .wrap()
+          .align(Align::Center)
+          .w_full()
+          .px(space::SPACE_3),
+      )
+      .child(
+        row()
+          .key("hero-project")
+          .h(28.0)
+          .px(space::SPACE_2)
+          .gap(space::SPACE_1)
+          .center_y()
+          .mt(space::SPACE_2)
+          .radius(radius::SM)
+          .hover_fill(p.fill_hover)
+          .hover_motion(Anim::INSTANT, Anim::INSTANT)
+          .label("Choose a project")
+          .child(
+            text(mikage_protocol::Project::SCRATCH)
+              .font(typography::BODY)
+              .color(p.ink_secondary),
+          )
+          .child(
+            icon(&glyph::CHEVRON, 12.0)
+              .color(p.ink_tertiary)
+              .rotate(FRAC_PI_2),
+          )
+          .on_press(move |s: &mut State, tx: &mut Tx| {
+            switch(s, project, tx);
+          }),
+      );
+  }
+
+  let name = current.map_or_else(String::new, |project| project.name.clone());
+
+  col()
+    .w_full()
+    .items_center()
+    .child(
+      row()
+        .center_y()
+        .child(
+          text("What should we build in ")
+            .font(typography::DISPLAY)
+            .color(p.ink_strong),
+        )
+        .child(
+          el()
+            .key("hero-project")
+            .radius(radius::SM)
+            .hover_fill(p.fill_hover)
+            .hover_motion(Anim::INSTANT, Anim::INSTANT)
+            .label("Choose a project")
+            .help("Choose a project")
+            .child(
+              text(name.clone())
+                .font(typography::DISPLAY)
+                .color(p.ink_strong)
+                .text_decoration(
+                  TextDecoration::underline(0..name.len())
+                    .color(p.line_strong)
+                    .thickness(1.0)
+                    .offset(4.0),
+                ),
+            )
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+              switch(s, project, tx);
+            }),
+        )
+        .child(text("?").font(typography::DISPLAY).color(p.ink_strong)),
+    )
+    .child(
+      el()
+        .key("start-scratch")
+        .h(24.0)
+        .px(space::SPACE_2)
+        .center()
+        .mt(space::SPACE_2)
+        .radius(radius::SM)
+        .hover_fill(p.fill_hover)
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .help("New thread without a project  ⌥⌘N")
+        .child(
+          text("or start without a project")
+            .font(typography::CAPTION)
+            .color(p.ink_tertiary),
+        )
+        .on_press(|s: &mut State| s.start_scratch()),
+    )
+}
+
 pub(crate) fn hero(
   s: &State,
   theme: &Theme,
@@ -8,37 +112,14 @@ pub(crate) fn hero(
 ) -> El {
   let p = theme.palette;
 
-  let name = s
-    .model
-    .projects()
-    .get(&project)
-    .map_or_else(String::new, |project| project.name.clone());
-
   let recent = s.threads(project);
-
-  let prefix = "What should we build in ";
-
-  let underline = prefix.len()..prefix.len() + name.len();
 
   let mut content = col()
     .key("hero")
     .w_full()
     .max_w(composer::WIDTH)
-    .child(
-      text(format!("{prefix}{name}?"))
-        .font(typography::DISPLAY)
-        .color(p.ink_strong)
-        .text_decoration(
-          TextDecoration::underline(underline)
-            .color(p.line_strong)
-            .thickness(1.0)
-            .offset(4.0),
-        )
-        .wrap()
-        .align(Align::Center)
-        .w_full()
-        .px(space::SPACE_3),
-    )
+    .items_center()
+    .child(heading(s, theme, project))
     .child(composer::composer(s, theme, now).mt(space::SPACE_5));
 
   if !recent.is_empty() {
@@ -115,7 +196,51 @@ pub(crate) fn no_projects(theme: &Theme) -> El {
             .build(theme)
             .mt(space::SPACE_6)
             .on_press(|_: &mut State, tx: &mut Tx| State::browse(tx)),
+        )
+        .child(
+          Button::new("start-scratch", "Start without a project")
+            .variant(ButtonVariant::Quiet)
+            .keys(&["⌥", "⌘", "N"])
+            .build(theme)
+            .mt(space::SPACE_3)
+            .on_press(|s: &mut State| s.start_scratch()),
         ),
     )
     .child(el().grow(62.0))
+}
+
+fn switch(s: &State, current: ProjectId, tx: &mut Tx) {
+  let menu = s
+    .projects()
+    .into_iter()
+    .filter_map(|id| Some((id, s.model.projects().get(&id)?)))
+    .filter(|(_, project)| !project.scratch)
+    .fold(PopupMenu::new(), |menu, (id, project)| {
+      menu.item(
+        PopupItem::new(id.to_string(), project.name.clone())
+          .checked(id == current),
+      )
+    })
+    .separator()
+    .item(
+      PopupItem::new("scratch", mikage_protocol::Project::SCRATCH)
+        .checked(s.model.scratch() == Some(current)),
+    )
+    .separator()
+    .item(PopupItem::new("add", "Add project…"));
+
+  tx.popup_menu(
+    menu,
+    "hero-project",
+    |s: &mut State, picked, tx| match picked {
+      Some("add") => State::browse(tx),
+      Some("scratch") => s.start_scratch(),
+      Some(id) => {
+        if let Ok(project) = id.parse::<ProjectId>() {
+          s.select(Selection::Project(project));
+        }
+      }
+      None => {}
+    },
+  );
 }

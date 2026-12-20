@@ -33,6 +33,8 @@ impl Orchestrator {
 
   const NOTICE_CAPACITY: usize = 1024;
 
+  const SCRATCH: &str = "scratch";
+
   const WORKTREES: &str = "worktrees";
 
   pub fn acknowledge(&self, id: TaskId) -> Result {
@@ -660,6 +662,9 @@ impl Orchestrator {
       Command::OpenProject { root } => Ok(Response::ProjectOpened {
         project: self.open_project(&root).await?,
       }),
+      Command::OpenScratch => Ok(Response::ProjectOpened {
+        project: self.open_scratch().await?,
+      }),
       Command::PinThread { thread } => {
         self.pin_thread(thread, true)?;
         Ok(Response::Done)
@@ -1169,6 +1174,26 @@ impl Orchestrator {
       name: root.file_name().unwrap_or(root.as_str()).into(),
       root: root.into(),
     })?;
+
+    Ok(id)
+  }
+
+  pub async fn open_scratch(&self) -> Result<ProjectId> {
+    if let Some(id) = self.0.state.borrow().scratch() {
+      return Ok(id);
+    }
+
+    let root = self.0.data.join(Self::SCRATCH);
+
+    Repository::init(&root).await?;
+
+    if let Some(id) = self.0.state.borrow().scratch() {
+      return Ok(id);
+    }
+
+    let id = ProjectId::generate();
+
+    self.append(Event::ScratchCreated { id, root })?;
 
     Ok(id)
   }
@@ -2554,6 +2579,40 @@ mod tests {
     assert_eq!(thread.worktree_state, WorktreeState::Ready);
 
     assert!(!thread.worktree.join(".mikage.toml").exists());
+  }
+
+  #[tokio::test]
+  async fn scratch() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator.open_scratch().await.unwrap();
+
+    assert_eq!(orchestrator.open_scratch().await.unwrap(), project);
+
+    assert_eq!(
+      orchestrator.state().borrow().projects()[&project],
+      Project {
+        name: "No project".into(),
+        root: fixture.data.join("scratch"),
+        scratch: true,
+      },
+    );
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.threads()[&thread].worktree_state.pending())
+      .await;
+
+    assert_eq!(
+      state.threads()[&thread].worktree_state,
+      WorktreeState::Ready
+    );
   }
 
   #[tokio::test]

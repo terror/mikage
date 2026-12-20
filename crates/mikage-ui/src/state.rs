@@ -1590,6 +1590,15 @@ impl State {
     }
   }
 
+  pub(crate) fn start_scratch(&mut self) {
+    match self.model.scratch() {
+      Some(project) => self.select(Selection::Project(project)),
+      None => {
+        self.request(Request::Scratch);
+      }
+    }
+  }
+
   pub(crate) fn stopping(&self, run: RunId, now: i64) -> bool {
     self
       .stopping

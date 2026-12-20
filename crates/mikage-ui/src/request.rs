@@ -44,6 +44,7 @@ pub(crate) enum Request {
     files: bool,
     run: RunId,
   },
+  Scratch,
   Send {
     harness: HarnessName,
     prompt: Prompt,

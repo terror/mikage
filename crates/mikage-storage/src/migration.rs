@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) enum Migration {
+  Additive,
   #[expect(dead_code, reason = "no effect has changed shape yet")]
   Effects(fn(&mut Value)),
   Events(fn(&mut Value)),
@@ -47,6 +48,7 @@ impl Migration {
 
   pub(crate) fn run(&self, transaction: &Transaction) -> Result {
     match self {
+      Self::Additive => Ok(()),
       Self::Effects(rewrite) => {
         Self::rewrite(transaction, "outbox", "effect", *rewrite)
       }

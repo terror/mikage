@@ -282,6 +282,25 @@ impl Stage {
           self.emit(Event::ThreadRewound { run, thread }, now);
         }
       }
+      Request::Scratch => {
+        let id = self.model.scratch().or_else(|| {
+          let id = ProjectId::generate();
+
+          self
+            .emit(
+              Event::ScratchCreated {
+                id,
+                root: "/scratch".into(),
+              },
+              now,
+            )
+            .then_some(id)
+        });
+
+        if let Some(id) = id {
+          self.outbox.send(Message::Select(Selection::Project(id)));
+        }
+      }
       Request::Send {
         harness,
         prompt,

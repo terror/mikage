@@ -180,6 +180,10 @@ pub(crate) fn events() -> Vec<Event> {
       prompt: "foo".into(),
       session: id(),
     },
+    Event::ScratchCreated {
+      id: id(),
+      root: "/foo".into(),
+    },
     Event::SessionCommands {
       commands: vec![SlashCommand {
         description: "foo".into(),

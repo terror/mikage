@@ -65,6 +65,10 @@ pub enum Event {
     prompt: String,
     session: SessionId,
   },
+  ScratchCreated {
+    id: ProjectId,
+    root: Utf8PathBuf,
+  },
   SessionCommands {
     commands: Vec<SlashCommand>,
     id: SessionId,

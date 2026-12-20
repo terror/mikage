@@ -727,6 +727,26 @@ Coverage:
 - `crates/mikage-orchestration/src/repository.rs::discover`
 - `crates/mikage-orchestration/src/repository.rs::discover_error`
 
+**`project.scratch`** Start threads without a project.
+
+Behaviour:
+
+- `open-scratch` creates `$DATA/scratch` on first use, as a git repository
+  with one empty commit, records `scratch-created` and answers `project-opened`.
+  Later calls answer the same project and record nothing.
+- The scratch project is named `No project`. Its threads get worktrees like any
+  other project's, so checkpoints, rewind and diffs work unchanged.
+- At most one scratch project exists; a second `scratch-created` is rejected
+  with `scratch project ID already exists`.
+
+Verify: in the app, ⌥⌘N, send `hello`; `ls $DATA/scratch` is a repository and
+the thread's worktree is under `$DATA/worktrees`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::scratch`
+- `crates/mikage-protocol/src/state.rs::errors`
+
 **`project.branches`** List branches to start a thread from.
 
 Behaviour: `branches {project}` answers local and remote-tracking branches, most
@@ -1900,12 +1920,20 @@ Behaviour:
   the same native folder dialog. Choosing a folder opens the project
   (`project.open`) and selects it. A dialog that cannot open shows its error in
   the banner.
+- `start-scratch` on the empty screen, `or start without a project` under the
+  hero, ⌥⌘N and the `New thread without a project` palette action open the
+  scratch project (`project.scratch`) and select it. Its hero reads `What should
+  we work on?` over a `No project` chip.
+- The hero's project name, or the chip, is `hero-project`: a menu of every
+  project (the current one checked), `No project` and `Add project…`. Choosing
+  one selects it; the composer's draft stays.
 
 Verify: UI script: click `add-project`; the headless runner answers the dialog
 with a folder and the tree shows the hero `What should we build in NAME?`.
 
 Coverage:
 
+- `crates/mikage-ui/src/view.rs::hero_project_menu`
 - `tests/ui.rs::attach` covers the same dialog plumbing for files; the folder
   dialog has none
 

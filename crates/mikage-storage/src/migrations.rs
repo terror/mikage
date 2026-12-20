@@ -1,6 +1,7 @@
 use super::*;
 
-pub(crate) const MIGRATIONS: &[Migration] = &[Migration::Events(probe_options)];
+pub(crate) const MIGRATIONS: &[Migration] =
+  &[Migration::Events(probe_options), Migration::Additive];
 
 pub(crate) const OLDEST: i64 = 4;
 

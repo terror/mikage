@@ -195,6 +195,39 @@ impl Repository {
     )
   }
 
+  pub(crate) async fn init(root: &Utf8Path) -> Result<Self> {
+    if Self::git(root, &["rev-parse", "--verify", "HEAD"])
+      .await
+      .is_err()
+    {
+      tokio::fs::create_dir_all(root)
+        .await
+        .context(error::DataDirectory { path: root })?;
+
+      Self::git(root, &["init", "-q"]).await?;
+
+      Self::git(
+        root,
+        &[
+          "-c",
+          "user.name=mikage",
+          "-c",
+          "user.email=mikage@localhost",
+          "-c",
+          "commit.gpgsign=false",
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "Start",
+        ],
+      )
+      .await?;
+    }
+
+    Self::discover(root).await
+  }
+
   pub(crate) async fn merge_base(
     path: &Utf8Path,
     base: &str,

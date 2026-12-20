@@ -81,7 +81,13 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
     return None;
   }
 
-  let (branches, current) = s.branches.get(&s.hero()?)?;
+  let project = s.hero()?;
+
+  if s.model.scratch() == Some(project) {
+    return None;
+  }
+
+  let (branches, current) = s.branches.get(&project)?;
 
   let label = s.base.clone().or_else(|| current.clone())?;
 

@@ -91,6 +91,10 @@ impl Socket {
       Request::Rewind { files, run } => {
         client.rewind(run, files).await?;
       }
+      Request::Scratch => {
+        let project = client.open_scratch().await?;
+        outbox.send(Message::Select(Selection::Project(project)));
+      }
       Request::Send {
         harness,
         prompt,

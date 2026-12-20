@@ -58,6 +58,7 @@ pub enum Command {
   OpenProject {
     root: Utf8PathBuf,
   },
+  OpenScratch,
   PinThread {
     thread: ThreadId,
   },

@@ -202,9 +202,11 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   if mods.alt {
     return mods.cmd
-      && mods.shift
-      && event.key == Key::Command('a')
-      && Action::ChangeAppearance.perform(s, tx);
+      && match (&event.key, mods.shift) {
+        (Key::Command('a'), true) => Action::ChangeAppearance.perform(s, tx),
+        (Key::Command('n'), false) => Action::NewScratchThread.perform(s, tx),
+        _ => false,
+      };
   }
 
   if mods.shift {
@@ -501,6 +503,54 @@ mod tests {
     super::*,
     rune::{Env, Mods, PopupEntry, Runtime},
   };
+
+  #[test]
+  fn hero_project_menu() {
+    let mut state = State::new();
+
+    scene::hero(&mut state);
+
+    let scratch = ProjectId::generate();
+
+    state
+      .model
+      .apply(&Event::ScratchCreated {
+        id: scratch,
+        root: "/foo".into(),
+      })
+      .unwrap();
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "hero-project");
+
+    assert_eq!(
+      runtime
+        .popup_menu()
+        .unwrap()
+        .entries()
+        .iter()
+        .map(|entry| match entry {
+          PopupEntry::Item(item) if item.checked => {
+            format!("✓ {}", item.title())
+          }
+          PopupEntry::Item(item) => item.title().to_owned(),
+          _ => "-".into(),
+        })
+        .collect::<Vec<String>>(),
+      ["✓ mikage", "site", "-", "No project", "-", "Add project…"],
+    );
+
+    runtime.resolve_popup(Some("scratch")).unwrap();
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.selection, Selection::Project(scratch));
+
+    assert!(runtime.elements().into_iter().any(
+      |element| element.text.as_deref() == Some("What should we work on?")
+    ));
+  }
 
   fn key(state: &mut State, key: Key, cmd: bool, shift: bool) -> bool {
     super::key(

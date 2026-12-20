@@ -262,6 +262,13 @@ impl Client {
     }
   }
 
+  pub async fn open_scratch(&self) -> Result<ProjectId> {
+    match self.execute(Command::OpenScratch).await? {
+      Response::ProjectOpened { project } => Ok(project),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   #[must_use]
   pub fn pid(&self) -> Option<u32> {
     self.pid

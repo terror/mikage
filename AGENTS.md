@@ -80,7 +80,7 @@ Scale rigour to risk:
 | UI copy, styling, docs | `just check`; a UI script or scene for visible changes |
 | A flow's behaviour | Update its `docs/flows.md` entry in the same commit; add or change the test it cites |
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just mutants` on the touched files; no surviving mutant without a reason in the commit message |
-| A stored type (`Event` and what it contains, `Effect`, the SQL schema) | `formats` tests compare a sample of every shape with `mikage-storage/fixtures/vN`; when they fail, add a migration to `mikage-storage/src/migrations.rs` (`Events`, `Effects` or `Sql`) and run `just bless`. A new variant needs a sample in `samples.rs` or `effect.rs` |
+| A stored type (`Event` and what it contains, `Effect`, the SQL schema) | `formats` tests compare a sample of every shape with `mikage-storage/fixtures/vN`; when they fail, add a migration to `mikage-storage/src/migrations.rs` (`Events`, `Effects` or `Sql`, or `Additive` when the change only adds variants) and run `just bless`. A new variant needs a sample in `samples.rs` or `effect.rs` |
 | A new crate or dependency edge | Update Layers and `bin/layers`; ask first |
 
 A bug fix starts with proof that fails on the bug; it stays as a test only if

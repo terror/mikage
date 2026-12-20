@@ -92,23 +92,14 @@ impl State {
         }
       }
       Event::ProjectCreated { id, name, root } => {
-        ensure! {
-          !self.projects.contains_key(id),
-          state_error::ProjectExists { id: *id },
-        }
-
-        ensure! {
-          !self.projects.values().any(|project| project.root == *root),
-          state_error::ProjectRootExists { root },
-        }
-
-        self.projects.insert(
+        self.create_project(
           *id,
           Project {
             name: name.clone(),
             root: root.clone(),
+            scratch: false,
           },
-        );
+        )?;
       }
       Event::RunCancelled { id } => {
         self.queued_run(*id)?.state = RunState::Cancelled;
@@ -228,6 +219,20 @@ impl State {
         run.session = Some(*session);
 
         run.state = RunState::Running;
+      }
+      Event::ScratchCreated { id, root } => {
+        if let Some(existing) = self.scratch() {
+          return state_error::ScratchExists { id: existing }.fail();
+        }
+
+        self.create_project(
+          *id,
+          Project {
+            name: Project::SCRATCH.into(),
+            root: root.clone(),
+            scratch: true,
+          },
+        )?;
       }
       Event::SessionCommands { commands, id } => {
         self.running_session(*id)?.commands.clone_from(commands);
@@ -608,6 +613,26 @@ impl State {
     Ok(thread)
   }
 
+  fn create_project(
+    &mut self,
+    id: ProjectId,
+    project: Project,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.projects.contains_key(&id),
+      state_error::ProjectExists { id },
+    }
+
+    ensure! {
+      !self.projects.values().any(|other| other.root == project.root),
+      state_error::ProjectRootExists { root: project.root },
+    }
+
+    self.projects.insert(id, project);
+
+    Ok(())
+  }
+
   pub fn harnesses(&self) -> &BTreeMap<HarnessName, Probe> {
     &self.harnesses
   }
@@ -717,6 +742,15 @@ impl State {
 
   pub fn runs(&self) -> &BTreeMap<RunId, Run> {
     &self.runs
+  }
+
+  #[must_use]
+  pub fn scratch(&self) -> Option<ProjectId> {
+    self
+      .projects
+      .iter()
+      .find(|(_, project)| project.scratch)
+      .map(|(id, _)| *id)
   }
 
   pub fn sessions(&self) -> &BTreeMap<SessionId, Session> {
@@ -1019,6 +1053,7 @@ mod tests {
           Project {
             name: "foo".into(),
             root: "/foo".into(),
+            scratch: false,
           },
         )]
         .into(),
@@ -1773,6 +1808,20 @@ mod tests {
     case(
       &[ids.project_created(), other.project_created()],
       "project already exists at `/foo`",
+    );
+
+    case(
+      &[
+        Event::ScratchCreated {
+          id: ids.project,
+          root: "/foo".into(),
+        },
+        Event::ScratchCreated {
+          id: other.project,
+          root: "/bar".into(),
+        },
+      ],
+      &format!("scratch project `{project}` already exists"),
     );
 
     case(
