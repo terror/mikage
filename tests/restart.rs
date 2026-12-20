@@ -56,10 +56,11 @@ fn restart() {
       working on the same project. Use the mikage tools to delegate \
       self-contained work to other agents (delegate_task), check on threads \
       (list_threads, read_thread), message the thread that started you or \
-      threads you started (send_message), and cancel tasks you started \
-      (cancel_task). When a delegated task finishes, its result arrives in this \
-      thread as a new message, so keep working or end your turn instead of \
-      polling. This conversation continues from an earlier session that could \
+      threads you started (send_message), cancel tasks you started \
+      (cancel_task), and schedule prompts to run later or on a repeat \
+      (create_automation, list_automations). When a delegated task finishes, \
+      its result arrives in this thread as a new message, so keep working or \
+      end your turn instead of polling. This conversation continues from an earlier session that could \
       not be resumed. The conversation so far:
 
       User: baz

@@ -1863,6 +1863,38 @@ Coverage:
 
 - `crates/mikage-tools/src/cancel_task.rs::cancel`
 
+**`mcp.create_automation`** Tool: schedule a prompt.
+
+Behaviour: arguments `prompt`, `schedule` (`{"type": "cron", "expression":
+EXPR}`, `{"type": "interval", "minutes": N}` or `{"type": "once", "at":
+RFC3339}`), `title` (default: the prompt's first line, cut to 60
+characters), `harness` (default: the caller's), `this_thread` (default
+`true`: each run posts in the caller's thread; `false`: a new thread per run)
+and `request_id`. Runs `automation.create` in the caller's project and
+returns `automation_id`, `title`, `prompt`, `harness`, `schedule` (as
+`cli.automation` lists it), `next_run` (RFC 3339 UTC or null), `paused` and
+`thread_id` (null for a new thread per run). Schedule errors are the
+`automation.create` messages, and `minutes must be at least 1`.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `mikage automation list`.
+
+Coverage:
+
+- `crates/mikage-tools/src/create_automation.rs::create`
+- `crates/mikage-tools/src/lib.rs::registry`
+
+**`mcp.list_automations`** Tool: list automations in the caller's project.
+
+Behaviour: takes no arguments and returns `automations`, each with the fields
+`mcp.create_automation` returns. Annotated as read-only.
+
+Verify: as `mcp.create_automation`.
+
+Coverage:
+
+- `crates/mikage-tools/src/list_automations.rs::list`
+
 Worktrees and diffs
 -------------------
 
