@@ -3457,14 +3457,16 @@ shows `hero`: `What should we build in NAME?`, the composer, and under it
 `hero-options`: `checkout` (`New worktree`, as every thread gets its own),
 `branch` (`app.composer.branch`) and `permissions`
 (`app.composer.permissions`). ⌘N, the sidebar's `new-thread` row and
-the `New thread` action select the current project's hero; with no project the
-row opens a thread without one (`app.project.open`).
+the `New thread` action select the current project's hero and focus its
+composer; with no project the row opens a thread without one
+(`app.project.open`).
 
 Verify: UI script: ⌘N, then read `hero` in the tree.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::shortcuts` (⌘N)
+- `crates/mikage-ui/src/view.rs::new_thread` (⌘N and ⇧⌘N focus the composer)
 - `crates/mikage-ui/src/view.rs::inbox` (⌘N from the Inbox)
 - `crates/mikage-ui/src/view.rs::nav` (`new-thread`)
 

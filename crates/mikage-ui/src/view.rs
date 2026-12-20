@@ -2059,6 +2059,43 @@ mod tests {
   }
 
   #[test]
+  fn new_thread() {
+    #[track_caller]
+    fn case(c: char, alt: bool, shift: bool) {
+      let mut state = State::new();
+
+      scene::demo(&mut state);
+
+      let mut runtime = runtime(state);
+
+      runtime.hooks.on_key_capture = Some(super::key);
+
+      for (key, mods) in [
+        (
+          Key::Command(c),
+          Mods {
+            alt,
+            cmd: true,
+            shift,
+            ..Mods::default()
+          },
+        ),
+        (Key::Text("foo".into()), Mods::default()),
+      ] {
+        runtime.key(KeyEvent { key, mods });
+        runtime.frame(1.0 / 60.0);
+      }
+
+      assert_eq!(runtime.state.thread(), None);
+
+      assert_eq!(runtime.state.composer.text, "foo");
+    }
+
+    case('n', false, false);
+    case('n', false, true);
+  }
+
+  #[test]
   fn slash() {
     #[track_caller]
     fn case(completion: Key) {

@@ -409,10 +409,14 @@ impl Action {
           s.fork(thread, None);
         }
       }
-      Self::NewScratchThread => s.start_scratch(),
+      Self::NewScratchThread => {
+        s.start_scratch();
+        tx.focus_when_shown("composer", false);
+      }
       Self::NewThread => {
         if let Some(project) = s.project() {
           s.select(Selection::Project(project));
+          tx.focus_when_shown("composer", false);
         }
       }
       Self::OpenEditor => {
