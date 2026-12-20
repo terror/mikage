@@ -243,7 +243,21 @@ impl State {
   }
 
   pub(crate) fn close(&mut self, thread: ThreadId) {
+    let sessions = self
+      .model
+      .sessions()
+      .iter()
+      .filter(|(_, session)| {
+        session.thread == thread && session.state == SessionState::Running
+      })
+      .map(|(id, _)| *id)
+      .collect::<Vec<SessionId>>();
+
     self.spawn(move |client, _| async move {
+      for session in sessions {
+        client.end_session(session).await?;
+      }
+
       client.close_thread(thread).await?;
       Ok(())
     });

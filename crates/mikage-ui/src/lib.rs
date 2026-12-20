@@ -34,9 +34,9 @@ use {
     Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
     ConfigOption, ConfigValue, Event, FileChange, FileDiff, HarnessName, Item,
     Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run,
-    RunId, RunState, SessionId, SlashCommand, StopReason, Task, TaskId,
-    TaskState, Thread, ThreadId, ThreadState, ToolCallStatus, ToolContent,
-    ToolDetail, ToolKind, Transcript, WorktreeState,
+    RunId, RunState, SessionId, SessionState, SlashCommand, StopReason, Task,
+    TaskId, TaskState, Thread, ThreadId, ThreadState, ToolCallStatus,
+    ToolContent, ToolDetail, ToolKind, Transcript, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,

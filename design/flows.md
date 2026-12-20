@@ -1,0 +1,1948 @@
+Flows
+=====
+
+This file lists every user-facing feature and end-to-end flow mikage has today,
+the behaviour each one guarantees, and how to check it. Every flow has a stable
+id, such as `thread.create`, that tests, commits and pull requests can cite. A
+change that alters a behaviour listed here updates its entry in the same commit;
+a new feature adds one.
+
+Each entry has:
+
+- **Behaviour**: what a user or agent can observe: inputs, outputs, state
+  changes and error messages, quoted verbatim where the code has them.
+- **Verify**: the CLI commands, protocol messages or UI script steps that
+  exercise the flow.
+- **Coverage**: the existing tests that exercise it, as `path::test`, or none.
+  Flows with none are collected under Gaps at the end.
+
+Verification layers
+-------------------
+
+1. **unit**: white-box tests inside the crates, run with `cargo test
+   --workspace` (CI runs them on Linux and macOS). Orchestrator tests use
+   `Fixture` in `crates/mikage-orchestration/src/fixture.rs`, whose harnesses
+   `foo`, `bar`, `config`, `expire`, `echo` and `auth` are `sh` scripts that
+   speak just enough ACP. UI tests drive `State` and `view::key` directly or
+   through `rune::Runtime`, seeded from the scenes in
+   `crates/mikage-ui/src/scene.rs`.
+2. **e2e**: the `integration` test binary in the root crate's `tests/` directory
+   (`cargo test -p mikage --test integration`, also part of `cargo test
+   --workspace` and CI). `Server` in `tests/server.rs` creates a temporary data
+   directory and git repository, starts the real `mikage serve` on port 0,
+   and drives it with the `mikage` CLI. Its `harnesses.toml` points
+   `claude-code`, `codex` and `pi` at a fake ACP agent, an `sh` script that
+   answers every prompt with the message `bar` and `end_turn`, except a prompt
+   of `wait`, which it holds until `session/cancel`.
+3. **UI script**: the desktop app run headlessly, `mikage-ui --realtime --script
+   FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
+   a live server. `tests/ui.rs` does this through `Server::ui` and reads the
+   `--tree` output with `Tree::texts(KEY)`. These tests are `#[ignore]`d because
+   they are slow; run them locally with `just e2e`, which builds `mikage-ui`
+   first. They do not run in CI.
+
+### e2e setup
+
+Verify blocks for the server and CLI assume a setup like the one `Server::new`
+builds. Copy the fake agent script from `AGENT` in `tests/server.rs` into
+`fake-agent.sh`; `harnesses.toml` then points the built-in harness names at it
+(see `server.harness-config`). Behaviour the fake agent does not have yet, such
+as permission requests or file edits, is named in each Verify block.
+
+```sh
+DATA=$(mktemp -d) REPO=$(mktemp -d) ADDR=127.0.0.1:7399
+git -C $REPO init -q
+git -C $REPO -c user.name=foo -c user.email=foo@bar \
+  commit -q --allow-empty -m foo
+for h in claude-code codex pi; do
+  printf '[%s]\nprogram = "sh"\nargs = ["%s"]\n' $h $PWD/fake-agent.sh
+done > $DATA/harnesses.toml
+mikage --data $DATA serve --address $ADDR &
+t() { mikage --data $DATA thread --server $ADDR "$@"; }
+```
+
+The CLI prints errors as `error: MESSAGE` followed by one `       └─ SOURCE`
+line per cause, and exits 1. An error the server returns reads `error: server
+error: MESSAGE`.
+
+### UI script setup
+
+The app connects to `MIKAGE_ADDRESS` (default `127.0.0.1:7271`) using the token
+in `MIKAGE_DATA` (default the platform data directory joined with `mikage`). It
+keeps a server whose `mikage-build` header matches the modification time of the
+`mikage` binary next to `mikage-ui`; otherwise it asks that server to shut down
+and starts `mikage --data $MIKAGE_DATA serve --address $MIKAGE_ADDRESS` itself
+(see `app.connect`). Start the server from the same `target` directory, or let
+the app start it:
+
+```sh
+MIKAGE_DATA=$DATA MIKAGE_ADDRESS=$ADDR target/debug/mikage-ui \
+  --realtime --script flow.json --tree flow.tree.json --video flow.mp4
+```
+
+A script is a JSON array of timed steps that target element keys:
+
+```json
+[
+  {"t": 0.5, "type": "tap", "key": "thread-ID"},
+  {"t": 0.8, "type": "tap", "key": "composer"},
+  {"t": 1.0, "type": "type", "text": "foo"},
+  {"t": 1.3, "type": "key", "name": "Enter"},
+  {"t": 1.6, "type": "move", "key": "thread-ID"},
+  {"t": 2.0, "type": "key", "name": "k", "cmd": true}
+]
+```
+
+`tap` presses an element, `move` hovers it, `type` enters text into the focused
+field, and `key` presses a named key (`Enter`, `Escape`, `Up`, `Down`, `Tab`,
+`Backspace` or a character); `"cmd": true` is Command on macOS and `"shift":
+true` adds Shift. `--duration SECONDS` ends the run and `--size 1280x720` sets
+the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
+from an earlier `--tree` dump or from `t list --json`. Assertions read the
+`--tree` output. `--scene NAME` starts the app from a seeded scene with no
+server: `approval`, `approval-held`, `demo`, `empty`, `failed`, `hero`,
+`inspector`, `now`, `palette`, `picker`, `question`, `slash` and `thinking`.
+
+Server and storage
+------------------
+
+**`server.serve`** Start the control plane.
+
+Behaviour:
+
+- `mikage serve` opens the data directory (`--data DIR`, default the platform
+  data directory joined with `mikage`), creates `DIR/logs`, opens
+  `DIR/mikage.db`, loads harnesses (`server.harness-config`), starts probing
+  every harness (`harness.probe`), binds the MCP listener (`mcp.listener`) and
+  the WebSocket server, then prints to stderr `listening on ws://ADDRESS` and
+  `serving MCP on http://127.0.0.1:PORT/mcp`.
+- `--address` defaults to `127.0.0.1:7271`; `--mcp-address` defaults to
+  `127.0.0.1:0` (any free port). A taken address fails with `` error: failed to
+  bind `ADDRESS` ``.
+- The build fingerprint sent in the `mikage-build` handshake header is the
+  modification time, in nanoseconds, of the running `mikage` executable.
+
+Verify:
+
+```sh
+mikage --data $DATA serve --address $ADDR 2> serve.log &
+grep 'listening on ws://127.0.0.1:7399' serve.log
+```
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` and every e2e test start `serve` with `--address`
+  and `--mcp-address` and wait for `serving MCP on`; the default addresses and
+  `failed to bind` have none
+
+**`server.auth`** Authenticate WebSocket clients.
+
+Behaviour:
+
+- On first use the server or CLI creates `DIR/token`: 32 lowercase hex
+  characters, mode `0600`. Later runs reuse it, trimming whitespace.
+- The handshake must carry `Authorization: Bearer TOKEN`; otherwise it is
+  rejected with HTTP 401.
+- An accepted handshake returns headers `mikage-build` (the fingerprint) and
+  `mikage-pid` (the server's process id).
+
+Verify: connect with no header and expect 401; connect with the token and read
+both headers. In e2e, `t list` succeeding proves the CLI read the same token.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (the CLI reads the token the server wrote)
+- `crates/mikage-server/src/server.rs::unauthorized`
+- `crates/mikage-server/src/server.rs::shutdown` (asserts `mikage-build` and
+  `mikage-pid`)
+- `crates/mikage-server/src/token.rs::load_or_generate`
+- `crates/mikage-client/src/client.rs::client` (sends the bearer header)
+
+**`server.commands`** Run commands over the WebSocket.
+
+Behaviour:
+
+- A client sends `{"type":"command","id":N,"command":{...},"request":ID?}`.
+  Commands on one connection run concurrently. Success answers
+  `{"type":"response","id":N,"response":{...}}`; failure answers
+  `{"type":"error","id":N,"message":"..."}` with the error's display text.
+- Command types: `branches`, `cancel`, `close-thread`, `configure`,
+  `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
+  `message`, `open-project`, `prompt`, `resolve`, `send`, `start-session` and
+  `view-thread`. Each is described under its flow.
+- A message that does not parse closes the connection; the server logs `error:
+  connection from ADDRESS: failed to deserialize client message`.
+
+Verify: covered through the CLI flows; the raw protocol is exercised by the unit
+test below.
+
+Coverage:
+
+- `crates/mikage-server/src/server.rs::rpc`
+- `crates/mikage-protocol/src/client_message.rs::serialization`
+- `crates/mikage-protocol/src/server_message.rs::serialization`
+
+**`server.subscribe`** Replay and follow the event log.
+
+Behaviour:
+
+- `{"type":"subscribe","id":N,"after":K}` sends every stored event with sequence
+  greater than K (all when `after` is null) as `{"type":"event",...}` with
+  `sequence` and `at` (unix milliseconds), then one `{"type":"tail",...}` per
+  run that is streaming (the transcript so far), then
+  `{"type":"response","id":N,"response":{"type":"done"}}`.
+- After that it forwards new events and `{"type":"update",...}` messages (one
+  per agent stream delta, see `run.stream`) as they happen.
+- A subscriber that falls more than 1024 events or updates behind is
+  disconnected.
+
+Verify: `t watch --json THREAD` prints `tail`, `event` and `update` lines; a
+second `t list` after a run shows the same state.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (every CLI command replays the log)
+- `crates/mikage-server/src/server.rs::rpc` (replay after a sequence, then live)
+- `crates/mikage-orchestration/src/orchestrator.rs::subscribe`
+- `crates/mikage-orchestration/src/orchestrator.rs::session` (tails and updates)
+
+**`server.receipts`** Make retried commands idempotent.
+
+Behaviour:
+
+- A command sent with a `request` id is executed once. Repeating it with the
+  same id returns the stored response without running it again. `create-thread`
+  and `delegate` store the receipt in the same transaction as their events.
+- The `mikage` client library sends a fresh request id with every command, so
+  CLI and app retries are new commands.
+
+Verify: send `create-thread` twice with the same `request` id; both responses
+name the same thread and `t list` shows one thread.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::receipts`
+- `crates/mikage-storage/src/store.rs::receipt`
+- `crates/mikage-tools/src/delegate_task.rs::delegate` (same `request_id` twice)
+
+**`server.shutdown`** Stop the server from a client.
+
+Behaviour: `{"type":"shutdown","id":N}` is answered with `done` and the server
+stops accepting connections and exits `serve`. The desktop app uses this to
+replace a stale server (`app.connect`).
+
+Verify: send `shutdown`; the `serve` process exits 0.
+
+Coverage:
+
+- `crates/mikage-server/src/server.rs::shutdown`
+
+**`server.recover`** Restart without losing state.
+
+Behaviour:
+
+- Every state change is an event in `DIR/mikage.db`; restarting replays them.
+- On open, runs still `running` fail with `server restarted`, pending approvals
+  expire with reason `server restarted`, and running sessions end. Queued runs
+  stay queued.
+- Effects (`worktree.add`, `worktree.remove`, turn starts) that were in flight
+  go back to pending and run again, so a thread created just before a crash
+  still gets its worktree.
+
+Verify: start a run with a fake agent that never answers, kill `serve`, restart
+it, then `t show --json THREAD` shows `{"type":"failed","message":"server
+restarted"}`.
+
+Coverage:
+
+- `tests/restart.rs::restart` (state survives a restart and the thread takes new
+  runs; a run in flight during the restart is not tested)
+- `crates/mikage-orchestration/src/orchestrator.rs::recover`
+- `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
+- `crates/mikage-storage/src/store.rs::reopen`
+
+**`storage.integrity`** Reject invalid events and unknown schemas.
+
+Behaviour:
+
+- Every event is applied to a copy of the state before it is written; an event
+  that does not apply is not stored and the command fails with the state error,
+  for example ``thread `ID` is closed`` or ``session `ID` has a running run``.
+- A database whose schema version is not 0 or 2 to 4 fails to open with ``
+  database schema version `N` does not match expected `4` ``. Versions 2 and 3
+  migrate forward.
+
+Verify: unit only.
+
+Coverage:
+
+- `crates/mikage-storage/src/store.rs::invalid_events_are_not_persisted`
+- `crates/mikage-storage/src/store.rs::migrate`
+- `crates/mikage-storage/src/store.rs::schema_version_mismatch`
+- `crates/mikage-protocol/src/state.rs::errors`
+
+**`server.effects`** Run side effects in order, with retries.
+
+Behaviour:
+
+- Worktree creation, worktree removal and turn starts are queued in an outbox.
+  Effects for one thread run one at a time in the order queued; effects for
+  different threads run concurrently. A turn's effect lasts until the run ends,
+  so a thread's runs never overlap.
+- Worktree effects are retried up to 5 attempts, waiting 100 ms doubled per
+  attempt (at most 30 s). A final failure marks the worktree failed with the
+  error text (`worktree.add`).
+- A turn start is not retried: its run fails with the error text, for example ``
+  `auth` is not signed in `` or ``worktree for thread `ID` failed: MESSAGE``.
+
+Verify: send two prompts to one thread; the second stays `queued` until the
+first ends (`run.queue`).
+
+Coverage:
+
+- `crates/mikage-storage/src/store.rs::outbox`
+- `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
+
+**`server.harness-config`** Configure harnesses.
+
+Behaviour:
+
+- Built-in harnesses: `claude-code` (`npx -y
+  @agentclientprotocol/claude-agent-acp`, instructions via the MCP server),
+  `codex` (`npx -y @agentclientprotocol/codex-acp`) and `pi` (`pi --mode rpc`,
+  Pi driver).
+- `DIR/harnesses.toml` is optional. Each table names a harness; a table with a
+  built-in name replaces it. Keys: `program` (required), `args`, `driver` (`acp`
+  or `pi`, default `acp`), `env`, `exposure` (`direct` or `proxy`, see
+  `mcp.exposure`) and `instructions` (`prompt` or `server`, see `harness.acp`).
+- Harness names are lowercase ASCII words of letters and digits joined by single
+  hyphens; anything else fails with `` invalid harness name `NAME` ``.
+- An unknown key fails `serve` with `` error: failed to parse
+  `DIR/harnesses.toml` `` and a cause such as `` unknown field `bar`, expected
+  one of `args`, `driver`, `env`, `exposure`, `instructions`, `program` ``.
+
+Verify: the e2e setup's `harnesses.toml`; `harness.list` still lists the three
+built-in names, now running the fake agent.
+
+Coverage:
+
+- `src/harness_config.rs::harnesses`
+- `src/harness_config.rs::harnesses_error`
+- `crates/mikage-protocol/src/harness_name.rs::from_str`
+- `crates/mikage-protocol/src/harness_name.rs::from_str_error`
+
+**`server.logs`** Keep agent logs.
+
+Behaviour: each session's agent writes its stderr to `DIR/logs/SESSION.log`. The
+Pi driver also writes its extension to `DIR/logs/SESSION.ts`. When the app
+starts the server, the server's own stderr is appended to `DIR/serve.log`.
+
+Verify: after a run with a fake agent that writes to stderr, read
+`$DATA/logs/*.log`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::session` (asserts the log
+  holds the agent's stderr)
+
+Command line
+------------
+
+These entries cover what the `mikage` CLI adds on top of the protocol: argument
+handling, output formats and local errors. Thread and run commands read state by
+subscribing and replaying the whole event log, so `THREAD` ids are checked
+locally before anything is sent. `--server` (default `127.0.0.1:7271`) is
+accepted anywhere after `thread`.
+
+**`cli.thread-new`** `mikage thread new [--repository DIR] [--base REV] [--json]
+TITLE`
+
+Behaviour:
+
+- Opens the project containing `--repository` (default the current directory;
+  `project.open`), creates a thread titled TITLE (`thread.create`), and prints
+  the thread id, or `{"thread":"ID"}` with `--json`. It returns before the
+  worktree is ready.
+- A directory outside git fails with ``error: server error: `git rev-parse
+  --show-toplevel` failed: GIT_STDERR``.
+- An unknown `--base` fails with `` error: server error: no branch or commit
+  named `REV` ``.
+
+Verify:
+
+```sh
+THREAD=$(t new --repository $REPO foo)
+t new --repository $REPO --base nope foo   # exits 1
+```
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (from the current directory; `--base`, `--json`
+  and errors have none)
+
+**`cli.thread-list`** `mikage thread list [--json]`
+
+Behaviour:
+
+- Prints one line per thread in id order: `ID  STATUS  TITLE`, where STATUS is
+  padded to 7 columns and is `running` when the thread has a queued or running
+  run, else `idle` for open threads and `closed` for closed ones.
+- `--json` prints an array of thread objects with `id`, `running` and the thread
+  fields `base`, `changes`, `config`, `harness`, `parent`, `project`, `state`
+  (`open` or `closed`), `title`, `viewed`, `worktree` and `worktree_state`
+  (`{"type":"adding"}`, `{"type":"setup","command":...}`, `{"type":"ready"}` or
+  `{"type":"failed","message":...}`).
+
+Verify: `t list` after `cli.thread-new` shows `ID  idle     foo`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (`idle`, `closed`)
+- `tests/thread.rs::cancel` (`running`)
+- `--json`: none
+
+**`cli.thread-show`** `mikage thread show [--json] THREAD`
+
+Behaviour:
+
+- Prints the title, the worktree path, then for each run of the thread a blank
+  line, `> PROMPT`, the run's assistant messages, and its state: `[EndTurn]` (or
+  another stop reason in this spelling: `Cancelled`, `MaxTokens`,
+  `MaxTurnRequests`, `Other`, `Refusal`), `[failed: MESSAGE]`, `[cancelled]`,
+  `[queued]` or `[running]`.
+- `--json` prints the thread object with `id` and `runs`, each run carrying
+  `id`, `origin`, `prompt`, `session`, `state`, `thread` and `transcript`.
+- An unknown id fails with ``error: thread `ID` not found``.
+
+Verify: `t show $THREAD` after a run whose fake agent answers `bar` prints `>
+foo`, `bar`, `[EndTurn]`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle`
+- `tests/thread.rs::cancel`
+- `tests/restart.rs::restart`
+- `--json` and `[failed: ...]`: none
+
+**`cli.thread-send`** `mikage thread send [--harness NAME] [--json] THREAD
+PROMPT`
+
+Behaviour:
+
+- Queues PROMPT as a run in THREAD with harness NAME (default `claude-code`;
+  `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
+  at once; use `cli.thread-watch` to follow the run.
+- Errors: ``error: thread `ID` not found`` (local), ``error: server error:
+  harness `NAME` not found``, `` error: server error: thread `ID` uses harness
+  `OTHER` ``, ``error: server error: thread `ID` is closed``.
+
+Verify: `RUN=$(t send $THREAD foo)`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (default harness; errors have none)
+
+**`cli.thread-watch`** `mikage thread watch [--json] THREAD`
+
+Behaviour:
+
+- Prints the streamed assistant text of the thread's in-flight runs, then
+  follows new message chunks until the thread has no queued or running run,
+  prints a newline and exits 0. With no active run it exits at once.
+- `--json` prints one JSON line per server message: the thread's tails, every
+  event (events are not filtered by thread), and the thread's updates.
+
+Verify: `t send $THREAD foo; t watch $THREAD` prints the fake agent's answer and
+exits.
+
+Coverage: none. `tests/restart.rs::restart`, `tests/ui.rs::send` and
+`tests/ui.rs::transcript` use it to wait for a run but do not assert its output.
+
+**`cli.thread-cancel`** `mikage thread cancel [--run RUN] THREAD`
+
+Behaviour:
+
+- Cancels RUN, or else the thread's oldest queued or running run (`run.cancel`).
+- With nothing to cancel it fails with ``error: thread `ID` has no running
+  run``. Cancelling a finished run fails with ``error: server error: run `ID` is
+  not running``.
+
+Verify: `t send $THREAD wait` (the fake agent holds it), `t cancel $THREAD`,
+then `t show` ends with `[Cancelled]`.
+
+Coverage:
+
+- `tests/thread.rs::cancel` (oldest active run; `--run` and the `has no running
+  run` error have none)
+
+**`cli.thread-close`** `mikage thread close THREAD`
+
+Behaviour: ends every running session of the thread, then closes it
+(`thread.close`). Afterwards `t list` shows it as `closed` and its worktree is
+removed unless another open thread shares it.
+
+Verify: `t close $THREAD && t list`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (closes a thread with a live session; worktree
+  removal is not asserted)
+
+**`cli.thread-config`** `mikage thread config [--json] THREAD [OPTION VALUE]`
+
+Behaviour:
+
+- Without OPTION, prints the options of the thread's most recent session that
+  reported any, one per line: `ID<TAB>CURRENT<TAB>VALUE VALUE ...`; `--json`
+  prints the options array. A thread whose sessions reported none prints
+  nothing.
+- With OPTION and VALUE, sets the option (`harness.config`). OPTION without
+  VALUE is a usage error.
+
+Verify: with a fake agent that reports a `select` config option, `t config
+$THREAD foo baz` then `t config $THREAD` prints `foo<TAB>baz<TAB>foo baz`.
+
+Coverage: none.
+
+**`cli.run`** `mikage run [--harness NAME] [--repository DIR] PROMPT`
+
+Behaviour:
+
+- Opens the project, creates a thread titled PROMPT, waits for its worktree,
+  starts a session with NAME (default `claude-code`), sends PROMPT, and streams
+  assistant text to stdout. Each tool call prints `→ TITLE` on a new line.
+- When the session asks for approval it prints the title and numbered options,
+  then `choice (blank to decline):` (or `answer (blank to decline):` for a
+  question) and reads a line from stdin. A number in range selects that option;
+  a question takes the text; anything else, including a blank line, declines.
+- Ctrl-C cancels the run.
+- When the run ends it ends the session and prints `STOP_REASON: WORKTREE` (for
+  example `EndTurn: DIR/worktrees/ID`) or `failed: MESSAGE`.
+
+Verify:
+
+```sh
+mikage --data $DATA run --server $ADDR --repository $REPO foo
+```
+
+Coverage:
+
+- `tests/run.rs::run` (a turn with no approvals; the approval prompt and Ctrl-C
+  have none)
+- `src/subcommand/run.rs::response` (parsing the answer typed at the approval
+  prompt)
+
+**`cli.mcp-bridge`** `mikage mcp-bridge`
+
+Behaviour: serves the mikage MCP tools over stdin and stdout by proxying to
+`MIKAGE_MCP_URL` with `MIKAGE_MCP_TOKEN` (`mcp.bridge`). A missing variable
+fails with ``error: `MIKAGE_MCP_URL` is not set`` or ``error: `MIKAGE_MCP_TOKEN`
+is not set``.
+
+Verify: `env -u MIKAGE_MCP_URL mikage mcp-bridge` exits 1 with that message.
+
+Coverage: none.
+
+Projects
+--------
+
+**`project.open`** Open a git repository as a project.
+
+Behaviour:
+
+- `open-project {root}` resolves `git rev-parse --show-toplevel` from ROOT and
+  answers `project-opened` with the project id. The project is named after the
+  top-level directory.
+- Opening the same repository again, from any directory inside it, returns the
+  existing project and records nothing.
+- A path outside git fails with `` `git rev-parse --show-toplevel` failed:
+  GIT_STDERR ``.
+
+Verify: `t new --repository $REPO/sub foo` twice; `t list --json` shows one
+`project` id for both threads.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (opened from the current directory)
+- `crates/mikage-orchestration/src/orchestrator.rs::subscribe` (second open
+  returns the same id)
+- `crates/mikage-orchestration/src/repository.rs::discover`
+- `crates/mikage-orchestration/src/repository.rs::discover_error`
+
+**`project.branches`** List branches to start a thread from.
+
+Behaviour: `branches {project}` answers local and remote-tracking branches, most
+recently committed first, leaving out mikage's own `mikage/...` branches and
+`.../HEAD` aliases, plus the current branch (null when HEAD is detached). The
+app's branch chip uses it (`app.composer.branch`).
+
+Verify: unit; in the app, click `branch` on the project hero and read the menu.
+
+Coverage: none.
+
+**`project.files`** List files for `@` mentions.
+
+Behaviour: `files {project, thread?}` answers the sorted, de-duplicated paths
+from `git ls-files --cached --others --exclude-standard` in the thread's
+worktree, or in the project root when no thread is given. Ignored files are left
+out; untracked ones are included.
+
+Verify: unit; in the app, type `@` in the composer (`app.composer.mention`).
+
+Coverage:
+
+- `crates/mikage-orchestration/src/repository.rs::files`
+
+Threads
+-------
+
+**`thread.create`** Create a thread with its own worktree.
+
+Behaviour:
+
+- `create-thread {project, title, base?}` answers `thread-created` at once. The
+  thread starts with `worktree_state` `adding` and worktree path
+  `DIR/worktrees/THREAD`.
+- A queued effect then runs `git worktree add -b mikage/THREAD PATH [BASE]` in
+  the project root, runs setup commands (`worktree.setup`), and records
+  `worktree-added` with `base` set to the new worktree's HEAD commit; the state
+  becomes `ready`.
+- `base` may be any branch, tag or commit; it is resolved to a commit when the
+  command runs. An unknown one fails the command with `` no branch or commit
+  named `REV` `` and creates nothing.
+- Sessions for the thread wait until the worktree is no longer pending
+  (`harness.session`).
+
+Verify:
+
+```sh
+THREAD=$(t new --repository $REPO foo)
+sleep 1; t list --json   # worktree_state {"type":"ready"}, base = HEAD
+git -C $REPO worktree list | grep mikage/$THREAD
+```
+
+Coverage:
+
+- `tests/thread.rs::lifecycle`
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::base`
+- `crates/mikage-server/src/server.rs::rpc`
+- `crates/mikage-orchestration/src/repository.rs::worktree`
+- `crates/mikage-protocol/src/state.rs::worktree`
+
+**`thread.close`** Close (settle) a thread.
+
+Behaviour:
+
+- `close-thread {thread}` marks the thread `closed`. Closed threads accept no
+  new runs, sessions, configuration or tasks (``thread `ID` is closed``).
+- It fails with ``thread `ID` has running sessions`` while any session of the
+  thread is running; end them first (`harness.session-end`). `cli.thread-close`
+  and `app.sidebar.settle` do this.
+- Unless another open thread shares the worktree, it queues `git worktree remove
+  --force PATH`. The `mikage/THREAD` branch is kept.
+
+Verify: `cli.thread-close`; `test ! -e $DATA/worktrees/$THREAD`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle`
+- `tests/ui.rs::settle`
+- `crates/mikage-orchestration/src/orchestrator.rs::session` (worktree removed)
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+  (shared worktree kept)
+- `crates/mikage-protocol/src/state.rs::errors` (`is closed`, `has running
+  sessions`)
+
+**`thread.view`** Track what the user has read.
+
+Behaviour:
+
+- A thread is unread when its newest finished run (completed, failed or
+  cancelled) is later than the last run recorded by `view-thread {thread, run}`.
+  Viewing an older run than the recorded one, or the same run twice, records
+  nothing.
+- The app drives this (`app.unread`); the CLI never marks threads viewed.
+
+Verify: `view-thread` over the protocol, then `t list --json` shows `viewed` set
+to the run.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::view_thread`
+- `crates/mikage-protocol/src/state.rs::unread`
+
+Runs and streaming
+------------------
+
+**`run.send`** Queue a prompt in a thread.
+
+Behaviour:
+
+- `send {thread, harness, text}` records a `queued` run (origin `user`) and
+  answers `run-queued`. Its turn starts when the thread's earlier effects
+  finish: the thread's live session is reused, or a new one is started with
+  HARNESS (`harness.session`).
+- Fails with ``harness `NAME` not found``, `` thread `ID` uses harness `OTHER`
+  `` (`harness.lock`), ``thread `ID` not found`` or ``thread `ID` is closed``.
+- If the session cannot start, the run fails with the error text
+  (`server.effects`).
+
+Verify: `cli.thread-send` then `cli.thread-watch`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle`
+- `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator.rs::diff` (sends to a thread
+  with a live session)
+- `crates/mikage-protocol/src/state.rs::queue`
+
+**`run.queue`** Serialise runs within a thread.
+
+Behaviour: a run sent while another run of the same thread is queued or running
+stays `queued` until every earlier one ends, then starts in the same session.
+Threads run in parallel with each other.
+
+Verify: send `foo` and `bar` back to back to a fake agent that takes a second
+per turn; `t show --json` shows the second `queued` while the first is
+`running`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::queue`
+
+**`run.prompt`** Start a turn in an explicit session.
+
+Behaviour: `prompt {session, text}` starts a run in a live session at once and
+answers `run-started`. It fails with ``session `ID` is not live`` for an unknown
+or ended session and with ``session `ID` has a running run`` when the session is
+busy. `cli.run` uses this path.
+
+Verify: `cli.run`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::errors`
+
+**`run.stream`** Stream agent output into the transcript.
+
+Behaviour:
+
+- Agent output arrives as message chunks, thought chunks, tool calls, tool call
+  updates and plans. Each is broadcast at once as an `update` `{event, run,
+  session}` and merged into the run's transcript: consecutive chunks of one kind
+  join into one `message` or `thought` item, a tool call update merges into the
+  newest call with the same id (an update for an unknown id is dropped), and a
+  plan replaces the previous plan.
+- Transcript items are persisted as `item-updated` events when a new item starts
+  and every 2 seconds while they change, and finally when the turn ends.
+- Subscribers that join mid-run receive the transcript so far as a `tail`
+  (`server.subscribe`).
+
+Verify: `t watch --json $THREAD` during a run shows `update` lines with
+`message-chunk` events, then `item-updated` and `run-completed` events.
+
+Coverage:
+
+- `tests/ui.rs::transcript` (the app shows the streamed answer)
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-protocol/src/transcript.rs::push`
+- `crates/mikage-protocol/src/tool_detail.rs::merge`
+- `crates/mikage-provider-acp/src/normalize.rs::session_update`
+- `crates/mikage-provider-pi/src/normalize.rs::started`
+- `crates/mikage-ui/src/state.rs::receive` (client side)
+
+**`run.complete`** End a run.
+
+Behaviour: when the agent finishes a turn the run becomes `completed` with a
+stop reason (`end-turn`, `cancelled`, `max-tokens`, `max-turn-requests`,
+`refusal` or `other`) or `failed` with a message. If the session is closed
+mid-turn the run fails with `session ended`. Pending approvals of the session
+expire (`approval.expire`), and the thread's diff is refreshed (`diff.changes`).
+
+Verify: a fake agent returning each ACP stop reason; `t show` prints the
+matching `[...]` tag.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle` (`end_turn`)
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-pi/src/pi.rs::conformance`
+
+**`run.cancel`** Stop a run.
+
+Behaviour:
+
+- `cancel {run}` on a queued run marks it `cancelled` at once; it never starts.
+- On a running run it asks the agent to stop (ACP `session/cancel`, Pi `abort`)
+  and declines every pending approval of the session; the run then completes
+  with stop reason `cancelled` when the agent answers. A cancel that reaches the
+  agent before the turn starts ends that turn as cancelled without prompting.
+- Fails with ``run `ID` not found`` or ``run `ID` is not running``.
+
+Verify: `cli.thread-cancel`.
+
+Coverage:
+
+- `tests/thread.rs::cancel`
+- `crates/mikage-orchestration/src/orchestrator.rs::cancel`
+- `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-pi/src/pi.rs::conformance`
+
+**`run.handoff`** Carry context into a session that could not resume.
+
+Behaviour: when a thread starts a new session that did not resume the agent's
+previous one, the first turn is prefixed with `This conversation continues from
+an earlier session that could not be resumed. The conversation so far:` followed
+by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run,
+and `Continue from here.`. A thread with no finished runs gets no prefix.
+
+Verify: complete a run, restart `serve` with a fake agent that lacks
+`loadSession`, send again; the agent's log of the second prompt contains the
+prefix.
+
+Coverage:
+
+- `tests/restart.rs::restart` (the second session cannot resume, so it gets the
+  handoff; the text the agent receives is not asserted)
+- `crates/mikage-orchestration/src/orchestrator.rs::history`
+- `crates/mikage-provider-acp/src/acp.rs::conformance` (handoff text reaches the
+  agent)
+
+Harnesses and models
+--------------------
+
+**`harness.list`** List harnesses.
+
+Behaviour: `harnesses` answers the configured harness names in configuration
+order (built-ins and `harnesses.toml` entries, sorted by name). The app fetches
+it once per connection for the model picker rail.
+
+Verify: protocol `harnesses`; with the e2e setup the answer is `claude-code`,
+`codex`, `pi`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::harnesses`
+
+**`harness.probe`** Check each harness at startup.
+
+Behaviour:
+
+- `serve` probes every harness in the background and records `harness-probed
+  {harness, probe}` with `status` `ready`, `unauthenticated` or `error`, the
+  agent's version, its sign-in methods and an error message.
+- ACP: spawn the agent and send `initialize`; `ready` with the advertised auth
+  methods, or `error` with the cause chain (for example ``failed to spawn agent
+  `/foo`: No such file or directory (os error 2)``), or `` `NAME` did not start
+  within 120 seconds ``.
+- Pi: run `pi --mode rpc --version` and `get_state`; `ready` when a model is
+  configured, `unauthenticated` with method `Log in` (``Run `pi` and sign in
+  with /login``) when none is, `error` otherwise, with a 60 second limit.
+- After a session starts for a harness whose probe is not `ready`, it is probed
+  again.
+
+Verify: `t watch --json` or a subscription after `serve` starts shows one
+`harness-probed` per harness; a harness whose program does not exist reports
+`error`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::probe`
+- `crates/mikage-provider-acp/src/acp.rs::probe`
+- `crates/mikage-provider-pi/src/pi.rs::probe`
+
+**`harness.unauthenticated`** Report an agent that needs sign-in.
+
+Behaviour: when opening a session fails because the agent requires
+authentication (ACP error code `auth_required`, or Pi with no model), the
+harness's probe becomes `unauthenticated` and the run fails with `` `NAME` is
+not signed in ``. The app shows `Sign in to NAME` (`app.composer.strip`).
+
+Verify: a fake agent that answers `session/new` with error code -32000; `t show`
+prints ``[failed: `claude-code` is not signed in]``.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
+- `crates/mikage-provider-acp/src/acp.rs::open_unauthenticated`
+- `crates/mikage-provider-pi/src/pi.rs::open_unauthenticated`
+- `crates/mikage-ui/src/component/composer.rs::unavailable`
+
+**`harness.session`** Start an agent session for a thread.
+
+Behaviour:
+
+- `start-session {thread, harness}` (also run implicitly by `run.send`) waits
+  until no thread sharing the worktree is still adding or setting it up, then
+  spawns the agent in the worktree, opens a session, records `session-started`
+  with the agent's native session id, and answers `session-started`.
+- It resumes the agent's previous session for the same thread and harness when
+  the agent supports it (ACP `loadSession`; Pi `--session-id` with existing
+  messages), otherwise it opens a new one and the first turn carries a handoff
+  (`run.handoff`).
+- It issues MCP credentials for the session (`mcp.credentials`).
+- Errors: ``thread `ID` not found``, ``worktree for thread `ID` failed:
+  MESSAGE``, ``harness `NAME` not found``, `` thread `ID` uses harness `OTHER`
+  ``, `` failed to open session with `NAME` `` (with the cause), `` `NAME` is
+  not signed in ``.
+
+Verify: `cli.run` or `cli.thread-send`; `t list --json` then shows `harness`
+set.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle`
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::errors`
+- `crates/mikage-provider-acp/src/acp.rs::open_error`
+- `crates/mikage-provider-acp/src/acp.rs::conformance` (resume)
+- `crates/mikage-provider-pi/src/pi.rs::conformance` (resume)
+
+**`harness.session-end`** End an agent session.
+
+Behaviour: `end-session {session}` stops the agent, waits for its event loop to
+finish, expires the session's pending approvals with reason `session ended`,
+revokes its MCP credentials and records `session-ended`. An unknown or already
+ended session fails with ``session `ID` is not live``. A turn still running
+fails with `session ended`.
+
+Verify: `cli.run` ends its session; `cli.thread-close` ends all of a thread's
+sessions.
+
+Coverage:
+
+- `tests/run.rs::run`
+- `tests/thread.rs::lifecycle`
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::tools` (credentials revoked)
+
+**`harness.lock`** Keep one harness per thread.
+
+Behaviour: the first session of a thread fixes its `harness`. Later sends,
+sessions and delegated wakes with a different harness fail with `` thread `ID`
+uses harness `HARNESS` ``.
+
+Verify: `t send $THREAD foo`, then `t send --harness codex $THREAD foo` exits 1
+with that message.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::harness_locked`
+
+**`harness.config`** Change model, reasoning and mode.
+
+Behaviour:
+
+- Sessions report config options (each with `id`, `name`, `category` such as
+  `model`, `thought_level` or `mode`, `current` and `values`); they are stored
+  on the session.
+- `configure {thread, option, value}` records the choice on the thread
+  (`config`), then, if the thread has a live session, applies it and records the
+  session's new options. A value the agent rejects fails with `` failed to set
+  `OPTION` to `VALUE` `` after the thread choice is recorded.
+- When a later session starts, each recorded choice that differs from the
+  session's current value is applied again.
+- Pi reports `model` (values `provider/model`), `thinking` and `mode` (`auto` or
+  `manual`, see `harness.pi`).
+
+Verify: `cli.thread-config`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::configure`
+- `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-pi/src/pi.rs::conformance`
+- `crates/mikage-protocol/src/state.rs::apply`
+
+**`harness.commands`** Publish the agent's slash commands.
+
+Behaviour: commands the agent advertises (name, description, input hint) are
+stored on the session whenever the list changes, and feed the composer's slash
+menu (`app.composer.slash`). Pi's commands are read once when the session opens.
+
+Verify: a fake agent that sends `available_commands_update`; `t watch --json`
+shows `session-commands`.
+
+Coverage:
+
+- `crates/mikage-provider-acp/src/normalize.rs::commands`
+- `crates/mikage-provider-pi/src/pi.rs::commands`
+- `crates/mikage-protocol/src/state.rs::apply`
+
+**`harness.acp`** Drive ACP agents.
+
+Behaviour:
+
+- The agent is spawned with the harness's program, args and env, initialised at
+  ACP protocol version 1 (any other version fails with `` unsupported protocol
+  version `N` ``), and given a `mikage` MCP server: over HTTP with an
+  `Authorization: Bearer TOKEN` header when the agent advertises HTTP MCP,
+  otherwise over stdio as `mikage mcp-bridge` with `MIKAGE_MCP_TOKEN` and
+  `MIKAGE_MCP_URL` (`cli.mcp-bridge`).
+- With `instructions = "prompt"` (the default) the mikage instructions are sent
+  as the first text block of the first turn of a new session; with `"server"`
+  (built-in `claude-code`) they are only the MCP server's instructions.
+- Only `session/request_permission` is served among agent-to-client requests;
+  any other request gets a method-not-found error.
+
+Verify: a fake agent that logs its `session/new` and first `session/prompt`
+lines.
+
+Coverage:
+
+- `crates/mikage-provider-acp/src/acp.rs::mcp`
+- `crates/mikage-provider-acp/src/acp.rs::instructions`
+- `crates/mikage-provider-acp/src/acp.rs::connect`
+- `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-acp/src/client.rs::unknown_request`
+- `crates/mikage-provider-acp/src/client.rs::permission`
+- `crates/mikage-provider-acp/src/agent.rs::spawn`
+- `crates/mikage-provider-acp/src/agent.rs::spawn_error`
+
+**`harness.pi`** Drive Pi in RPC mode.
+
+Behaviour:
+
+- Pi starts with a generated extension that registers the mikage MCP server
+  (`delegate_task` and `cancel_task` listed directly, the rest deferred) and
+  adds the mikage instructions to the system prompt.
+- Pi's `confirm` dialogs become approvals with options `Allow` and `Reject`,
+  `select` dialogs become approvals whose options are the choices, and `input`
+  and `editor` dialogs become questions (`approval.question`). Declining answers
+  the dialog as cancelled.
+- Mode `manual` makes the extension ask before each tool call except `find`,
+  `grep`, `ls`, `read` and mikage's own tools; a rejected call is blocked with
+  `The user declined this tool call`. Mode `auto` never asks.
+
+Verify: needs a Pi binary or a fake one speaking Pi RPC; unit level.
+
+Coverage:
+
+- `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog)
+- manual mode: none
+
+Approvals and questions
+-----------------------
+
+**`approval.request`** Ask the user before the agent acts.
+
+Behaviour:
+
+- An agent permission request (ACP `session/request_permission`, a Pi dialog)
+  records `approval-requested` with a title, options (`option_id`, `name`,
+  `kind`: `allow_once`, `allow_always`, `reject_once` or `reject_always`) and
+  `input` (true for a free-text question). The approval is `pending` and the
+  thread's status becomes "needs you" in clients.
+- The agent's turn blocks until the approval is resolved or expires.
+
+Verify: a fake agent that sends `session/request_permission`; `t watch --json`
+shows `approval-requested`; `cli.run` prints the numbered options.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-provider-acp/src/client.rs::permission`
+- `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-pi/src/pi.rs::conformance`
+
+**`approval.resolve`** Answer an approval.
+
+Behaviour:
+
+- `resolve {approval, response}` with `{"type":"selected","option":ID}`,
+  `{"type":"answered","text":...}` or `{"type":"declined"}` records
+  `approval-resolved`, then passes the answer to the agent. Declining, or
+  answering an ACP request with text, reaches an ACP agent as the `cancelled`
+  outcome; Pi gets `confirmed`, the chosen value, the text, or `cancelled`.
+- Errors: ``approval `ID` not found``, ``approval `ID` already resolved``,
+  ``approval `ID` expired``, `` approval `ID` has no option `OPTION` ``,
+  ``approval `ID` does not take an answer`` (text for a non-question), and
+  ``approval `ID` has no live permission request`` when the session is gone.
+
+Verify: `cli.run` against a fake agent that asks permission, answering `1` on
+stdin; the agent's log shows the `selected` outcome and the run completes.
+Answering blank sends `declined`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `src/subcommand/run.rs::response` (CLI answer parsing)
+
+**`approval.expire`** Expire approvals nobody can answer.
+
+Behaviour: pending approvals expire with a reason when the turn that raised them
+ends (`turn ended`), when their session ends (`session ended`) and on restart
+(`server restarted`). Cancelling a run declines its pending approvals instead.
+
+Verify: a fake agent that requests permission and then ends the turn without
+waiting; `t watch --json` shows `approval-expired` with reason `turn ended`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::expire`
+- `crates/mikage-orchestration/src/orchestrator.rs::recover`
+- `crates/mikage-orchestration/src/orchestrator.rs::cancel`
+
+**`approval.question`** Ask the user for text.
+
+Behaviour: an approval with `input` true is a question (Pi `input` and `editor`
+dialogs). It is answered with `answered` text. In the app the composer answers
+it (`app.composer.submit`); in `cli.run` the prompt reads `answer (blank to
+decline):`.
+
+Verify: unit; `--scene question` in the app.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::question`
+- `crates/mikage-protocol/src/state.rs::errors` (`does not take an answer`)
+
+Delegation and tasks
+--------------------
+
+**`task.delegate`** Start a child thread for a task.
+
+Behaviour:
+
+- `delegate {parent, harness, title, prompt, workspace}` creates a child thread
+  titled TITLE under PARENT in the same project, queues PROMPT as its first run
+  with origin `task`, records `task-created` (linking the parent's running run,
+  if any) and answers `delegated {run, task, thread}`.
+- `workspace` `shared` (default) reuses the parent's worktree; `worktree`
+  creates `DIR/worktrees/CHILD` on branch `mikage/CHILD` from the HEAD of the
+  parent's worktree, with setup (`worktree.setup`).
+- Limits: a thread may be at most 2 levels below a root thread (`threads may
+  delegate at most 2 levels deep`) and may have at most 4 running tasks
+  (``thread `ID` already has 4 running tasks``). An unknown harness fails with
+  ``harness `NAME` not found``.
+
+Verify: a fake agent that calls the `delegate_task` MCP tool; `t list` shows the
+child and `t list --json` shows its `parent`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_limits`
+- `crates/mikage-protocol/src/state.rs::task`
+
+**`task.wake`** Report a finished task to its parent.
+
+Behaviour:
+
+- When a task's run ends the task ends as `completed` (the result is the run's
+  last assistant message, cut to 8000 characters), `failed` (with the run's
+  message) or `cancelled`.
+- If the parent thread is open, has a harness, has not acknowledged the task and
+  is not blocked in `delegate_task` with `wait`, a wake run is queued in the
+  parent with origin `task` and the prompt:
+
+  ```
+  <task_result task="TASK" thread="CHILD" title="TITLE" status="STATUS">
+  BODY
+  </task_result>
+  ```
+
+- The wake runs like any queued run, after the parent's current turn.
+
+Verify: as `task.delegate`, with a fake child that answers `bar`; `t show
+$PARENT` then has a run whose prompt is the `task_result` block.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+
+**`task.acknowledge`** Skip the wake when the parent already read the result.
+
+Behaviour: reading a finished child's thread through `read_thread` acknowledges
+its task. A wake run for it that is still queued is cancelled; one not yet
+queued is never queued.
+
+Verify: a fake parent that calls `read_thread` on its finished child; `t show
+$PARENT` ends with a `[cancelled]` wake.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::acknowledge`
+- `crates/mikage-tools/src/read_thread.rs::read` (returns the acknowledged task)
+
+**`task.cancel`** Cancel a task and everything it started.
+
+Behaviour: cancelling a task cancels its child's queued or running runs and,
+recursively, every running task below it. The tasks end `cancelled`.
+
+Verify: a fake agent that calls `cancel_task`; `t list` shows the child and
+grandchild idle with `[Cancelled]` or `[cancelled]` runs.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::cancel_task`
+- `crates/mikage-tools/src/cancel_task.rs::cancel`
+
+**`task.message`** Send a message between related threads.
+
+Behaviour:
+
+- `message {from, thread, text, interrupt}` queues TEXT in THREAD with origin
+  `agent` (from FROM) using the thread's harness, and answers `run-queued`. With
+  `interrupt` the thread's running run is cancelled first.
+- A thread that has never had a session fails with ``thread `ID` has not started
+  a session yet``.
+
+Verify: a fake child that calls `send_message` to its parent; `t show $PARENT`
+shows the message as a run.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::message`
+- `crates/mikage-tools/src/send_message.rs::send`
+
+MCP tools
+---------
+
+Every agent session gets a `mikage` MCP server whose tools act on behalf of the
+session's thread (the caller). Tool failures are returned as MCP tool errors
+with the message shown; arguments are checked strictly and unknown fields are
+rejected.
+
+**`mcp.listener`** Serve MCP to local agents only.
+
+Behaviour:
+
+- `serve` binds a streamable HTTP MCP endpoint at `http://ADDRESS/mcp`. A
+  non-loopback `--mcp-address` fails with `` refusing to bind MCP listener to
+  non-loopback `ADDRESS` ``.
+- A request with an `Origin` header gets 403. A request without a `Bearer` token
+  issued to a live session gets 401.
+- The server's instructions explain the tools; with `exposure = "proxy"` they
+  add `Only some mikage tools are listed. Find the others with tool_search and
+  call them with tool_call.`
+
+Verify: `curl -X POST http://127.0.0.1:PORT/mcp` (port from `serve.log`) returns
+401; with `-H 'Origin: http://foo'`, 403.
+
+Coverage:
+
+- `crates/mikage-mcp/src/listener.rs::listener`
+
+**`mcp.credentials`** Scope each token to one session.
+
+Behaviour: a token is issued when a session starts and resolves to that
+session's thread, project, harness and exposure. Ending the session revokes it;
+later calls get 401.
+
+Verify: a fake agent that records its MCP token, then calls the endpoint after
+`t close`.
+
+Coverage:
+
+- `crates/mikage-mcp/src/credentials.rs::issue`
+- `crates/mikage-orchestration/src/orchestrator.rs::tools`
+- `crates/mikage-mcp/src/listener.rs::listener` (revoked token)
+
+**`mcp.exposure`** List tools directly or behind a search.
+
+Behaviour: with `direct` exposure (the default) all tools are listed. With
+`proxy`, only `cancel_task` and `delegate_task` are listed, plus `tool_search`
+(find tools by query) and `tool_call` (call one by `name` with `arguments`).
+`tool_call` errors: `` `name` must be a string ``, `` `arguments` must be an
+object ``, `` `tool_call` cannot call `tool_search` ``, `` unknown tool `NAME`
+``.
+
+Verify: unit; or a fake agent with `exposure = "proxy"` that lists tools.
+
+Coverage:
+
+- `crates/mikage-mcp/src/registry.rs::definitions`
+- `crates/mikage-mcp/src/registry.rs::proxy`
+- `crates/mikage-mcp/src/registry.rs::search`
+
+**`mcp.bridge`** Reach the HTTP endpoint over stdio.
+
+Behaviour: `mikage mcp-bridge` forwards each JSON-RPC message from stdin to
+`MIKAGE_MCP_URL` with the bearer token and writes responses to stdout. ACP
+agents without HTTP MCP support get this bridge (`harness.acp`).
+
+Verify: pipe an `initialize` request into `mikage mcp-bridge` with both
+variables set from a live session.
+
+Coverage:
+
+- `crates/mikage-mcp/src/bridge.rs::bridge`
+
+**`mcp.delegate_task`** Tool: start a child agent.
+
+Behaviour:
+
+- Arguments: `task` (required, the child's whole prompt), `title` (default the
+  first line of `task`, cut to 60 characters), `harness` (default the caller's),
+  `workspace` (`shared` or `worktree`), `wait` (default false), `timeout_ms`
+  (1000 to 45000, default 30000) and `request_id` (a retry with the same id from
+  the same session returns the first task).
+- Runs `task.delegate`. Output: `task_id`, `thread_id`, `run_id`, `status`
+  (`running`, `completed`, `failed` or `cancelled`) and `timed_out`. Without
+  `wait`, or when the wait times out, it adds `next`: `The result arrives in
+  this thread as a new message when the task finishes. Keep working or end your
+  turn; don't poll.` When a wait finishes in time it adds `result` and no wake
+  run is queued.
+- An invalid harness fails with `` invalid harness name `NAME` ``.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t show --json` on the affected threads.
+
+Coverage:
+
+- `crates/mikage-tools/src/delegate_task.rs::delegate`
+
+**`mcp.list_threads`** Tool: list threads in the caller's project.
+
+Behaviour: arguments `scope` (`project`, default, or `children` of the caller),
+`state` (`open`, default, `closed` or `any`) and `limit` (1 to 100, default 25).
+Lists newest first, each with `thread_id`, `title`, `status` (`working`, `idle`,
+`failed` or `closed`), `harness`, and when present `parent_thread_id`, `task_id`
+and `last_message` (cut to 500 characters). Other projects' threads are never
+listed.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t show --json` on the affected threads.
+
+Coverage:
+
+- `crates/mikage-tools/src/list_threads.rs::list`
+
+**`mcp.read_thread`** Tool: read a thread's recent turns.
+
+Behaviour: `thread_id` is a thread or task id in the caller's project; `runs` (1
+to 20, default 3) and `max_chars` (1000 to 50000, default 12000) bound the
+output. Returns `title`, `status`, `truncated` and the last runs with `prompt`,
+`status` and assistant `messages`. Fails with `` no thread or task `ID` ``
+outside the project. Reading a finished child acknowledges its task
+(`task.acknowledge`).
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t show --json` on the affected threads.
+
+Coverage:
+
+- `crates/mikage-tools/src/read_thread.rs::read`
+
+**`mcp.send_message`** Tool: message the parent or a descendant.
+
+Behaviour: arguments `thread_id`, `message`, `delivery` (`queue`, default, or
+`interrupt`) and `request_id`. The target must be the caller's parent or a
+thread started, directly or not, from the caller; otherwise ``thread `ID` is not
+a thread started from this thread or its parent``. Runs `task.message` and
+returns `run_id`, `thread_id` and `status` `queued` (the target was busy and
+delivery is `queue`) or `starting`.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t show --json` on the affected threads.
+
+Coverage:
+
+- `crates/mikage-tools/src/send_message.rs::send`
+
+**`mcp.cancel_task`** Tool: cancel a delegated task.
+
+Behaviour: `task_id` must belong to a thread at or below the caller; otherwise
+``task `ID` was not started from this thread``. Runs `task.cancel` and returns
+`task_id` and `status`. Annotated as destructive.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t show --json` on the affected threads.
+
+Coverage:
+
+- `crates/mikage-tools/src/cancel_task.rs::cancel`
+
+Worktrees and diffs
+-------------------
+
+**`worktree.add`** Give each thread its own checkout.
+
+Behaviour:
+
+- See `thread.create` for the path, branch and base. The `worktree_state` moves
+  from `adding` to `setup` (per command) to `ready`, or to `failed` with a
+  message.
+- Git failures are retried (`server.effects`); after the last attempt the state
+  is `failed` with the error text, for example `` `git worktree add -b mikage/ID
+  PATH` failed: STDERR ``.
+- Sends to a thread whose worktree failed fail with ``worktree for thread `ID`
+  failed: MESSAGE``.
+
+Verify: create a thread in a repository where branch `mikage/ID` cannot be
+created (for example a bare clone), then `t list --json` shows
+`{"type":"failed",...}` and `t send` fails the run with that message.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::base`
+- `crates/mikage-protocol/src/state.rs::worktree`
+- the failed-worktree send path: none
+
+**`worktree.setup`** Run project setup in new worktrees.
+
+Behaviour:
+
+- If the new worktree contains `.mikage.toml` with `setup = ["COMMAND", ...]`,
+  each command runs in order with `sh -c` in the worktree, with stdin closed and
+  `MIKAGE_ROOT` (the project root) and `MIKAGE_WORKTREE` set. Each records
+  `worktree-setup {command}` first.
+- A failing command stops setup and marks the worktree `failed` with ``setup
+  command `COMMAND` failed with exit status: N`` followed by the last 20 lines
+  of its output. Setup failures are not retried.
+- A malformed file fails with `` failed to parse `PATH/.mikage.toml` ``.
+
+Verify: commit a `.mikage.toml` with `setup = ["echo foo > bar"]`; after
+`cli.thread-new` the worktree has `bar`. With `setup = ["exit 3"]` the state is
+`failed`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/setup.rs::load`
+- `crates/mikage-orchestration/src/setup.rs::run`
+- `crates/mikage-orchestration/src/orchestrator.rs::base`
+
+**`worktree.remove`** Remove a closed thread's checkout.
+
+Behaviour: closing a thread runs `git worktree remove --force PATH` unless an
+open thread shares the path. Uncommitted work in it is discarded. A missing path
+is a no-op.
+
+Verify: `cli.thread-close`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+
+**`diff.changes`** Track each thread's changes.
+
+Behaviour: after every run ends the server diffs the thread's worktree against
+the thread's base (or the base of a thread sharing the worktree, else `HEAD`),
+counting committed, staged, unstaged and untracked (not ignored) changes. If the
+per-file `{path, additions, deletions}` list differs from the stored one,
+`worktree-changed` is recorded for every open thread on that worktree.
+
+Verify: a fake agent that writes a file in its working directory; after the run
+`t list --json` shows `changes` with that path and `additions`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::diff`
+- `crates/mikage-orchestration/src/repository.rs::diff`
+- `crates/mikage-protocol/src/state.rs::worktree_changed`
+
+**`diff.files`** Fetch the full diff.
+
+Behaviour: `diff {thread}` answers `diff {files}`, each with `path`,
+`additions`, `deletions` (both 0 for binary files) and its `git diff` `patch`,
+in git's order, and refreshes `diff.changes`. A thread whose worktree no longer
+exists has no files.
+
+Verify: protocol `diff`; the app's diff panel (`app.inspector`).
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::diff`
+- `crates/mikage-orchestration/src/repository.rs::diff`
+
+Desktop app
+-----------
+
+The desktop app, `mikage-ui`, is a client of the same protocol. Its surfaces are
+specified in `design/parity.md`; the entries below list the behaviour it
+guarantees. Element keys are given in backticks; `ID` stands for a thread, run
+or approval id. `--scene` starts from seeded state for screenshots and does not
+talk to a server.
+
+**`app.connect`** Attach to, replace, or start the server.
+
+Behaviour:
+
+- The app reads `MIKAGE_DATA/token` and connects to `MIKAGE_ADDRESS`. If a
+  server answers and its `mikage-build` matches the fingerprint of the `mikage`
+  binary next to `mikage-ui` (or that binary is missing), the app uses it.
+- If the build differs, the app sends `shutdown`, waits up to 5 seconds for the
+  connection to close, then kills the `mikage-pid` process, and starts its own
+  server.
+- With no server it starts `mikage --data DATA serve --address ADDRESS` in its
+  own process group, appending stderr to `DATA/serve.log`, and retries every 100
+  ms, 100 times. Failures show in the banner: `` mikage server did not start,
+  see `DATA/serve.log` ``, or ``an older mikage server on `ADDRESS` would not
+  stop; quit it and reopen mikage`` when only a different build answered.
+- Once attached it fetches harnesses, subscribes from the start of the log, and
+  shows `Connected` in the sidebar (`connection`); before that, `Connecting…`.
+
+Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
+shows `connection` reading `Connected` and `$DATA/serve.log` exists.
+
+Coverage:
+
+- `tests/ui.rs::send` and the other `tests/ui.rs` tests attach to a running
+  server of the same build; starting a server and replacing a stale one have
+  none
+
+**`app.offline`** Keep working when the server goes away.
+
+Behaviour: when the subscription ends the banner (`error`) shows `Lost
+connection to the mikage server.`, the sidebar shows `Offline`, running threads
+show status `Offline`, and the composer placeholder becomes `Offline. Your draft
+is kept.` Actions that need the server leave the draft in place and show `Not
+connected to the mikage server.` The app does not reconnect; reopen it.
+`error-dismiss` hides the banner.
+
+Verify: UI script that kills `serve` mid-run, then types into `composer` and
+presses Enter.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::receive`
+- `crates/mikage-ui/src/state.rs::submit`
+- `crates/mikage-ui/src/state.rs::question` (offline error)
+- `crates/mikage-ui/src/component/composer.rs::unavailable`
+
+**`app.errors`** Show server errors.
+
+Behaviour: any command that fails shows its error text in the banner (`banner`,
+`error`), for example `` server error: thread `ID` uses harness `codex` ``.
+`error-dismiss` clears it.
+
+Verify: unit; UI script that settles a thread with a live session
+(`app.sidebar.settle`).
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::receive`
+
+**`app.project.open`** Add a project.
+
+Behaviour:
+
+- With no projects the main area shows `empty` with `Point me at a folder.` and
+  `open-folder` (⌘O), which opens a folder dialog.
+- `add-project` in the sidebar toggles a `path` field (`Open a folder by path`).
+  Submitting it expands a leading `~`, opens the project (`project.open`) and
+  selects it.
+- ⌘O and the `Add project` palette action open the folder dialog.
+
+Verify: UI script: click `add-project`, focus `path`, type `$REPO`, Enter; the
+tree shows the hero `What should we build in NAME?`.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::expand_home`
+
+**`app.sidebar`** List threads.
+
+Behaviour:
+
+- Root threads are grouped by project and sorted by recency, each followed by
+  its children, indented. Each row (`thread-ID`) shows a project chip, the time
+  since the last activity (a live clock while working or waiting), the title,
+  and a status word: `Waiting for you`, `Working`, `Failed`, `New answer`,
+  `Stopped` or `Offline`; idle threads show their harness, or `New` before the
+  first session.
+- Status precedence: a pending approval is `Waiting for you`; else a queued or
+  running last run is `Working` (`Offline` when disconnected); else an unread
+  last run is `Stopped` (cancelled), `New answer` (completed) or `Failed`; else
+  idle.
+- `now-row` shows the count of waiting threads, or else of working ones.
+  `settled` toggles the shelf of closed threads under `settled-heading`.
+- Clicking a row selects the thread. ⌘1 to ⌘9 select the numbered rows. ⌘B,
+  `hide-sidebar` and `show-sidebar` toggle the sidebar.
+
+Verify: UI script: create two threads, click `thread-ID`, read `crumb` in the
+tree.
+
+Coverage:
+
+- `tests/ui.rs::transcript` (tap `thread-ID`, read `crumb`)
+- `crates/mikage-ui/src/state.rs::threads`
+- `crates/mikage-ui/src/component/status.rs::of_thread`
+- `crates/mikage-ui/src/component/status.rs::rank`
+- `crates/mikage-ui/src/view.rs::select_thread`
+- `crates/mikage-ui/src/view.rs::shortcuts` (⌘B)
+- `crates/mikage-ui/src/view.rs::palette` (⌘1)
+
+**`app.sidebar.settle`** Settle a thread.
+
+Behaviour: hovering a row reveals `settle-ID` (`Settle`); it, ⇧⌘S and the
+`Settle thread` action send `end-session` for each of the thread's running
+sessions, then `close-thread`, like `cli.thread-close`. The thread moves to the
+`Settled N` shelf.
+
+Verify: UI script: send a prompt, wait for the answer, hover the row, click
+`settle-ID`; `mikage thread list` shows the thread `closed`.
+
+Coverage:
+
+- `tests/ui.rs::settle` (a thread with a live session)
+
+**`app.hero`** Start a thread in a project.
+
+Behaviour: selecting a project (or the first project when nothing is selected)
+shows `hero`: `What should we build in NAME?`, the composer, and the project's
+three most recent threads (`recent-ID`). ⌘N, `new-thread` and the `New thread`
+action select the current project's hero.
+
+Verify: UI script: ⌘N, then read `hero` in the tree.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::shortcuts` (⌘N)
+- `crates/mikage-ui/src/view.rs::now` (⌘N from Now)
+
+**`app.composer.submit`** Send a prompt.
+
+Behaviour:
+
+- Enter in `composer` submits the trimmed text; empty text does nothing.
+- If the thread has a pending question, the text answers it.
+- If the selected thread has a running run, nothing is sent and the draft stays.
+- On the hero it creates a thread titled with the prompt on the chosen base
+  branch, selects it, applies the model choices made in the picker
+  (`configure`), then sends the prompt with the chosen harness. In a thread it
+  sends to that thread. The composer and the cached file list are cleared.
+- `send` reflects the state: send, empty, busy, stop or stopping.
+
+Verify: UI script: focus `composer`, type `foo`, Enter; `t list` shows a thread
+titled `foo` with a run.
+
+Coverage:
+
+- `tests/ui.rs::send` (in a thread; the hero path, which creates a thread, has
+  none)
+- `crates/mikage-ui/src/state.rs::submit` (offline path only)
+- `crates/mikage-ui/src/component/send_state.rs::new`
+- `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
+
+**`app.composer.branch`** Pick the base for a new thread.
+
+Behaviour: on the hero, `branch` shows the current branch and opens a menu of up
+to 40 branches from `project.branches`; choosing one sets the base for the next
+thread. The choice is cleared when the selection changes.
+
+Verify: UI script: click `branch`, click a branch row, submit; `t list --json`
+shows `base` at that branch's commit.
+
+Coverage: none.
+
+**`app.composer.slash`** Complete commands and files.
+
+Behaviour:
+
+- Typing `/` at the start of the composer lists the session's slash commands
+  matching the text up to the first space (`slash-menu`, rows `slash-N`); with
+  none, `No matching command.`
+- Typing `@` starts a file mention: the app fetches `project.files` for the
+  thread (or project) once and lists up to 50 matches, showing `Searching
+  workspace files...` until they arrive and `No matching files.` when none
+  match.
+- Up and Down move, Enter or Tab insert `/NAME` or `@PATH` followed by a space,
+  Escape dismisses the menu for the current text. Clicking a row inserts it.
+
+Verify: `--scene slash`; or UI script: type `@`, wait, Tab; read `composer`.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::completions`
+
+**`app.composer.strip`** Show run status and harness problems.
+
+Behaviour:
+
+- While the thread works, `strip` shows `Working` or `Thinking`, the elapsed
+  time, the latest tool, and `esc to stop`; while it waits, `Waiting for you`
+  and a review button. The composer placeholder becomes `Running · esc to stop`.
+- `notice` shows `Sign in to NAME` or `NAME is unavailable` from the harness
+  probe. `worktree-notice` shows `Creating worktree`, `Setting up` or `Worktree
+  setup failed`.
+
+Verify: `--scene thinking`; UI script against a fake harness that is not signed
+in.
+
+Coverage:
+
+- `crates/mikage-ui/src/component/composer.rs::unavailable`
+- `crates/mikage-ui/src/component/activity.rs::label`
+- `crates/mikage-ui/src/component/elapsed.rs::clock`
+
+**`app.stop`** Stop a run.
+
+Behaviour: Escape (when the picker is closed, the composer is empty and `path`
+is not focused), `stop` and the stop state of `send` cancel the thread's running
+run. The button shows `stopping` for up to 10 seconds or until the run ends; a
+failed cancel clears it.
+
+Verify: UI script: send `wait`, press Escape; `t show` ends with `[Cancelled]`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::escape`
+- `crates/mikage-ui/src/state.rs::stopping`
+
+**`app.picker`** Choose harness, model, reasoning and mode.
+
+Behaviour:
+
+- `model-picker` opens `model-menu` with a harness rail (`rail-NAME`), a search
+  field (`model-search`), models (`model-NAME-VALUE`), reasoning levels
+  (`level-VALUE`), other settings (`setting-ID`) and a mode control
+  (`picker-mode`). Options come from the thread's latest session, or the
+  harness's latest session anywhere.
+- Choosing a model in another harness switches the harness and clears earlier
+  choices. In a thread whose harness is locked, other rails are disabled with
+  the tip `Start a new thread to switch harnesses`.
+- In a thread, choices send `configure` (`harness.config`); on the hero they are
+  kept and applied to the next thread.
+- Up, Down and Enter choose from the filtered list; Escape or `picker-scrim`
+  closes it.
+
+Verify: `--scene picker`; UI script clicking `model-picker` then a `model-...`
+row; `t list --json` shows `config`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::picker`
+- `crates/mikage-ui/src/state.rs::options`
+- `crates/mikage-ui/src/component/picker.rs::shorten`
+
+**`app.approval`** Answer approvals in the app.
+
+Behaviour:
+
+- The thread's pending approval shows as `approval-ID` with `N of M` when
+  several are waiting, the harness and a clock, and a button per allow option
+  (`approval-ID-OPTION`). `approval-ID-more` opens the remaining options and
+  Decline.
+- Enter allows once (when nothing is focused or the card is), ⌘Enter allows
+  always, ⌘Backspace rejects once; these do nothing while typing in a field, or
+  when the approval has no option of that kind. Shift+Enter is not handled.
+- A question shows `approval-ID-answer` and is answered from the composer
+  (`approval.question`).
+- ⇧⌘A and `Go to what needs you` focus the current thread's approval if one
+  waits, else select the next thread that needs you.
+
+Verify: `--scene approval`; UI script against a fake agent that asks permission:
+press Enter, then `t show` shows the run continuing.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::approve`
+- `crates/mikage-ui/src/view.rs::shortcuts` (⇧⌘A)
+- `crates/mikage-ui/src/state.rs::question`
+
+**`app.palette`** Search commands, projects and threads.
+
+Behaviour:
+
+- ⌘K (or `search`) opens `palette` with `palette-input` (`Search commands,
+  projects, and threads...`), grouped under `palette-group-Actions`,
+  `palette-group-Projects` and `palette-group-Threads`; rows are `palette-N` and
+  `palette-footer` shows key hints. Threads that need you sort first.
+- Actions are listed only when available: `New thread` (⌘N), `Add project` (⌘O),
+  `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Copy thread` (⇧⌘C),
+  `Settle thread` (⇧⌘S), `Toggle thread details`, `Toggle diff panel` (⌘D) and
+  `Toggle sidebar` (⌘B).
+- A query that matches nothing reads `Nothing called "QUERY".`; when a project
+  is selected it also offers `New thread "QUERY"`, which opens the project's
+  hero with QUERY in the composer.
+- Up, Down and Enter choose; Escape, ⌘K or `palette-scrim` close it.
+
+Verify: `--scene palette`; UI script: ⌘K, type, Enter.
+
+Coverage:
+
+- `tests/ui.rs::palette`
+- `crates/mikage-ui/src/view.rs::palette`
+
+**`app.copy`** Copy a thread as markdown.
+
+Behaviour: ⇧⌘C and `Copy thread` copy `# TITLE`, then for each run `## You` with
+the prompt and `## Agent` with its messages joined by blank lines (left out when
+there are none).
+
+Verify: unit.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::markdown`
+
+**`app.retry`** Retry a failed run.
+
+Behaviour: when the thread's last run failed, `run-ID/retry`, ⌘R and `Retry
+failed run` send the same prompt again to the thread, unless a run is already
+running.
+
+Verify: `--scene failed`; UI script against a fake agent that fails once,
+clicking `run-ID/retry`.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::retry`
+
+**`app.transcript`** Show a thread's runs.
+
+Behaviour:
+
+- `transcript` scrolls with new output while at the bottom. Each run (`run-ID`)
+  shows the prompt in a user bubble; agent-sent runs show `From TITLE`; task
+  runs show the task line and the result.
+- A finished run folds its steps under `run-ID/fold` (`Worked for DURATION`);
+  edits and failures stay visible. Steps group into summaries such as `Ran N
+  commands` and `Explored ...`, with tools (`run-ID/tool-N`), file changes with
+  line counts (`run-ID/change-N`) and thoughts (`run-ID/thought-N`). A pending
+  approval adds `Waiting for you · TITLE`.
+- `run-ID/footer` explains unusual endings: `Stopped`, `Hit the token limit`,
+  `Hit the turn limit`, `Ended` and `The model declined`. Failed runs show
+  `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
+  `run-ID/copy`. Cancelled and queued runs show `run-ID/note`.
+- `task-ID` rows open the child thread.
+
+Verify: `--scene demo`; UI script against a fake agent that streams a tool call
+and a message, reading `run-ID/...` keys from the tree.
+
+Coverage:
+
+- `tests/ui.rs::transcript`
+- `crates/mikage-ui/src/component/step.rs::live`
+- `crates/mikage-ui/src/component/step.rs::plan`
+- `crates/mikage-ui/src/component/work_kind.rs::infer`
+- `crates/mikage-ui/src/component/work_kind.rs::of`
+- `crates/mikage-ui/src/component/change.rs::new`
+- `crates/mikage-ui/src/component/task.rs::label`
+- `crates/mikage-ui/src/component/elapsed.rs::prose`
+- `crates/mikage-ui/src/state.rs::replayed_timing`
+- `crates/mikage-ui/src/state.rs::toggle`
+
+**`app.details`** Show thread details.
+
+Behaviour: `toggle-details` and `Toggle thread details` show `details` when the
+window is at least 996 points wide: `details-worktree` reveals the worktree in
+Finder, `details-editor` opens it in the chosen installed editor (`Open in
+NAME`; Zed, Cursor, VS Code, Xcode or Finder), `details-editors` chooses the
+editor, and `details-changes` (`Changes`, `Uncommitted`, `+N −N`) toggles the
+diff panel.
+
+Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
+`inspector`.
+
+Coverage: none.
+
+**`app.inspector`** Review the diff.
+
+Behaviour: ⌘D, `toggle-panel` and `details-changes` toggle `inspector` for the
+selected thread. It fetches `diff.files` when shown, when the selection changes
+and when the thread's changes change, and lists files (`inspector-files`,
+`change-PATH`) under a summary: `No changes`, `1 file  +A −D` or `N files  +A
+−D`. Hunks show up to 600 lines, then `N more lines`; binary files show `Binary
+file`. `close-inspector` hides it.
+
+Verify: `--scene inspector`; UI script after a fake agent writes a file: ⌘D,
+read `change-PATH`.
+
+Coverage:
+
+- `crates/mikage-ui/src/component/inspector.rs::hunks`
+
+**`app.now`** Triage everything in one place.
+
+Behaviour:
+
+- ⌘0 and `now-row` open `now` with lanes `now-lane-0` (Needs you), `now-lane-1`
+  (Working) and `now-lane-2` (Recent, threads finished in the last 24 hours),
+  rows `now-ID`, and the hint `now-hint`: `j k move · ↩ allow once · ⌘↩ always ·
+  ⌘⌫ reject · o open`. With nothing to show it reads `All quiet.` with
+  `quiet-new-thread`.
+- The approval of the waiting row under the cursor is shown inline and answered
+  with the `app.approval` keys. j and k move the cursor, o opens the thread;
+  clicking a waiting row moves the cursor, clicking another row opens it.
+- The header shows `now-summary` (`N working · N waiting`).
+
+Verify: `--scene now`; UI script: ⌘0, j, Enter.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::now`
+
+**`app.unread`** Mark answers read.
+
+Behaviour: while the window is focused and connected, selecting a thread whose
+newest finished run is unread sends `view-thread` (`thread.view`) once per run;
+its status word then clears.
+
+Verify: UI script: let a run finish while another thread is selected, then click
+`thread-ID`; `t list --json` shows `viewed`.
+
+Coverage: none. `crates/mikage-protocol/src/state.rs::unread` covers the server
+side (`thread.view`).
+
+**`app.notify`** Notify when the window is in the background.
+
+Behaviour:
+
+- While the window is not focused, live events post a system notification titled
+  with the thread's title: `Needs approval: TITLE` for an approval in any
+  thread; the first non-blank line of the answer (up to 140 characters, or
+  `Finished`) when a root thread's run completes, but not when it was cancelled;
+  `Failed: MESSAGE` when a root thread's run fails. Clicking a notification
+  selects its thread.
+- The dock badge shows the number of threads with a pending approval, and clears
+  at zero.
+
+Verify: unit; badge and notifications need a real window.
+
+Coverage:
+
+- `crates/mikage-ui/src/alert.rs::new`
+- `crates/mikage-ui/src/state.rs::threads` (attention count)
+
+Gaps
+----
+
+Flows with no test, or with their riskiest path untested, most dangerous first.
+The tag says which layer should cover each one.
+
+1. `app.connect` [UI script]: starting a server when none runs and replacing a
+   server of a different build. A mistake here leaves two servers on one
+   database. The UI tests only attach to a server of the same build.
+2. `server.recover` [e2e]: a run or approval in flight when `serve` is killed
+   should come back as `server restarted`. `tests/restart.rs::restart` only
+   restarts between runs.
+3. `approval.request`, `approval.resolve`, `cli.run` [e2e]: the fake agent never
+   asks permission, so no e2e test answers or declines an approval, over the CLI
+   prompt or the protocol.
+4. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup command
+   should fail the next send with ``worktree for thread `ID` failed: MESSAGE``;
+   `.mikage.toml` setup has no e2e test.
+5. `task.delegate`, `task.wake`, `task.message`, `task.cancel`, `mcp.*` [e2e]:
+   tools are tested against the orchestrator, not through a real agent calling
+   `mcp.listener` or `mcp-bridge`.
+6. `cli.thread-watch` [e2e]: used by tests to wait, but its streamed output and
+   `--json` lines are not asserted.
+7. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
+   script]: creating a thread from the hero, with a base branch and picker
+   choices, and `Repository::branches` ordering and filtering.
+8. `cli.thread-config`, `harness.config` [e2e]: listing and setting options
+   needs a fake agent that reports config options.
+9. `app.unread` [unit]: the app sends `view-thread` once per run, only while
+    focused and connected.
+10. `run.queue`, `run.handoff` [e2e]: a second send while the first runs, and
+    the handoff text the agent receives after a restart.
+11. `app.details` [UI script]: the details card, editor chooser and changes
+    toggle.
+12. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
+    `--json` and the error messages.
+13. `server.serve` [e2e]: default addresses and `failed to bind`.
+14. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
+15. `app.notify` [unit]: the dock badge count and notification clicks.
+16. `cli.mcp-bridge` [e2e]: the missing-variable errors.

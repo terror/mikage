@@ -58,6 +58,10 @@ fn settle() {
 
   let thread = server.thread(&["new", "foo"]).trim().to_owned();
 
+  server.thread(&["send", &thread, "baz"]);
+
+  server.show(&thread, "EndTurn");
+
   server.ui(
     &json!([
       {"t": 0.5, "type": "move", "key": format!("thread-{thread}")},
