@@ -49,7 +49,7 @@ pub(crate) fn hero(
         .px(space::SPACE_3)
         .gap(space::SPACE_0_5)
         .child(
-          text(format!("Recent in {name}"))
+          text("Recents")
             .font(typography::LABEL)
             .color(p.ink_tertiary)
             .px(space::SPACE_2)

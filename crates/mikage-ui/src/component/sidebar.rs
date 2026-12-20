@@ -499,11 +499,8 @@ pub(crate) fn thread_row(
   };
 
   let word = match status {
-    Status::Idle => thread
-      .harness
-      .as_ref()
-      .map_or_else(|| "New".to_owned(), ToString::to_string),
-    status => status.word().to_owned(),
+    Status::Idle if thread.harness.is_none() => "New",
+    status => status.word(),
   };
 
   col()

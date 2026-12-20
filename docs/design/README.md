@@ -996,7 +996,7 @@ The default view when nothing is selected, using the last project.
   (fallback: solid underline in `line.strong`). Its top sits at 34% of the pane height.
 - Composer centred 20 below, column width, placeholder "Describe a task", footer chips: harness
   and "New worktree from main".
-- 24 below the composer: "Recent in mikage" in `label` `ink.tertiary`, then up to 3 thread rows
+- 24 below the composer: "Recents" in `label` `ink.tertiary`, then up to 3 thread rows
   (same component as the sidebar, 30 tall) so the screen doubles as "continue where you left off".
 - On first send the composer moves to the dock with `motion.morph`
   (`El::matched("composer").matched_motion(..)` **[verify]**) while the headline and recents
