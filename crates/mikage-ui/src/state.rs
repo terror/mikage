@@ -5,6 +5,7 @@ const OFFLINE: &str = "Not connected to the mikage server.";
 const STOP_TIMEOUT: i64 = 10_000;
 
 pub(crate) struct State {
+  pub(crate) adding: Visibility,
   pub(crate) alerts: Vec<Alert>,
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) badge: u32,
@@ -39,6 +40,7 @@ pub(crate) struct State {
   pub(crate) search: TextEdit,
   pub(crate) selection: Selection,
   pub(crate) sender: mpsc::Sender<Message>,
+  pub(crate) settled: Visibility,
   pub(crate) sidebar: Visibility,
   pub(crate) slash: Highlight,
   pub(crate) stopping: HashMap<RunId, i64>,
@@ -53,6 +55,18 @@ pub(crate) struct State {
 impl State {
   pub(crate) fn active(&self) -> HarnessName {
     self.locked().unwrap_or(&self.harness).clone()
+  }
+
+  pub(crate) fn active_at(&self, thread: ThreadId) -> i64 {
+    self
+      .model
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.thread == thread)
+      .filter_map(|(id, _)| id.unix_ms())
+      .chain(thread.unix_ms())
+      .max()
+      .unwrap_or_default()
   }
 
   pub(crate) fn advance(&mut self, forward: bool) {
@@ -226,6 +240,13 @@ impl State {
     }
 
     self.configure(option, value);
+  }
+
+  pub(crate) fn close(&mut self, thread: ThreadId) {
+    self.spawn(move |client, _| async move {
+      client.close_thread(thread).await?;
+      Ok(())
+    });
   }
 
   pub(crate) fn complete(&mut self, index: usize) -> bool {
@@ -501,6 +522,7 @@ impl State {
     let (sender, receiver) = mpsc::channel();
 
     Self {
+      adding: Visibility::Hidden,
       alerts: Vec::new(),
       asked: HashMap::new(),
       badge: 0,
@@ -533,6 +555,7 @@ impl State {
       review: false,
       scrolled: Live::new(0.0),
       search: TextEdit::default(),
+      settled: Visibility::Hidden,
       selection: Selection::None,
       sender,
       sidebar: Visibility::Shown,
@@ -755,6 +778,27 @@ impl State {
       }
       Message::Select(selection) => self.select(selection),
     }
+  }
+  pub(crate) fn recent(&self, settled: bool) -> Vec<(ThreadId, Status)> {
+    let threads = self.model.threads();
+
+    let mut roots = threads
+      .iter()
+      .filter(|(_, thread)| {
+        (thread.state == ThreadState::Closed) == settled
+          && thread
+            .parent
+            .is_none_or(|parent| !threads.contains_key(&parent))
+      })
+      .map(|(id, _)| *id)
+      .collect::<Vec<ThreadId>>();
+
+    roots.sort_by_key(|thread| Reverse(self.active_at(*thread)));
+
+    roots
+      .into_iter()
+      .flat_map(|root| self.lineage(root))
+      .collect()
   }
 
   fn record(&mut self, record: &Record, now: i64) {

@@ -19,6 +19,15 @@ macro_rules! id {
       pub fn generate() -> Self {
         Self(Uuid::now_v7())
       }
+
+      #[must_use]
+      pub fn unix_ms(&self) -> Option<i64> {
+        let (seconds, nanos) = self.0.get_timestamp()?.to_unix();
+
+        i64::try_from(seconds)
+          .ok()
+          .map(|seconds| seconds * 1000 + i64::from(nanos / 1_000_000))
+      }
     }
 
     impl Display for $name {

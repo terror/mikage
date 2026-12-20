@@ -68,7 +68,3 @@ fn glyph(theme: &Theme, status: Status, spin: bool) -> El {
 pub(crate) fn status_glyph(theme: &Theme, status: Status) -> El {
   glyph(theme, status, true)
 }
-
-pub(crate) fn still(theme: &Theme, status: Status) -> El {
-  glyph(theme, status, false)
-}

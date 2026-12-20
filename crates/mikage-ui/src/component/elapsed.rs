@@ -2,6 +2,17 @@
 pub(crate) struct Elapsed(pub(crate) u64);
 
 impl Elapsed {
+  pub(crate) fn ago(self) -> String {
+    let Self(seconds) = self;
+
+    match seconds {
+      0..60 => "now".into(),
+      60..3_600 => format!("{}m", seconds / 60),
+      3_600..86_400 => format!("{}h", seconds / 3_600),
+      _ => format!("{}d", seconds / 86_400),
+    }
+  }
+
   pub(crate) fn between(start: i64, end: i64) -> Self {
     Self(u64::try_from((end - start).max(0) / 1000).unwrap_or_default())
   }
@@ -38,6 +49,20 @@ impl Elapsed {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn ago() {
+    #[track_caller]
+    fn case(seconds: u64, expected: &str) {
+      assert_eq!(Elapsed(seconds).ago(), expected);
+    }
+
+    case(59, "now");
+    case(60, "1m");
+    case(3_599, "59m");
+    case(7_200, "2h");
+    case(172_800, "2d");
+  }
 
   #[test]
   fn between() {

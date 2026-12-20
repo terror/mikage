@@ -1,96 +1,12 @@
 use super::*;
 
-const INDENT: f32 = 16.0;
+const INDENT: f32 = 12.0;
+
+const META: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
+
+const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
 pub(crate) const WIDTH: f32 = 256.0;
-
-fn footer(s: &State, theme: &Theme) -> El {
-  let p = theme.palette;
-
-  let breathing = |word: &'static str| {
-    (
-      word,
-      el()
-        .size(6.0, 6.0)
-        .radius(radius::FULL)
-        .box_shadow(shadow::ring(p.ink_tertiary))
-        .looping(LoopSpec::opacity(
-          motion::BREATHE_PERIOD,
-          0.0,
-          motion::BREATHE_LOW,
-          1.0,
-        )),
-    )
-  };
-
-  let (word, dot) = if s.connection.is_some() {
-    (
-      "Connected",
-      el()
-        .size(6.0, 6.0)
-        .radius(radius::FULL)
-        .fill(p.ink_tertiary),
-    )
-  } else if s.offline {
-    breathing("Offline")
-  } else {
-    breathing("Connecting…")
-  };
-
-  let (mut working, mut waiting) = (0, 0);
-
-  for thread in s.model.threads().keys() {
-    match Status::of_thread(s, *thread) {
-      Status::NeedsYou => waiting += 1,
-      Status::Working => working += 1,
-      _ => {}
-    }
-  }
-
-  let counts = [(Status::NeedsYou, waiting), (Status::Working, working)]
-    .into_iter()
-    .filter(|(_, count)| *count > 0)
-    .map(|(status, count)| {
-      row()
-        .gap(space::SPACE_0_5)
-        .center_y()
-        .help(format!("{count} {}", status.word().to_lowercase()))
-        .child(
-          text(count.to_string())
-            .font(typography::MONO_SM)
-            .color(p.ink_tertiary),
-        )
-        .child(status_glyph::still(theme, status))
-    });
-
-  col().w_full().child(hairline(p.line)).child(
-    row()
-      .key("connection")
-      .w_full()
-      .h(40.0)
-      .pl(space::SPACE_4 - 2.0)
-      .pr(space::SPACE_4)
-      .gap(space::SPACE_1_5)
-      .center_y()
-      .child(logo::logo(18.0, p.ink_strong, p.bg_sidebar, p.logo_cheek))
-      .child(
-        text("mikage")
-          .font(typography::UI_STRONG)
-          .color(p.ink_secondary),
-      )
-      .child(el().grow(1.0))
-      .child(row().gap(space::SPACE_2).center_y().children(counts))
-      .child(
-        el()
-          .size(14.0, 14.0)
-          .center()
-          .ml(space::SPACE_1_5)
-          .label(word)
-          .help(format!("{word} · {}", Backend::address()))
-          .child(dot),
-      ),
-  )
-}
 
 fn path(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
@@ -126,57 +42,6 @@ fn path(s: &State, theme: &Theme) -> El {
           .on_edit(|s: &mut State| &mut s.path)
           .on_submit(|s: &mut State, _| s.open_project()),
       ),
-  )
-}
-
-fn project(
-  s: &State,
-  theme: &Theme,
-  id: ProjectId,
-  first: bool,
-  now: i64,
-) -> El {
-  let p = theme.palette;
-
-  let project = &s.model.projects()[&id];
-
-  let header = row()
-    .key(format!("project-{id}"))
-    .w_full()
-    .h(28.0)
-    .mt(if first { 0.0 } else { space::SPACE_5 })
-    .pl(space::SPACE_2)
-    .pr(space::SPACE_1)
-    .center_y()
-    .radius(radius::SM)
-    .hover_group()
-    .help(project.root.to_string())
-    .child(
-      text(project.name.clone())
-        .font(typography::LABEL)
-        .color(p.ink_tertiary)
-        .truncate_fade()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
-    )
-    .child(
-      el()
-        .size(20.0, 20.0)
-        .center()
-        .radius(radius::SM)
-        .hover_fill(p.fill_hover)
-        .group_opacity(0.0, 1.0)
-        .label("New thread")
-        .help(format!("New thread in {}", project.name))
-        .child(icon(&glyph::PLUS, 12.0).color(p.ink_tertiary)),
-    )
-    .on_press(move |s: &mut State| s.select(Selection::Project(id)));
-
-  col().w_full().gap(space::SPACE_0_5).child(header).children(
-    s.threads(id).into_iter().map(|(thread, status)| {
-      thread_row(s, theme, "thread", thread, status, now)
-    }),
   )
 }
 
@@ -269,55 +134,206 @@ fn now_row(s: &State, theme: &Theme) -> El {
     .on_press(|s: &mut State| s.select(Selection::Now))
 }
 
-fn search(theme: &Theme) -> El {
+fn badge(theme: &Theme, name: &str) -> El {
   let p = theme.palette;
+
+  let initial = name
+    .chars()
+    .next()
+    .map_or_else(String::new, |initial| initial.to_uppercase().to_string());
+
+  el()
+    .size(14.0, 14.0)
+    .center()
+    .radius(3.5)
+    .fill(p.fill_selected)
+    .child(
+      text(initial)
+        .font(TextStyle::new(8.5, 700.0).lh(10.0))
+        .color(p.ink_secondary),
+    )
+}
+
+fn footer(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let breathing = |word: &'static str| {
+    (
+      word,
+      el()
+        .size(6.0, 6.0)
+        .radius(radius::FULL)
+        .box_shadow(shadow::ring(p.ink_tertiary))
+        .looping(LoopSpec::opacity(
+          motion::BREATHE_PERIOD,
+          0.0,
+          motion::BREATHE_LOW,
+          1.0,
+        )),
+    )
+  };
+
+  let (word, dot) = if s.connection.is_some() {
+    (
+      "Connected",
+      el()
+        .size(6.0, 6.0)
+        .radius(radius::FULL)
+        .fill(p.ink_tertiary),
+    )
+  } else if s.offline {
+    breathing("Offline")
+  } else {
+    breathing("Connecting…")
+  };
+
+  let closed = s.recent(true).len();
+
+  col()
+    .w_full()
+    .px(space::SPACE_2)
+    .pb(space::SPACE_2)
+    .child(
+      row()
+        .key("settled")
+        .w_full()
+        .h(32.0)
+        .px(space::SPACE_2_5)
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .radius(radius::SM)
+        .hover_fill(p.fill_hover)
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .child(
+          text("Settled")
+            .font(typography::LABEL)
+            .color(p.ink_secondary)
+            .grow(1.0),
+        )
+        .child(
+          text(closed.to_string())
+            .font(typography::CAPTION)
+            .color(p.ink_secondary),
+        )
+        .child({
+          let chevron = icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary);
+          if s.settled == Visibility::Shown {
+            chevron.rotate(FRAC_PI_2)
+          } else {
+            chevron
+          }
+        })
+        .on_press(|s: &mut State| s.settled = s.settled.toggle()),
+    )
+    .child(
+      row()
+        .key("connection")
+        .w_full()
+        .h(32.0)
+        .px(space::SPACE_2_5)
+        .gap(space::SPACE_2)
+        .center_y()
+        .label(word)
+        .help(format!("{word} · {}", Backend::address()))
+        .child(el().size(14.0, 14.0).center().child(dot))
+        .child(text(word).font(typography::CAPTION).color(p.ink_tertiary)),
+    )
+}
+
+fn search(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let action = |key: &str, glyph: &'static Icon, help: &str| {
+    icon_button::icon_button(theme, key, glyph, 28.0, help).radius(radius::MD)
+  };
 
   row()
     .key("search-row")
     .w_full()
-    .h(32.0)
-    .mb(space::SPACE_1)
-    .px(space::SPACE_2)
-    .gap(space::SPACE_2)
+    .h(28.0)
+    .mb(space::SPACE_2_5)
+    .gap(space::SPACE_0_5)
     .center_y()
-    .radius(radius::MD)
-    .fill(p.fill_hover)
-    .child(icon(&glyph::SEARCH, 14.0).color(p.ink_tertiary))
     .child(
-      text("Search or jump")
-        .font(typography::UI)
-        .color(p.ink_tertiary)
-        .grow(1.0),
+      row()
+        .key("search")
+        .h_full()
+        .grow(1.0)
+        .px(space::SPACE_2)
+        .gap(space::SPACE_2)
+        .center_y()
+        .radius(radius::MD)
+        .hover_fill(p.fill_hover)
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .help("Search  ⌘K")
+        .child(icon(&glyph::SEARCH, 16.0).color(p.ink_secondary))
+        .child(text("Search").font(typography::BODY).color(p.ink_secondary))
+        .on_press(|s: &mut State, tx: &mut Tx| {
+          s.palette = Visibility::Shown;
+          s.choice = 0;
+          s.query = TextEdit::default();
+          tx.focus_when_shown("palette-input", false);
+        }),
     )
-    .child(keycap::keycap(theme, &["⌘", "K"]))
-    .on_press(|s: &mut State, tx: &mut Tx| {
-      s.palette = Visibility::Shown;
-      s.choice = 0;
-      s.query = TextEdit::default();
-      tx.focus_when_shown("palette-input", false);
-    })
+    .child(
+      action("add-project", &glyph::FOLDER, "Open a folder")
+        .fill(if s.adding == Visibility::Shown {
+          p.fill_hover
+        } else {
+          Color::TRANSPARENT
+        })
+        .on_press(|s: &mut State, tx: &mut Tx| {
+          s.adding = s.adding.toggle();
+          if s.adding == Visibility::Shown {
+            tx.focus_when_shown("path", false);
+          }
+        }),
+    )
+    .children(s.project().map(|project| {
+      action("new-thread", &glyph::COMPOSE, "New thread  ⌘N").on_press(
+        move |s: &mut State| {
+          s.select(Selection::Project(project));
+        },
+      )
+    }))
 }
 
 pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
   let p = theme.palette;
 
-  let projects = s.projects();
-
-  let list = col()
-    .key("projects")
+  let mut list = col()
+    .key("threads")
     .w_full()
     .px(space::SPACE_2)
-    .pt(space::SPACE_2)
+    .pt(space::SPACE_2_5)
     .pb(space::SPACE_4)
-    .child(search(theme))
-    .child(now_row(s, theme))
-    .child(el().h(space::SPACE_5))
+    .gap(space::SPACE_0_5)
+    .child(search(s, theme))
     .children(
-      projects
-        .iter()
-        .enumerate()
-        .map(|(i, id)| project(s, theme, *id, i == 0, now)),
-    );
+      (s.adding == Visibility::Shown || s.model.projects().is_empty())
+        .then(|| path(s, theme)),
+    )
+    .child(now_row(s, theme))
+    .child(el().key("now-gap").h(space::SPACE_2))
+    .children(s.recent(false).into_iter().map(|(thread, status)| {
+      thread_row(s, theme, "thread", thread, status, now)
+    }));
+
+  if s.settled == Visibility::Shown {
+    list = list
+      .child(
+        text("Settled")
+          .key("settled-heading")
+          .font(typography::LABEL)
+          .color(p.ink_tertiary)
+          .px(space::SPACE_2_5)
+          .pt(space::SPACE_4)
+          .pb(space::SPACE_1),
+      )
+      .children(s.recent(true).into_iter().map(|(thread, status)| {
+        thread_row(s, theme, "thread", thread, status, now)
+      }));
+  }
 
   col()
     .key("sidebar")
@@ -332,22 +348,11 @@ pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
         .h(header::HEIGHT)
         .pl(inset.max(space::SPACE_4))
         .pr(space::SPACE_2)
-        .gap(space::SPACE_0_5)
+        .gap(space::SPACE_2)
         .center_y()
         .window_drag()
-        .child(el().grow(1.0))
-        .children(s.project().map(|project| {
-          icon_button::icon_button(
-            theme,
-            "new-thread",
-            &glyph::COMPOSE,
-            28.0,
-            "New thread  ⌘N",
-          )
-          .on_press(move |s: &mut State| {
-            s.select(Selection::Project(project));
-          })
-        }))
+        .child(logo::logo(16.0, p.ink_strong, p.bg_sidebar, p.logo_cheek))
+        .child(text("mikage").font(TITLE).color(p.ink_secondary).grow(1.0))
         .child(
           icon_button::icon_button(
             theme,
@@ -356,6 +361,7 @@ pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
             28.0,
             "Hide sidebar  ⌘B",
           )
+          .radius(radius::MD)
           .on_press(|s: &mut State| s.sidebar = Visibility::Hidden),
         ),
     )
@@ -366,7 +372,6 @@ pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
         .shrink()
         .min_h(0.0),
     )
-    .child(path(s, theme))
     .child(footer(s, theme))
 }
 
@@ -395,34 +400,75 @@ pub(crate) fn thread_row(
 
   let selected = s.selection == Selection::Thread(id);
 
-  let (font, ink) = match (selected, status) {
-    (true, _) => (typography::UI_STRONG, p.ink_strong),
-    (false, Status::NeedsYou | Status::Unread) => {
-      (typography::UI_STRONG, p.ink)
-    }
-    (false, _) => (typography::UI, p.ink_secondary),
-  };
+  let project = s
+    .model
+    .projects()
+    .get(&thread.project)
+    .map_or("", |project| project.name.as_str());
 
-  let meta = match status {
+  let (meta, color) = match status {
     Status::NeedsYou => s
       .pending(id)
       .and_then(|(approval, _)| s.asked.get(&approval))
-      .map(|asked| (Elapsed::between(*asked, now).clock(), p.ink_strong)),
+      .map_or_else(
+        || (String::new(), p.ink_secondary),
+        |asked| (Elapsed::between(*asked, now).clock(), p.ink_strong),
+      ),
     Status::Working => s
       .running(id)
       .and_then(|run| s.timings.get(&run))
-      .map(|timing| (timing.elapsed(now).clock(), p.ink_secondary)),
-    _ => None,
+      .map_or_else(
+        || (String::new(), p.ink_secondary),
+        |timing| (timing.elapsed(now).clock(), p.ink_secondary),
+      ),
+    _ => (
+      Elapsed::between(s.active_at(id), now).ago(),
+      p.ink_secondary,
+    ),
   };
 
-  row()
+  let meta = if matches!(status, Status::NeedsYou | Status::Working) {
+    text(meta).font(typography::MONO_SM).color(color)
+  } else {
+    text(meta).font(META).color(color)
+  };
+
+  let open = thread.state != ThreadState::Closed;
+
+  let settle = open.then(|| {
+    row()
+      .key(format!("settle-{id}"))
+      .h(20.0)
+      .px(space::SPACE_1_5)
+      .center_y()
+      .radius(radius::SM)
+      .fill(p.bg_sidebar)
+      .hover_fill(p.fill_hover)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .group_opacity(0.0, 1.0)
+      .label("Settle thread")
+      .help("Settle thread")
+      .child(text("Settle").font(META).color(p.ink_secondary))
+      .on_press(move |s: &mut State| s.close(id))
+      .pin(None, Some(8.0), Some(6.0), None)
+  });
+
+  let word = match status {
+    Status::Idle => thread
+      .harness
+      .as_ref()
+      .map_or_else(|| "New".to_owned(), ToString::to_string),
+    status => status.word().to_owned(),
+  };
+
+  col()
     .key(format!("{prefix}-{id}"))
     .w_full()
-    .h(30.0)
-    .pl(space::SPACE_2 + INDENT * f32::from(depth))
-    .pr(space::SPACE_2)
-    .gap(space::SPACE_2)
-    .center_y()
+    .pt(space::SPACE_2_5)
+    .pb(space::SPACE_2)
+    .pl(space::SPACE_2_5 + INDENT * f32::from(depth))
+    .pr(space::SPACE_2_5)
+    .gap(space::SPACE_1)
     .radius(radius::SM)
     .fill(if selected {
       p.fill_selected
@@ -436,19 +482,60 @@ pub(crate) fn thread_row(
     })
     .press_fill(p.fill_press)
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .child(status_glyph::status_glyph(theme, status))
+    .hover_group()
+    .child(
+      row()
+        .w_full()
+        .h(16.0)
+        .gap(space::SPACE_2)
+        .center_y()
+        .child(badge(theme, project))
+        .child(
+          text(project.to_owned())
+            .font(META)
+            .color(p.ink_secondary)
+            .truncate_fade()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0),
+        )
+        .child(meta),
+    )
     .child(
       text(thread.title.clone())
-        .font(font)
-        .color(ink)
+        .font(TITLE)
+        .color(if selected { p.ink_strong } else { p.ink })
         .truncate_fade()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
+        .w_full(),
     )
-    .children(
-      meta
-        .map(|(meta, color)| text(meta).font(typography::MONO_SM).color(color)),
+    .child(
+      row()
+        .w_full()
+        .h(16.0)
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .child(
+          el()
+            .size(14.0, 14.0)
+            .center()
+            .child(status_glyph::status_glyph(theme, status)),
+        )
+        .child(
+          text(word)
+            .font(META)
+            .color(p.ink_secondary)
+            .truncate_fade()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0),
+        )
+        .children(
+          thread
+            .harness
+            .as_ref()
+            .map(|harness| brand::mark(theme, harness, 12.0)),
+        ),
     )
+    .children(settle)
     .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
 }

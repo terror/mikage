@@ -23,10 +23,11 @@ Sidebar
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Top | App mark and name, collapse toggle; `Search` row with open-folder and new-thread icons | Search-or-jump field, Now row | partial |
-| Thread rows | Flat list of 239x78 cards, radius 6, selected fill 11% white: project chip and relative time (12px gray), title (14/500), environment line with device icon and harness icon on the right; snooze and settle on hover | One-line rows grouped by project with status glyph and elapsed time | partial |
-| Settled shelf | `Settled N >` above the footer | Closed threads shelf | partial |
-| Footer | Settings, pull requests, issues and usage icons | Logo, running and waiting counts | partial |
+| Top | App mark and name, collapse toggle; 28-tall `Search` row (16 icon, 14px) with open-folder and new-thread 28px buttons | Same; the folder button reveals the open-by-path field | match |
+| Thread rows | Flat list by recency of 239x78 cards, radius 6, selected fill 11% white: project chip and relative time (12px gray), title (14/500), environment line with device icon and harness icon on the right; `Settle` replaces the time on hover | Same cards; the third line shows status (or harness when idle); live timers replace the time while working or waiting | match |
+| Settled shelf | `Settled N >` above the footer | Same; expands the settled threads at the end of the list | match |
+| Footer | Settings, pull requests, issues and usage icons | Connection state | missing |
+| Now | None | Attention inbox row under search | mikage only |
 
 Thread
 ------

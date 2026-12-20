@@ -593,9 +593,7 @@ mod tests {
 
     scene::demo(&mut state);
 
-    let Selection::Thread(thread) = state.selection else {
-      panic!("expected thread selection");
-    };
+    let thread = state.recent(false)[0].0;
 
     state.selection = Selection::None;
 
