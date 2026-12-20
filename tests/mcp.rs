@@ -4,15 +4,14 @@ use super::*;
 fn mcp() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "mcp list_threads"]);
 
-  assert_eq!(
-    server.show(&thread, "[EndTurn]"),
-    format!(
-      "foo\n{}\n\n> mcp list_threads\n{}\n[EndTurn]\n",
-      server.worktree(&thread).display(),
+  server.assert_show(
+    &thread,
+    &format!(
+      "> mcp list_threads\n{}\n[EndTurn]\n",
       json!({
         "threads": [{
           "harness": "claude-code",

@@ -4,7 +4,7 @@ use super::*;
 fn attach() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   let attachment = server.repository.join("bar.rs");
 
@@ -14,12 +14,9 @@ fn attach() {
 
   server.thread(&["send", &thread, "link", "--attach", attachment]);
 
-  assert_eq!(
-    server.show(&thread, "[EndTurn]"),
-    format!(
-      "foo\n{}\n\n> link\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n",
-      server.worktree(&thread).display(),
-    ),
+  server.assert_show(
+    &thread,
+    &format!("> link\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n"),
   );
 }
 
@@ -27,7 +24,7 @@ fn attach() {
 fn cancel() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "wait"]);
 
@@ -40,13 +37,7 @@ fn cancel() {
 
   server.thread(&["cancel", &thread]);
 
-  assert_eq!(
-    server.show(&thread, "[Cancelled]"),
-    format!(
-      "foo\n{}\n\n> wait\nwait\n[Cancelled]\n",
-      server.worktree(&thread).display()
-    ),
-  );
+  server.assert_show(&thread, "> wait\nwait\n[Cancelled]\n");
 }
 
 #[test]
@@ -54,7 +45,7 @@ fn concurrent() {
   let server = Server::new();
 
   let threads = (0..8)
-    .map(|_| server.thread(&["new", "foo"]).trim().to_owned())
+    .map(|_| server.new_thread("foo"))
     .collect::<Vec<String>>();
 
   std::thread::scope(|scope| {
@@ -69,21 +60,14 @@ fn concurrent() {
   });
 
   for thread in &threads[1..] {
-    assert_eq!(
-      server.show(thread, "[EndTurn]"),
-      format!(
-        "foo\n{}\n\n> baz\nbar\n[EndTurn]\n",
-        server.worktree(thread).display(),
-      ),
-    );
+    server.assert_show(thread, "> baz\nbar\n[EndTurn]\n");
   }
 
-  assert_eq!(
-    server.show(&threads[0], "> qux\nbar\n[EndTurn]"),
-    format!(
-      "foo\n{}\n\n> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n",
-      server.worktree(&threads[0]).display(),
-    ),
+  server.show(&threads[0], "> qux\nbar\n[EndTurn]");
+
+  server.assert_show(
+    &threads[0],
+    "> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n",
   );
 }
 
@@ -91,7 +75,7 @@ fn concurrent() {
 fn config() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "baz"]);
 
@@ -108,7 +92,7 @@ fn config() {
 fn rename_and_pin() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["rename", &thread, "bar"]);
 
@@ -120,9 +104,7 @@ fn rename_and_pin() {
   );
 
   let pinned = || {
-    serde_json::from_str::<Value>(&server.thread(&["list", "--json"])).unwrap()
-      [0]["pinned"]
-      .clone()
+    server.cli("thread").args(["list", "--json"]).json()[0]["pinned"].clone()
   };
 
   assert_eq!(pinned(), json!(true));
@@ -136,7 +118,7 @@ fn rename_and_pin() {
 fn rewind() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "baz"]);
 
@@ -157,17 +139,14 @@ fn rewind() {
 
   assert!(!worktree.join("foo").exists());
 
-  assert_eq!(
-    server.thread(&["show", &thread]),
-    format!("foo\n{}\n\n> baz\nbar\n[EndTurn]\n", worktree.display()),
-  );
+  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
 }
 
 #[test]
 fn lifecycle() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   assert_eq!(
     server.thread(&["list"]),
@@ -176,13 +155,7 @@ fn lifecycle() {
 
   server.thread(&["send", &thread, "baz"]);
 
-  assert_eq!(
-    server.show(&thread, "[EndTurn]"),
-    format!(
-      "foo\n{}\n\n> baz\nbar\n[EndTurn]\n",
-      server.worktree(&thread).display(),
-    ),
-  );
+  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
 
   server.thread(&["close", &thread]);
 

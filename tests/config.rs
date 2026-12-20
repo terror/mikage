@@ -4,73 +4,48 @@ use super::*;
 fn config() {
   let server = Server::new();
 
-  let args = |args: &[&'static str]| {
-    ["config", "--server", server.address.as_str()]
-      .into_iter()
-      .chain(args.iter().copied())
-      .map(str::to_owned)
-      .collect::<Vec<String>>()
-  };
+  let config = |args: &[&str]| server.cli("config").args(args);
 
-  let config = |command: &[&'static str]| {
-    server.mikage(
-      &args(command)
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<&str>>(),
-    )
-  };
+  config(&["get", "thread.harness"])
+    .stdout("claude-code\tdefault\n")
+    .success();
 
-  assert_eq!(config(&["get", "thread.harness"]), "claude-code\tdefault\n");
+  config(&["set", "thread.harness", "codex"]).success();
 
-  config(&["set", "thread.harness", "codex"]);
+  config(&["set", "harness.codex.option.model", "foo"]).success();
 
-  config(&["set", "harness.codex.option.model", "foo"]);
+  config(&["set", "harness.reprobe", "10"]).success();
 
-  config(&["set", "harness.reprobe", "10"]);
+  config(&["get", "thread.harness"])
+    .stdout("codex\tglobal\n")
+    .success();
 
-  assert_eq!(config(&["get", "thread.harness"]), "codex\tglobal\n");
-
-  assert_eq!(
-    config(&["list"]),
-    indoc! {"
+  config(&["list"])
+    .stdout(indoc! {"
       thread.harness\tcodex\tglobal
       harness.codex.option.model\tfoo\tglobal
       harness.reprobe\t10\tglobal
-    "},
-  );
+    "})
+    .success();
 
-  config(&["unset", "harness.reprobe"]);
+  config(&["unset", "harness.reprobe"]).success();
 
-  assert_eq!(config(&["get", "harness.reprobe"]), "5\tdefault\n");
+  config(&["get", "harness.reprobe"])
+    .stdout("5\tdefault\n")
+    .success();
+
+  config(&["set", "harness.reprobe", "foo"])
+    .stderr(
+      "error: server error: setting `harness.reprobe` must be a whole number \
+      of minutes from 1, not `foo`\n",
+    )
+    .failure();
 
   assert_eq!(
-    server.failure(
-      &args(&["set", "harness.reprobe", "foo"])
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<&str>>()
+    scrub(
+      config(&["log", "--json", "harness.reprobe"]).json(),
+      &["at", "sequence"],
     ),
-    "error: server error: setting `harness.reprobe` must be a whole number \
-    of minutes from 1, not `foo`\n",
-  );
-
-  let mut log = serde_json::from_str::<Value>(&config(&[
-    "log",
-    "--json",
-    "harness.reprobe",
-  ]))
-  .unwrap();
-
-  for entry in log.as_array_mut().unwrap() {
-    assert!(entry["at"].is_i64());
-    assert!(entry["sequence"].is_u64());
-    entry["at"] = Value::Null;
-    entry["sequence"] = Value::Null;
-  }
-
-  assert_eq!(
-    log,
     json!([
       {
         "at": null,
@@ -89,12 +64,11 @@ fn config() {
     ]),
   );
 
-  assert_eq!(
-    config(&["schema"]),
-    indoc! {"
+  config(&["schema"])
+    .stdout(indoc! {"
       thread.harness\tharness\tclaude-code\tglobal,project\tfree\tThe harness new threads start with.
       harness.{harness}.option.{option}\ttext\t-\tglobal,project\tfree\tThe value new threads give one of the harness's options. Unset, the agent's own default applies.
       harness.reprobe\tminutes\t5\tglobal\tfree\tHow often serve checks every enabled harness again.
-    "},
-  );
+    "})
+    .success();
 }

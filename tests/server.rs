@@ -15,16 +15,24 @@ impl Server {
 
   const PORTS: u16 = 12000;
 
-  pub(crate) fn failure(&self, args: &[&str]) -> String {
-    let output = self.output(args);
-
-    assert!(
-      !output.status.success(),
-      "{}",
-      String::from_utf8(output.stdout).unwrap(),
+  #[track_caller]
+  pub(crate) fn assert_show(&self, thread: &str, transcript: &str) {
+    assert_eq!(
+      self.show(thread, transcript.lines().last().unwrap()),
+      format!("foo\n{}\n\n{transcript}", self.worktree(thread).display()),
     );
+  }
 
-    String::from_utf8(output.stderr).unwrap()
+  pub(crate) fn cli(&self, group: &str) -> Cli {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mikage"));
+
+    command
+      .arg("--data")
+      .arg(&self.data)
+      .args([group, "--server", &self.address])
+      .current_dir(&self.repository);
+
+    Cli::new(command)
   }
 
   fn git(repository: &Path, args: &[&str]) {
@@ -32,6 +40,14 @@ impl Server {
       Command::new("git")
         .arg("-C")
         .arg(repository)
+        .args([
+          "-c",
+          "user.name=foo",
+          "-c",
+          "user.email=foo@bar",
+          "-c",
+          "commit.gpgsign=false",
+        ])
         .args(args)
         .status()
         .unwrap()
@@ -74,6 +90,24 @@ impl Server {
     (child, tree)
   }
 
+  fn listen(&mut self) {
+    self.address = self.poll(|| {
+      let log = fs::read_to_string(&self.log).unwrap();
+
+      if log.contains("serving MCP on") {
+        Ok(
+          log
+            .lines()
+            .find_map(|line| line.strip_prefix("listening on ws://"))
+            .unwrap()
+            .to_owned(),
+        )
+      } else {
+        Err(String::new())
+      }
+    });
+  }
+
   pub(crate) fn mark(child: &mut Child, name: &str) {
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
 
@@ -94,18 +128,6 @@ impl Server {
     child.stdout = Some(stdout.into_inner());
   }
 
-  pub(crate) fn mikage(&self, args: &[&str]) -> String {
-    let output = self.output(args);
-
-    assert!(
-      output.status.success(),
-      "{}",
-      String::from_utf8(output.stderr).unwrap(),
-    );
-
-    String::from_utf8(output.stdout).unwrap()
-  }
-
   pub(crate) fn new() -> Self {
     let dir = TempDir::new().unwrap();
 
@@ -121,46 +143,24 @@ impl Server {
 
     Self::git(&repository, &["init", "-q"]);
 
-    Self::git(
-      &repository,
-      &[
-        "-c",
-        "user.name=foo",
-        "-c",
-        "user.email=foo@bar",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "foo",
-      ],
-    );
+    Self::git(&repository, &["commit", "-q", "--allow-empty", "-m", "foo"]);
 
     fs::write(
       data.join("harnesses.toml"),
-      [
-        "antigravity",
-        "claude-code",
-        "codex",
-        "cursor",
-        "fx",
-        "kiro",
-        "opencode",
-        "pi",
-      ]
-      .iter()
-      .map(|name| {
-        format!(
-          "[{name}]\nargs = ['{}']\nprogram = 'sh'\n",
-          Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fake-agent.sh")
-            .display(),
-        )
-      })
-      .collect::<Vec<String>>()
-      .join("\n"),
+      include_str!("../src/harnesses.toml")
+        .parse::<toml::Table>()
+        .unwrap()
+        .keys()
+        .map(|name| {
+          format!(
+            "[{name}]\nargs = ['{}']\nprogram = 'sh'\n",
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+              .join("tests/fake-agent.sh")
+              .display(),
+          )
+        })
+        .collect::<Vec<String>>()
+        .join("\n"),
     )
     .unwrap();
 
@@ -168,41 +168,40 @@ impl Server {
 
     let (port, reservation) = Self::reserve();
 
-    let (address, child) =
-      Self::serve(&data, &log, &format!("127.0.0.1:{port}"));
+    let address = format!("127.0.0.1:{port}");
 
-    Self {
+    let mut server = Self {
       _dir: dir,
       _port: reservation,
+      child: Self::serve(&data, &log, &address),
       address,
-      child,
       data,
       log,
       repository,
-    }
+    };
+
+    server.listen();
+
+    server
   }
 
-  fn output(&self, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mikage"))
-      .arg("--data")
-      .arg(&self.data)
-      .args(args)
-      .current_dir(&self.repository)
-      .output()
-      .unwrap()
+  pub(crate) fn new_thread(&self, title: &str) -> String {
+    self.thread(&["new", title]).trim().to_owned()
   }
 
-  pub(crate) fn poll<T>(&self, mut f: impl FnMut() -> Option<T>) -> T {
+  #[track_caller]
+  pub(crate) fn poll<T>(&self, mut f: impl FnMut() -> Result<T, String>) -> T {
     let start = Instant::now();
 
     loop {
-      if let Some(value) = f() {
-        return value;
-      }
+      let context = match f() {
+        Ok(value) => return value,
+        Err(context) => context,
+      };
 
       assert!(
         start.elapsed() < Duration::from_secs(8),
-        "{}",
+        "{context}\n{}",
         fs::read_to_string(&self.log).unwrap(),
       );
 
@@ -238,8 +237,9 @@ impl Server {
 
     self.child.wait().unwrap();
 
-    (self.address, self.child) =
-      Self::serve(&self.data, &self.log, &self.address);
+    self.child = Self::serve(&self.data, &self.log, &self.address);
+
+    self.listen();
   }
 
   pub(crate) fn running(pid: &str) -> bool {
@@ -251,8 +251,8 @@ impl Server {
       .success()
   }
 
-  fn serve(data: &Path, log: &Path, address: &str) -> (String, Child) {
-    let child = Command::new(env!("CARGO_BIN_EXE_mikage"))
+  fn serve(data: &Path, log: &Path, address: &str) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_mikage"))
       .arg("--data")
       .arg(data)
       .args([
@@ -265,27 +265,7 @@ impl Server {
       .stdout(Stdio::null())
       .stderr(File::create(log).unwrap())
       .spawn()
-      .unwrap();
-
-    let start = Instant::now();
-
-    let address = loop {
-      let log = fs::read_to_string(log).unwrap();
-
-      if log.contains("serving MCP on") {
-        break log
-          .lines()
-          .find_map(|line| line.strip_prefix("listening on ws://"))
-          .unwrap()
-          .to_owned();
-      }
-
-      assert!(start.elapsed() < Duration::from_secs(10), "{log}");
-
-      std::thread::sleep(Duration::from_millis(10));
-    };
-
-    (address, child)
+      .unwrap()
   }
 
   pub(crate) fn settings(&self) -> Value {
@@ -299,29 +279,8 @@ impl Server {
     self.until(thread, &format!("{last}\n"))
   }
 
-  pub(crate) fn spawn(&self, args: &[&str]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_mikage"))
-      .arg("--data")
-      .arg(&self.data)
-      .args(self.thread_args(args))
-      .stdout(Stdio::piped())
-      .spawn()
-      .unwrap()
-  }
-
   pub(crate) fn thread(&self, args: &[&str]) -> String {
-    self.mikage(&self.thread_args(args))
-  }
-
-  fn thread_args<'a>(&'a self, args: &[&'a str]) -> Vec<&'a str> {
-    ["thread", "--server", &self.address]
-      .into_iter()
-      .chain(args.iter().copied())
-      .collect()
-  }
-
-  pub(crate) fn thread_failure(&self, args: &[&str]) -> String {
-    self.failure(&self.thread_args(args))
+    self.cli("thread").args(args).success()
   }
 
   pub(crate) fn tree(child: Child, tree: &Path) -> Tree {
@@ -341,24 +300,16 @@ impl Server {
     Self::tree(child, &tree)
   }
 
-  pub(crate) fn until(&self, thread: &str, suffix: &str) -> String {
-    let start = Instant::now();
-
-    loop {
+  fn until(&self, thread: &str, suffix: &str) -> String {
+    self.poll(|| {
       let show = self.thread(&["show", thread]);
 
       if show.ends_with(suffix) {
-        return show;
+        Ok(show)
+      } else {
+        Err(show)
       }
-
-      assert!(
-        start.elapsed() < Duration::from_secs(8),
-        "{show}\n{}",
-        fs::read_to_string(&self.log).unwrap(),
-      );
-
-      std::thread::sleep(Duration::from_millis(10));
-    }
+    })
   }
 
   pub(crate) fn worktree(&self, thread: &str) -> PathBuf {

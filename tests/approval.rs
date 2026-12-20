@@ -4,7 +4,7 @@ use super::*;
 fn approve() {
   #[track_caller]
   fn case(server: &Server, option: &str, stop: &str) {
-    let thread = server.thread(&["new", "foo"]).trim().to_owned();
+    let thread = server.new_thread("foo");
 
     server.thread(&["send", &thread, "ask"]);
 
@@ -12,18 +12,15 @@ fn approve() {
 
     server.thread(&["approve", &thread, option]);
 
-    assert_eq!(
-      server.show(&thread, &format!("[{stop}]")),
-      format!(
-        "foo\n{}\n\n> ask\nask\n[{stop}]\n",
-        server.worktree(&thread).display(),
-      ),
-    );
+    server.assert_show(&thread, &format!("> ask\nask\n[{stop}]\n"));
 
-    assert_eq!(
-      server.thread_failure(&["approve", &thread, option]),
-      format!("error: thread `{thread}` has no pending approval\n"),
-    );
+    server
+      .cli("thread")
+      .args(["approve", &thread, option])
+      .stderr(format!(
+        "error: thread `{thread}` has no pending approval\n"
+      ))
+      .failure();
   }
 
   let server = Server::new();

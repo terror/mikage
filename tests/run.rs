@@ -4,7 +4,7 @@ use super::*;
 fn run() {
   let server = Server::new();
 
-  let output = server.mikage(&["run", "--server", &server.address, "baz"]);
+  let output = server.cli("run").args(["baz"]).success();
 
   let list = server.thread(&["list"]);
 

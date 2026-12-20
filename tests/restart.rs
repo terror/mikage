@@ -4,16 +4,21 @@ use super::*;
 fn orphans() {
   let mut server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "hang"]);
 
   let pids = server.poll(|| {
-    server.thread(&["show", &thread]).lines().find_map(|line| {
-      line
-        .strip_prefix("hang ")
-        .map(|pids| pids.split(' ').map(str::to_owned).collect::<Vec<String>>())
-    })
+    let show = server.thread(&["show", &thread]);
+
+    show
+      .lines()
+      .find_map(|line| {
+        line.strip_prefix("hang ").map(|pids| {
+          pids.split(' ').map(str::to_owned).collect::<Vec<String>>()
+        })
+      })
+      .ok_or(show)
   });
 
   assert_eq!(pids.len(), 2);
@@ -22,14 +27,18 @@ fn orphans() {
 
   server.restart();
 
-  server.poll(|| (!pids.iter().any(|pid| Server::running(pid))).then_some(()));
+  server.poll(|| {
+    (!pids.iter().any(|pid| Server::running(pid)))
+      .then_some(())
+      .ok_or(pids.join(" "))
+  });
 }
 
 #[test]
 fn restart() {
   let mut server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "baz"]);
 
@@ -41,12 +50,9 @@ fn restart() {
 
   server.thread(&["watch", &thread]);
 
-  assert_eq!(
-    server.thread(&["show", &thread]),
-    formatdoc! {"
-      foo
-      {}
-
+  server.assert_show(
+    &thread,
+    indoc! {"
       > baz
       bar
       [EndTurn]
@@ -69,7 +75,7 @@ fn restart() {
 
       Continue from here. echo
       [EndTurn]
-    ", server.worktree(&thread).display()},
+    "},
   );
 }
 
@@ -77,7 +83,7 @@ fn restart() {
 fn restart_mid_approval() {
   let mut server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "ask"]);
 
@@ -85,13 +91,7 @@ fn restart_mid_approval() {
 
   server.restart();
 
-  assert_eq!(
-    server.thread(&["show", &thread]),
-    format!(
-      "foo\n{}\n\n> ask\nask\n[failed: server restarted]\n",
-      server.worktree(&thread).display(),
-    ),
-  );
+  server.assert_show(&thread, "> ask\nask\n[failed: server restarted]\n");
 
   server.thread(&["send", &thread, "baz"]);
 
@@ -102,13 +102,16 @@ fn restart_mid_approval() {
 fn watch() {
   let mut server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   let run = server.thread(&["send", &thread, "wait"]).trim().to_owned();
 
   server.show(&thread, "> wait\nwait\n[running]");
 
-  let mut watch = server.spawn(&["watch", "--json", &thread]);
+  let mut watch = server
+    .cli("thread")
+    .args(["watch", "--json", &thread])
+    .spawn();
 
   let mut lines = BufReader::new(watch.stdout.take().unwrap()).lines();
 
@@ -117,11 +120,7 @@ fn watch() {
   server.restart();
 
   let events = lines
-    .map(|line| {
-      let mut event = serde_json::from_str::<Value>(&line.unwrap()).unwrap();
-      event.as_object_mut().unwrap().remove("at").unwrap();
-      event
-    })
+    .map(|line| scrub(serde_json::from_str(&line.unwrap()).unwrap(), &["at"]))
     .collect::<Vec<Value>>();
 
   assert!(watch.wait().unwrap().success());
@@ -129,6 +128,7 @@ fn watch() {
   assert_eq!(
     events,
     [json!({
+      "at": null,
       "event": {
         "id": run,
         "message": "server restarted",
