@@ -219,7 +219,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .pb(space::SPACE_2)
         .gap(space::SPACE_1_5)
         .center_y()
-        .child(attach(theme))
+        .children((!cfg!(target_arch = "wasm32")).then(|| attach(theme)))
         .children(branch(s, theme))
         .child(el().key("toolbar-spacer").grow(1.0))
         .child(picker::picker(s, theme))

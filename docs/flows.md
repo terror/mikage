@@ -1931,7 +1931,8 @@ above the text (`attachment-N`: icon, name, directory, and a remove button
 `attachment-N/remove`); a file already attached is not added twice. Sending
 passes them as `send` attachments (`run.send`), and the user's message shows
 them as chips (`run-ID/attachments`). Attachments are paths on this machine,
-read by the server when the turn starts.
+read by the server when the turn starts. The browser demo has no file picker,
+so it shows no `attach` button.
 
 Verify: `--scene attachments`; or UI script: tap `attach`, answer the dialog
 with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
