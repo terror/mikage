@@ -67,7 +67,7 @@ just mutants BASE # mutation-test changes since BASE
 ```
 
 Run `cargo nextest run -p CRATE NAME` while iterating and `just check`
-before committing. A test that hangs is killed after 10 s and reported as
+before committing. A test that hangs is killed after 8 s and reported as
 `TIMEOUT`: treat it as a failure, not as slowness.
 
 Changes
@@ -133,6 +133,10 @@ A failure is a defect until shown otherwise:
   with its output; the run still fails.
 - Quarantine needs `#[ignore = "quarantine: REASON, until YYYY-MM-DD"]` and a
   fix before that date.
+
+Budgets, measured with several agents loading the machine: the warm suite
+takes about 8 s of wall time and stays under 12 s; every test finishes within
+4 s (nextest reports it `SLOW` past that) and is killed at 8 s.
 
 Verification time is a metric. Measure the suite (`cargo nextest run
 --workspace` prints per-test times) before and after any change meant to speed
