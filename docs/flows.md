@@ -3656,7 +3656,8 @@ Behaviour:
 - Typing `@` starts a file mention: the app fetches `project.files` for the
   thread (or project) once and lists up to 50 matches, showing `Searching
   workspace files...` until they arrive and `No matching files.` when none
-  match.
+  match. A failed fetch, such as in a settled thread whose worktree is gone,
+  lists none and shows its error in the banner.
 - Up and Down move, Enter or Tab insert `/NAME` or `@PATH` followed by a space,
   Escape dismisses the menu for the current text. Clicking a row inserts it.
   Either way the composer keeps focus, so typing goes on after the insert.

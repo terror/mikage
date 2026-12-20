@@ -129,8 +129,12 @@ impl Socket {
       }
       Request::EndSession(session) => client.end_session(session).await?,
       Request::Files(project, thread) => {
-        let files = client.files(project, thread).await?;
-        outbox.send(Message::Files((project, thread), files));
+        let files = client.files(project, thread).await;
+        outbox.send(Message::Files(
+          (project, thread),
+          files.as_ref().cloned().unwrap_or_default(),
+        ));
+        files?;
       }
       Request::Fork { run, thread } => {
         let fork = client.fork_thread(thread, run).await?;
