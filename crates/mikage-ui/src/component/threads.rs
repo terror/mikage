@@ -103,7 +103,14 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
     reset(project, overridden),
     s.listed()
       .into_iter()
-      .map(|name| (name.to_string(), s.label(name), *name == harness))
+      .map(|name| {
+        let label = s.unready(name).map_or_else(
+          || s.label(name),
+          |probe| format!("{} · {}", s.label(name), providers::status(probe)),
+        );
+
+        (name.to_string(), label, *name == harness)
+      })
       .collect(),
     move |s: &mut State, picked| {
       s.configure_settings(vec![mikage_protocol::Change {

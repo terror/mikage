@@ -37,7 +37,7 @@ fn card(s: &State, theme: &Theme, harness: &HarnessName) -> El {
     .filter(|probe| probe.status == ProbeStatus::Unauthenticated)
     .map_or_else(Vec::new, |probe| probe.auth.clone())
     .into_iter()
-    .map(|method| sign_in(s, theme, harness, method));
+    .map(|method| sign_in(s, theme, "provider", harness, method));
 
   row()
     .key(format!("provider-{harness}"))
@@ -155,15 +155,16 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
     }))
 }
 
-fn sign_in(
+pub(crate) fn sign_in(
   s: &State,
   theme: &Theme,
+  prefix: &str,
   harness: &HarnessName,
   method: AuthMethod,
 ) -> El {
   let p = theme.palette;
 
-  let key = format!("provider-{harness}/sign-in-{}", method.id);
+  let key = format!("{prefix}-{harness}/sign-in-{}", method.id);
 
   let (detail, button) = match method.kind {
     AuthKind::Agent => {

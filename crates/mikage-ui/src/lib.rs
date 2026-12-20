@@ -23,6 +23,7 @@ use {
     drawer::Drawer,
     editor::Editor,
     entry::Entry,
+    favorite::Favorite,
     find::Find,
     group::Group,
     grouping::Grouping,
@@ -40,6 +41,7 @@ use {
     place::Place,
     point::Point,
     prompt::Prompt,
+    rail::Rail,
     region::Region,
     remote::Remote,
     request::Request,
@@ -157,6 +159,7 @@ mod editor;
 mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
+mod favorite;
 mod find;
 mod group;
 mod grouping;
@@ -179,6 +182,7 @@ mod preferences;
 mod prompt;
 #[cfg(not(target_arch = "wasm32"))]
 mod pty;
+mod rail;
 mod region;
 mod remote;
 mod request;

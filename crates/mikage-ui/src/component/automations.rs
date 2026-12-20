@@ -269,10 +269,13 @@ pub(crate) fn dialog(
 
   let harnesses =
     s.listed().into_iter().fold(PopupMenu::new(), |menu, name| {
-      menu.item(
-        PopupItem::new(name.to_string(), s.label(name))
-          .checked(*name == harness),
-      )
+      let label = s.unready(name).map_or_else(
+        || s.label(name),
+        |probe| format!("{} · {}", s.label(name), providers::status(probe)),
+      );
+
+      menu
+        .item(PopupItem::new(name.to_string(), label).checked(*name == harness))
     });
 
   let options = (form.destination == Destination::NewThread)

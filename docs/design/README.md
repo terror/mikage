@@ -789,6 +789,31 @@ one. ⌘J opens it. Once a thread has a session the chip is locked: no chevron, 
 tooltip "This thread uses claude-code". The list comes from `Harness::builtins()` until the
 server reports available harnesses **[protocol]**.
 
+**Model picker.** The model chip opens a popover anchored above it, right edges aligned, 6 apart;
+it never flips below, so it never covers what sits under the composer (with no room it slides
+down inside the window instead). `surface.float`, `radius-lg`, `shadow.pop`; three columns
+divided by `line`: a 44 rail, a 316 model list and a 192 Reasoning column, 346 tall, over a
+44 footer.
+
+- Rail: Favorites (filled star) on top, then one 36 tile per harness, then "+" (Add provider,
+  opens Settings → Providers) pinned at the bottom. The current tile has `fill.selected` and a
+  3×20 ink bar on its right edge. Ready harnesses come first; after a hairline, harnesses that
+  are not usable (not signed in, needing attention, failed, first check) show their mark at
+  40% with a 7 status dot (`blush` for sign in or attention, `danger` for failures,
+  `ink.tertiary` while checking) and the status line as their tooltip. Disabled and missing
+  harnesses are not listed.
+- List: "Search models...", then 32 rows: mark, name, the check on the chosen model, and a 14
+  star on the right, outlined in `ink.tertiary` on hover or the highlighted row, filled in
+  `ink` on favourites (always shown). Favourites sort first. Four models, the favourites and
+  the chosen one show until "Show more" (`body`, `ink.secondary`); then "Show less". Empty
+  states: "No favorites yet" (centred), "No models found". An unusable harness shows its
+  setup panel instead: mark and name, the status line in `caption` `ink.secondary`, the
+  probe message, and one action (its sign-in methods, Re-check, or Open Providers settings).
+- Footer: a Standard | Fast segmented control when the harness has a speed option (track
+  `fill.hover`, current segment `fill.selected`, 24 segments in `caption`), a quiet "Manage
+  providers…", then on the right "Set as default" (hero only) and the mode chip with a 12
+  up chevron.
+
 **Worktree chip.** 28 tall, ghost, ⎇ + name in `mono-sm` `ink.secondary`; read-only in a thread
 (click copies the path).
 
@@ -1471,7 +1496,7 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 - `theme::tests::contrast` checks every text token on every surface at 4.5:1 (section 13).
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `approval-held`, `failed`,
-  `offline`, `inbox`, `automations`, `no-projects`, `palette`, `inspector`, `harness-picker`,
+  `offline`, `inbox`, `automations`, `no-projects`, `palette`, `inspector`, `picker`, `picker-setup`,
   `sidebar` (grouped, one project collapsed) and `sidebar-flat`.
   Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.
 - Headless tests drive components by key (`runtime.find("approval-{id}/allow-once")`) and assert

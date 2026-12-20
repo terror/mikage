@@ -123,6 +123,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette-projects", |s| detached(s, palette_projects)),
   ("paused", |s| detached(s, paused)),
   ("picker", |s| detached(s, picker)),
+  ("picker-setup", |s| detached(s, picker_setup)),
   ("providers", |s| detached(s, providers)),
   ("question", |s| detached(s, question)),
   ("queued", |s| detached(s, queued)),
@@ -466,8 +467,12 @@ pub(crate) fn picker(s: &mut State) {
       [
         ("opus", "Claude Opus 5.5"),
         ("sonnet", "Claude Sonnet 5.5"),
+        ("fable", "Claude Fable 5.2"),
         ("haiku", "Claude Haiku 5.5"),
-      ],
+        ("opus-5", "Claude Opus 5"),
+        ("sonnet-5", "Claude Sonnet 5"),
+      ]
+      .as_slice(),
     ),
     (
       "codex",
@@ -475,7 +480,8 @@ pub(crate) fn picker(s: &mut State) {
         ("gpt-6.3-astra", "GPT-6.3-Astra"),
         ("gpt-6.2-sol", "GPT-6.2-Sol"),
         ("gpt-6.1-terra", "GPT-6.1 Terra"),
-      ],
+      ]
+      .as_slice(),
     ),
   ] {
     let id = SessionId::generate();
@@ -496,7 +502,7 @@ pub(crate) fn picker(s: &mut State) {
       &Event::SessionConfigured {
         id,
         options: vec![
-          config("model", "model", "Model", models[0].0, &models),
+          config("model", "model", "Model", models[0].0, models),
           config(
             "effort",
             "thought_level",
@@ -520,6 +526,13 @@ pub(crate) fn picker(s: &mut State) {
               ("bypassPermissions", "Full access"),
             ],
           ),
+          config(
+            "speed",
+            "speed",
+            "Speed",
+            "standard",
+            &[("standard", "Standard"), ("fast", "Fast")],
+          ),
         ],
       },
     );
@@ -528,6 +541,14 @@ pub(crate) fn picker(s: &mut State) {
   s.select(Selection::Project(demo.project));
 
   s.picker = true;
+}
+
+pub(crate) fn picker_setup(s: &mut State) {
+  picker(s);
+
+  probes(s);
+
+  s.rail = Rail::Harness("codex".parse().unwrap());
 }
 
 pub(crate) fn question(s: &mut State) {
@@ -824,9 +845,7 @@ fn probed(s: &mut State) {
   }
 }
 
-pub(crate) fn providers(s: &mut State) {
-  demo(s);
-
+fn probes(s: &mut State) {
   for (harness, status, version, account, support, message) in [
     (
       "antigravity",
@@ -888,6 +907,12 @@ pub(crate) fn providers(s: &mut State) {
   ] {
     probe(s, harness, status, version, account, support, message);
   }
+}
+
+pub(crate) fn providers(s: &mut State) {
+  demo(s);
+
+  probes(s);
 
   s.checked = Some(unix_ms() - 3 * MINUTE);
 

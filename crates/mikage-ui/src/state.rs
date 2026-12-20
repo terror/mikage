@@ -43,6 +43,7 @@ pub(crate) struct State {
   pub(crate) editors: Vec<Editor>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
+  pub(crate) favorites: BTreeSet<Favorite>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
   pub(crate) grouping: Grouping,
@@ -60,6 +61,7 @@ pub(crate) struct State {
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) query: TextEdit,
+  pub(crate) rail: Rail,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<(ThreadId, Place)>,
   pub(crate) resizing: Option<Divider>,
@@ -78,7 +80,6 @@ pub(crate) struct State {
   pub(crate) slash: Highlight,
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
-  pub(crate) tab: Option<HarnessName>,
   pub(crate) terminal: Option<u32>,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) title: TextEdit,
@@ -95,11 +96,15 @@ impl State {
 
   const LOST: &str = "Lost connection to the mikage server.";
 
+  pub(crate) const MORE: &str = "picker-more";
+
   const NEWER: &str = "The mikage server is a newer build than this app. \
                        Update the app to connect.";
 
   const OLDER: &str = "The mikage server is an older build than this app. \
                        Restart it to connect.";
+
+  const SHOWN: usize = 4;
 
   pub(crate) fn activate_terminal(&mut self, id: u32) {
     if let Some(drawer) = self.drawer_mut() {
@@ -320,6 +325,10 @@ impl State {
     &self,
   ) -> (HarnessName, &[ConfigOption], BTreeMap<String, String>) {
     let tab = self.tab();
+
+    if self.unready(&tab).is_some() {
+      return (tab, &[], BTreeMap::new());
+    }
 
     if tab == self.active() {
       let (options, config) = self.options();
@@ -840,6 +849,13 @@ impl State {
       .map(|(id, _)| id)
   }
 
+  pub(crate) fn favorite(&self, harness: &HarnessName, model: &str) -> bool {
+    self
+      .favorites
+      .iter()
+      .any(|favorite| favorite.harness == *harness && favorite.model == model)
+  }
+
   pub(crate) fn fit_inspector(&self, window: f32) -> f32 {
     let sidebar = if self.sidebar == Visibility::Shown {
       self.fit_sidebar(window) + 1.0
@@ -901,6 +917,18 @@ impl State {
     if !self.collapsed_projects.remove(&project) {
       self.collapsed_projects.insert(project);
     }
+  }
+
+  pub(crate) fn folds(&self) -> bool {
+    if !self.search.text.trim().is_empty() || self.rail == Rail::Favorites {
+      return false;
+    }
+
+    let models = self.listing();
+
+    let len = models.len();
+
+    self.shown(models).len() < len
   }
 
   pub(crate) fn follow_link(&self, target: &str, tx: &mut Tx) {
@@ -1060,21 +1088,71 @@ impl State {
   }
 
   pub(crate) fn listed(&self) -> Vec<&HarnessName> {
-    let locked = self.locked();
+    let active = self.active();
 
-    self
+    let mut listed = self
       .harnesses
       .iter()
       .map(|info| &info.name)
       .filter(|name| {
-        locked == Some(*name)
-          || self
-            .model
-            .harnesses()
-            .get(*name)
-            .is_none_or(|probe| probe.status != ProbeStatus::Disabled)
+        **name == active
+          || self.model.harnesses().get(*name).is_none_or(|probe| {
+            !matches!(
+              probe.status,
+              ProbeStatus::Disabled | ProbeStatus::Missing
+            )
+          })
       })
-      .collect()
+      .collect::<Vec<&HarnessName>>();
+
+    listed.sort_by_key(|name| self.unready(name).is_some());
+
+    listed
+  }
+
+  fn listing(&self) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
+    let query = self.search.text.trim();
+
+    let tab = self.tab();
+
+    let fold = Fold::default();
+
+    let favorites = query.is_empty() && self.rail == Rail::Favorites;
+
+    let mut models = self
+      .listed()
+      .into_iter()
+      .filter(|harness| match self.locked() {
+        Some(locked) => *harness == locked,
+        None => favorites || !query.is_empty() || **harness == tab,
+      })
+      .filter(|harness| self.unready(harness).is_none())
+      .filter_map(|harness| {
+        let option = self
+          .catalog(harness)
+          .iter()
+          .find(|option| option.category.as_deref() == Some("model"))?;
+
+        Some(
+          option
+            .values
+            .iter()
+            .map(move |value| (harness, option, value)),
+        )
+      })
+      .flatten()
+      .filter(|(harness, _, value)| {
+        !favorites || self.favorite(harness, &value.value)
+      })
+      .filter(|(_, _, value)| {
+        query.is_empty() || !fold.find(&value.name, query).is_empty()
+      })
+      .collect::<Vec<(&HarnessName, &ConfigOption, &ConfigValue)>>();
+
+    models
+      .sort_by_key(|(harness, _, value)| !self.favorite(harness, &value.value));
+
+    models
   }
 
   pub(crate) fn locate(&self, url: &str) -> Option<Utf8PathBuf> {
@@ -1165,37 +1243,13 @@ impl State {
   pub(crate) fn models(
     &self,
   ) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
-    let query = self.search.text.trim();
+    let models = self.listing();
 
-    let tab = self.tab();
+    if self.expanded.contains(Self::MORE) || !self.folds() {
+      return models;
+    }
 
-    let fold = rune_kit::search::Fold::default();
-
-    self
-      .listed()
-      .into_iter()
-      .filter(|harness| match self.locked() {
-        Some(locked) => *harness == locked,
-        None => !query.is_empty() || **harness == tab,
-      })
-      .filter_map(|harness| {
-        let option = self
-          .catalog(harness)
-          .iter()
-          .find(|option| option.category.as_deref() == Some("model"))?;
-
-        Some(
-          option
-            .values
-            .iter()
-            .map(move |value| (harness, option, value)),
-        )
-      })
-      .flatten()
-      .filter(|(_, _, value)| {
-        query.is_empty() || !fold.find(&value.name, query).is_empty()
-      })
-      .collect()
+    self.shown(models)
   }
 
   pub(crate) fn new() -> Self {
@@ -1235,6 +1289,7 @@ impl State {
       editors: Editor::installed(),
       error: None,
       expanded: HashSet::new(),
+      favorites: BTreeSet::new(),
       files: HashMap::new(),
       find: None,
       grouping: Grouping::Project,
@@ -1252,6 +1307,7 @@ impl State {
       #[cfg(not(target_arch = "wasm32"))]
       preferences: None,
       query: TextEdit::default(),
+      rail: Rail::Active,
       receiver,
       renaming: None,
       resizing: None,
@@ -1270,7 +1326,6 @@ impl State {
       slash: Highlight::default(),
       stopping: HashMap::new(),
       streams: HashMap::new(),
-      tab: None,
       terminal: None,
       timings: HashMap::new(),
       title: TextEdit::default(),
@@ -2178,6 +2233,18 @@ impl State {
     self.view();
   }
 
+  fn selected(&self) -> Option<(HarnessName, String)> {
+    let (options, config) = self.options();
+
+    let option = options
+      .iter()
+      .find(|option| option.category.as_deref() == Some("model"))?;
+
+    let value = config.get(&option.id).unwrap_or(&option.current).clone();
+
+    Some((self.active(), value))
+  }
+
   pub(crate) fn send(&mut self, prompt: Prompt, interrupt: bool) -> bool {
     if let Err(error) = prompt.text.parse::<PromptText>() {
       self.error = Some(Self::unsent_notice(&error));
@@ -2244,6 +2311,26 @@ impl State {
     } else {
       Backend { outbox }.start();
     }
+  }
+
+  fn shown<'a>(
+    &self,
+    models: Vec<(&'a HarnessName, &'a ConfigOption, &'a ConfigValue)>,
+  ) -> Vec<(&'a HarnessName, &'a ConfigOption, &'a ConfigValue)> {
+    let selected = self.selected();
+
+    models
+      .into_iter()
+      .enumerate()
+      .filter(|(index, (harness, _, value))| {
+        *index < Self::SHOWN
+          || self.favorite(harness, &value.value)
+          || selected.as_ref().is_some_and(|(active, model)| {
+            active == *harness && *model == value.value
+          })
+      })
+      .map(|(_, model)| model)
+      .collect()
   }
 
   pub(crate) fn sign_in(&mut self, harness: HarnessName, method: String) {
@@ -2370,7 +2457,10 @@ impl State {
   }
 
   pub(crate) fn tab(&self) -> HarnessName {
-    self.tab.clone().unwrap_or_else(|| self.active())
+    match &self.rail {
+      Rail::Harness(harness) => harness.clone(),
+      Rail::Active | Rail::Favorites => self.active(),
+    }
   }
 
   pub(crate) fn terminal_mut(&mut self, id: u32) -> Option<&mut Terminal> {
@@ -2424,6 +2514,18 @@ impl State {
     }
   }
 
+  pub(crate) fn toggle_favorite(
+    &mut self,
+    harness: HarnessName,
+    model: String,
+  ) {
+    let favorite = Favorite { harness, model };
+
+    if !self.favorites.remove(&favorite) {
+      self.favorites.insert(favorite);
+    }
+  }
+
   pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {
     if self.picker {
       self.picker = false;
@@ -2434,7 +2536,8 @@ impl State {
     self.pick = Highlight::default();
     self.picker = true;
     self.search = TextEdit::default();
-    self.tab = None;
+    self.rail = Rail::Active;
+    self.expanded.remove(Self::MORE);
 
     tx.focus_when_shown("model-search", false);
   }
@@ -2516,6 +2619,22 @@ impl State {
       })
       .map(|(id, _)| *id)
       .collect()
+  }
+
+  pub(crate) fn unready(&self, harness: &HarnessName) -> Option<&Probe> {
+    self
+      .model
+      .harnesses()
+      .get(harness)
+      .filter(|probe| match probe.status {
+        ProbeStatus::Ready => false,
+        ProbeStatus::Checking => probe.options.is_empty(),
+        ProbeStatus::Disabled
+        | ProbeStatus::Error
+        | ProbeStatus::Missing
+        | ProbeStatus::Unauthenticated
+        | ProbeStatus::Warning => true,
+      })
   }
 
   pub(crate) fn unsaved(&self) -> Vec<mikage_protocol::Change> {
@@ -3467,34 +3586,68 @@ pub(crate) mod tests {
   fn listed() {
     let mut state = State::new();
 
-    state.harnesses = ["foo", "bar"]
+    state.harnesses = ["foo", "bar", "baz", "qux", "quux"]
       .map(|name| HarnessInfo {
         label: name.to_uppercase(),
         name: name.parse().unwrap(),
       })
       .into();
 
-    state
-      .model
-      .apply(&Event::HarnessProbed {
-        harness: "foo".parse().unwrap(),
-        probe: Probe {
-          account: None,
-          auth: Vec::new(),
-          message: None,
-          options: Vec::new(),
-          status: ProbeStatus::Disabled,
-          support: None,
-          version: None,
-        },
-      })
-      .unwrap();
+    for (harness, status, options) in [
+      ("foo", ProbeStatus::Disabled, Vec::new()),
+      ("bar", ProbeStatus::Unauthenticated, Vec::new()),
+      ("baz", ProbeStatus::Missing, Vec::new()),
+      ("qux", ProbeStatus::Checking, Vec::new()),
+      (
+        "quux",
+        ProbeStatus::Checking,
+        vec![ConfigOption {
+          category: None,
+          current: "foo".into(),
+          id: "bar".into(),
+          name: "baz".into(),
+          values: Vec::new(),
+        }],
+      ),
+    ] {
+      state
+        .model
+        .apply(&Event::HarnessProbed {
+          harness: harness.parse().unwrap(),
+          probe: Probe {
+            account: None,
+            auth: Vec::new(),
+            message: None,
+            options,
+            status,
+            support: None,
+            version: None,
+          },
+        })
+        .unwrap();
+    }
 
-    assert_eq!(state.listed(), [&"bar".parse::<HarnessName>().unwrap()]);
+    assert_eq!(
+      state.listed(),
+      ["quux", "bar", "qux"]
+        .map(|name| name.parse::<HarnessName>().unwrap())
+        .iter()
+        .collect::<Vec<&HarnessName>>(),
+    );
+
+    state.harness = Some("baz".parse().unwrap());
+
+    assert_eq!(
+      state.listed(),
+      ["quux", "bar", "baz", "qux"]
+        .map(|name| name.parse::<HarnessName>().unwrap())
+        .iter()
+        .collect::<Vec<&HarnessName>>(),
+    );
 
     assert_eq!(state.label(&"bar".parse().unwrap()), "BAR");
 
-    assert_eq!(state.label(&"baz".parse().unwrap()), "baz");
+    assert_eq!(state.label(&"corge".parse().unwrap()), "corge");
   }
 
   #[test]
@@ -3716,6 +3869,8 @@ pub(crate) mod tests {
 
     saved.grouping = Grouping::Flat;
 
+    saved.toggle_favorite("foo".parse().unwrap(), "bar".into());
+
     let project = ProjectId::generate();
 
     saved.fold(project);
@@ -3753,6 +3908,11 @@ pub(crate) mod tests {
         collapsed_projects: [project].into(),
         details: Visibility::Shown,
         editor: Some("Bar".into()),
+        favorites: [Favorite {
+          harness: "foo".parse().unwrap(),
+          model: "bar".into(),
+        }]
+        .into(),
         grouping: Grouping::Flat,
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
@@ -4519,7 +4679,7 @@ pub(crate) mod tests {
 
     state.config.insert("bar".into(), "baz".into());
 
-    state.tab = Some(harness.clone());
+    state.rail = Rail::Harness(harness.clone());
 
     assert_eq!(
       state.browsing(),

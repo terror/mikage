@@ -707,6 +707,33 @@ mod tests {
 
     assert_ne!(runtime.find("picker-mode"), None);
 
+    assert_eq!(runtime.find("model-claude-code-sonnet-5"), None);
+
+    press(&mut runtime, State::MORE);
+
+    assert_ne!(runtime.find("model-claude-code-sonnet-5"), None);
+
+    press(&mut runtime, "speed-fast");
+
+    assert_eq!(
+      runtime.state.config,
+      BTreeMap::from([("speed".into(), "fast".into())]),
+    );
+
+    press(&mut runtime, "star-claude-code-sonnet");
+
+    press(&mut runtime, "rail-favorites");
+
+    assert_eq!(
+      runtime
+        .state
+        .models()
+        .iter()
+        .map(|(_, _, value)| value.value.as_str())
+        .collect::<Vec<&str>>(),
+      ["sonnet"],
+    );
+
     press(&mut runtime, "rail-codex");
 
     press(&mut runtime, "model-codex-gpt-6.2-sol");

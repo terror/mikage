@@ -1,5 +1,7 @@
 use super::*;
 
+const BOUNDS: f32 = 4096.0;
+
 const HEIGHT: f32 = 346.0;
 
 const LEVELS: f32 = 192.0;
@@ -32,10 +34,16 @@ fn chosen<'a>(
   )
 }
 
-fn footer(s: &State, theme: &Theme) -> Option<El> {
+fn footer(s: &State, theme: &Theme) -> El {
   let (harness, options, config) = s.browsing();
 
-  let control = mode(theme, "picker-mode", (harness, options, &config));
+  let speed = speed(theme, &harness, options, &config);
+
+  let control =
+    mode(theme, "picker-mode", (harness, options, &config)).map(|control| {
+      control
+        .child(icon(&glyph::CHEVRON_UP, 12.0).color(theme.palette.ink_tertiary))
+    });
 
   let save = (!s.unsaved().is_empty()).then(|| {
     Button::new("picker-default", "Set as default")
@@ -45,21 +53,27 @@ fn footer(s: &State, theme: &Theme) -> Option<El> {
       .on_press(|s: &mut State| s.save_defaults())
   });
 
-  if control.is_none() && save.is_none() {
-    return None;
-  }
+  let manage = Button::new("picker-manage", "Manage providers…")
+    .size(ButtonSize::Sm)
+    .variant(ButtonVariant::Quiet)
+    .build(theme)
+    .on_press(|s: &mut State| {
+      s.picker = false;
+      s.settings = Some(Pane::Providers);
+    });
 
-  Some(
-    col().w_full().child(hairline(theme.palette.line)).child(
-      row()
-        .w_full()
-        .h(44.0)
-        .px(space::SPACE_3)
-        .center_y()
-        .children(save)
-        .child(el().grow(1.0))
-        .children(control),
-    ),
+  col().w_full().child(hairline(theme.palette.line)).child(
+    row()
+      .w_full()
+      .h(44.0)
+      .px(space::SPACE_3)
+      .gap(space::SPACE_2)
+      .center_y()
+      .children(speed)
+      .child(manage)
+      .child(el().grow(1.0))
+      .children(save)
+      .children(control),
   )
 }
 
@@ -149,7 +163,7 @@ fn levels(s: &State, theme: &Theme) -> El {
     .filter(|option| {
       !matches!(
         option.category.as_deref(),
-        Some("model" | "thought_level" | "mode")
+        Some("model" | "thought_level" | "mode" | "speed")
       )
     })
     .map(|option| {
@@ -226,6 +240,8 @@ fn list(s: &State, theme: &Theme) -> El {
       .map(|(index, (harness, option, value))| {
         let selected = **harness == active && current == Some(&value.value);
 
+        let star = star(s, theme, harness, &value.value, index == highlighted);
+
         let harness = (*harness).clone();
 
         let id = option.id.clone();
@@ -251,6 +267,7 @@ fn list(s: &State, theme: &Theme) -> El {
             p.fill_hover
           })
           .hover_motion(Anim::INSTANT, Anim::INSTANT)
+          .hover_group()
           .child(brand::mark(theme, &harness, 16.0))
           .child(
             text(value.name.clone())
@@ -261,17 +278,58 @@ fn list(s: &State, theme: &Theme) -> El {
               .min_w(0.0),
           )
           .children(selected.then(|| icon(&glyph::CHECK, 14.0).color(p.ink)))
+          .child(el().grow(1.0))
+          .child(star)
           .on_press(move |s: &mut State| {
             s.choose_model(harness.clone(), id.clone(), picked.clone());
           })
       });
 
-  let empty = models.is_empty().then(|| {
+  let favorites = s.rail == Rail::Favorites && s.search.text.trim().is_empty();
+
+  let tab = s.tab();
+
+  let panel = s
+    .unready(&tab)
+    .filter(|_| !favorites && s.search.text.trim().is_empty())
+    .map(|probe| setup(s, theme, &tab, probe));
+
+  let empty = (models.is_empty() && panel.is_none()).then(|| {
+    if favorites {
+      return row().w_full().h(ROW).center().child(
+        text("No favorites yet")
+          .font(typography::BODY)
+          .color(p.ink_secondary),
+      );
+    }
+
     row().w_full().h(ROW).px(space::SPACE_2).center_y().child(
       text("No models found")
         .font(typography::BODY)
         .color(p.ink_secondary),
     )
+  });
+
+  let more = s.folds().then(|| {
+    let label = if s.expanded.contains(State::MORE) {
+      "Show less"
+    } else {
+      "Show more"
+    };
+
+    row()
+      .key(State::MORE)
+      .w_full()
+      .h(ROW)
+      .px(space::SPACE_2)
+      .center_y()
+      .radius(radius::XS)
+      .hover_fill(p.fill_hover)
+      .press_fill(p.fill_press)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .label(label)
+      .child(text(label).font(typography::BODY).color(p.ink_secondary))
+      .on_press(|s: &mut State| s.toggle(State::MORE))
   });
 
   col()
@@ -298,8 +356,10 @@ fn list(s: &State, theme: &Theme) -> El {
         .px(space::SPACE_3)
         .pt(space::SPACE_1_5)
         .gap(space::SPACE_0_5)
+        .children(panel)
         .children(rows)
         .children(empty)
+        .children(more)
         .scroll(ScrollSpec::default()),
     )
 }
@@ -406,11 +466,16 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
     )
     .on_press(|s: &mut State, tx: &mut Tx| s.toggle_picker(tx));
 
-  let container = el().child(trigger);
-
   if !s.picker {
-    return container;
+    return el().child(trigger);
   }
+
+  let container = el().child(trigger).child(el().key("model-bounds").pin(
+    Some(-BOUNDS),
+    Some(-BOUNDS),
+    Some(-space::SPACE_2),
+    Some(0.0),
+  ));
 
   let scrim = el()
     .key("picker-scrim")
@@ -427,6 +492,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
       .elevate(&shadow::pop(theme.dark))
       .clip_x()
       .anchored("model-picker", Side::Top, Align::End, 6.0)
+      .anchored_in("model-bounds")
       .child(
         row()
           .w_full()
@@ -437,16 +503,44 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
           .child(el().w(1.0).h_full().fill(p.line))
           .child(levels(s, theme)),
       )
-      .children(footer(s, theme)),
+      .child(footer(s, theme)),
   )
 }
 
 fn rail(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let tab = s.tab();
+  let listed = s.listed();
 
-  let locked = s.locked();
+  let (ready, unready) = listed.split_at(
+    listed
+      .iter()
+      .take_while(|harness| s.unready(harness).is_none())
+      .count(),
+  );
+
+  let favorites = tile(theme, "rail-favorites", s.rail == Rail::Favorites)
+    .label("Favorites")
+    .help("Favorites")
+    .child(icon(&glyph::STAR_FILLED, 18.0).color(p.ink))
+    .on_press(|s: &mut State| s.rail = Rail::Favorites);
+
+  let divider = (!ready.is_empty() && !unready.is_empty()).then(|| {
+    el()
+      .key("rail-divider")
+      .size(36.0, 9.0)
+      .center()
+      .child(el().size(20.0, 1.0).fill(p.line_strong))
+  });
+
+  let add = tile(theme, "picker-add-provider", false)
+    .label("Add provider")
+    .help("Add provider")
+    .child(icon(&glyph::PLUS, 16.0).color(p.ink_secondary))
+    .on_press(|s: &mut State| {
+      s.picker = false;
+      s.settings = Some(Pane::Providers);
+    });
 
   col()
     .key("rail")
@@ -454,50 +548,82 @@ fn rail(s: &State, theme: &Theme) -> El {
     .h_full()
     .padding(space::SPACE_1)
     .gap(space::SPACE_1)
-    .children(s.listed().into_iter().map(|harness| {
-      let selected = *harness == tab;
+    .child(favorites)
+    .child(
+      col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(space::SPACE_1)
+        .children(ready.iter().map(|harness| rail_item(s, theme, harness)))
+        .children(divider)
+        .children(unready.iter().map(|harness| rail_item(s, theme, harness)))
+        .scroll(ScrollSpec::default()),
+    )
+    .child(add)
+}
 
-      let label = s.label(harness);
+fn rail_item(s: &State, theme: &Theme, harness: &HarnessName) -> El {
+  let p = theme.palette;
 
-      let item = el()
-        .key(format!("rail-{harness}"))
-        .size(36.0, 36.0)
-        .center()
-        .radius(radius::MD)
-        .hover_fill(p.fill_hover)
-        .press_fill(p.fill_press)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .label(label.clone())
-        .child(brand::mark(theme, harness, 20.0))
-        .children(selected.then(|| {
-          el().size(3.0, 20.0).radius(radius::FULL).fill(p.ink).pin(
-            None,
-            Some(8.0),
-            Some(-4.0),
-            None,
-          )
-        }));
+  let label = s.label(harness);
 
-      if locked.is_some_and(|locked| locked != harness) {
-        return item.opacity(0.4).help(format!(
-          "{label} is unavailable in this thread. Start a new thread to \
-           switch harnesses."
-        ));
-      }
+  let unready = s.unready(harness);
 
-      let name = harness.clone();
+  let selected = s.rail != Rail::Favorites && *harness == s.tab();
 
-      let help = s
-        .model
-        .harnesses()
-        .get(harness)
-        .and_then(|probe| composer::unavailable(&label, probe))
-        .map_or(label, |(title, _)| title);
+  let mark = brand::mark(theme, harness, 20.0);
 
-      item.help(help).on_press(move |s: &mut State| {
-        s.tab = Some(name.clone());
-      })
-    }))
+  let badge = unready.map(|probe| {
+    let color = match probe.status {
+      ProbeStatus::Checking => p.ink_tertiary,
+      ProbeStatus::Unauthenticated | ProbeStatus::Warning => p.blush,
+      ProbeStatus::Disabled
+      | ProbeStatus::Error
+      | ProbeStatus::Missing
+      | ProbeStatus::Ready => p.danger,
+    };
+
+    el()
+      .key(format!("rail-{harness}/badge"))
+      .size(7.0, 7.0)
+      .radius(radius::FULL)
+      .fill(color)
+      .box_shadow(shadow::ring(p.surface_float))
+      .pin(None, None, Some(6.0), Some(6.0))
+  });
+
+  let item = tile(theme, &format!("rail-{harness}"), selected)
+    .label(label.clone())
+    .child(if unready.is_some() {
+      mark.opacity(0.4)
+    } else {
+      mark
+    })
+    .children(badge);
+
+  if s.locked().is_some_and(|locked| locked != harness) {
+    return item.opacity(0.4).help(format!(
+      "{label} is unavailable in this thread. Start a new thread to \
+       switch harnesses."
+    ));
+  }
+
+  let help = match unready {
+    Some(probe) => format!("{label}: {}", providers::status(probe)),
+    None => s
+      .model
+      .harnesses()
+      .get(harness)
+      .and_then(|probe| composer::unavailable(&label, probe))
+      .map_or(label, |(title, _)| title),
+  };
+
+  let name = harness.clone();
+
+  item.help(help).on_press(move |s: &mut State| {
+    s.rail = Rail::Harness(name.clone());
+  })
 }
 
 fn setting(
@@ -563,11 +689,225 @@ fn setting(
     })
 }
 
+fn setup(s: &State, theme: &Theme, harness: &HarnessName, probe: &Probe) -> El {
+  let p = theme.palette;
+
+  let message = probe.message.clone().map(|message| {
+    text(message.clone())
+      .font(typography::CAPTION)
+      .color(p.ink_tertiary)
+      .wrap()
+      .max_lines(4)
+      .w_full()
+      .help(message)
+  });
+
+  let methods = probe
+    .auth
+    .iter()
+    .filter(|_| probe.status == ProbeStatus::Unauthenticated)
+    .map(|method| {
+      providers::sign_in(s, theme, "picker", harness, method.clone())
+    });
+
+  let action = match probe.status {
+    ProbeStatus::Checking
+    | ProbeStatus::Ready
+    | ProbeStatus::Unauthenticated => None,
+    ProbeStatus::Error | ProbeStatus::Warning => {
+      let harness = harness.clone();
+
+      Some(
+        Button::new("picker-recheck", "Re-check")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Outline)
+          .build(theme)
+          .on_press(move |s: &mut State| s.probe(Some(harness.clone()))),
+      )
+    }
+    ProbeStatus::Disabled | ProbeStatus::Missing => Some(
+      Button::new("picker-providers", "Open Providers settings")
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Outline)
+        .build(theme)
+        .on_press(|s: &mut State| {
+          s.picker = false;
+          s.settings = Some(Pane::Providers);
+        }),
+    ),
+  };
+
+  col()
+    .key("picker-setup")
+    .w_full()
+    .px(space::SPACE_2)
+    .py(space::SPACE_2)
+    .gap(space::SPACE_2)
+    .child(
+      row()
+        .gap(space::SPACE_2)
+        .center_y()
+        .child(brand::mark(theme, harness, 16.0))
+        .child(
+          text(s.label(harness))
+            .font(typography::UI_STRONG)
+            .color(p.ink),
+        ),
+    )
+    .child(
+      text(providers::status(probe))
+        .key("picker-setup/status")
+        .font(typography::CAPTION)
+        .color(p.ink_secondary)
+        .w_full(),
+    )
+    .children(message)
+    .children(methods)
+    .children(action)
+}
+
 fn short(name: &str) -> String {
   name
     .strip_prefix("Claude ")
     .or_else(|| name.strip_prefix("GPT-"))
     .map_or_else(|| name.to_owned(), |rest| rest.replacen('-', " ", 1))
+}
+
+fn speed(
+  theme: &Theme,
+  harness: &HarnessName,
+  options: &[ConfigOption],
+  config: &BTreeMap<String, String>,
+) -> Option<El> {
+  let p = theme.palette;
+
+  let option = options
+    .iter()
+    .find(|option| option.category.as_deref() == Some("speed"))?;
+
+  let current = config.get(&option.id).unwrap_or(&option.current);
+
+  Some(
+    row()
+      .key("picker-speed")
+      .h(28.0)
+      .px(2.0)
+      .gap(2.0)
+      .center_y()
+      .radius(radius::MD)
+      .fill(p.fill_hover)
+      .label(option.name.clone())
+      .children(option.values.iter().map(|value| {
+        let on = value.value == *current;
+
+        let harness = harness.clone();
+
+        let id = option.id.clone();
+
+        let picked = value.value.clone();
+
+        row()
+          .key(format!("speed-{}", value.value))
+          .h(24.0)
+          .px(space::SPACE_2)
+          .center_y()
+          .radius(radius::SM)
+          .fill(if on {
+            p.fill_selected
+          } else {
+            Color::TRANSPARENT
+          })
+          .hover_fill(p.fill_selected)
+          .hover_motion(Anim::INSTANT, Anim::INSTANT)
+          .label(value.name.clone())
+          .child(
+            text(value.name.clone())
+              .font(typography::CAPTION)
+              .color(if on { p.ink } else { p.ink_secondary }),
+          )
+          .on_press(move |s: &mut State| {
+            s.choose_model(harness.clone(), id.clone(), picked.clone());
+          })
+      })),
+  )
+}
+
+fn star(
+  s: &State,
+  theme: &Theme,
+  harness: &HarnessName,
+  model: &str,
+  highlighted: bool,
+) -> El {
+  let p = theme.palette;
+
+  let favorite = s.favorite(harness, model);
+
+  let label = if favorite {
+    "Remove from favorites"
+  } else {
+    "Add to favorites"
+  };
+
+  let glyph = if favorite {
+    &glyph::STAR_FILLED
+  } else {
+    &glyph::STAR
+  };
+
+  let harness = harness.clone();
+
+  let model = model.to_owned();
+
+  let star = el()
+    .key(format!("star-{harness}-{model}"))
+    .size(20.0, 20.0)
+    .center()
+    .radius(radius::XS)
+    .hover_fill(p.fill_hover)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(label)
+    .help(label)
+    .child(icon(glyph, 14.0).color(if favorite {
+      p.ink
+    } else {
+      p.ink_tertiary
+    }))
+    .on_press(move |s: &mut State| {
+      s.toggle_favorite(harness.clone(), model.clone());
+    });
+
+  if favorite || highlighted {
+    return star;
+  }
+
+  star.group_opacity(0.0, 1.0)
+}
+
+fn tile(theme: &Theme, key: &str, selected: bool) -> El {
+  let p = theme.palette;
+
+  el()
+    .key(key)
+    .size(36.0, 36.0)
+    .center()
+    .radius(radius::MD)
+    .fill(if selected {
+      p.fill_selected
+    } else {
+      Color::TRANSPARENT
+    })
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .children(selected.then(|| {
+      el().size(3.0, 20.0).radius(radius::FULL).fill(p.ink).pin(
+        None,
+        Some(8.0),
+        Some(-4.0),
+        None,
+      )
+    }))
 }
 
 #[cfg(test)]

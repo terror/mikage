@@ -162,7 +162,7 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `palette`, `palette-projects`, `paused`, `picker`, `question`, `readme`, `settings`,
+`find`, `inbox`, `inspector`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `question`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -2899,13 +2899,33 @@ Coverage:
 
 Behaviour:
 
-- `model-picker` opens `model-menu` with a harness rail (`rail-NAME`), a search
-  field (`model-search`), models (`model-NAME-VALUE`), reasoning levels
-  (`level-VALUE`), other settings (`setting-ID`) and a mode control
-  (`picker-mode`). Options come from the thread's latest session, the
-  harness's latest session anywhere, or else the harness's probe
-  (`harness.probe`), so every ready harness lists its models before its first
-  session.
+- `model-picker` opens `model-menu` above the chip, never below it: with no
+  room above, it stays above and slides down inside the window. It has a rail
+  (`rail-favorites`, then `rail-NAME` per harness, then `picker-add-provider`),
+  a search field (`model-search`), models (`model-NAME-VALUE`), reasoning
+  levels (`level-VALUE`), other settings (`setting-ID`) and a footer with the
+  speed control (`speed-VALUE`, for a `speed` option), `picker-manage`
+  (`Manage providers…`) and the mode control (`picker-mode`). Options come
+  from the thread's latest session, the harness's latest session anywhere, or
+  else the harness's probe (`harness.probe`), so every ready harness lists its
+  models before its first session.
+- The rail lists ready harnesses first, then, after a divider, harnesses that
+  are not usable (not signed in, needing attention, failed, or on their first
+  check): dimmed, with a status dot and the probe's status line as the tip.
+  Choosing one shows `picker-setup` instead of models: its status line and
+  message and the one action that helps (its sign-in methods, `picker-recheck`,
+  or `picker-providers`); the models appear once it is ready. Disabled and
+  missing harnesses are hidden unless they are the thread's or the hero's
+  harness. The Settings → Threads default harness menu and the automation form
+  list harnesses the same way, adding the status to unusable ones.
+  `picker-add-provider` and `picker-manage` open Settings → Providers.
+- A model row's star (`star-NAME-VALUE`, shown on hover, on the highlighted row
+  and always on a favourite) adds or removes a favourite, kept in the app's
+  `settings.json`. Favourites sort first in their harness; `rail-favorites`
+  lists every harness's favourites, or `No favorites yet`.
+- A harness lists its first four models, its favourites and the chosen model;
+  `picker-more` (`Show more` / `Show less`) shows the rest. Searching lists
+  every match.
 - The reasoning column, other settings and mode control follow the browsed
   rail: another harness's rail shows that harness's options with nothing
   chosen yet, and choosing one there switches to that harness like choosing
@@ -2924,12 +2944,15 @@ Behaviour:
 - Up, Down and Enter choose from the filtered list; Escape or `picker-scrim`
   closes it.
 
-Verify: `--scene picker`, `--scene defaults` (Set as default); UI script clicking `model-picker` then a `model-...`
+Verify: `--scene picker`, `--scene picker-setup` (an unusable harness), `--scene defaults` (Set as default); UI script clicking `model-picker` then a `model-...`
 row; `t list --json` shows `config`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::picker` (Set as default)
+- `crates/mikage-ui/src/view.rs::picker` (Set as default, favourites, Show
+  more, speed)
+- `crates/mikage-ui/src/state.rs::listed` (ready first, hidden harnesses)
+- `crates/mikage-ui/src/state.rs::persist` (favourites persist)
 - `crates/mikage-ui/src/state.rs::catalog`
 - `crates/mikage-ui/src/state.rs::options`
 - `crates/mikage-ui/src/component/picker.rs::shorten`
