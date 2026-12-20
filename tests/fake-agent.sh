@@ -1,0 +1,152 @@
+#!/bin/sh
+
+set -eu
+
+cwd=
+initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}'
+prompt=
+session="foo-$$"
+token=
+url=
+
+send() {
+  printf '%s\n' "$1"
+}
+
+reply() {
+  send "{\"jsonrpc\":\"2.0\",\"id\":$1,\"result\":$2}"
+}
+
+update() {
+  send "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"$session\",\"update\":$1}}"
+}
+
+chunk() {
+  update "{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"$1\"}}"
+}
+
+field() {
+  printf '%s\n' "$line" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"
+}
+
+finish() {
+  if [ -n "$prompt" ]; then
+    reply "$prompt" "{\"stopReason\":\"$1\"}"
+    prompt=
+  fi
+}
+
+options() {
+  printf '[{"id":"foo","name":"bar","type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "$1"
+}
+
+permission() {
+  send "{\"jsonrpc\":\"2.0\",\"id\":\"ask\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"$session\",\"toolCall\":{\"toolCallId\":\"foo\",\"title\":\"bar\"},\"options\":[{\"optionId\":\"allow\",\"name\":\"Allow\",\"kind\":\"allow_once\"},{\"optionId\":\"reject\",\"name\":\"Reject\",\"kind\":\"reject_once\"}]}}"
+}
+
+mcp() {
+  response=$(
+    curl --silent --show-error \
+      --header "Authorization: Bearer $token" \
+      --header 'Accept: application/json, text/event-stream' \
+      --header 'Content-Type: application/json' \
+      --data "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":{}}}" \
+      "$url"
+  )
+  chunk "$(printf '%s\n' "$response" | sed -nE 's/.*"text":"(([^"\\]|\\.)*)".*/\1/p')"
+}
+
+start() {
+  scenario=${1%% *}
+  argument=${1#"$scenario"}
+  argument=${argument# }
+
+  case $scenario in
+    ask)
+      chunk ask
+      permission
+      ;;
+    config)
+      update "{\"sessionUpdate\":\"config_option_update\",\"configOptions\":$(options foo)}"
+      finish end_turn
+      ;;
+    crash)
+      chunk bar
+      exit 1
+      ;;
+    echo)
+      chunk "$(printf '%s\n' "$line" | grep -oE '"text":"([^"\\]|\\.)*"' | sed -E 's/^"text":"(.*)"$/\1/' | paste -sd ' ' -)"
+      finish end_turn
+      ;;
+    expire)
+      permission
+      finish end_turn
+      ;;
+    flood)
+      i=0
+      while [ "$i" -lt "$argument" ]; do
+        chunk bar
+        i=$((i + 1))
+      done
+      finish end_turn
+      ;;
+    mcp)
+      mcp "$argument"
+      finish end_turn
+      ;;
+    tool)
+      printf 'bar\n' > "$cwd/foo"
+      update "{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"foo\",\"title\":\"Write foo\",\"kind\":\"edit\",\"status\":\"in_progress\",\"locations\":[{\"path\":\"$cwd/foo\"}],\"content\":[{\"type\":\"diff\",\"path\":\"$cwd/foo\",\"oldText\":null,\"newText\":\"bar\\n\"}]}"
+      update '{"sessionUpdate":"tool_call_update","toolCallId":"foo","status":"completed"}'
+      finish end_turn
+      ;;
+    wait)
+      chunk wait
+      ;;
+    *)
+      chunk bar
+      finish end_turn
+      ;;
+  esac
+}
+
+while IFS= read -r line; do
+  id=$(printf '%s\n' "$line" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9][0-9]*\),.*/\1/p')
+  method=$(field method)
+  printf '%s\n' "${method:-response}" >&2
+  case $method in
+    initialize)
+      reply "$id" "${FAKE_AGENT_INITIALIZE:-$initialize}"
+      ;;
+    session/cancel)
+      finish cancelled
+      ;;
+    session/load)
+      reply "$id" "{\"configOptions\":$(options foo)}"
+      ;;
+    session/new)
+      cwd=$(field cwd)
+      url=$(field url)
+      token=$(printf '%s\n' "$line" | sed -n 's/.*"Bearer \([^"]*\)".*/\1/p')
+      if [ -n "${FAKE_AGENT_ERROR:-}" ]; then
+        send "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":$FAKE_AGENT_ERROR}"
+      else
+        reply "$id" "{\"sessionId\":\"$session\",\"configOptions\":$(options foo)}"
+      fi
+      ;;
+    session/prompt)
+      prompt=$id
+      start "$(field text)"
+      ;;
+    session/set_config_option)
+      reply "$id" "{\"configOptions\":$(options "$(field value)")}"
+      ;;
+    '')
+      case $(field optionId) in
+        allow*) finish end_turn ;;
+        '') finish cancelled ;;
+        *) finish refusal ;;
+      esac
+      ;;
+  esac
+done

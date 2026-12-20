@@ -324,11 +324,12 @@ mod tests {
         *'"type":"prompt"'*)
           reply "$id" '{"disposition":"started"}'
           case "$line" in
-            *'"message":"request"'*)
+            *'"message":"ask"'*)
+              chunk ask
               printf '{"type":"extension_ui_request","id":"bar","method":"confirm","title":"baz"}\n'
               ;;
             *'"message":"wait"'*) chunk wait ;;
-            *) chunk foo; settled false ;;
+            *) chunk bar; settled false ;;
           esac
           ;;
       esac

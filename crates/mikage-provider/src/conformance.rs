@@ -57,7 +57,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   assert_eq!(
     next(&mut events).await.unwrap(),
     ProviderEvent::ItemDelta {
-      event: AgentEvent::MessageChunk { text: "foo".into() },
+      event: AgentEvent::MessageChunk { text: "bar".into() },
     },
   );
 
@@ -77,9 +77,16 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .start_turn(TurnInput {
       handoff: None,
       run,
-      text: "request".into(),
+      text: "ask".into(),
     })
     .unwrap();
+
+  assert_eq!(
+    next(&mut events).await.unwrap(),
+    ProviderEvent::ItemDelta {
+      event: AgentEvent::MessageChunk { text: "ask".into() },
+    },
+  );
 
   let Some(ProviderEvent::RequestOpened {
     options, request, ..
@@ -224,7 +231,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   assert_eq!(
     next(&mut events).await.unwrap(),
     ProviderEvent::ItemDelta {
-      event: AgentEvent::MessageChunk { text: "foo".into() },
+      event: AgentEvent::MessageChunk { text: "bar".into() },
     },
   );
 

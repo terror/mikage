@@ -43,13 +43,34 @@ Verification layers
    they are slow; run them locally with `just e2e`, which builds `mikage-ui`
    first. They do not run in CI.
 
+### Fake agent
+
+`tests/fake-agent.sh` is the fake ACP agent the ACP adapter tests run with `sh
+-c`. It answers `initialize`, `session/new` (reporting a `select`
+option `foo` with values `foo` and `baz`), `session/load`,
+`session/set_config_option` and `session/cancel`, and logs each method it
+receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result
+and `FAKE_AGENT_ERROR` makes `session/new` fail with that error. The first
+word of the prompt picks what it does:
+
+| Prompt | Agent does |
+| --- | --- |
+| anything else | message `bar`, `end_turn` |
+| `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
+| `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
+| `expire` | permission `bar`, then `end_turn` without waiting |
+| `tool` | writes `bar` to `foo` in its working directory, reports an edit tool call with the diff, `end_turn` |
+| `config` | reports option `foo` set to `foo`, `end_turn` |
+| `echo` | one message of every text block of the prompt joined by spaces, `end_turn` |
+| `flood N` | N messages `bar`, `end_turn` |
+| `crash` | message `bar`, then exits |
+| `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
+
 ### e2e setup
 
 Verify blocks for the server and CLI assume a setup like the one `Server::new`
-builds. Copy the fake agent script from `AGENT` in `tests/server.rs` into
-`fake-agent.sh`; `harnesses.toml` then points the built-in harness names at it
-(see `server.harness-config`). Behaviour the fake agent does not have yet, such
-as permission requests or file edits, is named in each Verify block.
+builds: `harnesses.toml` points the built-in harness names at the fake agent
+(see `server.harness-config`).
 
 ```sh
 DATA=$(mktemp -d) REPO=$(mktemp -d) ADDR=127.0.0.1:7399
@@ -57,7 +78,7 @@ git -C $REPO init -q
 git -C $REPO -c user.name=foo -c user.email=foo@bar \
   commit -q --allow-empty -m foo
 for h in claude-code codex pi; do
-  printf '[%s]\nprogram = "sh"\nargs = ["%s"]\n' $h $PWD/fake-agent.sh
+  printf '[%s]\nprogram = "sh"\nargs = ["%s"]\n' $h $PWD/tests/fake-agent.sh
 done > $DATA/harnesses.toml
 mikage --data $DATA serve --address $ADDR &
 t() { mikage --data $DATA thread --server $ADDR "$@"; }

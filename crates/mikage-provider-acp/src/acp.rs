@@ -258,16 +258,13 @@ mod tests {
     );
   }
 
-  fn fake(result: &str) -> Harness {
+  const AGENT: &str = include_str!("../../../tests/fake-agent.sh");
+
+  fn fake(key: &str, value: &str) -> Harness {
     Harness {
-      args: vec![
-        "-c".into(),
-        format!(
-          r#"read line && echo '{{"jsonrpc":"2.0","id":0,"result":{result}}}' && cat"#
-        ),
-      ],
+      args: vec!["-c".into(), AGENT.into()],
       driver: DriverKind::Acp,
-      env: BTreeMap::new(),
+      env: [(key.into(), value.into())].into(),
       exposure: Exposure::Direct,
       instructions: Instructions::Prompt,
       name: "foo".parse().unwrap(),
@@ -275,59 +272,21 @@ mod tests {
     }
   }
 
+  fn initialize(result: &str) -> Harness {
+    fake("FAKE_AGENT_INITIALIZE", result)
+  }
+
   #[tokio::test]
   async fn conformance() {
     let dir = TempDir::new().unwrap();
-
-    let script = r#"
-      reply() {
-        printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$1" "$2"
-      }
-
-      option() {
-        printf '[{"id":"foo","name":"bar","category":"model","type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "$1"
-      }
-
-      chunk() {
-        printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$1"
-      }
-
-      while IFS= read -r line; do
-        id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
-        case "$line" in
-          *'"method":"initialize"'*) reply "$id" '{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}' ;;
-          *'"method":"session/new"'*) reply "$id" "{\"sessionId\":\"foo\",\"configOptions\":$(option foo)}" ;;
-          *'"method":"session/set_config_option"'*) reply "$id" "{\"configOptions\":$(option baz)}" ;;
-          *'"method":"session/load"'*) chunk bar; reply "$id" '{}' ;;
-          *'"method":"session/prompt"'*)
-            prompt=$id
-            case "$line" in
-              *'"text":"request"'*)
-                echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
-                ;;
-              *'"text":"wait"'*) chunk wait ;;
-              *) chunk foo; reply "$id" '{"stopReason":"end_turn"}' ;;
-            esac
-            ;;
-          *'"method":"session/cancel"'*) reply "$prompt" '{"stopReason":"cancelled"}' ;;
-          *'"optionId":"allow"'*) reply "$prompt" '{"stopReason":"end_turn"}' ;;
-        esac
-      done
-    "#;
 
     mikage_provider::conformance(
       &Acp,
       OpenSession {
         cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
-        harness: Harness {
-          args: vec!["-c".into(), script.into()],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "foo".parse().unwrap(),
-          program: "sh".into(),
-        },
+        harness: initialize(
+          r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
+        ),
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
         mcp: None,
         resume: None,
@@ -339,7 +298,7 @@ mod tests {
   #[tokio::test]
   async fn connect() {
     let connection = Acp::connect(
-      &fake(
+      &initialize(
         r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
       ),
       Stdio::null(),
@@ -360,24 +319,6 @@ mod tests {
     async fn case(instructions: Instructions, expected: [&str; 2]) {
       let dir = TempDir::new().unwrap();
 
-      let script = r#"
-      while IFS= read -r line; do
-        id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
-        case "$line" in
-          *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1}}\n' "$id" ;;
-          *'"method":"session/new"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"foo"}}\n' "$id" ;;
-          *'"method":"session/prompt"'*)
-            case "$line" in
-              *'"text":"qux"'*) text=qux ;;
-              *) text=none ;;
-            esac
-            printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$text"
-            printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id"
-            ;;
-        esac
-      done
-    "#;
-
       let Opened {
         mut events,
         session,
@@ -386,9 +327,8 @@ mod tests {
         .open(OpenSession {
           cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
           harness: Harness {
-            args: vec!["-c".into(), script.into()],
             instructions,
-            ..fake("{}")
+            ..initialize(r#"{"protocolVersion":1}"#)
           },
           log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
           mcp: Some(Mcp {
@@ -407,7 +347,7 @@ mod tests {
           .start_turn(TurnInput {
             handoff: None,
             run: RunId::generate(),
-            text: "foo".into(),
+            text: "echo".into(),
           })
           .unwrap();
 
@@ -424,8 +364,8 @@ mod tests {
       }
     }
 
-    case(Instructions::Prompt, ["qux", "none"]).await;
-    case(Instructions::Server, ["none", "none"]).await;
+    case(Instructions::Prompt, ["qux echo", "echo"]).await;
+    case(Instructions::Server, ["echo", "echo"]).await;
   }
 
   #[tokio::test]
@@ -435,25 +375,7 @@ mod tests {
     let error = Acp
       .open(OpenSession {
         cwd: "/".into(),
-        harness: Harness {
-          args: vec![
-            "-c".into(),
-            r#"
-              read line
-              echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-              read line
-              echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"foo"}}'
-              cat
-            "#
-            .into(),
-          ],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "foo".parse().unwrap(),
-          program: "sh".into(),
-        },
+        harness: fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
         mcp: None,
         resume: None,
@@ -469,7 +391,7 @@ mod tests {
   async fn probe() {
     assert_eq!(
       Acp
-        .probe(&fake(
+        .probe(&initialize(
           r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"}]}"#,
         ))
         .await,
@@ -489,7 +411,7 @@ mod tests {
       Acp
         .probe(&Harness {
           program: "/foo".into(),
-          ..fake("{}")
+          ..initialize("{}")
         })
         .await,
       Probe {
@@ -511,7 +433,7 @@ mod tests {
     let error = Acp
       .open(OpenSession {
         cwd: "/".into(),
-        harness: fake(r#"{"protocolVersion":0}"#),
+        harness: initialize(r#"{"protocolVersion":0}"#),
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
         mcp: None,
         resume: None,
