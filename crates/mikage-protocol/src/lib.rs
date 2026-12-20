@@ -22,8 +22,8 @@ pub use self::{
   command_id::CommandId, config_option::ConfigOption,
   config_value::ConfigValue, event::Event, exposure::Exposure,
   file_change::FileChange, file_diff::FileDiff, harness_name::HarnessName,
-  harness_name_error::HarnessNameError, item::Item, origin::Origin,
-  plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
+  harness_name_error::HarnessNameError, item::Item, notification::Notification,
+  origin::Origin, plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
   probe_status::ProbeStatus, project::Project, project_id::ProjectId,
   record::Record, response::Response, run::Run, run_id::RunId,
   run_state::RunState, server_message::ServerMessage, session::Session,
@@ -60,6 +60,7 @@ mod file_diff;
 mod harness_name;
 mod harness_name_error;
 mod item;
+mod notification;
 mod origin;
 mod plan_entry;
 mod plan_status;

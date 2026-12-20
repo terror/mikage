@@ -3,8 +3,8 @@ use {
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
     ApprovalId, ApprovalResponse, BUILD, ClientMessage, Command, CommandId,
-    FileDiff, HarnessName, PID, ProjectId, Record, Response, RunId,
-    ServerMessage, SessionId, Tail, ThreadId, Update,
+    FileDiff, HarnessName, Notification, PID, ProjectId, Response, RunId,
+    ServerMessage, SessionId, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
@@ -33,14 +33,10 @@ use {
   },
 };
 
-pub use self::{
-  client::Client, error::Error, fingerprint::fingerprint,
-  notification::Notification,
-};
+pub use self::{client::Client, error::Error, fingerprint::fingerprint};
 
 mod client;
 mod error;
 mod fingerprint;
-mod notification;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
