@@ -413,8 +413,8 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::migrate`
 - `crates/mikage-orchestration/src/formats.rs::formats`
 - `crates/mikage-orchestration/src/formats.rs::migrations`
-- `crates/mikage-protocol/src/state.rs::errors`
-- `crates/mikage-protocol/src/state.rs::check`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::check`
 - `crates/mikage-orchestration/src/orchestrator.rs::replay` (replaying the log
   reproduces the live state; every `Fixture` checks it when dropped)
 
@@ -892,7 +892,7 @@ the thread's worktree is under `$DATA/worktrees`.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::scratch`
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`project.branches`** List branches to start a thread from.
 
@@ -954,7 +954,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::base`
 - `crates/mikage-server/src/server.rs::rpc`
 - `crates/mikage-orchestration/src/repository.rs::worktree`
-- `crates/mikage-protocol/src/state.rs::worktree`
+- `crates/mikage-protocol/src/state/tests.rs::worktree`
 
 **`thread.close`** Close (settle) a thread.
 
@@ -979,7 +979,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
   (shared worktree kept)
-- `crates/mikage-protocol/src/state.rs::errors` (`is closed`, `has running
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`is closed`, `has running
   sessions`)
 
 **`thread.rename`** Rename a thread.
@@ -998,8 +998,8 @@ Coverage:
 - `tests/thread.rs::rename_and_pin`
 - `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin` (trims,
   empty)
-- `crates/mikage-protocol/src/state.rs::apply`
-- `crates/mikage-protocol/src/state.rs::errors` (`title is empty`, `not found`)
+- `crates/mikage-protocol/src/state/tests.rs::apply`
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`title is empty`, `not found`)
 
 **`thread.pin`** Pin a thread to the top of the sidebar.
 
@@ -1017,8 +1017,8 @@ Coverage:
 
 - `tests/thread.rs::rename_and_pin`
 - `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
-- `crates/mikage-protocol/src/state.rs::pin` (closing unpins)
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::pin` (closing unpins)
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`thread.rewind`** Rewind a thread to before a run ("Edit from here").
 
@@ -1053,8 +1053,8 @@ Coverage:
   session ended, handoff without rewound turns, no checkpoint, already rewound)
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
 - `crates/mikage-orchestration/src/repository.rs::checkpoint` (restore)
-- `crates/mikage-protocol/src/state.rs::rewind`
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::rewind`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-tools/src/read_thread.rs::read`
 
 **`thread.view`** Track what the user has read.
@@ -1073,7 +1073,7 @@ to the run.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::view_thread`
-- `crates/mikage-protocol/src/state.rs::unread`
+- `crates/mikage-protocol/src/state/tests.rs::unread`
 
 Runs and streaming
 ------------------
@@ -1110,7 +1110,7 @@ Coverage:
 - `tests/thread.rs::attach`
 - `crates/mikage-orchestration/src/orchestrator.rs::diff` (sends to a thread
   with a live session)
-- `crates/mikage-protocol/src/state.rs::queue`
+- `crates/mikage-protocol/src/state/tests.rs::queue`
 - `crates/mikage-protocol/src/prompt_text.rs::from_str` (the length limit)
 
 **`run.queue`** Serialise runs within a thread.
@@ -1130,7 +1130,7 @@ per turn; `t show --json` shows the second `queued` while the first is
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
-- `crates/mikage-protocol/src/state.rs::steer` (steers first)
+- `crates/mikage-protocol/src/state/tests.rs::steer` (steers first)
 - `crates/mikage-ui/src/state.rs::submit` (the app sends while a run is
   running, `app.composer.queue`)
 
@@ -1165,7 +1165,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::steer` (Pi steers natively,
   against `tests/fake-pi.sh`)
 - `crates/mikage-orchestration/src/orchestrator.rs::message`
-- `crates/mikage-protocol/src/state.rs::steer` (queue order)
+- `crates/mikage-protocol/src/state/tests.rs::steer` (queue order)
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (`session cannot
   steer`)
@@ -1293,8 +1293,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::force_stop` (the fake
   agent's `stuck` prompt)
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
-- `crates/mikage-protocol/src/state.rs::pause`
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::pause`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo pauses and
   resumes)
 
@@ -1345,9 +1345,9 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind`
 - `crates/mikage-orchestration/src/orchestrator.rs::turn_diff`
-- `crates/mikage-protocol/src/state.rs::rewind`
+- `crates/mikage-protocol/src/state/tests.rs::rewind`
 - `crates/mikage-orchestration/src/repository.rs::checkpoint`
-- `crates/mikage-protocol/src/state.rs::errors` (`is not queued`, `has no
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`is not queued`, `has no
   checkpoint`, `already has an end checkpoint`)
 
 Harnesses and models
@@ -1596,7 +1596,7 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-acp/src/acp.rs::modes`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
-- `crates/mikage-protocol/src/state.rs::apply`
+- `crates/mikage-protocol/src/state/tests.rs::apply`
 
 **`settings.configure`** Save defaults for new threads.
 
@@ -1628,9 +1628,9 @@ starts a `codex` session (`t show --json`).
 
 Coverage:
 
-- `crates/mikage-protocol/src/state.rs::settings` (resolution with source and
+- `crates/mikage-protocol/src/state/tests.rs::settings` (resolution with source and
   clearing)
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/setting_key.rs::from_str`
 - `crates/mikage-protocol/src/kind.rs::accepts`
 - `crates/mikage-storage/src/migrations.rs::setting_changed`
@@ -1652,7 +1652,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::commands`
 - `crates/mikage-provider-acp/src/normalize.rs::commands`
 - `crates/mikage-provider-pi/src/pi.rs::commands`
-- `crates/mikage-protocol/src/state.rs::apply`
+- `crates/mikage-protocol/src/state/tests.rs::apply`
 
 **`harness.acp`** Drive ACP agents.
 
@@ -1748,7 +1748,7 @@ Coverage:
 - `tests/approval.rs::approve`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (the detail, run
   and position)
-- `crates/mikage-protocol/src/state.rs::apply`
+- `crates/mikage-protocol/src/state/tests.rs::apply`
 - `crates/mikage-provider-acp/src/normalize.rs::tool_call_fields`
 - `crates/mikage-provider-acp/src/client.rs::permission`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
@@ -1776,7 +1776,7 @@ Coverage:
 
 - `tests/approval.rs::approve`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `src/subcommand/run.rs::response` (CLI answer parsing)
 
@@ -1822,7 +1822,7 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::question`
 - `crates/mikage-ui/src/view.rs::pick` (⌥N)
-- `crates/mikage-protocol/src/state.rs::errors` (`does not take an answer`)
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`does not take an answer`)
 
 Delegation and tasks
 --------------------
@@ -1878,7 +1878,7 @@ Coverage:
   a task acknowledges it, so it never wakes the parent)
 - `crates/mikage-orchestration/src/orchestrator.rs::receipts` (the receipt
   is stored with the task)
-- `crates/mikage-protocol/src/state.rs::task`
+- `crates/mikage-protocol/src/state/tests.rs::task`
 
 **`task.wake`** Report a finished task to its parent.
 
@@ -1993,8 +1993,8 @@ automation edit ID --every 60 --title baz` changes both.
 
 Coverage:
 
-- `crates/mikage-protocol/src/state.rs::automation`
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::automation`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/cron.rs::from_str`
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_errors`
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
@@ -2071,7 +2071,7 @@ Verify: `mikage automation pause ID`, `resume ID` and `remove ID`, then
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
-- `crates/mikage-protocol/src/state.rs::automation`
+- `crates/mikage-protocol/src/state/tests.rs::automation`
 - `tests/automation.rs::automation`
 
 MCP tools
@@ -2312,7 +2312,7 @@ created (for example a bare clone), then `t list --json` shows
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::base`
-- `crates/mikage-protocol/src/state.rs::worktree`
+- `crates/mikage-protocol/src/state/tests.rs::worktree`
 - the failed-worktree send path: none
 
 **`worktree.setup`** Run project setup in new worktrees.
@@ -2385,8 +2385,8 @@ an `origin` remote the row reads `Commit & push` and the remote gains branch
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
-- `crates/mikage-protocol/src/state.rs::commit`
-- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state/tests.rs::commit`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`diff.changes`** Track each thread's changes.
 
@@ -2404,7 +2404,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
-- `crates/mikage-protocol/src/state.rs::worktree_changed`
+- `crates/mikage-protocol/src/state/tests.rs::worktree_changed`
 
 **`diff.files`** Fetch the full diff.
 
@@ -3654,7 +3654,7 @@ its status word then clears.
 Verify: UI script: let a run finish while another thread is selected, then click
 `thread-ID`; `t list --json` shows `viewed`.
 
-Coverage: none. `crates/mikage-protocol/src/state.rs::unread` covers the server
+Coverage: none. `crates/mikage-protocol/src/state/tests.rs::unread` covers the server
 side (`thread.view`).
 
 **`app.notify`** Notify when the window is in the background.
