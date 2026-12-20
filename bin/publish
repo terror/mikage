@@ -22,6 +22,8 @@ cd "$TMP_DIR"
 
 VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
 
+grep --quiet "^## \[$VERSION\]" CHANGELOG.md
+
 cargo publish --workspace --dry-run
 
 git tag -a "$VERSION" -m "Release $VERSION"

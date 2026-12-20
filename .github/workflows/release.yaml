@@ -61,35 +61,108 @@ jobs:
     needs: prerelease
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
       with:
         ref: refs/tags/${{ env.RELEASE_TAG }}
 
-    - uses: mlugg/setup-zig@v2
+    - uses: mlugg/setup-zig@v2.2.1
       if: ${{ runner.os == 'Linux' }}
       with:
         version: 0.17.1
 
-    - name: Package
-      id: package
+    - uses: taiki-e/install-action@v2.91.5
+      if: ${{ runner.os == 'Linux' }}
+      with:
+        tool: cargo-zigbuild
+
+    - name: Import Signing Certificate
+      if: ${{ runner.os == 'macOS' }}
       env:
+        APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+        APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      run: |
+        if [[ -z $APPLE_CERTIFICATE ]]; then
+          echo 'No signing certificate, signing ad hoc'
+          exit 0
+        fi
+        keychain=$RUNNER_TEMP/signing.keychain-db
+        password=$(openssl rand -base64 32)
+        base64 --decode <<< "$APPLE_CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+        security create-keychain -p "$password" "$keychain"
+        security set-keychain-settings -lut 21600 "$keychain"
+        security unlock-keychain -p "$password" "$keychain"
+        security import "$RUNNER_TEMP/certificate.p12" \
+          -k "$keychain" \
+          -P "$APPLE_CERTIFICATE_PASSWORD" \
+          -T /usr/bin/codesign
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+        security list-keychains -d user -s "$keychain"
+        rm "$RUNNER_TEMP/certificate.p12"
+        identity=$(
+          security find-identity -v -p codesigning "$keychain" \
+            | awk -F '"' '/Developer ID Application/ { print $2; exit }'
+        )
+        echo "MACOS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+        if [[ -n $APPLE_API_KEY ]]; then
+          printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+        fi
+
+    - name: Package
+      env:
+        APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
         REF: refs/tags/${{ env.RELEASE_TAG }}
         TARGET: ${{ matrix.target }}
       run: ./bin/package
 
+    - name: Smoke Test
+      if: ${{ runner.os == 'Linux' }}
+      run: |
+        mkdir smoke
+        tar xzf dist/*.tar.gz --directory smoke
+        docker run --rm --volume "$PWD/smoke:/smoke:ro" ubuntu:20.04 sh -euxc '
+          /smoke/mikage --version
+          ldd -r /smoke/mikage-ui > /tmp/ldd 2>&1
+          cat /tmp/ldd
+          if grep -E "not found|undefined symbol" /tmp/ldd; then
+            exit 1
+          fi
+          /smoke/mikage-ui 2>&1 | grep "OS windowing error"
+        '
+
+    - name: Smoke Test
+      if: ${{ runner.os == 'macOS' }}
+      run: |
+        hdiutil attach -mountpoint /Volumes/Mikage -readonly dist/*.dmg
+        plutil -lint /Volumes/Mikage/Mikage.app/Contents/Info.plist
+        codesign --verify --strict --verbose=2 /Volumes/Mikage/Mikage.app
+        if [[ $MATRIX_TARGET == aarch64-apple-darwin ]]; then
+          /Volumes/Mikage/Mikage.app/Contents/MacOS/mikage --version
+        fi
+        if [[ -n ${APPLE_API_KEY_PATH:-} ]]; then
+          spctl --assess --type execute --verbose /Volumes/Mikage/Mikage.app
+        fi
+        hdiutil detach /Volumes/Mikage
+      env:
+        MATRIX_TARGET: ${{ matrix.target }}
+
     - name: Extract Release Notes
       run: |
         awk -v version="$RELEASE_TAG" '
-          index($0, "[" version "]") == 1 { flag = 1; getline; next }
-          flag && /^\[/ { exit }
+          index($0, "## [" version "]") == 1 { flag = 1; next }
+          flag && /^## \[/ { exit }
           flag { print }
         ' CHANGELOG.md > RELEASE_NOTES.md
 
-    - name: Publish Archive
+    - name: Publish Archives
       uses: softprops/action-gh-release@v3.0.3
       with:
         draft: false
-        files: ${{ steps.package.outputs.archive }}
+        files: |
+          dist/*.dmg
+          dist/*.tar.gz
         body_path: RELEASE_NOTES.md
         prerelease: ${{ needs.prerelease.outputs.value }}
         tag_name: ${{ env.RELEASE_TAG }}
@@ -110,6 +183,7 @@ jobs:
       run: >-
         gh release download
         --repo ${{ github.repository }}
+        --pattern '*.dmg'
         --pattern '*.tar.gz'
         --dir release
         "$RELEASE_TAG"

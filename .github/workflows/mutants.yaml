@@ -19,13 +19,13 @@ jobs:
     continue-on-error: true
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
 
-    - uses: Swatinem/rust-cache@v2
+    - uses: Swatinem/rust-cache@v2.9.3
 
-    - uses: taiki-e/install-action@v2
+    - uses: taiki-e/install-action@v2.91.5
       with:
         tool: cargo-mutants,cargo-nextest
 

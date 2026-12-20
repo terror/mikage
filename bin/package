@@ -4,6 +4,8 @@ set -euxo pipefail
 
 VERSION=${REF#"refs/tags/"}
 DIST=$(pwd)/dist
+GLIBC=2.31
+ARCHIVE=mikage-$VERSION-$TARGET
 
 echo "Packaging mikage $VERSION for $TARGET..."
 
@@ -14,28 +16,96 @@ rustup target add "$TARGET"
 
 echo "Building mikage..."
 
+case $TARGET in
+  *-apple-darwin)
+    export MACOSX_DEPLOYMENT_TARGET=13.0
+    BUILD=(build --target "$TARGET")
+    ;;
+  *-linux-gnu)
+    BUILD=(zigbuild --target "$TARGET.$GLIBC")
+    ;;
+esac
+
 RUSTFLAGS="--deny warnings" \
-  cargo build --bins --locked --package mikage --package mikage-ui --release --target "$TARGET"
+  cargo "${BUILD[@]}" --bins --locked --package mikage --package mikage-ui --release
+
+RELEASE=target/$TARGET/release
 
 echo "Copying release files..."
 
-mkdir dist
+rm -rf "$DIST"
+mkdir -p "$DIST/$ARCHIVE"
 
 cp \
-  "target/$TARGET/release/mikage" \
-  "target/$TARGET/release/mikage-ui" \
   CHANGELOG.md \
   CONTRIBUTING \
   Cargo.lock \
   Cargo.toml \
   LICENSE \
   README.md \
-  "$DIST"
+  "$DIST/$ARCHIVE"
 
-cd "$DIST"
+case $TARGET in
+  *-apple-darwin)
+    echo "Bundling Mikage.app..."
+
+    APP=$DIST/dmg/Mikage.app
+    ICONSET=$DIST/Mikage.iconset
+    IDENTITY=${MACOS_SIGNING_IDENTITY:--}
+
+    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
+
+    cp "$RELEASE/mikage" "$RELEASE/mikage-ui" "$APP/Contents/MacOS"
+
+    CRATE_VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
+
+    cp crates/mikage-ui/assets/Info.plist "$APP/Contents"
+    plutil -replace CFBundleShortVersionString -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
+    plutil -replace CFBundleVersion -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
+    plutil -lint "$APP/Contents/Info.plist"
+
+    for SIZE in 16 32 128 256 512; do
+      sips -z "$SIZE" "$SIZE" crates/mikage-ui/assets/icon.png --out "$ICONSET/icon_${SIZE}x${SIZE}.png"
+      if (( SIZE * 2 <= 512 )); then
+        sips -z $((SIZE * 2)) $((SIZE * 2)) crates/mikage-ui/assets/icon.png --out "$ICONSET/icon_${SIZE}x${SIZE}@2x.png"
+      fi
+    done
+
+    iconutil --convert icns --output "$APP/Contents/Resources/Mikage.icns" "$ICONSET"
+
+    if [[ $IDENTITY == - ]]; then
+      SIGN=(codesign --force --options runtime --sign -)
+    else
+      SIGN=(codesign --force --options runtime --sign "$IDENTITY" --timestamp)
+    fi
+
+    "${SIGN[@]}" "$APP/Contents/MacOS/mikage"
+    "${SIGN[@]}" "$APP"
+    codesign --verify --strict --verbose=2 "$APP"
+
+    cp "$APP/Contents/MacOS/mikage" "$DIST/$ARCHIVE"
+
+    echo "Creating disk image..."
+
+    ln -s /Applications "$DIST/dmg/Applications"
+    hdiutil create -volname Mikage -srcfolder "$DIST/dmg" -format UDZO "$DIST/$ARCHIVE.dmg"
+    "${SIGN[@]}" "$DIST/$ARCHIVE.dmg"
+
+    if [[ -n ${APPLE_API_KEY_PATH:-} ]]; then
+      echo "Notarizing disk image..."
+      xcrun notarytool submit "$DIST/$ARCHIVE.dmg" \
+        --issuer "$APPLE_API_ISSUER" \
+        --key "$APPLE_API_KEY_PATH" \
+        --key-id "$APPLE_API_KEY_ID" \
+        --wait
+      xcrun stapler staple "$DIST/$ARCHIVE.dmg"
+    fi
+    ;;
+  *-linux-gnu)
+    cp "$RELEASE/mikage" "$RELEASE/mikage-ui" "$DIST/$ARCHIVE"
+    ;;
+esac
 
 echo "Creating release archive..."
 
-ARCHIVE=mikage-$VERSION-$TARGET.tar.gz
-tar czf "$ARCHIVE" ./*
-echo "archive=$DIST/$ARCHIVE" >> "$GITHUB_OUTPUT"
+tar czf "$DIST/$ARCHIVE.tar.gz" -C "$DIST/$ARCHIVE" .

@@ -27,11 +27,13 @@ jobs:
       MIKAGE_FORBIDDEN: ${{ secrets.MIKAGE_FORBIDDEN }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
 
-    - uses: Swatinem/rust-cache@v2
+    - uses: github/gh-actions-lock@verify/v0.5.1
 
-    - uses: taiki-e/install-action@v2
+    - uses: Swatinem/rust-cache@v2.9.3
+
+    - uses: taiki-e/install-action@v2.91.5
       with:
         tool: just,cargo-nextest
 
@@ -40,7 +42,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install ripgrep shellcheck
 
-    - uses: mlugg/setup-zig@v2
+    - uses: mlugg/setup-zig@v2.2.1
       with:
         version: 0.17.1
 
@@ -51,18 +53,18 @@ jobs:
     runs-on: macos-latest
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
 
-    - uses: Swatinem/rust-cache@v2
+    - uses: Swatinem/rust-cache@v2.9.3
 
-    - uses: taiki-e/install-action@v2
+    - uses: taiki-e/install-action@v2.91.5
       with:
         tool: cargo-nextest
 
     - name: Test
       run: cargo nextest run --workspace
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v4.6.2
       if: failure()
       with:
         name: junit

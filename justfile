@@ -29,8 +29,7 @@ build:
 
 [group: 'release']
 bump version:
-  perl -pi -e 's/version = "[^"]+"/version = "{{ version }}"/ if /^version = |path = "(crates|\.\.)\//' Cargo.toml crates/*/Cargo.toml
-  cargo update --workspace
+  cargo set-version --workspace {{ version }}
 
 [group: 'check']
 check: fmt-check clippy forbid test
@@ -99,9 +98,13 @@ test-release-workflow:
   git push origin test-release
 
 [group: 'release']
-update-changelog:
-  echo >> CHANGELOG.md
-  git log --pretty='format:- %s' >> CHANGELOG.md
+update-changelog version:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  release="## [{{ version }}](https://github.com/terror/mikage/releases/tag/{{ version }}) - $(date +%F)"
+  commits=$(git log --pretty='format:- %s' "$(git describe --tags --abbrev=0)..HEAD")
+  releases=$(tail -n +4 CHANGELOG.md)
+  printf 'Changelog\n=========\n\n%s\n\n%s\n\n%s\n' "$release" "$commits" "$releases" > CHANGELOG.md
 
 [group: 'dev']
 watch +COMMAND='test':
