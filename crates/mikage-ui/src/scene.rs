@@ -1657,7 +1657,7 @@ fn stress_thread(s: &mut State) -> SessionId {
           until: Timestamp::from(now + 400 * 24 * 60 * MINUTE),
         },
       ),
-      9 | 13 => apply(s, &Event::ThreadArchived { id: thread }),
+      9 | 11 | 13 | 16 => apply(s, &Event::ThreadArchived { id: thread }),
       _ => {}
     }
   }
