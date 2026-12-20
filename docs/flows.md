@@ -495,6 +495,36 @@ Coverage:
 - `tests/thread.rs::lifecycle` (from the current directory; `--base`, `--json`
   and errors have none)
 
+**`cli.automation`** `mikage automation [--server ADDRESS] SUBCOMMAND`
+
+Behaviour:
+
+- `add [--cron EXPR | --every MINUTES | --at TIMESTAMP] [--thread THREAD |
+  --repository PATH] [--harness NAME] [--title TITLE] [--json] PROMPT` saves
+  an automation (`automation.create`) and prints its id, or `{"automation":
+  ID}` with `--json`. Exactly one schedule flag is required; `--at` takes an
+  RFC 3339 timestamp with an offset. Without `--thread` each run gets a new
+  thread in the project at `--repository` (default: the current directory).
+  The harness defaults to the thread's harness, else `claude-code`; the title
+  to the prompt's first line, cut to 60 characters.
+- `list [--json]` prints one line per automation in id order: `ID  STATUS
+  NEXT  SCHEDULE  TITLE`, where STATUS is `active` or `paused`, NEXT is the
+  next run as an RFC 3339 UTC timestamp or `-`, and SCHEDULE is `cron EXPR`,
+  `every N minutes` or `once at TIMESTAMP`. `--json` prints an array of
+  objects with `id`, `next` (milliseconds), `paused`, `runs`, `skipped`
+  and `spec`.
+- `run [--json] AUTOMATION` runs it now and prints the thread id, or `{"run":
+  RUN, "thread": THREAD}` with `--json`. `pause`, `resume` and `remove`
+  take an id and print nothing (`automation.manage`). Server errors print as
+  `error: server error: MESSAGE`.
+
+Verify: as `automation.create`; `t show $(mikage automation run ID)` ends
+`[EndTurn]`.
+
+Coverage:
+
+- `tests/automation.rs::automation`
+
 **`cli.thread-list`** `mikage thread list [--json]`
 
 Behaviour:
@@ -1633,6 +1663,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::automation`
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_thread`
+- `tests/automation.rs::automation` (run now from the CLI)
 - `crates/mikage-protocol/src/schedule.rs::advance`
 - `crates/mikage-protocol/src/schedule.rs::next`
 
@@ -1670,6 +1701,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
 - `crates/mikage-protocol/src/state.rs::automation`
+- `tests/automation.rs::automation`
 
 MCP tools
 ---------

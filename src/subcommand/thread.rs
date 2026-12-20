@@ -81,7 +81,3 @@ impl Threads {
     }
   }
 }
-
-fn json(value: &impl Serialize) {
-  println!("{}", serde_json::to_string(value).unwrap());
-}

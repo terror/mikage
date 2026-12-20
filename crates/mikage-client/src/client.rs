@@ -126,6 +126,16 @@ impl Client {
     ))
   }
 
+  pub async fn create_automation(
+    &self,
+    spec: AutomationSpec,
+  ) -> Result<AutomationId> {
+    match self.execute(Command::CreateAutomation { spec }).await? {
+      Response::AutomationCreated { automation } => Ok(automation),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
+  }
+
   pub async fn create_thread(
     &self,
     project: ProjectId,
@@ -143,6 +153,10 @@ impl Client {
       Response::ThreadCreated { thread } => Ok(thread),
       response => error::UnexpectedResponse { response }.fail(),
     }
+  }
+
+  pub async fn delete_automation(&self, automation: AutomationId) -> Result {
+    self.done(Command::DeleteAutomation { automation }).await
   }
 
   pub async fn diff(
@@ -288,6 +302,10 @@ impl Client {
     }
   }
 
+  pub async fn pause_automation(&self, automation: AutomationId) -> Result {
+    self.done(Command::PauseAutomation { automation }).await
+  }
+
   #[must_use]
   pub fn pid(&self) -> Option<u32> {
     self.pid
@@ -351,8 +369,22 @@ impl Client {
     self.done(Command::Resolve { approval, response }).await
   }
 
+  pub async fn resume_automation(&self, automation: AutomationId) -> Result {
+    self.done(Command::ResumeAutomation { automation }).await
+  }
+
   pub async fn rewind(&self, run: RunId, files: bool) -> Result {
     self.done(Command::Rewind { files, run }).await
+  }
+
+  pub async fn run_automation(
+    &self,
+    automation: AutomationId,
+  ) -> Result<(ThreadId, RunId)> {
+    match self.execute(Command::RunAutomation { automation }).await? {
+      Response::AutomationTriggered { run, thread } => Ok((thread, run)),
+      response => error::UnexpectedResponse { response }.fail(),
+    }
   }
 
   pub async fn send(

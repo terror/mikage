@@ -59,6 +59,19 @@ impl Schedule {
   }
 }
 
+impl Display for Schedule {
+  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+    match self {
+      Self::Cron { expression } => write!(f, "cron {expression}"),
+      Self::Interval { minutes } if minutes.get() == 1 => {
+        write!(f, "every minute")
+      }
+      Self::Interval { minutes } => write!(f, "every {minutes} minutes"),
+      Self::Once { at } => write!(f, "once at {at}"),
+    }
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -107,6 +120,24 @@ mod tests {
     Schedule::Cron {
       expression: expression.parse().unwrap(),
     }
+  }
+
+  #[test]
+  fn display() {
+    #[track_caller]
+    fn case(schedule: &Schedule, expected: &str) {
+      assert_eq!(schedule.to_string(), expected);
+    }
+
+    case(&cron("0 9 * * *"), "cron 0 9 * * *");
+    case(&interval(1), "every minute");
+    case(&interval(30), "every 30 minutes");
+    case(
+      &Schedule::Once {
+        at: time("2026-01-01T09:00:00Z"),
+      },
+      "once at 2026-01-01T09:00:00Z",
+    );
   }
 
   fn interval(minutes: u32) -> Schedule {

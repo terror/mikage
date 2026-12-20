@@ -15,6 +15,7 @@ use {
 };
 
 mod approval;
+mod automation;
 mod mcp;
 mod restart;
 mod run;
