@@ -455,16 +455,8 @@ fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
         .key("inspector-stat")
         .gap(space::SPACE_1)
         .mr(space::SPACE_1)
-        .child(
-          text(format!("+{additions}"))
-            .font(STAT)
-            .color(p.diff_add),
-        )
-        .child(
-          text(format!("-{deletions}"))
-            .font(STAT)
-            .color(p.diff_del),
-        )
+        .child(text(format!("+{additions}")).font(STAT).color(p.diff_add))
+        .child(text(format!("-{deletions}")).font(STAT).color(p.diff_del))
     }))
     .child(
       tool(
