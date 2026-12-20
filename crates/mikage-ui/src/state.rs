@@ -27,6 +27,7 @@ pub(crate) struct State {
   pub(crate) harness: HarnessName,
   pub(crate) harnesses: Vec<HarnessName>,
   pub(crate) inspector: Visibility,
+  pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
   pub(crate) palette: Visibility,
@@ -593,6 +594,7 @@ impl State {
       expanded: HashSet::new(),
       files: HashMap::new(),
       inspector: Visibility::Hidden,
+      mode: Mode::Live,
       harness: HARNESS.parse().unwrap(),
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
@@ -1030,6 +1032,10 @@ impl State {
   pub(crate) fn setup(&mut self, waker: Waker) {
     self.waker = Some(waker.clone());
 
+    if self.mode == Mode::Scene {
+      return;
+    }
+
     Backend {
       sender: self.sender.clone(),
       waker,
@@ -1345,6 +1351,17 @@ mod tests {
     case("~/bar", "/foo/bar");
     case("~bar", "~bar");
     case("/bar", "/bar");
+  }
+
+  #[test]
+  fn scenes_stay_offline() {
+    for (name, scene) in scene::SCENES {
+      let mut state = State::new();
+
+      scene(&mut state);
+
+      assert_eq!(state.mode, Mode::Scene, "{name}");
+    }
   }
 
   #[test]

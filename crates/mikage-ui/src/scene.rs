@@ -2,7 +2,25 @@ use super::*;
 
 const MINUTE: i64 = 60_000;
 
+pub(crate) const SCENES: &[Scene] = &[
+  ("approval", |s| detached(s, approval)),
+  ("approval-held", |s| detached(s, approval_held)),
+  ("demo", |s| detached(s, demo)),
+  ("empty", |s| detached(s, empty)),
+  ("failed", |s| detached(s, failed)),
+  ("hero", |s| detached(s, hero)),
+  ("inspector", |s| detached(s, inspector)),
+  ("now", |s| detached(s, now)),
+  ("palette", |s| detached(s, palette)),
+  ("picker", |s| detached(s, picker)),
+  ("question", |s| detached(s, question)),
+  ("slash", |s| detached(s, slash)),
+  ("thinking", |s| detached(s, thinking)),
+];
+
 const SECOND: i64 = 1000;
+
+type Scene = (&'static str, fn(&mut State));
 
 struct Demo {
   approval: ThreadId,
@@ -25,6 +43,11 @@ pub(crate) fn approval_held(s: &mut State) {
 pub(crate) fn demo(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.main));
+}
+
+fn detached(s: &mut State, scene: fn(&mut State)) {
+  s.mode = Mode::Scene;
+  scene(s);
 }
 
 pub(crate) fn empty(_: &mut State) {}

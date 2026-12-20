@@ -18,6 +18,7 @@ use {
     highlight::Highlight,
     lane::Lane,
     message::Message,
+    mode::Mode,
     selection::Selection,
     state::State,
     theme::{
@@ -82,6 +83,7 @@ mod highlight;
 mod lane;
 mod logo;
 mod message;
+mod mode;
 mod scene;
 mod selection;
 mod state;
@@ -109,21 +111,7 @@ pub fn run() {
   let app = App::new(AppSpec::<State> {
     min_size: Some((760.0, 520.0)),
     poll: Some(State::poll),
-    scenes: &[
-      ("approval", scene::approval),
-      ("approval-held", scene::approval_held),
-      ("demo", scene::demo),
-      ("empty", scene::empty),
-      ("failed", scene::failed),
-      ("hero", scene::hero),
-      ("inspector", scene::inspector),
-      ("now", scene::now),
-      ("palette", scene::palette),
-      ("picker", scene::picker),
-      ("question", scene::question),
-      ("slash", scene::slash),
-      ("thinking", scene::thinking),
-    ],
+    scenes: scene::SCENES,
     setup: Some(State::setup),
     ..AppSpec::new("mikage", (1200.0, 800.0), State::new, view::view)
   })
