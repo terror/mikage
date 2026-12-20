@@ -27,7 +27,6 @@ use {
     page::Page,
     pane::Pane,
     place::Place,
-    preferences::Preferences,
     prompt::Prompt,
     remote::Remote,
     request::Request,
@@ -82,7 +81,10 @@ use {
 
 #[cfg(not(target_arch = "wasm32"))]
 use {
-  self::{backend::Backend, error::Error, pty::Pty, socket::Socket},
+  self::{
+    backend::Backend, error::Error, preferences::Preferences, pty::Pty,
+    socket::Socket,
+  },
   mikage_client::{Client, Feed, Subscription},
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
@@ -124,6 +126,7 @@ mod outbox;
 mod page;
 mod pane;
 mod place;
+#[cfg(not(target_arch = "wasm32"))]
 mod preferences;
 mod prompt;
 #[cfg(not(target_arch = "wasm32"))]

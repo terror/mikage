@@ -48,6 +48,7 @@ pub(crate) struct State {
   pub(crate) path: TextEdit,
   pub(crate) pick: Highlight,
   pub(crate) picker: bool,
+  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) query: TextEdit,
   pub(crate) receiver: mpsc::Receiver<Message>,
@@ -874,6 +875,7 @@ impl State {
       path: TextEdit::default(),
       pick: Highlight::default(),
       picker: false,
+      #[cfg(not(target_arch = "wasm32"))]
       preferences: None,
       query: TextEdit::default(),
       receiver,

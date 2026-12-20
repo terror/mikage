@@ -16,10 +16,8 @@ pub(crate) struct Preferences {
 }
 
 impl Preferences {
-  #[cfg(not(target_arch = "wasm32"))]
   const FILE: &str = "settings.json";
 
-  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn apply(self, state: &mut State) {
     let Self {
       appearance,
@@ -66,7 +64,6 @@ impl Preferences {
     state.diff.state.set_wrap(wrap);
   }
 
-  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn load(path: &Utf8Path) -> Result<Option<Self>> {
     let json = match std::fs::read_to_string(path) {
       Ok(json) => json,
@@ -81,7 +78,6 @@ impl Preferences {
       .context(error::PreferencesParse { path })
   }
 
-  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn of(state: &State) -> Self {
     Self {
       appearance: state.appearance,
@@ -100,7 +96,6 @@ impl Preferences {
     }
   }
 
-  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn path() -> Result<Utf8PathBuf> {
     if let Ok(config) = env::var("MIKAGE_CONFIG") {
       return Ok(Utf8PathBuf::from(config).join(Self::FILE));
@@ -111,7 +106,6 @@ impl Preferences {
       .map(|config| config.join("mikage").join(Self::FILE))
   }
 
-  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn save(&self, path: &Utf8Path) -> Result {
     if let Some(parent) = path.parent() {
       std::fs::create_dir_all(parent)
