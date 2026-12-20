@@ -1,12 +1,8 @@
 use super::*;
 
 pub struct Server {
-  build: Arc<str>,
-  heartbeat: Duration,
   listener: TcpListener,
-  orchestrator: Orchestrator,
-  shutdown: Arc<Notify>,
-  token: Arc<Token>,
+  peer: Peer,
 }
 
 impl Server {
@@ -22,12 +18,14 @@ impl Server {
       .context(error::Bind { address })?;
 
     Ok(Self {
-      build: build.into(),
-      heartbeat,
       listener,
-      orchestrator,
-      shutdown: Arc::new(Notify::new()),
-      token: Arc::new(token),
+      peer: Peer {
+        build: build.into(),
+        heartbeat,
+        orchestrator,
+        shutdown: Arc::new(Notify::new()),
+        token: Arc::new(token),
+      },
     })
   }
 
@@ -39,16 +37,10 @@ impl Server {
     loop {
       let (stream, address) = tokio::select! {
         accepted = self.listener.accept() => accepted.context(error::Accept)?,
-        () = self.shutdown.notified() => return Ok(()),
+        () = self.peer.shutdown.notified() => return Ok(()),
       };
 
-      let peer = Peer {
-        build: self.build.clone(),
-        heartbeat: self.heartbeat,
-        orchestrator: self.orchestrator.clone(),
-        shutdown: self.shutdown.clone(),
-        token: self.token.clone(),
-      };
+      let peer = self.peer.clone();
 
       tokio::spawn(async move {
         if let Err(error) = peer.serve(stream).await {
@@ -65,6 +57,7 @@ mod tests {
     super::*,
     mikage_orchestration::Fixture,
     mikage_protocol::{Event, HEARTBEAT, Hello, Record, WorktreeState},
+    tokio::task::JoinHandle,
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -119,7 +112,9 @@ mod tests {
     client
   }
 
-  async fn server(fixture: &Fixture) -> (SocketAddr, Token) {
+  async fn server(
+    fixture: &Fixture,
+  ) -> (SocketAddr, Token, JoinHandle<Result>) {
     let token = Token::load_or_generate(&fixture.data).unwrap();
 
     let server = Server::bind(
@@ -134,30 +129,14 @@ mod tests {
 
     let address = server.local_addr().unwrap();
 
-    tokio::spawn(server.run());
-
-    (address, token)
+    (address, token, tokio::spawn(server.run()))
   }
 
   #[tokio::test]
   async fn shutdown() {
     let fixture = Fixture::default();
 
-    let token = Token::load_or_generate(&fixture.data).unwrap();
-
-    let server = Server::bind(
-      fixture.orchestrator.clone(),
-      "127.0.0.1:0".parse().unwrap(),
-      Token::load_or_generate(&fixture.data).unwrap(),
-      "foo",
-      HEARTBEAT,
-    )
-    .await
-    .unwrap();
-
-    let address = server.local_addr().unwrap();
-
-    let running = tokio::spawn(server.run());
+    let (address, token, running) = server(&fixture).await;
 
     connect(address, &token)
       .await
@@ -171,7 +150,7 @@ mod tests {
   async fn heartbeat() {
     let fixture = Fixture::default();
 
-    let (address, token) = server(&fixture).await;
+    let (address, token, _) = server(&fixture).await;
 
     let mut client = connect(address, &token).await;
 
@@ -187,7 +166,7 @@ mod tests {
   async fn ordered() {
     let fixture = Fixture::default();
 
-    let (address, token) = server(&fixture).await;
+    let (address, token, _) = server(&fixture).await;
 
     let orchestrator = &fixture.orchestrator;
 
@@ -241,7 +220,7 @@ mod tests {
   async fn rpc() {
     let fixture = Fixture::default();
 
-    let (address, token) = server(&fixture).await;
+    let (address, token, _) = server(&fixture).await;
 
     let mut client = connect(address, &token).await;
 
@@ -373,7 +352,7 @@ mod tests {
   async fn unauthorized() {
     let fixture = Fixture::default();
 
-    let (address, _) = server(&fixture).await;
+    let (address, ..) = server(&fixture).await;
 
     let tungstenite::Error::Http(response) =
       tokio_tungstenite::connect_async(format!("ws://{address}"))

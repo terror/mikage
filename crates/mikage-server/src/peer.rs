@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Clone)]
 pub(crate) struct Peer {
   pub(crate) build: Arc<str>,
   pub(crate) heartbeat: Duration,
@@ -39,15 +40,12 @@ impl Peer {
     id: u64,
     sender: mpsc::UnboundedSender<Outgoing>,
   ) {
-    let message = match orchestrator.execute(request, command).await {
-      Ok(response) => ServerMessage::Response { id, response },
-      Err(error) => ServerMessage::Error {
-        id,
-        message: error.to_string(),
-      },
+    let outgoing = match orchestrator.execute(request, command).await {
+      Ok(response) => ServerMessage::Response { id, response }.into(),
+      Err(error) => Outgoing::error(id, &error),
     };
 
-    sender.send(Outgoing::Message(message)).ok();
+    sender.send(outgoing).ok();
   }
 
   async fn forward(
@@ -63,12 +61,7 @@ impl Peer {
     } = match orchestrator.subscribe(after) {
       Ok(subscription) => subscription,
       Err(error) => {
-        sender
-          .send(Outgoing::Message(ServerMessage::Error {
-            id,
-            message: error.to_string(),
-          }))
-          .ok();
+        sender.send(Outgoing::error(id, &error)).ok();
         return;
       }
     };
@@ -83,7 +76,7 @@ impl Peer {
       }]);
 
     for message in replay {
-      if sender.send(Outgoing::Message(message)).is_err() {
+      if sender.send(message.into()).is_err() {
         return;
       }
     }
@@ -98,7 +91,7 @@ impl Peer {
         }
       };
 
-      if sender.send(Outgoing::Message(message)).is_err() {
+      if sender.send(message.into()).is_err() {
         return;
       }
     }
@@ -143,10 +136,13 @@ impl Peer {
             }
             ClientMessage::Shutdown { id } => {
               sender
-                .send(Outgoing::Message(ServerMessage::Response {
-                  id,
-                  response: Response::Done,
-                }))
+                .send(
+                  ServerMessage::Response {
+                    id,
+                    response: Response::Done,
+                  }
+                  .into(),
+                )
                 .ok();
 
               self.shutdown.notify_one();
@@ -180,11 +176,14 @@ impl Peer {
     let (sender, receiver) = mpsc::unbounded_channel();
 
     sender
-      .send(Outgoing::Message(ServerMessage::Hello(Hello {
-        build: self.build.to_string(),
-        pid: std::process::id(),
-        version: env!("CARGO_PKG_VERSION").into(),
-      })))
+      .send(
+        ServerMessage::Hello(Hello {
+          build: self.build.to_string(),
+          pid: std::process::id(),
+          version: env!("CARGO_PKG_VERSION").into(),
+        })
+        .into(),
+      )
       .ok();
 
     tokio::select! {
