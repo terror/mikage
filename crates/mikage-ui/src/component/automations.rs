@@ -91,7 +91,7 @@ fn card(
   let skipped = automation.skipped.as_ref().map(|reason| {
     text(format!("Skipped: {reason}"))
       .font(typography::CAPTION)
-      .color(p.danger)
+      .color(p.ink_secondary)
       .wrap()
       .w_full()
   });
