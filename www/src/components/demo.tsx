@@ -4,6 +4,28 @@ type Source = 'app' | 'video' | 'none';
 
 const BASE = import.meta.env.BASE_URL;
 
+const LIGHTS = [
+  [20, '#ff5f57'],
+  [43, '#febc2e'],
+  [66, '#28c840'],
+] as const;
+
+function Lights() {
+  return LIGHTS.map(([x, color]) => (
+    <span
+      key={color}
+      aria-hidden='true'
+      className='absolute aspect-square rounded-full'
+      style={{
+        backgroundColor: color,
+        left: `${(x / 1440) * 100}%`,
+        top: `${(19 / 900) * 100}%`,
+        width: `${(14 / 1440) * 100}%`,
+      }}
+    />
+  ));
+}
+
 export const Demo = forwardRef<
   HTMLIFrameElement,
   { started: boolean; onStart: () => void }
@@ -52,6 +74,7 @@ export const Demo = forwardRef<
             className='absolute inset-0 size-full object-cover'
           />
         )}
+        {source === 'video' && <Lights />}
         {source !== 'video' && !(source === 'app' && started) && (
           <button
             type='button'
