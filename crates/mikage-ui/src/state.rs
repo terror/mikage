@@ -471,6 +471,7 @@ impl State {
       Ok(())
     });
   }
+
   fn list_files(&mut self, scope: (ProjectId, Option<ThreadId>)) {
     self.files.insert(scope, None);
 
@@ -524,6 +525,7 @@ impl State {
       .join("\n\n")
       + "\n"
   }
+
   pub(crate) fn mention(&self) -> Option<&str> {
     let text = &self.composer.text;
 
@@ -832,6 +834,7 @@ impl State {
       Message::Select(selection) => self.select(selection),
     }
   }
+
   pub(crate) fn recent(&self, settled: bool) -> Vec<(ThreadId, Status)> {
     let threads = self.model.threads();
 

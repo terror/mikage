@@ -4,8 +4,14 @@ set -euo pipefail
 
 which rg
 
+patterns='dbg!|fixme|todo|xxx'
+
+if [[ -n ${MIKAGE_FORBIDDEN:-} ]]; then
+  patterns="$patterns|$MIKAGE_FORBIDDEN"
+fi
+
 ! rg \
   --color always \
   --ignore-case \
   --glob !bin/forbid \
-  'dbg!|fixme|todo|xxx'
+  "$patterns"

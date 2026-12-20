@@ -9,8 +9,6 @@ alias f := fmt
 alias r := run
 alias t := test
 
-all: build test clippy fmt-check
-
 [group: 'dev']
 app:
   cargo build -p mikage -p mikage-ui
@@ -26,17 +24,16 @@ build:
   cargo build
 
 [group: 'check']
-check:
-  cargo check
+check: fmt-check clippy forbid layers spacing flows test
 
 [group: 'check']
-ci: test clippy forbid
-  cargo fmt --all -- --check
+ci: check
   cargo update --locked --package mikage
+  shellcheck bin/*
 
 [group: 'check']
 clippy:
-  cargo clippy --workspace --all-targets
+  cargo clippy --workspace --all-targets -- --deny warnings
 
 [group: 'format']
 fmt:
@@ -47,16 +44,33 @@ fmt-check:
   cargo fmt --all -- --check
 
 [group: 'check']
+flows:
+  ./bin/flows
+
+[group: 'check']
 forbid:
   ./bin/forbid
+
+[group: 'check']
+layers:
+  ./bin/layers
+
+[group: 'test']
+mutants base='HEAD':
+  git diff {{ base }} > target/mutants.diff
+  cargo mutants --test-tool nextest --in-diff target/mutants.diff
 
 [group: 'dev']
 run *args:
   cargo run {{ args }}
 
+[group: 'check']
+spacing:
+  ./bin/spacing
+
 [group: 'test']
 test:
-  cargo test --workspace
+  cargo nextest run --workspace
 
 [group: 'dev']
 watch +COMMAND='test':

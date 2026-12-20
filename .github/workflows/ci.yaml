@@ -12,61 +12,41 @@ defaults:
   run:
     shell: bash
 
-env:
-  RUSTFLAGS: --deny warnings
-
 jobs:
   lint:
     runs-on: ubuntu-latest
+
+    env:
+      MIKAGE_FORBIDDEN: ${{ secrets.MIKAGE_FORBIDDEN }}
 
     steps:
     - uses: actions/checkout@v7
 
     - uses: Swatinem/rust-cache@v2
 
-    - name: Clippy
-      run: cargo clippy --workspace --all-targets
-
-    - name: Format
-      run: cargo fmt --all -- --check
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: just,cargo-nextest
 
     - name: Install Dependencies
       run: |
         sudo apt-get update
         sudo apt-get install ripgrep shellcheck
 
-    - name: Check for Forbidden Words
-      run: ./bin/forbid
-
-    - name: Check bin scripts
-      run: shellcheck bin/*
-
-  msrv:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - uses: actions-rust-lang/setup-rust-toolchain@v1
-
-    - uses: Swatinem/rust-cache@v2
-
-    - name: Check
-      run: cargo check --workspace
+    - name: CI
+      run: just ci
 
   test:
-    strategy:
-      matrix:
-        os:
-        - ubuntu-latest
-        - macos-latest
-
-    runs-on: ${{matrix.os}}
+    runs-on: macos-latest
 
     steps:
     - uses: actions/checkout@v7
 
     - uses: Swatinem/rust-cache@v2
 
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-nextest
+
     - name: Test
-      run: cargo test --workspace
+      run: cargo nextest run --workspace
