@@ -14,9 +14,9 @@ Shell
 | --- | --- | --- | --- |
 | Page | Black page, `#040404` sidebar, 1px border at 8% white | Same | match |
 | Sidebar width | 256 | 256 | match |
-| Header | 52 tall, 20 side padding; breadcrumb: 14px project badge, `project / title` at 14/500; right: 28px thread details, terminal drawer and right panel toggles, radius 8 | Same, without the terminal toggle | partial |
+| Header | 52 tall, 20 side padding; breadcrumb: 14px project badge, `project / title` at 14/500; right: 28px thread details, terminal drawer and right panel toggles, radius 8 | Same | match |
 | Thread details | 280-wide card 12 from the top right (radius 16, `#111` at 84%, 10% ring, 32-tall 13/500 rows): environment, open in editor (split button with chooser), project scripts, then branch (opens a refs picker), commit (split; hidden by default behind `Git actions`: the button runs `Commit`, `Commit & push` or `Commit, push & PR`; the chevron offers `Commit` (a dialog with files and an optional message, blank auto-generates), `Push`, `Create PR`, or `Publish repository...` without a remote), `Changes Uncommitted +N −N`; the column centers in the space left of it; hidden when the right panel is open | Card with worktree (reveals in Finder), open in editor with chooser (Zed, Cursor, VS Code, Xcode, Finder), then branch (`mikage/ID`, click copies it), commit (split: `Commit`, or `Commit & push` with a remote; chevron offers `Commit…` and `Commit & push…`, which open an inline message field that falls back to the thread title), `Changes Uncommitted` or `Committed +N −N`; no project scripts, branch switching, file selection, pull requests or publish | partial |
-| Terminal drawer | Bottom drawer with split, new and delete controls | None | missing |
+| Terminal drawer | Bottom drawer (280 tall, 180 to 75% of the window) toggled by ⌘J; floating toolbar of 21px split, split vertically, new, close and hide actions; a 144-wide list of groups and terminals once there are two; ⌘D, ⇧⌘D, ⌘N and ⌘W while focused; up to 4 terminals per group | Same, a login shell on a pty in the thread's worktree, with VT parsing for colours, the cursor and the alternate screen; no scrollback view, mouse reporting or text selection yet | partial |
 
 Sidebar
 -------
