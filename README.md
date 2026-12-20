@@ -15,6 +15,9 @@ The easiest way to install it is by using
 cargo install mikage
 ```
 
+This installs the `mikage` CLI and server. The desktop app comes with the
+pre-built binaries.
+
 ### Pre-built binaries
 
 Pre-built binaries for Linux and MacOS, including the desktop app, can be found
