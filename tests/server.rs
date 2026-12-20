@@ -129,20 +129,16 @@ impl Server {
   }
 
   fn serve(data: &Path, log: &Path) -> (String, Child) {
-    let port = || {
-      TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .to_string()
-    };
-
-    let address = port();
-
     let child = Command::new(env!("CARGO_BIN_EXE_mikage"))
       .arg("--data")
       .arg(data)
-      .args(["serve", "--address", &address, "--mcp-address", &port()])
+      .args([
+        "serve",
+        "--address",
+        "127.0.0.1:0",
+        "--mcp-address",
+        "127.0.0.1:0",
+      ])
       .stdout(Stdio::null())
       .stderr(File::create(log).unwrap())
       .spawn()
@@ -150,17 +146,39 @@ impl Server {
 
     let start = Instant::now();
 
-    while !fs::read_to_string(log).unwrap().contains("serving MCP on") {
-      assert!(
-        start.elapsed() < Duration::from_secs(10),
-        "{}",
-        fs::read_to_string(log).unwrap(),
-      );
+    let address = loop {
+      let log = fs::read_to_string(log).unwrap();
+
+      if log.contains("serving MCP on") {
+        break log
+          .lines()
+          .find_map(|line| line.strip_prefix("listening on ws://"))
+          .unwrap()
+          .to_owned();
+      }
+
+      assert!(start.elapsed() < Duration::from_secs(10), "{log}");
+
+      std::thread::sleep(Duration::from_millis(10));
+    };
+
+    (address, child)
+  }
+
+  pub(crate) fn show(&self, thread: &str, state: &str) -> String {
+    let start = Instant::now();
+
+    loop {
+      let show = self.thread(&["show", thread]);
+
+      if show.ends_with(&format!("[{state}]\n")) {
+        return show;
+      }
+
+      assert!(start.elapsed() < Duration::from_secs(10), "{show}");
 
       std::thread::sleep(Duration::from_millis(10));
     }
-
-    (address, child)
   }
 
   pub(crate) fn thread(&self, args: &[&str]) -> String {

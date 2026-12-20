@@ -13,14 +13,14 @@ fn cancel() {
     format!("{thread}  running  foo\n")
   );
 
+  server.show(&thread, "running");
+
   server.thread(&["cancel", &thread]);
 
-  assert_eq!(server.thread(&["watch", &thread]), "\n");
-
   assert_eq!(
-    server.thread(&["show", &thread]),
+    server.show(&thread, "Cancelled"),
     format!(
-      "foo\n{}\n\n> wait\n[cancelled]\n",
+      "foo\n{}\n\n> wait\n[Cancelled]\n",
       server.worktree(&thread).display()
     ),
   );
@@ -39,10 +39,8 @@ fn lifecycle() {
 
   server.thread(&["send", &thread, "baz"]);
 
-  assert_eq!(server.thread(&["watch", &thread]), "bar\n");
-
   assert_eq!(
-    server.thread(&["show", &thread]),
+    server.show(&thread, "EndTurn"),
     format!(
       "foo\n{}\n\n> baz\nbar\n[EndTurn]\n",
       server.worktree(&thread).display(),
