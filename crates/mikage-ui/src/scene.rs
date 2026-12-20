@@ -120,6 +120,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("inspector", |s| detached(s, inspector)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
+  ("palette-projects", |s| detached(s, palette_projects)),
   ("paused", |s| detached(s, paused)),
   ("picker", |s| detached(s, picker)),
   ("providers", |s| detached(s, providers)),
@@ -374,6 +375,11 @@ pub(crate) fn inbox(s: &mut State) {
 pub(crate) fn palette(s: &mut State) {
   demo(s);
   s.palette = Visibility::Shown;
+}
+
+pub(crate) fn palette_projects(s: &mut State) {
+  palette(s);
+  s.page = Some(Page::Projects);
 }
 
 pub(crate) fn signed_out(s: &mut State) {

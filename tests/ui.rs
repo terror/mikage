@@ -91,7 +91,9 @@ fn palette() {
 
   assert_eq!(tree.texts("palette-0"), ["Thread ID"]);
 
-  assert_eq!(tree.texts("palette-1"), ["Path"]);
+  assert_eq!(tree.texts("palette-1"), ["Branch"]);
+
+  assert_eq!(tree.texts("palette-2"), ["Path"]);
 }
 
 #[test]

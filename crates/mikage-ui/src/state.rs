@@ -286,6 +286,18 @@ impl State {
     board
   }
 
+  pub(crate) fn branch_off(&mut self, thread: ThreadId) {
+    let Some(thread) = self.model.threads().get(&thread) else {
+      return;
+    };
+
+    let (project, branch) = (thread.project, thread.branch.clone());
+
+    self.select(Selection::Project(project));
+
+    self.base = branch;
+  }
+
   pub(crate) fn browse(tx: &mut Tx) {
     tx.open_folder(FileDialogOptions::default(), |s: &mut State, result, _| {
       s.browsed(result);
@@ -360,6 +372,10 @@ impl State {
       }
       Entry::Project(project) => {
         self.select(Selection::Project(project));
+        tx.focus_when_shown("composer", false);
+      }
+      Entry::Scratch => {
+        self.start_scratch();
         tx.focus_when_shown("composer", false);
       }
       Entry::Setting(pane) => self.settings = Some(pane),
@@ -734,6 +750,31 @@ impl State {
             action.available(self) && matches(&action.name(self))
           })
           .map(Entry::Action)
+          .collect();
+      }
+      Some(Page::Projects) => {
+        let current = self.project();
+
+        let project = |project: &ProjectId| {
+          let project = &self.model.projects()[project];
+          !project.scratch
+            && (matches(&project.name) || matches(project.root.as_str()))
+        };
+
+        let (current, others) = self
+          .projects()
+          .into_iter()
+          .filter(project)
+          .partition::<Vec<ProjectId>, _>(|project| Some(*project) == current);
+
+        return current
+          .into_iter()
+          .map(Entry::Project)
+          .chain(
+            matches(mikage_protocol::Project::SCRATCH)
+              .then_some(Entry::Scratch),
+          )
+          .chain(others.into_iter().map(Entry::Project))
           .collect();
       }
       None => {}

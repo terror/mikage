@@ -1391,6 +1391,7 @@ mod tests {
       state.entries(),
       [
         Entry::Action(Action::CopyThreadId),
+        Entry::Action(Action::CopyBranch),
         Entry::Action(Action::CopyPath),
       ],
     );
@@ -1398,6 +1399,27 @@ mod tests {
     assert!(key(&mut state, Key::Backspace, false, false));
 
     assert_eq!(state.page, None);
+
+    state.query = TextEdit::new("new thread in...");
+
+    assert!(key(&mut state, Key::Enter, false, false));
+
+    assert_eq!(state.page, Some(Page::Projects));
+
+    assert_eq!(
+      state
+        .entries()
+        .into_iter()
+        .map(|entry| match entry {
+          Entry::Project(project) =>
+            state.model.projects()[&project].name.clone(),
+          entry => format!("{entry:?}"),
+        })
+        .collect::<Vec<String>>(),
+      ["mikage", "Scratch", "site"],
+    );
+
+    assert!(key(&mut state, Key::Escape, false, false));
 
     state.query = TextEdit::new("settings");
 
@@ -2072,12 +2094,14 @@ mod tests {
     assert_eq!(
       titles(&runtime),
       [
-        "Pin thread",
-        "Settle thread",
-        "-",
-        "Rename thread",
-        "-",
-        "Copy other",
+        "Find in thread".into(),
+        format!("New thread on mikage/{thread}"),
+        "Pin thread".into(),
+        "Settle thread".into(),
+        "-".into(),
+        "Rename thread".into(),
+        "-".into(),
+        "Copy other".into(),
       ],
     );
 
@@ -2088,6 +2112,24 @@ mod tests {
     assert!(key(&mut runtime.state, Key::Enter, false, false));
 
     assert_eq!(runtime.state.renaming, None);
+
+    press(&mut runtime, "crumb-title");
+
+    runtime.resolve_popup(Some("find")).unwrap();
+
+    assert!(runtime.state.find.is_some());
+
+    press(&mut runtime, "crumb-title");
+
+    runtime.resolve_popup(Some("branch-off")).unwrap();
+
+    assert_eq!(
+      (runtime.state.selection, runtime.state.base.clone()),
+      (
+        Selection::Project(runtime.state.model.threads()[&thread].project),
+        Some(format!("mikage/{thread}")),
+      ),
+    );
   }
 
   #[test]

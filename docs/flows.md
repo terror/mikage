@@ -162,7 +162,7 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `palette`, `paused`, `picker`, `question`, `readme`, `settings`,
+`find`, `inbox`, `inspector`, `palette`, `palette-projects`, `paused`, `picker`, `question`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -2644,18 +2644,21 @@ Coverage:
 **`app.thread-menu`** Act on a thread from its menu.
 
 Behaviour: secondary-clicking a row opens `Pin` / `Unpin` (⇧⌘P) and `Settle`
-(⇧⌘S) for open threads, then `Rename…`, then `Copy other` with `Thread ID` and
-`Path`. Clicking the breadcrumb title (`crumb-title`, which shows a chevron on
-hover) opens the same menu worded `Pin thread`, `Settle thread` and `Rename
-thread`.
+(⇧⌘S) for open threads, then `Rename…`, then `Copy other` with `Thread ID`,
+`Branch` (when the thread has one) and `Path`. Clicking the breadcrumb title
+(`crumb-title`, which shows a chevron on hover) opens the same menu worded `Pin
+thread`, `Settle thread` and `Rename thread`, led by `Find in thread`
+(`app.find`) and `New thread on BRANCH`, which opens the project's hero with
+the thread's branch as the base branch (`branch` in the composer).
 
-Verify: UI script: secondary-click `thread-ID`, then `menu-pick` an id (`pin`,
-`settle`, `rename`, `thread-id` or `path`).
+Verify: UI script: secondary-click `thread-ID` or tap `crumb-title`, then
+`menu-pick` an id (`find`, `branch-off`, `pin`, `settle`, `rename`,
+`thread-id`, `branch` or `path`).
 
 Coverage:
 
 - `tests/ui.rs::rename_and_pin` (`pin`)
-- `crates/mikage-ui/src/view.rs::thread_menu`
+- `crates/mikage-ui/src/view.rs::thread_menu` (`find`, `branch-off`)
 
 **`app.hero`** Start a thread in a project.
 
@@ -2969,19 +2972,26 @@ Behaviour:
   `palette-group-Settings` (only while searching), `palette-group-Projects` and
   `palette-group-Threads`; rows are `palette-N` and `palette-footer` shows key
   hints. Threads that need you sort first.
+- `palette` sits 576 wide with its top at 25% of the window (no lower than 90%
+  of the window less 420, no higher than 10%) and is at most 420 tall; rows
+  that do not fit scroll with the choice.
 - Actions are listed only when available: `New thread in PROJECT` (⇧⌘N, also
-  ⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
+  ⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
   thread` (⌘F, `app.find`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` (⇧⌘S), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open automations`, `Change appearance` (⌥⇧⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
-- `Copy other` and `Change appearance` open a page in the palette: the
-  placeholder becomes `Search...`, `palette-back` replaces the search icon and
-  the footer reads `Backspace Back` and `Esc Back`. `Copy other` offers `Thread
-  ID` and `Path` (the worktree); `Change appearance` offers `System`, `Light`
-  and `Dark`, marking the `Current` one. Backspace on an empty query, Escape or
+- `New thread in...`, `Copy other` and `Change appearance` end in a chevron and
+  open a page in the palette: the placeholder becomes `Search...`,
+  `palette-back` replaces the search icon and the footer reads `Backspace Back`
+  and `Esc Back`. `New thread in...` lists `Projects`: the current project
+  (`Current · ROOT`), `No project` (⌥⌘N, `project.scratch`), then the other
+  projects with their roots; choosing one opens its hero (`app.hero`).
+  `Copy other` offers `Thread ID`, `Branch` and `Path` (the worktree);
+  `Change appearance` offers `System`, `Light` and `Dark`, marking the
+  `Current` one. Backspace on an empty query, Escape or
   `palette-back` return to the actions; ⌥⇧⌘A opens the appearance page directly.
 - Settings rows (`Editor` in General, `Color scheme` in Appearance), found by
   their name, their pane or `Settings`, open the settings dialog at that pane.
@@ -2990,8 +3000,8 @@ Behaviour:
   hero with QUERY in the composer.
 - Up, Down and Enter choose; Escape, ⌘K or `palette-scrim` close it.
 
-Verify: `--scene palette`; UI script: ⌘K, type, Enter; ⌘K, type `copy other`,
-Enter.
+Verify: `--scene palette`, `--scene palette-projects`; UI script: ⌘K, type,
+Enter; ⌘K, type `copy other`, Enter.
 
 Coverage:
 

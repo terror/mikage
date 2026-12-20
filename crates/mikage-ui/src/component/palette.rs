@@ -1,5 +1,13 @@
 use super::*;
 
+const FIELD: f32 = 50.0;
+
+const FOOTER: f32 = 40.0;
+
+const HEADING: f32 = 28.0;
+
+const MAX_HEIGHT: f32 = 420.0;
+
 const VISIBLE: usize = 9;
 
 const WIDTH: f32 = 576.0;
@@ -22,7 +30,7 @@ fn footer(s: &State, theme: &Theme) -> El {
   row()
     .key("palette-footer")
     .w_full()
-    .h(40.0)
+    .h(FOOTER)
     .px(space::SPACE_4)
     .gap(space::SPACE_3)
     .center_y()
@@ -42,9 +50,22 @@ fn group(s: &State, entry: Entry) -> &'static str {
 
   match entry {
     Entry::Action(_) | Entry::Appearance(_) | Entry::Create => "Actions",
-    Entry::Project(_) => "Projects",
+    Entry::Project(_) | Entry::Scratch => "Projects",
     Entry::Setting(_) => "Settings",
     Entry::Thread(..) => "Threads",
+  }
+}
+
+fn row_height(s: &State, entry: Entry) -> f32 {
+  match entry {
+    Entry::Project(_) if s.page == Some(Page::Projects) => 46.0,
+    Entry::Thread(..) => 46.0,
+    Entry::Action(_)
+    | Entry::Appearance(_)
+    | Entry::Create
+    | Entry::Project(_)
+    | Entry::Scratch
+    | Entry::Setting(_) => 32.0,
   }
 }
 
@@ -86,6 +107,33 @@ fn item(
       None,
       vec!["Enter".to_owned()],
     ),
+    Entry::Project(id) if s.page == Some(Page::Projects) => {
+      let project = &s.model.projects()[&id];
+
+      let root = project.root.to_string();
+
+      let detail = if s.project() == Some(id) {
+        format!("Current · {root}")
+      } else {
+        root
+      };
+
+      (
+        Some(sidebar::badge(theme, Some(project))),
+        project.name.clone(),
+        None,
+        Some(
+          text(detail)
+            .font(typography::CAPTION)
+            .color(p.ink_secondary)
+            .truncate_fade()
+            .shrink()
+            .min_w(0.0),
+        ),
+        None,
+        Vec::new(),
+      )
+    }
     Entry::Project(project) => (
       Some(icon(&glyph::FOLDER, 16.0).color(p.ink_secondary)),
       s.model.projects()[&project].name.clone(),
@@ -93,6 +141,18 @@ fn item(
       None,
       None,
       Vec::new(),
+    ),
+    Entry::Scratch => (
+      Some(sidebar::badge(theme, None)),
+      mikage_protocol::Project::SCRATCH.to_owned(),
+      None,
+      None,
+      None,
+      Action::NewScratchThread
+        .keys()
+        .iter()
+        .map(|key| (*key).to_owned())
+        .collect(),
     ),
     Entry::Setting(pane) => (
       Some(icon(&glyph::SETTINGS, 16.0).color(p.ink_secondary)),
@@ -156,12 +216,21 @@ fn item(
 
   let keys = keys.iter().map(String::as_str).collect::<Vec<&str>>();
 
-  let two = detail.is_some();
+  let chevron = match entry {
+    Entry::Action(action) => action.page(),
+    Entry::Appearance(_)
+    | Entry::Create
+    | Entry::Project(_)
+    | Entry::Scratch
+    | Entry::Setting(_)
+    | Entry::Thread(..) => None,
+  }
+  .map(|_| icon(&glyph::CHEVRON, 14.0).color(p.ink_tertiary));
 
   row()
     .key(format!("palette-{index}"))
     .w_full()
-    .h(if two { 46.0 } else { 32.0 })
+    .h(row_height(s, entry))
     .px(space::SPACE_2)
     .gap(space::SPACE_2_5)
     .center_y()
@@ -212,6 +281,7 @@ fn item(
     )
     .children(trailing)
     .children((!keys.is_empty()).then(|| keycap::keycap(theme, &keys)))
+    .children(chevron)
     .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry, tx))
 }
 
@@ -234,7 +304,59 @@ pub(crate) fn palette(
     .get(&s.query.text)
     .min(entries.len().saturating_sub(1));
 
-  let start = choice.saturating_sub(VISIBLE - 1);
+  let top = (height * 0.25)
+    .min(height * 0.9 - MAX_HEIGHT)
+    .max(height * 0.1)
+    .max(header::HEIGHT + space::SPACE_2);
+
+  let max_h = MAX_HEIGHT.min(height * 0.9 - top).max(200.0);
+
+  let query = s.query.text.trim();
+
+  let missing =
+    (entries.is_empty() || entries == [Entry::Create]) && !query.is_empty();
+
+  let room = max_h
+    - FIELD
+    - FOOTER
+    - 1.0
+    - space::SPACE_2
+    - if missing { 36.0 } else { 0.0 };
+
+  let fits = |start: usize| {
+    let mut used = 0.0;
+    let mut previous = None;
+    let mut count = 0;
+
+    for entry in entries.iter().skip(start).take(VISIBLE) {
+      let heading = group(s, *entry);
+
+      let need = row_height(s, *entry)
+        + if previous == Some(heading) {
+          0.0
+        } else {
+          HEADING
+        };
+
+      if count > 0 && used + need > room {
+        break;
+      }
+
+      used += need;
+      previous = Some(heading);
+      count += 1;
+    }
+
+    count
+  };
+
+  let mut start = choice.saturating_sub(VISIBLE - 1);
+
+  while start < choice && start + fits(start) <= choice {
+    start += 1;
+  }
+
+  let count = fits(start);
 
   let field = text_input(&s.query, typography::BODY)
     .key("palette-input")
@@ -255,7 +377,7 @@ pub(crate) fn palette(
 
   let mut previous = None;
 
-  for (index, entry) in entries.iter().enumerate().skip(start).take(VISIBLE) {
+  for (index, entry) in entries.iter().enumerate().skip(start).take(count) {
     let heading = group(s, *entry);
 
     if previous != Some(heading) {
@@ -263,7 +385,7 @@ pub(crate) fn palette(
         el()
           .key(format!("palette-group-{heading}"))
           .w_full()
-          .h(28.0)
+          .h(HEADING)
           .px(space::SPACE_2)
           .center_y()
           .child(text(heading).font(typography::LABEL).color(p.ink_secondary)),
@@ -273,11 +395,6 @@ pub(crate) fn palette(
 
     list = list.child(item(s, theme, *entry, index, index == choice));
   }
-
-  let query = s.query.text.trim();
-
-  let missing =
-    (entries.is_empty() || entries == [Entry::Create]) && !query.is_empty();
 
   let empty = missing.then(|| {
     el().w_full().h(36.0).px(space::SPACE_4).center_y().child(
@@ -290,21 +407,21 @@ pub(crate) fn palette(
   let card = col()
     .key("palette")
     .w(WIDTH)
-    .max_h((height - 140.0).max(200.0))
+    .max_h(max_h)
     .radius(radius::XL)
     .clip_x()
     .fill(p.surface_float)
     .elevate(&shadow::overlay(theme.dark))
     .pin(
       Some(((width - WIDTH) / 2.0).max(0.0)),
-      Some(100.0),
+      Some(top),
       None,
       None,
     )
     .child(
       row()
         .w_full()
-        .h(50.0)
+        .h(FIELD)
         .px(space::SPACE_4)
         .gap(space::SPACE_2_5)
         .center_y()

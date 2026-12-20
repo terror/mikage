@@ -14,27 +14,48 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
   let shortcut = |key: &str| key.parse::<Shortcut>().unwrap();
 
-  let menu = if thread.state == ThreadState::Open {
+  let mut first = Vec::new();
+
+  if place == Place::Header {
+    first.push(PopupItem::new("find", "Find in thread"));
+
+    if let Some(branch) = &thread.branch {
+      first.push(PopupItem::new(
+        "branch-off",
+        format!("New thread on {branch}"),
+      ));
+    }
+  }
+
+  if thread.state == ThreadState::Open {
+    first
+      .push(PopupItem::new("pin", pin).key_equivalent(shortcut("mod+shift+p")));
+    first.push(
+      PopupItem::new("settle", settle).key_equivalent(shortcut("mod+shift+s")),
+    );
+  }
+
+  let menu = if first.is_empty() {
     PopupMenu::new()
-      .item(PopupItem::new("pin", pin).key_equivalent(shortcut("mod+shift+p")))
-      .item(
-        PopupItem::new("settle", settle)
-          .key_equivalent(shortcut("mod+shift+s")),
-      )
-      .separator()
   } else {
-    PopupMenu::new()
+    first
+      .into_iter()
+      .fold(PopupMenu::new(), PopupMenu::item)
+      .separator()
+  };
+
+  let copy = PopupMenu::new().item(PopupItem::new("thread-id", "Thread ID"));
+
+  let copy = if thread.branch.is_some() {
+    copy.item(PopupItem::new("branch", "Branch"))
+  } else {
+    copy
   };
 
   menu
     .item(PopupItem::new("rename", rename))
     .separator()
-    .submenu(
-      "Copy other",
-      PopupMenu::new()
-        .item(PopupItem::new("thread-id", "Thread ID"))
-        .item(PopupItem::new("path", "Path")),
-    )
+    .submenu("Copy other", copy.item(PopupItem::new("path", "Path")))
 }
 
 pub(crate) fn open(
@@ -63,6 +84,21 @@ pub(crate) fn pick(
   tx: &mut Tx,
 ) {
   match picked {
+    "branch" => {
+      if let Some(branch) = s
+        .model
+        .threads()
+        .get(&id)
+        .and_then(|thread| thread.branch.clone())
+      {
+        tx.copy(branch);
+      }
+    }
+    "branch-off" => {
+      s.branch_off(id);
+      tx.focus_when_shown("composer", false);
+    }
+    "find" => s.open_find(tx),
     "path" => {
       if let Some(thread) = s.model.threads().get(&id) {
         tx.copy(thread.worktree.to_string());

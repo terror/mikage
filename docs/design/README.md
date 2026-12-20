@@ -551,7 +551,7 @@ edit form is a 576 dialog over the scrim.
 | Line 3 | the status word from section 8: `Waiting for you`, `Working`, `Failed`, `New answer`, `Stopped`, `Offline`; idle threads show their harness, or `New` before the first session |
 | Hover | `fill.hover`; the time fades out and a quiet `Settle` button takes its place |
 | Selected | `fill.selected`; no accent bar |
-| Secondary click | the thread menu (pin, settle, rename, copy) |
+| Secondary click | the thread menu (pin, settle, rename, copy other: thread ID, branch, path) |
 
 **Settled shelf.** "Settled  14" with a chevron above the footer; expands to the settled
 threads in the same order. Hidden when empty.
@@ -576,7 +576,8 @@ mikage / Fix flaky reconnect test ⌄           ⎇ fix-reconnect   +12 −3   �
   rest; after the transcript scrolls 4, a 1pt `line` fades in at the bottom (`motion.fade`).
 - Left: project name in `ui` `ink.tertiary` (a button: new thread in this project), " / " in
   `ink.tertiary`, thread title in `ui-strong` `ink` (a button: opens the thread menu; a chevron
-  fades in on hover).
+  fades in on hover). The header's thread menu leads with Find in thread and New thread on
+  BRANCH, then pin, settle, rename and copy other.
 - Right cluster, 6 gaps, every item a 24 ghost chip:
   - **Worktree chip**: ⎇ glyph 12 + branch or worktree directory name in `mono-sm`
     `ink.secondary`, max 200, middle-truncated. Click copies the path (toast "Copied path"),
@@ -961,8 +962,8 @@ row.
 
 ### 9.20 Command palette
 
-- ⌘K. 600 wide, top at 18% of the window, `surface.raised`, `radius-xl`, `shadow.overlay`, `scrim`
-  behind.
+- ⌘K. 576 wide, top at 25% of the window (at most 90% of the window less 420, at least 10%),
+  at most 420 tall, `surface.raised`, `radius-xl`, `shadow.overlay`, `scrim` behind.
 - Input 48 tall, `body`, placeholder "Search threads, projects and actions" in
   `ink.tertiary`; a `line` under it.
 - Rows 36: status glyph + title `ui` + project in `caption` `ink.secondary` + keycap on the
@@ -970,6 +971,9 @@ row.
   then it scrolls.
 - `Combobox` / `PopupList` with `rune_kit::search` **[ok]**. Opens on `motion.snap` from scale
   0.98; filtering is instant. Empty: "Nothing called "foo"." and "New thread "foo"  ↩".
+- Actions that open a page end in a chevron: "New thread in..." lists the current project
+  first ("Current · ROOT"), then "No project  ⌥⌘N", then the other projects, each with its badge
+  and root on a second line.
 
 ### 9.21 Inspector and diffs
 

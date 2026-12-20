@@ -2,6 +2,7 @@
 pub(crate) enum Page {
   Appearance,
   CopyOther,
+  Projects,
 }
 
 impl Page {
@@ -9,6 +10,7 @@ impl Page {
     match self {
       Self::Appearance => "Change appearance",
       Self::CopyOther => "Copy other",
+      Self::Projects => "Projects",
     }
   }
 }

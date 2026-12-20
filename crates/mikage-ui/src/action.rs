@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
   ChangeAppearance,
+  CopyBranch,
   CopyOther,
   CopyPath,
   CopyThread,
@@ -10,6 +11,7 @@ pub(crate) enum Action {
   FindInThread,
   NewScratchThread,
   NewThread,
+  NewThreadIn,
   OpenAutomations,
   OpenEditor,
   OpenFolder,
@@ -25,8 +27,9 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 18] = [
+  pub(crate) const ALL: [Self; 19] = [
     Self::NewThread,
+    Self::NewThreadIn,
     Self::NewScratchThread,
     Self::Review,
     Self::Retry,
@@ -46,12 +49,14 @@ impl Action {
     Self::ToggleGrouping,
   ];
 
-  pub(crate) const COPY_OTHER: [Self; 2] = [Self::CopyThreadId, Self::CopyPath];
+  pub(crate) const COPY_OTHER: [Self; 3] =
+    [Self::CopyThreadId, Self::CopyBranch, Self::CopyPath];
 
   pub(crate) fn available(self, s: &State) -> bool {
     match self {
       Self::ChangeAppearance
       | Self::NewScratchThread
+      | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenFolder
       | Self::ToggleGrouping
@@ -64,6 +69,10 @@ impl Action {
       | Self::ToggleDetails
       | Self::ToggleInspector
       | Self::ToggleTerminal => s.thread().is_some(),
+      Self::CopyBranch => s
+        .thread()
+        .and_then(|thread| s.model.threads().get(&thread))
+        .is_some_and(|thread| thread.branch.is_some()),
       Self::NewThread => s.project().is_some(),
       Self::PinThread => s.thread().is_some_and(|thread| {
         s.model.threads().get(&thread).is_some_and(|thread| {
@@ -92,6 +101,7 @@ impl Action {
     let thread = s.thread()?;
 
     match self {
+      Self::CopyBranch => s.model.threads().get(&thread)?.branch.clone(),
       Self::CopyPath => {
         Some(s.model.threads().get(&thread)?.worktree.to_string())
       }
@@ -102,6 +112,7 @@ impl Action {
       | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
+      | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenEditor
       | Self::OpenFolder
@@ -124,12 +135,14 @@ impl Action {
         .and_then(|thread| s.model.threads().get(&thread))
         .map(|thread| thread.title.clone()),
       Self::ChangeAppearance
+      | Self::CopyBranch
       | Self::CopyOther
       | Self::CopyPath
       | Self::CopyThreadId
       | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
+      | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenEditor
       | Self::OpenFolder
@@ -148,12 +161,15 @@ impl Action {
   pub(crate) fn glyph(self) -> &'static Icon {
     match self {
       Self::ChangeAppearance => &component::glyph::MONITOR,
+      Self::CopyBranch => &component::glyph::BRANCH,
       Self::CopyOther => &component::glyph::COPY,
       Self::CopyPath | Self::OpenFolder => &component::glyph::FOLDER,
       Self::CopyThread => &component::glyph::FILE,
       Self::CopyThreadId => &component::glyph::HASH,
       Self::FindInThread => &component::glyph::SEARCH,
-      Self::NewScratchThread | Self::NewThread => &component::glyph::COMPOSE,
+      Self::NewScratchThread | Self::NewThread | Self::NewThreadIn => {
+        &component::glyph::COMPOSE
+      }
       Self::OpenAutomations => &component::glyph::CLOCK,
       Self::OpenEditor => &component::glyph::PENCIL,
       Self::PinThread => &component::glyph::PIN,
@@ -171,9 +187,11 @@ impl Action {
   pub(crate) fn keys(self) -> &'static [&'static str] {
     match self {
       Self::ChangeAppearance => &["⌥", "⇧", "⌘", "A"],
-      Self::CopyOther
+      Self::CopyBranch
+      | Self::CopyOther
       | Self::CopyPath
       | Self::CopyThreadId
+      | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenEditor
       | Self::ToggleDetails
@@ -196,6 +214,7 @@ impl Action {
   pub(crate) fn name(self, s: &State) -> String {
     match self {
       Self::ChangeAppearance => "Change appearance".into(),
+      Self::CopyBranch => "Branch".into(),
       Self::CopyOther => "Copy other".into(),
       Self::CopyPath => "Path".into(),
       Self::CopyThread => "Copy thread".into(),
@@ -209,6 +228,7 @@ impl Action {
           || "New thread".into(),
           |project| format!("New thread in {}", project.name),
         ),
+      Self::NewThreadIn => "New thread in...".into(),
       Self::OpenAutomations => "Open automations".into(),
       Self::OpenEditor => s.editors.get(s.editor).map_or_else(
         || "Open in editor".into(),
@@ -240,15 +260,46 @@ impl Action {
     }
   }
 
+  pub(crate) fn page(self) -> Option<Page> {
+    match self {
+      Self::ChangeAppearance => Some(Page::Appearance),
+      Self::CopyOther => Some(Page::CopyOther),
+      Self::NewThreadIn => Some(Page::Projects),
+      Self::CopyBranch
+      | Self::CopyPath
+      | Self::CopyThread
+      | Self::CopyThreadId
+      | Self::FindInThread
+      | Self::NewScratchThread
+      | Self::NewThread
+      | Self::OpenAutomations
+      | Self::OpenEditor
+      | Self::OpenFolder
+      | Self::PinThread
+      | Self::Retry
+      | Self::Review
+      | Self::SettleThread
+      | Self::ToggleDetails
+      | Self::ToggleGrouping
+      | Self::ToggleInspector
+      | Self::ToggleSidebar
+      | Self::ToggleTerminal => None,
+    }
+  }
+
   pub(crate) fn perform(self, s: &mut State, tx: &mut Tx) -> bool {
     if !self.available(s) {
       return false;
     }
 
     match self {
-      Self::ChangeAppearance => s.open_palette(Some(Page::Appearance), tx),
-      Self::CopyOther => s.open_palette(Some(Page::CopyOther), tx),
-      Self::CopyPath | Self::CopyThread | Self::CopyThreadId => {
+      Self::ChangeAppearance | Self::CopyOther | Self::NewThreadIn => {
+        s.open_palette(self.page(), tx);
+      }
+      Self::CopyBranch
+      | Self::CopyPath
+      | Self::CopyThread
+      | Self::CopyThreadId => {
         let Some(text) = self.clip(s) else {
           return false;
         };
@@ -352,6 +403,11 @@ mod tests {
     assert_eq!(
       Action::CopyThreadId.clip(&state),
       Some(state.thread().unwrap().to_string()),
+    );
+
+    assert_eq!(
+      Action::CopyBranch.clip(&state),
+      Some(format!("mikage/{}", state.thread().unwrap())),
     );
   }
 
