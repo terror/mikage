@@ -62,25 +62,7 @@ pub async fn bridge(
 
 #[cfg(test)]
 mod tests {
-  use {super::*, rmcp::model::ContentBlock};
-
-  struct Foo;
-
-  impl Tool for Foo {
-    fn call(
-      &self,
-      _caller: Caller,
-      _arguments: JsonObject,
-    ) -> BoxFuture<'_, CallToolResult> {
-      Box::pin(async {
-        CallToolResult::success(vec![ContentBlock::text("bar")])
-      })
-    }
-
-    fn definition(&self) -> rmcp::model::Tool {
-      rmcp::model::Tool::new("foo", "bar", Arc::new(JsonObject::new()))
-    }
-  }
+  use super::*;
 
   #[tokio::test]
   async fn bridge() {
@@ -89,18 +71,14 @@ mod tests {
     let listener = Listener::bind(
       "127.0.0.1:0".parse().unwrap(),
       credentials.clone(),
-      Registry::default().register(Arc::new(Foo)),
+      Registry::default().register(Arc::new(Fake("foo", "bar", false))),
     )
     .await
     .unwrap();
 
-    let token = credentials.issue(Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project: ProjectId::generate(),
-      session: SessionId::generate(),
-      thread: ThreadId::generate(),
-    });
+    let caller = caller(Exposure::Direct);
+
+    let token = credentials.issue(caller.clone());
 
     let (client, server) = tokio::io::duplex(4096);
 
@@ -123,7 +101,7 @@ mod tests {
         .as_text()
         .unwrap()
         .text,
-      "bar",
+      format!("foo {} {{}}", caller.thread),
     );
   }
 }

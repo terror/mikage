@@ -10,8 +10,9 @@ use {
     model::{
       CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
       JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
-      ServerConfig,
+      ServerConfig, ToolAnnotations,
     },
+    schemars::JsonSchema,
     service::{RequestContext, RunningService},
     transport::{
       StreamableHttpClientTransport,
@@ -22,6 +23,7 @@ use {
       },
     },
   },
+  serde::{Serialize, de::DeserializeOwned},
   serde_json::{Value, json},
   sha2::{Digest, Sha256},
   snafu::{ResultExt, Snafu, ensure},
@@ -29,6 +31,7 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap},
     convert::Infallible,
+    fmt::Display,
     future::Future,
     io,
     net::SocketAddr,
@@ -45,7 +48,11 @@ use {
 pub use self::{
   bridge::bridge, caller::Caller, credentials::Credentials, error::Error,
   handler::Handler, listener::Listener, registry::Registry, tool::Tool,
+  typed_tool::TypedTool,
 };
+
+#[cfg(test)]
+use self::testing::{Fake, caller};
 
 mod bridge;
 mod caller;
@@ -54,7 +61,10 @@ mod error;
 mod handler;
 mod listener;
 mod registry;
+#[cfg(test)]
+mod testing;
 mod tool;
+mod typed_tool;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 

@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Arguments {
+pub struct Arguments {
   #[serde(default = "Arguments::max_chars")]
   #[schemars(range(min = 1000, max = 50000))]
   max_chars: usize,
@@ -24,7 +24,7 @@ impl Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-struct Output {
+pub struct Output {
   runs: Vec<Turn>,
   status: Status,
   thread_id: String,
@@ -47,7 +47,7 @@ impl ReadThread {
     state: &State,
     caller: &Caller,
     arguments: &Arguments,
-  ) -> Result<(Output, Vec<TaskId>), String> {
+  ) -> Result<(Output, Vec<TaskId>), ToolError> {
     let thread = arguments
       .thread_id
       .parse::<ThreadId>()
@@ -58,7 +58,9 @@ impl ReadThread {
         state.tasks().get(&task).map(|task| task.child)
       })
       .filter(|thread| state.threads()[thread].project == caller.project)
-      .ok_or_else(|| format!("no thread or task `{}`", arguments.thread_id))?;
+      .context(tool_error::ThreadNotFound {
+        id: &arguments.thread_id,
+      })?;
 
     let runs = state
       .runs()
@@ -147,44 +149,37 @@ impl ReadThread {
   }
 }
 
-impl Tool for ReadThread {
-  fn call(
-    &self,
-    caller: Caller,
-    arguments: JsonObject,
-  ) -> BoxFuture<'_, CallToolResult> {
-    Box::pin(async move {
-      let arguments = match super::arguments::<Arguments>(arguments) {
-        Ok(arguments) => arguments,
-        Err(error) => return error,
-      };
+impl TypedTool for ReadThread {
+  const DESCRIPTION: &'static str = "Read the recent prompts and answers of a \
+    mikage thread, such as a child started with delegate_task. Reading a \
+    finished child's thread counts as receiving its result.";
 
-      let read = Self::read(&self.0.state().borrow(), &caller, &arguments);
+  const NAME: &'static str = "read_thread";
 
-      match read {
-        Ok((output, acknowledged)) => {
-          for task in acknowledged {
-            self.0.acknowledge(task).ok();
-          }
+  type Arguments = Arguments;
 
-          success(output)
-        }
-        Err(error) => failure(error),
-      }
-    })
+  type Error = ToolError;
+
+  type Output = Output;
+
+  fn annotations() -> Option<ToolAnnotations> {
+    Some(ToolAnnotations::new().read_only(true))
   }
 
-  fn definition(&self) -> rmcp::model::Tool {
-    rmcp::model::Tool::new(
-      "read_thread",
-      "Read the recent prompts and answers of a mikage thread, such as a \
-       child started with delegate_task. Reading a finished child's thread \
-       counts as receiving its result.",
-      Arc::new(JsonObject::new()),
-    )
-    .with_input_schema::<Arguments>()
-    .with_output_schema::<Output>()
-    .with_annotations(ToolAnnotations::new().read_only(true))
+  fn run(
+    &self,
+    caller: Caller,
+    arguments: Arguments,
+  ) -> impl Future<Output = Result<Output, ToolError>> + Send {
+    let read = Self::read(&self.0.state().borrow(), &caller, &arguments);
+
+    future::ready(read.map(|(output, acknowledged)| {
+      for task in acknowledged {
+        self.0.acknowledge(task).ok();
+      }
+
+      output
+    }))
   }
 }
 
@@ -193,8 +188,7 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      Capabilities, Event, Exposure, Origin, ProjectId, RunId, SessionId,
-      StopReason,
+      Capabilities, Event, Origin, ProjectId, RunId, SessionId, StopReason,
     },
   };
 
@@ -278,13 +272,7 @@ mod tests {
       state.apply(&event).unwrap();
     }
 
-    let caller = Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project,
-      session: SessionId::generate(),
-      thread: parent,
-    };
+    let caller = caller(project, parent);
 
     let read = |id: String, max_chars: usize, caller: &Caller| {
       ReadThread::read(
@@ -328,7 +316,8 @@ mod tests {
           ..caller.clone()
         },
       )
-      .unwrap_err(),
+      .unwrap_err()
+      .to_string(),
       format!("no thread or task `{child}`"),
     );
 

@@ -19,7 +19,7 @@ enum Scope {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Arguments {
+pub struct Arguments {
   #[serde(default = "Arguments::limit")]
   #[schemars(range(min = 1, max = 100))]
   limit: usize,
@@ -36,7 +36,7 @@ impl Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-struct Output {
+pub struct Output {
   threads: Vec<Summary>,
 }
 
@@ -120,39 +120,28 @@ impl ListThreads {
   }
 }
 
-impl Tool for ListThreads {
-  fn call(
-    &self,
-    caller: Caller,
-    arguments: JsonObject,
-  ) -> BoxFuture<'_, CallToolResult> {
-    Box::pin(async move {
-      let arguments =
-        match serde_json::from_value::<Arguments>(arguments.into()) {
-          Ok(arguments) => arguments,
-          Err(error) => {
-            return CallToolResult::error(vec![ContentBlock::text(
-              error.to_string(),
-            )]);
-          }
-        };
+impl TypedTool for ListThreads {
+  const DESCRIPTION: &'static str = "List the mikage threads in this project, \
+    newest first, with their status, harness and last assistant message.";
 
-      let output = Self::list(&self.0.borrow(), &caller, &arguments);
+  const NAME: &'static str = "list_threads";
 
-      CallToolResult::structured(serde_json::to_value(output).unwrap())
-    })
+  type Arguments = Arguments;
+
+  type Error = Infallible;
+
+  type Output = Output;
+
+  fn annotations() -> Option<ToolAnnotations> {
+    Some(ToolAnnotations::new().read_only(true))
   }
 
-  fn definition(&self) -> rmcp::model::Tool {
-    rmcp::model::Tool::new(
-      "list_threads",
-      "List the mikage threads in this project, newest first, with their \
-       status, harness and last assistant message.",
-      Arc::new(JsonObject::new()),
-    )
-    .with_input_schema::<Arguments>()
-    .with_output_schema::<Output>()
-    .with_annotations(ToolAnnotations::new().read_only(true))
+  fn run(
+    &self,
+    caller: Caller,
+    arguments: Arguments,
+  ) -> impl Future<Output = Result<Output, Infallible>> + Send {
+    future::ready(Ok(Self::list(&self.0.borrow(), &caller, &arguments)))
   }
 }
 
@@ -160,7 +149,7 @@ impl Tool for ListThreads {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Event, Exposure, ProjectId, SessionId, ThreadId},
+    mikage_protocol::{Event, ProjectId},
   };
 
   #[test]
@@ -239,13 +228,7 @@ mod tests {
       state.apply(&event).unwrap();
     }
 
-    let caller = Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project,
-      session: SessionId::generate(),
-      thread: foo,
-    };
+    let caller = caller(project, foo);
 
     case(
       &state,

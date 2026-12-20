@@ -196,37 +196,11 @@ impl Registry {
 mod tests {
   use super::*;
 
-  struct Foo(&'static str, &'static str, bool);
-
-  impl Tool for Foo {
-    fn call(
-      &self,
-      _caller: Caller,
-      arguments: JsonObject,
-    ) -> BoxFuture<'_, CallToolResult> {
-      Box::pin(async move {
-        CallToolResult::success(vec![ContentBlock::text(format!(
-          "{} {}",
-          self.0,
-          Value::Object(arguments),
-        ))])
-      })
-    }
-
-    fn definition(&self) -> rmcp::model::Tool {
-      rmcp::model::Tool::new(self.0, self.1, Arc::new(JsonObject::new()))
-    }
-
-    fn direct(&self) -> bool {
-      self.2
-    }
-  }
-
   fn registry() -> Registry {
     Registry::default()
-      .register(Arc::new(Foo("foo", "bar baz", true)))
-      .register(Arc::new(Foo("bar", "qux", false)))
-      .register(Arc::new(Foo("baz", "foo", false)))
+      .register(Arc::new(Fake("foo", "bar baz", true)))
+      .register(Arc::new(Fake("bar", "qux", false)))
+      .register(Arc::new(Fake("baz", "foo", false)))
   }
 
   fn text(result: &CallToolResult) -> (&str, bool) {
@@ -256,10 +230,10 @@ mod tests {
 
   #[tokio::test]
   async fn proxy() {
-    async fn case(arguments: Value, expected: (&str, bool)) {
+    async fn case(caller: &Caller, arguments: Value, expected: (&str, bool)) {
       let result = registry()
         .call(
-          caller(),
+          caller.clone(),
           "tool_call",
           arguments.as_object().unwrap().clone(),
         )
@@ -269,34 +243,41 @@ mod tests {
       assert_eq!(text(&result), expected);
     }
 
-    case(json!({"name": "bar"}), ("bar {}", false)).await;
+    let caller = caller(Exposure::Proxy);
+
+    let thread = caller.thread;
+
     case(
-      json!({"arguments": {"foo": 1}, "name": "baz"}),
-      ("baz {\"foo\":1}", false),
+      &caller,
+      json!({"name": "bar"}),
+      (&format!("bar {thread} {{}}"), false),
     )
     .await;
-    case(json!({}), ("`name` must be a string", true)).await;
     case(
+      &caller,
+      json!({"arguments": {"foo": 1}, "name": "baz"}),
+      (&format!("baz {thread} {{\"foo\":1}}"), false),
+    )
+    .await;
+    case(&caller, json!({}), ("`name` must be a string", true)).await;
+    case(
+      &caller,
       json!({"name": "tool_search"}),
       ("`tool_call` cannot call `tool_search`", true),
     )
     .await;
     case(
+      &caller,
       json!({"arguments": [], "name": "bar"}),
       ("`arguments` must be an object", true),
     )
     .await;
-    case(json!({"name": "qux"}), ("unknown tool `qux`", true)).await;
-  }
-
-  fn caller() -> Caller {
-    Caller {
-      exposure: Exposure::Proxy,
-      harness: "foo".parse().unwrap(),
-      project: ProjectId::generate(),
-      session: SessionId::generate(),
-      thread: ThreadId::generate(),
-    }
+    case(
+      &caller,
+      json!({"name": "qux"}),
+      ("unknown tool `qux`", true),
+    )
+    .await;
   }
 
   #[test]

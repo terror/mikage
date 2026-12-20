@@ -10,7 +10,7 @@ enum Delivery {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Arguments {
+pub struct Arguments {
   #[serde(default)]
   #[schemars(
     description = "queue: run after the thread's current turn. interrupt: \
@@ -26,13 +26,14 @@ struct Arguments {
   request_id: Option<String>,
   #[schemars(
     description = "A thread started from this thread, or this thread's \
-                   parent."
+                   parent.",
+    with = "String"
   )]
-  thread_id: String,
+  thread_id: ThreadId,
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-struct Output {
+pub struct Output {
   run_id: String,
   status: String,
   thread_id: String,
@@ -40,16 +41,25 @@ struct Output {
 
 pub struct SendMessage(pub Orchestrator);
 
-impl SendMessage {
-  async fn send(
+impl TypedTool for SendMessage {
+  const DESCRIPTION: &'static str = "Send a message to a thread started from \
+    this thread, such as a follow-up for a delegated task, or report back \
+    to this thread's parent. The message runs as a new turn in that thread.";
+
+  const NAME: &'static str = "send_message";
+
+  type Arguments = Arguments;
+
+  type Error = ToolError;
+
+  type Output = Output;
+
+  async fn run(
     &self,
-    caller: &Caller,
+    caller: Caller,
     arguments: Arguments,
-  ) -> Result<Output, String> {
-    let thread = arguments
-      .thread_id
-      .parse::<ThreadId>()
-      .map_err(|error| error.to_string())?;
+  ) -> Result<Output, ToolError> {
+    let thread = arguments.thread_id;
 
     let (allowed, busy) = {
       let state = self.0.state();
@@ -76,25 +86,12 @@ impl SendMessage {
       (allowed, busy)
     };
 
-    if !allowed {
-      return Err(format!(
-        "thread `{thread}` is not a thread started from this thread or \
-         its parent"
-      ));
-    }
-
-    let command = arguments.request_id.map(|request| {
-      CommandId::derive(&[
-        &caller.session.to_string(),
-        "send_message",
-        &request,
-      ])
-    });
+    ensure!(allowed, tool_error::ThreadNotRelated { thread });
 
     let response = self
       .0
       .execute(
-        command,
+        command::<Self>(&caller, arguments.request_id),
         Command::Message {
           from: caller.thread,
           interrupt: arguments.delivery == Delivery::Interrupt,
@@ -102,11 +99,10 @@ impl SendMessage {
           thread,
         },
       )
-      .await
-      .map_err(|error| error.to_string())?;
+      .await?;
 
     let Response::RunQueued { run } = response else {
-      return Err(format!("unexpected response: {response:?}"));
+      return tool_error::UnexpectedResponse { response }.fail();
     };
 
     Ok(Output {
@@ -122,44 +118,12 @@ impl SendMessage {
   }
 }
 
-impl Tool for SendMessage {
-  fn call(
-    &self,
-    caller: Caller,
-    arguments: JsonObject,
-  ) -> BoxFuture<'_, CallToolResult> {
-    Box::pin(async move {
-      let arguments = match super::arguments::<Arguments>(arguments) {
-        Ok(arguments) => arguments,
-        Err(error) => return error,
-      };
-
-      match self.send(&caller, arguments).await {
-        Ok(output) => success(output),
-        Err(error) => failure(error),
-      }
-    })
-  }
-
-  fn definition(&self) -> rmcp::model::Tool {
-    rmcp::model::Tool::new(
-      "send_message",
-      "Send a message to a thread started from this thread, such as a \
-       follow-up for a delegated task, or report back to this thread's \
-       parent. The message runs as a new turn in that thread.",
-      Arc::new(JsonObject::new()),
-    )
-    .with_input_schema::<Arguments>()
-    .with_output_schema::<Output>()
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{Exposure, ProjectId, SessionId, Workspace},
+    mikage_protocol::{ProjectId, Workspace},
   };
 
   #[tokio::test]
@@ -168,22 +132,14 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let parent = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let caller = parent(&fixture).await;
 
     let Response::Delegated { run, thread, .. } = orchestrator
       .execute(
         None,
         Command::Delegate {
           harness: "bar".parse().unwrap(),
-          parent,
+          parent: caller.thread,
           prompt: "wait".into(),
           title: "bar".into(),
           workspace: Workspace::Shared,
@@ -199,31 +155,20 @@ mod tests {
       .wait(|state| state.runs()[&run].state == RunState::Running)
       .await;
 
-    let caller = Caller {
-      exposure: Exposure::Direct,
-      harness: "bar".parse().unwrap(),
-      project,
-      session: SessionId::generate(),
-      thread: parent,
-    };
-
     let tool = SendMessage(orchestrator.clone());
 
-    let call = |caller: Caller, thread: ThreadId| {
-      tool.call(
+    let send = |caller: Caller, thread: ThreadId| {
+      call(
+        &tool,
         caller,
-        serde_json::from_value(serde_json::json!({
+        serde_json::json!({
           "message": "baz",
           "thread_id": thread.to_string(),
-        }))
-        .unwrap(),
+        }),
       )
     };
 
-    let output = call(caller.clone(), thread)
-      .await
-      .structured_content
-      .unwrap();
+    let output = send(caller.clone(), thread).await.unwrap();
 
     assert_eq!(
       output,
@@ -241,10 +186,7 @@ mod tests {
     };
 
     assert_eq!(
-      call(stranger, thread).await.content[0]
-        .as_text()
-        .unwrap()
-        .text,
+      send(stranger, thread).await.unwrap_err(),
       format!(
         "thread `{thread}` is not a thread started from this thread or its \
          parent"

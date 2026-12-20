@@ -2,12 +2,13 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Arguments {
+pub struct Arguments {
   #[schemars(
     description = "Harness for the runs, such as claude-code, codex or pi. \
-                   Defaults to this thread's harness."
+                   Defaults to this thread's harness.",
+    with = "Option<String>"
   )]
-  harness: Option<String>,
+  harness: Option<HarnessName>,
   #[schemars(
     description = "Harness options for the threads a new-thread automation \
                    starts, such as {\"effort\": \"high\"}. Defaults to the \
@@ -43,55 +44,36 @@ impl Arguments {
 
 pub struct CreateAutomation(pub Orchestrator);
 
-impl CreateAutomation {
-  const TITLE: usize = 60;
+impl TypedTool for CreateAutomation {
+  const DESCRIPTION: &'static str = "Schedule a prompt in this project: on a \
+    cron expression, every N minutes, or once at a time. Each run posts in \
+    this thread, or in a new thread per run. The user can see, pause and \
+    delete it in mikage.";
 
-  async fn create(
+  const NAME: &'static str = "create_automation";
+
+  type Arguments = Arguments;
+
+  type Error = ToolError;
+
+  type Output = Summary;
+
+  async fn run(
     &self,
     caller: Caller,
     arguments: Arguments,
-  ) -> Result<Summary, String> {
-    let harness = match arguments.harness {
-      Some(harness) => harness
-        .parse::<HarnessName>()
-        .map_err(|error| error.to_string())?,
-      None => caller.harness,
-    };
-
-    let title = arguments.title.unwrap_or_else(|| {
-      arguments
-        .prompt
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .take(Self::TITLE)
-        .collect()
-    });
-
-    let command = arguments.request_id.map(|request| {
-      CommandId::derive(&[
-        &caller.session.to_string(),
-        "create_automation",
-        &request,
-      ])
-    });
+  ) -> Result<Summary, ToolError> {
+    let title = arguments.title.unwrap_or_else(|| title(&arguments.prompt));
 
     let response = self
       .0
       .execute(
-        command,
+        command::<Self>(&caller, arguments.request_id),
         Command::CreateAutomation {
           spec: AutomationSpec {
             config: arguments.options,
-            destination: if arguments.this_thread {
-              Destination::Thread {
-                thread: caller.thread,
-              }
-            } else {
-              Destination::NewThread
-            },
-            harness,
+            destination: destination(&caller, arguments.this_thread),
+            harness: arguments.harness.unwrap_or(caller.harness),
             project: caller.project,
             prompt: arguments.prompt,
             schedule: arguments.schedule.schedule()?,
@@ -99,11 +81,10 @@ impl CreateAutomation {
           },
         },
       )
-      .await
-      .map_err(|error| error.to_string())?;
+      .await?;
 
     let Response::AutomationCreated { automation } = response else {
-      return Err(format!("unexpected response: {response:?}"));
+      return tool_error::UnexpectedResponse { response }.fail();
     };
 
     let state = self.0.state().borrow().clone();
@@ -111,55 +92,15 @@ impl CreateAutomation {
     let created = state
       .automations()
       .get(&automation)
-      .ok_or_else(|| format!("automation `{automation}` not found"))?;
+      .context(tool_error::AutomationNotFound { id: automation })?;
 
     Ok(Summary::new(automation, created))
   }
 }
 
-impl Tool for CreateAutomation {
-  fn call(
-    &self,
-    caller: Caller,
-    arguments: JsonObject,
-  ) -> BoxFuture<'_, CallToolResult> {
-    Box::pin(async move {
-      let arguments = match super::arguments::<Arguments>(arguments) {
-        Ok(arguments) => arguments,
-        Err(error) => return error,
-      };
-
-      match self.create(caller, arguments).await {
-        Ok(output) => success(output),
-        Err(error) => failure(error),
-      }
-    })
-  }
-
-  fn definition(&self) -> rmcp::model::Tool {
-    rmcp::model::Tool::new(
-      "create_automation",
-      "Schedule a prompt in this project: on a cron expression, every N \
-       minutes, or once at a time. Each run posts in this thread, or in a new \
-       thread per run. The user can see, pause and delete it in mikage.",
-      Arc::new(JsonObject::new()),
-    )
-    .with_input_schema::<Arguments>()
-    .with_output_schema::<Summary>()
-  }
-}
-
 #[cfg(test)]
 mod tests {
-  use {
-    super::*,
-    mikage_orchestration::Fixture,
-    mikage_protocol::{Exposure, SessionId},
-  };
-
-  fn object(value: serde_json::Value) -> JsonObject {
-    serde_json::from_value(value).unwrap()
-  }
+  use {super::*, mikage_orchestration::Fixture};
 
   #[tokio::test]
   async fn create() {
@@ -167,29 +108,12 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
-
-    let caller = Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project,
-      session: SessionId::generate(),
-      thread,
-    };
+    let caller = parent(&fixture).await;
 
     let tool = CreateAutomation(orchestrator.clone());
 
-    let call = |arguments: serde_json::Value| {
-      tool.call(caller.clone(), object(arguments))
-    };
+    let create =
+      |arguments: serde_json::Value| call(&tool, caller.clone(), arguments);
 
     let arguments = serde_json::json!({
       "prompt": "bar\nbaz",
@@ -197,9 +121,9 @@ mod tests {
       "schedule": {"type": "once", "at": "2999-01-01T00:00:00Z"},
     });
 
-    let first = call(arguments.clone()).await.structured_content.unwrap();
+    let first = create(arguments.clone()).await.unwrap();
 
-    assert_eq!(call(arguments).await.structured_content.unwrap(), first);
+    assert_eq!(create(arguments).await.unwrap(), first);
 
     assert_eq!(
       first,
@@ -211,12 +135,12 @@ mod tests {
         "paused": false,
         "prompt": "bar\nbaz",
         "schedule": "once at 2999-01-01T00:00:00Z",
-        "thread_id": thread.to_string(),
+        "thread_id": caller.thread.to_string(),
         "title": "bar",
       }),
     );
 
-    let created = call(serde_json::json!({
+    let created = create(serde_json::json!({
       "prompt": "bar",
       "options": {"effort": "high"},
       "schedule": {"type": "interval", "minutes": 5},
@@ -224,7 +148,6 @@ mod tests {
       "title": "baz",
     }))
     .await
-    .structured_content
     .unwrap();
 
     assert_eq!(created["thread_id"], serde_json::Value::Null);
@@ -248,12 +171,9 @@ mod tests {
       ),
     ] {
       assert_eq!(
-        call(serde_json::json!({"prompt": "bar", "schedule": schedule}))
+        create(serde_json::json!({"prompt": "bar", "schedule": schedule}))
           .await
-          .content[0]
-          .as_text()
-          .unwrap()
-          .text,
+          .unwrap_err(),
         expected,
       );
     }

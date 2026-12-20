@@ -2,17 +2,19 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Arguments {
+pub struct Arguments {
   #[schemars(
     description = "An automation id returned by create_automation or \
-                   list_automations."
+                   list_automations.",
+    with = "String"
   )]
-  automation_id: String,
+  automation_id: AutomationId,
   #[schemars(
     description = "Harness for the runs, such as claude-code, codex \
-                            or pi."
+                            or pi.",
+    with = "Option<String>"
   )]
-  harness: Option<String>,
+  harness: Option<HarnessName>,
   #[schemars(
     description = "Harness options for the threads a new-thread automation \
                    starts, such as {\"effort\": \"high\"}. Replaces the current \
@@ -35,16 +37,25 @@ struct Arguments {
 
 pub struct UpdateAutomation(pub Orchestrator);
 
-impl UpdateAutomation {
-  async fn update(
+impl TypedTool for UpdateAutomation {
+  const DESCRIPTION: &'static str = "Change an automation in this project: its \
+    title, prompt, schedule, harness, options or destination, or pause and \
+    resume it. Only the fields you pass change.";
+
+  const NAME: &'static str = "update_automation";
+
+  type Arguments = Arguments;
+
+  type Error = ToolError;
+
+  type Output = Summary;
+
+  async fn run(
     &self,
-    caller: &Caller,
+    caller: Caller,
     arguments: Arguments,
-  ) -> Result<Summary, String> {
-    let id = arguments
-      .automation_id
-      .parse::<AutomationId>()
-      .map_err(|error| error.to_string())?;
+  ) -> Result<Summary, ToolError> {
+    let id = arguments.automation_id;
 
     let automation = self
       .0
@@ -54,25 +65,18 @@ impl UpdateAutomation {
       .get(&id)
       .filter(|automation| automation.spec.project == caller.project)
       .cloned()
-      .ok_or_else(|| format!("automation `{id}` not found"))?;
+      .context(tool_error::AutomationNotFound { id })?;
 
     let current = automation.spec;
 
     let spec = AutomationSpec {
       config: arguments.options.unwrap_or(current.config),
-      destination: match arguments.this_thread {
-        Some(true) => Destination::Thread {
-          thread: caller.thread,
-        },
-        Some(false) => Destination::NewThread,
-        None => current.destination,
-      },
-      harness: match arguments.harness {
-        Some(harness) => harness
-          .parse::<HarnessName>()
-          .map_err(|error| error.to_string())?,
-        None => current.harness,
-      },
+      destination: arguments
+        .this_thread
+        .map_or(current.destination, |this_thread| {
+          destination(&caller, this_thread)
+        }),
+      harness: arguments.harness.unwrap_or(current.harness),
       project: current.project,
       prompt: arguments.prompt.unwrap_or(current.prompt),
       schedule: match arguments.schedule {
@@ -91,8 +95,7 @@ impl UpdateAutomation {
           spec,
         },
       )
-      .await
-      .map_err(|error| error.to_string())?;
+      .await?;
 
     let toggle = match arguments.paused {
       Some(true) if !automation.paused => {
@@ -105,11 +108,7 @@ impl UpdateAutomation {
     };
 
     if let Some(command) = toggle {
-      self
-        .0
-        .execute(None, command)
-        .await
-        .map_err(|error| error.to_string())?;
+      self.0.execute(None, command).await?;
     }
 
     let state = self.0.state().borrow().clone();
@@ -117,55 +116,15 @@ impl UpdateAutomation {
     let updated = state
       .automations()
       .get(&id)
-      .ok_or_else(|| format!("automation `{id}` not found"))?;
+      .context(tool_error::AutomationNotFound { id })?;
 
     Ok(Summary::new(id, updated))
   }
 }
 
-impl Tool for UpdateAutomation {
-  fn call(
-    &self,
-    caller: Caller,
-    arguments: JsonObject,
-  ) -> BoxFuture<'_, CallToolResult> {
-    Box::pin(async move {
-      let arguments = match super::arguments::<Arguments>(arguments) {
-        Ok(arguments) => arguments,
-        Err(error) => return error,
-      };
-
-      match self.update(&caller, arguments).await {
-        Ok(output) => success(output),
-        Err(error) => failure(error),
-      }
-    })
-  }
-
-  fn definition(&self) -> rmcp::model::Tool {
-    rmcp::model::Tool::new(
-      "update_automation",
-      "Change an automation in this project: its title, prompt, schedule, \
-       harness, options or destination, or pause and resume it. Only the \
-       fields you pass change.",
-      Arc::new(JsonObject::new()),
-    )
-    .with_input_schema::<Arguments>()
-    .with_output_schema::<Summary>()
-  }
-}
-
 #[cfg(test)]
 mod tests {
-  use {
-    super::*,
-    mikage_orchestration::Fixture,
-    mikage_protocol::{Exposure, ProjectId, SessionId},
-  };
-
-  fn object(value: serde_json::Value) -> JsonObject {
-    serde_json::from_value(value).unwrap()
-  }
+  use {super::*, mikage_orchestration::Fixture, mikage_protocol::ProjectId};
 
   #[tokio::test]
   async fn update() {
@@ -173,47 +132,30 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let caller = parent(&fixture).await;
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
-
-    let caller = Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project,
-      session: SessionId::generate(),
-      thread,
-    };
-
-    let created = CreateAutomation(orchestrator.clone())
-      .call(
-        caller.clone(),
-        object(serde_json::json!({
-          "prompt": "bar",
-          "schedule": {"type": "interval", "minutes": 5},
-          "this_thread": false,
-        })),
-      )
-      .await
-      .structured_content
-      .unwrap();
+    let created = call(
+      &CreateAutomation(orchestrator.clone()),
+      caller.clone(),
+      serde_json::json!({
+        "prompt": "bar",
+        "schedule": {"type": "interval", "minutes": 5},
+        "this_thread": false,
+      }),
+    )
+    .await
+    .unwrap();
 
     let id = created["automation_id"].as_str().unwrap().to_owned();
 
     let tool = UpdateAutomation(orchestrator.clone());
 
-    let call = |caller: Caller, arguments: serde_json::Value| {
-      tool.call(caller, object(arguments))
+    let update = |caller: Caller, arguments: serde_json::Value| {
+      call(&tool, caller, arguments)
     };
 
     assert_eq!(
-      call(
+      update(
         caller.clone(),
         serde_json::json!({
           "automation_id": id,
@@ -225,7 +167,6 @@ mod tests {
         }),
       )
       .await
-      .structured_content
       .unwrap(),
       serde_json::json!({
         "automation_id": id,
@@ -235,18 +176,17 @@ mod tests {
         "paused": true,
         "prompt": "bar",
         "schedule": "cron 0 9 * * 1-5",
-        "thread_id": thread.to_string(),
+        "thread_id": caller.thread.to_string(),
         "title": "baz",
       }),
     );
 
     assert_eq!(
-      call(
+      update(
         caller.clone(),
         serde_json::json!({"automation_id": id, "paused": false}),
       )
       .await
-      .structured_content
       .unwrap()["paused"],
       false,
     );
@@ -271,13 +211,7 @@ mod tests {
         "minutes must be at least 1".into(),
       ),
     ] {
-      assert_eq!(
-        call(caller, arguments).await.content[0]
-          .as_text()
-          .unwrap()
-          .text,
-        expected,
-      );
+      assert_eq!(update(caller, arguments).await.unwrap_err(), expected);
     }
   }
 }

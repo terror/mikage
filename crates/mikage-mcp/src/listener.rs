@@ -96,29 +96,8 @@ impl Listener {
 mod tests {
   use {
     super::*,
-    rmcp::model::ContentBlock,
     tokio::io::{AsyncReadExt, AsyncWriteExt},
   };
-
-  struct Foo;
-
-  impl Tool for Foo {
-    fn call(
-      &self,
-      caller: Caller,
-      _arguments: JsonObject,
-    ) -> BoxFuture<'_, CallToolResult> {
-      Box::pin(async move {
-        CallToolResult::success(vec![ContentBlock::text(
-          caller.thread.to_string(),
-        )])
-      })
-    }
-
-    fn definition(&self) -> rmcp::model::Tool {
-      rmcp::model::Tool::new("foo", "bar", Arc::new(JsonObject::new()))
-    }
-  }
 
   async fn status(url: &str, headers: &str) -> String {
     let address = url
@@ -155,18 +134,12 @@ mod tests {
       credentials.clone(),
       Registry::default()
         .with_instructions("baz")
-        .register(Arc::new(Foo)),
+        .register(Arc::new(Fake("foo", "bar", false))),
     )
     .await
     .unwrap();
 
-    let caller = Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project: ProjectId::generate(),
-      session: SessionId::generate(),
-      thread: ThreadId::generate(),
-    };
+    let caller = caller(Exposure::Direct);
 
     let token = credentials.issue(caller.clone());
 
@@ -214,7 +187,7 @@ mod tests {
         .as_text()
         .unwrap()
         .text,
-      caller.thread.to_string(),
+      format!("foo {} {{}}", caller.thread),
     );
 
     credentials.revoke(caller.session);

@@ -2,12 +2,13 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Arguments {
+pub struct Arguments {
   #[schemars(
     description = "Harness for the child thread, such as claude-code, codex \
-                   or pi. Defaults to this thread's harness."
+                   or pi. Defaults to this thread's harness.",
+    with = "Option<String>"
   )]
-  harness: Option<String>,
+  harness: Option<HarnessName>,
   #[schemars(
     description = "Optional key that makes retries safe: a second call with \
                    the same request_id returns the first task."
@@ -43,7 +44,7 @@ impl Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-struct Output {
+pub struct Output {
   #[serde(skip_serializing_if = "Option::is_none")]
   next: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -61,55 +62,47 @@ impl DelegateTask {
   const NEXT: &str = "The result arrives in this thread as a new message \
                       when the task finishes. Keep working or end your turn; \
                       don't poll.";
+}
 
-  async fn delegate(
+impl TypedTool for DelegateTask {
+  const DESCRIPTION: &'static str = "Start a child agent in a new mikage \
+    thread to work on a task. By default the call returns at once and the \
+    child's final answer arrives later in this thread as a <task_result> \
+    message. Use wait to block for a short task.";
+
+  const DIRECT: bool = true;
+
+  const NAME: &'static str = "delegate_task";
+
+  type Arguments = Arguments;
+
+  type Error = ToolError;
+
+  type Output = Output;
+
+  async fn run(
     &self,
     caller: Caller,
     arguments: Arguments,
-  ) -> Result<Output, String> {
-    let harness = match arguments.harness {
-      Some(harness) => harness
-        .parse::<HarnessName>()
-        .map_err(|error| error.to_string())?,
-      None => caller.harness,
-    };
-
-    let title = arguments.title.unwrap_or_else(|| {
-      arguments
-        .task
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .take(60)
-        .collect()
-    });
-
-    let command = arguments.request_id.map(|request| {
-      CommandId::derive(&[
-        &caller.session.to_string(),
-        "delegate_task",
-        &request,
-      ])
-    });
+  ) -> Result<Output, ToolError> {
+    let title = arguments.title.unwrap_or_else(|| title(&arguments.task));
 
     let response = self
       .0
       .execute(
-        command,
+        command::<Self>(&caller, arguments.request_id),
         Command::Delegate {
-          harness,
+          harness: arguments.harness.unwrap_or(caller.harness),
           parent: caller.thread,
           prompt: arguments.task,
           title,
           workspace: arguments.workspace.into(),
         },
       )
-      .await
-      .map_err(|error| error.to_string())?;
+      .await?;
 
     let Response::Delegated { run, task, thread } = response else {
-      return Err(format!("unexpected response: {response:?}"));
+      return tool_error::UnexpectedResponse { response }.fail();
     };
 
     let finished = arguments.wait
@@ -119,8 +112,7 @@ impl DelegateTask {
           task,
           Duration::from_millis(arguments.timeout_ms.clamp(1000, 45_000)),
         )
-        .await
-        .map_err(|error| error.to_string())?;
+        .await?;
 
     let state = self.0.state().borrow().tasks()[&task].state.clone();
 
@@ -142,74 +134,9 @@ impl DelegateTask {
   }
 }
 
-impl Tool for DelegateTask {
-  fn call(
-    &self,
-    caller: Caller,
-    arguments: JsonObject,
-  ) -> BoxFuture<'_, CallToolResult> {
-    Box::pin(async move {
-      let arguments = match super::arguments::<Arguments>(arguments) {
-        Ok(arguments) => arguments,
-        Err(error) => return error,
-      };
-
-      match self.delegate(caller, arguments).await {
-        Ok(output) => success(output),
-        Err(error) => failure(error),
-      }
-    })
-  }
-
-  fn definition(&self) -> rmcp::model::Tool {
-    rmcp::model::Tool::new(
-      "delegate_task",
-      "Start a child agent in a new mikage thread to work on a task. By \
-       default the call returns at once and the child's final answer arrives \
-       later in this thread as a <task_result> message. Use wait to block for \
-       a short task.",
-      Arc::new(JsonObject::new()),
-    )
-    .with_input_schema::<Arguments>()
-    .with_output_schema::<Output>()
-  }
-
-  fn direct(&self) -> bool {
-    true
-  }
-}
-
 #[cfg(test)]
 mod tests {
-  use {
-    super::*,
-    mikage_orchestration::Fixture,
-    mikage_protocol::{Exposure, SessionId},
-  };
-
-  async fn parent(fixture: &Fixture) -> Caller {
-    let orchestrator = &fixture.orchestrator;
-
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project,
-      session: SessionId::generate(),
-      thread: orchestrator
-        .create_thread(CommandId::generate(), project, "foo", None)
-        .await
-        .unwrap(),
-    }
-  }
-
-  fn object(value: serde_json::Value) -> JsonObject {
-    serde_json::from_value(value).unwrap()
-  }
+  use {super::*, mikage_orchestration::Fixture};
 
   #[tokio::test]
   async fn delegate() {
@@ -219,21 +146,22 @@ mod tests {
 
     let tool = DelegateTask(fixture.orchestrator.clone());
 
-    let call = || {
-      tool.call(
+    let delegate = || {
+      call(
+        &tool,
         caller.clone(),
-        object(serde_json::json!({
+        serde_json::json!({
           "request_id": "baz",
           "task": "bar",
           "wait": true,
           "workspace": "shared",
-        })),
+        }),
       )
     };
 
-    let first = call().await.structured_content.unwrap();
+    let first = delegate().await.unwrap();
 
-    assert_eq!(call().await.structured_content.unwrap(), first);
+    assert_eq!(delegate().await.unwrap(), first);
 
     let state = fixture.orchestrator.state().borrow().clone();
 
@@ -254,16 +182,13 @@ mod tests {
     );
 
     assert_eq!(
-      tool
-        .call(
-          caller,
-          object(serde_json::json!({"task": "bar", "harness": "BAD"}))
-        )
-        .await
-        .content[0]
-        .as_text()
-        .unwrap()
-        .text,
+      call(
+        &tool,
+        caller,
+        serde_json::json!({"task": "bar", "harness": "BAD"}),
+      )
+      .await
+      .unwrap_err(),
       "invalid harness name `BAD`",
     );
   }

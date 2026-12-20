@@ -2,10 +2,10 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Arguments {}
+pub struct Arguments {}
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-struct Output {
+pub struct Output {
   automations: Vec<Summary>,
 }
 
@@ -24,31 +24,28 @@ impl ListAutomations {
   }
 }
 
-impl Tool for ListAutomations {
-  fn call(
-    &self,
-    caller: Caller,
-    arguments: JsonObject,
-  ) -> BoxFuture<'_, CallToolResult> {
-    Box::pin(async move {
-      if let Err(error) = super::arguments::<Arguments>(arguments) {
-        return error;
-      }
+impl TypedTool for ListAutomations {
+  const DESCRIPTION: &'static str = "List the automations in this project with \
+    their schedule, next run and whether they are paused.";
 
-      success(Self::list(&self.0.borrow(), &caller))
-    })
+  const NAME: &'static str = "list_automations";
+
+  type Arguments = Arguments;
+
+  type Error = Infallible;
+
+  type Output = Output;
+
+  fn annotations() -> Option<ToolAnnotations> {
+    Some(ToolAnnotations::new().read_only(true))
   }
 
-  fn definition(&self) -> rmcp::model::Tool {
-    rmcp::model::Tool::new(
-      "list_automations",
-      "List the automations in this project with their schedule, next run \
-       and whether they are paused.",
-      Arc::new(JsonObject::new()),
-    )
-    .with_input_schema::<Arguments>()
-    .with_output_schema::<Output>()
-    .with_annotations(ToolAnnotations::new().read_only(true))
+  fn run(
+    &self,
+    caller: Caller,
+    _arguments: Arguments,
+  ) -> impl Future<Output = Result<Output, Infallible>> + Send {
+    future::ready(Ok(Self::list(&self.0.borrow(), &caller)))
   }
 }
 
@@ -56,10 +53,7 @@ impl Tool for ListAutomations {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{
-      AutomationSpec, Event, Exposure, ProjectId, SessionId, ThreadId,
-      Timestamp,
-    },
+    mikage_protocol::{AutomationSpec, Event, ProjectId, Timestamp},
   };
 
   #[test]
@@ -110,13 +104,7 @@ mod tests {
     assert_eq!(
       serde_json::to_value(ListAutomations::list(
         &state,
-        &Caller {
-          exposure: Exposure::Direct,
-          harness: "foo".parse().unwrap(),
-          project,
-          session: SessionId::generate(),
-          thread: ThreadId::generate(),
-        },
+        &caller(project, ThreadId::generate()),
       ))
       .unwrap(),
       serde_json::json!({

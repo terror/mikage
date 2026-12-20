@@ -1,0 +1,27 @@
+use super::*;
+
+#[derive(Debug, Snafu)]
+#[snafu(context(suffix(false)), visibility(pub(crate)))]
+pub enum ToolError {
+  #[snafu(display("automation `{id}` not found"))]
+  AutomationNotFound { id: AutomationId },
+  #[snafu(transparent)]
+  Cron { source: CronError },
+  #[snafu(display("minutes must be at least 1"))]
+  IntervalZero,
+  #[snafu(transparent)]
+  Orchestrator { source: mikage_orchestration::Error },
+  #[snafu(display("task `{task}` was not started from this thread"))]
+  TaskNotOwned { task: TaskId },
+  #[snafu(display("no thread or task `{id}`"))]
+  ThreadNotFound { id: String },
+  #[snafu(display(
+    "thread `{thread}` is not a thread started from this thread or \
+     its parent"
+  ))]
+  ThreadNotRelated { thread: ThreadId },
+  #[snafu(transparent)]
+  Timestamp { source: TimestampError },
+  #[snafu(display("unexpected response: {response:?}"))]
+  UnexpectedResponse { response: Response },
+}

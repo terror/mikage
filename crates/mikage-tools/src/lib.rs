@@ -1,5 +1,5 @@
 use {
-  mikage_mcp::{BoxFuture, Caller, Registry, Tool},
+  mikage_mcp::{Caller, Registry, TypedTool},
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Command, CommandId, CronError,
@@ -7,12 +7,17 @@ use {
     TaskId, TaskState, ThreadId, ThreadState, TimestampError,
   },
   rmcp::{
-    model::{CallToolResult, ContentBlock, JsonObject, ToolAnnotations},
+    model::ToolAnnotations,
     schemars::{self, JsonSchema},
   },
-  serde::{Deserialize, Serialize, de::DeserializeOwned},
+  serde::{Deserialize, Serialize},
+  snafu::{OptionExt, Snafu, ensure},
   std::{
-    collections::BTreeMap, fmt::Display, num::NonZeroU32, sync::Arc,
+    collections::BTreeMap,
+    convert::Infallible,
+    future::{self, Future},
+    num::NonZeroU32,
+    sync::Arc,
     time::Duration,
   },
   tokio::sync::watch,
@@ -22,13 +27,17 @@ pub use self::{
   cancel_task::CancelTask, create_automation::CreateAutomation,
   delegate_task::DelegateTask, list_automations::ListAutomations,
   list_threads::ListThreads, read_thread::ReadThread,
-  send_message::SendMessage, update_automation::UpdateAutomation,
+  send_message::SendMessage, tool_error::ToolError,
+  update_automation::UpdateAutomation,
 };
 
 use self::{
   schedule_argument::ScheduleArgument, status::Status, summary::Summary,
   workspace::Workspace,
 };
+
+#[cfg(test)]
+use self::testing::{call, caller, parent};
 
 mod cancel_task;
 mod create_automation;
@@ -40,6 +49,9 @@ mod schedule_argument;
 mod send_message;
 mod status;
 mod summary;
+#[cfg(test)]
+mod testing;
+mod tool_error;
 mod update_automation;
 mod workspace;
 
@@ -56,10 +68,15 @@ pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
 pub const PROXY_INSTRUCTIONS: &str = "Only some mikage tools are listed. \
   Find the others with tool_search and call them with tool_call.";
 
-fn arguments<T: DeserializeOwned>(
-  arguments: JsonObject,
-) -> Result<T, CallToolResult> {
-  serde_json::from_value(arguments.into()).map_err(failure)
+const TITLE: usize = 60;
+
+fn command<T: TypedTool>(
+  caller: &Caller,
+  request: Option<String>,
+) -> Option<CommandId> {
+  request.map(|request| {
+    CommandId::derive(&[&caller.session.to_string(), T::NAME, &request])
+  })
 }
 
 fn descends(state: &State, thread: ThreadId, ancestor: ThreadId) -> bool {
@@ -69,8 +86,14 @@ fn descends(state: &State, thread: ThreadId, ancestor: ThreadId) -> bool {
   .any(|thread| thread == ancestor)
 }
 
-fn failure(error: impl Display) -> CallToolResult {
-  CallToolResult::error(vec![ContentBlock::text(error.to_string())])
+fn destination(caller: &Caller, this_thread: bool) -> Destination {
+  if this_thread {
+    Destination::Thread {
+      thread: caller.thread,
+    }
+  } else {
+    Destination::NewThread
+  }
 }
 
 pub fn registry(orchestrator: &Orchestrator) -> Registry {
@@ -86,8 +109,14 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .register(Arc::new(UpdateAutomation(orchestrator.clone())))
 }
 
-fn success(output: impl Serialize) -> CallToolResult {
-  CallToolResult::structured(serde_json::to_value(output).unwrap())
+fn title(text: &str) -> String {
+  text
+    .lines()
+    .next()
+    .unwrap_or_default()
+    .chars()
+    .take(TITLE)
+    .collect()
 }
 
 #[cfg(test)]

@@ -22,22 +22,15 @@ pub(crate) enum ScheduleArgument {
 }
 
 impl ScheduleArgument {
-  pub(crate) fn schedule(self) -> Result<Schedule, String> {
+  pub(crate) fn schedule(self) -> Result<Schedule, ToolError> {
     match self {
       Self::Cron { expression } => Ok(Schedule::Cron {
-        expression: expression
-          .parse()
-          .map_err(|error: CronError| error.to_string())?,
+        expression: expression.parse()?,
       }),
       Self::Interval { minutes } => Ok(Schedule::Interval {
-        minutes: NonZeroU32::new(minutes)
-          .ok_or_else(|| "minutes must be at least 1".to_owned())?,
+        minutes: NonZeroU32::new(minutes).context(tool_error::IntervalZero)?,
       }),
-      Self::Once { at } => Ok(Schedule::Once {
-        at: at
-          .parse()
-          .map_err(|error: TimestampError| error.to_string())?,
-      }),
+      Self::Once { at } => Ok(Schedule::Once { at: at.parse()? }),
     }
   }
 }

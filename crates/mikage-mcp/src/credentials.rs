@@ -37,13 +37,7 @@ mod tests {
   fn issue() {
     let credentials = Credentials::default();
 
-    let caller = Caller {
-      exposure: Exposure::Direct,
-      harness: "foo".parse().unwrap(),
-      project: ProjectId::generate(),
-      session: SessionId::generate(),
-      thread: ThreadId::generate(),
-    };
+    let caller = caller(Exposure::Direct);
 
     let token = credentials.issue(caller.clone());
 
