@@ -161,11 +161,14 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
             .py(space::SPACE_6)
             .gap(space::SPACE_2)
             .child(
-              text(format!("Delete thread \u{201c}{}\u{201d}?", thread.title))
-                .font(TITLE)
-                .color(p.ink)
-                .wrap()
-                .w_full(),
+              text(format!(
+                "Delete thread \u{201c}{}\u{201d}?",
+                line::flatten(&thread.title)
+              ))
+              .font(TITLE)
+              .color(p.ink)
+              .wrap_anywhere()
+              .w_full(),
             )
             .child(
               text(
