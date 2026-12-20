@@ -22,7 +22,7 @@ pub(crate) struct HarnessConfig {
 }
 
 impl HarnessConfig {
-  const BUILTIN: &'static str = include_str!("harnesses.toml");
+  const BUILTIN: &'static str = include_str!("../harnesses.toml");
 
   const PATH: &'static str = "harnesses.toml";
 

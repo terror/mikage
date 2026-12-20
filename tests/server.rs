@@ -148,7 +148,7 @@ impl Server {
 
     fs::write(
       data.join("harnesses.toml"),
-      include_str!("../src/harnesses.toml")
+      include_str!("../harnesses.toml")
         .parse::<toml::Table>()
         .unwrap()
         .keys()

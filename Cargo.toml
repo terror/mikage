@@ -11,6 +11,7 @@ include = [
   "/CONTRIBUTING",
   "/LICENSE",
   "/README.md",
+  "/harnesses.toml",
   "/src",
   "/tests",
 ]
