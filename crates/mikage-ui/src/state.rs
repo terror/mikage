@@ -2207,6 +2207,8 @@ impl State {
         {
           self.error = None;
         }
+
+        self.view();
       }
       Message::Diff(thread, options, files) => {
         self.diff.load(
@@ -4849,6 +4851,25 @@ pub(crate) mod tests {
     state.receive(Message::Connected(Arc::new(Foo)), 0);
 
     assert_eq!(state.error, None);
+  }
+
+  #[test]
+  fn unread() {
+    let mut state = State::new();
+
+    let (thread, runs) = turned(&mut state, &[&[]]);
+
+    let requests = Arc::new(Mutex::new(Vec::new()));
+
+    state.receive(Message::Connected(Arc::new(Recorder(requests.clone()))), 0);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::View {
+        run: runs[0],
+        thread,
+      }],
+    );
   }
 
   #[test]

@@ -4496,13 +4496,17 @@ Coverage:
 
 Behaviour: while the window is focused and connected, selecting a thread whose
 newest finished run is unread sends `view-thread` (`thread.view`) once per run;
-its status word then clears.
+its status word then clears. Reconnecting with such a thread selected, such as
+one whose run failed with `server restarted`, does the same.
 
 Verify: UI script: let a run finish while another thread is selected, then click
 `thread-ID`; `t list --json` shows `viewed`.
 
-Coverage: none. `crates/mikage-protocol/src/state/tests.rs::unread` covers the server
-side (`thread.view`).
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::unread` (on connect)
+- `crates/mikage-protocol/src/state/tests.rs::unread` (the server side,
+  `thread.view`)
 
 **`app.notify`** Notify when the window is in the background.
 
