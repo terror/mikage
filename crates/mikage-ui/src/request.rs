@@ -40,6 +40,10 @@ pub(crate) enum Request {
     approval: ApprovalId,
     response: ApprovalResponse,
   },
+  Rewind {
+    files: bool,
+    run: RunId,
+  },
   Send {
     harness: HarnessName,
     prompt: Prompt,

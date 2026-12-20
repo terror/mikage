@@ -87,6 +87,9 @@ impl Socket {
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }
+      Request::Rewind { files, run } => {
+        client.rewind(run, files).await?;
+      }
       Request::Send {
         harness,
         prompt,

@@ -91,15 +91,9 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
     format!("run-{run}/edit"),
     &glyph::PENCIL,
     p.ink_secondary,
-    "Edit as new message",
+    "Edit from here",
   )
-  .on_press({
-    let prompt = prompt.to_owned();
-    move |s: &mut State, tx: &mut Tx| {
-      s.edit(&prompt);
-      tx.focus("composer", false);
-    }
-  });
+  .on_press(move |s: &mut State| s.edit(run));
 
   let bubble = row().w_full().justify_end().child(
     el()
@@ -651,7 +645,7 @@ pub(crate) fn transcript(
     .model
     .runs()
     .iter()
-    .filter(|(_, run)| run.thread == thread);
+    .filter(|(_, run)| run.thread == thread && !run.rewound);
 
   col()
     .key("transcript")

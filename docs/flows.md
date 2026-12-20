@@ -849,11 +849,12 @@ Behaviour:
   its worktree with a queued or running run`` (a delegated task working in the
   same checkout).
 
-Verify: `cli.thread-rewind`.
+Verify: `cli.thread-rewind`; in the app, `app.rewind`.
 
 Coverage:
 
 - `tests/thread.rs::rewind`
+- `tests/ui.rs::rewind`
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind` (files restored,
   session ended, handoff without rewound turns, no checkpoint, already rewound)
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
@@ -2255,9 +2256,8 @@ Behaviour:
   `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
   `run-ID/copy`. Cancelled and queued runs show `run-ID/note`.
 - Hovering a user bubble reveals `run-ID/actions`: the time it was sent
-  (`stamp`, the full date on hover), `run-ID/edit` and `run-ID/copy-prompt`.
-  `Edit as new message` puts the prompt in the composer for a new run; runs
-  cannot be rewound. Hovering a finished run's last message reveals
+  (`stamp`, the full date on hover), `run-ID/edit` (`Edit from here`,
+  `app.rewind`) and `run-ID/copy-prompt`. Rewound runs are hidden. Hovering a finished run's last message reveals
   `run-ID/meta` with `run-ID/copy-reply` and the time it finished. A copy
   button shows a check for a second.
 - Links to local files (absolute, `file://`, or relative to the worktree, with
@@ -2282,10 +2282,29 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::replayed_timing`
 - `crates/mikage-ui/src/state.rs::toggle`
 - `crates/mikage-ui/src/state.rs::copied`
-- `crates/mikage-ui/src/state.rs::edit`
 - `crates/mikage-ui/src/state.rs::locate`
 - `crates/mikage-ui/src/component/stamp.rs::display`
 - `crates/mikage-ui/src/component/stamp.rs::long`
+
+**`app.rewind`** Edit from here.
+
+Behaviour: `run-ID/edit` on an idle thread opens `rewind-dialog` (`Edit
+from here?`) over a scrim. `rewind-cancel`, the scrim and Escape close it.
+`rewind-keep` (`Revert and keep changes`) rewinds the thread to before the
+run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
+when the run has a checkpoint) also restores the worktree; either puts the
+run's prompt in the composer and focuses it. While the thread has a queued or
+running run, the button shows `Interrupt the current turn before reverting
+checkpoints.` in the banner instead.
+
+Verify: `--scene rewind`; UI script: send `baz` then `tool`, tap
+`run-RUN/edit` and `rewind-files`; `composer` reads `tool`, the
+transcript shows only `baz` and `bar`, and `foo` is gone.
+
+Coverage:
+
+- `tests/ui.rs::rewind`
+- `crates/mikage-ui/src/state.rs::edit`
 
 **`app.details`** Show thread details.
 

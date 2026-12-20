@@ -23,6 +23,7 @@ pub(crate) mod now;
 pub(crate) mod palette;
 pub(crate) mod picker;
 pub(crate) mod plan;
+pub(crate) mod rewind;
 pub(crate) mod send_state;
 pub(crate) mod settings;
 pub(crate) mod shimmer;

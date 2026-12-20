@@ -16,6 +16,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette", |s| detached(s, palette)),
   ("picker", |s| detached(s, picker)),
   ("question", |s| detached(s, question)),
+  ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
   ("slash", |s| detached(s, slash)),
   ("terminal", |s| detached(s, terminal)),
@@ -264,6 +265,19 @@ pub(crate) fn question(s: &mut State) {
       title: "Which port should the reconnect test listen on?".into(),
     },
   );
+}
+
+pub(crate) fn rewind(s: &mut State) {
+  let demo = populate(s);
+
+  s.select(Selection::Thread(demo.failed));
+
+  s.rewinding = s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == demo.failed)
+    .map(|(id, _)| *id);
 }
 
 pub(crate) fn settings(s: &mut State) {
@@ -754,6 +768,27 @@ fn run(
   ended: Option<i64>,
 ) {
   let id = RunId::generate();
+
+  let thread = s.model.sessions()[&session].thread;
+
+  apply(
+    s,
+    &Event::RunQueued {
+      attachments: Vec::new(),
+      id,
+      origin: Origin::User,
+      prompt: prompt.into(),
+      thread,
+    },
+  );
+
+  apply(
+    s,
+    &Event::RunCheckpointed {
+      checkpoint: id.to_string(),
+      id,
+    },
+  );
 
   apply(
     s,

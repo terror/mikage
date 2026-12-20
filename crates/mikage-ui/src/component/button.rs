@@ -13,6 +13,9 @@ impl<'a> Button<'a> {
     let p = theme.palette;
 
     let (fill, hover, press, ink) = match self.variant {
+      ButtonVariant::Danger => {
+        (Color::TRANSPARENT, p.fill_hover, p.fill_press, p.danger)
+      }
       ButtonVariant::Ghost | ButtonVariant::Outline => {
         (Color::TRANSPARENT, p.fill_hover, p.fill_press, p.ink)
       }
@@ -45,7 +48,7 @@ impl<'a> Button<'a> {
           .color(ink),
       );
 
-    if self.variant == ButtonVariant::Outline {
+    if matches!(self.variant, ButtonVariant::Danger | ButtonVariant::Outline) {
       button = button.box_shadow(shadow::ring(p.line_strong));
     }
 

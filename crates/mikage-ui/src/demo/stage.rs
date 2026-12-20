@@ -276,6 +276,12 @@ impl Stage {
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
       }
+      Request::Rewind { run, .. } => {
+        if let Some(thread) = self.model.runs().get(&run).map(|run| run.thread)
+        {
+          self.emit(Event::ThreadRewound { run, thread }, now);
+        }
+      }
       Request::Send {
         harness,
         prompt,

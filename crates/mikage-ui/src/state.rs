@@ -2,6 +2,9 @@ use super::*;
 
 const OFFLINE: &str = "Not connected to the mikage server.";
 
+const REWIND_BUSY: &str =
+  "Interrupt the current turn before reverting checkpoints.";
+
 const STOP_TIMEOUT: i64 = 10_000;
 
 const UNTITLED: &str = "Thread title cannot be empty.";
@@ -48,6 +51,7 @@ pub(crate) struct State {
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<(ThreadId, Place)>,
   pub(crate) review: bool,
+  pub(crate) rewinding: Option<RunId>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) search: TextEdit,
   pub(crate) selection: Selection,
@@ -481,8 +485,22 @@ impl State {
     self.drawers.get_mut(&thread)
   }
 
-  pub(crate) fn edit(&mut self, prompt: &str) {
-    self.composer = TextEdit::new(prompt);
+  pub(crate) fn edit(&mut self, run: RunId) {
+    let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
+      return;
+    };
+
+    let busy = self.model.runs().values().any(|other| {
+      other.thread == thread
+        && matches!(other.state, RunState::Queued | RunState::Running)
+    });
+
+    if busy {
+      self.error = Some(REWIND_BUSY.into());
+      return;
+    }
+
+    self.rewinding = Some(run);
   }
 
   pub(crate) fn entries(&self) -> Vec<Entry> {
@@ -625,7 +643,7 @@ impl State {
       .model
       .runs()
       .iter()
-      .rfind(|(_, run)| run.thread == thread)
+      .rfind(|(_, run)| run.thread == thread && !run.rewound)
       .map(|(id, run)| (*id, run))
   }
 
@@ -704,7 +722,7 @@ impl State {
       .model
       .runs()
       .values()
-      .filter(|run| run.thread == thread)
+      .filter(|run| run.thread == thread && !run.rewound)
       .flat_map(|run| {
         let answer = run
           .transcript
@@ -827,6 +845,7 @@ impl State {
       receiver,
       renaming: None,
       review: false,
+      rewinding: None,
       scrolled: Live::new(0.0),
       search: TextEdit::default(),
       settled: Visibility::Hidden,
@@ -1302,6 +1321,23 @@ impl State {
     }
 
     self.send(prompt);
+  }
+
+  pub(crate) fn rewind(&mut self, files: bool, tx: &mut Tx) {
+    let Some(run) = self.rewinding.take() else {
+      return;
+    };
+
+    let Some(prompt) =
+      self.model.runs().get(&run).map(|run| run.prompt.clone())
+    else {
+      return;
+    };
+
+    if self.request(Request::Rewind { files, run }) {
+      self.composer = TextEdit::new(prompt);
+      tx.focus("composer", false);
+    }
   }
 
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
@@ -1815,11 +1851,57 @@ mod tests {
   fn edit() {
     let mut state = State::new();
 
+    scene::demo(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let runs = state
+      .model
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.thread == thread)
+      .map(|(id, run)| (*id, run.prompt.clone(), run.state.clone()))
+      .collect::<Vec<(RunId, String, RunState)>>();
+
+    let (run, prompt, _) = runs[0].clone();
+
+    let requests = recorded(&mut state);
+
     state.composer = TextEdit::new("foo");
 
-    state.edit("bar");
+    state.edit(run);
 
-    assert_eq!(state.composer.text, "bar");
+    assert_eq!(state.rewinding, None);
+
+    assert_eq!(state.error.take().as_deref(), Some(REWIND_BUSY));
+
+    for (id, _, run) in &runs {
+      if matches!(run, RunState::Queued | RunState::Running) {
+        state
+          .model
+          .apply(&Event::RunFailed {
+            id: *id,
+            message: "bar".into(),
+            transcript: Transcript::default(),
+          })
+          .unwrap();
+      }
+    }
+
+    state.edit(run);
+
+    assert_eq!(state.rewinding, Some(run));
+
+    state.rewind(true, &mut Tx::default());
+
+    assert_eq!(state.rewinding, None);
+
+    assert_eq!(state.composer.text, prompt);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Rewind { files: true, run }],
+    );
   }
 
   #[test]

@@ -123,6 +123,36 @@ fn rename_and_pin() {
 
 #[test]
 #[ignore = "drives the desktop app; run with `just e2e`"]
+fn rewind() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  server.thread(&["send", &thread, "baz"]);
+
+  let run = server.thread(&["send", &thread, "tool"]).trim().to_owned();
+
+  server.show(&thread, "> tool\n[EndTurn]");
+
+  let tree = server.ui(
+    &json!([
+      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}")},
+      {"t": 0.9, "type": "move", "key": format!("run-{run}/edit")},
+      {"t": 1.1, "type": "tap", "key": format!("run-{run}/edit")},
+      {"t": 1.5, "type": "tap", "key": "rewind-files"},
+    ]),
+    2.2,
+  );
+
+  assert_eq!(tree.texts("composer"), ["tool"]);
+
+  assert_eq!(tree.transcript(), ["baz", "bar"]);
+
+  assert!(!server.worktree(&thread).join("foo").exists());
+}
+
+#[test]
+#[ignore = "drives the desktop app; run with `just e2e`"]
 fn reconnect() {
   let mut server = Server::new();
 
