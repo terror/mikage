@@ -4,6 +4,8 @@ const HEADING: TextStyle = TextStyle::new(16.0, 600.0).lh(28.0);
 
 const INSET: f32 = 40.0;
 
+const LABEL: f32 = 200.0;
+
 const MAX_WIDTH: f32 = 1280.0;
 
 const NAV: f32 = 240.0;
@@ -267,20 +269,22 @@ pub(crate) fn setting(
     .py(space::SPACE_3)
     .gap(space::SPACE_4)
     .center_y()
+    .flex_wrap()
     .child(
       col()
+        .flex_basis(0.0)
         .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+        .min_w(LABEL)
         .gap(space::SPACE_1)
-        .child(text(title.to_owned()).font(NAV_ITEM).color(p.ink))
+        .child(text(title.to_owned()).font(NAV_ITEM).color(p.ink).wrap())
         .child(
           text(description.to_owned())
             .font(typography::CAPTION)
-            .color(p.ink_secondary),
+            .color(p.ink_secondary)
+            .wrap(),
         ),
     )
-    .child(control)
+    .child(control.max_w_full())
 }
 
 pub(crate) fn settings(
