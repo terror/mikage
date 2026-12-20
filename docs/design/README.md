@@ -205,9 +205,12 @@ One primary button per surface. The send button counts as the composer's primary
 | `danger.wash` | #f07a7214 | #b8352d0f | (same) | failed-run block, destructive hover |
 | `link` | #0d9ab4 | #0a7c91 | a file you can open | file links in agent prose |
 | `logo.cheek` | #ff8fa3 | #ff8fa3 | the logo | logo cheeks only |
+| `signal.connected` | #5cc98a | #1a8a4a | connected to the server | the sidebar footer dot |
+| `signal.connecting` | #f0c454 | #b07d0a | connecting | the sidebar footer dot, breathing; `danger` when offline or not connected |
 
 - Blush never marks "working", "selected", "focused", "new" or "success".
-- Success has no colour. A finished run is just a finished run.
+- Success has no colour. A finished run is just a finished run. The one exception is the
+  connection dot, a traffic light: green connected, yellow connecting, red offline.
 - Blue does not exist in mikage's chrome. Rune and rune-kit default to blue accents; every one
   of those roles is overridden in `theme::kit` (see 16.3). The transcript may use colour for
   content, such as `link` on file links.

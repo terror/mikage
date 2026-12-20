@@ -65,6 +65,12 @@ pub(crate) const SCRIM: Swatch = Swatch::new(0x0000_00a6, 0x0000_0040);
 
 pub(crate) const SELECTION: Swatch = Swatch::new(0xffff_ff38, 0x0000_0026);
 
+pub(crate) const SIGNAL_CONNECTED: Swatch =
+  Swatch::new(0x5cc9_8aff, 0x1a8a_4aff);
+
+pub(crate) const SIGNAL_CONNECTING: Swatch =
+  Swatch::new(0xf0c4_54ff, 0xb07d_0aff);
+
 pub(crate) const SURFACE_FLOAT: Swatch = Swatch::new(0x0e0e_0eff, 0xffff_ffff);
 
 pub(crate) const SURFACE_RAISED: Swatch = Swatch::new(0x1c1c_1cff, 0xffff_ffff);
@@ -107,6 +113,8 @@ pub(crate) const ALL: &[(&str, Swatch)] = &[
   ("primary.press", PRIMARY_PRESS),
   ("scrim", SCRIM),
   ("selection", SELECTION),
+  ("signal.connected", SIGNAL_CONNECTED),
+  ("signal.connecting", SIGNAL_CONNECTING),
   ("surface.float", SURFACE_FLOAT),
   ("surface.raised", SURFACE_RAISED),
   ("surface.recessed", SURFACE_RECESSED),

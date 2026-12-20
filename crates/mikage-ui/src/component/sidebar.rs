@@ -178,16 +178,16 @@ fn footer(s: &State, theme: &Theme) -> El {
   let dot = el().size(6.0, 6.0).radius(radius::FULL);
 
   let dot = if connected {
-    dot.fill(p.ink_tertiary)
+    dot.fill(p.signal_connected)
+  } else if s.offline() || s.link == Link::Unreachable {
+    dot.fill(p.danger)
   } else {
-    dot
-      .box_shadow(shadow::ring(p.ink_tertiary))
-      .looping(LoopSpec::opacity(
-        motion::BREATHE_PERIOD,
-        0.0,
-        motion::BREATHE_LOW,
-        1.0,
-      ))
+    dot.fill(p.signal_connecting).looping(LoopSpec::opacity(
+      motion::BREATHE_PERIOD,
+      0.0,
+      motion::BREATHE_LOW,
+      1.0,
+    ))
   };
 
   let closed = s.recent(true).len();

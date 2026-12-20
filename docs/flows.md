@@ -1822,8 +1822,9 @@ Behaviour:
   build answered. After any of these the footer shows `Not connected`.
 - Once attached it subscribes from the start of the log, fetches harnesses, and
   the sidebar footer's `connection` indicator, right of `settings`, shows a
-  quiet dot labelled `Connected` (the address in its tooltip); before that it
-  shows a breathing dot and `Connecting…`.
+  green dot labelled `Connected` (the address in its tooltip); before that it
+  shows a breathing yellow dot and `Connecting…`, and a red dot with `Offline`
+  or `Not connected`.
 
 Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
 shows `connection` labelled `Connected` and `$DATA/serve.log` exists. Against a
