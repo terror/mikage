@@ -103,20 +103,6 @@ fn compact_row(
     )
     .child(meta(s, theme, id, status, now));
 
-  let hovered = open && s.hovered == Some(id);
-
-  let trailing = if open {
-    trailing.group_opacity(1.0, 0.0)
-  } else {
-    trailing
-  };
-
-  let trailing = if hovered {
-    trailing.pin(None, Some(8.0), Some(space::SPACE_2_5), None)
-  } else {
-    trailing
-  };
-
   let leading = chip.then(|| {
     let badge = badge(theme, s.model.projects().get(&thread.project));
 
@@ -169,16 +155,11 @@ fn compact_row(
       .hover_group()
       .children(leading)
       .child(title.grow(1.0).shrink().min_w(0.0))
-      .child(trailing)
-      .children(open.then(|| {
-        let actions = actions(theme, id, thread);
-
-        if hovered {
-          actions.mr(-4.0)
-        } else {
-          actions.pin(None, Some(8.0), Some(6.0), None)
-        }
-      })),
+      .child(if open {
+        swap(trailing, actions(theme, id, thread))
+      } else {
+        trailing
+      }),
     id,
   )
 }
@@ -294,9 +275,6 @@ fn footer(s: &State, theme: &Theme) -> El {
 
 fn interact(row: El, id: ThreadId) -> El {
   row
-    .on_hover_change(move |s: &mut State, hovered: bool, _: &mut Tx| {
-      s.hover_thread(id, hovered);
-    })
     .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
     .on_double_press(move |s: &mut State, tx: &mut Tx| {
       s.rename(id, Place::Sidebar, tx);
@@ -826,6 +804,22 @@ pub(crate) fn sidebar(
     .child(footer(s, theme))
 }
 
+fn swap(rest: El, actions: El) -> El {
+  el()
+    .equal_columns(1)
+    .mr(-4.0)
+    .child(
+      row()
+        .grid_cell(0)
+        .pr(4.0)
+        .justify_end()
+        .center_y()
+        .group_opacity(1.0, 0.0)
+        .child(rest),
+    )
+    .child(row().grid_cell(0).justify_end().center_y().child(actions))
+}
+
 pub(crate) fn thread_row(
   s: &State,
   theme: &Theme,
@@ -857,21 +851,7 @@ pub(crate) fn thread_row(
 
   let open = thread.state != ThreadState::Closed;
 
-  let hovered = open && s.hovered == Some(id);
-
   let meta = meta(s, theme, id, status, now);
-
-  let meta = if open {
-    meta.group_opacity(1.0, 0.0)
-  } else {
-    meta
-  };
-
-  let meta = if hovered {
-    meta.pin(None, Some(0.0), Some(0.0), None)
-  } else {
-    meta
-  };
 
   let pin = thread.pinned.then(|| {
     el()
@@ -950,16 +930,11 @@ pub(crate) fn thread_row(
               .shrink()
               .min_w(0.0),
           )
-          .child(meta)
-          .children(open.then(|| {
-            let actions = actions(theme, id, thread);
-
-            if hovered {
-              actions.mr(-4.0)
-            } else {
-              actions.pin(None, Some(-2.0), Some(-4.0), None)
-            }
-          })),
+          .child(if open {
+            swap(meta, actions(theme, id, thread))
+          } else {
+            meta
+          }),
       )
       .child(title.w_full())
       .child(

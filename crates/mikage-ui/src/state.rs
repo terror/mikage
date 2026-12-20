@@ -54,7 +54,6 @@ pub(crate) struct State {
   pub(crate) grouping: Grouping,
   pub(crate) harness: Option<HarnessName>,
   pub(crate) harnesses: Vec<HarnessInfo>,
-  pub(crate) hovered: Option<ThreadId>,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
   pub(crate) instance: Option<Instance>,
@@ -1347,14 +1346,6 @@ impl State {
     }
   }
 
-  pub(crate) fn hover_thread(&mut self, id: ThreadId, hovered: bool) {
-    self.hovered = if hovered {
-      Some(id)
-    } else {
-      self.hovered.filter(|hovered| *hovered != id)
-    };
-  }
-
   pub(crate) fn idle(&self, thread: ThreadId) -> bool {
     self.model.threads().contains_key(&thread)
       && !self
@@ -1673,7 +1664,6 @@ impl State {
       mode: Mode::Live,
       harness: None,
       harnesses: Vec::new(),
-      hovered: None,
       model: mikage_protocol::State::default(),
       narrow: false,
       page: None,

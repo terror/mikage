@@ -3214,7 +3214,9 @@ Coverage:
 
 **`app.sidebar.settle`** Settle a thread.
 
-Behaviour: hovering a row reveals `settle-ID` (`Settle`); it, ⇧⌘S and the
+Behaviour: hovering a row reveals `settle-ID` (`Settle`) in place of the row's
+time and status, in a slot as wide as the wider of the two, so the title
+truncates before it at rest and on hover; it, ⇧⌘S and the
 `Settle thread` action send `end-session` for each of the thread's running
 sessions, then `close-thread`, like `cli.thread-close`. The thread moves to the
 `Settled N` shelf. On a thread with uncommitted changes the button's label and
