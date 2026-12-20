@@ -63,7 +63,7 @@ impl ReadThread {
     let runs = state
       .runs()
       .iter()
-      .filter(|(_, run)| run.thread == thread)
+      .filter(|(_, run)| run.thread == thread && !run.rewound)
       .collect::<Vec<_>>();
 
     let mut budget = arguments.max_chars;
@@ -327,6 +327,26 @@ mod tests {
       )
       .unwrap_err(),
       format!("no thread or task `{child}`"),
+    );
+
+    state
+      .apply(&Event::ThreadRewound { run, thread: child })
+      .unwrap();
+
+    assert_eq!(
+      ReadThread::read(
+        &state,
+        &caller,
+        &Arguments {
+          max_chars: 100,
+          runs: 3,
+          thread_id: child.to_string(),
+        },
+      )
+      .unwrap()
+      .0
+      .runs,
+      [],
     );
   }
 }

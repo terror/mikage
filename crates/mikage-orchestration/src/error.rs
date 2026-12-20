@@ -95,6 +95,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: serde_json::Error,
   },
+  #[snafu(display("run `{id}` has no checkpoint"))]
+  RunNoCheckpoint {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("run `{id}` not found"))]
   RunNotFound {
     backtrace: Option<Backtrace>,
@@ -165,5 +170,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
     message: String,
+  },
+  #[snafu(display(
+    "thread `{id}` shares its worktree with a queued or running run"
+  ))]
+  WorktreeShared {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
   },
 }

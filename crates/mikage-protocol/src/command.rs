@@ -72,6 +72,10 @@ pub enum Command {
     approval: ApprovalId,
     response: ApprovalResponse,
   },
+  Rewind {
+    files: bool,
+    run: RunId,
+  },
   Send {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,

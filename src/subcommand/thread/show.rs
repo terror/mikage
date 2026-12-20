@@ -46,7 +46,7 @@ impl Show {
 
     println!("{}\n{}", thread.title, thread.worktree);
 
-    for ShownRun { run, .. } in runs {
+    for ShownRun { run, .. } in runs.iter().filter(|shown| !shown.run.rewound) {
       println!("\n> {}", run.prompt);
 
       for attachment in &run.attachments {

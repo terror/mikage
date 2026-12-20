@@ -75,6 +75,12 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("thread `{thread}` has no run `{id}`"))]
+  RunNotFound {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+    thread: ThreadId,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

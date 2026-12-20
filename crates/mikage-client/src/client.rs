@@ -321,6 +321,10 @@ impl Client {
     self.done(Command::Resolve { approval, response }).await
   }
 
+  pub async fn rewind(&self, run: RunId, files: bool) -> Result {
+    self.done(Command::Rewind { files, run }).await
+  }
+
   pub async fn send(
     &self,
     thread: ThreadId,

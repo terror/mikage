@@ -35,6 +35,10 @@ pub enum Event {
   RunCancelled {
     id: RunId,
   },
+  RunCheckpointed {
+    checkpoint: String,
+    id: RunId,
+  },
   RunCompleted {
     id: RunId,
     stop_reason: StopReason,
@@ -121,6 +125,10 @@ pub enum Event {
   ThreadRenamed {
     id: ThreadId,
     title: String,
+  },
+  ThreadRewound {
+    run: RunId,
+    thread: ThreadId,
   },
   ThreadUnpinned {
     id: ThreadId,

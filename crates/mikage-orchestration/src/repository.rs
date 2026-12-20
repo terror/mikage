@@ -59,6 +59,42 @@ impl Repository {
     Ok((branches, current))
   }
 
+  pub(crate) async fn checkpoint(
+    path: &Utf8Path,
+    reference: &str,
+  ) -> Result<String> {
+    let scratch = Self::scratch(path).await?;
+
+    let tree = Self::tree(path, &scratch).await;
+
+    tokio::fs::remove_file(&scratch).await.ok();
+
+    let commit = Self::git(
+      path,
+      &[
+        "-c",
+        "user.name=mikage",
+        "-c",
+        "user.email=mikage@localhost",
+        "-c",
+        "commit.gpgsign=false",
+        "commit-tree",
+        &tree?,
+        "-p",
+        "HEAD",
+        "-m",
+        reference,
+      ],
+    )
+    .await?;
+
+    let commit = commit.trim_end();
+
+    Self::git(path, &["update-ref", reference, commit]).await?;
+
+    Ok(commit.into())
+  }
+
   pub(crate) async fn commit(path: &Utf8Path, message: &str) -> Result<String> {
     ensure! {
       Self::dirty(path).await?,
@@ -72,27 +108,23 @@ impl Repository {
     Self::head(path).await
   }
 
+  pub(crate) async fn delete_refs(&self, prefix: &str) -> Result {
+    let references =
+      Self::git(&self.root, &["for-each-ref", "--format=%(refname)", prefix])
+        .await?;
+
+    for reference in references.lines() {
+      Self::git(&self.root, &["update-ref", "-d", reference]).await?;
+    }
+
+    Ok(())
+  }
+
   pub(crate) async fn diff(
     path: &Utf8Path,
     base: &str,
   ) -> Result<Vec<FileDiff>> {
-    static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
-    let index = Self::git(path, &["rev-parse", "--git-path", "index"]).await?;
-
-    let index = path.join(index.trim_end());
-
-    let scratch = index.with_extension(format!(
-      "mikage-{}-{}",
-      process::id(),
-      SCRATCH.fetch_add(1, Ordering::Relaxed),
-    ));
-
-    if index.exists() {
-      tokio::fs::copy(&index, &scratch)
-        .await
-        .context(error::DiffIndex { path: &scratch })?;
-    }
+    let scratch = Self::scratch(path).await?;
 
     let result = Self::scratch_diff(path, base, &scratch).await;
 
@@ -248,8 +280,40 @@ impl Repository {
     .context(error::BaseNotFound { base })
   }
 
+  pub(crate) async fn restore(path: &Utf8Path, checkpoint: &str) -> Result {
+    Self::git(path, &["read-tree", "--reset", "-u", checkpoint]).await?;
+
+    Self::git(path, &["clean", "--force", "-d", "--quiet"]).await?;
+
+    Self::git(path, &["reset", "--quiet"]).await?;
+
+    Ok(())
+  }
+
   pub(crate) fn root(&self) -> &Utf8Path {
     &self.root
+  }
+
+  async fn scratch(path: &Utf8Path) -> Result<Utf8PathBuf> {
+    static SCRATCH: AtomicU64 = AtomicU64::new(0);
+
+    let index = Self::git(path, &["rev-parse", "--git-path", "index"]).await?;
+
+    let index = path.join(index.trim_end());
+
+    let scratch = index.with_extension(format!(
+      "mikage-{}-{}",
+      process::id(),
+      SCRATCH.fetch_add(1, Ordering::Relaxed),
+    ));
+
+    if index.exists() {
+      tokio::fs::copy(&index, &scratch)
+        .await
+        .context(error::DiffIndex { path: &scratch })?;
+    }
+
+    Ok(scratch)
   }
 
   async fn scratch_diff(
@@ -319,6 +383,21 @@ impl Repository {
       })
       .collect()
   }
+
+  async fn tree(path: &Utf8Path, index: &Utf8Path) -> Result<String> {
+    Self::output(path, &["add", "-A"], Some(index)).await?;
+
+    let tree = Self::output(path, &["write-tree"], Some(index)).await?;
+
+    Ok(
+      String::from_utf8(tree)
+        .context(error::GitUtf8 {
+          command: "write-tree",
+        })?
+        .trim_end()
+        .into(),
+    )
+  }
 }
 
 #[cfg(test)]
@@ -374,6 +453,99 @@ mod tests {
 
       fixture
     }
+  }
+
+  #[tokio::test]
+  async fn checkpoint() {
+    let fixture = Fixture::repository();
+
+    let commit = |message| {
+      fixture.git(&[
+        "-c",
+        "user.name=foo",
+        "-c",
+        "user.email=foo@bar",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "-a",
+        "-m",
+        message,
+      ])
+    };
+
+    std::fs::write(fixture.path.join(".gitignore"), "qux\n").unwrap();
+
+    std::fs::write(fixture.path.join("foo"), "a\n").unwrap();
+
+    fixture.git(&["add", "."]);
+
+    commit("foo");
+
+    std::fs::write(fixture.path.join("foo"), "b\n").unwrap();
+
+    std::fs::write(fixture.path.join("bar"), "c\n").unwrap();
+
+    let checkpoint =
+      Repository::checkpoint(&fixture.path, "refs/mikage/checkpoints/foo/bar")
+        .await
+        .unwrap();
+
+    assert_eq!(
+      fixture.git(&["rev-parse", "refs/mikage/checkpoints/foo/bar"]),
+      format!("{checkpoint}\n"),
+    );
+
+    assert_eq!(
+      fixture.git(&["ls-tree", "-r", "--name-only", &checkpoint]),
+      ".gitignore\nbar\nfoo\n",
+    );
+
+    assert_eq!(fixture.git(&["status", "--porcelain"]), " M foo\n?? bar\n");
+
+    std::fs::write(fixture.path.join("foo"), "d\n").unwrap();
+
+    commit("bar");
+
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+
+    std::fs::remove_file(fixture.path.join("bar")).unwrap();
+
+    std::fs::write(fixture.path.join("baz"), "e\n").unwrap();
+
+    std::fs::write(fixture.path.join("qux"), "f\n").unwrap();
+
+    Repository::restore(&fixture.path, &checkpoint)
+      .await
+      .unwrap();
+
+    assert_eq!(
+      std::fs::read_to_string(fixture.path.join("foo")).unwrap(),
+      "b\n",
+    );
+
+    assert_eq!(
+      std::fs::read_to_string(fixture.path.join("bar")).unwrap(),
+      "c\n",
+    );
+
+    assert!(!fixture.path.join("baz").exists());
+
+    assert!(fixture.path.join("qux").exists());
+
+    assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head);
+
+    assert_eq!(fixture.git(&["status", "--porcelain"]), " M foo\n?? bar\n");
+
+    Repository::discover(&fixture.path)
+      .await
+      .unwrap()
+      .delete_refs("refs/mikage/checkpoints/foo")
+      .await
+      .unwrap();
+
+    assert_eq!(fixture.git(&["for-each-ref", "refs/mikage"]), "");
   }
 
   #[tokio::test]

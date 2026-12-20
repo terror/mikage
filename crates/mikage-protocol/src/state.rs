@@ -113,6 +113,9 @@ impl State {
       Event::RunCancelled { id } => {
         self.queued_run(*id)?.state = RunState::Cancelled;
       }
+      Event::RunCheckpointed { checkpoint, id } => {
+        self.queued_run(*id)?.checkpoint = Some(checkpoint.clone());
+      }
       Event::RunCompleted {
         id,
         stop_reason,
@@ -169,8 +172,10 @@ impl State {
           *id,
           Run {
             attachments: attachments.clone(),
+            checkpoint: None,
             origin: *origin,
             prompt: prompt.clone(),
+            rewound: false,
             session: None,
             state: RunState::Queued,
             thread: *thread,
@@ -205,8 +210,10 @@ impl State {
               *id,
               Run {
                 attachments: Vec::new(),
+                checkpoint: None,
                 origin: Origin::User,
                 prompt: prompt.clone(),
+                rewound: false,
                 session: None,
                 state: RunState::Queued,
                 thread,
@@ -407,6 +414,41 @@ impl State {
         }
 
         self.thread(*id)?.title.clone_from(title);
+      }
+      Event::ThreadRewound { run, thread } => {
+        self.open_thread(*thread)?;
+
+        let rewound = self
+          .runs
+          .get(run)
+          .filter(|candidate| candidate.thread == *thread)
+          .context(state_error::RunNotFound { id: *run })?
+          .rewound;
+
+        ensure! {
+          !rewound,
+          state_error::RunRewound { id: *run },
+        }
+
+        ensure! {
+          !self.runs.values().any(|candidate| {
+            candidate.thread == *thread
+              && matches!(candidate.state, RunState::Queued | RunState::Running)
+          }),
+          state_error::ThreadRunning { id: *thread },
+        }
+
+        for (_, candidate) in self.runs.range_mut(run..) {
+          if candidate.thread == *thread {
+            candidate.rewound = true;
+          }
+        }
+
+        for session in self.sessions.values_mut() {
+          if session.thread == *thread {
+            session.native = None;
+          }
+        }
       }
       Event::ThreadUnpinned { id } => {
         let thread = self.thread(*id)?;
@@ -983,8 +1025,10 @@ mod tests {
           ids.run,
           Run {
             attachments: Vec::new(),
+            checkpoint: None,
             origin: Origin::User,
             prompt: "foo".into(),
+            rewound: false,
             session: Some(ids.session),
             state: RunState::Completed {
               stop_reason: StopReason::EndTurn,
@@ -1108,8 +1152,10 @@ mod tests {
         actual.runs()[&ids.run],
         Run {
           attachments: Vec::new(),
+          checkpoint: None,
           origin: Origin::User,
           prompt: "foo".into(),
+          rewound: false,
           session: started.then_some(ids.session),
           state,
           thread: ids.thread,
@@ -1138,6 +1184,100 @@ mod tests {
         message: "bar".into(),
       },
       true,
+    );
+  }
+
+  #[test]
+  fn rewind() {
+    let earlier = RunId::generate();
+
+    let ids = Ids::new();
+
+    let later = Ids {
+      run: RunId::generate(),
+      ..ids
+    };
+
+    let elsewhere = Ids {
+      run: RunId::generate(),
+      session: SessionId::generate(),
+      thread: ThreadId::generate(),
+      ..ids
+    };
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      ids.session_started(),
+      Event::RunStarted {
+        id: earlier,
+        prompt: "foo".into(),
+        session: ids.session,
+      },
+      Event::RunFailed {
+        id: earlier,
+        message: "bar".into(),
+        transcript: Transcript::default(),
+      },
+      ids.run_queued(),
+      Event::RunCheckpointed {
+        checkpoint: "baz".into(),
+        id: ids.run,
+      },
+      ids.run_started(),
+      ids.run_completed(),
+      later.run_started(),
+      later.run_completed(),
+      elsewhere.thread_created(),
+      elsewhere.session_started(),
+      elsewhere.run_started(),
+      elsewhere.run_completed(),
+      Event::ThreadRewound {
+        run: ids.run,
+        thread: ids.thread,
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.runs()[&ids.run],
+      Run {
+        attachments: Vec::new(),
+        checkpoint: Some("baz".into()),
+        origin: Origin::User,
+        prompt: "foo".into(),
+        rewound: true,
+        session: Some(ids.session),
+        state: RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
+        thread: ids.thread,
+        transcript: vec![Item::Message { text: "bar".into() }].into(),
+      },
+    );
+
+    assert_eq!(
+      state
+        .runs()
+        .iter()
+        .map(|(id, run)| (*id, run.rewound))
+        .collect::<Vec<(RunId, bool)>>(),
+      [
+        (earlier, false),
+        (ids.run, true),
+        (later.run, true),
+        (elsewhere.run, false),
+      ],
+    );
+
+    assert_eq!(state.sessions()[&ids.session].native, None);
+
+    assert_eq!(
+      state.sessions()[&elsewhere.session].native,
+      Some("foo".into()),
     );
   }
 
@@ -1931,6 +2071,68 @@ mod tests {
         Event::ThreadUnpinned { id: thread },
       ],
       &format!("thread `{thread}` is not pinned"),
+    );
+
+    let rewound = Event::ThreadRewound { run, thread };
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        elsewhere.thread_created(),
+        elsewhere.run_queued(),
+        elsewhere.run_cancelled(),
+        rewound.clone(),
+      ],
+      &format!("run `{run}` not found"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.run_queued(),
+        ids.run_cancelled(),
+        rewound.clone(),
+        rewound.clone(),
+      ],
+      &format!("run `{run}` is already rewound"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.run_queued(),
+        rewound.clone(),
+      ],
+      &format!("thread `{thread}` has a queued or running run"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.run_queued(),
+        ids.run_cancelled(),
+        ids.thread_closed(),
+        rewound,
+      ],
+      &format!("thread `{thread}` is closed"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_started(),
+        Event::RunCheckpointed {
+          checkpoint: "foo".into(),
+          id: run,
+        },
+      ],
+      &format!("run `{run}` is not queued"),
     );
 
     let committing = Event::WorktreeCommitting {

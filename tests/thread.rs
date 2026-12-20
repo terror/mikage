@@ -133,6 +133,37 @@ fn rename_and_pin() {
 }
 
 #[test]
+fn rewind() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  server.thread(&["send", &thread, "baz"]);
+
+  server.show(&thread, "[EndTurn]");
+
+  let run = server.thread(&["send", &thread, "tool"]).trim().to_owned();
+
+  server.show(&thread, "> tool\n[EndTurn]");
+
+  let worktree = server.worktree(&thread);
+
+  assert_eq!(fs::read_to_string(worktree.join("foo")).unwrap(), "bar\n");
+
+  assert_eq!(
+    server.thread(&["rewind", &thread, &run, "--files"]),
+    "tool\n",
+  );
+
+  assert!(!worktree.join("foo").exists());
+
+  assert_eq!(
+    server.thread(&["show", &thread]),
+    format!("foo\n{}\n\n> baz\nbar\n[EndTurn]\n", worktree.display()),
+  );
+}
+
+#[test]
 fn lifecycle() {
   let server = Server::new();
 

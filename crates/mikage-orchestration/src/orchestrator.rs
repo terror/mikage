@@ -23,6 +23,8 @@ impl Orchestrator {
 
   const ATTEMPTS: u32 = 5;
 
+  const CHECKPOINTS: &str = "refs/mikage/checkpoints";
+
   const DATABASE: &str = "mikage.db";
 
   const EVENT_CAPACITY: usize = 1024;
@@ -198,6 +200,19 @@ impl Orchestrator {
     }
 
     Ok(())
+  }
+
+  async fn checkpoint(&self, thread: ThreadId, run: RunId) -> Result {
+    let checkpoint = Repository::checkpoint(
+      &self.thread(thread)?.worktree,
+      &format!("{}/{thread}/{run}", Self::CHECKPOINTS),
+    )
+    .await?;
+
+    self.append(Event::RunCheckpointed {
+      checkpoint,
+      id: run,
+    })
   }
 
   pub fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
@@ -656,6 +671,10 @@ impl Orchestrator {
         self.resolve(approval, response).await?;
         Ok(Response::Done)
       }
+      Command::Rewind { files, run } => {
+        self.rewind(run, files).await?;
+        Ok(Response::Done)
+      }
       Command::Send {
         attachments,
         harness,
@@ -761,12 +780,16 @@ impl Orchestrator {
         }])
       }
       Effect::RemoveWorktree { .. } => {
+        let repository =
+          Repository::discover(&self.project(thread.project)?.root).await?;
+
         if thread.worktree.exists() {
-          Repository::discover(&self.project(thread.project)?.root)
-            .await?
-            .remove_worktree(&thread.worktree)
-            .await?;
+          repository.remove_worktree(&thread.worktree).await?;
         }
+
+        repository
+          .delete_refs(&format!("{}/{id}", Self::CHECKPOINTS))
+          .await?;
 
         Ok(Vec::new())
       }
@@ -974,6 +997,7 @@ impl Orchestrator {
       .values()
       .filter(|run| {
         run.thread == thread
+          && !run.rewound
           && matches!(
             run.state,
             RunState::Completed { .. } | RunState::Failed { .. }
@@ -1441,6 +1465,62 @@ impl Orchestrator {
     }
   }
 
+  pub async fn rewind(&self, run: RunId, files: bool) -> Result {
+    let (thread, worktree, checkpoint) = {
+      let state = self.0.state.borrow();
+
+      let target = state
+        .runs()
+        .get(&run)
+        .context(error::RunNotFound { id: run })?;
+
+      let thread = target.thread;
+
+      state.clone().apply(&Event::ThreadRewound { run, thread })?;
+
+      let worktree = state.threads()[&thread].worktree.clone();
+
+      let shared = state.runs().values().any(|other| {
+        matches!(other.state, RunState::Queued | RunState::Running)
+          && state.threads()[&other.thread].worktree == worktree
+      });
+
+      ensure! {
+        !files || !shared,
+        error::WorktreeShared { id: thread },
+      }
+
+      let checkpoint = if files {
+        Some(
+          target
+            .checkpoint
+            .clone()
+            .context(error::RunNoCheckpoint { id: run })?,
+        )
+      } else {
+        None
+      };
+
+      (thread, worktree, checkpoint)
+    };
+
+    if let Some(session) = self.live(thread) {
+      self.end_session(session).await?;
+    }
+
+    if let Some(checkpoint) = &checkpoint {
+      Repository::restore(&worktree, checkpoint).await?;
+    }
+
+    self.append(Event::ThreadRewound { run, thread })?;
+
+    if checkpoint.is_some() {
+      self.diff(thread).await?;
+    }
+
+    Ok(())
+  }
+
   fn running(&self, session: SessionId) -> Option<RunId> {
     self
       .0
@@ -1726,6 +1806,10 @@ impl Orchestrator {
       Some(session) => session,
       None => self.start_session(thread, harness).await?,
     };
+
+    if let Err(error) = self.checkpoint(thread, run).await {
+      eprintln!("error: failed to checkpoint run `{run}`: {error}");
+    }
 
     self.start(session, run, &prompt, attachments)?;
 
@@ -2696,8 +2780,10 @@ mod tests {
       state.runs()[&run],
       Run {
         attachments: Vec::new(),
+        checkpoint: None,
         origin: Origin::User,
         prompt: "ask".into(),
+        rewound: false,
         session: Some(session),
         state: RunState::Completed {
           stop_reason: StopReason::EndTurn,
@@ -2769,6 +2855,178 @@ mod tests {
     };
 
     Ok((task, thread, run))
+  }
+
+  #[tokio::test]
+  async fn rewind() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, first) = delegation(&fixture, "foo", "baz").await;
+
+    let send = |text: &str| {
+      orchestrator
+        .send(
+          CommandId::generate(),
+          thread,
+          "foo".parse().unwrap(),
+          text.into(),
+          Vec::new(),
+        )
+        .unwrap()
+    };
+
+    let finished = |run: RunId| {
+      fixture.wait(move |state| {
+        !matches!(
+          state.runs()[&run].state,
+          RunState::Queued | RunState::Running
+        )
+      })
+    };
+
+    let second = send("tool");
+
+    finished(second).await;
+
+    let state = fixture
+      .wait(|state| !state.threads()[&thread].changes.is_empty())
+      .await;
+
+    let worktree = state.threads()[&thread].worktree.clone();
+
+    let references = || {
+      let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&fixture.repository)
+        .args(["for-each-ref", "--format=%(refname) %(objectname)"])
+        .arg(format!("refs/mikage/checkpoints/{thread}"))
+        .output()
+        .unwrap();
+      String::from_utf8(output.stdout).unwrap()
+    };
+
+    assert_eq!(
+      references(),
+      format!(
+        "refs/mikage/checkpoints/{thread}/{first} {}\nrefs/mikage/checkpoints/{thread}/{second} {}\n",
+        state.runs()[&first].checkpoint.as_ref().unwrap(),
+        state.runs()[&second].checkpoint.as_ref().unwrap(),
+      ),
+    );
+
+    assert_eq!(
+      std::fs::read_to_string(worktree.join("foo")).unwrap(),
+      "bar\n",
+    );
+
+    orchestrator.rewind(second, true).await.unwrap();
+
+    assert!(!worktree.join("foo").exists());
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(
+      state
+        .runs()
+        .iter()
+        .map(|(id, run)| (*id, run.rewound))
+        .collect::<Vec<(RunId, bool)>>(),
+      [(first, false), (second, true)],
+    );
+
+    assert_eq!(state.threads()[&thread].changes, []);
+
+    assert!(
+      state
+        .sessions()
+        .values()
+        .all(|session| session.state == SessionState::Ended)
+    );
+
+    assert_eq!(
+      orchestrator
+        .rewind(second, true)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("run `{second}` is already rewound"),
+    );
+
+    let third = send("echo");
+
+    let state = finished(third).await;
+
+    assert_eq!(
+      state.runs()[&third].transcript,
+      Transcript::from(vec![Item::Message {
+        text: "This conversation continues from an earlier session that could \
+               not be resumed. The conversation so far:\n\nUser: baz\n\n\
+               Assistant: bar\n\nContinue from here. echo"
+          .into(),
+      }]),
+    );
+
+    let fourth = orchestrator
+      .prompt(state.runs()[&third].session.unwrap(), "baz")
+      .unwrap();
+
+    finished(fourth).await;
+
+    assert_eq!(
+      orchestrator
+        .rewind(fourth, true)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("run `{fourth}` has no checkpoint"),
+    );
+
+    orchestrator.rewind(fourth, false).await.unwrap();
+
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+      while !references().is_empty() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+      }
+    })
+    .await
+    .unwrap();
+  }
+
+  #[tokio::test]
+  async fn rewind_shared() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, run) = delegation(&fixture, "foo", "baz").await;
+
+    let (task, _, child) = delegate(orchestrator, parent, "wait").unwrap();
+
+    fixture
+      .wait(|state| {
+        state.runs()[&run].state != RunState::Running
+          && state.runs()[&child].state == RunState::Running
+      })
+      .await;
+
+    assert_eq!(
+      orchestrator
+        .rewind(run, true)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!(
+        "thread `{parent}` shares its worktree with a queued or running run"
+      ),
+    );
+
+    orchestrator.cancel_task(task).await.unwrap();
   }
 
   #[tokio::test]

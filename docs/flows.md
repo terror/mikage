@@ -604,6 +604,20 @@ Coverage:
 
 - `tests/thread.rs::rename_and_pin`
 
+**`cli.thread-rewind`** `mikage thread rewind [--files] THREAD RUN`
+
+Behaviour: rewinds THREAD to before RUN (`thread.rewind`), restoring the
+worktree too with `--files`, and prints RUN's prompt. A RUN that is not in
+THREAD fails with ``thread `ID` has no run `RUN```.
+
+Verify: `RUN=$(t send $THREAD tool)`, wait for it, then `t rewind --files
+$THREAD $RUN` prints `tool`, `foo` is gone from the worktree and `t show`
+no longer lists the run.
+
+Coverage:
+
+- `tests/thread.rs::rewind`
+
 **`cli.thread-config`** `mikage thread config [--json] THREAD [OPTION VALUE]`
 
 Behaviour:
@@ -812,6 +826,42 @@ Coverage:
 - `crates/mikage-protocol/src/state.rs::pin` (closing unpins)
 - `crates/mikage-protocol/src/state.rs::errors`
 
+**`thread.rewind`** Rewind a thread to before a run ("Edit from here").
+
+Behaviour:
+
+- `rewind {run, files}` marks RUN and every later run of its thread
+  `rewound`. Rewound runs stay in the log but are hidden from `t show`, the
+  app's transcript, `read_thread` and the handoff (`run.handoff`).
+- It ends the thread's live session and clears `native` on the thread's
+  sessions, so the next prompt opens a fresh session instead of resuming one
+  whose context still holds the rewound turns. ACP and Pi offer no way to cut an
+  agent's history back to a turn (`session/load` replays all of it), so the
+  fresh session's first turn carries the kept turns as a handoff instead.
+- With `files` true the worktree is restored to RUN's checkpoint
+  (`run.checkpoint`): tracked and untracked files match the moment RUN started
+  (files created since are removed, ignored files are untouched), the index is
+  reset to `HEAD`, and `HEAD` and the branch stay where they are, so commits
+  made since remain. The thread's `changes` are refreshed.
+- Fails with ``run `ID` not found``, ``run `ID` is already rewound``,
+  ``thread `ID` has a queued or running run``, ``thread `ID` is closed``,
+  and, with `files`, ``run `ID` has no checkpoint`` or ``thread `ID` shares
+  its worktree with a queued or running run`` (a delegated task working in the
+  same checkout).
+
+Verify: `cli.thread-rewind`.
+
+Coverage:
+
+- `tests/thread.rs::rewind`
+- `crates/mikage-orchestration/src/orchestrator.rs::rewind` (files restored,
+  session ended, handoff without rewound turns, no checkpoint, already rewound)
+- `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
+- `crates/mikage-orchestration/src/repository.rs::checkpoint` (restore)
+- `crates/mikage-protocol/src/state.rs::rewind`
+- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-tools/src/read_thread.rs::read`
+
 **`thread.view`** Track what the user has read.
 
 Behaviour:
@@ -966,8 +1016,9 @@ Coverage:
 Behaviour: when a thread starts a new session that did not resume the agent's
 previous one, the first turn is prefixed with `This conversation continues from
 an earlier session that could not be resumed. The conversation so far:` followed
-by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run,
-and `Continue from here.`. A thread with no finished runs gets no prefix.
+by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run
+that is not rewound (`thread.rewind`), and `Continue from here.`. A thread with
+no finished runs gets no prefix.
 
 Verify: complete a run, restart `serve`, then `t send $THREAD echo`; the
 fake agent lacks `loadSession`, so its answer repeats the prefix it received.
@@ -977,8 +1028,32 @@ Coverage:
 - `tests/restart.rs::restart` (the second session cannot resume, so it gets the
   handoff, echoed back by the agent)
 - `crates/mikage-orchestration/src/orchestrator.rs::history`
+- `crates/mikage-orchestration/src/orchestrator.rs::rewind` (rewound runs left
+  out)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (handoff text reaches the
   agent)
+
+**`run.checkpoint`** Snapshot the worktree when a run starts.
+
+Behaviour: when a queued run's turn starts, after its session is ready and
+before the prompt is sent, the server writes the worktree's tracked and
+untracked files (not ignored ones) to a tree through a scratch index, commits it
+on top of `HEAD` and points `refs/mikage/checkpoints/THREAD/RUN` at it. The
+branch, index and files the agent sees are untouched. The run records the
+commit as `checkpoint` (`run-checkpointed`). A failed snapshot is logged and
+the run starts without one. Runs started with `prompt` (`run.prompt`) have
+no checkpoint. Removing the worktree (`worktree.remove`) deletes the thread's
+checkpoint refs.
+
+Verify: `t send $THREAD foo`; `t show --json $THREAD` shows the run's
+`checkpoint`, and `git for-each-ref refs/mikage/checkpoints` in the
+repository lists it.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::rewind`
+- `crates/mikage-orchestration/src/repository.rs::checkpoint`
+- `crates/mikage-protocol/src/state.rs::errors` (`is not queued`)
 
 Harnesses and models
 --------------------
@@ -1605,8 +1680,9 @@ Coverage:
 **`worktree.remove`** Remove a closed thread's checkout.
 
 Behaviour: closing a thread runs `git worktree remove --force PATH` unless an
-open thread shares the path. Uncommitted work in it is discarded. A missing path
-is a no-op.
+open thread shares the path, then deletes the thread's checkpoint refs
+(`run.checkpoint`). Uncommitted work in it is discarded. A missing path is a
+no-op.
 
 Verify: `cli.thread-close`.
 

@@ -90,6 +90,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("run `{id}` is already rewound"))]
+  RunRewound {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("session `{id}` has a running run"))]
   SessionBusy {
     backtrace: Option<Backtrace>,
@@ -163,6 +168,11 @@ pub enum StateError {
   },
   #[snafu(display("thread `{id}` is already pinned"))]
   ThreadPinned {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` has a queued or running run"))]
+  ThreadRunning {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
