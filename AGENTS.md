@@ -21,7 +21,7 @@ Map
 | `crates/mikage-ui` | The Rune desktop app. Every server call goes through `State::request` and a `Remote`: `socket.rs` (the WebSocket client) natively, or `demo/` (a scripted in-memory server, also on `MIKAGE_DEMO=1`). |
 | `crates/mikage-web` | The browser build of the app against the demo `Remote`, built by `just web-demo` into `www/public/demo`. |
 | `src/` | The `mikage` binary and composition root: `Drivers`, `Tools`, `harnesses.toml`, subcommands. |
-| `tests/` | End to end: real `mikage serve` and CLI against a fake agent. `ui.rs` drives the app. |
+| `tests/` | End to end: real `mikage serve` and CLI against `fake-agent.sh`, the one fake ACP agent every layer uses (prompts pick scenarios; see `docs/flows.md`). `ui.rs` drives the app. |
 | `www/` | The site: Vite, React and Tailwind, deployed to GitHub Pages with the web demo. |
 | `docs/flows.md` | The behaviour contract: every flow, how to verify it, which tests cover it, and the gaps. |
 | `docs/design/` | The design system. `tokens.json` is the source of the UI theme. |

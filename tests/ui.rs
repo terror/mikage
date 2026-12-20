@@ -117,7 +117,7 @@ fn settle() {
 
   server.thread(&["send", &thread, "baz"]);
 
-  server.show(&thread, "EndTurn");
+  server.show(&thread, "[EndTurn]");
 
   server.ui(
     &json!([

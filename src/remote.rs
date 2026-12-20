@@ -8,6 +8,14 @@ pub(crate) struct Remote {
 }
 
 impl Remote {
+  pub(crate) fn approval(&self, thread: ThreadId) -> Option<ApprovalId> {
+    self
+      .state
+      .pending_approvals()
+      .find(|(_, approval)| self.owns(thread, approval.session))
+      .map(|(id, _)| *id)
+  }
+
   pub(crate) async fn connect(
     server: SocketAddr,
     data: &Utf8Path,

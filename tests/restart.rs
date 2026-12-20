@@ -12,17 +12,64 @@ fn restart() {
 
   server.restart();
 
-  server.thread(&["send", &thread, "qux"]);
+  server.thread(&["send", &thread, "echo"]);
 
   server.thread(&["watch", &thread]);
 
   assert_eq!(
     server.thread(&["show", &thread]),
+    formatdoc! {"
+      foo
+      {}
+
+      > baz
+      bar
+      [EndTurn]
+
+      > echo
+      You are running inside mikage, which coordinates several coding agents \
+      working on the same project. Use the mikage tools to delegate \
+      self-contained work to other agents (delegate_task), check on threads \
+      (list_threads, read_thread), message the thread that started you or \
+      threads you started (send_message), and cancel tasks you started \
+      (cancel_task). When a delegated task finishes, its result arrives in this \
+      thread as a new message, so keep working or end your turn instead of \
+      polling. This conversation continues from an earlier session that could \
+      not be resumed. The conversation so far:
+
+      User: baz
+
+      Assistant: bar
+
+      Continue from here. echo
+      [EndTurn]
+    ", server.worktree(&thread).display()},
+  );
+}
+
+#[test]
+fn restart_mid_approval() {
+  let mut server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  server.thread(&["send", &thread, "ask"]);
+
+  server.show(&thread, "? bar: allow, reject");
+
+  server.restart();
+
+  assert_eq!(
+    server.thread(&["show", &thread]),
     format!(
-      "foo\n{}\n\n> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n",
+      "foo\n{}\n\n> ask\nask\n[failed: server restarted]\n",
       server.worktree(&thread).display(),
     ),
   );
+
+  server.thread(&["send", &thread, "baz"]);
+
+  server.show(&thread, "> baz\nbar\n[EndTurn]");
 }
 
 #[test]
@@ -31,9 +78,9 @@ fn watch() {
 
   let thread = server.thread(&["new", "foo"]).trim().to_owned();
 
-  let run = server.thread(&["send", &thread, "hold"]).trim().to_owned();
+  let run = server.thread(&["send", &thread, "wait"]).trim().to_owned();
 
-  server.until(&thread, "> hold\nbar\n[running]\n");
+  server.show(&thread, "> wait\nwait\n[running]");
 
   let mut watch = server.spawn(&["watch", "--json", &thread]);
 
@@ -61,7 +108,7 @@ fn watch() {
         "message": "server restarted",
         "type": "run-failed",
       },
-      "sequence": 11,
+      "sequence": 12,
       "type": "event",
     })],
   );

@@ -1,31 +1,5 @@
 use super::*;
 
-const AGENT: &str = r#"
-reply() {
-  printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$1" "$2"
-}
-
-pending=
-
-while IFS= read -r line; do
-  id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
-  case "$line" in
-    *'"method":"initialize"'*) reply "$id" '{"protocolVersion":1}' ;;
-    *'"method":"session/new"'*) reply "$id" '{"sessionId":"foo"}' ;;
-    *'"method":"session/cancel"'*) reply "$pending" '{"stopReason":"cancelled"}' ;;
-    *'"method":"session/prompt"'*'"text":"wait"'*) pending=$id ;;
-    *'"method":"session/prompt"'*'"text":"hold"'*)
-      printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"bar"}}}}\n'
-      pending=$id
-      ;;
-    *'"method":"session/prompt"'*)
-      printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"bar"}}}}\n'
-      reply "$id" '{"stopReason":"end_turn"}'
-      ;;
-  esac
-done
-"#;
-
 pub(crate) struct Server {
   _dir: TempDir,
   pub(crate) address: String,
@@ -36,6 +10,18 @@ pub(crate) struct Server {
 }
 
 impl Server {
+  pub(crate) fn failure(&self, args: &[&str]) -> String {
+    let output = self.output(args);
+
+    assert!(
+      !output.status.success(),
+      "{}",
+      String::from_utf8(output.stdout).unwrap(),
+    );
+
+    String::from_utf8(output.stderr).unwrap()
+  }
+
   fn git(repository: &Path, args: &[&str]) {
     assert!(
       Command::new("git")
@@ -83,13 +69,7 @@ impl Server {
   }
 
   pub(crate) fn mikage(&self, args: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_mikage"))
-      .arg("--data")
-      .arg(&self.data)
-      .args(args)
-      .current_dir(&self.repository)
-      .output()
-      .unwrap();
+    let output = self.output(args);
 
     assert!(
       output.status.success(),
@@ -137,7 +117,12 @@ impl Server {
       ["claude-code", "codex", "pi"]
         .iter()
         .map(|name| {
-          format!("[{name}]\nargs = ['-c', '''{AGENT}''']\nprogram = 'sh'\n")
+          format!(
+            "[{name}]\nargs = ['{}']\nprogram = 'sh'\n",
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+              .join("tests/fake-agent.sh")
+              .display(),
+          )
         })
         .collect::<Vec<String>>()
         .join("\n"),
@@ -156,6 +141,16 @@ impl Server {
       log,
       repository,
     }
+  }
+
+  fn output(&self, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_mikage"))
+      .arg("--data")
+      .arg(&self.data)
+      .args(args)
+      .current_dir(&self.repository)
+      .output()
+      .unwrap()
   }
 
   pub(crate) fn restart(&mut self) {
@@ -204,28 +199,33 @@ impl Server {
     (address, child)
   }
 
-  pub(crate) fn show(&self, thread: &str, state: &str) -> String {
-    self.until(thread, &format!("[{state}]\n"))
+  pub(crate) fn show(&self, thread: &str, last: &str) -> String {
+    self.until(thread, &format!("{last}\n"))
   }
 
   pub(crate) fn spawn(&self, args: &[&str]) -> Child {
     Command::new(env!("CARGO_BIN_EXE_mikage"))
       .arg("--data")
       .arg(&self.data)
-      .args(["thread", "--server", &self.address])
-      .args(args)
+      .args(self.thread_args(args))
       .stdout(Stdio::piped())
       .spawn()
       .unwrap()
   }
 
   pub(crate) fn thread(&self, args: &[&str]) -> String {
-    self.mikage(
-      &["thread", "--server", &self.address]
-        .into_iter()
-        .chain(args.iter().copied())
-        .collect::<Vec<&str>>(),
-    )
+    self.mikage(&self.thread_args(args))
+  }
+
+  fn thread_args<'a>(&'a self, args: &[&'a str]) -> Vec<&'a str> {
+    ["thread", "--server", &self.address]
+      .into_iter()
+      .chain(args.iter().copied())
+      .collect()
+  }
+
+  pub(crate) fn thread_failure(&self, args: &[&str]) -> String {
+    self.failure(&self.thread_args(args))
   }
 
   pub(crate) fn tree(child: Child, tree: &Path) -> Tree {
@@ -255,7 +255,11 @@ impl Server {
         return show;
       }
 
-      assert!(start.elapsed() < Duration::from_secs(10), "{show}");
+      assert!(
+        start.elapsed() < Duration::from_secs(8),
+        "{show}\n{}",
+        fs::read_to_string(&self.log).unwrap(),
+      );
 
       std::thread::sleep(Duration::from_millis(10));
     }

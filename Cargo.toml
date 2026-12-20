@@ -90,6 +90,7 @@ codegen-units = 1
 lto = true
 
 [dev-dependencies]
+indoc = "2.0.9"
 tempfile.workspace = true
 
 [[test]]

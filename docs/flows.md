@@ -35,10 +35,7 @@ Verification layers
    directory and git repository, starts the real `mikage serve` on port 0
    (`Server::restart` kills it and starts it again on the same address), and
    drives it with the `mikage` CLI. Its `harnesses.toml` points
-   `claude-code`, `codex` and `pi` at a fake ACP agent, an `sh` script that
-   answers every prompt with the message `bar` and `end_turn`, except a prompt
-   of `wait`, which it holds until `session/cancel`, and `hold`, which sends
-   `bar` and then holds.
+   `claude-code`, `codex` and `pi` at the fake agent.
 3. **UI script**: the desktop app run headlessly, `mikage-ui --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
@@ -48,8 +45,9 @@ Verification layers
 
 ### Fake agent
 
-`tests/fake-agent.sh` is the fake ACP agent the ACP adapter tests run with `sh
--c`. It answers `initialize`, `session/new` (reporting a `select`
+`tests/fake-agent.sh` is the one fake ACP agent every layer uses: `Fixture`
+and the ACP adapter tests run it with `sh -c`, and the e2e and UI layers point
+harnesses at it. It answers `initialize`, `session/new` (reporting a `select`
 option `foo` with values `foo` and `baz`), `session/load`,
 `session/set_config_option` and `session/cancel`, and logs each method it
 receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result
@@ -287,15 +285,16 @@ Behaviour:
   go back to pending and run again, so a thread created just before a crash
   still gets its worktree.
 
-Verify: start a run with a fake agent that never answers, kill `serve`, restart
-it, then `t show --json THREAD` shows `{"type":"failed","message":"server
-restarted"}`.
+Verify: `t send $THREAD ask`, kill `serve` while the approval waits, restart
+it, then `t show THREAD` ends with `[failed: server restarted]` and no
+approval line.
 
 Coverage:
 
 - `tests/restart.rs::restart` (state survives a restart and the thread takes new
   runs)
 - `tests/restart.rs::watch` (a run in flight fails with `server restarted`)
+- `tests/restart.rs::restart_mid_approval` (a run and approval in flight)
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
 - `crates/mikage-storage/src/store.rs::reopen`
@@ -349,6 +348,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
 - `crates/mikage-orchestration/src/orchestrator.rs::retry`
 - `crates/mikage-orchestration/src/orchestrator.rs::backoff`
+- `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
 
 **`server.harness-config`** Configure harnesses.
 
@@ -457,6 +457,8 @@ Behaviour:
   another stop reason in this spelling: `Cancelled`, `MaxTokens`,
   `MaxTurnRequests`, `Other`, `Refusal`), `[failed: MESSAGE]`, `[cancelled]`,
   `[queued]` or `[running]`.
+- Then one line per pending approval of the thread's sessions: `? TITLE:
+  OPTION, OPTION`, listing option ids.
 - `--json` prints the thread object with `id` and `runs`, each run carrying
   `id`, `origin`, `prompt`, `session`, `state`, `thread` and `transcript`.
 - An unknown id fails with ``error: thread `ID` not found``.
@@ -469,7 +471,9 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `tests/thread.rs::cancel`
 - `tests/restart.rs::restart`
-- `--json` and `[failed: ...]`: none
+- `tests/restart.rs::restart_mid_approval` (`[failed: ...]`)
+- `tests/approval.rs::approve` (the approval line)
+- `--json`: none
 
 **`cli.thread-send`** `mikage thread send [--harness NAME] [--json] THREAD
 PROMPT`
@@ -510,6 +514,24 @@ Coverage:
 - `tests/restart.rs::watch` (`--json` across a restart mid-run)
 - `tests/restart.rs::restart`, `tests/ui.rs::send` and `tests/ui.rs::transcript`
   use it to wait for a run
+
+**`cli.thread-approve`** `mikage thread approve THREAD OPTION`
+
+Behaviour:
+
+- Answers the thread's pending approval by selecting OPTION (`approval.resolve`).
+  Choosing a reject option is how to decline.
+- With no pending approval it fails with ``error: thread `ID` has no pending
+  approval``. An option the approval does not offer fails with ``error: server
+  error: approval `ID` has no option `OPTION```.
+
+Verify: `t send $THREAD ask`, wait for `t show $THREAD` to end with `? bar:
+allow, reject`, then `t approve $THREAD allow`; `t show` ends with
+`[EndTurn]` (`[Refusal]` for `reject`).
+
+Coverage:
+
+- `tests/approval.rs::approve` (the unknown-option error has none)
 
 **`cli.thread-cancel`** `mikage thread cancel [--run RUN] THREAD`
 
@@ -552,10 +574,13 @@ Behaviour:
 - With OPTION and VALUE, sets the option (`harness.config`). OPTION without
   VALUE is a usage error.
 
-Verify: with a fake agent that reports a `select` config option, `t config
-$THREAD foo baz` then `t config $THREAD` prints `foo<TAB>baz<TAB>foo baz`.
+Verify: after a run, `t config $THREAD` prints `foo<TAB>foo<TAB>foo baz`; `t
+config $THREAD foo baz` then `t config $THREAD` prints `foo<TAB>baz<TAB>foo
+baz`.
 
-Coverage: none.
+Coverage:
+
+- `tests/thread.rs::config` (`--json` has none)
 
 **`cli.run`** `mikage run [--harness NAME] [--repository DIR] PROMPT`
 
@@ -858,14 +883,13 @@ an earlier session that could not be resumed. The conversation so far:` followed
 by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run,
 and `Continue from here.`. A thread with no finished runs gets no prefix.
 
-Verify: complete a run, restart `serve` with a fake agent that lacks
-`loadSession`, send again; the agent's log of the second prompt contains the
-prefix.
+Verify: complete a run, restart `serve`, then `t send $THREAD echo`; the
+fake agent lacks `loadSession`, so its answer repeats the prefix it received.
 
 Coverage:
 
 - `tests/restart.rs::restart` (the second session cannot resume, so it gets the
-  handoff; the text the agent receives is not asserted)
+  handoff, echoed back by the agent)
 - `crates/mikage-orchestration/src/orchestrator.rs::history`
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (handoff text reaches the
   agent)
@@ -1014,6 +1038,7 @@ Verify: `cli.thread-config`.
 
 Coverage:
 
+- `tests/thread.rs::config`
 - `crates/mikage-orchestration/src/orchestrator.rs::configure`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
@@ -1100,11 +1125,12 @@ Behaviour:
   thread's status becomes "needs you" in clients.
 - The agent's turn blocks until the approval is resolved or expires.
 
-Verify: a fake agent that sends `session/request_permission`; `t watch --json`
-shows `approval-requested`; `cli.run` prints the numbered options.
+Verify: `t send $THREAD ask`; `t show $THREAD` ends with `? bar: allow,
+reject`; `cli.run` prints the numbered options.
 
 Coverage:
 
+- `tests/approval.rs::approve`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-provider-acp/src/client.rs::permission`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
@@ -1124,12 +1150,13 @@ Behaviour:
   ``approval `ID` does not take an answer`` (text for a non-question), and
   ``approval `ID` has no live permission request`` when the session is gone.
 
-Verify: `cli.run` against a fake agent that asks permission, answering `1` on
-stdin; the agent's log shows the `selected` outcome and the run completes.
-Answering blank sends `declined`.
+Verify: `cli.thread-approve`; or `cli.run` with prompt `ask`, answering `1` on
+stdin, after which the run ends `EndTurn`. Answering blank sends `declined`
+and the run ends `Cancelled`.
 
 Coverage:
 
+- `tests/approval.rs::approve`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-protocol/src/state.rs::errors`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
@@ -1141,11 +1168,12 @@ Behaviour: pending approvals expire with a reason when the turn that raised them
 ends (`turn ended`), when their session ends (`session ended`) and on restart
 (`server restarted`). Cancelling a run declines its pending approvals instead.
 
-Verify: a fake agent that requests permission and then ends the turn without
-waiting; `t watch --json` shows `approval-expired` with reason `turn ended`.
+Verify: `t send $THREAD expire`; `t watch --json` shows `approval-expired` with
+reason `turn ended`.
 
 Coverage:
 
+- `tests/restart.rs::restart_mid_approval`
 - `crates/mikage-orchestration/src/orchestrator.rs::expire`
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
@@ -1289,10 +1317,12 @@ Behaviour:
   call them with tool_call.`
 
 Verify: `curl -X POST http://127.0.0.1:PORT/mcp` (port from `serve.log`) returns
-401; with `-H 'Origin: http://foo'`, 403.
+401; with `-H 'Origin: http://foo'`, 403. `t send $THREAD 'mcp list_threads'`
+makes the fake agent call a tool with its session's token.
 
 Coverage:
 
+- `tests/mcp.rs::mcp` (an agent calls a tool over HTTP with its token)
 - `crates/mikage-mcp/src/listener.rs::listener`
 
 **`mcp.credentials`** Scope each token to one session.
@@ -2130,33 +2160,36 @@ The tag says which layer should cover each one.
 1. `app.connect` [UI script]: starting a server when none runs and replacing a
    server of a different build. A mistake here leaves two servers on one
    database. The UI tests only attach to a server of the same build.
-2. `server.recover` [e2e]: an approval in flight when `serve` is killed should
-   expire. `tests/restart.rs::watch` covers a run in flight.
-3. `approval.request`, `approval.resolve`, `cli.run` [e2e]: the fake agent never
-   asks permission, so no e2e test answers or declines an approval, over the CLI
-   prompt or the protocol.
+2. `server.subscribe` [unit, e2e]: a subscriber that falls 1024 events behind is
+   disconnected and nothing resubscribes; the fake agent's `flood N` prompt
+   produces the load, but no test drives it.
+3. `server.recover` [e2e]: agent processes of a killed `serve` are orphaned;
+   the fake agent exits when its stdin closes, so the restart tests cannot see
+   it.
 4. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup command
    should fail the next send with ``worktree for thread `ID` failed: MESSAGE``;
    `.mikage.toml` setup has no e2e test.
-5. `task.delegate`, `task.wake`, `task.message`, `task.cancel`, `mcp.*` [e2e]:
-   tools are tested against the orchestrator, not through a real agent calling
-   `mcp.listener` or `mcp-bridge`.
-6. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are asserted
+5. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]: these
+   tools are tested against the orchestrator, not through an agent calling
+   `mcp.listener`; `tests/mcp.rs::mcp` shows the fake agent's `mcp TOOL`
+   prompt can. `mcp-bridge` has no e2e test.
+6. `cli.run` [e2e]: the approval prompt on stdin and Ctrl-C.
+7. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are asserted
    only across a restart.
-7. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
+8. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
    script]: creating a thread from the hero, with a base branch and picker
    choices, and `Repository::branches` ordering and filtering.
-8. `cli.thread-config`, `harness.config` [e2e]: listing and setting options
-   needs a fake agent that reports config options.
-9. `app.unread` [unit]: the app sends `view-thread` once per run, only while
+9. `harness.session` [unit]: resuming the previous session with `loadSession`
+   through the orchestrator; only the adapter conformance tests resume.
+10. `approval.question` [e2e]: ACP permission requests carry no text input, so
+    the fake agent cannot ask a question; only Pi and UI unit tests do.
+11. `app.unread` [unit]: the app sends `view-thread` once per run, only while
     focused and connected.
-10. `run.queue`, `run.handoff` [e2e]: a second send while the first runs, and
-    the handoff text the agent receives after a restart.
-11. `app.details` [UI script]: the details card, editor chooser, branch copy,
+12. `app.details` [UI script]: the details card, editor chooser, branch copy,
     commit options and changes toggle.
-12. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
+13. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
     `--json` and the error messages.
-13. `server.serve` [e2e]: default addresses and `failed to bind`.
-14. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
-15. `app.notify` [unit]: the dock badge count and notification clicks.
-16. `cli.mcp-bridge` [e2e]: the missing-variable errors.
+14. `server.serve` [e2e]: default addresses and `failed to bind`.
+15. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
+16. `app.notify` [unit]: the dock badge count and notification clicks.
+17. `cli.mcp-bridge` [e2e]: the missing-variable errors.

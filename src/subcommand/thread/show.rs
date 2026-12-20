@@ -64,6 +64,21 @@ impl Show {
       }
     }
 
+    for (_, approval) in remote.state.pending_approvals() {
+      if remote.owns(self.thread, approval.session) {
+        println!(
+          "? {}: {}",
+          approval.title,
+          approval
+            .options
+            .iter()
+            .map(|option| option.id.as_str())
+            .collect::<Vec<&str>>()
+            .join(", "),
+        );
+      }
+    }
+
     Ok(())
   }
 }

@@ -100,6 +100,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` has no pending approval"))]
+  ThreadNoApproval {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` not found"))]
   ThreadNotFound {
     backtrace: Option<Backtrace>,

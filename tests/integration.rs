@@ -1,17 +1,20 @@
 use {
+  indoc::formatdoc,
   serde_json::{Value, json},
   server::Server,
   std::{
     fs::{self, File},
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command, Output, Stdio},
     time::{Duration, Instant},
   },
   tempfile::TempDir,
   tree::Tree,
 };
 
+mod approval;
+mod mcp;
 mod restart;
 mod run;
 mod server;

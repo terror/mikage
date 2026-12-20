@@ -1,5 +1,6 @@
 use super::*;
 
+mod approve;
 mod cancel;
 mod close;
 mod config;
@@ -24,6 +25,8 @@ pub(crate) struct Threads {
 
 #[derive(Parser)]
 enum Action {
+  #[command(about = "Answer the pending approval in <THREAD> with <OPTION>")]
+  Approve(approve::Approve),
   #[command(about = "Cancel the running run in <THREAD>")]
   Cancel(cancel::Cancel),
   #[command(about = "End sessions in <THREAD> and close it")]
@@ -47,6 +50,7 @@ impl Threads {
     let remote = Remote::connect(self.server, data).await?;
 
     match self.action {
+      Action::Approve(approve) => approve.run(remote).await,
       Action::Cancel(cancel) => cancel.run(remote).await,
       Action::Close(close) => close.run(remote).await,
       Action::Config(config) => config.run(remote).await,

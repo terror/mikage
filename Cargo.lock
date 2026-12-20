@@ -1104,6 +1104,7 @@ dependencies = [
  "camino",
  "clap",
  "dirs",
+ "indoc",
  "mikage-client",
  "mikage-mcp",
  "mikage-orchestration",

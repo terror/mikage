@@ -13,17 +13,72 @@ fn cancel() {
     format!("{thread}  running  foo\n")
   );
 
-  server.show(&thread, "running");
+  server.show(&thread, "wait\n[running]");
 
   server.thread(&["cancel", &thread]);
 
   assert_eq!(
-    server.show(&thread, "Cancelled"),
+    server.show(&thread, "[Cancelled]"),
     format!(
-      "foo\n{}\n\n> wait\n[Cancelled]\n",
+      "foo\n{}\n\n> wait\nwait\n[Cancelled]\n",
       server.worktree(&thread).display()
     ),
   );
+}
+
+#[test]
+fn concurrent() {
+  let server = Server::new();
+
+  let threads = (0..8)
+    .map(|_| server.thread(&["new", "foo"]).trim().to_owned())
+    .collect::<Vec<String>>();
+
+  std::thread::scope(|scope| {
+    for thread in &threads[1..] {
+      scope.spawn(|| server.thread(&["send", thread, "baz"]));
+    }
+
+    scope.spawn(|| {
+      server.thread(&["send", &threads[0], "baz"]);
+      server.thread(&["send", &threads[0], "qux"]);
+    });
+  });
+
+  for thread in &threads[1..] {
+    assert_eq!(
+      server.show(thread, "[EndTurn]"),
+      format!(
+        "foo\n{}\n\n> baz\nbar\n[EndTurn]\n",
+        server.worktree(thread).display(),
+      ),
+    );
+  }
+
+  assert_eq!(
+    server.show(&threads[0], "> qux\nbar\n[EndTurn]"),
+    format!(
+      "foo\n{}\n\n> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n",
+      server.worktree(&threads[0]).display(),
+    ),
+  );
+}
+
+#[test]
+fn config() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  server.thread(&["send", &thread, "baz"]);
+
+  server.thread(&["watch", &thread]);
+
+  assert_eq!(server.thread(&["config", &thread]), "foo\tfoo\tfoo baz\n");
+
+  server.thread(&["config", &thread, "foo", "baz"]);
+
+  assert_eq!(server.thread(&["config", &thread]), "foo\tbaz\tfoo baz\n");
 }
 
 #[test]
@@ -40,7 +95,7 @@ fn lifecycle() {
   server.thread(&["send", &thread, "baz"]);
 
   assert_eq!(
-    server.show(&thread, "EndTurn"),
+    server.show(&thread, "[EndTurn]"),
     format!(
       "foo\n{}\n\n> baz\nbar\n[EndTurn]\n",
       server.worktree(&thread).display(),

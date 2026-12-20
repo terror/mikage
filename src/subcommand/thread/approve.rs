@@ -1,0 +1,31 @@
+use super::*;
+
+#[derive(Parser)]
+pub(crate) struct Approve {
+  #[arg(index = 2, help = "Select <OPTION>")]
+  option: String,
+  #[arg(index = 1)]
+  thread: ThreadId,
+}
+
+impl Approve {
+  pub(crate) async fn run(self, remote: Remote) -> Result {
+    remote.thread(self.thread)?;
+
+    let approval = remote
+      .approval(self.thread)
+      .context(error::ThreadNoApproval { id: self.thread })?;
+
+    remote
+      .client
+      .resolve(
+        approval,
+        ApprovalResponse::Selected {
+          option: self.option,
+        },
+      )
+      .await?;
+
+    Ok(())
+  }
+}
