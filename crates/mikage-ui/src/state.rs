@@ -128,6 +128,17 @@ impl State {
     self.pending(self.attended()?).map(|(id, _)| id)
   }
 
+  pub(crate) fn attach(
+    &mut self,
+    attachments: impl IntoIterator<Item = Attachment>,
+  ) {
+    for attachment in attachments {
+      if !self.attachments.contains(&attachment) {
+        self.attachments.push(attachment);
+      }
+    }
+  }
+
   pub(crate) fn attend(&mut self) -> bool {
     if let Some(thread) = self.thread()
       && self.pending(thread).is_some()
@@ -259,6 +270,18 @@ impl State {
     }
 
     self.query = TextEdit::default();
+  }
+
+  pub(crate) fn choose_attachments(tx: &mut Tx) {
+    tx.open_files(FileDialogOptions::default(), |s: &mut State, result, _| {
+      if let Ok(Some(paths)) = result {
+        s.attach(
+          paths
+            .iter()
+            .filter_map(|path| path.to_str()?.parse::<Attachment>().ok()),
+        );
+      }
+    });
   }
 
   pub(crate) fn choose_model(
@@ -440,6 +463,10 @@ impl State {
       .copied
       .as_ref()
       .is_some_and(|(copied, at)| copied == key && now - at < Self::COPIED)
+  }
+
+  pub(crate) fn detach(&mut self, attachment: &Attachment) {
+    self.attachments.retain(|candidate| candidate != attachment);
   }
 
   pub(crate) fn drawer(&self) -> Option<&Drawer> {
@@ -1722,6 +1749,21 @@ mod tests {
   }
 
   #[test]
+  fn attach() {
+    let mut state = State::new();
+
+    let attachment = |path: &str| path.parse::<Attachment>().unwrap();
+
+    state.attach([attachment("/foo"), attachment("/bar"), attachment("/foo")]);
+
+    assert_eq!(state.attachments, [attachment("/foo"), attachment("/bar")]);
+
+    state.detach(&attachment("/foo"));
+
+    assert_eq!(state.attachments, [attachment("/bar")]);
+  }
+
+  #[test]
   fn drafts() {
     let mut state = State::new();
 
@@ -1738,15 +1780,25 @@ mod tests {
 
     state.composer = TextEdit::new("foo");
 
+    let attachment = "/foo".parse::<Attachment>().unwrap();
+
+    state.attach([attachment.clone()]);
+
     state.select(Selection::Thread(other));
 
     assert_eq!(state.composer.text, "");
+
+    assert_eq!(state.attachments, []);
 
     state.composer = TextEdit::new("bar");
 
     state.select(Selection::Thread(main));
 
     assert_eq!(state.composer.text, "foo");
+
+    assert_eq!(state.attachments, [attachment]);
+
+    state.attachments.clear();
 
     state.composer = TextEdit::new(" ");
 

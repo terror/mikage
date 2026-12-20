@@ -54,6 +54,23 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     .children(below)
 }
 
+fn attach(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  el()
+    .key("attach")
+    .size(28.0, 28.0)
+    .center()
+    .radius(radius::MD)
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label("Attach files")
+    .help("Attach files")
+    .child(icon(&glyph::PAPERCLIP, 16.0).color(p.ink_secondary))
+    .on_press(|_: &mut State, tx: &mut Tx| State::choose_attachments(tx))
+}
+
 fn branch(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
@@ -109,6 +126,62 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     (false, None) => PLACEHOLDER,
   };
 
+  let attachments = (!s.attachments.is_empty()).then(|| {
+    col()
+      .key("attachments")
+      .w_full()
+      .gap(space::SPACE_1)
+      .mb(space::SPACE_3)
+      .children(s.attachments.iter().enumerate().map(|(index, attachment)| {
+        let directory = attachment
+          .path()
+          .parent()
+          .map(ToString::to_string)
+          .unwrap_or_default();
+
+        let removed = attachment.clone();
+
+        row()
+          .key(format!("attachment-{index}"))
+          .w_full()
+          .h(28.0)
+          .gap(space::SPACE_2)
+          .center_y()
+          .help(attachment.to_string())
+          .child(icon(&glyph::FILE, 14.0).color(p.ink_tertiary))
+          .child(
+            text(attachment.name().to_owned())
+              .font(typography::BODY)
+              .color(p.ink)
+              .truncate_fade()
+              .shrink(),
+          )
+          .child(
+            text(directory)
+              .font(typography::CAPTION)
+              .color(p.ink_tertiary)
+              .truncate_fade()
+              .grow(1.0)
+              .shrink()
+              .min_w(0.0),
+          )
+          .child(
+            el()
+              .key(format!("attachment-{index}/remove"))
+              .size(24.0, 24.0)
+              .center()
+              .radius(radius::MD)
+              .hover_fill(p.fill_hover)
+              .press_fill(p.fill_press)
+              .hover_motion(Anim::INSTANT, Anim::INSTANT)
+              .label(format!("Remove {}", attachment.name()))
+              .help("Remove")
+              .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
+              .on_press(move |s: &mut State| s.detach(&removed)),
+          )
+      }))
+  });
+
   let field = text_input(&s.composer, typography::BODY)
     .key("composer")
     .label("Prompt")
@@ -131,22 +204,23 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   col()
     .w_full()
     .child(
-      el()
+      col()
         .w_full()
-        .pt(14.0)
-        .px(space::SPACE_3)
-        .pb(space::SPACE_1_5)
-        .child(auto_grow(field, 1, 10)),
+        .pt(space::SPACE_4)
+        .px(space::SPACE_4)
+        .pb(space::SPACE_2)
+        .children(attachments)
+        .child(auto_grow(field, 2, 9)),
     )
     .child(
       row()
         .w_full()
         .h(40.0)
-        .pl(space::SPACE_1_5)
-        .pr(space::SPACE_2)
+        .px(space::SPACE_2)
         .pb(space::SPACE_2)
         .gap(space::SPACE_1_5)
         .center_y()
+        .child(attach(theme))
         .children(branch(s, theme))
         .child(el().key("toolbar-spacer").grow(1.0))
         .child(picker::picker(s, theme))

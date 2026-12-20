@@ -1883,12 +1883,16 @@ Coverage:
 Behaviour:
 
 - Enter in `composer` submits the trimmed text; empty text does nothing.
+  Shift+Enter or Option+Enter inserts a newline. The field is two lines tall
+  and grows with its text to nine, then scrolls.
 - If the thread has a pending question, the text answers it.
 - If the selected thread has a running run, nothing is sent and the draft stays.
 - On the hero it creates a thread titled with the prompt on the chosen base
   branch, selects it, applies the model choices made in the picker
   (`configure`), then sends the prompt with the chosen harness. In a thread it
-  sends to that thread. The composer and the cached file list are cleared.
+  sends to that thread. The composer's attachments go with the prompt
+  (`app.composer.attach`). The composer, its attachments and the cached file
+  list are cleared.
 - `send` reflects the state: send, empty, busy, stop or stopping.
 
 Verify: UI script: focus `composer`, type `foo`, Enter; `t list` shows a thread
@@ -1898,16 +1902,18 @@ Coverage:
 
 - `tests/ui.rs::send` (in a thread; the hero path, which creates a thread, has
   none)
+- `tests/ui.rs::attach` (a newline and an attachment)
 - `crates/mikage-ui/src/state.rs::submit` (offline path only)
 - `crates/mikage-ui/src/component/send_state.rs::new`
 - `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
-Behaviour: each thread, and each project's hero, keeps its own composer text.
-Changing the selection stashes the current text under the thread or project it
-was typed in and restores the text stashed for the new one, or an empty
-composer. Whitespace-only text is dropped instead of stashed. Drafts live in the
+Behaviour: each thread, and each project's hero, keeps its own composer text
+and attachments. Changing the selection stashes them under the thread or
+project they were added in and restores the ones stashed for the new one, or
+an empty composer. A draft of whitespace and no attachments is dropped instead
+of stashed. Drafts live in the
 app's memory and are lost when it quits.
 
 Verify: UI script: type `foo` in one thread, click another thread's row, type
@@ -1915,6 +1921,26 @@ Verify: UI script: type `foo` in one thread, click another thread's row, type
 
 Coverage:
 
+- `crates/mikage-ui/src/state.rs::drafts`
+
+**`app.composer.attach`** Attach files to a prompt.
+
+Behaviour: `attach` (a paperclip at the bottom left of the card) opens the
+system's file picker, which allows several files. Each chosen file is listed
+above the text (`attachment-N`: icon, name, directory, and a remove button
+`attachment-N/remove`); a file already attached is not added twice. Sending
+passes them as `send` attachments (`run.send`), and the user's message shows
+them as chips (`run-ID/attachments`). Attachments are paths on this machine,
+read by the server when the turn starts.
+
+Verify: `--scene attachments`; or UI script: tap `attach`, answer the dialog
+with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
+`+ PATH`.
+
+Coverage:
+
+- `tests/ui.rs::attach` (also Shift+Enter for a newline)
+- `crates/mikage-ui/src/state.rs::attach`
 - `crates/mikage-ui/src/state.rs::drafts`
 
 **`app.composer.branch`** Pick the base for a new thread.

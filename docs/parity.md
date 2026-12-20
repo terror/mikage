@@ -51,7 +51,10 @@ Composer
 
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
-| Card | Placeholder `Ask anything. @ files, $ skills, / commands`; attach button bottom left; model trigger, voice and send bottom right | Placeholder `Ask anything. @ files, / commands`; branch chip, model trigger, send | partial |
+| Card | Placeholder `Ask anything. @ files, $ skills, / commands`; 28px paperclip attach button bottom left (8 from the edges); model trigger, voice and send bottom right | Placeholder `Ask anything. @ files, / commands` (no skills; harnesses report none); attach button, branch chip, model trigger, send; no voice | partial |
+| Editor | 14px on 22.75, 16 in from the card's sides and top, 8 above the toolbar; at least two lines, grows to 208 (about nine lines) then scrolls; Enter sends, Shift+Enter a newline (a setting can make it ⌘Enter); rich Markdown editing | Same sizes and keys, two to nine lines; plain text, no send-key setting | partial |
+| Drafts | Each thread and new-thread draft keeps its prompt, attachments, model and modes, synced across tabs in storage | Each thread and project hero keeps its text and attachments while the app runs; lost on quit; the model choice stays global | partial |
+| Attachments | Paste, drop, or the attach button (Files or Folder); images as 64px thumbnails, other files as 14px rows with icon, name, size and remove; uploaded in the background | The attach button's native picker (several files); every file a 28-tall row with icon, name, directory and remove; sent as paths the server reads at turn start (ACP images as `image` blocks when the agent allows, else `resource_link`; Pi `images`, else `@PATH`); chips above the sent message; no paste, drop, folders, thumbnails or sizes | partial |
 | File mentions | `@` opens a `Files and folders` drawer (28 rows, file-type icon, 12/500 name, dim directory); `Searching workspace files...` while it lists, about 5s on first use | Same drawer, listed by `git ls-files` in the thread's worktree and cached until the next send | match |
 | Model picker | 552x391 popover: 44 provider rail, 316 searchable model list, 192 reasoning column, 45 footer | Same layout | match |
 | Slash menu | Drawer under the card's top edge, max 288 tall, `No matching command.` | Same | match |

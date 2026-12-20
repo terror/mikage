@@ -120,11 +120,44 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
       ),
   );
 
+  let attachments = s
+    .model
+    .runs()
+    .get(&run)
+    .map(|data| data.attachments.as_slice())
+    .filter(|attachments| !attachments.is_empty())
+    .map(|attachments| {
+      row()
+        .key(format!("run-{run}/attachments"))
+        .max_w_frac(0.8)
+        .wrap()
+        .justify_end()
+        .gap(space::SPACE_1_5)
+        .children(attachments.iter().map(|attachment| {
+          row()
+            .h(28.0)
+            .px(space::SPACE_2_5)
+            .gap(space::SPACE_1_5)
+            .center_y()
+            .radius(radius::MD)
+            .fill(p.surface_soft)
+            .help(attachment.to_string())
+            .child(icon(&glyph::FILE, 12.0).color(p.ink_tertiary))
+            .child(
+              text(attachment.name().to_owned())
+                .font(typography::UI)
+                .color(p.ink)
+                .truncate_middle(),
+            )
+        }))
+    });
+
   col()
     .w_full()
     .gap(space::SPACE_1)
     .items_end()
     .hover_group()
+    .children(attachments)
     .child(bubble)
     .child(
       row()

@@ -5,6 +5,7 @@ const MINUTE: i64 = 60_000;
 pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
   ("approval-held", |s| detached(s, approval_held)),
+  ("attachments", |s| detached(s, attachments)),
   ("commit", |s| detached(s, commit)),
   ("demo", |s| detached(s, demo)),
   ("empty", |s| detached(s, empty)),
@@ -42,6 +43,23 @@ pub(crate) fn approval(s: &mut State) {
 pub(crate) fn approval_held(s: &mut State) {
   approval(s);
   s.composer = TextEdit::new("Also check the listener backlog");
+}
+
+pub(crate) fn attachments(s: &mut State) {
+  demo(s);
+
+  s.attach(
+    [
+      "/src/mikage/docs/design/tokens.json",
+      "/src/mikage/www/public/hero.png",
+    ]
+    .into_iter()
+    .map(|path| path.parse().unwrap()),
+  );
+
+  s.composer = TextEdit::new(
+    "Match the hero to these tokens.\nKeep the spacing from the screenshot.",
+  );
 }
 
 pub(crate) fn commit(s: &mut State) {
