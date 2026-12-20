@@ -128,6 +128,10 @@ impl Socket {
         let project = client.open_project(&root).await?;
         outbox.send(Message::Select(Selection::Project(project)));
       }
+      Request::OpenAutomation(automation) => {
+        let thread = client.open_automation(automation).await?;
+        outbox.send(Message::Select(Selection::Thread(thread)));
+      }
       Request::Pin { pinned, thread } => {
         if pinned {
           client.pin_thread(thread).await?;

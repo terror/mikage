@@ -3,8 +3,8 @@ use super::*;
 const SETUP: &str = "Set this up as an automation with your \
   create_automation tool: pick the schedule (cron in the server's local time, \
   an interval or once), a short title, and a prompt that does the work on its \
-  own each run. Runs post in this thread unless each one should start fresh \
-  in its own worktree (this_thread: false).";
+  own each run. Runs post in this thread, where I change the automation by \
+  talking to you.";
 
 #[derive(Debug, Default)]
 pub(crate) struct AutomationDraft {
@@ -17,10 +17,6 @@ pub(crate) struct AutomationDraft {
 }
 
 impl AutomationDraft {
-  pub(crate) fn change(spec: &AutomationSpec) -> String {
-    format!("Change the automation “{}” ", spec.title)
-  }
-
   pub(crate) fn request(text: &str) -> Option<&str> {
     text
       .split_once(SETUP)

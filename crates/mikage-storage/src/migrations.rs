@@ -13,6 +13,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
   Migration::Events(setting_changed),
   Migration::Additive,
   Migration::Additive,
+  Migration::Events(automation_thread),
 ];
 
 pub(crate) const OLDEST: i64 = 4;
@@ -29,6 +30,29 @@ fn automation_config(event: &mut Value) {
     spec
       .entry("config")
       .or_insert_with(|| Value::Object(serde_json::Map::new()));
+  }
+}
+
+fn automation_thread(event: &mut Value) {
+  if !matches!(
+    event["type"].as_str(),
+    Some("automation-created" | "automation-updated")
+  ) {
+    return;
+  }
+
+  let Some(destination) = event["spec"]
+    .as_object_mut()
+    .and_then(|spec| spec.remove("destination"))
+  else {
+    return;
+  };
+
+  if event["type"] == "automation-created"
+    && let Some(thread) = destination.get("thread")
+    && let Some(event) = event.as_object_mut()
+  {
+    event.insert("thread".into(), thread.clone());
   }
 }
 
@@ -121,6 +145,44 @@ fn steering(event: &mut Value) {
 #[cfg(test)]
 mod tests {
   use {super::*, serde_json::json};
+
+  #[test]
+  fn automation_thread() {
+    #[track_caller]
+    fn case(mut event: Value, expected: &Value) {
+      super::automation_thread(&mut event);
+      assert_eq!(event, *expected);
+    }
+
+    case(
+      json!({
+        "type": "automation-created",
+        "spec": {"destination": {"type": "thread", "thread": "foo"}, "title": "bar"},
+      }),
+      &json!({"type": "automation-created", "spec": {"title": "bar"}, "thread": "foo"}),
+    );
+
+    case(
+      json!({
+        "type": "automation-created",
+        "spec": {"destination": {"type": "new-thread"}, "title": "bar"},
+      }),
+      &json!({"type": "automation-created", "spec": {"title": "bar"}}),
+    );
+
+    case(
+      json!({
+        "type": "automation-updated",
+        "spec": {"destination": {"type": "thread", "thread": "foo"}, "title": "bar"},
+      }),
+      &json!({"type": "automation-updated", "spec": {"title": "bar"}}),
+    );
+
+    case(
+      json!({"type": "thread-closed", "spec": {"destination": "foo"}}),
+      &json!({"type": "thread-closed", "spec": {"destination": "foo"}}),
+    );
+  }
 
   #[test]
   fn setting_changed() {

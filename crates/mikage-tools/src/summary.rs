@@ -25,10 +25,7 @@ impl Summary {
       paused: automation.paused,
       prompt: spec.prompt.clone(),
       schedule: spec.schedule.to_string(),
-      thread_id: match spec.destination {
-        Destination::NewThread => None,
-        Destination::Thread { thread } => Some(thread.to_string()),
-      },
+      thread_id: automation.thread.map(|thread| thread.to_string()),
       title: spec.title.clone(),
     }
   }

@@ -6,6 +6,9 @@ pub enum Response {
   AutomationCreated {
     automation: AutomationId,
   },
+  AutomationOpened {
+    thread: ThreadId,
+  },
   AutomationTriggered {
     run: RunId,
     thread: ThreadId,

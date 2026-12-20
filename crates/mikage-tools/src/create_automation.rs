@@ -10,9 +10,9 @@ pub struct Arguments {
   )]
   harness: Option<HarnessName>,
   #[schemars(
-    description = "Harness options for the threads a new-thread automation \
-                   starts, such as {\"effort\": \"high\"}. Defaults to the \
-                   settings."
+    description = "Harness options for the thread the automation starts when \
+                   this one is closed, such as {\"effort\": \"high\"}. \
+                   Defaults to the settings."
   )]
   #[serde(default)]
   options: BTreeMap<String, String>,
@@ -24,22 +24,10 @@ pub struct Arguments {
   )]
   request_id: Option<String>,
   schedule: ScheduleArgument,
-  #[serde(default = "Arguments::this_thread")]
-  #[schemars(
-    description = "Post each run in this thread. False starts a new thread \
-                   per run. Defaults to true."
-  )]
-  this_thread: bool,
   #[schemars(
     description = "Short title. Defaults to the prompt's first line."
   )]
   title: Option<String>,
-}
-
-impl Arguments {
-  fn this_thread() -> bool {
-    true
-  }
 }
 
 pub struct CreateAutomation(pub Orchestrator);
@@ -47,8 +35,8 @@ pub struct CreateAutomation(pub Orchestrator);
 impl TypedTool for CreateAutomation {
   const DESCRIPTION: &'static str = "Schedule a prompt in this project: on a \
     cron expression, every N minutes, or once at a time. Each run posts in \
-    this thread, or in a new thread per run. The user can see, pause and \
-    delete it in mikage.";
+    this thread, where the user changes it by talking to you. The user can \
+    see, pause and delete it in mikage.";
 
   const NAME: &'static str = "create_automation";
 
@@ -72,13 +60,13 @@ impl TypedTool for CreateAutomation {
         Command::CreateAutomation {
           spec: AutomationSpec {
             config: arguments.options,
-            destination: destination(&caller, arguments.this_thread),
             harness: arguments.harness.unwrap_or(caller.harness),
             project: caller.project,
             prompt: arguments.prompt,
             schedule: arguments.schedule.schedule()?,
             title,
           },
+          thread: Some(caller.thread),
         },
       )
       .await?;
@@ -144,13 +132,10 @@ mod tests {
       "prompt": "bar",
       "options": {"effort": "high"},
       "schedule": {"type": "interval", "minutes": 5},
-      "this_thread": false,
       "title": "baz",
     }))
     .await
     .unwrap();
-
-    assert_eq!(created["thread_id"], serde_json::Value::Null);
 
     assert_eq!(created["options"], serde_json::json!({"effort": "high"}));
 

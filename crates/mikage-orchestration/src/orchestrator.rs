@@ -88,14 +88,38 @@ impl Orchestrator {
       .map(|(id, _)| *id)
   }
 
-  fn admit(&self, spec: &AutomationSpec) -> Result {
+  fn admit(&self, spec: &AutomationSpec, thread: Option<ThreadId>) -> Result {
     self.harness(&spec.harness)?;
 
-    if let Destination::Thread { thread } = spec.destination {
+    if let Some(thread) = thread {
       self.lock(thread, &spec.harness)?;
     }
 
     Ok(())
+  }
+
+  fn adopt(
+    &self,
+    command: CommandId,
+    id: AutomationId,
+    spec: &AutomationSpec,
+  ) -> (ThreadId, Commit) {
+    let (thread, mut commit) =
+      self.thread_created(command, spec.project, &spec.title, None);
+
+    commit
+      .events
+      .extend(spec.config.iter().map(|(option, value)| {
+        Event::ThreadConfigured {
+          id: thread,
+          option: option.clone(),
+          value: value.clone(),
+        }
+      }));
+
+    commit.events.push(Event::AutomationThreaded { id, thread });
+
+    (thread, commit)
   }
 
   fn answer(run: &Run) -> String {
@@ -410,15 +434,21 @@ impl Orchestrator {
     &self,
     command: CommandId,
     spec: AutomationSpec,
+    thread: Option<ThreadId>,
   ) -> Result<AutomationId> {
-    self.admit(&spec)?;
+    self.admit(&spec, thread)?;
 
     let next = Self::upcoming(&spec.schedule)?;
 
     let id = AutomationId::generate();
 
     self.commit(Commit {
-      events: vec![Event::AutomationCreated { id, next, spec }],
+      events: vec![Event::AutomationCreated {
+        id,
+        next,
+        spec,
+        thread,
+      }],
       receipt: Some(Receipt {
         command,
         response: serde_json::to_string(&Response::AutomationCreated {
@@ -803,9 +833,11 @@ impl Orchestrator {
         self.configure_settings(changes)?;
         Ok(Response::Done)
       }
-      Command::CreateAutomation { spec } => Ok(Response::AutomationCreated {
-        automation: self.create_automation(command, spec)?,
-      }),
+      Command::CreateAutomation { spec, thread } => {
+        Ok(Response::AutomationCreated {
+          automation: self.create_automation(command, spec, thread)?,
+        })
+      }
       Command::CreateThread {
         base,
         project,
@@ -871,6 +903,11 @@ impl Orchestrator {
       } => Ok(Response::RunQueued {
         run: self.message(command, from, thread, text, interrupt).await?,
       }),
+      Command::OpenAutomation { automation } => {
+        Ok(Response::AutomationOpened {
+          thread: self.open_automation(command, automation)?,
+        })
+      }
       Command::OpenProject { root } => Ok(Response::ProjectOpened {
         project: self.open_project(&root).await?,
       }),
@@ -1250,82 +1287,39 @@ impl Orchestrator {
     due: Option<Timestamp>,
     now: Timestamp,
   ) -> Result<(ThreadId, RunId)> {
-    let Automation {
-      paused,
-      spec:
-        AutomationSpec {
-          config,
-          destination,
-          harness,
-          project,
-          prompt,
-          schedule,
-          title,
-        },
-      ..
-    } = self.automation(id)?;
+    let automation = self.automation(id)?;
 
     let next = match due {
-      Some(due) => schedule.advance(due, now, &Local),
-      None if paused => None,
-      None => schedule.next(now, &Local),
+      Some(due) => automation.spec.schedule.advance(due, now, &Local),
+      None if automation.paused => None,
+      None => automation.spec.schedule.next(now, &Local),
     };
 
-    self.harness(&harness)?;
+    self.harness(&automation.spec.harness)?;
 
-    let origin = Origin::Automation { automation: id };
-
-    let (thread, run, mut commit) = match destination {
-      Destination::NewThread => {
-        let (thread, mut commit) =
-          self.thread_created(command, project, &title, None);
-
-        commit
-          .events
-          .extend(config.into_iter().map(|(option, value)| {
-            Event::ThreadConfigured {
-              id: thread,
-              option,
-              value,
-            }
-          }));
-
-        let (run, queued) = Self::queued(
-          command,
-          thread,
-          harness,
-          Prompt {
-            attachments: Vec::new(),
-            origin,
-            steer: false,
-            text: prompt,
-          },
-        );
-
-        commit.enqueue.extend(queued.enqueue);
-
-        commit.events.extend(queued.events);
-
-        (thread, run, commit)
+    let (thread, mut commit) = match self.home(&automation) {
+      Some(thread) => {
+        self.lock(thread, &automation.spec.harness)?;
+        (thread, Commit::default())
       }
-      Destination::Thread { thread } => {
-        self.lock(thread, &harness)?;
-
-        let (run, commit) = Self::queued(
-          command,
-          thread,
-          harness,
-          Prompt {
-            attachments: Vec::new(),
-            origin,
-            steer: false,
-            text: prompt,
-          },
-        );
-
-        (thread, run, commit)
-      }
+      None => self.adopt(command, id, &automation.spec),
     };
+
+    let (run, queued) = Self::queued(
+      command,
+      thread,
+      automation.spec.harness,
+      Prompt {
+        attachments: Vec::new(),
+        origin: Origin::Automation { automation: id },
+        steer: false,
+        text: automation.spec.prompt,
+      },
+    );
+
+    commit.enqueue.extend(queued.enqueue);
+
+    commit.events.extend(queued.events);
 
     commit.events.push(Event::AutomationTriggered {
       id,
@@ -1451,6 +1445,17 @@ impl Orchestrator {
     ))
   }
 
+  fn home(&self, automation: &Automation) -> Option<ThreadId> {
+    let state = self.0.state.borrow();
+
+    automation.thread.filter(|thread| {
+      state.threads().get(thread).is_some_and(|thread| {
+        thread.state == ThreadState::Open
+          && thread.project == automation.spec.project
+      })
+    })
+  }
+
   async fn inspect(&self, harness: &Harness) -> Probe {
     let probe = self.0.driver.probe(harness).await;
 
@@ -1565,6 +1570,30 @@ impl Orchestrator {
     tokio::spawn(orchestrator.clone().schedule());
 
     Ok(orchestrator)
+  }
+
+  pub fn open_automation(
+    &self,
+    command: CommandId,
+    id: AutomationId,
+  ) -> Result<ThreadId> {
+    let automation = self.automation(id)?;
+
+    if let Some(thread) = self.home(&automation) {
+      return Ok(thread);
+    }
+
+    let (thread, mut commit) = self.adopt(command, id, &automation.spec);
+
+    commit.receipt = Some(Receipt {
+      command,
+      response: serde_json::to_string(&Response::AutomationOpened { thread })
+        .unwrap(),
+    });
+
+    self.commit(commit)?;
+
+    Ok(thread)
   }
 
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
@@ -2943,16 +2972,18 @@ impl Orchestrator {
         automation
           .next
           .filter(|next| *next <= now)
-          .map(|next| (*id, next, automation.spec.clone()))
+          .map(|next| (*id, next, automation.clone()))
       })
-      .collect::<Vec<(AutomationId, Timestamp, AutomationSpec)>>();
+      .collect::<Vec<(AutomationId, Timestamp, Automation)>>();
 
-    for (id, due, spec) in due {
-      let next = spec.schedule.advance(due, now, &Local);
+    for (id, due, automation) in due {
+      let schedule = &automation.spec.schedule;
 
-      let skipped = if spec.schedule.missed(now, &Local) {
+      let next = schedule.advance(due, now, &Local);
+
+      let skipped = if schedule.missed(now, &Local) {
         Some(Self::MISSED.to_owned())
-      } else if self.waiting(id, spec.destination) {
+      } else if self.waiting(id, &automation) {
         Some(Self::WAITING.to_owned())
       } else {
         None
@@ -3024,7 +3055,7 @@ impl Orchestrator {
   ) -> Result {
     let automation = self.automation(id)?;
 
-    self.admit(&spec)?;
+    self.admit(&spec, self.home(&automation))?;
 
     let next = if automation.paused {
       None
@@ -3083,8 +3114,8 @@ impl Orchestrator {
     Ok(finished)
   }
 
-  fn waiting(&self, id: AutomationId, destination: Destination) -> bool {
-    let Destination::Thread { thread } = destination else {
+  fn waiting(&self, id: AutomationId, automation: &Automation) -> bool {
+    let Some(thread) = self.home(automation) else {
       return false;
     };
 
@@ -6794,14 +6825,9 @@ mod tests {
     assert!(!orchestrator.state().borrow().threads()[&thread].pinned);
   }
 
-  fn spec(
-    project: ProjectId,
-    destination: Destination,
-    schedule: Schedule,
-  ) -> AutomationSpec {
+  fn spec(project: ProjectId, schedule: Schedule) -> AutomationSpec {
     AutomationSpec {
       config: BTreeMap::new(),
-      destination,
       harness: "foo".parse().unwrap(),
       project,
       prompt: "bar".into(),
@@ -6831,23 +6857,49 @@ mod tests {
 
     let configured = AutomationSpec {
       config: [("foo".into(), "baz".into())].into(),
-      ..spec(project, Destination::NewThread, every(1))
+      ..spec(project, every(1))
     };
 
+    let home = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
     let id = orchestrator
-      .create_automation(command, configured.clone())
+      .create_automation(command, configured.clone(), Some(home))
       .unwrap();
 
     assert_eq!(
       orchestrator
         .execute(
           Some(command),
-          Command::CreateAutomation { spec: configured },
+          Command::CreateAutomation {
+            spec: configured,
+            thread: Some(home),
+          },
         )
         .await
         .unwrap(),
       Response::AutomationCreated { automation: id },
     );
+
+    let open = || {
+      orchestrator
+        .open_automation(CommandId::generate(), id)
+        .unwrap()
+    };
+
+    assert_eq!(open(), home);
+
+    orchestrator
+      .close_thread(CommandId::generate(), home)
+      .unwrap();
+
+    let thread = open();
+
+    assert_ne!(thread, home);
+
+    assert_eq!(open(), thread);
 
     let due = orchestrator.state().borrow().automations()[&id]
       .next
@@ -6865,7 +6917,7 @@ mod tests {
       panic!("expected one run, got {:?}", automation.runs);
     };
 
-    let thread = state.runs()[&run].thread;
+    assert_eq!(state.runs()[&run].thread, thread);
 
     assert_eq!(state.threads()[&thread].title, "baz");
 
@@ -6883,7 +6935,7 @@ mod tests {
       .run_automation(CommandId::generate(), id)
       .unwrap();
 
-    assert_ne!(other, thread);
+    assert_eq!(other, thread);
 
     let state = fixture
       .wait(|state| {
@@ -6930,7 +6982,7 @@ mod tests {
 
     let create = |spec: AutomationSpec| {
       orchestrator
-        .create_automation(CommandId::generate(), spec)
+        .create_automation(CommandId::generate(), spec, None)
         .unwrap_err()
         .to_string()
     };
@@ -6938,7 +6990,6 @@ mod tests {
     assert_eq!(
       create(spec(
         project,
-        Destination::NewThread,
         Schedule::Once {
           at: Timestamp::from(1),
         },
@@ -6949,7 +7000,7 @@ mod tests {
     assert_eq!(
       create(AutomationSpec {
         harness: "qux".parse().unwrap(),
-        ..spec(project, Destination::NewThread, every(1))
+        ..spec(project, every(1))
       }),
       "harness `qux` not found",
     );
@@ -6974,10 +7025,7 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .update_automation(
-          missing,
-          spec(project, Destination::NewThread, every(1)),
-        )
+        .update_automation(missing, spec(project, every(1)),)
         .unwrap_err()
         .to_string(),
       format!("automation `{missing}` not found"),
@@ -7002,7 +7050,8 @@ mod tests {
     let id = orchestrator
       .create_automation(
         CommandId::generate(),
-        spec(project, Destination::NewThread, hourly.clone()),
+        spec(project, hourly.clone()),
+        None,
       )
       .unwrap();
 
@@ -7022,7 +7071,8 @@ mod tests {
         paused: false,
         runs: Vec::new(),
         skipped: Some(Orchestrator::MISSED.into()),
-        spec: spec(project, Destination::NewThread, hourly.clone()),
+        spec: spec(project, hourly.clone()),
+        thread: None,
       },
     );
 
@@ -7034,14 +7084,21 @@ mod tests {
 
     assert_eq!(fired.skipped, None);
 
-    assert_eq!(fired.runs.len(), 1);
+    let [run] = fired.runs[..] else {
+      panic!("expected one run, got {:?}", fired.runs);
+    };
+
+    assert_eq!(
+      fired.thread,
+      Some(orchestrator.state().borrow().runs()[&run].thread),
+    );
 
     orchestrator
       .update_automation(
         id,
         AutomationSpec {
           title: "qux".into(),
-          ..spec(project, Destination::NewThread, hourly.clone())
+          ..spec(project, hourly.clone())
         },
       )
       .unwrap();
@@ -7049,7 +7106,7 @@ mod tests {
     assert_eq!(automation().next, fired.next);
 
     orchestrator
-      .update_automation(id, spec(project, Destination::NewThread, every(1)))
+      .update_automation(id, spec(project, every(1)))
       .unwrap();
 
     assert_ne!(automation().next, fired.next);
@@ -7066,7 +7123,7 @@ mod tests {
     assert_eq!(automation().runs, fired.runs);
 
     orchestrator
-      .update_automation(id, spec(project, Destination::NewThread, hourly))
+      .update_automation(id, spec(project, hourly))
       .unwrap();
 
     assert_eq!(automation().next, None);
@@ -7121,16 +7178,15 @@ mod tests {
       .wait(|state| state.runs()[&busy].state == RunState::Running)
       .await;
 
-    let destination = Destination::Thread { thread };
-
     assert_eq!(
       orchestrator
         .create_automation(
           CommandId::generate(),
           AutomationSpec {
             harness: "bar".parse().unwrap(),
-            ..spec(project, destination, every(1))
+            ..spec(project, every(1))
           },
+          Some(thread),
         )
         .unwrap_err()
         .to_string(),
@@ -7140,7 +7196,8 @@ mod tests {
     let id = orchestrator
       .create_automation(
         CommandId::generate(),
-        spec(project, destination, every(1)),
+        spec(project, every(1)),
+        Some(thread),
       )
       .unwrap();
 
@@ -7166,7 +7223,8 @@ mod tests {
         paused: false,
         runs: vec![queued],
         skipped: Some(Orchestrator::WAITING.into()),
-        spec: spec(project, destination, every(1)),
+        spec: spec(project, every(1)),
+        thread: Some(thread),
       },
     );
 

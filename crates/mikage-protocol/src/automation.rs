@@ -7,4 +7,5 @@ pub struct Automation {
   pub runs: Vec<RunId>,
   pub skipped: Option<String>,
   pub spec: AutomationSpec,
+  pub thread: Option<ThreadId>,
 }

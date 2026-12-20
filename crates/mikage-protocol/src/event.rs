@@ -26,6 +26,8 @@ pub enum Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     next: Option<Timestamp>,
     spec: AutomationSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thread: Option<ThreadId>,
   },
   AutomationDeleted {
     id: AutomationId,
@@ -43,6 +45,10 @@ pub enum Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     next: Option<Timestamp>,
     reason: String,
+  },
+  AutomationThreaded {
+    id: AutomationId,
+    thread: ThreadId,
   },
   AutomationTriggered {
     id: AutomationId,

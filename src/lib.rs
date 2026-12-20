@@ -16,11 +16,11 @@ use {
   mikage_orchestration::{Orchestrator, Timing, ToolServer},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
-    Automation, AutomationId, AutomationSpec, Change, Cron, Definition,
-    Destination, Event, Exposure, HEARTBEAT, HarnessName, Item, Notification,
-    Probe, ProjectId, Record, Resolved, Run, RunId, RunState, Schedule, Scope,
-    ServerMessage, SessionId, SessionState, SettingKey, SettingValue, State,
-    StateError, Tail, Thread, ThreadId, ThreadState, Timestamp, Update,
+    Automation, AutomationId, AutomationSpec, Change, Cron, Definition, Event,
+    Exposure, HEARTBEAT, HarnessName, Item, Notification, Probe, ProjectId,
+    Record, Resolved, Run, RunId, RunState, Schedule, Scope, ServerMessage,
+    SessionId, SessionState, SettingKey, SettingValue, State, StateError, Tail,
+    Thread, ThreadId, ThreadState, Timestamp, Update,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,

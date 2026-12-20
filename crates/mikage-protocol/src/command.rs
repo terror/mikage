@@ -28,6 +28,8 @@ pub enum Command {
   },
   CreateAutomation {
     spec: AutomationSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thread: Option<ThreadId>,
   },
   CreateThread {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -63,6 +65,9 @@ pub enum Command {
     interrupt: bool,
     text: String,
     thread: ThreadId,
+  },
+  OpenAutomation {
+    automation: AutomationId,
   },
   OpenProject {
     root: Utf8PathBuf,

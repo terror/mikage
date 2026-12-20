@@ -39,11 +39,12 @@ impl Ids {
     }
   }
 
-  fn automation_created(&self, destination: Destination) -> Event {
+  fn automation_created(&self, thread: Option<ThreadId>) -> Event {
     Event::AutomationCreated {
       id: self.automation,
       next: Some(Timestamp::from(1)),
-      spec: self.spec(destination),
+      spec: self.spec(),
+      thread,
     }
   }
 
@@ -143,10 +144,9 @@ impl Ids {
     }
   }
 
-  fn spec(&self, destination: Destination) -> AutomationSpec {
+  fn spec(&self) -> AutomationSpec {
     AutomationSpec {
       config: BTreeMap::new(),
-      destination,
       harness: "foo".parse().unwrap(),
       project: self.project,
       prompt: "bar".into(),
@@ -446,10 +446,9 @@ fn automation() {
 
   let mut state = State::default();
 
-  for event in ids.thread([
-    ids.automation_created(Destination::NewThread),
-    Event::AutomationPaused { id },
-  ]) {
+  for event in
+    ids.thread([ids.automation_created(None), Event::AutomationPaused { id }])
+  {
     state.apply(&event).unwrap();
   }
 
@@ -460,7 +459,8 @@ fn automation() {
       paused: true,
       runs: Vec::new(),
       skipped: None,
-      spec: ids.spec(Destination::NewThread),
+      spec: ids.spec(),
+      thread: None,
     },
   );
 
@@ -485,13 +485,16 @@ fn automation() {
       paused: false,
       runs: Vec::new(),
       skipped: Some("foo".into()),
-      spec: ids.spec(Destination::NewThread),
+      spec: ids.spec(),
+      thread: None,
     },
   );
 
-  let destination = Destination::Thread { thread: ids.thread };
-
   for event in [
+    Event::AutomationThreaded {
+      id,
+      thread: ids.thread,
+    },
     ids.run_queued(),
     Event::AutomationTriggered {
       id,
@@ -502,7 +505,7 @@ fn automation() {
     Event::AutomationUpdated {
       id,
       next: Some(Timestamp::from(5)),
-      spec: ids.spec(destination),
+      spec: ids.spec(),
     },
   ] {
     state.apply(&event).unwrap();
@@ -515,7 +518,8 @@ fn automation() {
       paused: false,
       runs: vec![ids.run],
       skipped: None,
-      spec: ids.spec(destination),
+      spec: ids.spec(),
+      thread: Some(ids.thread),
     },
   );
 
@@ -1599,8 +1603,6 @@ fn errors() {
     ..ids
   };
 
-  let destination = Destination::Thread { thread };
-
   let sibling = Ids {
     thread: ThreadId::generate(),
     ..ids
@@ -1612,16 +1614,17 @@ fn errors() {
     spec: AutomationSpec {
       prompt: prompt.into(),
       title: title.into(),
-      ..ids.spec(Destination::NewThread)
+      ..ids.spec()
     },
+    thread: None,
   };
 
   for (events, expected) in [
     (
       vec![
         ids.project_created(),
-        ids.automation_created(Destination::NewThread),
-        ids.automation_created(Destination::NewThread),
+        ids.automation_created(None),
+        ids.automation_created(None),
       ],
       format!("automation `{automation}` already exists"),
     ),
@@ -1634,15 +1637,15 @@ fn errors() {
       format!("automation `{automation}` prompt is empty"),
     ),
     (
-      vec![ids.automation_created(Destination::NewThread)],
+      vec![ids.automation_created(None)],
       format!("project `{project}` not found"),
     ),
     (
-      vec![ids.project_created(), ids.automation_created(destination)],
+      vec![ids.project_created(), ids.automation_created(Some(thread))],
       format!("thread `{thread}` not found"),
     ),
     (
-      ids.thread([ids.thread_closed(), ids.automation_created(destination)]),
+      ids.thread([ids.thread_closed(), ids.automation_created(Some(thread))]),
       format!("thread `{thread}` is closed"),
     ),
     (
@@ -1654,9 +1657,7 @@ fn errors() {
           root: "/bar".into(),
         },
         elsewhere.thread_created(),
-        ids.automation_created(Destination::Thread {
-          thread: elsewhere.thread,
-        }),
+        ids.automation_created(Some(elsewhere.thread)),
       ],
       format!(
         "thread `{}` is not in project `{project}`",
@@ -1670,7 +1671,7 @@ fn errors() {
     (
       vec![
         ids.project_created(),
-        ids.automation_created(Destination::NewThread),
+        ids.automation_created(None),
         Event::AutomationPaused { id: automation },
         Event::AutomationPaused { id: automation },
       ],
@@ -1679,7 +1680,7 @@ fn errors() {
     (
       vec![
         ids.project_created(),
-        ids.automation_created(Destination::NewThread),
+        ids.automation_created(None),
         Event::AutomationResumed {
           id: automation,
           next: None,
@@ -1691,7 +1692,7 @@ fn errors() {
       ids.thread([
         sibling.thread_created(),
         ids.run_queued(),
-        ids.automation_created(Destination::NewThread),
+        ids.automation_created(None),
         Event::AutomationTriggered {
           id: automation,
           next: None,
@@ -1719,7 +1720,7 @@ fn errors() {
         Event::AutomationUpdated {
           id: automation,
           next: None,
-          spec: ids.spec(Destination::NewThread),
+          spec: ids.spec(),
         },
       ],
       format!("automation `{automation}` not found"),
@@ -1727,11 +1728,10 @@ fn errors() {
     (
       vec![
         ids.project_created(),
-        ids.automation_created(Destination::NewThread),
-        Event::AutomationUpdated {
+        ids.automation_created(None),
+        Event::AutomationThreaded {
           id: automation,
-          next: None,
-          spec: ids.spec(destination),
+          thread,
         },
       ],
       format!("thread `{thread}` not found"),

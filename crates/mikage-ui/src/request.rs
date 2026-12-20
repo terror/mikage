@@ -33,6 +33,7 @@ pub(crate) enum Request {
   EndSession(SessionId),
   Files(ProjectId, Option<ThreadId>),
   Open(Utf8PathBuf),
+  OpenAutomation(AutomationId),
   Pin {
     pinned: bool,
     thread: ThreadId,

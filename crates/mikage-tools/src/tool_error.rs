@@ -13,6 +13,10 @@ pub enum ToolError {
   Orchestrator { source: mikage_orchestration::Error },
   #[snafu(display("task `{task}` was not started from this thread"))]
   TaskNotOwned { task: TaskId },
+  #[snafu(display(
+    "{count} automations run in this thread: pass automation_id"
+  ))]
+  ThreadAutomations { count: usize },
   #[snafu(display("no thread or task `{id}`"))]
   ThreadNotFound { id: String },
   #[snafu(display(

@@ -61,21 +61,20 @@ impl Stage {
         self.emit(Event::AutomationResumed { id, next }, now);
       }
       AutomationAction::Run => {
-        let spec = automation.spec;
+        let thread = self.home(id, now)?;
 
-        let started = self.create(
-          None,
-          spec.config,
-          spec.harness,
-          spec.project,
+        self.outbox.send(Message::Select(Selection::Thread(thread)));
+
+        let started = self.start(
+          thread,
+          automation.spec.harness,
           Prompt {
             attachments: Vec::new(),
-            text: spec.prompt,
+            text: automation.spec.prompt,
           },
+          false,
           now,
         )?;
-
-        let thread = self.model.runs().get(&started.run)?.thread;
 
         self.emit(
           Event::AutomationTriggered {
@@ -252,8 +251,6 @@ impl Stage {
     prompt: Prompt,
     now: i64,
   ) -> Option<Wake> {
-    let thread = ThreadId::generate();
-
     let title = prompt
       .text
       .lines()
@@ -263,48 +260,9 @@ impl Stage {
       .take(TITLE)
       .collect::<String>();
 
-    let created = self.emit(
-      Event::ThreadCreated {
-        id: thread,
-        parent: None,
-        pending: true,
-        project,
-        worktree: script::worktree(&title),
-        title,
-      },
-      now,
-    );
-
-    if !created {
-      return None;
-    }
+    let thread = self.thread(base, config, &harness, project, title, now)?;
 
     self.outbox.send(Message::Select(Selection::Thread(thread)));
-
-    let mut defaults = self.model.settings().config(Some(project), &harness);
-
-    defaults.extend(config);
-
-    for (option, value) in defaults {
-      self.emit(
-        Event::ThreadConfigured {
-          id: thread,
-          option,
-          value,
-        },
-        now,
-      );
-    }
-
-    self.emit(
-      Event::WorktreeAdded {
-        base: Some(base.unwrap_or_else(|| "main".into())),
-        branch: Some(format!("mikage/{thread}")),
-        remote: Some(script::REMOTE.into()),
-        thread,
-      },
-      now,
-    );
 
     self.start(thread, harness, prompt, false, now)
   }
@@ -407,6 +365,11 @@ impl Stage {
       Request::EndSession(session) => return self.end(session, now),
       Request::Files(project, thread) => self.files(project, thread),
       Request::Open(root) => self.open(root, now),
+      Request::OpenAutomation(automation) => {
+        if let Some(thread) = self.home(automation, now) {
+          self.outbox.send(Message::Select(Selection::Thread(thread)));
+        }
+      }
       Request::Pin { pinned, thread } => self.pin(pinned, thread, now),
       Request::Probe(harness) => self.probe(harness.as_ref(), now),
       Request::Rename { thread, title } => self.rename(thread, title, now),
@@ -429,6 +392,36 @@ impl Stage {
     }
 
     None
+  }
+
+  fn home(&mut self, id: AutomationId, now: i64) -> Option<ThreadId> {
+    let automation = self.model.automations().get(&id)?.clone();
+
+    let live = automation.thread.filter(|thread| {
+      self.model.threads().get(thread).is_some_and(|thread| {
+        thread.state == ThreadState::Open
+          && thread.project == automation.spec.project
+      })
+    });
+
+    if live.is_some() {
+      return live;
+    }
+
+    let spec = automation.spec;
+
+    let thread = self.thread(
+      None,
+      spec.config,
+      &spec.harness,
+      spec.project,
+      spec.title,
+      now,
+    )?;
+
+    self.emit(Event::AutomationThreaded { id, thread }, now);
+
+    Some(thread)
   }
 
   pub(crate) fn new(outbox: Outbox) -> Self {
@@ -624,13 +617,13 @@ impl Stage {
         next,
         spec: AutomationSpec {
           config: BTreeMap::new(),
-          destination: Destination::Thread { thread },
           harness,
           project,
           prompt,
           schedule,
           title,
         },
+        thread: Some(thread),
       },
       now,
     );
@@ -886,6 +879,61 @@ impl Stage {
         session,
         transcript,
       })));
+  }
+
+  fn thread(
+    &mut self,
+    base: Option<String>,
+    config: BTreeMap<String, String>,
+    harness: &HarnessName,
+    project: ProjectId,
+    title: String,
+    now: i64,
+  ) -> Option<ThreadId> {
+    let thread = ThreadId::generate();
+
+    let created = self.emit(
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: true,
+        project,
+        worktree: script::worktree(&title),
+        title,
+      },
+      now,
+    );
+
+    if !created {
+      return None;
+    }
+
+    let mut defaults = self.model.settings().config(Some(project), harness);
+
+    defaults.extend(config);
+
+    for (option, value) in defaults {
+      self.emit(
+        Event::ThreadConfigured {
+          id: thread,
+          option,
+          value,
+        },
+        now,
+      );
+    }
+
+    self.emit(
+      Event::WorktreeAdded {
+        base: Some(base.unwrap_or_else(|| "main".into())),
+        branch: Some(format!("mikage/{thread}")),
+        remote: Some(script::REMOTE.into()),
+        thread,
+      },
+      now,
+    );
+
+    Some(thread)
   }
 
   fn update(&mut self, run: RunId, event: AgentEvent) {

@@ -569,10 +569,10 @@ Behaviour:
   --repository PATH | --no-project] [--harness NAME] [--title TITLE] [--json]
   PROMPT` saves an automation (`automation.create`) and prints its id, or
   `{"automation": ID}` with `--json`. Exactly one schedule flag is required;
-  `--at` takes an RFC 3339 timestamp with an offset. Without `--thread` each
-  run gets a new thread in the project at `--repository` (default: the
-  current directory), or with `--no-project` a new thread without a project
-  (`project.scratch`, opened on first use).
+  `--at` takes an RFC 3339 timestamp with an offset. `--thread` makes that
+  thread the automation's; without it the first run starts its thread in the
+  project at `--repository` (default: the current directory), or with
+  `--no-project` without a project (`project.scratch`, opened on first use).
   The harness defaults to the thread's harness, else the default harness
   (`settings.configure`); the title
   to the prompt's first line, cut to 60 characters.
@@ -584,8 +584,8 @@ Behaviour:
   NEXT  SCHEDULE  TITLE`, where STATUS is `active` or `paused`, NEXT is the
   next run as an RFC 3339 UTC timestamp or `-`, and SCHEDULE is `cron EXPR`,
   `every N minutes` or `once at TIMESTAMP`. `--json` prints an array of
-  objects with `id`, `next` (milliseconds), `paused`, `runs`, `skipped`
-  and `spec`.
+  objects with `id`, `next` (milliseconds), `paused`, `runs`, `skipped`,
+  `spec` and `thread` (null before the first run starts one).
 - `run [--json] AUTOMATION` runs it now and prints the thread id, or `{"run":
   RUN, "thread": THREAD}` with `--json`. `pause`, `resume` and `remove`
   take an id and print nothing (`automation.manage`). Server errors print as
@@ -2019,38 +2019,40 @@ Coverage:
 Automations
 -----------
 
-An automation sends a prompt on a schedule: to a new thread per run, or to one
-existing thread. Schedules are a 5-field cron expression in the server's local
-time, a fixed interval in minutes, or once at a timestamp.
+An automation sends a prompt on a schedule into its thread: the thread it was
+set up in, or the one its first run starts. Every run posts there, so the
+thread holds its history, and changing the automation is talking to the agent
+in it. Schedules are a 5-field cron expression in the server's local time, a
+fixed interval in minutes, or once at a timestamp.
 
 **`automation.create`** Save an automation.
 
 Behaviour:
 
-- `create-automation {spec}` with `spec` `{config, destination, harness,
-  project, prompt, schedule, title}` records `automation-created` with the next run
-  and answers `automation-created {automation}`. `destination` is
-  `new-thread` or `thread {thread}`; `schedule` is `cron {expression}`,
-  `interval {minutes}` or `once {at}` (milliseconds since the epoch).
-  `config` maps harness options (model, mode, effort) to values for the
-  threads a `new-thread` automation creates; a `thread` destination keeps
-  its thread's options.
+- `create-automation {spec, thread}` with `spec` `{config, harness, project,
+  prompt, schedule, title}` records `automation-created` with the next run
+  and the thread, and answers `automation-created {automation}`. `thread`
+  is optional: without it the first run starts one. `schedule` is `cron
+  {expression}`, `interval {minutes}` or `once {at}` (milliseconds since
+  the epoch). `config` maps harness options (model, mode, effort) to values
+  for a thread the automation starts; an existing thread keeps its options.
 - A cron expression must have 5 fields (```cron expression `EXPR` must have 5
   fields``); an invalid one fails with ```invalid cron expression `EXPR`:
   REASON``. `minutes` must be at least 1.
 - A schedule with no run after now, such as `once` in the past, fails with
   `schedule has no run in the future`. An unknown harness fails with
-  ```harness `NAME` not found``; a destination thread locked to another
-  harness with ```thread `ID` uses harness `NAME```. `State` rejects an
-  empty title or prompt (```automation `ID` title is empty``, ```automation `ID`
-  prompt is empty``), an unknown project, and a destination thread that is
-  missing, closed (```thread `ID` is closed``) or in another project
-  (```thread `ID` is not in project `PROJECT```).
+  ```harness `NAME` not found``; a thread locked to another harness with
+  ```thread `ID` uses harness `NAME```. `State` rejects an empty title or
+  prompt (```automation `ID` title is empty``, ```automation `ID` prompt is
+  empty``), an unknown project, and a thread that is missing, closed
+  (```thread `ID` is closed``) or in another project (```thread `ID` is not
+  in project `PROJECT```).
 - `update-automation {automation, spec}` replaces the spec, so a name,
-  prompt, schedule, destination, project, harness or options can change after
-  creation. It is checked as `create-automation` is and records
-  `automation-updated`. The next run is kept when the schedule is unchanged,
-  recomputed when it changed, and empty while paused.
+  prompt, schedule, project, harness or options can change after creation; the
+  thread stays. It is checked as `create-automation` is, against the
+  automation's thread, and records `automation-updated`. The next run is kept
+  when the schedule is unchanged, recomputed when it changed, and empty while
+  paused.
 
 Verify: `mikage automation add --cron '0 9 * * 1-5' --title foo bar` prints
 the id; `mikage automation list` shows it with its next run; `mikage
@@ -2066,6 +2068,8 @@ Coverage:
   (update keeps or recomputes the next run)
 - `crates/mikage-orchestration/src/formats.rs::migrations` (specs stored
   before `config` gain an empty one)
+- `crates/mikage-storage/src/migrations.rs::automation_thread` (a stored
+  `thread` destination becomes the automation's thread)
 - `tests/automation.rs::automation` (edit from the CLI)
 
 **`automation.fire`** Run an automation when it is due, or on demand.
@@ -2073,31 +2077,36 @@ Coverage:
 Behaviour:
 
 - The server checks automations when the earliest next run comes due, at least
-  once a minute. A due automation runs exactly as a user's send: for
-  `new-thread` one commit creates a thread titled with the automation's title
-  (`thread-created`, a worktree like `thread.create`), records
-  `thread-configured` for each entry of `config`, and queues the prompt
-  (`run-queued` with origin `automation`); for `thread` it queues the prompt
-  in that thread behind any running run. The same commit records
-  `automation-triggered {id, next, run, thread}`.
+  once a minute. A due automation runs exactly as a user's send: it queues the
+  prompt in its thread behind any running run (`run-queued` with origin
+  `automation`). When it has no thread, or its thread was closed or is in
+  another project, the same commit first starts one titled with the
+  automation's title (`thread-created`, a worktree like `thread.create`),
+  records `thread-configured` for each entry of `config` and
+  `automation-threaded {id, thread}`, so later runs post there too. The
+  commit records `automation-triggered {id, next, run, thread}`.
 - The next run follows the schedule: cron from now, an interval from the slot
   that was due (keeping its cadence and skipping slots that passed), and none
   after `once`.
 - A scheduled run into a thread whose previous run from this automation is
   still queued is skipped (`automation-skipped` with `the previous run is
   still queued`) instead of queueing a second copy. A run that cannot start
-  (a closed thread, a harness that is gone) is skipped with the error as its
-  reason. Each skip still advances the next run.
+  (a harness that is gone, a thread locked to another harness) is skipped with
+  the error as its reason. Each skip still advances the next run.
 - `run-automation {automation}` runs it now, even while paused, and answers
   `automation-triggered {run, thread}`. A run now resets an interval's cadence
   to start from now.
+- `open-automation {automation}` answers `automation-opened {thread}` with
+  its thread, first starting one as a run would when it has none or it was
+  closed.
 
-Verify: `mikage automation run ID` prints the run and thread; `t show
-THREAD` shows the prompt answered `bar`.
+Verify: `mikage automation run ID` prints the thread; `t show THREAD` shows
+the prompt answered `bar`; a second `run` prints the same thread.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::automation`
+- `crates/mikage-orchestration/src/orchestrator.rs::automation` (runs and
+  `open-automation` share the thread; a closed one is replaced)
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_thread`
 - `tests/automation.rs::automation` (run now from the CLI)
 - `crates/mikage-protocol/src/schedule.rs::advance`
@@ -2127,7 +2136,7 @@ run; a paused automation never runs on schedule. Pausing twice fails with
 `automation-resumed` with the next run after now, or fails with `schedule has
 no run in the future`; resuming one that is not paused fails with
 ```automation `ID` is not paused``. `delete-automation` records
-`automation-deleted`; its threads and runs stay. An unknown id fails with
+`automation-deleted`; its thread and runs stay. An unknown id fails with
 ```automation `ID` not found``.
 
 Verify: `mikage automation pause ID`, `resume ID` and `remove ID`, then
@@ -2305,14 +2314,13 @@ Coverage:
 Behaviour: arguments `prompt`, `schedule` (`{"type": "cron", "expression":
 EXPR}`, `{"type": "interval", "minutes": N}` or `{"type": "once", "at":
 RFC3339}`), `title` (default: the prompt's first line, cut to 60
-characters), `harness` (default: the caller's), `this_thread` (default
-`true`: each run posts in the caller's thread; `false`: a new thread per run),
-`options` (harness options for the threads a new-thread automation starts;
-default: none, so the settings apply) and `request_id`. Runs
-`automation.create` in the caller's project and returns `automation_id`,
-`title`, `prompt`, `harness`, `options`, `schedule` (as `cli.automation` lists
-it), `next_run` (RFC 3339 UTC or null), `paused` and `thread_id` (null for a
-new thread per run). Schedule errors are the
+characters), `harness` (default: the caller's), `options` (harness options
+for a thread the automation starts after the caller's is closed; default:
+none, so the settings apply) and `request_id`. Runs `automation.create` in
+the caller's project with the caller's thread as the automation's, and returns
+`automation_id`, `title`, `prompt`, `harness`, `options`, `schedule` (as
+`cli.automation` lists it), `next_run` (RFC 3339 UTC or null), `paused` and
+`thread_id` (null before a first run starts one). Schedule errors are the
 `automation.create` messages, and `minutes must be at least 1`.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
@@ -2337,10 +2345,11 @@ Coverage:
 **`mcp.update_automation`** Tool: change an automation in the caller's
 project.
 
-Behaviour: `automation_id`, then any of `title`, `prompt`, `schedule`,
-`harness`, `options` (replaces them), `this_thread` (`true`: runs post in
-the caller's thread; `false`: a new thread per run) and `paused`; fields
-left out keep their value. Runs `update-automation` (`automation.create`),
+Behaviour: `automation_id` (default: the one automation whose thread is the
+caller's; with none or several it fails with ``N automations run in this
+thread: pass automation_id``), then any of `title`, `prompt`, `schedule`,
+`harness`, `options` (replaces them) and `paused`; fields left out keep
+their value. Runs `update-automation` (`automation.create`),
 then `pause-automation` or `resume-automation` when `paused` changes, and
 returns the fields `mcp.create_automation` returns. An id that is unknown or
 belongs to another project fails with ``automation \`ID\` not found``; other
@@ -3333,8 +3342,8 @@ Behaviour:
   project (`thread.create`) with the harness and options picked in the box,
   as the hero applies its picks, and its attachments, and opens it. The first
   prompt is the request, a blank line, then instructions: set it up with
-  `create_automation` (`mcp.create_automation`), post runs in this thread
-  unless each should start fresh (`this_thread: false`), pass the picked
+  `create_automation` (`mcp.create_automation`), runs post in this thread,
+  where the user changes it by talking to the agent, pass the picked
   harness and options (`Pass harness: "NAME" and options: {…}`, the
   settings' values with the picks over them; no options when there are none)
   so runs use them, confirm the title and schedule, and do the work now only
@@ -3347,35 +3356,46 @@ Behaviour:
   failures`) and `Update dependencies` (`Every Monday, update dependencies
   and open a PR`). Pressing one puts its request in the box and focuses it;
   nothing is sent.
-- With automations, the templates give way to one row per automation in id
-  order (`automation-ID`), divided by hairlines: a clock glyph (a pause glyph
+- With automations, the templates give way to `Scheduled` with three pills
+  on its right, `automation-filter-active`, `automation-filter-paused` and
+  `automation-filter-all` (`Active`, `Paused`, `All`; `Active` until
+  another is pressed, for as long as the app runs), then one row per
+  automation the filter keeps, in id order (`automation-ID`), divided by
+  hairlines: a clock glyph (a pause glyph
   when paused), the title, and a line joining the schedule in words (`Every 6
   hours`, `Daily at 2:00 AM`, `Weekdays at 9:30 AM`, `Mondays at …`, `Mon,
   Wed, Fri at …`, `Hourly at :05`, `Once at TIME`, else `Cron EXPR`),
   `Next run in DURATION` (`Running now` while its last run is queued or
   running, `Not scheduled` with no next run), `Skipped the last run` after a
   skip (the reason is the row's tooltip) and the project. A paused row is
-  muted and leads with `Paused`.
-- Pressing a row changes the automation through an agent: it opens the
-  automation's thread when runs post in one that is open, else the
-  automation's project's hero with `Change the automation “TITLE” ` in the
-  composer, focused and not sent, for the user to finish. There is no form.
+  muted and leads with `Paused`. When the filter keeps none,
+  `automations-none` reads `Nothing on the clock` over `Describe what should
+  run above and an agent will set it up.`, or for `Paused` `No paused
+  automations` over `An automation you pause waits here until you resume
+  it.`
+- Pressing a row opens the automation's thread, where its runs and the
+  conversation that set it up are, and focuses the composer: changing the
+  automation is talking to the agent there. When it has no thread yet, or its
+  thread was closed, `open-automation` (`automation.fire`) starts one and
+  the app opens it. There is no form.
 - Hovering a row shows `automation-ID/menu` (`Actions for TITLE`): `Run now`
   runs it now, `Pause` or `Resume` (`automation.manage`), and `Delete`
   deletes it without asking.
 - The web demo seeds three automations, one skipped and one paused, and
   answers every action.
 
-Verify: `--scene automations`, `automations-empty`, `automations-picker` and
-`automation-setup`; UI script: tap `automation-example-0`, tap
+Verify: `--scene automations`, `automations-empty`, `automations-picker`,
+`automation-setup` and `automation-thread` (a setup thread with a run of its
+automation); UI script on `--scene automations`: tap
+`automation-filter-paused` and only the paused row is listed. UI script: tap `automation-example-0`, tap
 `automation-submit`: the app opens a new thread whose first message starts
 `Every weekday at 9am, summarise yesterday's commits`.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::automation` (setting up with the picked
-  harness and options, no project, and changing through a thread or a
-  pre-filled composer)
+  harness and options, no project, and opening the automation's thread or
+  asking the server for one)
 - `crates/mikage-ui/src/view.rs::nav` (the picker opens from the box)
 - `crates/mikage-ui/src/component/automations.rs::words`
 - `crates/mikage-ui/src/component/automations.rs::upcoming`

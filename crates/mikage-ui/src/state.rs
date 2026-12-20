@@ -15,6 +15,7 @@ pub(crate) struct State {
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) attachments: Vec<Attachment>,
   pub(crate) automation_draft: AutomationDraft,
+  pub(crate) automation_filter: AutomationFilter,
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) behind: bool,
@@ -348,36 +349,6 @@ impl State {
           .map(|probe| probe.options.as_slice())
       })
       .unwrap_or_default()
-  }
-
-  pub(crate) fn change_automation(&mut self, id: AutomationId) {
-    let Some(spec) = self
-      .model
-      .automations()
-      .get(&id)
-      .map(|automation| automation.spec.clone())
-    else {
-      return;
-    };
-
-    let linked = match spec.destination {
-      Destination::NewThread => None,
-      Destination::Thread { thread } => self
-        .model
-        .threads()
-        .get(&thread)
-        .filter(|linked| linked.state == ThreadState::Open)
-        .map(|_| thread),
-    };
-
-    if let Some(thread) = linked {
-      self.select(Selection::Thread(thread));
-      return;
-    }
-
-    self.select(Selection::Project(spec.project));
-
-    self.composer = TextEdit::new(AutomationDraft::change(&spec));
   }
 
   fn choices(&self) -> (Option<&HarnessName>, &BTreeMap<String, String>) {
@@ -1310,6 +1281,7 @@ impl State {
       asked: HashMap::new(),
       attachments: Vec::new(),
       automation_draft: AutomationDraft::default(),
+      automation_filter: AutomationFilter::default(),
       badge: 0,
       base: None,
       behind: false,
@@ -1401,6 +1373,26 @@ impl State {
 
   pub(crate) fn offline(&self) -> bool {
     self.link == Link::Offline
+  }
+
+  pub(crate) fn open_automation(&mut self, id: AutomationId) {
+    let Some(automation) = self.model.automations().get(&id) else {
+      return;
+    };
+
+    let home = automation.thread.filter(|thread| {
+      self.model.threads().get(thread).is_some_and(|thread| {
+        thread.state == ThreadState::Open
+          && thread.project == automation.spec.project
+      })
+    });
+
+    match home {
+      Some(thread) => self.select(Selection::Thread(thread)),
+      None => {
+        self.request(Request::OpenAutomation(id));
+      }
+    }
   }
 
   pub(crate) fn open_diff(&mut self, scope: Scope, path: Option<String>) {
@@ -3366,7 +3358,6 @@ pub(crate) mod tests {
 
     let spec = AutomationSpec {
       config: BTreeMap::new(),
-      destination: Destination::NewThread,
       harness: "foo".parse().unwrap(),
       project: state.project().unwrap(),
       prompt: "bar".into(),
@@ -3382,19 +3373,14 @@ pub(crate) mod tests {
 
     let linked = AutomationId::generate();
 
-    for (id, destination) in [
-      (automation, Destination::NewThread),
-      (linked, Destination::Thread { thread: main }),
-    ] {
+    for (id, thread) in [(automation, None), (linked, Some(main))] {
       state
         .model
         .apply(&Event::AutomationCreated {
           id,
           next: None,
-          spec: AutomationSpec {
-            destination,
-            ..spec.clone()
-          },
+          spec: spec.clone(),
+          thread,
         })
         .unwrap();
     }
@@ -3438,19 +3424,13 @@ pub(crate) mod tests {
 
     assert_eq!(state.project(), Some(spec.project));
 
-    state.change_automation(linked);
+    state.open_automation(linked);
 
     assert_eq!(state.selection, Selection::Thread(main));
 
-    state.change_automation(automation);
+    state.open_automation(automation);
 
-    assert_eq!(
-      (state.selection, state.composer.text.as_str()),
-      (
-        Selection::Project(spec.project),
-        "Change the automation “baz” "
-      ),
-    );
+    assert_eq!(state.selection, Selection::Thread(main));
 
     assert_eq!(
       *requests.lock().unwrap(),
@@ -3474,9 +3454,9 @@ pub(crate) mod tests {
                    create_automation tool: pick the schedule (cron in the \
                    server's local time, an interval or once), a short title, \
                    and a prompt that does the work on its own each run. Runs \
-                   post in this thread unless each one should start fresh in \
-                   its own worktree (this_thread: false). Pass harness: \
-                   \"foo\" and options: {\"mode\":\"baz\",\"model\":\"bar\"} \
+                   post in this thread, where I change the automation by \
+                   talking to you. Pass harness: \"foo\" and options: \
+                   {\"mode\":\"baz\",\"model\":\"bar\"} \
                    so each run uses the harness, model and permissions I \
                    picked. Then confirm the title and schedule back to me in \
                    a sentence or two. Don't do the work now unless I ask for \
@@ -3485,6 +3465,7 @@ pub(crate) mod tests {
           },
         },
         Request::Scratch { select: false },
+        Request::OpenAutomation(automation),
       ],
     );
   }

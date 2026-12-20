@@ -92,7 +92,6 @@ pub(crate) fn automations(
   let spec = |project, title: &str, harness: &str, prompt: &str, schedule| {
     AutomationSpec {
       config: BTreeMap::new(),
-      destination: Destination::NewThread,
       harness: harness.parse().unwrap(),
       project,
       prompt: prompt.into(),
@@ -148,11 +147,13 @@ pub(crate) fn automations(
       id: dependencies,
       next: next(&dependencies_spec.schedule),
       spec: dependencies_spec,
+      thread: None,
     },
     Event::AutomationCreated {
       id: commits,
       next: next(&commits_spec.schedule),
       spec: commits_spec.clone(),
+      thread: None,
     },
     Event::AutomationSkipped {
       id: commits,
@@ -165,6 +166,7 @@ pub(crate) fn automations(
       id: links,
       next: next(&links_spec.schedule),
       spec: links_spec,
+      thread: None,
     },
     Event::AutomationPaused { id: links },
   ]

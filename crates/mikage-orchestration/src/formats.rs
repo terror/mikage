@@ -552,9 +552,8 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     }),
   );
 
-  let automation = |destination, schedule| AutomationSpec {
+  let automation = |schedule| AutomationSpec {
     config: [("foo".into(), "bar".into())].into(),
-    destination,
     harness: "foo".parse().unwrap(),
     project,
     prompt: "bar".into(),
@@ -566,32 +565,25 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::AutomationCreated {
       id: id(1),
       next: Some(Timestamp::from(0)),
-      spec: automation(
-        Destination::NewThread,
-        Schedule::Cron {
-          expression: "0 9 * * *".parse().unwrap(),
-        },
-      ),
+      spec: automation(Schedule::Cron {
+        expression: "0 9 * * *".parse().unwrap(),
+      }),
+      thread: None,
     },
     Event::AutomationCreated {
       id: id(2),
       next: Some(Timestamp::from(0)),
-      spec: automation(
-        Destination::Thread { thread },
-        Schedule::Interval {
-          minutes: NonZeroU32::MIN,
-        },
-      ),
+      spec: automation(Schedule::Interval {
+        minutes: NonZeroU32::MIN,
+      }),
+      thread: Some(thread),
     },
     Event::AutomationUpdated {
       id: id(2),
       next: None,
-      spec: automation(
-        Destination::Thread { thread },
-        Schedule::Once {
-          at: Timestamp::from(0),
-        },
-      ),
+      spec: automation(Schedule::Once {
+        at: Timestamp::from(0),
+      }),
     },
     Event::AutomationPaused { id: id(2) },
     Event::AutomationResumed {
@@ -603,6 +595,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       next: Some(Timestamp::from(0)),
       reason: "foo".into(),
     },
+    Event::AutomationThreaded { id: id(1), thread },
     Event::RunQueued {
       attachments: Vec::new(),
       id: id(11),

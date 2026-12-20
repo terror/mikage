@@ -32,19 +32,18 @@ pub use self::{
   client_message::ClientMessage, command::Command, command_id::CommandId,
   commit_state::CommitState, config_option::ConfigOption,
   config_value::ConfigValue, cron::Cron, cron_error::CronError,
-  definition::Definition, destination::Destination, diff_options::DiffOptions,
-  diff_scope::DiffScope, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, harness_info::HarnessInfo,
-  harness_name::HarnessName, harness_name_error::HarnessNameError,
-  hello::Hello, item::Item, kind::Kind, notification::Notification,
-  origin::Origin, pane::Pane, plan_entry::PlanEntry, plan_status::PlanStatus,
-  probe::Probe, probe_status::ProbeStatus, project::Project,
-  project_id::ProjectId, prompt_text::PromptText,
-  prompt_text_error::PromptTextError, record::Record, resolved::Resolved,
-  response::Response, risk::Risk, run::Run, run_id::RunId, run_state::RunState,
-  schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
-  server_message::ServerMessage, session::Session, session_id::SessionId,
-  session_state::SessionState, setting_key::SettingKey,
+  definition::Definition, diff_options::DiffOptions, diff_scope::DiffScope,
+  event::Event, exposure::Exposure, file_change::FileChange,
+  file_diff::FileDiff, harness_info::HarnessInfo, harness_name::HarnessName,
+  harness_name_error::HarnessNameError, hello::Hello, item::Item, kind::Kind,
+  notification::Notification, origin::Origin, pane::Pane,
+  plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
+  probe_status::ProbeStatus, project::Project, project_id::ProjectId,
+  prompt_text::PromptText, prompt_text_error::PromptTextError, record::Record,
+  resolved::Resolved, response::Response, risk::Risk, run::Run, run_id::RunId,
+  run_state::RunState, schedule::Schedule, scope::Scope, scope::ScopeKind,
+  scope_error::ScopeError, server_message::ServerMessage, session::Session,
+  session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
   setting_key::SettingKind, setting_key_error::SettingKeyError,
   setting_value::SettingValue, settings::Settings, skew::Skew,
   slash_command::SlashCommand, state::State, state_error::StateError,
@@ -86,7 +85,6 @@ mod config_value;
 mod cron;
 mod cron_error;
 mod definition;
-mod destination;
 mod diff_options;
 mod diff_scope;
 mod event;

@@ -66,7 +66,6 @@ mod tests {
 
     let spec = |project: ProjectId, title: &str| AutomationSpec {
       config: BTreeMap::new(),
-      destination: Destination::NewThread,
       harness: "foo".parse().unwrap(),
       project,
       prompt: "bar".into(),
@@ -91,11 +90,13 @@ mod tests {
         id: foo,
         next: Some(Timestamp::from(0)),
         spec: spec(project, "foo"),
+        thread: None,
       },
       Event::AutomationCreated {
         id: bar,
         next: None,
         spec: spec(other, "bar"),
+        thread: None,
       },
     ] {
       state.apply(&event).unwrap();

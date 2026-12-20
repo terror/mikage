@@ -26,12 +26,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
   let body = if automations.is_empty() {
     templates(theme)
   } else {
-    list(
-      theme,
-      automations
-        .iter()
-        .map(|(id, automation)| entry(s, theme, *id, automation, now)),
-    )
+    scheduled(s, theme, now)
   };
 
   col()
@@ -216,9 +211,45 @@ fn entry(
   };
 
   entry.on_press(move |s: &mut State, tx: &mut Tx| {
-    s.change_automation(id);
+    s.open_automation(id);
     tx.focus_when_shown("composer", false);
   })
+}
+
+fn filters(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  row()
+    .key("automation-filter")
+    .gap(space::SPACE_1)
+    .center_y()
+    .children(AutomationFilter::ALL.map(|filter| {
+      let selected = s.automation_filter == filter;
+
+      let (font, ink, fill) = if selected {
+        (typography::UI_STRONG, p.ink, p.fill_selected)
+      } else {
+        (typography::UI, p.ink_secondary, Color::TRANSPARENT)
+      };
+
+      el()
+        .key(format!("automation-filter-{}", filter.key()))
+        .h(28.0)
+        .px(space::SPACE_3)
+        .center()
+        .radius(radius::FULL)
+        .fill(fill)
+        .hover_fill(if selected {
+          p.fill_selected
+        } else {
+          p.fill_hover
+        })
+        .press_fill(p.fill_press)
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .label(filter.name())
+        .child(text(filter.name()).font(font).color(ink))
+        .on_press(move |s: &mut State| s.automation_filter = filter)
+    }))
 }
 
 fn item(
@@ -286,6 +317,59 @@ pub(crate) fn name(s: &State, project: ProjectId) -> String {
     .projects()
     .get(&project)
     .map_or_else(String::new, |project| project.name.clone())
+}
+
+fn scheduled(s: &State, theme: &Theme, now: i64) -> El {
+  let p = theme.palette;
+
+  let filter = s.automation_filter;
+
+  let rows = s
+    .model
+    .automations()
+    .iter()
+    .filter(|(_, automation)| filter.keep(automation))
+    .map(|(id, automation)| entry(s, theme, *id, automation, now))
+    .collect::<Vec<El>>();
+
+  let body = if rows.is_empty() {
+    let (title, description) = filter.empty();
+
+    col()
+      .key("automations-none")
+      .w_full()
+      .px(space::SPACE_4)
+      .py(space::SPACE_3)
+      .gap(space::SPACE_0_5)
+      .child(text(title).font(TITLE).color(p.ink_secondary))
+      .child(
+        text(description)
+          .font(typography::UI)
+          .color(p.ink_tertiary)
+          .wrap()
+          .w_full(),
+      )
+  } else {
+    list(theme, rows)
+  };
+
+  col()
+    .w_full()
+    .gap(space::SPACE_2)
+    .child(
+      row()
+        .w_full()
+        .pl(space::SPACE_4)
+        .center_y()
+        .child(
+          text("Scheduled")
+            .font(typography::UI_STRONG)
+            .color(p.ink_secondary)
+            .grow(1.0),
+        )
+        .child(filters(s, theme)),
+    )
+    .child(body)
 }
 
 fn templates(theme: &Theme) -> El {
@@ -375,7 +459,6 @@ mod tests {
         skipped: None,
         spec: AutomationSpec {
           config: BTreeMap::new(),
-          destination: Destination::NewThread,
           harness: "foo".parse().unwrap(),
           project: ProjectId::generate(),
           prompt: "bar".into(),
@@ -384,6 +467,7 @@ mod tests {
           },
           title: "baz".into(),
         },
+        thread: None,
       };
 
       assert_eq!(super::upcoming(&automation, 1_000_000), expected);

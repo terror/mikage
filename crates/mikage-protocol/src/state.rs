@@ -46,9 +46,12 @@ impl State {
       Event::ApprovalResolved { id, response } => {
         self.approval_resolved(*id, response)
       }
-      Event::AutomationCreated { id, next, spec } => {
-        self.automation_created(*id, *next, spec)
-      }
+      Event::AutomationCreated {
+        id,
+        next,
+        spec,
+        thread,
+      } => self.automation_created(*id, *next, spec, *thread),
       Event::AutomationDeleted { id } => self.automation_deleted(*id),
       Event::AutomationPaused { id } => self.automation_paused(*id),
       Event::AutomationResumed { id, next } => {
@@ -56,6 +59,9 @@ impl State {
       }
       Event::AutomationSkipped { id, next, reason } => {
         self.automation_skipped(*id, *next, reason)
+      }
+      Event::AutomationThreaded { id, thread } => {
+        self.automation_threaded(*id, *thread)
       }
       Event::AutomationTriggered {
         id,

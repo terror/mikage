@@ -136,10 +136,11 @@ impl Client {
   pub async fn create_automation(
     &self,
     spec: AutomationSpec,
+    thread: Option<ThreadId>,
   ) -> Result<AutomationId> {
     self
       .call(
-        Command::CreateAutomation { spec },
+        Command::CreateAutomation { spec, thread },
         pick!(Response::AutomationCreated { automation } => automation),
       )
       .await
@@ -286,6 +287,18 @@ impl Client {
   #[must_use]
   pub fn hello(&self) -> &Hello {
     &self.hello
+  }
+
+  pub async fn open_automation(
+    &self,
+    automation: AutomationId,
+  ) -> Result<ThreadId> {
+    self
+      .call(
+        Command::OpenAutomation { automation },
+        pick!(Response::AutomationOpened { thread } => thread),
+      )
+      .await
   }
 
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {

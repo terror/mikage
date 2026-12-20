@@ -104,6 +104,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
   ("attachments", |s| detached(s, attachments)),
   ("automation-setup", |s| detached(s, automation_setup)),
+  ("automation-thread", |s| detached(s, automation_thread)),
   ("automations", |s| detached(s, automations)),
   ("automations-empty", |s| detached(s, automations_empty)),
   ("automations-picker", |s| detached(s, automations_picker)),
@@ -290,8 +291,8 @@ pub(crate) fn automation_setup(s: &mut State) {
         tool(ToolCallStatus::Completed, "create_automation"),
         message(
           "Done. “Summarise yesterday's commits” runs on weekdays at 9:00 AM \
-           server time and posts in this thread. Pause, change or delete it \
-           from Automations.",
+           server time and posts in this thread. Tell me here to change it; \
+           pause or delete it from Automations.",
         ),
       ],
     )),
@@ -300,6 +301,89 @@ pub(crate) fn automation_setup(s: &mut State) {
   );
 
   s.select(Selection::Thread(thread));
+}
+
+pub(crate) fn automation_thread(s: &mut State) {
+  automation_setup(s);
+
+  let Selection::Thread(thread) = s.selection else {
+    return;
+  };
+
+  let now = unix_ms();
+
+  let session = s
+    .model
+    .sessions()
+    .iter()
+    .find(|(_, session)| session.thread == thread)
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  let spec = AutomationSpec {
+    config: BTreeMap::new(),
+    harness: s.model.sessions()[&session].harness.clone(),
+    project: s.model.threads()[&thread].project,
+    prompt: "Summarise yesterday's commits on master in a few bullets.".into(),
+    schedule: Schedule::Cron {
+      expression: "0 9 * * 1-5".parse().unwrap(),
+    },
+    title: "Summarise yesterday's commits".into(),
+  };
+
+  let automation = AutomationId::generate();
+
+  let run = id_at(now - MINUTE);
+
+  let events = [
+    Event::AutomationCreated {
+      id: automation,
+      next: spec.schedule.next(Timestamp::from(now), &Utc),
+      spec: spec.clone(),
+      thread: Some(thread),
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: run,
+      origin: Origin::Automation { automation },
+      prompt: spec.prompt.clone(),
+      steer: false,
+      thread,
+    },
+    Event::RunStarted {
+      id: run,
+      prompt: spec.prompt.clone(),
+      session,
+    },
+    Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::EndTurn,
+      transcript: vec![message(
+        "- Lay the app out for phones and size the site's demo for them\n\
+         - Glide transcript folds open and shut\n\
+         - Set the app icon once the first frame is ready",
+      )]
+      .into(),
+    },
+    Event::AutomationTriggered {
+      id: automation,
+      next: spec.schedule.next(Timestamp::from(now), &Utc),
+      run,
+      thread,
+    },
+  ];
+
+  for event in events {
+    apply(s, &event);
+  }
+
+  s.timings.insert(
+    run,
+    Timing {
+      ended: Some(now - 30 * 1000),
+      started: now - MINUTE,
+    },
+  );
 }
 
 pub(crate) fn automations(s: &mut State) {

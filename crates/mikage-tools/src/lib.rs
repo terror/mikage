@@ -3,8 +3,8 @@ use {
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Command, CommandId, CronError,
-    Destination, HarnessName, Item, Response, Run, RunState, Schedule, State,
-    TaskId, TaskState, ThreadId, ThreadState, TimestampError,
+    HarnessName, Item, Response, Run, RunState, Schedule, State, TaskId,
+    TaskState, ThreadId, ThreadState, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,
@@ -84,16 +84,6 @@ fn descends(state: &State, thread: ThreadId, ancestor: ThreadId) -> bool {
     state.threads().get(thread).and_then(|thread| thread.parent)
   })
   .any(|thread| thread == ancestor)
-}
-
-fn destination(caller: &Caller, this_thread: bool) -> Destination {
-  if this_thread {
-    Destination::Thread {
-      thread: caller.thread,
-    }
-  } else {
-    Destination::NewThread
-  }
 }
 
 pub fn registry(orchestrator: &Orchestrator) -> Registry {

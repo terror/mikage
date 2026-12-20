@@ -6,6 +6,7 @@ impl State {
     id: AutomationId,
     next: Option<Timestamp>,
     spec: &AutomationSpec,
+    thread: Option<ThreadId>,
   ) -> Result<(), StateError> {
     ensure! {
       !self.automations.contains_key(&id),
@@ -13,6 +14,10 @@ impl State {
     }
 
     self.check_automation(id, spec)?;
+
+    if let Some(thread) = thread {
+      self.check_automation_thread(spec.project, thread)?;
+    }
 
     self.automations.insert(
       id,
@@ -22,6 +27,7 @@ impl State {
         runs: Vec::new(),
         skipped: None,
         spec: spec.clone(),
+        thread,
       },
     );
 
@@ -92,6 +98,20 @@ impl State {
     Ok(())
   }
 
+  pub(super) fn automation_threaded(
+    &mut self,
+    id: AutomationId,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let project = self.automation(id)?.spec.project;
+
+    self.check_automation_thread(project, thread)?;
+
+    self.automation(id)?.thread = Some(thread);
+
+    Ok(())
+  }
+
   pub(super) fn automation_triggered(
     &mut self,
     id: AutomationId,
@@ -151,21 +171,27 @@ impl State {
       state_error::ProjectNotFound { id: spec.project },
     }
 
-    if let Destination::Thread { thread } = spec.destination {
-      let candidate = self
-        .threads
-        .get(&thread)
-        .context(state_error::ThreadNotFound { id: thread })?;
+    Ok(())
+  }
 
-      ensure! {
-        candidate.state == ThreadState::Open,
-        state_error::ThreadClosed { id: thread },
-      }
+  fn check_automation_thread(
+    &self,
+    project: ProjectId,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let candidate = self
+      .threads
+      .get(&thread)
+      .context(state_error::ThreadNotFound { id: thread })?;
 
-      ensure! {
-        candidate.project == spec.project,
-        state_error::ThreadProject { project: spec.project, thread },
-      }
+    ensure! {
+      candidate.state == ThreadState::Open,
+      state_error::ThreadClosed { id: thread },
+    }
+
+    ensure! {
+      candidate.project == project,
+      state_error::ThreadProject { project, thread },
     }
 
     Ok(())

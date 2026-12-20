@@ -23,13 +23,13 @@ fn automation() {
       "skipped": null,
       "spec": {
         "config": {},
-        "destination": {"type": "new-thread"},
         "harness": "claude-code",
         "project": listed[0]["spec"]["project"],
         "prompt": "bar",
         "schedule": {"type": "interval", "minutes": 60},
         "title": "foo",
       },
+      "thread": null,
     }]),
   );
 
@@ -40,7 +40,6 @@ fn automation() {
     automation(&["list", "--json"]).json()[0]["spec"],
     json!({
       "config": {},
-      "destination": {"type": "new-thread"},
       "harness": "claude-code",
       "project": listed[0]["spec"]["project"],
       "prompt": "bar",
