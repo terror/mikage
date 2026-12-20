@@ -67,7 +67,6 @@ use {
     split::Split,
     spot::Spot,
     state::State,
-    template::Template,
     terminal::Terminal,
     terminal_link::TerminalLink,
     theme::{
@@ -83,6 +82,7 @@ use {
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Utc,
+  mikage_prompts::Template,
   mikage_protocol::{
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, ApprovalState, Attachment, AuthKind, AuthMethod,
@@ -95,10 +95,6 @@ use {
     Support, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
     Timestamp, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
     Update, WorktreeState,
-  },
-  minijinja::{
-    AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
-    value::Serde,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -228,7 +224,6 @@ mod source;
 mod split;
 mod spot;
 mod state;
-mod template;
 mod terminal;
 mod terminal_link;
 mod theme;

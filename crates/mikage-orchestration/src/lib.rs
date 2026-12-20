@@ -1,15 +1,15 @@
 use {
   self::{
-    commit_prompt::CommitPrompt, effect::Effect, excerpt::Excerpt,
-    github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn, live::Live,
-    prompt::Prompt, pull_request_prompt::PullRequestPrompt,
-    repository::Repository, secrets::Secrets, setup::Setup, snapshot::Snapshot,
-    step_group::StepGroup, stream::Stream, summarizing::Summarizing,
-    summary_prompt::SummaryPrompt, template::Template,
+    commit_prompt::CommitPrompt, effect::Effect, github::GitHub,
+    handoff::Handoff, handoff_turn::HandoffTurn, live::Live, prompt::Prompt,
+    pull_request_prompt::PullRequestPrompt, repository::Repository,
+    secrets::Secrets, setup::Setup, snapshot::Snapshot, step_group::StepGroup,
+    stream::Stream, summarizing::Summarizing, summary_prompt::SummaryPrompt,
     title_prompt::TitlePrompt,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
+  mikage_prompts::Template,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind, Automation,
     AutomationId, AutomationSpec, Capability, Change, Command, CommandId,
@@ -26,24 +26,19 @@ use {
     Opened, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome, Versions,
   },
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
-  minijinja::{
-    AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
-    value::Serde,
-  },
   serde::{Deserialize, Serialize},
   serde_json::Value,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    fmt::{self, Display, Formatter},
     io::{self, Write},
     ops::Range,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::PathBuf,
     process,
     string::FromUtf8Error,
-    sync::{Arc, LazyLock, Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
   },
   strum::VariantNames,
@@ -66,7 +61,6 @@ mod commit_prompt;
 mod delegation;
 mod effect;
 mod error;
-mod excerpt;
 #[cfg(any(test, feature = "fixture"))]
 mod fixture;
 #[cfg(test)]
@@ -89,7 +83,6 @@ mod stream;
 mod subscription;
 mod summarizing;
 mod summary_prompt;
-mod template;
 mod timing;
 mod title_prompt;
 mod tool_server;

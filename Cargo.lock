@@ -2381,12 +2381,12 @@ dependencies = [
  "chrono",
  "gix",
  "indoc",
+ "mikage-prompts",
  "mikage-protocol",
  "mikage-provider",
  "mikage-provider-acp",
  "mikage-provider-pi",
  "mikage-storage",
- "minijinja",
  "serde",
  "serde_json",
  "snafu",
@@ -2394,6 +2394,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "mikage-prompts"
+version = "0.1.0"
+dependencies = [
+ "minijinja",
+ "serde",
 ]
 
 [[package]]
@@ -2490,8 +2498,8 @@ version = "0.1.0"
 dependencies = [
  "mikage-mcp",
  "mikage-orchestration",
+ "mikage-prompts",
  "mikage-protocol",
- "minijinja",
  "rmcp",
  "serde",
  "serde_json",
@@ -2509,8 +2517,8 @@ dependencies = [
  "ghostty-vt",
  "indoc",
  "mikage-client",
+ "mikage-prompts",
  "mikage-protocol",
- "minijinja",
  "portable-pty",
  "rune",
  "rune-kit",

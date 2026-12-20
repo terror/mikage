@@ -1,16 +1,13 @@
 use {
   mikage_mcp::{Caller, Registry, TypedTool},
   mikage_orchestration::Orchestrator,
+  mikage_prompts::Template,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Change, Command, CommandId,
     CronError, Exposure, HarnessName, Item, Kind, PromptText, Response, Risk,
     Run, RunId, RunState, Schedule, Scope, ScopeKind, SettingKey,
     SettingKeyError, SettingValue, State, TaskId, TaskState, ThreadId,
     ThreadState, Timestamp, TimestampError,
-  },
-  minijinja::{
-    AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
-    value::Serde,
   },
   rmcp::{
     model::ToolAnnotations,
@@ -23,7 +20,7 @@ use {
     convert::Infallible,
     future::{self, Future},
     num::NonZeroU32,
-    sync::{Arc, LazyLock},
+    sync::Arc,
     time::Duration,
   },
   tokio::sync::watch,
@@ -41,7 +38,7 @@ pub use self::{
 
 use self::{
   instructions::Instructions, schedule_argument::ScheduleArgument,
-  status::Status, summary::Summary, template::Template, workspace::Workspace,
+  status::Status, summary::Summary, workspace::Workspace,
 };
 
 #[cfg(test)]
@@ -63,7 +60,6 @@ mod schedule_argument;
 mod send_message;
 mod status;
 mod summary;
-mod template;
 #[cfg(test)]
 mod testing;
 mod tool_error;

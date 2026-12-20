@@ -5,6 +5,7 @@ pub(crate) struct TitlePrompt<'a> {
   pub(crate) attachments: &'a [String],
   pub(crate) message: &'a str,
   pub(crate) project: Option<&'a str>,
+  pub(crate) title_len: usize,
 }
 
 impl Template for TitlePrompt<'_> {
@@ -27,6 +28,7 @@ mod tests {
             .collect::<Vec<String>>(),
           message: "foo",
           project,
+          title_len: Reply::TITLE_LEN,
         }
         .render(),
         expected,
@@ -56,6 +58,7 @@ mod tests {
       attachments: &["bar.png".into(), "baz.rs".into()],
       message: "foo",
       project: Some("qux"),
+      title_len: Reply::TITLE_LEN,
     }
     .render();
 

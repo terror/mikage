@@ -19,6 +19,7 @@ Map
 | `crates/mikage-provider` | `Driver` and `Session`, the contract every harness adapter meets, and its `conformance` test. |
 | `crates/mikage-provider-acp`, `crates/mikage-provider-pi` | Adapters: ACP over stdio, pi over its RPC mode. Native messages become `ProviderEvent`s here and nowhere else. |
 | `crates/mikage-orchestration` | `Orchestrator`, the only writer of the log: sessions, runs, approvals, tasks, worktrees, effects. `Fixture` for tests. |
+| `crates/mikage-prompts` | Every prompt mikage sends to a model or agent, as minijinja templates. |
 | `crates/mikage-mcp`, `crates/mikage-tools` | The MCP listener with per-session tokens, and the tools agents call. |
 | `crates/mikage-server`, `crates/mikage-client` | The WebSocket transport: bearer token, build handshake, subscribe from a sequence. |
 | `crates/mikage-ui` | The Rune desktop app. Every server call goes through `State::request` and a `Remote`: `socket.rs` (the WebSocket client) natively, or `demo/` (a scripted in-memory server, also on `MIKAGE_DEMO=1`). |
@@ -38,6 +39,7 @@ protocol <- storage, provider, client, mcp
 provider <- provider-acp, provider-pi
 protocol, provider, storage <- orchestration <- server, tools
 protocol, client <- ui <- web
+prompts <- orchestration, tools, ui
 ```
 
 The root binary wires everything. No other edge between crates is allowed.

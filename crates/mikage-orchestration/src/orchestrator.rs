@@ -3522,6 +3522,7 @@ impl Orchestrator {
             .projects()
             .get(&thread.project)
             .map(|project| project.name.as_str()),
+          title_len: Reply::TITLE_LEN,
         }
         .render(),
         timeout: Self::TITLE_TIMEOUT,

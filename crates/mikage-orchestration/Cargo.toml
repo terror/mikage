@@ -21,11 +21,11 @@ fixture = ["dep:mikage-provider-acp", "dep:tempfile"]
 camino.workspace = true
 chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
 gix = { version = "0.91.0", default-features = false, features = ["revision", "sha1", "status"] }
+mikage-prompts.workspace = true
 mikage-protocol.workspace = true
 mikage-provider.workspace = true
 mikage-provider-acp = { workspace = true, optional = true }
 mikage-storage.workspace = true
-minijinja = { version = "3.1.0", features = ["serde"] }
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true

@@ -22,10 +22,6 @@ static ENVIRONMENT: LazyLock<Environment> = LazyLock::new(|| {
 
   environment.add_filter("trim_end", |text: &str| text.trim_end().to_owned());
 
-  environment.add_global("subject_len", Reply::SUBJECT_LEN);
-
-  environment.add_global("title_len", Reply::TITLE_LEN);
-
   for (name, source) in TEMPLATES {
     environment.add_template(name, source).unwrap();
   }
@@ -33,12 +29,24 @@ static ENVIRONMENT: LazyLock<Environment> = LazyLock::new(|| {
   environment
 });
 
-const TEMPLATES: [(&str, &str); 5] = [
+const TEMPLATES: [(&str, &str); 8] = [
+  (
+    "automation-instructions.txt",
+    include_str!("../templates/automation-instructions.txt"),
+  ),
+  (
+    "automation-setup.txt",
+    include_str!("../templates/automation-setup.txt"),
+  ),
   (
     "commit-prompt.txt",
     include_str!("../templates/commit-prompt.txt"),
   ),
   ("handoff.txt", include_str!("../templates/handoff.txt")),
+  (
+    "instructions.txt",
+    include_str!("../templates/instructions.txt"),
+  ),
   (
     "pull-request-prompt.txt",
     include_str!("../templates/pull-request-prompt.txt"),
@@ -53,7 +61,7 @@ const TEMPLATES: [(&str, &str); 5] = [
   ),
 ];
 
-pub(crate) trait Template: Serialize {
+pub trait Template: Serialize {
   const NAME: &'static str;
 
   fn render(&self) -> String {

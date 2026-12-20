@@ -46,6 +46,7 @@ futures-util = "0.3.34"
 mikage-client = { version = "0.1.0", path = "crates/mikage-client" }
 mikage-mcp = { version = "0.1.0", path = "crates/mikage-mcp" }
 mikage-orchestration = { version = "0.1.0", path = "crates/mikage-orchestration" }
+mikage-prompts = { version = "0.1.0", path = "crates/mikage-prompts" }
 mikage-protocol = { version = "0.1.0", path = "crates/mikage-protocol" }
 mikage-provider = { version = "0.1.0", path = "crates/mikage-provider" }
 mikage-provider-acp = { version = "0.1.0", path = "crates/mikage-provider-acp" }

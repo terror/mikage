@@ -18,6 +18,7 @@ impl Orchestrator {
       branch: thread.branch.as_deref(),
       files: &files,
       patch: patch.as_deref(),
+      subject_len: Reply::SUBJECT_LEN,
     }
     .render();
 

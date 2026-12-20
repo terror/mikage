@@ -14,8 +14,8 @@ version.workspace = true
 [dependencies]
 mikage-mcp.workspace = true
 mikage-orchestration.workspace = true
+mikage-prompts.workspace = true
 mikage-protocol.workspace = true
-minijinja = { version = "3.1.0", features = ["serde"] }
 rmcp = { version = "3.16.0", default-features = false, features = ["server", "schemars"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -5,6 +5,7 @@ pub(crate) struct CommitPrompt<'a> {
   pub(crate) branch: Option<&'a str>,
   pub(crate) files: &'a str,
   pub(crate) patch: Option<&'a str>,
+  pub(crate) subject_len: usize,
 }
 
 impl Template for CommitPrompt<'_> {
@@ -22,6 +23,7 @@ mod tests {
         branch: Some("bar"),
         files: " foo | 1 +\n",
         patch: Some("baz\n"),
+        subject_len: Reply::SUBJECT_LEN,
       }
       .render(),
       indoc! {"
@@ -46,6 +48,7 @@ mod tests {
         branch: None,
         files: "foo",
         patch: None,
+        subject_len: Reply::SUBJECT_LEN,
       }
       .render()
       .lines()

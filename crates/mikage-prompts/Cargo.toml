@@ -1,0 +1,19 @@
+[package]
+name = "mikage-prompts"
+authors.workspace = true
+categories.workspace = true
+description = "Every prompt mikage sends to a model or agent, as minijinja templates"
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+minijinja = { version = "3.1.0", features = ["json", "serde"] }
+serde.workspace = true
