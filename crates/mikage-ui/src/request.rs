@@ -28,6 +28,14 @@ pub(crate) enum Request {
   Diff(ThreadId),
   Files(ProjectId, Option<ThreadId>),
   Open(Utf8PathBuf),
+  Pin {
+    pinned: bool,
+    thread: ThreadId,
+  },
+  Rename {
+    thread: ThreadId,
+    title: String,
+  },
   Resolve {
     approval: ApprovalId,
     response: ApprovalResponse,

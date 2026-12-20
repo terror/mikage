@@ -112,14 +112,37 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
   if let Some(id) = thread
     && let Some(thread) = s.model.threads().get(&id)
   {
-    crumb = crumb.child(
-      text(thread.title.clone())
-        .font(CRUMB)
-        .color(p.ink)
-        .truncate_fade()
-        .shrink()
-        .min_w(0.0),
-    );
+    crumb = if s.renaming == Some((id, Place::Header)) {
+      crumb.child(thread_menu::title(s, theme, CRUMB).grow(1.0))
+    } else {
+      crumb.child(
+        row()
+          .key("crumb-title")
+          .gap(space::SPACE_1)
+          .center_y()
+          .shrink()
+          .min_w(0.0)
+          .radius(radius::XS)
+          .hover_group()
+          .label(format!("Thread actions for {}", thread.title))
+          .child(
+            text(thread.title.clone())
+              .font(CRUMB)
+              .color(p.ink)
+              .truncate_fade()
+              .shrink()
+              .min_w(0.0),
+          )
+          .child(
+            icon(&glyph::CHEVRON_DOWN, 14.0)
+              .color(p.ink_tertiary)
+              .group_opacity(0.0, 1.0),
+          )
+          .on_press(move |s: &mut State, tx: &mut Tx| {
+            thread_menu::open(s, id, Place::Header, "crumb-title", tx);
+          }),
+      )
+    };
 
     let toggle = |key: &str, glyph: &'static Icon, help: &str, on: bool| {
       icon_button::icon_button(theme, key, glyph, 28.0, help)

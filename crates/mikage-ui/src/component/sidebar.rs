@@ -466,6 +466,38 @@ pub(crate) fn thread_row(
       .pin(None, Some(8.0), Some(6.0), None)
   });
 
+  let pin = thread.pinned.then(|| {
+    el()
+      .key(format!("unpin-{id}"))
+      .size(12.0, 12.0)
+      .center()
+      .hover_group()
+      .label("Unpin thread")
+      .help("Unpin thread")
+      .child(
+        icon(&glyph::PIN, 12.0)
+          .color(p.ink_tertiary)
+          .group_opacity(1.0, 0.0),
+      )
+      .child(
+        icon(&glyph::PIN_OFF, 12.0)
+          .color(p.ink)
+          .group_opacity(0.0, 1.0)
+          .pin(Some(0.0), Some(0.0), None, None),
+      )
+      .on_press(move |s: &mut State| s.pin(id))
+  });
+
+  let title = if s.renaming == Some((id, Place::Sidebar)) {
+    thread_menu::title(s, theme, TITLE).w_full()
+  } else {
+    text(thread.title.clone())
+      .font(TITLE)
+      .color(if selected { p.ink_strong } else { p.ink })
+      .truncate_fade()
+      .w_full()
+  };
+
   let word = match status {
     Status::Idle => thread
       .harness
@@ -503,6 +535,7 @@ pub(crate) fn thread_row(
         .gap(space::SPACE_2)
         .center_y()
         .child(badge(theme, project))
+        .children(pin)
         .child(
           text(project.to_owned())
             .font(META)
@@ -514,13 +547,7 @@ pub(crate) fn thread_row(
         )
         .child(meta),
     )
-    .child(
-      text(thread.title.clone())
-        .font(TITLE)
-        .color(if selected { p.ink_strong } else { p.ink })
-        .truncate_fade()
-        .w_full(),
-    )
+    .child(title)
     .child(
       row()
         .w_full()
@@ -551,4 +578,10 @@ pub(crate) fn thread_row(
     )
     .children(settle)
     .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
+    .on_double_press(move |s: &mut State, tx: &mut Tx| {
+      s.rename(id, Place::Sidebar, tx);
+    })
+    .on_secondary_press(move |s: &mut State, press, tx| {
+      thread_menu::open(s, id, Place::Sidebar, press, tx);
+    })
 }

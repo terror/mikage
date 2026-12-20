@@ -140,6 +140,20 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return palette(s, event, tx);
   }
 
+  if s.renaming.is_some() {
+    match event.key {
+      Key::Enter => {
+        s.commit_rename();
+        return true;
+      }
+      Key::Escape => {
+        s.cancel_rename();
+        return true;
+      }
+      _ => {}
+    }
+  }
+
   if s.settings.is_some() && event.key == Key::Escape {
     s.settings = None;
     return true;
@@ -163,6 +177,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       Key::Command('a') => s.attend(),
       Key::Command('c') => Action::CopyThread.perform(s, tx),
       Key::Command('n') => Action::NewThread.perform(s, tx),
+      Key::Command('p') => Action::PinThread.perform(s, tx),
       Key::Command('s') => Action::SettleThread.perform(s, tx),
       _ => false,
     };
@@ -399,7 +414,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 mod tests {
   use {
     super::*,
-    rune::{Env, Mods, Runtime},
+    rune::{Env, Mods, PopupEntry, Runtime},
   };
 
   fn key(state: &mut State, key: Key, cmd: bool, shift: bool) -> bool {
@@ -900,5 +915,79 @@ mod tests {
     assert!(key(&mut runtime.state, Key::Command('j'), true, false));
 
     assert_eq!(runtime.state.drawer().map(Drawer::ids), Some(vec![1, 2, 4]));
+  }
+
+  #[test]
+  fn thread_menu() {
+    fn titles(runtime: &Runtime<State>) -> Vec<String> {
+      runtime
+        .popup_menu()
+        .unwrap()
+        .entries()
+        .iter()
+        .map(|entry| match entry {
+          PopupEntry::Item(item) => item.title().to_owned(),
+          PopupEntry::Submenu { title, .. } => title.clone(),
+          _ => "-".into(),
+        })
+        .collect()
+    }
+
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let (thread, _) = state.recent(false)[0];
+
+    state.select(Selection::Thread(thread));
+
+    assert!(key(&mut state, Key::Command('p'), true, true));
+
+    let mut runtime = runtime(state);
+
+    let (x, y) = runtime.find(&format!("thread-{thread}")).unwrap();
+
+    runtime.secondary_down(x, y);
+
+    runtime.secondary_up(x, y);
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(
+      titles(&runtime),
+      ["Pin", "Settle", "-", "Rename…", "-", "Copy other"],
+    );
+
+    runtime.resolve_popup(Some("rename")).unwrap();
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.renaming, Some((thread, Place::Sidebar)));
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
+
+    assert_eq!(runtime.state.renaming, None);
+
+    press(&mut runtime, "crumb-title");
+
+    assert_eq!(
+      titles(&runtime),
+      [
+        "Pin thread",
+        "Settle thread",
+        "-",
+        "Rename thread",
+        "-",
+        "Copy other",
+      ],
+    );
+
+    runtime.resolve_popup(Some("rename")).unwrap();
+
+    assert_eq!(runtime.state.renaming, Some((thread, Place::Header)));
+
+    assert!(key(&mut runtime.state, Key::Enter, false, false));
+
+    assert_eq!(runtime.state.renaming, None);
   }
 }

@@ -1748,8 +1748,8 @@ Coverage:
 
 Behaviour:
 
-- Root threads are grouped by project and sorted by recency, each followed by
-  its children, indented. Each row (`thread-ID`) shows a project chip, the time
+- Root threads are grouped by project and sorted by recency, pinned ones first
+  (`thread.pin`), each followed by its children, indented. Each row (`thread-ID`) shows a project chip, the time
   since the last activity (a live clock while working or waiting), the title,
   and a status word: `Waiting for you`, `Working`, `Failed`, `New answer`,
   `Stopped` or `Offline`; idle threads show their harness, or `New` before the
@@ -1775,6 +1775,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::select_thread`
 - `crates/mikage-ui/src/view.rs::shortcuts` (⌘B)
 - `crates/mikage-ui/src/view.rs::palette` (⌘1)
+- `crates/mikage-ui/src/state.rs::pin` (pinned first)
 
 **`app.sidebar.settle`** Settle a thread.
 
@@ -1789,6 +1790,58 @@ Verify: UI script: send a prompt, wait for the answer, hover the row, click
 Coverage:
 
 - `tests/ui.rs::settle` (a thread with a live session)
+
+**`app.sidebar.pin`** Pin a thread to the top of the sidebar.
+
+Behaviour: ⇧⌘P, the `Pin thread` / `Unpin thread` action and the thread menu
+(`app.thread-menu`) send `pin-thread` or `unpin-thread` (`thread.pin`). A pinned
+row sorts first and shows a pin (`unpin-ID`) after its project chip; hovering
+it shows a crossed-out pin, and clicking it unpins.
+
+Verify: UI script: secondary-click `thread-ID`, `menu-pick` `pin`; `t list
+--json` shows `"pinned":true` and the row moves to the top.
+
+Coverage:
+
+- `tests/ui.rs::rename_and_pin`
+- `crates/mikage-ui/src/state.rs::pin`
+- `crates/mikage-ui/src/view.rs::thread_menu` (⇧⌘P)
+
+**`app.sidebar.rename`** Rename a thread inline.
+
+Behaviour:
+
+- Double-clicking a row, or `Rename…` in its menu, swaps its title for the
+  `rename` field with the title selected; `Rename thread` in the header menu
+  does the same in the breadcrumb.
+- Enter or moving focus away sends `rename-thread` with the trimmed title
+  (`thread.rename`), unless it is unchanged; Escape cancels. An empty title
+  sends nothing and shows `Thread title cannot be empty.`
+
+Verify: UI script: double-click `thread-ID`, type `bar`, Enter; `t list` shows
+`bar`.
+
+Coverage:
+
+- `tests/ui.rs::rename_and_pin`
+- `crates/mikage-ui/src/state.rs::rename`
+- `crates/mikage-ui/src/view.rs::thread_menu` (Enter, Escape)
+
+**`app.thread-menu`** Act on a thread from its menu.
+
+Behaviour: secondary-clicking a row opens `Pin` / `Unpin` (⇧⌘P) and `Settle`
+(⇧⌘S) for open threads, then `Rename…`, then `Copy other` with `Thread ID` and
+`Path`. Clicking the breadcrumb title (`crumb-title`, which shows a chevron on
+hover) opens the same menu worded `Pin thread`, `Settle thread` and `Rename
+thread`.
+
+Verify: UI script: secondary-click `thread-ID`, then `menu-pick` an id (`pin`,
+`settle`, `rename`, `thread-id` or `path`).
+
+Coverage:
+
+- `tests/ui.rs::rename_and_pin` (`pin`)
+- `crates/mikage-ui/src/view.rs::thread_menu`
 
 **`app.hero`** Start a thread in a project.
 
@@ -1955,10 +2008,10 @@ Behaviour:
   hints. Threads that need you sort first.
 - Actions are listed only when available: `New thread in PROJECT` (⇧⌘N, also
   ⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Copy thread`
-  (⇧⌘C, with the title beside it), `Settle thread` (⇧⌘S), `Copy other`, `Open
-  in EDITOR` (the editor chosen in settings), `Add project` (⌘O), `Change
-  appearance` (⌥⇧⌘A), `Toggle thread details`, `Toggle diff panel` (⌘D) and
-  `Toggle sidebar` (⌘B).
+  (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
+  `Settle thread` (⇧⌘S), `Copy other`, `Open in EDITOR` (the editor chosen in
+  settings), `Add project` (⌘O), `Change appearance` (⌥⇧⌘A), `Toggle thread
+  details`, `Toggle diff panel` (⌘D) and `Toggle sidebar` (⌘B).
 - `Copy other` and `Change appearance` open a page in the palette: the
   placeholder becomes `Search...`, `palette-back` replaces the search icon and
   the footer reads `Backspace Back` and `Esc Back`. `Copy other` offers `Thread

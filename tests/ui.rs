@@ -55,6 +55,36 @@ fn settings() {
 
 #[test]
 #[ignore = "drives the desktop app; run with `just e2e`"]
+fn rename_and_pin() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  server.ui(
+    &json!([
+      {"t": 0.5, "type": "double-click", "key": format!("thread-{thread}")},
+      {"t": 0.9, "type": "type", "text": "bar"},
+      {"t": 1.2, "type": "key", "name": "Enter"},
+      {"t": 1.5, "type": "secondary-click", "key": format!("thread-{thread}")},
+      {"t": 1.8, "type": "menu-pick", "id": "pin"},
+    ]),
+    2.2,
+  );
+
+  assert_eq!(
+    server.thread(&["list"]),
+    format!("{thread}  idle     bar\n")
+  );
+
+  assert_eq!(
+    serde_json::from_str::<Value>(&server.thread(&["list", "--json"])).unwrap()
+      [0]["pinned"],
+    json!(true),
+  );
+}
+
+#[test]
+#[ignore = "drives the desktop app; run with `just e2e`"]
 fn reconnect() {
   let mut server = Server::new();
 

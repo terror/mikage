@@ -72,6 +72,16 @@ impl Socket {
         let project = client.open_project(&root).await?;
         outbox.send(Message::Select(Selection::Project(project)));
       }
+      Request::Pin { pinned, thread } => {
+        if pinned {
+          client.pin_thread(thread).await?;
+        } else {
+          client.unpin_thread(thread).await?;
+        }
+      }
+      Request::Rename { thread, title } => {
+        client.rename_thread(thread, title).await?;
+      }
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }

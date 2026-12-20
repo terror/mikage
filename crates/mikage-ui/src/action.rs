@@ -10,6 +10,7 @@ pub(crate) enum Action {
   NewThread,
   OpenEditor,
   OpenFolder,
+  PinThread,
   Retry,
   Review,
   SettleThread,
@@ -20,11 +21,12 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 13] = [
+  pub(crate) const ALL: [Self; 14] = [
     Self::NewThread,
     Self::Review,
     Self::Retry,
     Self::CopyThread,
+    Self::PinThread,
     Self::SettleThread,
     Self::CopyOther,
     Self::OpenEditor,
@@ -49,6 +51,11 @@ impl Action {
       | Self::ToggleInspector
       | Self::ToggleTerminal => s.thread().is_some(),
       Self::NewThread => s.project().is_some(),
+      Self::PinThread => s.thread().is_some_and(|thread| {
+        s.model.threads().get(&thread).is_some_and(|thread| {
+          thread.pinned || thread.state == ThreadState::Open
+        })
+      }),
       Self::OpenEditor => {
         s.thread().is_some() && s.editors.get(s.editor).is_some()
       }
@@ -81,6 +88,7 @@ impl Action {
       | Self::NewThread
       | Self::OpenEditor
       | Self::OpenFolder
+      | Self::PinThread
       | Self::Retry
       | Self::Review
       | Self::SettleThread
@@ -104,6 +112,7 @@ impl Action {
       | Self::NewThread
       | Self::OpenEditor
       | Self::OpenFolder
+      | Self::PinThread
       | Self::Retry
       | Self::Review
       | Self::SettleThread
@@ -123,6 +132,7 @@ impl Action {
       Self::CopyThreadId => &component::glyph::HASH,
       Self::NewThread => &component::glyph::COMPOSE,
       Self::OpenEditor => &component::glyph::PENCIL,
+      Self::PinThread => &component::glyph::PIN,
       Self::Retry => &component::glyph::ARROW_UP,
       Self::Review => &component::glyph::EYE,
       Self::SettleThread => &component::glyph::CHECK,
@@ -144,6 +154,7 @@ impl Action {
       Self::CopyThread => &["⇧", "⌘", "C"],
       Self::NewThread => &["⇧", "⌘", "N"],
       Self::OpenFolder => &["⌘", "O"],
+      Self::PinThread => &["⇧", "⌘", "P"],
       Self::Retry => &["⌘", "R"],
       Self::Review => &["⇧", "⌘", "A"],
       Self::SettleThread => &["⇧", "⌘", "S"],
@@ -172,6 +183,17 @@ impl Action {
         |editor| format!("Open in {}", editor.name),
       ),
       Self::OpenFolder => "Add project".into(),
+      Self::PinThread => {
+        if s
+          .thread()
+          .and_then(|thread| s.model.threads().get(&thread))
+          .is_some_and(|thread| thread.pinned)
+        {
+          "Unpin thread".into()
+        } else {
+          "Pin thread".into()
+        }
+      }
       Self::Retry => "Retry failed run".into(),
       Self::Review => "Go to what needs you".into(),
       Self::SettleThread => "Settle thread".into(),
@@ -210,6 +232,11 @@ impl Action {
         }
       }
       Self::OpenFolder => State::browse(tx),
+      Self::PinThread => {
+        if let Some(thread) = s.thread() {
+          s.pin(thread);
+        }
+      }
       Self::Retry => {
         if let Some(run) = s.failed() {
           s.retry(run);
@@ -301,6 +328,8 @@ mod tests {
     assert_eq!(Action::NewThread.name(&state), "New thread in mikage");
 
     assert_eq!(Action::OpenEditor.name(&state), "Open in Bar");
+
+    assert_eq!(Action::PinThread.name(&state), "Pin thread");
 
     assert_eq!(
       Action::CopyThread.detail(&state).as_deref(),

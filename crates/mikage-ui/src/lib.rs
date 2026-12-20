@@ -24,6 +24,7 @@ use {
     outbox::Outbox,
     page::Page,
     pane::Pane,
+    place::Place,
     remote::Remote,
     request::Request,
     selection::Selection,
@@ -51,10 +52,10 @@ use {
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
     El, Family, FileDialogOptions, FillRule, Icon, Key, KeyEvent, LineCap,
-    LinkPaint, Live, LocalTime, LoopSpec, Phase, PopupItem, PopupMenu,
-    ScrollPos, ScrollSpec, Shadow, Shape, Side, Span, TextDecoration, TextEdit,
-    TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline, icon, rich,
-    row, taskbar::AppBadge, text, text_input,
+    LinkPaint, Live, LocalTime, LoopSpec, Phase, PopupAnchor, PopupItem,
+    PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, Shortcut, Side, Span,
+    TextDecoration, TextEdit, TextStyle, Tx, Waker, auto_grow, canvas, col, el,
+    hairline, icon, rich, row, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -114,6 +115,7 @@ mod mode;
 mod outbox;
 mod page;
 mod pane;
+mod place;
 #[cfg(not(target_arch = "wasm32"))]
 mod pty;
 mod remote;

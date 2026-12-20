@@ -33,6 +33,7 @@ pub(crate) mod status_glyph;
 pub(crate) mod step;
 pub(crate) mod task;
 pub(crate) mod terminals;
+pub(crate) mod thread_menu;
 pub(crate) mod transcript;
 pub(crate) mod work;
 pub(crate) mod work_kind;

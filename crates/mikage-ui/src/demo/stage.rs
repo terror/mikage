@@ -260,6 +260,18 @@ impl Stage {
           self.outbox.send(Message::Select(Selection::Project(id)));
         }
       }
+      Request::Pin { pinned, thread } => {
+        let event = if pinned {
+          Event::ThreadPinned { id: thread }
+        } else {
+          Event::ThreadUnpinned { id: thread }
+        };
+
+        self.emit(event, now);
+      }
+      Request::Rename { thread, title } => {
+        self.emit(Event::ThreadRenamed { id: thread, title }, now);
+      }
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
       }

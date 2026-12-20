@@ -4,6 +4,8 @@ const OFFLINE: &str = "Not connected to the mikage server.";
 
 const STOP_TIMEOUT: i64 = 10_000;
 
+const UNTITLED: &str = "Thread title cannot be empty.";
+
 pub(crate) struct State {
   pub(crate) adding: Visibility,
   pub(crate) alerts: Vec<Alert>,
@@ -42,6 +44,7 @@ pub(crate) struct State {
   pub(crate) picker: bool,
   pub(crate) query: TextEdit,
   pub(crate) receiver: mpsc::Receiver<Message>,
+  pub(crate) renaming: Option<(ThreadId, Place)>,
   pub(crate) review: bool,
   pub(crate) scrolled: Live<f32>,
   pub(crate) search: TextEdit,
@@ -56,6 +59,7 @@ pub(crate) struct State {
   pub(crate) tab: Option<HarnessName>,
   pub(crate) terminal: Option<u32>,
   pub(crate) timings: HashMap<RunId, Timing>,
+  pub(crate) title: TextEdit,
   pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
   pub(crate) window: WindowFocus,
@@ -210,6 +214,10 @@ impl State {
     }
   }
 
+  pub(crate) fn cancel_rename(&mut self) {
+    self.renaming = None;
+  }
+
   pub(crate) fn catalog(&self, harness: &HarnessName) -> &[ConfigOption] {
     self
       .model
@@ -304,6 +312,30 @@ impl State {
       push,
       thread,
     });
+  }
+
+  pub(crate) fn commit_rename(&mut self) {
+    let Some((thread, _)) = self.renaming.take() else {
+      return;
+    };
+
+    let title = self.title.text.trim().to_owned();
+
+    if title.is_empty() {
+      self.error = Some(UNTITLED.into());
+      return;
+    }
+
+    if self
+      .model
+      .threads()
+      .get(&thread)
+      .is_some_and(|thread| thread.title == title)
+    {
+      return;
+    }
+
+    self.request(Request::Rename { thread, title });
   }
 
   pub(crate) fn complete(&mut self, index: usize) -> bool {
@@ -762,6 +794,7 @@ impl State {
       picker: false,
       query: TextEdit::default(),
       receiver,
+      renaming: None,
       review: false,
       scrolled: Live::new(0.0),
       search: TextEdit::default(),
@@ -776,6 +809,7 @@ impl State {
       tab: None,
       terminal: None,
       timings: HashMap::new(),
+      title: TextEdit::default(),
       viewing: None,
       waker: None,
       window: WindowFocus::Focused,
@@ -899,6 +933,22 @@ impl State {
           .is_some_and(|session| session.thread == thread)
       })
       .map(|(id, approval)| (*id, approval))
+  }
+
+  pub(crate) fn pin(&mut self, thread: ThreadId) {
+    let Some(pinned) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| thread.pinned)
+    else {
+      return;
+    };
+
+    self.request(Request::Pin {
+      pinned: !pinned,
+      thread,
+    });
   }
 
   pub(crate) fn poll(&mut self, _: f64, _: &mut Tx) -> bool {
@@ -1054,7 +1104,12 @@ impl State {
       .map(|(id, _)| *id)
       .collect::<Vec<ThreadId>>();
 
-    roots.sort_by_key(|thread| Reverse(self.active_at(*thread)));
+    roots.sort_by_key(|thread| {
+      (
+        Reverse(threads[thread].pinned),
+        Reverse(self.active_at(*thread)),
+      )
+    });
 
     roots
       .into_iter()
@@ -1121,6 +1176,27 @@ impl State {
     };
 
     self.request(Request::Diff(thread));
+  }
+
+  pub(crate) fn rename(&mut self, thread: ThreadId, place: Place, tx: &mut Tx) {
+    let Some(title) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| thread.title.clone())
+    else {
+      return;
+    };
+
+    let len = title.len();
+
+    self.title = TextEdit::new(title);
+
+    self.title.set_selection(0, len);
+
+    self.renaming = Some((thread, place));
+
+    tx.focus_when_shown("rename", true);
   }
 
   fn request(&mut self, request: Request) -> bool {
@@ -1497,6 +1573,26 @@ mod tests {
     fn request(&self, _: Request, _: Outbox) {}
   }
 
+  struct Recorder(Arc<Mutex<Vec<Request>>>);
+
+  impl Remote for Recorder {
+    fn address(&self) -> String {
+      "foo".into()
+    }
+
+    fn request(&self, request: Request, _: Outbox) {
+      self.0.lock().unwrap().push(request);
+    }
+  }
+
+  fn recorded(state: &mut State) -> Arc<Mutex<Vec<Request>>> {
+    let requests = Arc::new(Mutex::new(Vec::new()));
+
+    state.connection = Some(Arc::new(Recorder(requests.clone())));
+
+    requests
+  }
+
   #[test]
   fn completions() {
     let mut state = State::new();
@@ -1767,6 +1863,42 @@ mod tests {
   }
 
   #[test]
+  fn pin() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let requests = recorded(&mut state);
+
+    let (thread, _) = *state.recent(false).last().unwrap();
+
+    state.pin(thread);
+
+    state
+      .model
+      .apply(&Event::ThreadPinned { id: thread })
+      .unwrap();
+
+    assert_eq!(state.recent(false)[0].0, thread);
+
+    state.pin(thread);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        Request::Pin {
+          pinned: true,
+          thread,
+        },
+        Request::Pin {
+          pinned: false,
+          thread,
+        },
+      ],
+    );
+  }
+
+  #[test]
   fn question() {
     let mut state = State::new();
 
@@ -1789,6 +1921,53 @@ mod tests {
     scene::approval(&mut state);
 
     assert_eq!(state.question(), None);
+  }
+
+  #[test]
+  fn rename() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let requests = recorded(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let mut tx = Tx::default();
+
+    state.rename(thread, Place::Sidebar, &mut tx);
+
+    assert_eq!(
+      (state.renaming, state.title.selected()),
+      (Some((thread, Place::Sidebar)), "Port sidebar to SplitView"),
+    );
+
+    state.commit_rename();
+
+    state.rename(thread, Place::Header, &mut tx);
+
+    state.title = TextEdit::new(" foo ");
+
+    state.commit_rename();
+
+    state.rename(thread, Place::Header, &mut tx);
+
+    state.title = TextEdit::new(" ");
+
+    state.commit_rename();
+
+    assert_eq!(
+      (state.renaming, state.error.as_deref()),
+      (None, Some("Thread title cannot be empty.")),
+    );
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Rename {
+        thread,
+        title: "foo".into(),
+      }],
+    );
   }
 
   #[test]
