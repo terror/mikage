@@ -192,7 +192,101 @@ mod tests {
     mikage_protocol::{
       Capabilities, Scope, SettingValue, StopReason, ToolCallStatus, ToolDetail,
     },
+    mikage_provider_acp::Acp,
+    tempfile::TempDir,
   };
+
+  fn completed(project: ProjectId, run: RunId, items: &str) -> Vec<Event> {
+    let (thread, session) = (ThreadId::generate(), SessionId::generate());
+
+    vec![
+      Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      },
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree: "/bar".into(),
+      },
+      Event::SessionStarted {
+        capabilities: Capabilities::default(),
+        harness: "foo".parse().unwrap(),
+        id: session,
+        native: None,
+        thread,
+      },
+      Event::RunStarted {
+        id: run,
+        prompt: "foo".into(),
+        session,
+      },
+      Event::RunCompleted {
+        id: run,
+        stop_reason: StopReason::EndTurn,
+        transcript: items
+          .chars()
+          .map(|c| match c {
+            'm' => Item::Message { text: "foo".into() },
+            _ => Item::ToolCall {
+              detail: ToolDetail::default(),
+              id: "foo".into(),
+              status: ToolCallStatus::Completed,
+              title: "foo".into(),
+            },
+          })
+          .collect::<Vec<Item>>()
+          .into(),
+      },
+    ]
+  }
+
+  #[tokio::test]
+  async fn queue_summaries() {
+    let dir = TempDir::new().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    let run = RunId::generate();
+
+    Store::open(&data.join("mikage.db"))
+      .unwrap()
+      .commit(
+        Timestamp::from(1),
+        Commit {
+          events: completed(ProjectId::generate(), run, "cccm"),
+          ..Commit::default()
+        },
+      )
+      .unwrap();
+
+    let orchestrator = Orchestrator::open(
+      data,
+      Acp::default(),
+      vec![Fixture::harness("foo", &[])],
+      Timing::default(),
+    )
+    .unwrap();
+
+    orchestrator.queue_summaries(run);
+
+    let state = tokio::time::timeout(
+      Duration::from_secs(5),
+      orchestrator
+        .state()
+        .wait_for(|state| !state.runs()[&run].summaries.is_empty()),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .clone();
+
+    assert_eq!(state.runs()[&run].summaries, [(0, "Foo 1".into())].into());
+  }
 
   #[tokio::test]
   async fn summarize() {
@@ -241,62 +335,15 @@ mod tests {
       enabled: bool,
       expected: &[(usize, usize)],
     ) {
-      let (project, thread, session, run) = (
-        ProjectId::generate(),
-        ThreadId::generate(),
-        SessionId::generate(),
-        RunId::generate(),
-      );
+      let (project, run) = (ProjectId::generate(), RunId::generate());
 
-      let mut events = vec![
-        Event::ProjectCreated {
-          id: project,
-          name: "foo".into(),
-          root: "/foo".into(),
-        },
-        Event::ThreadCreated {
-          id: thread,
-          parent: None,
-          pending: false,
-          project,
-          title: "foo".into(),
-          worktree: "/bar".into(),
-        },
-        Event::SessionStarted {
-          capabilities: Capabilities::default(),
-          harness: "foo".parse().unwrap(),
-          id: session,
-          native: None,
-          thread,
-        },
-        Event::RunStarted {
-          id: run,
-          prompt: "foo".into(),
-          session,
-        },
-        Event::RunCompleted {
-          id: run,
-          stop_reason: StopReason::EndTurn,
-          transcript: items
-            .chars()
-            .map(|c| match c {
-              'm' => Item::Message { text: "foo".into() },
-              _ => Item::ToolCall {
-                detail: ToolDetail::default(),
-                id: "foo".into(),
-                status: ToolCallStatus::Completed,
-                title: "foo".into(),
-              },
-            })
-            .collect::<Vec<Item>>()
-            .into(),
-        },
-        Event::SettingChanged {
-          key: SettingKey::Summaries,
-          scope: Scope::Project(project),
-          value: Some(SettingValue::Bool(enabled)),
-        },
-      ];
+      let mut events = completed(project, run, items);
+
+      events.push(Event::SettingChanged {
+        key: SettingKey::Summaries,
+        scope: Scope::Project(project),
+        value: Some(SettingValue::Bool(enabled)),
+      });
 
       events.extend(summarized.map(|first| Event::StepsSummarized {
         first,

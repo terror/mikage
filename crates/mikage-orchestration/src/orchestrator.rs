@@ -7,6 +7,7 @@ pub struct Orchestrator(Arc<Inner>);
 
 struct Inner {
   data: Utf8PathBuf,
+  diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
   harnesses: Vec<Harness>,
   live: Mutex<HashMap<SessionId, Live>>,
@@ -745,6 +746,8 @@ impl Orchestrator {
     &self,
     thread: ThreadId,
   ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
+    let _diffing = self.0.diffing.lock().await;
+
     let (worktree, base) = {
       let state = self.0.state.borrow();
 
@@ -1567,6 +1570,7 @@ impl Orchestrator {
 
     let orchestrator = Self(Arc::new(Inner {
       data: data.into(),
+      diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
       harnesses,
       live: Mutex::default(),

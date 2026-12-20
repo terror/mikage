@@ -1463,7 +1463,8 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::steps_summarized`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`has no finished group
   of steps`, `must have 1 to 60 characters`)
-- `crates/mikage-orchestration/src/orchestrator/summaries.rs::summarize`
+- `crates/mikage-orchestration/src/orchestrator/summaries.rs::queue_summaries`,
+  `summarize`
 - `crates/mikage-orchestration/src/orchestrator/summaries.rs::summarizable`
 - `crates/mikage-orchestration/src/summarizing.rs::enqueue`, `request`
 - `crates/mikage-orchestration/src/effect.rs::lane`
