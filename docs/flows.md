@@ -2274,8 +2274,10 @@ Behaviour:
 - Hovering a user bubble reveals `run-ID/actions`: the time it was sent
   (`stamp`, the full date on hover), `run-ID/edit` (`Edit from here`,
   `app.rewind`) and `run-ID/copy-prompt`. Rewound runs are hidden. Hovering a finished run's last message reveals
-  `run-ID/meta` with `run-ID/copy-reply` and the time it finished. A copy
-  button shows a check for a second.
+  `run-ID/meta` with `run-ID/copy-reply`, `run-ID/reply` and the time it
+  finished. `Reply to this response` quotes the message into the composer as a
+  Markdown blockquote above the draft and focuses it. A copy button shows a
+  check for a second.
 - Links to local files (absolute, `file://`, or relative to the worktree, with
   an optional `:LINE`) are teal and open in the chosen editor, or in Finder
   when there is none; web links open in the browser.
@@ -2299,6 +2301,7 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::toggle`
 - `crates/mikage-ui/src/state.rs::copied`
 - `crates/mikage-ui/src/state.rs::locate`
+- `crates/mikage-ui/src/state.rs::quote`
 - `crates/mikage-ui/src/component/stamp.rs::display`
 - `crates/mikage-ui/src/component/stamp.rs::long`
 

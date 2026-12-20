@@ -619,7 +619,27 @@ fn reply(
       .gap(space::SPACE_2)
       .center_y()
       .group_opacity(0.0, 1.0)
-      .child(copy(s, theme, format!("run-{id}/copy-reply"), text, now))
+      .child(
+        row()
+          .gap(2.0)
+          .child(copy(s, theme, format!("run-{id}/copy-reply"), text, now))
+          .child(
+            action(
+              theme,
+              format!("run-{id}/reply"),
+              &glyph::REPLY,
+              theme.palette.ink_secondary,
+              "Reply to this response",
+            )
+            .on_press({
+              let text = text.to_owned();
+              move |s: &mut State, tx: &mut Tx| {
+                s.quote(&text);
+                tx.focus("composer", false);
+              }
+            }),
+          ),
+      )
       .children(at.map(|at| stamp(theme, at, now))),
   )
 }

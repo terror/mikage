@@ -1121,6 +1121,19 @@ impl State {
       .map(|(id, _)| id)
   }
 
+  pub(crate) fn quote(&mut self, text: &str) {
+    let quote = text
+      .trim()
+      .lines()
+      .map(|line| format!("> {line}").trim_end().to_owned())
+      .collect::<Vec<String>>()
+      .join("\n");
+
+    let draft = self.composer.text.trim();
+
+    self.composer = TextEdit::new(format!("{quote}\n\n{draft}"));
+  }
+
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
     match message {
       Message::Branches(project, branches, current) => {
@@ -2300,6 +2313,21 @@ mod tests {
     scene::approval(&mut state);
 
     assert_eq!(state.question(), None);
+  }
+
+  #[test]
+  fn quote() {
+    let mut state = State::new();
+
+    state.quote("foo\n\nbar  \n");
+
+    assert_eq!(state.composer.text, "> foo\n>\n> bar\n\n");
+
+    state.composer = TextEdit::new(" baz ");
+
+    state.quote("foo");
+
+    assert_eq!(state.composer.text, "> foo\n\nbaz");
   }
 
   #[test]
