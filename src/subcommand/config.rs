@@ -1,6 +1,7 @@
 use super::*;
 
 mod get;
+mod import;
 mod list;
 mod log;
 mod schema;
@@ -19,6 +20,8 @@ pub(crate) struct Config {
 enum Action {
   #[command(about = "Print the value of <KEY> and the scope it comes from")]
   Get(get::Get),
+  #[command(about = "Import harnesses from a harnesses.toml file")]
+  Import(import::Import),
   #[command(about = "List settings with their values and sources")]
   List(list::List),
   #[command(about = "List setting changes, newest first")]
@@ -70,6 +73,7 @@ impl Config {
 
     match self.action {
       Action::Get(get) => get.run(remote).await,
+      Action::Import(import) => import.run(remote).await,
       Action::List(list) => list.run(remote).await,
       Action::Log(log) => log.run(remote).await,
       Action::Schema(schema) => schema.run(remote).await,

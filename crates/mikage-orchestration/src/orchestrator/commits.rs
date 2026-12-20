@@ -210,7 +210,7 @@ impl Orchestrator {
       (harness, generation)
     };
 
-    Ok(self.0.driver.generate(harness, generation).await?)
+    Ok(self.0.driver.generate(&harness, generation).await?)
   }
 }
 

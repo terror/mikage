@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) mod activity;
+pub(crate) mod adding;
 pub(crate) mod approval;
 pub(crate) mod automations;
 pub(crate) mod banner;
@@ -34,6 +35,7 @@ pub(crate) mod permission;
 pub(crate) mod permissions;
 pub(crate) mod picker;
 pub(crate) mod plan;
+pub(crate) mod provider;
 pub(crate) mod providers;
 pub(crate) mod rewind;
 pub(crate) mod send_state;
@@ -44,6 +46,7 @@ pub(crate) mod stamp;
 pub(crate) mod status;
 pub(crate) mod status_glyph;
 pub(crate) mod step;
+pub(crate) mod switch;
 pub(crate) mod tally;
 pub(crate) mod task;
 pub(crate) mod terminals;

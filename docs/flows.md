@@ -48,8 +48,9 @@ Verification layers
    --workspace` and CI). `Server` in `tests/server.rs` creates a temporary data
    directory and git repository, starts the real `mikage serve` on port 0
    (`Server::restart` kills it and starts it again on the same address), and
-   drives it with the `mikage` CLI. Its `harnesses.toml` points every
-   built-in harness, and its `text` command, at the fake agent.
+   drives it with the `mikage` CLI. It sets `MIKAGE_HARNESSES` to a
+   `harnesses.toml` that points every built-in harness, and its `text`
+   command, at the fake agent.
 3. **UI script**: the desktop app run headlessly, `mikage-ui --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
@@ -120,8 +121,8 @@ queued and read at once, with a `queue_update` for each.
 ### e2e setup
 
 Verify blocks for the server and CLI assume a setup like the one `Server::new`
-builds: `harnesses.toml` points the built-in harness names at the fake agent
-(see `server.harness-config`).
+builds: `MIKAGE_HARNESSES` names a `harnesses.toml` that points the built-in
+harness names at the fake agent (see `server.harness-config`).
 
 ```sh
 DATA=$(mktemp -d) REPO=$(mktemp -d) ADDR=127.0.0.1:7399
@@ -131,8 +132,8 @@ git -C $REPO -c user.name=foo -c user.email=foo@bar \
 for h in antigravity claude-code codex cursor fx kiro opencode pi; do
   printf '[%s]\nprogram = "sh"\nargs = ["%s"]\ntext = { program = "sh", args = ["%s", "text"] }\n' \
     $h $PWD/tests/fake-agent.sh $PWD/tests/fake-agent.sh
-done > $DATA/harnesses.toml
-mikage --data $DATA serve --address $ADDR &
+done > $REPO.toml
+MIKAGE_HARNESSES=$REPO.toml mikage --data $DATA serve --address $ADDR &
 t() { mikage --data $DATA thread --server $ADDR "$@"; }
 ```
 
@@ -178,7 +179,8 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
 `find`, `inbox`, `inspector`, `loading`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
-`question-answered`, `question-input`, `readme`, `settings`,
+`provider-add`, `provider-edit`, `providers`, `question-answered`,
+`question-input`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -475,13 +477,30 @@ Behaviour:
   `fx` unsupported below 0.0.13, `kiro` unsupported below 2.27.0 and `pi`
   broken below 0.84.3. A built-in whose program is not installed probes as
   `missing` (`harness.probe`). `claude-code` and `codex` also carry a
-  `text` command for one-shot text generation (`harness.text`).
-- `DIR/harnesses.toml` is optional. Each table names a harness; a table with a
-  built-in name replaces it. Keys: `program` (required), `args`, `driver` (`acp`
-  or `pi`, default `acp`), `enabled` (default `true`), `env`, `exposure`
-  (`direct` or `proxy`, see `mcp.exposure`), `instructions` (`prompt` or
-  `server`, see `harness.acp`), `label` (default the name), `text` (see
-  `harness.text`) and `versions`.
+  `text` command for one-shot text generation (`harness.text`). They come
+  from the `harnesses.toml` compiled into `mikage`; `MIKAGE_HARNESSES=PATH`
+  replaces them with another file of the same form, which tests use to point
+  them at the fake agent.
+- Everything else is settings in the log (`settings.configure`), global
+  only: `harness.NAME.program`, `.args` (a JSON array), `.env.VARIABLE`,
+  `.secret.VARIABLE`, `.label`, `.enabled` and `.text-model` override one
+  field of a built-in, key by key, so a built-in keeps its `text` command,
+  `versions` and driver whatever else changes. A name that is not built in
+  becomes a harness once it has `harness.NAME.program` or
+  `harness.NAME.base`: with `base` it copies that built-in (driver, `text`,
+  `versions`, defaults) under its own name; without, it is a local ACP command
+  with prompt instructions. `base` on a built-in fails with
+  `` harness `NAME` is built in ``, and a base that is not built in with
+  `` harness `NAME` is not built in ``.
+- A `secret` key's value goes to `DIR/secrets.json` (mode 0600), never the
+  log: the change is recorded as `true` and the harness gets the variable
+  from the file when it starts. Clearing the key removes it from the file. A
+  secret whose value is not text fails with `` setting `KEY` takes the
+  secret as text ``.
+- Changes apply at once: each harness whose configuration changed is probed
+  again (`harness.probe`), one turned off records `disabled`, and one whose
+  last key was cleared records `harness-removed {harness}`, dropping its
+  probe. Running sessions keep the process they started with.
 - A disabled harness is not probed: `serve` records it as `disabled`, the app
   leaves it out of the picker rail and the automation form (unless the thread
   is locked to it), and a send, delegation, automation or session on it fails
@@ -489,24 +508,28 @@ Behaviour:
 - `versions` maps `broken`, `unsupported` and `limited` to version ranges,
   comma-separated comparisons such as `">=1.14.19, <2"`; the probe's version
   (its first run of digits and dots) gets the first verdict whose range holds it,
-  in that order, or `supported` (`harness.probe`). A malformed range fails
-  `serve` with `` invalid version range `RANGE` ``.
+  in that order, or `supported` (`harness.probe`).
 - Harness names are lowercase ASCII words of letters and digits joined by single
   hyphens; anything else fails with `` invalid harness name `NAME` ``.
-- An unknown key fails `serve` with `` error: failed to parse
-  `DIR/harnesses.toml` `` and a cause such as `` unknown field `bar`, expected
-  one of `args`, `driver`, `enabled`, `env`, `exposure`, `instructions`,
-  `label`, `program`, `text`, `versions` ``.
+- `DIR/harnesses.toml`, the old way to configure harnesses, stops `serve`
+  with `` error: `DIR/harnesses.toml` is no longer read: import it with
+  `mikage config import DIR/harnesses.toml`, then remove it `` (`cli.config`).
 
-Verify: the e2e setup's `harnesses.toml`; `harness.list` still lists the
-eight built-in names, now running the fake agent.
+Verify: `mikage config set harness.foo.program sh`, then `mikage config set
+harness.foo.args '["tests/fake-agent.sh"]'`; `foo` turns `ready` in
+Settings → Providers without a restart.
 
 Coverage:
 
 - `src/harness_config.rs::harness`
 - `src/harness_config.rs::harnesses`
-- `src/harness_config.rs::harnesses_error`
+- `src/harness_config.rs::legacy`
+- `crates/mikage-orchestration/src/orchestrator.rs::configure_harnesses`
+  (a copy with a label and a secret, the secrets file, turning off, removing,
+  errors)
 - `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
+- `crates/mikage-orchestration/src/secrets.rs::save`
+- `crates/mikage-protocol/src/state/tests.rs::harnesses`
 - `crates/mikage-provider/src/version.rs::from_str`
 - `crates/mikage-provider/src/version_range.rs::contains`
 - `crates/mikage-provider/src/version_range.rs::from_str_error`
@@ -620,6 +643,13 @@ Behaviour:
 - `log [--json] [KEY]` lists `setting-changed` events newest first as
   `AT\tSCOPE\tKEY\tVALUE` (`-` for a cleared value), or a JSON array of
   `{"at", "key", "scope", "sequence", "value"}`.
+- `import PATH` reads a file in the old `harnesses.toml` form and sends its
+  tables as `harness.NAME.*` keys (`server.harness-config`) in one
+  `configure-settings`: `program`, `args`, `enabled`, `label`, `env`
+  (a variable whose name contains `AUTH`, `KEY`, `PASSWORD`, `SECRET` or
+  `TOKEN` becomes a `secret`) and `text.model` (`text-model`). A table
+  that is not built in and has no `program` fails with `` harness `NAME`
+  in `PATH` is not built in and has no `program` ``.
 - SCOPE is `global` (the default) or `project:ID`; an unknown project fails
   with `` error: project `ID` not found ``, an unknown key with
   `` unknown setting `KEY` ``, and a value the server rejects with
@@ -630,7 +660,8 @@ prints `10\tglobal`.
 
 Coverage:
 
-- `tests/config.rs::config`
+- `tests/config.rs::config` (import too)
+- `src/harness_config.rs::import`
 
 **`cli.thread-list`** `mikage thread list [--json]`
 
@@ -1650,11 +1681,13 @@ Harnesses and models
 
 **`harness.list`** List harnesses.
 
-Behaviour: `harnesses` answers each configured harness's name and label in
-configuration order (built-ins and `harnesses.toml` entries, sorted by name),
-disabled ones included. The app fetches it once per connection for the model
-picker rail, which shows the labels and hides a `disabled` harness unless the
-thread is locked to it.
+Behaviour: `harnesses` answers the built-in harnesses (`server.harness-config`)
+sorted by name, each with its name, label, program, args, env and `enabled`.
+The app fetches it once per connection and overlays the `harness.NAME.*`
+settings from the log with the same `Settings::harnesses` the server uses, so
+added harnesses and overrides appear as soon as their `setting-changed`
+arrives. The model picker rail shows the labels and hides a disabled harness
+unless the thread is locked to it.
 
 Verify: protocol `harnesses`; with the e2e setup the answer names
 `antigravity`, `claude-code`, `codex`, `cursor`, `fx`, `kiro`,
@@ -1663,6 +1696,7 @@ Verify: protocol `harnesses`; with the e2e setup the answer names
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::harnesses`
+- `crates/mikage-protocol/src/state/tests.rs::harnesses`
 - `crates/mikage-ui/src/state.rs::listed`
 
 **`harness.probe`** Check each harness at startup.
@@ -1901,8 +1935,11 @@ Behaviour:
   value?}` per change, all in one commit. Keys come from one registry
   (`Definition::ALL`, [configuration](configuration.md)): `thread.harness`
   (the default harness), `harness.NAME.option.ID` (a default for one option
-  of that harness) and `harness.reprobe` (`harness.probe`'s re-check
-  interval, in minutes). `scope` is `global` (all projects) or
+  of that harness), `harness.reprobe` (`harness.probe`'s re-check
+  interval, in minutes), the harness configuration keys
+  (`server.harness-config`) and `harness.NAME.favorites` and
+  `harness.NAME.hidden`, the model picker's favourite and hidden models
+  (`app.picker`). `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
 - A value resolves from the project's override, else all projects, else the
   key's default: `claude-code`, the agent's own current value, five
@@ -1912,7 +1949,8 @@ Behaviour:
   without a harness on a thread that has none (`cli.thread-send`, `cli.run`),
   `cli.automation`, and the first session of every thread, delegated children
   included (`harness.config`, `task.delegate`).
-- Errors: `` harness `NAME` not found ``, `` project `ID` not found ``,
+- Errors: `` harness `NAME` not found `` (also for an option or default
+  harness that is neither built in nor added), `` project `ID` not found ``,
   `` setting `KEY` cannot be set in scope `SCOPE` `` (the re-check interval
   is global only) and `` setting `KEY` must be KIND, not `VALUE` ``.
 - Logs written before migration 14 hold `settings-configured`; opening one
@@ -2693,6 +2731,43 @@ change.
 Coverage:
 
 - `crates/mikage-tools/src/update_automation.rs::update`
+- `crates/mikage-tools/src/lib.rs::registry`
+
+**`mcp.list_settings`** Tool: read mikage's settings and harnesses.
+
+Behaviour: no arguments. Returns `definitions` (every key with its default,
+description, kind, risk and scopes, as `mikage config schema`), `harnesses`
+(each harness's name, label, base, `builtin`, `enabled`, program, args,
+env, the names of its secrets, and its probe status) and `settings` (every
+value that applies in the caller's project, with `source` `global`,
+`project:ID` or `default`). Secret values are never returned. Annotated as
+read-only.
+
+Verify: an agent asked to list mikage's harnesses calls it (`mcp.listener`).
+
+Coverage:
+
+- `crates/mikage-tools/src/lib.rs::registry`
+
+**`mcp.configure_settings`** Tool: change mikage's settings, harnesses
+included.
+
+Behaviour: `changes`, each `{key, scope?, value?}`, sent as one
+`configure-settings` (`settings.configure`, `server.harness-config`).
+`scope` is `global` or `project` (the caller's project); left out, it is
+`project` for a key that allows it, else `global`. A missing or null
+`value` clears the key. A key whose risk is `owner` (`secret` keys) fails
+with `` setting `KEY` can be changed only by a person ``, so an agent cannot
+read or plant credentials; a value of the wrong JSON type fails with
+`` setting `KEY` must be KIND, not `VALUE` ``. `ask` keys are applied
+directly until approvals for settings exist (configuration C5).
+
+Verify: ask an agent to add a harness `foo` running `sh`; Settings → Providers
+lists `foo` and probes it.
+
+Coverage:
+
+- `crates/mikage-tools/src/configure_settings.rs::configure`
 - `crates/mikage-tools/src/lib.rs::registry`
 
 Worktrees and diffs
@@ -3540,11 +3615,14 @@ Behaviour:
   missing harnesses are hidden unless they are the thread's or the hero's
   harness. The Settings → Threads default harness menu and the automation form
   list harnesses the same way, adding the status to unusable ones.
-  `picker-add-provider` and `picker-manage` open Settings → Providers.
+  `picker-add-provider` opens the Add provider dialog
+  (`app.settings.providers`) and `picker-manage` Settings → Providers.
 - A model row's star (`star-NAME-VALUE`, shown on hover, on the highlighted row
-  and always on a favourite) adds or removes a favourite, kept in the app's
-  `settings.json`. Favourites sort first in their harness; `rail-favorites`
-  lists every harness's favourites, or `No favorites yet`.
+  and always on a favourite) adds or removes a favourite, saved as
+  `harness.NAME.favorites` (`configure-settings`, `settings.configure`) so
+  every app shares it. Favourites sort first in their harness; `rail-favorites`
+  lists every harness's favourites, or `No favorites yet`. Models in
+  `harness.NAME.hidden` are left out (`app.settings.providers`).
 - A harness lists its first four models, its favourites and the chosen model;
   `picker-more` (`Show more` / `Show less`) shows the rest. Searching lists
   every match.
@@ -3731,36 +3809,81 @@ Verify: `--scene archive`.
 
 Coverage: none (`--scene archive`).
 
-**`app.settings.providers`** See every harness's health in Settings.
+**`app.settings.providers`** See every harness's health in Settings, and add,
+turn on and configure harnesses.
 
 Behaviour:
 
-- `settings-providers` opens `Coding agents`: one card per harness from
-  `harnesses` (`harness.list`) in its order, `provider-NAME`, with the brand
-  mark, the label, `vVERSION` when the probe has one, a status line
-  (`provider-NAME/status`) and the probe's message below it. The status line
-  is `Checking provider status`, `Disabled for new sessions`, `Failed its
-  startup checks`, `Not installed`, `Ready` or `Authenticated · ACCOUNT`,
-  `Not signed in` or `Needs attention`, followed by `· Known broken
-  version`, `· Unsupported version` or `· Limited support` from the probe's
-  verdict; a harness with no probe yet reads `Waiting for the server`.
-  `No providers configured.` when there are none.
+- `settings-providers` opens `Coding agents`: `Check every`, then a list with
+  one row per harness (`harness.list`), `provider-NAME`, with the brand mark
+  (a copy's is its base's), the label, `vVERSION` when the probe has one, a
+  status line (`provider-NAME/status`) and an enable switch
+  (`provider-NAME/enabled`), ending in `providers-add` (`Add provider`).
+  The status line is `Checking provider status`, `Disabled for new
+  sessions`, `Failed its startup checks`, `Not installed`, `Ready` or
+  `Authenticated · ACCOUNT`, `Not signed in` or `Needs attention`,
+  followed by `· Known broken version`, `· Unsupported version` or `·
+  Limited support` from the probe's verdict; a harness with no probe yet reads
+  `Waiting for the server`.
+- The switch sets `harness.NAME.enabled`, or clears it when the new value is
+  the built-in default (`server.harness-config`).
+- Beside the list, the selected row's (else the first's) instance card,
+  `instance-NAME`: label and version, `instance-reset` (`Reset`, on a
+  built-in with saved configuration) or `instance-remove` (`Remove`, on an
+  added harness), the status line (`instance-status`) with the probe's
+  message and sign-in methods (`harness.sign-in`), `Display name`
+  (`instance-label`), `Binary path` (`instance/program`), `Launch
+  arguments` (`instance/arg-N`, `instance/add-argument`), `Variables`
+  (`instance/variable-N/name`, `/value` or `/secret`, `/toggle` to keep the
+  value as a secret, `/remove`, `instance/add-variable`; a stored secret
+  shows `Stored on the server` and is kept unless a new value is typed) and
+  `Text generation model` (`instance-text-model`). Editing shows
+  `instance-save` and `instance-discard`; Save sends the changed keys in one
+  `configure-settings` (`settings.configure`), or shows `instance-error`:
+  `Enter the executable to run.`, `` `NAME` is not a variable name: use
+  letters, digits and _. ``, `` `NAME` is set twice. `` or `` Enter a value
+  for `NAME`. ``.
+- `Models` lists the harness's models (`harness.probe`) with their count:
+  `instance-star-VALUE` toggles a favourite (`app.picker`) and
+  `instance-shown-VALUE` (`Show in picker`) toggles `harness.NAME.hidden`.
+- Reset and Remove ask first (`instance-confirm`, `instance-confirm-ok`,
+  `instance-confirm-cancel`, Escape or the scrim). Reset clears the
+  harness's global keys but its option defaults; Remove clears every key of
+  the harness in every scope, secrets included, and the server drops it.
+- `providers-add` and the picker's `picker-add-provider` open
+  `add-provider-dialog`, three steps: `Provider` (a tile per built-in,
+  `add-provider-NAME`, and `add-provider-local`, `Local ACP command`),
+  `Identity` (`add-provider-label` and `add-provider-id`, for a copy
+  `NAME-2` and `LABEL 2` with the first free number) and `Config` (binary
+  path, arguments and variables as on the card). `add-provider-next`
+  (`Next`, then `Add provider`), `add-provider-back` and
+  `add-provider-cancel` (or Escape, or the scrim) move between them. An id
+  that is not a harness name fails with `Use lowercase letters and digits,
+  with single hyphens between words.`, one in use with `` `NAME` already
+  exists. ``, and a local command without a binary with `Enter the
+  executable to run.` (`add-provider-error`). Adding sends `base`, the
+  changed fields and, for a base that is turned off, `enabled`, then selects
+  the new harness, which the server probes (`server.harness-config`).
 - The header shows `Checking…` while any probe is `checking`, else `Updated
   DURATION ago` (or `Updated just now`) from the latest probe outcome the app
   has seen, and `providers-refresh` sends `probe` for every enabled harness
-  (`harness.probe`). Harnesses are configured in `harnesses.toml`
-  (`server.harness-config`), not here; a signed-out card offers its sign-in
-  methods (`harness.sign-in`).
+  (`harness.probe`).
 - `Check every` picks the background re-check interval (`reprobe-1`,
   `reprobe-5`, `reprobe-15`, `reprobe-60` minutes; `harness.probe`) with
   `configure-settings` (`settings.configure`).
 
-Verify: `--scene providers` (every status); in the app, Refresh turns each card
-to `Checking provider status` and back.
+Verify: `--scene providers` (every status, a harness turned off),
+`--scene provider-edit` (an edited card with a secret and models),
+`--scene provider-add`; in the app, Refresh turns each card to `Checking
+provider status` and back, and adding a local ACP command running
+`sh tests/fake-agent.sh` lists it as `Ready`.
 
 Coverage:
 
 - `crates/mikage-ui/src/component/providers.rs::status`
+- `crates/mikage-ui/src/instance.rs::changes`
+- `crates/mikage-ui/src/state.rs::providers` (adding, the id check, the
+  switch, reset and remove)
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 
 **`app.automations`** Describe, see and run automations; change them by

@@ -13,12 +13,41 @@ use super::*;
 )]
 #[strum_discriminants(name(SettingKind), derive(EnumIter))]
 pub enum SettingKey {
+  Args {
+    harness: HarnessName,
+  },
+  Base {
+    harness: HarnessName,
+  },
+  Enabled {
+    harness: HarnessName,
+  },
+  Env {
+    harness: HarnessName,
+    variable: String,
+  },
+  Favorites {
+    harness: HarnessName,
+  },
   Harness,
+  Hidden {
+    harness: HarnessName,
+  },
+  Label {
+    harness: HarnessName,
+  },
   Option {
     harness: HarnessName,
     option: String,
   },
+  Program {
+    harness: HarnessName,
+  },
   Reprobe,
+  Secret {
+    harness: HarnessName,
+    variable: String,
+  },
   Summaries,
   TextHarness,
   TextModel {
@@ -28,16 +57,91 @@ pub enum SettingKey {
 }
 
 impl SettingKey {
+  const VARIABLE: usize = 128;
+
   #[must_use]
   pub fn definition(&self) -> &'static Definition {
     SettingKind::from(self).definition()
   }
 
   #[must_use]
+  pub fn harness(&self) -> Option<&HarnessName> {
+    match self {
+      Self::Args { harness }
+      | Self::Base { harness }
+      | Self::Enabled { harness }
+      | Self::Env { harness, .. }
+      | Self::Favorites { harness }
+      | Self::Hidden { harness }
+      | Self::Label { harness }
+      | Self::Option { harness, .. }
+      | Self::Program { harness }
+      | Self::Secret { harness, .. }
+      | Self::TextModel { harness } => Some(harness),
+      Self::Harness
+      | Self::Reprobe
+      | Self::Summaries
+      | Self::TextHarness
+      | Self::Titles => None,
+    }
+  }
+
+  fn parse_harness(s: &str) -> Option<Self> {
+    let (harness, rest) = s.strip_prefix("harness.")?.split_once('.')?;
+
+    let harness = harness.parse::<HarnessName>().ok()?;
+
+    let variable = |prefix: &str| {
+      rest
+        .strip_prefix(prefix)
+        .filter(|variable| Self::variable(variable))
+        .map(str::to_owned)
+    };
+
+    match rest {
+      "args" => Some(Self::Args { harness }),
+      "base" => Some(Self::Base { harness }),
+      "enabled" => Some(Self::Enabled { harness }),
+      "favorites" => Some(Self::Favorites { harness }),
+      "hidden" => Some(Self::Hidden { harness }),
+      "label" => Some(Self::Label { harness }),
+      "program" => Some(Self::Program { harness }),
+      "text-model" => Some(Self::TextModel { harness }),
+      _ => {
+        if let Some(option) = rest
+          .strip_prefix("option.")
+          .filter(|option| !option.is_empty())
+        {
+          return Some(Self::Option {
+            harness,
+            option: option.into(),
+          });
+        }
+
+        if let Some(variable) = variable("env.") {
+          return Some(Self::Env { harness, variable });
+        }
+
+        variable("secret.").map(|variable| Self::Secret { harness, variable })
+      }
+    }
+  }
+
+  #[must_use]
   pub(crate) fn unit(kind: SettingKind) -> Option<Self> {
     match kind {
       SettingKind::Harness => Some(Self::Harness),
-      SettingKind::Option | SettingKind::TextModel => None,
+      SettingKind::Args
+      | SettingKind::Base
+      | SettingKind::Enabled
+      | SettingKind::Env
+      | SettingKind::Favorites
+      | SettingKind::Hidden
+      | SettingKind::Label
+      | SettingKind::Option
+      | SettingKind::Program
+      | SettingKind::Secret
+      | SettingKind::TextModel => None,
       SettingKind::Reprobe => Some(Self::Reprobe),
       SettingKind::Summaries => Some(Self::Summaries),
       SettingKind::TextHarness => Some(Self::TextHarness),
@@ -49,16 +153,44 @@ impl SettingKey {
   pub fn value(&self, raw: &str) -> SettingValue {
     self.definition().kind.value(raw)
   }
+
+  #[must_use]
+  pub fn variable(name: &str) -> bool {
+    let mut chars = name.chars();
+
+    name.len() <= Self::VARIABLE
+      && chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+      && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+  }
 }
 
 impl Display for SettingKey {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     match self {
+      Self::Args { harness } => write!(f, "harness.{harness}.args"),
+      Self::Base { harness } => write!(f, "harness.{harness}.base"),
+      Self::Enabled { harness } => write!(f, "harness.{harness}.enabled"),
+      Self::Env { harness, variable } => {
+        write!(f, "harness.{harness}.env.{variable}")
+      }
+      Self::Favorites { harness } => write!(f, "harness.{harness}.favorites"),
+      Self::Hidden { harness } => write!(f, "harness.{harness}.hidden"),
+      Self::Label { harness } => write!(f, "harness.{harness}.label"),
       Self::Option { harness, option } => {
         write!(f, "harness.{harness}.option.{option}")
       }
+      Self::Program { harness } => write!(f, "harness.{harness}.program"),
+      Self::Secret { harness, variable } => {
+        write!(f, "harness.{harness}.secret.{variable}")
+      }
       Self::TextModel { harness } => write!(f, "harness.{harness}.text-model"),
-      _ => write!(f, "{}", self.definition().key),
+      Self::Harness
+      | Self::Reprobe
+      | Self::Summaries
+      | Self::TextHarness
+      | Self::Titles => write!(f, "{}", self.definition().key),
     }
   }
 }
@@ -70,26 +202,7 @@ impl FromStr for SettingKey {
     SettingKind::iter()
       .filter(|kind| kind.definition().key == s)
       .find_map(Self::unit)
-      .or_else(|| {
-        let (harness, option) = s
-          .strip_prefix("harness.")?
-          .split_once(".option.")
-          .filter(|(_, option)| !option.is_empty())?;
-
-        Some(Self::Option {
-          harness: harness.parse().ok()?,
-          option: option.into(),
-        })
-      })
-      .or_else(|| {
-        Some(Self::TextModel {
-          harness: s
-            .strip_prefix("harness.")?
-            .strip_suffix(".text-model")?
-            .parse()
-            .ok()?,
-        })
-      })
+      .or_else(|| Self::parse_harness(s))
       .context(setting_key_error::Unknown { key: s })
   }
 }
@@ -109,12 +222,14 @@ mod tests {
       }
     }
 
+    let foo = || "foo".parse::<HarnessName>().unwrap();
+
     case("thread.harness", Some(SettingKey::Harness));
     case("harness.reprobe", Some(SettingKey::Reprobe));
     case(
       "harness.foo.option.bar.baz",
       Some(SettingKey::Option {
-        harness: "foo".parse().unwrap(),
+        harness: foo(),
         option: "bar.baz".into(),
       }),
     );
@@ -123,10 +238,62 @@ mod tests {
     case("text.titles", Some(SettingKey::Titles));
     case(
       "harness.foo.text-model",
-      Some(SettingKey::TextModel {
-        harness: "foo".parse().unwrap(),
+      Some(SettingKey::TextModel { harness: foo() }),
+    );
+    case(
+      "harness.foo.args",
+      Some(SettingKey::Args { harness: foo() }),
+    );
+    case(
+      "harness.foo.base",
+      Some(SettingKey::Base { harness: foo() }),
+    );
+    case(
+      "harness.foo.enabled",
+      Some(SettingKey::Enabled { harness: foo() }),
+    );
+    case(
+      "harness.foo.favorites",
+      Some(SettingKey::Favorites { harness: foo() }),
+    );
+    case(
+      "harness.foo.hidden",
+      Some(SettingKey::Hidden { harness: foo() }),
+    );
+    case(
+      "harness.foo.label",
+      Some(SettingKey::Label { harness: foo() }),
+    );
+    case(
+      "harness.foo.program",
+      Some(SettingKey::Program { harness: foo() }),
+    );
+    case(
+      "harness.foo.env._BAR0",
+      Some(SettingKey::Env {
+        harness: foo(),
+        variable: "_BAR0".into(),
       }),
     );
+    case(
+      "harness.foo.secret.BAR",
+      Some(SettingKey::Secret {
+        harness: foo(),
+        variable: "BAR".into(),
+      }),
+    );
+    case(
+      &format!("harness.foo.env.{}", "a".repeat(128)),
+      Some(SettingKey::Env {
+        harness: foo(),
+        variable: "a".repeat(128),
+      }),
+    );
+    case(&format!("harness.foo.env.{}", "a".repeat(129)), None);
+    case("harness.foo.env.0BAR", None);
+    case("harness.foo.env.BAR-BAZ", None);
+    case("harness.foo.env.", None);
+    case("harness.foo.secret.", None);
     case("harness.Foo.text-model", None);
     case("harness.foo.option.", None);
     case("harness.Foo.option.bar", None);

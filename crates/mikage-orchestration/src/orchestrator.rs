@@ -7,15 +7,16 @@ mod summaries;
 pub struct Orchestrator(Arc<Inner>);
 
 struct Inner {
+  builtins: Vec<Harness>,
   data: Utf8PathBuf,
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
   gh: Mutex<Utf8PathBuf>,
-  harnesses: Vec<Harness>,
   live: Mutex<HashMap<SessionId, Live>>,
   notices: broadcast::Sender<Notice>,
   notify: Notify,
   schedule: Notify,
+  secrets: Mutex<Secrets>,
   state: watch::Sender<State>,
   store: Mutex<Store>,
   streams: Mutex<HashMap<RunId, Stream>>,
@@ -172,6 +173,25 @@ impl Orchestrator {
       .get(&id)
       .cloned()
       .context(error::AutomationNotFound { id })
+  }
+
+  fn builtins(&self) -> Vec<HarnessInfo> {
+    self
+      .0
+      .builtins
+      .iter()
+      .map(|harness| HarnessInfo {
+        args: harness.args.clone(),
+        base: None,
+        builtin: true,
+        enabled: harness.enabled,
+        env: harness.env.clone(),
+        label: harness.label.clone(),
+        name: harness.name.clone(),
+        program: harness.program.clone(),
+        secrets: BTreeSet::new(),
+      })
+      .collect()
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
@@ -436,7 +456,21 @@ impl Orchestrator {
   }
 
   pub fn configure_settings(&self, changes: Vec<Change>) -> Result {
-    for change in &changes {
+    let before = self.harnesses();
+
+    let builtin = |name: &str| {
+      self
+        .0
+        .builtins
+        .iter()
+        .any(|harness| harness.name.to_string() == name)
+    };
+
+    let mut secrets = Vec::new();
+
+    let mut events = Vec::new();
+
+    for mut change in changes {
       let harness = match (&change.key, &change.value) {
         (SettingKey::Option { harness, .. }, _) => Some(harness.clone()),
         (SettingKey::Harness, Some(value)) => {
@@ -447,16 +481,66 @@ impl Orchestrator {
 
       if let Some(harness) = harness {
         ensure! {
-          self.0.harnesses.iter().any(|candidate| candidate.name == harness),
+          before.iter().any(|candidate| candidate.name == harness),
           error::HarnessNotFound { name: harness },
         }
       }
+
+      match (&change.key, &change.value) {
+        (SettingKey::Base { harness }, value) => {
+          ensure! {
+            !builtin(&harness.to_string()),
+            error::HarnessBuiltIn { name: harness.clone() },
+          }
+
+          if let Some(base) = value.as_ref().and_then(SettingValue::text) {
+            ensure! {
+              builtin(base),
+              error::HarnessNotBuiltIn { name: base },
+            }
+          }
+        }
+        (SettingKey::Secret { harness, variable }, value) => {
+          let value = value
+            .as_ref()
+            .map(|value| {
+              value
+                .text()
+                .map(str::to_owned)
+                .context(error::SettingSecret {
+                  key: change.key.clone(),
+                })
+            })
+            .transpose()?;
+
+          change.value = value.is_some().then_some(SettingValue::Bool(true));
+
+          secrets.push((harness.clone(), variable.clone(), value));
+        }
+        _ => {}
+      }
+
+      events.push(Event::from(change));
+    }
+
+    if !secrets.is_empty() {
+      let mut stored = self.0.secrets.lock().unwrap();
+
+      for (harness, variable, value) in secrets {
+        stored.set(&harness, &variable, value);
+      }
+
+      stored.save(&self.0.data)?;
     }
 
     self.commit(Commit {
-      events: changes.into_iter().map(Event::from).collect(),
+      events,
       ..Commit::default()
-    })
+    })?;
+
+    self.refresh_harnesses(&before);
+
+    Ok(())
   }
 
   pub fn create_automation(
@@ -1003,15 +1087,7 @@ impl Orchestrator {
         thread: self.fork_thread(command, thread, run).await?,
       }),
       Command::Harnesses => Ok(Response::Harnesses {
-        harnesses: self
-          .0
-          .harnesses
-          .iter()
-          .map(|harness| HarnessInfo {
-            label: harness.label.clone(),
-            name: harness.name.clone(),
-          })
-          .collect(),
+        harnesses: self.builtins(),
       }),
       Command::Message {
         from,
@@ -1592,11 +1668,10 @@ impl Orchestrator {
     Ok(id)
   }
 
-  fn harness(&self, name: &HarnessName) -> Result<&Harness> {
+  fn harness(&self, name: &HarnessName) -> Result<Harness> {
     let harness = self
-      .0
-      .harnesses
-      .iter()
+      .harnesses()
+      .into_iter()
       .find(|candidate| candidate.name == *name)
       .context(error::HarnessNotFound { name: name.clone() })?;
 
@@ -1606,6 +1681,10 @@ impl Orchestrator {
     }
 
     Ok(harness)
+  }
+
+  pub fn harness_infos(&self) -> Vec<HarnessInfo> {
+    self.0.state.borrow().settings().harnesses(&self.builtins())
   }
 
   fn harness_of(
@@ -1624,6 +1703,10 @@ impl Orchestrator {
     Ok(harness.unwrap_or_else(|| {
       self.0.state.borrow().settings().harness(Some(project))
     }))
+  }
+
+  pub fn harnesses(&self) -> Vec<Harness> {
+    self.instances(self.harness_infos())
   }
 
   fn history(state: &State, thread: ThreadId) -> Option<String> {
@@ -1678,6 +1761,68 @@ impl Orchestrator {
       support: harness.versions.support(probe.version.as_deref()),
       ..probe
     }
+  }
+
+  fn instance(&self, info: HarnessInfo, secrets: &Secrets) -> Harness {
+    let HarnessInfo {
+      args,
+      base,
+      builtin,
+      enabled,
+      mut env,
+      label,
+      name,
+      program,
+      secrets: variables,
+    } = info;
+
+    env.extend(variables.into_iter().filter_map(|variable| {
+      let value = secrets.get(&name, &variable)?.to_owned();
+      Some((variable, value))
+    }));
+
+    let template =
+      if builtin { Some(&name) } else { base.as_ref() }.and_then(|template| {
+        self
+          .0
+          .builtins
+          .iter()
+          .find(|harness| harness.name == *template)
+      });
+
+    match template {
+      Some(template) => Harness {
+        args,
+        enabled,
+        env,
+        label,
+        name,
+        program,
+        ..template.clone()
+      },
+      None => Harness {
+        args,
+        driver: DriverKind::Acp,
+        enabled,
+        env,
+        exposure: Exposure::Direct,
+        instructions: Instructions::Prompt,
+        label,
+        name,
+        program,
+        text: None,
+        versions: Versions::default(),
+      },
+    }
+  }
+
+  fn instances(&self, harnesses: Vec<HarnessInfo>) -> Vec<Harness> {
+    let secrets = self.0.secrets.lock().unwrap();
+
+    harnesses
+      .into_iter()
+      .map(|harness| self.instance(harness, &secrets))
+      .collect()
   }
 
   fn live(&self, thread: ThreadId) -> Option<SessionId> {
@@ -1748,13 +1893,15 @@ impl Orchestrator {
   pub fn open(
     data: &Utf8Path,
     driver: impl Driver,
-    harnesses: Vec<Harness>,
+    builtins: Vec<Harness>,
     timing: Timing,
   ) -> Result<Self> {
     let logs = data.join(Self::LOGS);
 
     std::fs::create_dir_all(&logs)
       .context(error::DataDirectory { path: &logs })?;
+
+    let secrets = Secrets::load(data)?;
 
     let mut store = Store::open(&data.join(Self::DATABASE))?;
 
@@ -1763,15 +1910,16 @@ impl Orchestrator {
     let (state, _) = watch::channel(store.state().clone());
 
     let orchestrator = Self(Arc::new(Inner {
+      builtins,
       data: data.into(),
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
       gh: Mutex::new("gh".into()),
-      harnesses,
       live: Mutex::default(),
       notices: broadcast::channel(Self::NOTICE_CAPACITY).0,
       notify: Notify::new(),
       schedule: Notify::new(),
+      secrets: Mutex::new(secrets),
       state,
       store: Mutex::new(store),
       streams: Mutex::default(),
@@ -1953,23 +2101,8 @@ impl Orchestrator {
       }
     });
 
-    for harness in &self.0.harnesses {
-      if harness.enabled {
-        self.probe_harness(harness.clone());
-      } else {
-        self.record(&Event::HarnessProbed {
-          harness: harness.name.clone(),
-          probe: Probe {
-            account: None,
-            auth: Vec::new(),
-            message: None,
-            options: Vec::new(),
-            status: ProbeStatus::Disabled,
-            support: None,
-            version: None,
-          },
-        });
-      }
+    for harness in self.harnesses() {
+      self.refresh_harness(harness);
     }
   }
 
@@ -2004,10 +2137,12 @@ impl Orchestrator {
     tokio::spawn(async move {
       let probe = orchestrator.inspect(&harness).await;
 
-      orchestrator.record(&Event::HarnessProbed {
-        harness: harness.name,
-        probe,
-      });
+      if orchestrator.harnesses().contains(&harness) {
+        orchestrator.record(&Event::HarnessProbed {
+          harness: harness.name,
+          probe,
+        });
+      }
     });
   }
 
@@ -2141,23 +2276,28 @@ impl Orchestrator {
   pub async fn recheck(&self) {
     let mut probes = JoinSet::new();
 
-    for harness in self.0.harnesses.iter().filter(|harness| harness.enabled) {
+    for harness in self
+      .harnesses()
+      .into_iter()
+      .filter(|harness| harness.enabled)
+    {
       let orchestrator = self.clone();
-
-      let harness = harness.clone();
 
       probes.spawn(async move {
         let probe = orchestrator.inspect(&harness).await;
-        (harness.name, probe)
+        (harness, probe)
       });
     }
 
     while let Some(Ok((harness, probe))) = probes.join_next().await {
       let changed =
-        self.0.state.borrow().harnesses().get(&harness) != Some(&probe);
+        self.0.state.borrow().harnesses().get(&harness.name) != Some(&probe);
 
-      if changed {
-        self.record(&Event::HarnessProbed { harness, probe });
+      if changed && self.harnesses().contains(&harness) {
+        self.record(&Event::HarnessProbed {
+          harness: harness.name,
+          probe,
+        });
       }
     }
   }
@@ -2241,6 +2381,45 @@ impl Orchestrator {
     }
   }
 
+  fn refresh_harness(&self, harness: Harness) {
+    if harness.enabled {
+      self.probe_harness(harness);
+    } else {
+      self.record(&Event::HarnessProbed {
+        harness: harness.name,
+        probe: Probe::new(ProbeStatus::Disabled),
+      });
+    }
+  }
+
+  fn refresh_harnesses(&self, before: &[Harness]) {
+    let after = self.harnesses();
+
+    for harness in before {
+      let removed =
+        !after.iter().any(|candidate| candidate.name == harness.name);
+
+      let probed = self
+        .0
+        .state
+        .borrow()
+        .harnesses()
+        .contains_key(&harness.name);
+
+      if removed && probed {
+        self.record(&Event::HarnessRemoved {
+          harness: harness.name.clone(),
+        });
+      }
+    }
+
+    for harness in after {
+      if !before.contains(&harness) {
+        self.refresh_harness(harness);
+      }
+    }
+  }
+
   async fn remove_worktree(
     &self,
     id: ThreadId,
@@ -2307,11 +2486,14 @@ impl Orchestrator {
 
   pub fn reprobe(&self, harness: Option<&HarnessName>) -> Result {
     match harness {
-      Some(harness) => self.probe_harness(self.harness(harness)?.clone()),
+      Some(harness) => self.probe_harness(self.harness(harness)?),
       None => {
-        for harness in self.0.harnesses.iter().filter(|harness| harness.enabled)
+        for harness in self
+          .harnesses()
+          .into_iter()
+          .filter(|harness| harness.enabled)
         {
-          self.probe_harness(harness.clone());
+          self.probe_harness(harness);
         }
       }
     }
@@ -2585,7 +2767,7 @@ impl Orchestrator {
   }
 
   fn sign_in(&self, name: &HarnessName, method: &str) -> Result {
-    let harness = self.harness(name)?.clone();
+    let harness = self.harness(name)?;
 
     let previous = self
       .0
@@ -2736,7 +2918,7 @@ impl Orchestrator {
 
     self.lock(thread, harness)?;
 
-    let harness = self.harness(harness)?.clone();
+    let harness = self.harness(harness)?;
 
     let (resume, history) = {
       let state = self.0.state.borrow();
@@ -3359,7 +3541,7 @@ impl Orchestrator {
     let reply = self
       .0
       .driver
-      .generate(self.harness(&harness)?, generation)
+      .generate(&self.harness(&harness)?, generation)
       .await?;
 
     let title = Reply(&reply)
@@ -3685,6 +3867,153 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn configure_harnesses() {
+    #[track_caller]
+    fn change(key: &str, value: Option<&str>) -> Change {
+      let key = key.parse::<SettingKey>().unwrap();
+
+      Change {
+        value: value.map(|value| key.value(value)),
+        key,
+        scope: Scope::Global,
+      }
+    }
+
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let baz = "baz".parse::<HarnessName>().unwrap();
+
+    orchestrator
+      .configure_settings(vec![
+        change("harness.baz.base", Some("foo")),
+        change("harness.baz.label", Some("Baz")),
+        change("harness.baz.secret.QUX", Some("quux")),
+      ])
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state
+          .harnesses()
+          .get(&baz)
+          .is_some_and(|probe| probe.status == ProbeStatus::Ready)
+      })
+      .await;
+
+    assert_eq!(
+      orchestrator
+        .harnesses()
+        .into_iter()
+        .find(|harness| harness.name == baz)
+        .unwrap(),
+      Harness {
+        env: [("QUX".into(), "quux".into())].into(),
+        label: "Baz".into(),
+        name: baz.clone(),
+        ..Fixture::harness("foo", &[])
+      },
+    );
+
+    assert_eq!(
+      std::fs::read_to_string(fixture.data.join("secrets.json")).unwrap(),
+      "{\n  \"baz\": {\n    \"QUX\": \"quux\"\n  }\n}",
+    );
+
+    assert!(
+      !std::fs::read(fixture.data.join(Orchestrator::DATABASE))
+        .unwrap()
+        .windows(4)
+        .any(|window| window == b"quux"),
+    );
+
+    orchestrator
+      .configure_settings(vec![change("harness.foo.label", Some("Foo"))])
+      .unwrap();
+
+    assert_eq!(
+      orchestrator.state().borrow().harnesses()[&baz].status,
+      ProbeStatus::Ready,
+    );
+
+    orchestrator
+      .configure_settings(vec![
+        change("harness.baz.args", Some(r#"["bar"]"#)),
+        change("harness.baz.program", Some("bob")),
+      ])
+      .unwrap();
+
+    assert_eq!(
+      orchestrator
+        .harnesses()
+        .into_iter()
+        .find(|harness| harness.name == baz)
+        .map(|harness| (harness.args, harness.program)),
+      Some((vec!["bar".to_owned()], "bob".to_owned())),
+    );
+
+    orchestrator
+      .configure_settings(vec![change("harness.baz.enabled", Some("false"))])
+      .unwrap();
+
+    fixture
+      .wait(|state| state.harnesses()[&baz].status == ProbeStatus::Disabled)
+      .await;
+
+    orchestrator
+      .configure_settings(
+        [
+          "harness.baz.args",
+          "harness.baz.base",
+          "harness.baz.enabled",
+          "harness.baz.label",
+          "harness.baz.program",
+          "harness.baz.secret.QUX",
+        ]
+        .map(|key| change(key, None))
+        .to_vec(),
+      )
+      .unwrap();
+
+    fixture
+      .wait(|state| !state.harnesses().contains_key(&baz))
+      .await;
+
+    assert_eq!(
+      std::fs::read_to_string(fixture.data.join("secrets.json")).unwrap(),
+      "{}",
+    );
+
+    for (changes, expected) in [
+      (
+        vec![change("harness.foo.base", Some("bar"))],
+        "harness `foo` is built in",
+      ),
+      (
+        vec![change("harness.baz.base", Some("qux"))],
+        "harness `qux` is not built in",
+      ),
+      (
+        vec![Change {
+          key: "harness.baz.secret.QUX".parse().unwrap(),
+          scope: Scope::Global,
+          value: Some(SettingValue::Bool(true)),
+        }],
+        "setting `harness.baz.secret.QUX` takes the secret as text",
+      ),
+    ] {
+      assert_eq!(
+        orchestrator
+          .configure_settings(changes)
+          .unwrap_err()
+          .to_string(),
+        expected,
+      );
+    }
+  }
+
+  #[tokio::test]
   async fn harnesses() {
     let fixture = Fixture::default();
 
@@ -3696,9 +4025,35 @@ mod tests {
         .unwrap(),
       Response::Harnesses {
         harnesses: ["foo", "bar", "auth"]
-          .map(|name| HarnessInfo {
-            label: name.into(),
-            name: name.parse().unwrap(),
+          .map(|name| {
+            let harness = Fixture::harness(name, &[]);
+
+            HarnessInfo {
+              args: harness.args,
+              base: None,
+              builtin: true,
+              enabled: true,
+              env: harness.env,
+              label: name.into(),
+              name: name.parse().unwrap(),
+              program: "sh".into(),
+              secrets: BTreeSet::new(),
+            }
+          })
+          .map(|info| HarnessInfo {
+            env: if info.name == "auth".parse().unwrap() {
+              Fixture::harness(
+                "auth",
+                &[(
+                  "FAKE_AGENT_ERROR",
+                  r#"{"code":-32000,"message":"Authentication required"}"#,
+                )],
+              )
+              .env
+            } else {
+              info.env
+            },
+            ..info
           })
           .to_vec(),
       },

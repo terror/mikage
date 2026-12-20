@@ -805,8 +805,67 @@ impl Stage {
   }
 
   fn settings(&mut self, changes: Vec<mikage_protocol::Change>, now: i64) {
-    for change in changes {
+    let mut harnesses = BTreeSet::new();
+
+    for mut change in changes {
+      if let SettingKey::Secret { .. } = change.key
+        && change.value.is_some()
+      {
+        change.value = Some(SettingValue::Bool(true));
+      }
+
+      if let SettingKey::Args { harness }
+      | SettingKey::Base { harness }
+      | SettingKey::Enabled { harness }
+      | SettingKey::Env { harness, .. }
+      | SettingKey::Program { harness }
+      | SettingKey::Secret { harness, .. } = &change.key
+      {
+        harnesses.insert(harness.clone());
+      }
+
       self.emit(change.into(), now);
+    }
+
+    for harness in harnesses {
+      let configured = self
+        .model
+        .settings()
+        .values(mikage_protocol::Scope::Global)
+        .any(|(key, _)| key.harness() == Some(&harness));
+
+      let enabled = self
+        .model
+        .settings()
+        .get(
+          mikage_protocol::Scope::Global,
+          &SettingKey::Enabled {
+            harness: harness.clone(),
+          },
+        )
+        .and_then(SettingValue::bool)
+        .unwrap_or(true);
+
+      let event = match (configured, enabled) {
+        (false, _) if !self.model.harnesses().contains_key(&harness) => {
+          continue;
+        }
+        (false, _) => Event::HarnessRemoved { harness },
+        (true, false) => Event::HarnessProbed {
+          harness,
+          probe: Probe::new(ProbeStatus::Disabled),
+        },
+        (true, true) => Event::HarnessProbed {
+          probe: Probe {
+            options: script::options(&harness),
+            version: Some("1.0.0".into()),
+            ..Probe::new(ProbeStatus::Ready)
+          },
+          harness,
+        },
+      };
+
+      self.emit(event, now);
     }
   }
 

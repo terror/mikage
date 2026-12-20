@@ -5,6 +5,7 @@
 {"type":"harness-probed","harness":"foo","probe":{"account":"baz","auth":[{"description":"foo","id":"bar","kind":"agent","name":"baz"},{"description":"foo","id":"bar","kind":"terminal","command":"qux","name":"baz"}],"message":"foo","options":[{"category":"foo","current":"bar","id":"baz","name":"qux","values":[{"name":"foo","value":"bar"}]}],"status":"ready","support":null,"version":"bar"}}
 {"type":"harness-probed","harness":"foo","probe":{"account":"baz","auth":[{"description":"foo","id":"bar","kind":"agent","name":"baz"},{"description":"foo","id":"bar","kind":"terminal","command":"qux","name":"baz"}],"message":"foo","options":[{"category":"foo","current":"bar","id":"baz","name":"qux","values":[{"name":"foo","value":"bar"}]}],"status":"unauthenticated","support":null,"version":"bar"}}
 {"type":"harness-probed","harness":"foo","probe":{"account":"baz","auth":[{"description":"foo","id":"bar","kind":"agent","name":"baz"},{"description":"foo","id":"bar","kind":"terminal","command":"qux","name":"baz"}],"message":"foo","options":[{"category":"foo","current":"bar","id":"baz","name":"qux","values":[{"name":"foo","value":"bar"}]}],"status":"warning","support":null,"version":"bar"}}
+{"type":"harness-removed","harness":"foo"}
 {"type":"project-created","id":"00000000-0000-0000-0000-000000000001","name":"foo","root":"/foo"}
 {"type":"scratch-created","id":"00000000-0000-0000-0000-000000000002","root":"/bar"}
 {"type":"thread-created","id":"00000000-0000-0000-0000-000000000001","project":"00000000-0000-0000-0000-000000000001","title":"foo","worktree":"/foo"}
@@ -113,6 +114,15 @@
 {"type":"setting-changed","key":"text.harness","scope":"global","value":"foo"}
 {"type":"setting-changed","key":"harness.foo.text-model","scope":"global","value":"bar"}
 {"type":"setting-changed","key":"text.titles","scope":"global","value":false}
+{"type":"setting-changed","key":"harness.foo.args","scope":"global","value":["bar"]}
+{"type":"setting-changed","key":"harness.foo.base","scope":"global","value":"bar"}
+{"type":"setting-changed","key":"harness.foo.enabled","scope":"global","value":false}
+{"type":"setting-changed","key":"harness.foo.env.BAR","scope":"global","value":"baz"}
+{"type":"setting-changed","key":"harness.foo.favorites","scope":"global","value":["bar"]}
+{"type":"setting-changed","key":"harness.foo.hidden","scope":"global","value":["bar"]}
+{"type":"setting-changed","key":"harness.foo.label","scope":"global","value":"bar"}
+{"type":"setting-changed","key":"harness.foo.program","scope":"global","value":"bar"}
+{"type":"setting-changed","key":"harness.foo.secret.BAR","scope":"global","value":true}
 {"type":"add-worktree","base":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","base":"foo","checkpoint":"bar","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}

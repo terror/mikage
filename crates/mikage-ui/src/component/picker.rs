@@ -59,7 +59,7 @@ fn footer(s: &State, theme: &Theme) -> El {
     .build(theme)
     .on_press(|s: &mut State| {
       s.picker = false;
-      s.settings = Some(Pane::Providers);
+      s.add_provider();
     });
 
   col().w_full().child(hairline(theme.palette.line)).child(

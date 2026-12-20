@@ -1,6 +1,8 @@
 use {
   self::{
     action::Action,
+    add_provider::AddProvider,
+    add_step::AddStep,
     alert::Alert,
     appearance::Appearance,
     automation_action::AutomationAction,
@@ -12,12 +14,12 @@ use {
     cell::Cell,
     completion::Completion,
     component::{
-      activity::Activity, automations, banner, block::Block, button::Button,
-      button_size::ButtonSize, button_variant::ButtonVariant, call::Call,
-      change::Change, composer, count::Count, detail::Detail, details,
-      elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
+      activity::Activity, adding, automations, banner, block::Block,
+      button::Button, button_size::ButtonSize, button_variant::ButtonVariant,
+      call::Call, change::Change, composer, count::Count, detail::Detail,
+      details, elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
       layout::Layout, loading, palette, part::Part, permission::Permission,
-      rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
+      provider, rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
       status::Status, step::Step, tally::Tally, terminals, transcript, triage,
       work_kind::WorkKind,
     },
@@ -29,7 +31,6 @@ use {
     editor::Editor,
     entry::Entry,
     example::Example,
-    favorite::Favorite,
     find::Find,
     grid::Grid,
     group::Group,
@@ -38,6 +39,7 @@ use {
     hit::Hit,
     hyperlink::Hyperlink,
     ink::Ink,
+    instance::Instance,
     lane::Lane,
     link::Link,
     message::Message,
@@ -48,6 +50,7 @@ use {
     place::Place,
     point::Point,
     prompt::Prompt,
+    provider_action::ProviderAction,
     pty::Pty,
     rail::Rail,
     region::Region,
@@ -73,6 +76,7 @@ use {
     },
     timing::Timing,
     undo::Undo,
+    variable::Variable,
     visibility::Visibility,
     vt::Vt,
     window_focus::WindowFocus,
@@ -102,10 +106,10 @@ use {
     FileDialogResult, FillRule, GrowthSpec, Icon, Key, KeyEvent, LineCap,
     LinkPaint, Live, LocalTime, LoopSpec, Mods, Phase, PointerEvent,
     PointerPress, PopupAnchor, PopupItem, PopupMenu, ScrollPos, ScrollSpec,
-    Shadow, Shape, Shortcut, Side, Span, TextDecoration, TextEdit,
+    SecretInput, Shadow, Shape, Shortcut, Side, Span, TextDecoration, TextEdit,
     TextHighlight, TextStyle, Transition, Tx, Waker, WheelEvent, auto_grow,
-    canvas, col, el, hairline, icon, rich, row, taskbar::AppBadge, text,
-    text_input,
+    canvas, col, el, hairline, icon, rich, row, secret_input,
+    taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -153,6 +157,8 @@ use {
 };
 
 mod action;
+mod add_provider;
+mod add_step;
 mod alert;
 mod appearance;
 mod automation_action;
@@ -180,7 +186,6 @@ mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
 mod example;
-mod favorite;
 mod find;
 mod grid;
 mod group;
@@ -189,6 +194,7 @@ mod highlight;
 mod hit;
 mod hyperlink;
 mod ink;
+mod instance;
 mod lane;
 mod link;
 mod logo;
@@ -202,6 +208,7 @@ mod point;
 #[cfg(not(target_arch = "wasm32"))]
 mod preferences;
 mod prompt;
+mod provider_action;
 mod pty;
 mod rail;
 mod region;
@@ -227,6 +234,7 @@ mod terminal_link;
 mod theme;
 mod timing;
 mod undo;
+mod variable;
 mod view;
 mod visibility;
 mod vt;

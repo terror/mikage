@@ -26,7 +26,8 @@ readable before the log opens stays in a file or a flag.
 | `send-key`, diff `split`, `wrap`, `ignore-whitespace`, `scope` | app `settings.json` | log, global | C3 |
 | `editor` | app `settings.json` | log, **device** scope | C3 |
 | Keybindings | none yet | log, `keybindings` (command id to chord) | C6 |
-| Harnesses (`harnesses.toml`) | file in `DATA` | log, `harness.NAME.*`; secret env values in `DATA/secrets.json` (0600) | C7 |
+| Harnesses | log, `harness.NAME.*` over the built-ins; secret env values in `DATA/secrets.json` (0600) | log, global | C7, done |
+| Model favourites and hidden models | log | `harness.NAME.favorites`, `harness.NAME.hidden` (global) | done |
 | `.mikage.toml` setup commands | repo file | stays a repo file, read as a layer below the project | later |
 | Sidebar and inspector widths and visibility, per-thread diff scopes, drafts | app config dir | stay on the device | none |
 | `serve --address`, `--mcp-address`, `--data`, `DATA/token` | flags and files | stay flags; read-only startup keys in the schema | later |
@@ -51,9 +52,11 @@ change (invariant 2) and the app, server and demo share it (invariant 3).
   pattern, `Kind`, default, allowed scopes, `Risk`, `Pane`, label and
   description. `Definition::ALL` is the schema the CLI prints, the MCP
   `settings` tool returns and generated panes render.
-- **`Kind`** checks values: `Bool`, `Harness`, `Minutes`, `Text` today;
-  `Enum`, `Color` and `Chords` arrive with the keys that need them.
-  `SettingValue` is a boolean, an integer or text in JSON.
+- **`Kind`** checks values: `Bool`, `Harness`, `List`, `Minutes`,
+  `Secret` (only `true` in the log; the text goes to `DATA/secrets.json`),
+  `Text` and `Variable` (text that may be empty) today; `Enum`, `Color`
+  and `Chords` arrive with the keys that need them. `SettingValue` is a
+  boolean, an integer, text or a list of text in JSON.
 - **`Scope`** is `global` or `project:ID` today. `device:ID` arrives in
   C3 and `thread:ID` in C9; both are new variants of a string, not new
   stored shapes.
@@ -98,7 +101,9 @@ Three surfaces, one path
   acts as that agent session, never as the owner.
 - **Agents (MCP)**: `settings` returns definitions, resolved values and
   sources; `configure {changes, reason}` returns `applied` or
-  `{approval: ID}`. The schema stays out of the instructions to keep tool
+  `{approval: ID}`. Today `list_settings` and `configure_settings`
+  (flows `mcp.list_settings`, `mcp.configure_settings`) refuse `Owner`
+  keys and apply `Ask` keys directly until C5. The schema stays out of the instructions to keep tool
   definitions small. An agent's default scope is its thread's project.
 
 Safety
@@ -137,10 +142,10 @@ Milestones
 | C1 | Registry core: `SettingKey`, `SettingValue`, `Scope`, `Definition`, `Kind`; `setting-changed` replacing `settings-configured` (migration 14); resolution with source; the three existing keys ported. Done | M | 4 | change `settings.configure` | `state.rs::settings`, `state.rs::errors`, `migrations.rs::setting_changed`, `formats` |
 | C2 | `mikage config` with `list`, `get`, `set`, `unset`, `schema` and `log`. Done | S | 4 | add `cli.config` | `tests/config.rs::config` |
 | C3 | Shared preferences move to the log: appearance, send key, diff options, editor (device scope); `DeviceId` in `hello`; first-paint cache | M | 4 | change `app.settings` | UI unit: a change from elsewhere restyles; scene |
-| C4 | MCP `settings` and `configure` for `Free` keys; `actor` (migration); `Owner` refusal; `expected` | M | 4 | add `mcp.settings`, `mcp.configure` | `mikage-tools` unit tests |
+| C4 | MCP `settings` and `configure` for `Free` keys; `actor` (migration); `Owner` refusal; `expected`. Partly done: `list_settings` and `configure_settings` with the `Owner` refusal; no `actor` or `expected` | M | 4 | add `mcp.settings`, `mcp.configure` | `mikage-tools` unit tests |
 | C5 | `Ask` approvals: an approval kind for settings (migration), the widening check, wake on outcome, `agents.max-mode` | M | 4 and 1 | add `approval.configure`; change `task.delegate` | `Fixture`: nothing commits before allow; expiry; widening asks, narrowing does not |
 | C6 | Generated panes, scope switcher, Reset, search; Chat, Worktrees and Keybindings panes from the schema | M | 4 and 13 | change `app.settings` | scenes; UI unit: a generated row sends `configure-settings` |
-| C7 | Harnesses as keys: `harness.NAME.*`, `secrets.json`, live reload and re-probe, `mikage config import harnesses.toml` (`serve` refuses to start while the file exists) | L | 5 | change `server.harness-config`; add `harness.configure` | `Fixture`: adding a harness probes and lists without a restart; e2e: import |
+| C7 | Harnesses as keys: `harness.NAME.*`, `secrets.json`, live reload and re-probe, `mikage config import harnesses.toml` (`serve` refuses to start while the file exists). Done | L | 5 | change `server.harness-config`, `app.settings.providers` | `orchestrator.rs::configure_harnesses`, `tests/config.rs::config` (import) |
 | C8 | History and undo: History pane, `config undo`, Revert on agent toasts | S | 4 | add `settings.undo` | `State`: undo refused after a newer change |
 | C9 | Optional: fold `ThreadConfigured` into thread-scope keys | M | 7 | change `harness.config` | the existing `configure` tests, moved |
 | C10 | Theme engine: `theme.light` and `theme.dark` pick a palette, `theme.MODE.TOKEN` overrides one colour from `tokens.json`, contrast checked on apply; the ink palette stays the default | M | 23 | change `app.settings` | `theme::tests::contrast` over every built-in palette; scene per palette |

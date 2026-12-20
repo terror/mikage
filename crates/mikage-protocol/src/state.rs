@@ -76,6 +76,10 @@ impl State {
         self.harness_probed(harness, probe);
         Ok(())
       }
+      Event::HarnessRemoved { harness } => {
+        self.harnesses.remove(harness);
+        Ok(())
+      }
       Event::ItemUpdated { index, item, run } => {
         self.item_updated(*index, item, *run)
       }

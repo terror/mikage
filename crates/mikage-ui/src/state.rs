@@ -10,6 +10,7 @@ const STOP_TIMEOUT: i64 = 10_000;
 const UNTITLED: &str = "Thread title cannot be empty.";
 
 pub(crate) struct State {
+  pub(crate) adding: Option<AddProvider>,
   pub(crate) alerts: Vec<Alert>,
   pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
@@ -21,6 +22,7 @@ pub(crate) struct State {
   pub(crate) behind: bool,
   pub(crate) boot: Option<Boot>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
+  pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
   pub(crate) closing: Option<u32>,
@@ -29,6 +31,7 @@ pub(crate) struct State {
   pub(crate) commit_push: Option<bool>,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
+  pub(crate) confirming: Option<(HarnessName, ProviderAction)>,
   pub(crate) connection: Option<Arc<dyn Remote>>,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: usize,
@@ -46,7 +49,6 @@ pub(crate) struct State {
   pub(crate) editors: Vec<Editor>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
-  pub(crate) favorites: BTreeSet<Favorite>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
   pub(crate) grouping: Grouping,
@@ -55,6 +57,7 @@ pub(crate) struct State {
   pub(crate) hovered: Option<ThreadId>,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) instance: Option<Instance>,
   pub(crate) launched: i64,
   pub(crate) link: Link,
   pub(crate) mode: Mode,
@@ -67,6 +70,7 @@ pub(crate) struct State {
   pub(crate) picker: bool,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
+  pub(crate) provider: Option<HarnessName>,
   pub(crate) query: TextEdit,
   pub(crate) rail: Rail,
   pub(crate) receiver: mpsc::Receiver<Message>,
@@ -139,6 +143,147 @@ impl State {
       .chain(thread.unix_ms())
       .max()
       .unwrap_or_default()
+  }
+
+  pub(crate) fn add_back(&mut self) {
+    if let Some(adding) = &mut self.adding {
+      adding.instance.error = None;
+
+      adding.step = match adding.step {
+        AddStep::Config => AddStep::Identity,
+        AddStep::Identity | AddStep::Provider => AddStep::Provider,
+      };
+    }
+  }
+
+  pub(crate) fn add_next(&mut self) {
+    let Some(adding) = &self.adding else {
+      return;
+    };
+
+    match adding.step {
+      AddStep::Provider => {
+        let base = adding.base.clone();
+
+        let n = base.as_ref().and_then(|base| {
+          (2..=self.harnesses.len() + 2).find(|n| {
+            self
+              .harnesses
+              .iter()
+              .all(|info| info.name.to_string() != format!("{base}-{n}"))
+          })
+        });
+
+        let mut adding = AddProvider {
+          id: TextEdit::new(
+            base
+              .as_ref()
+              .zip(n)
+              .map_or_else(String::new, |(base, n)| format!("{base}-{n}")),
+          ),
+          base,
+          ..AddProvider::default()
+        };
+
+        let template = adding.template(&self.builtins);
+
+        adding.instance = Instance::new(&template, None);
+
+        adding.instance.label = TextEdit::new(
+          n.filter(|_| template.base.is_some())
+            .map_or_else(String::new, |n| format!("{} {n}", template.label)),
+        );
+
+        adding.step = AddStep::Identity;
+
+        self.adding = Some(adding);
+      }
+      AddStep::Identity => {
+        let id = adding.id.text.trim().to_owned();
+
+        let error = match id.parse::<HarnessName>() {
+          Err(_) => Some(
+            "Use lowercase letters and digits, with single hyphens between \
+             words."
+              .to_owned(),
+          ),
+          Ok(name) if self.harnesses.iter().any(|info| info.name == name) => {
+            Some(format!("`{name}` already exists."))
+          }
+          Ok(_) => None,
+        };
+
+        if let Some(adding) = &mut self.adding {
+          adding.step = if error.is_some() {
+            AddStep::Identity
+          } else {
+            AddStep::Config
+          };
+
+          adding.instance.error = error;
+        }
+      }
+      AddStep::Config => {
+        let template = adding.template(&self.builtins);
+
+        let changes = adding.instance.changes(&template, None).map(|changes| {
+          let harness = template.name.clone();
+
+          let base =
+            template.base.clone().map(|base| mikage_protocol::Change {
+              key: SettingKey::Base {
+                harness: harness.clone(),
+              },
+              scope: mikage_protocol::Scope::Global,
+              value: Some(base.to_string().into()),
+            });
+
+          let enabled = (!template.enabled).then(|| mikage_protocol::Change {
+            key: SettingKey::Enabled {
+              harness: harness.clone(),
+            },
+            scope: mikage_protocol::Scope::Global,
+            value: Some(SettingValue::Bool(true)),
+          });
+
+          base
+            .into_iter()
+            .chain(changes)
+            .chain(enabled)
+            .collect::<Vec<_>>()
+        });
+
+        match changes {
+          Ok(changes) => {
+            self.provider = Some(template.name);
+            self.instance = None;
+            self.adding = None;
+            self.configure_settings(changes);
+          }
+          Err(error) => {
+            if let Some(adding) = &mut self.adding {
+              adding.instance.error = Some(error);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  pub(crate) fn add_provider(&mut self) {
+    self.settings = Some(Pane::Providers);
+
+    self.adding = Some(AddProvider {
+      base: self
+        .builtins
+        .iter()
+        .find(|info| {
+          info.name.to_string() == mikage_protocol::Settings::HARNESS
+        })
+        .or_else(|| self.builtins.first())
+        .map(|info| info.name.clone()),
+      ..AddProvider::default()
+    });
   }
 
   pub(crate) fn address(&self) -> String {
@@ -646,9 +791,9 @@ impl State {
     &mut self,
     changes: Vec<mikage_protocol::Change>,
   ) {
-    let defaults = changes
-      .iter()
-      .any(|change| change.key != SettingKey::Reprobe);
+    let defaults = changes.iter().any(|change| {
+      matches!(change.key, SettingKey::Harness | SettingKey::Option { .. })
+    });
 
     if self.request(Request::Settings(changes)) && defaults {
       let (harness, config) = self.choices_mut();
@@ -666,6 +811,53 @@ impl State {
     if let Some(thread) = self.deleting.take() {
       self.request(Request::Delete(thread));
     }
+  }
+
+  pub(crate) fn confirm_provider(&mut self) {
+    let Some((harness, action)) = self.confirming.take() else {
+      return;
+    };
+
+    let settings = self.model.settings();
+
+    let scopes = match action {
+      ProviderAction::Remove => std::iter::once(mikage_protocol::Scope::Global)
+        .chain(
+          self
+            .model
+            .projects()
+            .keys()
+            .map(|project| mikage_protocol::Scope::Project(*project)),
+        )
+        .collect::<Vec<mikage_protocol::Scope>>(),
+      ProviderAction::Reset => vec![mikage_protocol::Scope::Global],
+    };
+
+    let changes = scopes
+      .into_iter()
+      .flat_map(|scope| {
+        settings
+          .values(scope)
+          .filter(|(key, _)| key.harness() == Some(&harness))
+          .filter(|(key, _)| {
+            action == ProviderAction::Remove
+              || !matches!(key, SettingKey::Option { .. })
+          })
+          .map(move |(key, _)| mikage_protocol::Change {
+            key: key.clone(),
+            scope,
+            value: None,
+          })
+      })
+      .collect::<Vec<mikage_protocol::Change>>();
+
+    self.instance = None;
+
+    if action == ProviderAction::Remove {
+      self.provider = None;
+    }
+
+    self.configure_settings(changes);
   }
 
   pub(crate) fn copied(&self, key: &str, now: i64) -> bool {
@@ -728,6 +920,17 @@ impl State {
       }
       scope => scope,
     }
+  }
+
+  pub(crate) fn discard_instance(&mut self) {
+    self.instance = None;
+  }
+
+  pub(crate) fn draft(&self, harness: &HarnessName) -> Option<&Instance> {
+    self
+      .instance
+      .as_ref()
+      .filter(|instance| instance.harness.as_ref() == Some(harness))
   }
 
   pub(crate) fn drag_terminal(&mut self, id: u32, drag: &Drag, tx: &mut Tx) {
@@ -795,6 +998,28 @@ impl State {
     }
 
     self.rewinding = Some(run);
+  }
+
+  pub(crate) fn edit_instance(
+    &mut self,
+    harness: &HarnessName,
+  ) -> &mut Instance {
+    if self.draft(harness).is_none() {
+      let instance = self
+        .harnesses
+        .iter()
+        .find(|info| info.name == *harness)
+        .map_or_else(Instance::default, |info| {
+          Instance::new(
+            info,
+            self.model.settings().text_model(None, harness).as_deref(),
+          )
+        });
+
+      self.instance = Some(instance);
+    }
+
+    self.instance.get_or_insert_default()
   }
 
   fn end_terminal(&mut self, id: u32) -> Option<u32> {
@@ -929,9 +1154,13 @@ impl State {
 
   pub(crate) fn favorite(&self, harness: &HarnessName, model: &str) -> bool {
     self
-      .favorites
+      .model
+      .settings()
+      .list(&SettingKey::Favorites {
+        harness: harness.clone(),
+      })
       .iter()
-      .any(|favorite| favorite.harness == *harness && favorite.model == model)
+      .any(|favorite| favorite == model)
   }
 
   pub(crate) fn field(&self) -> &'static str {
@@ -1064,6 +1293,17 @@ impl State {
       Selection::Project(project) => Some(project),
       Selection::Automations | Selection::Inbox | Selection::Thread(_) => None,
     }
+  }
+
+  pub(crate) fn hidden(&self, harness: &HarnessName, model: &str) -> bool {
+    self
+      .model
+      .settings()
+      .list(&SettingKey::Hidden {
+        harness: harness.clone(),
+      })
+      .iter()
+      .any(|hidden| hidden == model)
   }
 
   pub(crate) fn highlights(
@@ -1208,12 +1448,17 @@ impl State {
     self.request(Request::Files(scope.0, scope.1));
   }
 
+  pub(crate) fn list_harnesses(&mut self) {
+    self.harnesses = self.model.settings().harnesses(&self.builtins);
+  }
+
   pub(crate) fn listed(&self) -> Vec<&HarnessName> {
     let active = self.active();
 
     let mut listed = self
       .harnesses
       .iter()
+      .filter(|info| info.enabled || info.name == active)
       .map(|info| &info.name)
       .filter(|name| {
         **name == active
@@ -1265,6 +1510,7 @@ impl State {
       .filter(|(harness, _, value)| {
         !favorites || self.favorite(harness, &value.value)
       })
+      .filter(|(harness, _, value)| !self.hidden(harness, &value.value))
       .filter(|(_, _, value)| {
         query.is_empty() || !fold.find(&value.name, query).is_empty()
       })
@@ -1377,6 +1623,7 @@ impl State {
     let (sender, receiver) = mpsc::channel();
 
     Self {
+      adding: None,
       alerts: Vec::new(),
       appearance: Appearance::System,
       asked: HashMap::new(),
@@ -1388,6 +1635,7 @@ impl State {
       behind: false,
       boot: None,
       branches: HashMap::new(),
+      builtins: Vec::new(),
       checked: None,
       choice: Highlight::default(),
       closing: None,
@@ -1396,6 +1644,7 @@ impl State {
       commit_push: None,
       composer: TextEdit::default(),
       config: BTreeMap::new(),
+      confirming: None,
       connection: None,
       copied: None,
       cursor: 0,
@@ -1413,12 +1662,12 @@ impl State {
       editors: Editor::installed(),
       error: None,
       expanded: HashSet::new(),
-      favorites: BTreeSet::new(),
       files: HashMap::new(),
       find: None,
       grouping: Grouping::Project,
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
+      instance: None,
       launched: 0,
       link: Link::Pending,
       mode: Mode::Live,
@@ -1434,6 +1683,7 @@ impl State {
       picker: false,
       #[cfg(not(target_arch = "wasm32"))]
       preferences: None,
+      provider: None,
       query: TextEdit::default(),
       rail: Rail::Active,
       receiver,
@@ -1948,7 +2198,10 @@ impl State {
         self.error = Some(error);
         self.link = Link::Unreachable;
       }
-      Message::Harnesses(harnesses) => self.harnesses = harnesses,
+      Message::Harnesses(harnesses) => {
+        self.builtins = harnesses;
+        self.list_harnesses();
+      }
       Message::Mismatch(skew) => {
         self.boot = None;
         self.connection = None;
@@ -1975,6 +2228,10 @@ impl State {
 
         if let Err(error) = self.model.apply(&record.event) {
           self.error = Some(error.to_string());
+        }
+
+        if matches!(record.event, Event::SettingChanged { .. }) {
+          self.list_harnesses();
         }
 
         if let Some((thread, project)) = deleted {
@@ -2384,6 +2641,33 @@ impl State {
     self.configure_settings(unsaved);
   }
 
+  pub(crate) fn save_instance(&mut self) {
+    let Some(info) = self.selected_provider().cloned() else {
+      return;
+    };
+
+    let text_model = self.model.settings().text_model(None, &info.name);
+
+    let Some(instance) = &mut self.instance else {
+      return;
+    };
+
+    match instance.changes(&info, text_model.as_deref()) {
+      Ok(changes) => {
+        instance.error = None;
+
+        for variable in &mut instance.variables {
+          variable.hidden = SecretInput::empty();
+        }
+
+        if !changes.is_empty() {
+          self.configure_settings(changes);
+        }
+      }
+      Err(error) => instance.error = Some(error),
+    }
+  }
+
   pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
     Some((self.project()?, self.thread()))
   }
@@ -2452,6 +2736,14 @@ impl State {
     self.view();
   }
 
+  pub(crate) fn select_provider(&mut self, harness: HarnessName) {
+    if self.provider.as_ref() != Some(&harness) {
+      self.instance = None;
+    }
+
+    self.provider = Some(harness);
+  }
+
   fn selected(&self) -> Option<(HarnessName, String)> {
     let (options, config) = self.options();
 
@@ -2462,6 +2754,16 @@ impl State {
     let value = config.get(&option.id).unwrap_or(&option.current).clone();
 
     Some((self.active(), value))
+  }
+
+  pub(crate) fn selected_provider(&self) -> Option<&HarnessInfo> {
+    self
+      .provider
+      .as_ref()
+      .and_then(|provider| {
+        self.harnesses.iter().find(|info| info.name == *provider)
+      })
+      .or_else(|| self.harnesses.first())
   }
 
   pub(crate) fn send(&mut self, prompt: Prompt, interrupt: bool) -> bool {
@@ -2804,16 +3106,57 @@ impl State {
     }
   }
 
+  pub(crate) fn toggle_enabled(&mut self, harness: &HarnessName) {
+    let Some(info) = self.harnesses.iter().find(|info| info.name == *harness)
+    else {
+      return;
+    };
+
+    let enabled = !info.enabled;
+
+    let default = self
+      .builtins
+      .iter()
+      .find(|builtin| {
+        Some(&builtin.name) == info.base.as_ref().or(Some(harness))
+      })
+      .is_none_or(|builtin| builtin.enabled);
+
+    self.configure_settings(vec![mikage_protocol::Change {
+      key: SettingKey::Enabled {
+        harness: harness.clone(),
+      },
+      scope: mikage_protocol::Scope::Global,
+      value: (enabled != default).then_some(SettingValue::Bool(enabled)),
+    }]);
+  }
+
   pub(crate) fn toggle_favorite(
     &mut self,
     harness: HarnessName,
     model: String,
   ) {
-    let favorite = Favorite { harness, model };
+    self.toggle_listed(SettingKey::Favorites { harness }, model);
+  }
 
-    if !self.favorites.remove(&favorite) {
-      self.favorites.insert(favorite);
+  pub(crate) fn toggle_hidden(&mut self, harness: HarnessName, model: String) {
+    self.toggle_listed(SettingKey::Hidden { harness }, model);
+  }
+
+  fn toggle_listed(&mut self, key: SettingKey, model: String) {
+    let mut list = self.model.settings().list(&key).to_vec();
+
+    if let Some(index) = list.iter().position(|listed| *listed == model) {
+      list.remove(index);
+    } else {
+      list.push(model);
     }
+
+    self.configure_settings(vec![mikage_protocol::Change {
+      key,
+      scope: mikage_protocol::Scope::Global,
+      value: (!list.is_empty()).then(|| list.into()),
+    }]);
   }
 
   pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {
@@ -4061,7 +4404,7 @@ pub(crate) mod tests {
     state.harnesses = ["foo", "bar", "baz", "qux", "quux"]
       .map(|name| HarnessInfo {
         label: name.to_uppercase(),
-        name: name.parse().unwrap(),
+        ..HarnessInfo::local(name.parse().unwrap())
       })
       .into();
 
@@ -4120,6 +4463,114 @@ pub(crate) mod tests {
     assert_eq!(state.label(&"bar".parse().unwrap()), "BAR");
 
     assert_eq!(state.label(&"corge".parse().unwrap()), "corge");
+  }
+
+  #[test]
+  fn providers() {
+    let mut state = State::new();
+
+    let requests = recorded(&mut state);
+
+    let change =
+      |key: &str, value: Option<SettingValue>| mikage_protocol::Change {
+        key: key.parse().unwrap(),
+        scope: mikage_protocol::Scope::Global,
+        value,
+      };
+
+    state.builtins = vec![HarnessInfo {
+      builtin: true,
+      enabled: false,
+      label: "Foo".into(),
+      program: "foo".into(),
+      ..HarnessInfo::local("foo".parse().unwrap())
+    }];
+
+    state.list_harnesses();
+
+    state.add_provider();
+
+    state.add_next();
+
+    let adding = state.adding.as_mut().unwrap();
+
+    assert_eq!(
+      (adding.id.text.as_str(), adding.instance.label.text.as_str()),
+      ("foo-2", "Foo 2"),
+    );
+
+    adding.id = TextEdit::new("foo");
+
+    state.add_next();
+
+    let adding = state.adding.as_mut().unwrap();
+
+    assert_eq!(
+      (adding.step, adding.instance.error.as_deref()),
+      (AddStep::Identity, Some("`foo` already exists.")),
+    );
+
+    adding.id = TextEdit::new("bar");
+
+    state.add_next();
+
+    state.add_next();
+
+    let added = vec![
+      change("harness.bar.base", Some("foo".into())),
+      change("harness.bar.label", Some("Foo 2".into())),
+      change("harness.bar.enabled", Some(SettingValue::Bool(true))),
+    ];
+
+    assert!(state.adding.is_none());
+
+    assert_eq!(
+      std::mem::take(&mut *requests.lock().unwrap()),
+      [Request::Settings(added.clone())],
+    );
+
+    for change in added
+      .into_iter()
+      .chain([change("harness.bar.option.model", Some("baz".into()))])
+    {
+      state.model.apply(&change.into()).unwrap();
+    }
+
+    state.list_harnesses();
+
+    state.toggle_enabled(&"foo".parse().unwrap());
+
+    state.toggle_enabled(&"bar".parse().unwrap());
+
+    state.confirming = Some(("bar".parse().unwrap(), ProviderAction::Reset));
+
+    state.confirm_provider();
+
+    state.confirming = Some(("bar".parse().unwrap(), ProviderAction::Remove));
+
+    state.confirm_provider();
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        Request::Settings(vec![change(
+          "harness.foo.enabled",
+          Some(SettingValue::Bool(true)),
+        )]),
+        Request::Settings(vec![change("harness.bar.enabled", None)]),
+        Request::Settings(vec![
+          change("harness.bar.base", None),
+          change("harness.bar.enabled", None),
+          change("harness.bar.label", None),
+        ]),
+        Request::Settings(vec![
+          change("harness.bar.base", None),
+          change("harness.bar.enabled", None),
+          change("harness.bar.label", None),
+          change("harness.bar.option.model", None),
+        ]),
+      ],
+    );
   }
 
   #[test]
@@ -4341,8 +4792,6 @@ pub(crate) mod tests {
 
     saved.grouping = Grouping::Flat;
 
-    saved.toggle_favorite("foo".parse().unwrap(), "bar".into());
-
     let project = ProjectId::generate();
 
     saved.fold(project);
@@ -4380,11 +4829,6 @@ pub(crate) mod tests {
         collapsed_projects: [project].into(),
         details: Visibility::Shown,
         editor: Some("Bar".into()),
-        favorites: [Favorite {
-          harness: "foo".parse().unwrap(),
-          model: "bar".into(),
-        }]
-        .into(),
         grouping: Grouping::Flat,
         ignore_whitespace: true,
         inspector: Visibility::Hidden,

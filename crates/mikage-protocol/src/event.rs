@@ -67,6 +67,9 @@ pub enum Event {
     harness: HarnessName,
     probe: Probe,
   },
+  HarnessRemoved {
+    harness: HarnessName,
+  },
   ItemUpdated {
     index: usize,
     item: Item,

@@ -6,18 +6,24 @@ use super::*;
 pub enum Kind {
   Bool,
   Harness,
+  List,
   Minutes,
+  Secret,
   Text,
+  Variable,
 }
 
 impl Kind {
   #[must_use]
   pub fn accepts(self, value: &SettingValue) -> bool {
     match (self, value) {
-      (Self::Bool, SettingValue::Bool(_)) => true,
       (Self::Harness, SettingValue::Text(text)) => {
         text.parse::<HarnessName>().is_ok()
       }
+      (Self::Bool, SettingValue::Bool(_))
+      | (Self::List, SettingValue::List(_))
+      | (Self::Secret, SettingValue::Bool(true))
+      | (Self::Variable, SettingValue::Text(_)) => true,
       (Self::Minutes, SettingValue::Integer(minutes)) => {
         u32::try_from(*minutes).is_ok_and(|minutes| minutes > 0)
       }
@@ -30,7 +36,9 @@ impl Kind {
   pub fn value(self, raw: &str) -> SettingValue {
     match self {
       Self::Bool => raw.parse().map_or_else(|_| raw.into(), SettingValue::Bool),
-      Self::Harness | Self::Text => raw.into(),
+      Self::Harness | Self::Secret | Self::Text | Self::Variable => raw.into(),
+      Self::List => serde_json::from_str::<Vec<String>>(raw)
+        .map_or_else(|_| raw.into(), SettingValue::List),
       Self::Minutes => raw
         .parse()
         .map_or_else(|_| raw.into(), SettingValue::Integer),
@@ -43,8 +51,11 @@ impl Display for Kind {
     match self {
       Self::Bool => write!(f, "true or false"),
       Self::Harness => write!(f, "a harness name"),
+      Self::List => write!(f, "a JSON array of strings"),
       Self::Minutes => write!(f, "a whole number of minutes from 1"),
+      Self::Secret => write!(f, "a secret value, kept out of the event log"),
       Self::Text => write!(f, "text that is not empty"),
+      Self::Variable => write!(f, "text"),
     }
   }
 }
@@ -65,6 +76,9 @@ mod tests {
     case(Kind::Bool, "foo", false);
     case(Kind::Harness, "foo", true);
     case(Kind::Harness, "Foo", false);
+    case(Kind::List, r#"["foo", ""]"#, true);
+    case(Kind::List, "[]", true);
+    case(Kind::List, "foo", false);
     case(Kind::Minutes, "1", true);
     case(Kind::Minutes, "4294967295", true);
     case(Kind::Minutes, "0", false);
@@ -72,5 +86,9 @@ mod tests {
     case(Kind::Minutes, "foo", false);
     case(Kind::Text, "foo", true);
     case(Kind::Text, "", false);
+    case(Kind::Variable, "", true);
+
+    assert!(Kind::Secret.accepts(&SettingValue::Bool(true)));
+    assert!(!Kind::Secret.accepts(&Kind::Secret.value("foo")));
   }
 }

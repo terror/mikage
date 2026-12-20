@@ -25,24 +25,41 @@ pub(crate) struct HarnessConfig {
 impl HarnessConfig {
   const BUILTIN: &'static str = include_str!("../harnesses.toml");
 
-  const PATH: &'static str = "harnesses.toml";
+  const BUILTIN_VARIABLE: &'static str = "MIKAGE_HARNESSES";
+
+  pub(crate) const PATH: &'static str = "harnesses.toml";
 
   fn enabled() -> bool {
     true
   }
 
-  fn harnesses(config: Option<&str>) -> Result<Vec<Harness>, toml::de::Error> {
-    let mut harnesses =
-      toml::from_str::<BTreeMap<HarnessName, Self>>(Self::BUILTIN)?;
-
-    if let Some(config) = config {
-      harnesses.extend(toml::from_str::<BTreeMap<HarnessName, Self>>(config)?);
-    }
-
+  fn harnesses(config: &str) -> Result<Vec<Harness>, toml::de::Error> {
     Ok(
-      harnesses
+      toml::from_str::<BTreeMap<HarnessName, Self>>(config)?
         .into_iter()
         .map(|(name, config)| config.into_harness(name))
+        .collect(),
+    )
+  }
+
+  pub(crate) fn import(path: &Utf8Path) -> Result<Vec<Change>> {
+    let config =
+      fs::read_to_string(path).context(error::ConfigRead { path })?;
+
+    let builtins = Self::harnesses(Self::BUILTIN)
+      .context(error::ConfigParse { path: Self::PATH })?;
+
+    Ok(
+      toml::from_str::<BTreeMap<HarnessName, HarnessOverride>>(&config)
+        .context(error::ConfigParse { path })?
+        .into_iter()
+        .map(|(name, config)| {
+          let builtin = builtins.iter().any(|harness| harness.name == name);
+          config.changes(name, builtin, path)
+        })
+        .collect::<Result<Vec<Vec<Change>>>>()?
+        .into_iter()
+        .flatten()
         .collect(),
     )
   }
@@ -77,113 +94,99 @@ impl HarnessConfig {
   }
 
   pub(crate) fn load(data: &Utf8Path) -> Result<Vec<Harness>> {
-    let path = data.join(Self::PATH);
+    let legacy = data.join(Self::PATH);
 
-    let config = match fs::read_to_string(&path) {
-      Ok(config) => Some(config),
-      Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-      Err(source) => return Err(source).context(error::ConfigRead { path }),
-    };
+    ensure! {
+      !legacy.exists(),
+      error::ConfigLegacy { path: legacy },
+    }
 
-    Self::harnesses(config.as_deref()).context(error::ConfigParse { path })
+    match env::var(Self::BUILTIN_VARIABLE) {
+      Ok(path) => {
+        let path = Utf8PathBuf::from(path);
+
+        let config = fs::read_to_string(&path)
+          .context(error::ConfigRead { path: &path })?;
+
+        Self::harnesses(&config).context(error::ConfigParse { path })
+      }
+      Err(_) => Self::harnesses(Self::BUILTIN)
+        .context(error::ConfigParse { path: Self::PATH }),
+    }
   }
 }
 
 #[cfg(test)]
 mod tests {
-  use {super::*, indoc::indoc};
+  use {super::*, indoc::indoc, tempfile::TempDir};
 
   #[test]
   fn harnesses() {
-    #[track_caller]
-    fn case(config: Option<&str>, expected: &[(&str, &str, &[&str])]) {
-      assert_eq!(
-        HarnessConfig::harnesses(config)
-          .unwrap()
-          .into_iter()
-          .map(|harness| (
-            harness.name.to_string(),
-            harness.program,
-            harness.args,
-          ))
-          .collect::<Vec<(String, String, Vec<String>)>>(),
-        expected
-          .iter()
-          .map(|(name, program, args)| (
-            (*name).to_string(),
-            (*program).to_string(),
-            args.iter().map(ToString::to_string).collect(),
-          ))
-          .collect::<Vec<(String, String, Vec<String>)>>(),
-      );
-    }
-
-    let builtin = [
-      ("antigravity", "agy", &["acp"][..]),
-      (
-        "claude-code",
-        "npx",
-        &["-y", "@agentclientprotocol/claude-agent-acp"][..],
-      ),
-      (
-        "codex",
-        "npx",
-        &["-y", "@agentclientprotocol/codex-acp"][..],
-      ),
-      ("cursor", "cursor-agent", &["acp"][..]),
-      ("fx", "fx", &["acp"][..]),
-      (
-        "kiro",
-        "kiro-cli",
-        &["acp", "--agent-engine=v3", "--auth-method=cli"][..],
-      ),
-      ("opencode", "opencode", &["acp"][..]),
-      ("pi", "pi", &["--mode", "rpc"][..]),
-    ];
-
-    case(None, &builtin);
-
-    case(
-      Some(
-        "[codex]\nprogram = \"foo\"\n\n[bar]\nargs = [\"baz\"]\nprogram = \"qux\"\n",
-      ),
-      &[
-        builtin[0],
-        ("bar", "qux", &["baz"]),
-        builtin[1],
-        ("codex", "foo", &[]),
-        builtin[3],
-        builtin[4],
-        builtin[5],
-        builtin[6],
-        builtin[7],
-      ],
+    assert_eq!(
+      HarnessConfig::harnesses(HarnessConfig::BUILTIN)
+        .unwrap()
+        .into_iter()
+        .map(|harness| (
+          harness.name.to_string(),
+          harness.label,
+          harness.program,
+          harness.args,
+        ))
+        .collect::<Vec<(String, String, String, Vec<String>)>>(),
+      [
+        ("antigravity", "Antigravity", "agy", &["acp"][..]),
+        (
+          "claude-code",
+          "Claude",
+          "npx",
+          &["-y", "@agentclientprotocol/claude-agent-acp"][..],
+        ),
+        (
+          "codex",
+          "Codex",
+          "npx",
+          &["-y", "@agentclientprotocol/codex-acp"][..],
+        ),
+        ("cursor", "Cursor", "cursor-agent", &["acp"][..]),
+        ("fx", "fx", "fx", &["acp"][..]),
+        (
+          "kiro",
+          "Kiro",
+          "kiro-cli",
+          &["acp", "--agent-engine=v3", "--auth-method=cli"][..],
+        ),
+        ("opencode", "OpenCode", "opencode", &["acp"][..]),
+        ("pi", "Pi", "pi", &["--mode", "rpc"][..]),
+      ]
+      .map(|(name, label, program, args)| (
+        name.to_owned(),
+        label.to_owned(),
+        program.to_owned(),
+        args.iter().map(ToString::to_string).collect(),
+      ))
+      .to_vec(),
     );
   }
 
   #[test]
   fn harness() {
     assert_eq!(
-      HarnessConfig::harnesses(Some(indoc! {r#"
+      HarnessConfig::harnesses(indoc! {r#"
         [foo]
         enabled = false
-        label = "Foo"
         program = "bar"
         text = { args = ["baz"], program = "qux" }
         versions = { broken = "<1", limited = "<2", unsupported = "<3" }
-      "#}))
-      .unwrap()
-      .into_iter()
-      .find(|harness| harness.name == "foo".parse().unwrap())
+      "#})
       .unwrap(),
-      Harness {
+      [Harness {
         args: Vec::new(),
         driver: DriverKind::Acp,
         enabled: false,
         env: BTreeMap::new(),
         exposure: Exposure::Direct,
         instructions: Instructions::Prompt,
-        label: "Foo".into(),
+        label: "foo".into(),
         name: "foo".parse().unwrap(),
         program: "bar".into(),
         text: Some(TextCommand {
@@ -196,41 +199,77 @@ mod tests {
           limited: Some("<2".parse().unwrap()),
           unsupported: Some("<3".parse().unwrap()),
         },
-      },
-    );
-
-    assert_eq!(
-      HarnessConfig::harnesses(Some("[foo]\nprogram = \"bar\"\n"))
-        .unwrap()
-        .into_iter()
-        .map(|harness| (
-          harness.name.to_string(),
-          harness.label,
-          harness.enabled
-        ))
-        .collect::<Vec<(String, String, bool)>>(),
-      [
-        ("antigravity", "Antigravity"),
-        ("claude-code", "Claude"),
-        ("codex", "Codex"),
-        ("cursor", "Cursor"),
-        ("foo", "foo"),
-        ("fx", "fx"),
-        ("kiro", "Kiro"),
-        ("opencode", "OpenCode"),
-        ("pi", "Pi"),
-      ]
-      .map(|(name, label)| (name.to_owned(), label.to_owned(), true)),
+      }],
     );
   }
 
   #[test]
-  fn harnesses_error() {
+  fn legacy() {
+    let dir = TempDir::new().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    fs::write(data.join("harnesses.toml"), "").unwrap();
+
     assert_eq!(
-      HarnessConfig::harnesses(Some("[foo]\nbar = 1\n"))
-        .unwrap_err()
-        .message(),
-      "unknown field `bar`, expected one of `args`, `driver`, `enabled`, `env`, `exposure`, `instructions`, `label`, `program`, `text`, `versions`",
+      HarnessConfig::load(data).unwrap_err().to_string(),
+      format!(
+        "`{data}/harnesses.toml` is no longer read: import it with \
+         `mikage config import {data}/harnesses.toml`, then remove it"
+      ),
+    );
+  }
+
+  #[test]
+  fn import() {
+    let dir = TempDir::new().unwrap();
+
+    let path = Utf8Path::from_path(dir.path()).unwrap().join("foo.toml");
+
+    let import = |config: &str| {
+      fs::write(&path, config).unwrap();
+      HarnessConfig::import(&path).map_err(|error| error.to_string())
+    };
+
+    let change = |key: &str, value: SettingValue| Change {
+      key: key.parse().unwrap(),
+      scope: Scope::Global,
+      value: Some(value),
+    };
+
+    assert_eq!(
+      import(indoc! {r#"
+        [codex]
+        enabled = false
+        env = { CODEX_HOME = "/foo", OPENAI_API_KEY = "bar" }
+        text = { model = "baz" }
+
+        [foo]
+        args = ["bar"]
+        label = "Foo"
+        program = "baz"
+      "#}),
+      Ok(vec![
+        change("harness.codex.enabled", SettingValue::Bool(false)),
+        change("harness.codex.env.CODEX_HOME", "/foo".into()),
+        change("harness.codex.secret.OPENAI_API_KEY", "bar".into()),
+        change("harness.codex.text-model", "baz".into()),
+        change("harness.foo.args", vec!["bar".to_owned()].into()),
+        change("harness.foo.label", "Foo".into()),
+        change("harness.foo.program", "baz".into()),
+      ]),
+    );
+
+    assert_eq!(
+      import("[foo]\nlabel = \"Foo\"\n"),
+      Err(format!(
+        "harness `foo` in `{path}` is not built in and has no `program`"
+      )),
+    );
+
+    assert_eq!(
+      import("[foo]\ndriver = \"pi\"\n"),
+      Err(format!("failed to parse `{path}`")),
     );
   }
 }

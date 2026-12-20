@@ -177,6 +177,9 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
   .to_vec();
 
   events.extend([
+    Event::HarnessRemoved {
+      harness: "foo".parse().unwrap(),
+    },
     Event::ProjectCreated {
       id: project,
       name: "foo".into(),
@@ -636,6 +639,62 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
         "bar".into(),
       ),
       (SettingKey::Titles, SettingValue::Bool(false)),
+      (
+        SettingKey::Args {
+          harness: "foo".parse().unwrap(),
+        },
+        vec!["bar".to_owned()].into(),
+      ),
+      (
+        SettingKey::Base {
+          harness: "foo".parse().unwrap(),
+        },
+        "bar".into(),
+      ),
+      (
+        SettingKey::Enabled {
+          harness: "foo".parse().unwrap(),
+        },
+        SettingValue::Bool(false),
+      ),
+      (
+        SettingKey::Env {
+          harness: "foo".parse().unwrap(),
+          variable: "BAR".into(),
+        },
+        "baz".into(),
+      ),
+      (
+        SettingKey::Favorites {
+          harness: "foo".parse().unwrap(),
+        },
+        vec!["bar".to_owned()].into(),
+      ),
+      (
+        SettingKey::Hidden {
+          harness: "foo".parse().unwrap(),
+        },
+        vec!["bar".to_owned()].into(),
+      ),
+      (
+        SettingKey::Label {
+          harness: "foo".parse().unwrap(),
+        },
+        "bar".into(),
+      ),
+      (
+        SettingKey::Program {
+          harness: "foo".parse().unwrap(),
+        },
+        "bar".into(),
+      ),
+      (
+        SettingKey::Secret {
+          harness: "foo".parse().unwrap(),
+          variable: "BAR".into(),
+        },
+        SettingValue::Bool(true),
+      ),
     ]
     .map(|(key, value)| Event::SettingChanged {
       key,

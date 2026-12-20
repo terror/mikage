@@ -9,17 +9,23 @@ impl Orchestrator {
     &self,
     state: &State,
     thread: &Thread,
-  ) -> Option<&Harness> {
+  ) -> Option<Harness> {
     let name = state
       .settings()
       .text_harness(Some(thread.project))
       .or_else(|| thread.harness.clone())
       .unwrap_or_else(|| state.settings().harness(Some(thread.project)));
 
-    self
-      .harness(&name)
-      .ok()
-      .or_else(|| self.0.harnesses.iter().find(|harness| harness.enabled))
+    let harnesses =
+      self.instances(state.settings().harnesses(&self.builtins()));
+
+    let usable = harnesses.iter().filter(|harness| harness.enabled);
+
+    usable
+      .clone()
+      .find(|harness| harness.name == name)
+      .or_else(|| usable.clone().next())
+      .cloned()
   }
 
   pub(super) fn queue_summaries(&self, id: RunId) {
@@ -137,6 +143,10 @@ impl Orchestrator {
 
       let count = prompt.groups.len();
 
+      let model = state
+        .settings()
+        .text_model(Some(thread.project), &harness.name);
+
       (
         groups[..count]
           .iter()
@@ -144,9 +154,7 @@ impl Orchestrator {
           .collect::<Vec<usize>>(),
         harness,
         Generation {
-          model: state
-            .settings()
-            .text_model(Some(thread.project), &harness.name),
+          model,
           prompt: prompt.render(),
           timeout: Self::SUMMARY_TIMEOUT,
         },
@@ -165,7 +173,7 @@ impl Orchestrator {
       return Ok(Vec::new());
     }
 
-    let reply = self.0.driver.generate(harness, generation).await?;
+    let reply = self.0.driver.generate(&harness, generation).await?;
 
     let summaries =
       Reply(&reply)

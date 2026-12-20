@@ -1,9 +1,5 @@
 use {
-  super::*,
-  mikage_protocol::Exposure,
-  mikage_provider::{DriverKind, Instructions, TextCommand, Versions},
-  mikage_provider_acp::Acp,
-  std::collections::BTreeMap,
+  super::*, mikage_provider::TextCommand, mikage_provider_acp::Acp,
   tempfile::TempDir,
 };
 

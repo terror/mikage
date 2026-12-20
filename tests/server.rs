@@ -155,7 +155,7 @@ impl Server {
     Self::git(&repository, &["commit", "-q", "--allow-empty", "-m", "foo"]);
 
     fs::write(
-      data.join("harnesses.toml"),
+      root.join("harnesses.toml"),
       include_str!("../harnesses.toml")
         .parse::<toml::Table>()
         .unwrap()
@@ -271,6 +271,7 @@ impl Server {
         "--mcp-address",
         "127.0.0.1:0",
       ])
+      .env("MIKAGE_HARNESSES", data.with_file_name("harnesses.toml"))
       .env(
         "PATH",
         format!(

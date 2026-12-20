@@ -18,6 +18,14 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     message: String,
   },
+  #[snafu(display(
+    "`{path}` is no longer read: import it with `mikage config import \
+     {path}`, then remove it"
+  ))]
+  ConfigLegacy {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
   #[snafu(display("failed to parse `{path}`"))]
   ConfigParse {
     backtrace: Option<Backtrace>,
@@ -64,6 +72,14 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
     source: io::Error,
+  },
+  #[snafu(display(
+    "harness `{harness}` in `{path}` is not built in and has no `program`"
+  ))]
+  ImportProgram {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    path: Utf8PathBuf,
   },
   #[snafu(transparent)]
   Mcp {

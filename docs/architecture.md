@@ -71,9 +71,10 @@ A harness is an external agent program. `mikage-provider` defines `Driver`
 and `Session`, the contract every adapter meets, with a conformance test.
 `mikage-provider-acp` speaks ACP over stdio and `mikage-provider-pi` speaks pi's
 RPC mode. Native messages become `ProviderEvent`s in the adapter and nowhere
-else, so the rest of mikage never sees a harness-specific shape. Harnesses are
-configured in `harnesses.toml` and probed on start for their models, options
-and sign-in state.
+else, so the rest of mikage never sees a harness-specific shape. The built-in harnesses
+come from `harnesses.toml` compiled into `mikage`; overrides and added
+harnesses are `harness.NAME.*` settings in the log, and every harness is
+probed on start and on each change for its models, options and sign-in state.
 
 mikage adds tools to agents only over MCP. Each session gets its own bearer
 token for the MCP listener, revoked when the session ends. The tools
@@ -122,7 +123,7 @@ The data directory
 | --- | --- |
 | `mikage.redb` | The event log, receipts and outbox, locked by the running server so only one server uses the directory |
 | `token` | The bearer token clients present |
-| `harnesses.toml` | Harnesses added to or overriding the built-in ones, if any |
+| `secrets.json` | Secret harness variables, mode 0600, kept out of the log |
 | `serve.log` | The server's own log |
 | `logs/` | One stderr log per harness session |
 | `worktrees/ID` | Each thread's worktree |

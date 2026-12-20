@@ -12,7 +12,7 @@ use {
       tree_index::TrackRenames,
     },
   },
-  std::{collections::BTreeMap, io::Read, os::unix::fs::PermissionsExt},
+  std::io::Read,
   tokio::process::Command,
 };
 

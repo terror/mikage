@@ -3,7 +3,7 @@ use {
     commit_prompt::CommitPrompt, effect::Effect, excerpt::Excerpt,
     github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn, live::Live,
     prompt::Prompt, pull_request_prompt::PullRequestPrompt,
-    repository::Repository, setup::Setup, snapshot::Snapshot,
+    repository::Repository, secrets::Secrets, setup::Setup, snapshot::Snapshot,
     step_group::StepGroup, stream::Stream, summarizing::Summarizing,
     summary_prompt::SummaryPrompt, template::Template,
     title_prompt::TitlePrompt,
@@ -13,17 +13,17 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind, Automation,
     AutomationId, AutomationSpec, Capability, Change, Command, CommandId,
-    CommitPhase, ConfigOption, DiffOptions, DiffScope, Event, FileChange,
-    FileDiff, HarnessInfo, HarnessName, Item, Origin, Probe, ProbeStatus,
-    Project, ProjectId, PromptText, PullRequest, Record, Response, Run, RunId,
-    RunState, Schedule, SessionId, SessionState, SettingKey, State, StateError,
-    Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp,
-    ToolContent, ToolDetail, ToolKind, Transcript, Update, Workspace,
-    WorktreeState,
+    CommitPhase, ConfigOption, DiffOptions, DiffScope, Event, Exposure,
+    FileChange, FileDiff, HarnessInfo, HarnessName, Item, Origin, Probe,
+    ProbeStatus, Project, ProjectId, PromptText, PullRequest, Record, Response,
+    Run, RunId, RunState, Schedule, SessionId, SessionState, SettingKey,
+    SettingValue, State, StateError, Tail, Task, TaskId, TaskState, Thread,
+    ThreadId, ThreadState, Timestamp, ToolContent, ToolDetail, ToolKind,
+    Transcript, Update, Workspace, WorktreeState,
   },
   mikage_provider::{
-    Driver, Generation, Harness, Mcp, OpenSession, Opened, ProviderEvent,
-    Session, SpawnExt, TurnInput, TurnOutcome,
+    Driver, DriverKind, Generation, Harness, Instructions, Mcp, OpenSession,
+    Opened, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome, Versions,
   },
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
   minijinja::{
@@ -35,10 +35,11 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt::{self, Display, Formatter},
-    io,
+    io::{self, Write},
     ops::Range,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::PathBuf,
     process,
     string::FromUtf8Error,
@@ -80,6 +81,7 @@ mod prompt;
 mod pull_request_prompt;
 mod reply;
 mod repository;
+mod secrets;
 mod setup;
 mod snapshot;
 mod step_group;

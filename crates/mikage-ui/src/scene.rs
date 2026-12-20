@@ -139,6 +139,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("permissions", |s| detached(s, permissions)),
   ("picker", |s| detached(s, picker)),
   ("picker-setup", |s| detached(s, picker_setup)),
+  ("provider-add", |s| detached(s, provider_add)),
+  ("provider-edit", |s| detached(s, provider_edit)),
   ("providers", |s| detached(s, providers)),
   ("pull-request", |s| detached(s, pull_request)),
   ("question", |s| detached(s, question)),
@@ -1196,7 +1198,7 @@ fn probe(
           },
         ],
         message: message.map(Into::into),
-        options: Vec::new(),
+        options: demo::script::options(&harness.parse().unwrap()),
         status,
         support,
         version: version.map(Into::into),
@@ -1291,12 +1293,73 @@ fn probes(s: &mut State) {
   }
 }
 
+pub(crate) fn provider_add(s: &mut State) {
+  providers(s);
+
+  s.add_provider();
+}
+
+pub(crate) fn provider_edit(s: &mut State) {
+  providers(s);
+
+  let harness = "claude-code".parse::<HarnessName>().unwrap();
+
+  for (key, value) in [
+    (
+      "harness.claude-code.args",
+      SettingValue::from(vec!["--verbose".to_owned()]),
+    ),
+    (
+      "harness.claude-code.env.ANTHROPIC_BASE_URL",
+      "https://foo.test".into(),
+    ),
+    (
+      "harness.claude-code.favorites",
+      vec!["sonnet".to_owned()].into(),
+    ),
+    (
+      "harness.claude-code.hidden",
+      vec!["haiku".to_owned()].into(),
+    ),
+    (
+      "harness.claude-code.secret.ANTHROPIC_API_KEY",
+      SettingValue::Bool(true),
+    ),
+  ] {
+    apply(
+      s,
+      &Event::SettingChanged {
+        key: key.parse().unwrap(),
+        scope: mikage_protocol::Scope::Global,
+        value: Some(value),
+      },
+    );
+  }
+
+  s.list_harnesses();
+
+  s.select_provider(harness.clone());
+
+  s.edit_instance(&harness).program = TextEdit::new("/opt/claude/bin/claude");
+}
+
 pub(crate) fn providers(s: &mut State) {
   demo(s);
 
   probes(s);
 
   s.checked = Some(unix_ms() - 3 * MINUTE);
+
+  apply(
+    s,
+    &Event::SettingChanged {
+      key: "harness.cursor.enabled".parse().unwrap(),
+      scope: mikage_protocol::Scope::Global,
+      value: Some(SettingValue::Bool(false)),
+    },
+  );
+
+  s.list_harnesses();
 
   s.settings = Some(Pane::Providers);
 }
@@ -1565,22 +1628,37 @@ fn message(text: &str) -> Item {
 fn populate(s: &mut State) -> Demo {
   let now = unix_ms();
 
-  s.harnesses = [
-    ("antigravity", "Antigravity"),
-    ("claude-code", "Claude"),
-    ("codex", "Codex"),
-    ("cursor", "Cursor"),
-    ("fx", "fx"),
-    ("kiro", "Kiro"),
-    ("opencode", "OpenCode"),
-    ("pi", "Pi"),
+  s.builtins = [
+    ("antigravity", "Antigravity", "agy", &["acp"][..]),
+    (
+      "claude-code",
+      "Claude",
+      "npx",
+      &["-y", "@agentclientprotocol/claude-agent-acp"][..],
+    ),
+    (
+      "codex",
+      "Codex",
+      "npx",
+      &["-y", "@agentclientprotocol/codex-acp"][..],
+    ),
+    ("cursor", "Cursor", "cursor-agent", &["acp"][..]),
+    ("fx", "fx", "fx", &["acp"][..]),
+    ("kiro", "Kiro", "kiro-cli", &["acp"][..]),
+    ("opencode", "OpenCode", "opencode", &["acp"][..]),
+    ("pi", "Pi", "pi", &["--mode", "rpc"][..]),
   ]
   .into_iter()
-  .map(|(name, label)| HarnessInfo {
+  .map(|(name, label, program, args)| HarnessInfo {
+    args: args.iter().map(ToString::to_string).collect(),
+    builtin: true,
     label: label.into(),
-    name: name.parse().unwrap(),
+    program: program.into(),
+    ..HarnessInfo::local(name.parse().unwrap())
   })
   .collect();
+
+  s.list_harnesses();
 
   probed(s);
 

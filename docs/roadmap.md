@@ -314,6 +314,12 @@ start while `DATA/harnesses.toml` exists and names
 Tests: `Fixture` test that adding a harness makes it probe and list without a
 restart; e2e test that `harnesses.toml` and in-app edits agree.
 
+Done: the instance card, variables and secrets, the add dialog, the enable
+switch, the models section, `mikage config import` and the agent tools
+(`server.harness-config`, `app.settings.providers`,
+`mcp.configure_settings`). Left: the welcome setup, per-driver fields, and
+approvals for `Ask` keys (configuration C5).
+
 Parallel: the add dialog and the instance card share one command; the
 welcome setup is UI only. Needs configuration C1 and C5 (`harness.NAME.*`
 keys are `Ask`).

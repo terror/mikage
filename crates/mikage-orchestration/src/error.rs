@@ -105,6 +105,11 @@ pub enum Error {
     command: String,
     source: FromUtf8Error,
   },
+  #[snafu(display("harness `{name}` is built in"))]
+  HarnessBuiltIn {
+    backtrace: Option<Backtrace>,
+    name: HarnessName,
+  },
   #[snafu(display("harness `{name}` is disabled"))]
   HarnessDisabled {
     backtrace: Option<Backtrace>,
@@ -115,6 +120,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     harness: HarnessName,
     thread: ThreadId,
+  },
+  #[snafu(display("harness `{name}` is not built in"))]
+  HarnessNotBuiltIn {
+    backtrace: Option<Backtrace>,
+    name: String,
   },
   #[snafu(display("harness `{name}` not found"))]
   HarnessNotFound {
@@ -248,10 +258,32 @@ pub enum Error {
   },
   #[snafu(display("schedule has no run in the future"))]
   ScheduleExpired { backtrace: Option<Backtrace> },
+  #[snafu(display("failed to access secrets at `{path}`"))]
+  SecretsIo {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to parse secrets at `{path}`"))]
+  SecretsParse {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: serde_json::Error,
+  },
+  #[snafu(display("failed to serialize secrets"))]
+  SecretsSerialize {
+    backtrace: Option<Backtrace>,
+    source: serde_json::Error,
+  },
   #[snafu(display("session `{id}` is not live"))]
   SessionNotLive {
     backtrace: Option<Backtrace>,
     id: SessionId,
+  },
+  #[snafu(display("setting `{key}` takes the secret as text"))]
+  SettingSecret {
+    backtrace: Option<Backtrace>,
+    key: SettingKey,
   },
   #[snafu(display("setup command `{command}` failed with {status}\n{output}"))]
   SetupCommand {

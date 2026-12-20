@@ -5,8 +5,10 @@ use {
     error::Error,
     functions::{current_dir, json},
     harness_config::HarnessConfig,
+    harness_override::HarnessOverride,
     remote::Remote,
     subcommand::Subcommand,
+    text_override::TextOverride,
     tools::Tools,
   },
   camino::{Utf8Path, Utf8PathBuf},
@@ -30,7 +32,7 @@ use {
   mikage_provider_pi::Pi,
   mikage_server::{Server, Token},
   serde::{Deserialize, Serialize},
-  snafu::{OptionExt, ResultExt, Snafu},
+  snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
     collections::BTreeMap,
@@ -53,8 +55,10 @@ mod drivers;
 mod error;
 mod functions;
 mod harness_config;
+mod harness_override;
 mod remote;
 mod subcommand;
+mod text_override;
 mod tools;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

@@ -89,6 +89,100 @@ impl Settings {
   }
 
   #[must_use]
+  pub fn harnesses(&self, defaults: &[HarnessInfo]) -> Vec<HarnessInfo> {
+    let mut harnesses = defaults
+      .iter()
+      .map(|harness| (harness.name.clone(), harness.clone()))
+      .collect::<BTreeMap<HarnessName, HarnessInfo>>();
+
+    for key in self.values(Scope::Global).map(|(key, _)| key) {
+      let (SettingKey::Base { harness: added }
+      | SettingKey::Program { harness: added }) = key
+      else {
+        continue;
+      };
+
+      if harnesses.contains_key(added) {
+        continue;
+      }
+
+      let base = self
+        .get(
+          Scope::Global,
+          &SettingKey::Base {
+            harness: added.clone(),
+          },
+        )
+        .and_then(SettingValue::text)
+        .and_then(|base| {
+          defaults
+            .iter()
+            .find(|harness| harness.name.to_string() == base)
+        });
+
+      let harness = base.map_or_else(
+        || HarnessInfo::local(added.clone()),
+        |base| HarnessInfo {
+          base: Some(base.name.clone()),
+          builtin: false,
+          name: added.clone(),
+          ..base.clone()
+        },
+      );
+
+      harnesses.insert(added.clone(), harness);
+    }
+
+    for (key, value) in self.values(Scope::Global) {
+      let Some(harness) =
+        key.harness().and_then(|name| harnesses.get_mut(name))
+      else {
+        continue;
+      };
+
+      match (key, value) {
+        (SettingKey::Args { .. }, SettingValue::List(args)) => {
+          harness.args.clone_from(args);
+        }
+        (SettingKey::Enabled { .. }, SettingValue::Bool(enabled)) => {
+          harness.enabled = *enabled;
+        }
+        (SettingKey::Env { variable, .. }, SettingValue::Text(value)) => {
+          harness.env.insert(variable.clone(), value.clone());
+        }
+        (SettingKey::Label { .. }, SettingValue::Text(label)) => {
+          harness.label.clone_from(label);
+        }
+        (SettingKey::Program { .. }, SettingValue::Text(program)) => {
+          harness.program.clone_from(program);
+        }
+        (SettingKey::Secret { variable, .. }, _) => {
+          harness.secrets.insert(variable.clone());
+        }
+        _ => {}
+      }
+    }
+
+    harnesses
+      .into_values()
+      .map(|mut harness| {
+        harness
+          .env
+          .retain(|variable, _| !harness.secrets.contains(variable));
+        harness
+      })
+      .collect()
+  }
+
+  #[must_use]
+  pub fn list(&self, key: &SettingKey) -> &[String] {
+    self
+      .get(Scope::Global, key)
+      .and_then(SettingValue::list)
+      .unwrap_or_default()
+  }
+
+  #[must_use]
   pub fn reprobe(&self) -> Duration {
     self
       .resolve(Scope::Global, &SettingKey::Reprobe)

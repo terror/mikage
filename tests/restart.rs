@@ -66,9 +66,11 @@ fn restart() {
       (cancel_task), archive, snooze, wake or delete threads \
       (triage_thread), fork a thread from one of its responses (fork_thread), \
       commit this thread's changes or open a pull request \
-      for them (commit_changes, create_pull_request), and schedule prompts to \
+      for them (commit_changes, create_pull_request), schedule prompts to \
       run later or on a repeat \
-      (create_automation, list_automations, update_automation). When a delegated task finishes, \
+      (create_automation, list_automations, update_automation), and read or \
+      change mikage's settings, including adding, turning on and configuring \
+      harnesses (list_settings, configure_settings). When a delegated task finishes, \
       its result arrives in this thread as a new message, so keep working or \
       end your turn instead of polling. This conversation continues from an earlier session that could \
       not be resumed. The conversation so far:

@@ -2,9 +2,11 @@ use {
   mikage_mcp::{Caller, Registry, TypedTool},
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
-    Automation, AutomationId, AutomationSpec, Command, CommandId, CronError,
-    Exposure, HarnessName, Item, Response, Run, RunId, RunState, Schedule,
-    State, TaskId, TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
+    Automation, AutomationId, AutomationSpec, Change, Command, CommandId,
+    CronError, Exposure, HarnessName, Item, Kind, Response, Risk, Run, RunId,
+    RunState, Schedule, Scope, ScopeKind, SettingKey, SettingKeyError,
+    SettingValue, State, TaskId, TaskState, ThreadId, ThreadState, Timestamp,
+    TimestampError,
   },
   minijinja::{
     AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
@@ -29,9 +31,10 @@ use {
 
 pub use self::{
   cancel_task::CancelTask, commit_changes::CommitChanges,
-  create_automation::CreateAutomation, create_pull_request::CreatePullRequest,
-  delegate_task::DelegateTask, fork_thread::ForkThread,
-  list_automations::ListAutomations, list_threads::ListThreads,
+  configure_settings::ConfigureSettings, create_automation::CreateAutomation,
+  create_pull_request::CreatePullRequest, delegate_task::DelegateTask,
+  fork_thread::ForkThread, list_automations::ListAutomations,
+  list_settings::ListSettings, list_threads::ListThreads,
   read_thread::ReadThread, send_message::SendMessage, tool_error::ToolError,
   triage_thread::TriageThread, update_automation::UpdateAutomation,
 };
@@ -46,12 +49,14 @@ use self::testing::{call, caller, parent};
 
 mod cancel_task;
 mod commit_changes;
+mod configure_settings;
 mod create_automation;
 mod create_pull_request;
 mod delegate_task;
 mod fork_thread;
 mod instructions;
 mod list_automations;
+mod list_settings;
 mod list_threads;
 mod read_thread;
 mod schedule_argument;
@@ -96,11 +101,13 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .with_instructions(&instructions(Exposure::Direct))
     .register(Arc::new(CancelTask(orchestrator.clone())))
     .register(Arc::new(CommitChanges(orchestrator.clone())))
+    .register(Arc::new(ConfigureSettings(orchestrator.clone())))
     .register(Arc::new(CreateAutomation(orchestrator.clone())))
     .register(Arc::new(CreatePullRequest(orchestrator.clone())))
     .register(Arc::new(DelegateTask(orchestrator.clone())))
     .register(Arc::new(ForkThread(orchestrator.clone())))
     .register(Arc::new(ListAutomations(orchestrator.state())))
+    .register(Arc::new(ListSettings(orchestrator.clone())))
     .register(Arc::new(ListThreads(orchestrator.state())))
     .register(Arc::new(ReadThread(orchestrator.clone())))
     .register(Arc::new(SendMessage(orchestrator.clone())))
@@ -135,11 +142,13 @@ mod tests {
       [
         "cancel_task",
         "commit_changes",
+        "configure_settings",
         "create_automation",
         "create_pull_request",
         "delegate_task",
         "fork_thread",
         "list_automations",
+        "list_settings",
         "list_threads",
         "read_thread",
         "send_message",

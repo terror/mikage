@@ -11,6 +11,16 @@ pub enum ToolError {
   IntervalZero,
   #[snafu(transparent)]
   Orchestrator { source: mikage_orchestration::Error },
+  #[snafu(display("setting `{key}` must be {kind}, not `{value}`"))]
+  SettingInvalid {
+    key: SettingKey,
+    kind: Kind,
+    value: String,
+  },
+  #[snafu(transparent)]
+  SettingKey { source: SettingKeyError },
+  #[snafu(display("setting `{key}` can be changed only by a person"))]
+  SettingOwner { key: SettingKey },
   #[snafu(display("task `{task}` was not started from this thread"))]
   TaskNotOwned { task: TaskId },
   #[snafu(display(

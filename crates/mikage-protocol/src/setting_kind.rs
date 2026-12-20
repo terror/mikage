@@ -4,6 +4,63 @@ impl SettingKind {
   #[must_use]
   pub fn definition(self) -> &'static Definition {
     match self {
+      Self::Args => &Definition {
+        default: None,
+        description: "The arguments the harness's program starts with, as a \
+          JSON array. Unset, the built-in arguments apply.",
+        key: "harness.{harness}.args",
+        kind: Kind::List,
+        label: "Launch arguments",
+        pane: Pane::Providers,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::Base => &Definition {
+        default: None,
+        description: "The built-in harness an added one copies: its driver, \
+          program, arguments and environment. Unset, an added harness is a \
+          local ACP command.",
+        key: "harness.{harness}.base",
+        kind: Kind::Harness,
+        label: "Driver",
+        pane: Pane::Providers,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::Enabled => &Definition {
+        default: None,
+        description: "Whether the harness is probed and offered for new \
+          work. Unset, built-in harnesses follow their default and added ones \
+          are on.",
+        key: "harness.{harness}.enabled",
+        kind: Kind::Bool,
+        label: "Enabled",
+        pane: Pane::Providers,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::Env => &Definition {
+        default: None,
+        description: "An environment variable the harness starts with. \
+          Unset, the built-in value applies, if any.",
+        key: "harness.{harness}.env.{variable}",
+        kind: Kind::Variable,
+        label: "Environment variable",
+        pane: Pane::Providers,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::Favorites => &Definition {
+        default: None,
+        description: "Models starred in the picker, as a JSON array of model \
+          values.",
+        key: "harness.{harness}.favorites",
+        kind: Kind::List,
+        label: "Favorite models",
+        pane: Pane::Providers,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global],
+      },
       Self::Harness => &Definition {
         default: Some(Settings::HARNESS),
         description: "The harness new threads start with.",
@@ -13,6 +70,27 @@ impl SettingKind {
         pane: Pane::Threads,
         risk: Risk::Free,
         scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
+      Self::Hidden => &Definition {
+        default: None,
+        description: "Models left out of the picker, as a JSON array of model \
+          values.",
+        key: "harness.{harness}.hidden",
+        kind: Kind::List,
+        label: "Hidden models",
+        pane: Pane::Providers,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::Label => &Definition {
+        default: None,
+        description: "The name the app shows for the harness.",
+        key: "harness.{harness}.label",
+        kind: Kind::Text,
+        label: "Display name",
+        pane: Pane::Providers,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global],
       },
       Self::Option => &Definition {
         default: None,
@@ -25,6 +103,17 @@ impl SettingKind {
         risk: Risk::Free,
         scopes: &[ScopeKind::Global, ScopeKind::Project],
       },
+      Self::Program => &Definition {
+        default: None,
+        description: "The executable the harness runs, a name on PATH or a \
+          path. Unset, the built-in program applies.",
+        key: "harness.{harness}.program",
+        kind: Kind::Text,
+        label: "Binary path",
+        pane: Pane::Providers,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global],
+      },
       Self::Reprobe => &Definition {
         default: Some("5"),
         description: "How often serve checks every enabled harness again.",
@@ -33,6 +122,17 @@ impl SettingKind {
         label: "Re-check interval",
         pane: Pane::Providers,
         risk: Risk::Free,
+        scopes: &[ScopeKind::Global],
+      },
+      Self::Secret => &Definition {
+        default: None,
+        description: "An environment variable the harness starts with, whose \
+          value serve keeps in DATA/secrets.json instead of the event log.",
+        key: "harness.{harness}.secret.{variable}",
+        kind: Kind::Secret,
+        label: "Secret variable",
+        pane: Pane::Providers,
+        risk: Risk::Owner,
         scopes: &[ScopeKind::Global],
       },
       Self::Summaries => &Definition {

@@ -582,6 +582,110 @@ fn failed_run_keeps_transcript() {
 }
 
 #[test]
+fn harnesses() {
+  let mut state = State::default();
+
+  let foo = "foo".parse::<HarnessName>().unwrap();
+
+  let builtin = HarnessInfo {
+    args: vec!["bar".into()],
+    base: None,
+    builtin: true,
+    enabled: true,
+    env: [("BAZ".into(), "qux".into())].into(),
+    label: "Foo".into(),
+    name: foo.clone(),
+    program: "foo".into(),
+    secrets: BTreeSet::new(),
+  };
+
+  assert_eq!(
+    state.settings().harnesses(std::slice::from_ref(&builtin)),
+    std::slice::from_ref(&builtin),
+  );
+
+  for (key, value) in [
+    ("harness.foo.args", Some(r#"["baz"]"#)),
+    ("harness.foo.enabled", Some("false")),
+    ("harness.foo.env.QUX", Some("quux")),
+    ("harness.foo.label", Some("Bar")),
+    ("harness.foo.secret.BAZ", None),
+    ("harness.bar.base", Some("foo")),
+    ("harness.bar.label", Some("Bar")),
+    ("harness.baz.base", Some("qux")),
+    ("harness.qux.program", Some("quux")),
+    ("harness.quux.env.FOO", Some("")),
+  ] {
+    let key = key.parse::<SettingKey>().unwrap();
+
+    state
+      .apply(&Event::SettingChanged {
+        value: Some(
+          value.map_or(SettingValue::Bool(true), |value| key.value(value)),
+        ),
+        key,
+        scope: Scope::Global,
+      })
+      .unwrap();
+  }
+
+  assert_eq!(
+    state.settings().harnesses(std::slice::from_ref(&builtin)),
+    [
+      HarnessInfo {
+        base: Some(foo.clone()),
+        builtin: false,
+        label: "Bar".into(),
+        name: "bar".parse().unwrap(),
+        ..builtin.clone()
+      },
+      HarnessInfo::local("baz".parse().unwrap()),
+      HarnessInfo {
+        args: vec!["baz".into()],
+        enabled: false,
+        env: [("QUX".into(), "quux".into())].into(),
+        label: "Bar".into(),
+        secrets: ["BAZ".into()].into(),
+        ..builtin
+      },
+      HarnessInfo {
+        program: "quux".into(),
+        ..HarnessInfo::local("qux".parse().unwrap())
+      },
+    ],
+  );
+
+  state
+    .apply(&Event::HarnessProbed {
+      harness: foo.clone(),
+      probe: Probe::new(ProbeStatus::Ready),
+    })
+    .unwrap();
+
+  state
+    .apply(&Event::HarnessRemoved {
+      harness: foo.clone(),
+    })
+    .unwrap();
+
+  assert_eq!(state.harnesses(), &BTreeMap::new());
+
+  let favorites = SettingKey::Favorites { harness: foo };
+
+  assert_eq!(state.settings().list(&favorites), [] as [String; 0]);
+
+  state
+    .apply(&Event::SettingChanged {
+      key: favorites.clone(),
+      scope: Scope::Global,
+      value: Some(vec!["bar".to_owned()].into()),
+    })
+    .unwrap();
+
+  assert_eq!(state.settings().list(&favorites), ["bar"]);
+}
+
+#[test]
 fn pause() {
   let ids = Ids::new();
 

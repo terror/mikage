@@ -224,6 +224,16 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
   }
 
+  if s.confirming.is_some() && event.key == Key::Escape {
+    s.confirming = None;
+    return true;
+  }
+
+  if s.adding.is_some() && event.key == Key::Escape {
+    s.adding = None;
+    return true;
+  }
+
   if s.settings.is_some() && event.key == Key::Escape {
     s.settings = None;
     return true;
@@ -491,6 +501,8 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       cx.window_height(),
     ))
     .children(rewind::rewind(s, theme, cx.window_width()))
+    .children(adding::adding(s, theme, cx.window_width()))
+    .children(provider::confirm(s, theme, cx.window_width()))
     .children(terminals::confirm(s, theme, cx.window_width()))
     .children(triage::confirm(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
@@ -889,6 +901,23 @@ mod tests {
     );
 
     press(&mut runtime, "star-claude-code-sonnet");
+
+    let favorite = mikage_protocol::Change {
+      key: SettingKey::Favorites {
+        harness: "claude-code".parse().unwrap(),
+      },
+      scope: mikage_protocol::Scope::Global,
+      value: Some(vec!["sonnet".to_owned()].into()),
+    };
+
+    assert_eq!(
+      std::mem::take(&mut *requests.lock().unwrap()),
+      [Request::Settings(vec![favorite.clone()])],
+    );
+
+    runtime.state.model.apply(&favorite.into()).unwrap();
+
+    runtime.invalidate();
 
     press(&mut runtime, "rail-favorites");
 

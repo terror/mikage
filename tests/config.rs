@@ -68,11 +68,38 @@ fn config() {
     ]),
   );
 
+  let harnesses = server.repository.with_file_name("foo.toml");
+
+  fs::write(
+    &harnesses,
+    "[foo]\nenv = { BAR_KEY = \"baz\" }\nprogram = \"qux\"\n",
+  )
+  .unwrap();
+
+  config(&["import", harnesses.to_str().unwrap()]).success();
+
+  config(&["get", "harness.foo.program"])
+    .stdout("qux\tglobal\n")
+    .success();
+
+  config(&["get", "harness.foo.secret.BAR_KEY"])
+    .stdout("true\tglobal\n")
+    .success();
+
   config(&["schema"])
     .stdout(indoc! {"
+      harness.{harness}.args\tlist\t-\tglobal\task\tThe arguments the harness's program starts with, as a JSON array. Unset, the built-in arguments apply.
+      harness.{harness}.base\tharness\t-\tglobal\task\tThe built-in harness an added one copies: its driver, program, arguments and environment. Unset, an added harness is a local ACP command.
+      harness.{harness}.enabled\tbool\t-\tglobal\task\tWhether the harness is probed and offered for new work. Unset, built-in harnesses follow their default and added ones are on.
+      harness.{harness}.env.{variable}\tvariable\t-\tglobal\task\tAn environment variable the harness starts with. Unset, the built-in value applies, if any.
+      harness.{harness}.favorites\tlist\t-\tglobal\tfree\tModels starred in the picker, as a JSON array of model values.
       thread.harness\tharness\tclaude-code\tglobal,project\tfree\tThe harness new threads start with.
+      harness.{harness}.hidden\tlist\t-\tglobal\tfree\tModels left out of the picker, as a JSON array of model values.
+      harness.{harness}.label\ttext\t-\tglobal\tfree\tThe name the app shows for the harness.
       harness.{harness}.option.{option}\ttext\t-\tglobal,project\tfree\tThe value new threads give one of the harness's options. Unset, the agent's own default applies.
+      harness.{harness}.program\ttext\t-\tglobal\task\tThe executable the harness runs, a name on PATH or a path. Unset, the built-in program applies.
       harness.reprobe\tminutes\t5\tglobal\tfree\tHow often serve checks every enabled harness again.
+      harness.{harness}.secret.{variable}\tsecret\t-\tglobal\towner\tAn environment variable the harness starts with, whose value serve keeps in DATA/secrets.json instead of the event log.
       text.summaries\tbool\ttrue\tglobal,project\tfree\tWhether a small model labels each finished group of agent steps with a short summary.
       text.harness\tharness\t-\tglobal,project\tfree\tThe harness that writes titles and summaries. Unset, each thread's own harness does. Another vendor's harness sees the first prompt and the titles of tool calls.
       harness.{harness}.text-model\ttext\t-\tglobal,project\tfree\tThe model the harness writes titles and summaries with. Unset, the harness's default text model applies.

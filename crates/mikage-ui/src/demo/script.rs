@@ -467,8 +467,10 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
       .iter()
       .zip(["Claude", "Codex", "Pi"])
       .map(|(name, label)| HarnessInfo {
+        builtin: true,
         label: label.into(),
-        name: name.clone(),
+        program: name.to_string(),
+        ..HarnessInfo::local(name.clone())
       })
       .collect(),
   ));
