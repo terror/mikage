@@ -36,6 +36,21 @@ impl Client {
     self.done(Command::CloseThread { thread }).await
   }
 
+  pub async fn commit(
+    &self,
+    thread: ThreadId,
+    message: Option<String>,
+    push: bool,
+  ) -> Result {
+    self
+      .done(Command::Commit {
+        message,
+        push,
+        thread,
+      })
+      .await
+  }
+
   pub async fn configure(
     &self,
     thread: ThreadId,

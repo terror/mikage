@@ -19,6 +19,8 @@ pub(crate) const FILES: [&str; 12] = [
 
 pub(crate) const REJECT: &str = "reject";
 
+pub(crate) const REMOTE: &str = "origin";
+
 const CHUNK: usize = 3;
 
 const HOUR: i64 = 60 * MINUTE;
@@ -763,10 +765,20 @@ fn thread(
     Event::ThreadCreated {
       id: thread,
       parent: None,
-      pending: false,
+      pending: true,
       project,
       title: title.into(),
       worktree: worktree(title),
+    },
+    at,
+  );
+
+  stage.emit(
+    Event::WorktreeAdded {
+      base: Some(BRANCHES[0].into()),
+      branch: Some(format!("mikage/{thread}")),
+      remote: Some(REMOTE.into()),
+      thread,
     },
     at,
   );

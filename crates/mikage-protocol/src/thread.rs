@@ -3,13 +3,17 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Thread {
   pub base: Option<String>,
+  pub branch: Option<String>,
   pub changes: Vec<FileChange>,
+  pub commit: Option<CommitState>,
   pub config: BTreeMap<String, String>,
   pub harness: Option<HarnessName>,
   pub parent: Option<ThreadId>,
   pub project: ProjectId,
+  pub remote: Option<String>,
   pub state: ThreadState,
   pub title: String,
+  pub uncommitted: bool,
   pub viewed: Option<RunId>,
   pub worktree: Utf8PathBuf,
   pub worktree_state: WorktreeState,

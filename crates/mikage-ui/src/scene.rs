@@ -659,6 +659,7 @@ fn populate(s: &mut State) -> Demo {
         },
       ],
       thread: sidebar,
+      uncommitted: true,
     },
   );
 
@@ -751,7 +752,7 @@ fn thread(
     &Event::ThreadCreated {
       id: thread,
       parent,
-      pending: false,
+      pending: true,
       project,
       title: title.into(),
       worktree: format!(
@@ -759,6 +760,16 @@ fn thread(
         title.to_lowercase().replace(' ', "-")
       )
       .into(),
+    },
+  );
+
+  apply(
+    s,
+    &Event::WorktreeAdded {
+      base: Some("main".into()),
+      branch: Some(format!("mikage/{thread}")),
+      remote: None,
+      thread,
     },
   );
 

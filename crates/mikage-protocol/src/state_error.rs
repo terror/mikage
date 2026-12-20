@@ -34,6 +34,16 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("thread `{id}` has no commit in progress"))]
+  CommitNotPending {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` already has a commit in progress"))]
+  CommitPending {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("run `{run}` has no item before index {index}"))]
   ItemIndex {
     backtrace: Option<Backtrace>,
@@ -143,6 +153,11 @@ pub enum StateError {
   },
   #[snafu(display("thread `{id}` has no worktree being added"))]
   WorktreeNotAdding {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` has no ready worktree"))]
+  WorktreeNotReady {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },

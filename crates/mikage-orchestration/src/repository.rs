@@ -24,6 +24,12 @@ impl Repository {
     })
   }
 
+  pub(crate) async fn branch(path: &Utf8Path) -> Result<Option<String>> {
+    let branch = Self::git(path, &["branch", "--show-current"]).await?;
+
+    Ok(Some(branch.trim_end().to_owned()).filter(|branch| !branch.is_empty()))
+  }
+
   pub(crate) async fn branches(&self) -> Result<(Vec<String>, Option<String>)> {
     let refs = Self::git(
       &self.root,
@@ -53,6 +59,19 @@ impl Repository {
     Ok((branches, current))
   }
 
+  pub(crate) async fn commit(path: &Utf8Path, message: &str) -> Result<String> {
+    ensure! {
+      Self::dirty(path).await?,
+      error::NothingToCommit { path },
+    }
+
+    Self::git(path, &["add", "--all"]).await?;
+
+    Self::git(path, &["commit", "--quiet", "--message", message]).await?;
+
+    Self::head(path).await
+  }
+
   pub(crate) async fn diff(
     path: &Utf8Path,
     base: &str,
@@ -80,6 +99,14 @@ impl Repository {
     tokio::fs::remove_file(&scratch).await.ok();
 
     result
+  }
+
+  pub(crate) async fn dirty(path: &Utf8Path) -> Result<bool> {
+    Ok(
+      !Self::output(path, &["status", "--porcelain", "-z"], None)
+        .await?
+        .is_empty(),
+    )
   }
 
   pub(crate) async fn discover(path: &Utf8Path) -> Result<Self> {
@@ -143,7 +170,11 @@ impl Repository {
 
     let mut git = Command::new("git");
 
-    git.arg("-C").arg(dir).args(args);
+    git
+      .arg("-C")
+      .arg(dir)
+      .args(args)
+      .env("GIT_TERMINAL_PROMPT", "0");
 
     if let Some(index) = index {
       git.env("GIT_INDEX_FILE", index);
@@ -165,6 +196,27 @@ impl Repository {
     }
 
     Ok(output.stdout)
+  }
+
+  pub(crate) async fn push(path: &Utf8Path, remote: &str) -> Result {
+    Self::git(path, &["push", "--quiet", "--set-upstream", remote, "HEAD"])
+      .await?;
+
+    Ok(())
+  }
+
+  pub(crate) async fn remote(&self) -> Result<Option<String>> {
+    let remotes = Self::git(&self.root, &["remote"]).await?;
+
+    let remotes = remotes.lines().collect::<Vec<&str>>();
+
+    Ok(
+      remotes
+        .iter()
+        .find(|remote| **remote == "origin")
+        .or(remotes.first())
+        .map(|remote| (*remote).to_owned()),
+    )
   }
 
   pub(crate) async fn remove_worktree(&self, path: &Utf8Path) -> Result {

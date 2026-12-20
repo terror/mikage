@@ -1,5 +1,5 @@
 use {
-  camino::Utf8PathBuf,
+  camino::{Utf8Path, Utf8PathBuf},
   serde::{Deserialize, Serialize},
   serde_with::{DeserializeFromStr, SerializeDisplay},
   snafu::{OptionExt, Snafu, ensure},
@@ -19,15 +19,15 @@ pub use self::{
   approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   auth_method::AuthMethod, client_message::ClientMessage, command::Command,
-  command_id::CommandId, config_option::ConfigOption,
-  config_value::ConfigValue, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, harness_name::HarnessName,
-  harness_name_error::HarnessNameError, item::Item, notification::Notification,
-  origin::Origin, plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
-  probe_status::ProbeStatus, project::Project, project_id::ProjectId,
-  record::Record, response::Response, run::Run, run_id::RunId,
-  run_state::RunState, server_message::ServerMessage, session::Session,
-  session_id::SessionId, session_state::SessionState,
+  command_id::CommandId, commit_state::CommitState,
+  config_option::ConfigOption, config_value::ConfigValue, event::Event,
+  exposure::Exposure, file_change::FileChange, file_diff::FileDiff,
+  harness_name::HarnessName, harness_name_error::HarnessNameError, item::Item,
+  notification::Notification, origin::Origin, plan_entry::PlanEntry,
+  plan_status::PlanStatus, probe::Probe, probe_status::ProbeStatus,
+  project::Project, project_id::ProjectId, record::Record, response::Response,
+  run::Run, run_id::RunId, run_state::RunState, server_message::ServerMessage,
+  session::Session, session_id::SessionId, session_state::SessionState,
   slash_command::SlashCommand, state::State, state_error::StateError,
   stop_reason::StopReason, tail::Tail, task::Task, task_id::TaskId,
   task_state::TaskState, thread::Thread, thread_id::ThreadId,
@@ -51,6 +51,7 @@ mod auth_method;
 mod client_message;
 mod command;
 mod command_id;
+mod commit_state;
 mod config_option;
 mod config_value;
 mod event;

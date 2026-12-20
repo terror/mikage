@@ -251,7 +251,12 @@ mod tests {
       client.recv().await,
       ServerMessage::Event(Record {
         at: None,
-        event: Event::WorktreeAdded { base, thread },
+        event: Event::WorktreeAdded {
+          base,
+          branch: Some(format!("mikage/{thread}")),
+          remote: None,
+          thread,
+        },
         sequence: 3,
       }),
     );

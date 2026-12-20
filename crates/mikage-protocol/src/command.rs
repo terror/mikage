@@ -12,6 +12,12 @@ pub enum Command {
   CloseThread {
     thread: ThreadId,
   },
+  Commit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    push: bool,
+    thread: ThreadId,
+  },
   Configure {
     option: String,
     thread: ThreadId,

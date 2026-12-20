@@ -119,10 +119,32 @@ pub enum Event {
   },
   WorktreeAdded {
     base: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remote: Option<String>,
     thread: ThreadId,
   },
   WorktreeChanged {
     files: Vec<FileChange>,
+    thread: ThreadId,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    uncommitted: bool,
+  },
+  WorktreeCommitFailed {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    commit: Option<String>,
+    message: String,
+    thread: ThreadId,
+  },
+  WorktreeCommitted {
+    commit: String,
+    pushed: bool,
+    thread: ThreadId,
+  },
+  WorktreeCommitting {
+    message: String,
+    push: bool,
     thread: ThreadId,
   },
   WorktreeFailed {

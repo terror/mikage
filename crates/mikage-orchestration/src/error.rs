@@ -65,6 +65,16 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     name: HarnessName,
   },
+  #[snafu(display("thread `{id}` has no remote to push to"))]
+  NoRemote {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("no changes to commit in `{path}`"))]
+  NothingToCommit {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
   #[snafu(display("project `{id}` not found"))]
   ProjectNotFound {
     backtrace: Option<Backtrace>,

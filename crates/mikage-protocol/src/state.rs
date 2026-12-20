@@ -361,13 +361,17 @@ impl State {
           *id,
           Thread {
             base: None,
+            branch: None,
             changes: Vec::new(),
+            commit: None,
             config: BTreeMap::new(),
             harness: None,
             parent: *parent,
             project: *project,
+            remote: None,
             state: ThreadState::Open,
             title: title.clone(),
+            uncommitted: false,
             viewed: None,
             worktree: worktree.clone(),
             worktree_state: if *pending {
@@ -391,13 +395,75 @@ impl State {
 
         thread.viewed = thread.viewed.max(Some(*run));
       }
-      Event::WorktreeAdded { base, thread } => {
+      Event::WorktreeAdded {
+        base,
+        branch,
+        remote,
+        thread,
+      } => {
         let thread = self.adding_worktree(*thread)?;
         thread.base.clone_from(base);
+        thread.branch.clone_from(branch);
+        thread.remote.clone_from(remote);
         thread.worktree_state = WorktreeState::Ready;
       }
-      Event::WorktreeChanged { files, thread } => {
-        self.open_thread(*thread)?.changes.clone_from(files);
+      Event::WorktreeChanged {
+        files,
+        thread,
+        uncommitted,
+      } => {
+        let thread = self.open_thread(*thread)?;
+        thread.changes.clone_from(files);
+        thread.uncommitted = *uncommitted;
+      }
+      Event::WorktreeCommitFailed {
+        commit,
+        message,
+        thread,
+      } => {
+        let thread = self.committing(*thread)?;
+
+        thread.commit = Some(CommitState::Failed {
+          message: message.clone(),
+        });
+
+        if commit.is_some() {
+          let worktree = thread.worktree.clone();
+          self.committed(&worktree);
+        }
+      }
+      Event::WorktreeCommitted {
+        commit,
+        pushed,
+        thread,
+      } => {
+        let thread = self.committing(*thread)?;
+
+        thread.commit = Some(CommitState::Committed {
+          commit: commit.clone(),
+          pushed: *pushed,
+        });
+
+        let worktree = thread.worktree.clone();
+
+        self.committed(&worktree);
+      }
+      Event::WorktreeCommitting { push, thread, .. } => {
+        let id = *thread;
+
+        let thread = self.open_thread(id)?;
+
+        ensure! {
+          thread.worktree_state == WorktreeState::Ready,
+          state_error::WorktreeNotReady { id },
+        }
+
+        ensure! {
+          !matches!(thread.commit, Some(CommitState::Committing { .. })),
+          state_error::CommitPending { id },
+        }
+
+        thread.commit = Some(CommitState::Committing { push: *push });
       }
       Event::WorktreeFailed { message, thread } => {
         self.adding_worktree(*thread)?.worktree_state = WorktreeState::Failed {
@@ -416,6 +482,30 @@ impl State {
 
   pub fn approvals(&self) -> &BTreeMap<ApprovalId, Approval> {
     &self.approvals
+  }
+
+  fn committed(&mut self, worktree: &Utf8Path) {
+    for thread in self
+      .threads
+      .values_mut()
+      .filter(|thread| thread.worktree == *worktree)
+    {
+      thread.uncommitted = false;
+    }
+  }
+
+  fn committing(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+    let thread = self
+      .threads
+      .get_mut(&id)
+      .context(state_error::ThreadNotFound { id })?;
+
+    ensure! {
+      matches!(thread.commit, Some(CommitState::Committing { .. })),
+      state_error::CommitNotPending { id },
+    }
+
+    Ok(thread)
   }
 
   pub fn harnesses(&self) -> &BTreeMap<HarnessName, Probe> {
@@ -851,13 +941,17 @@ mod tests {
           ids.thread,
           Thread {
             base: None,
+            branch: None,
             changes: Vec::new(),
+            commit: None,
             config: [("foo".into(), "bar".into())].into(),
             harness: Some("bar".parse().unwrap()),
             parent: None,
             project: ids.project,
+            remote: None,
             state: ThreadState::Closed,
             title: "bar".into(),
+            uncommitted: false,
             viewed: None,
             worktree: "/baz".into(),
             worktree_state: WorktreeState::Ready,
@@ -1104,11 +1198,14 @@ mod tests {
       },
       Event::WorktreeAdded {
         base: Some("qux".into()),
+        branch: Some("quux".into()),
+        remote: Some("corge".into()),
         thread: ids.thread,
       },
       Event::WorktreeChanged {
         files: files.clone(),
         thread: ids.thread,
+        uncommitted: true,
       },
     ] {
       state.apply(&event).unwrap();
@@ -1118,7 +1215,13 @@ mod tests {
 
     assert_eq!(thread.base.as_deref(), Some("qux"));
 
+    assert_eq!(thread.branch.as_deref(), Some("quux"));
+
+    assert_eq!(thread.remote.as_deref(), Some("corge"));
+
     assert_eq!(thread.changes, files);
+
+    assert!(thread.uncommitted);
   }
 
   #[test]
@@ -1161,7 +1264,12 @@ mod tests {
     }
 
     case(
-      |thread| Event::WorktreeAdded { base: None, thread },
+      |thread| Event::WorktreeAdded {
+        base: None,
+        branch: None,
+        remote: None,
+        thread,
+      },
       &WorktreeState::Ready,
     );
 
@@ -1207,6 +1315,8 @@ mod tests {
     state
       .apply(&Event::WorktreeAdded {
         base: None,
+        branch: None,
+        remote: None,
         thread: ids.thread,
       })
       .unwrap();
@@ -1214,6 +1324,102 @@ mod tests {
     assert_eq!(
       state.threads()[&ids.thread].worktree_state,
       WorktreeState::Ready,
+    );
+  }
+
+  #[test]
+  fn commit() {
+    let ids = Ids::new();
+
+    let other = ThreadId::generate();
+
+    let mut state = State::default();
+
+    let committing = Event::WorktreeCommitting {
+      message: "foo".into(),
+      push: true,
+      thread: ids.thread,
+    };
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      Event::ThreadCreated {
+        id: other,
+        parent: Some(ids.thread),
+        pending: false,
+        project: ids.project,
+        title: "qux".into(),
+        worktree: "/baz".into(),
+      },
+      Event::WorktreeChanged {
+        files: Vec::new(),
+        thread: ids.thread,
+        uncommitted: true,
+      },
+      Event::WorktreeChanged {
+        files: Vec::new(),
+        thread: other,
+        uncommitted: true,
+      },
+      committing.clone(),
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.threads()[&ids.thread].commit,
+      Some(CommitState::Committing { push: true }),
+    );
+
+    state
+      .apply(&Event::WorktreeCommitted {
+        commit: "bar".into(),
+        pushed: true,
+        thread: ids.thread,
+      })
+      .unwrap();
+
+    assert_eq!(
+      state.threads()[&ids.thread].commit,
+      Some(CommitState::Committed {
+        commit: "bar".into(),
+        pushed: true,
+      }),
+    );
+
+    assert_eq!(
+      state
+        .threads()
+        .values()
+        .map(|thread| thread.uncommitted)
+        .collect::<Vec<bool>>(),
+      [false, false],
+    );
+
+    for event in [
+      Event::WorktreeChanged {
+        files: Vec::new(),
+        thread: other,
+        uncommitted: true,
+      },
+      committing,
+      Event::WorktreeCommitFailed {
+        commit: Some("qux".into()),
+        message: "baz".into(),
+        thread: ids.thread,
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert!(!state.threads()[&other].uncommitted);
+
+    assert_eq!(
+      state.threads()[&ids.thread].commit,
+      Some(CommitState::Failed {
+        message: "baz".into(),
+      }),
     );
   }
 
@@ -1505,6 +1711,51 @@ mod tests {
         ids.thread_created(),
       ],
       &format!("thread `{thread}` already exists"),
+    );
+
+    let committing = Event::WorktreeCommitting {
+      message: "foo".into(),
+      push: false,
+      thread,
+    };
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        committing.clone(),
+        committing.clone(),
+      ],
+      &format!("thread `{thread}` already has a commit in progress"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        Event::WorktreeCommitFailed {
+          commit: None,
+          message: "bar".into(),
+          thread,
+        },
+      ],
+      &format!("thread `{thread}` has no commit in progress"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        Event::ThreadCreated {
+          id: thread,
+          parent: None,
+          pending: true,
+          project,
+          title: "bar".into(),
+          worktree: "/baz".into(),
+        },
+        committing,
+      ],
+      &format!("thread `{thread}` has no ready worktree"),
     );
   }
 }

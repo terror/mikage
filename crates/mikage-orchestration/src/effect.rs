@@ -8,6 +8,11 @@ pub(crate) enum Effect {
     base: Option<String>,
     thread: ThreadId,
   },
+  Commit {
+    message: String,
+    push: bool,
+    thread: ThreadId,
+  },
   RemoveWorktree {
     thread: ThreadId,
   },
@@ -25,6 +30,11 @@ impl Effect {
         message: message.into(),
         thread: *thread,
       }],
+      Self::Commit { thread, .. } => vec![Event::WorktreeCommitFailed {
+        commit: None,
+        message: message.into(),
+        thread: *thread,
+      }],
       Self::RemoveWorktree { .. } => Vec::new(),
       Self::StartTurn { run, .. } => vec![Event::RunFailed {
         id: *run,
@@ -37,13 +47,14 @@ impl Effect {
   pub(crate) fn retryable(&self) -> bool {
     match self {
       Self::AddWorktree { .. } | Self::RemoveWorktree { .. } => true,
-      Self::StartTurn { .. } => false,
+      Self::Commit { .. } | Self::StartTurn { .. } => false,
     }
   }
 
   pub(crate) fn thread(&self) -> ThreadId {
     match self {
       Self::AddWorktree { thread, .. }
+      | Self::Commit { thread, .. }
       | Self::RemoveWorktree { thread }
       | Self::StartTurn { thread, .. } => *thread,
     }

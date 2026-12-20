@@ -168,7 +168,7 @@ Behaviour:
   Commands on one connection run concurrently. Success answers
   `{"type":"response","id":N,"response":{...}}`; failure answers
   `{"type":"error","id":N,"message":"..."}` with the error's display text.
-- Command types: `branches`, `cancel`, `close-thread`, `configure`,
+- Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
   `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
   `message`, `open-project`, `prompt`, `resolve`, `send`, `start-session` and
   `view-thread`. Each is described under its flow.
@@ -626,8 +626,9 @@ Behaviour:
   `DIR/worktrees/THREAD`.
 - A queued effect then runs `git worktree add -b mikage/THREAD PATH [BASE]` in
   the project root, runs setup commands (`worktree.setup`), and records
-  `worktree-added` with `base` set to the new worktree's HEAD commit; the state
-  becomes `ready`.
+  `worktree-added` with `base` set to the new worktree's HEAD commit, `branch`
+  its current branch and `remote` the project's `origin` remote (else its
+  first remote, else none); the state becomes `ready`.
 - `base` may be any branch, tag or commit; it is resolved to a commit when the
   command runs. An unknown one fails the command with `` no branch or commit
   named `REV` `` and creates nothing.
@@ -1444,13 +1445,47 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
 
+**`worktree.commit`** Commit, and optionally push, a thread's changes.
+
+Behaviour:
+
+- `commit {thread, message?, push}` records `worktree-committing {message,
+  push}`, queues the commit and answers `done` at once. A blank or missing
+  message uses the thread's title. `push` on a thread without a `remote`
+  fails with ``thread `ID` has no remote to push to``; a second commit while
+  one is in progress fails with ``thread `ID` already has a commit in
+  progress``; a worktree that is not ready fails with ``thread `ID` has no
+  ready worktree``.
+- The effect runs `git add --all` and `git commit --quiet --message MESSAGE` in
+  the worktree with the user's git configuration, then, with `push`, `git push
+  --quiet --set-upstream REMOTE HEAD` with terminal prompts disabled. It
+  records `worktree-committed {commit, pushed}` and clears `uncommitted` on
+  every thread sharing the worktree; the thread's `commit` becomes
+  `committed`.
+- A clean worktree fails with ``no changes to commit in `PATH```; a failed
+  push records `worktree-commit-failed {commit, message}` (the commit stays
+  and `uncommitted` is cleared). Failures set the thread's `commit` to
+  `failed` with the message and are not retried.
+
+Verify: in the app, after a fake agent writes a file, click `details-commit`;
+`git -C DIR/worktrees/THREAD log -1 --format=%s` prints the thread's title. With
+an `origin` remote the row reads `Commit & push` and the remote gains branch
+`mikage/THREAD`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::commit`
+- `crates/mikage-protocol/src/state.rs::commit`
+- `crates/mikage-protocol/src/state.rs::errors`
+
 **`diff.changes`** Track each thread's changes.
 
 Behaviour: after every run ends the server diffs the thread's worktree against
 the thread's base (or the base of a thread sharing the worktree, else `HEAD`),
 counting committed, staged, unstaged and untracked (not ignored) changes. If the
-per-file `{path, additions, deletions}` list differs from the stored one,
-`worktree-changed` is recorded for every open thread on that worktree.
+per-file `{path, additions, deletions}` list or `uncommitted` (whether `git
+status` lists anything) differs from the stored one, `worktree-changed` is
+recorded for every open thread on that worktree.
 
 Verify: a fake agent that writes a file in its working directory; after the run
 `t list --json` shows `changes` with that path and `additions`.

@@ -67,7 +67,14 @@ impl Stage {
 
     let files = current.iter().map(FileDiff::change).collect();
 
-    self.emit(Event::WorktreeChanged { files, thread }, now);
+    self.emit(
+      Event::WorktreeChanged {
+        files,
+        thread,
+        uncommitted: true,
+      },
+      now,
+    );
   }
 
   fn create(
@@ -121,6 +128,8 @@ impl Stage {
     self.emit(
       Event::WorktreeAdded {
         base: Some(base.unwrap_or_else(|| "main".into())),
+        branch: Some(format!("mikage/{thread}")),
+        remote: Some(script::REMOTE.into()),
         thread,
       },
       now,

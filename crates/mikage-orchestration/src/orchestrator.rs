@@ -242,6 +242,48 @@ impl Orchestrator {
     Ok(())
   }
 
+  pub fn commit_changes(
+    &self,
+    command: CommandId,
+    thread: ThreadId,
+    message: Option<&str>,
+    push: bool,
+  ) -> Result {
+    let Thread { remote, title, .. } = self.thread(thread)?;
+
+    ensure! {
+      !push || remote.is_some(),
+      error::NoRemote { id: thread },
+    }
+
+    let message = message
+      .map(str::trim)
+      .filter(|message| !message.is_empty())
+      .unwrap_or(&title)
+      .to_owned();
+
+    self.commit(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::Commit {
+          message: message.clone(),
+          push,
+          thread,
+        },
+      )],
+      events: vec![Event::WorktreeCommitting {
+        message,
+        push,
+        thread,
+      }],
+      receipt: Some(Receipt {
+        command,
+        response: serde_json::to_string(&Response::Done).unwrap(),
+      }),
+      ..Commit::default()
+    })
+  }
+
   pub async fn configure(
     &self,
     thread: ThreadId,
@@ -460,6 +502,8 @@ impl Orchestrator {
     let files =
       Repository::diff(&worktree, base.as_deref().unwrap_or("HEAD")).await?;
 
+    let uncommitted = Repository::dirty(&worktree).await?;
+
     let changes = files
       .iter()
       .map(FileDiff::change)
@@ -474,11 +518,12 @@ impl Orchestrator {
       .filter(|(_, thread)| {
         thread.worktree == worktree
           && thread.state == ThreadState::Open
-          && thread.changes != changes
+          && (thread.changes != changes || thread.uncommitted != uncommitted)
       })
       .map(|(id, _)| Event::WorktreeChanged {
         files: changes.clone(),
         thread: *id,
+        uncommitted,
       })
       .collect::<Vec<Event>>();
 
@@ -504,6 +549,14 @@ impl Orchestrator {
       }
       Command::CloseThread { thread } => {
         self.close_thread(command, thread)?;
+        Ok(Response::Done)
+      }
+      Command::Commit {
+        message,
+        push,
+        thread,
+      } => {
+        self.commit_changes(command, thread, message.as_deref(), push)?;
         Ok(Response::Done)
       }
       Command::Configure {
@@ -651,7 +704,42 @@ impl Orchestrator {
 
         Ok(vec![Event::WorktreeAdded {
           base: Some(Repository::head(&thread.worktree).await?),
+          branch: Repository::branch(&thread.worktree).await?,
+          remote: Repository::discover(&root).await?.remote().await?,
           thread: id,
+        }])
+      }
+      Effect::Commit { message, push, .. } => {
+        let commit = Repository::commit(&thread.worktree, message).await?;
+
+        if !push {
+          return Ok(vec![Event::WorktreeCommitted {
+            commit,
+            pushed: false,
+            thread: id,
+          }]);
+        }
+
+        let pushed = match Repository::discover(&thread.worktree)
+          .await?
+          .remote()
+          .await?
+        {
+          Some(remote) => Repository::push(&thread.worktree, &remote).await,
+          None => error::NoRemote { id }.fail(),
+        };
+
+        Ok(vec![match pushed {
+          Ok(()) => Event::WorktreeCommitted {
+            commit,
+            pushed: true,
+            thread: id,
+          },
+          Err(error) => Event::WorktreeCommitFailed {
+            commit: Some(commit),
+            message: error.to_string(),
+            thread: id,
+          },
         }])
       }
       Effect::RemoveWorktree { .. } => {
@@ -1848,9 +1936,9 @@ impl Orchestrator {
 mod tests {
   use {
     super::*,
-    indoc::indoc,
+    indoc::{formatdoc, indoc},
     mikage_protocol::{
-      Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
+      Approval, ApprovalOption, ApprovalOptionKind, ApprovalState, CommitState,
       ConfigOption, ConfigValue, Run, StopReason, ThreadState,
     },
     tempfile::TempDir,
@@ -2653,6 +2741,200 @@ mod tests {
         +bar
       "},
     );
+  }
+
+  #[tokio::test]
+  async fn commit() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = &fixture.repository;
+
+    let remote = repository.with_file_name("remote");
+
+    let git = |dir: &Utf8Path, args: &[&str]| {
+      let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .unwrap();
+      assert!(output.status.success());
+      String::from_utf8(output.stdout)
+        .unwrap()
+        .trim_end()
+        .to_owned()
+    };
+
+    for (key, value) in [
+      ("user.name", "foo"),
+      ("user.email", "foo@bar"),
+      ("commit.gpgsign", "false"),
+    ] {
+      git(repository, &["config", key, value]);
+    }
+
+    let project = orchestrator.open_project(repository).await.unwrap();
+
+    let ready = |thread| async move {
+      orchestrator
+        .state()
+        .wait_for(|state| !state.threads()[&thread].worktree_state.pending())
+        .await
+        .unwrap()
+        .threads()[&thread]
+        .clone()
+    };
+
+    let committed = |thread| async move {
+      orchestrator
+        .state()
+        .wait_for(|state| {
+          !matches!(
+            state.threads()[&thread].commit,
+            Some(CommitState::Committing { .. })
+          )
+        })
+        .await
+        .unwrap()
+        .threads()[&thread]
+        .clone()
+    };
+
+    let commit = |thread, message: Option<&str>, push| {
+      orchestrator.execute(
+        None,
+        Command::Commit {
+          message: message.map(str::to_owned),
+          push,
+          thread,
+        },
+      )
+    };
+
+    let local = orchestrator
+      .create_thread(CommandId::generate(), project, "bar", None)
+      .await
+      .unwrap();
+
+    let Thread {
+      branch, worktree, ..
+    } = ready(local).await;
+
+    assert_eq!(branch, Some(format!("mikage/{local}")));
+
+    assert_eq!(
+      commit(local, None, true).await.unwrap_err().to_string(),
+      format!("thread `{local}` has no remote to push to"),
+    );
+
+    std::fs::write(worktree.join("foo"), "bar\n").unwrap();
+
+    orchestrator.diff(local).await.unwrap();
+
+    assert!(orchestrator.thread(local).unwrap().uncommitted);
+
+    assert_eq!(
+      commit(local, Some(" baz "), false).await.unwrap(),
+      Response::Done
+    );
+
+    let thread = committed(local).await;
+
+    assert_eq!(
+      thread.commit,
+      Some(CommitState::Committed {
+        commit: git(&worktree, &["rev-parse", "HEAD"]),
+        pushed: false,
+      }),
+    );
+
+    assert!(!thread.uncommitted);
+
+    assert_eq!(git(&worktree, &["log", "-1", "--format=%s"]), "baz");
+
+    commit(local, None, false).await.unwrap();
+
+    assert_eq!(
+      committed(local).await.commit,
+      Some(CommitState::Failed {
+        message: format!("no changes to commit in `{worktree}`"),
+      }),
+    );
+
+    git(
+      repository.parent().unwrap(),
+      &["init", "-q", "--bare", "remote"],
+    );
+
+    git(repository, &["remote", "add", "origin", remote.as_str()]);
+
+    let pushed = orchestrator
+      .create_thread(CommandId::generate(), project, "qux", None)
+      .await
+      .unwrap();
+
+    let Thread {
+      remote: origin,
+      worktree,
+      ..
+    } = ready(pushed).await;
+
+    assert_eq!(origin.as_deref(), Some("origin"));
+
+    std::fs::write(worktree.join("foo"), "bar\n").unwrap();
+
+    commit(pushed, None, true).await.unwrap();
+
+    let thread = committed(pushed).await;
+
+    let head = git(&worktree, &["rev-parse", "HEAD"]);
+
+    assert_eq!(
+      thread.commit,
+      Some(CommitState::Committed {
+        commit: head.clone(),
+        pushed: true,
+      }),
+    );
+
+    assert_eq!(
+      git(&remote, &["rev-parse", &format!("mikage/{pushed}")]),
+      head
+    );
+
+    assert_eq!(git(&worktree, &["log", "-1", "--format=%s"]), "qux");
+
+    let nowhere = repository.with_file_name("nowhere");
+
+    git(
+      repository,
+      &["remote", "set-url", "origin", nowhere.as_str()],
+    );
+
+    std::fs::write(worktree.join("foo"), "baz\n").unwrap();
+
+    orchestrator.diff(pushed).await.unwrap();
+
+    commit(pushed, None, true).await.unwrap();
+
+    let thread = committed(pushed).await;
+
+    assert_eq!(
+      thread.commit,
+      Some(CommitState::Failed {
+        message: formatdoc! {"
+          `git push --quiet --set-upstream origin HEAD` failed: fatal: '{nowhere}' does not appear to be a git repository
+          fatal: Could not read from remote repository.
+
+          Please make sure you have the correct access rights
+          and the repository exists."
+        },
+      }),
+    );
+
+    assert!(!thread.uncommitted);
   }
 
   #[tokio::test]
