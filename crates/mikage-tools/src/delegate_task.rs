@@ -197,7 +197,7 @@ mod tests {
 
     Caller {
       exposure: Exposure::Direct,
-      harness: "echo".parse().unwrap(),
+      harness: "foo".parse().unwrap(),
       project,
       session: SessionId::generate(),
       thread: orchestrator

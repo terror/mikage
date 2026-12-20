@@ -107,7 +107,7 @@ mod tests {
 
     Caller {
       exposure: Exposure::Direct,
-      harness: "echo".parse().unwrap(),
+      harness: "foo".parse().unwrap(),
       project,
       session: SessionId::generate(),
       thread: orchestrator
@@ -135,7 +135,7 @@ mod tests {
         Command::Delegate {
           harness: "bar".parse().unwrap(),
           parent: caller.thread,
-          prompt: "foo".into(),
+          prompt: "wait".into(),
           title: "bar".into(),
           workspace: mikage_protocol::Workspace::Shared,
         },

@@ -97,6 +97,11 @@ impl Orchestrator {
     })
   }
 
+  fn backoff(attempts: u32) -> Option<Duration> {
+    (attempts + 1 < Self::ATTEMPTS)
+      .then(|| Duration::from_millis(100 << attempts))
+  }
+
   pub async fn cancel(&self, id: RunId) -> Result {
     let (session, approvals) = {
       let state = self.0.state.borrow();
@@ -124,11 +129,11 @@ impl Orchestrator {
       (session, approvals)
     };
 
-    self.session(session)?.interrupt(id).ok();
-
     for approval in approvals {
       self.resolve(approval, ApprovalResponse::Declined).await?;
     }
+
+    self.session(session)?.interrupt(id).ok();
 
     Ok(())
   }
@@ -168,13 +173,11 @@ impl Orchestrator {
     };
 
     for (task, child) in tasks {
-      self
-        .append(Event::TaskEnded {
-          id: task,
-          state: TaskState::Cancelled,
-          wake: None,
-        })
-        .ok();
+      self.record(&Event::TaskEnded {
+        id: task,
+        state: TaskState::Cancelled,
+        wake: None,
+      });
 
       let runs = self
         .0
@@ -228,6 +231,11 @@ impl Orchestrator {
     let mut store = self.0.store.lock().unwrap();
 
     let records = store.commit(Timestamp::now(), commit)?;
+
+    #[cfg(debug_assertions)]
+    if let Err(error) = store.state().check() {
+      panic!("commit broke an invariant: {error}");
+    }
 
     self.0.state.send_replace(store.state().clone());
 
@@ -823,12 +831,10 @@ impl Orchestrator {
       .collect::<Vec<ApprovalId>>();
 
     for id in approvals {
-      self
-        .append(Event::ApprovalExpired {
-          id,
-          reason: reason.into(),
-        })
-        .ok();
+      self.record(&Event::ApprovalExpired {
+        id,
+        reason: reason.into(),
+      });
     }
   }
 
@@ -928,13 +934,13 @@ impl Orchestrator {
         .collect::<Vec<Event>>()
     };
 
-    if !events.is_empty() {
-      self
-        .commit(Commit {
-          events,
-          ..Commit::default()
-        })
-        .ok();
+    if !events.is_empty()
+      && let Err(error) = self.commit(Commit {
+        events,
+        ..Commit::default()
+      })
+    {
+      eprintln!("error: failed to flush run `{run}`: {error}");
     }
   }
 
@@ -1132,29 +1138,31 @@ impl Orchestrator {
       Err(error) => Err(error.to_string()),
     };
 
-    let result = match outcome {
-      Ok(events) => self.settle(events, Settle::Done { id: claim.id }),
-      Err(error)
-        if effect.as_ref().is_ok_and(Effect::retryable)
-          && claim.attempts + 1 < Self::ATTEMPTS =>
-      {
-        let delay = Duration::from_millis(100 << claim.attempts)
-          .min(Duration::from_secs(30));
+    let retry = effect
+      .as_ref()
+      .is_ok_and(Effect::retryable)
+      .then(|| Self::backoff(claim.attempts))
+      .flatten();
 
-        let available = Timestamp::from(
-          i64::from(Timestamp::now())
-            + i64::try_from(delay.as_millis()).unwrap_or_default(),
-        );
+    let result = match (outcome, retry) {
+      (Ok(events), _) => self.settle(events, Settle::Done { id: claim.id }),
+      (Err(error), Some(delay)) => {
+        let orchestrator = self.clone();
+
+        tokio::spawn(async move {
+          tokio::time::sleep(delay).await;
+          orchestrator.0.notify.notify_one();
+        });
 
         self
           .0
           .store
           .lock()
           .unwrap()
-          .retry(&claim.id, &error, available)
+          .retry(&claim.id, &error, Timestamp::now() + delay)
           .map_err(Error::from)
       }
-      Err(error) => self.settle(
+      (Err(error), None) => self.settle(
         effect.map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
         Settle::Failed {
           error,
@@ -1182,12 +1190,10 @@ impl Orchestrator {
     tokio::spawn(async move {
       let probe = orchestrator.0.driver.probe(&harness).await;
 
-      orchestrator
-        .append(Event::HarnessProbed {
-          harness: harness.name,
-          probe,
-        })
-        .ok();
+      orchestrator.record(&Event::HarnessProbed {
+        harness: harness.name,
+        probe,
+      });
     });
   }
 
@@ -1271,6 +1277,12 @@ impl Orchestrator {
     }
   }
 
+  fn record(&self, event: &Event) {
+    if let Err(error) = self.append(event.clone()) {
+      eprintln!("error: failed to record {event:?}: {error}");
+    }
+  }
+
   fn recover(store: &mut Store) -> Result {
     let state = store.state();
 
@@ -1333,6 +1345,19 @@ impl Orchestrator {
         }
       });
     }
+  }
+
+  #[cfg(any(test, feature = "fixture"))]
+  pub(crate) fn replay(&self) -> (State, State) {
+    let store = self.0.store.lock().unwrap();
+
+    let mut replayed = State::default();
+
+    for record in store.records(0).unwrap() {
+      replayed.apply(&record.event).unwrap();
+    }
+
+    (store.state().clone(), replayed)
   }
 
   fn report(id: TaskId, task: &Task, state: &TaskState) -> String {
@@ -1767,11 +1792,11 @@ impl Orchestrator {
             .is_none_or(|session| session.commands != commands);
 
           if changed {
-            self.append(Event::SessionCommands { commands, id }).ok();
+            self.record(&Event::SessionCommands { commands, id });
           }
         }
         ProviderEvent::Configured { options } => {
-          self.append(Event::SessionConfigured { id, options }).ok();
+          self.record(&Event::SessionConfigured { id, options });
         }
         ProviderEvent::ItemDelta { event } => self.stream(id, event),
         ProviderEvent::RequestOpened {
@@ -1816,12 +1841,20 @@ impl Orchestrator {
             },
           };
 
-          self.append(event).ok();
+          self.record(&event);
         }
       }
     }
 
     self.revoke(id);
+
+    let crashed = self.0.live.lock().unwrap().remove(&id).is_some();
+
+    if crashed {
+      self.expire(id, "session ended");
+
+      self.record(&Event::SessionEnded { id });
+    }
   }
 
   pub fn tail(&self) -> (Vec<Tail>, broadcast::Receiver<Update>) {
@@ -1960,20 +1993,21 @@ mod tests {
       .unwrap();
 
     let session = orchestrator
-      .start_session(thread, &"bar".parse().unwrap())
+      .start_session(thread, &"foo".parse().unwrap())
       .await
       .unwrap();
 
-    let run = orchestrator.prompt(session, "foo").unwrap();
+    let run = orchestrator.prompt(session, "wait").unwrap();
+
+    fixture
+      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
+      .await;
 
     orchestrator.cancel(run).await.unwrap();
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&run].state != RunState::Running)
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
 
     assert_eq!(
       state.runs()[&run].state,
@@ -1995,6 +2029,41 @@ mod tests {
     );
 
     orchestrator.end_session(session).await.unwrap();
+  }
+
+  #[tokio::test]
+  async fn cancel_declines_approvals() {
+    let fixture = Fixture::default();
+
+    let (_, run) = delegation(&fixture, "foo", "ask").await;
+
+    let approval = *fixture
+      .wait(|state| state.pending_approvals().count() > 0)
+      .await
+      .pending_approvals()
+      .next()
+      .unwrap()
+      .0;
+
+    fixture.orchestrator.cancel(run).await.unwrap();
+
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
+
+    assert_eq!(
+      state.approvals()[&approval].state,
+      ApprovalState::Resolved {
+        response: ApprovalResponse::Declined,
+      },
+    );
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+    );
   }
 
   #[tokio::test]
@@ -2057,9 +2126,6 @@ mod tests {
         harnesses: vec![
           "foo".parse().unwrap(),
           "bar".parse().unwrap(),
-          "config".parse().unwrap(),
-          "expire".parse().unwrap(),
-          "echo".parse().unwrap(),
           "auth".parse().unwrap(),
         ],
       },
@@ -2242,14 +2308,18 @@ mod tests {
       )
       .unwrap();
 
-    Orchestrator::open(data, mikage_provider_acp::Acp, Vec::new())
-      .unwrap()
-      .state()
-      .wait_for(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await
-      .unwrap();
+    tokio::time::timeout(
+      Duration::from_secs(5),
+      Orchestrator::open(data, mikage_provider_acp::Acp, Vec::new())
+        .unwrap()
+        .state()
+        .wait_for(|state| {
+          state.threads()[&thread].worktree_state == WorktreeState::Ready
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
 
     assert!(worktree.join(".git").is_file());
   }
@@ -2300,12 +2370,12 @@ mod tests {
       "no branch or commit named `quux`",
     );
 
+    let fixture = &fixture;
+
     let settled = |thread| async move {
-      orchestrator
-        .state()
-        .wait_for(|state| !state.threads()[&thread].worktree_state.pending())
+      fixture
+        .wait(|state| !state.threads()[&thread].worktree_state.pending())
         .await
-        .unwrap()
         .threads()[&thread]
         .clone()
     };
@@ -2348,24 +2418,82 @@ mod tests {
       .await
       .unwrap();
 
-    let request = CommandId::generate();
+    let id = CommandId::generate();
 
-    let create = || {
+    let thread = orchestrator
+      .create_thread(id, project, "foo", None)
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator
+        .execute(
+          Some(id),
+          Command::CreateThread {
+            base: None,
+            project,
+            title: "foo".into(),
+          },
+        )
+        .await
+        .unwrap(),
+      Response::ThreadCreated { thread },
+    );
+
+    let id = CommandId::generate();
+
+    let response = orchestrator
+      .delegate(
+        id,
+        Delegation {
+          harness: "foo".parse().unwrap(),
+          parent: thread,
+          prompt: "foo".into(),
+          title: "bar".into(),
+          workspace: Workspace::Shared,
+        },
+      )
+      .unwrap();
+
+    assert_eq!(
+      orchestrator
+        .execute(
+          Some(id),
+          Command::Delegate {
+            harness: "foo".parse().unwrap(),
+            parent: thread,
+            prompt: "foo".into(),
+            title: "bar".into(),
+            workspace: Workspace::Shared,
+          },
+        )
+        .await
+        .unwrap(),
+      response,
+    );
+
+    let id = CommandId::generate();
+
+    let send = || {
       orchestrator.execute(
-        Some(request),
-        Command::CreateThread {
-          base: None,
-          project,
-          title: "foo".into(),
+        Some(id),
+        Command::Send {
+          harness: "foo".parse().unwrap(),
+          text: "foo".into(),
+          thread,
         },
       )
     };
 
-    let response = create().await.unwrap();
+    let response = send().await.unwrap();
 
-    assert_eq!(create().await.unwrap(), response);
+    assert_eq!(send().await.unwrap(), response);
 
-    assert_eq!(orchestrator.state().borrow().threads().len(), 1);
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(state.threads().len(), 2);
+
+    assert_eq!(state.runs().len(), 2);
   }
 
   #[tokio::test]
@@ -2408,21 +2536,18 @@ mod tests {
 
     let (_, mut updates) = orchestrator.tail();
 
-    let run = orchestrator.prompt(session, "bar").unwrap();
+    let run = orchestrator.prompt(session, "ask").unwrap();
 
-    let approval = *orchestrator
-      .state()
-      .wait_for(|state| state.pending_approvals().count() > 0)
+    let approval = *fixture
+      .wait(|state| state.pending_approvals().count() > 0)
       .await
-      .unwrap()
       .pending_approvals()
       .next()
       .unwrap()
       .0;
 
-    let transcript = Transcript::from(vec![Item::Message {
-      text: "hello".into(),
-    }]);
+    let transcript =
+      Transcript::from(vec![Item::Message { text: "ask".into() }]);
 
     assert_eq!(
       orchestrator.tail().0,
@@ -2446,19 +2571,15 @@ mod tests {
     assert_eq!(
       updates.recv().await.unwrap(),
       Update {
-        event: AgentEvent::MessageChunk {
-          text: "hello".into(),
-        },
+        event: AgentEvent::MessageChunk { text: "ask".into() },
         run,
         session,
       },
     );
 
-    orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&run].state != RunState::Running)
-      .await
-      .unwrap();
+    fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
 
     assert_eq!(
       orchestrator.state().borrow().runs()[&run].transcript,
@@ -2478,22 +2599,20 @@ mod tests {
           .join(format!("{session}.log"))
       )
       .unwrap(),
-      "foo\n",
+      "initialize\nsession/new\nsession/prompt\nresponse\n",
     );
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
       .unwrap();
 
-    for _ in 0..100 {
-      if !worktree.exists() {
-        break;
+    tokio::time::timeout(Duration::from_secs(5), async {
+      while worktree.exists() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
       }
-
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-
-    assert!(!worktree.exists());
+    })
+    .await
+    .unwrap();
 
     let state = orchestrator.state().borrow().clone();
 
@@ -2501,18 +2620,25 @@ mod tests {
       state.approvals()[&approval],
       Approval {
         input: false,
-        options: vec![ApprovalOption {
-          id: "allow".into(),
-          kind: ApprovalOptionKind::AllowOnce,
-          name: "Allow".into(),
-        }],
+        options: vec![
+          ApprovalOption {
+            id: "allow".into(),
+            kind: ApprovalOptionKind::AllowOnce,
+            name: "Allow".into(),
+          },
+          ApprovalOption {
+            id: "reject".into(),
+            kind: ApprovalOptionKind::RejectOnce,
+            name: "Reject".into(),
+          },
+        ],
         session,
         state: ApprovalState::Resolved {
           response: ApprovalResponse::Selected {
             option: "allow".into(),
           },
         },
-        title: "qux".into(),
+        title: "bar".into(),
       },
     );
 
@@ -2520,16 +2646,13 @@ mod tests {
       state.runs()[&run],
       Run {
         origin: Origin::User,
-        prompt: "bar".into(),
+        prompt: "ask".into(),
         session: Some(session),
         state: RunState::Completed {
           stop_reason: StopReason::EndTurn,
         },
         thread,
-        transcript: vec![Item::Message {
-          text: "hello".into(),
-        }]
-        .into(),
+        transcript: vec![Item::Message { text: "ask".into() }].into(),
       },
     );
 
@@ -2538,7 +2661,11 @@ mod tests {
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
   }
 
-  async fn delegation(fixture: &Fixture, harness: &str) -> (ThreadId, RunId) {
+  async fn delegation(
+    fixture: &Fixture,
+    harness: &str,
+    prompt: &str,
+  ) -> (ThreadId, RunId) {
     let orchestrator = &fixture.orchestrator;
 
     let parent = orchestrator
@@ -2559,15 +2686,13 @@ mod tests {
         CommandId::generate(),
         parent,
         harness.parse().unwrap(),
-        "foo".into(),
+        prompt.into(),
       )
       .unwrap();
 
-    orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&run].state != RunState::Queued)
-      .await
-      .unwrap();
+    fixture
+      .wait(|state| state.runs()[&run].state != RunState::Queued)
+      .await;
 
     (parent, run)
   }
@@ -2575,14 +2700,14 @@ mod tests {
   fn delegate(
     orchestrator: &Orchestrator,
     parent: ThreadId,
-    harness: &str,
+    prompt: &str,
   ) -> Result<(TaskId, ThreadId, RunId)> {
     let Response::Delegated { run, task, thread } = orchestrator.delegate(
       CommandId::generate(),
       Delegation {
-        harness: harness.parse().unwrap(),
+        harness: "foo".parse().unwrap(),
         parent,
-        prompt: "bar".into(),
+        prompt: prompt.into(),
         title: "baz".into(),
         workspace: Workspace::Shared,
       },
@@ -2602,12 +2727,7 @@ mod tests {
 
     orchestrator.probe();
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| state.harnesses().len() == 6)
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture.wait(|state| state.harnesses().len() == 3).await;
 
     assert_eq!(
       state.harnesses()[&"foo".parse::<HarnessName>().unwrap()],
@@ -2624,18 +2744,11 @@ mod tests {
   async fn unauthenticated() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let (_, run) = delegation(&fixture, "auth", "foo").await;
 
-    let (_, run) = delegation(&fixture, "auth").await;
-
-    let state = orchestrator
-      .state()
-      .wait_for(|state| {
-        matches!(state.runs()[&run].state, RunState::Failed { .. })
-      })
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture
+      .wait(|state| matches!(state.runs()[&run].state, RunState::Failed { .. }))
+      .await;
 
     assert_eq!(
       state.runs()[&run].state,
@@ -2661,14 +2774,9 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, run) = delegation(&fixture, "echo").await;
+    let (thread, run) = delegation(&fixture, "foo", "foo").await;
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| state.unread(thread).is_some())
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture.wait(|state| state.unread(thread).is_some()).await;
 
     assert_eq!(state.unread(thread), Some(run));
 
@@ -2689,27 +2797,37 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, _) = delegation(&fixture, "echo").await;
+    let (thread, _) = delegation(&fixture, "foo", "foo").await;
 
-    let worktree = orchestrator.thread(thread).unwrap().worktree;
+    let project = orchestrator.thread(thread).unwrap().project;
 
-    std::fs::write(worktree.join("foo"), "bar\n").unwrap();
+    let mut others = Vec::new();
+
+    for _ in 0..2 {
+      others.push(
+        orchestrator
+          .create_thread(CommandId::generate(), project, "bar", None)
+          .await
+          .unwrap(),
+      );
+    }
+
+    orchestrator
+      .close_thread(CommandId::generate(), others[1])
+      .unwrap();
 
     orchestrator
       .send(
         CommandId::generate(),
         thread,
-        "echo".parse().unwrap(),
-        "foo".into(),
+        "foo".parse().unwrap(),
+        "tool".into(),
       )
       .unwrap();
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| !state.threads()[&thread].changes.is_empty())
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture
+      .wait(|state| !state.threads()[&thread].changes.is_empty())
+      .await;
 
     assert_eq!(
       state.threads()[&thread].changes,
@@ -2724,6 +2842,10 @@ mod tests {
       state.threads()[&thread].base,
       Some(Repository::head(&fixture.repository).await.unwrap()),
     );
+
+    for other in others {
+      assert_eq!(state.threads()[&other].changes, []);
+    }
 
     assert_eq!(
       orchestrator.diff(thread).await.unwrap()[0].patch,
@@ -2773,27 +2895,25 @@ mod tests {
 
     let project = orchestrator.open_project(repository).await.unwrap();
 
+    let fixture = &fixture;
+
     let ready = |thread| async move {
-      orchestrator
-        .state()
-        .wait_for(|state| !state.threads()[&thread].worktree_state.pending())
+      fixture
+        .wait(|state| !state.threads()[&thread].worktree_state.pending())
         .await
-        .unwrap()
         .threads()[&thread]
         .clone()
     };
 
     let committed = |thread| async move {
-      orchestrator
-        .state()
-        .wait_for(|state| {
+      fixture
+        .wait(|state| {
           !matches!(
             state.threads()[&thread].commit,
             Some(CommitState::Committing { .. })
           )
         })
         .await
-        .unwrap()
         .threads()[&thread]
         .clone()
     };
@@ -2977,10 +3097,10 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, _) = delegation(&fixture, "echo").await;
+    let (parent, _) = delegation(&fixture, "foo", "foo").await;
 
     let command = Command::Delegate {
-      harness: "echo".parse().unwrap(),
+      harness: "foo".parse().unwrap(),
       parent,
       prompt: "bar".into(),
       title: "baz".into(),
@@ -3003,16 +3123,13 @@ mod tests {
       unreachable!()
     };
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| {
+    let state = fixture
+      .wait(|state| {
         state.tasks()[&task].wake.is_some_and(|wake| {
           matches!(state.runs()[&wake].state, RunState::Completed { .. })
         })
       })
-      .await
-      .unwrap()
-      .clone();
+      .await;
 
     assert_eq!(state.tasks().len(), 1);
 
@@ -3054,7 +3171,16 @@ mod tests {
       .close_thread(CommandId::generate(), thread)
       .unwrap();
 
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+      orchestrator
+        .0
+        .store
+        .lock()
+        .unwrap()
+        .claim(Timestamp::from(i64::MAX))
+        .unwrap(),
+      None,
+    );
 
     assert!(state.threads()[&parent].worktree.exists());
   }
@@ -3065,25 +3191,25 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, _) = delegation(&fixture, "echo").await;
+    let (parent, _) = delegation(&fixture, "foo", "foo").await;
 
-    let (_, child, _) = delegate(orchestrator, parent, "bar").unwrap();
+    let (_, child, _) = delegate(orchestrator, parent, "wait").unwrap();
 
-    let (_, grandchild, _) = delegate(orchestrator, child, "bar").unwrap();
+    let (_, grandchild, _) = delegate(orchestrator, child, "wait").unwrap();
 
     assert_eq!(
-      delegate(orchestrator, grandchild, "bar")
+      delegate(orchestrator, grandchild, "wait")
         .unwrap_err()
         .to_string(),
       "threads may delegate at most 2 levels deep",
     );
 
     for _ in 0..3 {
-      delegate(orchestrator, parent, "bar").unwrap();
+      delegate(orchestrator, parent, "wait").unwrap();
     }
 
     assert_eq!(
-      delegate(orchestrator, parent, "bar")
+      delegate(orchestrator, parent, "wait")
         .unwrap_err()
         .to_string(),
       format!("thread `{parent}` already has 4 running tasks"),
@@ -3096,15 +3222,13 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, busy) = delegation(&fixture, "bar").await;
+    let (parent, busy) = delegation(&fixture, "foo", "wait").await;
 
-    let (task, _, _) = delegate(orchestrator, parent, "echo").unwrap();
+    let (task, _, _) = delegate(orchestrator, parent, "foo").unwrap();
 
-    let wake = orchestrator
-      .state()
-      .wait_for(|state| state.tasks()[&task].wake.is_some())
+    let wake = fixture
+      .wait(|state| state.tasks()[&task].wake.is_some())
       .await
-      .unwrap()
       .tasks()[&task]
       .wake
       .unwrap();
@@ -3126,34 +3250,33 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, _) = delegation(&fixture, "echo").await;
+    let (parent, busy) = delegation(&fixture, "foo", "wait").await;
 
-    let (task, child, run) = delegate(orchestrator, parent, "bar").unwrap();
+    let (task, child, run) = delegate(orchestrator, parent, "wait").unwrap();
 
     let (grandtask, _, grandrun) =
-      delegate(orchestrator, child, "bar").unwrap();
+      delegate(orchestrator, child, "wait").unwrap();
 
-    orchestrator
-      .state()
-      .wait_for(|state| {
+    fixture
+      .wait(|state| {
         state.runs()[&run].state == RunState::Running
           && state.runs()[&grandrun].state == RunState::Running
       })
-      .await
-      .unwrap();
+      .await;
 
     orchestrator.cancel_task(task).await.unwrap();
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| {
+    let state = fixture
+      .wait(|state| {
         [run, grandrun]
           .iter()
           .all(|run| state.runs()[run].state != RunState::Running)
       })
-      .await
-      .unwrap()
-      .clone();
+      .await;
+
+    assert_eq!(state.runs()[&busy].state, RunState::Running);
+
+    assert_eq!(state.tasks()[&task].parent_run, Some(busy));
 
     for (task, run) in [(task, run), (grandtask, grandrun)] {
       assert_eq!(state.tasks()[&task].state, TaskState::Cancelled);
@@ -3175,15 +3298,13 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, _) = delegation(&fixture, "echo").await;
+    let (parent, _) = delegation(&fixture, "foo", "wait").await;
 
-    let (_, child, run) = delegate(orchestrator, parent, "bar").unwrap();
+    let (_, child, run) = delegate(orchestrator, parent, "wait").unwrap();
 
-    orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&run].state == RunState::Running)
-      .await
-      .unwrap();
+    fixture
+      .wait(|state| state.runs()[&run].state == RunState::Running)
+      .await;
 
     let queued = orchestrator
       .message(CommandId::generate(), parent, child, "foo".into(), false)
@@ -3200,12 +3321,9 @@ mod tests {
       .await
       .unwrap();
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&run].state != RunState::Running)
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
 
     assert_eq!(
       state.runs()[&run].state,
@@ -3263,21 +3381,19 @@ mod tests {
         .send(
           CommandId::generate(),
           thread,
-          "bar".parse().unwrap(),
+          "foo".parse().unwrap(),
           text.into(),
         )
         .unwrap()
     };
 
-    let first = send("foo");
+    let first = send("wait");
 
     let second = send("bar");
 
-    orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&first].state == RunState::Running)
-      .await
-      .unwrap();
+    fixture
+      .wait(|state| state.runs()[&first].state == RunState::Running)
+      .await;
 
     assert_eq!(
       orchestrator.state().borrow().runs()[&second].state,
@@ -3288,12 +3404,9 @@ mod tests {
 
     orchestrator.cancel(first).await.unwrap();
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&first].state != RunState::Running)
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture
+      .wait(|state| state.runs()[&first].state != RunState::Running)
+      .await;
 
     assert_eq!(
       state.runs()[&first].state,
@@ -3364,6 +3477,15 @@ mod tests {
       }
     }
 
+    state
+      .apply(&Event::RunQueued {
+        id: RunId::generate(),
+        origin: Origin::User,
+        prompt: "bob".into(),
+        thread,
+      })
+      .unwrap();
+
     assert_eq!(
       Orchestrator::history(&state, thread).unwrap(),
       "This conversation continues from an earlier session that could not \
@@ -3430,18 +3552,15 @@ mod tests {
       .unwrap();
 
     let session = orchestrator
-      .start_session(thread, &"expire".parse().unwrap())
+      .start_session(thread, &"foo".parse().unwrap())
       .await
       .unwrap();
 
-    let run = orchestrator.prompt(session, "foo").unwrap();
+    let run = orchestrator.prompt(session, "expire").unwrap();
 
-    let state = orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&run].state != RunState::Running)
-      .await
-      .unwrap()
-      .clone();
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
 
     assert_eq!(
       state
@@ -3542,7 +3661,7 @@ mod tests {
       .unwrap();
 
     let session = orchestrator
-      .start_session(thread, &"config".parse().unwrap())
+      .start_session(thread, &"foo".parse().unwrap())
       .await
       .unwrap();
 
@@ -3572,5 +3691,197 @@ mod tests {
         ],
       }],
     );
+
+    let plain = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        state.threads()[&thread].project,
+        "bar",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let other = orchestrator
+      .start_session(plain, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator.state().borrow().sessions()[&other].options[0].current,
+      "foo",
+    );
+
+    orchestrator.prompt(session, "config").unwrap();
+
+    fixture
+      .wait(|state| state.sessions()[&session].options[0].current == "foo")
+      .await;
+  }
+
+  #[test]
+  fn backoff() {
+    #[track_caller]
+    fn case(attempts: u32, expected: Option<u64>) {
+      assert_eq!(
+        Orchestrator::backoff(attempts),
+        expected.map(Duration::from_millis),
+      );
+    }
+
+    case(0, Some(100));
+    case(1, Some(200));
+    case(3, Some(800));
+    case(4, None);
+  }
+
+  #[tokio::test]
+  async fn crash() {
+    let fixture = Fixture::default();
+
+    let (thread, run) = delegation(&fixture, "foo", "crash").await;
+
+    let state = fixture
+      .wait(|state| {
+        state.sessions().values().any(|session| {
+          session.thread == thread && session.state == SessionState::Ended
+        })
+      })
+      .await;
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Failed {
+        message: "session ended".into(),
+      },
+    );
+
+    assert_eq!(
+      state.runs()[&run].transcript,
+      vec![Item::Message { text: "bar".into() }].into(),
+    );
+  }
+
+  #[tokio::test]
+  async fn reprobe() {
+    let fixture = Fixture::default();
+
+    let harness = "foo".parse::<HarnessName>().unwrap();
+
+    fixture.orchestrator.unauthenticated(&harness).unwrap();
+
+    delegation(&fixture, "foo", "foo").await;
+
+    fixture
+      .wait(|state| state.harnesses()[&harness].status == ProbeStatus::Ready)
+      .await;
+  }
+
+  #[tokio::test]
+  async fn retry() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    std::fs::remove_dir_all(&fixture.repository).unwrap();
+
+    let start = std::time::Instant::now();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.threads()[&thread].worktree_state.pending())
+      .await;
+
+    assert!(start.elapsed() >= Duration::from_millis(1500));
+
+    assert_eq!(
+      state.threads()[&thread].worktree_state,
+      WorktreeState::Failed {
+        message: format!(
+          "`git rev-parse --show-toplevel` failed: fatal: cannot change to \
+           '{}': No such file or directory",
+          fixture.repository,
+        ),
+      },
+    );
+  }
+
+  #[tokio::test]
+  async fn stream_flushes_new_items() {
+    let fixture = Fixture::default();
+
+    let (thread, _) = delegation(&fixture, "foo", "foo").await;
+
+    let run = fixture
+      .orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "wait".into(),
+      )
+      .unwrap();
+
+    let state = tokio::time::timeout(
+      Duration::from_secs(1),
+      fixture
+        .orchestrator
+        .state()
+        .wait_for(|state| !state.runs()[&run].transcript.items().is_empty()),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .clone();
+
+    assert_eq!(
+      state.runs()[&run].transcript,
+      vec![Item::Message {
+        text: "wait".into(),
+      }]
+      .into(),
+    );
+  }
+
+  #[tokio::test]
+  async fn wait_task() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+
+    let (waiting, _, _) = delegate(orchestrator, parent, "wait").unwrap();
+
+    assert!(
+      !orchestrator
+        .wait_task(waiting, Duration::ZERO)
+        .await
+        .unwrap()
+    );
+
+    let (done, _, _) = delegate(orchestrator, parent, "foo").unwrap();
+
+    assert!(
+      orchestrator
+        .wait_task(done, Duration::from_secs(5))
+        .await
+        .unwrap()
+    );
+
+    let task = orchestrator.state().borrow().tasks()[&done].clone();
+
+    assert!(task.acknowledged);
+
+    assert_eq!(task.wake, None);
   }
 }

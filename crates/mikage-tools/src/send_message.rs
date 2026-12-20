@@ -184,7 +184,7 @@ mod tests {
         Command::Delegate {
           harness: "bar".parse().unwrap(),
           parent,
-          prompt: "foo".into(),
+          prompt: "wait".into(),
           title: "bar".into(),
           workspace: Workspace::Shared,
         },
@@ -195,11 +195,9 @@ mod tests {
       unreachable!()
     };
 
-    orchestrator
-      .state()
-      .wait_for(|state| state.runs()[&run].state == RunState::Running)
-      .await
-      .unwrap();
+    fixture
+      .wait(|state| state.runs()[&run].state == RunState::Running)
+      .await;
 
     let caller = Caller {
       exposure: Exposure::Direct,

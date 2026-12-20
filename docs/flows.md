@@ -22,9 +22,12 @@ Verification layers
 1. **unit**: white-box tests inside the crates, run with `cargo test
    --workspace` (CI runs them on Linux and macOS). Orchestrator tests use
    `Fixture` in `crates/mikage-orchestration/src/fixture.rs`, whose harnesses
-   `foo`, `bar`, `config`, `expire`, `echo` and `auth` are `sh` scripts that
-   speak just enough ACP. UI tests drive `State` and `view::key` directly or
-   through `rune::Runtime`, seeded from the scenes in
+   `foo` and `bar` run the fake agent below and `auth` runs it failing
+   `session/new` as not signed in. `Fixture::wait` waits on state with a 5
+   second deadline, and dropping a `Fixture` checks that replaying the event
+   log reproduces the live state. In debug builds every orchestrator commit
+   also checks `State::check`. UI tests drive `State` and `view::key` directly
+   or through `rune::Runtime`, seeded from the scenes in
    `crates/mikage-ui/src/scene.rs`.
 2. **e2e**: the `integration` test binary in the root crate's `tests/` directory
    (`cargo test -p mikage --test integration`, also part of `cargo test
@@ -307,6 +310,10 @@ Behaviour:
 - A database whose schema version is not 0 or 2 to 4 fails to open with ``
   database schema version `N` does not match expected `4` ``. Versions 2 and 3
   migrate forward.
+- In debug builds, after every orchestrator commit `State::check` asserts that
+  no approval is pending outside a running run of its session and that no
+  thread has two running runs; a violation panics with `commit broke an
+  invariant: MESSAGE`.
 
 Verify: unit only.
 
@@ -316,6 +323,7 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::migrate`
 - `crates/mikage-storage/src/store.rs::schema_version_mismatch`
 - `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/state.rs::check`
 
 **`server.effects`** Run side effects in order, with retries.
 
@@ -326,8 +334,8 @@ Behaviour:
   different threads run concurrently. A turn's effect lasts until the run ends,
   so a thread's runs never overlap.
 - Worktree effects are retried up to 5 attempts, waiting 100 ms doubled per
-  attempt (at most 30 s). A final failure marks the worktree failed with the
-  error text (`worktree.add`).
+  attempt; each retry runs as soon as its wait ends. A final failure marks the
+  worktree failed with the error text (`worktree.add`).
 - A turn start is not retried: its run fails with the error text, for example ``
   `auth` is not signed in `` or ``worktree for thread `ID` failed: MESSAGE``.
 
@@ -339,6 +347,8 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::outbox`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
+- `crates/mikage-orchestration/src/orchestrator.rs::retry`
+- `crates/mikage-orchestration/src/orchestrator.rs::backoff`
 
 **`server.harness-config`** Configure harnesses.
 
@@ -792,6 +802,7 @@ Coverage:
 
 - `tests/ui.rs::transcript` (the app shows the streamed answer)
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::stream_flushes_new_items`
 - `crates/mikage-protocol/src/transcript.rs::push`
 - `crates/mikage-protocol/src/tool_detail.rs::merge`
 - `crates/mikage-provider-acp/src/normalize.rs::session_update`
@@ -821,8 +832,8 @@ Coverage:
 Behaviour:
 
 - `cancel {run}` on a queued run marks it `cancelled` at once; it never starts.
-- On a running run it asks the agent to stop (ACP `session/cancel`, Pi `abort`)
-  and declines every pending approval of the session; the run then completes
+- On a running run it declines every pending approval of the session, then
+  asks the agent to stop (ACP `session/cancel`, Pi `abort`); the run then completes
   with stop reason `cancelled` when the agent answers. A cancel that reaches the
   agent before the turn starts ends that turn as cancelled without prompting.
 - Fails with ``run `ID` not found`` or ``run `ID` is not running``.
@@ -832,7 +843,9 @@ Verify: `cli.thread-cancel`.
 Coverage:
 
 - `tests/thread.rs::cancel`
-- `crates/mikage-orchestration/src/orchestrator.rs::cancel`
+- `crates/mikage-orchestration/src/orchestrator.rs::cancel` (the fake agent
+  ends the turn only on `session/cancel`)
+- `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
@@ -897,6 +910,7 @@ Verify: `t watch --json` or a subscription after `serve` starts shows one
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::probe`
+- `crates/mikage-orchestration/src/orchestrator.rs::reprobe`
 - `crates/mikage-provider-acp/src/acp.rs::probe`
 - `crates/mikage-provider-pi/src/pi.rs::probe`
 
@@ -953,7 +967,8 @@ Behaviour: `end-session {session}` stops the agent, waits for its event loop to
 finish, expires the session's pending approvals with reason `session ended`,
 revokes its MCP credentials and records `session-ended`. An unknown or already
 ended session fails with ``session `ID` is not live``. A turn still running
-fails with `session ended`.
+fails with `session ended`. An agent that exits on its own ends its session the
+same way.
 
 Verify: `cli.run` ends its session; `cli.thread-close` ends all of a thread's
 sessions.
@@ -964,6 +979,7 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::tools` (credentials revoked)
+- `crates/mikage-orchestration/src/orchestrator.rs::crash` (the agent exits)
 
 **`harness.lock`** Keep one harness per thread.
 
@@ -1132,7 +1148,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::expire`
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
-- `crates/mikage-orchestration/src/orchestrator.rs::cancel`
+- `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
 
 **`approval.question`** Ask the user for text.
 
@@ -1174,6 +1190,10 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_limits`
+- `crates/mikage-orchestration/src/orchestrator.rs::wait_task` (waiting for
+  a task acknowledges it, so it never wakes the parent)
+- `crates/mikage-orchestration/src/orchestrator.rs::receipts` (the receipt
+  is stored with the task)
 - `crates/mikage-protocol/src/state.rs::task`
 
 **`task.wake`** Report a finished task to its parent.
@@ -1509,8 +1529,8 @@ per-file `{path, additions, deletions}` list or `uncommitted` (whether `git
 status` lists anything) differs from the stored one, `worktree-changed` is
 recorded for every open thread on that worktree.
 
-Verify: a fake agent that writes a file in its working directory; after the run
-`t list --json` shows `changes` with that path and `additions`.
+Verify: `t send $THREAD tool`; after the run `t list --json` shows `changes`
+with path `foo` and `additions` 1.
 
 Coverage:
 

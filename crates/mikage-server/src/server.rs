@@ -209,13 +209,10 @@ mod tests {
     };
 
     fixture
-      .orchestrator
-      .state()
-      .wait_for(|state| {
+      .wait(|state| {
         state.threads()[&thread].worktree_state == WorktreeState::Ready
       })
-      .await
-      .unwrap();
+      .await;
 
     client
       .send(&ClientMessage::Subscribe {

@@ -6,6 +6,17 @@ which rg
 
 patterns='dbg!|fixme|todo|xxx'
 
+if rg \
+  --line-number \
+  --multiline \
+  --pcre2 \
+  --glob '*.rs' \
+  '\.(append|commit)(\((?:[^()]++|(?2))*\))\s*\.ok\(\)' \
+  crates src tests; then
+  echo 'event-log writes must not be dropped with .ok(); use Orchestrator::record'
+  exit 1
+fi
+
 if [[ -n ${MIKAGE_FORBIDDEN:-} ]]; then
   patterns="$patterns|$MIKAGE_FORBIDDEN"
 fi

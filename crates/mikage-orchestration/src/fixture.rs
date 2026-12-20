@@ -14,6 +14,38 @@ pub struct Fixture {
   pub repository: Utf8PathBuf,
 }
 
+impl Fixture {
+  pub const AGENT: &str = include_str!("../../../tests/fake-agent.sh");
+
+  const DEADLINE: Duration = Duration::from_secs(5);
+
+  pub fn harness(name: &str, env: &[(&str, &str)]) -> Harness {
+    Harness {
+      args: vec!["-c".into(), Self::AGENT.into()],
+      driver: DriverKind::Acp,
+      env: env
+        .iter()
+        .map(|(key, value)| ((*key).into(), (*value).into()))
+        .collect::<BTreeMap<String, String>>(),
+      exposure: Exposure::Direct,
+      instructions: Instructions::Prompt,
+      name: name.parse().unwrap(),
+      program: "sh".into(),
+    }
+  }
+
+  pub async fn wait(&self, predicate: impl FnMut(&State) -> bool) -> State {
+    tokio::time::timeout(
+      Self::DEADLINE,
+      self.orchestrator.state().wait_for(predicate),
+    )
+    .await
+    .expect("timed out waiting for state")
+    .unwrap()
+    .clone()
+  }
+}
+
 impl Default for Fixture {
   fn default() -> Self {
     let dir = TempDir::new().unwrap();
@@ -52,147 +84,21 @@ impl Default for Fixture {
       );
     }
 
-    let script = r#"
-      echo foo >&2
-      read line
-      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-      read line
-      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
-      read line
-      echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}'
-      echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
-      read line
-      case "$line" in
-        *'"optionId":"allow"'*) reason=end_turn ;;
-        *) reason=refusal ;;
-      esac
-      echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"stopReason\":\"$reason\"}}"
-      cat
-    "#;
-
-    let cancel = r#"
-      read line
-      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-      read line
-      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
-      read line
-      read line
-      case "$line" in
-        *'"session/cancel"'*) reason=cancelled ;;
-        *) reason=refusal ;;
-      esac
-      echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"stopReason\":\"$reason\"}}"
-      cat
-    "#;
-
-    let expire = r#"
-      read line
-      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-      read line
-      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
-      read line
-      echo '{"jsonrpc":"2.0","id":"bar","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"baz","title":"qux"},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]}}'
-      echo '{"jsonrpc":"2.0","id":2,"result":{"stopReason":"end_turn"}}'
-      cat
-    "#;
-
-    let config = r#"
-      option() {
-        printf '[{"id":"foo","name":"bar","type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "$1"
-      }
-      read line
-      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-      read line
-      echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"sessionId\":\"foo\",\"configOptions\":$(option foo)}}"
-      read line
-      echo "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"configOptions\":$(option baz)}}"
-      cat
-    "#;
-
-    let echo = r#"
-      read line
-      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-      read line
-      echo '{"jsonrpc":"2.0","id":1,"result":{"sessionId":"foo"}}'
-      while read line; do
-        case "$line" in
-          *'"session/prompt"'*)
-            id=$(printf '%s' "$line" | sed 's/^{"jsonrpc":"2.0","id":\([0-9]*\).*/\1/')
-            echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"bar"}}}}'
-            echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"stopReason\":\"end_turn\"}}"
-            ;;
-        esac
-      done
-    "#;
-
-    let auth = r#"
-      read line
-      echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1}}'
-      read line
-      echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"Authentication required"}}'
-      cat
-    "#;
-
     let data = root.join("data");
 
     let orchestrator = Orchestrator::open(
       &data,
       Acp,
       vec![
-        Harness {
-          args: vec!["-c".into(), script.into()],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "foo".parse().unwrap(),
-          program: "sh".into(),
-        },
-        Harness {
-          args: vec!["-c".into(), cancel.into()],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "bar".parse().unwrap(),
-          program: "sh".into(),
-        },
-        Harness {
-          args: vec!["-c".into(), config.into()],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "config".parse().unwrap(),
-          program: "sh".into(),
-        },
-        Harness {
-          args: vec!["-c".into(), expire.into()],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "expire".parse().unwrap(),
-          program: "sh".into(),
-        },
-        Harness {
-          args: vec!["-c".into(), echo.into()],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "echo".parse().unwrap(),
-          program: "sh".into(),
-        },
-        Harness {
-          args: vec!["-c".into(), auth.into()],
-          driver: DriverKind::Acp,
-          env: BTreeMap::new(),
-          exposure: Exposure::Direct,
-          instructions: Instructions::Prompt,
-          name: "auth".parse().unwrap(),
-          program: "sh".into(),
-        },
+        Self::harness("foo", &[]),
+        Self::harness("bar", &[]),
+        Self::harness(
+          "auth",
+          &[(
+            "FAKE_AGENT_ERROR",
+            r#"{"code":-32000,"message":"Authentication required"}"#,
+          )],
+        ),
       ],
     )
     .unwrap();
@@ -203,5 +109,17 @@ impl Default for Fixture {
       data,
       repository,
     }
+  }
+}
+
+impl Drop for Fixture {
+  fn drop(&mut self) {
+    if std::thread::panicking() {
+      return;
+    }
+
+    let (live, replayed) = self.orchestrator.replay();
+
+    assert_eq!(replayed, live, "replaying the event log changed the state");
   }
 }
