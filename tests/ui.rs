@@ -47,7 +47,7 @@ fn reconnect() {
 
   assert_eq!(tree.texts("connection"), ["Connected"]);
 
-  assert_eq!(tree.texts("transcript"), ["baz", "bar"]);
+  assert_eq!(tree.transcript(), ["baz", "bar"]);
 }
 
 #[test]
@@ -121,16 +121,7 @@ fn transcript() {
 
   assert_eq!(tree.texts("crumb"), ["R", "repository", "/", "foo"]);
 
-  let stamps = tree.texts("stamp");
+  assert_eq!(tree.texts("stamp").len(), 2);
 
-  assert_eq!(stamps.len(), 2);
-
-  assert_eq!(
-    tree
-      .texts("transcript")
-      .into_iter()
-      .filter(|text| !stamps.contains(text))
-      .collect::<Vec<String>>(),
-    ["baz", "bar"],
-  );
+  assert_eq!(tree.transcript(), ["baz", "bar"]);
 }

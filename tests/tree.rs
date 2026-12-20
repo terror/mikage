@@ -28,4 +28,14 @@ impl Tree {
       })
       .collect()
   }
+
+  pub(crate) fn transcript(&self) -> Vec<String> {
+    let stamps = self.texts("stamp");
+
+    self
+      .texts("transcript")
+      .into_iter()
+      .filter(|text| !stamps.contains(text))
+      .collect()
+  }
 }
