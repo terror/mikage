@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { Ghost } from './ghost';
-import { Tag } from './label';
-
-const HARNESSES = ['claude-code', 'codex', 'pi', 'any ACP agent'];
+import { Harnesses } from './harnesses';
 
 export function Hero({ onWake }: { onWake: () => void }) {
   const [awake, setAwake] = useState(false);
@@ -90,16 +88,7 @@ export function Hero({ onWake }: { onWake: () => void }) {
         </a>
       </div>
 
-      <div className='mt-7 flex flex-wrap items-center justify-center gap-2.5 sm:mt-10'>
-        <span className='text-ink-3 hidden font-mono text-[12px] tracking-[0.08em] uppercase sm:inline'>
-          Runs
-        </span>
-        {HARNESSES.map((harness) => (
-          <Tag key={harness} name>
-            {harness}
-          </Tag>
-        ))}
-      </div>
+      <Harnesses />
     </header>
   );
 }
