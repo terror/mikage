@@ -3,6 +3,15 @@ use super::*;
 pub(crate) struct Tree(Value);
 
 impl Tree {
+  pub(crate) fn label(&self, key: &str) -> Option<&str> {
+    self.0["elements"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|element| element["key"] == key)
+      .and_then(|element| element["label"].as_str())
+  }
+
   pub(crate) fn new(value: Value) -> Self {
     Self(value)
   }

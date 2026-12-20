@@ -75,7 +75,7 @@ fn reconnect() {
 
   let tree = Server::tree(child, &tree);
 
-  assert_eq!(tree.texts("connection"), ["Connected"]);
+  assert_eq!(tree.label("connection"), Some("Connected"));
 
   assert_eq!(tree.transcript(), ["baz", "bar"]);
 }
