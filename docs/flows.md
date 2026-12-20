@@ -2716,8 +2716,7 @@ Behaviour:
   (`app.composer.queue`).
 - If the thread has a pending approval that is not a question, sending the
   text also declines every pending approval of the thread, so the agent stops
-  waiting and the text runs next; `follow-up` reads `Enter to decline and
-  queue` (`app.approval`).
+  waiting and the text runs next (`app.approval`).
 - Sending to a paused thread resumes its queue (`run.resume`).
 - On the hero it creates a thread titled with the prompt on the chosen base
   branch, selects it, applies the model choices made in the picker
@@ -2756,9 +2755,9 @@ Coverage:
 
 Behaviour:
 
-- While the selected thread runs, the footer reads `Enter to queue · ⌘Enter to
-  steer` (`follow-up`), or `⌘Enter to queue · ⇧⌘Enter to steer` when the
-  send shortcut is ⌘Enter. The send key, or `send` in its queue state, sends
+- While the selected thread runs, `send` is the Queue button, whose tooltip
+  reads `Queue ↩ · Steer ⌘↩` (`Queue ⌘↩ · Steer ⇧⌘↩` when the send shortcut
+  is ⌘Enter). The send key, or `send` in its queue state, sends
   the prompt (`run.queue`); the steer key in `composer` sends it with
   `interrupt` (`run.steer`). Either clears the composer.
 - The thread's queued runs are listed above the composer in the order they

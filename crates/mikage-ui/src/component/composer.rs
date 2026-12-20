@@ -188,16 +188,6 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .on_edit(|s: &mut State| &mut s.composer)
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
-  let follow_up = if s.thread().and_then(|thread| s.pending(thread)).is_some() {
-    format!("{} to decline and queue", s.send_key.send())
-  } else {
-    format!(
-      "{} to queue · {} to steer",
-      s.send_key.send(),
-      s.send_key.steer(),
-    )
-  };
-
   let state = if s.offline() {
     SendState::Empty
   } else {
@@ -230,15 +220,6 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .center_y()
         .children((!cfg!(target_arch = "wasm32")).then(|| attach(theme)))
         .child(el().key("toolbar-spacer").grow(1.0))
-        .children(running.map(|_| {
-          text(follow_up)
-            .key("follow-up")
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary)
-            .truncate_fade()
-            .shrink()
-            .min_w(0.0)
-        }))
         .child(picker::picker(s, theme))
         .children(s.thread().and_then(|_| {
           permissions::permissions(

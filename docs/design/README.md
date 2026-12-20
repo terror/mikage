@@ -415,8 +415,8 @@ column on each side so the editor's text lines up with the prose. Bottom to top:
 3. **Queued list**, the thread's queued prompts oldest first, 8 above the composer and inset
    12: rows 28 tall with a hollow `ink.tertiary` ring, "Queued" in `caption`
    `ink.secondary`, the prompt's first line in `ui` `ink` (`truncate_fade`) and a 24 ×
-   remove button. No surface and no colour. While a run is live the composer footer reads
-   "Enter to queue · ⌘Enter to steer" in `caption` `ink.tertiary`.
+   remove button. No surface and no colour. While a run is live the queue and steer keys are
+   in the Queue button's tooltip, not in the footer.
 4. **Jump to latest**, a 32 circle centred 12 above the stack when the transcript is scrolled
    more than 96 from the bottom.
 
@@ -763,8 +763,7 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
 - Editor: `TextArea::new(&s.draft).auto_grow(1, 10).plain()` **[ok]**, `body` `ink`, padding
   14 top, 12 sides, so typed text starts where the prose does; Return sends, Shift+Return inserts a newline (TextArea default) **[ok]**.
   Placeholder in `ink.tertiary` from the copy table in section 3.
-- Footer row: 40 tall, padding 0 8 8 8, 6 gaps. Left: attach. Right: while a run works,
-  "Enter to queue · ⌘Enter to steer" in `caption` `ink.tertiary`; the model chip (harness
+- Footer row: 40 tall, padding 0 8 8 8, 6 gaps. Left: attach. Right: the model chip (harness
   mark, model and effort, "Opus 5.5 High"); in a thread, the permission chip; then the send
   button. The placeholder never changes while a run works.
 - Height: 82 at one line (14 + 22 + 6 + 40), growing 22 a line to 300, then the editor scrolls.
