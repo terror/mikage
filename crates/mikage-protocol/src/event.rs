@@ -113,6 +113,16 @@ pub enum Event {
     title: String,
     worktree: Utf8PathBuf,
   },
+  ThreadPinned {
+    id: ThreadId,
+  },
+  ThreadRenamed {
+    id: ThreadId,
+    title: String,
+  },
+  ThreadUnpinned {
+    id: ThreadId,
+  },
   ThreadViewed {
     run: RunId,
     thread: ThreadId,

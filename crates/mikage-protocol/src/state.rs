@@ -327,7 +327,11 @@ impl State {
           state_error::ThreadSessionsRunning { id: *id },
         }
 
-        self.open_thread(*id)?.state = ThreadState::Closed;
+        let thread = self.open_thread(*id)?;
+
+        thread.pinned = false;
+
+        thread.state = ThreadState::Closed;
       }
       Event::ThreadConfigured { id, option, value } => {
         self
@@ -367,6 +371,7 @@ impl State {
             config: BTreeMap::new(),
             harness: None,
             parent: *parent,
+            pinned: false,
             project: *project,
             remote: None,
             state: ThreadState::Open,
@@ -381,6 +386,34 @@ impl State {
             },
           },
         );
+      }
+      Event::ThreadPinned { id } => {
+        let thread = self.open_thread(*id)?;
+
+        ensure! {
+          !thread.pinned,
+          state_error::ThreadPinned { id: *id },
+        }
+
+        thread.pinned = true;
+      }
+      Event::ThreadRenamed { id, title } => {
+        ensure! {
+          !title.trim().is_empty(),
+          state_error::ThreadTitleEmpty { id: *id },
+        }
+
+        self.thread(*id)?.title.clone_from(title);
+      }
+      Event::ThreadUnpinned { id } => {
+        let thread = self.thread(*id)?;
+
+        ensure! {
+          thread.pinned,
+          state_error::ThreadNotPinned { id: *id },
+        }
+
+        thread.pinned = false;
       }
       Event::ThreadViewed { run, thread } => {
         ensure! {
@@ -549,10 +582,7 @@ impl State {
   }
 
   fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
-    let thread = self
-      .threads
-      .get_mut(&id)
-      .context(state_error::ThreadNotFound { id })?;
+    let thread = self.thread(id)?;
 
     ensure! {
       thread.state == ThreadState::Open,
@@ -650,6 +680,13 @@ impl State {
 
   pub fn tasks(&self) -> &BTreeMap<TaskId, Task> {
     &self.tasks
+  }
+
+  fn thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+    self
+      .threads
+      .get_mut(&id)
+      .context(state_error::ThreadNotFound { id })
   }
 
   pub fn threads(&self) -> &BTreeMap<ThreadId, Thread> {
@@ -808,6 +845,10 @@ mod tests {
         worktree: "/baz".into(),
       }
     }
+
+    fn thread_pinned(&self) -> Event {
+      Event::ThreadPinned { id: self.thread }
+    }
   }
 
   #[test]
@@ -893,6 +934,12 @@ mod tests {
         option: "foo".into(),
         value: "bar".into(),
       },
+      Event::ThreadRenamed {
+        id: ids.thread,
+        title: "qux".into(),
+      },
+      ids.thread_pinned(),
+      Event::ThreadUnpinned { id: ids.thread },
       ids.session_ended(),
       ids.thread_closed(),
     ] {
@@ -969,10 +1016,11 @@ mod tests {
             config: [("foo".into(), "bar".into())].into(),
             harness: Some("bar".parse().unwrap()),
             parent: None,
+            pinned: false,
             project: ids.project,
             remote: None,
             state: ThreadState::Closed,
-            title: "bar".into(),
+            title: "qux".into(),
             uncommitted: false,
             viewed: None,
             worktree: "/baz".into(),
@@ -1008,6 +1056,27 @@ mod tests {
     }
 
     assert_eq!(state.runs()[&ids.run].transcript, transcript);
+  }
+
+  #[test]
+  fn pin() {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      ids.thread_pinned(),
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert!(state.threads()[&ids.thread].pinned);
+
+    state.apply(&ids.thread_closed()).unwrap();
+
+    assert!(!state.threads()[&ids.thread].pinned);
   }
 
   #[test]
@@ -1801,6 +1870,60 @@ mod tests {
         ids.thread_created(),
       ],
       &format!("thread `{thread}` already exists"),
+    );
+
+    case(
+      &[Event::ThreadRenamed {
+        id: thread,
+        title: "foo".into(),
+      }],
+      &format!("thread `{thread}` not found"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        Event::ThreadRenamed {
+          id: thread,
+          title: " ".into(),
+        },
+      ],
+      &format!("thread `{thread}` title is empty"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.thread_closed(),
+        ids.thread_pinned(),
+      ],
+      &format!("thread `{thread}` is closed"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.thread_pinned(),
+        ids.thread_pinned(),
+      ],
+      &format!("thread `{thread}` is already pinned"),
+    );
+
+    case(
+      &[Event::ThreadUnpinned { id: thread }],
+      &format!("thread `{thread}` not found"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        Event::ThreadUnpinned { id: thread },
+      ],
+      &format!("thread `{thread}` is not pinned"),
     );
 
     let committing = Event::WorktreeCommitting {

@@ -640,9 +640,17 @@ impl Orchestrator {
       Command::OpenProject { root } => Ok(Response::ProjectOpened {
         project: self.open_project(&root).await?,
       }),
+      Command::PinThread { thread } => {
+        self.pin_thread(thread, true)?;
+        Ok(Response::Done)
+      }
       Command::Prompt { session, text } => Ok(Response::RunStarted {
         run: self.prompt(session, &text)?,
       }),
+      Command::RenameThread { thread, title } => {
+        self.rename_thread(thread, &title)?;
+        Ok(Response::Done)
+      }
       Command::Resolve { approval, response } => {
         self.resolve(approval, response).await?;
         Ok(Response::Done)
@@ -662,6 +670,10 @@ impl Orchestrator {
         Ok(Response::SessionStarted {
           session: self.start_session(thread, &harness).await?,
         })
+      }
+      Command::UnpinThread { thread } => {
+        self.pin_thread(thread, false)?;
+        Ok(Response::Done)
       }
     }
   }
@@ -1178,6 +1190,14 @@ impl Orchestrator {
     self.0.notify.notify_one();
   }
 
+  pub fn pin_thread(&self, id: ThreadId, pinned: bool) -> Result {
+    self.append(if pinned {
+      Event::ThreadPinned { id }
+    } else {
+      Event::ThreadUnpinned { id }
+    })
+  }
+
   pub fn probe(&self) {
     for harness in &self.0.harnesses {
       self.probe_harness(harness.clone());
@@ -1345,6 +1365,13 @@ impl Orchestrator {
         }
       });
     }
+  }
+
+  pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
+    self.append(Event::ThreadRenamed {
+      id,
+      title: title.trim().into(),
+    })
   }
 
   #[cfg(any(test, feature = "fixture"))]
@@ -4015,5 +4042,47 @@ mod tests {
     assert!(task.acknowledged);
 
     assert_eq!(task.wake, None);
+  }
+
+  #[tokio::test]
+  async fn rename_and_pin() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    orchestrator.rename_thread(thread, " bar ").unwrap();
+
+    assert_eq!(
+      orchestrator
+        .rename_thread(thread, "")
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{thread}` title is empty"),
+    );
+
+    orchestrator.pin_thread(thread, true).unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(state.threads()[&thread].title, "bar");
+
+    assert!(state.threads()[&thread].pinned);
+
+    orchestrator.pin_thread(thread, false).unwrap();
+
+    assert!(!orchestrator.state().borrow().threads()[&thread].pinned);
   }
 }

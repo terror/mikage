@@ -263,6 +263,10 @@ impl Client {
     self.pid
   }
 
+  pub async fn pin_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::PinThread { thread }).await
+  }
+
   pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
     match self
       .execute(Command::Prompt {
@@ -274,6 +278,10 @@ impl Client {
       Response::RunStarted { run } => Ok(run),
       response => error::UnexpectedResponse { response }.fail(),
     }
+  }
+
+  pub async fn rename_thread(&self, thread: ThreadId, title: String) -> Result {
+    self.done(Command::RenameThread { thread, title }).await
   }
 
   async fn request(
@@ -361,6 +369,10 @@ impl Client {
       Response::Done => Ok(()),
       response => error::UnexpectedResponse { response }.fail(),
     }
+  }
+
+  pub async fn unpin_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::UnpinThread { thread }).await
   }
 
   pub async fn view_thread(&self, thread: ThreadId, run: RunId) -> Result {

@@ -82,6 +82,34 @@ fn config() {
 }
 
 #[test]
+fn rename_and_pin() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  server.thread(&["rename", &thread, "bar"]);
+
+  server.thread(&["pin", &thread]);
+
+  assert_eq!(
+    server.thread(&["list"]),
+    format!("{thread}  idle     bar\n")
+  );
+
+  let pinned = || {
+    serde_json::from_str::<Value>(&server.thread(&["list", "--json"])).unwrap()
+      [0]["pinned"]
+      .clone()
+  };
+
+  assert_eq!(pinned(), json!(true));
+
+  server.thread(&["unpin", &thread]);
+
+  assert_eq!(pinned(), json!(false));
+}
+
+#[test]
 fn lifecycle() {
   let server = Server::new();
 

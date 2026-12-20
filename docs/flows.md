@@ -194,8 +194,9 @@ Behaviour:
   `{"type":"error","id":N,"message":"..."}` with the error's display text.
 - Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
   `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
-  `message`, `open-project`, `prompt`, `resolve`, `send`, `start-session` and
-  `view-thread`. Each is described under its flow.
+  `message`, `open-project`, `pin-thread`, `prompt`, `rename-thread`, `resolve`,
+  `send`, `start-session`, `unpin-thread` and `view-thread`. Each is described
+  under its flow.
 - A message that does not parse closes the connection; the server logs `error:
   connection from ADDRESS: failed to deserialize client message`.
 
@@ -438,10 +439,10 @@ Behaviour:
   padded to 7 columns and is `running` when the thread has a queued or running
   run, else `idle` for open threads and `closed` for closed ones.
 - `--json` prints an array of thread objects with `id`, `running` and the thread
-  fields `base`, `changes`, `config`, `harness`, `parent`, `project`, `state`
-  (`open` or `closed`), `title`, `viewed`, `worktree` and `worktree_state`
-  (`{"type":"adding"}`, `{"type":"setup","command":...}`, `{"type":"ready"}` or
-  `{"type":"failed","message":...}`).
+  fields `base`, `changes`, `config`, `harness`, `parent`, `pinned`, `project`,
+  `state` (`open` or `closed`), `title`, `viewed`, `worktree` and
+  `worktree_state` (`{"type":"adding"}`, `{"type":"setup","command":...}`,
+  `{"type":"ready"}` or `{"type":"failed","message":...}`).
 
 Verify: `t list` after `cli.thread-new` shows `ID  idle     foo`.
 
@@ -449,7 +450,7 @@ Coverage:
 
 - `tests/thread.rs::lifecycle` (`idle`, `closed`)
 - `tests/thread.rs::cancel` (`running`)
-- `--json`: none
+- `tests/thread.rs::rename_and_pin` (`--json` `pinned`; other fields have none)
 
 **`cli.thread-show`** `mikage thread show [--json] THREAD`
 
@@ -565,6 +566,27 @@ Coverage:
 
 - `tests/thread.rs::lifecycle` (closes a thread with a live session; worktree
   removal is not asserted)
+
+**`cli.thread-rename`** `mikage thread rename THREAD TITLE`
+
+Behaviour: renames the thread (`thread.rename`). `t list` shows the new title.
+
+Verify: `t rename $THREAD bar && t list` shows `ID  idle     bar`.
+
+Coverage:
+
+- `tests/thread.rs::rename_and_pin`
+
+**`cli.thread-pin`** `mikage thread pin THREAD`, `mikage thread unpin THREAD`
+
+Behaviour: pins or unpins the thread (`thread.pin`). `t list --json` shows
+`pinned`.
+
+Verify: `t pin $THREAD && t list --json` shows `"pinned":true`.
+
+Coverage:
+
+- `tests/thread.rs::rename_and_pin`
 
 **`cli.thread-config`** `mikage thread config [--json] THREAD [OPTION VALUE]`
 
@@ -735,6 +757,44 @@ Coverage:
   (shared worktree kept)
 - `crates/mikage-protocol/src/state.rs::errors` (`is closed`, `has running
   sessions`)
+
+**`thread.rename`** Rename a thread.
+
+Behaviour:
+
+- `rename-thread {thread, title}` trims the title and records it. Open and
+  closed threads can be renamed.
+- A title that is empty after trimming fails with ``thread `ID` title is
+  empty``; an unknown thread with ``thread `ID` not found``.
+
+Verify: `cli.thread-rename`.
+
+Coverage:
+
+- `tests/thread.rs::rename_and_pin`
+- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin` (trims,
+  empty)
+- `crates/mikage-protocol/src/state.rs::apply`
+- `crates/mikage-protocol/src/state.rs::errors` (`title is empty`, `not found`)
+
+**`thread.pin`** Pin a thread to the top of the sidebar.
+
+Behaviour:
+
+- `pin-thread {thread}` marks an open thread `pinned`; `unpin-thread {thread}`
+  clears it. Closing a thread (`thread.close`) unpins it.
+- Pinning a closed thread fails with ``thread `ID` is closed``, pinning twice
+  with ``thread `ID` is already pinned`` and unpinning a thread that is not
+  pinned with ``thread `ID` is not pinned``.
+
+Verify: `cli.thread-pin`.
+
+Coverage:
+
+- `tests/thread.rs::rename_and_pin`
+- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
+- `crates/mikage-protocol/src/state.rs::pin` (closing unpins)
+- `crates/mikage-protocol/src/state.rs::errors`
 
 **`thread.view`** Track what the user has read.
 

@@ -6,8 +6,11 @@ mod close;
 mod config;
 mod list;
 mod new;
+mod pin;
+mod rename;
 mod send;
 mod show;
+mod unpin;
 mod watch;
 
 #[derive(Parser)]
@@ -37,10 +40,16 @@ enum Action {
   List(list::List),
   #[command(about = "Create a thread")]
   New(new::New),
+  #[command(about = "Pin <THREAD> to the top of the sidebar")]
+  Pin(pin::Pin),
+  #[command(about = "Rename <THREAD> to <TITLE>")]
+  Rename(rename::Rename),
   #[command(about = "Send a prompt to <THREAD>")]
   Send(send::Send),
   #[command(about = "Show <THREAD> and its runs")]
   Show(show::Show),
+  #[command(about = "Unpin <THREAD>")]
+  Unpin(unpin::Unpin),
   #[command(about = "Stream <THREAD> until its runs finish")]
   Watch(watch::Watch),
 }
@@ -59,8 +68,11 @@ impl Threads {
         Ok(())
       }
       Action::New(new) => new.run(remote).await,
+      Action::Pin(pin) => pin.run(remote).await,
+      Action::Rename(rename) => rename.run(remote).await,
       Action::Send(send) => send.run(remote).await,
       Action::Show(show) => show.run(&remote),
+      Action::Unpin(unpin) => unpin.run(remote).await,
       Action::Watch(watch) => watch.run(remote).await,
     }
   }

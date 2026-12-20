@@ -156,8 +156,23 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` is not pinned"))]
+  ThreadNotPinned {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` is already pinned"))]
+  ThreadPinned {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` has running sessions"))]
   ThreadSessionsRunning {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` title is empty"))]
+  ThreadTitleEmpty {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },

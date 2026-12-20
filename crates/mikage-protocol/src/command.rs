@@ -57,9 +57,16 @@ pub enum Command {
   OpenProject {
     root: Utf8PathBuf,
   },
+  PinThread {
+    thread: ThreadId,
+  },
   Prompt {
     session: SessionId,
     text: String,
+  },
+  RenameThread {
+    thread: ThreadId,
+    title: String,
   },
   Resolve {
     approval: ApprovalId,
@@ -72,6 +79,9 @@ pub enum Command {
   },
   StartSession {
     harness: HarnessName,
+    thread: ThreadId,
+  },
+  UnpinThread {
     thread: ThreadId,
   },
   ViewThread {
