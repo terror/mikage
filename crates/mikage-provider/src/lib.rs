@@ -3,14 +3,14 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
-    ConfigOption, Exposure, HarnessName, Probe, RunId, SlashCommand,
-    StopReason,
+    Capabilities, ConfigOption, Exposure, HarnessName, Probe, RunId,
+    SlashCommand, StopReason,
   },
   serde::Deserialize,
   snafu::{ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     fs, io,
     os::unix::process::CommandExt,
     pin::Pin,
@@ -24,16 +24,13 @@ use {
 pub use self::conformance::conformance;
 
 pub use self::{
-  capabilities::Capabilities, capability::Capability, content::Content,
-  driver::Driver, driver_kind::DriverKind, error::Error, harness::Harness,
-  instructions::Instructions, mcp::Mcp, open_session::OpenSession,
-  opened::Opened, process_group::ProcessGroup, provider_event::ProviderEvent,
-  session::Session, spawn_ext::SpawnExt, turn_input::TurnInput,
-  turn_outcome::TurnOutcome,
+  content::Content, driver::Driver, driver_kind::DriverKind, error::Error,
+  harness::Harness, instructions::Instructions, mcp::Mcp,
+  open_session::OpenSession, opened::Opened, process_group::ProcessGroup,
+  provider_event::ProviderEvent, session::Session, spawn_ext::SpawnExt,
+  turn_input::TurnInput, turn_outcome::TurnOutcome,
 };
 
-mod capabilities;
-mod capability;
 #[cfg(feature = "conformance")]
 mod conformance;
 mod content;

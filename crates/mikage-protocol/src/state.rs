@@ -237,6 +237,7 @@ impl State {
         id,
         origin,
         prompt,
+        steer,
         thread,
       } => {
         ensure! {
@@ -256,6 +257,7 @@ impl State {
             rewound: false,
             session: None,
             state: RunState::Queued,
+            steer: *steer,
             thread: *thread,
             transcript: Transcript::default(),
           },
@@ -294,6 +296,7 @@ impl State {
                 rewound: false,
                 session: None,
                 state: RunState::Queued,
+                steer: false,
                 thread,
                 transcript: Transcript::default(),
               },
@@ -331,6 +334,7 @@ impl State {
         self.idle_session(*id)?.state = SessionState::Ended;
       }
       Event::SessionStarted {
+        capabilities,
         harness,
         id,
         native,
@@ -349,6 +353,7 @@ impl State {
         self.sessions.insert(
           *id,
           Session {
+            capabilities: capabilities.clone(),
             commands: Vec::new(),
             harness: harness.clone(),
             native: native.clone(),
@@ -836,6 +841,20 @@ impl State {
     &self.projects
   }
 
+  #[must_use]
+  pub fn queue(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
+    let mut queue = self
+      .runs
+      .iter()
+      .filter(|(_, run)| run.thread == thread && run.state == RunState::Queued)
+      .map(|(id, run)| (*id, run))
+      .collect::<Vec<(RunId, &Run)>>();
+
+    queue.sort_by_key(|(_, run)| !run.steer);
+
+    queue
+  }
+
   fn queued_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
     let run = self
       .runs
@@ -1037,6 +1056,7 @@ mod tests {
         id: self.run,
         origin: Origin::User,
         prompt: "foo".into(),
+        steer: false,
         thread: self.thread,
       }
     }
@@ -1055,6 +1075,7 @@ mod tests {
 
     fn session_started(&self) -> Event {
       Event::SessionStarted {
+        capabilities: [Capability::Steer].into_iter().collect(),
         harness: "bar".parse().unwrap(),
         id: self.session,
         native: Some("foo".into()),
@@ -1234,6 +1255,7 @@ mod tests {
             state: RunState::Completed {
               stop_reason: StopReason::EndTurn,
             },
+            steer: false,
             thread: ids.thread,
             transcript: vec![Item::Message { text: "bar".into() }].into(),
           },
@@ -1242,6 +1264,7 @@ mod tests {
         sessions: [(
           ids.session,
           Session {
+            capabilities: [Capability::Steer].into_iter().collect(),
             commands: vec![SlashCommand {
               description: "foo".into(),
               hint: Some("bar".into()),
@@ -1447,6 +1470,7 @@ mod tests {
           rewound: false,
           session: started.then_some(ids.session),
           state,
+          steer: false,
           thread: ids.thread,
           transcript: Transcript::default(),
         },
@@ -1543,6 +1567,7 @@ mod tests {
         state: RunState::Completed {
           stop_reason: StopReason::EndTurn,
         },
+        steer: false,
         thread: ids.thread,
         transcript: vec![Item::Message { text: "bar".into() }].into(),
       },
@@ -1571,6 +1596,50 @@ mod tests {
   }
 
   #[test]
+  fn steer() {
+    let ids = Ids::new();
+
+    let (queued, steered) = (RunId::generate(), RunId::generate());
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      ids.session_started(),
+      ids.run_queued(),
+      ids.run_started(),
+      Event::RunQueued {
+        attachments: Vec::new(),
+        id: queued,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread: ids.thread,
+      },
+      Event::RunQueued {
+        attachments: Vec::new(),
+        id: steered,
+        origin: Origin::User,
+        prompt: "bar".into(),
+        steer: true,
+        thread: ids.thread,
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state
+        .queue(ids.thread)
+        .into_iter()
+        .map(|(id, run)| (id, run.steer))
+        .collect::<Vec<(RunId, bool)>>(),
+      [(steered, true), (queued, false)],
+    );
+  }
+
+  #[test]
   fn task() {
     let ids = Ids::new();
 
@@ -1595,6 +1664,7 @@ mod tests {
         id: ids.run,
         origin: Origin::Task { task },
         prompt: "foo".into(),
+        steer: false,
         thread: child,
       },
       Event::TaskCreated {

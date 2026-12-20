@@ -1177,6 +1177,7 @@ dependencies = [
  "mikage-protocol",
  "mikage-provider",
  "mikage-provider-acp",
+ "mikage-provider-pi",
  "mikage-storage",
  "rusqlite",
  "serde",

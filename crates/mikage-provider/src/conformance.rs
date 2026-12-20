@@ -1,4 +1,4 @@
-use super::*;
+use {super::*, mikage_protocol::Capability};
 
 async fn next(
   events: &mut mpsc::UnboundedReceiver<ProviderEvent>,
@@ -20,29 +20,36 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     session,
   } = driver.open(open.clone()).await.unwrap();
 
+  let capabilities = session.capabilities().clone();
+
   assert!(!resumed);
 
-  let option = &options[0];
-
-  let value = option
-    .values
-    .iter()
-    .find(|value| value.value != option.current)
-    .unwrap()
-    .value
-    .clone();
-
   assert_eq!(
-    session
-      .configure(option.id.clone(), value.clone())
-      .await
-      .unwrap()
-      .into_iter()
-      .find(|candidate| candidate.id == option.id)
-      .unwrap()
-      .current,
-    value,
+    capabilities.contains(Capability::Configure),
+    !options.is_empty(),
   );
+
+  if let Some(option) = options.first() {
+    let value = option
+      .values
+      .iter()
+      .find(|value| value.value != option.current)
+      .unwrap()
+      .value
+      .clone();
+
+    assert_eq!(
+      session
+        .configure(option.id.clone(), value.clone())
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|candidate| candidate.id == option.id)
+        .unwrap()
+        .current,
+      value,
+    );
+  }
 
   let run = RunId::generate();
 
@@ -149,6 +156,72 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     },
   );
 
+  let run = RunId::generate();
+
+  let steered = RunId::generate();
+
+  let steer = TurnInput {
+    attachments: Vec::new(),
+    handoff: None,
+    run: steered,
+    text: "foo".into(),
+  };
+
+  if capabilities.contains(Capability::Steer) {
+    session
+      .start_turn(TurnInput {
+        attachments: Vec::new(),
+        handoff: None,
+        run,
+        text: "wait".into(),
+      })
+      .unwrap();
+
+    assert_eq!(
+      next(&mut events).await.unwrap(),
+      ProviderEvent::ItemDelta {
+        event: AgentEvent::MessageChunk {
+          text: "wait".into(),
+        },
+      },
+    );
+
+    session.steer(run, steer).unwrap();
+
+    assert_eq!(
+      next(&mut events).await.unwrap(),
+      ProviderEvent::TurnSteered {
+        next: steered,
+        outcome: TurnOutcome::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
+        run,
+      },
+    );
+
+    assert_eq!(
+      next(&mut events).await.unwrap(),
+      ProviderEvent::ItemDelta {
+        event: AgentEvent::MessageChunk { text: "bar".into() },
+      },
+    );
+
+    assert_eq!(
+      next(&mut events).await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
+        run: steered,
+      },
+    );
+  } else {
+    assert_eq!(
+      session.steer(run, steer).unwrap_err().to_string(),
+      "session cannot steer",
+    );
+  }
+
   for close in [false, true] {
     let run = RunId::generate();
 
@@ -219,9 +292,11 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .await
     .unwrap();
 
-  assert!(resumed);
+  assert_eq!(resumed, capabilities.contains(Capability::LoadSession));
 
-  assert_eq!(loaded, native);
+  if resumed {
+    assert_eq!(loaded, native);
+  }
 
   let run = RunId::generate();
 

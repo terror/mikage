@@ -193,7 +193,8 @@ mod tests {
   use {
     super::*,
     mikage_protocol::{
-      Event, Exposure, Origin, ProjectId, RunId, SessionId, StopReason,
+      Capabilities, Event, Exposure, Origin, ProjectId, RunId, SessionId,
+      StopReason,
     },
   };
 
@@ -235,6 +236,7 @@ mod tests {
         id: run,
         origin: Origin::Task { task },
         prompt: "baz".into(),
+        steer: false,
         thread: child,
       },
       Event::TaskCreated {
@@ -246,6 +248,7 @@ mod tests {
         title: "bar".into(),
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,

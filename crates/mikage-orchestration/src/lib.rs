@@ -1,18 +1,18 @@
 use {
   self::{
-    effect::Effect, live::Live, repository::Repository, setup::Setup,
-    stream::Stream,
+    effect::Effect, live::Live, prompt::Prompt, repository::Repository,
+    setup::Setup, stream::Stream,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Attachment, Automation,
-    AutomationId, AutomationSpec, Command, CommandId, Destination, DiffOptions,
-    DiffScope, Event, FileChange, FileDiff, HarnessName, Item, Origin, Probe,
-    ProbeStatus, Project, ProjectId, Record, Response, Run, RunId, RunState,
-    Schedule, SessionId, SessionState, State, StateError, Tail, Task, TaskId,
-    TaskState, Thread, ThreadId, ThreadState, Timestamp, Transcript, Update,
-    Workspace, WorktreeState,
+    AutomationId, AutomationSpec, Capability, Command, CommandId, Destination,
+    DiffOptions, DiffScope, Event, FileChange, FileDiff, HarnessName, Item,
+    Origin, Probe, ProbeStatus, Project, ProjectId, Record, Response, Run,
+    RunId, RunState, Schedule, SessionId, SessionState, State, StateError,
+    Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp,
+    Transcript, Update, Workspace, WorktreeState,
   },
   mikage_provider::{
     Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,
@@ -58,6 +58,7 @@ mod formats;
 mod live;
 mod notice;
 mod orchestrator;
+mod prompt;
 mod repository;
 mod setup;
 mod stream;

@@ -264,7 +264,7 @@ impl Stage {
       now,
     );
 
-    self.start(thread, harness, prompt, now)
+    self.start(thread, harness, prompt, false, now)
   }
 
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
@@ -409,12 +409,11 @@ impl Stage {
         prompt,
         thread,
       } => {
-        let promoted = interrupt
-          .then(|| self.active(thread))
-          .flatten()
-          .and_then(|run| self.cancel(run, now));
+        let active = interrupt.then(|| self.active(thread)).flatten();
 
-        let started = self.start(thread, harness, prompt, now);
+        let started = self.start(thread, harness, prompt, interrupt, now);
+
+        let promoted = active.and_then(|run| self.cancel(run, now));
 
         return promoted.or(started);
       }
@@ -448,9 +447,8 @@ impl Stage {
 
     let (run, prompt) = self
       .model
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread && run.state == RunState::Queued)
+      .queue(thread)
+      .first()
       .map(|(id, run)| (*id, run.prompt.clone()))?;
 
     let session = self
@@ -547,6 +545,7 @@ impl Stage {
 
     let started = self.emit(
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness,
         id,
         native: None,
@@ -577,6 +576,7 @@ impl Stage {
     thread: ThreadId,
     harness: HarnessName,
     prompt: Prompt,
+    steer: bool,
     now: i64,
   ) -> Option<(RunId, u64)> {
     let Prompt { attachments, text } = prompt;
@@ -596,6 +596,7 @@ impl Stage {
         id: run,
         origin: Origin::User,
         prompt: text,
+        steer,
         thread,
       },
       now,
@@ -810,17 +811,18 @@ mod tests {
 
     assert_eq!(
       (
-        steered,
-        [first, queued[0], queued[1]]
+        stage.model.runs()[&steered].steer,
+        [first, queued[0], queued[1], steered]
           .map(|run| stage.model.runs()[&run].state.clone())
       ),
       (
-        queued[1],
+        true,
         [
           RunState::Completed {
             stop_reason: StopReason::Cancelled,
           },
           RunState::Cancelled,
+          RunState::Queued,
           RunState::Running,
         ],
       ),

@@ -35,6 +35,28 @@ impl Fixture {
   }
 
   pub fn new(timing: Timing) -> Self {
+    Self::open(
+      Acp::default(),
+      vec![
+        Self::harness("foo", &[]),
+        Self::harness("bar", &[]),
+        Self::harness(
+          "auth",
+          &[(
+            "FAKE_AGENT_ERROR",
+            r#"{"code":-32000,"message":"Authentication required"}"#,
+          )],
+        ),
+      ],
+      timing,
+    )
+  }
+
+  pub fn open(
+    driver: impl Driver,
+    harnesses: Vec<Harness>,
+    timing: Timing,
+  ) -> Self {
     let dir = TempDir::new().unwrap();
 
     let root =
@@ -73,23 +95,8 @@ impl Fixture {
 
     let data = root.join("data");
 
-    let orchestrator = Orchestrator::open(
-      &data,
-      Acp::default(),
-      vec![
-        Self::harness("foo", &[]),
-        Self::harness("bar", &[]),
-        Self::harness(
-          "auth",
-          &[(
-            "FAKE_AGENT_ERROR",
-            r#"{"code":-32000,"message":"Authentication required"}"#,
-          )],
-        ),
-      ],
-      timing,
-    )
-    .unwrap();
+    let orchestrator =
+      Orchestrator::open(&data, driver, harnesses, timing).unwrap();
 
     Self {
       _dir: dir,

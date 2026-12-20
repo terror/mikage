@@ -1209,13 +1209,7 @@ impl State {
   }
 
   pub(crate) fn queued(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
-    self
-      .model
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.thread == thread && run.state == RunState::Queued)
-      .map(|(id, run)| (*id, run))
-      .collect()
+    self.model.queue(thread)
   }
 
   pub(crate) fn quote(&mut self, text: &str) {
@@ -2998,6 +2992,7 @@ pub(crate) mod tests {
         worktree: "/foo".into(),
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: state.harness.clone(),
         id: session,
         native: None,
@@ -3117,6 +3112,7 @@ pub(crate) mod tests {
         worktree: "/foo".into(),
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: harness.clone(),
         id: session,
         native: None,
@@ -3166,6 +3162,7 @@ pub(crate) mod tests {
         worktree: "/foo".into(),
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: state.harness.clone(),
         id: session,
         native: None,

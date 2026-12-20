@@ -138,12 +138,14 @@ mod tests {
         worktree: "/bar".into(),
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
         thread: parent,
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: "foo".parse().unwrap(),
         id: other,
         native: None,

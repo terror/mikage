@@ -874,6 +874,7 @@ fn thread(
 
   stage.emit(
     Event::SessionStarted {
+      capabilities: Capabilities::default(),
       harness: harness.clone(),
       id: session,
       native: None,

@@ -20,4 +20,6 @@ pub trait Session: Send + Sync {
   ) -> BoxFuture<'_, Result>;
 
   fn start_turn(&self, turn: TurnInput) -> Result;
+
+  fn steer(&self, run: RunId, turn: TurnInput) -> Result;
 }

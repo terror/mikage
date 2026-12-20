@@ -274,6 +274,7 @@ pub(crate) fn picker(s: &mut State) {
     apply(
       s,
       &Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: harness.parse().unwrap(),
         id,
         native: None,
@@ -358,6 +359,7 @@ pub(crate) fn queued(s: &mut State) {
         id: RunId::generate(),
         origin: Origin::User,
         prompt: prompt.into(),
+        steer: false,
         thread: demo.bench,
       },
     );
@@ -993,6 +995,7 @@ fn run(
       id,
       origin: Origin::User,
       prompt: prompt.into(),
+      steer: false,
       thread,
     },
   );
@@ -1098,6 +1101,7 @@ fn thread(
   apply(
     s,
     &Event::SessionStarted {
+      capabilities: Capabilities::default(),
       harness: HARNESS.parse().unwrap(),
       id: session,
       native: None,

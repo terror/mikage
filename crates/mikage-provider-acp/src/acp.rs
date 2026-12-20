@@ -227,6 +227,11 @@ impl Acp {
 
     let (options, modes) = Self::catalog(options, modes);
 
+    let capabilities = capabilities
+      .into_iter()
+      .chain((!options.is_empty()).then_some(Capability::Configure))
+      .collect::<Capabilities>();
+
     let (events, receiver) = mpsc::unbounded_channel();
 
     Ok(Opened {

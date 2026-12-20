@@ -134,35 +134,35 @@ impl Orchestrator {
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
-    let (session, approvals) = {
-      let state = self.0.state.borrow();
+    let run = self
+      .0
+      .state
+      .borrow()
+      .runs()
+      .get(&id)
+      .cloned()
+      .context(error::RunNotFound { id })?;
 
-      let run = state.runs().get(&id).context(error::RunNotFound { id })?;
+    if run.state == RunState::Queued {
+      self.append(Event::RunCancelled { id })?;
 
-      if run.state == RunState::Queued {
-        drop(state);
-        return self.append(Event::RunCancelled { id });
+      if run.steer
+        && let Some(session) = self.live(run.thread)
+      {
+        self.session(session)?.interrupt(id).ok();
       }
 
-      ensure! {
-        run.state == RunState::Running,
-        error::RunNotRunning { id },
-      }
-
-      let session = run.session.context(error::RunNotRunning { id })?;
-
-      let approvals = state
-        .pending_approvals()
-        .filter(|(_, approval)| approval.session == session)
-        .map(|(approval, _)| *approval)
-        .collect::<Vec<ApprovalId>>();
-
-      (session, approvals)
-    };
-
-    for approval in approvals {
-      self.resolve(approval, ApprovalResponse::Declined).await?;
+      return Ok(());
     }
+
+    ensure! {
+      run.state == RunState::Running,
+      error::RunNotRunning { id },
+    }
+
+    let session = run.session.context(error::RunNotRunning { id })?;
+
+    self.decline(session).await?;
 
     self.session(session)?.interrupt(id).ok();
 
@@ -410,6 +410,23 @@ impl Orchestrator {
     Ok(id)
   }
 
+  async fn decline(&self, session: SessionId) -> Result {
+    let approvals = self
+      .0
+      .state
+      .borrow()
+      .pending_approvals()
+      .filter(|(_, approval)| approval.session == session)
+      .map(|(approval, _)| *approval)
+      .collect::<Vec<ApprovalId>>();
+
+    for approval in approvals {
+      self.resolve(approval, ApprovalResponse::Declined).await?;
+    }
+
+    Ok(())
+  }
+
   pub fn delegate(
     &self,
     command: CommandId,
@@ -530,6 +547,7 @@ impl Orchestrator {
           id: run,
           origin: Origin::Task { task },
           prompt,
+          steer: false,
           thread,
         },
         Event::TaskCreated {
@@ -919,9 +937,8 @@ impl Orchestrator {
 
         Ok(Vec::new())
       }
-      Effect::StartTurn { harness, run, .. } => {
-        self.start_turn(id, harness, *run).await?;
-        Ok(Vec::new())
+      Effect::StartTurn { harness, .. } => {
+        Ok(self.start_turn(id, harness).await)
       }
     }
   }
@@ -1051,6 +1068,7 @@ impl Orchestrator {
           id: *run,
           origin: Origin::Task { task: id },
           prompt: Self::report(id, &task, &ended),
+          steer: false,
           thread: task.parent,
         });
 
@@ -1077,6 +1095,21 @@ impl Orchestrator {
       }) {
         eprintln!("error: failed to finish task `{id}`: {error}");
       }
+    }
+  }
+
+  fn finished(run: RunId, outcome: TurnOutcome) -> Event {
+    match outcome {
+      TurnOutcome::Completed { stop_reason } => Event::RunCompleted {
+        id: run,
+        stop_reason,
+        transcript: Transcript::default(),
+      },
+      TurnOutcome::Failed { message } => Event::RunFailed {
+        id: run,
+        message,
+        transcript: Transcript::default(),
+      },
     }
   }
 
@@ -1116,8 +1149,17 @@ impl Orchestrator {
         let (thread, mut commit) =
           self.thread_created(command, project, &title, None);
 
-        let (run, queued) =
-          Self::queued(command, thread, harness, prompt, Vec::new(), origin);
+        let (run, queued) = Self::queued(
+          command,
+          thread,
+          harness,
+          Prompt {
+            attachments: Vec::new(),
+            origin,
+            steer: false,
+            text: prompt,
+          },
+        );
 
         commit.enqueue.extend(queued.enqueue);
 
@@ -1128,8 +1170,17 @@ impl Orchestrator {
       Destination::Thread { thread } => {
         self.lock(thread, &harness)?;
 
-        let (run, commit) =
-          Self::queued(command, thread, harness, prompt, Vec::new(), origin);
+        let (run, commit) = Self::queued(
+          command,
+          thread,
+          harness,
+          Prompt {
+            attachments: Vec::new(),
+            origin,
+            steer: false,
+            text: prompt,
+          },
+        );
 
         (thread, run, commit)
       }
@@ -1284,13 +1335,16 @@ impl Orchestrator {
       command,
       thread,
       harness,
-      text,
-      Vec::new(),
-      Origin::Agent { thread: from },
+      Prompt {
+        attachments: Vec::new(),
+        origin: Origin::Agent { thread: from },
+        steer: interrupt,
+        text,
+      },
     )?;
 
     if interrupt && let Some(active) = active {
-      self.cancel(active).await?;
+      self.steer(active, run).await?;
     }
 
     Ok(run)
@@ -1492,16 +1546,13 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
     harness: HarnessName,
-    text: String,
-    attachments: Vec<Attachment>,
-    origin: Origin,
+    prompt: Prompt,
   ) -> Result<RunId> {
     self.harness(&harness)?;
 
     self.lock(thread, &harness)?;
 
-    let (run, commit) =
-      Self::queued(command, thread, harness, text, attachments, origin);
+    let (run, commit) = Self::queued(command, thread, harness, prompt);
 
     self.commit(commit)?;
 
@@ -1512,9 +1563,12 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
     harness: HarnessName,
-    text: String,
-    attachments: Vec<Attachment>,
-    origin: Origin,
+    Prompt {
+      attachments,
+      origin,
+      steer,
+      text,
+    }: Prompt,
   ) -> (RunId, Commit) {
     let run = RunId::generate();
 
@@ -1534,6 +1588,7 @@ impl Orchestrator {
           id: run,
           origin,
           prompt: text,
+          steer,
           thread,
         }],
         ..Commit::default()
@@ -1840,11 +1895,20 @@ impl Orchestrator {
 
     let active = self.active(thread);
 
-    let run =
-      self.queue(command, thread, harness, text, attachments, Origin::User)?;
+    let run = self.queue(
+      command,
+      thread,
+      harness,
+      Prompt {
+        attachments,
+        origin: Origin::User,
+        steer: interrupt,
+        text,
+      },
+    )?;
 
     if interrupt && let Some(active) = active {
-      self.cancel(active).await?;
+      self.steer(active, run).await?;
     }
 
     Ok(run)
@@ -2040,6 +2104,7 @@ impl Orchestrator {
     } = opened?;
 
     self.append(Event::SessionStarted {
+      capabilities: session.capabilities().clone(),
       harness: harness.name.clone(),
       id,
       native: Some(native),
@@ -2105,29 +2170,58 @@ impl Orchestrator {
     &self,
     thread: ThreadId,
     harness: &HarnessName,
-    run: RunId,
-  ) -> Result {
-    let (prompt, attachments) = {
-      let state = self.0.state.borrow();
+  ) -> Vec<Event> {
+    self
+      .0
+      .state
+      .subscribe()
+      .wait_for(|state| {
+        state
+          .runs()
+          .values()
+          .all(|run| run.thread != thread || run.state != RunState::Running)
+      })
+      .await
+      .ok();
 
-      match state.runs().get(&run) {
-        Some(queued) if queued.state == RunState::Queued => {
-          (queued.prompt.clone(), queued.attachments.clone())
-        }
-        _ => return Ok(()),
-      }
-    };
-
-    let session = match self.live(thread) {
-      Some(session) => session,
-      None => self.start_session(thread, harness).await?,
-    };
-
-    if let Err(error) = self.checkpoint(thread, run).await {
-      eprintln!("error: failed to checkpoint run `{run}`: {error}");
+    if self.0.state.borrow().queue(thread).is_empty() {
+      return Vec::new();
     }
 
-    self.start(session, run, &prompt, attachments)?;
+    let session = match self.live(thread) {
+      Some(session) => Ok(session),
+      None => self.start_session(thread, harness).await,
+    };
+
+    let Some((run, prompt, attachments)) = self
+      .0
+      .state
+      .borrow()
+      .queue(thread)
+      .first()
+      .map(|(id, run)| (*id, run.prompt.clone(), run.attachments.clone()))
+    else {
+      return Vec::new();
+    };
+
+    let started = match session {
+      Ok(session) => {
+        if let Err(error) = self.checkpoint(thread, run).await {
+          eprintln!("error: failed to checkpoint run `{run}`: {error}");
+        }
+
+        self.start(session, run, &prompt, attachments)
+      }
+      Err(error) => Err(error),
+    };
+
+    if let Err(error) = started {
+      return vec![Event::RunFailed {
+        id: run,
+        message: error.to_string(),
+        transcript: Transcript::default(),
+      }];
+    }
 
     self
       .0
@@ -2137,11 +2231,43 @@ impl Orchestrator {
       .await
       .ok();
 
-    Ok(())
+    Vec::new()
   }
 
   pub fn state(&self) -> watch::Receiver<State> {
     self.0.state.subscribe()
+  }
+
+  async fn steer(&self, active: RunId, run: RunId) -> Result {
+    let (session, turn) = {
+      let state = self.0.state.borrow();
+
+      let queued = &state.runs()[&run];
+
+      (
+        state.runs().get(&active).and_then(|active| active.session),
+        TurnInput {
+          attachments: queued.attachments.clone(),
+          handoff: None,
+          run,
+          text: queued.prompt.clone(),
+        },
+      )
+    };
+
+    let live = session
+      .and_then(|session| self.session(session).ok())
+      .filter(|live| live.capabilities().contains(Capability::Steer));
+
+    let (Some(session), Some(live)) = (session, live) else {
+      return self.cancel(active).await;
+    };
+
+    self.decline(session).await?;
+
+    live.steer(active, turn).ok();
+
+    Ok(())
   }
 
   fn stream(&self, session: SessionId, event: AgentEvent) {
@@ -2284,20 +2410,50 @@ impl Orchestrator {
 
           self.0.streams.lock().unwrap().remove(&run);
 
-          let event = match outcome {
-            TurnOutcome::Completed { stop_reason } => Event::RunCompleted {
-              id: run,
-              stop_reason,
-              transcript: Transcript::default(),
-            },
-            TurnOutcome::Failed { message } => Event::RunFailed {
-              id: run,
-              message,
-              transcript: Transcript::default(),
-            },
+          self.record(&Self::finished(run, outcome));
+        }
+        ProviderEvent::TurnSteered { next, outcome, run } => {
+          self.expire(id, "turn ended");
+
+          self.flush(run);
+
+          self.0.streams.lock().unwrap().remove(&run);
+
+          let finished = Self::finished(run, outcome);
+
+          let queued = self
+            .0
+            .state
+            .borrow()
+            .runs()
+            .get(&next)
+            .filter(|run| run.state == RunState::Queued)
+            .map(|run| (run.thread, run.prompt.clone()));
+
+          let Some((thread, prompt)) = queued else {
+            self.record(&finished);
+            continue;
           };
 
-          self.record(&event);
+          if let Err(error) = self.checkpoint(thread, next).await {
+            eprintln!("error: failed to checkpoint run `{next}`: {error}");
+          }
+
+          let started = self.commit(Commit {
+            events: vec![
+              finished.clone(),
+              Event::RunStarted {
+                id: next,
+                prompt,
+                session: id,
+              },
+            ],
+            ..Commit::default()
+          });
+
+          if started.is_err() {
+            self.record(&finished);
+          }
         }
       }
     }
@@ -2526,9 +2682,13 @@ mod tests {
     super::*,
     indoc::{formatdoc, indoc},
     mikage_protocol::{
-      Approval, ApprovalOption, ApprovalOptionKind, ApprovalState, CommitState,
-      ConfigOption, ConfigValue, Run, SlashCommand, StopReason, ThreadState,
+      Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
+      Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Run,
+      SlashCommand, StopReason, ThreadState,
     },
+    mikage_provider::{DriverKind, Instructions},
+    mikage_provider_pi::Pi,
+    std::collections::BTreeMap,
     tempfile::TempDir,
   };
 
@@ -2784,6 +2944,7 @@ mod tests {
         worktree: "/baz".into(),
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
@@ -3265,12 +3426,20 @@ mod tests {
         state: RunState::Completed {
           stop_reason: StopReason::EndTurn,
         },
+        steer: false,
         thread,
         transcript: vec![Item::Message { text: "ask".into() }].into(),
       },
     );
 
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
+
+    assert_eq!(
+      state.sessions()[&session].capabilities,
+      [Capability::Configure, Capability::McpHttp]
+        .into_iter()
+        .collect(),
+    );
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
   }
@@ -4592,6 +4761,8 @@ mod tests {
 
     let second = send("bar", false).await.unwrap();
 
+    let third = send("baz", false).await.unwrap();
+
     fixture
       .wait(|state| state.runs()[&first].state == RunState::Running)
       .await;
@@ -4603,12 +4774,10 @@ mod tests {
 
     orchestrator.cancel(second).await.unwrap();
 
-    let third = send("baz", true).await.unwrap();
+    let fourth = send("wait", true).await.unwrap();
 
     let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&third].state, RunState::Completed { .. })
-      })
+      .wait(|state| state.runs()[&fourth].state == RunState::Running)
       .await;
 
     assert_eq!(
@@ -4618,8 +4787,128 @@ mod tests {
           stop_reason: StopReason::Cancelled,
         },
         RunState::Cancelled,
+        RunState::Queued,
+      ],
+    );
+
+    orchestrator.cancel(fourth).await.unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        matches!(state.runs()[&third].state, RunState::Completed { .. })
+      })
+      .await;
+
+    assert_eq!(
+      [third, fourth].map(|run| state.runs()[&run].state.clone()),
+      [
         RunState::Completed {
           stop_reason: StopReason::EndTurn,
+        },
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
+        },
+      ],
+    );
+  }
+
+  #[tokio::test]
+  async fn steer() {
+    let fixture = Fixture::open(
+      Pi::default(),
+      vec![Harness {
+        args: vec![
+          "-c".into(),
+          include_str!("../../../tests/fake-pi.sh").into(),
+          "pi".into(),
+        ],
+        driver: DriverKind::Pi,
+        env: BTreeMap::new(),
+        exposure: Exposure::Direct,
+        instructions: Instructions::Prompt,
+        name: "foo".parse().unwrap(),
+        program: "sh".into(),
+      }],
+      Timing::default(),
+    );
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let send = |text: &str, interrupt: bool| {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        interrupt,
+      )
+    };
+
+    let first = send("wait", false).await.unwrap();
+
+    let second = send("bar", false).await.unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&first].state == RunState::Running)
+      .await;
+
+    let third = send("wait", true).await.unwrap();
+
+    let state = fixture
+      .wait(|state| state.runs()[&third].state == RunState::Running)
+      .await;
+
+    assert_eq!(
+      [first, second].map(|run| {
+        (
+          state.runs()[&run].state.clone(),
+          state.runs()[&run].transcript.clone(),
+        )
+      }),
+      [
+        (
+          RunState::Completed {
+            stop_reason: StopReason::EndTurn,
+          },
+          vec![Item::Message {
+            text: "wait".into(),
+          }]
+          .into(),
+        ),
+        (RunState::Queued, Transcript::default()),
+      ],
+    );
+
+    orchestrator.cancel(third).await.unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        matches!(state.runs()[&second].state, RunState::Completed { .. })
+      })
+      .await;
+
+    assert_eq!(
+      [second, third].map(|run| state.runs()[&run].state.clone()),
+      [
+        RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
         },
       ],
     );
@@ -4652,6 +4941,7 @@ mod tests {
         worktree: "/foo".into(),
       },
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
@@ -4690,6 +4980,7 @@ mod tests {
         id: RunId::generate(),
         origin: Origin::User,
         prompt: "bob".into(),
+        steer: false,
         thread,
       })
       .unwrap();

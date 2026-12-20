@@ -131,14 +131,17 @@ Features:
 
 - [Capability matrix](parity.md#harness-catalog) first: each adapter declares what it can do
   (native steer, queue, mode switch, rollback) on `Session`, and clients
-  choose by it.
+  choose by it. Done for native steer, configure and resume: recorded on
+  `session-started` (`harness.session`). Left: rollback, fork, compaction,
+  plan toggle and runtime modes, and the app reading them.
 - [Queue while running](parity.md#turn-lifecycle), [Follow-up behavior: steer vs queue](parity.md#send-stop-steer-and-queue)
   (the queue half), [Queued messages panel](parity.md#send-stop-steer-and-queue) and
   [Send button](parity.md#send-stop-steer-and-queue) states. The server already queues runs
   (`run.queue`); the composer stops refusing to send while a run is running.
 - [Steer while running](parity.md#turn-lifecycle) and the steer half of the follow-up
   behaviour: interrupt and send for ACP, native steer for Pi, chosen by the
-  capability.
+  capability. Done (`run.steer`), and a steer runs ahead of queued prompts.
+  Left: the steer badges and send icon.
 - [Stop and resume](parity.md#turn-lifecycle), then [Force stop](parity.md#turn-lifecycle): a user stop
   pauses the thread's queue until Resume; Stop that is ignored for 10 s offers
   `end-session`.
@@ -151,8 +154,9 @@ Features:
 Flows: change `run.queue`, `run.cancel`, `app.stop`, `app.composer.submit`
 and `app.approval`; add `run.steer` and `run.resume`.
 
-Stored: `Session.capabilities` (an `Events` migration of `SessionStarted`
-or its equivalent); `QueuePaused` and `QueueResumed` events and
+Stored: `Session.capabilities` and `Run.steer` (done: one `Events` migration
+adds `capabilities` to `session-started` and `steer` to `run-queued`, fixture
+`v8`); `QueuePaused` and `QueueResumed` events and
 `RunEdited` (`Additive`, with samples). Invariant 5's recovery gains a
 paused queue after a restart.
 

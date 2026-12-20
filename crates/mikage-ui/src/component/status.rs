@@ -113,6 +113,7 @@ mod tests {
     apply(
       &mut state,
       Event::SessionStarted {
+        capabilities: Capabilities::default(),
         harness: "baz".parse().unwrap(),
         id: session,
         native: None,

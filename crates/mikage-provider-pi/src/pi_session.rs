@@ -8,6 +8,7 @@ pub(crate) struct PiSession {
   interrupts: mpsc::UnboundedSender<RunId>,
   mode: Mutex<String>,
   rpc: Arc<Rpc>,
+  steers: mpsc::UnboundedSender<(RunId, TurnInput)>,
   stop: Mutex<Option<oneshot::Sender<()>>>,
   task: Mutex<Option<JoinHandle<()>>>,
   turns: mpsc::UnboundedSender<TurnInput>,
@@ -67,6 +68,20 @@ impl PiSession {
       .ok();
   }
 
+  fn outcome(
+    aborted: bool,
+    failure: Option<String>,
+    stop_reason: StopReason,
+  ) -> TurnOutcome {
+    match (aborted, failure) {
+      (true, _) => TurnOutcome::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+      (false, Some(message)) => TurnOutcome::Failed { message },
+      (false, None) => TurnOutcome::Completed { stop_reason },
+    }
+  }
+
   fn prompt(
     message: String,
     attachments: Vec<mikage_provider::Content>,
@@ -117,6 +132,8 @@ impl PiSession {
 
     let mut stop_reason = StopReason::EndTurn;
 
+    let mut steering = VecDeque::<RunId>::new();
+
     loop {
       tokio::select! {
         biased;
@@ -126,13 +143,13 @@ impl PiSession {
               continue;
             };
 
-            let outcome = match (aborted, failure.take()) {
-              (true, _) => TurnOutcome::Completed {
-                stop_reason: StopReason::Cancelled,
-              },
-              (false, Some(message)) => TurnOutcome::Failed { message },
-              (false, None) => TurnOutcome::Completed { stop_reason },
-            };
+            if !steering.is_empty() {
+              steering.clear();
+
+              rpc.send(&json!({ "type": "clear_queue" })).await.ok();
+            }
+
+            let outcome = Self::outcome(aborted, failure.take(), stop_reason);
 
             events.send(ProviderEvent::TurnEnded { outcome, run }).ok();
           }
@@ -160,6 +177,23 @@ impl PiSession {
               }
               Some("length") => stop_reason = StopReason::MaxTokens,
               _ => stop_reason = StopReason::EndTurn,
+            }
+          }
+          Some(Record::QueueUpdate { steering: queued }) => {
+            while steering.len() > queued.len() {
+              let (Some(run), Some(next)) = (current, steering.pop_front()) else {
+                break;
+              };
+
+              let outcome = Self::outcome(false, failure.take(), stop_reason);
+
+              events
+                .send(ProviderEvent::TurnSteered { next, outcome, run })
+                .ok();
+
+              current = Some(next);
+
+              stop_reason = StopReason::EndTurn;
             }
           }
           Some(Record::MessageUpdate { update }) => {
@@ -212,15 +246,28 @@ impl PiSession {
           }
         }
         Some(run) = channels.interrupts.recv() => {
-          if current == Some(run) {
-            let rpc = rpc.clone();
+          let steered = steering.contains(&run);
 
-            tokio::spawn(async move {
-              rpc.request::<Value>("abort", json!({})).await.ok();
-            });
-          } else {
+          if current != Some(run) && !steered {
             interrupted = Some(run);
+            continue;
           }
+
+          let clear = !steering.is_empty();
+
+          steering.clear();
+
+          let rpc = rpc.clone();
+
+          tokio::spawn(async move {
+            if clear {
+              rpc.send(&json!({ "type": "clear_queue" })).await.ok();
+            }
+
+            if !steered {
+              rpc.request::<Value>("abort", json!({})).await.ok();
+            }
+          });
         }
         turn = channels.turns.recv(), if current.is_none() => {
           let Some(TurnInput {
@@ -285,6 +332,28 @@ impl PiSession {
             rpc.request("prompt", params).await
           }));
         }
+        Some((run, turn)) = channels.steers.recv() => {
+          if current != Some(run) {
+            continue;
+          }
+
+          let Ok(attachments) = turn
+            .attachments
+            .iter()
+            .map(|attachment| mikage_provider::Content::read(attachment, true))
+            .collect::<mikage_provider::Result<Vec<mikage_provider::Content>>>()
+          else {
+            continue;
+          };
+
+          let accepted = rpc
+            .request::<Value>("steer", Self::prompt(turn.text, attachments))
+            .await;
+
+          if accepted.is_ok_and(|data| data["disposition"] == "queued") {
+            steering.push_back(turn.run);
+          }
+        }
         _ = &mut channels.stop => break,
       }
     }
@@ -313,6 +382,8 @@ impl PiSession {
   ) -> Self {
     let (interrupts, interrupted) = mpsc::unbounded_channel();
 
+    let (steers, steered) = mpsc::unbounded_channel();
+
     let (turns, turned) = mpsc::unbounded_channel();
 
     let (stop, stopped) = oneshot::channel();
@@ -324,6 +395,7 @@ impl PiSession {
       Channels {
         interrupts: interrupted,
         records,
+        steers: steered,
         stop: stopped,
         turns: turned,
       },
@@ -333,9 +405,11 @@ impl PiSession {
 
     Self {
       capabilities: [
+        Capability::Configure,
         Capability::ImagePrompts,
         Capability::LoadSession,
         Capability::McpHttp,
+        Capability::Steer,
       ]
       .into_iter()
       .collect(),
@@ -343,6 +417,7 @@ impl PiSession {
       interrupts,
       mode: Mutex::new(mode),
       rpc,
+      steers,
       stop: Mutex::new(Some(stop)),
       task: Mutex::new(Some(task)),
       turns,
@@ -475,6 +550,14 @@ impl Session for PiSession {
     self
       .turns
       .send(turn)
+      .ok()
+      .context(mikage_provider::error::SessionClosed)
+  }
+
+  fn steer(&self, run: RunId, turn: TurnInput) -> mikage_provider::Result {
+    self
+      .steers
+      .send((run, turn))
       .ok()
       .context(mikage_provider::error::SessionClosed)
   }

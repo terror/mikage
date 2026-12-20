@@ -325,6 +325,19 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       thread,
     },
     Event::SessionStarted {
+      capabilities: [
+        Capability::AudioPrompts,
+        Capability::Configure,
+        Capability::EmbeddedContext,
+        Capability::ImagePrompts,
+        Capability::ListSessions,
+        Capability::LoadSession,
+        Capability::McpHttp,
+        Capability::McpSse,
+        Capability::Steer,
+      ]
+      .into_iter()
+      .collect(),
       harness: "foo".parse().unwrap(),
       id: session,
       native: Some("bar".into()),
@@ -357,6 +370,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       id: id(n),
       origin,
       prompt: "bar".into(),
+      steer: false,
       thread,
     }),
   );
@@ -484,6 +498,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       id: id(10),
       origin: Origin::User,
       prompt: "foo".into(),
+      steer: true,
       thread: child,
     },
   ]);
@@ -571,6 +586,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       id: id(11),
       origin: Origin::Automation { automation: id(1) },
       prompt: "bar".into(),
+      steer: false,
       thread,
     },
     Event::AutomationTriggered {

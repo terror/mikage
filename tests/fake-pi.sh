@@ -1,0 +1,79 @@
+#!/bin/sh
+
+set -eu
+
+model=${MODEL-foo}
+session=foo
+messages=0
+
+while [ $# -gt 0 ]; do
+  if [ "$1" = --session-id ]; then
+    session=$2
+    messages=1
+  fi
+  shift
+done
+
+reply() {
+  printf '{"type":"response","id":"%s","command":"foo","success":true,"data":%s}\n' "$1" "$2"
+}
+
+chunk() {
+  printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"%s"}}\n' "$1"
+}
+
+queue() {
+  printf '{"type":"queue_update","steering":[%s],"followUp":[]}\n' "${1-}"
+}
+
+settled() {
+  printf '{"type":"agent_settled","aborted":%s}\n' "$1"
+}
+
+while IFS= read -r line; do
+  id=$(printf '%s\n' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+  case "$line" in
+    *'"type":"get_state"'*)
+      if [ -n "$model" ]; then
+        current="{\"id\":\"$model\",\"name\":\"Foo\",\"provider\":\"bar\"}"
+      else
+        current=null
+      fi
+      reply "$id" "{\"model\":$current,\"thinkingLevel\":\"off\",\"sessionId\":\"$session\",\"messageCount\":$messages}"
+      ;;
+    *'"type":"get_available_models"'*)
+      reply "$id" '{"models":[{"id":"foo","name":"Foo","provider":"bar"},{"id":"baz","name":"Baz","provider":"bar"}]}'
+      ;;
+    *'"type":"get_available_thinking_levels"'*) reply "$id" '{"levels":["off"]}' ;;
+    *'"type":"get_commands"'*)
+      reply "$id" '{"commands":[{"name":"foo","description":"bar","source":"prompt"},{"name":"baz","source":"extension"}]}'
+      ;;
+    *'"type":"set_model"'*)
+      model=$(printf '%s\n' "$line" | sed -n 's/.*"modelId":"\([^"]*\)".*/\1/p')
+      reply "$id" '{}'
+      ;;
+    *'"type":"abort"'*) settled true; reply "$id" null ;;
+    *'"type":"clear_queue"'*) queue; reply "$id" '{"steering":[],"followUp":[]}' ;;
+    *'"type":"extension_ui_response"'*) settled false ;;
+    *'"type":"prompt"'*)
+      reply "$id" '{"disposition":"started"}'
+      case "$line" in
+        *'"message":"ask"'*)
+          chunk ask
+          printf '{"type":"extension_ui_request","id":"bar","method":"confirm","title":"baz"}\n'
+          ;;
+        *'"message":"wait"'*) chunk wait ;;
+        *) chunk bar; settled false ;;
+      esac
+      ;;
+    *'"type":"steer"'*)
+      queue '"foo"'
+      reply "$id" '{"disposition":"queued"}'
+      queue
+      case "$line" in
+        *'"message":"wait"'*) chunk wait ;;
+        *) chunk bar; settled false ;;
+      esac
+      ;;
+  esac
+done

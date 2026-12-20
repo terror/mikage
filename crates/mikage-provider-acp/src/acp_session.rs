@@ -380,6 +380,10 @@ impl Session for AcpSession {
       .ok()
       .context(mikage_provider::error::SessionClosed)
   }
+
+  fn steer(&self, _run: RunId, _turn: TurnInput) -> mikage_provider::Result {
+    mikage_provider::error::SteerUnsupported.fail()
+  }
 }
 
 #[cfg(test)]

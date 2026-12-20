@@ -33,7 +33,7 @@ check: fmt-check clippy forbid layers spacing flows test-hygiene test
 [group: 'check']
 ci: check
   cargo update --locked --package mikage
-  shellcheck bin/* tests/fake-agent.sh
+  shellcheck bin/* tests/fake-agent.sh tests/fake-pi.sh
 
 [group: 'check']
 clippy:

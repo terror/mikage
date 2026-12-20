@@ -9,6 +9,7 @@ pub struct Run {
   pub rewound: bool,
   pub session: Option<SessionId>,
   pub state: RunState,
+  pub steer: bool,
   pub thread: ThreadId,
   pub transcript: Transcript,
 }

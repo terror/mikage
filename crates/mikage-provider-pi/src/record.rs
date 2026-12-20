@@ -21,6 +21,9 @@ pub(crate) enum Record {
     #[serde(rename = "assistantMessageEvent")]
     update: Update,
   },
+  QueueUpdate {
+    steering: Vec<String>,
+  },
   Response(Response),
   ToolExecutionEnd {
     #[serde(rename = "isError")]

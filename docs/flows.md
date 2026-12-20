@@ -87,6 +87,14 @@ word of the prompt picks what it does:
 | `crash` | message `bar`, then exits |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
 
+`tests/fake-pi.sh` is a fake Pi in RPC mode for the Pi adapter tests and the
+`Fixture` tests of native steering. It answers `get_state` (the model from
+`MODEL`, `foo` when unset; none when empty), the model, thinking-level and
+command lists, `set_model`, `abort` (settling aborted) and `clear_queue`.
+A `prompt` of `ask` opens a `confirm` dialog; a `prompt` or `steer` of
+`wait` streams `wait` and holds, and anything else streams `bar` and settles. A `steer` is
+queued and read at once, with a `queue_update` for each.
+
 ### e2e setup
 
 Verify blocks for the server and CLI assume a setup like the one `Server::new`
@@ -597,7 +605,8 @@ Behaviour:
   `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
   at once; use `cli.thread-watch` to follow the run.
 - Each `--attach PATH` (absolute) attaches that file to the run (`run.send`).
-- `--steer` stops the thread's running run so PROMPT runs next (`run.steer`).
+- `--steer` steers the thread's running run with PROMPT, which runs next
+  (`run.steer`).
 - Errors: ``error: thread `ID` not found`` and ``error: prompt is N
   characters; the limit is 120000`` (local), ``error: server error:
   harness `NAME` not found``, `` error: server error: thread `ID` uses harness
@@ -1008,8 +1017,8 @@ Runs and streaming
 Behaviour:
 
 - `send {thread, harness, text, attachments, interrupt}` records a `queued` run
-  (origin `user`) and answers `run-queued`. With `interrupt` the thread's
-  running run is cancelled (`run.steer`). `attachments` (optional) are absolute
+  (origin `user`) and answers `run-queued`. With `interrupt` the prompt
+  steers the thread's running run and runs next (`run.steer`). `attachments` (optional) are absolute
   paths on the server's machine, each checked to be a file (``attachment `PATH`
   is not a file``) and kept on the run; the harness reads them when the turn
   starts (`harness.acp`, `harness.pi`), and a file it cannot read then fails
@@ -1041,8 +1050,12 @@ Coverage:
 **`run.queue`** Serialise runs within a thread.
 
 Behaviour: a run sent while another run of the same thread is queued or running
-stays `queued` until every earlier one ends, then starts in the same session.
-Threads run in parallel with each other.
+stays `queued` until the runs ahead of it end, then starts in the same session.
+Queued runs start in the order `State::queue` gives: steers first
+(`run.steer`), then the rest, each group oldest first. Each queued run's
+`StartTurn` effect waits until no run of the thread is running, then starts
+the thread's next queued run, so one queued later can start first. Threads run
+in parallel with each other.
 
 Verify: send `foo` and `bar` back to back to a fake agent that takes a second
 per turn; `t show --json` shows the second `queued` while the first is
@@ -1051,27 +1064,48 @@ per turn; `t show --json` shows the second `queued` while the first is
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-protocol/src/state.rs::steer` (steers first)
 - `crates/mikage-ui/src/state.rs::submit` (the app sends while a run is
   running, `app.composer.queue`)
 
-**`run.steer`** Replace the running run with a new prompt.
+**`run.steer`** Steer the running run with a new prompt.
 
-Behaviour: `send` with `interrupt` (and `message` with `interrupt`,
-`task.message`) queues the prompt, then cancels the thread's running run as
-`run.cancel` does: its pending approvals are declined and it completes with
-stop reason `cancelled`. The new run starts when the runs queued before it
-have ended, so with none queued it runs next. A thread with no running run just
-queues the prompt. ACP has no way to add to a running turn, so steering is
-cancel and resend.
+Behaviour:
 
-Verify: `t send $THREAD wait`, then `t send --steer $THREAD foo`; `t show`
-lists the first run `[Cancelled]` and the second answered.
+- `send` with `interrupt` (and `message` with `interrupt`, `task.message`)
+  queues the prompt as a steer (`steer: true` on `run-queued`). A steer runs
+  next: ahead of every run queued without one, and after steers queued before
+  it. A thread with no running run just queues it there.
+- If the running run's session has the `steer` capability (Pi,
+  `harness.session`), its pending approvals are declined and the prompt goes
+  into the running turn (Pi `steer`). When the agent reads it, between steps,
+  the running run completes with the stop reason of its last message (normally
+  `end_turn`) and the steered run starts in the same turn and session, in one
+  commit, after a checkpoint. If the agent settles or is stopped before reading
+  it, or the queued steer is cancelled (`run.cancel`), the session withdraws
+  it (Pi `clear_queue`) and the run starts later as a turn of its own.
+- Otherwise the running run is cancelled as `run.cancel` does: its pending
+  approvals are declined and it completes with stop reason `cancelled`. ACP
+  has no way to add to a running turn, so steering is cancel and resend.
+
+Verify: `t send $THREAD wait`, `t send $THREAD bar`, then `t send --steer
+$THREAD wait`; `t show --json` lists the first run cancelled, the steered run
+running and `bar` still queued.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator.rs::queue` (cancel and resend,
+  ahead of a queued run)
+- `crates/mikage-orchestration/src/orchestrator.rs::steer` (Pi steers natively,
+  against `tests/fake-pi.sh`)
 - `crates/mikage-orchestration/src/orchestrator.rs::message`
+- `crates/mikage-protocol/src/state.rs::steer` (queue order)
+- `crates/mikage-provider-pi/src/pi.rs::conformance`
+- `crates/mikage-provider-acp/src/acp.rs::conformance` (`session cannot
+  steer`)
 - `crates/mikage-ui/src/state.rs::submit` (⌘Enter sends with `interrupt`)
+- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo runs the steer
+  next)
 
 **`run.prompt`** Start a turn in an explicit session.
 
@@ -1143,6 +1177,8 @@ Coverage:
 Behaviour:
 
 - `cancel {run}` on a queued run marks it `cancelled` at once; it never starts.
+  A queued steer is also withdrawn from the live session holding it
+  (`run.steer`).
 - On a running run it declines every pending approval of the session, then
   asks the agent to stop (ACP `session/cancel`, Pi `abort`); the run then completes
   with stop reason `cancelled` when the agent answers. A cancel that reaches the
@@ -1280,7 +1316,17 @@ Behaviour:
 - `start-session {thread, harness}` (also run implicitly by `run.send`) waits
   until no thread sharing the worktree is still adding or setting it up, then
   spawns the agent in the worktree, opens a session, records `session-started`
-  with the agent's native session id, and answers `session-started`.
+  with the agent's native session id and the session's capabilities, and
+  answers `session-started`.
+- Capabilities say what the session can do: `configure` (it reports config
+  options, `harness.config`), `steer` (native steering, `run.steer`),
+  `load-session` (resume), `list-sessions`, `image-prompts`,
+  `audio-prompts`, `embedded-context`, `mcp-http` and `mcp-sse`. Pi
+  declares `configure`, `image-prompts`, `load-session`, `mcp-http` and
+  `steer`; an ACP agent declares what its `initialize` advertises, plus
+  `configure` when the session reports config options or modes. The provider
+  `conformance` test exercises each declared capability and checks that an
+  undeclared steer fails with `session cannot steer`.
 - It resumes the agent's previous session for the same thread and harness when
   the agent supports it (ACP `loadSession`; Pi `--session-id` with existing
   messages), otherwise it opens a new one and the first turn carries a handoff
@@ -1302,8 +1348,8 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::open_error`
 - `crates/mikage-orchestration/src/orchestrator.rs::resume` (the previous
   session of the same thread is loaded)
-- `crates/mikage-provider-acp/src/acp.rs::conformance` (resume)
-- `crates/mikage-provider-pi/src/pi.rs::conformance` (resume)
+- `crates/mikage-provider-acp/src/acp.rs::conformance` (resume, capabilities)
+- `crates/mikage-provider-pi/src/pi.rs::conformance` (resume, capabilities)
 
 **`harness.session-end`** End an agent session.
 
@@ -1440,12 +1486,19 @@ Behaviour:
   `The user declined this tool call`. Mode `auto` never asks.
 - A run's image attachments go in the `prompt` command's `images`; other files
   are appended to the message as `@PATH` lines, for the agent to read.
+- A steer goes to the running turn as Pi's `steer` command, with attachments as
+  for `prompt`. Pi's `queue_update` events show when it is read: the steered
+  run takes over the turn from then on (`run.steer`). A steer Pi answers
+  `handled` or rejects stays queued as an ordinary turn.
 
-Verify: needs a Pi binary or a fake one speaking Pi RPC; unit level.
+Verify: `tests/fake-pi.sh` speaks Pi RPC for the provider and orchestrator
+tests.
 
 Coverage:
 
-- `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog)
+- `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog, a
+  steer)
+- `crates/mikage-orchestration/src/orchestrator.rs::steer`
 - `crates/mikage-provider-pi/src/pi_session.rs::prompt`
 - manual mode: none
 
@@ -2399,8 +2452,8 @@ Behaviour:
   steer` (`follow-up`). Enter, or `send` in its queue state, sends the
   prompt (`run.queue`); ⌘Enter in `composer` sends it with `interrupt`
   (`run.steer`). Either clears the composer.
-- The thread's queued runs are listed above the composer, oldest first
-  (`queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
+- The thread's queued runs are listed above the composer in the order they
+  will run, steers first (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
   first line. `queued-RUN/remove` cancels that run (`run.cancel`).
 - The browser demo queues the same way: a queued run starts when the one
   before it ends or is stopped.

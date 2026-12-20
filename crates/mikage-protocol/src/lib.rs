@@ -25,8 +25,9 @@ pub use self::{
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   attachment::Attachment, attachment_error::AttachmentError,
   auth_method::AuthMethod, automation::Automation, automation_id::AutomationId,
-  automation_spec::AutomationSpec, client_message::ClientMessage,
-  command::Command, command_id::CommandId, commit_state::CommitState,
+  automation_spec::AutomationSpec, capabilities::Capabilities,
+  capability::Capability, client_message::ClientMessage, command::Command,
+  command_id::CommandId, commit_state::CommitState,
   config_option::ConfigOption, config_value::ConfigValue, cron::Cron,
   cron_error::CronError, destination::Destination, diff_options::DiffOptions,
   diff_scope::DiffScope, event::Event, exposure::Exposure,
@@ -64,6 +65,8 @@ mod auth_method;
 mod automation;
 mod automation_id;
 mod automation_spec;
+mod capabilities;
+mod capability;
 mod client_message;
 mod command;
 mod command_id;

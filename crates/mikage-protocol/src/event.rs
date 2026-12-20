@@ -95,6 +95,7 @@ pub enum Event {
     #[serde(default, skip_serializing_if = "Origin::is_user")]
     origin: Origin,
     prompt: String,
+    steer: bool,
     thread: ThreadId,
   },
   RunStarted {
@@ -118,6 +119,7 @@ pub enum Event {
     id: SessionId,
   },
   SessionStarted {
+    capabilities: Capabilities,
     harness: HarnessName,
     id: SessionId,
     #[serde(default, skip_serializing_if = "Option::is_none")]

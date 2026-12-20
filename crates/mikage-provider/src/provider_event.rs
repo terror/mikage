@@ -21,4 +21,9 @@ pub enum ProviderEvent {
     outcome: TurnOutcome,
     run: RunId,
   },
+  TurnSteered {
+    next: RunId,
+    outcome: TurnOutcome,
+    run: RunId,
+  },
 }
