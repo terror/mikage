@@ -4,6 +4,8 @@ const HEADING: TextStyle = TextStyle::new(16.0, 600.0).lh(28.0);
 
 const INSET: f32 = 40.0;
 
+const MAX_WIDTH: f32 = 1280.0;
+
 const NAV: f32 = 240.0;
 
 const NAV_ITEM: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
@@ -365,14 +367,16 @@ pub(crate) fn settings(
     Pane::Threads => threads::threads(s, theme),
   };
 
+  let card_width = (width - INSET * 2.0).clamp(0.0, MAX_WIDTH);
+
   let card = el()
     .key("settings-dialog")
-    .w((width - INSET * 2.0).max(0.0))
+    .w(card_width)
     .h((height - INSET * 2.0).max(0.0))
     .radius(radius::XL)
     .fill(p.bg_page)
     .elevate(&shadow::overlay(theme.dark))
-    .pin(Some(INSET), Some(INSET), None, None)
+    .pin(Some((width - card_width) / 2.0), Some(INSET), None, None)
     .child(
       row()
         .w_full()

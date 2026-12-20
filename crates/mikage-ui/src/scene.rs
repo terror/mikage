@@ -118,6 +118,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("hero", |s| detached(s, hero)),
   ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
+  ("launcher", |s| detached(s, launcher)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
   ("palette-projects", |s| detached(s, palette_projects)),
@@ -147,6 +148,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("tool-diff", |s| detached(s, tool_diff)),
   ("tools", |s| detached(s, tools)),
   ("turn", |s| detached(s, turn)),
+  ("worklog", |s| detached(s, worklog)),
 ];
 
 const SECOND: i64 = 1000;
@@ -425,6 +427,12 @@ pub(crate) fn inspector(s: &mut State) {
   );
 
   s.diff.toggle(0);
+}
+
+pub(crate) fn launcher(s: &mut State) {
+  inspector(s);
+
+  s.diff.tab = Visibility::Hidden;
 }
 
 pub(crate) fn no_turns(s: &mut State) {
@@ -1987,4 +1995,81 @@ pub(crate) fn turn(s: &mut State) {
   let thread = s.thread().unwrap();
 
   s.diff.pick(thread, Scope::Latest);
+}
+
+pub(crate) fn worklog(s: &mut State) {
+  demo(s);
+
+  let (thread, session) = s
+    .model
+    .sessions()
+    .iter()
+    .map(|(id, session)| (session.thread, *id))
+    .find(|(thread, _)| {
+      s.model.threads()[thread].title == "Write release notes"
+    })
+    .unwrap();
+
+  s.select(Selection::Thread(thread));
+
+  let now = unix_ms();
+
+  run(
+    s,
+    now,
+    session,
+    "Link the notes from the README, then check every link.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![
+        thought("The README has no changelog section yet."),
+        Item::ToolCall {
+          detail: ToolDetail {
+            kind: ToolKind::Read,
+            locations: vec!["README.md".into()],
+            ..ToolDetail::default()
+          },
+          id: "read".into(),
+          status: ToolCallStatus::Completed,
+          title: "Read README.md".into(),
+        },
+        Item::ToolCall {
+          detail: ToolDetail {
+            content: vec![ToolContent::Diff {
+              new: "# mikage\n\n## Changelog\n\nSee [NOTES.md](NOTES.md).\n"
+                .into(),
+              old: Some("# mikage\n".into()),
+              path: "/data/worktrees/write-release-notes/README.md".into(),
+            }],
+            kind: ToolKind::Edit,
+            ..ToolDetail::default()
+          },
+          id: "edit".into(),
+          status: ToolCallStatus::Completed,
+          title: "Edit README.md".into(),
+        },
+        tool(ToolCallStatus::Completed, "Run lychee README.md NOTES.md"),
+        tool(ToolCallStatus::Completed, "notify"),
+        message(
+          "README.md links NOTES.md under **Changelog**; all 14 links resolve.",
+        ),
+      ],
+    )),
+    3 * MINUTE,
+    Some(2 * MINUTE),
+  );
+
+  let run = s
+    .model
+    .runs()
+    .iter()
+    .rfind(|(_, run)| run.thread == thread)
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  s.expanded.insert(format!("run-{run}/fold"));
+
+  s.expanded.insert(format!("run-{run}/group-0"));
 }

@@ -3121,7 +3121,8 @@ Coverage:
 Behaviour:
 
 - `settings` in the sidebar footer, ⌘, and the palette's Settings rows open
-  `settings-dialog`, 40 in from each window edge over `settings-scrim`: a nav
+  `settings-dialog` over `settings-scrim`, 40 in from the top and bottom
+  and at most 1280 wide, centred with at least 40 on each side: a nav
   (`settings-general`, `settings-appearance`, `settings-providers`,
   `settings-threads`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
@@ -3333,10 +3334,15 @@ Behaviour:
   steps and text. When it completes, the header gives way to `run-ID/fold`.
 - A finished run folds its steps, and the text the agent wrote between them,
   under `run-ID/fold` (`Worked for DURATION`); plans and the last reply stay
-  below the rule, and edits and failures stay visible. Steps group into
-  summaries such as `Ran N commands` and `Explored ...`, with tools
-  (`run-ID/tool-N`), file changes with line counts (`run-ID/change-N`) and
-  thoughts (`run-ID/thought-N`). A plan is one row, `Tasks DONE/TOTAL ·
+  below the rule, and edits and failures stay visible. While a run is live,
+  steps group into summaries such as `Ran N commands` and `Explored ...`,
+  with tools (`run-ID/tool-N`), file changes with line counts
+  (`run-ID/change-N`) and thoughts (`run-ID/thought-N`). An open fold shows
+  each stretch of steps between two messages as `run-ID/group-N`: one row with
+  a sentence such as `Changed 1 file, ran 1 command, and performed 1 other
+  action` and the time the run started (`stamp`), closed by default, that
+  opens to its thoughts and calls one row each, in order; a stretch of only
+  thoughts shows its thought rows. A plan is one row, `Tasks DONE/TOTAL ·
   STEP`, that opens (`run-ID/plan-N`) to its steps. A pending approval adds
   its card (`app.approval`), a question its `Input requested` row
   (`approval.question`).
@@ -3380,8 +3386,8 @@ Behaviour:
   and `…/code-N/copy` (`Copy code`). Tables span the column.
 - `task-ID` rows open the child thread.
 
-Verify: `--scene demo`, `--scene tools` (an expanded failed command and a
-running one), `--scene reading` (a folded prompt, a plan, a table, a code
+Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
+`--scene tools` (an expanded failed command and a running one), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
 pressing Home shows `scroll-end`; UI script against a fake agent that streams a tool call
 and a message, reading `run-ID/...` keys from the tree; move the pointer over a
@@ -3392,6 +3398,7 @@ Coverage:
 - `tests/ui.rs::transcript`
 - `crates/mikage-ui/src/component/step.rs::live`
 - `crates/mikage-ui/src/component/step.rs::plan`
+- `crates/mikage-ui/src/component/tally.rs::display`
 - `crates/mikage-ui/src/component/work_kind.rs::infer`
 - `crates/mikage-ui/src/component/work_kind.rs::of`
 - `crates/mikage-ui/src/component/change.rs::files`
@@ -3497,9 +3504,16 @@ Coverage:
 **`app.inspector`** Review the diff.
 
 Behaviour: ⌘D, `toggle-panel` (shown while the panel is hidden) and
-`details-changes` toggle `inspector` for the selected thread; its
-`close-inspector` hides it. While it is open its bar, not the header, holds
-`toggle-terminal`, and `inspector-maximize` (`Maximize panel`, then `Restore
+`details-changes` toggle `inspector` for the selected thread, showing it
+reopens the Diff tab; its `close-inspector` hides it. Its bar holds the
+`inspector-tab` tab (`Diff`), whose glyph turns into `inspector-tab-close`
+(`Close Diff`) on hover, and `inspector-add` (`Add panel surface`), a menu of
+`Terminal` (T) and `Diff` (D). With the tab closed the panel shows
+`inspector-launcher`, `Open a surface` over `inspector-launch-terminal` and
+`inspector-launch-diff` with their keys; T and D work while nothing editable
+has focus. Terminal shows the terminal drawer (starting a terminal when it has
+none) and focuses it; Diff reopens the tab. While the panel is open its bar,
+not the header, holds `toggle-terminal`, and `inspector-maximize` (`Maximize panel`, then `Restore
 panel size`) widens it over the conversation, leaving the sidebar. Dragging
 `inspector-resize`, its left edge, sets its width from 360 up to 70% of the
 window, leaving the conversation at least 360 (540 by default). It fetches `diff.files` when shown, when the
@@ -3523,7 +3537,9 @@ threads without one. `Latest turn` shows the newest turn, a `Turn N` whose
 run was rewound falls back to `Latest turn`, and a vanished tool call to
 `Changes`. A tool call's diff is built from its edits in the app, with paths
 relative to the worktree and every file expanded. `inspector-files` lists each file as a `change-PATH` row (chevron,
-icon, path, `+N -N`), collapsed by default; pressing it toggles its hunks, and
+`change-PATH/status`, path, `+N -N`), the status a file-plus for an added
+file (`Added`), a file-minus for a deleted one (`Deleted`) and a file-diff
+otherwise (`Modified`), collapsed by default; pressing it toggles its hunks, and
 a file stays expanded across refreshes of the same thread. Unchanged lines fold
 to `N unmodified lines`; binary files read `Binary file not shown`; a diff
 without files reads `No net changes in this selection.` and `Latest turn`
@@ -3533,7 +3549,7 @@ response for the thread and options arrives `inspector-loading` reads
 diff…` or `Loading tool call diff…`; a failed fetch shows its error in red
 (`inspector-error`) above the files.
 
-Verify: `--scene inspector`, `--scene turn`, `--scene tool-diff`,
+Verify: `--scene inspector`, `--scene launcher`, `--scene turn`, `--scene tool-diff`,
 `--scene no-turns`, `--scene diff-error`; UI script: tap `inspector-scope`
 and pick `uncommitted`, tap `inspector-split`, `inspector-expand` and
 `change-PATH`, then snap.
@@ -3549,6 +3565,7 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::branches`
 - `crates/mikage-ui/src/state.rs::compare`
 - `crates/mikage-ui/src/view.rs::inspector`
+- `crates/mikage-ui/src/view.rs::launcher`
 - `crates/mikage-ui/src/view.rs::maximize`
 - `crates/mikage-ui/src/view.rs::resize`
 - `crates/mikage-ui/src/state.rs::resize`

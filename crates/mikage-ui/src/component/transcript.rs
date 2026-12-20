@@ -343,10 +343,16 @@ fn flow(
   theme: &Theme,
   id: RunId,
   items: &[(usize, &Item)],
-  last: Option<usize>,
-  running: bool,
+  layout: Layout,
   now: i64,
 ) -> Vec<El> {
+  let Layout {
+    folds,
+    last,
+    running,
+    ..
+  } = layout;
+
   let streaming = items.last().map(|(index, _)| *index).filter(|_| running);
 
   let mut asked = asked(s, theme, id).into_iter().peekable();
@@ -386,8 +392,12 @@ fn flow(
       Part::Plan { entries, index } => {
         plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries)
       }
-      Part::Steps { first, steps } => work::steps(s, theme, id, &steps, now)
-        .key(format!("run-{id}/steps-{first}")),
+      Part::Steps { first, steps } => if folds {
+        work::group(s, theme, id, first, &steps, now)
+      } else {
+        work::steps(s, theme, id, &steps, now)
+      }
+      .key(format!("run-{id}/steps-{first}")),
     };
 
     els.push(el.mt(if n == 0 {
@@ -641,7 +651,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     body = body.child(work::disclosure(s, theme, key, None, label));
 
     if open {
-      body = body.children(flow(s, theme, id, &inside, None, false, now));
+      body = body.children(flow(s, theme, id, &inside, layout, now));
     }
 
     body = body.child(
@@ -742,7 +752,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     }
 
     body = body.children(
-      flow(s, theme, id, &indexed, last, running, now)
+      flow(s, theme, id, &indexed, layout, now)
         .into_iter()
         .enumerate()
         .map(|(n, el)| {
@@ -1010,7 +1020,20 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
           opens.clone(),
         )),
         Part::Plan { .. } => {}
-        Part::Steps { steps, .. } => {
+        Part::Steps { first, steps } => {
+          let (steps, opens) = if layout.folds
+            && steps
+              .iter()
+              .any(|step| !matches!(step, Step::Thought { .. }))
+          {
+            (
+              Step::flatten(steps),
+              [opens.clone(), vec![format!("run-{id}/group-{first}")]].concat(),
+            )
+          } else {
+            (steps, opens.clone())
+          };
+
           for step in &steps {
             work::sites(id, step, &opens, &mut sites);
           }

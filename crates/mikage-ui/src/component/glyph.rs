@@ -114,6 +114,24 @@ pub(crate) static FILE: Icon = Icon {
   body: r#"<path d="M4 2.5H9.5L12.5 5.5V13C12.5 13.28 12.28 13.5 12 13.5H4C3.72 13.5 3.5 13.28 3.5 13V3C3.5 2.72 3.72 2.5 4 2.5Z M9.5 2.5V5.5H12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static FILE_DIFF: Icon = Icon {
+  name: "mikage-file-diff",
+  view: 16.0,
+  body: r#"<path d="M4 2.5H9.5L12.5 5.5V13C12.5 13.28 12.28 13.5 12 13.5H4C3.72 13.5 3.5 13.28 3.5 13V3C3.5 2.72 3.72 2.5 4 2.5Z M9.5 2.5V5.5H12.5 M6.5 7.5H9.5M8 6V9M6.5 11H9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static FILE_MINUS: Icon = Icon {
+  name: "mikage-file-minus",
+  view: 16.0,
+  body: r#"<path d="M4 2.5H9.5L12.5 5.5V13C12.5 13.28 12.28 13.5 12 13.5H4C3.72 13.5 3.5 13.28 3.5 13V3C3.5 2.72 3.72 2.5 4 2.5Z M9.5 2.5V5.5H12.5 M6 9.5H10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static FILE_PLUS: Icon = Icon {
+  name: "mikage-file-plus",
+  view: 16.0,
+  body: r#"<path d="M4 2.5H9.5L12.5 5.5V13C12.5 13.28 12.28 13.5 12 13.5H4C3.72 13.5 3.5 13.28 3.5 13V3C3.5 2.72 3.72 2.5 4 2.5Z M9.5 2.5V5.5H12.5 M6 9.5H10M8 7.5V11.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static FOLDER: Icon = Icon {
   name: "mikage-folder",
   view: 16.0,

@@ -15,7 +15,7 @@ use {
       elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
       layout::Layout, palette, part::Part, permission::Permission, rewind,
       send_state::SendState, settings, sidebar, stamp::Stamp, status::Status,
-      step::Step, terminals, transcript, work_kind::WorkKind,
+      step::Step, tally::Tally, terminals, transcript, work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage},
     diff_panel::DiffPanel,
@@ -94,7 +94,7 @@ use {
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
-    diff::{DiffLook, DiffMode, DiffState, DiffView, FoldRow},
+    diff::{DiffLook, DiffMode, DiffState, DiffView, FileStatus, FoldRow},
     markdown::{self, Case, CodeFrame},
     search::Fold,
     syntax::{Syntax, SyntaxTheme},

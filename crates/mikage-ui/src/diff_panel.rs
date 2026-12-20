@@ -10,6 +10,7 @@ pub(crate) struct DiffPanel {
   pub(crate) pending: Option<ThreadId>,
   pub(crate) scopes: BTreeMap<ThreadId, Scope>,
   pub(crate) state: DiffState,
+  pub(crate) tab: Visibility,
   pub(crate) thread: Option<ThreadId>,
 }
 
@@ -32,6 +33,7 @@ impl Default for DiffPanel {
       pending: None,
       scopes: BTreeMap::new(),
       state,
+      tab: Visibility::Shown,
       thread: None,
     }
   }

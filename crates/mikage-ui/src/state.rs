@@ -1114,7 +1114,7 @@ impl State {
     self.inspector = self.inspector.toggle();
 
     if self.inspector == Visibility::Shown {
-      self.refresh();
+      self.show_diff();
     }
   }
 
@@ -1460,7 +1460,7 @@ impl State {
 
     self.inspector = Visibility::Shown;
 
-    self.refresh();
+    self.show_diff();
   }
 
   pub(crate) fn open_find(&mut self, tx: &mut Tx) {
@@ -2452,6 +2452,23 @@ impl State {
       Demo::start(outbox);
     } else {
       Backend { outbox }.start();
+    }
+  }
+
+  pub(crate) fn show_diff(&mut self) {
+    self.diff.tab = Visibility::Shown;
+
+    self.refresh();
+  }
+
+  pub(crate) fn show_terminal(&mut self) -> Option<u32> {
+    let thread = self.thread()?;
+
+    match self.drawers.get(&thread) {
+      Some(drawer) if drawer.visibility == Visibility::Shown => {
+        Some(drawer.active)
+      }
+      _ => self.toggle_terminal(),
     }
   }
 

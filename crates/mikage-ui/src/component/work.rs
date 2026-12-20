@@ -322,6 +322,69 @@ fn files(s: &State, theme: &Theme, run: RunId, call: &Call) -> Option<El> {
   })
 }
 
+pub(crate) fn group(
+  s: &State,
+  theme: &Theme,
+  run: RunId,
+  first: usize,
+  steps: &[Step],
+  now: i64,
+) -> El {
+  let p = theme.palette;
+
+  if steps
+    .iter()
+    .all(|step| matches!(step, Step::Thought { .. }))
+  {
+    return self::steps(s, theme, run, steps, now);
+  }
+
+  let steps = Step::flatten(steps.to_vec());
+
+  let tally = Tally::new(
+    &steps
+      .iter()
+      .filter_map(|step| match step {
+        Step::Tool(call) => Some(call),
+        Step::Summary { .. } | Step::Thought { .. } => None,
+      })
+      .collect::<Vec<&Call>>(),
+  );
+
+  let key = format!("run-{run}/group-{first}");
+
+  let open = s.expanded.contains(&key);
+
+  let stamp = s
+    .timings
+    .get(&run)
+    .map(|timing| Stamp::new(timing.started, now));
+
+  col()
+    .w_full()
+    .child(
+      disclosure(
+        s,
+        theme,
+        key,
+        Some(lane(tally.icon(), p.ink_tertiary)),
+        tally.to_string(),
+      )
+      .w_full()
+      .child(el().grow(1.0))
+      .children(stamp.map(|stamp| {
+        text(stamp.to_string())
+          .key("stamp")
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+          .help(stamp.long())
+      })),
+    )
+    .children(
+      open.then(|| rail(theme, self::steps(s, theme, run, &steps, now))),
+    )
+}
+
 pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {
   el()
     .size(LANE, LANE)

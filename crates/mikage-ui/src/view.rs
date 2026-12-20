@@ -363,6 +363,14 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       scroll(s, &event.key, tx)
     }
     (Key::Escape, false) => escape(s, unix_ms()),
+    (Key::Text(text), false)
+      if !typing
+        && s.thread().is_some()
+        && s.inspector == Visibility::Shown
+        && s.diff.tab == Visibility::Hidden =>
+    {
+      inspector::shortcut(s, text, tx)
+    }
     (Key::Text(text), false) if s.selection == Selection::Inbox && !typing => {
       match text.as_str() {
         "j" => {
@@ -1098,6 +1106,31 @@ mod tests {
         .collect::<Vec<String>>(),
       ["Tool call"],
     );
+  }
+
+  #[test]
+  fn launcher() {
+    let mut state = State::new();
+
+    scene::inspector(&mut state);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "inspector-tab-close");
+
+    assert!(runtime.find("inspector-launcher").is_some());
+
+    assert_eq!(runtime.find("inspector-toolbar"), None);
+
+    assert!(key(&mut runtime.state, Key::Text("t".into()), false, false));
+
+    let thread = runtime.state.thread().unwrap();
+
+    assert_eq!(runtime.state.drawers[&thread].visibility, Visibility::Shown,);
+
+    assert!(key(&mut runtime.state, Key::Text("d".into()), false, false));
+
+    assert_eq!(runtime.state.diff.tab, Visibility::Shown);
   }
 
   #[test]
@@ -2477,7 +2510,11 @@ mod tests {
     assert_eq!(
       runtime.state.hits(),
       [Hit {
-        opens: vec![format!("{f}/fold"), format!("{f}/thought-0")],
+        opens: vec![
+          format!("{f}/fold"),
+          format!("{f}/group-0"),
+          format!("{f}/thought-0"),
+        ],
         spot: spot(format!("{f}/thought-0"), 0),
       }],
     );

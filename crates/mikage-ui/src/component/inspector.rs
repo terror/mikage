@@ -20,7 +20,42 @@ pub(crate) const MIN_WIDTH: f32 = 360.0;
 
 pub(crate) const ROOM: f32 = 360.0;
 
+const SURFACES: [(&str, &str, &str, &Icon); 2] = [
+  ("terminal", "Terminal", "T", &glyph::TERMINAL),
+  ("diff", "Diff", "D", &glyph::FILE_DIFF),
+];
+
 pub(crate) const WIDTH: f32 = 540.0;
+
+fn add(theme: &Theme) -> El {
+  icon_button::icon_button(
+    theme,
+    "inspector-add",
+    &glyph::PLUS,
+    24.0,
+    "Add panel surface",
+  )
+  .radius(radius::MD)
+  .on_press(|_: &mut State, tx: &mut Tx| {
+    tx.popup_menu(
+      SURFACES.into_iter().fold(
+        PopupMenu::new(),
+        |menu, (id, name, key, _)| {
+          menu.item(
+            PopupItem::new(id, name)
+              .key_equivalent(key.to_lowercase().parse::<Shortcut>().unwrap()),
+          )
+        },
+      ),
+      "inspector-add",
+      |s: &mut State, picked, tx| {
+        if let Some(picked) = picked {
+          launch(s, picked, tx);
+        }
+      },
+    );
+  })
+}
 
 fn base(s: &State, theme: &Theme, thread: ThreadId) -> El {
   let p = theme.palette;
@@ -96,6 +131,14 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
 
   let path = diff.path().to_owned();
 
+  let (status, color, help) = match diff.status {
+    FileStatus::Added => (&glyph::FILE_PLUS, p.diff_add, "Added"),
+    FileStatus::Deleted => (&glyph::FILE_MINUS, p.diff_del, "Deleted"),
+    FileStatus::Copied | FileStatus::Modified | FileStatus::Renamed => {
+      (&glyph::FILE_DIFF, p.ink_secondary, "Modified")
+    }
+  };
+
   let chevron = if collapsed {
     &glyph::CHEVRON
   } else {
@@ -121,7 +164,12 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
         .hover_fill(p.fill_hover)
         .child(icon(chevron, 16.0).color(p.ink_tertiary)),
     )
-    .child(icon(&glyph::FILE, 16.0).color(p.ink_tertiary))
+    .child(
+      el()
+        .key(format!("change-{path}/status"))
+        .help(help)
+        .child(icon(status, 16.0).color(color)),
+    )
     .child(
       text(path)
         .font(typography::CAPTION)
@@ -183,7 +231,11 @@ pub(crate) fn inspector(
       )
   });
 
-  let body = if scope == Scope::Latest && s.turns(thread).is_empty() {
+  let shown = s.diff.tab == Visibility::Shown;
+
+  let body = if !shown {
+    launcher(theme)
+  } else if scope == Scope::Latest && s.turns(thread).is_empty() {
     note("inspector-empty", "No completed turns yet.")
   } else if s.diff.loading(thread) {
     note(
@@ -252,18 +304,8 @@ pub(crate) fn inspector(
         .gap(space::SPACE_1)
         .center_y()
         .window_drag()
-        .child(
-          row()
-            .key("inspector-tab")
-            .h(24.0)
-            .px(space::SPACE_2)
-            .gap(space::SPACE_1)
-            .center_y()
-            .radius(radius::SM)
-            .fill(p.fill_hover)
-            .child(icon(&glyph::FILE, 12.0).color(p.ink))
-            .child(text("Diff").font(typography::CAPTION).color(p.ink)),
-        )
+        .children(shown.then(|| tab(theme)))
+        .child(add(theme))
         .child(el().grow(1.0))
         .child(
           icon_button::icon_button(
@@ -290,9 +332,68 @@ pub(crate) fn inspector(
           .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
         ),
     )
-    .child(toolbar(s, theme, thread, loaded, now))
-    .children(error)
+    .children(shown.then(|| toolbar(s, theme, thread, loaded, now)))
+    .children(error.filter(|_| shown))
     .child(body)
+}
+
+pub(crate) fn launch(s: &mut State, surface: &str, tx: &mut Tx) -> bool {
+  match surface {
+    "diff" => s.show_diff(),
+    "terminal" => {
+      if let Some(id) = s.show_terminal() {
+        tx.focus_when_shown(format!("terminal-{id}"), false);
+      }
+    }
+    _ => return false,
+  }
+
+  true
+}
+
+fn launcher(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  col()
+    .key("inspector-launcher")
+    .w_full()
+    .grow(1.0)
+    .px(space::SPACE_6)
+    .pb(header::HEIGHT)
+    .center()
+    .child(
+      col()
+        .w_full()
+        .max_w(320.0)
+        .gap(space::SPACE_0_5)
+        .child(
+          text("Open a surface")
+            .font(typography::UI_STRONG)
+            .color(p.ink)
+            .align(Align::Center)
+            .w_full()
+            .mb(space::SPACE_3),
+        )
+        .children(SURFACES.into_iter().map(|(id, name, key, glyph)| {
+          row()
+            .key(format!("inspector-launch-{id}"))
+            .w_full()
+            .h(32.0)
+            .px(space::SPACE_2_5)
+            .gap(space::SPACE_2_5)
+            .center_y()
+            .radius(radius::MD)
+            .hover_fill(p.fill_hover)
+            .hover_motion(Anim::INSTANT, Anim::INSTANT)
+            .label(name)
+            .child(icon(glyph, 16.0).color(p.ink_secondary))
+            .child(text(name).font(typography::UI).color(p.ink).grow(1.0))
+            .child(keycap::keycap(theme, &[key]))
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+              launch(s, id, tx);
+            })
+        })),
+    )
 }
 
 fn look(theme: &Theme) -> DiffLook {
@@ -606,6 +707,47 @@ fn toolbar(
         });
       }),
     )
+}
+
+pub(crate) fn shortcut(s: &mut State, letter: &str, tx: &mut Tx) -> bool {
+  SURFACES
+    .into_iter()
+    .find(|(_, _, key, _)| key.eq_ignore_ascii_case(letter))
+    .is_some_and(|(id, ..)| launch(s, id, tx))
+}
+
+fn tab(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  row()
+    .key("inspector-tab")
+    .h(24.0)
+    .px(space::SPACE_2)
+    .gap(space::SPACE_1)
+    .center_y()
+    .radius(radius::SM)
+    .fill(p.fill_hover)
+    .hover_group()
+    .child(
+      el()
+        .key("inspector-tab-close")
+        .size(12.0, 12.0)
+        .label("Close Diff")
+        .help("Close Diff")
+        .child(
+          icon(&glyph::FILE_DIFF, 12.0)
+            .color(p.ink)
+            .group_opacity(1.0, 0.0),
+        )
+        .child(
+          icon(&glyph::CROSS, 12.0)
+            .color(p.ink)
+            .group_opacity(0.0, 1.0)
+            .pin(Some(0.0), Some(0.0), None, None),
+        )
+        .on_press(|s: &mut State| s.diff.tab = Visibility::Hidden),
+    )
+    .child(text("Diff").font(typography::CAPTION).color(p.ink))
 }
 
 pub(crate) fn totals(changes: &[FileChange]) -> (u64, u64) {

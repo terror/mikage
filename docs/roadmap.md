@@ -612,6 +612,9 @@ Features:
 - [Right panel and surfaces](parity.md#right-panel-framework), [Tab strip](parity.md#right-panel-framework),
   ["Open a surface" launcher](parity.md#right-panel-framework), [Add surface "+" menu](parity.md#right-panel-framework),
   [Close active tab (Mod+W)](parity.md#right-panel-framework) and [Toggle right panel](parity.md#right-panel-framework).
+  Started (`--scene launcher`): the Diff tab closes to the launcher, and "+"
+  and the launcher list Terminal T and Diff D. Left: the surface model, Files,
+  a terminal surface in the panel, ⌘T and ⌘W.
 - [Go to file picker](parity.md#file-browser-and-file-viewereditor) (⌘P).
 - [Filesystem RPCs](parity.md#file-browser-and-file-viewereditor), [Files surface](parity.md#file-browser-and-file-viewereditor), [File tree](parity.md#file-browser-and-file-viewereditor),
   [Markdown preview](parity.md#file-browser-and-file-viewereditor), [Open at line](parity.md#file-browser-and-file-viewereditor) and

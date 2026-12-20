@@ -15,6 +15,18 @@ pub(crate) enum Step<'a> {
 }
 
 impl<'a> Step<'a> {
+  pub(crate) fn flatten(steps: Vec<Self>) -> Vec<Self> {
+    steps
+      .into_iter()
+      .flat_map(|step| match step {
+        Self::Summary { calls, .. } => {
+          calls.into_iter().map(Self::Tool).collect::<Vec<Self>>()
+        }
+        Self::Thought { .. } | Self::Tool(_) => vec![step],
+      })
+      .collect()
+  }
+
   fn flush(steps: &mut Vec<Self>, pending: &mut Vec<Call<'a>>) {
     if pending.len() < 2 {
       steps.extend(pending.drain(..).map(Self::Tool));

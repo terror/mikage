@@ -120,6 +120,7 @@ Copy for common states:
 | Finished run | work summary | Worked for 41s · 9 steps |
 | Thought | work row | Thought for 12s (or "Thought" when no time is known) |
 | Finished tool calls | summary row | Ran 3 commands · 2 reads, 1 search |
+| Steps of a finished run | work-log group row | Changed 1 file, ran 1 command, and performed 1 other action |
 | Stopped by user | run footer | Run interrupted · Stopped by user |
 | Failed run | failed block | Failed after 0:12 |
 | Approval resolved | receipt | Allowed once · Run cargo test |
@@ -694,8 +695,15 @@ palette **[ok]** (feature `ansi-log`) would add colour.
 **Work summary (fold).** When the run ends, the group folds (`motion.settle`, rows below on
 `motion.reflow`) into one 28 row above the answer: "Worked for 41s · 9 steps ›" in `ui`
 `ink.secondary`, chevron rotating 90° on open, and a 1pt `line` rule under it. Open, it
-shows the thinking and summary rows and the text written between them, in order; only plans
-and the last reply sit below the rule. Edit rows and failed rows stay visible under the rule. A
+shows the text written between steps and, for each stretch of steps between two messages, one
+group row: an icon lane (the kind's glyph when every call is one kind, else the wrench), a
+sentence built from the two kinds that rank first (edits and commands, then reads, searches and
+fetches, then other tools), joined with "and" or a serial comma and ended by "performed N other
+actions" for the rest ("Changed 1 file, ran 1 command, and performed 1 other action"; counts
+of edits and reads are distinct files), and the time the run started at the right in
+`caption` `ink.tertiary`. A group row is closed by default and opens to its thoughts and
+calls on the rail, one row each, in order. A stretch with only thoughts shows its thought rows
+without a group. Only plans and the last reply sit below the rule. Edit rows and failed rows stay visible under the rule. A
 run with no work items shows no summary. Failed and stopped runs never fold: the last rows
 stay so you can see where it stopped. Built from `Collapsible::new(..).ghost().arrow_end()`
 **[ok]**.
@@ -1018,10 +1026,18 @@ row.
 
 ### 9.21 Inspector and diffs
 
-- `SplitView::inspector`, `surface.recessed`, 48 header with tabs "Diff  D" and "Run  R"
-  (`SegmentedControl::as_tabs()` **[ok]**) and a close icon button.
+- `SplitView::inspector`, `bg.page`, a 52 bar holding the tab strip, then maximize, the terminal
+  toggle and the panel toggle at the right. The strip has one tab, "Diff" (24 tall, `fill.hover`,
+  file-diff glyph that turns into a close cross on hover, "Close Diff"), then a 24 "+" icon
+  button, "Add panel surface", whose menu lists Terminal T and Diff D.
+- With the Diff tab closed the panel shows the launcher: "Open a surface" in `ui-strong` `ink`,
+  centred over a 320 wide list of 32 rows (16 glyph in `ink.secondary`, name in `ui` `ink`,
+  keycap at the right): Terminal T opens the terminal drawer, Diff D reopens the tab. The bare
+  letters work while nothing editable has focus. Showing the panel again (⌘D) reopens Diff.
 - **Diff**: changed files (`FileTree` **[ok]**) above stacked `DiffView` **[ok]** in unified mode,
-  `mono`, sticky file headers in `label` with counts, monochrome colours from 4.6 (set through
+  `mono`, sticky file headers in `label` with counts and a status glyph before the path: file-plus
+  in `diff.add` for an added file, file-minus in `diff.del` for a deleted one, file-diff in
+  `ink.secondary` otherwise (no square status badges), monochrome colours from 4.6 (set through
   `TextRoles.added/removed` **[ok]**; line fills from the kit **[verify]**, fallback: tinted
   mode). Empty: "No changes yet" in `title` and "The diff appears when an agent edits a file." in
   `ui` `ink.secondary`. **[protocol]** per-worktree diffs.
@@ -1134,6 +1150,12 @@ See 9.19.
 Offline: banner (9.18) plus every live glyph `Unknown`. Failed run: inline block (9.8). A failed
 command: toast (9.17). Never a modal alert, except confirming Close on a thread with a running
 run, which uses a `Dialog` with "Stop and close" (danger) and "Cancel".
+
+### 10.8 Settings
+
+A window over the scrim, 40 from the top and bottom edges and at least 40 from the sides, at
+most 1280 wide and centred, `radius-xl`: a 240 nav on `bg.sidebar`, a 1pt seam, then the
+48 header ("Settings / PANE" and close) over the pane, whose content column is at most 848.
 
 ## 11. Motion
 
@@ -1499,11 +1521,12 @@ an order that matters is a method, never a derived `Ord`.
 | `Placement` | `Composer`, `Inbox`: where an approval face is drawn |
 | `SendState` | `Empty`, `Queue`, `Send`, `Stop`, `Stopping` |
 | `Status` | `Failed`, `Idle`, `NeedsYou`, `Stopped`, `Unknown`, `Unread`, `Working`; `of_thread`, `rank` (section 8's priority), `word` |
+| `Tally` | calls per `WorkKind` in first-seen order for a work-log group row; `Display` → "Changed 1 file and ran 1 command" |
 | `ThreadRow` | `id`, `meta`, `selected`, `status`, `title` |
 | `WorkKind` | `Edit`, `Fetch`, `Other`, `Read`, `Run`, `Search`; `infer(title)` |
 
 Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
-`WorkKind::infer`, `Activity::label`, `ComposerFace` choice (including focus safety),
+`WorkKind::infer`, `Activity::label`, `Tally`'s sentence, `ComposerFace` choice (including focus safety),
 `option_order` and elapsed formatting.
 
 ### 16.5 Tests and scenes
@@ -1516,7 +1539,8 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
   `question-answered`, `failed`,
-  `offline`, `inbox`, `automations`, `automations-picker`, `no-projects`, `palette`, `inspector`, `picker`, `picker-setup`,
+  `offline`, `inbox`, `automations`, `automations-picker`, `no-projects`, `palette`, `inspector`, `launcher`, `worklog`,
+  `picker`, `picker-setup`,
   `sidebar` (grouped, one project collapsed) and `sidebar-flat`.
   Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.
 - Headless tests drive components by key (`runtime.find("approval-{id}/allow-once")`) and assert
