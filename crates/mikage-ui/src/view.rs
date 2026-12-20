@@ -363,6 +363,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       }
       Key::Enter | Key::Tab => {
         if s.complete(chosen) {
+          tx.focus("composer", false);
           return true;
         }
       }
@@ -2055,6 +2056,35 @@ mod tests {
     assert!(key(&mut state, Key::Command('a'), true, true));
 
     assert_eq!(state.selection, waiting);
+  }
+
+  #[test]
+  fn slash() {
+    #[track_caller]
+    fn case(completion: Key) {
+      let mut state = State::new();
+
+      scene::slash(&mut state);
+
+      let mut runtime = runtime(state);
+
+      runtime.hooks.on_key_capture = Some(super::key);
+
+      press(&mut runtime, "composer");
+
+      for key in [completion, Key::Text("foo".into())] {
+        runtime.key(KeyEvent {
+          key,
+          mods: Mods::default(),
+        });
+        runtime.frame(1.0 / 60.0);
+      }
+
+      assert_eq!(runtime.state.composer.text, "/review foo");
+    }
+
+    case(Key::Enter);
+    case(Key::Tab);
   }
 
   #[test]

@@ -3657,12 +3657,14 @@ Behaviour:
   match.
 - Up and Down move, Enter or Tab insert `/NAME` or `@PATH` followed by a space,
   Escape dismisses the menu for the current text. Clicking a row inserts it.
+  Either way the composer keeps focus, so typing goes on after the insert.
 
 Verify: `--scene slash`; or UI script: type `@`, wait, Tab; read `composer`.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::completions`
+- `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
 
 **`app.composer.strip`** Show harness problems and worktree setup.
 
