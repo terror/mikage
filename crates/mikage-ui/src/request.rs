@@ -37,6 +37,10 @@ pub(crate) enum Request {
   Diff(ThreadId, DiffOptions),
   EndSession(SessionId),
   Files(ProjectId, Option<ThreadId>),
+  Fork {
+    run: Option<RunId>,
+    thread: ThreadId,
+  },
   Open(Utf8PathBuf),
   OpenAutomation(AutomationId),
   Pin {

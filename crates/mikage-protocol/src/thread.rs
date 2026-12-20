@@ -9,6 +9,7 @@ pub struct Thread {
   pub changes: Vec<FileChange>,
   pub commit: Option<CommitState>,
   pub config: BTreeMap<String, String>,
+  pub fork: Option<Fork>,
   pub harness: Option<HarnessName>,
   pub parent: Option<ThreadId>,
   pub paused: bool,

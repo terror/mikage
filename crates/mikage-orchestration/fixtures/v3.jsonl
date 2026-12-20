@@ -65,6 +65,7 @@
 {"type":"run-completed","id":"00000000-0000-0000-0000-000000000009","stop_reason":"refusal","transcript":[{"type":"message","text":"foo"},{"type":"plan","entries":[{"content":"foo","status":"completed"},{"content":"foo","status":"in-progress"},{"content":"foo","status":"pending"}]},{"type":"thought","text":"foo"},{"type":"tool-call","detail":{"content":[{"type":"diff","new":"foo","old":"bar","path":"/baz"},{"type":"terminal","id":"foo"},{"type":"text","text":"foo"}],"input":"foo","kind":"edit","locations":["/foo"]},"id":"foo","status":"completed","title":"bar"}]}
 {"type":"thread-viewed","run":"00000000-0000-0000-0000-000000000009","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-rewound","run":"00000000-0000-0000-0000-000000000009","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"thread-forked","id":"00000000-0000-0000-0000-000000000003","run":"00000000-0000-0000-0000-000000000008"}
 {"type":"run-queued","id":"00000000-0000-0000-0000-000000000010","prompt":"foo","steer":true,"thread":"00000000-0000-0000-0000-000000000002"}
 {"type":"task-created","child":"00000000-0000-0000-0000-000000000002","id":"00000000-0000-0000-0000-000000000001","parent":"00000000-0000-0000-0000-000000000001","parent_run":"00000000-0000-0000-0000-000000000009","run":"00000000-0000-0000-0000-000000000010","title":"foo"}
 {"type":"task-created","child":"00000000-0000-0000-0000-000000000002","id":"00000000-0000-0000-0000-000000000002","parent":"00000000-0000-0000-0000-000000000001","parent_run":"00000000-0000-0000-0000-000000000009","run":"00000000-0000-0000-0000-000000000010","title":"foo"}
@@ -113,6 +114,7 @@
 {"type":"setting-changed","key":"harness.foo.text-model","scope":"global","value":"bar"}
 {"type":"setting-changed","key":"text.titles","scope":"global","value":false}
 {"type":"add-worktree","base":"foo","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"add-worktree","base":"foo","checkpoint":"bar","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","pr":true,"push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"delete-worktree","root":"/foo","thread":"00000000-0000-0000-0000-000000000001","worktree":"/bar"}

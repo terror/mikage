@@ -31,13 +31,13 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
 | [Composer](#composer) | 10 | 30 | 38 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 21 | 29 | 27 | 0 | 5 | 82 |
-| [Providers](#providers) | 8 | 44 | 31 | 3 | 1 | 87 |
-| [Git](#git) | 10 | 40 | 149 | 1 | 4 | 204 |
+| [Transcript](#transcript) | 22 | 30 | 25 | 0 | 5 | 82 |
+| [Providers](#providers) | 8 | 44 | 30 | 4 | 1 | 87 |
+| [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 27 | 83 | 8 | 0 | 120 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 105 | 264 | 532 | 24 | 35 | 960 |
+| **Total** | 106 | 266 | 528 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
@@ -217,7 +217,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **/usage-limits** (niche). No usage data from adapters.
 - `missing` **/goal** (niche). No standing-goal concept; a harness that advertises `/goal` gets it as plain prompt text.
 - `missing` **/side and /btw** (common). No side chats.
-- `missing` **/fork** (common). No fork command or action.
+- `missing` **/fork** (common). No built-in slash commands; the same fork is `Fork from last response` in the thread menu and palette (`app.fork`).
 - `missing` **/clear (fresh session)** (common). No way to start a fresh session in a thread; a harness that advertises its own `/clear` gets it as text.
 
 ### Attachments and context
@@ -299,7 +299,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `done` **Live working indicator** (core). A running run opens with `run-ID/working` "Working for {prose}", ticking each second, over a rule, then a shimmering "Thinking" row until the first output and the live steps; "Stopping…" and "Not responding to stop" with Force stop take its place after a stop (`crates/mikage-ui/src/component/transcript.rs`, `app.transcript`, `app.stop`, design §10.4). The composer keeps its placeholder and only the send button turns into Stop. The worktree notice above the composer shows "Creating worktree" / "Setting up" / "Worktree setup failed" (`app.composer.strip`). No "Compacting" variant (see Context compaction row).
 - `done` **Thinking row** (core). Live thought shows the blinking eyes and a "Thinking" shimmer with a 3-line tail; finished, it is a "Thought" disclosure that opens to the text on the rail (`crates/mikage-ui/src/component/work.rs`, `--scene thinking`). Consecutive thoughts are not merged into "Thought (×N)".
 - `missing` **Context compaction row** (common). No compaction event in `AgentEvent`/`Item` (`crates/mikage-protocol/src/item.rs`); `/compact` is only passed through as the harness's own slash command.
-- `partial` **Lifecycle rows** (common). Task rows under the run that delegated (`crates/mikage-ui/src/component/task.rs`) show "TITLE · Working / Waiting for you / Done / Failed / Cancelled" and open the child thread (`task.delegate`); cancelled and queued runs get a "Cancelled"/"Queued" note (`transcript.rs`). Stopped runs show "Run interrupted · Stopped by user" with Retry (`app.retry`). Missing: fork markers, a "New session" divider, and a handoff row although `run.handoff` exists server-side; no "Show N more" for long groups.
+- `partial` **Lifecycle rows** (common). Task rows under the run that delegated (`crates/mikage-ui/src/component/task.rs`) show "TITLE · Working / Waiting for you / Done / Failed / Cancelled" and open the child thread (`task.delegate`); cancelled and queued runs get a "Cancelled"/"Queued" note (`transcript.rs`). Stopped runs show "Run interrupted · Stopped by user" with Retry (`app.retry`). Forks show "Forked from conversation" with "Open source conversation" after the inherited turns, and the source shows "Conversation fork" with "Open fork" after the forked turn (`transcript.rs`, `app.fork`). Missing: a "New session" divider, and a handoff row although `run.handoff` exists server-side; no "Show N more" for long groups.
 - `partial` **Parent thread link** (niche). A child thread's first run reads "From TITLE" above the bubble (`transcript.rs`), but it is plain text, not a link, and has no environment.
 
 ### User messages
@@ -329,9 +329,9 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 
 ### Message actions
 
-- `partial` **Assistant meta row** (core). Hover on a finished run's last message reveals `run-ID/meta` with Copy, "Reply to this response" and the day-aware finish time (`transcript.rs`). No Fork or Read aloud; non-normal endings show in the run footer ("Stopped", "Hit the token limit", `transcript.rs`) rather than as a badge in the row.
+- `partial` **Assistant meta row** (core). Hover on a finished run's last message reveals `run-ID/meta` with Copy, "Reply to this response", "Fork from this response" and the day-aware finish time (`transcript.rs`). No Read aloud; non-normal endings show in the run footer ("Stopped", "Hit the token limit", `transcript.rs`) rather than as a badge in the row.
 - `done` **Copy message** (core). `run-ID/copy-reply` copies the message source and swaps to a check with "Copied" for a second (`transcript.rs`; `state.rs::copied`).
-- `missing` **Fork from this response** (core). No fork command, event or UI (no `fork` anywhere in `crates/`).
+- `partial` **Fork from this response** (core). `run-ID/fork` on a finished reply of the thread's own runs creates "TITLE fork" with the conversation up to that reply and opens it; the fork starts with the inherited turns and a "Forked from conversation" row with "Open source conversation" (`thread.fork`, `app.fork`, `--scene fork`). Offered for every harness, since the fork's first session gets the conversation as a handoff. Missing: the icon's pulse while the fork is made, and the right panel's Lineage section.
 - `partial` **Reply to this response** (common). `run-ID/reply` quotes the reply into the composer as a Markdown blockquote and focuses it; only offered on finished runs (`transcript.rs`, `state.rs::quote`). No "Replying to {preview}" banner with an X; the quote is ordinary draft text.
 - `done` **Edit from here (rewind)** (core). `run-ID/edit` opens `rewind-dialog` "Edit from here?" with Cancel, "Revert files too" and "Revert and keep changes"; busy threads get "Interrupt the current turn before reverting checkpoints." (`crates/mikage-ui/src/component/rewind.rs`, `state.rs`; `app.rewind`, `thread.rewind`, `tests/ui.rs::rewind`). "Revert files too" is hidden rather than disabled without a checkpoint, and the body copy differs.
 - `missing` **Read aloud** (niche). No speech support.
@@ -401,7 +401,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `missing` **Title links** (niche). No title generation to feed.
 - `missing` **Regenerate title** (common). No action in the thread menu or palette (`app.thread-menu`).
 - `missing` **Thread title instructions** (niche). No setting.
-- `missing` **Fork titles** (common). No forks.
+- `done` **Fork titles** (common). A fork is titled "TITLE fork" at once and can be renamed (`thread.fork`); it is not retitled from its first prompt.
 
 ### Accessibility
 
@@ -416,7 +416,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 - `partial` **Built-in drivers** (core). 8 built-ins in `harnesses.toml` (`antigravity`, `claude-code`, `codex`, `cursor`, `fx`, `kiro`, `opencode`, `pi`) plus any ACP agent added in `DIR/harnesses.toml` (`server.harness-config`, `src/harness_config.rs`), each with a display label (`Claude`, `Codex`, `OpenCode`...) and an `enabled` key; a disabled harness is recorded as `disabled`, not probed, left out of the picker rail and refused for new work (`harness.probe`). Missing: Muse Code, an ACP Registry driver, the reference's defaults (only Codex and Claude on; every mikage built-in is on until the app can switch them), featured vs "Show more", the Kiro "Early Access" badge. Brand marks: Claude in its colour; Antigravity, Codex, Cursor, fx, Kiro, OpenCode and Pi in ink.
 - `different` **Launch protocol per driver** (core). AGENTS.md Map: adapters are "ACP over stdio, pi over its RPC mode. Native messages become `ProviderEvent`s here and nowhere else." So Claude runs as `npx -y @agentclientprotocol/claude-agent-acp`, Codex as `codex-acp`, OpenCode as `opencode acp` (not the SDK, `codex app-server` or the HTTP server); launch arguments are `args` (`harness.acp`). Real gaps inside that design: ACP is v1 only (`crates/mikage-provider-acp/src/acp.rs` rejects any other version, no v2 negotiation), and launch `args` go to `npx`, not to the underlying CLI.
-- `partial` **Capability matrix** (core). Each adapter's `Session::capabilities` (`crates/mikage-protocol/src/capability.rs`: `Configure`, `Steer`, `LoadSession`, `ListSessions`, `ImagePrompts`, `AudioPrompts`, `EmbeddedContext`, `McpHttp`, `McpSse`) is recorded on `session-started` and read by clients from `Session.capabilities`; the server chooses native steer or interrupt-and-restart by `Steer` (`harness.session`, `run.steer`), and the provider `conformance` test checks each declaration. Pi declares `Steer` and `Configure`; ACP agents what `initialize` advertises plus `Configure` when they report options or modes. No flags yet for rollback, fork, compaction, plan toggle, context window or supported runtime modes, and the app does not read them.
+- `partial` **Capability matrix** (core). Each adapter's `Session::capabilities` (`crates/mikage-protocol/src/capability.rs`: `Configure`, `Steer`, `LoadSession`, `ListSessions`, `ImagePrompts`, `AudioPrompts`, `EmbeddedContext`, `McpHttp`, `McpSse`) is recorded on `session-started` and read by clients from `Session.capabilities`; the server chooses native steer or interrupt-and-restart by `Steer` (`harness.session`, `run.steer`), and the provider `conformance` test checks each declaration. Pi declares `Steer` and `Configure`; ACP agents what `initialize` advertises plus `Configure` when they report options or modes. No flags yet for rollback, compaction, plan toggle, context window or supported runtime modes, and the app does not read them.
 - `partial` **Version compatibility gating** (core). A `versions` policy per harness (`broken`, `unsupported`, `limited` ranges in `harnesses.toml`, built in for Antigravity, fx, Kiro and Pi from the same ranges) gives each probe a verdict, `supported`, `limited`, `unsupported` or `broken` (`crates/mikage-provider/src/versions.rs`, `server.harness-config`, `harness.probe`). For the Claude and Codex ACP adapters the version is the adapter's, not the CLI's, so they carry no policy. Missing: recommended versions and "Update available", update-required models.
 
 ### Settings, Providers page
@@ -489,13 +489,13 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `done` **Native resume** (core). ACP `session/load` when the agent advertises `loadSession` (`acp.rs`), Pi `--session-id` (`pi.rs`); otherwise the first turn carries a handoff (`run.handoff`, `orchestrator.rs`, `1794`). Tests `orchestrator.rs::resume`, `tests/restart.rs::restart`.
 - `missing` **Fresh session (/clear)** (common). No `/clear`, "New session" divider or "Restart agent session"; only rewind clears native ids (`thread.rewind`, `orchestrator.rs`).
 - `different` **Provider switch with portable handoff** (core). AGENTS.md invariant 7: "A thread is locked to one harness" (`StateError`, `orchestrator.rs::harness_locked`). The handoff text a switch would need already exists (`run.handoff`).
-- `missing` **Fork** (common). No fork action on replies.
+- `different` **Fork** (common). AGENTS.md Map: adapters speak ACP and Pi RPC, and ACP `session/fork` is unstable, so mikage never forks a native session: a fork (`thread.fork`) is a new thread whose first session gets the inherited conversation as a handoff (`run.handoff`), the reference's portable-context path.
 - `missing` **Native session import** (niche). `Capability::ListSessions` is detected (`capability.rs`) and never used.
 - `partial` **Rollback and checkpoints** (common). `thread.rewind` restores the run's checkpoint (`run.checkpoint`) and opens a fresh session carrying the kept turns, which is the reference's ACP behaviour. Native conversation rollback for Claude and Codex is unavailable because both run over ACP.
 
 ### Turn lifecycle
 
-- `done` **Send and stream** (core). `run.send`, `run.stream`, `app.composer.submit`, `app.transcript` (working timer, thoughts, streamed text, send turns into stop, `app.stop`). Replies offer copy, reply and time; no fork icon.
+- `done` **Send and stream** (core). `run.send`, `run.stream`, `app.composer.submit`, `app.transcript` (working timer, thoughts, streamed text, send turns into stop, `app.stop`). Replies offer copy, reply, fork and time.
 - `partial` **Steer while running** (core). ⌘Enter in the composer (`app.composer.queue`), `t send --steer` and `send_message` with `delivery: interrupt` steer the running run (`run.steer`), and the steered prompt runs next, ahead of queued ones. Pi steers natively: the prompt goes into the running turn and the steered run takes over when the agent reads it. ACP agents, which cannot, restart: the running run is cancelled and the prompt sent (`orchestrator.rs`, chosen by the session's `Steer` capability). Missing: the "Steer" tag and "Steer · waiting to be read" badge, the curved-arrow send icon, and backgrounding long shells or subagents.
 - `partial` **Queue while running** (core). The server queues a run sent while another runs (`run.queue`, `orchestrator.rs`), the CLI can do it (`t send`), and queued runs can be cancelled (`run.cancel`) and show a note (`app.transcript`). The app's composer blocks sending while running; no queued bubble, edit, reorder or send-now.
 - `done` **Stop and resume** (core). Stop by Escape or the stop button (`app.stop`, `run.cancel`), footer `Stopped` (`app.transcript`). A stop pauses the runs queued behind it until Resume or the next send (`run.resume`, `app.composer.queue`).
@@ -533,7 +533,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Native events to timeline
 
-- `partial` **Timeline item mapping** (core). `Item` has `message`, `thought`, `tool-call` (kind, input, content, diff, locations) and `plan` (`crates/mikage-protocol/src/item.rs`, `normalize.rs`); approvals, questions and tasks are separate rows. Missing: assistant phases, user-message intents (steer, queued), checkpoint and interrupt items, system notices, errors, compaction, handoff, fork, subagent, dynamic tool, usage.
+- `partial` **Timeline item mapping** (core). `Item` has `message`, `thought`, `tool-call` (kind, input, content, diff, locations) and `plan` (`crates/mikage-protocol/src/item.rs`, `normalize.rs`); approvals, questions and tasks are separate rows. Missing: assistant phases, user-message intents (steer, queued), checkpoint and interrupt items, system notices, errors, compaction, handoff, subagent, dynamic tool, usage.
 - `missing` **MCP startup failures** (common). None; an agent's MCP failures are visible only in its stderr log (`server.logs`).
 
 ### Per-provider quirks
@@ -644,7 +644,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **Restore-isolation safety check** (niche). Blocks file restore while any queued or running run uses the same worktree (orchestrator.rs, `rewind_shared`); idle side chats and subagent rules do not apply (no side chats).
 - `missing` **Multi-repo rewind and skipped repositories** (niche). Single-repo projects only.
 - `different` **Provider-native revert (Codex)** (niche). ACP and Pi offer no way to cut an agent's history back to a turn, so rewind ends the session and the next prompt opens a fresh session whose first turn carries the kept turns as a handoff (flows.md `thread.rewind`, `run.handoff`). Codex runs over the ACP adapter, not its native thread API.
-- `missing` **Fork from this response** (common). No fork; ACP `session/fork` is unstable.
+- `partial` **Fork from this response** (common). `run-ID/fork` creates "TITLE fork" from that run and opens it (`thread.fork`, `app.fork`); its worktree is a new branch at the run's end checkpoint, with the turn's changes uncommitted. Shown for every harness (handoff, not a native fork). Missing: the pulse while forking and the "did not reach this client" error.
 
 ### Diff pane, diff statistics and inline review comments
 
@@ -1224,7 +1224,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 - `done` **WebSocket RPC at /ws** (core). One WebSocket per client authenticated by `Authorization: Bearer` on the upgrade (`server.auth`, crates/mikage-server/src/peer.rs), carrying commands, subscribe and shutdown (`server.commands`, `server.subscribe`). No cookie or ticket flow because there are no browser clients; per-method scopes are tracked under Authorization scopes.
 - `partial` **Every RPC method** (core). 21 command types plus `subscribe` and `shutdown` (`server.commands`) against 281 methods. Present in kind: orchestration dispatch, diff, files, branches, harnesses. Absent namespaces: server/config, auth and access, projects fs read/write/search, vcs/git, provider install/auth, terminal (mikage runs terminals in the app, crates/mikage-ui/src/pty.rs), preview, device, PRs, issues.
-- `partial` **Orchestration commands** (core). Receipted commands exist (`server.receipts`, Invariant 1): create/close/rename/pin/unpin/view/archive/unarchive/snooze/wake/delete thread, send/prompt/cancel, resolve, configure, delegate, message, commit, open-pull-request, rewind, open-project, start/end-session. Missing: mark-unread, pin reorder, tags/groups, fork, provider switch, queue resume, PR/issue link and watch, force-stop, workspace move.
+- `partial` **Orchestration commands** (core). Receipted commands exist (`server.receipts`, Invariant 1): create/close/rename/pin/unpin/view/archive/unarchive/snooze/wake/delete/fork thread, send/prompt/cancel, resolve, configure, delegate, message, commit, open-pull-request, rewind, open-project, start/end-session. Missing: mark-unread, pin reorder, tags/groups, provider switch, queue resume, PR/issue link and watch, force-stop, workspace move.
 - `partial` **HTTP routes** (core). The WS listener answers only the upgrade; MCP has its own loopback port with `/mcp` (`mcp.listener`, crates/mikage-mcp/src/listener.rs). Most reference routes serve its web app, OAuth, Connect, guests and voice; the ones mikage needs are a pre-auth environment descriptor, a pairing exchange and (later) attachment upload.
 - `missing` **Environment descriptor** (common). Identity is only the `hello` (build, pid, version) sent after a successful bearer handshake (peer.rs, `server.auth`); no stable environment id or name.
 - `different` **Static web app and dev proxy** (common). AGENTS.md: mikage is a native control plane whose server "serves the desktop app and CLI over a WebSocket"; the browser build runs only against the demo `Remote` (AGENTS.md, `crates/mikage-web`).
@@ -1323,7 +1323,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `done` **Per-session MCP server** (core). Streamable HTTP at `http://127.0.0.1:PORT/mcp`, a token per session revoked when it ends, a stdio bridge for agents without HTTP MCP (`mcp.listener`, `mcp.credentials`, `mcp.bridge`, `cli.mcp-bridge`; AGENTS.md invariant 8; crates/mikage-mcp/src/listener.rs, credentials.rs, bridge.rs). Contextual hiding is moot with mikage's small tool set.
 - `done` **Deferred tool exposure** (common). `exposure = "proxy"` lists only `cancel_task`, `delegate_task`, `tool_search` (at most 10 results, crates/mikage-mcp/src/registry.rs) and `tool_call` (`mcp.exposure`). Not present: a dynamic mode that adds found tools to the list, and an always-load hint.
 - `partial` **Tool access by mode** (core). Each call resolves the caller session's thread and project from its token, and tools act only within the caller's project and task family (crates/mikage-tools/src/lib.rs `descends`; `mcp.send_message`, `mcp.cancel_task`); failures are tool errors, not protocol errors (lib.rs `failure`). A child started with `delegate_task` runs with at most its parent session's `mode`: the same value when its harness offers it, else the closest lower-ranked mode, else its most restrictive (`task.delegate`, crates/mikage-protocol/src/config_option.rs `ceiling`). Missing: `create_automation` and `update_automation` take no ceiling, so a plan-mode session can schedule runs in new threads at their harness's default mode; the ranking knows only the built-in adapters' mode values, and Pi's `auto` (which never asks) ranks with Claude Code's `auto`.
-- `partial` **Every tool with its parameters** (core). 5 tools (`delegate_task`, `cancel_task`, `list_threads`, `read_thread`, `send_message`; crates/mikage-tools/src/lib.rs) plus `tool_search`/`tool_call`, against 105. Most missing toolkits belong to other areas (worktrees, PRs, issues, preview, workflows). Platform-relevant gaps: `task_status`, `thread_wait`, `send_to_user`, `request_secret`, `environment_read`, `mcp_servers_read`.
+- `partial` **Every tool with its parameters** (core). 12 tools (`cancel_task`, `commit_changes`, `create_automation`, `create_pull_request`, `delegate_task`, `fork_thread`, `list_automations`, `list_threads`, `read_thread`, `send_message`, `triage_thread`, `update_automation`; crates/mikage-tools/src/lib.rs) plus `tool_search`/`tool_call`, against 105. `fork_thread` is the reference's `thread_transfer` `fork` (`mcp.fork_thread`); `merge_back` and `status` are missing. Most missing toolkits belong to other areas (worktrees, PRs, issues, preview, workflows). Platform-relevant gaps: `task_status`, `thread_wait`, `send_to_user`, `request_secret`, `environment_read`, `mcp_servers_read`.
 - `missing` **User MCP servers for agents** (common). Sessions get only mikage's own server (crates/mikage-provider-acp/src/acp.rs; Pi via env in crates/mikage-provider-pi/src/pi.rs). User servers come only from each harness's own config.
 
 ### Telemetry, privacy and diagnostics

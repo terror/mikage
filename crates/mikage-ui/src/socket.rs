@@ -132,6 +132,10 @@ impl Socket {
         let files = client.files(project, thread).await?;
         outbox.send(Message::Files((project, thread), files));
       }
+      Request::Fork { run, thread } => {
+        let fork = client.fork_thread(thread, run).await?;
+        outbox.send(Message::Select(Selection::Thread(fork)));
+      }
       Request::Open(root) => {
         let project = client.open_project(&root).await?;
         outbox.send(Message::Select(Selection::Project(project)));

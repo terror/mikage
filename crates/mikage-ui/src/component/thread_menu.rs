@@ -38,6 +38,11 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
         format!("New thread on {branch}"),
       ));
     }
+
+    first.push(
+      PopupItem::new("fork", "Fork from last response")
+        .enabled(s.forkable(id).is_some()),
+    );
   }
 
   let open = thread.state == ThreadState::Open;
@@ -130,6 +135,7 @@ pub(crate) fn pick(
       tx.focus_when_shown("composer", false);
     }
     "find" => s.open_find(tx),
+    "fork" => s.fork(id, None),
     "path" => {
       if let Some(thread) = s.model.threads().get(&id) {
         tx.copy(thread.worktree.to_string());

@@ -47,7 +47,7 @@ impl Show {
 
     println!("{}\n{}", thread.title, thread.worktree);
 
-    for ShownRun { run, .. } in runs.iter().filter(|shown| !shown.run.rewound) {
+    for (_, run) in remote.state.conversation(self.thread) {
       println!("\n> {}", run.prompt);
 
       for attachment in &run.attachments {

@@ -202,6 +202,10 @@ pub enum Event {
   ThreadDeleted {
     id: ThreadId,
   },
+  ThreadForked {
+    id: ThreadId,
+    run: RunId,
+  },
   ThreadPinned {
     id: ThreadId,
   },

@@ -65,6 +65,11 @@ pub enum Command {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     thread: Option<ThreadId>,
   },
+  ForkThread {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    run: Option<RunId>,
+    thread: ThreadId,
+  },
   Harnesses,
   Message {
     from: ThreadId,

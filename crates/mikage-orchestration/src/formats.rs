@@ -457,6 +457,10 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
   events.extend([
     Event::ThreadViewed { run: id(9), thread },
     Event::ThreadRewound { run: id(9), thread },
+    Event::ThreadForked {
+      id: id(3),
+      run: id(8),
+    },
     Event::RunQueued {
       attachments: Vec::new(),
       id: id(10),
@@ -643,6 +647,12 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
   let effects = vec![
     Effect::AddWorktree {
       base: Some("foo".into()),
+      checkpoint: None,
+      thread,
+    },
+    Effect::AddWorktree {
+      base: Some("foo".into()),
+      checkpoint: Some("bar".into()),
       thread,
     },
     Effect::Commit {

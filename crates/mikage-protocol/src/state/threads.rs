@@ -119,6 +119,7 @@ impl State {
         changes: Vec::new(),
         commit: None,
         config: BTreeMap::new(),
+        fork: None,
         harness: None,
         parent,
         paused: false,
@@ -173,9 +174,19 @@ impl State {
       .tasks
       .retain(|_, task| task.parent != id && task.child != id);
 
+    let runs = &self.runs;
+
     for thread in self.threads.values_mut() {
       if thread.parent == Some(id) {
         thread.parent = None;
+      }
+
+      if thread.fork.as_ref().is_some_and(|fork| fork.thread == id) {
+        thread.fork = None;
+      }
+
+      if let Some(fork) = &mut thread.fork {
+        fork.runs.retain(|run| runs.contains_key(run));
       }
     }
 
@@ -188,6 +199,57 @@ impl State {
         automation.thread = None;
       }
     }
+
+    Ok(())
+  }
+
+  pub(super) fn thread_forked(
+    &mut self,
+    id: ThreadId,
+    run: RunId,
+  ) -> Result<(), StateError> {
+    let target = self.run(run)?;
+
+    ensure! {
+      !target.state.is_active(),
+      state_error::RunActive { id: run },
+    }
+
+    ensure! {
+      !target.rewound,
+      state_error::RunRewound { id: run },
+    }
+
+    let source = target.thread;
+
+    ensure! {
+      self.open_thread(id)?.fork.is_none()
+        && !self.runs.values().any(|run| run.thread == id),
+      state_error::ThreadNotEmpty { id },
+    }
+
+    let mut runs = self
+      .conversation(source)
+      .into_iter()
+      .map(|(id, _)| id)
+      .collect::<Vec<RunId>>();
+
+    runs.truncate(runs.iter().position(|id| *id == run).unwrap() + 1);
+
+    let Thread {
+      config, harness, ..
+    } = self.threads[&source].clone();
+
+    let thread = self.thread(id)?;
+
+    thread.config = config;
+
+    thread.fork = Some(Fork {
+      runs,
+      thread: source,
+    });
+
+    thread.harness = harness;
 
     Ok(())
   }

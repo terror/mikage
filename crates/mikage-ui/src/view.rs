@@ -2380,6 +2380,7 @@ mod tests {
       [
         "Find in thread".into(),
         format!("New thread on mikage/{thread}"),
+        "Fork from last response".into(),
         "Pin thread".into(),
         "Snooze thread".into(),
         "Settle thread".into(),

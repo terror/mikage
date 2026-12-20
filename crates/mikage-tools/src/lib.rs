@@ -3,7 +3,7 @@ use {
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Command, CommandId, CronError,
-    HarnessName, Item, Response, Run, RunState, Schedule, State, TaskId,
+    HarnessName, Item, Response, Run, RunId, RunState, Schedule, State, TaskId,
     TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
   },
   rmcp::{
@@ -26,9 +26,9 @@ use {
 pub use self::{
   cancel_task::CancelTask, commit_changes::CommitChanges,
   create_automation::CreateAutomation, create_pull_request::CreatePullRequest,
-  delegate_task::DelegateTask, list_automations::ListAutomations,
-  list_threads::ListThreads, read_thread::ReadThread,
-  send_message::SendMessage, tool_error::ToolError,
+  delegate_task::DelegateTask, fork_thread::ForkThread,
+  list_automations::ListAutomations, list_threads::ListThreads,
+  read_thread::ReadThread, send_message::SendMessage, tool_error::ToolError,
   triage_thread::TriageThread, update_automation::UpdateAutomation,
 };
 
@@ -45,6 +45,7 @@ mod commit_changes;
 mod create_automation;
 mod create_pull_request;
 mod delegate_task;
+mod fork_thread;
 mod list_automations;
 mod list_threads;
 mod read_thread;
@@ -65,7 +66,7 @@ pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
   (delegate_task), check on threads (list_threads, read_thread), message the \
   thread that started you or threads you started (send_message), cancel \
   tasks you started (cancel_task), archive, snooze, wake or delete threads \
-  (triage_thread), commit this thread's changes or open a pull request for \
+  (triage_thread), fork a thread from one of its responses (fork_thread), commit this thread's changes or open a pull request for \
   them (commit_changes, create_pull_request), and schedule prompts to run \
   later or on a repeat (create_automation, list_automations, \
   update_automation). When a delegated task finishes, its result \
@@ -101,6 +102,7 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .register(Arc::new(CreateAutomation(orchestrator.clone())))
     .register(Arc::new(CreatePullRequest(orchestrator.clone())))
     .register(Arc::new(DelegateTask(orchestrator.clone())))
+    .register(Arc::new(ForkThread(orchestrator.clone())))
     .register(Arc::new(ListAutomations(orchestrator.state())))
     .register(Arc::new(ListThreads(orchestrator.state())))
     .register(Arc::new(ReadThread(orchestrator.clone())))
@@ -139,6 +141,7 @@ mod tests {
         "create_automation",
         "create_pull_request",
         "delegate_task",
+        "fork_thread",
         "list_automations",
         "list_threads",
         "read_thread",

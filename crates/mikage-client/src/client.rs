@@ -283,6 +283,19 @@ impl Client {
       .await
   }
 
+  pub async fn fork_thread(
+    &self,
+    thread: ThreadId,
+    run: Option<RunId>,
+  ) -> Result<ThreadId> {
+    self
+      .call(
+        Command::ForkThread { run, thread },
+        pick!(Response::ThreadCreated { thread } => thread),
+      )
+      .await
+  }
+
   pub async fn harnesses(&self) -> Result<Vec<HarnessInfo>> {
     self
       .call(

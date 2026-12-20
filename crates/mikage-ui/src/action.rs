@@ -11,6 +11,7 @@ pub(crate) enum Action {
   CopyThreadId,
   DeleteThread,
   FindInThread,
+  ForkThread,
   NewScratchThread,
   NewThread,
   NewThreadIn,
@@ -31,13 +32,14 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 23] = [
+  pub(crate) const ALL: [Self; 24] = [
     Self::NewThread,
     Self::NewThreadIn,
     Self::NewScratchThread,
     Self::Review,
     Self::Retry,
     Self::FindInThread,
+    Self::ForkThread,
     Self::CopyThread,
     Self::PinThread,
     Self::SettleThread,
@@ -81,6 +83,9 @@ impl Action {
         .thread()
         .and_then(|thread| s.model.threads().get(&thread))
         .is_some_and(|thread| thread.branch.is_some()),
+      Self::ForkThread => {
+        s.thread().and_then(|thread| s.forkable(thread)).is_some()
+      }
       Self::NewThread => s.project().is_some(),
       Self::PinThread => s.thread().is_some_and(|thread| {
         s.model.threads().get(&thread).is_some_and(|thread| {
@@ -134,6 +139,7 @@ impl Action {
       | Self::CopyOther
       | Self::DeleteThread
       | Self::FindInThread
+      | Self::ForkThread
       | Self::NewScratchThread
       | Self::NewThread
       | Self::NewThreadIn
@@ -168,6 +174,7 @@ impl Action {
       | Self::CopyThreadId
       | Self::DeleteThread
       | Self::FindInThread
+      | Self::ForkThread
       | Self::NewScratchThread
       | Self::NewThread
       | Self::NewThreadIn
@@ -199,6 +206,7 @@ impl Action {
       Self::CopyThreadId => &component::glyph::HASH,
       Self::DeleteThread => &component::glyph::TRASH,
       Self::FindInThread => &component::glyph::SEARCH,
+      Self::ForkThread => &component::glyph::FORK,
       Self::NewScratchThread | Self::NewThread | Self::NewThreadIn => {
         &component::glyph::COMPOSE
       }
@@ -226,6 +234,7 @@ impl Action {
       | Self::CopyPath
       | Self::CopyThreadId
       | Self::DeleteThread
+      | Self::ForkThread
       | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenEditor
@@ -269,6 +278,7 @@ impl Action {
       Self::CopyThreadId => "Thread ID".into(),
       Self::DeleteThread => "Delete thread".into(),
       Self::FindInThread => "Find in thread".into(),
+      Self::ForkThread => "Fork from last response".into(),
       Self::NewScratchThread => "New thread without a project".into(),
       Self::NewThread => s
         .project()
@@ -324,6 +334,7 @@ impl Action {
       | Self::CopyThreadId
       | Self::DeleteThread
       | Self::FindInThread
+      | Self::ForkThread
       | Self::NewScratchThread
       | Self::NewThread
       | Self::OpenAutomations
@@ -370,6 +381,11 @@ impl Action {
       }
       Self::DeleteThread => s.deleting = s.thread(),
       Self::FindInThread => s.open_find(tx),
+      Self::ForkThread => {
+        if let Some(thread) = s.thread() {
+          s.fork(thread, None);
+        }
+      }
       Self::NewScratchThread => s.start_scratch(),
       Self::NewThread => {
         if let Some(project) = s.project() {

@@ -654,7 +654,11 @@ impl Orchestrator {
     if isolated {
       enqueue.push(Self::enqueue(
         command,
-        &Effect::AddWorktree { base: None, thread },
+        &Effect::AddWorktree {
+          base: None,
+          checkpoint: None,
+          thread,
+        },
       ));
     }
 
@@ -994,6 +998,9 @@ impl Orchestrator {
           files: Repository::discover(&root).await?.files().await?,
         })
       }
+      Command::ForkThread { run, thread } => Ok(Response::ThreadCreated {
+        thread: self.fork_thread(command, thread, run).await?,
+      }),
       Command::Harnesses => Ok(Response::Harnesses {
         harnesses: self
           .0
@@ -1139,7 +1146,9 @@ impl Orchestrator {
     };
 
     match effect {
-      Effect::AddWorktree { base, .. } => {
+      Effect::AddWorktree {
+        base, checkpoint, ..
+      } => {
         let root = self.project(thread.project)?.root;
 
         let fresh = !thread.worktree.exists();
@@ -1161,6 +1170,10 @@ impl Orchestrator {
               base.as_deref(),
             )
             .await?;
+
+          if let Some(checkpoint) = checkpoint {
+            Repository::restore(&thread.worktree, checkpoint).await?;
+          }
         }
 
         if (fresh
@@ -1173,12 +1186,26 @@ impl Orchestrator {
           }]);
         }
 
-        Ok(vec![Event::WorktreeAdded {
-          base: Some(Repository::head(&thread.worktree).await?),
+        let head = Repository::head(&thread.worktree).await?;
+
+        let mut events = vec![Event::WorktreeAdded {
+          base: Some(head.clone()),
           branch: Repository::branch(&thread.worktree).await?,
           remote: Repository::discover(&root).await?.remote().await?,
           thread: id,
-        }])
+        }];
+
+        if checkpoint.is_some() {
+          let snapshot = Repository::snapshot(&thread.worktree, &head).await?;
+
+          events.push(Event::WorktreeChanged {
+            files: snapshot.changes,
+            thread: id,
+            uncommitted: snapshot.dirty,
+          });
+        }
+
+        Ok(events)
       }
       Effect::Commit {
         message, pr, push, ..
@@ -1477,6 +1504,87 @@ impl Orchestrator {
     }
   }
 
+  pub async fn fork_thread(
+    &self,
+    command: CommandId,
+    thread: ThreadId,
+    run: Option<RunId>,
+  ) -> Result<ThreadId> {
+    let source = self.thread(thread)?;
+
+    let (run, checkpoint) = {
+      let state = self.0.state.borrow();
+
+      let run = match run {
+        Some(run) => run,
+        None => state
+          .runs()
+          .iter()
+          .rfind(|(_, candidate)| {
+            candidate.thread == thread
+              && !candidate.rewound
+              && !candidate.state.is_active()
+          })
+          .map(|(id, _)| *id)
+          .context(error::NothingToFork { id: thread })?,
+      };
+
+      let checkpoint = state
+        .runs()
+        .get(&run)
+        .filter(|candidate| candidate.thread == thread)
+        .context(error::RunNotFound { id: run })?
+        .end
+        .clone();
+
+      (run, checkpoint)
+    };
+
+    let base = match &checkpoint {
+      Some(checkpoint) => {
+        Repository::discover(&self.project(source.project)?.root)
+          .await?
+          .resolve(&format!("{checkpoint}^"))
+          .await?
+      }
+      None => Repository::head(&source.worktree).await?,
+    };
+
+    let id = ThreadId::generate();
+
+    self.commit(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::AddWorktree {
+          base: Some(base),
+          checkpoint,
+          thread: id,
+        },
+      )],
+      events: vec![
+        Event::ThreadCreated {
+          id,
+          parent: None,
+          pending: true,
+          project: source.project,
+          title: format!("{} fork", source.title),
+          worktree: self.0.data.join(Self::WORKTREES).join(id.to_string()),
+        },
+        Event::ThreadForked { id, run },
+      ],
+      receipt: Some(Receipt {
+        command,
+        response: serde_json::to_string(&Response::ThreadCreated {
+          thread: id,
+        })
+        .unwrap(),
+      }),
+      ..Commit::default()
+    })?;
+
+    Ok(id)
+  }
+
   fn harness(&self, name: &HarnessName) -> Result<&Harness> {
     let harness = self
       .0
@@ -1513,15 +1621,14 @@ impl Orchestrator {
 
   fn history(state: &State, thread: ThreadId) -> Option<String> {
     let turns = state
-      .runs()
-      .values()
+      .conversation(thread)
+      .into_iter()
+      .map(|(_, run)| run)
       .filter(|run| {
-        run.thread == thread
-          && !run.rewound
-          && matches!(
-            run.state,
-            RunState::Completed { .. } | RunState::Failed { .. }
-          )
+        matches!(
+          run.state,
+          RunState::Completed { .. } | RunState::Failed { .. }
+        )
       })
       .map(|run| {
         let reply = run
@@ -3117,7 +3224,11 @@ impl Orchestrator {
       Commit {
         enqueue: vec![Self::enqueue(
           command,
-          &Effect::AddWorktree { base, thread: id },
+          &Effect::AddWorktree {
+            base,
+            checkpoint: None,
+            thread: id,
+          },
         )],
         events: vec![Event::ThreadCreated {
           id,
@@ -3418,8 +3529,8 @@ mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
-      Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Run,
-      Scope, SettingValue, SlashCommand, StopReason, Support, ThreadState,
+      Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Fork,
+      Run, Scope, SettingValue, SlashCommand, StopReason, Support, ThreadState,
       ToolDetail, ToolKind,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
@@ -3762,7 +3873,11 @@ mod tests {
               run,
               thread,
             },
-            Effect::AddWorktree { base: None, thread },
+            Effect::AddWorktree {
+              base: None,
+              checkpoint: None,
+              thread,
+            },
           ]
           .iter()
           .map(|effect| Orchestrator::enqueue(CommandId::generate(), effect))
@@ -4679,6 +4794,150 @@ mod tests {
     );
 
     orchestrator.cancel_task(task).await.unwrap();
+  }
+
+  #[tokio::test]
+  async fn fork() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, first) = delegation(&fixture, "foo", "baz").await;
+
+    let send = |thread, text: &str| {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
+    };
+
+    let finished = |run: RunId| {
+      fixture.wait(move |state| {
+        !state.runs()[&run].state.is_active()
+          && state.runs()[&run].end.is_some()
+      })
+    };
+
+    let second = send(thread, "tool").await.unwrap();
+
+    let state = finished(second).await;
+
+    std::fs::write(
+      state.threads()[&thread].worktree.join("foo"),
+      "qux
+",
+    )
+    .unwrap();
+
+    let fork = orchestrator
+      .fork_thread(CommandId::generate(), thread, Some(second))
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.threads()[&fork].changes.is_empty())
+      .await;
+
+    let forked = &state.threads()[&fork];
+
+    assert_eq!(forked.title, "foo fork");
+
+    assert_eq!(
+      forked.fork,
+      Some(Fork {
+        runs: vec![first, second],
+        thread,
+      }),
+    );
+
+    assert_eq!(
+      forked.changes,
+      [FileChange {
+        additions: 1,
+        deletions: 0,
+        path: "foo".into(),
+      }],
+    );
+
+    assert_eq!(
+      std::fs::read_to_string(forked.worktree.join("foo")).unwrap(),
+      "bar\n",
+    );
+
+    assert_eq!(
+      Repository::head(&forked.worktree).await.unwrap(),
+      Repository::head(&state.threads()[&thread].worktree)
+        .await
+        .unwrap(),
+    );
+
+    let third = send(fork, "echo").await.unwrap();
+
+    let state = finished(third).await;
+
+    assert_eq!(
+      state.runs()[&third].transcript,
+      Transcript::from(vec![Item::Message {
+        text: "This conversation continues from an earlier session that could \
+               not be resumed. The conversation so far:\n\nUser: baz\n\n\
+               Assistant: bar\n\nUser: tool\n\nAssistant: \n\nContinue \
+               from here. echo"
+          .into(),
+      }]),
+    );
+
+    let id = CommandId::generate();
+
+    let again = orchestrator.fork_thread(id, fork, None).await.unwrap();
+
+    assert_eq!(
+      orchestrator
+        .execute(
+          Some(id),
+          Command::ForkThread {
+            run: None,
+            thread: fork,
+          },
+        )
+        .await
+        .unwrap(),
+      Response::ThreadCreated { thread: again },
+    );
+
+    assert_eq!(
+      fixture
+        .wait(|state| state.threads()[&again].worktree_state
+          == WorktreeState::Ready)
+        .await
+        .threads()[&again]
+        .fork,
+      Some(Fork {
+        runs: vec![first, second, third],
+        thread: fork,
+      }),
+    );
+
+    assert_eq!(
+      orchestrator
+        .fork_thread(CommandId::generate(), fork, Some(first))
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("run `{first}` not found"),
+    );
+
+    assert_eq!(
+      orchestrator
+        .fork_thread(CommandId::generate(), again, None)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{again}` has no finished run to fork"),
+    );
   }
 
   #[tokio::test]

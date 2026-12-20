@@ -136,6 +136,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
+  #[snafu(display("thread `{id}` has no finished run to fork"))]
+  NothingToFork {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("path is not valid UTF-8"))]
   PathUtf8 {
     backtrace: Option<Backtrace>,

@@ -177,6 +177,7 @@ impl State {
         self.thread_created(*id, *parent, *pending, *project, title, worktree)
       }
       Event::ThreadDeleted { id } => self.thread_deleted(*id),
+      Event::ThreadForked { id, run } => self.thread_forked(*id, *run),
       Event::ThreadPinned { id } => self.thread_pinned(*id),
       Event::ThreadRenamed { id, title } => self.thread_renamed(*id, title),
       Event::ThreadRewound { run, thread } => {
@@ -255,6 +256,25 @@ impl State {
     }
 
     Ok(())
+  }
+
+  #[must_use]
+  pub fn conversation(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
+    self
+      .threads
+      .get(&thread)
+      .and_then(|thread| thread.fork.as_ref())
+      .into_iter()
+      .flat_map(|fork| &fork.runs)
+      .filter_map(|id| Some((*id, self.runs.get(id)?)))
+      .chain(
+        self
+          .runs
+          .iter()
+          .filter(|(_, run)| run.thread == thread && !run.rewound)
+          .map(|(id, run)| (*id, run)),
+      )
+      .collect()
   }
 
   pub fn harnesses(&self) -> &BTreeMap<HarnessName, Probe> {

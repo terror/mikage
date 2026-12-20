@@ -1042,6 +1042,21 @@ impl State {
     }
   }
 
+  pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) {
+    self.request(Request::Fork { run, thread });
+  }
+
+  pub(crate) fn forkable(&self, thread: ThreadId) -> Option<RunId> {
+    self
+      .model
+      .runs()
+      .iter()
+      .rfind(|(_, run)| {
+        run.thread == thread && !run.rewound && !run.state.is_active()
+      })
+      .map(|(id, _)| *id)
+  }
+
   pub(crate) fn hero(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::None => self.projects().first().copied(),

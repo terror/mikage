@@ -347,6 +347,55 @@ impl Stage {
     self.outbox.send(Message::Files((project, thread), files));
   }
 
+  fn fork(&mut self, run: Option<RunId>, thread: ThreadId, now: i64) {
+    let Some(source) = self.model.threads().get(&thread).cloned() else {
+      return;
+    };
+
+    let Some(run) = run.or_else(|| {
+      self
+        .model
+        .runs()
+        .iter()
+        .rfind(|(_, candidate)| {
+          candidate.thread == thread
+            && !candidate.rewound
+            && !candidate.state.is_active()
+        })
+        .map(|(id, _)| *id)
+    }) else {
+      return;
+    };
+
+    let id = ThreadId::generate();
+
+    let title = format!("{} fork", source.title);
+
+    for event in [
+      Event::ThreadCreated {
+        id,
+        parent: None,
+        pending: true,
+        project: source.project,
+        worktree: script::worktree(&title),
+        title,
+      },
+      Event::ThreadForked { id, run },
+      Event::WorktreeAdded {
+        base: source.base,
+        branch: Some(format!("mikage/{id}")),
+        remote: source.remote,
+        thread: id,
+      },
+    ] {
+      if !self.emit(event, now) {
+        return;
+      }
+    }
+
+    self.outbox.send(Message::Select(Selection::Thread(id)));
+  }
+
   pub(crate) fn handle(&mut self, request: Request) -> Option<Wake> {
     let now = unix_ms();
 
@@ -388,6 +437,7 @@ impl Stage {
       Request::Diff(thread, options) => self.diff_files(thread, options),
       Request::EndSession(session) => return self.end(session, now),
       Request::Files(project, thread) => self.files(project, thread),
+      Request::Fork { run, thread } => self.fork(run, thread, now),
       Request::Open(root) => self.open(root, now),
       Request::OpenAutomation(automation) => {
         if let Some(thread) = self.home(automation, now) {

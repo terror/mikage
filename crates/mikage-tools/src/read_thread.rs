@@ -62,11 +62,7 @@ impl ReadThread {
         id: &arguments.thread_id,
       })?;
 
-    let runs = state
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.thread == thread && !run.rewound)
-      .collect::<Vec<_>>();
+    let runs = state.conversation(thread);
 
     let mut budget = arguments.max_chars;
 

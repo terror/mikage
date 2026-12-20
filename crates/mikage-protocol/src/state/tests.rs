@@ -396,6 +396,7 @@ fn apply() {
           changes: Vec::new(),
           commit: None,
           config: [("foo".into(), "bar".into())].into(),
+          fork: None,
           harness: Some("bar".parse().unwrap()),
           parent: None,
           paused: false,
@@ -898,6 +899,123 @@ fn rewind() {
   assert_eq!(
     state.sessions()[&elsewhere.session].native,
     Some("foo".into()),
+  );
+}
+
+#[test]
+fn fork() {
+  let ids = Ids::new();
+
+  let [earlier, rewound, run, later] = [(); 4].map(|()| RunId::generate());
+
+  let child = Ids {
+    run: RunId::generate(),
+    session: SessionId::generate(),
+    thread: ThreadId::generate(),
+    ..ids
+  };
+
+  let grandchild = ThreadId::generate();
+
+  let finished = |ids: Ids, id: RunId| {
+    [
+      Event::RunStarted {
+        id,
+        prompt: "foo".into(),
+        session: ids.session,
+      },
+      Event::RunCompleted {
+        id,
+        stop_reason: StopReason::EndTurn,
+        transcript: Transcript::default(),
+      },
+    ]
+  };
+
+  let forked = |id: ThreadId, run: RunId| {
+    [
+      Event::ThreadCreated {
+        id,
+        parent: None,
+        pending: false,
+        project: ids.project,
+        title: "foo".into(),
+        worktree: "/foo".into(),
+      },
+      Event::ThreadForked { id, run },
+    ]
+  };
+
+  let mut state = State::default();
+
+  for event in ids.session(
+    [Event::ThreadConfigured {
+      id: ids.thread,
+      option: "foo".into(),
+      value: "bar".into(),
+    }]
+    .into_iter()
+    .chain(finished(ids, earlier))
+    .chain(finished(ids, rewound))
+    .chain([Event::ThreadRewound {
+      run: rewound,
+      thread: ids.thread,
+    }])
+    .chain(finished(ids, run))
+    .chain(finished(ids, later))
+    .chain(forked(child.thread, run))
+    .chain([child.session_started()])
+    .chain(finished(child, child.run))
+    .chain(forked(grandchild, child.run)),
+  ) {
+    state.apply(&event).unwrap();
+  }
+
+  let thread = &state.threads()[&child.thread];
+
+  assert_eq!(
+    thread.fork,
+    Some(Fork {
+      runs: vec![earlier, run],
+      thread: ids.thread,
+    }),
+  );
+
+  assert_eq!(thread.config, [("foo".into(), "bar".into())].into());
+
+  assert_eq!(thread.harness, Some("bar".parse().unwrap()));
+
+  let conversation = |state: &State, thread| {
+    state
+      .conversation(thread)
+      .into_iter()
+      .map(|(id, _)| id)
+      .collect::<Vec<RunId>>()
+  };
+
+  assert_eq!(conversation(&state, grandchild), [earlier, run, child.run],);
+
+  for event in [
+    Event::ThreadRewound {
+      run: earlier,
+      thread: ids.thread,
+    },
+    ids.session_ended(),
+    Event::ThreadDeleted { id: ids.thread },
+  ] {
+    state.apply(&event).unwrap();
+
+    assert_eq!(conversation(&state, grandchild).last(), Some(&child.run));
+  }
+
+  assert_eq!(state.threads()[&child.thread].fork, None);
+
+  assert_eq!(
+    state.threads()[&grandchild].fork,
+    Some(Fork {
+      runs: vec![child.run],
+      thread: child.thread,
+    }),
   );
 }
 
@@ -1892,9 +2010,50 @@ fn errors() {
       ids.run_queued(),
       ids.run_cancelled(),
       ids.thread_closed(),
-      rewound,
+      rewound.clone(),
     ]),
     &format!("thread `{thread}` is closed"),
+  );
+
+  let forked = Event::ThreadForked {
+    id: elsewhere.thread,
+    run,
+  };
+
+  assert_rejected(
+    &ids.thread([ids.run_queued(), elsewhere.thread_created(), forked.clone()]),
+    &format!("run `{run}` is not finished"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      ids.run_queued(),
+      ids.run_cancelled(),
+      rewound,
+      elsewhere.thread_created(),
+      forked.clone(),
+    ]),
+    &format!("run `{run}` is already rewound"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      ids.run_queued(),
+      ids.run_cancelled(),
+      Event::ThreadForked { id: thread, run },
+    ]),
+    &format!("thread `{thread}` already has a conversation"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      ids.run_queued(),
+      ids.run_cancelled(),
+      elsewhere.thread_created(),
+      forked.clone(),
+      forked,
+    ]),
+    &format!("thread `{}` already has a conversation", elsewhere.thread),
   );
 
   assert_rejected(

@@ -118,6 +118,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
   ("find", |s| detached(s, find)),
+  ("fork", |s| detached(s, fork)),
+  ("fork-source", |s| detached(s, fork_source)),
   ("hero", |s| detached(s, hero)),
   ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
@@ -506,6 +508,72 @@ pub(crate) fn find(s: &mut State) {
   if let Some(find) = &mut s.find {
     find.current = hit.map(|hit| hit.spot);
   }
+}
+
+pub(crate) fn fork(s: &mut State) {
+  reading(s);
+
+  let project = s.project().unwrap();
+
+  let source = s.thread().unwrap();
+
+  let forked = *s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == source)
+    .unwrap()
+    .0;
+
+  let (fork, session) = thread(
+    s,
+    ThreadId::generate(),
+    project,
+    "Explain the event log fork",
+    None,
+  );
+
+  apply(
+    s,
+    &Event::ThreadForked {
+      id: fork,
+      run: forked,
+    },
+  );
+
+  run(
+    s,
+    unix_ms(),
+    session,
+    "Now sketch the migration that adds a column to the event table.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![message(
+        "Add a `Migration::Events` entry that rewrites each stored event, \
+         then run `just bless` so the fixture records the new shape.",
+      )],
+    )),
+    2 * MINUTE,
+    Some(MINUTE),
+  );
+
+  s.select(Selection::Thread(fork));
+}
+
+pub(crate) fn fork_source(s: &mut State) {
+  fork(s);
+
+  let source = s
+    .model
+    .threads()
+    .get(&s.thread().unwrap())
+    .and_then(|thread| thread.fork.as_ref())
+    .unwrap()
+    .thread;
+
+  s.select(Selection::Thread(source));
 }
 
 pub(crate) fn hero(s: &mut State) {

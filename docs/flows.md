@@ -658,8 +658,8 @@ Coverage:
 
 Behaviour:
 
-- Prints the title, the worktree path, then for each run of the thread a blank
-  line, `> PROMPT`, a `+ PATH` line per attachment, the run's assistant
+- Prints the title, the worktree path, then for each run of the thread's
+  conversation (a fork's inherited runs first, `thread.fork`) a blank line, `> PROMPT`, a `+ PATH` line per attachment, the run's assistant
   messages, and its state: `[EndTurn]` (or
   another stop reason in this spelling: `Cancelled`, `MaxTokens`,
   `MaxTurnRequests`, `Other`, `Refusal`), `[failed: MESSAGE]`, `[cancelled]`,
@@ -854,6 +854,21 @@ no longer lists the run.
 Coverage:
 
 - `tests/thread.rs::rewind`
+
+**`cli.thread-fork`** `mikage thread fork [--run RUN] [--json] THREAD`
+
+Behaviour: forks THREAD from RUN's response, or from its latest finished run
+without `--run` (`thread.fork`), and prints the new thread's id (`--json`:
+`{"thread": ID}`). A RUN that is not in THREAD fails with ``thread `ID` has
+no run `RUN```.
+
+Verify: `RUN=$(t send $THREAD tool)`, wait for it, then `FORK=$(t fork $THREAD
+--run $RUN)` and `t send $FORK baz`; `t show $FORK` lists `tool` then `baz`,
+and `foo` in the fork's worktree reads `bar`.
+
+Coverage:
+
+- `tests/thread.rs::fork`
 
 **`cli.thread-config`** `mikage thread config [--json] THREAD [OPTION VALUE]`
 
@@ -1185,8 +1200,9 @@ Behaviour:
 
 - `delete-thread {thread}` cancels the thread's queued runs, ends its live
   sessions and commits `thread-deleted`, which drops the thread, its runs,
-  sessions, approvals and tasks from `State`; its children lose their parent
-  and automations forget it. The log keeps the events.
+  sessions, approvals and tasks from `State`; its children lose their parent,
+  its forks lose their origin and inherited conversation (`thread.fork`), and
+  automations forget it. The log keeps the events.
 - The same commit queues removing the worktree, as settling does
   (`thread.close`): a worktree another open thread shares is kept, and one
   with uncommitted changes is kept with `` keeping worktree `PATH` of thread
@@ -1241,6 +1257,44 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::rewind`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-tools/src/read_thread.rs::read`
+
+**`thread.fork`** Fork a thread from one of its responses.
+
+Behaviour:
+
+- `fork-thread {thread, run}` creates a thread titled `TITLE fork` in the same
+  project and commits `thread-forked {id, run}` with it, answering
+  `thread-created`. Without `run` it forks from the thread's latest finished
+  run that is not rewound.
+- The fork's `fork` holds the source thread and the conversation it inherits:
+  the source's own conversation up to and including RUN (a fork of a fork
+  inherits through it), recorded when it is forked, so later rewinds of the
+  source do not change it. It takes the source's harness and options
+  (`harness.lock`). `State::conversation` lists the inherited runs, then the
+  fork's own runs that are not rewound; `t show`, `read_thread` and the app
+  show that conversation.
+- No native session is forked (ACP `session/fork` is unstable): the fork's
+  first session gets the inherited conversation as a handoff (`run.handoff`).
+- The fork gets its own worktree (`worktree.add`) on branch `mikage/ID`, cut
+  from the commit HEAD was on when RUN ended, with the files restored to RUN's
+  end checkpoint (`run.checkpoint`), so the turn's changes and everything
+  uncommitted before it are uncommitted changes in the fork. A run without an
+  end checkpoint forks from the source worktree's current HEAD.
+- Fails with ``run `ID` not found`` for a run of another thread, ``thread
+  `ID` has no finished run to fork``, ``run `ID` is not finished``,
+  ``run `ID` is already rewound`` and ``thread `ID` is closed`` (the
+  fork itself must be open).
+
+Verify: `cli.thread-fork`; in the app, `app.fork`; agents, `mcp.fork_thread`.
+
+Coverage:
+
+- `tests/thread.rs::fork`
+- `crates/mikage-orchestration/src/orchestrator.rs::fork` (worktree at the
+  checkpoint, handoff with the inherited turns, fork of a fork, errors)
+- `crates/mikage-protocol/src/state/tests.rs::fork` (snapshot, harness and
+  options, source deleted)
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`thread.view`** Track what the user has read.
 
@@ -1491,6 +1545,7 @@ Behaviour: when a thread starts a new session that did not resume the agent's
 previous one, the first turn is prefixed with `This conversation continues from
 an earlier session that could not be resumed. The conversation so far:` followed
 by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run
+of the thread's conversation (a fork's inherited runs first, `thread.fork`)
 that is not rewound (`thread.rewind`), and `Continue from here.`. A thread with
 no finished runs gets no prefix.
 
@@ -1504,6 +1559,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::history`
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind` (rewound runs left
   out)
+- `crates/mikage-orchestration/src/orchestrator.rs::fork` (inherited runs)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (handoff text reaches the
   agent)
 
@@ -2495,11 +2551,26 @@ Coverage:
 - `crates/mikage-tools/src/triage_thread.rs::triage`
 - `crates/mikage-tools/src/list_threads.rs::list` (`archived`)
 
+**`mcp.fork_thread`** Tool: fork a thread from one of its responses.
+
+Behaviour: arguments `thread_id` (a thread in the caller's project, else
+`` no thread or task `ID` ``; omitted, the caller's thread) and `run_id`
+(omitted, the thread's latest finished run). Runs `thread.fork` and returns
+the fork's `thread_id`; no turn runs in the fork until it gets a prompt.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t show` on the returned thread.
+
+Coverage:
+
+- `crates/mikage-tools/src/fork_thread.rs::fork`
+
 **`mcp.read_thread`** Tool: read a thread's recent turns.
 
 Behaviour: `thread_id` is a thread or task id in the caller's project; `runs` (1
 to 20, default 3) and `max_chars` (1000 to 50000, default 12000) bound the
-output. Returns `title`, `status`, `truncated` and the last runs with `prompt`,
+output. Returns `title`, `status`, `truncated` and the last runs of its
+conversation (with a fork's inherited runs, `thread.fork`) with `prompt`,
 `status` and assistant `messages`. Fails with `` no thread or task `ID` ``
 outside the project. Reading a finished child acknowledges its task
 (`task.acknowledge`).
@@ -3165,11 +3236,12 @@ Behaviour: secondary-clicking a row opens `Pin` / `Unpin` (⇧⌘P) and `Settle`
 `Branch` (when the thread has one) and `Path`. Clicking the breadcrumb title
 (`crumb-title`, which shows a chevron on hover) opens the same menu worded `Pin
 thread`, `Settle thread` and `Rename thread`, led by `Find in thread`
-(`app.find`) and `New thread on BRANCH`, which opens the project's hero with
-the thread's branch as the base branch (`branch` in the composer).
+(`app.find`), `New thread on BRANCH`, which opens the project's hero with
+the thread's branch as the base branch (`branch` in the composer), and `Fork
+from last response` (`app.fork`), disabled until a run has finished.
 
 Verify: UI script: secondary-click `thread-ID` or tap `crumb-title`, then
-`menu-pick` an id (`find`, `branch-off`, `pin`, `settle`, `rename`,
+`menu-pick` an id (`find`, `branch-off`, `fork`, `pin`, `settle`, `rename`,
 `thread-id`, `branch` or `path`).
 
 Coverage:
@@ -3554,7 +3626,7 @@ Behaviour:
   that do not fit scroll with the choice.
 - Actions are listed only when available: `New thread in PROJECT` (⇧⌘N, also
   ⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
-  thread` (⌘F, `app.find`), `Copy thread`
+  thread` (⌘F, `app.find`), `Fork from last response` (`app.fork`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
@@ -3855,8 +3927,9 @@ Behaviour:
 - Hovering a user bubble reveals `run-ID/actions`: the time it was sent
   (`stamp`, the full date on hover), `run-ID/edit` (`Edit from here`,
   `app.rewind`) and `run-ID/copy-prompt`. Rewound runs are hidden. Hovering a finished run's last message reveals
-  `run-ID/meta` with `run-ID/copy-reply`, `run-ID/reply` and the time it
-  finished. `Reply to this response` quotes the message into the composer as a
+  `run-ID/meta` with `run-ID/copy-reply`, `run-ID/reply`, `run-ID/fork`
+  (`app.fork`) and the time it finished. A fork's inherited runs offer neither
+  `run-ID/edit` nor `run-ID/fork`. `Reply to this response` quotes the message into the composer as a
   Markdown blockquote above the draft and focuses it. A copy button shows a
   check for a second.
 - Links to local files (absolute, `file://`, or relative to the worktree, with
@@ -3957,6 +4030,25 @@ Coverage:
 
 - `tests/ui.rs::rewind`
 - `crates/mikage-ui/src/state.rs::edit`
+
+**`app.fork`** Fork from a response.
+
+Behaviour: `run-ID/fork` (`Fork from this response`) on a finished run of
+the selected thread, `Fork from last response` in the thread menu
+(`app.thread-menu`) and the palette (`app.palette`) fork the thread
+(`thread.fork`) and select the fork. A fork's transcript shows the inherited
+runs, then `forked-from` (`Forked from conversation`) with
+`forked-from/open` (`Open source conversation`), then its own runs; the
+source shows `fork-ID` (`Conversation fork`) with `fork-ID/open` (`Open
+fork`) after the forked run. The browser demo forks in memory.
+
+Verify: `--scene fork`, `--scene fork-source`; UI script: send `tool`, tap
+`run-RUN/fork`; the selected thread is `foo fork` with `forked-from`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::thread_menu` (the menu item)
+- the button and lineage rows: none (scenes only)
 
 **`app.details`** Show thread details.
 

@@ -60,14 +60,16 @@ fn asked(s: &State, theme: &Theme, run: RunId) -> Vec<(usize, El)> {
 fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   let p = theme.palette;
 
-  let edit = action(
-    theme,
-    format!("run-{run}/edit"),
-    &glyph::PENCIL,
-    p.ink_secondary,
-    "Edit from here",
-  )
-  .on_press(move |s: &mut State| s.edit(run));
+  let edit = own(s, run).then(|| {
+    action(
+      theme,
+      format!("run-{run}/edit"),
+      &glyph::PENCIL,
+      p.ink_secondary,
+      "Edit from here",
+    )
+    .on_press(move |s: &mut State| s.edit(run))
+  });
 
   let body =
     markdown(s, theme, format!("run-{run}/prompt"), prompt, p.ink, now)
@@ -169,7 +171,7 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         .center_y()
         .group_opacity(0.0, 1.0)
         .children(run.unix_ms().map(|at| stamp(theme, at, now)))
-        .child(row().gap(2.0).child(edit).child(self::copy(
+        .child(row().gap(2.0).children(edit).child(self::copy(
           theme,
           copy.clone(),
           prompt,
@@ -594,12 +596,49 @@ fn markdown(
     .copy_source(true)
 }
 
+fn lineage(
+  theme: &Theme,
+  key: &str,
+  label: &str,
+  open: &str,
+  thread: ThreadId,
+) -> El {
+  let p = theme.palette;
+
+  row()
+    .key(key)
+    .w_full()
+    .h(work::ROW)
+    .gap(space::SPACE_2)
+    .center_y()
+    .child(icon(&glyph::FORK, 12.0).color(p.ink_tertiary))
+    .child(
+      text(label.to_owned())
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary),
+    )
+    .child(
+      Button::new(format!("{key}/open"), open)
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Quiet)
+        .build(theme)
+        .on_press(move |s: &mut State| s.select(Selection::Thread(thread))),
+    )
+}
+
 fn note(theme: &Theme, label: &str) -> El {
   row().h(work::ROW).center_y().child(
     text(label.to_owned())
       .font(typography::CAPTION)
       .color(theme.palette.ink_tertiary),
   )
+}
+
+fn own(s: &State, run: RunId) -> bool {
+  s.model
+    .runs()
+    .get(&run)
+    .is_some_and(|run| s.thread() == Some(run.thread))
 }
 
 fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
@@ -802,10 +841,12 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .child(body)
 }
 
-fn runs(s: &State, thread: ThreadId) -> impl Iterator<Item = (&RunId, &Run)> {
-  s.model.runs().iter().filter(move |(_, run)| {
-    run.thread == thread && !run.rewound && run.state != RunState::Queued
-  })
+fn runs(s: &State, thread: ThreadId) -> Vec<(RunId, &Run)> {
+  s.model
+    .conversation(thread)
+    .into_iter()
+    .filter(|(_, run)| run.state != RunState::Queued)
+    .collect()
 }
 
 fn sender(s: &State, thread: ThreadId) -> &str {
@@ -909,6 +950,13 @@ fn reply(
     .and_then(|timing| timing.ended)
     .or_else(|| id.unix_ms());
 
+  let forkable = s
+    .model
+    .runs()
+    .get(&id)
+    .filter(|run| own(s, id) && !run.state.is_active())
+    .map(|run| run.thread);
+
   col()
     .key(format!("run-{id}/answer"))
     .w_full()
@@ -947,7 +995,17 @@ fn reply(
                   tx.focus("composer", false);
                 }
               }),
-            ),
+            )
+            .children(forkable.map(|thread| {
+              action(
+                theme,
+                format!("run-{id}/fork"),
+                &glyph::FORK,
+                theme.palette.ink_secondary,
+                "Fork from this response",
+              )
+              .on_press(move |s: &mut State| s.fork(thread, Some(id)))
+            })),
         )
         .children(at.map(|at| stamp(theme, at, now))),
     )
@@ -966,7 +1024,7 @@ fn stamp(theme: &Theme, at: i64, now: i64) -> El {
 pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
   let mut sites = Vec::new();
 
-  for (&id, run) in runs(s, thread) {
+  for (id, run) in runs(s, thread) {
     let task = match run.origin {
       Origin::Task { task } => s.model.tasks().get(&task),
       Origin::Agent { .. } | Origin::Automation { .. } | Origin::User => None,
@@ -1054,9 +1112,13 @@ pub(crate) fn transcript(
     .pt(space::SPACE_10)
     .pb(space::SPACE_12)
     .items_center()
-    .child(col().w_full().max_w(COLUMN).gap(Block::TURN).children(
-      runs(s, thread).map(|(id, data)| run(s, theme, *id, data, now)),
-    ))
+    .child(
+      col()
+        .w_full()
+        .max_w(COLUMN)
+        .gap(Block::TURN)
+        .children(turns(s, theme, thread, now)),
+    )
     .scroll(ScrollSpec::stick_bottom())
     .on_scroll_tail_gap_if(BEHIND, |s: &mut State, behind| {
       mem::replace(&mut s.behind, behind) != behind
@@ -1084,6 +1146,49 @@ const LINE: usize = 64;
 const LONG: usize = 16;
 
 const SHOWN: usize = 7;
+
+fn turns(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> Vec<El> {
+  let threads = s.model.threads();
+
+  let origin = threads.get(&thread).and_then(|thread| thread.fork.as_ref());
+
+  let mut turns = Vec::new();
+
+  for (id, data) in runs(s, thread) {
+    turns.push(run(s, theme, id, data, now));
+
+    if let Some(fork) = origin.filter(|fork| fork.runs.last() == Some(&id)) {
+      turns.push(lineage(
+        theme,
+        "forked-from",
+        "Forked from conversation",
+        "Open source conversation",
+        fork.thread,
+      ));
+    }
+
+    turns.extend(
+      threads
+        .iter()
+        .filter(|(_, other)| {
+          other.fork.as_ref().is_some_and(|fork| {
+            fork.thread == thread && fork.runs.last() == Some(&id)
+          })
+        })
+        .map(|(child, _)| {
+          lineage(
+            theme,
+            &format!("fork-{child}"),
+            "Conversation fork",
+            "Open fork",
+            *child,
+          )
+        }),
+    );
+  }
+
+  turns
+}
 
 fn working(
   s: &State,

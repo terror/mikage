@@ -7,6 +7,7 @@ mod close;
 mod commit;
 mod config;
 mod delete;
+mod fork;
 mod list;
 mod new;
 mod pin;
@@ -48,6 +49,12 @@ enum Action {
   Config(config::Config),
   #[command(about = "Delete <THREAD> and its history")]
   Delete(delete::Delete),
+  #[command(
+    about = "Fork <THREAD> into a new thread with its conversation up to a \
+             response and a worktree at that response's checkpoint, and print \
+             the new thread"
+  )]
+  Fork(fork::Fork),
   #[command(about = "List threads")]
   List(list::List),
   #[command(about = "Create a thread")]
@@ -91,6 +98,7 @@ impl Threads {
       Action::Commit(commit) => commit.run(remote).await,
       Action::Config(config) => config.run(remote).await,
       Action::Delete(delete) => delete.run(remote).await,
+      Action::Fork(fork) => fork.run(remote).await,
       Action::List(list) => list.run(remote).await,
       Action::New(new) => new.run(remote).await,
       Action::Pin(pin) => pin.run(remote).await,

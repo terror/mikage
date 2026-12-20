@@ -110,6 +110,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("run `{id}` is not finished"))]
+  RunActive {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("run `{id}` already has an end checkpoint"))]
   RunDiffed {
     backtrace: Option<Backtrace>,
@@ -247,6 +252,11 @@ pub enum StateError {
   },
   #[snafu(display("thread `{id}` is not archived"))]
   ThreadNotArchived {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` already has a conversation"))]
+  ThreadNotEmpty {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },

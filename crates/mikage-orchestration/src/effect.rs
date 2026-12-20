@@ -7,6 +7,8 @@ pub(crate) enum Effect {
   AddWorktree {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    checkpoint: Option<String>,
     thread: ThreadId,
   },
   Commit {
@@ -130,7 +132,14 @@ mod tests {
 
     let thread = ThreadId::generate();
 
-    case(&Effect::AddWorktree { base: None, thread }, true);
+    case(
+      &Effect::AddWorktree {
+        base: None,
+        checkpoint: None,
+        thread,
+      },
+      true,
+    );
 
     case(
       &Effect::Commit {

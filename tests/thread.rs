@@ -195,6 +195,37 @@ fn triage() {
 }
 
 #[test]
+fn fork() {
+  let server = Server::new();
+
+  let thread = server.new_thread("foo");
+
+  let run = server.thread(&["send", &thread, "tool"]).trim().to_owned();
+
+  server.show(&thread, "[EndTurn]");
+
+  let fork = server
+    .thread(&["fork", &thread, "--run", &run])
+    .trim()
+    .to_owned();
+
+  server.thread(&["send", &fork, "baz"]);
+
+  assert_eq!(
+    server.show(&fork, "> baz\nbar\n[EndTurn]"),
+    format!(
+      "foo fork\n{}\n\n> tool\n[EndTurn]\n\n> baz\nbar\n[EndTurn]\n",
+      server.worktree(&fork).display(),
+    ),
+  );
+
+  assert_eq!(
+    fs::read_to_string(server.worktree(&fork).join("foo")).unwrap(),
+    "bar\n",
+  );
+}
+
+#[test]
 fn rewind() {
   let server = Server::new();
 
