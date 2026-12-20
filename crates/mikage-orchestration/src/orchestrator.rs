@@ -1968,7 +1968,7 @@ mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState, CommitState,
-      ConfigOption, ConfigValue, Run, StopReason, ThreadState,
+      ConfigOption, ConfigValue, Run, SlashCommand, StopReason, ThreadState,
     },
     tempfile::TempDir,
   };
@@ -3637,6 +3637,31 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn commands() {
+    let fixture = Fixture::default();
+
+    let (thread, run) = delegation(&fixture, "foo", "commands").await;
+
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
+
+    assert_eq!(
+      state
+        .sessions()
+        .values()
+        .find(|session| session.thread == thread)
+        .unwrap()
+        .commands,
+      [SlashCommand {
+        description: "bar".into(),
+        hint: None,
+        name: "foo".into(),
+      }],
+    );
+  }
+
+  #[tokio::test]
   async fn configure() {
     let fixture = Fixture::default();
 
@@ -3775,6 +3800,68 @@ mod tests {
     fixture
       .wait(|state| state.harnesses()[&harness].status == ProbeStatus::Ready)
       .await;
+  }
+
+  #[tokio::test]
+  async fn resume() {
+    let fixture = Fixture::default();
+
+    let dir = TempDir::new().unwrap();
+
+    let orchestrator = Orchestrator::open(
+      Utf8Path::from_path(dir.path()).unwrap(),
+      mikage_provider_acp::Acp,
+      vec![Fixture::harness(
+        "foo",
+        &[(
+          "FAKE_AGENT_INITIALIZE",
+          r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
+        )],
+      )],
+    )
+    .unwrap();
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let mut threads = Vec::new();
+
+    for _ in 0..2 {
+      threads.push(
+        orchestrator
+          .create_thread(CommandId::generate(), project, "foo", None)
+          .await
+          .unwrap(),
+      );
+    }
+
+    let harness = "foo".parse::<HarnessName>().unwrap();
+
+    let first = orchestrator
+      .start_session(threads[0], &harness)
+      .await
+      .unwrap();
+
+    orchestrator.end_session(first).await.unwrap();
+
+    orchestrator
+      .start_session(threads[1], &harness)
+      .await
+      .unwrap();
+
+    let second = orchestrator
+      .start_session(threads[0], &harness)
+      .await
+      .unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(
+      state.sessions()[&second].native,
+      state.sessions()[&first].native,
+    );
   }
 
   #[tokio::test]

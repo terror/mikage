@@ -66,6 +66,10 @@ start() {
       chunk ask
       permission
       ;;
+    commands)
+      update '{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"foo","description":"bar"}]}'
+      finish end_turn
+      ;;
     config)
       update "{\"sessionUpdate\":\"config_option_update\",\"configOptions\":$(options foo)}"
       finish end_turn

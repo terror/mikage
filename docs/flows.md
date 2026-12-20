@@ -61,6 +61,7 @@ word of the prompt picks what it does:
 | `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
 | `expire` | permission `bar`, then `end_turn` without waiting |
 | `tool` | writes `bar` to `foo` in its working directory, reports an edit tool call with the diff, `end_turn` |
+| `commands` | reports slash command `foo` described `bar`, `end_turn` |
 | `config` | reports option `foo` set to `foo`, `end_turn` |
 | `echo` | one message of every text block of the prompt joined by spaces, `end_turn` |
 | `flood N` | N messages `bar`, `end_turn` |
@@ -982,6 +983,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::errors`
 - `crates/mikage-provider-acp/src/acp.rs::open_error`
+- `crates/mikage-orchestration/src/orchestrator.rs::resume` (the previous
+  session of the same thread is loaded)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (resume)
 - `crates/mikage-provider-pi/src/pi.rs::conformance` (resume)
 
@@ -1050,11 +1053,11 @@ Behaviour: commands the agent advertises (name, description, input hint) are
 stored on the session whenever the list changes, and feed the composer's slash
 menu (`app.composer.slash`). Pi's commands are read once when the session opens.
 
-Verify: a fake agent that sends `available_commands_update`; `t watch --json`
-shows `session-commands`.
+Verify: `t send $THREAD commands`; `t watch --json` shows `session-commands`.
 
 Coverage:
 
+- `crates/mikage-orchestration/src/orchestrator.rs::commands`
 - `crates/mikage-provider-acp/src/normalize.rs::commands`
 - `crates/mikage-provider-pi/src/pi.rs::commands`
 - `crates/mikage-protocol/src/state.rs::apply`
@@ -2179,17 +2182,15 @@ The tag says which layer should cover each one.
 8. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
    script]: creating a thread from the hero, with a base branch and picker
    choices, and `Repository::branches` ordering and filtering.
-9. `harness.session` [unit]: resuming the previous session with `loadSession`
-   through the orchestrator; only the adapter conformance tests resume.
-10. `approval.question` [e2e]: ACP permission requests carry no text input, so
+9. `approval.question` [e2e]: ACP permission requests carry no text input, so
     the fake agent cannot ask a question; only Pi and UI unit tests do.
-11. `app.unread` [unit]: the app sends `view-thread` once per run, only while
+10. `app.unread` [unit]: the app sends `view-thread` once per run, only while
     focused and connected.
-12. `app.details` [UI script]: the details card, editor chooser, branch copy,
+11. `app.details` [UI script]: the details card, editor chooser, branch copy,
     commit options and changes toggle.
-13. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
+12. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
     `--json` and the error messages.
-14. `server.serve` [e2e]: default addresses and `failed to bind`.
-15. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
-16. `app.notify` [unit]: the dock badge count and notification clicks.
-17. `cli.mcp-bridge` [e2e]: the missing-variable errors.
+13. `server.serve` [e2e]: default addresses and `failed to bind`.
+14. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
+15. `app.notify` [unit]: the dock badge count and notification clicks.
+16. `cli.mcp-bridge` [e2e]: the missing-variable errors.
