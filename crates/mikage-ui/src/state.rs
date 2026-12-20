@@ -571,14 +571,13 @@ impl State {
 
   pub(crate) fn configure_settings(
     &mut self,
-    project: Option<ProjectId>,
-    settings: Vec<Setting>,
+    changes: Vec<mikage_protocol::Change>,
   ) {
-    let defaults = settings
+    let defaults = changes
       .iter()
-      .any(|setting| !matches!(setting, Setting::Reprobe { .. }));
+      .any(|change| change.key != SettingKey::Reprobe);
 
-    if self.request(Request::Settings { project, settings }) && defaults {
+    if self.request(Request::Settings(changes)) && defaults {
       self.harness = None;
       self.config.clear();
     }
@@ -2068,7 +2067,7 @@ impl State {
 
   pub(crate) fn save_defaults(&mut self) {
     let unsaved = self.unsaved();
-    self.configure_settings(None, unsaved);
+    self.configure_settings(unsaved);
   }
 
   pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
@@ -2478,7 +2477,7 @@ impl State {
       .collect()
   }
 
-  pub(crate) fn unsaved(&self) -> Vec<Setting> {
+  pub(crate) fn unsaved(&self) -> Vec<mikage_protocol::Change> {
     if self.thread().is_some() {
       return Vec::new();
     }
@@ -2490,21 +2489,28 @@ impl State {
     let saved = settings.config(None, &harness);
 
     (settings.harness(None) != harness)
-      .then(|| Setting::Harness {
-        value: Some(harness.clone()),
-      })
+      .then(|| (SettingKey::Harness, harness.to_string()))
       .into_iter()
       .chain(
         self
           .config
           .iter()
           .filter(|(option, value)| saved.get(*option) != Some(*value))
-          .map(|(option, value)| Setting::Config {
-            harness: harness.clone(),
-            option: option.clone(),
-            value: Some(value.clone()),
+          .map(|(option, value)| {
+            (
+              SettingKey::Option {
+                harness: harness.clone(),
+                option: option.clone(),
+              },
+              value.clone(),
+            )
           }),
       )
+      .map(|(key, value)| mikage_protocol::Change {
+        key,
+        scope: None.into(),
+        value: Some(value.into()),
+      })
       .collect()
   }
 
@@ -4583,13 +4589,13 @@ pub(crate) mod tests {
     ] {
       state
         .model
-        .apply(&Event::SettingsConfigured {
-          project,
-          setting: Setting::Config {
+        .apply(&Event::SettingChanged {
+          key: SettingKey::Option {
             harness: harness.clone(),
             option: option.into(),
-            value: Some(value.into()),
           },
+          scope: project.into(),
+          value: Some(value.into()),
         })
         .unwrap();
     }
@@ -4613,9 +4619,12 @@ pub(crate) mod tests {
     assert_eq!(
       state.unsaved(),
       [("bar", "qux"), ("baz", "picked")].map(|(option, value)| {
-        Setting::Config {
-          harness: harness.clone(),
-          option: option.into(),
+        mikage_protocol::Change {
+          key: SettingKey::Option {
+            harness: harness.clone(),
+            option: option.into(),
+          },
+          scope: mikage_protocol::Scope::Global,
           value: Some(value.into()),
         }
       }),

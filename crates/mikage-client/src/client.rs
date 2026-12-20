@@ -60,14 +60,8 @@ impl Client {
       .await
   }
 
-  pub async fn configure_settings(
-    &self,
-    project: Option<ProjectId>,
-    settings: Vec<Setting>,
-  ) -> Result {
-    self
-      .done(Command::ConfigureSettings { project, settings })
-      .await
+  pub async fn configure_settings(&self, changes: Vec<Change>) -> Result {
+    self.done(Command::ConfigureSettings { changes }).await
   }
 
   pub async fn connect(

@@ -122,15 +122,14 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
         theme,
         format!("reprobe-{minutes}"),
         label,
-        every == Duration::from_mins(minutes.into()),
+        every == Duration::from_mins(minutes),
       )
       .on_press(move |s: &mut State| {
-        s.configure_settings(
-          None,
-          vec![Setting::Reprobe {
-            minutes: NonZeroU32::new(minutes),
-          }],
-        );
+        s.configure_settings(vec![mikage_protocol::Change {
+          key: SettingKey::Reprobe,
+          scope: mikage_protocol::Scope::Global,
+          value: Some(SettingValue::Integer(minutes)),
+        }]);
       })
     });
 

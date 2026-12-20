@@ -1571,30 +1571,38 @@ Coverage:
 
 Behaviour:
 
-- `configure-settings {project?, settings}` records one `settings-configured
-  {project?, setting}` per setting. A setting is `{"key":"harness","value":
-  NAME?}` (the default harness), `{"key":"config","harness":NAME,"option":ID,
-  "value":VALUE?}` (a default for one option of that harness) or
-  `{"key":"reprobe","minutes":N?}` (`harness.probe`'s re-check interval).
-  Without `project` it sets the value for all projects; with one, an override
-  for that project. A missing value clears it.
+- `configure-settings {changes}` records one `setting-changed {key, scope,
+  value?}` per change, all in one commit. Keys come from one registry
+  (`Definition::ALL`, [configuration](configuration.md)): `thread.harness`
+  (the default harness), `harness.NAME.option.ID` (a default for one option
+  of that harness) and `harness.reprobe` (`harness.probe`'s re-check
+  interval, in minutes). `scope` is `global` (all projects) or
+  `project:ID` (an override for that project). A missing value clears it.
 - A value resolves from the project's override, else all projects, else the
-  built-in default: `claude-code`, the agent's own current value, five
+  key's default: `claude-code`, the agent's own current value, five
   minutes. A harness's option defaults merge the same way, option by option.
+  Resolution reports the scope a value came from, or none for the default.
 - New threads use them: the hero (`app.picker`), `send` and `start-session`
   without a harness on a thread that has none (`cli.thread-send`, `cli.run`),
   `cli.automation`, and the first session of every thread, delegated children
   included (`harness.config`, `task.delegate`).
-- Errors: `` harness `NAME` not found ``, `` project `ID` not found `` and
-  `` the re-check interval cannot be set for project `ID` ``.
+- Errors: `` harness `NAME` not found ``, `` project `ID` not found ``,
+  `` setting `KEY` cannot be set in scope `SCOPE` `` (the re-check interval
+  is global only) and `` setting `KEY` must be KIND, not `VALUE` ``.
+- Logs written before migration 14 hold `settings-configured`; opening one
+  rewrites each into `setting-changed`.
 
 Verify: `--scene threads`; in the app, Settings → Threads, pick `codex`; `t send $THREAD foo` on a new thread
 starts a `codex` session (`t show --json`).
 
 Coverage:
 
-- `crates/mikage-protocol/src/state.rs::settings` (resolution and clearing)
+- `crates/mikage-protocol/src/state.rs::settings` (resolution with source and
+  clearing)
 - `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/setting_key.rs::from_str`
+- `crates/mikage-protocol/src/kind.rs::accepts`
+- `crates/mikage-storage/src/migrations.rs::setting_changed`
 - `crates/mikage-orchestration/src/orchestrator.rs::defaults` (a new thread
   takes the saved harness and options; an unknown harness)
 - `crates/mikage-ui/src/view.rs::defaults`

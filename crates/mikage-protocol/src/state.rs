@@ -409,15 +409,15 @@ impl State {
           },
         );
       }
-      Event::SettingsConfigured { project, setting } => {
-        if let Some(project) = project {
+      Event::SettingChanged { key, scope, value } => {
+        if let Scope::Project(project) = scope {
           ensure! {
             self.projects.contains_key(project),
             state_error::ProjectNotFound { id: *project },
           }
         }
 
-        self.settings.configure(*project, setting)?;
+        self.settings.change(*scope, key, value.as_ref())?;
       }
       Event::TaskAcknowledged { id } => {
         self
@@ -2258,9 +2258,10 @@ mod tests {
     );
 
     case(
-      &[Event::SettingsConfigured {
-        project: Some(project),
-        setting: Setting::Harness { value: None },
+      &[Event::SettingChanged {
+        key: SettingKey::Harness,
+        scope: Scope::Project(project),
+        value: None,
       }],
       &format!("project `{project}` not found"),
     );
@@ -2268,12 +2269,25 @@ mod tests {
     case(
       &[
         ids.project_created(),
-        Event::SettingsConfigured {
-          project: Some(project),
-          setting: Setting::Reprobe { minutes: None },
+        Event::SettingChanged {
+          key: SettingKey::Reprobe,
+          scope: Scope::Project(project),
+          value: None,
         },
       ],
-      &format!("the re-check interval cannot be set for project `{project}`"),
+      &format!(
+        "setting `harness.reprobe` cannot be set in scope `project:{project}`"
+      ),
+    );
+
+    case(
+      &[Event::SettingChanged {
+        key: SettingKey::Reprobe,
+        scope: Scope::Global,
+        value: Some("foo".into()),
+      }],
+      "setting `harness.reprobe` must be a whole number of minutes from 1, \
+      not `foo`",
     );
 
     case(
@@ -2892,31 +2906,59 @@ mod tests {
 
   #[test]
   fn settings() {
+    #[track_caller]
+    fn change(state: &mut State, scope: Scope, key: &SettingKey, value: &str) {
+      state
+        .apply(&Event::SettingChanged {
+          key: key.clone(),
+          scope,
+          value: (!value.is_empty()).then(|| key.value(value)),
+        })
+        .unwrap();
+    }
+
+    fn resolved(
+      entries: &[(&SettingKey, &str, Option<Scope>)],
+    ) -> BTreeMap<SettingKey, Resolved> {
+      entries
+        .iter()
+        .map(|(key, value, source)| {
+          (
+            (*key).clone(),
+            Resolved {
+              source: *source,
+              value: key.value(value),
+            },
+          )
+        })
+        .collect()
+    }
+
     let ids = Ids::new();
 
     let other = ProjectId::generate();
+
+    let (global, project) = (Scope::Global, Scope::Project(ids.project));
 
     let (foo, bar) = (
       "foo".parse::<HarnessName>().unwrap(),
       "bar".parse::<HarnessName>().unwrap(),
     );
 
-    let mut state = State::default();
-
-    let configure =
-      |state: &mut State, project: Option<ProjectId>, setting: Setting| {
-        state
-          .apply(&Event::SettingsConfigured { project, setting })
-          .unwrap();
-      };
-
-    let config = |harness: &HarnessName, option: &str, value: Option<&str>| {
-      Setting::Config {
-        harness: harness.clone(),
-        option: option.into(),
-        value: value.map(Into::into),
-      }
+    let option = |harness: &HarnessName, option: &str| SettingKey::Option {
+      harness: harness.clone(),
+      option: option.into(),
     };
+
+    let (harness, reprobe) = (SettingKey::Harness, SettingKey::Reprobe);
+
+    let (foo_baz, foo_qux, bar_baz) = (
+      option(&foo, "baz"),
+      option(&foo, "qux"),
+      option(&bar, "baz"),
+    );
+
+    let mut state = State::default();
 
     for event in [
       ids.project_created(),
@@ -2931,56 +2973,35 @@ mod tests {
 
     let settings = state.settings();
 
-    assert_eq!(settings.harness(None), "claude-code".parse().unwrap());
-
     assert_eq!(
       settings.harness(Some(ids.project)),
-      "claude-code".parse().unwrap(),
+      "claude-code".parse().unwrap()
     );
 
     assert_eq!(settings.config(Some(ids.project), &foo), BTreeMap::new());
 
     assert_eq!(settings.reprobe(), Duration::from_mins(5));
 
-    assert_eq!(settings.layer(None), Some(&Layer::default()));
+    assert_eq!(settings.resolve(project, &foo_baz), None);
 
-    assert_eq!(settings.layer(Some(ids.project)), None);
-
-    configure(
-      &mut state,
-      None,
-      Setting::Harness {
-        value: Some(foo.clone()),
-      },
+    assert_eq!(
+      settings.resolved(project),
+      resolved(&[(&harness, "claude-code", None), (&reprobe, "5", None)]),
     );
 
-    configure(&mut state, None, config(&foo, "baz", Some("a")));
+    change(&mut state, global, &harness, "foo");
 
-    configure(&mut state, None, config(&foo, "qux", Some("b")));
+    change(&mut state, global, &foo_baz, "a");
 
-    configure(&mut state, None, config(&bar, "baz", Some("c")));
+    change(&mut state, global, &foo_qux, "b");
 
-    configure(
-      &mut state,
-      Some(ids.project),
-      Setting::Harness {
-        value: Some(bar.clone()),
-      },
-    );
+    change(&mut state, global, &bar_baz, "c");
 
-    configure(
-      &mut state,
-      Some(ids.project),
-      config(&foo, "qux", Some("d")),
-    );
+    change(&mut state, project, &harness, "bar");
 
-    configure(
-      &mut state,
-      None,
-      Setting::Reprobe {
-        minutes: NonZeroU32::new(2),
-      },
-    );
+    change(&mut state, project, &foo_qux, "d");
+
+    change(&mut state, global, &reprobe, "2");
 
     let settings = state.settings();
 
@@ -2989,11 +3010,6 @@ mod tests {
     assert_eq!(settings.harness(Some(ids.project)), bar);
 
     assert_eq!(settings.harness(Some(other)), foo);
-
-    assert_eq!(
-      settings.config(None, &foo),
-      [("baz".into(), "a".into()), ("qux".into(), "b".into())].into(),
-    );
 
     assert_eq!(
       settings.config(Some(ids.project), &foo),
@@ -3012,38 +3028,37 @@ mod tests {
 
     assert_eq!(settings.reprobe(), Duration::from_mins(2));
 
-    assert_eq!(
-      settings.layer(Some(ids.project)),
-      Some(&Layer {
-        config: [(foo.clone(), [("qux".into(), "d".into())].into())].into(),
-        harness: Some(bar.clone()),
-        reprobe: None,
-      }),
-    );
+    assert_eq!(settings.get(project, &harness), Some(&"bar".into()));
 
-    configure(
-      &mut state,
-      Some(ids.project),
-      Setting::Harness { value: None },
-    );
-
-    configure(&mut state, Some(ids.project), config(&foo, "qux", None));
-
-    configure(&mut state, None, config(&bar, "baz", None));
-
-    configure(&mut state, None, Setting::Reprobe { minutes: None });
-
-    let settings = state.settings();
-
-    assert_eq!(settings.harness(Some(ids.project)), foo);
+    assert_eq!(settings.get(project, &reprobe), None);
 
     assert_eq!(
-      settings.config(Some(ids.project), &foo),
-      [("baz".into(), "a".into()), ("qux".into(), "b".into())].into(),
+      settings.resolved(project),
+      resolved(&[
+        (&harness, "bar", Some(project)),
+        (&bar_baz, "c", Some(global)),
+        (&foo_baz, "a", Some(global)),
+        (&foo_qux, "d", Some(project)),
+        (&reprobe, "2", Some(global)),
+      ]),
     );
 
-    assert_eq!(settings.config(None, &bar), BTreeMap::new());
+    change(&mut state, project, &harness, "");
 
-    assert_eq!(settings.reprobe(), Duration::from_mins(5));
+    change(&mut state, project, &foo_qux, "");
+
+    change(&mut state, global, &bar_baz, "");
+
+    change(&mut state, global, &reprobe, "");
+
+    assert_eq!(
+      state.settings().resolved(project),
+      resolved(&[
+        (&harness, "foo", Some(global)),
+        (&foo_baz, "a", Some(global)),
+        (&foo_qux, "b", Some(global)),
+        (&reprobe, "5", None),
+      ]),
+    );
   }
 }

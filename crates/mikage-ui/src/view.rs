@@ -720,38 +720,34 @@ mod tests {
 
     press(&mut runtime, "picker-default");
 
-    let settings = vec![
-      Setting::Harness {
-        value: Some("codex".parse().unwrap()),
-      },
-      Setting::Config {
-        harness: "codex".parse().unwrap(),
-        option: "model".into(),
-        value: Some("gpt-6.2-sol".into()),
-      },
-    ];
+    let changes = [
+      (SettingKey::Harness, "codex"),
+      (
+        SettingKey::Option {
+          harness: "codex".parse().unwrap(),
+          option: "model".into(),
+        },
+        "gpt-6.2-sol",
+      ),
+    ]
+    .map(|(key, value)| mikage_protocol::Change {
+      key,
+      scope: mikage_protocol::Scope::Global,
+      value: Some(value.into()),
+    })
+    .to_vec();
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Settings {
-        project: None,
-        settings: settings.clone(),
-      }],
+      [Request::Settings(changes.clone())],
     );
 
     assert_eq!(runtime.state.harness, None);
 
     assert_eq!(runtime.state.config, BTreeMap::new());
 
-    for setting in settings {
-      runtime
-        .state
-        .model
-        .apply(&Event::SettingsConfigured {
-          project: None,
-          setting,
-        })
-        .unwrap();
+    for change in changes {
+      runtime.state.model.apply(&change.into()).unwrap();
     }
 
     runtime.invalidate();
@@ -1484,36 +1480,39 @@ mod tests {
     };
 
     let settle = |runtime: &mut Runtime<State>| {
-      let Some(Request::Settings { project, settings }) =
-        requests.lock().unwrap().pop()
+      let Some(Request::Settings(changes)) = requests.lock().unwrap().pop()
       else {
         panic!("no settings request");
       };
 
-      for setting in settings.clone() {
-        runtime
-          .state
-          .model
-          .apply(&Event::SettingsConfigured { project, setting })
-          .unwrap();
+      for change in changes.clone() {
+        runtime.state.model.apply(&change.into()).unwrap();
       }
 
       runtime.invalidate();
 
       runtime.frame(1.0 / 60.0);
 
-      (project, settings)
+      changes
     };
+
+    let change =
+      |scope: mikage_protocol::Scope, key: SettingKey, value: Option<&str>| {
+        vec![mikage_protocol::Change {
+          value: value.map(|value| key.value(value)),
+          key,
+          scope,
+        }]
+      };
 
     pick(&mut runtime, "default-harness", "codex");
 
     assert_eq!(
       settle(&mut runtime),
-      (
-        None,
-        vec![Setting::Harness {
-          value: Some("codex".parse().unwrap()),
-        }],
+      change(
+        mikage_protocol::Scope::Global,
+        SettingKey::Harness,
+        Some("codex")
       ),
     );
 
@@ -1521,13 +1520,13 @@ mod tests {
 
     assert_eq!(
       settle(&mut runtime),
-      (
-        None,
-        vec![Setting::Config {
+      change(
+        mikage_protocol::Scope::Global,
+        SettingKey::Option {
           harness: "codex".parse().unwrap(),
           option: "model".into(),
-          value: Some("gpt-6.2-sol".into()),
-        }],
+        },
+        Some("gpt-6.2-sol"),
       ),
     );
 
@@ -1539,11 +1538,10 @@ mod tests {
 
     assert_eq!(
       settle(&mut runtime),
-      (
-        Some(project),
-        vec![Setting::Harness {
-          value: Some("claude-code".parse().unwrap()),
-        }],
+      change(
+        mikage_protocol::Scope::Project(project),
+        SettingKey::Harness,
+        Some("claude-code"),
       ),
     );
 
@@ -1554,7 +1552,11 @@ mod tests {
 
     assert_eq!(
       settle(&mut runtime),
-      (Some(project), vec![Setting::Harness { value: None }]),
+      change(
+        mikage_protocol::Scope::Project(project),
+        SettingKey::Harness,
+        None
+      ),
     );
 
     assert_eq!(
@@ -1572,11 +1574,10 @@ mod tests {
 
     assert_eq!(
       settle(&mut runtime),
-      (
-        None,
-        vec![Setting::Reprobe {
-          minutes: NonZeroU32::new(15),
-        }],
+      change(
+        mikage_protocol::Scope::Global,
+        SettingKey::Reprobe,
+        Some("15")
       ),
     );
   }

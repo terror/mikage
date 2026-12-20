@@ -2,8 +2,8 @@ use {
   super::*,
   mikage_protocol::{
     ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, ConfigOption,
-    ConfigValue, PlanEntry, PlanStatus, SlashCommand, StopReason, Support,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind,
+    ConfigValue, PlanEntry, PlanStatus, Scope, SettingValue, SlashCommand,
+    StopReason, Support, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
   rusqlite::{Connection, OpenFlags},
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
@@ -648,34 +648,34 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   events.extend(
     [
-      Setting::Config {
-        harness: "foo".parse().unwrap(),
-        option: "bar".into(),
-        value: Some("baz".into()),
-      },
-      Setting::Config {
-        harness: "foo".parse().unwrap(),
-        option: "bar".into(),
-        value: None,
-      },
-      Setting::Harness {
-        value: Some("foo".parse().unwrap()),
-      },
-      Setting::Harness { value: None },
+      (SettingKey::Harness, "foo"),
+      (
+        SettingKey::Option {
+          harness: "foo".parse().unwrap(),
+          option: "bar".into(),
+        },
+        "baz",
+      ),
     ]
     .into_iter()
-    .flat_map(|setting| {
-      [None, Some(project)].map(|project| Event::SettingsConfigured {
-        project,
-        setting: setting.clone(),
-      })
+    .flat_map(|(key, value)| {
+      [Scope::Global, Scope::Project(project)]
+        .into_iter()
+        .flat_map(move |scope| {
+          [Some(value.into()), None].map(|value| Event::SettingChanged {
+            key: key.clone(),
+            scope,
+            value,
+          })
+        })
     }),
   );
 
-  events.extend([Some(NonZeroU32::MIN), None].map(|minutes| {
-    Event::SettingsConfigured {
-      project: None,
-      setting: Setting::Reprobe { minutes },
+  events.extend([Some(SettingValue::Integer(1)), None].map(|value| {
+    Event::SettingChanged {
+      key: SettingKey::Reprobe,
+      scope: Scope::Global,
+      value,
     }
   }));
 

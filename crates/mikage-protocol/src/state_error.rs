@@ -110,13 +110,6 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
-  #[snafu(display(
-    "the re-check interval cannot be set for project `{project}`"
-  ))]
-  ReprobeScoped {
-    backtrace: Option<Backtrace>,
-    project: ProjectId,
-  },
   #[snafu(display("run `{id}` already has an end checkpoint"))]
   RunDiffed {
     backtrace: Option<Backtrace>,
@@ -182,6 +175,21 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     session: SessionId,
     thread: ThreadId,
+  },
+  #[snafu(display(
+    "setting `{key}` must be {}, not `{value}`",
+    key.definition().kind,
+  ))]
+  SettingInvalid {
+    backtrace: Option<Backtrace>,
+    key: SettingKey,
+    value: SettingValue,
+  },
+  #[snafu(display("setting `{key}` cannot be set in scope `{scope}`"))]
+  SettingScope {
+    backtrace: Option<Backtrace>,
+    key: SettingKey,
+    scope: Scope,
   },
   #[snafu(display("task `{id}` already exists"))]
   TaskExists {

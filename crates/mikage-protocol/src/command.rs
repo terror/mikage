@@ -24,9 +24,7 @@ pub enum Command {
     value: String,
   },
   ConfigureSettings {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    project: Option<ProjectId>,
-    settings: Vec<Setting>,
+    changes: Vec<Change>,
   },
   CreateAutomation {
     spec: AutomationSpec,

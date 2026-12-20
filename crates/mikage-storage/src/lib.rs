@@ -5,7 +5,7 @@ use {
     CommandId, Event, Record, State, StateError, ThreadId, Timestamp,
   },
   rusqlite::{Connection, OptionalExtension, Transaction},
-  serde_json::Value,
+  serde_json::{Map, Value},
   snafu::{ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,

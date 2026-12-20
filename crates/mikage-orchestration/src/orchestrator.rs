@@ -386,29 +386,26 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub fn configure_settings(
-    &self,
-    project: Option<ProjectId>,
-    settings: Vec<Setting>,
-  ) -> Result {
-    for setting in &settings {
-      if let Setting::Config { harness, .. }
-      | Setting::Harness {
-        value: Some(harness),
-      } = setting
-      {
+  pub fn configure_settings(&self, changes: Vec<Change>) -> Result {
+    for change in &changes {
+      let harness = match (&change.key, &change.value) {
+        (SettingKey::Option { harness, .. }, _) => Some(harness.clone()),
+        (SettingKey::Harness, Some(value)) => {
+          value.text().and_then(|name| name.parse().ok())
+        }
+        _ => None,
+      };
+
+      if let Some(harness) = harness {
         ensure! {
-          self.0.harnesses.iter().any(|candidate| candidate.name == *harness),
-          error::HarnessNotFound { name: harness.clone() },
+          self.0.harnesses.iter().any(|candidate| candidate.name == harness),
+          error::HarnessNotFound { name: harness },
         }
       }
     }
 
     self.commit(Commit {
-      events: settings
-        .into_iter()
-        .map(|setting| Event::SettingsConfigured { project, setting })
-        .collect(),
+      events: changes.into_iter().map(Event::from).collect(),
       ..Commit::default()
     })
   }
@@ -798,8 +795,8 @@ impl Orchestrator {
             .await?;
         Ok(Response::Branches { branches, current })
       }
-      Command::ConfigureSettings { project, settings } => {
-        self.configure_settings(project, settings)?;
+      Command::ConfigureSettings { changes } => {
+        self.configure_settings(changes)?;
         Ok(Response::Done)
       }
       Command::CreateAutomation { spec } => Ok(Response::AutomationCreated {
@@ -3124,7 +3121,7 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Run,
-      SlashCommand, StopReason, Support, ThreadState,
+      Scope, SlashCommand, StopReason, Support, ThreadState,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -5164,50 +5161,54 @@ mod tests {
 
     let bar = "bar".parse::<HarnessName>().unwrap();
 
-    let configure = |project, settings| {
-      orchestrator
-        .execute(None, Command::ConfigureSettings { project, settings })
+    let configure = |scope, key, value: &str| {
+      orchestrator.execute(
+        None,
+        Command::ConfigureSettings {
+          changes: vec![Change {
+            key,
+            scope,
+            value: Some(value.into()),
+          }],
+        },
+      )
     };
 
-    configure(
-      None,
-      vec![
-        Setting::Harness {
-          value: Some(bar.clone()),
-        },
-        Setting::Config {
-          harness: bar.clone(),
-          option: "foo".into(),
-          value: Some("foo".into()),
-        },
-      ],
-    )
-    .await
-    .unwrap();
+    let option = SettingKey::Option {
+      harness: bar.clone(),
+      option: "foo".into(),
+    };
 
-    configure(
-      Some(project),
-      vec![Setting::Config {
-        harness: bar.clone(),
-        option: "foo".into(),
-        value: Some("baz".into()),
-      }],
-    )
-    .await
-    .unwrap();
-
-    assert_eq!(
-      configure(
-        None,
-        vec![Setting::Harness {
-          value: Some("qux".parse().unwrap()),
-        }],
-      )
+    configure(Scope::Global, SettingKey::Harness, "bar")
       .await
-      .unwrap_err()
-      .to_string(),
-      "harness `qux` not found",
-    );
+      .unwrap();
+
+    configure(Scope::Global, option.clone(), "foo")
+      .await
+      .unwrap();
+
+    configure(Scope::Project(project), option, "baz")
+      .await
+      .unwrap();
+
+    for (key, value) in [
+      (SettingKey::Harness, "qux"),
+      (
+        SettingKey::Option {
+          harness: "qux".parse().unwrap(),
+          option: "foo".into(),
+        },
+        "foo",
+      ),
+    ] {
+      assert_eq!(
+        configure(Scope::Global, key, value)
+          .await
+          .unwrap_err()
+          .to_string(),
+        "harness `qux` not found",
+      );
+    }
 
     let thread = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
@@ -5452,11 +5453,13 @@ mod tests {
 
     orchestrator
       .configure_settings(
-        None,
         [("foo", "default"), ("bar", "read-only")]
-          .map(|(harness, mode)| Setting::Config {
-            harness: harness.parse().unwrap(),
-            option: "mode".into(),
+          .map(|(harness, mode)| Change {
+            key: SettingKey::Option {
+              harness: harness.parse().unwrap(),
+              option: "mode".into(),
+            },
+            scope: Scope::Global,
             value: Some(mode.into()),
           })
           .into(),

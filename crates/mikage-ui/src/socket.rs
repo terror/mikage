@@ -179,8 +179,8 @@ impl Socket {
           });
         }
       }
-      Request::Settings { project, settings } => {
-        client.configure_settings(project, settings).await?;
+      Request::Settings(changes) => {
+        client.configure_settings(changes).await?;
       }
       Request::SignIn { harness, method } => {
         client.sign_in(harness, method).await?;

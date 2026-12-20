@@ -10,6 +10,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
   Migration::Additive,
   Migration::Additive,
   Migration::Events(automation_config),
+  Migration::Events(setting_changed),
 ];
 
 pub(crate) const OLDEST: i64 = 4;
@@ -61,6 +62,48 @@ fn probe_options(event: &mut Value) {
   }
 }
 
+fn setting_changed(event: &mut Value) {
+  if event["type"] != "settings-configured" {
+    return;
+  }
+
+  let setting = &event["setting"];
+
+  let (key, value) = match setting["key"].as_str() {
+    Some("config") => (
+      format!(
+        "harness.{}.option.{}",
+        setting["harness"].as_str().unwrap_or_default(),
+        setting["option"].as_str().unwrap_or_default(),
+      ),
+      setting.get("value"),
+    ),
+    Some("harness") => ("thread.harness".into(), setting.get("value")),
+    Some("reprobe") => ("harness.reprobe".into(), setting.get("minutes")),
+    _ => return,
+  };
+
+  let value = value.cloned();
+
+  let scope = event["project"]
+    .as_str()
+    .map_or_else(|| "global".into(), |project| format!("project:{project}"));
+
+  let mut changed = Map::new();
+
+  changed.insert("key".into(), key.into());
+
+  changed.insert("scope".into(), scope.into());
+
+  changed.insert("type".into(), "setting-changed".into());
+
+  if let Some(value) = value {
+    changed.insert("value".into(), value);
+  }
+
+  *event = Value::Object(changed);
+}
+
 fn steering(event: &mut Value) {
   let (field, value) = match event["type"].as_str() {
     Some("run-queued") => ("steer", Value::Bool(false)),
@@ -70,5 +113,63 @@ fn steering(event: &mut Value) {
 
   if let Some(event) = event.as_object_mut() {
     event.insert(field.into(), value);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, serde_json::json};
+
+  #[test]
+  fn setting_changed() {
+    #[track_caller]
+    fn case(mut event: Value, expected: &Value) {
+      super::setting_changed(&mut event);
+      assert_eq!(event, *expected);
+    }
+
+    case(
+      json!({
+        "type": "settings-configured",
+        "project": "foo",
+        "setting": {"key": "config", "harness": "bar", "option": "baz", "value": "qux"},
+      }),
+      &json!({
+        "type": "setting-changed",
+        "key": "harness.bar.option.baz",
+        "scope": "project:foo",
+        "value": "qux",
+      }),
+    );
+
+    case(
+      json!({"type": "settings-configured", "setting": {"key": "harness"}}),
+      &json!({"type": "setting-changed", "key": "thread.harness", "scope": "global"}),
+    );
+
+    case(
+      json!({"type": "settings-configured", "setting": {"key": "harness", "value": "foo"}}),
+      &json!({
+        "type": "setting-changed",
+        "key": "thread.harness",
+        "scope": "global",
+        "value": "foo",
+      }),
+    );
+
+    case(
+      json!({"type": "settings-configured", "setting": {"key": "reprobe", "minutes": 5}}),
+      &json!({
+        "type": "setting-changed",
+        "key": "harness.reprobe",
+        "scope": "global",
+        "value": 5,
+      }),
+    );
+
+    case(
+      json!({"type": "thread-closed"}),
+      &json!({"type": "thread-closed"}),
+    );
   }
 }

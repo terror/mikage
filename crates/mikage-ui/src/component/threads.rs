@@ -67,7 +67,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
 
   let settings = s.model.settings();
 
-  let layer = settings.layer(project);
+  let layer = mikage_protocol::Scope::from(project);
 
   let harness = settings.harness(project);
 
@@ -94,7 +94,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
     },
   );
 
-  let overridden = layer.is_some_and(|layer| layer.harness.is_some());
+  let overridden = settings.get(layer, &SettingKey::Harness).is_some();
 
   let harnesses = select(
     theme,
@@ -106,18 +106,15 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
       .map(|name| (name.to_string(), s.label(name), *name == harness))
       .collect(),
     move |s: &mut State, picked| {
-      s.configure_settings(
-        project,
-        vec![Setting::Harness {
-          value: picked.and_then(|name| name.parse().ok()),
-        }],
-      );
+      s.configure_settings(vec![mikage_protocol::Change {
+        key: SettingKey::Harness,
+        scope: layer,
+        value: picked.map(SettingValue::from),
+      }]);
     },
   );
 
   let config = settings.config(project, &harness);
-
-  let saved = layer.and_then(|layer| layer.config.get(&harness));
 
   let options = s.catalog(&harness).iter().map(|option| {
     let current = config.get(&option.id).unwrap_or(&option.current);
@@ -128,17 +125,18 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
       .find(|value| value.value == *current)
       .map_or_else(|| current.clone(), |value| value.name.clone());
 
-    let overridden = saved.is_some_and(|saved| saved.contains_key(&option.id));
+    let key = SettingKey::Option {
+      harness: harness.clone(),
+      option: option.id.clone(),
+    };
+
+    let overridden = settings.get(layer, &key).is_some();
 
     let global = if config.contains_key(&option.id) {
       "Saved for new threads."
     } else {
       "The agent's own default."
     };
-
-    let harness = harness.clone();
-
-    let id = option.id.clone();
 
     settings::setting(
       theme,
@@ -161,14 +159,11 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
           })
           .collect(),
         move |s: &mut State, picked| {
-          s.configure_settings(
-            project,
-            vec![Setting::Config {
-              harness: harness.clone(),
-              option: id.clone(),
-              value: picked,
-            }],
-          );
+          s.configure_settings(vec![mikage_protocol::Change {
+            key: key.clone(),
+            scope: layer,
+            value: picked.map(SettingValue::from),
+          }]);
         },
       ),
     )

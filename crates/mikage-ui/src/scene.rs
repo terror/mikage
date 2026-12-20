@@ -948,31 +948,24 @@ pub(crate) fn threads(s: &mut State) {
 
   let project = s.projects()[0];
 
-  for (project, setting) in [
-    (
-      None,
-      Setting::Harness {
-        value: Some("codex".parse().unwrap()),
-      },
-    ),
-    (
-      None,
-      Setting::Config {
-        harness: "codex".parse().unwrap(),
-        option: "model".into(),
-        value: Some("gpt-6.2-sol".into()),
-      },
-    ),
-    (
-      Some(project),
-      Setting::Config {
-        harness: "codex".parse().unwrap(),
-        option: "effort".into(),
-        value: Some("max".into()),
-      },
-    ),
+  let option = |option: &str| SettingKey::Option {
+    harness: "codex".parse().unwrap(),
+    option: option.into(),
+  };
+
+  for (project, key, value) in [
+    (None, SettingKey::Harness, "codex"),
+    (None, option("model"), "gpt-6.2-sol"),
+    (Some(project), option("effort"), "max"),
   ] {
-    apply(s, &Event::SettingsConfigured { project, setting });
+    apply(
+      s,
+      &Event::SettingChanged {
+        key,
+        scope: project.into(),
+        value: Some(value.into()),
+      },
+    );
   }
 
   s.settings_project = Some(project);

@@ -63,10 +63,7 @@ pub(crate) enum Request {
     prompt: Prompt,
     thread: ThreadId,
   },
-  Settings {
-    project: Option<ProjectId>,
-    settings: Vec<Setting>,
-  },
+  Settings(Vec<mikage_protocol::Change>),
   SignIn {
     harness: HarnessName,
     method: String,

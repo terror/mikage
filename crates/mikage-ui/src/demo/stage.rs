@@ -519,9 +519,9 @@ impl Stage {
 
         return promoted.or(started);
       }
-      Request::Settings { project, settings } => {
-        for setting in settings {
-          self.emit(Event::SettingsConfigured { project, setting }, now);
+      Request::Settings(changes) => {
+        for change in changes {
+          self.emit(change.into(), now);
         }
       }
       Request::SignIn { harness, .. } => {

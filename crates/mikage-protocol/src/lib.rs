@@ -15,7 +15,7 @@ use {
     str::FromStr,
     time::{Duration, SystemTime, UNIX_EPOCH},
   },
-  strum::VariantNames,
+  strum::{IntoStaticStr, VariantNames},
   uuid::Uuid,
 };
 
@@ -26,22 +26,25 @@ pub use self::{
   attachment::Attachment, attachment_error::AttachmentError,
   auth_kind::AuthKind, auth_method::AuthMethod, automation::Automation,
   automation_id::AutomationId, automation_spec::AutomationSpec,
-  capabilities::Capabilities, capability::Capability,
+  capabilities::Capabilities, capability::Capability, change::Change,
   client_message::ClientMessage, command::Command, command_id::CommandId,
   commit_state::CommitState, config_option::ConfigOption,
   config_value::ConfigValue, cron::Cron, cron_error::CronError,
-  destination::Destination, diff_options::DiffOptions, diff_scope::DiffScope,
-  event::Event, exposure::Exposure, file_change::FileChange,
-  file_diff::FileDiff, harness_info::HarnessInfo, harness_name::HarnessName,
-  harness_name_error::HarnessNameError, hello::Hello, item::Item, layer::Layer,
-  notification::Notification, origin::Origin, plan_entry::PlanEntry,
-  plan_status::PlanStatus, probe::Probe, probe_status::ProbeStatus,
-  project::Project, project_id::ProjectId, prompt_text::PromptText,
-  prompt_text_error::PromptTextError, record::Record, response::Response,
-  run::Run, run_id::RunId, run_state::RunState, schedule::Schedule,
-  server_message::ServerMessage, session::Session, session_id::SessionId,
-  session_state::SessionState, setting::Setting, settings::Settings,
-  skew::Skew, slash_command::SlashCommand, state::State,
+  definition::Definition, destination::Destination, diff_options::DiffOptions,
+  diff_scope::DiffScope, event::Event, exposure::Exposure,
+  file_change::FileChange, file_diff::FileDiff, harness_info::HarnessInfo,
+  harness_name::HarnessName, harness_name_error::HarnessNameError,
+  hello::Hello, item::Item, kind::Kind, notification::Notification,
+  origin::Origin, pane::Pane, plan_entry::PlanEntry, plan_status::PlanStatus,
+  probe::Probe, probe_status::ProbeStatus, project::Project,
+  project_id::ProjectId, prompt_text::PromptText,
+  prompt_text_error::PromptTextError, record::Record, resolved::Resolved,
+  response::Response, risk::Risk, run::Run, run_id::RunId, run_state::RunState,
+  schedule::Schedule, scope::Scope, scope_error::ScopeError,
+  scope_kind::ScopeKind, server_message::ServerMessage, session::Session,
+  session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
+  setting_key_error::SettingKeyError, setting_value::SettingValue,
+  settings::Settings, skew::Skew, slash_command::SlashCommand, state::State,
   state_error::StateError, stop_reason::StopReason, support::Support,
   tail::Tail, task::Task, task_id::TaskId, task_state::TaskState,
   thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
@@ -70,6 +73,7 @@ mod automation_id;
 mod automation_spec;
 mod capabilities;
 mod capability;
+mod change;
 mod client_message;
 mod command;
 mod command_id;
@@ -78,6 +82,7 @@ mod config_option;
 mod config_value;
 mod cron;
 mod cron_error;
+mod definition;
 mod destination;
 mod diff_options;
 mod diff_scope;
@@ -90,9 +95,10 @@ mod harness_name;
 mod harness_name_error;
 mod hello;
 mod item;
-mod layer;
+mod kind;
 mod notification;
 mod origin;
+mod pane;
 mod plan_entry;
 mod plan_status;
 mod probe;
@@ -102,16 +108,23 @@ mod project_id;
 mod prompt_text;
 mod prompt_text_error;
 mod record;
+mod resolved;
 mod response;
+mod risk;
 mod run;
 mod run_id;
 mod run_state;
 mod schedule;
+mod scope;
+mod scope_error;
+mod scope_kind;
 mod server_message;
 mod session;
 mod session_id;
 mod session_state;
-mod setting;
+mod setting_key;
+mod setting_key_error;
+mod setting_value;
 mod settings;
 mod skew;
 mod slash_command;
