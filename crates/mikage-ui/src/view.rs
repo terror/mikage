@@ -1334,6 +1334,8 @@ mod tests {
 
     scene::inspector(&mut state);
 
+    state.mode = Mode::Scene;
+
     let mut runtime = runtime(state);
 
     press(&mut runtime, "inspector-tab-close");
