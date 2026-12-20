@@ -3065,13 +3065,15 @@ impl Orchestrator {
       session,
     } = opened?;
 
-    self.append(Event::SessionStarted {
-      capabilities: session.capabilities().clone(),
-      harness: harness.name.clone(),
-      id,
-      native: Some(native),
-      thread,
-    })?;
+    self
+      .append(Event::SessionStarted {
+        capabilities: session.capabilities().clone(),
+        harness: harness.name.clone(),
+        id,
+        native: Some(native),
+        thread,
+      })
+      .inspect_err(|_| self.revoke(id))?;
 
     let stale = self
       .0
@@ -7652,7 +7654,10 @@ mod tests {
   #[tokio::test]
   async fn tools() {
     #[derive(Default)]
-    struct Recorder(Mutex<Vec<(&'static str, SessionId)>>);
+    struct Recorder(
+      Mutex<Vec<(&'static str, SessionId)>>,
+      Mutex<Option<(Orchestrator, ThreadId)>>,
+    );
 
     impl ToolServer for Recorder {
       fn issue(
@@ -7663,6 +7668,12 @@ mod tests {
         _harness: &Harness,
       ) -> Mcp {
         self.0.lock().unwrap().push(("issue", session));
+
+        if let Some((orchestrator, thread)) = self.1.lock().unwrap().take() {
+          orchestrator
+            .close_thread(CommandId::generate(), thread)
+            .unwrap();
+        }
 
         Mcp {
           bridge: "foo".into(),
@@ -7709,6 +7720,23 @@ mod tests {
       *recorder.0.lock().unwrap(),
       [("issue", session), ("revoke", session)],
     );
+
+    recorder.0.lock().unwrap().clear();
+
+    *recorder.1.lock().unwrap() = Some((orchestrator.clone(), thread));
+
+    assert_eq!(
+      orchestrator
+        .start_session(thread, &"bar".parse().unwrap())
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{thread}` is closed"),
+    );
+
+    let records = recorder.0.lock().unwrap().clone();
+
+    assert_eq!(records, [("issue", records[0].1), ("revoke", records[0].1)]);
   }
 
   #[tokio::test]

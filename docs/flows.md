@@ -2545,8 +2545,9 @@ Coverage:
 **`mcp.credentials`** Scope each token to one session.
 
 Behaviour: a token is issued when a session starts and resolves to that
-session's thread, project, harness and exposure. Ending the session revokes it;
-later calls get 401.
+session's thread, project, harness and exposure. Ending the session revokes it,
+as does a session that opens but cannot be recorded (its thread closed while
+it started); later calls get 401.
 
 Verify: a fake agent that records its MCP token, then calls the endpoint after
 `t close`.
@@ -2554,7 +2555,8 @@ Verify: a fake agent that records its MCP token, then calls the endpoint after
 Coverage:
 
 - `crates/mikage-mcp/src/credentials.rs::issue`
-- `crates/mikage-orchestration/src/orchestrator.rs::tools`
+- `crates/mikage-orchestration/src/orchestrator.rs::tools` (revoked when the
+  thread closes during the start)
 - `crates/mikage-mcp/src/listener.rs::listener` (revoked token)
 
 **`mcp.exposure`** List tools directly or behind a search.
