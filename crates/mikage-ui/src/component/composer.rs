@@ -222,6 +222,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   };
 
   col()
+    .key("composer-editor")
     .w_full()
     .child(
       col()

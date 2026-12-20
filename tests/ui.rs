@@ -15,7 +15,7 @@ fn attach() {
 
   server.ui(
     &json!([
-      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}")},
+      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}"), "wait_s": 5},
       {"t": 0.8, "type": "tap", "key": "attach"},
       {"t": 1.0, "type": "file-dialog", "paths": [attachment]},
       {"t": 1.2, "type": "tap", "key": "composer"},
@@ -23,8 +23,9 @@ fn attach() {
       {"t": 1.6, "type": "key", "name": "Enter", "shift": true},
       {"t": 1.8, "type": "type", "text": "qux"},
       {"t": 2.0, "type": "key", "name": "Enter"},
+      {"t": 2.1, "type": "mark", "name": "sent", "key": "stamp", "wait_s": 5},
     ]),
-    2.6,
+    2.2,
   );
 
   server.thread(&["watch", &thread]);
