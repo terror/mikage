@@ -33,17 +33,17 @@ Summary
 | [Transcript](#transcript) | 14 | 30 | 33 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
-| [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
+| [Panels](#panels) | 25 | 47 | 124 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 81 | 253 | 573 | 17 | 35 | 959 |
+| **Total** | 81 | 256 | 570 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 55 | 164 | 164 | 3 | 3 | 389 |
-| common | 18 | 80 | 282 | 6 | 10 | 396 |
+| core | 55 | 166 | 162 | 3 | 3 | 389 |
+| common | 18 | 81 | 281 | 6 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
 Navigation
@@ -893,19 +893,19 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `done` **Terminal list sidebar and groups** (core). 144-wide `terminal-list` with the five actions, group headers "Single"/"Side by side"/"Stacked" with counts, 24-tall `terminal-tab-N` rows whose icon closes them (terminals.rs).
 - `done` **Split terminal** (core). ⌘D / ⇧⌘D when the terminal is focused, inserted after the active one, at most 4 per group with "(max 4 per group)" help (drawer.rs, terminals.rs; test `drawer.rs::split`).
 - `partial` **New terminal** (core). ⌘N in a terminal and `terminal-new` add a single-terminal group, focus it, label "Terminal N" (drawer.rs, terminals.rs). Ids only increase (`next_id`, drawer.rs) rather than reusing the lowest free one; labels never switch to the running process name.
-- `partial` **Close terminal with confirmation** (core). ⌘W, the trash button and row icons close at once, killing the shell (terminals.rs; pty.rs). No confirmation dialog or "Terminal close confirmation" setting.
+- `partial` **Close terminal with confirmation** (core). ⌘W, the trash button and row icons close an idle shell at once; when the shell runs a foreground job (the pty's foreground process group is not the shell's, `Pty::busy`) they ask `close-terminal-dialog` `Close terminal “Terminal N”?` / "This stops the running process and clears its history." with Cancel and a red Confirm; Escape or the scrim cancels (terminals.rs, state.rs; flow `app.terminal`; `--scene terminal-close`). Missing: the "Terminal close confirmation" setting and the "Close N terminals?" variant (terminals close one at a time).
 - `done` **Process exit** (core). an exited shell closes its terminal and the last one hides the drawer (drawer.rs; flow `app.terminal`). mikage removes it at once instead of printing "[terminal] Process exited".
 - `partial` **Inline terminal errors** (common). spawn failures land in the app error banner (state.rs, `error::PtySpawn`); writes fail silently (pty.rs). No inline "[terminal] …" lines or cwd-missing message.
 - `missing` **Cycle terminals** (common). no previous/next shortcuts.
-- `partial` **Keys passed to the shell** (core). with the drawer focused every key without ⌘ goes to the shell, ⌘D/⌘N/⌘W go to the drawer and other ⌘ keys reach the app (view.rs, terminals.rs). ⌘K, ⌘F and ⇧⌘B therefore still act on the app instead of the shell.
-- `partial` **Terminal-local keys** (common). Ctrl chords, Option+←/→ word moves, Option+Backspace, function keys and bracketed paste are encoded (terminal.rs; test `terminal.rs::encode`). Missing: ⌘K clear, ⌘←/→ line start/end, ⌘Backspace, ⌘A select all, ⌘C copy, Shift+PageUp/PageDown scrollback.
+- `partial` **Keys passed to the shell** (core). with the drawer focused every key without ⌘ goes to the shell, ⌘C/⌘D/⌘N/⌘W go to the drawer and other ⌘ keys reach the app (view.rs, terminals.rs). ⌘K, ⌘F and ⇧⌘B therefore still act on the app instead of the shell.
+- `partial` **Terminal-local keys** (common). Ctrl chords, Option+←/→ word moves, Option+Backspace, function keys and bracketed paste are encoded (terminal.rs; test `terminal.rs::encode`). ⌘C copies the selection (terminals.rs). Missing: ⌘K clear (Clear is in the context menu), ⌘←/→ line start/end, ⌘Backspace, ⌘A select all, Shift+PageUp/PageDown scrollback.
 - `missing` **Find in terminal** (common). no find bar.
-- `missing` **Terminal context menu** (common). no context menu.
+- `partial` **Terminal context menu** (common). right click opens Copy (disabled without a selection, ⌘C), Paste (⌘V) and Clear, which drops the scrollback and moves the cursor line to the top (terminals.rs, `Terminal::clear`; flow `app.terminal`). Missing: Add to chat, Select all, Jump to latest (the `terminal-jump-N` button does that).
 - `missing` **Add terminal selection to chat** (core). no selection, no composer chips for terminal output.
-- `missing` **Clickable URLs** (core). terminal text is plain `rich` spans; no link detection (terminals.rs).
-- `missing` **Clickable file paths** (core). no path detection.
-- `partial` **Copy, paste and selection** (core). paste (with bracketed paste) works (state.rs, terminal.rs). No mouse selection, copy, word/line selection or mouse reporting.
-- `partial` **Scrollback** (core). the parser keeps 1,000 lines (terminal.rs) but only the visible screen renders (terminal.rs); no wheel scrolling or scrollbar.
+- `partial` **Clickable URLs** (core). http(s) URLs in a row underline in the link colour on hover with a pointer cursor; a click opens the system browser (hyperlink.rs, terminal.rs `link_at`, state.rs `follow_link`; test `hyperlink.rs::detect`; `--scene terminal-scrollback`). Missing: OSC 8 links (vt100 drops them), URLs soft-wrapped across rows, the 250 ms hover delay, the in-app browser.
+- `partial` **Clickable file paths** (core). `path`, `path:line`, `path:line:col` and `file://` tokens with a slash (or a dot and a position) underline on hover only when they exist, relative to the thread's worktree; a click opens the file in the preferred editor, or reveals it without one, as chat file links do (hyperlink.rs, state.rs `follow_link`). Missing: opening at the line and column (the editor launcher takes no position yet), stack-frame formats (Python, tsc `(12,3)`), `~/` paths, the shell's own cwd (paths resolve against the worktree).
+- `partial` **Copy, paste and selection** (core). dragging selects cells (kept across scrolling and output, in absolute line numbers), double click a word, triple click a line, dragging past the top or bottom scrolls; the selection is highlighted in `selection` and ⌘C or the context menu copies it, joining wrapped rows and trimming trailing blanks; paste (with bracketed paste) goes to the shell (terminal.rs `press`/`extend`/`selected`, state.rs `drag_terminal`; tests `terminal.rs::select`, `terminal.rs::selected`). Missing: mouse reporting to full-screen programs, chunked pastes over 65,536 chars, Linux primary selection.
+- `partial` **Scrollback** (core). the wheel and trackpad scroll through the parser's 1,000 lines, keeping the view in place as output arrives and across resizes; in full-screen programs the wheel sends arrow keys; output arriving while scrolled up shows `terminal-jump-N` "Jump to bottom", and typing or pasting returns to the bottom (terminal.rs `scroll`, terminals.rs; test `terminal.rs::scroll`; `--scene terminal-scrollback`). Missing: a scrollbar, the larger history, server-side history.
 - `partial` **UI state persistence** (core). drawers (groups, active terminal, height) live in `State::drawers` while the app runs (state.rs); nothing is saved, so a relaunch starts with no terminals and the default height.
 - `missing` **Session persistence (server)** (core). shells are children of the app (pty.rs) and die with it (`Drop` kills the child, pty.rs); no history log, no reattach after relaunch or from another client.
 - `missing` **Server list reconciliation** (common). terminals exist only in the app.

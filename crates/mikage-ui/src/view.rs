@@ -207,6 +207,11 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
+  if s.closing.is_some() && event.key == Key::Escape {
+    s.closing = None;
+    return true;
+  }
+
   if tx.focus_within("terminal-drawer")
     && (!mods.cmd || terminals::chord(event))
   {
@@ -416,6 +421,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       cx.window_height(),
     ))
     .children(rewind::rewind(s, theme, cx.window_width()))
+    .children(terminals::confirm(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
 }
@@ -1632,6 +1638,61 @@ mod tests {
     assert!(key(&mut runtime.state, Key::Command('j'), true, false));
 
     assert_eq!(runtime.state.drawer().map(Drawer::ids), Some(vec![1, 2, 4]));
+  }
+
+  #[test]
+  fn terminal_close() {
+    let mut state = State::new();
+
+    scene::terminal_close(&mut state);
+
+    let mut runtime = runtime(state);
+
+    assert!(runtime.find("close-terminal-dialog").is_some());
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
+
+    assert_eq!(runtime.state.closing, None);
+
+    runtime.frame(1.0 / 60.0);
+
+    for (button, expected) in [
+      ("close-terminal-cancel", Some(vec![1])),
+      ("close-terminal-confirm", None),
+    ] {
+      runtime.update(|s, _| s.closing = Some(1));
+
+      runtime.frame(1.0 / 60.0);
+
+      press(&mut runtime, button);
+
+      assert_eq!(
+        (
+          runtime.state.closing,
+          runtime.state.drawer().map(Drawer::ids)
+        ),
+        (None, expected),
+      );
+    }
+  }
+
+  #[test]
+  fn terminal_jump() {
+    let mut state = State::new();
+
+    scene::terminal_scrollback(&mut state);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "terminal-jump-1");
+
+    let terminal = runtime.state.terminal_mut(1).unwrap();
+
+    assert!(!terminal.unseen);
+
+    runtime.frame(0.0);
+
+    assert!(runtime.find("terminal-jump-1").is_none());
   }
 
   #[test]

@@ -614,7 +614,12 @@ Features:
 - [Scrollback](parity.md#terminal), [Copy, paste and selection](parity.md#terminal),
   [Clickable URLs](parity.md#terminal), [Clickable file paths](parity.md#terminal),
   [Close terminal with confirmation](parity.md#terminal) and
-  [Add terminal selection to chat](parity.md#terminal).
+  [Add terminal selection to chat](parity.md#terminal). Done in the app's
+  drawer (`app.terminal`): wheel scrollback with Jump to bottom, drag, word
+  and line selection with ⌘C and a Copy/Paste/Clear menu, URLs and existing
+  paths opened on click, and a confirmation before closing a busy shell. Left:
+  opening paths at their line, OSC 8 and wrapped links, a scrollbar, the close
+  setting, and Add to chat.
 - [Project actions control](parity.md#project-scripts-actions-and-dev-servers), [Add/Edit Action dialog](parity.md#project-scripts-actions-and-dev-servers),
   [Running a script](parity.md#project-scripts-actions-and-dev-servers) and [Project actions (scripts)](parity.md#projects-and-project-settings), read
   from `.mikage.toml`.

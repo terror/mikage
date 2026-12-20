@@ -89,6 +89,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("signed-out", |s| detached(s, signed_out)),
   ("slash", |s| detached(s, slash)),
   ("terminal", |s| detached(s, terminal)),
+  ("terminal-close", |s| detached(s, terminal_close)),
+  ("terminal-scrollback", |s| detached(s, terminal_scrollback)),
   ("terminal-split", |s| detached(s, terminal_split)),
   ("thinking", |s| detached(s, thinking)),
   ("threads", |s| detached(s, threads)),
@@ -788,6 +790,95 @@ pub(crate) fn terminal(s: &mut State) {
        \x1b[31m M\x1b[0m tests/reconnect.rs\r\n\
        {prompt}"
     ));
+}
+
+pub(crate) fn terminal_close(s: &mut State) {
+  terminal(s);
+
+  s.closing = s.drawer().map(|drawer| drawer.active);
+}
+
+pub(crate) fn terminal_scrollback(s: &mut State) {
+  demo(s);
+
+  s.mode = Mode::Scene;
+
+  let id = s.toggle_terminal().unwrap();
+
+  let thread = s.thread().unwrap();
+
+  let prompt = format!(
+    "{} % ",
+    s.model.threads()[&thread].worktree.file_name().unwrap()
+  );
+
+  let earlier = [
+    "cargo build".into(),
+    "   Compiling mikage-ui v0.1.0".into(),
+    "error[E0599]: no method named `rank` found for enum `Status`".into(),
+    "   --> crates/mikage-ui/src/component/sidebar.rs:121:39".into(),
+    "    |".into(),
+    "121 |   rows.sort_by_key(|row| (row.status.rank(), Reverse(row.id)));"
+      .into(),
+    "    |                                       ^^^^ method not found".into(),
+    String::new(),
+    "error: could not compile `mikage-ui` (lib) due to 1 previous error".into(),
+    format!("{prompt}npm run dev --prefix www"),
+    String::new(),
+    "  VITE v6.0.3  ready in 412 ms".into(),
+    String::new(),
+    "  ➜  Local:   http://localhost:5173/".into(),
+    "  ➜  Network: use --host to expose".into(),
+  ];
+
+  let later = (1..=24)
+    .map(|n| format!("  [vite] hmr update /src/App.tsx (x{n})"))
+    .collect::<Vec<String>>();
+
+  let local = earlier
+    .iter()
+    .position(|line| line.contains("Local:"))
+    .unwrap();
+
+  let error = earlier
+    .iter()
+    .position(|line| line.starts_with("error[E0599]"))
+    .unwrap();
+
+  let link = Hyperlink::detect(&earlier[local])
+    .into_iter()
+    .next()
+    .unwrap();
+
+  let terminal = s
+    .drawers
+    .get_mut(&thread)
+    .unwrap()
+    .terminal_mut(id)
+    .unwrap();
+
+  terminal.resize([1200.0, Drawer::HEIGHT - 1.0], Terminal::CELL_WIDTH);
+
+  terminal.feed(&format!("{}\r\n", earlier.join("\r\n")));
+
+  terminal.feed(&format!("{}\r\n", later[..12].join("\r\n")));
+
+  terminal.scroll(Terminal::CELL_HEIGHT * 14.0);
+
+  terminal.feed(&format!("{}\r\n{prompt}", later[12..].join("\r\n")));
+
+  terminal.selection = Some(Region {
+    anchor: Point {
+      col: 0,
+      line: error,
+    },
+    head: Point {
+      col: 56,
+      line: error + 1,
+    },
+  });
+
+  terminal.link = Some((local, link));
 }
 
 pub(crate) fn terminal_split(s: &mut State) {

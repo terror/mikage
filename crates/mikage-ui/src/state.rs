@@ -20,6 +20,7 @@ pub(crate) struct State {
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
+  pub(crate) closing: Option<u32>,
   pub(crate) commit_message: TextEdit,
   pub(crate) commit_push: Option<bool>,
   pub(crate) composer: TextEdit,
@@ -376,6 +377,12 @@ impl State {
     self.configure(option, value);
   }
 
+  pub(crate) fn clear_terminal(&mut self, id: u32) {
+    if let Some(terminal) = self.terminal_mut(id) {
+      terminal.clear();
+    }
+  }
+
   pub(crate) fn close(&mut self, thread: ThreadId) {
     let sessions = self
       .model
@@ -400,11 +407,12 @@ impl State {
   }
 
   pub(crate) fn close_terminal(&mut self, id: u32) -> Option<u32> {
-    let drawer = self.drawer_mut()?;
+    if self.terminal_mut(id)?.busy() {
+      self.closing = Some(id);
+      return None;
+    }
 
-    drawer.close(id);
-
-    (drawer.visibility == Visibility::Shown).then_some(drawer.active)
+    self.end_terminal(id)
   }
 
   pub(crate) fn commit(&mut self, message: Option<String>, push: bool) {
@@ -561,11 +569,26 @@ impl State {
     }
   }
 
+  pub(crate) fn confirm_close(&mut self) -> Option<u32> {
+    let id = self.closing.take()?;
+    self.end_terminal(id)
+  }
+
   pub(crate) fn copied(&self, key: &str, now: i64) -> bool {
     self
       .copied
       .as_ref()
       .is_some_and(|(copied, at)| copied == key && now - at < Self::COPIED)
+  }
+
+  pub(crate) fn copy_terminal(&mut self, id: u32, tx: &mut Tx) -> bool {
+    let Some(text) = self.terminal_mut(id).and_then(Terminal::selected) else {
+      return false;
+    };
+
+    tx.copy(text);
+
+    true
   }
 
   pub(crate) fn dequeue(&mut self, run: RunId) {
@@ -574,6 +597,43 @@ impl State {
 
   pub(crate) fn detach(&mut self, attachment: &Attachment) {
     self.attachments.retain(|candidate| candidate != attachment);
+  }
+
+  pub(crate) fn drag_terminal(&mut self, id: u32, drag: &Drag, tx: &mut Tx) {
+    let Some(drawer) = self.drawer_mut() else {
+      return;
+    };
+
+    let cell = drawer.cell;
+
+    let Some(terminal) = drawer.terminal_mut(id) else {
+      return;
+    };
+
+    match drag.phase {
+      Phase::Down => {
+        let point = terminal.point(drag.x, drag.y, cell);
+        terminal.press(point, drag.clicks);
+      }
+      Phase::Move => {
+        if drag.y < 0.0 {
+          terminal.scroll(Terminal::CELL_HEIGHT);
+        } else if drag.y > drag.h {
+          terminal.scroll(-Terminal::CELL_HEIGHT);
+        }
+
+        let point = terminal.point(drag.x, drag.y, cell);
+
+        terminal.extend(point);
+      }
+      Phase::Up => {
+        if terminal.release()
+          && let Some((_, link)) = terminal.link.clone()
+        {
+          self.follow_link(&link.target, tx);
+        }
+      }
+    }
   }
 
   pub(crate) fn drawer(&self) -> Option<&Drawer> {
@@ -604,6 +664,14 @@ impl State {
     }
 
     self.rewinding = Some(run);
+  }
+
+  fn end_terminal(&mut self, id: u32) -> Option<u32> {
+    let drawer = self.drawer_mut()?;
+
+    drawer.close(id);
+
+    (drawer.visibility == Visibility::Shown).then_some(drawer.active)
   }
 
   pub(crate) fn entries(&self) -> Vec<Entry> {
@@ -753,6 +821,24 @@ impl State {
     }
   }
 
+  pub(crate) fn follow_link(&self, target: &str, tx: &mut Tx) {
+    if Hyperlink::url(target) {
+      tx.open_url(target).ok();
+      return;
+    }
+
+    let Some(path) = self.locate(target).filter(|path| path.exists()) else {
+      return;
+    };
+
+    match self.editors.get(self.editor) {
+      Some(editor) => editor.open(&path),
+      None => {
+        tx.reveal_path(&path).ok();
+      }
+    }
+  }
+
   pub(crate) fn force_stop(&mut self, run: RunId) {
     if let Some(session) =
       self.model.runs().get(&run).and_then(|run| run.session)
@@ -784,6 +870,26 @@ impl State {
     match (&self.find, self.thread()) {
       (Some(find), Some(thread)) => find.hits(&transcript::sites(self, thread)),
       _ => Vec::new(),
+    }
+  }
+
+  pub(crate) fn hover_terminal(&mut self, id: u32, at: Option<[f32; 2]>) {
+    let link = at.and_then(|[x, y]| {
+      let drawer = self.drawer()?;
+
+      let terminal = drawer.terminal(id)?;
+
+      let point = terminal.point(x, y, drawer.cell);
+
+      let link = terminal.link_at(point)?;
+
+      (Hyperlink::url(&link.target)
+        || self.locate(&link.target).is_some_and(|path| path.exists()))
+      .then_some((point.line, link))
+    });
+
+    if let Some(terminal) = self.terminal_mut(id) {
+      terminal.link = link;
     }
   }
 
@@ -1024,6 +1130,7 @@ impl State {
       branches: HashMap::new(),
       checked: None,
       choice: Highlight::default(),
+      closing: None,
       commit_message: TextEdit::default(),
       commit_push: None,
       composer: TextEdit::default(),
@@ -1185,6 +1292,12 @@ impl State {
       && let Some(terminal) =
         self.drawer_mut().and_then(|drawer| drawer.terminal_mut(id))
     {
+      terminal.paste(text);
+    }
+  }
+
+  pub(crate) fn paste_terminal(&mut self, id: u32, text: &str) {
+    if let Some(terminal) = self.terminal_mut(id) {
       terminal.paste(text);
     }
   }
@@ -2011,6 +2124,10 @@ impl State {
 
   pub(crate) fn tab(&self) -> HarnessName {
     self.tab.clone().unwrap_or_else(|| self.active())
+  }
+
+  pub(crate) fn terminal_mut(&mut self, id: u32) -> Option<&mut Terminal> {
+    self.drawer_mut()?.terminal_mut(id)
   }
 
   pub(crate) fn thread(&self) -> Option<ThreadId> {

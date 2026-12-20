@@ -17,6 +17,14 @@ pub(crate) struct Pty {
 impl Pty {
   const BUFFER: usize = 16 * 1024;
 
+  pub(crate) fn busy(&self) -> bool {
+    self
+      .master
+      .process_group_leader()
+      .zip(self.child.process_id())
+      .is_some_and(|(leader, child)| u32::try_from(leader).ok() != Some(child))
+  }
+
   pub(crate) fn exited(&self) -> bool {
     self.exited
   }

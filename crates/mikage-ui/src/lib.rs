@@ -25,6 +25,7 @@ use {
     group::Group,
     highlight::Highlight,
     hit::Hit,
+    hyperlink::Hyperlink,
     lane::Lane,
     link::Link,
     message::Message,
@@ -33,7 +34,9 @@ use {
     page::Page,
     pane::Pane,
     place::Place,
+    point::Point,
     prompt::Prompt,
+    region::Region,
     remote::Remote,
     request::Request,
     schedule_kind::ScheduleKind,
@@ -43,6 +46,7 @@ use {
     split::Split,
     spot::Spot,
     state::State,
+    tally::Tally,
     terminal::Terminal,
     theme::{
       Theme, elevate::Elevate, motion, palette::Palette, radius, shadow, space,
@@ -70,10 +74,11 @@ use {
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
     El, Family, FileDialogFilesResult, FileDialogOptions, FileDialogResult,
     FillRule, Icon, Key, KeyEvent, LineCap, LinkPaint, Live, LocalTime,
-    LoopSpec, Mods, Phase, PopupAnchor, PopupItem, PopupMenu, ScrollPos,
-    ScrollSpec, Shadow, Shape, Shortcut, Side, Span, TextDecoration, TextEdit,
-    TextHighlight, TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline,
-    icon, rich, row, taskbar::AppBadge, text, text_input,
+    LoopSpec, Mods, Phase, PointerEvent, PointerPress, PopupAnchor, PopupItem,
+    PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, Shortcut, Side, Span,
+    TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, Waker, WheelEvent,
+    auto_grow, canvas, col, el, hairline, icon, rich, row, taskbar::AppBadge,
+    text, text_input,
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -85,7 +90,7 @@ use {
   serde::{Deserialize, Serialize},
   serde_json::{Value, json},
   std::{
-    cmp::Reverse,
+    cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
@@ -146,6 +151,7 @@ mod find;
 mod group;
 mod highlight;
 mod hit;
+mod hyperlink;
 mod lane;
 mod link;
 mod logo;
@@ -155,11 +161,13 @@ mod outbox;
 mod page;
 mod pane;
 mod place;
+mod point;
 #[cfg(not(target_arch = "wasm32"))]
 mod preferences;
 mod prompt;
 #[cfg(not(target_arch = "wasm32"))]
 mod pty;
+mod region;
 mod remote;
 mod request;
 mod scene;
@@ -172,6 +180,7 @@ mod socket;
 mod split;
 mod spot;
 mod state;
+mod tally;
 mod terminal;
 mod theme;
 mod timing;

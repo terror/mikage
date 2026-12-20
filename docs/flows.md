@@ -3248,19 +3248,43 @@ one; other keys and pastes go to the shell. With one terminal the
 `terminal-toolbar` floats top right; with more, `terminal-list` lists groups
 (`Single`, `Side by side` or `Stacked`) and `terminal-tab-N` rows whose
 icon closes them. A shell that exits closes its terminal; closing the last
-hides the drawer.
+hides the drawer. Closing a terminal whose shell runs a foreground job asks
+`close-terminal-dialog` (`Close terminal “Terminal N”?`, Cancel or Confirm;
+Escape cancels); an idle shell closes at once.
 
-Verify: `--scene terminal` and `--scene terminal-split`; UI script against a
-live server: tap `thread-ID`, ⌘J, type a command and Enter, ⌘D, then snap.
+The wheel and trackpad scroll through the last 1,000 lines, holding the view
+while output arrives; in full-screen programs they send arrow keys. Output that
+arrives while scrolled up shows `terminal-jump-N` (`Jump to bottom`), and
+typing or pasting returns to the bottom. Dragging selects (double click a word,
+triple click a line, past an edge scrolls), ⌘C copies the selection, and a
+right click offers Copy, Paste and Clear. Hovering a URL, or a path that exists
+relative to the worktree (`path`, `path:line`, `path:line:col`), underlines
+it; clicking opens the URL in the browser or the file in the preferred editor.
+
+Verify: `--scene terminal`, `--scene terminal-split`,
+`--scene terminal-scrollback` (scrolled up with a selection, a hovered link and
+`Jump to bottom`) and `--scene terminal-close`; UI script against a live
+server: tap `thread-ID`, ⌘J, type a command and Enter, ⌘D, then snap.
 
 Coverage:
 
 - `crates/mikage-ui/src/drawer.rs::close`
 - `crates/mikage-ui/src/drawer.rs::split`
+- `crates/mikage-ui/src/hyperlink.rs::detect`
+- `crates/mikage-ui/src/terminal.rs::busy`
+- `crates/mikage-ui/src/terminal.rs::clear`
 - `crates/mikage-ui/src/terminal.rs::encode`
+- `crates/mikage-ui/src/terminal.rs::link_at`
+- `crates/mikage-ui/src/terminal.rs::point_at`
 - `crates/mikage-ui/src/terminal.rs::render`
+- `crates/mikage-ui/src/terminal.rs::resize`
+- `crates/mikage-ui/src/terminal.rs::scroll`
+- `crates/mikage-ui/src/terminal.rs::select`
+- `crates/mikage-ui/src/terminal.rs::selected`
 - `crates/mikage-ui/src/terminal.rs::spawn`
 - `crates/mikage-ui/src/view.rs::terminal`
+- `crates/mikage-ui/src/view.rs::terminal_close`
+- `crates/mikage-ui/src/view.rs::terminal_jump`
 - `tests/ui.rs::terminal`
 
 **`app.now`** Triage everything in one place.

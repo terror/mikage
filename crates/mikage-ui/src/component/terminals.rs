@@ -2,6 +2,10 @@ use super::*;
 
 const ACTION: f32 = 21.0;
 
+const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
+
+const DIALOG: f32 = 448.0;
+
 const FONT: TextStyle = TextStyle::new(12.0, 400.0)
   .lh(Terminal::CELL_HEIGHT)
   .family(Family::SystemMono);
@@ -13,6 +17,8 @@ const LIST: f32 = 144.0;
 const PROBE: usize = 100;
 
 const ROW: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
+
+const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
 
 fn action(theme: &Theme, key: &str, glyph: &'static Icon, help: &str) -> El {
   let p = theme.palette;
@@ -89,7 +95,82 @@ fn actions(theme: &Theme, drawer: &Drawer) -> Vec<El> {
 pub(crate) fn chord(event: &KeyEvent) -> bool {
   event.mods.cmd
     && !event.mods.alt
-    && matches!(event.key, Key::Command('d' | 'n' | 'w'))
+    && matches!(event.key, Key::Command('c' | 'd' | 'n' | 'w'))
+}
+
+pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
+  let id = s.closing?;
+
+  s.drawer()?.terminal(id)?;
+
+  let p = theme.palette;
+
+  let card = col()
+    .key("close-terminal-dialog")
+    .w(DIALOG.min(width - space::SPACE_8))
+    .radius(radius::XL)
+    .clip_rounded(radius::XL)
+    .fill(p.surface_float)
+    .elevate(&shadow::overlay(theme.dark))
+    .child(
+      col()
+        .w_full()
+        .px(space::SPACE_6)
+        .py(space::SPACE_6)
+        .gap(space::SPACE_2)
+        .child(
+          text(format!("Close terminal \u{201c}Terminal {id}\u{201d}?"))
+            .font(TITLE)
+            .color(p.ink),
+        )
+        .child(
+          text("This stops the running process and clears its history.")
+            .font(BODY)
+            .color(p.ink_secondary)
+            .wrap()
+            .w_full(),
+        ),
+    )
+    .child(hairline(p.line))
+    .child(
+      row()
+        .w_full()
+        .px(space::SPACE_6)
+        .py(space::SPACE_4)
+        .gap(space::SPACE_2)
+        .justify_end()
+        .fill(p.ink.alpha(0.022))
+        .child(
+          Button::new("close-terminal-cancel", "Cancel")
+            .variant(ButtonVariant::Outline)
+            .build(theme)
+            .on_press(|s: &mut State| s.closing = None),
+        )
+        .child(
+          Button::new("close-terminal-confirm", "Confirm")
+            .variant(ButtonVariant::Danger)
+            .build(theme)
+            .on_press(|s: &mut State, tx: &mut Tx| {
+              if let Some(id) = s.confirm_close() {
+                focus(tx, id);
+              }
+            }),
+        ),
+    );
+
+  Some(
+    el()
+      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+      .center()
+      .child(
+        el()
+          .key("close-terminal-scrim")
+          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+          .fill(p.scrim)
+          .on_press(|s: &mut State| s.closing = None),
+      )
+      .child(card),
+  )
 }
 
 pub(crate) fn drawer(
@@ -198,6 +279,13 @@ fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 
   let id = match (&event.key, event.mods.shift) {
+    (Key::Command('c'), false) => {
+      let Some(active) = s.drawer().map(|drawer| drawer.active) else {
+        return false;
+      };
+
+      return s.copy_terminal(active, tx);
+    }
     (Key::Command('d'), false) => s.open_terminal(Some(Split::SideBySide)),
     (Key::Command('d'), true) => s.open_terminal(Some(Split::Stacked)),
     (Key::Command('n'), false) => s.open_terminal(None),
@@ -373,6 +461,64 @@ fn list(theme: &Theme, drawer: &Drawer) -> El {
     )
 }
 
+fn jump(theme: &Theme, id: u32) -> El {
+  let p = theme.palette;
+
+  row()
+    .key(format!("terminal-jump-{id}"))
+    .pin(None, None, Some(space::SPACE_2), Some(space::SPACE_2))
+    .h(24.0)
+    .px(space::SPACE_2)
+    .gap(space::SPACE_1)
+    .center_y()
+    .radius(radius::FULL)
+    .fill(p.surface_float)
+    .border(1.0, p.line)
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .label("Jump to bottom")
+    .child(icon(&glyph::ARROW_DOWN, 12.0).color(p.ink))
+    .child(text("Jump to bottom").font(ROW).color(p.ink))
+    .on_press(move |s: &mut State| {
+      if let Some(terminal) = s.terminal_mut(id) {
+        terminal.bottom();
+      }
+    })
+}
+
+fn menu(s: &mut State, id: u32, press: PointerPress, tx: &mut Tx) {
+  let selected = s
+    .terminal_mut(id)
+    .is_some_and(|terminal| terminal.selection.is_some());
+
+  let shortcut = |key: &str| key.parse::<Shortcut>().unwrap();
+
+  tx.popup_menu(
+    PopupMenu::new()
+      .item(
+        PopupItem::new("copy", "Copy")
+          .enabled(selected)
+          .key_equivalent(shortcut("mod+c")),
+      )
+      .item(PopupItem::new("paste", "Paste").key_equivalent(shortcut("mod+v")))
+      .separator()
+      .item(PopupItem::new("clear", "Clear")),
+    press,
+    move |s: &mut State, picked, tx| match picked {
+      Some("clear") => s.clear_terminal(id),
+      Some("copy") => {
+        s.copy_terminal(id, tx);
+      }
+      Some("paste") => {
+        tx.read_clipboard(move |s: &mut State, content, _| {
+          s.paste_terminal(id, content.text());
+        });
+      }
+      _ => {}
+    },
+  );
+}
+
 fn pane(theme: &Theme, terminal: &Terminal, focused: bool) -> El {
   let p = theme.palette;
 
@@ -387,6 +533,32 @@ fn pane(theme: &Theme, terminal: &Terminal, focused: bool) -> El {
     .focusable(true)
     .no_focus_ring()
     .label(format!("Terminal {id}"))
+    .cursor(if terminal.link.is_some() {
+      Cursor::Pointer
+    } else {
+      Cursor::Text
+    })
+    .on_wheel(move |s: &mut State, event: WheelEvent, _: &mut Tx| {
+      s.terminal_mut(id)
+        .map(|terminal| terminal.scroll(event.dy))
+        .is_some()
+    })
+    .on_drag(move |s: &mut State, drag: &mut Drag, tx: &mut Tx| {
+      s.drag_terminal(id, drag, tx);
+    })
+    .on_pointer_move_local(
+      move |s: &mut State, event: PointerEvent, _: &mut Tx| {
+        s.hover_terminal(id, Some([event.x, event.y]));
+      },
+    )
+    .on_hover_change(move |s: &mut State, hovered: bool, _: &mut Tx| {
+      if !hovered {
+        s.hover_terminal(id, None);
+      }
+    })
+    .on_secondary_press(move |s: &mut State, press, tx| {
+      menu(s, id, press, tx);
+    })
     .on_key(move |s: &mut State, event: &KeyEvent, _: &mut Tx| {
       s.input(id, event)
     })
@@ -397,6 +569,7 @@ fn pane(theme: &Theme, terminal: &Terminal, focused: bool) -> El {
       s.resize_terminal(id, width, height);
     })
     .child(rich(content, spans).font(FONT).color(p.ink).nowrap())
+    .children(terminal.unseen.then(|| jump(theme, id)))
 }
 
 fn toolbar(theme: &Theme, drawer: &Drawer) -> El {

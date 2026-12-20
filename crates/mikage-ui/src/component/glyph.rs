@@ -1,5 +1,11 @@
 use super::*;
 
+pub(crate) static ARROW_DOWN: Icon = Icon {
+  name: "mikage-arrow-down",
+  view: 16.0,
+  body: r#"<path d="M8 3V12.5M3.5 8.5L8 13L12.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static ARROW_LEFT: Icon = Icon {
   name: "mikage-arrow-left",
   view: 24.0,
