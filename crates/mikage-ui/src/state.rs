@@ -25,6 +25,7 @@ pub(crate) struct State {
   pub(crate) details: Visibility,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
+  pub(crate) drafts: HashMap<(ProjectId, Option<ThreadId>), TextEdit>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) editor: usize,
   pub(crate) editors: Vec<Editor>,
@@ -775,6 +776,7 @@ impl State {
       details: Visibility::Shown,
       diff: DiffPanel::default(),
       dismissed: None,
+      drafts: HashMap::new(),
       drawers: HashMap::new(),
       editor: 0,
       editors: Editor::installed(),
@@ -1288,7 +1290,23 @@ impl State {
     self.cursor = 0;
     self.picker = false;
     self.review = false;
+
+    let draft = mem::take(&mut self.composer);
+
+    if let Some(scope) = self.scope() {
+      if draft.text.trim().is_empty() {
+        self.drafts.remove(&scope);
+      } else {
+        self.drafts.insert(scope, draft);
+      }
+    }
+
     self.selection = selection;
+
+    self.composer = self
+      .scope()
+      .and_then(|scope| self.drafts.remove(&scope))
+      .unwrap_or_default();
 
     if let Some(project) = self.hero() {
       self.branches.remove(&project);
@@ -1685,6 +1703,44 @@ mod tests {
     assert!(!state.copied("foo", 2_000));
 
     assert!(!state.copied("bar", 1_000));
+  }
+
+  #[test]
+  fn drafts() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let main = state.thread().unwrap();
+
+    let other = state
+      .numbered(0)
+      .into_iter()
+      .chain(state.numbered(1))
+      .find(|thread| *thread != main)
+      .unwrap();
+
+    state.composer = TextEdit::new("foo");
+
+    state.select(Selection::Thread(other));
+
+    assert_eq!(state.composer.text, "");
+
+    state.composer = TextEdit::new("bar");
+
+    state.select(Selection::Thread(main));
+
+    assert_eq!(state.composer.text, "foo");
+
+    state.composer = TextEdit::new(" ");
+
+    state.select(Selection::Thread(other));
+
+    assert_eq!(state.composer.text, "bar");
+
+    state.select(Selection::Thread(main));
+
+    assert_eq!(state.composer.text, "");
   }
 
   #[test]

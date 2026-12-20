@@ -1881,6 +1881,21 @@ Coverage:
 - `crates/mikage-ui/src/component/send_state.rs::new`
 - `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
 
+**`app.composer.draft`** Keep each thread's unsent prompt.
+
+Behaviour: each thread, and each project's hero, keeps its own composer text.
+Changing the selection stashes the current text under the thread or project it
+was typed in and restores the text stashed for the new one, or an empty
+composer. Whitespace-only text is dropped instead of stashed. Drafts live in the
+app's memory and are lost when it quits.
+
+Verify: UI script: type `foo` in one thread, click another thread's row, type
+`bar`, click back; read `composer` (`foo`).
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::drafts`
+
 **`app.composer.branch`** Pick the base for a new thread.
 
 Behaviour: on the hero, `branch` shows the current branch and opens a menu of up
