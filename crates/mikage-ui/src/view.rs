@@ -93,7 +93,7 @@ fn divider(
     )
 }
 
-fn escape(s: &mut State, tx: &Tx, now: i64) -> bool {
+fn escape(s: &mut State, now: i64) -> bool {
   if s.picker {
     s.picker = false;
     return true;
@@ -104,7 +104,7 @@ fn escape(s: &mut State, tx: &Tx, now: i64) -> bool {
     return true;
   }
 
-  if tx.focus_within("path") || !s.composer.text.trim().is_empty() {
+  if !s.composer.text.trim().is_empty() {
     return false;
   }
 
@@ -293,7 +293,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       (tx.focused().is_none() || focused)
         && s.respond(ApprovalOptionKind::AllowOnce)
     }
-    (Key::Escape, false) => escape(s, tx, unix_ms()),
+    (Key::Escape, false) => escape(s, unix_ms()),
     (Key::Text(text), false) if s.selection == Selection::Now && !typing => {
       match text.as_str() {
         "j" => {

@@ -1884,18 +1884,18 @@ Behaviour:
 
 - With no projects the main area shows `empty` with `Point me at a folder.` and
   `open-folder` (⌘O), which opens a folder dialog.
-- `add-project` in the sidebar toggles a `path` field (`Open a folder by path`).
-  Submitting it expands a leading `~`, opens the project (`project.open`) and
-  selects it.
-- ⌘O and the `Add project` palette action open the folder dialog. A dialog
-  that cannot open shows its error in the banner.
+- `add-project` in the sidebar, ⌘O and the `Add project` palette action open
+  the same native folder dialog. Choosing a folder opens the project
+  (`project.open`) and selects it. A dialog that cannot open shows its error in
+  the banner.
 
-Verify: UI script: click `add-project`, focus `path`, type `$REPO`, Enter; the
-tree shows the hero `What should we build in NAME?`.
+Verify: UI script: click `add-project`; the headless runner answers the dialog
+with a folder and the tree shows the hero `What should we build in NAME?`.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::expand_home`
+- `tests/ui.rs::attach` covers the same dialog plumbing for files; the folder
+  dialog has none
 
 **`app.sidebar`** List threads.
 

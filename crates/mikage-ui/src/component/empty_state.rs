@@ -115,12 +115,6 @@ pub(crate) fn no_projects(theme: &Theme) -> El {
             .build(theme)
             .mt(space::SPACE_6)
             .on_press(|_: &mut State, tx: &mut Tx| State::browse(tx)),
-        )
-        .child(
-          text("or type a path in the sidebar")
-            .font(typography::CAPTION)
-            .color(p.ink_tertiary)
-            .mt(space::SPACE_3),
         ),
     )
     .child(el().grow(62.0))

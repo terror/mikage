@@ -10,7 +10,6 @@ const STOP_TIMEOUT: i64 = 10_000;
 const UNTITLED: &str = "Thread title cannot be empty.";
 
 pub(crate) struct State {
-  pub(crate) adding: Visibility,
   pub(crate) alerts: Vec<Alert>,
   pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
@@ -45,7 +44,6 @@ pub(crate) struct State {
   pub(crate) model: mikage_protocol::State,
   pub(crate) page: Option<Page>,
   pub(crate) palette: Visibility,
-  pub(crate) path: TextEdit,
   pub(crate) pick: Highlight,
   pub(crate) picker: bool,
   #[cfg(not(target_arch = "wasm32"))]
@@ -876,7 +874,6 @@ impl State {
     let (sender, receiver) = mpsc::channel();
 
     Self {
-      adding: Visibility::Hidden,
       alerts: Vec::new(),
       appearance: Appearance::System,
       asked: HashMap::new(),
@@ -911,7 +908,6 @@ impl State {
       model: mikage_protocol::State::default(),
       page: None,
       palette: Visibility::Hidden,
-      path: TextEdit::default(),
       pick: Highlight::default(),
       picker: false,
       #[cfg(not(target_arch = "wasm32"))]
@@ -963,23 +959,6 @@ impl State {
     self.query = TextEdit::default();
 
     tx.focus_when_shown("palette-input", false);
-  }
-
-  pub(crate) fn open_project(&mut self) {
-    let path = self.path.text.trim();
-
-    if path.is_empty() {
-      return;
-    }
-
-    let home =
-      dirs::home_dir().and_then(|home| Utf8PathBuf::try_from(home).ok());
-
-    let root = expand_home(path, home.as_deref());
-
-    self.path = TextEdit::default();
-
-    self.open_root(root);
   }
 
   pub(crate) fn open_root(&mut self, root: Utf8PathBuf) {
@@ -1774,21 +1753,6 @@ impl State {
   }
 }
 
-fn expand_home(path: &str, home: Option<&Utf8Path>) -> Utf8PathBuf {
-  let Some(home) = home else {
-    return path.into();
-  };
-
-  if path == "~" {
-    return home.into();
-  }
-
-  match path.strip_prefix("~/") {
-    Some(rest) => home.join(rest),
-    None => path.into(),
-  }
-}
-
 fn matching<'a>(files: &'a [String], query: &str) -> Vec<&'a str> {
   const LIMIT: usize = 50;
 
@@ -2137,22 +2101,6 @@ mod tests {
       *requests.lock().unwrap(),
       [Request::Rewind { files: true, run }],
     );
-  }
-
-  #[test]
-  fn expand_home() {
-    #[track_caller]
-    fn case(path: &str, expected: &str) {
-      assert_eq!(
-        super::expand_home(path, Some(Utf8Path::new("/foo"))),
-        expected
-      );
-    }
-
-    case("~", "/foo");
-    case("~/bar", "/foo/bar");
-    case("~bar", "~bar");
-    case("/bar", "/bar");
   }
 
   #[test]

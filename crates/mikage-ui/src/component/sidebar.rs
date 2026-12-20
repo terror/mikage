@@ -14,43 +14,6 @@ pub(crate) const ROOM: f32 = 640.0;
 
 pub(crate) const WIDTH: f32 = 256.0;
 
-fn path(s: &State, theme: &Theme) -> El {
-  let p = theme.palette;
-
-  row().w_full().px(space::SPACE_2).pb(space::SPACE_2).child(
-    row()
-      .w_full()
-      .h(30.0)
-      .pl(space::SPACE_2)
-      .gap(space::SPACE_2)
-      .center_y()
-      .radius(radius::SM)
-      .hover_fill(p.fill_hover)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
-      .focus_within_ring(0.5, -0.5, p.focus)
-      .child(
-        el()
-          .size(14.0, 14.0)
-          .center()
-          .child(icon(&glyph::FOLDER, 14.0).color(p.ink_tertiary)),
-      )
-      .child(
-        text_input(&s.path, typography::UI)
-          .key("path")
-          .label("Project path")
-          .placeholder("Open a folder by path", p.ink_tertiary)
-          .color(p.ink)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
-          .py(space::SPACE_2)
-          .pr(space::SPACE_2)
-          .on_edit(|s: &mut State| &mut s.path)
-          .on_submit(|s: &mut State, _| s.open_project()),
-      ),
-  )
-}
-
 fn now_row(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -297,18 +260,8 @@ fn search(s: &State, theme: &Theme) -> El {
         .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
     )
     .child(
-      action("add-project", &glyph::FOLDER, "Open a folder")
-        .fill(if s.adding == Visibility::Shown {
-          p.fill_hover
-        } else {
-          Color::TRANSPARENT
-        })
-        .on_press(|s: &mut State, tx: &mut Tx| {
-          s.adding = s.adding.toggle();
-          if s.adding == Visibility::Shown {
-            tx.focus_when_shown("path", false);
-          }
-        }),
+      action("add-project", &glyph::FOLDER, "Open a folder  ⌘O")
+        .on_press(|_: &mut State, tx: &mut Tx| State::browse(tx)),
     )
     .children(s.project().map(|project| {
       action("new-thread", &glyph::COMPOSE, "New thread  ⌘N").on_press(
@@ -336,10 +289,6 @@ pub(crate) fn sidebar(
     .pb(space::SPACE_4)
     .gap(space::SPACE_0_5)
     .child(search(s, theme))
-    .children(
-      (s.adding == Visibility::Shown || s.model.projects().is_empty())
-        .then(|| path(s, theme)),
-    )
     .child(now_row(s, theme))
     .child(el().key("now-gap").h(space::SPACE_2))
     .children(s.recent(false).into_iter().map(|(thread, status)| {
