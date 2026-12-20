@@ -55,21 +55,17 @@ impl Server {
     );
   }
 
-  pub(crate) fn launch(
-    &self,
-    events: &Value,
-    duration: f64,
-  ) -> (Child, PathBuf) {
+  pub(crate) fn launch(&self, script: &UiScript) -> (Child, PathBuf) {
     let ui =
       Path::new(env!("CARGO_BIN_EXE_mikage")).with_file_name("mikage-ui");
 
     assert!(ui.exists(), "build mikage-ui first with `just e2e`");
 
-    let script = self.log.with_file_name("script.json");
+    let path = self.log.with_file_name("script.json");
 
     let tree = self.log.with_file_name("tree.json");
 
-    fs::write(&script, events.to_string()).unwrap();
+    fs::write(&path, script.to_string()).unwrap();
 
     let child = Command::new(ui)
       .env("MIKAGE_ADDRESS", &self.address)
@@ -78,8 +74,13 @@ impl Server {
       .env("SHELL", "/bin/sh")
       .arg("--realtime")
       .arg("--script")
-      .arg(&script)
-      .args(["--duration", &duration.to_string(), "--size", "1280x720"])
+      .arg(&path)
+      .args([
+        "--duration",
+        &script.duration().as_secs_f64().to_string(),
+        "--size",
+        "1280x720",
+      ])
       .arg("--tree")
       .arg(&tree)
       .stdout(Stdio::piped())
@@ -295,8 +296,8 @@ impl Server {
     Tree::new(serde_json::from_str(&fs::read_to_string(tree).unwrap()).unwrap())
   }
 
-  pub(crate) fn ui(&self, events: &Value, duration: f64) -> Tree {
-    let (child, tree) = self.launch(events, duration);
+  pub(crate) fn ui(&self, script: &UiScript) -> Tree {
+    let (child, tree) = self.launch(script);
     Self::tree(child, &tree)
   }
 

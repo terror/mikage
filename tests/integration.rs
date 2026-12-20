@@ -5,6 +5,7 @@ use {
   server::Server,
   std::{
     ffi::OsStr,
+    fmt::{self, Display, Formatter},
     fs::{self, File},
     io::{BufRead, BufReader},
     net::TcpListener,
@@ -14,6 +15,7 @@ use {
   },
   tempfile::TempDir,
   tree::Tree,
+  ui_script::UiScript,
 };
 
 mod approval;
@@ -27,6 +29,7 @@ mod server;
 mod thread;
 mod tree;
 mod ui;
+mod ui_script;
 
 fn scrub(mut value: Value, keys: &[&str]) -> Value {
   match &mut value {

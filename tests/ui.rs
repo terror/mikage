@@ -5,7 +5,7 @@ use super::*;
 fn attach() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   let attachment = server.repository.join("bar.rs");
 
@@ -14,28 +14,23 @@ fn attach() {
   let attachment = attachment.to_str().unwrap();
 
   server.ui(
-    &json!([
-      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}"), "wait_s": 5},
-      {"t": 0.8, "type": "tap", "key": "attach"},
-      {"t": 1.0, "type": "file-dialog", "paths": [attachment]},
-      {"t": 1.2, "type": "tap", "key": "composer"},
-      {"t": 1.4, "type": "type", "text": "link "},
-      {"t": 1.6, "type": "key", "name": "Enter", "shift": true},
-      {"t": 1.8, "type": "type", "text": "qux"},
-      {"t": 2.0, "type": "key", "name": "Enter"},
-      {"t": 2.1, "type": "mark", "name": "sent", "key": "stamp", "wait_s": 5},
-    ]),
-    2.2,
+    &UiScript::new()
+      .tap(format!("thread-{thread}"))
+      .wait(5)
+      .tap("attach")
+      .attach(attachment)
+      .tap("composer")
+      .text("link ")
+      .shift("Enter")
+      .text("qux")
+      .key("Enter")
+      .mark_at("sent", "stamp")
+      .wait(5),
   );
 
-  server.thread(&["watch", &thread]);
-
-  assert_eq!(
-    server.thread(&["show", &thread]),
-    format!(
-      "foo\n{}\n\n> link \nqux\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n",
-      server.worktree(&thread).display(),
-    ),
+  server.assert_show(
+    &thread,
+    &format!("> link \nqux\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n"),
   );
 }
 
@@ -44,22 +39,17 @@ fn attach() {
 fn draft() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
-  let select =
-    json!({"t": 0.5, "type": "tap", "key": format!("thread-{thread}")});
+  let open = || {
+    UiScript::new()
+      .tap(format!("thread-{thread}"))
+      .tap("composer")
+  };
 
-  let focus = json!({"t": 0.8, "type": "tap", "key": "composer"});
+  server.ui(&open().text("bar"));
 
-  server.ui(
-    &json!([select, focus, {"t": 1.0, "type": "type", "text": "bar"}]),
-    1.6,
-  );
-
-  assert_eq!(
-    server.ui(&json!([select, focus]), 1.0).texts("composer"),
-    ["bar"],
-  );
+  assert_eq!(server.ui(&open()).texts("composer"), ["bar"]);
 }
 
 #[test]
@@ -67,22 +57,21 @@ fn draft() {
 fn palette() {
   let server = Server::new();
 
-  server.thread(&["new", "foo"]);
+  server.new_thread("foo");
 
-  let bar = server.thread(&["new", "foo bar"]).trim().to_owned();
+  let bar = server.new_thread("foo bar");
 
   let tree = server.ui(
-    &json!([
-      {"t": 0.5, "type": "tap", "key": format!("thread-{bar}")},
-      {"t": 0.8, "type": "key", "name": "k", "cmd": true},
-      {"t": 1.0, "type": "type", "text": "foo"},
-      {"t": 1.4, "type": "key", "name": "Down"},
-      {"t": 1.6, "type": "key", "name": "Enter"},
-      {"t": 1.9, "type": "key", "name": "k", "cmd": true},
-      {"t": 2.1, "type": "type", "text": "copy other"},
-      {"t": 2.9, "type": "key", "name": "Enter"},
-    ]),
-    3.4,
+    &UiScript::new()
+      .tap(format!("thread-{bar}"))
+      .command("k")
+      .text("foo")
+      .key("Down")
+      .key("Enter")
+      .command("k")
+      .text("copy other")
+      .pause(200)
+      .key("Enter"),
   );
 
   assert_eq!(tree.texts("crumb"), ["R", "repository", "/", "foo"]);
@@ -102,14 +91,12 @@ fn settings() {
   let server = Server::new();
 
   let tree = server.ui(
-    &json!([
-      {"t": 0.4, "type": "drag", "key": "sidebar-resize", "dx": 64, "dur": 0.3},
-      {"t": 0.9, "type": "tap", "key": "settings"},
-      {"t": 1.2, "type": "tap", "key": "settings-appearance"},
-      {"t": 1.5, "type": "tap", "key": "appearance-light"},
-      {"t": 1.7, "type": "key", "name": "b", "cmd": true},
-    ]),
-    2.1,
+    &UiScript::new()
+      .drag("sidebar-resize", 64)
+      .tap("settings")
+      .tap("settings-appearance")
+      .tap("appearance-light")
+      .command("b"),
   );
 
   assert_eq!(
@@ -126,7 +113,7 @@ fn settings() {
     (&json!("light"), &json!("hidden"), &json!(320.0)),
   );
 
-  assert_eq!(server.ui(&json!([]), 0.5).label("settings"), None);
+  assert_eq!(server.ui(&UiScript::new()).label("settings"), None);
 }
 
 #[test]
@@ -134,17 +121,15 @@ fn settings() {
 fn rename_and_pin() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.ui(
-    &json!([
-      {"t": 0.5, "type": "double-click", "key": format!("thread-{thread}")},
-      {"t": 0.9, "type": "type", "text": "bar"},
-      {"t": 1.2, "type": "key", "name": "Enter"},
-      {"t": 1.5, "type": "secondary-click", "key": format!("thread-{thread}")},
-      {"t": 1.8, "type": "menu-pick", "id": "pin"},
-    ]),
-    2.2,
+    &UiScript::new()
+      .double_click(format!("thread-{thread}"))
+      .text("bar")
+      .key("Enter")
+      .secondary_click(format!("thread-{thread}"))
+      .pick("pin"),
   );
 
   assert_eq!(
@@ -153,8 +138,7 @@ fn rename_and_pin() {
   );
 
   assert_eq!(
-    serde_json::from_str::<Value>(&server.thread(&["list", "--json"])).unwrap()
-      [0]["pinned"],
+    server.cli("thread").args(["list", "--json"]).json()[0]["pinned"],
     json!(true),
   );
 }
@@ -164,7 +148,7 @@ fn rename_and_pin() {
 fn rewind() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "baz"]);
 
@@ -173,13 +157,12 @@ fn rewind() {
   server.show(&thread, "> tool\n[EndTurn]");
 
   let tree = server.ui(
-    &json!([
-      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}")},
-      {"t": 0.9, "type": "move", "key": format!("run-{run}/edit")},
-      {"t": 1.1, "type": "tap", "key": format!("run-{run}/edit")},
-      {"t": 1.5, "type": "tap", "key": "rewind-files"},
-    ]),
-    2.2,
+    &UiScript::new()
+      .tap(format!("thread-{thread}"))
+      .hover(format!("run-{run}/edit"))
+      .tap(format!("run-{run}/edit"))
+      .pause(100)
+      .tap("rewind-files"),
   );
 
   assert_eq!(tree.texts("composer"), ["tool"]);
@@ -194,17 +177,17 @@ fn rewind() {
 fn reconnect() {
   let mut server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
-  let other = server.thread(&["new", "qux"]).trim().to_owned();
+  let other = server.new_thread("qux");
 
   let (mut child, tree) = server.launch(
-    &json!([
-      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}"), "wait_s": 5},
-      {"t": 0.6, "type": "mark", "name": "connected"},
-      {"t": 0.7, "type": "mark", "name": "settled", "key": "settled", "wait_s": 20},
-    ]),
-    0.8,
+    &UiScript::new()
+      .tap(format!("thread-{thread}"))
+      .wait(5)
+      .mark("connected")
+      .mark_at("settled", "settled")
+      .wait(20),
   );
 
   Server::mark(&mut child, "connected");
@@ -229,27 +212,17 @@ fn reconnect() {
 fn send() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.ui(
-    &json!([
-      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}")},
-      {"t": 0.8, "type": "tap", "key": "composer"},
-      {"t": 1.0, "type": "type", "text": "baz"},
-      {"t": 1.3, "type": "key", "name": "Enter"},
-    ]),
-    2.0,
+    &UiScript::new()
+      .tap(format!("thread-{thread}"))
+      .tap("composer")
+      .text("baz")
+      .key("Enter"),
   );
 
-  server.thread(&["watch", &thread]);
-
-  assert_eq!(
-    server.thread(&["show", &thread]),
-    format!(
-      "foo\n{}\n\n> baz\nbar\n[EndTurn]\n",
-      server.worktree(&thread).display(),
-    ),
-  );
+  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
 }
 
 #[test]
@@ -257,18 +230,17 @@ fn send() {
 fn settle() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "baz"]);
 
   server.show(&thread, "[EndTurn]");
 
   server.ui(
-    &json!([
-      {"t": 0.5, "type": "move", "key": format!("thread-{thread}")},
-      {"t": 0.9, "type": "tap", "key": format!("settle-{thread}")},
-    ]),
-    1.5,
+    &UiScript::new()
+      .hover(format!("thread-{thread}"))
+      .pause(100)
+      .tap(format!("settle-{thread}")),
   );
 
   assert_eq!(
@@ -282,17 +254,18 @@ fn settle() {
 fn terminal() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   let tree = server.ui(
-    &json!([
-      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}")},
-      {"t": 0.8, "type": "key", "name": "j", "cmd": true},
-      {"t": 1.0, "type": "move", "key": "terminal-1", "wait_s": 5.0},
-      {"t": 1.2, "type": "type", "text": "echo foo bar"},
-      {"t": 2.2, "type": "key", "name": "Enter"},
-    ]),
-    3.5,
+    &UiScript::new()
+      .tap(format!("thread-{thread}"))
+      .command("j")
+      .hover("terminal-1")
+      .wait(5)
+      .text("echo foo bar")
+      .pause(300)
+      .key("Enter")
+      .pause(600),
   );
 
   assert!(
@@ -309,16 +282,13 @@ fn terminal() {
 fn transcript() {
   let server = Server::new();
 
-  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+  let thread = server.new_thread("foo");
 
   server.thread(&["send", &thread, "baz"]);
 
   server.thread(&["watch", &thread]);
 
-  let tree = server.ui(
-    &json!([{"t": 0.5, "type": "tap", "key": format!("thread-{thread}")}]),
-    1.2,
-  );
+  let tree = server.ui(&UiScript::new().tap(format!("thread-{thread}")));
 
   assert_eq!(tree.texts("crumb"), ["R", "repository", "/", "foo"]);
 
