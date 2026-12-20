@@ -4,6 +4,19 @@ pub trait Normalize<T> {
   fn normalize(self) -> T;
 }
 
+fn kind(kind: Option<v1::ToolKind>, input: Option<&Value>) -> ToolKind {
+  match kind.map_or(ToolKind::Other, Normalize::normalize) {
+    ToolKind::Other
+      if input
+        .and_then(|input| input.get("command"))
+        .is_some_and(Value::is_string) =>
+    {
+      ToolKind::Execute
+    }
+    kind => kind,
+  }
+}
+
 impl Normalize<Option<AgentEvent>> for v1::SessionUpdate {
   fn normalize(self) -> Option<AgentEvent> {
     match self {
@@ -29,7 +42,7 @@ impl Normalize<Option<AgentEvent>> for v1::SessionUpdate {
         detail: ToolDetail {
           content: tool_call.content.normalize(),
           input: tool_call.raw_input.as_ref().map(ToString::to_string),
-          kind: tool_call.kind.normalize(),
+          kind: kind(Some(tool_call.kind), tool_call.raw_input.as_ref()),
           locations: tool_call.locations.normalize(),
         },
         id: tool_call.tool_call_id.0.to_string(),
@@ -40,10 +53,7 @@ impl Normalize<Option<AgentEvent>> for v1::SessionUpdate {
         detail: ToolDetail {
           content: update.fields.content.unwrap_or_default().normalize(),
           input: update.fields.raw_input.as_ref().map(ToString::to_string),
-          kind: update
-            .fields
-            .kind
-            .map_or(ToolKind::Other, Normalize::normalize),
+          kind: kind(update.fields.kind, update.fields.raw_input.as_ref()),
           locations: update.fields.locations.unwrap_or_default().normalize(),
         },
         id: update.tool_call_id.0.to_string(),
@@ -316,6 +326,35 @@ mod tests {
         detail: ToolDetail::default(),
         id: "foo".into(),
         status: Some(ToolCallStatus::Completed),
+        title: None,
+      }),
+    );
+
+    case(
+      r#"{"sessionUpdate":"tool_call","toolCallId":"foo","title":"cd bar; baz","kind":"other","rawInput":{"command":"cd bar; baz"}}"#,
+      Some(&AgentEvent::ToolCall {
+        detail: ToolDetail {
+          content: Vec::new(),
+          input: Some(r#"{"command":"cd bar; baz"}"#.into()),
+          kind: ToolKind::Execute,
+          locations: Vec::new(),
+        },
+        id: "foo".into(),
+        status: ToolCallStatus::Pending,
+        title: "cd bar; baz".into(),
+      }),
+    );
+
+    case(
+      r#"{"sessionUpdate":"tool_call_update","toolCallId":"foo","rawInput":{"command":"bar"}}"#,
+      Some(&AgentEvent::ToolCallUpdate {
+        detail: ToolDetail {
+          input: Some(r#"{"command":"bar"}"#.into()),
+          kind: ToolKind::Execute,
+          ..ToolDetail::default()
+        },
+        id: "foo".into(),
+        status: None,
         title: None,
       }),
     );

@@ -8,15 +8,16 @@ fn path(args: &Value) -> Option<&str> {
 }
 
 pub(crate) fn started(tool: String, name: &str, args: &Value) -> AgentEvent {
+  let command = args.get("command").and_then(Value::as_str);
+
   let kind = match name {
     "bash" => ToolKind::Execute,
     "edit" | "write" => ToolKind::Edit,
     "find" | "grep" | "ls" => ToolKind::Search,
     "read" => ToolKind::Read,
+    _ if command.is_some() => ToolKind::Execute,
     _ => ToolKind::Other,
   };
-
-  let command = args.get("command").and_then(Value::as_str);
 
   let title = match (command, path(args)) {
     (Some(command), _) => command.lines().next().unwrap_or_default().into(),
@@ -105,6 +106,12 @@ mod tests {
       "write foo",
     );
     case("grep", &json!({"pattern": "foo"}), ToolKind::Search, "grep");
+    case(
+      "foo",
+      &json!({"command": "cd bar; baz"}),
+      ToolKind::Execute,
+      "cd bar; baz",
+    );
     case(
       "mcp__mikage__foo",
       &json!({}),

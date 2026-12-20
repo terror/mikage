@@ -954,6 +954,10 @@ Behaviour:
   join into one `message` or `thought` item, a tool call update merges into the
   newest call with the same id (an update for an unknown id is dropped), and a
   plan replaces the previous plan.
+- Adapters map each tool call to a kind (read, edit, delete, move, search,
+  execute, think, fetch or other). A call the agent leaves as other, or a Pi
+  tool other than `bash`, is `execute` when its input has a string
+  `command`.
 - Transcript items are persisted as `item-updated` events when a new item starts
   and every 2 seconds while they change, and finally when the turn ends.
 - Subscribers that join mid-run receive the transcript so far as a `tail`
