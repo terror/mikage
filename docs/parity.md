@@ -1,104 +1,1351 @@
 Parity
 ======
 
-mikage is specced against the reference app, run locally and measured in a
-browser. Each surface below records what the reference does, with measured
-sizes at a 1280-wide window, and where mikage stands.
+Where mikage stands against the reference app, feature by feature. Every
+feature in the [spec](spec/README.md) has one line here, read against mikage's
+code at commit `7700cbf` on 2026-12-20, then updated for `f225673` (⌘1 to ⌘9
+follow sidebar order) and `a36cbdb` (the new-thread draft survives a project
+switch). The [roadmap](roadmap.md) orders the work.
 
-Status: **match**, **partial**, or **missing**.
+Each line gives the status, the feature, its centrality in the reference app
+(core, common or niche; see [centrality](spec/README.md#centrality)), and the
+evidence: what mikage has, with file paths and flow ids from
+[flows.md](flows.md), and what is missing. Older measurements in pixels, taken
+at a 1280-wide window, sit on the line they belong to.
 
-Shell
------
+- `done`: mikage does what the reference does, or the same job its own way.
+- `partial`: the core of it exists; the line says what is missing.
+- `missing`: nothing yet.
+- `different`: a deliberate difference, with the principle behind it.
+- `n/a`: does not apply to a local, single-user, native app.
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Page | Black page, `#040404` sidebar, 1px border at 8% white | Same | match |
-| Sidebar width | 256; drag its edge (16-wide rail, 2px line on hover) from 208 to the window less 640, double-click resets, dragging well below the minimum collapses it; saved | Same, with a 9-wide handle and a 2px ink line on hover | match |
-| Header | 52 tall, 20 side padding; breadcrumb: 14px project badge, `project / title` at 14/500; right: 28px thread details, terminal drawer and right panel toggles, radius 8 | Same | match |
-| Thread menu | The breadcrumb title is a button (14px chevron fades in on hover) opening find, pin (⇧⌘P), settle (⇧⌘S), snooze, rename, regenerate title, move, continue elsewhere, auto-settle, copy link, copy other, project settings, archive, delete; `Rename thread` turns the title into an inline field | Same button and chevron; the menu has pin, settle, rename and copy other, and rename edits the title in place | partial |
-| Thread details | 280-wide card 12 from the top right (radius 16, `#111` at 84%, 10% ring, 32-tall 13/500 rows): environment, open in editor (split button with chooser), project scripts, then branch (opens a refs picker), commit (split; hidden by default behind `Git actions`: the button runs `Commit`, `Commit & push` or `Commit, push & PR`; the chevron offers `Commit` (a dialog with files and an optional message, blank auto-generates), `Push`, `Create PR`, or `Publish repository...` without a remote), `Changes Uncommitted +N −N`; the column centers in the space left of it; hidden when the right panel is open | Card with worktree (reveals in Finder), open in editor with chooser (Zed, Cursor, VS Code, Xcode, Finder), then branch (`mikage/ID`, click copies it), commit (split: `Commit`, or `Commit & push` with a remote; chevron offers `Commit…` and `Commit & push…`, which open an inline message field that falls back to the thread title), `Changes Uncommitted` or `Committed +N −N`; no project scripts, branch switching, file selection, pull requests or publish | partial |
-| Terminal drawer | Bottom drawer (280 tall, 180 to 75% of the window) toggled by ⌘J; floating toolbar of 21px split, split vertically, new, close and hide actions; a 144-wide list of groups and terminals once there are two; ⌘D, ⇧⌘D, ⌘N and ⌘W while focused; up to 4 terminals per group | Same, a login shell on a pty in the thread's worktree, with VT parsing for colours, the cursor and the alternate screen; no scrollback view, mouse reporting or text selection yet | partial |
+When a feature lands, change its line in the same commit as its flow in
+[flows.md](flows.md).
 
-Sidebar
+Summary
 -------
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Top | App mark and name, collapse toggle; 28-tall `Search` row (16 icon, 14px) with open-folder and new-thread 28px buttons | Same; the folder button reveals the open-by-path field | match |
-| Thread rows | Flat list by recency of 239x78 cards, radius 6, selected fill 11% white: project chip and relative time (12px gray), title (14/500), environment line with device icon and harness icon on the right; `Settle` replaces the time on hover | Same cards; the third line shows status (or harness when idle); live timers replace the time while working or waiting | match |
-| Settled shelf | `Settled N >` above the footer | Same; expands the settled threads at the end of the list | match |
-| Pinned | Pinned threads sit above the rest with a 12px pin (65% gray) after the project chip; hovering the pin shows pin-off and clicking unpins; a `Pinned` label appears only while dragging; pinned order is draggable | Same sort, pin and unpin button; no drag reordering | partial |
-| Rename | Double-click (or F2) swaps the title for a field (radius 4, 4 padding, 1px ring) with the text selected; Enter or blur saves, Escape cancels, an empty title warns `Thread title cannot be empty` | Same, without F2 | match |
-| Context menu | Secondary click: pin (⇧⌘P), snooze, settle (⇧⌘S); rename…, regenerate title, move to project…; continue on another machine…, copy link, copy other; archive, delete… | Pin, settle; rename…; copy other (`Thread ID`, `Path`) | partial |
-| Archive | Archive takes a thread out of the sidebar (settle only moves it to the shelf); Settings > Archived restores or deletes it | None: settling is mikage's close, which keeps the thread on the `Settled` shelf, and there is no hidden archive | missing |
-| Footer | 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart: settings, pull requests, issues, usage; a host-pressure warning icon sits at the right | Settings button at the same size; no pull requests, issues or usage (mikage has none of those features); the right end is an honest connection indicator: a quiet dot when connected, a breathing dot with `Connecting…` or `Offline` otherwise | partial |
-| Now | None | Attention inbox row under search | mikage only |
+| Area | done | partial | missing | different | n/a | total |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
+| [Composer](#composer) | 4 | 32 | 42 | 1 | 3 | 82 |
+| [Transcript](#transcript) | 12 | 30 | 35 | 0 | 5 | 82 |
+| [Providers](#providers) | 6 | 42 | 35 | 3 | 1 | 87 |
+| [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
+| [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
+| [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
+| [Platform](#platform) | 8 | 22 | 51 | 10 | 15 | 106 |
+| **Total** | 71 | 254 | 582 | 17 | 35 | 959 |
 
-Thread
-------
+By centrality, across every area:
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Column | 644 transcript, 652 composer card (`#0e0e0e`, radius 16, 1px `#1a1a1a` edge) | Same | match |
-| User message | Right-aligned bubble, radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75; 4 below it, hover fades in the time (12/16 gray, full date in a tooltip), edit-from-here (reverts to the turn's checkpoint and puts the prompt back in the composer) and copy: 24px ghost buttons, radius 8, 12px icons; copy shows a check for 1s | Same; edit opens `Edit from here?` and rewinds the thread to the run's checkpoint. The agent's own history cannot be cut back over ACP or Pi, so the next prompt opens a fresh session that gets the kept turns as a handoff | partial |
-| Edit from here dialog | 512-wide alert, radius 16, 8% white edge; 24 padding, `Edit from here?` at 20/600 over a 14/20 gray description; footer over a hairline on 2% white, 16 by 24 padding, gap 8, right-aligned 32-tall buttons (radius 8): `Cancel` (outline), `Revert files too` (red outline, disabled without a checkpoint) and `Revert and keep changes` (primary); black scrim at 64% with blur; refused while the turn runs | Same layout and copy with the house pill buttons (28 tall); `Revert files too` is hidden without a checkpoint; scrim without blur | partial |
-| Assistant message | 6 below a turn's last message, hover fades in copy, fork, reply (a `Replying to OPENING` bar above the composer, sent as context) and the time | Copy, reply and the time; reply quotes the message into the composer as a Markdown blockquote; no fork | partial |
-| Run fold | `Worked for 16s >` (14px gray) over a hairline; expands to thoughts and grouped tool rows; no run footer | Same | match |
-| Tool groups | 24-tall 14px rows: `Ran 2 commands` with terminal icon; reads and edits group the same way | 24-tall 14px rows grouped per kind | match |
-| Prose | 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4; file names render as teal (`rgb(13,154,180)`) 14/500 links with a language icon | Same, without the language icon; file links open in the chosen editor | partial |
+| Centrality | done | partial | missing | different | n/a | total |
+| --- | --- | --- | --- | --- | --- | --- |
+| core | 47 | 166 | 170 | 3 | 3 | 389 |
+| common | 16 | 79 | 285 | 6 | 10 | 396 |
+| niche | 8 | 9 | 127 | 8 | 22 | 174 |
+
+Navigation
+----------
+
+The sidebar inbox, triage, search, projects, the command palette, keyboard and notifications. Spec: [spec/navigation.md](spec/navigation.md).
+
+### Window chrome and layout
+
+- `partial` **Three-column layout** (core). Sidebar, main view and right panel (inspector) exist; the breadcrumb is `project / title` and the title is a button labelled `Thread actions for TITLE` that opens the thread menu (component/header.rs); the three top-right toggles are details, terminal and right panel (header.rs, flows `app.details`, `app.inspector`, `app.terminal`). Missing: the project half of the breadcrumb is plain text, not a project switcher popover (search, pin per row, "Add project"). The hero has a project menu (`hero-project`, component/empty_state.rs) but the thread header does not. Measured at 1280 wide: black page, `#040404` sidebar, 1px border at 8% white; header 52 tall with 20 side padding, a 14px project badge, `project / title` at 14/500 and 28px toggles (radius 8). mikage matches.
+- `partial` **Sidebar header** (core). Sidebar toggle `hide-sidebar` and the logo with "mikage" (component/sidebar.rs), the `Search` trigger (sidebar.rs, opens the palette), `add-project` folder button and `new-thread` button. Missing: the brand is not a link home, there is no project scope filter icon, and there are no back and forward buttons. A dev-build environment pill does not apply. Measured: a 28-tall `Search` row (16 icon, 14px) with 28px buttons. mikage matches.
+- `partial` **Sidebar footer** (core). The footer has the `Settings  ⌘,` button, a connection indicator (Connected, Connecting…, Offline, Not connected) and the `Settled N` shelf row above it (sidebar.rs; flows `app.connect`, `app.offline`). Missing: the triage undo button, an update pill and an MCP-failure warning dot on Settings. Pull requests, Issues and Usage have no mikage feature behind them. Host pressure does not apply to a local server. Measured: a 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart. mikage matches the settings button and puts a connection dot at the right.
+- `done` **Collapse and resize the sidebar** (core). ⌘B, `hide-sidebar` and `show-sidebar` toggle it (view.rs, header.rs). Dragging `sidebar-resize` resizes from 208 to the window less 640, double-click resets, and a drag below 52 hides it (view.rs, state.rs). Visibility and width persist in `settings.json` (flows `app.sidebar`, `app.settings`). Measured: 256 wide, dragged from 208 to the window less 640 on a 16-wide rail with a 2px line on hover; double-click resets. mikage matches with a 9-wide handle.
+- `missing` **Window title** (common). The title is always "mikage" (lib.rs, `AppSpec::new("mikage", ..)`). There is no `Project / Thread`, no "No project" and no screen-reader status prefix.
+- `partial` **Desktop application menu** (common). Only Rune's default macOS app menu exists: About, Services, Hide, Hide Others, Show All, Quit (rune/tests/macos_harness/default_menu_macos.rs). mikage adds nothing (lib.rs). There is no `Settings…` item (⌘, is handled only in view.rs), no File/Edit/View/Window/Help menus, no Close Window, Zoom or Full Screen. Reload, Developer Tools and Custom Frontend are Electron-only.
+- `missing` **Quit confirmation** (niche). Cmd+Q quits at once through the default menu.
+- `missing` **History navigation** (common). Selection is a single `Selection` value (state.rs). There is no history stack, no ⌘[ or ⌘], and no buttons.
+- `missing` **Focus cycling between areas** (niche). No F6 handling in view.rs.
+- `missing` **Pop-out thread windows** (niche). The app has one window.
+
+### Thread list (sidebar inbox)
+
+- `partial` **Inbox sections** (core). The sidebar is one flat list of open root threads, pinned first, with child threads indented under their parent, and a `Settled N` shelf toggled from the footer (state.rs, sidebar.rs). Missing: Snoozed and Working shelves, a `Pinned` boundary while dragging, and empty headers with count 0 (Settled does show 0).
+- `different` **Working shelf** (common). mikage has no Working shelf. Its `Now` row and view (⌘0) list everything working or waiting across projects, by design (docs/design/README.md §1 "a **Now** view that lists everything working or waiting", §9.19; flows `app.now`).
+- `partial` **Sort order** (core). Open roots sort pinned first, then by latest activity (newest run or creation id) (state.rs, `active_at` state.rs). Missing: manual drag order; a thread that starts needing you does not rise to the top, although design §2 principle 4 says "Every list (sidebar, …) sorts and weighs by that order" (the palette and `State::threads` do rank by status, state.rs and 1673-1682); settled threads sort by activity rather than settle time; no `updated_at`/`created_at` setting.
+- `n/a` **Settled paging** (common). The app holds the whole projected `State` (AGENTS.md invariant 3; flows `server.subscribe` replays the log), so there is nothing to page from the server. A long shelf would use `Sidebar::virtual_rows` (design §9.2).
+- `done` **Thread row layout** (core). Three lines (sidebar.rs): project badge, pin, project name and the relative time or live clock; the title with truncate-fade; then the status glyph, word and harness mark. Hovering swaps the time for `Settle` (`settle-ID`, sidebar.rs), and the selected row is filled. Not present: the snooze clock button (see **Snooze menu**), terminal count, PR and issue badges, subagent count. Environment does not apply. Measured: 239×78 cards, radius 6, selected fill 11% white; project chip and time at 12px gray, title at 14/500. mikage matches.
+- `missing` **Row hover card** (common). Rows have no hover card or tooltip with title, project, branch and model.
+- `missing` **Customizable row layout** (niche). The row layout is fixed.
+- `partial` **Row status labels** (core). The third line shows `Waiting for you`, `Working` (with a live clock in the time slot), `Failed`, `New answer`, `Stopped`, `Offline`, or `New` before the first session (component/status.rs, sidebar.rs; flows `app.sidebar`). Missing: `Setting up` (the worktree state exists, `WorktreeSetup`), a separate `Input` for questions versus approvals, `Unsent draft` (drafts exist, flows `app.composer.draft`, but the row does not show them), `Woke` and `Done`. Usage-limit and hand-off labels do not apply yet.
+- `missing` **Status pill (header and title)** (common). The thread header shows no status (component/header.rs). Design §9.3 specifies a session chip that is not built.
+- `partial` **Unread state** (common). Unread is tracked: `view-thread` is sent on select (flows `thread.view`, `app.unread`), and the row shows `New answer` with a dot. Missing: the title is not bold when unread (sidebar.rs always uses weight 500, although design §9.2 says `ui-strong` when unread), and there is no "Mark unread" command. `ThreadViewed` only moves forward (flows `thread.view`).
+- `partial` **Row keyboard and mouse** (core). Click selects, double-click renames inline with the empty-title error (flows `app.sidebar.rename`), and secondary click opens the row menu (sidebar.rs). Missing: F2 rename, Enter/Space on a focused row, Up/Down between rows, Left/Right on shelves, Shift+F10 or the ContextMenu key. Design §12 also lists ⌥↑/⌥↓ for previous/next thread, which is not bound. Measured: the rename field has radius 4, 4 padding and a 1px ring, with the text selected; an empty title warns `Thread title cannot be empty`. mikage matches except F2.
+- `missing` **Multi-select and bulk actions** (common). Rows select one thread only.
+- `partial` **Jump to thread by number** (core). ⌘1–⌘9 select the first nine rows of the sidebar's flat list, pinned first and then by recent activity (`State::numbered` over `State::recent`, fixed in f225673), and the palette shows the ⌘N keycap on thread rows (component/palette.rs). Missing: number hints while ⌘ is held, ⇧⌘[ / ⇧⌘] and Ctrl+Tab cycling.
+- `missing` **Recent thread switcher** (niche). No visit history (see **History navigation**).
+- `missing` **Drag and drop in the list** (common). Rows have no drag handlers. Pinned order is not draggable. Files dropped on a row are not attached.
+- `partial` **Subagent threads** (niche). Delegated child threads (`task.delegate`) are indented under their parent in the sidebar (sidebar.rs, `lineage` in state.rs) and open from `task-ID` rows. Missing: collapsing them under the parent, a subagent count on the parent row, and a palette "Show subagents".
+
+### Triage: pin, settle, snooze, archive, delete
+
+- `done` **Pin** (core). ⇧⌘P, `Pin thread`/`Unpin thread` in the palette, `Pin`/`Unpin` in the row menu and `Pin thread` in the header menu. Pinned rows sort first with a pin glyph after the project chip, and hovering shows pin-off so a click unpins (flows `thread.pin`, `app.sidebar.pin`; sidebar.rs, thread_menu.rs). Not present: the confirm-unpin setting (default off in the reference). Measured: a 12px pin at 65% gray after the project chip.
+- `partial` **Settle** (core). Hover `Settle`, ⇧⌘S, the row and header menus, and the palette `Settle thread` end the thread's sessions and send `close-thread`; the thread moves to the Settled shelf (flows `app.sidebar.settle`, `thread.close`; state.rs). Missing: the app does not navigate to the next thread; there is no Un-settle; and new activity cannot un-settle, because a closed thread rejects runs (``thread `ID` is closed``). mikage settle also removes the worktree (the `mikage/ID` branch is kept), so un-settling has to restore it.
+- `missing` **Auto-settle** (common). Threads never settle on their own. There are no PR integrations to settle on merge.
+- `missing` **Snooze menu** (core). There is no snooze anywhere: no protocol event, no menu item, no hover button.
+- `missing` **Custom snooze** (common). See **Snooze menu**.
+- `missing` **Snoozed state and wake** (core). No snoozed state or shelf.
+- `missing` **Snooze options setting** (common). No settings for it (settings panes are General and Appearance only, pane.rs).
+- `missing` **Undo for triage** (core). No undo anywhere in the UI.
+- `missing` **Archive** (core). No archive. Settling keeps the thread on the Settled shelf; there is no hidden archive.
+- `missing` **Archive page** (common). No archive page.
+- `missing` **Delete** (core). No delete command. The log is append-only and `State` never removes a thread.
+- `partial` **Row context menu** (core). Secondary click opens Pin/Unpin (⇧⌘P), Settle (⇧⌘S); `Rename…`; `Copy other ▸` Thread ID, Path (component/thread_menu.rs; flows `app.thread-menu`). Missing: Snooze/Wake, Un-settle, Mark unread, Regenerate title, Move to project…, Copy link, Branch in Copy other, Archive, Delete…. Groups, pop-out, hand-off and guest sharing do not apply yet.
+- `partial` **Thread header menu** (common). The breadcrumb title opens the same menu worded `Pin thread`, `Settle thread`, `Rename thread`, `Copy other` (thread_menu.rs; flows `app.thread-menu`). Missing: Find in thread, New thread on branch, Snooze/Wake, Mark unread, Regenerate title, Auto-settle behavior, Copy link, Project settings, Archive thread, Delete, and the short draft menu. Measured: the breadcrumb title is a button with a 14px chevron that fades in on hover. mikage matches the button and chevron.
+- `partial` **Copy thread reference** (common). ⇧⌘C is bound to `Copy thread`, which copies the whole thread as Markdown (flows `app.copy`; action.rs). `Copy other ▸ Thread ID` copies the id. mikage has no thread link or URL scheme, so there is nothing equivalent to "copy link".
+
+### Search and filters
+
+- `partial` **Sidebar thread search** (core). The `Search` row opens the command palette instead of filtering in place, by design (docs/design/README.md §9.2 "It is a trigger for the command palette (9.20), not a live filter"). The palette matches thread titles and project names, with threads that need you first (state.rs; flows `app.palette`). Missing: matching branch, and searching message content. The client already holds every transcript in `State`, so this needs no server. Also missing: a "No threads found" style empty state for threads.
+- `missing` **Recent searches** (common). The palette query is cleared on open (state.rs) and nothing is remembered.
+- `missing` **Project scope filter** (core). No way to scope the sidebar to projects. Every project's threads are mixed in one list.
+- `n/a` **Environment filter** (niche). One server per app with no multiple machines (flows `app.connect`), so there are no environments to filter.
+- `missing` **"Show more" for long lists** (niche). Only relevant to project-grouped lists. See **Boring sidebar (Labs)**.
+
+### Projects
+
+- `partial` **Project identity in the list** (core). Each row and the breadcrumb show a 14 pt badge with the project's first letter and the project name (sidebar.rs, header.rs). Missing: two-letter monograms, a per-project tint, a chosen icon or favicon, and a dashed square for no project (scratch threads show an "N" badge and "No project", flows `project.scratch`). Combining projects across machines does not apply.
+- `missing` **Project grouping and order settings** (common). No sidebar settings. Projects order by newest thread (state.rs), which affects only the palette and hero menu. Grouping across environments does not apply.
+- `partial` **Add project: sources** (core). `add-project`, ⌘O, the palette `Add project` and the empty state's `Open folder…` open a native folder dialog (flows `app.project.open`). Missing: the source chooser with New project, Git URL and GitHub repository.
+- `partial` **Add project: browse local folder** (core). The native dialog does the same job: choosing a folder opens the project and selects its hero `What should we build in NAME?` (flows `app.project.open`, `app.hero`). Missing: a typed path field with directory completion in the palette (keyboard-only flow), and the "Add project starts in" setting. Errors go to the banner.
+- `missing` **Add project: clone and create** (common). See **Add project: sources**.
+- `missing` **Drop folders to add projects** (common). No drop target. Design §9.22 planned "or drop a folder anywhere" on the empty state but it is not built (empty_state.rs).
+- `missing` **Project context menu** (common). The sidebar has no project headers, so there is no project menu (the hero's `hero-project` menu only switches projects).
+- `missing` **Project settings page** (core). The settings dialog has only General and Appearance (pane.rs). Per-project setup is only `.mikage.toml` in the repository (flows `worktree.setup`).
+- `missing` **Remove project** (core). No `remove-project` command. Projects live for ever in `State`.
+- `missing` **Projects settings list** (common). No project list in settings.
+- `missing` **Pin project** (niche). No project pin.
+- `done` **New thread** (core). ⌘N, ⇧⌘N, `new-thread` and the palette `New thread in PROJECT` open the current project's hero `What should we build in NAME?` with `or start without a project`; ⌥⌘N, `start-scratch` and `New thread without a project` open the scratch hero `What should we work on?` over a `No project` chip (flows `app.hero`, `app.project.open`, `project.scratch`; view.rs; empty_state.rs). Not present: the ⇧⌘O alias and a "New thread in…" palette page of projects (the hero project menu covers choosing one).
+
+### Boring sidebar and thread groups
+
+- `missing` **Boring sidebar (Labs)** (niche). No project-folder sidebar and no Labs settings. Design §9.2 described project-grouped sections, but the code is a flat list.
+- `missing` **Thread groups (Labs)** (niche). No thread groups.
+
+### Command palette
+
+- `done` **Open and close** (core). ⌘K or `search` opens `palette` with `Search commands, projects, and threads...`, grouped results and the footer `↑↓ Navigate · Enter Select · Esc Close`. Pages show `palette-back`, `Backspace Back · Esc Back`, and Backspace on an empty query goes back (flows `app.palette`; component/palette.rs, view.rs). Measured: 576 wide at y=100, radius 16. mikage matches.
+- `partial` **Root list** (core). Actions, shown only when available: New thread in PROJECT, New thread without a project, Go to what needs you, Retry failed run, Copy thread, Pin/Unpin thread, Settle thread, Copy other ▸, Open in EDITOR, Add project, Change appearance ▸, Toggle thread details, diff panel, terminal, sidebar (action.rs). Then Projects and Threads (every thread, including settled ones, needs-you first) (state.rs). Missing: Recent Threads capped at 12 with branch and "Current thread" first (current is marked but not ordered by visit), New thread in… ▸, Find in thread, Go to file, Search project contents, New project, Open settings, Project settings, Pin project, Snooze, Archive, Delete, Restart agent session, focus area actions. Measured: 32-tall rows, radius 8, 16 icons, keycaps; footer `↑ ↓ Navigate · Enter Select · Esc Close`. mikage matches.
+- `partial` **Unified search** (core). Typing searches Actions, Settings rows (`Editor` in General, `Color scheme` in Appearance, found by name, pane or "Settings"), Projects and Threads by title or project (state.rs). Missing: "Suggestions" (page options inline, such as `Change appearance: Dark`) and "In messages" (see **Sidebar thread search**). The empty copy is `Nothing called "QUERY".` with `New thread "QUERY"`, worded per design §9.20.
+- `missing` **Actions-only filter** (common). A leading ">" is matched literally.
+- `missing` **Restart agent session** (niche). `end-session` exists over the protocol (flows `harness.session-end`) but has no app action.
+- `n/a` **Port forwarding pages** (niche). Remote environments only. mikage runs worktrees on the server's machine.
+- `n/a` **Custom frontend** (niche). Electron-only (loading another web bundle). mikage is a native Rune app.
+
+### Keyboard shortcuts and keybinding config
+
+- `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Now, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. Missing: ⌘[ ⌘], F6, ⌘P, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T, ⌘W outside the terminal, ⌥⌘A theme.
+- `missing` **keybindings.json** (core). Shortcuts are hard-coded in view.rs:key and `Action::keys` (action.rs).
+- `missing` **When-clause variables** (common). No contexts. Ad-hoc checks in view.rs (`tx.focus_within("terminal-drawer")`, `typing`, `s.picker`) stand in for them.
+- `missing` **Keybindings settings page** (core). No Keybindings pane (pane.rs).
+- `done` **Shortcut hints in UI** (common). Keycaps on palette rows (palette.rs, `Action::keys`), `key_equivalent` in menus (thread_menu.rs), keys in tooltips (`Settings  ⌘,`, `Hide sidebar  ⌘B`, `New thread  ⌘N`) and on buttons (`Open folder…  ⌘O`), per design §2 principle 8. They are static strings and will need to read the keymap once **keybindings.json** exists.
+
+### Notifications and badges
+
+- `partial` **Thread notification mode** (core). Notifications are always on while the window is unfocused (state.rs; flows `app.notify`). There is no setting, no Off, and no sound modes.
+- `done` **OS notifications** (core). While the window is blurred, approvals, completed root runs (not cancelled) and failed root runs post a notification titled with the thread (`Needs approval: TITLE`, the first line of the answer, `Failed: MESSAGE`); clicking one selects the thread (alert.rs, lib.rs; flows `app.notify`). Differences: no separate "Input needed" title for questions, no "Open thread" action button, no 5 s grace period, and no sound (see **Thread notification mode**).
+- `missing` **In-app notifications** (common). No toasts exist (see **Toasts region**). Design §9.17 specifies "Needs you elsewhere" and "Failed elsewhere" toasts, but they are not built.
+- `done` **Dock badge and favicon badge** (common). The dock badge shows the number of threads with a pending approval and clears at zero (state.rs; flows `app.notify`). It counts needs-you rather than unseen notifications, per design §2 principle 4 ("dock badge … weighs by that order"). A favicon does not apply to the desktop app.
+- `missing` **Toasts region** (common). Errors go to the single banner (flows `app.errors`). Copy confirmations are inline checks. There is no toast stack, although design §9.17 specifies `ToastStack`.
+
+### Empty states and onboarding
+
+- `partial` **First-run gate** (core). With no projects the app shows the `Point me at a folder.` empty state (empty_state.rs). There is no welcome wizard gate and no record of onboarding completion. Connection states are in the footer and banner (flows `app.connect`).
+- `missing` **Welcome page** (core). No onboarding. Harness readiness is only visible as `Sign in to NAME` or `NAME is unavailable` notices in the composer strip (flows `app.composer.strip`, `harness.probe`).
+- `done` **No projects hero** (core). `Point me at a folder.` / `mikage runs coding agents in your projects. Each thread gets its own worktree.` with `Open folder…  ⌘O` and `Start without a project  ⌥⌘N` (empty_state.rs; flows `app.project.open`). The copy follows design §9.22. Not present: the sidebar "No projects yet"/"No threads yet" lines (the sidebar list is just empty).
+- `done` **No active thread** (common). With nothing selected the main view falls back to the first project's hero (state.rs, flows `app.hero`). Drafts are local, so "Couldn't start a new thread" cannot happen.
+- `n/a` **Hosted empty states** (niche). No hosted relay. The app talks to a local `mikage serve` (flows `app.connect`).
+- `n/a` **Pairing page** (common). The app reads the bearer token from `MIKAGE_DATA/token` on the same machine (flows `server.auth`, `app.connect`). The browser build is the scripted demo only (AGENTS.md map, `crates/mikage-web`), so there are no remote browser clients to pair.
 
 Composer
 --------
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Card | Placeholder `Ask anything. @ files, $ skills, / commands`; 28px paperclip attach button bottom left (8 from the edges); model trigger, voice and send bottom right | Placeholder `Ask anything. @ files, / commands` (no skills; harnesses report none); attach button, branch chip, model trigger, send; no voice | partial |
-| Editor | 14px on 22.75, 16 in from the card's sides and top, 8 above the toolbar; at least two lines, grows to 208 (about nine lines) then scrolls; Enter sends, Shift+Enter a newline (a setting can make it ⌘Enter); rich Markdown editing | Same sizes and keys, two to nine lines; plain text, no send-key setting | partial |
-| Drafts | Each thread and new-thread draft keeps its prompt, attachments, model and modes, synced across tabs in storage | Each thread and project hero keeps its text and attachments while the app runs; lost on quit; the model choice stays global | partial |
-| Attachments | Paste, drop, or the attach button (Files or Folder); images as 64px thumbnails, other files as 14px rows with icon, name, size and remove; uploaded in the background | The attach button's native picker (several files); every file a 28-tall row with icon, name, directory and remove; sent as paths the server reads at turn start (ACP images as `image` blocks when the agent allows, else `resource_link`; Pi `images`, else `@PATH`); chips above the sent message; no paste, drop, folders, thumbnails or sizes | partial |
-| File mentions | `@` opens a `Files and folders` drawer (28 rows, file-type icon, 12/500 name, dim directory); `Searching workspace files...` while it lists, about 5s on first use | Same drawer, listed by `git ls-files` in the thread's worktree and cached until the next send | match |
-| Model picker | 552x391 popover: 44 provider rail, 316 searchable model list, 192 reasoning column, 45 footer | Same layout | match |
-| Slash menu | Drawer under the card's top edge, max 288 tall, `No matching command.` | Same | match |
-| Permissions | Mode control under the card, right-aligned | Same | match |
+The prompt editor, drafts, trigger menus, attachments, pickers, and sending, steering and queueing. Spec: [spec/composer.md](spec/composer.md).
 
-Command palette
----------------
+### New-thread hero and project chooser
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Frame | 576 wide at y=100, radius 16; `Search commands, projects, and threads...` with search icon | Same | match |
-| Rows | `Actions` first, then `Settings` (while searching: setting name with its page dimmed beside it), `Threads`; 32-tall rows, radius 8, 16 icons, keycaps; inline dim detail (`Copy thread` shows the title); thread rows two lines (project chip, env, `Current thread`) with `1d ago` | Same, plus `Projects` | match |
-| Actions | ~25 actions: new thread in project (⇧⌘N), new thread in..., without a project (⌥⌘N), triage, find (⌘F), copy thread (⇧⌘C), link PR, linked items, subagents, restart session, pin (⇧⌘P), settle (⇧⌘S), snooze, regenerate title, mark unread, move, continue elsewhere, auto-settle, copy other, archive, delete, go to file (⌘P), search contents (⇧⌘F), new project, add project, change theme (⌥⌘A), change appearance (⌥⇧⌘A), theme editor (⌥⇧⌘T) | The ones mikage has a feature for, in the same order and with the same keycaps: new thread in project, copy thread, pin or unpin (⇧⌘P), settle, copy other, add project (⌘O), change appearance; plus go to what needs you, retry, open in editor, details, diff panel and sidebar toggles. Snooze, archive, find, go to file, search contents and themes have no feature yet | partial |
-| Pages | `Copy other` (`Thread ID`, `Path`) and `Change appearance` (`System`, `Light`, `Dark`, `Current` marked) open in place: back arrow, `Search...`, footer `Backspace Back · Esc Back` | Same | match |
-| Footer | `↑ ↓ Navigate · Enter Select · Esc Close` | Same | match |
+- `partial` **New thread entry** (core). ⌘N, ⇧⌘N, the sidebar pen (`new-thread`) and the palette's "New thread in NAME" select the current project's hero (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/view.rs, crates/mikage-ui/src/action.rs; flow `app.hero`); the hero keeps one draft across projects (crates/mikage-ui/src/state.rs). Missing: the "Projects" palette picker when several projects exist (⌘N always uses the current project, i.e. the shift-click path), and inheriting the current thread's model and options (the hero keeps its own global `config`, crates/mikage-ui/src/state.rs).
+- `partial` **Draft hero headline** (core). "What should we build in NAME?" with NAME as `hero-project`, "What should we work on?" for scratch, and "or start without a project" with the ⌥⌘N tip (crates/mikage-ui/src/component/empty_state.rs; flow `app.project.open`). Missing: the collapse-and-slide transition on send (the hero is swapped for the thread at once when `Message::Select` lands, crates/mikage-ui/src/socket.rs); thread-group line (mikage has no groups).
+- `partial` **Hero project combobox** (core). `hero-project` opens a native popup of projects (current checked), "No project" and "Add project…" (crates/mikage-ui/src/component/empty_state.rs; test crates/mikage-ui/src/view.rs `hero_project_menu`). Choosing another project keeps the draft, since the hero holds one draft for every project (a36cbdb). Missing: search field, favicons, pin toggles, "No matching projects.".
+- `partial` **Add project from the hero** (common). "Add project…" opens the native folder dialog (`State::browse`, crates/mikage-ui/src/state.rs; flow `app.project.open`). Missing: the source palette (New project, Git URL, GitHub repository, path input with completion, "Create & Add").
+- `partial` **Start without a project** (common). `start-scratch`, ⌥⌘N, the palette action and the "No project" row open the single scratch project (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/view.rs; flow `project.scratch`); headline "What should we work on?", chip "No project", branch chip hidden (crates/mikage-ui/src/component/composer.rs). Differences: one scratch repository with a worktree per thread instead of a folder per thread. The draft carries over (a36cbdb). Missing: turning a scratch thread into a project.
+- `done` **No-projects hero** (common). `empty`: "Point me at a folder." with "Open folder…" (⌘O) and "Start without a project" (⌥⌘N) (crates/mikage-ui/src/component/empty_state.rs; flow `app.project.open`). Copy follows mikage's voice (docs/design/README.md §3); the "No active thread" side-route state has no equivalent because a selection always resolves to a hero or the Now view.
+- `done` **Index route opens a draft** (common). With nothing selected the app shows the hero of the most recently active project (`State::hero`, crates/mikage-ui/src/state.rs, ordering crates/mikage-ui/src/state.rs).
+- `missing` **Triage hero** (niche). No problem-report entry point or "What went wrong?" headline.
+- `missing` **Multi-model draft (fan-out)** (common). The picker selects one model (crates/mikage-ui/src/state.rs); `Request::Create` makes one thread (crates/mikage-ui/src/socket.rs).
 
-Harnesses
+### Drafts and persistence
+
+- `partial` **Per-thread and per-project drafts** (core). Each thread keeps its own draft, and the hero one draft for every project (a36cbdb): text (with cursor, `TextEdit`) and attachments; an empty draft is dropped (crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `drafts`; flow `app.composer.draft`). Missing from the draft: model, options and harness (one global `harness`/`config`, crates/mikage-ui/src/state.rs), base branch (`base` is cleared on every selection change, crates/mikage-ui/src/state.rs), reply target, context chips.
+- `missing` **Draft persistence** (core). Drafts live in memory and are lost when the app quits (flow `app.composer.draft`); `Preferences` stores layout only (crates/mikage-ui/src/preferences.rs).
+- `missing` **Unsent draft in sidebar** (core). The sidebar lists threads only (crates/mikage-ui/src/component/sidebar.rs); hero drafts are invisible once you leave them.
+- `partial` **Send keeps draft until accepted** (core). Offline sends keep the draft and show "Not connected to the mikage server." (`request` returns false, crates/mikage-ui/src/state.rs, crates/mikage-ui/src/state.rs; flow `app.offline`). Missing: when the server rejects `send`/`create-thread` the composer has already been cleared and the prompt is lost; only the error banner appears (crates/mikage-ui/src/socket.rs). A `Create` that fails after the thread exists leaves an empty thread.
+
+### Prompt editor
+
+- `partial` **Editor and placeholder** (core). Auto-growing field, two to nine lines then scrolls (crates/mikage-ui/src/component/composer.rs); placeholders "Ask anything. @ files, / commands", "Running · esc to stop", "Offline. Your draft is kept." (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/composer.rs) and "Type your answer" for questions (crates/mikage-ui/src/component/approval.rs). Missing: "$ skills" in the placeholder (no skills), approval placeholders ("Send feedback to decline this request"), "Enable a provider…" when no harness is ready, composer font settings; the closed-thread placeholder in docs/design/README.md §3 is not implemented either. Measured: a 652-wide card (`#0e0e0e`, radius 16, 1px `#1a1a1a` edge); 14px on 22.75, 16 in from the sides and top, two lines growing to 208 then scrolling. mikage matches the sizes.
+- `partial` **Send shortcut** (core). Enter sends, Shift+Enter or Option+Enter insert a newline (flow `app.composer.submit`, crates/mikage-ui/src/component/composer.rs). Missing: the "Send shortcut" setting (Enter / ⌘Enter for multiline / ⌘Enter always) and an explicit IME guard (left to Rune's text input).
+- `missing` **Live Markdown (rich text composer)** (common). The composer is a plain `text_input` (crates/mikage-ui/src/component/composer.rs).
+- `missing` **Code block language picker** (niche). No rich editor, so no code blocks.
+- `missing` **Message length limit** (core). No limit anywhere: `Command::Send.text` is an unbounded `String` (crates/mikage-protocol/src/command.rs), and the app sends whatever is typed.
+- `missing` **Type and paste to focus** (common). Printable keys with nothing focused only drive the Now view's j/k/o (crates/mikage-ui/src/view.rs); window paste goes only to a focused terminal (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs).
+- `partial` **Typing guard for approvals** (niche). An approval is held back while the composer has text, with "Waiting for you" and a Review button (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; docs/design/README.md §9.11). Missing: the "typed in the last 1.5 s" condition that §9.11 itself specifies.
+- `partial` **Reply to a response** (common). `run-ID/reply` "Reply to this response" quotes the answer as a Markdown blockquote above the draft and focuses the composer (crates/mikage-ui/src/component/transcript.rs, crates/mikage-ui/src/state.rs; flow `app.transcript`). Missing: the "Replying to {excerpt}" strip with Cancel reply, and a reply reference carried by the run and linked in the timeline.
+- `missing` **Cite assistant text** (common). Assistant markdown is selectable and copyable only; no Cite action on a selection.
+- `partial` **Responsive footer** (common). Footer: attach, branch chip, spacer, model trigger, send (crates/mikage-ui/src/component/composer.rs); mode control in a row under the card (crates/mikage-ui/src/component/composer.rs). Missing: compact layout under 620 px and the "More composer controls" overflow menu; no image-thumbnail cap (no thumbnails).
+
+### Trigger menus: mentions, pull requests, commands, skills
+
+- `partial` **Trigger detection** (core). `/` only when the whole composer starts with it and has no space (crates/mikage-ui/src/state.rs); `@` only as the last token at the end of the text, not under the cursor (crates/mikage-ui/src/state.rs); Up/Down move, Enter/Tab insert, Escape dismisses for the current text (crates/mikage-ui/src/view.rs; flow `app.composer.slash`). Missing: cursor-based token detection, `#`, `$` (with the currency exclusions), `:`, `@file:12-14` exclusion, full-width boundaries.
+- `partial` **@ file and folder search** (core). `@` lists up to 50 fuzzy matches from `git ls-files` in the thread's worktree, cached until the next send, with "Searching workspace files..." and "No matching files." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `project.files`, `app.composer.slash`). Missing: folders, the "Files and folders" group label and "No matching files or folders." copy, inline chips with preview (inserted as plain `@path ` text, crates/mikage-ui/src/state.rs).
+- `missing` **@ thread mentions** (common). `@` searches files only.
+- `missing` **@ project mentions** (common). `@` searches files only.
+- `missing` **@ model mentions** (common). `@` searches files only.
+- `n/a` **@ machine mentions** (niche). mikage has no linked machines: the app talks to one `mikage serve` (AGENTS.md, first paragraph).
+- `missing` **# pull requests** (common). No pull-request listing anywhere (no `gh` integration in orchestration).
+- `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). Missing: built-in commands (/model, /side, /btw, /fork, /clear), hiding provider fork/clear when built-ins exist, skills in the menu, "Commands" group label; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
+- `missing` **$ skills** (common). No skill discovery or `$` trigger.
+- `missing` **: skill expander** (niche). No skills.
+- `missing` **/model** (common). Typing `/model` sends it to the harness as text.
+- `missing` **/usage-limits** (niche). No usage data from adapters.
+- `missing` **/goal** (niche). No standing-goal concept; a harness that advertises `/goal` gets it as plain prompt text.
+- `missing` **/side and /btw** (common). No side chats.
+- `missing` **/fork** (common). No fork command or action.
+- `missing` **/clear (fresh session)** (common). No way to start a fresh session in a thread; a harness that advertises its own `/clear` gets it as text.
+
+### Attachments and context
+
+- `partial` **Attach button** (core). Paperclip `attach` "Attach files" opens the native multi-file picker; duplicates skipped; hidden in the web demo (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/state.rs, crates/mikage-ui/src/state.rs; flow `app.composer.attach`). Missing: Files…/Folder… menu (folder as a mention), paste of files or images, drop anywhere on the thread.
+- `missing` **Attachment limits** (core). Attachments are only checked to be absolute paths (crates/mikage-protocol/src/attachment.rs) and existing files at `send` (flow `run.send`); no count, size or type limits, empty files accepted.
+- `missing` **Image resize and compression** (common). Images are base64-encoded as they are (crates/mikage-provider/src/content.rs).
+- `partial` **Image shelf** (core). Images attach like any file, as 28-tall rows with icon, name, directory and remove (crates/mikage-ui/src/component/composer.rs); sent as ACP `image` blocks or Pi `images` when supported. Missing: thumbnails, preview, "Remove {name}" confirmation when referenced; no upload progress (no upload step).
+- `partial` **File chips** (common). Non-image files show as rows with a file icon, name and directory, and the sent message shows them as chips (`run-ID/attachments`) (crates/mikage-ui/src/component/composer.rs; flow `app.composer.attach`). Missing: size in the chip and the "File attachment, NAME, SIZE" label.
+- `missing` **Large paste to file** (common). Pastes go into the text field whole.
+- `n/a` **Send waits for uploads** (core). mikage has no upload step: attachments are paths on the server's machine, read when the turn starts (flow `app.composer.attach`, `run.send`). Revisit if remote clients ever attach files.
+- `missing` **Drop overlay** (common). No file drop handling in the app.
+- `missing` **Other context chips** (niche). No terminal-selection, preview-annotation or review-comment chips.
+- `missing` **Pasted secrets** (niche). No secret detection or storage.
+
+### Model, provider and traits
+
+- `partial` **Model button** (core). `model-picker` shows the harness mark and the short model name with the reasoning level ("Opus 5.5 High"), tooltip "HARNESS · LABEL" (crates/mikage-ui/src/component/picker.rs; scene `picker`). Missing: ⇧⌘M toggle, a disabled state when no picker is possible.
+- `partial` **Model picker** (core). Rail per harness, "Search models...", model rows with a check, reasoning column, other settings, mode footer, "No models found", Up/Down/Enter/Escape, locked-rail tip (crates/mikage-ui/src/component/picker.rs, crates/mikage-ui/src/component/picker.rs, crates/mikage-ui/src/view.rs; flow `app.picker`). Missing: Favorites rail and star toggle, "New" badges, legacy "Show more", "Add provider", "Provider settings" link, setup states for unready harnesses (only a tooltip), keyboard rail navigation (Left/Right, ⇧⌘↑/↓, ⌘1–9). Measured: a 552×391 popover with a 44 provider rail, a 316 model list, a 192 reasoning column and a 45 footer. mikage matches the layout.
+- `different` **Provider lock and handoff** (common). The lock matches: other rails are disabled with "NAME is unavailable in this thread. Start a new thread to switch harnesses." (crates/mikage-ui/src/component/picker.rs; flow `harness.lock`). Handing a started thread to another harness is excluded by AGENTS.md Invariant 7 ("A thread is locked to one harness").
+- `partial` **Effort / reasoning** (core). The "Reasoning" column titled with the model's short name lists the `thought_level` values with a check, or "No effort levels" (crates/mikage-ui/src/component/picker.rs; flow `app.picker`). Missing: ⇧⌘E to open the picker on effort, ⌃⇧, and ⌃⇧. to step, the "ultrathink" lock for Claude Code.
+- `partial` **Speed (fast mode)** (common). An ACP `speed` config option is normalized (crates/mikage-provider-acp/src/normalize.rs) and appears as a generic `setting-ID` row in the picker (crates/mikage-ui/src/component/picker.rs). Missing: the footer segmented control and the "Fast mode on" tooltip on the button.
+- `done` **Provider sub-options** (niche). Every config option outside model, thought_level and mode shows as a `setting-ID` submenu (crates/mikage-ui/src/component/picker.rs, crates/mikage-ui/src/component/picker.rs; flow `app.picker`).
+- `partial` **Remembered defaults** (common). The chosen harness stays for later heroes while the app runs (`State::harness`, crates/mikage-ui/src/state.rs), but hero choices are consumed by the first send (`mem::take(&mut self.config)`, crates/mikage-ui/src/state.rs) and nothing is persisted; no default-model setting or project override.
+- `missing` **Usage-limit switch** (niche). Adapters report no usage limits.
+
+### Permissions, workspace and host
+
+- `partial` **Permissions (runtime mode)** (core). A mode control under the card and in the picker footer shows the harness's own `mode` option (e.g. "Always ask") and sets it with `configure` (crates/mikage-ui/src/component/picker.rs, crates/mikage-ui/src/component/composer.rs; flow `harness.config`). Missing: the four harness-independent modes (Supervised, Auto-accept edits, Auto, Full access) with descriptions, a default in settings, a shortcut (⇧⌘A is already Go to what needs you, crates/mikage-ui/src/view.rs), managed caps.
+- `partial` **Workspace mode** (core). Every thread gets its own worktree on `mikage/ID` (flow `thread.create`), the equivalent of "New worktree". Missing: "Current checkout" (run in the project root) and the toggle, setting and ⇧⌘X/⇧⌘L shortcuts. `Workspace::Shared` already exists for delegated children (crates/mikage-protocol/src/workspace.rs; flow `task.delegate`).
+- `partial` **Branch / base ref** (core). On the hero, `branch` shows the current branch and opens a menu of up to 40 branches; the choice becomes `base` of `create-thread` (crates/mikage-ui/src/component/composer.rs; flows `app.composer.branch`, `project.branches`). Missing: searchable list ("Search refs...", "current" marker), remote refs ("From X (remote)"), ⇧⌘G, switching the branch in current-checkout mode, and "Preparing worktree" as a send state (the strip shows "Creating worktree", crates/mikage-ui/src/component/composer.rs).
+- `n/a` **Host (run on)** (niche). No multi-machine environments; one server per app connection (AGENTS.md, first paragraph).
+
+### Send, stop, steer and queue
+
+- `partial` **Send button** (core). One 32 circle: empty, send ("Send ↩"), stop ("Stop esc"), stopping, and busy-with-draft at 40% with "Wait for the run to finish, or stop it" (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/send_state.rs; docs/design/README.md §9.10 marks busy "until queueing exists"). Missing: Steer, Queue, Update queued message, Resume thread and the ⌘-click alternate tooltip.
+- `done` **Stop** (core). Escape (picker closed, composer empty, not in a terminal), `stop` and the stop state of `send` cancel the run; "Stopping…" for up to 10 s; the transcript footer reads "Stopped" (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs; flows `app.stop`, `run.cancel`).
+- `partial` **Follow-up behavior: steer vs queue** (core). The server already queues: a `send` while a run is active stays `queued` and starts in the same session when the earlier one ends (flows `run.send`, `run.queue`). The app refuses: `submit` returns without sending while the thread runs and the draft stays (crates/mikage-ui/src/state.rs; flow `app.composer.submit`). Missing: queueing from the app, steering the running turn, the setting and the ⌘Enter alternate.
+- `missing` **Send variants** (common). ⌘Enter in the composer only answers approvals (Allow always, when not typing, crates/mikage-ui/src/view.rs).
+- `partial` **Queued messages panel** (core). Queued runs already render in the transcript with a "Queued" note (crates/mikage-ui/src/component/transcript.rs) and a queued run can be cancelled over the CLI (flow `run.cancel`). Missing: the "{n} queued" control above the composer with rows, Send now, Edit and Remove, Show more, Ctrl+Enter and ⇧⌘Enter.
+- `missing` **Edit a queued message** (common). No way to change a queued run's prompt.
+- `missing` **Paused queue and resume** (common). A cancel stops only the running run; later queued runs start anyway (flow `run.cancel`, `run.queue`).
+- `missing` **Compact before send** (niche). No compaction control (a harness's own `/compact` passes through as text).
+- `partial` **Pending approvals and questions in the composer** (core). The composer surface becomes the approval: one button per native option, Decline in the ⋯ menu, "N of M", ↩/⌘↩/⌘⌫ (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/approval.rs; flows `app.approval`, `approval.question`); questions are answered from the composer. Missing: sending a typed message to decline and redirect (a draft only holds the approval back, and sending while running is refused), "Cancel", multi-question navigation (Previous/Next/Submit) and question dismiss.
+
+### Recall, suggestions and stash
+
+- `missing` **Prompt history recall** (common). Up in the composer only moves through an open completion menu (crates/mikage-ui/src/view.rs).
+- `missing` **Suggested next prompt** (common). Adapters surface no next-prompt prediction (ACP has none).
+- `missing` **Prompt stash** (common). No stash.
+
+### Voice input
+
+- `missing` **Dictation button** (common). No microphone or speech input.
+- `missing` **Voice setup and model download** (common). No speech engine.
+- `missing` **Voice errors** (niche). No voice input.
+- `missing` **Voice settings** (niche). No voice input.
+
+### Links, banners and settings
+
+- `missing` **Prompt links** (common). No URL scheme or prefill entry point.
+- `partial` **System banners above the composer** (common). The strip shows "Sign in to NAME" or "NAME is unavailable" from the probe, worktree progress and failure (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/composer.rs; flow `app.composer.strip`); offline is a top banner plus the offline placeholder and an empty send button (flow `app.offline`). Missing: "not installed" with setup help, a Refresh action (re-probe), dismiss, "known broken version", "No models are available"; "Environment disconnected" on the send button.
+- `missing` **Read aloud** (niche). No text-to-speech.
+- `partial` **Composer keybindings** (core). Bound: ⌘N and ⇧⌘N new thread, ⌥⌘N without a project, Escape stop, ⇧⌘A go to what needs you, ⌘1–9 threads, ⌘K palette (crates/mikage-ui/src/view.rs; crates/mikage-ui/src/action.rs). Missing: ⌘S stash, ⇧⌘M model, ⇧⌘E effort and ⌃⇧,/., permissions, ⇧⌘X workspace, ⇧⌘G branch, ⇧⌘L, ⇧⌘D dictation, ⌘Enter/⌥⌘Enter variants, Ctrl+Enter and ⇧⌘Enter queue keys, ⌥↑; bindings are not remappable. ⇧⌘A means "go to what needs you" in mikage, not permissions.
+- `missing` **Composer settings** (common). Settings has General (Open in) and Appearance only (crates/mikage-ui/src/component/settings.rs; flow `app.settings`).
+
+Transcript
+----------
+
+The timeline, messages and Markdown, work rows, approvals, questions, scrolling and titles. Spec: [spec/transcript.md](spec/transcript.md).
+
+### Layout and timeline structure
+
+- `partial` **Virtualized timeline** (core). One scroll column renders every run of the thread (`crates/mikage-ui/src/component/transcript.rs`, `ScrollSpec::stick_bottom()`); no row windowing, and answers do not use `Markdown::windowed` although design §9.5 calls for it. The column is a fixed 644 (`transcript.rs` `COLUMN`); no "Chat width" or "Word wrap" settings (`app.settings` has only Open in and Color scheme).
+- `missing` **Empty thread** (common). A thread with no runs renders a blank column (`transcript.rs`). Only reachable through `mikage thread new` (`cli.thread-new`), since the app creates a thread together with its first prompt (`socket.rs`).
+- `missing` **Paged history** (common). The app replays and holds the whole log (`server.subscribe`), and the transcript draws every run; there is no "Load earlier turns".
+- `partial` **Turn fold ("Worked for")** (core). A completed run with work folds under `run-ID/fold` "Worked for {prose}" or "Worked", chevron rotates, opens to the steps (`transcript.rs`; `app.transcript`). Gaps: every message of the run is drawn below the fold (`transcript.rs`), so text written between tool calls is not folded, only the last reply should be; edits and failed calls stay visible under the rule (`step.rs`, design §9.6), which the spec does not do. Stopped and failed runs never fold, by design §9.6 ("the last rows stay so you can see where it stopped"), so "You stopped after" has no equivalent; "Continued for" needs steering; folds are not loaded on demand (everything is in memory). Measured: `Worked for 16s >` at 14px gray over a hairline.
+- `missing` **Attempt fold (cut off by a steer)** (niche). mikage has no steering: a message sent mid-run queues (`run.queue`).
+- `done` **Live working indicator** (core). The status strip over the composer shows "Working"/"Thinking", the ticking elapsed clock, the latest tool and "esc to stop" (`crates/mikage-ui/src/component/composer.rs`, `app.composer.strip`); the worktree notice shows "Creating worktree" / "Setting up" / "Worktree setup failed". Placed in the strip, not as the last transcript row, per design §9.5 ("the live state is told by the status strip and the shimmering work row"). No "Compacting" variant (see Context compaction row).
+- `done` **Thinking row** (core). Live thought shows the blinking eyes and a "Thinking" shimmer with a 3-line tail; finished, it is a "Thought" disclosure that opens to the text on the rail (`crates/mikage-ui/src/component/work.rs`, `--scene thinking`). Consecutive thoughts are not merged into "Thought (×N)".
+- `missing` **Context compaction row** (common). No compaction event in `AgentEvent`/`Item` (`crates/mikage-protocol/src/item.rs`); `/compact` is only passed through as the harness's own slash command.
+- `partial` **Lifecycle rows** (common). Task rows under the run that delegated (`crates/mikage-ui/src/component/task.rs`) show "TITLE · Working / Waiting for you / Done / Failed / Cancelled" and open the child thread (`task.delegate`); cancelled and queued runs get a "Cancelled"/"Queued" note (`transcript.rs`). Missing: "Run interrupted" with Retry (stopped runs show only the "Stopped" footer, `transcript.rs`), fork markers, a "New session" divider, and a handoff row although `run.handoff` exists server-side; no "Show N more" for long groups.
+- `partial` **Parent thread link** (niche). A child thread's first run reads "From TITLE" above the bubble (`transcript.rs`), but it is plain text, not a link, and has no environment.
+
+### User messages
+
+- `partial` **User message bubble** (core). Right-aligned bubble, max 80% wide, `surface.soft`, radius XL, selectable (`transcript.rs`). The prompt is drawn as plain `text()`, not markdown, so inline code, links and quotes show raw; no "Pasted text" attachment. Measured: radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75; hover actions are 24px ghost buttons (radius 8, 12px icons) and copy shows a check for 1 s. mikage matches.
+- `missing` **Long message fold** (common). The bubble never clamps (`transcript.rs`); design §9.4 specifies a 12-line clamp with "Show more", not built.
+- `done` **User message actions** (core). Hover reveals `run-ID/actions`: day-aware time with the full date on hover, `run-ID/edit` "Edit from here" and `run-ID/copy-prompt` "Copy message", which shows a check and "Copied" for a second (`transcript.rs`, `stamp.rs`; `app.transcript`). Edit while busy shows "Interrupt the current turn before reverting checkpoints." instead of being disabled (`state.rs`). No "Copy prompt link" (see Prompt deep links); actions always sit below the bubble.
+- `partial` **Provenance badges on user messages** (common). Runs sent by another thread or task show "From TITLE" (`transcript.rs`; `task.message`). No steer badges (no steering), no automations, guests or moved threads.
+- `partial` **User message attachments** (common). Attached files show as 28-tall chips with icon and name above the bubble, full path in the tooltip (`transcript.rs`; `app.composer.attach`). No image thumbnails, preview or download, no "Sending…" state, and no drop overlay (the composer has no drag and drop).
+- `partial` **Reply quote in a user message** (common). "Reply to this response" puts a Markdown blockquote of the reply above the draft (`state.rs`), but the sent bubble is plain text, so the quote shows as raw "> …" lines, is not clipped to two lines and does not link back to the response.
+
+### Assistant messages and markdown
+
+- `partial` **Assistant message** (core). Full width, no bubble, streamed word by word with `Markdown::streaming` and a word fade (`transcript.rs`, design §9.5). No "(empty response)" placeholder, no screen-reader heading, and no "Response streaming" setting.
+- `partial` **Markdown rendering** (core). GFM through rune-kit's `Markdown` with headings, lists, tables, quotes, inline code and task lists (`transcript.rs`). Task checkboxes are read-only (`on_task` unset); no GitHub alert / Insight callouts, no math (rune's `math_renderer` hooks are not installed), no source/rendered toggle or markdown-fence preview. Measured: 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4.
+- `partial` **Code blocks** (core). Syntax highlighted with the theme's syntax palette in a recessed card (`transcript.rs`). No language label/icon, no Copy code, no wrap toggle, no "Run in terminal": `Markdown::code_frame` (rune-kit-core `markdown/builder.rs`) is not used, although design §9.5 marks the hover header with a CopyButton as built.
+- `partial` **Tables** (common). Tables render through rune-kit (`markdown/table.rs`); no "Copy table" button or menu.
+- `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). No file-type icon, no "File options" menu (open diff, reveal, copy relative/full path), no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
+- `partial` **External links** (core). Web links open in the system browser (`transcript.rs`). No favicon (`Markdown::link_favicon` unused), no PR linking (mikage has no PR integration).
+- `missing` **Images and media in replies** (common). `Markdown::images`/`on_image` are not set, so image references render as broken glyphs or text; no audio/video.
+- `missing` **Expanded image viewer** (common). No image dialog in the app.
+- `missing` **Mermaid diagrams** (niche). rune-kit supports diagram renderers, but mikage enables only the `markdown` and `syntax` features (root `Cargo.toml`) and installs none.
+- `missing` **HTML renders** (niche). No way for an agent to publish a page; nothing renders HTML.
+- `missing` **MCP apps** (niche). `mikage-tools` returns text only; no MCP app UI surface.
+- `n/a` **Sent message and Home Screen widget rows** (niche). mikage has no mobile companion or device push; there is nothing to send to.
+- `n/a` **Template cards** (niche). A hosted template catalog of the reference app; mikage has no templates.
+
+### Message actions
+
+- `partial` **Assistant meta row** (core). Hover on a finished run's last message reveals `run-ID/meta` with Copy, "Reply to this response" and the day-aware finish time (`transcript.rs`). No Fork or Read aloud; non-normal endings show in the run footer ("Stopped", "Hit the token limit", `transcript.rs`) rather than as a badge in the row.
+- `done` **Copy message** (core). `run-ID/copy-reply` copies the message source and swaps to a check with "Copied" for a second (`transcript.rs`; `state.rs::copied`).
+- `missing` **Fork from this response** (core). No fork command, event or UI (no `fork` anywhere in `crates/`).
+- `partial` **Reply to this response** (common). `run-ID/reply` quotes the reply into the composer as a Markdown blockquote and focuses it; only offered on finished runs (`transcript.rs`, `state.rs::quote`). No "Replying to {preview}" banner with an X; the quote is ordinary draft text.
+- `done` **Edit from here (rewind)** (core). `run-ID/edit` opens `rewind-dialog` "Edit from here?" with Cancel, "Revert files too" and "Revert and keep changes"; busy threads get "Interrupt the current turn before reverting checkpoints." (`crates/mikage-ui/src/component/rewind.rs`, `state.rs`; `app.rewind`, `thread.rewind`, `tests/ui.rs::rewind`). "Revert files too" is hidden rather than disabled without a checkpoint, and the body copy differs.
+- `missing` **Read aloud** (niche). No speech support.
+- `missing` **Selection toolbar (cite, side chat)** (common). Answers are selectable (`selectable(true)`, `transcript.rs`) but selecting shows no toolbar; no cite or side chat.
+
+### Work rows (tool calls)
+
+- `done` **Work group with summary** (core). Two or more finished non-edit calls fold into one summary row with an icon and a sentence (`crates/mikage-ui/src/component/step.rs`, `activity.rs`), opening to the rows on a rail (`work.rs`). Wording follows design §9.6 ("Ran 3 commands · 2 reads, 1 search", "Explored 4 files", "Used 3 tools") rather than "… and changed 2 files"; edits and failures stay separate rows. No timestamp on the header. Measured: 24-tall 14px rows. mikage matches.
+- `partial` **Expanded tool list** (core). A summary opens to one row per call (`work.rs`), but the rows themselves do not expand: only edit rows have detail (`work.rs`). No height cap with fade, no per-entry open state for other kinds.
+- `partial` **Command rows** (core). Run-kind rows (terminal icon) show the harness's own title, e.g. "Run cargo test -p mikage-ui", shimmering while in progress (`work.rs`, `work_kind.rs`). No status verbs ("Running/Ran/Failed X"), no shell-wrapper stripping, no "$ command" line or output when expanded.
+- `partial` **Failed command** (core). A failed call gets a red cross and the tooltip "Failed: TITLE", and never folds away (`work.rs`, `step.rs`). No exit code, no output.
+- `missing` **Streaming command output panel** (core). Output is not shown. The ACP client advertises `terminal: false` (`crates/mikage-provider-acp/src/client.rs`), so agents report output as `ToolContent::Text`, which is merged on every update (`tool_detail.rs`) but never drawn; `ToolContent::Terminal` keeps only an id.
+- `partial` **File change rows** (core). Edit rows always stand alone with "+A −D" and open to a diff of each changed region (`work.rs`, `change.rs`; `app.transcript` `run-ID/change-N`). Label is the harness title, not "Edited/Created X" by status; no per-file lines and no "Open diff".
+- `missing` **Open diff from a tool call** (core). The inspector offers only the Changes and Uncommitted scopes (`crates/mikage-ui/src/component/inspector.rs`, `app.inspector`); no "Tool call" scope.
+- `partial` **File read rows** (common). Read rows show an eye icon and the harness title, e.g. "Read crates/…/reconnect.rs" (`--scene question`); no line range or contents when expanded; reads of other threads (`mcp.read_thread`) show as generic tool rows.
+- `partial` **File and code search rows** (common). Search-kind rows (magnifier) show the harness title; no pattern, result list or match highlights.
+- `partial` **Web search rows** (common). Fetch-kind rows get a globe icon and the title (`work_kind.rs`); no query list or result links.
+- `partial` **MCP and other tool rows** (common). Other tools get a wrench icon and the title (`work_kind.rs`); `ToolDetail.input` (the raw input JSON) is stored but never shown; no output images.
+- `missing` **Viewed images strip** (niche). No image content in `ToolContent` (`tool_content.rs`).
+- `done` **Created thread and subagent rows** (common). Delegated tasks show as `task-ID` rows under the run that started them, with status glyph and "Working / Waiting for you / Done / Failed / Cancelled", and open the child thread (`crates/mikage-ui/src/component/task.rs`; `task.delegate`, `app.transcript`). Child approvals are answered in the child thread or from Now (`app.now`), not inline in the parent; there is no side panel to open them in.
+- `n/a` **MCP sign-in card** (niche). ACP and Pi do not surface MCP sign-in requests to the client; mikage's own MCP server authenticates with per-session tokens (`mcp.credentials`).
+- `missing` **Tool call visibility setting** (common). No setting; every call is drawn (`work.rs`).
+
+### Plans and to-do lists
+
+- `partial` **To-do checklist row** (core). An agent plan renders inline as a card "Plan · 1 of 3 done" with ✓ / ● / ○ marks and updates in place, since a new plan replaces the old item (`crates/mikage-ui/src/component/plan.rs`, `crates/mikage-protocol/src/transcript.rs`; `--scene demo`). It is always expanded; no collapsed "Tasks d/t · current step" row.
+- `missing` **Proposed plan card** (common). No plan-mode output type; ACP has no proposed-plan message, and Claude's plan arrives as an ordinary tool call or message.
+
+### Approvals
+
+- `partial` **Inline approval card** (core). The pending approval takes over the composer (design §9.11, `crates/mikage-ui/src/component/composer.rs`): ringed blush dot, the title, "N of M", harness and a waited clock (`approval.rs`), with a "Waiting for you · TITLE" marker in the transcript (`transcript.rs`). No detail well (command and cwd, file paths, diff) or reason: `Approval` carries only title, options and input (`crates/mikage-protocol/src/approval.rs`); design §9.11 marks the well [protocol].
+- `done` **Approval decisions** (core). Buttons come from the harness's own options, ordered by kind: Allow once (primary, ↩), Always allow (⌘↩), Reject (⌘⌫); RejectAlways, Other and "Decline" sit in the ⋯ menu (`approval.rs`; `app.approval`, `view.rs::approve`). "Always allow this session" is whatever the harness offers as `allow_always`.
+- `missing` **Decline with feedback** (common). While an approval waits, the composer is the approval face (or held back with the strip, design §9.11); sending text does not decline and redirect.
+- `n/a` **Full access override explanation** (niche). mikage has no permission modes of its own; the mode is the agent's own option (`harness.config`), so mikage cannot know why a full-access agent still asked.
+- `missing` **Push hooks approval** (niche). `worktree.commit` pushes without asking about hooks; no app-originated approvals exist (approvals come only from harnesses, `approval.request`).
+- `done` **Stale approval** (niche). Approvals expire when their turn or session ends, and after a restart (`approval.expire`, AGENTS.md invariants 5 and 6), so a card for a dead process never lingers; resolving one with no live request fails with "approval `ID` has no live permission request" (`approval.resolve`).
+- `missing` **Resolved approval rows** (common). The transcript marker exists only while the approval is pending (`transcript.rs`); answered approvals leave no row. Design §9.11 specifies receipts ("✓ Allowed once · …", "× Rejected · …") that are not built.
+- `done` **Approval signals outside the transcript** (common). The sidebar row and Now show the ringed "Waiting for you" status (design §8), ⇧⌘A goes to it (`app.approval`), and background windows notify (`app.notify`). No status window title.
+
+### Questions (user input requests)
+
+- `partial` **Question panel** (core). A question is an approval with `input` (`approval.question`; Pi `input`/`editor` dialogs): the composer face shows the title and a "Type your answer" field with Answer ↩ (`approval.rs`; `--scene question`); Pi `select` choices become one button per option (`approval.rs`). No markdown body, option descriptions, multi-select or several questions per request ("i/N"), and no "Input requested" row (the marker reads "Waiting for you · …"). ACP has no question request, so Claude and Codex questions only arrive as messages.
+- `missing` **Question keyboard paths** (core). No digit shortcuts on options; ↩ answers the field or allows once (`view.rs::approve`).
+- `done` **Free-text answers** (common). The answer field is the composer (`key("composer")`, "Type your answer") and Answer ↩ submits `answered` text (`approval.rs`; `approval.question`, `state.rs::question`). One question per request, so no Previous/Next; no attachments with answers.
+- `partial` **Collapse and dismiss** (common). "Decline" in the ⋯ menu dismisses a question without answering (`approval.rs`); unanswered questions expire with the turn (`approval.expire`). No collapse to "Question · {text}".
+- `missing` **Answered question row** (common). Answered questions leave no row in the transcript.
+
+### Errors, retries and stopping
+
+- `done` **Error rows** (core). A failed run ends in `run-ID/failed`: red cross, "Failed after 0:12", the message in a mono well, Retry ⌘R and Copy error (`transcript.rs`, design §9.8; `app.retry`, `--scene failed`). Always shown. No usage-limit variant (harnesses report it only as message text).
+- `missing` **Provider retries** (common). No retry events in `AgentEvent`; the Pi adapter does not map its auto-retry events and ACP has none.
+- `n/a` **Thread error banner** (niche). Specific to a hosted ChatGPT workspace plan; mikage has no account or plan limits of its own.
+- `partial` **Interrupted run** (core). Escape, the stop button and its "stopping" state cancel the run (`app.stop`, `run.cancel`); the run ends with the "Stopped" footer (`transcript.rs`), and after a restart running runs fail with "server restarted" and offer Retry (`server.recover`, invariant 5). Missing: Retry on a stopped run, an "interrupted" badge in the meta row, and the "You stopped after" fold, which design §9.6 rules out (stopped runs never fold).
+
+### Scrolling and navigation
+
+- `partial` **Stick to bottom** (core). `ScrollSpec::stick_bottom()` follows new output while at the bottom (`transcript.rs`, design §7.5); scrolling up only fades in the header rule (`header.rs`). No "Scroll to end" pill; scrolling the new prompt into view on send is marked [verify] in design §7.5.
+- `missing` **Open at your last message** (niche). No setting; threads open at the end.
+- `missing` **Keyboard scrolling from the composer** (common). PageUp/PageDown/Home/End are not routed from the composer to the transcript (`view.rs` has no handling).
+- `missing` **Timeline minimap** (common). No minimap or turn navigation.
+- `missing` **Find in thread** (core). No find; the palette lists no find action.
+- `missing` **Prompt deep links** (niche). mikage registers no URL scheme, so there is nothing to link to.
+
+### Thread titles
+
+- `missing` **Automatic title generation** (core). A new thread is titled with the whole first prompt (`crates/mikage-ui/src/socket.rs` passes `prompt.text` to `create_thread`, `crates/mikage-client/src/client.rs`); nothing generates a short title.
+- `missing` **Title links** (niche). No title generation to feed.
+- `missing` **Regenerate title** (common). No action in the thread menu or palette (`app.thread-menu`).
+- `missing` **Thread title instructions** (niche). No setting.
+- `missing` **Fork titles** (common). No forks.
+
+### Accessibility
+
+- `missing` **Screen reader announcements** (niche). Elements carry labels and help text (`transcript.rs`, design §13), but there are no live-region announcements of turn status and no status window title.
+
+Providers
 ---------
 
-See `reference/harnesses.md` for the full inventory.
+Harnesses, their settings and sign-in, models, sessions, turns, recovery, compaction and usage. Spec: [spec/providers.md](spec/providers.md).
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Catalog | Claude, Codex, Grok Build (Cursor), OpenCode, Pi, Antigravity, Kiro, fx, Muse Code, any ACP registry agent | `antigravity` (`agy acp`), `claude-code`, `codex`, `cursor` (`cursor-agent acp`), `fx` (`fx acp`), `kiro` (`kiro-cli acp`), `opencode` (`opencode acp`), `pi` built in; any ACP agent through `harnesses.toml`; no Muse | partial |
-| Models before first use | The status probe reports each provider's models, cached on disk | The probe opens a throwaway session (Pi: asks its RPC) and records the config options, so every ready harness lists its models at startup | match |
-| Effort and options | Per-model descriptors: effort, fast mode, service tier, ultracode | The agent's ACP config options (`thought_level` in the reasoning column, the rest as settings); Pi `thinking` | match |
-| Modes | Runtime mode (approval-required to full-access) and plan mode, mapped per driver | The agent's own `mode` option, or its ACP session modes when it reports no options | partial |
-| Health and sign-in | Version with compatibility verdict, auth state with account and plan, one-click sign-in and install | `ready`, `unauthenticated` (from `auth_required` at `session/new`) or `error` with the agent's version and sign-in methods; `Sign in to NAME` strip; no install, update or account details | partial |
-| Brand marks | Per-provider icons | Claude in its colour; Antigravity, Codex, Cursor, fx, Kiro, OpenCode and Pi marks in ink | match |
+### Harness catalog
+
+- `partial` **Built-in drivers** (core). 8 built-ins in `src/harnesses.toml` (`antigravity`, `claude-code`, `codex`, `cursor`, `fx`, `kiro`, `opencode`, `pi`) plus any ACP agent added in `DIR/harnesses.toml` (`server.harness-config`, `src/harness_config.rs`). Missing: Muse Code, an ACP Registry driver, display names (the rail and strip show kebab ids), enabled/disabled defaults (no `enabled` key: every harness is always listed and probed at startup), featured vs "Show more", the Kiro "Early Access" badge. Brand marks: Claude in its colour; Antigravity, Codex, Cursor, fx, Kiro, OpenCode and Pi in ink.
+- `different` **Launch protocol per driver** (core). AGENTS.md Map: adapters are "ACP over stdio, pi over its RPC mode. Native messages become `ProviderEvent`s here and nowhere else." So Claude runs as `npx -y @agentclientprotocol/claude-agent-acp`, Codex as `codex-acp`, OpenCode as `opencode acp` (not the SDK, `codex app-server` or the HTTP server); launch arguments are `args` (`harness.acp`). Real gaps inside that design: ACP is v1 only (`crates/mikage-provider-acp/src/acp.rs` rejects any other version, no v2 negotiation), and launch `args` go to `npx`, not to the underlying CLI.
+- `partial` **Capability matrix** (core). `crates/mikage-provider/src/capability.rs` (`AudioPrompts`, `EmbeddedContext`, `ImagePrompts`, `ListSessions`, `LoadSession`, `McpHttp`, `McpSse`) read from ACP `initialize` (`acp.rs`) and used for images and resume only. Not on the protocol `Session` (`crates/mikage-protocol/src/session.rs`), so clients cannot read them; no flags for steering, queueing, rollback, fork, compaction, plan toggle, context window or supported runtime modes.
+- `partial` **Version compatibility gating** (core). The probe records the agent's version (`crates/mikage-protocol/src/probe.rs`, ACP `agentInfo.version`, Pi `--version`; `harness.probe`). For ACP adapters this is the adapter's version, not the CLI's. No version ranges, no supported/limited/unsupported/broken verdict, no banner, no update-required models.
+
+### Settings, Providers page
+
+- `missing` **Provider list** (core). Settings has only General and Appearance (`crates/mikage-ui/src/component/settings.rs`, `app.settings`; `--scene settings`). The data exists: `State::harnesses()` holds each probe (status, version, auth methods, options). Probes run only at startup and again after a session starts for a harness that was not ready (`crates/mikage-orchestration/src/orchestrator.rs`, `harness.probe`), so there is no "Checked 1h ago" or refresh.
+- `partial` **Status line copy** (core). `crates/mikage-ui/src/component/composer.rs`: `Sign in to NAME` (first auth method's description) or `NAME is unavailable` (probe message), shown in the composer strip only (`app.composer.strip`). Auth is inferred only from `auth_required` at `session/new`. Missing: checking, disabled, "CLI not detected on PATH." (today the raw spawn error), "Installed · Sign-in not checked", needs attention/warning, "Authenticated · ACCOUNT", custom endpoint, update available.
+- `missing` **Instance card** (core). No per-harness settings surface; configuration is hand-edited `DIR/harnesses.toml`, read once at `serve` start (`src/harness_config.rs`). No reset or remove.
+- `missing` **Setup section: Environment, Runtime, Account** (core). No install, update or managed runtime, no account display or sign-out. The host name is not shown anywhere.
+- `partial` **Driver fields: Codex** (core). `program`, `args` and `env` per harness (`src/harness_config.rs`) cover a binary path, launch arguments and `CODEX_HOME` as an env var, but `program` is `npx` running `codex-acp`, not `codex`; no shadow home; no managed/existing setup mode; no UI.
+- `partial` **Driver fields: Claude** (core). Same `program`/`args`/`env` (`CLAUDE_CONFIG_DIR` as an env var). Launch args reach `npx`, so `--chrome` cannot be passed to `claude`. No auto-compact threshold, no idle-compaction option.
+- `partial` **Driver fields: Antigravity** (common). Built in as `agy acp` with `AGY_CLI_DISABLE_AUTO_UPDATE=true` (`src/harnesses.toml`); keys and GCP settings only as raw `env`. No sign-in method, project or location fields, no automatic binary selection.
+- `partial` **Driver fields: OpenCode, Pi, fx, Kiro, Muse Code, Grok Build** (common). `program`/`args`/`env` cover binary paths, Pi launch args, `KIRO_API_KEY` and `CURSOR_API_KEY` (`src/harnesses.toml`). OpenCode's server URL and password do not apply (mikage runs `opencode acp`). Muse Code has no driver. No field copy or API-key account row.
+- `partial` **Driver fields: ACP Registry and local ACP** (common). A local ACP command is a `harnesses.toml` table with `program`, `args` and `env` (`server.harness-config`). No registry agent id, distribution choice (binary/npx/uvx), install under a tools dir with SHA-256 check, or auth method id.
+- `partial` **Per-instance environment variables** (core). `env` table per harness (`src/harness_config.rs`, `crates/mikage-provider/src/harness.rs`) passed to the agent at spawn (`harness.acp`). No UI, no sensitive/write-only values or secret store, no name validation (any TOML key is accepted).
+- `missing` **Advanced provider settings** (common). No periodic health check (probe at startup and after a session only), no update checks, no auto-update.
+- `missing` **Provider updates** (common). No update detection or runner. `npx -y` fetches the latest Claude and Codex adapters on each spawn, an implicit update the user never sees; Antigravity's own auto-update is switched off (`src/harnesses.toml`).
+
+### Add provider wizard
+
+- `missing` **Add provider dialog** (core). Adding a harness means editing `DIR/harnesses.toml` and restarting `serve`; the picker rail has no "+ Add provider" (`app.picker`).
+- `missing` **Show more and ACP Registry browser** (common). No registry fetch or browser; any registry agent can only be added by hand in `harnesses.toml` ([spec/providers.md](spec/providers.md), mikage section).
+- `partial` **Local ACP command** (niche). Possible as a `harnesses.toml` table (`server.harness-config`); no dialog.
+- `partial` **Identity step** (core). The TOML table name is the id, validated as lowercase words joined by hyphens (`crates/mikage-protocol/src/harness_name.rs`, ``invalid harness name `NAME` ``). No label distinct from the id, no accent colour, no `{driver}_2` default.
+- `missing` **Config step** (core). No dialog; see Add provider dialog.
+- `partial` **Add ChatGPT account (extra Codex instance)** (common). A second Codex can be declared by hand (`[codex-work]` with `env.CODEX_HOME`), but there is no shadow home sharing state with `CODEX_HOME`, no sign-in, and a thread can never move between the two (`harness.lock`).
+
+### Onboarding
+
+- `missing` **Welcome agent setup** (core). The empty state and hero (`app.hero`, `--scene empty`) list no agents; nothing reports "N agents ready" although every probe is in `State`.
+
+### Authentication
+
+- `missing` **In-app browser sign-in** (core). ACP `authMethods` are recorded (`crates/mikage-provider-acp/src/acp.rs`) and the strip shows the first method's description, but mikage never sends ACP `authenticate`; Pi gets ``Run `pi` and sign in with /login`` (`crates/mikage-provider-pi/src/pi.rs`).
+- `missing` **Device code sign-in (Codex)** (core). No sign-in flow; with `codex-acp` the methods are whatever the adapter advertises.
+- `missing` **Paste-back code sign-in (Claude, Antigravity, remote hosts)** (common). No sign-in flow.
+- `partial` **Terminal sign-in fallback** (common). The app has a terminal drawer (login shell in the thread's worktree, `app.terminal`) and the strip names the command for Pi; nothing opens a terminal with the CLI's login command from a provider row, and nothing reprobes when it finishes (`harness.probe` only reprobes after a session start).
+- `n/a` **Managed ChatGPT connection (Codex)** (common). Depends on the reference vendor's own ChatGPT OAuth client, token broker and a Codex download it manages; mikage runs the user's installed adapter.
+- `partial` **API key sign-in** (common). Keys can be set per harness through `env` in `harnesses.toml` (`ANTHROPIC_API_KEY`, `CURSOR_API_KEY`, `KIRO_API_KEY`, Gemini keys). ACP env-var auth methods are listed but not driven; no UI, no account label ("OpenAI API Key").
+- `partial` **Banner for a missing or signed-out provider** (core). Composer `notice` shows `Sign in to NAME` or `NAME is unavailable` with detail (`composer.rs`), and a send fails with `` `NAME` is not signed in `` (`harness.unauthenticated`, `orchestrator.rs`). Missing: not-installed wording, "No models are available for this provider.", "Open provider setup" and "Refresh" actions.
+
+### Models
+
+- `partial` **Default models** (core). A new thread uses the agent's own current model (`ConfigOption.current` from the probe or session) unless the user picked one on the hero (`crates/mikage-ui/src/state.rs`, applied by `configure` on create, `app.composer.submit`). No per-driver default table or fallback order; the choice lives in memory only.
+- `partial` **Model catalogs** (core). Models come at runtime from each agent's ACP config options or Pi's `get_available_models`, before the first session via the probe (`harness.probe`, `app.picker`). No current/legacy split, "New" badges, aliases or update-required models (the reference gets these from its bundled manifest).
+- `missing` **Models section in the instance card** (core). No favourites, hide, reorder, filter or count.
+- `missing` **Custom models** (common). Model values are the agent's closed ACP list; an unknown value fails with `` failed to set `OPTION` to `VALUE` `` (`harness.config`).
+
+### Composer model picker
+
+- `partial` **Model picker** (core). `crates/mikage-ui/src/component/picker.rs`: harness rail, `Search models...`, model list, Reasoning column, other settings, mode footer, Up/Down/Enter, `No models found` (`app.picker`, `--scene picker`). Missing: Favorites rail entry and empty state, "+ Add provider", Show more/less, `mod+shift+m`, rail keys (`mod+shift+up/down`), Right/Left between panels, disabled state.
+- `done` **Provider lock inside a thread** (core). `harness.lock` (`orchestrator.rs::harness_locked`); other rails are disabled with `Start a new thread to switch harnesses` (`picker.rs`). No continuation groups, since mikage has no shared-home instances.
+- `partial` **Reasoning effort** (core). The agent's `thought_level` option fills the Reasoning column (`picker.rs`), Pi's `thinking` likewise (`harness.config`); levels are whatever the adapter offers. Missing: "Default" marker, `mod+shift+e`, `ctrl+shift+,`/`.`, a remembered default across drafts; Ultracode only appears if the adapter reports it, as a generic setting.
+- `partial` **Speed, service tier and Fast mode** (common). Adapter-reported `fast`/`fast-mode` options appear as generic settings (`setting-ID`, `app.picker`). No Standard/Fast segmented control, no "Fast mode on" chip.
+- `done` **Other model options** (niche). Options are the agent's generic ACP config option descriptors rendered by one picker, so new options need no client change (`harness.config`, `app.picker`).
+- `partial` **Permissions (runtime mode) menu** (core). The picker footer shows the agent's own `mode` option (`picker.rs`; claude-code's modes, Pi's `auto`/`manual` per `harness.pi`). No normalised Supervised / Auto-accept edits / Auto / Full access, no default Full access for new threads, no unavailable-with-reason; `⇧⌘A` is taken by "go to what needs you" (`app.approval`).
+- `partial` **Plan (interaction) mode** (common). Plan is reachable as an agent mode value where offered (claude-code, opencode) and plan updates render as plan items (`Item::Plan`, `crates/mikage-ui/src/component/plan.rs`). No plan toggle, no "Proposed plan" card with copy, download or save.
+- `missing` **Multi-model send** (niche). None.
+- `missing` **@model mentions and /model** (niche). None; a `/model` the agent itself advertises passes through as a slash command.
+
+### Defaults
+
+- `partial` **Default and fallback model for new threads** (core). Hero picker choices apply to the next thread (`app.picker`), not persisted across launches; no settings row, project override, fallback model or default permissions.
+- `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); commit messages fall back to the thread title. No generated text.
+- `missing` **Text generators (direct model APIs)** (common). None.
+- `missing` **Prompt suggestions** (niche). None.
+
+### Session lifecycle
+
+- `partial` **Session start and status** (core). Sessions open on the first send (`harness.session`, `run.send`); `SessionState` is only `ended`/`running` (`crates/mikage-protocol/src/session_state.rs`); the sidebar shows live timers and the harness mark. No starting/ready/waiting/error states, no generated title, no idle release (a session lives until close, rewind or the agent exits).
+- `done` **Native resume** (core). ACP `session/load` when the agent advertises `loadSession` (`acp.rs`), Pi `--session-id` (`pi.rs`); otherwise the first turn carries a handoff (`run.handoff`, `orchestrator.rs`, `1794`). Tests `orchestrator.rs::resume`, `tests/restart.rs::restart`.
+- `missing` **Fresh session (/clear)** (common). No `/clear`, "New session" divider or "Restart agent session"; only rewind clears native ids (`thread.rewind`, `orchestrator.rs`).
+- `different` **Provider switch with portable handoff** (core). AGENTS.md invariant 7: "A thread is locked to one harness" (`StateError`, `orchestrator.rs::harness_locked`). The handoff text a switch would need already exists (`run.handoff`).
+- `missing` **Fork** (common). No fork action on replies.
+- `missing` **Native session import** (niche). `Capability::ListSessions` is detected (`capability.rs`) and never used.
+- `partial` **Rollback and checkpoints** (common). `thread.rewind` restores the run's checkpoint (`run.checkpoint`) and opens a fresh session carrying the kept turns, which is the reference's ACP behaviour. Native conversation rollback for Claude and Codex is unavailable because both run over ACP.
+
+### Turn lifecycle
+
+- `done` **Send and stream** (core). `run.send`, `run.stream`, `app.composer.submit`, `app.transcript` (working timer, thoughts, streamed text, send turns into stop, `app.stop`). Replies offer copy, reply and time; no fork icon.
+- `partial` **Steer while running** (core). The composer refuses to send while a run is running (`crates/mikage-ui/src/state.rs`). The only steer is agent-to-agent `send_message` with `delivery: interrupt`, which queues the message and cancels the active run (`orchestrator.rs`), i.e. steering by interrupt-and-restart. No native mid-turn steer (ACP has none).
+- `partial` **Queue while running** (core). The server queues a run sent while another runs (`run.queue`, `orchestrator.rs`), the CLI can do it (`t send`), and queued runs can be cancelled (`run.cancel`) and show a note (`app.transcript`). The app's composer blocks sending while running; no queued bubble, edit, reorder or send-now.
+- `partial` **Stop and resume** (core). Stop by Escape or the stop button (`app.stop`, `run.cancel`), footer `Stopped` (`app.transcript`). After a stop the next queued run starts at once (`run.queue`); no paused queue and no "Resume thread".
+- `partial` **Force stop** (common). `end-session` kills the agent and fails the turn with `session ended` (`harness.session-end`), and the stop button clears after 10 s (`app.stop`), but nothing detects an unresponsive stop or offers "Force stop" in the app.
+- `partial` **Retry a failed run** (common). `app.retry` resends the prompt (`crates/mikage-ui/src/state.rs`, ⌘R, `run-ID/retry`). No attempt reasons, failure classes or reset times: `RunState::Failed { message }` only (`crates/mikage-protocol/src/run_state.rs`).
+- `done` **Approvals** (core). `approval.request`, `approval.resolve`, `approval.expire`, `app.approval`: native allow once/always and reject options, keys, `N of M`, expiry on turn end, session end and restart. Cards are titled by the agent's request, not by kind; a dead provider answers ``approval `ID` has no live permission request``.
+- `missing` **Goals** (common). None beyond a `/goal` an agent might advertise.
+- `partial` **Provider slash commands and skills** (common). ACP `available_commands_update` → session commands → `/` menu (`acp_session.rs`, `harness.commands`, `app.composer.slash`); Pi's commands at session open. No `$` skills menu; commands are unknown until a session has started, since the probe does not record them.
+
+### Recovery after restart
+
+- `different` **Run reconciliation** (core). AGENTS.md invariant 5: "After a restart, running runs fail with `server restarted`" (`orchestrator.rs`, `server.recover`); queued runs stay queued and run. No resend of unaccepted prompts, automatic resend of delegated prompts, or paused runs with Resume.
+- `missing` **Restart note for lost background work** (common). No background-work tracking to report.
+- `missing` **Keep awake** (niche). None.
+
+### Background tasks and subagents
+
+- `missing` **Background work panel** (common). No background shells, monitors or tasks are tracked; ACP reports none.
+- `partial` **Subagents** (common). App-owned subagents: `delegate_task` starts a child thread that wakes its parent (`task.delegate`, `task.wake`); task rows open the child (`app.transcript`). Provider-native subagents appear only as tool calls; no read-only "Subagent work" dialog.
+
+### Compaction
+
+- `partial` **Manual and automatic compaction** (common). `/compact` works where the agent advertises it as an ACP command (claude-code; `--scene slash`); auto-compaction is the agent's own. No compaction timeline item with tokens before and after, no Claude threshold setting.
+- `missing` **Idle compaction (Claude)** (common). None.
+- `missing` **Background compaction (Labs)** (niche). None.
+- `missing` **Context window meter** (common). ACP `usage_update` and other unhandled session updates are dropped (`crates/mikage-provider-acp/src/normalize.rs`, `_ => None`).
+
+### Usage and rate limits
+
+- `missing` **Usage access consent** (core). No usage feature.
+- `missing` **Limits view** (core). None.
+- `missing` **Usage-limit recovery** (core). A limit surfaces only as `RunFailed` message text (`run_state.rs`).
+- `missing` **Auto-resume and snooze settings** (common). No snooze, no auto-resume.
+- `missing` **Usage providers (hubs and HTTP sources)** (niche). None.
+
+### Native events to timeline
+
+- `partial` **Timeline item mapping** (core). `Item` has `message`, `thought`, `tool-call` (kind, input, content, diff, locations) and `plan` (`crates/mikage-protocol/src/item.rs`, `normalize.rs`); approvals, questions and tasks are separate rows. Missing: assistant phases, user-message intents (steer, queued), checkpoint and interrupt items, system notices, errors, compaction, handoff, fork, subagent, dynamic tool, usage.
+- `missing` **MCP startup failures** (common). None; an agent's MCP failures are visible only in its stderr log (`server.logs`).
+
+### Per-provider quirks
+
+- `partial` **Codex** (core). Runs as `npx -y @agentclientprotocol/codex-acp` (`src/harnesses.toml`); its model, reasoning, fast-mode and mode options reach the picker. No plan labels, several provider threads per session, app access approvals, image generation flag, `/feedback` or persistent reasoning.
+- `partial` **Claude** (core). Runs as `claude-agent-acp` with mikage's instructions over the MCP server (`src/harnesses.toml`, `harness.acp`); effort, fast and ultracode options pass through. No account label, no usage-limit hold, `--chrome` cannot reach `claude`; the environment variable that turns on Claude Code's to-do tools can be set in `env`.
+- `partial` **Antigravity** (common). `agy acp` built in; no managed runtime, usage or audio attachments (audio goes as `resource_link`, `harness.acp`).
+- `partial` **Grok Build** (common). Built in as `cursor` (`cursor-agent acp`); sign-in happens outside the app; no API-key account row, no Full-access sandbox mapping.
+- `partial` **OpenCode** (common). `opencode acp` instead of the HTTP server; build/plan through its mode option. No `.env` read rule or 1.x "Limited support".
+- `done` **Pi** (common). Pi RPC driver: extension dialogs become approvals and composer questions, `auto`/`manual` mode (`harness.pi`, `approval.question`). No Node version check or `/trust` handling.
+- `partial` **Kiro, fx, Muse Code** (niche). `kiro` and `fx` built in over ACP (`src/harnesses.toml`); no Muse Code driver.
+- `partial` **Probe timeouts** (niche). Fixed start limits: 120 s ACP (`acp.rs`), 60 s Pi (`pi.rs`, `harness.probe`); no env overrides.
+
+Git
+---
+
+Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull requests, hosts and issues. Spec: [spec/git.md](spec/git.md).
+
+### Worktrees and workspace modes
+
+- `partial` **Workspace mode selector (composer context strip)** (core). Every thread gets a new worktree (`thread.create`, orchestrator.rs); the hero has only the `branch` chip (composer.rs). No "Workspace" menu, no "Current checkout" or "Previous worktree" modes, no locked label after start, no ⇧⌘X, no details radio group. Delegated tasks alone can share a worktree (`Workspace::Shared`, workspace.rs).
+- `missing` **Reuse previous worktree** (common). No "Previous worktree" item; a new thread always gets a fresh `mikage/THREAD` worktree.
+- `missing` **Default workspace mode for new threads** (common). Only one mode exists; no Threads settings pane (settings has General and Appearance only, `app.settings`).
+- `partial` **Base branch for a new worktree (branch picker in worktree mode)** (core). Hero `branch` chip lists up to 40 local and remote refs and sets `base` (composer.rs, `app.composer.branch`, `project.branches`); `base` is resolved to a commit at create time (repository.rs). Missing: "From X"/"From X (remote)" label, search, badges (current/worktree/remote/default), default-ref preselection, "Start from remote" switch and fetch, ⇧⌘G.
+- `missing` **WorktreeBaseBranchPicker (standalone)** (niche). No scheduled tasks; no standalone picker.
+- `missing` **Start new worktrees from remote (setting)** (common). Base is used as given; nothing is fetched before `git worktree add` (orchestrator.rs).
+- `missing` **Multi-repo selection for a new worktree (WorktreeRepositoriesControl)** (common). A project is exactly one git repository (`project.open` resolves `--show-toplevel`, repository.rs).
+- `missing` **Adding repositories to a running worktree thread** (niche). No multi-repo projects.
+- `partial` **Worktree creation and location** (core). Worktrees are created at `DATA/worktrees/THREAD` (orchestrator.rs) with `git worktree add -b mikage/THREAD PATH [BASE]` (repository.rs, `worktree.add`). Missing: configurable location setting, `<root>/<repo>/<branch>` layout, `~` expansion, remembered previous roots.
+- `missing` **Branch naming settings** (common). Branch is always `mikage/THREAD-UUID` (orchestrator.rs); no prefix setting or generated name.
+- `missing` **Temporary branch names, rename, and collisions** (common). No rename; `mikage/UUID` is permanent and recorded once in `worktree-added` (event.rs).
+- `missing` **Submodules setting** (common). `git worktree add` only; submodules are never initialised.
+- `missing` **Sparse checkout** (niche). Not supported.
+- `missing` **Fast worktree checkout (Labs, macOS)** (niche). Not supported.
+- `partial` **Worktree setup card (progress UI)** (core). `worktree-notice` strip above the composer reads "Creating worktree", "Setting up COMMAND" or "Worktree setup failed" + message (composer.rs); states `adding`/`setup`/`ready`/`failed` (worktree_state.rs). Missing: staged timeline card with per-stage status and timings, output tail, Details/Open terminal/Work locally/Cancel buttons, collapsed summary after the run, "Preparing worktree" send-button state.
+- `missing` **Cancel / Work locally during setup** (common). No cancel; a pending worktree can only fail.
+- `missing` **Retry workspace preparation** (niche). Setup failures are not retried and leave the thread `failed` (`worktree.setup`); `app.retry` re-sends but the worktree stays failed.
+- `partial` **Setup scripts on worktree creation (runOnWorktreeCreate, async)** (core). `.mikage.toml` `setup = [...]` runs each command with `sh -c` in the worktree with `MIKAGE_ROOT`/`MIKAGE_WORKTREE`, blocking the agent; failure fails the worktree with the last 20 lines (setup.rs, orchestrator.rs, `worktree.setup`). Missing: async mode (agent starts while setup runs), running in a visible terminal, settle scripts, a project-actions editor.
+- `missing` **Custom worktree layout (worktreeLayout create/remove)** (niche). Not supported.
+- `missing` **Layout command approval dialog** (niche). Not supported.
+- `missing` **Project Worktree layout settings** (niche). Not supported.
+- `missing` **Worktree cleanup rules (Settings → Worktrees → Cleanup)** (common). Worktrees are only removed when their thread closes (`worktree.remove`); no rules.
+- `missing` **Keep worktrees with local changes** (common). Closing runs `git worktree remove --force`, discarding uncommitted work (repository.rs).
+- `missing` **Cleanup engine behavior** (common). No cleanup engine.
+- `missing` **Delete now / Last run** (common). No maintenance page.
+- `partial` **Deleting a thread that owns a worktree** (core). There is no delete; closing (settling) a thread always force-removes its worktree unless an open thread shares it, without asking (orchestrator.rs, `thread.close`). Missing: thread deletion, the "Delete the worktree too?" confirm, keeping the worktree by choice.
+- `missing` **Archiving a thread with a worktree** (common). No archive state; the nearest action, settle, removes the worktree (`thread.close`).
+- `missing` **Missing worktree recreation and "Workspace folder missing"** (common). A missing worktree is only re-added when its `AddWorktree` effect runs again (orchestrator.rs); nothing checks before a turn starts, so a send to a thread whose folder vanished starts the agent in a missing directory, and `diff` returns no files (orchestrator.rs). No "Workspace folder missing" warning.
+- `missing` **Moving a thread's workspace (Move to project / directory / scratch)** (niche). Not supported.
+- `missing` **Branch picker: switching into existing worktrees** (common). No branch switching at all; threads stay on `mikage/THREAD`.
+- `missing` **Worktree branch sync** (niche). `branch` is recorded once at `worktree-added`; an agent `git checkout` is never noticed.
+- `partial` **Agent worktree MCP tools** (common). `delegate_task` takes `workspace` `shared` or `worktree` (delegate_task.rs, `mcp.delegate_task`). Missing: worktree handoff, worktree status and list tools.
+- `missing` **Multiple-model sends force worktrees** (niche). No multi-model send.
+- `partial` **Project inside another repo / worktree container errors** (niche). `open-project` resolves `git rev-parse --show-toplevel`, so a subfolder opens the enclosing repository; non-repos fail with the raw git error (`project.open`). No tailored messages for bare containers or untracked subfolders.
+- `partial` **Scratch (no project) folders** (common). `open-scratch` makes one `DATA/scratch` git repo; scratch threads get worktrees like any other, and the branch chip is hidden (composer.rs, `project.scratch`). Differs: one shared repo instead of a folder per thread; worktree, diff and commit controls stay visible; no "Turn into project".
+- `missing` **Pull request threads in a worktree** (niche). No PR checkout.
+- `n/a` **Mobile branches and worktrees sheet** (niche). mikage has no mobile client (desktop app and web demo only, AGENTS.md Map).
+
+### Branches and checkout
+
+- `partial` **Branch selector in the composer toolbar** (core). Hero-only `branch` chip (composer.rs): shows the current branch or chosen base, menu of 40 refs; hidden once a thread exists and for scratch. Missing: selector on started threads, "Select ref"/"From X" labels, PR/issue badges, right-click copy, ⇧⌘G.
+- `partial` **BranchPicker search, list and pagination** (core). `project.branches` lists local + remote refs by committer date, hiding `mikage/*` and `*/HEAD` (repository.rs); the UI shows the first 40 as a plain popup (composer.rs, inspector.rs). Missing: search field, paging past 40, current/default ordering, badges, "No refs found."
+- `missing` **Create branch from picker** (core). No create-ref command.
+- `missing` **Checkout (local, remote, other worktree)** (core). No checkout command; threads stay on their worktree branch.
+- `missing` **Dirty-tree checkout handling** (common). No checkout.
+- `missing` **Shared-checkout busy guard** (common). Only rewind checks for queued/running runs in the same worktree (orchestrator.rs); nothing switches branches yet.
+- `missing` **Checkout pull request from picker** (common). No PR support.
+- `partial` **Branch-in-panel mode** (common). Thread details `details-branch` row shows the branch and copies it on click (details.rs, `app.details`). Missing: picker in the row, PR and issue rows under it.
+- `missing` **Live branch following** (niche). Branch recorded once at worktree creation.
+- `missing` **Branch mismatch banner and restore** (common). Not applicable today (threads always own their branch); needed once local-checkout threads exist.
+- `missing` **New thread on branch** (common). Thread menu has Pin, Settle, Rename and Copy other (Thread ID, Path) only (thread_menu.rs).
+
+### Git actions: commit, push, pull, publish and PR creation
+
+- `partial` **Git actions row (split button in thread details)** (core). `details-commit` split button with `details-commit-options` chevron, shown once the worktree is ready (details.rs, `app.details`, `worktree.commit`). Missing: status-driven primary, "Initialize Git", refresh on open/hover/wake, "Git action options" label.
+- `partial` **Quick action resolution (primary button)** (core). Primary reads `Commit` or `Commit & push` from whether a remote exists, `Committing…` while busy, and is dimmed with "Worktree is clean. Make changes before committing." (details.rs). Missing: the 11-step resolution (detached HEAD, behind → Pull, ahead → Push / Push & create PR, Create PR, Sync ref, up-to-date hints).
+- `partial` **Git action options menu** (core). Menu offers `Commit…` and, with a remote, `Commit & push…` (details.rs). Missing: standalone Push, Create PR, "Publish repository...", disabled items with reasons, detached/behind warnings.
+- `partial` **Commit dialog** (core). An inline field `commit-message` ("Leave empty to use the thread title") commits on Enter (details.rs). Missing: "Commit changes" dialog with Folder/Branch summary, file list with +N/-N, Edit/include checkboxes (partial commit), "Commit on new branch", inline retry.
+- `missing` **AI-generated commit message** (core). A blank message falls back to the thread title (orchestrator.rs).
+- `missing` **Commit on new branch / feature branch** (common). No branch creation.
+- `missing` **Default-branch confirmation dialog** (core). Unreachable today: every thread commits on its own `mikage/THREAD` branch. Needed once local-checkout threads can sit on the default branch.
+- `missing` **Expected-branch guard** (common). Commit sends no expected branch.
+- `partial` **Push** (core). Push exists only after a commit: `commit {push: true}` runs `git push --quiet --set-upstream REMOTE HEAD` with prompts disabled, recording `worktree-commit-failed` on error (repository.rs, orchestrator.rs). Missing: push without committing, up-to-date skip, mapped error messages (raw stderr is shown), recorded merge base.
+- `missing` **Create PR / Commit, push & create PR** (core). No host integration; no PR creation.
+- `partial` **Progress display and Cancel** (core). Primary reads `Committing…` while `CommitState::Committing` (details.rs). Missing: phase labels, elapsed timer, hook output line, Cancel for push.
+- `partial` **Success and error feedback** (core). Failures show under the row as `details-commit-failure` (details.rs); success flips Changes to `Committed`. Missing: inline "Committed abc1234"/"Pushed … to …"/"Created PR #N" for 10 s, follow-up CTA, error toasts.
+- `missing` **Pull (fast-forward only)** (core). No pull.
+- `missing` **Behind/ahead counts and upstream tracking** (common). Only `uncommitted` (porcelain non-empty) and diff totals are tracked (`diff.changes`).
+- `missing` **Multi-repo Git actions (Repositories block)** (common). Single-repo projects only.
+- `missing` **"Git actions" visibility preference** (core). The commit row is always shown once the worktree is ready; thread details has no item toggles (details.rs).
+- `missing` **Automatically pull default branch** (common). No background pull.
+- `missing` **Push hooks approval (agent PR creation)** (niche). No agent PR tool.
+- `missing` **PR merge conflicts and updating from base** (common). No PR state.
+- `done` **Stash and discard** (niche). Matches: neither app offers stash or discard; undo is rewind with files (`thread.rewind`).
+- `missing` **Git error classification** (niche). Git failures carry raw stderr in the message (`GitStatus` error, repository.rs).
+- `n/a` **Mobile Git sheets** (common). mikage has no mobile client (AGENTS.md Map).
+
+### Checkpoints, rewind and fork
+
+- `partial` **Per-turn checkpoints (capture)** (core). When a queued run starts, the worktree (tracked + untracked, not ignored) is written through a scratch index and committed to `refs/mikage/checkpoints/THREAD/RUN`, recorded as `run-checkpointed` (repository.rs, orchestrator.rs, `run.checkpoint`). Missing: an end-of-run checkpoint (so a run's own diff is unknown), checkpoint status (ready/missing/error/stale), capture time budget, file totals; `prompt` runs get none.
+- `missing` **Turn diff excludes pulled-in changes** (common). No turn diffs.
+- `missing` **Multi-repository checkpoints** (niche). Single-repo projects only.
+- `done` **"Edit from here" (rewind button on user messages)** (core). `run-ID/edit` under each prompt opens the dialog; while a run is queued or running it shows "Interrupt the current turn before reverting checkpoints." (`app.rewind`, `tests/ui.rs::rewind`).
+- `done` **Rewind confirmation dialog** (core). `rewind-dialog` "Edit from here?" with `Cancel`, `Revert files too` (danger) and `Revert and keep changes` (rewind.rs, `app.rewind`). Small differences: body copy omits attachments; `Revert files too` is hidden rather than disabled without a checkpoint. Measured: a 512-wide alert, radius 16, 24 padding, `Edit from here?` at 20/600; 32-tall buttons; a black scrim at 64% with blur. mikage uses its 28-tall pill buttons and no blur.
+- `partial` **What a rewind restores** (core). Rewound runs are hidden from transcript, `read_thread` and handoff; the session ends; with files the worktree is restored (tracked + untracked, ignored kept, index reset, HEAD kept); the prompt text replaces the composer and it is focused (orchestrator.rs, repository.rs, state.rs, `thread.rewind`). Missing: restoring the run's attachments, appending to an existing draft instead of replacing it, recreating a deleted worktree first.
+- `partial` **Rewind pre-checks and client errors** (common). "Interrupt the current turn before reverting checkpoints." is shown in the banner (`app.rewind`). Other pre-checks (offline, attachments preparing, thread changed) are not reported specifically.
+- `partial` **Server-side rewind failures** (common). Fails with ``run `ID` has no checkpoint``, ``thread `ID` shares its worktree with a queued or running run``, already-rewound, closed, busy (`thread.rewind`). Missing: index-lock message and the exact shared-workspace wording.
+- `partial` **Restore-isolation safety check** (niche). Blocks file restore while any queued or running run uses the same worktree (orchestrator.rs, `rewind_shared`); idle side chats and subagent rules do not apply (no side chats).
+- `missing` **Multi-repo rewind and skipped repositories** (niche). Single-repo projects only.
+- `different` **Provider-native revert (Codex)** (niche). ACP and Pi offer no way to cut an agent's history back to a turn, so rewind ends the session and the next prompt opens a fresh session whose first turn carries the kept turns as a handoff (flows.md `thread.rewind`, `run.handoff`). Codex runs over the ACP adapter, not its native thread API.
+- `missing` **Fork from this response** (common). No fork; ACP `session/fork` is unstable.
+
+### Diff pane, diff statistics and inline review comments
+
+- `partial` **Opening the Diff pane** (core). ⌘D, `toggle-panel` and `details-changes` toggle the `inspector` (`app.inspector`). Missing: "Open diff" from tool rows and file links, a right-panel "+" menu, proactive opening, availability messages.
+- `partial` **Diff source (scope) picker** (core). `inspector-scope` offers `Changes` and `Uncommitted` (diff_scope.rs, inspector.rs). Missing: "Latest turn", "Turn N", "Commits ›", "Tool call"; the pick is not remembered per thread or as a default.
+- `missing` **Commits submenu** (common). No commit listing.
+- `partial` **Base ref ("compare against") picker** (common). `inspector-base` menu of `Automatic` plus up to 40 branches and remotes; a chosen ref is compared from its merge base (inspector.rs, orchestrator.rs, `diff.files`). Missing: search, "head → base" label, Branch/Remote columns and remote switch, per-thread memory.
+- `missing` **Repository picker** (niche). Single-repo projects only.
+- `partial` **Header toolbar controls** (core). `inspector-stat`, `inspector-refresh`, `inspector-expand`, stacked/split, `inspector-wrap`, `inspector-whitespace` (inspector.rs, `app.inspector`). Missing: hide-test-files and file-tree toggles.
+- `partial` **Per-file collapse and header actions** (core). `change-PATH` header toggles its hunks; collapsed by default; expansion survives refreshes (inspector.rs, diff_panel.rs). Missing: click file name to open it, "Copy path", context menu (Open, Reveal, Open with).
+- `missing` **File tree** (common). No file tree in the inspector (design README §9.21 plans a `FileTree`).
+- `missing` **Hide test files** (common). Not supported.
+- `missing` **Large diffs, lazy loading and limits** (common). `diff.files` returns every patch at once with no size caps (repository.rs).
+- `partial` **Diff pane empty, loading and error states** (core). A thread without changes reads `No changes` (`inspector-empty`); an unloaded diff is blank (inspector.rs). Missing: loading skeleton, "No completed turns yet.", inline errors, raw-patch fallback.
+- `partial` **Tool-call diff** (common). A file-change tool row expands to an inline unified diff built from the ACP diff content (work.rs, change.rs). Missing: "Open diff" into the pane with scope "Tool call", relative paths.
+- `missing` **Image previews in diffs** (niche). Binary files read `Binary file not shown` (`app.inspector`).
+- `missing` **Find in diff** (common). No find in the inspector.
+- `partial` **Live refresh** (common). The inspector refetches when shown, on selection change, when the thread's `changes` change and on refresh (`app.inspector`); `changes` are recomputed only after a run ends (`diff.changes`). Missing: refresh on workspace/git status change mid-run.
+- `done` **No revert-file or discard-hunk actions** (niche). Matches: the inspector has no per-file revert, discard or staging; undo is rewind (`app.inspector`, `app.rewind`).
+- `missing` **File links in assistant messages open the turn diff** (common). File links open in the chosen editor or Finder (transcript.rs); no "Open diff".
+- `missing` **Local commit links open in the Diff pane** (niche). No commit scope.
+- `partial` **Diff stat label** (core). `+N −N` in `diff.add`/`diff.del` in the details Changes row, `inspector-stat`, file headers and tool rows (details.rs, inspector.rs, work.rs; design README §4.6). Missing: compact form (1.2k…), accessible label, the header diff chip the design specifies (README line 557).
+- `partial` **Thread details "Changes" row** (common). `details-changes` reads `Changes`, `Uncommitted`/`Committed`, `+N −N` and toggles the inspector (details.rs). Missing: "vs REF" base label, breakdown tooltip, using the panel's chosen base/whitespace.
+- `partial` **Tool-row file change counts** (common). File-change rows show `+N −N` (work.rs). Missing: the outline "Open diff" button.
+- `missing` **Inline review comments: create** (core). No line selection or comment drafts in the inspector.
+- `missing` **Inline review comments: queued in composer** (core). The composer holds text and file attachments only (`app.composer.attach`).
+- `missing` **Review comment card in sent messages** (common). Not supported.
+- `missing` **Proactive panels** (common). The inspector only opens on request.
+- `partial` **Settings → Diffs & pull requests page** (common). The app persists the diff panel's split, wrap and whitespace toggles in `settings.json` (`app.settings`). Missing: a Diffs settings page (layout, hide whitespace default, default file state, diff colours), PR settings.
+- `n/a` **Mobile review sheet** (niche). mikage has no mobile client (AGENTS.md Map).
+
+### Pull requests: list, detail and review
+
+- `missing` **Pull requests page (route and layout)** (core). No pull request surface; the sidebar footer has settings only.
+- `missing` **List search and query qualifiers** (core). No PR list.
+- `missing` **State, involvement, provider and sort controls** (core). No PR list.
+- `missing` **Filters menu** (common). No PR list.
+- `missing` **Saved views** (common). No PR list.
+- `missing` **Grouped list and list rows** (core). No PR list.
+- `missing` **List empty, loading and unavailable states** (core). No PR list.
+- `missing` **Speed actions (hold Shift)** (common). No PR list.
+- `missing` **Shift-drag to close several PRs** (niche). No PR list.
+- `missing` **PR detail panel shell and header** (core). No PR detail.
+- `missing` **Primary header action, merge button and inline confirms** (core). No PR actions.
+- `missing` **Approve button and approve fork workflows** (common). No reviews.
+- `missing` **Actions (⋯) menu** (core). No PR actions.
+- `missing` **Action toasts and failure hints** (common). No PR actions.
+- `missing` **Base branch freshness / update branch** (common). No PR state.
+- `missing` **Checks popover** (common). No CI integration.
+- `missing` **Summary tab** (core). No PR detail.
+- `missing` **Reviewer picker and label picker** (common). No PR detail.
+- `missing` **Reactions** (niche). No PR detail.
+- `missing` **Timeline tab** (common). No PR detail.
+- `missing` **Code tab (diff review)** (core). No PR diff; the inspector shows only the thread worktree (`diff.files`).
+- `missing` **Files viewed** (common). No PR diff.
+- `missing` **Review composer and review form** (core). No reviews.
+- `missing` **Artifacts tab** (niche). No PR detail.
+- `missing` **Review guides (Guide tab)** (common). No PR detail.
+- `missing` **Agent handoffs from a PR (Ask, Explain, Fix, Resolve)** (common). No PR detail.
+
+### Pull requests: checkout, linking, watching, stacks and merge settings
+
+- `missing` **Check out a PR from the detail header** (common). No PR checkout.
+- `missing` **Checkout PR into a thread dialog (Work on PR)** (common). No PR checkout.
+- `missing` **Create PR from a thread (Git actions)** (core). No PR creation (see Create PR / Commit, push & create PR).
+- `missing` **Link PR to thread dialog** (common). No PR links.
+- `missing` **Thread links from a PR (linked threads)** (common). No PR links.
+- `missing` **Linked items panel (ThreadPullRequestsPanel)** (core). The right panel has only the `Diff` tab (`app.inspector`).
+- `missing` **Thread details PR rows** (core). Thread details has worktree, editor, branch, commit and Changes rows only (details.rs).
+- `missing` **Watching PRs (babysit) — UI** (core). No PR watching.
+- `missing` **Watching PRs — server wake and stop rules** (core). No PR watching; the nearest mechanism is task wakes (`task.wake`), which queue a run in the parent thread.
+- `missing` **Linked PR sync and auto-link/settle (server)** (common). No PR links.
+- `missing` **Stacks (stack popover and stack menu)** (common). No PR support; stacked pull requests come late ([roadmap](roadmap.md#deliberately-last)).
+- `missing` **Merge stack, Auto-merge stack, Rebase stack** (common). No PR support.
+- `missing` **PR link previews and link handling** (common). Links in answers open externally (transcript.rs).
+- `missing` **Copy URL / number keybindings** (common). ⇧⌘C copies the thread as markdown (`app.copy`); no PR URL/number copy.
+- `missing` **Pull request sharing across environments** (niche). The app connects to one server (`app.connect`).
+- `missing` **Remove agent credits when merging** (niche). No merge.
+- `missing` **Default merge method setting** (common). No merge.
+- `missing` **Open pull requests in-app setting** (common). No in-app PR view.
+- `missing` **Agent PR MCP tools** (core). MCP tools are `delegate_task`, `list_threads`, `read_thread`, `send_message`, `cancel_task` (`mcp.*` flows); agents can still run `gh` themselves.
+- `missing` **Composer `#` PR references and prompt links** (niche). Composer completes `@` files and `/` commands only (`app.composer.slash`).
+- `n/a` **Mobile pull requests** (niche). mikage has no mobile client (AGENTS.md Map).
+- `missing` **Server caching and limits** (niche). No host reads to cache.
+
+### Git hosts, accounts and source control settings
+
+- `missing` **Source control & issues settings page** (core). Settings has General and Appearance only (`app.settings`).
+- `missing` **Rescan / server discovery** (core). No discovery of git or host CLIs; harness probing exists for agents only (`harness.probe`).
+- `missing` **Version Control rows (Git, Jujutsu)** (common). No version-control status rows.
+- `missing` **Source control provider rows and statuses** (core). No host integration.
+- `missing` **Offer host when adding or publishing (enable/disable hosts)** (core). No host integration.
+- `missing` **Turn a host off / on (per hostname)** (common). No host integration.
+- `missing` **Default GitHub account per host** (common). No host integration.
+- `missing` **Per-owner and per-repository GitHub account overrides** (common). No host integration.
+- `missing` **Host tokens (GitHub, TanStack Source)** (common). No host integration.
+- `missing` **Sign in with the GitHub app (device flow)** (common). No host integration; would need a mikage GitHub App.
+- `missing` **Generic host settings form (Bitbucket, GitCafe) and Bitbucket token help** (common). No host integration.
+- `missing` **Capability model (source-control-core)** (niche). No host abstraction.
+- `missing` **GitHub host** (core). No host integration; pushes go to the `origin` remote with plain git (repository.rs).
+- `missing` **GitLab host** (common). No host integration; hosts beyond GitHub come after it ([roadmap](roadmap.md#deliberately-last)).
+- `missing` **Forgejo / Gitea host** (common). No host integration.
+- `missing` **Bitbucket host** (common). No host integration.
+- `missing` **Azure DevOps host** (common). No host integration.
+- `missing` **GitCafe host** (niche). No host integration.
+- `missing` **Cursor Origin host** (niche). No host integration.
+- `missing` **TanStack Source host** (niche). No host integration.
+- `missing` **Commits & pull requests writing style** (common). No generated commit or PR text.
+- `missing` **Review guides toggle** (common). No review guides.
+- `missing` **Source control app access notice and toast** (niche). No GitHub App.
+- `missing` **Fork PR badge** (niche). No PR lookup.
+- `missing` **GitHub star prompt** (niche). No equivalent prompt.
+
+### Projects from git: clone, new project and publish
+
+- `missing` **Clone into host folders (ghq layout)** (common). No clone; projects come from an existing folder (`app.project.open`).
+- `missing` **Add Project: host picker** (core). `add-project`/⌘O opens a native folder dialog only (`app.project.open`).
+- `missing` **Add Project: repository entry and URL paste** (core). No clone.
+- `missing` **Add Project: clone destination step** (core). No clone.
+- `missing` **SSH/HTTPS fallback on clone** (common). No clone.
+- `missing` **Background clone progress (ProjectCloneToastCoordinator)** (core). No clone.
+- `missing` **Clone banner and send block in the composer** (common). No clone.
+- `missing` **New project (git init, README, first commit)** (core). `Repository::init` already makes a repo with one empty commit, but only for the scratch project (repository.rs, `project.scratch`).
+- `missing` **New project: optional private repository** (common). No host integration.
+- `missing` **Publish Repository** (core). No publish; with no remote the commit row reads `Commit` and push is impossible (details.rs).
+- `missing` **Add project to another machine** (niche). The app connects to one server (`app.connect`).
+
+### Issue trackers and the Issues page
+
+- `missing` **Issue trackers settings (Linear, Jira)** (core). No issue trackers; they come after GitHub ([roadmap](roadmap.md#deliberately-last)).
+- `missing` **Issue tracker project binding and multiple accounts** (common). No issue trackers.
+- `missing` **Linear and Jira tracker capabilities** (common). No issue trackers.
+- `missing` **Issues page: list** (core). No issues surface.
+- `missing` **Issues page: filters and sort** (core). No issues surface.
+- `missing` **Issues saved views** (common). No issues surface.
+- `missing` **Issue detail panel** (core). No issues surface.
+- `missing` **Issue state transitions** (common). No issues surface.
+- `missing` **Issue comments** (core). No issues surface.
+- `missing` **Link to this thread / linked items** (core). No issue links.
+- `missing` **Agent issue MCP tools** (common). No issue tools in `mikage-tools`.
+
+Panels
+------
+
+The right panel, thread details, the diff panel, terminal, files, browser preview, editors and scripts. Spec: [spec/panels.md](spec/panels.md).
+
+### Right panel framework
+
+- `partial` **Right panel and surfaces** (core). one fixed panel, the diff `inspector` (crates/mikage-ui/src/component/inspector.rs, crates/mikage-ui/src/view.rs, flow `app.inspector`), with a static `Diff` chip (inspector.rs). No surface model: no kinds, ids, per-thread `isOpen`/active surface/surface list, no persistence of open surfaces.
+- `partial` **Header panel toggles** (core). `toggle-details`, `toggle-terminal`, `toggle-panel` 28px buttons in the header (crates/mikage-ui/src/component/header.rs); maximize sits in the panel bar (inspector.rs). Missing: shortcut hints in the details and panel tooltips (no ⇧⌘B or ⌥⌘B exists), disabled states without a project, the details toggle moving beside the chat header with aria-expanded.
+- `partial` **Toggle right panel** (core). ⌘D, `toggle-panel` and the palette's "Toggle diff panel" toggle the diff panel (crates/mikage-ui/src/action.rs, crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs). Missing: `mod+alt+b`, closing clears maximize, focus returns to the chat, floating-preview docking (no preview).
+- `missing` **"Open a surface" launcher** (core). the panel always shows the diff; no empty state or launcher rows, letter keys or disabled reasons.
+- `missing` **Add surface "+" menu** (core). no "+" in the panel bar; no ⌘T.
+- `partial` **Tab strip** (core). one static `inspector-tab` chip reading "Diff" (inspector.rs). No titles per surface, close buttons, overflow scrolling or labelled region.
+- `missing` **Tab selection and reorder** (common). no tabs.
+- `missing` **Tab context menu** (core). no tabs.
+- `partial` **Closing tabs** (core). only the whole panel hides (`close-inspector`, inspector.rs). No per-surface close, left-neighbour activation, terminal close confirmation in the panel.
+- `missing` **Close active tab (Mod+W)** (core). ⌘W is only handled inside the terminal drawer (crates/mikage-ui/src/component/terminals.rs).
+- `missing` **Reopen closed tab** (common). no closed-surface history.
+- `partial` **Maximize panel** (common). `inspector-maximize` toggles "Maximize panel"/"Restore panel size" and fills the space right of the sidebar (inspector.rs, crates/mikage-ui/src/view.rs; test `view.rs::maximize`). Missing: ⌥⌘E, opening maximized when the panel is closed.
+- `done` **Panel width and resizing** (core). left-edge `inspector-resize`, default 540, min 360, max 70% of the window leaving 360 (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs), saved on drag end in `settings.json` (crates/mikage-ui/src/preferences.rs; flows `app.inspector`, `app.settings`). One global width, as with the reference's shared-width setting on; no per-thread widths. Measured: 540 wide, dragged from 360 to 70% of the window leaving 360 beside it; a 52-tall bar with a 24-tall `Diff` chip (radius 6) and 28px buttons 4 apart. mikage matches.
+- `missing` **Sheet layout on narrow windows** (core). the panel always docks inline; on narrow windows the chat is only clamped to 360 (state.rs).
+- `missing` **Panel animations setting** (common). panels open instantly; the design names `motion.glide` for the inspector (docs/design/README.md) but nothing animates it and there is no duration setting.
+- `missing` **Proactive panels** (common). no setting or heuristics.
+- `missing` **Device surface** (niche). no simulator support (out of scope, see the [roadmap](roadmap.md#out-of-scope)).
+- `missing` **Pull request, linked items, issue, subagent and side chat surfaces** (common). no surfaces; child threads only nest in the sidebar (state.rs `lineage`). Covered by other areas of the spec.
+
+### Thread details card
+
+- `partial` **Thread details card** (core). 280-wide card docked 12 from the top right of the chat, `surface_float` at 84% with radius XL (crates/mikage-ui/src/component/details.rs; crates/mikage-ui/src/view.rs; flow `app.details`). Missing: popover fallback (it is simply hidden when the main column is under 996, view.rs), the "Workspace"/"Version Control" regions, rendering suppressed in embedded views (n/a today). Measured: 280 wide, 12 from the top right, radius 16, `#111` at 84%, a 10% ring, 32-tall 13/500 rows.
+- `partial` **Inline placement geometry** (core). width 280 (=17.5rem), 12 inset, chat lane shifted by card width + 24 (view.rs); shown only when the main column is ≥996. Missing: the 640-of-chat fit rule against real lane width, height cap with scrolling, fallback under 160 px, find-bar offset animation.
+- `missing` **Popover placement** (core). below 996 the card is not shown at all (crates/mikage-ui/src/view.rs).
+- `partial` **Toggle thread details** (core). `toggle-details` button and palette "Toggle thread details" (crates/mikage-ui/src/component/header.rs, crates/mikage-ui/src/action.rs). Missing: ⇧⌘B (action.rs lists no keys), focusing the card on open and returning focus on close, tooltip with shortcut.
+- `partial` **Per-thread open state** (common). one global `details` visibility saved in `settings.json` (crates/mikage-ui/src/preferences.rs, crates/mikage-ui/src/state.rs). Not per thread.
+- `missing` **Responsive density** (common). the card has one fixed layout.
+- `missing` **Item visibility (16 items)** (core). fixed rows: worktree, editor, branch, commit, changes (details.rs).
+- `missing` **"Show in thread details" menu** (core). no context menu on the card.
+- `missing` **Drag to reorder blocks** (common). no reordering.
+- `done` **Card rows and sections styling** (niche). 32-tall rows with icon, hover and press fills, split rows with a 32px chevron, a hairline between groups (crates/mikage-ui/src/component/details.rs). No "Show N more" (no lists yet).
+- `missing` **Thread details settings row** (common). Settings has General and Appearance only (flow `app.settings`).
+- `missing` **Environment row ("Run on")** (core). mikage has one server per machine and no environment choice (AGENTS.md: `mikage serve` runs harnesses in git worktrees on its host).
+- `partial` **Checkout / worktree row** (core). `details-worktree` shows the worktree folder name and reveals it in Finder (crates/mikage-ui/src/component/details.rs). Missing: label "Current worktree"/"Local checkout", the Workspace menu (local vs new vs previous worktree), lock once started, full-path tooltip, ⇧⌘X. Every thread gets its own worktree (flow `thread.create`); `Workspace::Shared` exists only for delegated tasks (crates/mikage-protocol/src/workspace.rs).
+- `partial` **Open in editor row** (core). split row `details-editor` "Open in NAME" plus `details-editors` chooser that only sets the preference (details.rs; flow `app.details`). Missing: editor icons, ⌘O hint, "No installed editors found" (the row disappears instead), "Opened in NAME" announcement.
+- `missing` **Project scripts row** (core). no project scripts (only `.mikage.toml` setup commands, flow `worktree.setup`).
+- `partial` **Branch row** (core). `details-branch` shows `mikage/ID` and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
+- `missing` **Linked pull request rows** (core). no git-host integration.
+- `missing` **Linked issue rows** (common). no issue trackers (issue trackers come after GitHub, see the [roadmap](roadmap.md#deliberately-last)).
+- `partial` **Git actions row** (common). `details-commit` split control: "Commit" / "Commit & push" / "Committing…", chevron "Commit…" and "Commit & push…" opening `commit-message`, failure line (details.rs; flow `worktree.commit`). Missing: Push alone, Create PR, progress with Cancel, "Initialize Git", off-by-default visibility.
+- `done` **Changes row** (core). `details-changes`: file icon, "Changes", "Uncommitted"/"Committed", +N in `diff.add` and −N, toggles the diff panel (details.rs; flows `app.details`, `diff.changes`). Differences: shows "Committed" instead of "vs BASE", no breakdown tooltip.
+- `missing` **Repositories section** (common). threads are single-repository.
+- `missing` **Servers section** (common). no port discovery.
+- `missing` **Automations section** (common). no scheduled tasks (see [roadmap milestone 22](roadmap.md#22-scheduled-tasks-and-webhooks)).
+- `missing` **Lineage and Side chats sections** (common). child threads nest in the sidebar (crates/mikage-ui/src/state.rs `lineage`; flow `task.delegate`) but the card has no lineage section; no side chats.
+- `partial` **Agent tasks block** (niche). the agent's plan renders inline in the transcript ("Plan · 1 of 3 done", crates/mikage-ui/src/component/plan.rs), not in the card.
+- `missing` **Usage limits block** (common). no usage data in the protocol.
+- `missing` **Context window block** (common). no token counts in `Run` or events.
+- `missing` **Machine load block** (common). no host telemetry.
+- `missing` **Host pressure indicator and grading** (common). no host telemetry.
+- `missing` **Composer usage-limits banner** (niche). no usage data.
+
+### Diff panel
+
+- `done` **Diff surface** (core). `inspector` with bar and `inspector-toolbar`: scope, vs base, +N −N, refresh, expand/collapse all, stacked/split, wrap, whitespace (crates/mikage-ui/src/component/inspector.rs; flow `app.inspector`; test `view.rs::inspector`). The bar is a window drag region (inspector.rs). Test-file toggle and file tree are separate rows below.
+- `partial` **Opening the diff** (core). ⌘D, `toggle-panel`, `details-changes` and the palette (crates/mikage-ui/src/view.rs, header.rs, details.rs). Missing: "Open diff" on tool calls and chat file links; toggling closes only when Diff is active (there is only Diff).
+- `missing` **Proactive diff open** (common). see Proactive panels.
+- `partial` **Scope picker** (core). `inspector-scope` with "Changes" and "Uncommitted" (inspector.rs; `DiffScope` in crates/mikage-protocol/src/diff_scope.rs). Missing: "Latest turn", "Turn ›", "Commits ›", saving the pick as the default scope. Measured: a 28-tall toolbar; the scope menu is 24 tall, radius 8, 12/500; the stacked/split segment is 32×24, radius 6.
+- `partial` **Per-thread scope persistence** (core). one global `DiffOptions` for all threads, in memory (crates/mikage-ui/src/diff_panel.rs); only `ignore_whitespace` is saved (preferences.rs).
+- `done` **Changes scope and automatic base** (core). diffs the worktree against the thread's base, or the merge base of a named ref and HEAD; error "no common commit between `REF` and HEAD" (flow `diff.files`; crates/mikage-orchestration/src/repository.rs `diff`, `merge_base`). Automatic means the thread's recorded base rather than the git-config/origin-HEAD chain.
+- `partial` **Comparison target picker** (common). `inspector-base` menu: "Automatic" then up to 40 branches and remotes, help "Change comparison target. Currently X" (inspector.rs). Missing: search field, BRANCH/REMOTE columns, "use remote version" switch, "head → base" label, "No matching refs.".
+- `done` **Uncommitted scope** (core). `DiffScope::Uncommitted` against HEAD through a scratch index, so untracked files are included (flow `diff.files`; repository.rs `diff`/`scratch_diff`). No two-phase loading or untracked caps.
+- `missing` **Commits submenu** (common). no commit listing.
+- `missing` **Turn diffs** (core). runs record a checkpoint commit (`refs/mikage/checkpoints/THREAD/RUN`, flow `run.checkpoint`; `Run::checkpoint` in crates/mikage-protocol/src/run.rs) but no diff scope reads them.
+- `missing` **Repository filters** (common). threads are single-repository.
+- `partial` **Tool-call diff** (common). edit rows in the transcript expand an inline tinted diff ("Edit PATH +1 −0 ›", crates/mikage-ui/src/component/change.rs builds a Markdown diff from `ToolContent::Diff`, counts in work.rs). No "Open diff" into the panel, no "Tool call" scope.
+- `done` **Stacked / split layout** (core). `inspector-stacked`/`inspector-split` segment (inspector.rs), saved as `split` in `settings.json` (preferences.rs).
+- `done` **Line wrapping toggle** (common). `inspector-wrap`, on by default (diff_panel.rs, inspector.rs); persisted, where the reference only keeps a session override.
+- `done` **Whitespace toggle** (common). `inspector-whitespace`, whitespace ignored by default, git `--ignore-all-space` (inspector.rs; flow `diff.files`).
+- `missing` **Hide test files toggle** (common). no file classification.
+- `done` **Collapse / expand all files** (common). `inspector-expand` "Expand all files"/"Collapse all files" (inspector.rs, diff_panel.rs; test `diff_panel.rs::toggle_all`).
+- `done` **Per-file collapse** (core). `change-PATH` rows collapsed by default, kept expanded by path across refreshes of the same thread (diff_panel.rs; test `diff_panel.rs::load`). No default-state setting.
+- `partial` **File header** (core). 32-tall row: chevron, plain file icon, path (middle-truncated), +N −N (inspector.rs). Missing: added/deleted/modified/renamed icons and old name, start-ellipsis, sticky header, copy button, clicking the path to open the file. Measured: 32-tall file rows; 13/20 mono lines with one line-number column, 4px change bars. mikage uses two line-number columns in stacked view and 3px bars.
+- `missing` **Copy file path** (common). no copy button on file headers.
+- `missing` **File header context menu** (common). no context menu.
+- `missing` **Changed-files tree** (common). no tree (design plans `FileTree`, docs/design/README.md).
+- `partial` **Context expansion** (common). "N unmodified lines" fold rows (`FoldRow::LineInfo`, inspector.rs) open only the context inside the fetched patch; the DiffView `on_fetch_text` hook (rune-kit `diff/view/chrome.rs`) is not wired, so lines outside the patch cannot be loaded.
+- `done` **Intra-line (word) emphasis** (common). word washes from `DiffLook::added/removed(.., word(..))` (inspector.rs); visible in `--scene inspector`.
+- `done` **Syntax highlighting and theming** (core). `syntax_theme(syntax::get(theme.dark))` follows light/dark (inspector.rs). No "Blue & orange" diff colour setting.
+- `missing` **Lazy per-file loading for large diffs** (core). `diff` answers every file's full patch in one response (flow `diff.files`), with no metadata-first pass, per-file or total size caps, or partial-preview status.
+- `done` **Refresh and live revalidation** (core). `inspector-refresh`; refetches when shown, on selection change and when the thread's changes change (state.rs; flow `app.inspector`). Event-driven, no polling.
+- `partial` **Banners, empty and error states** (core). `inspector-empty` "No changes" (inspector.rs); "Binary file not shown"; errors surface in the app error banner (flow `app.errors`). Missing: loading labels, size-limit banner, raw-patch fallback, per-scope empty copy.
+- `missing` **Image change preview** (niche). binary files read "Binary file not shown" (flow `app.inspector`).
+- `missing` **Line review comments** (core). not wired; rune-kit DiffView already offers `on_comment`, `on_select` and annotation gutters (rune-kit `diff/view/actions.rs`, `rows.rs`).
+- `missing` **Review comment payload** (core). the composer has text and attachments only (flow `app.composer.submit`).
+- `missing` **Scroll restore and reveal** (common). no per-scope scroll memory or file/line reveal.
+- `missing` **Find in diff** (niche). no find.
+- `partial` **Diffs settings page** (core). layout, wrap and whitespace persist from the toolbar (preferences.rs; flow `app.settings`) but Settings has only General and Appearance (crates/mikage-ui/src/pane.rs). Missing: Diffs page, default file state, diff colours, proactive panels switch.
+- `done` **Not present: stage/unstage/revert** (niche). mikage has no per-file or per-hunk stage/revert either; commit lives in `details-commit` (flow `worktree.commit`).
+
+### Terminal
+
+- `done` **Thread terminal drawer** (core). `terminal-drawer` below the composer, one per thread, login shell on a pty in the worktree (crates/mikage-ui/src/component/terminals.rs, crates/mikage-ui/src/drawer.rs, crates/mikage-ui/src/pty.rs; flow `app.terminal`; test `tests/ui.rs::terminal`). The pty runs in the app process, not on the server (see Server terminal RPCs).
+- `done` **Toggle terminal drawer** (core). ⌘J and `toggle-terminal` "Toggle terminal drawer ⌘J"; opening an empty drawer starts Terminal 1 and focuses it (crates/mikage-ui/src/state.rs, header.rs, action.rs). ⌘J works from inside a terminal (view.rs lets non-chord ⌘ keys through).
+- `done` **Drawer toolbar (single terminal)** (core). `terminal-toolbar` floating top right: split, split vertically, new, close (trash), hide (terminals.rs; tooltips "Split terminal horizontally ⌘D" etc.).
+- `done` **Hide terminal** (core). `terminal-hide` hides the drawer and keeps sessions (terminals.rs, state.rs).
+- `n/a` **Empty drawer** (common). the drawer cannot be empty in mikage: closing the last terminal hides it and opening it starts Terminal 1 (drawer.rs, state.rs). It becomes reachable once terminals are listed by the server (Server list reconciliation).
+- `done` **Drawer height** (core). `terminal-resize` top handle (6 px, row-resize), default 280, 180 to 75% of the window (drawer.rs, terminals.rs; flow `app.terminal`). Height is kept per thread in memory only (see UI state persistence). Measured: 280 tall, from 180 to 75% of the window; a 144-wide list of groups once there are two; up to 4 terminals per group. mikage matches.
+- `done` **Terminal list sidebar and groups** (core). 144-wide `terminal-list` with the five actions, group headers "Single"/"Side by side"/"Stacked" with counts, 24-tall `terminal-tab-N` rows whose icon closes them (terminals.rs).
+- `done` **Split terminal** (core). ⌘D / ⇧⌘D when the terminal is focused, inserted after the active one, at most 4 per group with "(max 4 per group)" help (drawer.rs, terminals.rs; test `drawer.rs::split`).
+- `partial` **New terminal** (core). ⌘N in a terminal and `terminal-new` add a single-terminal group, focus it, label "Terminal N" (drawer.rs, terminals.rs). Ids only increase (`next_id`, drawer.rs) rather than reusing the lowest free one; labels never switch to the running process name.
+- `partial` **Close terminal with confirmation** (core). ⌘W, the trash button and row icons close at once, killing the shell (terminals.rs; pty.rs). No confirmation dialog or "Terminal close confirmation" setting.
+- `done` **Process exit** (core). an exited shell closes its terminal and the last one hides the drawer (drawer.rs; flow `app.terminal`). mikage removes it at once instead of printing "[terminal] Process exited".
+- `partial` **Inline terminal errors** (common). spawn failures land in the app error banner (state.rs, `error::PtySpawn`); writes fail silently (pty.rs). No inline "[terminal] …" lines or cwd-missing message.
+- `missing` **Cycle terminals** (common). no previous/next shortcuts.
+- `partial` **Keys passed to the shell** (core). with the drawer focused every key without ⌘ goes to the shell, ⌘D/⌘N/⌘W go to the drawer and other ⌘ keys reach the app (view.rs, terminals.rs). ⌘K, ⌘F and ⇧⌘B therefore still act on the app instead of the shell.
+- `partial` **Terminal-local keys** (common). Ctrl chords, Option+←/→ word moves, Option+Backspace, function keys and bracketed paste are encoded (terminal.rs; test `terminal.rs::encode`). Missing: ⌘K clear, ⌘←/→ line start/end, ⌘Backspace, ⌘A select all, ⌘C copy, Shift+PageUp/PageDown scrollback.
+- `missing` **Find in terminal** (common). no find bar.
+- `missing` **Terminal context menu** (common). no context menu.
+- `missing` **Add terminal selection to chat** (core). no selection, no composer chips for terminal output.
+- `missing` **Clickable URLs** (core). terminal text is plain `rich` spans; no link detection (terminals.rs).
+- `missing` **Clickable file paths** (core). no path detection.
+- `partial` **Copy, paste and selection** (core). paste (with bracketed paste) works (state.rs, terminal.rs). No mouse selection, copy, word/line selection or mouse reporting.
+- `partial` **Scrollback** (core). the parser keeps 1,000 lines (terminal.rs) but only the visible screen renders (terminal.rs); no wheel scrolling or scrollbar.
+- `partial` **UI state persistence** (core). drawers (groups, active terminal, height) live in `State::drawers` while the app runs (state.rs); nothing is saved, so a relaunch starts with no terminals and the default height.
+- `missing` **Session persistence (server)** (core). shells are children of the app (pty.rs) and die with it (`Drop` kills the child, pty.rs); no history log, no reattach after relaunch or from another client.
+- `missing` **Server list reconciliation** (common). terminals exist only in the app.
+- `done` **Persistence across thread switches** (core). each thread keeps its `Drawer` in `State::drawers` and every pty is pumped while hidden (state.rs), so switching back shows it unchanged. No limit of 10.
+- `partial` **Focus handling** (core). opening, splitting, creating and closing focus the resulting terminal (`focus_when_shown`, terminals.rs, action.rs). Missing: restoring composer-or-terminal focus on thread entry, F6 focus area.
+- `missing` **Sidebar running-process indicator** (common). sidebar rows show run status only.
+- `missing` **Right-panel terminal surface** (common). terminals live only in the drawer.
+- `missing` **Run in terminal (chat code blocks)** (common). code blocks have no run button.
+- `missing` **Worktree setup "Open terminal"** (niche). setup runs headless on the server (flow `worktree.setup`).
+- `partial` **Working folder and environment** (core). cwd is the thread worktree, `TERM=xterm-256color`, `COLORTERM=truecolor` (pty.rs). Missing: `MIKAGE_ROOT`/`MIKAGE_WORKTREE`/thread id variables (setup has the first two, flow `worktree.setup`), `TERM_PROGRAM`, stripping TMUX/ZELLIJ/STY.
+- `partial` **Shell selection** (core). `CommandBuilder::new_default_prog()` starts the user's login shell (pty.rs). No `MIKAGE_TERMINAL_SHELL` override or zsh `-o nopromptsp`.
+- `done` **PTY sizing** (common). fits the pane from a measured cell width and resizes the pty (terminal.rs, terminals.rs; test `terminal.rs::resize`). Multi-viewer sizing needs server terminals.
+- `missing` **Permissions** (common). terminals are local to the app; the server has one bearer token and no read/operate scopes (flow `server.auth`).
+- `partial` **Renderer, theme and font** (core). vt100 parser rendered as styled spans with VS Code-style ANSI palettes for dark and light, inverse/dim/bold/italic/underline and a cursor block (terminal.rs). Missing: cursor blink, a terminal font/size setting, bundled Nerd Font glyphs.
+- `missing` **Server terminal RPCs** (core). no terminal commands in `Command` (crates/mikage-protocol/src/command.rs).
+
+### File browser and file viewer/editor
+
+- `missing` **Files surface** (core). no file browser.
+- `missing` **File tree** (core). none.
+- `missing` **Preview vs kept file tabs** (core). none.
+- `missing` **Tree search** (core). none; `Files` (git ls-files) already serves @ mentions (flow `project.files`).
+- `missing` **Refresh and expand/collapse all** (common). none.
+- `missing` **Persisted folder expansion** (common). none.
+- `missing` **Reveal in tree** (core). none.
+- `missing` **Tree row context menu** (core). none.
+- `missing` **Drag files into the composer** (core). none (composer has no drop target).
+- `missing` **Explorer pane beside a file** (core). none.
+- `missing` **Breadcrumbs with folder menus** (core). none.
+- `missing` **File header toolbar** (core). none.
+- `missing` **Inline editing with autosave** (core). none.
+- `missing` **External change reload** (common). none.
+- `missing` **Line comments in files** (core). none.
+- `missing` **Selection toolbar** (core). none (the transcript has "Reply to this response", transcript.rs).
+- `missing` **Open at line** (core). file links in chat drop the `:line` suffix and open the whole file in the external editor (transcript.rs).
+- `missing` **Reading position memory** (niche). none.
+- `missing` **Rendered / source toggle** (core). none.
+- `missing` **Markdown preview** (core). none; the transcript already renders Markdown with `rune_kit` markdown (transcript.rs).
+- `missing` **Find in file** (common). none.
+- `missing` **Large files** (core). none.
+- `missing` **CSV/TSV tables** (common). none.
+- `missing` **Images, video, audio, fonts** (common). none.
+- `missing` **HTML preview** (common). no webview.
+- `missing` **PDF viewer** (common). none (out of scope, see the [roadmap](roadmap.md#out-of-scope)).
+- `missing` **Office, notebooks, EPUB, Mermaid, archives, SQLite** (niche). none (out of scope, see the [roadmap](roadmap.md#out-of-scope)).
+- `missing` **Binary and failure states** (common). none.
+- `missing` **Host files outside the workspace** (common). absolute file links open in the external editor (state.rs), not in an app viewer.
+- `missing` **Go to file picker** (core). no ⌘P; the palette has no "Go to file". `Files` already lists the worktree's files for @ mentions (flow `project.files`).
+- `missing` **Attachment preview** (common). attachments are rows with remove only (flow `app.composer.attach`).
+- `partial` **Filesystem RPCs** (core). `Files {project, thread}` lists tracked and untracked files (repository.rs `files`; flow `project.files`). No list-entries, search, read or write.
+
+### Browser preview
+
+- `missing` **Browser surface** (core). no browser; Rune has no webview at the pinned revision (no webview/wry dependency in the rune checkout). Deferred until Rune can host one, see the [roadmap](roadmap.md#deliberately-last).
+- `missing` **Availability gating** (common). no browser.
+- `missing` **Runtimes: desktop webview vs server-streamed Chromium** (core). no browser.
+- `missing` **Server stream and control** (core). no browser.
+- `missing` **Toolbar** (core). no browser.
+- `missing` **Address bar** (core). no browser.
+- `missing` **Search engine** (common). no browser.
+- `missing` **Open in system browser** (core). no browser (chat links open via `tx.open_url`, transcript.rs).
+- `missing` **More menu** (core). no browser.
+- `missing` **Zoom** (common). no browser.
+- `missing` **Preview keys** (common). no browser.
+- `missing` **Find on page** (common). no browser.
+- `missing` **Empty state (new tab page)** (core). no browser.
+- `missing` **Unreachable page** (core). no browser.
+- `missing` **Device toolbar** (core). no browser.
+- `missing` **Appearance per tab** (common). no browser.
+- `missing` **Floating preview (mini player)** (core). no browser.
+- `missing` **Separate preview window (PiP)** (common). no browser.
+- `missing` **Annotations sent to the agent** (core). no browser.
+- `missing` **Screenshot and recording** (common). no browser.
+- `missing` **Agent-driven browsing** (core). `mikage-tools` exposes only delegate_task, list_threads, read_thread, send_message and cancel_task (crates/mikage-tools/src).
+- `missing` **History and favicons** (common). no browser.
+- `missing` **Profiles and cookie import** (common). no browser.
+- `missing` **Browser settings page** (common). no browser.
+- `missing` **Links into the app browser** (core). http(s) links in chat open in the system browser (transcript.rs).
+- `missing` **Desktop webview prompts** (niche). no browser.
+- `missing` **Preview RPCs** (core). no browser.
+
+### Open in editor
+
+- `partial` **Open-in-editor split button** (core). only in the details card (details.rs); "Open in NAME" plus "Choose editor" that only sets the preference. Missing: editor icons, ⌘O hint, "No installed editors found", the file-viewer variant, "Opened in NAME" announcement.
+- `partial` **Supported editors and detection** (core). Zed, Cursor, VS Code, Xcode and Finder, detected by their `.app` bundles and launched with `open -a` (crates/mikage-ui/src/editor.rs). Missing: Trae, Kiro, VS Code Insiders, VSCodium, JetBrains IDEs, Windsurf-style forks; PATH detection; line/column launch styles.
+- `partial` **Preferred editor and Mod+O** (core). the chosen editor is saved by name in `settings.json` (preferences.rs; flow `app.settings`) and used by the palette's "Open in NAME" (action.rs). ⌘O is bound to "Add project" (view.rs, action.rs), so there is no Open Favorite shortcut.
+- `partial` **Open at a line and file context menus** (common). chat file links open in the preferred editor, else reveal in Finder (transcript.rs), but the line suffix is stripped and no Open/Reveal/Open with menus exist.
+- `missing` **Remote editor links** (niche). the app opens local paths only (editor.rs); a server on another machine would hand it remote paths.
+
+### Project scripts (actions) and dev servers
+
+- `missing` **Project actions control** (core). no named project scripts.
+- `missing` **Add/Edit Action dialog** (core). none.
+- `missing` **Running a script** (core). none.
+- `partial` **Setup and settle scripts** (common). `.mikage.toml` `setup = [...]` runs with `sh -c` in each new worktree with `MIKAGE_ROOT`/`MIKAGE_WORKTREE`, before the worktree is ready, failing it on error (flow `worktree.setup`; crates/mikage-orchestration/src/setup.rs). Missing: settle scripts, stop-on-settle, async (agent in parallel), running in a visible terminal.
+- `partial` **Project file scripts import** (common). `.mikage.toml` is mikage's project file but holds only `setup` (setup.rs).
+- `missing` **Project actions settings** (common). Settings has General and Appearance only.
+- `missing` **Local server discovery** (core). no port scanning.
+- `missing` **Servers list** (core). none.
+- `missing` **Port forwarding** (common). none; app and server share a machine in every flow today (flow `app.connect`).
+
+### Keybindings and usage
+
+- `partial` **Panel keybindings (defaults)** (core). ⌘B sidebar, ⌘D diff panel, ⌘J terminal, and ⌘D/⇧⌘D/⌘N/⌘W inside the terminal (view.rs, terminals.rs; test `view.rs::shortcuts`, `view.rs::terminal`). Missing: ⇧⌘B, ⌥⌘B, ⌥⌘E, ⌘T, ⌘W (panel), ⇧⌘T, ⌘P, ⇧⌘F, ⌘O (taken by Add project), ⌘U, F6, terminal cycling, and any rebinding with `when` clauses.
+- `missing` **Focus areas (F6)** (common). no focus-area cycling.
+- `missing` **Usage page** (common). no usage data.
+- `missing` **Host pressure warning** (common). none.
 
 Settings
 --------
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Frame | Dialog 40 in from the window edges, radius 16, black with an 8% ring; 240-wide nav (search, 32-tall 14/500 items, selected at 3% white) beside a 48-tall `Settings / PAGE` header with a close button | Same frame and header; the nav has no search | partial |
-| Pages | ~20 pages: general, appearance, chat, diffs, keybindings, voice, providers, worktrees and more | General (`Open in` editor) and Appearance (`Color scheme` cards for System, Light and Dark), saved across launches with the panel and diff toggles; no themes | partial |
+Every settings pane, from General to scheduled tasks, webhooks, connections and updates. Spec: [spec/settings.md](spec/settings.md).
 
-Diff
-----
+### Settings shell
 
-| Surface | Reference | mikage | Status |
-| --- | --- | --- | --- |
-| Panel | 540 wide, dragged from 360 to 70% of the window leaving 360 beside it (1px line on hover), saved; 52-tall bar with tabs (`Diff` chip 24 tall, radius 6, `+`), then 28px maximize (fills the space right of the sidebar; `Restore panel size`), terminal drawer and side toggles, 4 apart; the header hides its terminal and panel toggles while open | Same width, drag range and bar with the `Diff` chip, maximize, terminal drawer and side toggles; no `+` or other surfaces | partial |
-| Toolbar | 28 tall: `Changes` scope menu (24 tall, radius 8, 12/500, `Changes`, `Uncommitted`, `Latest turn`, `Turn ›`, `Commits ›`), `vs Automatic` base menu (a searchable branch and remote ref picker, compared from the merge base; hidden for `Uncommitted`), 11px mono `+N -N` of the shown diff, 28px refresh and expand/collapse all, stacked/split segment (32×24, radius 6), wrap (on by default), whitespace (pilcrow; whitespace ignored by default), file tree | Same scope menu with `Changes` and `Uncommitted`, same base menu as a plain list of `Automatic` and up to 40 branches and remotes, diffstat, refresh, expand/collapse all, stacked/split, wrap and whitespace; no `Latest turn`, `Turn` or `Commits` (runs have no checkpoints), no ref search, no file tree | partial |
-| Files | 32-tall rows collapsed by default: chevron, file-type icon, 12px path, 12px mono `+N -N`; 13/20 mono lines, one line-number column, green and red washes and 4px bars, `More unchanged context` folds | Same rows with a plain file icon, kept expanded by path across refreshes; two line-number columns in stacked view, tinted tokens for washes and 3px bars, `N unmodified lines` folds | partial |
+- `partial` **Settings dialog** (core). A modal 40 in from the window edges over a scrim with a 240-wide nav, a `Settings / PANE` breadcrumb, a close button, Escape, ⌘, and the sidebar footer button (`app.settings`; `crates/mikage-ui/src/component/settings.rs`, `crates/mikage-ui/src/view.rs`, `crates/mikage-ui/src/component/sidebar.rs`). Missing: the nav search box, every pane but General and Appearance (`crates/mikage-ui/src/pane.rs`), nav groups, detail pages (Diagnostics, licenses), the close tooltip "Close (Esc)" and the icon rail below 48rem. A URL per pane does not apply (native app). Measured: radius 16, black with an 8% ring; 32-tall 14/500 nav items, selected at 3% white; a 48-tall header.
+- `partial` **Settings search** (common). The palette finds settings rows by name, pane or "Settings" and opens the pane (`app.palette`; `crates/mikage-ui/src/state.rs`). Missing: the `/` or ⌘F search box in the settings nav, results in place of the nav, Enter that scrolls to the row, "No settings found".
+- `missing` **Scope sentence** (core). No server or project settings exist, so nothing is scoped; the only settings are device-local (`crates/mikage-ui/src/preferences.rs`).
+- `missing` **Setting inheritance popover** (core). No layered settings exist.
+- `missing` **Per-row reset** (common). No row knows its default.
+- `missing` **Restore device defaults** (common). No reset for `settings.json`.
+- `missing` **Managed policy locks** (niche). No policy file or locked rows.
+- `partial` **Settings storage** (core). Device settings live in `settings.json` under `MIKAGE_CONFIG`, saved on change and restored at launch (`crates/mikage-ui/src/preferences.rs`, `crates/mikage-ui/src/state.rs`); harness configuration is a hand-edited `DIR/harnesses.toml` (`server.harness-config`). Missing: server settings shared by every client, project overrides, the list of project-scopable keys, and sync between app windows.
+
+### General
+
+- `partial` **Thread notifications** (core). While the window is unfocused, system notifications fire for approvals, finished and failed root runs, and the dock badge counts waiting threads (`app.notify`; `crates/mikage-ui/src/alert.rs`). Missing: the Off / Notifications only / Sound only / Notifications with sound choice (it is always on, never with sound), the copy, and the permission-denied hints.
+- `missing` **In-app notifications** (common). No toasts; nothing is shown for another thread while the window has focus.
+- `missing` **Navigation entries** (common). The sidebar footer has only settings and the connection dot; pull requests, issues and usage do not exist.
+- `missing` **Project grouping** (common). There is one environment per app, so projects never need combining across environments.
+- `partial` **Project order** (common). The sidebar orders by recency with pinned threads first (`app.sidebar`). Missing: the Created at and Manual orders and the setting.
+- `missing` **Working section** (common). The sidebar has no fold for working threads; the closest is the `Now` view with Needs you / Working / Recent lanes (`app.now`).
+- `missing` **Confirmations** (common). Settling is immediate (`app.sidebar.settle`), ⌘W closes a terminal without asking (`crates/mikage-ui/src/component/terminals.rs`), and there is no unpin confirmation, archive or delete.
+- `missing` **Show usage consumed** (niche). No usage bars exist.
+- `missing` **Language** (common). All copy is English literals in the view code.
+- `missing` **Time format** (common). Stamps use fixed formats (`crates/mikage-ui/src/component/stamp.rs`).
+
+### Appearance and themes
+
+- `done` **Color scheme** (core). System, Light and Dark cards with previews (`crates/mikage-ui/src/component/settings.rs`, `crates/mikage-ui/src/appearance.rs`), saved in `settings.json`, ⌥⇧⌘A opens the palette page with `Current` marked (`crates/mikage-ui/src/view.rs`; `app.settings`, `app.palette`). The shortcut opens the palette page instead of cycling, a minor difference.
+- `missing` **Theme gallery** (core). One built-in palette derived from `docs/design/tokens.json` (`crates/mikage-ui/src/theme/palette.rs`); no named themes or per-mode theme choice. Note the design system's "Ink, not colour" rule (`docs/design/README.md` §2.6), which a gallery would have to keep as the default theme.
+- `partial` **Theme picker from the keyboard** (common). The palette page for System / Light / Dark exists (`app.palette`, "Change appearance"). Missing: "Change theme" (⌥⌘A) listing themes with swatches, and the light/dark groups.
+- `missing` **Theme editor** (common). No editor.
+- `missing` **Add theme: community search and file import** (common). No theme import.
+- `missing` **Custom CSS** (niche). Rune has no CSS; would map to nothing.
+- `missing` **Environment themes** (niche). No server-side theme or `mikage theme` command.
+- `missing` **Background image** (niche). No background images or glass surfaces.
+- `missing` **Contrast and glass opacity** (niche). Fixed contrast checked by `theme::tests::contrast` (`docs/design/README.md` §13); no glass surfaces.
+- `partial` **Layout widths** (common). Sidebar and diff panel widths are set by dragging and saved (`app.sidebar`, `app.inspector`, `crates/mikage-ui/src/preferences.rs`). The chat column is fixed at 644 by design ("One reading column, 644 wide", `docs/design/README.md` §2.1). Missing: "Shared panel width", the Chat width choice (Wide, Full) and HTML preview width.
+- `missing` **Thread details items** (common). The details card has a fixed set of rows (`app.details`).
+- `missing` **Sidebar thread rows editor** (common). Rows have a fixed layout: project chip, time, title, status word (`app.sidebar`).
+- `missing` **Effort display and math** (niche). Reasoning appears only in the picker; no math rendering.
+- `missing` **Panel animations** (niche). Motion tokens are fixed (`docs/design/README.md` §11).
+- `missing` **Environment identification** (niche). One environment; the footer connection dot shows only connection state.
+- `missing` **Composer context** (niche). The composer strip shows run status and harness problems only when relevant (`app.composer.strip`); no always-on context strip.
+- `missing` **Typography** (common). Type styles are fixed tokens (`crates/mikage-ui/src/theme/typography.rs`); the diff panel has a wrap toggle but there is no global word wrap setting.
+
+### Chat
+
+- `missing` **Rich text composer** (common). The composer is plain text.
+- `partial` **Send shortcut** (core). Enter sends, Shift+Enter or Option+Enter inserts a newline (`app.composer.submit`). Missing: the setting with "Mod + Enter for multiline prompts" and "Mod + Enter always".
+- `missing` **Resize image attachments** (niche). Attachments are server paths read by the harness as-is (`run.send`); no image scaling.
+- `missing` **Show skills in slash menu** (niche). The `/` menu lists the agent's published commands (`harness.commands`); skills are not listed separately.
+- `partial` **Follow-up behavior** (core). The server queues runs per thread (`run.send`, `run.queue`) and can interrupt a turn with a message (`Command::Message { interrupt }`, `task.message`), but the app sends nothing while a run is running and keeps the draft (`app.composer.submit`). Missing: queue or steer from the composer, Mod+Enter for the opposite, and the setting.
+- `missing` **Open subagents and side chats in** (common). Task rows open the child thread in the main view only (`app.transcript`); there is no side panel for threads.
+- `missing` **Open threads at your last message** (niche). The transcript always opens at the end (`app.transcript`).
+- `missing` **Tool calls in chat** (common). Fixed: finished runs fold their steps; edits and failures stay visible (`app.transcript`; design rule "Summary before detail", `docs/design/README.md` §2.3). No Show all / Hide successful / Hide all / Zen choice.
+- `missing` **Screen reader announcements** (niche). No live-region announcements or window-title status.
+
+### Diffs & pull requests
+
+- `partial` **Diff display defaults** (common). The diff panel's stacked/split, wrap and whitespace toggles persist in `settings.json` (`crates/mikage-ui/src/preferences.rs`), whitespace is hidden by default and files start collapsed (`app.inspector`). Missing: settings rows for these, the Default diff file state choice, and the Blue & orange diff colours.
+- `missing` **Open panels proactively** (niche). The diff panel opens only on request.
+- `missing` **Open pull requests in <App>** (niche). No pull request view.
+
+### Keybindings
+
+- `missing` **Keybindings editor** (core). Shortcuts are hard-coded in the key handler (`crates/mikage-ui/src/view.rs`, `:285`); keycaps are shown next to actions but cannot be changed or listed.
+
+### Voice
+
+- `missing` **Transcription** (common). No dictation.
+- `missing` **Read aloud** (niche). No speech output.
+
+### Threads
+
+- `missing` **New project defaults** (common). Add project opens the native folder dialog at its default location (`app.project.open`); no start folder or clone layout.
+- `partial` **Default model and fallback** (core). Picker choices made on the hero apply to the next thread (`app.picker`), but they are not saved across launches, the default harness is hard-coded to `claude-code` (`crates/mikage-ui/src/lib.rs`), and there is no fallback model or project override.
+- `partial` **Default permissions** (core). Each thread can switch the agent's mode (`picker-mode`, `harness.config`) and approvals are answered per request (`approval.request`). Missing: a default mode for new threads and project overrides; the agent's own mode names stand in for Supervised / Auto-accept edits / Auto / Full access.
+- `partial` **Default workspace** (core). Every user thread gets its own worktree (`thread.create`); only delegated tasks can share a checkout (`Workspace::Shared`, `crates/mikage-protocol/src/workspace.rs`). Missing: "Current checkout" for user threads and the setting.
+- `missing` **Snooze options** (common). No snooze.
+- `missing` **Usage limits** (common). Usage limits are not detected; a run that hits one just fails.
+- `missing` **Auto-settle** (core). Threads settle only by hand (`app.sidebar.settle`, `thread.close`).
+- `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); no generated text.
+- `missing` **Suggest next prompt** (niche). No prompt suggestions.
+- `missing` **Thread title instructions and response streaming** (niche). Titles are not generated; output always streams live (`run.stream`).
+- `missing` **Compact idle threads** (niche). No compaction control; harnesses compact on their own.
+
+### Agents panes (brief)
+
+- `partial` **Providers** (core). Harnesses are configured in `DIR/harnesses.toml` (program, args, driver, env, exposure, instructions; `server.harness-config`, `src/harness_config.rs`) and probed at startup with status, version, sign-in methods and model catalog (`harness.probe`); the picker rail lists them and the composer strip says "Sign in to NAME" (`harness.unauthenticated`). Missing: a Providers pane with status, version and "Checked … ago", Refresh, adding or editing instances from the app, account sign-in/out, per-model enable and custom models, health-check interval, and auto-update.
+- `missing` **Tools (MCP servers)** (common). mikage serves only its own tools over its MCP listener (`mcp.listener`, invariant 8); agents keep using MCP servers from their own config. No user-added MCP servers or "Found in your agents" import.
+- `missing` **Browser** (common). No in-app browser.
+- `missing` **Devices** (niche). No simulator or emulator support.
+- `missing` **SnapShots** (niche). No screen capture for prompts.
+
+### Projects and project settings
+
+- `partial` **Projects list** (core). Projects appear grouped in the sidebar and in the hero project menu (`app.sidebar`, `app.project.open`). Missing: a Projects pane listing each project with path, the import row and Default actions.
+- `partial` **Add project** (core). "Local folder" via ⌘O / `add-project` and the native dialog (`app.project.open`, `project.open`); `No project` scratch threads (`project.scratch`). Missing: "New project" (create a folder and `git init`), "Git URL" and "GitHub repository" clone.
+- `missing` **Project page** (core). Projects are named after the repository directory and cannot be renamed, pinned, archived or given per-project defaults (`project.open`; no project command beyond `OpenProject` in `crates/mikage-protocol/src/command.rs`).
+- `missing` **Project icon picker** (common). Projects show an automatic monogram chip only.
+- `missing` **Remove project** (core). No command removes a project.
+- `missing` **Project actions (scripts)** (core). Only `.mikage.toml` `setup` commands, which run once when a worktree is created (`worktree.setup`, `crates/mikage-orchestration/src/setup.rs`). No named actions, top-bar runner, keybindings, preview URL, run-on-settle or stop-on-settle.
+- `partial` **<cli>.json project file** (core). `.mikage.toml` at the worktree root with `setup = [...]` only, rejecting unknown fields (`crates/mikage-orchestration/src/setup.rs`, `worktree.setup`); a parse error fails the worktree. Missing: icon path, default workspace, submodules, sparse patterns, ignored repositories, worktree layout commands, scripts, and "Inherited from the repository's file" in settings.
+- `missing` **Import actions from <cli>.json** (common). No actions to import into.
+
+### Source control & issues
+
+- `missing` **Repository defaults** (common). No automatic pull or merge.
+- `missing` **Version control and hosts** (common). Git is assumed; no detected tools, host sign-in or issue trackers.
+- `partial` **Commit and pull request writing** (common). Commit uses the thread title or a typed message (`worktree.commit`). Missing: generated messages following repository conventions, Conventional Commits, custom instructions, a writer model, and review guides.
+
+### Worktrees and cleanup
+
+- `missing` **Worktree location** (core). Worktrees always go to `DIR/worktrees/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`, `:345`).
+- `partial` **Start new worktrees from remote** (common). A thread can start from any branch, tag or commit, including remote branches offered by the branch picker (`thread.create`, `app.composer.branch`). Missing: fetching and defaulting to the base branch's tracked remote, and the switch.
+- `missing` **Worktree submodules** (niche). `git worktree add` does not populate submodules.
+- `partial` **Worktree branch naming** (common). Every branch is `mikage/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`). Missing: a custom prefix, semantic names from the first message, and custom instructions.
+- `partial` **Worktree cleanup rules** (core). Settling a thread removes its worktree with `--force` unless another open thread shares it, keeping the branch (`thread.close`, `worktree.remove`). Missing: the rules (deleted threads, merged, inactive N days, settled after N days, unchanged), keeping worktrees with local changes (today uncommitted work is discarded), and project overrides.
+- `missing` **Fast worktree checkout** (niche). Plain `git worktree add`.
+
+### Scheduled tasks
+
+- `missing` **Scheduled tasks list and empty state** (core). No scheduled tasks.
+- `missing` **Task form** (core). No scheduled tasks.
+- `missing` **Destination** (core). No scheduled tasks.
+- `missing` **Workspace** (core). No scheduled tasks.
+- `missing` **Schedule types** (core). No scheduler.
+- `missing` **Gate script** (common). No scheduled tasks.
+- `missing` **Validation** (common). No scheduled tasks.
+- `missing` **Row actions** (core). No scheduled tasks.
+- `missing` **Run behaviour** (core). No scheduled tasks.
+
+### Webhooks
+
+- `missing` **Webhook trigger** (core). No HTTP endpoint other than WebSocket and the loopback MCP listener.
+- `missing` **Webhook filters** (common). No webhooks.
+- `missing` **Webhook age, dedupe and coalescing** (niche). No webhooks.
+- `missing` **Webhook signature** (common). No webhooks.
+- `missing` **Deliveries log** (common). No webhooks.
+
+### Workflows (Labs)
+
+- `missing` **Workflows** (niche). No workflow engine.
+
+### Connections
+
+- `missing` **Environments** (core). The app talks to one server at `MIKAGE_ADDRESS` (`app.connect`); there is no list of machines, no linking and no renaming.
+- `partial` **Sharing & access** (core). Clients authenticate with the bearer token in `DIR/token` (`server.auth`); the WebSocket can bind any `--address` and MCP is loopback-only with per-session tokens (`mcp.listener`, `mcp.credentials`). Missing: the pane (version, network access, MCP URL for outside agents), pairing links, the authorized-clients list and revocation.
+- `missing` **Secrets** (niche). No secret providers.
+
+### Maintenance and diagnostics
+
+- `missing` **Provider update checks** (common). Probes record the installed version only (`harness.probe`); ACP adapters launched with `npx -y` fetch their package on start (`server.harness-config`).
+- `different` **Continue threads after restarts** (common). After a restart running runs fail with `server restarted` and sessions end, by design (AGENTS.md invariant 5, `server.recover`); queued runs stay queued. mikage does not resume interrupted turns.
+- `missing` **Background activity** (niche). Probes run once at startup and after a non-ready session; no power policy.
+- `missing` **Keep awake while agents work** (common). Nothing holds a sleep assertion.
+- `missing` **Artifacts and logs retention** (niche). Session logs in `DIR/logs` are never deleted (`server.logs`).
+- `missing` **Cleanup now** (niche). No cleanup command.
+- `partial` **Diagnostics** (common). Per-session agent stderr in `DIR/logs/SESSION.log` and server stderr in `DIR/serve.log` (`server.logs`); failures appear in the banner (`app.errors`). Missing: a Diagnostics page with resource monitor, process table, live logs, recent failures and trace export.
+
+### Labs
+
+- `missing` **Labs warning gate** (common). No Labs pane.
+- `missing` **Labs toggles** (niche). No experimental flags.
+
+### About and updates
+
+- `missing` **About** (common). The app shows no version; `CARGO_PKG_VERSION` is used only in the ACP `initialize` (`crates/mikage-provider-acp/src/acp.rs`). No licenses page.
+- `missing` **Update track** (common). No release channels.
+- `missing` **Update everything** (core). mikage does not update itself. The nearest behaviour: the app replaces a server of a different build with its own (`app.connect`).
+- `missing` **Provider CLI updates** (common). `npx -y` adapters run the latest package; installed CLIs are never updated.
+
+### Archive
+
+- `partial` **Archived threads** (common). Settled (closed) threads sit on the `Settled N` shelf in the sidebar (`app.sidebar`, `app.sidebar.settle`; `crates/mikage-ui/src/component/sidebar.rs`). Missing: an Archive pane with search, unarchive (closed threads cannot reopen, `thread.close`) and delete.
+
+### Data import and export
+
+- `missing` **Import projects and their threads** (common). No import of agent history.
+- `missing` **Theme export and import** (niche). No themes to export.
+- `missing` **Browser cookie import** (niche). No in-app browser.
+- `done` **No export of threads or settings** (niche). Everything lives in `DIR` (`mikage.db`, `token`, `harnesses.toml`, `logs`); the store migrates older schemas forward on open and keeps a `VACUUM INTO` copy as `mikage.db.vN` first (`crates/mikage-storage/src/store.rs`; `server.recover`, `app.connect`). There is no thread export either.
+
+Platform
+--------
+
+The server process, transport, CLI, storage, access control, remote access, desktop shell and packaging. Spec: [spec/platform.md](spec/platform.md).
+
+### Server process
+
+- `partial` **Single server per data directory** (core). The app attaches to whatever answers on `MIKAGE_ADDRESS` and replaces a server of another build (`app.connect`, crates/mikage-ui/src/backend.rs). But `mikage serve` takes no lock on `DIR`: `Store::open` (crates/mikage-storage/src/store.rs) opens `mikage.db` unconditionally, so a second `serve --data DIR --address OTHER` runs two orchestrators on one log (flows.md Gaps #1). No "already running" error and no hint about `pair` or another `--data`.
+- `done` **Default port and binding** (core). `serve --address` defaults to loopback `127.0.0.1:7271` (src/lib.rs, src/subcommand/serve.rs) and binds any interface given; `--mcp-address` defaults to `127.0.0.1:0` (src/lib.rs); flow `server.serve`. Differences: no env var for the CLI (the app reads `MIKAGE_ADDRESS`, backend.rs), no automatic fallback port (a taken port fails with ``failed to bind``), no `--lan` shorthand (see LAN pairing).
+- `partial` **Foreground start opens the browser** (core). mikage has no browser app; the equivalent is "start the server and open the client". The desktop app spawns `mikage serve` when none answers (`app.connect`, backend.rs), and `mikage run` / `thread new` default the repository to the cwd (src/subcommand/run.rs, thread/new.rs). Missing: a `mikage [PATH]` (or `mikage open PATH`) that starts or attaches the server, opens PATH as a project and launches/focuses the desktop app on it; `serve` prints no pairing details.
+- `n/a` **One-time bootstrap secrets over a file descriptor** (niche). The app and server share the `0600` token file in the data directory (`server.auth`, crates/mikage-server/src/token.rs); there is no launch secret to hand over.
+- `partial` **Server lifecycle stream and heartbeat** (core). `Subscription` reconnects with 1–30 s backoff and resubscribes after the last applied sequence (`server.subscribe`, crates/mikage-client/src/subscription.rs); the handshake carries `mikage-build` and `mikage-pid` and the app replaces a stale build (`app.connect`); the footer shows Connected/Offline (crates/mikage-ui/src/component/sidebar.rs). Missing: any heartbeat (no ping/pong in mikage-server or mikage-client), so a half-open socket after sleep or a network change is never detected; no server-config/lifecycle stream (version, harness config changes); a build mismatch on reconnect is silently refused (subscription.rs) instead of a notice naming which side to update.
+- `different` **Continue threads after restarts** (common). AGENTS.md invariant 5: after a restart running runs fail with `server restarted`, approvals expire and sessions end (`server.recover`, orchestrator.rs). Auto-resume would change that invariant; `run.handoff` and `app.retry` cover the manual path.
+- `missing` **Keep awake while agents work** (common). No sleep inhibition anywhere in crates/ or src/.
+- `missing` **Background activity profiles** (common). mikage's background work is small: harness probes at startup and after a non-ready session (`harness.probe`) and worktree change polling every second (crates/mikage-orchestration/src/timing.rs `poll`). Nothing pauses on idle clients, a locked host or battery.
+- `missing` **Host resource pressure notices** (common). No memory/disk/load sampling; nothing in the sidebar.
+
+### Transport: WebSocket RPC and HTTP
+
+- `done` **WebSocket RPC at /ws** (core). One WebSocket per client authenticated by `Authorization: Bearer` on the upgrade (`server.auth`, crates/mikage-server/src/peer.rs), carrying commands, subscribe and shutdown (`server.commands`, `server.subscribe`). No cookie or ticket flow because there are no browser clients; per-method scopes are tracked under Authorization scopes.
+- `partial` **Every RPC method** (core). 21 command types plus `subscribe` and `shutdown` (`server.commands`) against 281 methods. Present in kind: orchestration dispatch, diff, files, branches, harnesses. Absent namespaces: server/config, auth and access, projects fs read/write/search, vcs/git, provider install/auth, terminal (mikage runs terminals in the app, crates/mikage-ui/src/pty.rs), preview, device, PRs, issues.
+- `partial` **Orchestration commands** (core). Receipted commands exist (`server.receipts`, Invariant 1): create/close/rename/pin/unpin/view thread, send/prompt/cancel, resolve, configure, delegate, message, commit, rewind, open-project, start/end-session. Missing: archive/unarchive/delete, snooze, mark-unread, pin reorder, tags/groups, fork, provider switch, queue resume, PR/issue link and watch, force-stop, workspace move.
+- `partial` **HTTP routes** (core). The WS listener answers only the upgrade; MCP has its own loopback port with `/mcp` (`mcp.listener`, crates/mikage-mcp/src/listener.rs). Most reference routes serve its web app, OAuth, Connect, guests and voice; the ones mikage needs are a pre-auth environment descriptor, a pairing exchange and (later) attachment upload.
+- `missing` **Environment descriptor** (common). Identity is only `mikage-build` and `mikage-pid` returned after a successful bearer handshake (peer.rs); no stable environment id or name.
+- `different` **Static web app and dev proxy** (common). AGENTS.md: mikage is a native control plane whose server "serves the desktop app and CLI over a WebSocket"; the browser build runs only against the demo `Remote` (AGENTS.md, `crates/mikage-web`).
+- `partial` **Attachment and asset URLs** (common). Attachments are absolute paths on the server's filesystem, checked to exist when queued (crates/mikage-orchestration/src/orchestrator.rs; `run.send`, `app.composer.attach`). Works only when client and server share a disk; no upload, no server-owned `attachments/` directory, no URLs for images in the transcript.
+
+### CLI
+
+- `partial` **Command tree and global flags** (core). clap tree `mikage [--data DIR] {serve, run, thread, mcp-bridge}` with `--help` and `--version` (src/arguments.rs, src/subcommand.rs). Missing: `--completions`, `--log-level`, an env var for `--data` in the CLI (only the app reads `MIKAGE_DATA`, backend.rs), and the access/service/maintenance commands (see below).
+- `partial` **Root/start flags** (core). `serve --address --mcp-address` (src/subcommand/serve.rs). Missing: `--lan`, `--log-ws-events`, a positional cwd / auto-create project, port and host env vars. `--no-browser`, `--mode`, `--dev-url`, `--bootstrap-fd` have no meaning for a native client.
+- `partial` **Every subcommand with its arguments and flags** (core). Present: `serve`, `run`, `mcp-bridge`, `thread {approve, cancel, close, config, list, new, pin, rename, rewind, send, show, unpin, watch}` (src/subcommand/thread.rs, flows `cli.*`). Missing from this area: `pair`, `auth {pairing, session}`, `environment {name, link, list, unlink}`, `mcp url`, `project {add, remove, rename}`, `status`, `up`, `service`, `update`, `install`, `uninstall`, `doctor`, `trace summary`, `open`/`app`. (`workflow`, `theme`, `connect`, `policy`, `feedback`, `triage`, `browser` are out of scope or other areas.)
+- `partial` **Thread scripting exit codes** (common). `thread send` queues and returns the run id; `thread watch` streams until runs finish (src/subcommand/thread/watch.rs) but always exits 0. Missing: `send --wait` printing the reply, exit 1 on failed/cancelled, exit 2 when an approval or question waits, `-` for stdin, `thread list` showing `needs input`, `thread send` answering a pending question.
+- `missing` **Observed CLI output copy** (common). None of `status`, `pair`, `mcp url`, `service status`, `trace summary`, `environment name` exist.
+- `missing` **Shell completions and wizard mode** (niche). No `clap_complete`; no wizard.
+- `different` **`BROWSER` shim** (niche). The in-app browser panel it targets is deferred, and its plumbing with it ([roadmap](roadmap.md#out-of-scope)).
+
+### Persistence and migrations
+
+- `done` **Data directory layout** (core). `--data DIR` (default platform data dir + `mikage`, src/arguments.rs) holds `mikage.db`, `token`, `harnesses.toml`, `logs/SESSION.log`, `worktrees/ID` (orchestrator.rs) and `serve.log` (`server.serve`, `server.logs`). App settings live apart in `MIKAGE_CONFIG` (`app.settings`). Not present: an attachments dir, a pid/address file, a CLI env var.
+- `done` **SQLite event store with command receipts** (core). AGENTS.md Invariant 1; `server.receipts` (orchestrator.rs `receipts`, store.rs `receipt`), `storage.integrity`.
+- `done` **Numbered forward migrations** (core). `migrations::MIGRATIONS` (crates/mikage-storage/src/migrations.rs) run in one transaction after a `VACUUM INTO PATH.vN` backup (store.rs); unknown versions are refused with ``database `PATH` has schema version `N`, but this mikage reads `4` to `5` `` and the app banner shows it (`storage.integrity`, `app.connect`); fixtures per version guard stored shapes. Not present: progress reporting for long migrations.
+- `n/a` **V1 to V2 database migration** (niche). A one-off split of the reference's own database; mikage migrates its one database in place (`storage.integrity`).
+- `missing` **Storage cleanup rules** (common). `logs/SESSION.log`, `logs/SESSION.ts`, the append-only `serve.log` and every `mikage.db.vN` backup grow forever; no rule, no Delete now.
+- `missing` **Reclaim database space** (common). No `VACUUM` outside migration backups; no free-page accounting.
+- `missing` **`<cli> doctor` repair** (common). No such command.
+- `partial` **settings.json hot reload** (common). Server configuration is `harnesses.toml`, read once by `serve` (`server.harness-config`, src/harness_config.rs); the app's `settings.json` is read at launch and a bad file shows ``failed to parse settings `PATH` `` (`app.settings`). Missing: a server settings file, reload on save, running on defaults while invalid.
+
+### Auth, pairing and access control
+
+- `missing` **Pairing page** (core). No pairing: a second device must copy `DIR/token` by hand (`server.auth`), and the app only reads the token from its own data directory (backend.rs). mikage's form would be a native "Connect to a server" screen (address + code, or a pasted `mikage://pair?…` link).
+- `missing` **Pairing tokens** (core). None.
+- `missing` **Authorization scopes** (core). One bearer token grants every command including `shutdown` (peer.rs, `server.shutdown`).
+- `partial` **Sessions** (core). A single static 32-hex token per data directory, mode `0600`, reused forever (crates/mikage-server/src/token.rs). Missing: per-client credentials with label, device, last seen, expiry after 30 idle days, revocation, `auth session issue` for headless clients.
+- `missing` **Sharing & access page** (core). Settings has only General and Appearance (crates/mikage-ui/src/pane.rs; `--scene settings` tree shows `settings-general`, `settings-appearance`); the footer tooltip shows only `Connected · 127.0.0.1:7271`.
+- `missing` **Authorized clients list** (core). None.
+- `missing` **Create pairing link dialog** (core). None.
+- `n/a` **Connect device approval** (common). Part of the vendor-hosted relay; mikage is not a service ([roadmap](roadmap.md#out-of-scope)).
+- `missing` **Outside agents over OAuth MCP** (common). The MCP listener refuses non-loopback binds and any `Origin` header, and accepts only tokens issued to live sessions (crates/mikage-mcp/src/listener.rs; `mcp.credentials`), so a Claude Code or Codex started outside mikage cannot use its tools. No `mcp url`.
+- `missing` **MCP events for bots** (niche). None.
+- `different` **Guest links** (niche). Relay-backed sharing, out of scope because mikage is not a service ([roadmap](roadmap.md#out-of-scope)).
+
+### Remote access
+
+- `n/a` **Connect (hosted relay)** (core). Vendor-hosted relay and account service; mikage is not a service ([roadmap](roadmap.md#out-of-scope)).
+- `n/a` **Add a machine without signing in on it** (niche). Connect account flow (hosted relay).
+- `n/a` **Connect diagnostics** (common). Diagnoses the hosted relay's stages; direct routes are covered by Lifecycle heartbeat and Multiple routes.
+- `n/a` **Publish agent activity** (common). Feeds the vendor relay's push and Live Activity service.
+- `partial` **LAN pairing** (core). `serve --address 0.0.0.0:7271` binds any interface and the app honours `MIKAGE_ADDRESS` (backend.rs), but the bearer token must be copied by hand, traffic is plain `ws://`, and the app reads the token from its local data dir, so it cannot hold credentials for a remote host. The MCP listener stays loopback by design (`mcp.listener`).
+- `missing` **Tailscale HTTPS** (common). No TLS on either listener; the client speaks only `ws://`.
+- `missing` **`<cli> up` setup** (core). None.
+- `missing` **Desktop-managed SSH environments** (common). None; planned as [ideas.md](ideas.md) "Single-binary remotes" (`mikage remote add HOST`, `serve --stdio` over ssh).
+- `n/a` **WSL backend** (niche). Windows-only; mikage builds and tests on macOS and Linux (docs/flows.md "Verification layers"; Unix modes in token.rs).
+- `different` **Preview tunnel and port forwarding** (common). Exists to load the in-app browser for remote hosts; browser preview is deferred ([roadmap](roadmap.md#out-of-scope)).
+
+### Multiple environments and machines
+
+- `missing` **Environments page (map and list)** (core). The app talks to exactly one server, `MIKAGE_ADDRESS` (backend.rs); State is not keyed by server.
+- `missing` **Add Environment (remote link)** (core). None.
+- `missing` **Saved environment rows** (core). None.
+- `missing` **Multiple routes with failover** (common). None.
+- `different` **Load balancing** (niche). Out of scope: one server per machine, with delegation to linked machines for spreading work ([roadmap](roadmap.md#out-of-scope)).
+- `missing` **Local environment off (remote-only desktop)** (niche). The app always attaches to or starts a local server (`app.connect`).
+- `missing` **Linked environments** (common). None; the orchestrator never talks to another mikage server.
+- `missing` **Link several machines** (niche). None.
+- `missing` **Read a linked machine's thread** (niche). None.
+- `missing` **Continue on another machine (thread handoff)** (common). None; [ideas.md](ideas.md) sketches it as a session bundle plus a push of the thread branch.
+- `missing` **Agent delegation to linked machines** (common). `delegate_task` starts child threads only on the local server (`mcp.delegate_task`).
+
+### Desktop shell
+
+- `missing` **Application menu** (core). mikage-ui installs no native menu bar (no `native_menu` use in crates/mikage-ui/src); shortcuts live in the app (⌘, ⌘B ⌘K ⌘N ⌘O, docs/design/README.md §12). The design adopts "native tooltips and menus" (docs/design/README.md), and Rune ships a `native_menu` module.
+- `n/a` **Quit confirmation** (common). Quitting is harmless in mikage: the app starts `serve` in its own process group (backend.rs `process_group(0)`) and agents keep running without a client.
+- `done` **No tray icon; dock badge** (common). Badge = threads with a pending approval, cleared at zero (crates/mikage-ui/src/state.rs; `app.notify`). No tray icon, as in the reference.
+- `partial` **Single instance and window lifecycle** (core). Closing the window leaves the server and agents running (`app.connect`, which is better than the reference stopping its local server). Missing: a single-instance lock, so a second launch opens a second window and a second `Backend`; links are not forwarded to the first instance. Rune has `open_url::instance`.
+- `missing` **Deep links (`<scheme>://`)** (common). No URL scheme; `tx.open_url` is used only for outgoing links (component/transcript.rs).
+- `missing` **Prompt and thread links** (common). None.
+- `different` **Default browser (macOS)** (niche). Opens links in the in-app browser panel, which is deferred ([roadmap](roadmap.md#out-of-scope)).
+- `partial` **Open a folder from the terminal** (common). `mikage thread new --repository DIR` opens the project over the socket and the app shows it live (`cli.thread-new`, `project.open`); ⌘O opens a folder in the app. Missing: `mikage app PATH` to open and focus it, and dropping folders on the sidebar (adopted in docs/design/README.md; Rune has file drop, unused).
+- `missing` **Bundled CLI install** (common). No app bundle exists to carry a CLI; both binaries are built from source (`just app`).
+- `missing` **Desktop auto-update** (core). No updater and no release feed (.github/workflows has only ci.yaml and web.yaml).
+- `missing` **Update everything button** (core). None. Closest: the app replaces a running server of another build at launch (`app.connect`).
+- `missing` **Update track (Stable/Nightly)** (common). None.
+- `n/a` **Custom frontend** (niche). The frontend is a native Rune binary, not web code a dev server could replace.
+- `partial` **Startup recovery window** (common). When the spawned server exits the banner shows `mikage server stopped: ` and the last `error:` from `DATA/serve.log`, including the schema-version refusal; other failures name `serve.log` (`app.connect`, backend.rs). Missing: the full server output, Copy details, a releases link and an update check.
+- `partial` **System notifications** (core). While unfocused, approvals post "Needs approval: TITLE", root runs post the answer's first line or "Failed: MESSAGE", clicks select the thread (crates/mikage-ui/src/alert.rs; state.rs; `app.notify`). Missing: a Settings toggle (and per-kind choice), a distinct "Input needed" for questions (they post "Needs approval"), usage-limit alerts, and copy for denied notification permission.
+- `different` **Desktop UI languages** (niche). Out of scope: the copy is one voice in English (docs/design/README.md §3, [roadmap](roadmap.md#out-of-scope)).
+- `n/a` **macOS permissions helper** (niche). Serves screen recording and accessibility for browser and device automation, both deferred or out of scope ([roadmap](roadmap.md#out-of-scope)).
+
+### Mobile (brief)
+
+- `missing` **Mobile app** (common). None; planned as [ideas.md](ideas.md) "One UI on every surface" (the same Rune app on iOS/Android) and planned after pairing and scopes ([roadmap milestone 24](roadmap.md#24-several-machines)).
+- `n/a` **Push notifications and Live Activities** (common). Needs a vendor-held APNs/FCM sender, i.e. a hosted relay ([roadmap](roadmap.md#out-of-scope)). Local notifications while the app runs come with Mobile app.
+- `different` **Home Screen widgets** (niche). Out of scope: they would follow the mobile app ([roadmap](roadmap.md#out-of-scope)).
+
+### MCP tools exposed to agents
+
+- `done` **Per-session MCP server** (core). Streamable HTTP at `http://127.0.0.1:PORT/mcp`, a token per session revoked when it ends, a stdio bridge for agents without HTTP MCP (`mcp.listener`, `mcp.credentials`, `mcp.bridge`, `cli.mcp-bridge`; AGENTS.md invariant 8; crates/mikage-mcp/src/listener.rs, credentials.rs, bridge.rs). Contextual hiding is moot with mikage's small tool set.
+- `done` **Deferred tool exposure** (common). `exposure = "proxy"` lists only `cancel_task`, `delegate_task`, `tool_search` (at most 10 results, crates/mikage-mcp/src/registry.rs) and `tool_call` (`mcp.exposure`). Not present: a dynamic mode that adds found tools to the list, and an always-load hint.
+- `partial` **Tool access by mode** (core). Each call resolves the caller session's thread and project from its token, and tools act only within the caller's project and task family (crates/mikage-tools/src/lib.rs `descends`; `mcp.send_message`, `mcp.cancel_task`); failures are tool errors, not protocol errors (lib.rs `failure`). Missing: the caller's permission mode as a ceiling, e.g. a plan-mode or read-only session can `delegate_task` a child that runs with full access.
+- `partial` **Every tool with its parameters** (core). 5 tools (`delegate_task`, `cancel_task`, `list_threads`, `read_thread`, `send_message`; crates/mikage-tools/src/lib.rs) plus `tool_search`/`tool_call`, against 105. Most missing toolkits belong to other areas (worktrees, PRs, issues, preview, workflows). Platform-relevant gaps: `task_status`, `thread_wait`, `send_to_user`, `request_secret`, `environment_read`, `mcp_servers_read`.
+- `missing` **User MCP servers for agents** (common). Sessions get only mikage's own server (crates/mikage-provider-acp/src/acp.rs; Pi via env in crates/mikage-provider-pi/src/pi.rs). User servers come only from each harness's own config.
+
+### Telemetry, privacy and diagnostics
+
+- `n/a` **Product usage telemetry** (core). Vendor analytics to the vendor's ingest host; mikage has no hosted service ([roadmap](roadmap.md#out-of-scope)) and sends nothing off the machine.
+- `n/a` **Relay connection traces** (niche). Hosted relay tracing.
+- `partial` **Diagnostics page** (common). Agent stderr goes to `DIR/logs/SESSION.log` and the app-started server's stderr to `DIR/serve.log` (`server.logs`); `harness.probe` errors appear in the picker. No UI for logs, processes or resources.
+- `missing` **Server trace file and `trace summary`** (common). No `tracing` dependency; the server `eprintln!`s errors (crates/mikage-server/src/server.rs).
+- `missing` **OpenTelemetry export** (niche). None.
+- `n/a` **Agent feedback** (niche). Sends reports to the vendor's team.
+- `missing` **Triage helper** (niche). None.
+- `missing` **Labs gate** (common). mikage has no experimental features behind toggles, so there is nothing to gate yet.
+- `missing` **Open source licenses** (niche). No notices page or generated license list.
+
+### Managed policy
+
+- `different` **Machine-wide managed policy** (niche). Out of scope: a single-user tool on machines its user owns has no fleet to manage ([roadmap](roadmap.md#out-of-scope)).
+
+### Packaging, install, updates and background service
+
+- `missing` **CLI install scripts and npx** (core). No releases: CI builds and tests only (.github/workflows/ci.yaml); users build from source.
+- `missing` **Desktop installers** (core). No app bundle, DMG or packages; `just app` runs `target/debug/mikage-ui` with `mikage` beside it.
+- `missing` **Background service** (core). The server runs only as the app's child process or by hand (`app.connect`, `server.serve`). The app already attaches to a same-build server, so a service fits without UI changes.
+- `missing` **OOM protection (Linux)** (niche). None.
+- `missing` **Self-update** (core). None. The app replacing a server of another build (`app.connect`) handles local version skew only.
+- `partial` **Provider CLI updates** (common). `claude-code` and `codex` run through `npx -y @agentclientprotocol/…` adapters (`server.harness-config`), and probes record each agent's version (`harness.probe`). No check against the latest release, no Update now / Update all, no automatic updates.
+- `missing` **Settings scope selector** (common). Settings are per app; there are no per-project or per-environment settings to scope.
+- `missing` **About page** (common). No About pane (pane.rs); the version is only `mikage --version`.
