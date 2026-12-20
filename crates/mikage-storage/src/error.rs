@@ -41,18 +41,20 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: rusqlite::Error,
   },
-  #[snafu(display("failed to migrate database schema"))]
-  SchemaMigrate {
+  #[snafu(display("failed to create database schema"))]
+  SchemaCreate {
     backtrace: Option<Backtrace>,
     source: rusqlite::Error,
   },
   #[snafu(display(
-    "database schema version `{actual}` does not match expected `{expected}`"
+    "database `{path}` has schema version `{actual}`, expected `{expected}`: \
+    remove it to start over"
   ))]
   SchemaVersionMismatch {
     actual: i64,
     backtrace: Option<Backtrace>,
     expected: i64,
+    path: camino::Utf8PathBuf,
   },
   #[snafu(display("failed to query database schema version"))]
   SchemaVersionQuery {

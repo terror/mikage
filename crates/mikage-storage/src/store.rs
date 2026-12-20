@@ -6,21 +6,14 @@ pub struct Store {
 }
 
 impl Store {
-  const BASE: &str = "
+  const SCHEMA: &str = "
     CREATE TABLE events (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-      event TEXT NOT NULL
+      event TEXT NOT NULL,
+      at INTEGER,
+      command_id TEXT,
+      thread_id TEXT
     ) STRICT;
-  ";
-
-  const BASE_VERSION: i64 = 2;
-
-  const COLUMNS: &str = "
-    ALTER TABLE events ADD COLUMN at INTEGER;
-
-    ALTER TABLE events ADD COLUMN command_id TEXT;
-
-    ALTER TABLE events ADD COLUMN thread_id TEXT;
 
     CREATE TABLE receipts (
       command_id TEXT PRIMARY KEY,
@@ -59,24 +52,7 @@ impl Store {
       VALUES ('epoch', lower(hex(randomblob(16))));
   ";
 
-  const MIGRATIONS: [&str; 2] = [Self::TRANSCRIPTS, Self::COLUMNS];
-
   const SCHEMA_VERSION: i64 = 4;
-
-  const TRANSCRIPTS: &str = "
-    UPDATE events SET event = json_set(
-      json_remove(event, '$.response'),
-      '$.transcript',
-      json(CASE json_extract(event, '$.response')
-        WHEN '' THEN '[]'
-        ELSE json_array(json_object(
-          'type', 'message',
-          'text', json_extract(event, '$.response')
-        ))
-      END)
-    )
-    WHERE json_extract(event, '$.type') IN ('run-completed', 'run-failed');
-  ";
 
   pub fn append(&mut self, at: Timestamp, event: Event) -> Result<Record> {
     Ok(
@@ -209,33 +185,18 @@ impl Store {
     Ok(records)
   }
 
-  fn migrate(connection: &mut Connection, version: i64) -> Result {
-    let transaction = connection.transaction().context(error::SchemaMigrate)?;
+  fn create(connection: &mut Connection) -> Result {
+    let transaction = connection.transaction().context(error::SchemaCreate)?;
 
-    if version == 0 {
-      transaction
-        .execute_batch(Self::BASE)
-        .context(error::SchemaMigrate)?;
-    }
-
-    let applied = version.max(Self::BASE_VERSION) - Self::BASE_VERSION;
-
-    for migration in Self::MIGRATIONS
-      .iter()
-      .skip(usize::try_from(applied).unwrap_or_default())
-    {
-      transaction
-        .execute_batch(migration)
-        .context(error::SchemaMigrate)?;
-    }
+    transaction
+      .execute_batch(Self::SCHEMA)
+      .context(error::SchemaCreate)?;
 
     transaction
       .pragma_update(None, "user_version", Self::SCHEMA_VERSION)
-      .context(error::SchemaMigrate)?;
+      .context(error::SchemaCreate)?;
 
-    transaction.commit().context(error::SchemaMigrate)?;
-
-    Ok(())
+    transaction.commit().context(error::SchemaCreate)
   }
 
   pub fn open(path: &Utf8Path) -> Result<Self> {
@@ -247,16 +208,16 @@ impl Store {
       .context(error::SchemaVersionQuery)?;
 
     ensure! {
-      version == 0
-        || (Self::BASE_VERSION..=Self::SCHEMA_VERSION).contains(&version),
+      version == 0 || version == Self::SCHEMA_VERSION,
       error::SchemaVersionMismatch {
         actual: version,
         expected: Self::SCHEMA_VERSION,
+        path,
       },
     }
 
-    if version < Self::SCHEMA_VERSION {
-      Self::migrate(&mut connection, version)?;
+    if version == 0 {
+      Self::create(&mut connection)?;
     }
 
     connection
@@ -416,71 +377,6 @@ mod tests {
   }
 
   #[test]
-  fn migrate() {
-    let (_dir, path) = tempdir();
-
-    let mut connection = Connection::open(&path).unwrap();
-
-    connection.execute_batch(Store::BASE).unwrap();
-
-    connection
-      .execute_batch(
-        r#"
-          INSERT INTO events (event) VALUES
-            ('{"type":"run-completed","id":"foo","response":"bar","stop_reason":"end-turn"}'),
-            ('{"type":"run-failed","id":"foo","message":"bar","response":""}'),
-            ('{"type":"thread-closed","id":"foo"}');
-        "#,
-      )
-      .unwrap();
-
-    Store::migrate(&mut connection, 2).unwrap();
-
-    let events = connection
-      .prepare("SELECT at, event FROM events ORDER BY sequence")
-      .unwrap()
-      .query_map([], |row| {
-        Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, String>(1)?))
-      })
-      .unwrap()
-      .collect::<Result<Vec<_>, _>>()
-      .unwrap();
-
-    assert_eq!(
-      events,
-      [
-        (
-          None,
-          r#"{"type":"run-completed","id":"foo","stop_reason":"end-turn","transcript":[{"type":"message","text":"bar"}]}"#.into(),
-        ),
-        (
-          None,
-          r#"{"type":"run-failed","id":"foo","message":"bar","transcript":[]}"#.into(),
-        ),
-        (None, r#"{"type":"thread-closed","id":"foo"}"#.into()),
-      ],
-    );
-
-    assert_eq!(
-      connection
-        .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
-        .unwrap(),
-      4,
-    );
-
-    assert_eq!(
-      connection
-        .query_row(
-          "SELECT length(value) FROM metadata WHERE key = 'epoch'",
-          [],
-          |row| row.get::<_, i64>(0),
-        )
-        .unwrap(),
-      32,
-    );
-  }
-
-  #[test]
   fn outbox() {
     let (_dir, path) = tempdir();
 
@@ -630,12 +526,13 @@ mod tests {
       assert_eq!(
         Store::open(&path).err().unwrap().to_string(),
         format!(
-          "database schema version `{version}` does not match expected `4`"
+          "database `{path}` has schema version `{version}`, expected `4`: \
+          remove it to start over"
         ),
       );
     }
 
-    case(1);
+    case(2);
     case(5);
   }
 }

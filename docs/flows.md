@@ -313,16 +313,16 @@ Coverage:
 - `crates/mikage-provider-acp/src/agent.rs::group`
 - `crates/mikage-provider-pi/src/rpc.rs::group`
 
-**`storage.integrity`** Reject invalid events and unknown schemas.
+**`storage.integrity`** Reject invalid events and other schemas.
 
 Behaviour:
 
 - Every event is applied to a copy of the state before it is written; an event
   that does not apply is not stored and the command fails with the state error,
   for example ``thread `ID` is closed`` or ``session `ID` has a running run``.
-- A database whose schema version is not 0 or 2 to 4 fails to open with ``
-  database schema version `N` does not match expected `4` ``. Versions 2 and 3
-  migrate forward.
+- A new database gets the current schema, version 4. There are no migrations:
+  a database with any other version fails to open with ``database `PATH` has
+  schema version `N`, expected `4`: remove it to start over``.
 - In debug builds, after every orchestrator commit `State::check` asserts that
   no approval is pending outside a running run of its session and that no
   thread has two running runs; a violation panics with `commit broke an
@@ -333,7 +333,6 @@ Verify: unit only.
 Coverage:
 
 - `crates/mikage-storage/src/store.rs::invalid_events_are_not_persisted`
-- `crates/mikage-storage/src/store.rs::migrate`
 - `crates/mikage-storage/src/store.rs::schema_version_mismatch`
 - `crates/mikage-protocol/src/state.rs::errors`
 - `crates/mikage-protocol/src/state.rs::check`
