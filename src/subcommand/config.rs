@@ -11,13 +11,8 @@ mod unset;
 pub(crate) struct Config {
   #[command(subcommand)]
   action: Action,
-  #[arg(
-    long,
-    default_value = ADDRESS,
-    global = true,
-    help = "Connect to server at <SERVER>"
-  )]
-  server: SocketAddr,
+  #[command(flatten)]
+  server: ServerArguments,
 }
 
 #[derive(Parser)]
@@ -71,19 +66,13 @@ impl Config {
   }
 
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let remote = Remote::connect(self.server, data).await?;
+    let remote = self.server.connect(data).await?;
 
     match self.action {
-      Action::Get(get) => get.run(&remote),
-      Action::List(list) => list.run(&remote),
-      Action::Log(log) => {
-        log.run(&remote);
-        Ok(())
-      }
-      Action::Schema(schema) => {
-        schema.run();
-        Ok(())
-      }
+      Action::Get(get) => get.run(remote).await,
+      Action::List(list) => list.run(remote).await,
+      Action::Log(log) => log.run(remote).await,
+      Action::Schema(schema) => schema.run(remote).await,
       Action::Set(set) => set.run(remote).await,
       Action::Unset(unset) => unset.run(remote).await,
     }

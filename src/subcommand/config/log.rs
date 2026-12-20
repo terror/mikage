@@ -18,7 +18,8 @@ struct Logged<'a> {
 }
 
 impl Log {
-  pub(crate) fn run(self, remote: &Remote) {
+  #[expect(clippy::unused_async, clippy::unused_async_trait_impl)]
+  pub(crate) async fn run(self, remote: Remote) -> Result {
     let logged = remote
       .changes
       .iter()
@@ -41,7 +42,7 @@ impl Log {
 
     if self.json {
       json(&logged);
-      return;
+      return Ok(());
     }
 
     for Logged {
@@ -58,5 +59,7 @@ impl Log {
         value.map_or_else(|| "-".into(), ToString::to_string),
       );
     }
+
+    Ok(())
   }
 }

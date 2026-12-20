@@ -11,8 +11,9 @@ pub(crate) struct Get {
 }
 
 impl Get {
-  pub(crate) fn run(self, remote: &Remote) -> Result {
-    Config::check(remote, self.scope)?;
+  #[expect(clippy::unused_async, clippy::unused_async_trait_impl)]
+  pub(crate) async fn run(self, remote: Remote) -> Result {
+    Config::check(&remote, self.scope)?;
 
     let resolved = remote
       .state

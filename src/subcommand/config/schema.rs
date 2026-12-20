@@ -7,10 +7,11 @@ pub(crate) struct Schema {
 }
 
 impl Schema {
-  pub(crate) fn run(self) {
+  #[expect(clippy::unused_async, clippy::unused_async_trait_impl)]
+  pub(crate) async fn run(self, _remote: Remote) -> Result {
     if self.json {
       json(&Definition::ALL);
-      return;
+      return Ok(());
     }
 
     for definition in Definition::ALL {
@@ -29,5 +30,7 @@ impl Schema {
         definition.description,
       );
     }
+
+    Ok(())
   }
 }

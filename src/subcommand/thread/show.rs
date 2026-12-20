@@ -23,7 +23,8 @@ struct ShownRun<'a> {
 }
 
 impl Show {
-  pub(crate) fn run(self, remote: &Remote) -> Result {
+  #[expect(clippy::unused_async, clippy::unused_async_trait_impl)]
+  pub(crate) async fn run(self, remote: Remote) -> Result {
     let thread = remote.thread(self.thread)?;
 
     let runs = remote

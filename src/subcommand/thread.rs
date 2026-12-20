@@ -18,13 +18,8 @@ mod watch;
 pub(crate) struct Threads {
   #[command(subcommand)]
   action: Action,
-  #[arg(
-    long,
-    default_value = ADDRESS,
-    global = true,
-    help = "Connect to server at <SERVER>"
-  )]
-  server: SocketAddr,
+  #[command(flatten)]
+  server: ServerArguments,
 }
 
 #[derive(Parser)]
@@ -59,23 +54,20 @@ enum Action {
 
 impl Threads {
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let remote = Remote::connect(self.server, data).await?;
+    let remote = self.server.connect(data).await?;
 
     match self.action {
       Action::Approve(approve) => approve.run(remote).await,
       Action::Cancel(cancel) => cancel.run(remote).await,
       Action::Close(close) => close.run(remote).await,
       Action::Config(config) => config.run(remote).await,
-      Action::List(list) => {
-        list.run(&remote);
-        Ok(())
-      }
+      Action::List(list) => list.run(remote).await,
       Action::New(new) => new.run(remote).await,
       Action::Pin(pin) => pin.run(remote).await,
       Action::Rename(rename) => rename.run(remote).await,
       Action::Rewind(rewind) => rewind.run(remote).await,
       Action::Send(send) => send.run(remote).await,
-      Action::Show(show) => show.run(&remote),
+      Action::Show(show) => show.run(remote).await,
       Action::Unpin(unpin) => unpin.run(remote).await,
       Action::Watch(watch) => watch.run(remote).await,
     }

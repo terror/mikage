@@ -15,7 +15,8 @@ struct Listed<'a> {
 }
 
 impl List {
-  pub(crate) fn run(self, remote: &Remote) {
+  #[expect(clippy::unused_async, clippy::unused_async_trait_impl)]
+  pub(crate) async fn run(self, remote: Remote) -> Result {
     let listed = remote
       .state
       .threads()
@@ -29,7 +30,7 @@ impl List {
 
     if self.json {
       json(&listed);
-      return;
+      return Ok(());
     }
 
     for Listed {
@@ -46,5 +47,7 @@ impl List {
 
       println!("{id}  {status:7}  {}", thread.title);
     }
+
+    Ok(())
   }
 }

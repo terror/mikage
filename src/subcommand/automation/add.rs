@@ -1,22 +1,10 @@
 use super::*;
 
 #[derive(Parser)]
-#[command(group(ArgGroup::new("schedule").required(true)))]
+#[command(mut_group("schedule", |group| group.required(true)))]
 pub(crate) struct Add {
-  #[arg(
-    long,
-    group = "schedule",
-    help = "Run once at <AT>, an RFC 3339 timestamp"
-  )]
-  at: Option<Timestamp>,
-  #[arg(
-    long,
-    group = "schedule",
-    help = "Run on 5-field cron expression <CRON> in local time"
-  )]
-  cron: Option<Cron>,
-  #[arg(long, group = "schedule", help = "Run every <EVERY> minutes")]
-  every: Option<NonZeroU32>,
+  #[command(flatten)]
+  cadence: ScheduleArguments,
   #[arg(
     long,
     help = "Run with <HARNESS> [default: the thread's harness, else the \
@@ -43,11 +31,8 @@ impl Add {
   const TITLE: usize = 60;
 
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    let schedule = match (self.at, self.cron, self.every) {
-      (Some(at), _, _) => Schedule::Once { at },
-      (_, Some(expression), _) => Schedule::Cron { expression },
-      (_, _, Some(minutes)) => Schedule::Interval { minutes },
-      (None, None, None) => unreachable!(),
+    let Some(schedule) = self.cadence.schedule() else {
+      unreachable!()
     };
 
     let (project, destination, locked) = if let Some(id) = self.thread {
@@ -59,13 +44,7 @@ impl Add {
         thread.harness.clone(),
       )
     } else {
-      let repository = match self.repository {
-        Some(repository) => repository,
-        None => {
-          Utf8PathBuf::try_from(env::current_dir().context(error::CurrentDir)?)
-            .context(error::CurrentDirUtf8)?
-        }
-      };
+      let repository = self.repository.map_or_else(current_dir, Ok)?;
 
       (
         remote.client.open_project(&repository).await?,

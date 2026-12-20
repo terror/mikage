@@ -8,11 +8,101 @@ pub(crate) struct Run {
   prompt: String,
   #[arg(long, help = "Create thread in <REPOSITORY>")]
   repository: Option<Utf8PathBuf>,
-  #[arg(long, default_value = ADDRESS, help = "Connect to server at <SERVER>")]
-  server: SocketAddr,
+  #[command(flatten)]
+  server: ServerArguments,
 }
 
 impl Run {
+  async fn ask_approval(
+    stdin: &mut Lines<BufReader<Stdin>>,
+    title: &str,
+    input: bool,
+    options: &[ApprovalOption],
+  ) -> Result<ApprovalResponse> {
+    println!("\n{title}");
+
+    for (i, option) in options.iter().enumerate() {
+      println!("  {}. {}", i + 1, option.name);
+    }
+
+    if input {
+      print!("answer (blank to decline): ");
+    } else {
+      print!("choice (blank to decline): ");
+    }
+    io::stdout().flush().ok();
+
+    let answer = stdin
+      .next_line()
+      .await
+      .context(error::Stdin)?
+      .unwrap_or_default();
+
+    Ok(Self::response(input, options, &answer))
+  }
+
+  async fn follow(
+    client: &Client,
+    mut notifications: UnboundedReceiver<Notification>,
+    session: SessionId,
+    run: RunId,
+  ) -> Result<State> {
+    let mut state = State::default();
+
+    let mut stdin = BufReader::new(tokio::io::stdin()).lines();
+
+    loop {
+      tokio::select! {
+        result = tokio::signal::ctrl_c() => {
+          result.context(error::Signal)?;
+          client.cancel(run).await?;
+        }
+        notification = notifications.recv() => {
+          match notification.context(error::ConnectionClosed)? {
+            Notification::Event(record) => {
+              state.apply(&record.event)?;
+
+              if state
+                .runs()
+                .get(&run)
+                .is_some_and(|run| run.state != RunState::Running)
+              {
+                return Ok(state);
+              }
+
+              let Event::ApprovalRequested {
+                id,
+                input,
+                options,
+                session: requester,
+                title,
+                ..
+              } = record.event
+              else {
+                continue;
+              };
+
+              if requester != session {
+                continue;
+              }
+
+              let response =
+                Self::ask_approval(&mut stdin, &title, input, &options).await?;
+
+              client.resolve(id, response).await?;
+            }
+            Notification::Tail(_) => {}
+            Notification::Update(update) => {
+              if update.session == session {
+                Self::print(update);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   fn print(update: Update) {
     match update.event {
       AgentEvent::MessageChunk { text } => {
@@ -23,6 +113,20 @@ impl Run {
       | AgentEvent::ThoughtChunk { .. }
       | AgentEvent::ToolCallUpdate { .. } => {}
       AgentEvent::ToolCall { title, .. } => println!("\n→ {title}"),
+    }
+  }
+
+  fn report(state: &State, thread: ThreadId, run: RunId) {
+    let worktree = &state.threads()[&thread].worktree;
+
+    match &state.runs()[&run].state {
+      RunState::Completed { stop_reason } => {
+        println!("\n{stop_reason:?}: {worktree}");
+      }
+      RunState::Failed { message } => println!("\nfailed: {message}"),
+      RunState::Cancelled | RunState::Queued | RunState::Running => {
+        unreachable!()
+      }
     }
   }
 
@@ -50,18 +154,9 @@ impl Run {
   }
 
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let repository = match self.repository {
-      Some(repository) => repository,
-      None => {
-        Utf8PathBuf::try_from(env::current_dir().context(error::CurrentDir)?)
-          .context(error::CurrentDirUtf8)?
-      }
-    };
+    let repository = self.repository.map_or_else(current_dir, Ok)?;
 
-    let token = Token::load_or_generate(data)?;
-
-    let (client, mut notifications) =
-      Client::connect(self.server, &token.to_string()).await?;
+    let (client, notifications) = self.server.client(data).await?;
 
     let project = client.open_project(&repository).await?;
 
@@ -73,92 +168,11 @@ impl Run {
 
     let run = client.prompt(session, &self.prompt).await?;
 
-    let mut state = State::default();
-
-    let mut stdin = BufReader::new(tokio::io::stdin()).lines();
-
-    loop {
-      tokio::select! {
-        result = tokio::signal::ctrl_c() => {
-          result.context(error::Signal)?;
-          client.cancel(run).await?;
-        }
-        notification = notifications.recv() => {
-          match notification.context(error::ConnectionClosed)? {
-            Notification::Event(record) => {
-              state.apply(&record.event)?;
-
-              if state
-                .runs()
-                .get(&run)
-                .is_some_and(|run| run.state != RunState::Running)
-              {
-                break;
-              }
-
-              let Event::ApprovalRequested {
-                id,
-                input,
-                options,
-                session: requester,
-                title,
-                ..
-              } = record.event
-              else {
-                continue;
-              };
-
-              if requester != session {
-                continue;
-              }
-
-              println!("\n{title}");
-
-              for (i, option) in options.iter().enumerate() {
-                println!("  {}. {}", i + 1, option.name);
-              }
-
-              if input {
-                print!("answer (blank to decline): ");
-              } else {
-                print!("choice (blank to decline): ");
-              }
-              io::stdout().flush().ok();
-
-              let answer = stdin
-                .next_line()
-                .await
-                .context(error::Stdin)?
-                .unwrap_or_default();
-
-              client
-                .resolve(id, Self::response(input, &options, &answer))
-                .await?;
-            }
-            Notification::Tail(_) => {}
-            Notification::Update(update) => {
-              if update.session == session {
-                Self::print(update);
-              }
-            }
-          }
-        }
-      }
-    }
+    let state = Self::follow(&client, notifications, session, run).await?;
 
     client.end_session(session).await?;
 
-    let worktree = &state.threads()[&thread].worktree;
-
-    match &state.runs()[&run].state {
-      RunState::Completed { stop_reason } => {
-        println!("\n{stop_reason:?}: {worktree}");
-      }
-      RunState::Failed { message } => println!("\nfailed: {message}"),
-      RunState::Cancelled | RunState::Queued | RunState::Running => {
-        unreachable!()
-      }
-    }
+    Self::report(&state, thread, run);
 
     Ok(())
   }

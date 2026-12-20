@@ -6,6 +6,13 @@ pub(crate) struct Drivers {
 }
 
 impl Drivers {
+  fn driver(&self, kind: DriverKind) -> &dyn Driver {
+    match kind {
+      DriverKind::Acp => &self.acp,
+      DriverKind::Pi => &self.pi,
+    }
+  }
+
   pub(crate) fn new(group: &Arc<ProcessGroup>) -> Self {
     Self {
       acp: Acp::new(group.clone()),
@@ -19,17 +26,11 @@ impl Driver for Drivers {
     &self,
     request: OpenSession,
   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {
-    match request.harness.driver {
-      DriverKind::Acp => self.acp.open(request),
-      DriverKind::Pi => self.pi.open(request),
-    }
+    self.driver(request.harness.driver).open(request)
   }
 
   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
-    match harness.driver {
-      DriverKind::Acp => self.acp.probe(harness),
-      DriverKind::Pi => self.pi.probe(harness),
-    }
+    self.driver(harness.driver).probe(harness)
   }
 
   fn sign_in(
@@ -37,9 +38,6 @@ impl Driver for Drivers {
     harness: Harness,
     method: String,
   ) -> BoxFuture<'_, mikage_provider::Result> {
-    match harness.driver {
-      DriverKind::Acp => self.acp.sign_in(harness, method),
-      DriverKind::Pi => self.pi.sign_in(harness, method),
-    }
+    self.driver(harness.driver).sign_in(harness, method)
   }
 }

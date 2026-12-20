@@ -1,10 +1,11 @@
-use super::*;
+use {self::server_arguments::ServerArguments, super::*};
 
 mod automation;
 mod config;
 mod mcp_bridge;
 mod run;
 mod serve;
+mod server_arguments;
 mod thread;
 
 #[derive(Parser)]
@@ -34,8 +35,4 @@ impl Subcommand {
       Self::Thread(threads) => threads.run(data).await,
     }
   }
-}
-
-fn json(value: &impl Serialize) {
-  println!("{}", serde_json::to_string(value).unwrap());
 }

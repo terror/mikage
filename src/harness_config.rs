@@ -41,20 +41,36 @@ impl HarnessConfig {
     Ok(
       harnesses
         .into_iter()
-        .map(|(name, config)| Harness {
-          args: config.args,
-          driver: config.driver,
-          enabled: config.enabled,
-          env: config.env,
-          exposure: config.exposure,
-          instructions: config.instructions,
-          label: config.label.unwrap_or_else(|| name.to_string()),
-          name,
-          program: config.program,
-          versions: config.versions,
-        })
+        .map(|(name, config)| config.into_harness(name))
         .collect(),
     )
+  }
+
+  fn into_harness(self, name: HarnessName) -> Harness {
+    let Self {
+      args,
+      driver,
+      enabled,
+      env,
+      exposure,
+      instructions,
+      label,
+      program,
+      versions,
+    } = self;
+
+    Harness {
+      args,
+      driver,
+      enabled,
+      env,
+      exposure,
+      instructions,
+      label: label.unwrap_or_else(|| name.to_string()),
+      name,
+      program,
+      versions,
+    }
   }
 
   pub(crate) fn load(data: &Utf8Path) -> Result<Vec<Harness>> {

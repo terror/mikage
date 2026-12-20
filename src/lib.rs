@@ -1,11 +1,16 @@
 use {
   self::{
-    arguments::Arguments, drivers::Drivers, error::Error,
-    harness_config::HarnessConfig, remote::Remote, subcommand::Subcommand,
+    arguments::Arguments,
+    drivers::Drivers,
+    error::Error,
+    functions::{current_dir, json},
+    harness_config::HarnessConfig,
+    remote::Remote,
+    subcommand::Subcommand,
     tools::Tools,
   },
   camino::{Utf8Path, Utf8PathBuf},
-  clap::{ArgGroup, Parser},
+  clap::{Args, Parser},
   mikage_client::{Client, Feed, Subscription},
   mikage_mcp::{Caller, Credentials, Listener},
   mikage_orchestration::{Orchestrator, Timing, ToolServer},
@@ -36,12 +41,16 @@ use {
     process::ExitCode,
     sync::Arc,
   },
-  tokio::io::{AsyncBufReadExt, BufReader},
+  tokio::{
+    io::{AsyncBufReadExt, BufReader, Lines, Stdin},
+    sync::mpsc::UnboundedReceiver,
+  },
 };
 
 mod arguments;
 mod drivers;
 mod error;
+mod functions;
 mod harness_config;
 mod remote;
 mod subcommand;

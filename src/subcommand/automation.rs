@@ -1,4 +1,4 @@
-use super::*;
+use {self::schedule_arguments::ScheduleArguments, super::*};
 
 mod add;
 mod edit;
@@ -7,18 +7,14 @@ mod pause;
 mod remove;
 mod resume;
 mod run;
+mod schedule_arguments;
 
 #[derive(Parser)]
 pub(crate) struct Automations {
   #[command(subcommand)]
   action: Action,
-  #[arg(
-    long,
-    default_value = ADDRESS,
-    global = true,
-    help = "Connect to server at <SERVER>"
-  )]
-  server: SocketAddr,
+  #[command(flatten)]
+  server: ServerArguments,
 }
 
 #[derive(Parser)]
@@ -41,15 +37,12 @@ enum Action {
 
 impl Automations {
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let remote = Remote::connect(self.server, data).await?;
+    let remote = self.server.connect(data).await?;
 
     match self.action {
       Action::Add(add) => add.run(remote).await,
       Action::Edit(edit) => edit.run(remote).await,
-      Action::List(list) => {
-        list.run(&remote);
-        Ok(())
-      }
+      Action::List(list) => list.run(remote).await,
       Action::Pause(pause) => pause.run(remote).await,
       Action::Remove(removal) => removal.run(remote).await,
       Action::Resume(resume) => resume.run(remote).await,

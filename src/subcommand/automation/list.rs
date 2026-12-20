@@ -14,7 +14,8 @@ struct Listed<'a> {
 }
 
 impl List {
-  pub(crate) fn run(self, remote: &Remote) {
+  #[expect(clippy::unused_async, clippy::unused_async_trait_impl)]
+  pub(crate) async fn run(self, remote: Remote) -> Result {
     let listed = remote
       .state
       .automations()
@@ -27,7 +28,7 @@ impl List {
 
     if self.json {
       json(&listed);
-      return;
+      return Ok(());
     }
 
     for Listed { automation, id } in listed {
@@ -46,5 +47,7 @@ impl List {
         automation.spec.schedule, automation.spec.title,
       );
     }
+
+    Ok(())
   }
 }
