@@ -33,6 +33,24 @@ jobs:
       working-directory: ./www
       run: bun install --frozen-lockfile
 
+    - name: Add WebAssembly target
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      run: rustup target add wasm32-unknown-unknown
+
+    - uses: Swatinem/rust-cache@v2
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      with:
+        key: web-demo
+
+    - uses: taiki-e/install-action@v2
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      with:
+        tool: just,wasm-bindgen@0.2.130
+
+    - name: Build demo
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      run: just web-demo
+
     - name: Format
       working-directory: ./www
       run: bun run format-check

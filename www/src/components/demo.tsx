@@ -1,8 +1,6 @@
-import { forwardRef, useEffect, useState } from 'react';
+import { forwardRef } from 'react';
 
-type Source = 'app' | 'video' | 'none';
-
-const BASE = import.meta.env.BASE_URL;
+import { BASE, type Source } from '../lib/source';
 
 const LIGHTS = [
   [20, '#ff5f57'],
@@ -28,27 +26,8 @@ function Lights() {
 
 export const Demo = forwardRef<
   HTMLIFrameElement,
-  { started: boolean; onStart: () => void }
->(function Demo({ started, onStart }, ref) {
-  const [source, setSource] = useState<Source>('none');
-
-  useEffect(() => {
-    const probe = async (path: string, type: string) => {
-      const response = await fetch(BASE + path).catch(() => null);
-      return (
-        response?.ok === true &&
-        (response.headers.get('content-type') ?? '').startsWith(type)
-      );
-    };
-
-    (async () => {
-      if (await probe('demo/app.js', 'text/javascript')) {
-        return setSource('app');
-      }
-      if (await probe('media/demo.mp4', 'video/')) setSource('video');
-    })();
-  }, []);
-
+  { source: Source; started: boolean; onStart: () => void }
+>(function Demo({ source, started, onStart }, ref) {
   return (
     <section
       id='demo'
@@ -74,7 +53,6 @@ export const Demo = forwardRef<
             className='absolute inset-0 size-full object-cover'
           />
         )}
-        {source === 'video' && <Lights />}
         {source !== 'video' && !(source === 'app' && started) && (
           <button
             type='button'
@@ -94,6 +72,7 @@ export const Demo = forwardRef<
             )}
           </button>
         )}
+        {!(source === 'app' && started) && <Lights />}
       </div>
     </section>
   );

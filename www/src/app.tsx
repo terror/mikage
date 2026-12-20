@@ -3,8 +3,10 @@ import { useCallback, useRef, useState } from 'react';
 import { Demo } from './components/demo';
 import { Hero } from './components/hero';
 import { Nav } from './components/nav';
+import { useSource } from './lib/source';
 
 export function App() {
+  const source = useSource();
   const [started, setStarted] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
 
@@ -18,8 +20,8 @@ export function App() {
     <>
       <Nav />
       <main>
-        <Hero onWake={wake} />
-        <Demo ref={frame} started={started} onStart={wake} />
+        <Hero live={source === 'app'} onWake={wake} />
+        <Demo ref={frame} source={source} started={started} onStart={wake} />
       </main>
     </>
   );

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Ghost } from './ghost';
 import { Harnesses } from './harnesses';
 
-export function Hero({ onWake }: { onWake: () => void }) {
+export function Hero({ live, onWake }: { live: boolean; onWake: () => void }) {
   const [awake, setAwake] = useState(false);
 
   const wake = () => {
@@ -57,7 +57,7 @@ export function Hero({ onWake }: { onWake: () => void }) {
           onClick={wake}
           className='bg-ink flex h-12 items-center justify-center gap-2.5 rounded-[10px] px-[18px] font-bold text-black transition-opacity hover:opacity-90 sm:h-auto sm:py-3'
         >
-          Watch the demo
+          {live ? 'Try the live demo' : 'Watch the demo'}
         </a>
         <a
           href='https://github.com/terror/mikage'
