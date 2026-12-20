@@ -51,6 +51,23 @@ impl State {
     self.running_session(id)
   }
 
+  pub(super) fn idle_thread(&self, id: ThreadId) -> Result<(), StateError> {
+    ensure! {
+      self.threads.contains_key(&id),
+      state_error::ThreadNotFound { id },
+    }
+
+    ensure! {
+      !self
+        .runs
+        .values()
+        .any(|run| run.thread == id && run.state.is_active()),
+      state_error::ThreadRunning { id },
+    }
+
+    Ok(())
+  }
+
   pub(super) fn open_thread(
     &mut self,
     id: ThreadId,

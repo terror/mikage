@@ -152,6 +152,14 @@ impl Orchestrator {
     })
   }
 
+  pub fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
+    self.append(if archived {
+      Event::ThreadArchived { id }
+    } else {
+      Event::ThreadUnarchived { id }
+    })
+  }
+
   fn automation(&self, id: AutomationId) -> Result<Automation> {
     self
       .0
@@ -696,6 +704,72 @@ impl Orchestrator {
     self.append(Event::AutomationDeleted { id })
   }
 
+  pub async fn delete_thread(
+    &self,
+    command: CommandId,
+    id: ThreadId,
+  ) -> Result {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      self.active(id).is_none(),
+      error::ThreadRunning { id },
+    }
+
+    let (sessions, queued, shared) = {
+      let state = self.0.state.borrow();
+
+      let sessions = state
+        .sessions()
+        .iter()
+        .filter(|(_, session)| {
+          session.thread == id && session.state == SessionState::Running
+        })
+        .map(|(session, _)| *session)
+        .collect::<Vec<SessionId>>();
+
+      let queued = state
+        .queue(id)
+        .into_iter()
+        .map(|(run, _)| Event::RunCancelled { id: run })
+        .collect::<Vec<Event>>();
+
+      let shared = state.threads().iter().any(|(other, open)| {
+        *other != id
+          && open.state == ThreadState::Open
+          && open.worktree == thread.worktree
+      });
+
+      (sessions, queued, shared)
+    };
+
+    for session in sessions {
+      self.end_session(session).await?;
+    }
+
+    let enqueue = if shared {
+      Vec::new()
+    } else {
+      vec![Self::enqueue(
+        command,
+        &Effect::DeleteWorktree {
+          root: self.project(thread.project)?.root,
+          thread: id,
+          worktree: thread.worktree,
+        },
+      )]
+    };
+
+    self.commit(Commit {
+      enqueue,
+      events: queued
+        .into_iter()
+        .chain([Event::ThreadDeleted { id }])
+        .collect(),
+      ..Commit::default()
+    })
+  }
+
   fn depth(state: &State, thread: ThreadId) -> usize {
     std::iter::successors(Some(thread), |thread| {
       state.threads().get(thread).and_then(|thread| thread.parent)
@@ -805,6 +879,10 @@ impl Orchestrator {
     request: Command,
   ) -> Result<Response> {
     match request {
+      Command::ArchiveThread { thread } => {
+        self.archive_thread(thread, true)?;
+        Ok(Response::Done)
+      }
       Command::Cancel { run } => {
         self.cancel(run).await?;
         Ok(Response::Done)
@@ -873,6 +951,10 @@ impl Orchestrator {
       ),
       Command::DeleteAutomation { automation } => {
         self.delete_automation(automation)?;
+        Ok(Response::Done)
+      }
+      Command::DeleteThread { thread } => {
+        self.delete_thread(command, thread).await?;
         Ok(Response::Done)
       }
       Command::Diff { options, thread } => Ok(Response::Diff {
@@ -987,6 +1069,10 @@ impl Orchestrator {
         self.sign_in(&harness, &method)?;
         Ok(Response::Done)
       }
+      Command::SnoozeThread { thread, until } => {
+        self.snooze_thread(thread, until)?;
+        Ok(Response::Done)
+      }
       Command::StartSession { harness, thread } => {
         Ok(Response::SessionStarted {
           session: self
@@ -998,6 +1084,10 @@ impl Orchestrator {
         self.stop(run).await?;
         Ok(Response::Done)
       }
+      Command::UnarchiveThread { thread } => {
+        self.archive_thread(thread, false)?;
+        Ok(Response::Done)
+      }
       Command::UnpinThread { thread } => {
         self.pin_thread(thread, false)?;
         Ok(Response::Done)
@@ -1006,13 +1096,23 @@ impl Orchestrator {
         self.update_automation(automation, spec)?;
         Ok(Response::Done)
       }
+      Command::WakeThread { thread } => {
+        self.append(Event::ThreadWoke { id: thread })?;
+        Ok(Response::Done)
+      }
     }
   }
 
   async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
     let id = effect.thread();
 
-    let thread = self.thread(id)?;
+    let Ok(thread) = self.thread(id) else {
+      return if let Effect::DeleteWorktree { root, worktree, .. } = effect {
+        Self::remove_worktree(id, root, worktree).await
+      } else {
+        Ok(Vec::new())
+      };
+    };
 
     match effect {
       Effect::AddWorktree { base, .. } => {
@@ -1089,28 +1189,16 @@ impl Orchestrator {
           },
         }])
       }
+      Effect::DeleteWorktree { root, worktree, .. } => {
+        Self::remove_worktree(id, root, worktree).await
+      }
       Effect::RemoveWorktree { .. } => {
-        let repository =
-          Repository::discover(&self.project(thread.project)?.root).await?;
-
-        if thread.worktree.exists() {
-          if Repository::dirty(&thread.worktree).await? {
-            eprintln!(
-              "keeping worktree `{}` of thread `{id}`: it has uncommitted \
-               changes",
-              thread.worktree,
-            );
-            return Ok(Vec::new());
-          }
-
-          repository.remove_worktree(&thread.worktree).await?;
-        }
-
-        repository
-          .delete_refs(&format!("{}/{id}", Self::CHECKPOINTS))
-          .await?;
-
-        Ok(Vec::new())
+        Self::remove_worktree(
+          id,
+          &self.project(thread.project)?.root,
+          &thread.worktree,
+        )
+        .await
       }
       Effect::StartTurn { harness, .. } => {
         Ok(self.start_turn(id, harness).await)
@@ -2045,6 +2133,32 @@ impl Orchestrator {
     }
   }
 
+  async fn remove_worktree(
+    id: ThreadId,
+    root: &Utf8Path,
+    worktree: &Utf8Path,
+  ) -> Result<Vec<Event>> {
+    let repository = Repository::discover(root).await?;
+
+    if worktree.exists() {
+      if Repository::dirty(worktree).await? {
+        eprintln!(
+          "keeping worktree `{worktree}` of thread `{id}`: it has \
+           uncommitted changes",
+        );
+        return Ok(Vec::new());
+      }
+
+      repository.remove_worktree(worktree).await?;
+    }
+
+    repository
+      .delete_refs(&format!("{}/{id}", Self::CHECKPOINTS))
+      .await?;
+
+    Ok(Vec::new())
+  }
+
   pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
     self.append(Event::ThreadRenamed {
       id,
@@ -2250,15 +2364,17 @@ impl Orchestrator {
 
       self.tick(now);
 
-      let next = self
-        .0
-        .state
-        .borrow()
-        .automations()
-        .values()
-        .filter(|automation| !automation.paused)
-        .filter_map(|automation| automation.next)
-        .min();
+      let next = {
+        let state = self.0.state.borrow();
+
+        state
+          .automations()
+          .values()
+          .filter(|automation| !automation.paused)
+          .filter_map(|automation| automation.next)
+          .chain(state.threads().values().filter_map(|thread| thread.snoozed))
+          .min()
+      };
 
       let delay = match next {
         Some(next) if next <= now => self.0.timing.poll,
@@ -2416,6 +2532,14 @@ impl Orchestrator {
     reason: String,
   ) -> Result {
     self.append(Event::AutomationSkipped { id, next, reason })
+  }
+
+  pub fn snooze_thread(&self, id: ThreadId, until: Timestamp) -> Result {
+    self.append(Event::ThreadSnoozed { id, until })?;
+
+    self.0.schedule.notify_one();
+
+    Ok(())
   }
 
   fn start(
@@ -3010,6 +3134,22 @@ impl Orchestrator {
   }
 
   fn tick(&self, now: Timestamp) {
+    let woke = self
+      .0
+      .state
+      .borrow()
+      .threads()
+      .iter()
+      .filter(|(_, thread)| thread.snoozed.is_some_and(|until| until <= now))
+      .map(|(id, _)| *id)
+      .collect::<Vec<ThreadId>>();
+
+    for id in woke {
+      if let Err(error) = self.append(Event::ThreadWoke { id }) {
+        eprintln!("error: failed to wake thread `{id}`: {error}");
+      }
+    }
+
     let due = self
       .0
       .state
@@ -4115,6 +4255,186 @@ mod tests {
     );
 
     std::fs::remove_file(worktree.join("foo")).unwrap();
+
+    orchestrator.effect(&effect).await.unwrap();
+
+    assert!(!worktree.exists());
+  }
+
+  #[tokio::test]
+  async fn delete_thread() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let worktree = fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await
+      .threads()[&thread]
+      .worktree
+      .clone();
+
+    let session = orchestrator
+      .start_session(thread, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let run = orchestrator.prompt(session, "wait").unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&run].state == RunState::Running)
+      .await;
+
+    assert_eq!(
+      orchestrator
+        .delete_thread(CommandId::generate(), thread)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{thread}` has a running run"),
+    );
+
+    orchestrator.cancel(run).await.unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
+
+    orchestrator.append(Event::QueuePaused { thread }).unwrap();
+
+    orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "foo".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let shared = ThreadId::generate();
+
+    orchestrator
+      .append(Event::ThreadCreated {
+        id: shared,
+        parent: None,
+        pending: false,
+        project,
+        title: "bar".into(),
+        worktree,
+      })
+      .unwrap();
+
+    let kept = orchestrator
+      .start_session(shared, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let command = CommandId::generate();
+
+    orchestrator.delete_thread(command, thread).await.unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(state.threads().keys().collect::<Vec<_>>(), [&shared]);
+
+    assert!(state.runs().is_empty());
+
+    assert_eq!(
+      state
+        .sessions()
+        .iter()
+        .map(|(id, session)| (*id, session.state))
+        .collect::<Vec<_>>(),
+      [(kept, SessionState::Running)],
+    );
+
+    let attempts = |command| {
+      orchestrator
+        .0
+        .store
+        .lock()
+        .unwrap()
+        .attempts(command)
+        .unwrap()
+        .len()
+    };
+
+    assert_eq!(attempts(command), 0);
+
+    let command = CommandId::generate();
+
+    orchestrator.delete_thread(command, shared).await.unwrap();
+
+    assert_eq!(attempts(command), 1);
+  }
+
+  #[tokio::test]
+  async fn delete_worktree() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let worktree = fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await
+      .threads()[&thread]
+      .worktree
+      .clone();
+
+    std::fs::write(worktree.join("foo"), "bar").unwrap();
+
+    let effect = Effect::DeleteWorktree {
+      root: fixture.repository.clone(),
+      thread,
+      worktree: worktree.clone(),
+    };
+
+    orchestrator.effect(&effect).await.unwrap();
+
+    assert!(worktree.join("foo").exists());
+
+    std::fs::remove_file(worktree.join("foo")).unwrap();
+
+    orchestrator
+      .append(Event::ThreadDeleted { id: thread })
+      .unwrap();
+
+    assert_eq!(
+      orchestrator
+        .effect(&Effect::RemoveWorktree { thread })
+        .await
+        .unwrap(),
+      Vec::new(),
+    );
+
+    assert!(worktree.exists());
 
     orchestrator.effect(&effect).await.unwrap();
 
@@ -7009,6 +7329,48 @@ mod tests {
     orchestrator.pin_thread(thread, false).unwrap();
 
     assert!(!orchestrator.state().borrow().threads()[&thread].pinned);
+  }
+
+  #[tokio::test]
+  async fn snooze() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let until = Timestamp::now() + Duration::from_hours(1);
+
+    orchestrator.snooze_thread(thread, until).unwrap();
+
+    orchestrator.tick(until - Duration::from_millis(1));
+
+    assert_eq!(
+      orchestrator.state().borrow().threads()[&thread].snoozed,
+      Some(until),
+    );
+
+    orchestrator.tick(until);
+
+    assert_eq!(
+      orchestrator.state().borrow().threads()[&thread].snoozed,
+      None
+    );
+
+    orchestrator.archive_thread(thread, true).unwrap();
+
+    assert!(orchestrator.state().borrow().threads()[&thread].archived);
   }
 
   fn spec(project: ProjectId, schedule: Schedule) -> AutomationSpec {

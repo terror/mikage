@@ -371,6 +371,7 @@ pub(crate) fn settings(
 
   let content = match pane {
     Pane::Appearance => appearance(s, theme),
+    Pane::Archive => triage::archive(s, theme),
     Pane::General => general(s, theme),
     Pane::Providers => providers::providers(s, theme),
     Pane::Threads => threads::threads(s, theme),

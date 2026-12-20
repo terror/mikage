@@ -225,6 +225,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: TaskId,
   },
+  #[snafu(display("thread `{id}` is already archived"))]
+  ThreadArchived {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` has more than one running run"))]
   ThreadBusy {
     backtrace: Option<Backtrace>,
@@ -240,6 +245,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` is not archived"))]
+  ThreadNotArchived {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` not found"))]
   ThreadNotFound {
     backtrace: Option<Backtrace>,
@@ -247,6 +257,11 @@ pub enum StateError {
   },
   #[snafu(display("thread `{id}` is not pinned"))]
   ThreadNotPinned {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` is not snoozed"))]
+  ThreadNotSnoozed {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },

@@ -89,8 +89,13 @@
 {"type":"thread-titled","id":"00000000-0000-0000-0000-000000000001","title":"foo"}
 {"type":"thread-renamed","id":"00000000-0000-0000-0000-000000000001","title":"bar"}
 {"type":"thread-unpinned","id":"00000000-0000-0000-0000-000000000001"}
+{"type":"thread-snoozed","id":"00000000-0000-0000-0000-000000000001","until":0}
+{"type":"thread-woke","id":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-ended","id":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-closed","id":"00000000-0000-0000-0000-000000000001"}
+{"type":"thread-archived","id":"00000000-0000-0000-0000-000000000001"}
+{"type":"thread-unarchived","id":"00000000-0000-0000-0000-000000000001"}
+{"type":"thread-deleted","id":"00000000-0000-0000-0000-000000000001"}
 {"type":"setting-changed","key":"thread.harness","scope":"global","value":"foo"}
 {"type":"setting-changed","key":"thread.harness","scope":"global"}
 {"type":"setting-changed","key":"thread.harness","scope":"project:00000000-0000-0000-0000-000000000001","value":"foo"}
@@ -107,6 +112,7 @@
 {"type":"setting-changed","key":"text.titles","scope":"global","value":false}
 {"type":"add-worktree","base":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"delete-worktree","root":"/foo","thread":"00000000-0000-0000-0000-000000000001","worktree":"/bar"}
 {"type":"remove-worktree","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"start-turn","harness":"foo","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"summarize","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}

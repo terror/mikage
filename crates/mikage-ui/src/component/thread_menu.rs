@@ -12,6 +12,19 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     (Place::Sidebar, true) => ("Unpin", "Settle", "Rename…"),
   };
 
+  let (snooze, wake, archive, delete) = match (place, thread.archived) {
+    (Place::Header, false) => {
+      ("Snooze thread", "Wake thread", "Archive thread", "Delete")
+    }
+    (Place::Header, true) => {
+      ("Snooze thread", "Wake thread", "Unarchive thread", "Delete")
+    }
+    (Place::Sidebar, false) => ("Snooze", "Wake", "Archive", "Delete…"),
+    (Place::Sidebar, true) => ("Snooze", "Wake", "Unarchive", "Delete…"),
+  };
+
+  let running = !s.idle(id);
+
   let shortcut = |key: &str| key.parse::<Shortcut>().unwrap();
 
   let mut first = Vec::new();
@@ -27,21 +40,32 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     }
   }
 
-  if thread.state == ThreadState::Open {
+  let open = thread.state == ThreadState::Open;
+
+  if open {
     first
       .push(PopupItem::new("pin", pin).key_equivalent(shortcut("mod+shift+p")));
-    first.push(
-      PopupItem::new("settle", settle).key_equivalent(shortcut("mod+shift+s")),
-    );
   }
 
-  let menu = if first.is_empty() {
-    PopupMenu::new()
-  } else {
-    first
-      .into_iter()
-      .fold(PopupMenu::new(), PopupMenu::item)
+  let menu = first.into_iter().fold(PopupMenu::new(), PopupMenu::item);
+
+  let menu = match (open, thread.snoozed) {
+    (false, _) => menu,
+    (true, Some(_)) => menu.item(PopupItem::new("wake", wake)),
+    (true, None) => menu.submenu(snooze, triage::snooze_menu(unix_ms())),
+  };
+
+  let menu = if open {
+    menu
+      .item(
+        PopupItem::new("settle", settle)
+          .key_equivalent(shortcut("mod+shift+s")),
+      )
       .separator()
+  } else if place == Place::Header {
+    menu.separator()
+  } else {
+    menu
   };
 
   let copy = PopupMenu::new().item(PopupItem::new("thread-id", "Thread ID"));
@@ -56,6 +80,13 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     .item(PopupItem::new("rename", rename))
     .separator()
     .submenu("Copy other", copy.item(PopupItem::new("path", "Path")))
+    .separator()
+    .item(PopupItem::new("archive", archive).enabled(!running))
+    .item(
+      PopupItem::new("delete", delete)
+        .destructive(true)
+        .enabled(!running),
+    )
 }
 
 pub(crate) fn open(
@@ -104,11 +135,18 @@ pub(crate) fn pick(
         tx.copy(thread.worktree.to_string());
       }
     }
+    "archive" => s.archive(id),
+    "delete" => s.deleting = Some(id),
     "pin" => s.pin(id),
     "rename" => s.rename(id, place, tx),
     "settle" => s.close(id),
     "thread-id" => tx.copy(id.to_string()),
-    _ => {}
+    "wake" => s.snooze(id, None),
+    picked => {
+      if let Some(until) = triage::snooze(picked) {
+        s.snooze(id, Some(until));
+      }
+    }
   }
 }
 

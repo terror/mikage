@@ -157,6 +157,7 @@ impl State {
       Event::TaskEnded { id, state, wake } => {
         self.task_ended(*id, state, *wake)
       }
+      Event::ThreadArchived { id } => self.thread_archived(*id),
       Event::ThreadClosed { id } => self.thread_closed(*id),
       Event::ThreadConfigured { id, option, value } => {
         self.thread_configured(*id, option, value)
@@ -171,14 +172,18 @@ impl State {
       } => {
         self.thread_created(*id, *parent, *pending, *project, title, worktree)
       }
+      Event::ThreadDeleted { id } => self.thread_deleted(*id),
       Event::ThreadPinned { id } => self.thread_pinned(*id),
       Event::ThreadRenamed { id, title } => self.thread_renamed(*id, title),
       Event::ThreadRewound { run, thread } => {
         self.thread_rewound(*run, *thread)
       }
+      Event::ThreadSnoozed { id, until } => self.thread_snoozed(*id, *until),
       Event::ThreadTitled { id, title } => self.thread_titled(*id, title),
+      Event::ThreadUnarchived { id } => self.thread_unarchived(*id),
       Event::ThreadUnpinned { id } => self.thread_unpinned(*id),
       Event::ThreadViewed { run, thread } => self.thread_viewed(*run, *thread),
+      Event::ThreadWoke { id } => self.thread_woke(*id),
       Event::WorktreeAdded {
         base,
         branch,

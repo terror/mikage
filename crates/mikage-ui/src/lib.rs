@@ -16,7 +16,7 @@ use {
       elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
       layout::Layout, loading, palette, part::Part, permission::Permission,
       rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
-      status::Status, step::Step, tally::Tally, terminals, transcript,
+      status::Status, step::Step, tally::Tally, terminals, transcript, triage,
       work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
@@ -55,7 +55,9 @@ use {
     scope::Scope,
     selection::Selection,
     send_key::SendKey,
+    shelf::Shelf,
     site::Site,
+    snooze_choice::SnoozeChoice,
     source::Source,
     split::Split,
     spot::Spot,
@@ -67,6 +69,7 @@ use {
       swatch::Swatch, syntax, typography,
     },
     timing::Timing,
+    undo::Undo,
     visibility::Visibility,
     vt::Vt,
     window_focus::WindowFocus,
@@ -199,7 +202,9 @@ mod scene;
 mod scope;
 mod selection;
 mod send_key;
+mod shelf;
 mod site;
+mod snooze_choice;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
 mod source;
@@ -210,6 +215,7 @@ mod terminal;
 mod terminal_link;
 mod theme;
 mod timing;
+mod undo;
 mod view;
 mod visibility;
 mod vt;

@@ -32,6 +32,7 @@ pub(crate) struct State {
   pub(crate) connection: Option<Arc<dyn Remote>>,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: usize,
+  pub(crate) deleting: Option<ThreadId>,
   pub(crate) details: Visibility,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
@@ -83,11 +84,13 @@ pub(crate) struct State {
   pub(crate) sidebar: Visibility,
   pub(crate) sidebar_width: f32,
   pub(crate) slash: Highlight,
+  pub(crate) snoozed: Visibility,
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) terminal: Option<u32>,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) title: TextEdit,
+  pub(crate) undo: Option<(Undo, i64)>,
   pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
   pub(crate) window: WindowFocus,
@@ -164,6 +167,25 @@ impl State {
       .pending(self.attended()?)
       .filter(|(_, approval)| !Self::asks(approval))
       .map(|(id, _)| id)
+  }
+
+  pub(crate) fn archive(&mut self, thread: ThreadId) {
+    let Some(archived) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| thread.archived)
+    else {
+      return;
+    };
+
+    if self.request(Request::Archive {
+      archived: !archived,
+      thread,
+    }) && !archived
+    {
+      self.undo = Some((Undo::Archived(thread), unix_ms()));
+    }
   }
 
   pub(crate) fn asks(approval: &Approval) -> bool {
@@ -265,6 +287,14 @@ impl State {
       .threads()
       .keys()
       .rev()
+      .filter(|thread| {
+        self
+          .model
+          .threads()
+          .get(thread)
+          .and_then(Shelf::of)
+          .is_some_and(|shelf| shelf != Shelf::Snoozed)
+      })
       .filter_map(|thread| {
         let status = Status::of_thread(self, *thread);
         let lane = Lane::of(status)?;
@@ -399,6 +429,11 @@ impl State {
         tx.focus_when_shown("composer", false);
       }
       Entry::Setting(pane) => self.settings = Some(pane),
+      Entry::Snooze(until) => {
+        if let Some(thread) = self.thread() {
+          self.snooze(thread, Some(until));
+        }
+      }
       Entry::Thread(thread, _) => {
         self.select(Selection::Thread(thread));
         tx.focus_when_shown("composer", false);
@@ -626,6 +661,12 @@ impl State {
     self.end_terminal(id)
   }
 
+  pub(crate) fn confirm_delete(&mut self) {
+    if let Some(thread) = self.deleting.take() {
+      self.request(Request::Delete(thread));
+    }
+  }
+
   pub(crate) fn copied(&self, key: &str, now: i64) -> bool {
     self
       .copied
@@ -644,6 +685,26 @@ impl State {
     tx.copy(text);
 
     true
+  }
+
+  fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
+    if self.deleting == Some(thread) {
+      self.deleting = None;
+    }
+
+    self.drafts.remove(&Some(thread));
+
+    if self.selection != Selection::Thread(thread) {
+      return;
+    }
+
+    let next = self
+      .roots(Shelf::Active)
+      .into_iter()
+      .filter(|root| self.model.threads()[root].project == project)
+      .max();
+
+    self.select(next.map_or(Selection::Project(project), Selection::Thread));
   }
 
   pub(crate) fn dequeue(&mut self, run: RunId) {
@@ -793,6 +854,13 @@ impl State {
               .then_some(Entry::Scratch),
           )
           .chain(others.into_iter().map(Entry::Project))
+          .collect();
+      }
+      Some(Page::Snooze) => {
+        return SnoozeChoice::local(unix_ms())
+          .into_iter()
+          .filter(|choice| matches(&choice.label))
+          .map(|choice| Entry::Snooze(choice.until))
           .collect();
       }
       None => {}
@@ -1023,6 +1091,15 @@ impl State {
     }
   }
 
+  pub(crate) fn idle(&self, thread: ThreadId) -> bool {
+    self.model.threads().contains_key(&thread)
+      && !self
+        .model
+        .runs()
+        .values()
+        .any(|run| run.thread == thread && run.state.is_active())
+  }
+
   pub(crate) fn ignored(&self, run: RunId, now: i64) -> bool {
     self
       .stopping
@@ -1089,7 +1166,7 @@ impl State {
           .model
           .threads()
           .iter()
-          .filter(|(_, child)| child.parent == Some(thread))
+          .filter(|(_, child)| child.parent == Some(thread) && !child.archived)
           .flat_map(|(child, _)| self.lineage(*child)),
       )
       .collect()
@@ -1298,6 +1375,7 @@ impl State {
       connection: None,
       copied: None,
       cursor: 0,
+      deleting: None,
       details: Visibility::Shown,
       diff: DiffPanel::default(),
       dismissed: None,
@@ -1349,11 +1427,13 @@ impl State {
       sidebar: Visibility::Shown,
       sidebar_width: sidebar::WIDTH,
       slash: Highlight::default(),
+      snoozed: Visibility::Hidden,
       stopping: HashMap::new(),
       streams: HashMap::new(),
       terminal: None,
       timings: HashMap::new(),
       title: TextEdit::default(),
+      undo: None,
       viewing: None,
       waker: None,
       window: WindowFocus::Focused,
@@ -1620,10 +1700,13 @@ impl State {
       return;
     };
 
-    self.request(Request::Pin {
+    if self.request(Request::Pin {
       pinned: !pinned,
       thread,
-    });
+    }) && pinned
+    {
+      self.undo = Some((Undo::Unpinned(thread), unix_ms()));
+    }
   }
 
   pub(crate) fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
@@ -1679,6 +1762,17 @@ impl State {
 
     for alert in self.alerts.drain(..) {
       alert.post();
+    }
+
+    if let Some((_, at)) = self.undo {
+      let left = at + Undo::DURATION - now;
+
+      if left > 0 {
+        tx.wake_after(Duration::from_millis(left.unsigned_abs()));
+      } else {
+        self.undo = None;
+        changed = true;
+      }
     }
 
     let badge = self.attention();
@@ -1832,8 +1926,21 @@ impl State {
       Message::Notification(Notification::Event(record)) => {
         self.record(&record, now);
 
+        let deleted = match record.event {
+          Event::ThreadDeleted { id } => self
+            .model
+            .threads()
+            .get(&id)
+            .map(|thread| (id, thread.project)),
+          _ => None,
+        };
+
         if let Err(error) = self.model.apply(&record.event) {
           self.error = Some(error.to_string());
+        }
+
+        if let Some((thread, project)) = deleted {
+          self.deleted(thread, project);
         }
 
         self.view();
@@ -1874,9 +1981,9 @@ impl State {
     }
   }
 
-  pub(crate) fn recent(&self, settled: bool) -> Vec<(ThreadId, Status)> {
+  pub(crate) fn recent(&self, section: Shelf) -> Vec<(ThreadId, Status)> {
     self
-      .roots(settled)
+      .roots(section)
       .into_iter()
       .flat_map(|root| self.lineage(root))
       .collect()
@@ -2147,13 +2254,13 @@ impl State {
     }
   }
 
-  fn roots(&self, settled: bool) -> Vec<ThreadId> {
+  fn roots(&self, section: Shelf) -> Vec<ThreadId> {
     let threads = self.model.threads();
 
     let mut roots = threads
       .iter()
       .filter(|(_, thread)| {
-        (thread.state == ThreadState::Closed) == settled
+        Shelf::of(thread) == Some(section)
           && thread
             .parent
             .is_none_or(|parent| !threads.contains_key(&parent))
@@ -2161,12 +2268,16 @@ impl State {
       .map(|(id, _)| *id)
       .collect::<Vec<ThreadId>>();
 
-    roots.sort_by_key(|thread| {
-      (
-        Reverse(threads[thread].pinned),
-        Reverse(self.active_at(*thread)),
-      )
-    });
+    if section == Shelf::Snoozed {
+      roots.sort_by_key(|thread| threads[thread].snoozed);
+    } else {
+      roots.sort_by_key(|thread| {
+        (
+          Reverse(threads[thread].pinned),
+          Reverse(self.active_at(*thread)),
+        )
+      });
+    }
 
     roots
   }
@@ -2175,13 +2286,13 @@ impl State {
     let thread = |(thread, status)| Row::Thread(thread, status);
 
     if self.grouping == Grouping::Flat {
-      return self.recent(false).into_iter().map(thread).collect();
+      return self.recent(Shelf::Active).into_iter().map(thread).collect();
     }
 
     let threads = self.model.threads();
 
     let (pinned, roots) = self
-      .roots(false)
+      .roots(Shelf::Active)
       .into_iter()
       .partition::<Vec<ThreadId>, _>(|root| threads[root].pinned);
 
@@ -2466,6 +2577,21 @@ impl State {
     self.request(Request::SignIn { harness, method });
   }
 
+  pub(crate) fn snooze(&mut self, thread: ThreadId, until: Option<Timestamp>) {
+    let Some(previous) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| thread.snoozed)
+    else {
+      return;
+    };
+
+    if self.request(Request::Snooze { thread, until }) && until.is_some() {
+      self.undo = Some((Undo::Snoozed { previous, thread }, unix_ms()));
+    }
+  }
+
   pub(crate) fn source(&self, thread: ThreadId) -> Source {
     match self.diff_scope(thread) {
       Scope::Changes => Source::Remote(DiffScope::Changes),
@@ -2609,6 +2735,7 @@ impl State {
       .iter()
       .filter(|(_, thread)| {
         thread.project == project
+          && !thread.archived
           && thread
             .parent
             .is_none_or(|parent| !threads.contains_key(&parent))
@@ -2752,6 +2879,23 @@ impl State {
       })
       .map(|(id, _)| *id)
       .collect()
+  }
+
+  pub(crate) fn undo(&mut self, now: i64) -> bool {
+    let Some(undo) = self.undoing(now) else {
+      return false;
+    };
+
+    self.undo = None;
+
+    self.request(undo.request())
+  }
+
+  pub(crate) fn undoing(&self, now: i64) -> Option<Undo> {
+    self
+      .undo
+      .filter(|(_, at)| now - at < Undo::DURATION)
+      .map(|(undo, _)| undo)
   }
 
   pub(crate) fn unready(&self, harness: &HarnessName) -> Option<&Probe> {
@@ -3663,6 +3807,100 @@ pub(crate) mod tests {
   }
 
   #[test]
+  fn triage() {
+    let mut state = State::new();
+
+    let project = ProjectId::generate();
+
+    let threads = [ThreadId::generate(), ThreadId::generate()];
+
+    state
+      .model
+      .apply(&Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      })
+      .unwrap();
+
+    for id in threads {
+      state
+        .model
+        .apply(&Event::ThreadCreated {
+          id,
+          parent: None,
+          pending: false,
+          project,
+          title: "bar".into(),
+          worktree: "/foo/bar".into(),
+        })
+        .unwrap();
+    }
+
+    let requests = recorded(&mut state);
+
+    let [first, second] = threads;
+
+    state.archive(first);
+
+    let (_, at) = state.undo.unwrap();
+
+    assert!(state.undo(at + Undo::DURATION - 1));
+
+    assert!(!state.undo(at));
+
+    state.snooze(first, Some(Timestamp::from(1)));
+
+    let (_, at) = state.undo.unwrap();
+
+    assert!(!state.undo(at + Undo::DURATION));
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        Request::Archive {
+          archived: true,
+          thread: first,
+        },
+        Request::Archive {
+          archived: false,
+          thread: first,
+        },
+        Request::Snooze {
+          thread: first,
+          until: Some(Timestamp::from(1)),
+        },
+      ],
+    );
+
+    let delete = |state: &mut State, id: ThreadId| {
+      state.receive(
+        Message::Notification(Notification::Event(Record {
+          at: None,
+          event: Event::ThreadDeleted { id },
+          sequence: 1,
+        })),
+        0,
+      );
+    };
+
+    state.select(Selection::Thread(second));
+
+    state.deleting = Some(second);
+
+    delete(&mut state, second);
+
+    assert_eq!(
+      (state.deleting, state.selection),
+      (None, Selection::Thread(first)),
+    );
+
+    delete(&mut state, first);
+
+    assert_eq!(state.selection, Selection::Project(project));
+  }
+
+  #[test]
   fn unsent() {
     let mut state = State::new();
 
@@ -4247,7 +4485,7 @@ pub(crate) mod tests {
 
     let requests = recorded(&mut state);
 
-    let (thread, _) = *state.recent(false).last().unwrap();
+    let (thread, _) = *state.recent(Shelf::Active).last().unwrap();
 
     state.pin(thread);
 
@@ -4256,7 +4494,7 @@ pub(crate) mod tests {
       .apply(&Event::ThreadPinned { id: thread })
       .unwrap();
 
-    assert_eq!(state.recent(false)[0].0, thread);
+    assert_eq!(state.recent(Shelf::Active)[0].0, thread);
 
     state.pin(thread);
 
@@ -4852,7 +5090,7 @@ pub(crate) mod tests {
     assert_eq!(
       state.rows(),
       state
-        .recent(false)
+        .recent(Shelf::Active)
         .into_iter()
         .map(|(thread, status)| Row::Thread(thread, status))
         .collect::<Vec<Row>>(),

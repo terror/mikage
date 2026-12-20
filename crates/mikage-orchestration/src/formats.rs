@@ -562,8 +562,16 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       title: "bar".into(),
     },
     Event::ThreadUnpinned { id: thread },
+    Event::ThreadSnoozed {
+      id: thread,
+      until: Timestamp::from(0),
+    },
+    Event::ThreadWoke { id: thread },
     Event::SessionEnded { id: session },
     Event::ThreadClosed { id: thread },
+    Event::ThreadArchived { id: thread },
+    Event::ThreadUnarchived { id: thread },
+    Event::ThreadDeleted { id: thread },
   ]);
 
   events.extend(
@@ -627,6 +635,11 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       message: "foo".into(),
       push: true,
       thread,
+    },
+    Effect::DeleteWorktree {
+      root: "/foo".into(),
+      thread,
+      worktree: "/bar".into(),
     },
     Effect::RemoveWorktree { thread },
     Effect::StartTurn {

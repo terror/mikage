@@ -638,7 +638,8 @@ Behaviour:
 
 - Prints one line per thread in id order: `ID  STATUS  TITLE`, where STATUS is
   padded to 7 columns and is `running` when the thread has a queued or running
-  run, else `idle` for open threads and `closed` for closed ones.
+  run, else `archived` for archived threads, `closed` for closed ones,
+  `snoozed` for snoozed ones and `idle` for the rest.
 - `--json` prints an array of thread objects with `id`, `running` and the thread
   fields `base`, `changes`, `config`, `harness`, `parent`, `pinned`, `project`,
   `state` (`open` or `closed`), `title`, `viewed`, `worktree` and
@@ -651,7 +652,7 @@ Coverage:
 
 - `tests/thread.rs::lifecycle` (`idle`, `closed`)
 - `tests/thread.rs::cancel` (`running`)
-- `tests/thread.rs::rename_and_pin` (`--json` `pinned`; other fields have none)
+- `tests/thread.rs::triage` (`--json` `pinned`; other fields have none)
 
 **`cli.thread-show`** `mikage thread show [--json] THREAD`
 
@@ -784,7 +785,7 @@ Verify: `t rename $THREAD bar && t list` shows `ID  idle     bar`.
 
 Coverage:
 
-- `tests/thread.rs::rename_and_pin`
+- `tests/thread.rs::triage`
 
 **`cli.thread-pin`** `mikage thread pin THREAD`, `mikage thread unpin THREAD`
 
@@ -795,7 +796,25 @@ Verify: `t pin $THREAD && t list --json` shows `"pinned":true`.
 
 Coverage:
 
-- `tests/thread.rs::rename_and_pin`
+- `tests/thread.rs::triage`
+
+**`cli.thread-triage`** `mikage thread archive THREAD`, `mikage thread
+unarchive THREAD`, `mikage thread snooze [--minutes N | --until TIME] THREAD`,
+`mikage thread wake THREAD`, `mikage thread delete THREAD`
+
+Behaviour: archives or unarchives the thread (`thread.archive`), snoozes it
+for N minutes, until an RFC 3339 TIME or, with neither, indefinitely
+(`thread.snooze`), wakes it, or deletes it (`thread.delete`). `t list`
+shows `snoozed` and `archived`, and no longer lists a deleted thread.
+
+Verify: `t snooze --until 2100-01-01T00:00:00Z $THREAD && t list` shows `ID
+snoozed  bar`; `t wake $THREAD && t archive $THREAD && t list` shows `ID
+archived  bar`; `t unarchive $THREAD && t delete $THREAD && t list` prints
+nothing.
+
+Coverage:
+
+- `tests/thread.rs::triage`
 
 **`cli.thread-rewind`** `mikage thread rewind [--files] THREAD RUN`
 
@@ -1017,7 +1036,7 @@ Verify: `cli.thread-rename`.
 
 Coverage:
 
-- `tests/thread.rs::rename_and_pin`
+- `tests/thread.rs::triage`
 - `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin` (trims,
   empty)
 - `crates/mikage-protocol/src/state/tests.rs::apply`
@@ -1083,9 +1102,82 @@ Verify: `cli.thread-pin`.
 
 Coverage:
 
-- `tests/thread.rs::rename_and_pin`
+- `tests/thread.rs::triage`
 - `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
 - `crates/mikage-protocol/src/state/tests.rs::pin` (closing unpins)
+- `crates/mikage-protocol/src/state/tests.rs::errors`
+
+**`thread.archive`** Archive a thread out of the sidebar.
+
+Behaviour:
+
+- `archive-thread {thread}` marks an open or closed thread `archived`;
+  `unarchive-thread {thread}` clears it. Archiving keeps the thread's
+  worktree, sessions, pin and snooze.
+- Archiving a thread with a queued or running run fails with ``thread `ID`
+  has a running run``, archiving twice with ``thread `ID` is already
+  archived`` and unarchiving a thread that is not with ``thread `ID` is not
+  archived``.
+
+Verify: `cli.thread-triage`.
+
+Coverage:
+
+- `tests/thread.rs::triage`
+- `crates/mikage-protocol/src/state/tests.rs::triage`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
+
+**`thread.snooze`** Hide a thread until a time.
+
+Behaviour:
+
+- `snooze-thread {thread, until}` sets an open thread's `snoozed` time;
+  snoozing again replaces it. `9999-12-31T23:59:59Z` is indefinite.
+  `wake-thread {thread}` clears it.
+- `serve` wakes each thread whose time has come from the same timer as
+  automations (`automation.schedule`), committing `thread-woke`; a new
+  snooze resets the timer. A failed wake logs `` error: failed to wake thread
+  `ID`: CAUSE ``.
+- A permission request in the thread wakes it, and closing it clears the
+  snooze.
+- Snoozing a closed thread fails with ``thread `ID` is closed`` and waking
+  one that is not snoozed with ``thread `ID` is not snoozed``.
+
+Verify: `cli.thread-triage`.
+
+Coverage:
+
+- `tests/thread.rs::triage`
+- `crates/mikage-orchestration/src/orchestrator.rs::snooze` (wakes at the
+  time, not before)
+- `crates/mikage-protocol/src/state/tests.rs::triage` (an approval wakes,
+  closing clears)
+- `crates/mikage-protocol/src/state/tests.rs::errors`
+
+**`thread.delete`** Delete a thread and its history.
+
+Behaviour:
+
+- `delete-thread {thread}` cancels the thread's queued runs, ends its live
+  sessions and commits `thread-deleted`, which drops the thread, its runs,
+  sessions, approvals and tasks from `State`; its children lose their parent
+  and automations forget it. The log keeps the events.
+- The same commit queues removing the worktree, as settling does
+  (`thread.close`): a worktree another open thread shares is kept, and one
+  with uncommitted changes is kept with `` keeping worktree `PATH` of thread
+  `ID`: it has uncommitted changes ``. The branch and checkpoints are kept.
+- A thread with a running run fails with ``thread `ID` has a running run``.
+
+Verify: `cli.thread-triage`.
+
+Coverage:
+
+- `tests/thread.rs::triage`
+- `crates/mikage-orchestration/src/orchestrator.rs::delete_thread` (running
+  run, queued run cancelled, shared worktree)
+- `crates/mikage-orchestration/src/orchestrator.rs::delete_worktree` (dirty
+  worktree kept)
+- `crates/mikage-protocol/src/state/tests.rs::delete`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`thread.rewind`** Rewind a thread to before a run ("Edit from here").
@@ -2347,7 +2439,7 @@ Coverage:
 **`mcp.list_threads`** Tool: list threads in the caller's project.
 
 Behaviour: arguments `scope` (`project`, default, or `children` of the caller),
-`state` (`open`, default, `closed` or `any`) and `limit` (1 to 100, default 25).
+`state` (`open`, default, `closed`, `archived` or `any`) and `limit` (1 to 100, default 25).
 Lists newest first, each with `thread_id`, `title`, `status` (`working`, `idle`,
 `failed` or `closed`), `harness`, and when present `parent_thread_id`, `task_id`
 and `last_message` (cut to 500 characters). Other projects' threads are never
@@ -2359,6 +2451,24 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 Coverage:
 
 - `crates/mikage-tools/src/list_threads.rs::list`
+
+**`mcp.triage_thread`** Tool: archive, snooze, wake or delete a thread.
+
+Behaviour: arguments `thread_id` (a thread in the caller's project, else
+`` no thread or task `ID` ``), `action` (`archive`, `unarchive`, `snooze`,
+`wake` or `delete`) and, for `snooze`, `minutes` or `until` (RFC 3339),
+else indefinitely. Runs `thread.archive`, `thread.snooze` or
+`thread.delete` and returns `action`, `thread_id` and, when snoozed,
+`snoozed_until`. Annotated as destructive. `list_threads` leaves archived
+threads out of `open` and `closed`; `state` `archived` lists them.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t list`.
+
+Coverage:
+
+- `crates/mikage-tools/src/triage_thread.rs::triage`
+- `crates/mikage-tools/src/list_threads.rs::list` (`archived`)
 
 **`mcp.read_thread`** Tool: read a thread's recent turns.
 
@@ -2788,7 +2898,9 @@ Behaviour:
   The selected view's row is highlighted. `search`, beside `hide-sidebar` in
   the title bar, opens the palette (`app.palette`).
   `settled` toggles the shelf of closed threads under `settled-heading`,
-  listed in the same order.
+  listed in the same order, and `snoozed` the shelf of snoozed threads under
+  `snoozed-heading`, soonest to wake first (`app.sidebar.triage`). Archived
+  threads are listed only in Settings (`app.settings.archive`).
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows
   shown, in the order shown, skipping threads hidden in collapsed groups. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
 - Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
@@ -2859,6 +2971,45 @@ Verify: UI script: send a prompt, wait for the answer, hover the row, click
 Coverage:
 
 - `tests/ui.rs::settle` (a thread with a live session)
+
+**`app.sidebar.triage`** Snooze, archive and delete threads, with undo.
+
+Behaviour:
+
+- Hovering an open row reveals `snooze-ID` (`Snooze thread`) beside
+  `settle-ID`; it opens the snooze menu: `In 1 hour`, `In 3 hours`,
+  `This evening` (6 PM, while it is still ahead), `Tomorrow` (9 AM), `Next
+  week` (Monday 9 AM), each with its time, then `Indefinitely`. A snoozed
+  row shows `wake-ID` (`Wake thread now`) instead, a clock and the time
+  left (`45m`, `3h`, `2d`, `∞`) as its meta and `Snoozed` as its word,
+  and moves to the `snoozed` shelf until it wakes.
+- The thread menu (`app.thread-menu`) adds `Snooze` (the same choices) or
+  `Wake`, `Archive` or `Unarchive`, and `Delete…` in red; the last two
+  are disabled while a run is active. The palette adds `Snooze thread` (a
+  page of the same choices), `Wake thread`, `Archive thread` or `Unarchive
+  thread` and `Delete thread`.
+- Delete opens `delete-dialog`: `Delete thread "TITLE"?`, `This
+  permanently clears conversation history for this thread.`,
+  `delete-cancel` and `delete-confirm`; Escape or `delete-scrim` cancel.
+  When the open thread is deleted the app opens the newest active thread in
+  its project, else the project's hero.
+- Snoozing, archiving and unpinning show `undo-notice` above the sidebar
+  footer for 5 seconds: `Snoozed,`, `Archived,` or `Unpinned,`, `undo`
+  and ⌘Z. `undo`, or ⌘Z outside a text field, restores the previous snooze
+  time (or wakes), unarchives or pins again.
+
+Verify: `--scene triage` (snoozed shelf, undo notice), `--scene
+delete-confirm`; UI script: hover `thread-ID`, click `snooze-ID`,
+`menu-pick` `snooze:MS`; `t list` shows `snoozed`.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::triage` (undo, its expiry, selection after
+  delete)
+- `crates/mikage-ui/src/snooze_choice.rs::all`
+- `crates/mikage-ui/src/snooze_choice.rs::remaining`
+- `crates/mikage-ui/src/component/triage.rs::snooze`
+- `crates/mikage-ui/src/view.rs::thread_menu`
 
 **`app.sidebar.pin`** Pin a thread to the top of the sidebar.
 
@@ -3295,7 +3446,8 @@ Behaviour:
   ⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
   thread` (⌘F, `app.find`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
-  `Settle thread` (⇧⌘S), `Copy other`, `Open in EDITOR` (the editor chosen in
+  `Settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
+  or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open automations`, `Change appearance` (⌥⇧⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
@@ -3337,7 +3489,7 @@ Behaviour:
   `settings-dialog` over `settings-scrim`, 40 in from the top and bottom
   and at most 1280 wide, centred with at least 40 on each side: a nav
   (`settings-general`, `settings-appearance`, `settings-providers`,
-  `settings-threads`) beside `settings-header`
+  `settings-threads`, `settings-archive`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
@@ -3382,6 +3534,19 @@ Coverage:
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::persist`
+
+**`app.settings.archive`** Restore or delete archived threads.
+
+Behaviour: `settings-archive` (`Archive`) lists archived threads newest first,
+grouped under their project's name, each `archived-ID` with its title,
+`Created AGO`, `unarchive-ID` (`Unarchive`) and `delete-ID` (`Delete`,
+which asks first, `app.sidebar.triage`). With none it reads `No archived
+threads` and `Threads you archive stay here and can be restored at any
+time.`
+
+Verify: `--scene archive`.
+
+Coverage: none (`--scene archive`).
 
 **`app.settings.providers`** See every harness's health in Settings.
 

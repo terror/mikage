@@ -1,3 +1,3 @@
 use super::*;
 
-pub(crate) const MIGRATIONS: &[Migration] = &[];
+pub(crate) const MIGRATIONS: &[Migration] = &[Migration::Additive];

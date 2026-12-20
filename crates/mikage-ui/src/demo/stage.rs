@@ -261,6 +261,24 @@ impl Stage {
     self.start(thread, harness, prompt, false, now)
   }
 
+  fn delete(&mut self, thread: ThreadId, now: i64) {
+    let sessions = self
+      .model
+      .sessions()
+      .iter()
+      .filter(|(_, session)| {
+        session.thread == thread && session.state == SessionState::Running
+      })
+      .map(|(id, _)| *id)
+      .collect::<Vec<SessionId>>();
+
+    for id in sessions {
+      self.emit(Event::SessionEnded { id }, now);
+    }
+
+    self.emit(Event::ThreadDeleted { id: thread }, now);
+  }
+
   pub(crate) fn diff(&mut self, run: RunId, now: i64) {
     let files = self
       .turns
@@ -332,6 +350,16 @@ impl Stage {
     let now = unix_ms();
 
     match request {
+      Request::Archive { archived, thread } => {
+        self.emit(
+          if archived {
+            Event::ThreadArchived { id: thread }
+          } else {
+            Event::ThreadUnarchived { id: thread }
+          },
+          now,
+        );
+      }
       Request::Automate { action, automation } => {
         return self.automate(action, automation, now);
       }
@@ -355,6 +383,7 @@ impl Stage {
         project,
         prompt,
       } => return self.create(base, config, harness, project, prompt, now),
+      Request::Delete(thread) => self.delete(thread, now),
       Request::Diff(thread, options) => self.diff_files(thread, options),
       Request::EndSession(session) => return self.end(session, now),
       Request::Files(project, thread) => self.files(project, thread),
@@ -381,6 +410,15 @@ impl Stage {
       } => return self.send(harness, interrupt, prompt, thread, now),
       Request::Settings(changes) => self.settings(changes, now),
       Request::SignIn { harness, .. } => self.sign_in(harness, now),
+      Request::Snooze { thread, until } => {
+        self.emit(
+          match until {
+            Some(until) => Event::ThreadSnoozed { id: thread, until },
+            None => Event::ThreadWoke { id: thread },
+          },
+          now,
+        );
+      }
       Request::Stop(run) => return self.stop(run, now),
       Request::View { run, thread } => self.view(run, thread, now),
     }

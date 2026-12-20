@@ -155,7 +155,7 @@ fn compact_row(
       .children(leading)
       .child(title.grow(1.0).shrink().min_w(0.0))
       .child(trailing)
-      .children(open.then(|| settle(theme, id, thread.uncommitted))),
+      .children(open.then(|| actions(theme, id, thread))),
     id,
   )
 }
@@ -230,42 +230,21 @@ fn footer(s: &State, theme: &Theme) -> El {
     ))
   };
 
-  let closed = s.recent(true).len();
+  let snoozed = s.recent(Shelf::Snoozed).len();
+
+  let closed = s.recent(Shelf::Settled).len();
 
   col()
     .w_full()
     .px(space::SPACE_2)
     .pb(space::SPACE_2)
+    .children(triage::undo(s, theme, unix_ms()))
+    .children((snoozed > 0).then(|| {
+      shelf(theme, "snoozed", "Snoozed", snoozed, s.snoozed)
+        .on_press(|s: &mut State| s.snoozed = s.snoozed.toggle())
+    }))
     .children((closed > 0).then(|| {
-      row()
-        .key("settled")
-        .w_full()
-        .h(32.0)
-        .px(space::SPACE_2_5)
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .radius(radius::SM)
-        .hover_fill(p.fill_hover)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .child(
-          text("Settled")
-            .font(typography::LABEL)
-            .color(p.ink_secondary)
-            .grow(1.0),
-        )
-        .child(
-          text(closed.to_string())
-            .font(typography::CAPTION)
-            .color(p.ink_secondary),
-        )
-        .child({
-          let chevron = icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary);
-          if s.settled == Visibility::Shown {
-            chevron.rotate(FRAC_PI_2)
-          } else {
-            chevron
-          }
-        })
+      shelf(theme, "settled", "Settled", closed, s.settled)
         .on_press(|s: &mut State| s.settled = s.settled.toggle())
     }))
     .child(
@@ -325,6 +304,21 @@ fn meta(
   now: i64,
 ) -> El {
   let p = theme.palette;
+
+  if let Some(until) =
+    s.model.threads().get(&id).and_then(|thread| thread.snoozed)
+    && !matches!(status, Status::NeedsYou | Status::Working)
+  {
+    return row()
+      .gap(space::SPACE_1)
+      .center_y()
+      .child(icon(&glyph::CLOCK, 12.0).color(p.ink_tertiary))
+      .child(
+        text(SnoozeChoice::remaining(until, now))
+          .font(META)
+          .color(p.ink_secondary),
+      );
+  }
 
   let (meta, color) = match status {
     Status::NeedsYou => s
@@ -559,6 +553,57 @@ fn project_row(
   )
 }
 
+fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
+  let p = theme.palette;
+
+  let anchor = format!("snooze-{id}");
+
+  let snooze = if thread.snoozed.is_some() {
+    el()
+      .key(format!("wake-{id}"))
+      .size(20.0, 20.0)
+      .center()
+      .radius(radius::SM)
+      .hover_fill(p.fill_hover)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .label("Wake thread now")
+      .help("Wake thread now")
+      .child(icon(&glyph::SUN, 12.0).color(p.ink_secondary))
+      .on_press(move |s: &mut State| s.snooze(id, None))
+  } else {
+    el()
+      .key(anchor.clone())
+      .size(20.0, 20.0)
+      .center()
+      .radius(radius::SM)
+      .hover_fill(p.fill_hover)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .label("Snooze thread")
+      .help("Snooze thread")
+      .child(icon(&glyph::CLOCK, 12.0).color(p.ink_secondary))
+      .on_press(move |_: &mut State, tx: &mut Tx| {
+        tx.popup_menu(
+          triage::snooze_menu(unix_ms()),
+          &anchor,
+          move |s: &mut State, picked, _| {
+            if let Some(until) = picked.and_then(triage::snooze) {
+              s.snooze(id, Some(until));
+            }
+          },
+        );
+      })
+  };
+
+  row()
+    .h(20.0)
+    .gap(space::SPACE_0_5)
+    .center_y()
+    .group_opacity(0.0, 1.0)
+    .child(snooze)
+    .child(settle(theme, id, thread.uncommitted))
+    .pin(None, Some(8.0), Some(6.0), None)
+}
+
 fn settle(theme: &Theme, id: ThreadId, uncommitted: bool) -> El {
   let p = theme.palette;
 
@@ -576,12 +621,49 @@ fn settle(theme: &Theme, id: ThreadId, uncommitted: bool) -> El {
     .radius(radius::SM)
     .hover_fill(p.fill_hover)
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .group_opacity(0.0, 1.0)
     .label(help)
     .help(help)
     .child(text("Settle").font(META).color(p.ink_secondary))
     .on_press(move |s: &mut State| s.close(id))
-    .pin(None, Some(8.0), Some(6.0), None)
+}
+
+fn shelf(
+  theme: &Theme,
+  key: &str,
+  name: &str,
+  count: usize,
+  shown: Visibility,
+) -> El {
+  let p = theme.palette;
+
+  let chevron = icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary);
+
+  row()
+    .key(key)
+    .w_full()
+    .h(32.0)
+    .px(space::SPACE_2_5)
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .radius(radius::SM)
+    .hover_fill(p.fill_hover)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .child(
+      text(name.to_owned())
+        .font(typography::LABEL)
+        .color(p.ink_secondary)
+        .grow(1.0),
+    )
+    .child(
+      text(count.to_string())
+        .font(typography::CAPTION)
+        .color(p.ink_secondary),
+    )
+    .child(if shown == Visibility::Shown {
+      chevron.rotate(FRAC_PI_2)
+    } else {
+      chevron
+    })
 }
 
 pub(crate) fn sheet(
@@ -650,6 +732,24 @@ pub(crate) fn sidebar(
       },
     ));
 
+  let snoozed = s.recent(Shelf::Snoozed);
+
+  if s.snoozed == Visibility::Shown && !snoozed.is_empty() {
+    list = list
+      .child(
+        text("Snoozed")
+          .key("snoozed-heading")
+          .font(typography::LABEL)
+          .color(p.ink_tertiary)
+          .px(space::SPACE_2_5)
+          .pt(space::SPACE_4)
+          .pb(space::SPACE_1),
+      )
+      .children(snoozed.into_iter().map(|(thread, status)| {
+        thread_row(s, theme, "thread", thread, status, now)
+      }));
+  }
+
   if s.settled == Visibility::Shown {
     list = list
       .child(
@@ -661,9 +761,9 @@ pub(crate) fn sidebar(
           .pt(space::SPACE_4)
           .pb(space::SPACE_1),
       )
-      .children(s.recent(true).into_iter().map(|(thread, status)| {
-        thread_row(s, theme, "thread", thread, status, now)
-      }));
+      .children(s.recent(Shelf::Settled).into_iter().map(
+        |(thread, status)| thread_row(s, theme, "thread", thread, status, now),
+      ));
   }
 
   col()
@@ -790,6 +890,11 @@ pub(crate) fn thread_row(
   };
 
   let word = match status {
+    Status::Idle | Status::Unread | Status::Stopped
+      if thread.snoozed.is_some() =>
+    {
+      "Snoozed"
+    }
     Status::Idle if thread.harness.is_none() => "New",
     status => status.word(),
   };
@@ -865,7 +970,7 @@ pub(crate) fn thread_row(
               .map(|harness| brand::mark(theme, harness, 12.0)),
           ),
       )
-      .children(open.then(|| settle(theme, id, thread.uncommitted))),
+      .children(open.then(|| actions(theme, id, thread))),
     id,
   )
 }

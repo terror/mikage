@@ -245,6 +245,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` has a running run"))]
+  ThreadRunning {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("reply `{reply}` has no usable title"))]
   TitleInvalid {
     backtrace: Option<Backtrace>,

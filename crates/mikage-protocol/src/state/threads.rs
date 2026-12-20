@@ -33,6 +33,24 @@ impl State {
     Ok(())
   }
 
+  pub(super) fn thread_archived(
+    &mut self,
+    id: ThreadId,
+  ) -> Result<(), StateError> {
+    self.idle_thread(id)?;
+
+    let thread = self.thread(id)?;
+
+    ensure! {
+      !thread.archived,
+      state_error::ThreadArchived { id },
+    }
+
+    thread.archived = true;
+
+    Ok(())
+  }
+
   pub(super) fn thread_closed(
     &mut self,
     id: ThreadId,
@@ -47,6 +65,8 @@ impl State {
     let thread = self.open_thread(id)?;
 
     thread.pinned = false;
+
+    thread.snoozed = None;
 
     thread.state = ThreadState::Closed;
 
@@ -93,6 +113,7 @@ impl State {
     self.threads.insert(
       id,
       Thread {
+        archived: false,
         base: None,
         branch: None,
         changes: Vec::new(),
@@ -105,6 +126,7 @@ impl State {
         project,
         remote: None,
         renamed: false,
+        snoozed: None,
         state: ThreadState::Open,
         title: title.into(),
         uncommitted: false,
@@ -117,6 +139,54 @@ impl State {
         },
       },
     );
+
+    Ok(())
+  }
+
+  pub(super) fn thread_deleted(
+    &mut self,
+    id: ThreadId,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.sessions.values().any(|session| {
+        session.thread == id && session.state == SessionState::Running
+      }),
+      state_error::ThreadSessionsRunning { id },
+    }
+
+    self.idle_thread(id)?;
+
+    self.threads.remove(&id);
+
+    self.runs.retain(|_, run| run.thread != id);
+
+    self.sessions.retain(|_, session| session.thread != id);
+
+    let sessions = &self.sessions;
+
+    self
+      .approvals
+      .retain(|_, approval| sessions.contains_key(&approval.session));
+
+    self
+      .tasks
+      .retain(|_, task| task.parent != id && task.child != id);
+
+    for thread in self.threads.values_mut() {
+      if thread.parent == Some(id) {
+        thread.parent = None;
+      }
+    }
+
+    let runs = &self.runs;
+
+    for automation in self.automations.values_mut() {
+      automation.runs.retain(|run| runs.contains_key(run));
+
+      if automation.thread == Some(id) {
+        automation.thread = None;
+      }
+    }
 
     Ok(())
   }
@@ -191,6 +261,16 @@ impl State {
     Ok(())
   }
 
+  pub(super) fn thread_snoozed(
+    &mut self,
+    id: ThreadId,
+    until: Timestamp,
+  ) -> Result<(), StateError> {
+    self.open_thread(id)?.snoozed = Some(until);
+
+    Ok(())
+  }
+
   pub(super) fn thread_titled(
     &mut self,
     id: ThreadId,
@@ -209,6 +289,22 @@ impl State {
     }
 
     thread.title = title.into();
+
+    Ok(())
+  }
+
+  pub(super) fn thread_unarchived(
+    &mut self,
+    id: ThreadId,
+  ) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.archived,
+      state_error::ThreadNotArchived { id },
+    }
+
+    thread.archived = false;
 
     Ok(())
   }
@@ -239,6 +335,19 @@ impl State {
     let thread = self.thread(thread)?;
 
     thread.viewed = thread.viewed.max(Some(run));
+
+    Ok(())
+  }
+
+  pub(super) fn thread_woke(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.snoozed.is_some(),
+      state_error::ThreadNotSnoozed { id },
+    }
+
+    thread.snoozed = None;
 
     Ok(())
   }

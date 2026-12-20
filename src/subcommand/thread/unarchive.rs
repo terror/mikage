@@ -1,0 +1,16 @@
+use super::*;
+
+#[derive(Parser)]
+pub(crate) struct Unarchive {
+  thread: ThreadId,
+}
+
+impl Unarchive {
+  pub(crate) async fn run(self, remote: Remote) -> Result {
+    remote.thread(self.thread)?;
+
+    remote.client.unarchive_thread(self.thread).await?;
+
+    Ok(())
+  }
+}

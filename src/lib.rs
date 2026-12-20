@@ -40,6 +40,7 @@ use {
     num::NonZeroU32,
     process::ExitCode,
     sync::Arc,
+    time::Duration,
   },
   tokio::{
     io::{AsyncBufReadExt, BufReader, Lines, Stdin},

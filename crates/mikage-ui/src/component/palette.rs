@@ -49,7 +49,10 @@ fn group(s: &State, entry: Entry) -> &'static str {
   }
 
   match entry {
-    Entry::Action(_) | Entry::Appearance(_) | Entry::Create => "Actions",
+    Entry::Action(_)
+    | Entry::Appearance(_)
+    | Entry::Create
+    | Entry::Snooze(_) => "Actions",
     Entry::Project(_) | Entry::Scratch => "Projects",
     Entry::Setting(_) => "Settings",
     Entry::Thread(..) => "Threads",
@@ -65,7 +68,8 @@ fn row_height(s: &State, entry: Entry) -> f32 {
     | Entry::Create
     | Entry::Project(_)
     | Entry::Scratch
-    | Entry::Setting(_) => 32.0,
+    | Entry::Setting(_)
+    | Entry::Snooze(_) => 32.0,
   }
 }
 
@@ -162,6 +166,25 @@ fn item(
       None,
       Vec::new(),
     ),
+    Entry::Snooze(until) => {
+      let choice = SnoozeChoice::local(unix_ms())
+        .into_iter()
+        .find(|choice| choice.until == until);
+
+      let (label, when) = choice.map_or_else(
+        || (String::new(), String::new()),
+        |choice| (choice.label, choice.when),
+      );
+
+      (
+        Some(icon(&glyph::CLOCK, 16.0).color(p.ink_secondary)),
+        label,
+        None,
+        None,
+        Some(text(when).font(typography::CAPTION).color(p.ink_tertiary)),
+        Vec::new(),
+      )
+    }
     Entry::Thread(id, status) => {
       let position = (0..9).find(|n| s.numbered(*n) == Some(id));
 
@@ -223,6 +246,7 @@ fn item(
     | Entry::Project(_)
     | Entry::Scratch
     | Entry::Setting(_)
+    | Entry::Snooze(_)
     | Entry::Thread(..) => None,
   }
   .map(|_| icon(&glyph::CHEVRON, 14.0).color(p.ink_tertiary));

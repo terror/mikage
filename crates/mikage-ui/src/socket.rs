@@ -68,6 +68,13 @@ impl Socket {
         let (branches, current) = client.branches(project).await?;
         outbox.send(Message::Branches(project, branches, current));
       }
+      Request::Archive { archived, thread } => {
+        if archived {
+          client.archive_thread(thread).await?;
+        } else {
+          client.unarchive_thread(thread).await?;
+        }
+      }
       Request::Cancel(run) => {
         let result = client.cancel(run).await;
 
@@ -112,6 +119,7 @@ impl Socket {
           });
         }
       }
+      Request::Delete(thread) => client.delete_thread(thread).await?,
       Request::Diff(thread, options) => {
         let files = client
           .diff(thread, options.clone())
@@ -186,6 +194,10 @@ impl Socket {
       Request::SignIn { harness, method } => {
         client.sign_in(harness, method).await?;
       }
+      Request::Snooze { thread, until } => match until {
+        Some(until) => client.snooze_thread(thread, until).await?,
+        None => client.wake_thread(thread).await?,
+      },
       Request::Stop(run) => {
         let result = client.stop(run).await;
 

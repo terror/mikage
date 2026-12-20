@@ -1,5 +1,17 @@
 use super::*;
 
+pub(crate) static ARCHIVE: Icon = Icon {
+  name: "mikage-archive",
+  view: 24.0,
+  body: r#"<rect x="2" y="3" width="20" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 8V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V8M10 12H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static ARCHIVE_RESTORE: Icon = Icon {
+  name: "mikage-archive-restore",
+  view: 24.0,
+  body: r#"<rect x="2" y="3" width="20" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 8V19C4 20.1 4.9 21 6 21H8M20 8V19C20 20.1 19.1 21 18 21H16M9 15L12 12L15 15M12 12V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static ARROW_DOWN: Icon = Icon {
   name: "mikage-arrow-down",
   view: 16.0,

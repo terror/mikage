@@ -4,7 +4,7 @@ use {
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Command, CommandId, CronError,
     HarnessName, Item, Response, Run, RunState, Schedule, State, TaskId,
-    TaskState, ThreadId, ThreadState, TimestampError,
+    TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,
@@ -28,7 +28,7 @@ pub use self::{
   delegate_task::DelegateTask, list_automations::ListAutomations,
   list_threads::ListThreads, read_thread::ReadThread,
   send_message::SendMessage, tool_error::ToolError,
-  update_automation::UpdateAutomation,
+  triage_thread::TriageThread, update_automation::UpdateAutomation,
 };
 
 use self::{
@@ -52,6 +52,7 @@ mod summary;
 #[cfg(test)]
 mod testing;
 mod tool_error;
+mod triage_thread;
 mod update_automation;
 mod workspace;
 
@@ -60,7 +61,8 @@ pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
   mikage tools to delegate self-contained work to other agents \
   (delegate_task), check on threads (list_threads, read_thread), message the \
   thread that started you or threads you started (send_message), cancel \
-  tasks you started (cancel_task), and schedule prompts to run later or on a \
+  tasks you started (cancel_task), archive, snooze, wake or delete threads \
+  (triage_thread), and schedule prompts to run later or on a \
   repeat (create_automation, list_automations, update_automation). When a delegated task finishes, its result \
   arrives in this thread as a new message, so keep working or end your turn \
   instead of polling.";
@@ -96,6 +98,7 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .register(Arc::new(ListThreads(orchestrator.state())))
     .register(Arc::new(ReadThread(orchestrator.clone())))
     .register(Arc::new(SendMessage(orchestrator.clone())))
+    .register(Arc::new(TriageThread(orchestrator.clone())))
     .register(Arc::new(UpdateAutomation(orchestrator.clone())))
 }
 
@@ -131,6 +134,7 @@ mod tests {
         "list_threads",
         "read_thread",
         "send_message",
+        "triage_thread",
         "update_automation",
       ],
     );

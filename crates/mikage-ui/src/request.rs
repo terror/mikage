@@ -2,6 +2,10 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Request {
+  Archive {
+    archived: bool,
+    thread: ThreadId,
+  },
   Automate {
     action: AutomationAction,
     automation: AutomationId,
@@ -29,6 +33,7 @@ pub(crate) enum Request {
     project: ProjectId,
     prompt: Prompt,
   },
+  Delete(ThreadId),
   Diff(ThreadId, DiffOptions),
   EndSession(SessionId),
   Files(ProjectId, Option<ThreadId>),
@@ -65,6 +70,10 @@ pub(crate) enum Request {
   SignIn {
     harness: HarnessName,
     method: String,
+  },
+  Snooze {
+    thread: ThreadId,
+    until: Option<Timestamp>,
   },
   Stop(RunId),
   View {

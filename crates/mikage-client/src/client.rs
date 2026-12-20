@@ -9,6 +9,10 @@ pub struct Client {
 }
 
 impl Client {
+  pub async fn archive_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::ArchiveThread { thread }).await
+  }
+
   pub async fn branches(
     &self,
     project: ProjectId,
@@ -166,6 +170,10 @@ impl Client {
 
   pub async fn delete_automation(&self, automation: AutomationId) -> Result {
     self.done(Command::DeleteAutomation { automation }).await
+  }
+
+  pub async fn delete_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::DeleteThread { thread }).await
   }
 
   pub async fn diff(
@@ -459,6 +467,14 @@ impl Client {
     self.done(Command::SignIn { harness, method }).await
   }
 
+  pub async fn snooze_thread(
+    &self,
+    thread: ThreadId,
+    until: Timestamp,
+  ) -> Result {
+    self.done(Command::SnoozeThread { thread, until }).await
+  }
+
   pub async fn start_session(
     &self,
     thread: ThreadId,
@@ -485,6 +501,10 @@ impl Client {
       .await
   }
 
+  pub async fn unarchive_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::UnarchiveThread { thread }).await
+  }
+
   pub async fn unpin_thread(&self, thread: ThreadId) -> Result {
     self.done(Command::UnpinThread { thread }).await
   }
@@ -501,6 +521,10 @@ impl Client {
 
   pub async fn view_thread(&self, thread: ThreadId, run: RunId) -> Result {
     self.done(Command::ViewThread { run, thread }).await
+  }
+
+  pub async fn wake_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::WakeThread { thread }).await
   }
 }
 

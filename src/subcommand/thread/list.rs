@@ -39,10 +39,14 @@ impl List {
       thread,
     } in listed
     {
-      let status = match (running, thread.state) {
-        (true, _) => "running",
-        (false, ThreadState::Open) => "idle",
-        (false, ThreadState::Closed) => "closed",
+      let status = match (running, thread.archived, thread.state) {
+        (true, _, _) => "running",
+        (false, true, _) => "archived",
+        (false, false, ThreadState::Closed) => "closed",
+        (false, false, ThreadState::Open) if thread.snoozed.is_some() => {
+          "snoozed"
+        }
+        (false, false, ThreadState::Open) => "idle",
       };
 
       println!("{id}  {status:7}  {}", thread.title);

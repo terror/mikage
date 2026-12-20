@@ -1,9 +1,11 @@
 use super::*;
 
 mod approve;
+mod archive;
 mod cancel;
 mod close;
 mod config;
+mod delete;
 mod list;
 mod new;
 mod pin;
@@ -11,7 +13,10 @@ mod rename;
 mod rewind;
 mod send;
 mod show;
+mod snooze;
+mod unarchive;
 mod unpin;
+mod wake;
 mod watch;
 
 #[derive(Parser)]
@@ -26,12 +31,16 @@ pub(crate) struct Threads {
 enum Action {
   #[command(about = "Answer the pending approval in <THREAD> with <OPTION>")]
   Approve(approve::Approve),
+  #[command(about = "Archive <THREAD>, hiding it from the sidebar")]
+  Archive(archive::Archive),
   #[command(about = "Cancel the running run in <THREAD>")]
   Cancel(cancel::Cancel),
   #[command(about = "End sessions in <THREAD> and close it")]
   Close(close::Close),
   #[command(about = "Show or set the options of <THREAD>")]
   Config(config::Config),
+  #[command(about = "Delete <THREAD> and its history")]
+  Delete(delete::Delete),
   #[command(about = "List threads")]
   List(list::List),
   #[command(about = "Create a thread")]
@@ -46,8 +55,14 @@ enum Action {
   Send(send::Send),
   #[command(about = "Show <THREAD> and its runs")]
   Show(show::Show),
+  #[command(about = "Snooze <THREAD> until a time, or until woken")]
+  Snooze(snooze::Snooze),
+  #[command(about = "Unarchive <THREAD>")]
+  Unarchive(unarchive::Unarchive),
   #[command(about = "Unpin <THREAD>")]
   Unpin(unpin::Unpin),
+  #[command(about = "Wake <THREAD> from a snooze")]
+  Wake(wake::Wake),
   #[command(about = "Stream <THREAD> until its runs finish")]
   Watch(watch::Watch),
 }
@@ -58,9 +73,11 @@ impl Threads {
 
     match self.action {
       Action::Approve(approve) => approve.run(remote).await,
+      Action::Archive(archive) => archive.run(remote).await,
       Action::Cancel(cancel) => cancel.run(remote).await,
       Action::Close(close) => close.run(remote).await,
       Action::Config(config) => config.run(remote).await,
+      Action::Delete(delete) => delete.run(remote).await,
       Action::List(list) => list.run(remote).await,
       Action::New(new) => new.run(remote).await,
       Action::Pin(pin) => pin.run(remote).await,
@@ -68,7 +85,10 @@ impl Threads {
       Action::Rewind(rewind) => rewind.run(remote).await,
       Action::Send(send) => send.run(remote).await,
       Action::Show(show) => show.run(remote).await,
+      Action::Snooze(snooze) => snooze.run(remote).await,
+      Action::Unarchive(unarchive) => unarchive.run(remote).await,
       Action::Unpin(unpin) => unpin.run(remote).await,
+      Action::Wake(wake) => wake.run(remote).await,
       Action::Watch(watch) => watch.run(remote).await,
     }
   }

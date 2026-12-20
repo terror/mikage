@@ -390,6 +390,7 @@ fn apply() {
       threads: [(
         ids.thread,
         Thread {
+          archived: false,
           base: None,
           branch: None,
           changes: Vec::new(),
@@ -402,6 +403,7 @@ fn apply() {
           project: ids.project,
           remote: None,
           renamed: true,
+          snoozed: None,
           state: ThreadState::Closed,
           title: "qux".into(),
           uncommitted: false,
@@ -611,6 +613,120 @@ fn pin() {
   state.apply(&ids.thread_closed()).unwrap();
 
   assert!(!state.threads()[&ids.thread].pinned);
+}
+
+#[test]
+fn delete() {
+  let ids = Ids::new();
+
+  let (child, other, task, work) = (
+    ThreadId::generate(),
+    ThreadId::generate(),
+    TaskId::generate(),
+    RunId::generate(),
+  );
+
+  let (inbound, inbound_run) = (TaskId::generate(), RunId::generate());
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    Event::ThreadCreated {
+      id: child,
+      parent: Some(ids.thread),
+      pending: false,
+      project: ids.project,
+      title: "foo".into(),
+      worktree: "/foo".into(),
+    },
+    Event::ThreadCreated {
+      id: other,
+      parent: None,
+      pending: false,
+      project: ids.project,
+      title: "bar".into(),
+      worktree: "/bar".into(),
+    },
+    ids.automation_created(Some(ids.thread)),
+    ids.run_queued(),
+    Event::AutomationTriggered {
+      id: ids.automation,
+      next: None,
+      run: ids.run,
+      thread: ids.thread,
+    },
+    ids.run_started(),
+    ids.approval_requested(),
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: RunId::generate(),
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: false,
+      thread: other,
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: work,
+      origin: Origin::Task { task },
+      prompt: "foo".into(),
+      steer: false,
+      thread: child,
+    },
+    Event::TaskCreated {
+      child,
+      id: task,
+      parent: ids.thread,
+      parent_run: Some(ids.run),
+      run: work,
+      title: "foo".into(),
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: inbound_run,
+      origin: Origin::Task { task: inbound },
+      prompt: "foo".into(),
+      steer: false,
+      thread: ids.thread,
+    },
+    Event::TaskCreated {
+      child: ids.thread,
+      id: inbound,
+      parent: other,
+      parent_run: None,
+      run: inbound_run,
+      title: "foo".into(),
+    },
+    Event::RunCancelled { id: inbound_run },
+  ]) {
+    state
+      .apply(&event)
+      .unwrap_or_else(|error| panic!("{event:?}: {error}"));
+  }
+
+  let expected = {
+    let mut expected = state.clone();
+    expected.approvals.clear();
+    expected.runs.retain(|_, run| run.thread != ids.thread);
+    expected.sessions.clear();
+    expected.tasks.clear();
+    expected.threads.remove(&ids.thread);
+    expected.threads.get_mut(&child).unwrap().parent = None;
+    let automation = expected.automations.get_mut(&ids.automation).unwrap();
+    automation.runs.clear();
+    automation.thread = None;
+    expected
+  };
+
+  for event in [
+    ids.run_completed(),
+    ids.session_ended(),
+    Event::ThreadDeleted { id: ids.thread },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state, expected);
 }
 
 #[test]
@@ -953,6 +1069,70 @@ fn title() {
   }
 
   assert_eq!(state.threads()[&ids.thread].title, "foo");
+}
+
+#[test]
+fn triage() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  let snoozed = Event::ThreadSnoozed {
+    id: ids.thread,
+    until: Timestamp::from(1),
+  };
+
+  for event in ids.thread([Event::ThreadArchived { id: ids.thread }]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert!(state.threads()[&ids.thread].archived);
+
+  for event in [
+    Event::ThreadUnarchived { id: ids.thread },
+    snoozed.clone(),
+    Event::ThreadSnoozed {
+      id: ids.thread,
+      until: Timestamp::from(2),
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert!(!state.threads()[&ids.thread].archived);
+
+  assert_eq!(
+    state.threads()[&ids.thread].snoozed,
+    Some(Timestamp::from(2))
+  );
+
+  state.apply(&Event::ThreadWoke { id: ids.thread }).unwrap();
+
+  assert_eq!(state.threads()[&ids.thread].snoozed, None);
+
+  for event in [snoozed.clone(), ids.session_started(), ids.run_queued()] {
+    state.apply(&event).unwrap();
+  }
+
+  assert!(state.threads()[&ids.thread].snoozed.is_some());
+
+  for event in [ids.run_started(), ids.approval_requested()] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.threads()[&ids.thread].snoozed, None);
+
+  for event in [
+    snoozed,
+    ids.approval_resolved(),
+    ids.run_completed(),
+    ids.session_ended(),
+    ids.thread_closed(),
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.threads()[&ids.thread].snoozed, None);
 }
 
 #[test]
@@ -1575,6 +1755,55 @@ fn errors() {
   assert_rejected(
     &[Event::ThreadUnpinned { id: thread }],
     &format!("thread `{thread}` not found"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      Event::ThreadArchived { id: thread },
+      Event::ThreadArchived { id: thread },
+    ]),
+    &format!("thread `{thread}` is already archived"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.run_queued(), Event::ThreadArchived { id: thread }]),
+    &format!("thread `{thread}` has a queued or running run"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::ThreadUnarchived { id: thread }]),
+    &format!("thread `{thread}` is not archived"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      ids.thread_closed(),
+      Event::ThreadSnoozed {
+        id: thread,
+        until: Timestamp::from(1),
+      },
+    ]),
+    &format!("thread `{thread}` is closed"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::ThreadWoke { id: thread }]),
+    &format!("thread `{thread}` is not snoozed"),
+  );
+
+  assert_rejected(
+    &[Event::ThreadDeleted { id: thread }],
+    &format!("thread `{thread}` not found"),
+  );
+
+  assert_rejected(
+    &ids.session([Event::ThreadDeleted { id: thread }]),
+    &format!("thread `{thread}` has running sessions"),
+  );
+
+  assert_rejected(
+    &ids.thread([ids.run_queued(), Event::ThreadDeleted { id: thread }]),
+    &format!("thread `{thread}` has a queued or running run"),
   );
 
   assert_rejected(

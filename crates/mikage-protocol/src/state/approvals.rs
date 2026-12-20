@@ -27,7 +27,9 @@ impl State {
       state_error::ApprovalExists { id },
     }
 
-    self.running_session(session)?;
+    let thread = self.running_session(session)?.thread;
+
+    self.thread(thread)?.snoozed = None;
 
     let (run, index) =
       self.session_run(session).map_or((None, 0), |(id, run)| {

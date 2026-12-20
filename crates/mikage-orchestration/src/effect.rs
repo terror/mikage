@@ -14,6 +14,11 @@ pub(crate) enum Effect {
     push: bool,
     thread: ThreadId,
   },
+  DeleteWorktree {
+    root: Utf8PathBuf,
+    thread: ThreadId,
+    worktree: Utf8PathBuf,
+  },
   RemoveWorktree {
     thread: ThreadId,
   },
@@ -45,7 +50,8 @@ impl Effect {
         message: message.into(),
         thread: *thread,
       }],
-      Self::RemoveWorktree { .. }
+      Self::DeleteWorktree { .. }
+      | Self::RemoveWorktree { .. }
       | Self::Summarize { .. }
       | Self::Title { .. } => Vec::new(),
       Self::StartTurn { run, .. } => vec![Event::RunFailed {
@@ -60,6 +66,7 @@ impl Effect {
     match self {
       Self::AddWorktree { .. }
       | Self::Commit { .. }
+      | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
       | Self::StartTurn { .. } => Some(self.thread()),
       Self::Summarize { .. } | Self::Title { .. } => None,
@@ -68,7 +75,9 @@ impl Effect {
 
   pub(crate) fn retryable(&self) -> bool {
     match self {
-      Self::AddWorktree { .. } | Self::RemoveWorktree { .. } => true,
+      Self::AddWorktree { .. }
+      | Self::DeleteWorktree { .. }
+      | Self::RemoveWorktree { .. } => true,
       Self::Commit { .. }
       | Self::StartTurn { .. }
       | Self::Summarize { .. }
@@ -80,6 +89,7 @@ impl Effect {
     match self {
       Self::AddWorktree { thread, .. }
       | Self::Commit { thread, .. }
+      | Self::DeleteWorktree { thread, .. }
       | Self::RemoveWorktree { thread }
       | Self::StartTurn { thread, .. }
       | Self::Summarize { thread, .. }

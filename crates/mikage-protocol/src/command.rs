@@ -3,6 +3,9 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Command {
+  ArchiveThread {
+    thread: ThreadId,
+  },
   Branches {
     project: ProjectId,
   },
@@ -46,6 +49,9 @@ pub enum Command {
   },
   DeleteAutomation {
     automation: AutomationId,
+  },
+  DeleteThread {
+    thread: ThreadId,
   },
   Diff {
     options: DiffOptions,
@@ -121,6 +127,10 @@ pub enum Command {
     harness: HarnessName,
     method: String,
   },
+  SnoozeThread {
+    thread: ThreadId,
+    until: Timestamp,
+  },
   StartSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     harness: Option<HarnessName>,
@@ -128,6 +138,9 @@ pub enum Command {
   },
   Stop {
     run: RunId,
+  },
+  UnarchiveThread {
+    thread: ThreadId,
   },
   UnpinThread {
     thread: ThreadId,
@@ -138,6 +151,9 @@ pub enum Command {
   },
   ViewThread {
     run: RunId,
+    thread: ThreadId,
+  },
+  WakeThread {
     thread: ThreadId,
   },
 }

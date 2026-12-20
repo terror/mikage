@@ -7,6 +7,8 @@ use super::*;
 pub struct Timestamp(i64);
 
 impl Timestamp {
+  pub const INDEFINITE: Self = Self(253_402_300_799_000);
+
   pub fn at<Tz: TimeZone>(self, zone: &Tz) -> Option<DateTime<Tz>> {
     zone.timestamp_millis_opt(self.0).single()
   }

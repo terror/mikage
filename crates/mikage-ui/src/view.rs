@@ -239,6 +239,11 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
+  if s.deleting.is_some() && event.key == Key::Escape {
+    s.deleting = None;
+    return true;
+  }
+
   if tx.focus_within("terminal-drawer")
     && (!mods.cmd || terminals::chord(event))
   {
@@ -429,6 +434,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       'n' => Action::NewThread.perform(s, tx),
       'o' => Action::OpenFolder.perform(s, tx),
       'r' => Action::Retry.perform(s, tx),
+      'z' if !typing => s.undo(unix_ms()),
       _ => false,
     },
     _ => false,
@@ -486,6 +492,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     ))
     .children(rewind::rewind(s, theme, cx.window_width()))
     .children(terminals::confirm(s, theme, cx.window_width()))
+    .children(triage::confirm(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
 }
@@ -1653,6 +1660,7 @@ mod tests {
         Entry::Setting(Pane::Appearance),
         Entry::Setting(Pane::Providers),
         Entry::Setting(Pane::Threads),
+        Entry::Setting(Pane::Archive),
       ],
     );
 
@@ -2129,7 +2137,7 @@ mod tests {
 
     scene::demo(&mut state);
 
-    let thread = state.recent(false)[1].0;
+    let thread = state.recent(Shelf::Active)[1].0;
 
     let mut runtime = Runtime::new(
       state,
@@ -2175,7 +2183,7 @@ mod tests {
 
     scene::demo(&mut state);
 
-    let thread = state.recent(false)[0].0;
+    let thread = state.recent(Shelf::Active)[0].0;
 
     state.selection = Selection::None;
 
@@ -2323,7 +2331,7 @@ mod tests {
 
     scene::demo(&mut state);
 
-    let (thread, _) = state.recent(false)[0];
+    let (thread, _) = state.recent(Shelf::Active)[0];
 
     state.select(Selection::Thread(thread));
 
@@ -2341,7 +2349,18 @@ mod tests {
 
     assert_eq!(
       titles(&runtime),
-      ["Pin", "Settle", "-", "Rename…", "-", "Copy other"],
+      [
+        "Pin",
+        "Snooze",
+        "Settle",
+        "-",
+        "Rename…",
+        "-",
+        "Copy other",
+        "-",
+        "Archive",
+        "Delete…",
+      ],
     );
 
     runtime.resolve_popup(Some("rename")).unwrap();
@@ -2362,11 +2381,15 @@ mod tests {
         "Find in thread".into(),
         format!("New thread on mikage/{thread}"),
         "Pin thread".into(),
+        "Snooze thread".into(),
         "Settle thread".into(),
         "-".into(),
         "Rename thread".into(),
         "-".into(),
         "Copy other".into(),
+        "-".into(),
+        "Archive thread".into(),
+        "Delete".into(),
       ],
     );
 

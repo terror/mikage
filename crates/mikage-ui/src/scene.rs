@@ -102,6 +102,7 @@ const READ_OUTPUT: &str = "\
 
 pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
+  ("archive", |s| detached(s, archive)),
   ("attachments", |s| detached(s, attachments)),
   ("automation-setup", |s| detached(s, automation_setup)),
   ("automation-thread", |s| detached(s, automation_thread)),
@@ -110,6 +111,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("automations-picker", |s| detached(s, automations_picker)),
   ("commit", |s| detached(s, commit)),
   ("defaults", |s| detached(s, defaults)),
+  ("delete-confirm", |s| detached(s, delete_confirm)),
   ("demo", |s| detached(s, demo)),
   ("diff-error", |s| detached(s, diff_error)),
   ("empty", |s| detached(s, empty)),
@@ -150,6 +152,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("threads", |s| detached(s, threads)),
   ("tool-diff", |s| detached(s, tool_diff)),
   ("tools", |s| detached(s, tools)),
+  ("triage", |s| detached(s, triage)),
   ("turn", |s| detached(s, turn)),
   ("worklog", |s| detached(s, worklog)),
 ];
@@ -204,6 +207,11 @@ struct Demo {
 pub(crate) fn approval(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.approval));
+}
+
+pub(crate) fn archive(s: &mut State) {
+  triage(s);
+  s.settings = Some(Pane::Archive);
 }
 
 fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
@@ -426,6 +434,11 @@ pub(crate) fn defaults(s: &mut State) {
   picker(s);
   s.harness = Some("codex".parse().unwrap());
   s.config.insert("model".into(), "gpt-6.2-sol".into());
+}
+
+pub(crate) fn delete_confirm(s: &mut State) {
+  demo(s);
+  s.deleting = s.thread();
 }
 
 pub(crate) fn demo(s: &mut State) {
@@ -2051,6 +2064,53 @@ pub(crate) fn tools(s: &mut State) {
   s.expanded.insert(format!("run-{run}/tool-5"));
 
   s.expanded.insert(format!("run-{run}/tool-6"));
+}
+
+pub(crate) fn triage(s: &mut State) {
+  sidebar(s);
+
+  let titled = |s: &State, title: &str| {
+    s.model
+      .threads()
+      .iter()
+      .find(|(_, thread)| thread.title == title)
+      .map(|(id, _)| *id)
+      .unwrap()
+  };
+
+  let now = unix_ms();
+
+  for (title, minutes) in [
+    ("Tidy error types", 180),
+    ("Migrate blog to markdown", 60 * 40),
+  ] {
+    apply(
+      s,
+      &Event::ThreadSnoozed {
+        id: titled(s, title),
+        until: Timestamp::from(now + minutes * 60 * SECOND),
+      },
+    );
+  }
+
+  for title in ["Sketch a pricing page", "Fix og images"] {
+    apply(
+      s,
+      &Event::ThreadArchived {
+        id: titled(s, title),
+      },
+    );
+  }
+
+  s.snoozed = Visibility::Shown;
+
+  s.undo = Some((
+    Undo::Snoozed {
+      previous: None,
+      thread: titled(s, "Tidy error types"),
+    },
+    now,
+  ));
 }
 
 pub(crate) fn tool_diff(s: &mut State) {

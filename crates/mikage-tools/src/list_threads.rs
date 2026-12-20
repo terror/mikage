@@ -4,6 +4,7 @@ use super::*;
 #[serde(rename_all = "snake_case")]
 enum Filter {
   Any,
+  Archived,
   Closed,
   #[default]
   Open,
@@ -70,8 +71,11 @@ impl ListThreads {
       })
       .filter(|(_, thread)| match arguments.state {
         Filter::Any => true,
-        Filter::Closed => thread.state == ThreadState::Closed,
-        Filter::Open => thread.state == ThreadState::Open,
+        Filter::Archived => thread.archived,
+        Filter::Closed => {
+          !thread.archived && thread.state == ThreadState::Closed
+        }
+        Filter::Open => !thread.archived && thread.state == ThreadState::Open,
       })
       .map(|(id, thread)| {
         let runs = state
@@ -182,7 +186,8 @@ mod tests {
 
     let project = ProjectId::generate();
 
-    let [foo, bar, baz, qux] = [
+    let [foo, bar, baz, qux, archived] = [
+      ThreadId::generate(),
       ThreadId::generate(),
       ThreadId::generate(),
       ThreadId::generate(),
@@ -211,6 +216,7 @@ mod tests {
       (bar, project, "bar", None),
       (baz, other, "baz", None),
       (qux, project, "qux", Some(foo)),
+      (archived, project, "quux", None),
     ] {
       events.push(Event::ThreadCreated {
         id: thread,
@@ -223,6 +229,8 @@ mod tests {
     }
 
     events.push(Event::ThreadClosed { id: bar });
+
+    events.push(Event::ThreadArchived { id: archived });
 
     for event in events {
       state.apply(&event).unwrap();
@@ -243,8 +251,9 @@ mod tests {
       &caller,
       Scope::Project,
       Filter::Any,
-      &["qux", "bar", "foo"],
+      &["quux", "qux", "bar", "foo"],
     );
+    case(&state, &caller, Scope::Project, Filter::Archived, &["quux"]);
     case(&state, &caller, Scope::Children, Filter::Any, &["qux"]);
   }
 }

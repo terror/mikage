@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[expect(clippy::struct_excessive_bools)]
 pub struct Thread {
+  pub archived: bool,
   pub base: Option<String>,
   pub branch: Option<String>,
   pub changes: Vec<FileChange>,
@@ -15,6 +16,7 @@ pub struct Thread {
   pub project: ProjectId,
   pub remote: Option<String>,
   pub renamed: bool,
+  pub snoozed: Option<Timestamp>,
   pub state: ThreadState,
   pub title: String,
   pub uncommitted: bool,

@@ -8,5 +8,6 @@ pub(crate) enum Entry {
   Project(ProjectId),
   Scratch,
   Setting(Pane),
+  Snooze(Timestamp),
   Thread(ThreadId, Status),
 }

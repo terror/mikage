@@ -89,7 +89,7 @@ fn config() {
 }
 
 #[test]
-fn rename_and_pin() {
+fn triage() {
   let server = Server::new();
 
   let thread = server.new_thread("foo");
@@ -112,6 +112,28 @@ fn rename_and_pin() {
   server.thread(&["unpin", &thread]);
 
   assert_eq!(pinned(), json!(false));
+
+  server.thread(&["snooze", &thread, "--until", "2100-01-01T00:00:00Z"]);
+
+  assert_eq!(
+    server.thread(&["list"]),
+    format!("{thread}  snoozed  bar\n")
+  );
+
+  server.thread(&["wake", &thread]);
+
+  server.thread(&["archive", &thread]);
+
+  assert_eq!(
+    server.thread(&["list"]),
+    format!("{thread}  archived  bar\n")
+  );
+
+  server.thread(&["unarchive", &thread]);
+
+  server.thread(&["delete", &thread]);
+
+  assert_eq!(server.thread(&["list"]), "");
 }
 
 #[test]

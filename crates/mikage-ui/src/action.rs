@@ -2,12 +2,14 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
+  ArchiveThread,
   ChangeAppearance,
   CopyBranch,
   CopyOther,
   CopyPath,
   CopyThread,
   CopyThreadId,
+  DeleteThread,
   FindInThread,
   NewScratchThread,
   NewThread,
@@ -19,15 +21,17 @@ pub(crate) enum Action {
   Retry,
   Review,
   SettleThread,
+  SnoozeThread,
   ToggleDetails,
   ToggleGrouping,
   ToggleInspector,
   ToggleSidebar,
   ToggleTerminal,
+  WakeThread,
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 19] = [
+  pub(crate) const ALL: [Self; 23] = [
     Self::NewThread,
     Self::NewThreadIn,
     Self::NewScratchThread,
@@ -37,6 +41,10 @@ impl Action {
     Self::CopyThread,
     Self::PinThread,
     Self::SettleThread,
+    Self::SnoozeThread,
+    Self::WakeThread,
+    Self::ArchiveThread,
+    Self::DeleteThread,
     Self::CopyOther,
     Self::OpenEditor,
     Self::OpenFolder,
@@ -94,6 +102,20 @@ impl Action {
           .get(&thread)
           .is_some_and(|thread| thread.state != ThreadState::Closed)
       }),
+      Self::ArchiveThread | Self::DeleteThread => {
+        s.thread().is_some_and(|thread| s.idle(thread))
+      }
+      Self::SnoozeThread => s.thread().is_some_and(|thread| {
+        s.model.threads().get(&thread).is_some_and(|thread| {
+          thread.state == ThreadState::Open && thread.snoozed.is_none()
+        })
+      }),
+      Self::WakeThread => s.thread().is_some_and(|thread| {
+        s.model
+          .threads()
+          .get(&thread)
+          .is_some_and(|thread| thread.snoozed.is_some())
+      }),
     }
   }
 
@@ -107,8 +129,10 @@ impl Action {
       }
       Self::CopyThread => Some(s.markdown(thread)),
       Self::CopyThreadId => Some(thread.to_string()),
-      Self::ChangeAppearance
+      Self::ArchiveThread
+      | Self::ChangeAppearance
       | Self::CopyOther
+      | Self::DeleteThread
       | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
@@ -120,11 +144,13 @@ impl Action {
       | Self::Retry
       | Self::Review
       | Self::SettleThread
+      | Self::SnoozeThread
       | Self::ToggleDetails
       | Self::ToggleGrouping
       | Self::ToggleInspector
       | Self::ToggleSidebar
-      | Self::ToggleTerminal => None,
+      | Self::ToggleTerminal
+      | Self::WakeThread => None,
     }
   }
 
@@ -134,11 +160,13 @@ impl Action {
         .thread()
         .and_then(|thread| s.model.threads().get(&thread))
         .map(|thread| thread.title.clone()),
-      Self::ChangeAppearance
+      Self::ArchiveThread
+      | Self::ChangeAppearance
       | Self::CopyBranch
       | Self::CopyOther
       | Self::CopyPath
       | Self::CopyThreadId
+      | Self::DeleteThread
       | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
@@ -150,27 +178,31 @@ impl Action {
       | Self::Retry
       | Self::Review
       | Self::SettleThread
+      | Self::SnoozeThread
       | Self::ToggleDetails
       | Self::ToggleGrouping
       | Self::ToggleInspector
       | Self::ToggleSidebar
-      | Self::ToggleTerminal => None,
+      | Self::ToggleTerminal
+      | Self::WakeThread => None,
     }
   }
 
   pub(crate) fn glyph(self) -> &'static Icon {
     match self {
+      Self::ArchiveThread => &component::glyph::ARCHIVE,
       Self::ChangeAppearance => &component::glyph::MONITOR,
       Self::CopyBranch => &component::glyph::BRANCH,
       Self::CopyOther => &component::glyph::COPY,
       Self::CopyPath | Self::OpenFolder => &component::glyph::FOLDER,
       Self::CopyThread => &component::glyph::FILE,
       Self::CopyThreadId => &component::glyph::HASH,
+      Self::DeleteThread => &component::glyph::TRASH,
       Self::FindInThread => &component::glyph::SEARCH,
       Self::NewScratchThread | Self::NewThread | Self::NewThreadIn => {
         &component::glyph::COMPOSE
       }
-      Self::OpenAutomations => &component::glyph::CLOCK,
+      Self::OpenAutomations | Self::SnoozeThread => &component::glyph::CLOCK,
       Self::OpenEditor => &component::glyph::PENCIL,
       Self::PinThread => &component::glyph::PIN,
       Self::Retry => &component::glyph::ARROW_UP,
@@ -181,21 +213,26 @@ impl Action {
       Self::ToggleInspector => &component::glyph::PANEL,
       Self::ToggleSidebar => &component::glyph::SIDEBAR,
       Self::ToggleTerminal => &component::glyph::PANEL_BOTTOM,
+      Self::WakeThread => &component::glyph::SUN,
     }
   }
 
   pub(crate) fn keys(self) -> &'static [&'static str] {
     match self {
       Self::ChangeAppearance => &["⌥", "⇧", "⌘", "A"],
-      Self::CopyBranch
+      Self::ArchiveThread
+      | Self::CopyBranch
       | Self::CopyOther
       | Self::CopyPath
       | Self::CopyThreadId
+      | Self::DeleteThread
       | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenEditor
+      | Self::SnoozeThread
       | Self::ToggleDetails
-      | Self::ToggleGrouping => &[],
+      | Self::ToggleGrouping
+      | Self::WakeThread => &[],
       Self::CopyThread => &["⇧", "⌘", "C"],
       Self::FindInThread => &["⌘", "F"],
       Self::NewScratchThread => &["⌥", "⌘", "N"],
@@ -213,12 +250,24 @@ impl Action {
 
   pub(crate) fn name(self, s: &State) -> String {
     match self {
+      Self::ArchiveThread => {
+        if s
+          .thread()
+          .and_then(|thread| s.model.threads().get(&thread))
+          .is_some_and(|thread| thread.archived)
+        {
+          "Unarchive thread".into()
+        } else {
+          "Archive thread".into()
+        }
+      }
       Self::ChangeAppearance => "Change appearance".into(),
       Self::CopyBranch => "Branch".into(),
       Self::CopyOther => "Copy other".into(),
       Self::CopyPath => "Path".into(),
       Self::CopyThread => "Copy thread".into(),
       Self::CopyThreadId => "Thread ID".into(),
+      Self::DeleteThread => "Delete thread".into(),
       Self::FindInThread => "Find in thread".into(),
       Self::NewScratchThread => "New thread without a project".into(),
       Self::NewThread => s
@@ -249,6 +298,7 @@ impl Action {
       Self::Retry => "Retry failed run".into(),
       Self::Review => "Go to what needs you".into(),
       Self::SettleThread => "Settle thread".into(),
+      Self::SnoozeThread => "Snooze thread".into(),
       Self::ToggleDetails => "Toggle thread details".into(),
       Self::ToggleGrouping => match s.grouping {
         Grouping::Flat => "Group sidebar threads by project".into(),
@@ -257,6 +307,7 @@ impl Action {
       Self::ToggleInspector => "Toggle diff panel".into(),
       Self::ToggleSidebar => "Toggle sidebar".into(),
       Self::ToggleTerminal => "Toggle terminal".into(),
+      Self::WakeThread => "Wake thread".into(),
     }
   }
 
@@ -265,10 +316,13 @@ impl Action {
       Self::ChangeAppearance => Some(Page::Appearance),
       Self::CopyOther => Some(Page::CopyOther),
       Self::NewThreadIn => Some(Page::Projects),
-      Self::CopyBranch
+      Self::SnoozeThread => Some(Page::Snooze),
+      Self::ArchiveThread
+      | Self::CopyBranch
       | Self::CopyPath
       | Self::CopyThread
       | Self::CopyThreadId
+      | Self::DeleteThread
       | Self::FindInThread
       | Self::NewScratchThread
       | Self::NewThread
@@ -283,7 +337,8 @@ impl Action {
       | Self::ToggleGrouping
       | Self::ToggleInspector
       | Self::ToggleSidebar
-      | Self::ToggleTerminal => None,
+      | Self::ToggleTerminal
+      | Self::WakeThread => None,
     }
   }
 
@@ -293,7 +348,15 @@ impl Action {
     }
 
     match self {
-      Self::ChangeAppearance | Self::CopyOther | Self::NewThreadIn => {
+      Self::ArchiveThread => {
+        if let Some(thread) = s.thread() {
+          s.archive(thread);
+        }
+      }
+      Self::ChangeAppearance
+      | Self::CopyOther
+      | Self::NewThreadIn
+      | Self::SnoozeThread => {
         s.open_palette(self.page(), tx);
       }
       Self::CopyBranch
@@ -305,6 +368,7 @@ impl Action {
         };
         tx.copy(text);
       }
+      Self::DeleteThread => s.deleting = s.thread(),
       Self::FindInThread => s.open_find(tx),
       Self::NewScratchThread => s.start_scratch(),
       Self::NewThread => {
@@ -345,6 +409,11 @@ impl Action {
       Self::ToggleTerminal => {
         if let Some(id) = s.toggle_terminal() {
           tx.focus_when_shown(format!("terminal-{id}"), false);
+        }
+      }
+      Self::WakeThread => {
+        if let Some(thread) = s.thread() {
+          s.snooze(thread, None);
         }
       }
     }

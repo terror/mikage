@@ -174,6 +174,9 @@ pub enum Event {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wake: Option<RunId>,
   },
+  ThreadArchived {
+    id: ThreadId,
+  },
   ThreadClosed {
     id: ThreadId,
   },
@@ -192,6 +195,9 @@ pub enum Event {
     title: String,
     worktree: Utf8PathBuf,
   },
+  ThreadDeleted {
+    id: ThreadId,
+  },
   ThreadPinned {
     id: ThreadId,
   },
@@ -203,9 +209,16 @@ pub enum Event {
     run: RunId,
     thread: ThreadId,
   },
+  ThreadSnoozed {
+    id: ThreadId,
+    until: Timestamp,
+  },
   ThreadTitled {
     id: ThreadId,
     title: String,
+  },
+  ThreadUnarchived {
+    id: ThreadId,
   },
   ThreadUnpinned {
     id: ThreadId,
@@ -213,6 +226,9 @@ pub enum Event {
   ThreadViewed {
     run: RunId,
     thread: ThreadId,
+  },
+  ThreadWoke {
+    id: ThreadId,
   },
   WorktreeAdded {
     base: Option<String>,
