@@ -5,6 +5,19 @@ pub struct PromptText(String);
 
 impl PromptText {
   pub const MAX: usize = 120_000;
+
+  pub const TITLE_LEN: usize = 60;
+
+  #[must_use]
+  pub fn title(prompt: &str) -> String {
+    prompt
+      .lines()
+      .next()
+      .unwrap_or_default()
+      .chars()
+      .take(Self::TITLE_LEN)
+      .collect()
+  }
 }
 
 impl Display for PromptText {
@@ -49,6 +62,21 @@ mod tests {
     case(
       &"a".repeat(PromptText::MAX + 1),
       Err("prompt is 120001 characters; the limit is 120000"),
+    );
+  }
+
+  #[test]
+  fn title() {
+    #[track_caller]
+    fn case(prompt: &str, expected: &str) {
+      assert_eq!(PromptText::title(prompt), expected);
+    }
+
+    case("", "");
+    case("foo\nbar", "foo");
+    case(
+      &"é".repeat(PromptText::TITLE_LEN + 1),
+      &"é".repeat(PromptText::TITLE_LEN),
     );
   }
 }

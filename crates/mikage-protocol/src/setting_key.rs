@@ -4,12 +4,14 @@ use super::*;
   Clone,
   Debug,
   DeserializeFromStr,
+  EnumDiscriminants,
   Eq,
   Ord,
   PartialEq,
   PartialOrd,
   SerializeDisplay,
 )]
+#[strum_discriminants(name(SettingKind), derive(EnumIter))]
 pub enum SettingKey {
   Harness,
   Option {
@@ -22,10 +24,15 @@ pub enum SettingKey {
 impl SettingKey {
   #[must_use]
   pub fn definition(&self) -> &'static Definition {
-    match self {
-      Self::Harness => &Definition::HARNESS,
-      Self::Option { .. } => &Definition::OPTION,
-      Self::Reprobe => &Definition::REPROBE,
+    SettingKind::from(self).definition()
+  }
+
+  #[must_use]
+  pub(crate) fn unit(kind: SettingKind) -> Option<Self> {
+    match kind {
+      SettingKind::Harness => Some(Self::Harness),
+      SettingKind::Option => None,
+      SettingKind::Reprobe => Some(Self::Reprobe),
     }
   }
 
@@ -38,11 +45,10 @@ impl SettingKey {
 impl Display for SettingKey {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     match self {
-      Self::Harness => write!(f, "thread.harness"),
       Self::Option { harness, option } => {
         write!(f, "harness.{harness}.option.{option}")
       }
-      Self::Reprobe => write!(f, "harness.reprobe"),
+      _ => write!(f, "{}", self.definition().key),
     }
   }
 }
@@ -51,21 +57,21 @@ impl FromStr for SettingKey {
   type Err = SettingKeyError;
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
-    match s {
-      "harness.reprobe" => Ok(Self::Reprobe),
-      "thread.harness" => Ok(Self::Harness),
-      _ => s
-        .strip_prefix("harness.")
-        .and_then(|rest| rest.split_once(".option."))
-        .filter(|(_, option)| !option.is_empty())
-        .and_then(|(harness, option)| {
-          Some(Self::Option {
-            harness: harness.parse().ok()?,
-            option: option.into(),
-          })
+    SettingKind::iter()
+      .filter(|kind| kind.definition().key == s)
+      .find_map(Self::unit)
+      .or_else(|| {
+        let (harness, option) = s
+          .strip_prefix("harness.")?
+          .split_once(".option.")
+          .filter(|(_, option)| !option.is_empty())?;
+
+        Some(Self::Option {
+          harness: harness.parse().ok()?,
+          option: option.into(),
         })
-        .context(setting_key_error::Unknown { key: s }),
-    }
+      })
+      .context(setting_key_error::Unknown { key: s })
   }
 }
 

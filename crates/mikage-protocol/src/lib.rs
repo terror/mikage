@@ -15,7 +15,9 @@ use {
     str::FromStr,
     time::{Duration, SystemTime, UNIX_EPOCH},
   },
-  strum::{IntoStaticStr, VariantNames},
+  strum::{
+    EnumDiscriminants, EnumIter, IntoEnumIterator, IntoStaticStr, VariantNames,
+  },
   uuid::Uuid,
 };
 
@@ -40,18 +42,19 @@ pub use self::{
   project_id::ProjectId, prompt_text::PromptText,
   prompt_text_error::PromptTextError, record::Record, resolved::Resolved,
   response::Response, risk::Risk, run::Run, run_id::RunId, run_state::RunState,
-  schedule::Schedule, scope::Scope, scope_error::ScopeError,
-  scope_kind::ScopeKind, server_message::ServerMessage, session::Session,
-  session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
-  setting_key_error::SettingKeyError, setting_value::SettingValue,
-  settings::Settings, skew::Skew, slash_command::SlashCommand, state::State,
-  state_error::StateError, stop_reason::StopReason, support::Support,
-  tail::Tail, task::Task, task_id::TaskId, task_state::TaskState,
-  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  timestamp::Timestamp, timestamp_error::TimestampError,
-  tool_call_status::ToolCallStatus, tool_content::ToolContent,
-  tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
-  update::Update, workspace::Workspace, worktree_state::WorktreeState,
+  schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
+  server_message::ServerMessage, session::Session, session_id::SessionId,
+  session_state::SessionState, setting_key::SettingKey,
+  setting_key::SettingKind, setting_key_error::SettingKeyError,
+  setting_value::SettingValue, settings::Settings, skew::Skew,
+  slash_command::SlashCommand, state::State, state_error::StateError,
+  stop_reason::StopReason, support::Support, tail::Tail, task::Task,
+  task_id::TaskId, task_state::TaskState, thread::Thread, thread_id::ThreadId,
+  thread_state::ThreadState, timestamp::Timestamp,
+  timestamp_error::TimestampError, tool_call_status::ToolCallStatus,
+  tool_content::ToolContent, tool_detail::ToolDetail, tool_kind::ToolKind,
+  transcript::Transcript, update::Update, workspace::Workspace,
+  worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -117,13 +120,13 @@ mod run_state;
 mod schedule;
 mod scope;
 mod scope_error;
-mod scope_kind;
 mod server_message;
 mod session;
 mod session_id;
 mod session_state;
 mod setting_key;
 mod setting_key_error;
+mod setting_kind;
 mod setting_value;
 mod settings;
 mod skew;

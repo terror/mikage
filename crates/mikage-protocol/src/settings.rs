@@ -19,7 +19,7 @@ impl Settings {
     let definition = key.definition();
 
     ensure! {
-      definition.scopes.contains(&scope.kind()),
+      definition.scopes.contains(&scope.into()),
       state_error::SettingScope { key: key.clone(), scope },
     }
 
@@ -78,7 +78,7 @@ impl Settings {
     self
       .resolve(project.into(), &SettingKey::Harness)
       .and_then(|resolved| resolved.value.text()?.parse().ok())
-      .unwrap_or_else(|| Self::HARNESS.parse().unwrap())
+      .unwrap_or_else(HarnessName::default_harness)
   }
 
   #[must_use]
@@ -110,9 +110,8 @@ impl Settings {
 
   #[must_use]
   pub fn resolved(&self, scope: Scope) -> BTreeMap<SettingKey, Resolved> {
-    Definition::ALL
-      .iter()
-      .filter_map(|definition| definition.key.parse::<SettingKey>().ok())
+    SettingKind::iter()
+      .filter_map(SettingKey::unit)
       .chain(
         scope
           .chain()

@@ -10,11 +10,11 @@ impl Schema {
   #[expect(clippy::unused_async, clippy::unused_async_trait_impl)]
   pub(crate) async fn run(self, _remote: Remote) -> Result {
     if self.json {
-      json(&Definition::ALL);
+      json(&Definition::all().collect::<Vec<&Definition>>());
       return Ok(());
     }
 
-    for definition in Definition::ALL {
+    for definition in Definition::all() {
       println!(
         "{}\t{}\t{}\t{}\t{}\t{}",
         definition.key,

@@ -10,6 +10,20 @@ pub struct ConfigOption {
 }
 
 impl ConfigOption {
+  const MODES: &[(&str, u8)] = &[
+    ("acceptEdits", 2),
+    ("agent", 3),
+    ("agent-full-access", 4),
+    ("auto", 3),
+    ("build", 4),
+    ("bypassPermissions", 4),
+    ("default", 1),
+    ("manual", 1),
+    ("plan", 0),
+    ("read-only", 1),
+    ("workspace-write", 2),
+  ];
+
   pub fn ceiling<'a>(&'a self, value: &'a str) -> Option<&'a str> {
     if !self.is_mode()
       || self.values.iter().any(|candidate| candidate.value == value)
@@ -36,14 +50,10 @@ impl ConfigOption {
   }
 
   pub fn rank(mode: &str) -> Option<u8> {
-    match mode {
-      "plan" => Some(0),
-      "default" | "manual" | "read-only" => Some(1),
-      "acceptEdits" | "workspace-write" => Some(2),
-      "agent" | "auto" => Some(3),
-      "agent-full-access" | "build" | "bypassPermissions" => Some(4),
-      _ => None,
-    }
+    Self::MODES
+      .iter()
+      .find(|(name, _)| *name == mode)
+      .map(|(_, rank)| *rank)
   }
 
   pub fn within(mode: &str, ceiling: &str) -> bool {

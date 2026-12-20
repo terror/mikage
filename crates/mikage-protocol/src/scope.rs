@@ -5,11 +5,18 @@ use super::*;
   Copy,
   Debug,
   DeserializeFromStr,
+  EnumDiscriminants,
   Eq,
   Ord,
   PartialEq,
   PartialOrd,
   SerializeDisplay,
+)]
+#[strum_discriminants(
+  name(ScopeKind),
+  derive(IntoStaticStr, Serialize),
+  serde(rename_all = "kebab-case"),
+  strum(serialize_all = "kebab-case")
 )]
 pub enum Scope {
   Global,
@@ -22,14 +29,6 @@ impl Scope {
     match self {
       Self::Global => vec![Self::Global],
       Self::Project(_) => vec![self, Self::Global],
-    }
-  }
-
-  #[must_use]
-  pub fn kind(self) -> ScopeKind {
-    match self {
-      Self::Global => ScopeKind::Global,
-      Self::Project(_) => ScopeKind::Project,
     }
   }
 }

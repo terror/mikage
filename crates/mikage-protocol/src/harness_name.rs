@@ -12,6 +12,13 @@ use super::*;
 )]
 pub struct HarnessName(String);
 
+impl HarnessName {
+  #[must_use]
+  pub fn default_harness() -> Self {
+    Settings::HARNESS.parse().unwrap()
+  }
+}
+
 impl Display for HarnessName {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     write!(f, "{}", self.0)
