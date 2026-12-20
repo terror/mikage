@@ -559,17 +559,50 @@ mod tests {
 
     let pick = |runtime: &mut Runtime<State>, key: &str, id: &str| {
       press(runtime, key);
+
+      let checked = runtime
+        .popup_menu()
+        .unwrap()
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry {
+          PopupEntry::Item(item) if item.checked => Some(item.id.clone()),
+          _ => None,
+        })
+        .collect::<Vec<String>>();
+
       runtime.resolve_popup(Some(id)).unwrap();
       runtime.frame(1.0 / 60.0);
+
+      checked
     };
 
-    pick(&mut runtime, "inspector-scope", "uncommitted");
+    assert_eq!(
+      runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.contains("inspector-stat"))
+        .filter_map(|element| element.text)
+        .collect::<Vec<String>>(),
+      ["+7", "-1"],
+    );
+
+    assert_eq!(
+      pick(&mut runtime, "inspector-scope", "uncommitted"),
+      ["changes"],
+    );
 
     assert_eq!(runtime.find("inspector-base"), None);
 
-    pick(&mut runtime, "inspector-scope", "changes");
+    assert_eq!(
+      pick(&mut runtime, "inspector-scope", "changes"),
+      ["uncommitted"],
+    );
 
-    pick(&mut runtime, "inspector-base", "ref-foo");
+    assert_eq!(
+      pick(&mut runtime, "inspector-base", "ref-foo"),
+      ["automatic"],
+    );
 
     press(&mut runtime, "inspector-whitespace");
 
@@ -582,7 +615,10 @@ mod tests {
       },
     );
 
-    pick(&mut runtime, "inspector-base", "automatic");
+    assert_eq!(
+      pick(&mut runtime, "inspector-base", "automatic"),
+      ["ref-foo"]
+    );
 
     assert_eq!(runtime.state.diff.options.base, None);
   }

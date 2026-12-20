@@ -2242,6 +2242,8 @@ mod tests {
       },
     );
 
+    assert_eq!(restored.diff.state.mode(), DiffMode::Split);
+
     std::fs::write(&path, "foo").unwrap();
 
     let mut broken = state();

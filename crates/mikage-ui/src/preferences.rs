@@ -129,6 +129,15 @@ mod tests {
 
     assert_eq!(Preferences::load(&path).unwrap(), None);
 
+    let parent = path.parent().unwrap();
+
+    std::fs::create_dir(parent).unwrap();
+
+    assert_eq!(
+      Preferences::load(parent).unwrap_err().to_string(),
+      format!("failed to read settings `{parent}`"),
+    );
+
     let preferences = Preferences {
       appearance: Appearance::Light,
       details: Visibility::Hidden,
