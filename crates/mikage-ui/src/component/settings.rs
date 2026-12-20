@@ -33,7 +33,6 @@ fn appearance(s: &State, theme: &Theme) -> El {
       .py(space::SPACE_2)
       .gap(space::SPACE_2)
       .radius(radius::LG)
-      .fill(p.surface_soft)
       .box_shadow(if chosen {
         Shadow {
           spread: 2.0,
@@ -139,19 +138,40 @@ fn general(s: &State, theme: &Theme) -> El {
     .w_full()
     .gap(space::SPACE_3)
     .child(heading(theme, Pane::General.setting()))
-    .child(setting(
+    .child(group(
       theme,
-      "Open in",
-      "Thread details and file links open the worktree here.",
-      row().gap(space::SPACE_1).children(editors).children(empty),
+      [setting(
+        theme,
+        "Open in",
+        "Thread details and file links open the worktree here.",
+        row().gap(space::SPACE_1).children(editors).children(empty),
+      )],
     ))
     .child(heading(theme, "Composer").pt(space::SPACE_4))
-    .child(setting(
+    .child(group(
       theme,
-      "Send shortcut",
-      "Choose whether Enter sends a prompt or starts a new line.",
-      row().gap(space::SPACE_1).children(keys),
+      [setting(
+        theme,
+        "Send shortcut",
+        "Choose whether Enter sends a prompt or starts a new line.",
+        row().gap(space::SPACE_1).children(keys),
+      )],
     ))
+}
+
+pub(crate) fn group(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {
+  let p = theme.palette;
+
+  col()
+    .w_full()
+    .radius(radius::LG)
+    .box_shadow(shadow::ring(p.line))
+    .children(rows.into_iter().enumerate().flat_map(|(index, row)| {
+      (index > 0)
+        .then(|| el().w_full().h(1.0).fill(p.line))
+        .into_iter()
+        .chain([row])
+    }))
 }
 
 pub(crate) fn heading(theme: &Theme, title: &str) -> El {
@@ -225,9 +245,6 @@ pub(crate) fn setting(
     .py(space::SPACE_3)
     .gap(space::SPACE_4)
     .center_y()
-    .radius(radius::LG)
-    .fill(p.surface_soft)
-    .box_shadow(shadow::ring(p.line))
     .child(
       col()
         .grow(1.0)

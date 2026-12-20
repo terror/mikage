@@ -188,18 +188,24 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
     .w_full()
     .gap(space::SPACE_3)
     .child(settings::heading(theme, Pane::Threads.setting()))
-    .child(settings::setting(
+    .child(settings::group(
       theme,
-      "Applies to",
-      "Set defaults for all projects, or override them for one.",
-      scope,
+      [
+        settings::setting(
+          theme,
+          "Applies to",
+          "Set defaults for all projects, or override them for one.",
+          scope,
+        ),
+        settings::setting(
+          theme,
+          "Harness",
+          &origin(project, overridden, "New threads start with this harness."),
+          harnesses,
+        ),
+      ]
+      .into_iter()
+      .chain(options),
     ))
-    .child(settings::setting(
-      theme,
-      "Harness",
-      &origin(project, overridden, "New threads start with this harness."),
-      harnesses,
-    ))
-    .children(options)
     .children(empty)
 }

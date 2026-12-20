@@ -46,9 +46,6 @@ fn card(s: &State, theme: &Theme, harness: &HarnessName) -> El {
     .py(space::SPACE_3)
     .gap(space::SPACE_3)
     .center_y()
-    .radius(radius::LG)
-    .fill(p.surface_soft)
-    .box_shadow(shadow::ring(p.line))
     .child(brand::mark(theme, harness, 20.0))
     .child(
       col()
@@ -141,14 +138,22 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
     .w_full()
     .gap(space::SPACE_3)
     .child(header)
-    .child(settings::setting(
+    .child(settings::group(
       theme,
-      "Check every",
-      "How often the server re-checks each provider in the background.",
-      row().gap(space::SPACE_1).children(intervals),
+      [settings::setting(
+        theme,
+        "Check every",
+        "How often the server re-checks each provider in the background.",
+        row().gap(space::SPACE_1).children(intervals),
+      )],
     ))
     .children(empty)
-    .children(s.harnesses.iter().map(|info| card(s, theme, &info.name)))
+    .children((!s.harnesses.is_empty()).then(|| {
+      settings::group(
+        theme,
+        s.harnesses.iter().map(|info| card(s, theme, &info.name)),
+      )
+    }))
 }
 
 fn sign_in(
