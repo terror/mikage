@@ -7,6 +7,7 @@ const STOP_TIMEOUT: i64 = 10_000;
 pub(crate) struct State {
   pub(crate) adding: Visibility,
   pub(crate) alerts: Vec<Alert>,
+  pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
@@ -33,6 +34,7 @@ pub(crate) struct State {
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
+  pub(crate) page: Option<Page>,
   pub(crate) palette: Visibility,
   pub(crate) path: TextEdit,
   pub(crate) pick: Highlight,
@@ -44,6 +46,7 @@ pub(crate) struct State {
   pub(crate) search: TextEdit,
   pub(crate) selection: Selection,
   pub(crate) sender: mpsc::Sender<Message>,
+  pub(crate) settings: Option<Pane>,
   pub(crate) settled: Visibility,
   pub(crate) sidebar: Visibility,
   pub(crate) slash: Highlight,
@@ -212,12 +215,13 @@ impl State {
   }
 
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
-    self.palette = Visibility::Hidden;
+    self.close_palette();
 
     match entry {
       Entry::Action(action) => {
         action.perform(self, tx);
       }
+      Entry::Appearance(appearance) => self.appearance = appearance,
       Entry::Create => {
         if let Some(project) = self.project() {
           self.select(Selection::Project(project));
@@ -229,6 +233,7 @@ impl State {
         self.select(Selection::Project(project));
         tx.focus_when_shown("composer", false);
       }
+      Entry::Setting(pane) => self.settings = Some(pane),
       Entry::Thread(thread, _) => {
         self.select(Selection::Thread(thread));
         tx.focus_when_shown("composer", false);
@@ -264,6 +269,11 @@ impl State {
       .collect::<Vec<SessionId>>();
 
     self.request(Request::Close { sessions, thread });
+  }
+
+  pub(crate) fn close_palette(&mut self) {
+    self.page = None;
+    self.palette = Visibility::Hidden;
   }
 
   pub(crate) fn commit(&mut self, message: Option<String>, push: bool) {
@@ -396,6 +406,26 @@ impl State {
           .is_empty()
     };
 
+    match self.page {
+      Some(Page::Appearance) => {
+        return Appearance::ALL
+          .into_iter()
+          .filter(|appearance| matches(appearance.name()))
+          .map(Entry::Appearance)
+          .collect();
+      }
+      Some(Page::CopyOther) => {
+        return Action::COPY_OTHER
+          .into_iter()
+          .filter(|action| {
+            action.available(self) && matches(&action.name(self))
+          })
+          .map(Entry::Action)
+          .collect();
+      }
+      None => {}
+    }
+
     let projects = self.projects();
 
     let threads = projects.iter().flat_map(|project| {
@@ -415,8 +445,19 @@ impl State {
 
     let entries = Action::ALL
       .into_iter()
-      .filter(|action| action.available(self) && matches(action.name()))
+      .filter(|action| action.available(self) && matches(&action.name(self)))
       .map(Entry::Action)
+      .chain(
+        Pane::ALL
+          .into_iter()
+          .filter(|pane| {
+            !query.is_empty()
+              && [pane.setting(), pane.name(), "Settings"]
+                .into_iter()
+                .any(&matches)
+          })
+          .map(Entry::Setting),
+      )
       .chain(
         projects
           .iter()
@@ -613,6 +654,7 @@ impl State {
     Self {
       adding: Visibility::Hidden,
       alerts: Vec::new(),
+      appearance: Appearance::System,
       asked: HashMap::new(),
       badge: 0,
       base: None,
@@ -639,6 +681,7 @@ impl State {
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
       offline: false,
+      page: None,
       palette: Visibility::Hidden,
       path: TextEdit::default(),
       pick: Highlight::default(),
@@ -651,6 +694,7 @@ impl State {
       settled: Visibility::Hidden,
       selection: Selection::None,
       sender,
+      settings: None,
       sidebar: Visibility::Shown,
       slash: Highlight::default(),
       stopping: HashMap::new(),
@@ -670,6 +714,15 @@ impl State {
       .flat_map(|project| self.threads(project))
       .nth(index)
       .map(|(thread, _)| thread)
+  }
+
+  pub(crate) fn open_palette(&mut self, page: Option<Page>, tx: &mut Tx) {
+    self.choice = Highlight::default();
+    self.page = page;
+    self.palette = Visibility::Shown;
+    self.query = TextEdit::default();
+
+    tx.focus_when_shown("palette-input", false);
   }
 
   pub(crate) fn open_project(&mut self) {

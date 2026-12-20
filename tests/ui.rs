@@ -16,11 +16,41 @@ fn palette() {
       {"t": 1.0, "type": "type", "text": "foo"},
       {"t": 1.4, "type": "key", "name": "Down"},
       {"t": 1.6, "type": "key", "name": "Enter"},
+      {"t": 1.9, "type": "key", "name": "k", "cmd": true},
+      {"t": 2.1, "type": "type", "text": "copy other"},
+      {"t": 2.9, "type": "key", "name": "Enter"},
     ]),
-    2.2,
+    3.4,
   );
 
   assert_eq!(tree.texts("crumb"), ["R", "repository", "/", "foo"]);
+
+  assert_eq!(tree.texts("palette-group-Copy other"), ["Copy other"]);
+
+  assert_eq!(tree.texts("palette-0"), ["Thread ID"]);
+
+  assert_eq!(tree.texts("palette-1"), ["Path"]);
+}
+
+#[test]
+#[ignore = "drives the desktop app; run with `just e2e`"]
+fn settings() {
+  let server = Server::new();
+
+  let tree = server.ui(
+    &json!([
+      {"t": 0.5, "type": "tap", "key": "settings"},
+      {"t": 0.8, "type": "tap", "key": "settings-appearance"},
+    ]),
+    1.2,
+  );
+
+  assert_eq!(
+    tree.texts("settings-header"),
+    ["Settings", "/", "Appearance"],
+  );
+
+  assert_eq!(tree.texts("appearance-light"), ["Light"]);
 }
 
 #[test]

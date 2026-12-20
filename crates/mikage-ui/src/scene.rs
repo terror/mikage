@@ -15,6 +15,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette", |s| detached(s, palette)),
   ("picker", |s| detached(s, picker)),
   ("question", |s| detached(s, question)),
+  ("settings", |s| detached(s, settings)),
   ("slash", |s| detached(s, slash)),
   ("thinking", |s| detached(s, thinking)),
 ];
@@ -243,6 +244,11 @@ pub(crate) fn question(s: &mut State) {
       title: "Which port should the reconnect test listen on?".into(),
     },
   );
+}
+
+pub(crate) fn settings(s: &mut State) {
+  demo(s);
+  s.settings = Some(Pane::Appearance);
 }
 
 pub(crate) fn thinking(s: &mut State) {

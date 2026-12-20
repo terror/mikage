@@ -157,34 +157,29 @@ pub(crate) fn badge(theme: &Theme, name: &str) -> El {
 fn footer(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let breathing = |word: &'static str| {
-    (
-      word,
-      el()
-        .size(6.0, 6.0)
-        .radius(radius::FULL)
-        .box_shadow(shadow::ring(p.ink_tertiary))
-        .looping(LoopSpec::opacity(
-          motion::BREATHE_PERIOD,
-          0.0,
-          motion::BREATHE_LOW,
-          1.0,
-        )),
-    )
+  let connected = s.connection.is_some() || s.mode == Mode::Scene;
+
+  let word = if connected {
+    "Connected"
+  } else if s.offline {
+    "Offline"
+  } else {
+    "Connecting…"
   };
 
-  let (word, dot) = if s.connection.is_some() || s.mode == Mode::Scene {
-    (
-      "Connected",
-      el()
-        .size(6.0, 6.0)
-        .radius(radius::FULL)
-        .fill(p.ink_tertiary),
-    )
-  } else if s.offline {
-    breathing("Offline")
+  let dot = el().size(6.0, 6.0).radius(radius::FULL);
+
+  let dot = if connected {
+    dot.fill(p.ink_tertiary)
   } else {
-    breathing("Connecting…")
+    dot
+      .box_shadow(shadow::ring(p.ink_tertiary))
+      .looping(LoopSpec::opacity(
+        motion::BREATHE_PERIOD,
+        0.0,
+        motion::BREATHE_LOW,
+        1.0,
+      ))
   };
 
   let closed = s.recent(true).len();
@@ -227,16 +222,39 @@ fn footer(s: &State, theme: &Theme) -> El {
     )
     .child(
       row()
-        .key("connection")
+        .key("sidebar-footer")
         .w_full()
         .h(32.0)
-        .px(space::SPACE_2_5)
-        .gap(space::SPACE_2)
+        .gap(space::SPACE_1)
         .center_y()
-        .label(word)
-        .help(format!("{word} · {}", s.address()))
-        .child(el().size(14.0, 14.0).center().child(dot))
-        .child(text(word).font(typography::CAPTION).color(p.ink_tertiary)),
+        .child(
+          icon_button::icon_button(
+            theme,
+            "settings",
+            &glyph::SETTINGS,
+            28.0,
+            "Settings  ⌘,",
+          )
+          .size(32.0, 32.0)
+          .radius(radius::MD)
+          .on_press(|s: &mut State| s.settings = Some(Pane::General)),
+        )
+        .child(el().grow(1.0))
+        .child(
+          row()
+            .key("connection")
+            .h(32.0)
+            .min_w(32.0)
+            .px(if connected { 0.0 } else { space::SPACE_2_5 })
+            .gap(space::SPACE_1_5)
+            .center()
+            .label(word)
+            .help(format!("{word} · {}", s.address()))
+            .child(el().size(14.0, 14.0).center().child(dot))
+            .children((!connected).then(|| {
+              text(word).font(typography::CAPTION).color(p.ink_tertiary)
+            })),
+        ),
     )
 }
 
@@ -268,12 +286,7 @@ fn search(s: &State, theme: &Theme) -> El {
         .help("Search  ⌘K")
         .child(icon(&glyph::SEARCH, 16.0).color(p.ink_secondary))
         .child(text("Search").font(typography::BODY).color(p.ink_secondary))
-        .on_press(|s: &mut State, tx: &mut Tx| {
-          s.palette = Visibility::Shown;
-          s.choice = Highlight::default();
-          s.query = TextEdit::default();
-          tx.focus_when_shown("palette-input", false);
-        }),
+        .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
     )
     .child(
       action("add-project", &glyph::FOLDER, "Open a folder")

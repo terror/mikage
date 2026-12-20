@@ -2,13 +2,14 @@ use {
   self::{
     action::Action,
     alert::Alert,
+    appearance::Appearance,
     completion::Completion,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
       button_variant::ButtonVariant, change::Change, composer, count::Count,
       details, elapsed::Elapsed, empty_state, header, inspector, now, palette,
-      send_state::SendState, sidebar, stamp::Stamp, status::Status, step::Step,
-      transcript, work_kind::WorkKind,
+      send_state::SendState, settings, sidebar, stamp::Stamp, status::Status,
+      step::Step, transcript, work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage},
     diff_panel::DiffPanel,
@@ -19,6 +20,8 @@ use {
     message::Message,
     mode::Mode,
     outbox::Outbox,
+    page::Page,
+    pane::Pane,
     remote::Remote,
     request::Request,
     selection::Selection,
@@ -85,6 +88,7 @@ use {
 
 mod action;
 mod alert;
+mod appearance;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
 mod completion;
@@ -101,6 +105,8 @@ mod logo;
 mod message;
 mod mode;
 mod outbox;
+mod page;
+mod pane;
 mod remote;
 mod request;
 mod scene;

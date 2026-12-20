@@ -1,0 +1,329 @@
+use super::*;
+
+const HEADING: TextStyle = TextStyle::new(16.0, 600.0).lh(28.0);
+
+const INSET: f32 = 40.0;
+
+const NAV: f32 = 240.0;
+
+const NAV_ITEM: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
+
+fn appearance(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let card = |appearance: Appearance| {
+    let chosen = s.appearance == appearance;
+
+    let preview = match appearance {
+      Appearance::Dark => preview(true),
+      Appearance::Light => preview(false),
+      Appearance::System => row()
+        .w_full()
+        .h_full()
+        .child(preview(false).grow(1.0).flex_basis(0.0).min_w(0.0))
+        .child(preview(true).grow(1.0).flex_basis(0.0).min_w(0.0)),
+    };
+
+    col()
+      .key(format!("appearance-{}", appearance.name().to_lowercase()))
+      .grow(1.0)
+      .flex_basis(0.0)
+      .min_w(0.0)
+      .px(space::SPACE_2)
+      .py(space::SPACE_2)
+      .gap(space::SPACE_2)
+      .radius(radius::LG)
+      .fill(p.surface_soft)
+      .box_shadow(if chosen {
+        Shadow {
+          spread: 2.0,
+          ..shadow::ring(p.focus)
+        }
+      } else {
+        shadow::ring(p.line)
+      })
+      .hover_fill(p.fill_hover)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .label(appearance.name())
+      .child(
+        el()
+          .w_full()
+          .h(136.0)
+          .clip_rounded(radius::MD)
+          .child(preview),
+      )
+      .child(
+        text(appearance.name())
+          .font(typography::UI)
+          .color(if chosen { p.ink } else { p.ink_secondary })
+          .w_full()
+          .align(Align::Center),
+      )
+      .on_press(move |s: &mut State| s.appearance = appearance)
+  };
+
+  col()
+    .w_full()
+    .gap(space::SPACE_3)
+    .child(heading(theme, Pane::Appearance.setting()))
+    .child(
+      row()
+        .w_full()
+        .gap(space::SPACE_3)
+        .children(Appearance::ALL.into_iter().map(card)),
+    )
+}
+
+fn general(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let choices = s.editors.iter().enumerate().map(|(index, editor)| {
+    let chosen = index == s.editor;
+
+    el()
+      .key(format!("editor-{index}"))
+      .h(28.0)
+      .px(space::SPACE_2_5)
+      .center()
+      .radius(radius::MD)
+      .fill(if chosen {
+        p.fill_selected
+      } else {
+        Color::TRANSPARENT
+      })
+      .hover_fill(if chosen {
+        p.fill_selected
+      } else {
+        p.fill_hover
+      })
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .child(text(editor.name).font(typography::UI).color(if chosen {
+        p.ink
+      } else {
+        p.ink_secondary
+      }))
+      .on_press(move |s: &mut State| s.editor = index)
+  });
+
+  let empty = s.editors.is_empty().then(|| {
+    text("No editors found.")
+      .font(typography::UI)
+      .color(p.ink_tertiary)
+  });
+
+  col()
+    .w_full()
+    .gap(space::SPACE_3)
+    .child(heading(theme, Pane::General.setting()))
+    .child(
+      row()
+        .w_full()
+        .px(space::SPACE_4)
+        .py(space::SPACE_3)
+        .gap(space::SPACE_4)
+        .center_y()
+        .radius(radius::LG)
+        .fill(p.surface_soft)
+        .box_shadow(shadow::ring(p.line))
+        .child(
+          col()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .gap(space::SPACE_1)
+            .child(text("Open in").font(NAV_ITEM).color(p.ink))
+            .child(
+              text("Thread details and file links open the worktree here.")
+                .font(typography::CAPTION)
+                .color(p.ink_secondary),
+            ),
+        )
+        .child(row().gap(space::SPACE_1).children(choices).children(empty)),
+    )
+}
+
+fn heading(theme: &Theme, title: &str) -> El {
+  text(title.to_owned())
+    .font(HEADING)
+    .color(theme.palette.ink)
+    .px(space::SPACE_4)
+}
+
+fn preview(dark: bool) -> El {
+  let p = Palette::get(dark);
+
+  let bar = |width: f32| {
+    el()
+      .w(width)
+      .h(6.0)
+      .radius(radius::FULL)
+      .fill(p.fill_selected)
+  };
+
+  row()
+    .w_full()
+    .h_full()
+    .fill(p.bg_page)
+    .child(
+      col()
+        .w(44.0)
+        .h_full()
+        .px(space::SPACE_2)
+        .py(space::SPACE_2)
+        .gap(space::SPACE_1_5)
+        .fill(p.bg_sidebar)
+        .child(bar(28.0))
+        .child(bar(20.0)),
+    )
+    .child(el().w(1.0).h_full().fill(p.line))
+    .child(
+      col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .px(space::SPACE_3)
+        .py(space::SPACE_3)
+        .gap(space::SPACE_1_5)
+        .child(bar(64.0))
+        .child(bar(40.0))
+        .child(el().grow(1.0))
+        .child(
+          el()
+            .w_full()
+            .h(20.0)
+            .radius(radius::SM)
+            .fill(p.surface_float)
+            .box_shadow(shadow::ring(p.line_strong)),
+        ),
+    )
+}
+
+pub(crate) fn settings(
+  s: &State,
+  theme: &Theme,
+  width: f32,
+  height: f32,
+) -> Option<El> {
+  let pane = s.settings?;
+
+  let p = theme.palette;
+
+  let nav = col()
+    .key("settings-nav")
+    .w(NAV)
+    .h_full()
+    .px(space::SPACE_2)
+    .py(space::SPACE_2)
+    .pt(space::SPACE_3)
+    .gap(space::SPACE_1)
+    .fill(p.bg_sidebar)
+    .children(Pane::ALL.into_iter().map(|item| {
+      let chosen = item == pane;
+
+      row()
+        .key(format!("settings-{}", item.name().to_lowercase()))
+        .w_full()
+        .h(32.0)
+        .px(space::SPACE_2_5)
+        .gap(space::SPACE_2)
+        .center_y()
+        .radius(radius::MD)
+        .fill(if chosen {
+          p.fill_selected
+        } else {
+          Color::TRANSPARENT
+        })
+        .hover_fill(if chosen {
+          p.fill_selected
+        } else {
+          p.fill_hover
+        })
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .child(icon(item.glyph(), 16.0).color(if chosen {
+          p.ink
+        } else {
+          p.ink_secondary
+        }))
+        .child(text(item.name()).font(NAV_ITEM).color(if chosen {
+          p.ink
+        } else {
+          p.ink_secondary
+        }))
+        .on_press(move |s: &mut State| s.settings = Some(item))
+    }));
+
+  let header = row()
+    .key("settings-header")
+    .w_full()
+    .h(48.0)
+    .pl(space::SPACE_5)
+    .pr(space::SPACE_2_5)
+    .gap(space::SPACE_2)
+    .center_y()
+    .child(text("Settings").font(NAV_ITEM).color(p.ink_secondary))
+    .child(text("/").font(NAV_ITEM).color(p.ink_tertiary))
+    .child(text(pane.name()).font(NAV_ITEM).color(p.ink).grow(1.0))
+    .child(
+      icon_button::icon_button(
+        theme,
+        "settings-close",
+        &glyph::CROSS,
+        28.0,
+        "Close",
+      )
+      .radius(radius::MD)
+      .on_press(|s: &mut State| s.settings = None),
+    );
+
+  let content = match pane {
+    Pane::Appearance => appearance(s, theme),
+    Pane::General => general(s, theme),
+  };
+
+  let card = row()
+    .key("settings-dialog")
+    .w((width - INSET * 2.0).max(0.0))
+    .h((height - INSET * 2.0).max(0.0))
+    .radius(radius::XL)
+    .clip_rounded(radius::XL)
+    .fill(p.bg_page)
+    .elevate(&shadow::overlay(theme.dark))
+    .pin(Some(INSET), Some(INSET), None, None)
+    .child(nav)
+    .child(el().w(1.0).h_full().fill(p.line))
+    .child(
+      col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .child(header)
+        .child(hairline(p.line))
+        .child(
+          col()
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .px(space::SPACE_12)
+            .py(space::SPACE_6)
+            .items_center()
+            .child(el().w_full().max_w(848.0).child(content))
+            .scroll(ScrollSpec::default()),
+        ),
+    );
+
+  Some(
+    el()
+      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+      .child(
+        el()
+          .key("settings-scrim")
+          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+          .fill(p.scrim)
+          .on_press(|s: &mut State| s.settings = None),
+      )
+      .child(card),
+  )
+}

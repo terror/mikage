@@ -90,12 +90,24 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   let entries = s.entries();
 
   match (&event.key, event.mods.cmd) {
-    (Key::Command('k'), true) | (Key::Escape, false) => {
-      s.palette = Visibility::Hidden;
+    (Key::Backspace, false) if s.page.is_some() && s.query.text.is_empty() => {
+      s.open_palette(None, tx);
+      true
+    }
+    (Key::Command('k'), true) => {
+      s.close_palette();
       true
     }
     (Key::Down, false) => {
       s.choice.step(&s.query.text, entries.len(), true);
+      true
+    }
+    (Key::Escape, false) => {
+      if s.page.is_some() {
+        s.open_palette(None, tx);
+      } else {
+        s.close_palette();
+      }
       true
     }
     (Key::Enter, false) => {
@@ -123,14 +135,23 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return palette(s, event, tx);
   }
 
+  if s.settings.is_some() && event.key == Key::Escape {
+    s.settings = None;
+    return true;
+  }
+
   if mods.alt {
-    return false;
+    return mods.cmd
+      && mods.shift
+      && event.key == Key::Command('a')
+      && Action::ChangeAppearance.perform(s, tx);
   }
 
   if mods.shift {
     return match &event.key {
       Key::Command('a') => s.attend(),
       Key::Command('c') => Action::CopyThread.perform(s, tx),
+      Key::Command('n') => Action::NewThread.perform(s, tx),
       Key::Command('s') => Action::SettleThread.perform(s, tx),
       _ => false,
     };
@@ -230,6 +251,10 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       }
     }
     (Key::Command(c), _) => match c {
+      ',' => {
+        s.settings = Some(Pane::General);
+        true
+      }
       '0' => {
         s.select(Selection::Now);
         true
@@ -246,10 +271,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       }
       'd' => Action::ToggleInspector.perform(s, tx),
       'k' => {
-        s.palette = Visibility::Shown;
-        s.choice = Highlight::default();
-        s.query = TextEdit::default();
-        tx.focus_when_shown("palette-input", false);
+        s.open_palette(None, tx);
         true
       }
       'n' => Action::NewThread.perform(s, tx),
@@ -276,7 +298,7 @@ fn main(s: &State, theme: &Theme, now: i64, width: f32, inset: f32) -> El {
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
-  let theme = Theme::from_cx(cx);
+  let theme = Theme::from_cx(cx, s.appearance);
 
   let now = cx.unix_ms();
 
@@ -330,6 +352,12 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     .h_full()
     .overlay_target("overlay")
     .child(shell)
+    .children(settings::settings(
+      s,
+      &theme,
+      cx.window_width(),
+      cx.window_height(),
+    ))
     .children(palette::palette(
       s,
       &theme,
@@ -573,6 +601,143 @@ mod tests {
     assert_eq!(runtime.state.commit_push, None);
 
     assert_eq!(runtime.state.commit_message.text, "");
+  }
+
+  #[test]
+  fn palette_pages() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    assert!(super::key(
+      &mut state,
+      &KeyEvent {
+        key: Key::Command('a'),
+        mods: Mods {
+          alt: true,
+          cmd: true,
+          shift: true,
+          ..Mods::default()
+        },
+      },
+      &mut Tx::default(),
+    ));
+
+    assert_eq!(state.page, Some(Page::Appearance));
+
+    assert_eq!(
+      state.entries(),
+      [
+        Entry::Appearance(Appearance::System),
+        Entry::Appearance(Appearance::Light),
+        Entry::Appearance(Appearance::Dark),
+      ],
+    );
+
+    assert!(key(&mut state, Key::Escape, false, false));
+
+    assert_eq!((state.palette, state.page), (Visibility::Shown, None));
+
+    state.query = TextEdit::new("appearance");
+
+    assert!(key(&mut state, Key::Enter, false, false));
+
+    assert!(key(&mut state, Key::Down, false, false));
+
+    assert!(key(&mut state, Key::Enter, false, false));
+
+    assert_eq!(state.appearance, Appearance::Light);
+
+    assert_eq!((state.palette, state.page), (Visibility::Hidden, None));
+
+    assert!(key(&mut state, Key::Command('k'), true, false));
+
+    state.query = TextEdit::new("copy other");
+
+    assert_eq!(state.entries(), [Entry::Action(Action::CopyOther)]);
+
+    assert!(key(&mut state, Key::Enter, false, false));
+
+    assert_eq!(
+      (state.palette, state.page),
+      (Visibility::Shown, Some(Page::CopyOther))
+    );
+
+    assert_eq!(
+      state.entries(),
+      [
+        Entry::Action(Action::CopyThreadId),
+        Entry::Action(Action::CopyPath),
+      ],
+    );
+
+    assert!(key(&mut state, Key::Backspace, false, false));
+
+    assert_eq!(state.page, None);
+
+    state.query = TextEdit::new("settings");
+
+    assert_eq!(
+      state.entries(),
+      [
+        Entry::Setting(Pane::General),
+        Entry::Setting(Pane::Appearance),
+      ],
+    );
+
+    state.query = TextEdit::new("color scheme");
+
+    assert_eq!(state.entries(), [Entry::Setting(Pane::Appearance)]);
+
+    assert!(key(&mut state, Key::Enter, false, false));
+
+    assert_eq!(state.settings, Some(Pane::Appearance));
+
+    assert!(key(&mut state, Key::Escape, false, false));
+
+    assert_eq!(state.settings, None);
+  }
+
+  #[test]
+  fn settings() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    assert!(key(&mut state, Key::Command(','), true, false));
+
+    assert_eq!(state.settings, Some(Pane::General));
+
+    state.editors = vec![
+      Editor {
+        app: "Foo",
+        name: "Foo",
+      },
+      Editor {
+        app: "Bar",
+        name: "Bar",
+      },
+    ];
+
+    state.settings = None;
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "settings");
+
+    press(&mut runtime, "editor-1");
+
+    assert_eq!(runtime.state.editor, 1);
+
+    press(&mut runtime, "settings-appearance");
+
+    press(&mut runtime, "appearance-dark");
+
+    assert_eq!(runtime.state.appearance, Appearance::Dark);
+
+    press(&mut runtime, "settings-close");
+
+    assert_eq!(runtime.state.settings, None);
   }
 
   #[test]

@@ -21,8 +21,8 @@ pub(crate) struct Theme {
 }
 
 impl Theme {
-  pub(crate) fn from_cx<S>(cx: &Cx<S>) -> Self {
-    Self::new(cx.system_dark(), cx.is_reduced_motion())
+  pub(crate) fn from_cx<S>(cx: &Cx<S>, appearance: Appearance) -> Self {
+    Self::new(appearance.dark(cx.system_dark()), cx.is_reduced_motion())
   }
 
   pub(crate) fn new(dark: bool, reduced_motion: bool) -> Self {

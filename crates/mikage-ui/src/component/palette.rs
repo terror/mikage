@@ -4,7 +4,7 @@ const VISIBLE: usize = 9;
 
 const WIDTH: f32 = 576.0;
 
-fn footer(theme: &Theme) -> El {
+fn footer(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
   let hint = |keys: &[&str], label: &str| {
@@ -28,13 +28,22 @@ fn footer(theme: &Theme) -> El {
     .center_y()
     .child(hint(&["↑", "↓"], "Navigate"))
     .child(hint(&["Enter"], "Select"))
-    .child(hint(&["Esc"], "Close"))
+    .children(s.page.map(|_| hint(&["Backspace"], "Back")))
+    .child(hint(
+      &["Esc"],
+      if s.page.is_some() { "Back" } else { "Close" },
+    ))
 }
 
-fn group(entry: Entry) -> &'static str {
+fn group(s: &State, entry: Entry) -> &'static str {
+  if let Some(page) = s.page {
+    return page.name();
+  }
+
   match entry {
-    Entry::Action(_) | Entry::Create => "Actions",
+    Entry::Action(_) | Entry::Appearance(_) | Entry::Create => "Actions",
     Entry::Project(_) => "Projects",
+    Entry::Setting(_) => "Settings",
     Entry::Thread(..) => "Threads",
   }
 }
@@ -48,17 +57,31 @@ fn item(
 ) -> El {
   let p = theme.palette;
 
-  let (leading, title, detail, trailing, keys) = match entry {
+  let (leading, title, inline, detail, trailing, keys) = match entry {
     Entry::Action(action) => (
       icon(action.glyph(), 16.0).color(p.ink_secondary),
-      action.name().to_owned(),
+      action.name(s),
+      action.detail(s),
       None,
       None,
       action.keys().iter().map(|key| (*key).to_owned()).collect(),
     ),
+    Entry::Appearance(appearance) => (
+      icon(appearance.glyph(), 16.0).color(p.ink_secondary),
+      appearance.name().to_owned(),
+      None,
+      None,
+      (s.appearance == appearance).then(|| {
+        text("Current")
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+      }),
+      Vec::new(),
+    ),
     Entry::Create => (
       icon(&glyph::COMPOSE, 16.0).color(p.ink_secondary),
       format!("New thread \"{}\"", s.query.text.trim()),
+      None,
       None,
       None,
       vec!["Enter".to_owned()],
@@ -66,6 +89,15 @@ fn item(
     Entry::Project(project) => (
       icon(&glyph::FOLDER, 16.0).color(p.ink_secondary),
       s.model.projects()[&project].name.clone(),
+      None,
+      None,
+      None,
+      Vec::new(),
+    ),
+    Entry::Setting(pane) => (
+      icon(&glyph::SETTINGS, 16.0).color(p.ink_secondary),
+      pane.setting().to_owned(),
+      Some(pane.name().to_owned()),
       None,
       None,
       Vec::new(),
@@ -116,6 +148,7 @@ fn item(
           .center()
           .child(status_glyph::status_glyph(theme, status)),
         thread.title.clone(),
+        None,
         Some(detail),
         Some(
           text(format!(
@@ -162,10 +195,26 @@ fn item(
         .min_w(0.0)
         .gap(space::SPACE_0_5)
         .child(
-          text(title)
-            .font(typography::BODY)
-            .color(p.ink)
-            .truncate_fade(),
+          row()
+            .w_full()
+            .gap(space::SPACE_1_5)
+            .center_y()
+            .child(
+              text(title)
+                .font(typography::BODY)
+                .color(p.ink)
+                .truncate_fade()
+                .shrink()
+                .min_w(0.0),
+            )
+            .children(inline.map(|inline| {
+              text(inline)
+                .font(typography::CAPTION)
+                .color(p.ink_tertiary)
+                .truncate_fade()
+                .shrink()
+                .min_w(0.0)
+            })),
         )
         .children(detail),
     )
@@ -198,7 +247,14 @@ pub(crate) fn palette(
   let field = text_input(&s.query, typography::BODY)
     .key("palette-input")
     .label("Search")
-    .placeholder("Search commands, projects, and threads...", p.ink_tertiary)
+    .placeholder(
+      if s.page.is_some() {
+        "Search..."
+      } else {
+        "Search commands, projects, and threads..."
+      },
+      p.ink_tertiary,
+    )
     .color(p.ink)
     .w_full()
     .on_edit(|s: &mut State| &mut s.query);
@@ -208,7 +264,7 @@ pub(crate) fn palette(
   let mut previous = None;
 
   for (index, entry) in entries.iter().enumerate().skip(start).take(VISIBLE) {
-    let heading = group(*entry);
+    let heading = group(s, *entry);
 
     if previous != Some(heading) {
       list = list.child(
@@ -260,13 +316,22 @@ pub(crate) fn palette(
         .px(space::SPACE_4)
         .gap(space::SPACE_2_5)
         .center_y()
-        .child(icon(&glyph::SEARCH, 16.0).color(p.ink_tertiary))
+        .child(match s.page {
+          Some(_) => el()
+            .key("palette-back")
+            .size(16.0, 16.0)
+            .center()
+            .label("Back")
+            .child(icon(&glyph::ARROW_LEFT, 16.0).color(p.ink_secondary))
+            .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
+          None => icon(&glyph::SEARCH, 16.0).color(p.ink_tertiary),
+        })
         .child(el().grow(1.0).shrink().min_w(0.0).child(field)),
     )
     .children(empty)
     .child(list)
     .child(hairline(p.line))
-    .child(footer(theme));
+    .child(footer(s, theme));
 
   Some(
     el()
@@ -276,7 +341,7 @@ pub(crate) fn palette(
           .key("palette-scrim")
           .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
           .fill(p.scrim)
-          .on_press(|s: &mut State| s.palette = Visibility::Hidden),
+          .on_press(|s: &mut State| s.close_palette()),
       )
       .child(card),
   )

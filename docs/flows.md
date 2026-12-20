@@ -103,7 +103,8 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`inspector`, `now`, `palette`, `picker`, `question`, `slash` and `thinking`.
+`inspector`, `now`, `palette`, `picker`, `question`, `settings`, `slash` and
+`thinking`.
 
 Server and storage
 ------------------
@@ -1535,10 +1536,12 @@ Behaviour:
   see `DATA/serve.log` ``, or ``an older mikage server on `ADDRESS` would not
   stop; quit it and reopen mikage`` when only a different build answered.
 - Once attached it subscribes from the start of the log, fetches harnesses, and
-  shows `Connected` in the sidebar (`connection`); before that, `Connecting…`.
+  the sidebar footer's `connection` indicator, right of `settings`, shows a
+  quiet dot labelled `Connected` (the address in its tooltip); before that it
+  shows a breathing dot and `Connecting…`.
 
 Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
-shows `connection` reading `Connected` and `$DATA/serve.log` exists.
+shows `connection` labelled `Connected` and `$DATA/serve.log` exists.
 
 Coverage:
 
@@ -1551,8 +1554,8 @@ Coverage:
 Behaviour:
 
 - When the connection drops and an immediate reconnect fails, the banner
-  (`error`) shows `Lost connection to the mikage server.`, the sidebar shows
-  `Offline`, running threads show status `Offline`, and the composer
+  (`error`) shows `Lost connection to the mikage server.`, the sidebar footer
+  shows `Offline`, running threads show status `Offline`, and the composer
   placeholder becomes `Offline. Your draft is kept.` Actions that need the
   server leave the draft in place and show `Not connected to the mikage
   server.` `error-dismiss` hides the banner.
@@ -1811,23 +1814,64 @@ Behaviour:
 
 - ⌘K (or `search`) opens `palette` with `palette-input` (`Search commands,
   projects, and threads...`), grouped under `palette-group-Actions`,
-  `palette-group-Projects` and `palette-group-Threads`; rows are `palette-N` and
-  `palette-footer` shows key hints. Threads that need you sort first.
-- Actions are listed only when available: `New thread` (⌘N), `Add project` (⌘O),
-  `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Copy thread` (⇧⌘C),
-  `Settle thread` (⇧⌘S), `Toggle thread details`, `Toggle diff panel` (⌘D) and
+  `palette-group-Settings` (only while searching), `palette-group-Projects` and
+  `palette-group-Threads`; rows are `palette-N` and `palette-footer` shows key
+  hints. Threads that need you sort first.
+- Actions are listed only when available: `New thread in PROJECT` (⇧⌘N, also
+  ⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Copy thread`
+  (⇧⌘C, with the title beside it), `Settle thread` (⇧⌘S), `Copy other`, `Open
+  in EDITOR` (the editor chosen in settings), `Add project` (⌘O), `Change
+  appearance` (⌥⇧⌘A), `Toggle thread details`, `Toggle diff panel` (⌘D) and
   `Toggle sidebar` (⌘B).
+- `Copy other` and `Change appearance` open a page in the palette: the
+  placeholder becomes `Search...`, `palette-back` replaces the search icon and
+  the footer reads `Backspace Back` and `Esc Back`. `Copy other` offers `Thread
+  ID` and `Path` (the worktree); `Change appearance` offers `System`, `Light`
+  and `Dark`, marking the `Current` one. Backspace on an empty query, Escape or
+  `palette-back` return to the actions; ⌥⇧⌘A opens the appearance page directly.
+- Settings rows (`Editor` in General, `Color scheme` in Appearance), found by
+  their name, their pane or `Settings`, open the settings dialog at that pane.
 - A query that matches nothing reads `Nothing called "QUERY".`; when a project
   is selected it also offers `New thread "QUERY"`, which opens the project's
   hero with QUERY in the composer.
 - Up, Down and Enter choose; Escape, ⌘K or `palette-scrim` close it.
 
-Verify: `--scene palette`; UI script: ⌘K, type, Enter.
+Verify: `--scene palette`; UI script: ⌘K, type, Enter; ⌘K, type `copy other`,
+Enter.
 
 Coverage:
 
 - `tests/ui.rs::palette`
 - `crates/mikage-ui/src/view.rs::palette`
+- `crates/mikage-ui/src/view.rs::palette_pages`
+- `crates/mikage-ui/src/action.rs::available`
+- `crates/mikage-ui/src/action.rs::clip`
+- `crates/mikage-ui/src/action.rs::clip_thread_id`
+- `crates/mikage-ui/src/action.rs::name`
+
+**`app.settings`** Change how the app looks and opens worktrees.
+
+Behaviour:
+
+- `settings` in the sidebar footer, ⌘, and the palette's Settings rows open
+  `settings-dialog`, 40 in from each window edge over `settings-scrim`: a nav
+  (`settings-general`, `settings-appearance`) beside `settings-header`
+  (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
+  scrim close it.
+- General: `Open in` picks the editor (`editor-N`, one per installed editor)
+  that thread details and the `Open in` action use.
+- Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
+  `appearance-dark` with previews; System follows macOS. The choice lasts until
+  the app quits.
+
+Verify: `--scene settings`; UI script: tap `settings`, tap
+`settings-appearance`, tap `appearance-light`.
+
+Coverage:
+
+- `tests/ui.rs::settings`
+- `crates/mikage-ui/src/view.rs::settings`
+- `crates/mikage-ui/src/appearance.rs::dark`
 
 **`app.copy`** Copy a thread as markdown.
 

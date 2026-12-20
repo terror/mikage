@@ -26,7 +26,7 @@ Sidebar
 | Top | App mark and name, collapse toggle; 28-tall `Search` row (16 icon, 14px) with open-folder and new-thread 28px buttons | Same; the folder button reveals the open-by-path field | match |
 | Thread rows | Flat list by recency of 239x78 cards, radius 6, selected fill 11% white: project chip and relative time (12px gray), title (14/500), environment line with device icon and harness icon on the right; `Settle` replaces the time on hover | Same cards; the third line shows status (or harness when idle); live timers replace the time while working or waiting | match |
 | Settled shelf | `Settled N >` above the footer | Same; expands the settled threads at the end of the list | match |
-| Footer | Settings, pull requests, issues and usage icons | Connection state | missing |
+| Footer | 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart: settings, pull requests, issues, usage; a host-pressure warning icon sits at the right | Settings button at the same size; no pull requests, issues or usage (mikage has none of those features); the right end is an honest connection indicator: a quiet dot when connected, a breathing dot with `Connecting…` or `Offline` otherwise | partial |
 | Now | None | Attention inbox row under search | mikage only |
 
 Thread
@@ -58,9 +58,18 @@ Command palette
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
 | Frame | 576 wide at y=100, radius 16; `Search commands, projects, and threads...` with search icon | Same | match |
-| Rows | `Actions` first, then `Settings`, `Threads`; 32-tall rows, radius 8, 16 icons, keycaps; thread rows two lines (project chip, env, `Current thread`) with `1d ago` | Same groups minus Settings, plus `Projects`; actions include copy thread (markdown) and settle thread | partial |
-| Actions | ~25 actions: new thread variants, find, copy, link PR, pin, settle, snooze, rename, archive, go to file, search contents, theme | New thread, add project, review, retry, copy, settle, details, diff panel, sidebar | partial |
+| Rows | `Actions` first, then `Settings` (while searching: setting name with its page dimmed beside it), `Threads`; 32-tall rows, radius 8, 16 icons, keycaps; inline dim detail (`Copy thread` shows the title); thread rows two lines (project chip, env, `Current thread`) with `1d ago` | Same, plus `Projects` | match |
+| Actions | ~25 actions: new thread in project (⇧⌘N), new thread in..., without a project (⌥⌘N), triage, find (⌘F), copy thread (⇧⌘C), link PR, linked items, subagents, restart session, pin (⇧⌘P), settle (⇧⌘S), snooze, regenerate title, mark unread, move, continue elsewhere, auto-settle, copy other, archive, delete, go to file (⌘P), search contents (⇧⌘F), new project, add project, change theme (⌥⌘A), change appearance (⌥⇧⌘A), theme editor (⌥⇧⌘T) | The ones mikage has a feature for, in the same order and with the same keycaps: new thread in project, copy thread, settle, copy other, add project (⌘O), change appearance; plus go to what needs you, retry, open in editor, details, diff panel and sidebar toggles. Rename, pin, snooze, archive, find, go to file, search contents and themes have no feature yet | partial |
+| Pages | `Copy other` (`Thread ID`, `Path`) and `Change appearance` (`System`, `Light`, `Dark`, `Current` marked) open in place: back arrow, `Search...`, footer `Backspace Back · Esc Back` | Same | match |
 | Footer | `↑ ↓ Navigate · Enter Select · Esc Close` | Same | match |
+
+Settings
+--------
+
+| Surface | Reference | mikage | Status |
+| --- | --- | --- | --- |
+| Frame | Dialog 40 in from the window edges, radius 16, black with an 8% ring; 240-wide nav (search, 32-tall 14/500 items, selected at 3% white) beside a 48-tall `Settings / PAGE` header with a close button | Same frame and header; the nav has no search | partial |
+| Pages | ~20 pages: general, appearance, chat, diffs, keybindings, voice, providers, worktrees and more | General (`Open in` editor) and Appearance (`Color scheme` cards for System, Light and Dark); no themes, and choices last until quit | partial |
 
 Diff
 ----
