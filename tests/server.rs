@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct Server {
   _dir: TempDir,
+  _port: File,
   pub(crate) address: String,
   child: Child,
   data: PathBuf,
@@ -10,6 +11,10 @@ pub(crate) struct Server {
 }
 
 impl Server {
+  const PORT: u16 = 20000;
+
+  const PORTS: u16 = 12000;
+
   pub(crate) fn failure(&self, args: &[&str]) -> String {
     let output = self.output(args);
 
@@ -67,6 +72,26 @@ impl Server {
       .unwrap();
 
     (child, tree)
+  }
+
+  pub(crate) fn mark(child: &mut Child, name: &str) {
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+
+    let prefix = format!("rune-mark {name} ");
+
+    let mut line = String::new();
+
+    while !line.starts_with(&prefix) {
+      line.clear();
+
+      assert_ne!(
+        stdout.read_line(&mut line).unwrap(),
+        0,
+        "the app exited before mark `{name}`",
+      );
+    }
+
+    child.stdout = Some(stdout.into_inner());
   }
 
   pub(crate) fn mikage(&self, args: &[&str]) -> String {
@@ -141,10 +166,14 @@ impl Server {
 
     let log = root.join("log");
 
-    let (address, child) = Self::serve(&data, &log, "127.0.0.1:0");
+    let (port, reservation) = Self::reserve();
+
+    let (address, child) =
+      Self::serve(&data, &log, &format!("127.0.0.1:{port}"));
 
     Self {
       _dir: dir,
+      _port: reservation,
       address,
       child,
       data,
@@ -179,6 +208,29 @@ impl Server {
 
       std::thread::sleep(Duration::from_millis(10));
     }
+  }
+
+  fn reserve() -> (u16, File) {
+    let dir = std::env::temp_dir().join("mikage-test-ports");
+
+    fs::create_dir_all(&dir).unwrap();
+
+    (0..Self::PORTS)
+      .map(|offset| {
+        Self::PORT
+          + u16::try_from(
+            (std::process::id() + u32::from(offset)) % u32::from(Self::PORTS),
+          )
+          .unwrap()
+      })
+      .find_map(|port| {
+        let reservation = File::create(dir.join(port.to_string())).unwrap();
+
+        (reservation.try_lock().is_ok()
+          && TcpListener::bind(("127.0.0.1", port)).is_ok())
+        .then_some((port, reservation))
+      })
+      .expect("no free port to reserve")
   }
 
   pub(crate) fn restart(&mut self) {
