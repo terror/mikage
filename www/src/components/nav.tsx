@@ -11,7 +11,7 @@ export function Nav() {
         <div className='text-ink-2 flex items-center gap-7 font-mono text-[13px]'>
           <a
             href='https://github.com/terror/mikage'
-            className='border-line-strong text-ink hover:bg-raised flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors'
+            className='text-ink-2 hover:text-ink flex items-center gap-2 font-mono text-[13px] transition-colors'
           >
             GitHub <span className='text-ink-3'>↗</span>
           </a>
