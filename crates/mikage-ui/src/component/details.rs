@@ -291,7 +291,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
       .child(
         text(format!("+{additions}"))
           .font(typography::UI_STRONG)
-          .color(p.diff_add_tinted),
+          .color(p.diff_add),
       )
       .child(
         text(format!("−{deletions}"))

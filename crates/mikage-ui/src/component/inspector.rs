@@ -63,14 +63,14 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
     .child(
       text(format!("+{}", diff.additions()))
         .font(COUNT)
-        .color(p.diff_add_tinted)
+        .color(p.diff_add)
         .min_w(30.0)
         .align(Align::End),
     )
     .child(
       text(format!("-{}", diff.deletions()))
         .font(COUNT)
-        .color(p.diff_del_tinted)
+        .color(p.diff_del)
         .min_w(30.0)
         .align(Align::End),
     )
@@ -178,22 +178,14 @@ fn look(theme: &Theme) -> DiffLook {
     .border(p.line)
     .header(p.bg_page)
     .hover(p.fill_hover)
-    .added(
-      p.diff_add_tinted_wash,
-      p.diff_add_tinted_wash,
-      word(p.diff_add_tinted),
-    )
-    .added_bar(p.diff_add_tinted)
-    .added_number(p.diff_add_tinted)
-    .added_count(p.diff_add_tinted)
-    .removed(
-      p.diff_del_tinted_wash,
-      p.diff_del_tinted_wash,
-      word(p.diff_del_tinted),
-    )
-    .removed_bar(p.diff_del_tinted)
-    .removed_number(p.diff_del_tinted)
-    .removed_count(p.diff_del_tinted)
+    .added(p.diff_add_wash, p.diff_add_wash, word(p.diff_add))
+    .added_bar(p.diff_add)
+    .added_number(p.diff_add)
+    .added_count(p.diff_add)
+    .removed(p.diff_del_wash, p.diff_del_wash, word(p.diff_del))
+    .removed_bar(p.diff_del)
+    .removed_number(p.diff_del)
+    .removed_count(p.diff_del)
     .separator(p.surface_recessed)
 }
 
@@ -286,16 +278,8 @@ fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
         .key("inspector-stat")
         .gap(space::SPACE_1)
         .mr(space::SPACE_1)
-        .child(
-          text(format!("+{additions}"))
-            .font(STAT)
-            .color(p.diff_add_tinted),
-        )
-        .child(
-          text(format!("-{deletions}"))
-            .font(STAT)
-            .color(p.diff_del_tinted),
-        ),
+        .child(text(format!("+{additions}")).font(STAT).color(p.diff_add))
+        .child(text(format!("-{deletions}")).font(STAT).color(p.diff_del)),
     )
     .child(
       tool(

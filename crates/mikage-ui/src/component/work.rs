@@ -143,10 +143,10 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
       status,
       title,
     } => {
-      let row = tool(theme, run, *index, *kind, *status, title, *live);
+      let header = tool(theme, run, *index, *kind, *status, title, *live);
 
       let Some(change) = change else {
-        return row;
+        return header;
       };
 
       let key = format!("run-{run}/change-{index}");
@@ -156,12 +156,22 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
       let toggle = key.clone();
 
       let mut group = col().w_full().child(
-        row
+        header
+          .key(key.clone())
           .hover_group()
           .child(
-            text(format!("+{} −{}", change.added, change.removed))
-              .font(typography::CAPTION)
-              .color(p.ink_tertiary),
+            row()
+              .gap(space::SPACE_1)
+              .child(
+                text(format!("+{}", change.added))
+                  .font(typography::CAPTION)
+                  .color(p.diff_add),
+              )
+              .child(
+                text(format!("−{}", change.removed))
+                  .font(typography::CAPTION)
+                  .color(p.diff_del),
+              ),
           )
           .child(chevron(theme, open).group_opacity(0.6, 1.0))
           .on_press(move |s: &mut State| s.toggle(&toggle)),

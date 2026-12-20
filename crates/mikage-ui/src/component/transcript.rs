@@ -54,7 +54,7 @@ pub(crate) fn answer(
     .code_block_radius(radius::LG)
     .syntax_theme(syntax::get(theme.dark))
     .diff(p.diff_add_wash, p.diff_del_wash)
-    .diff_text(p.ink, p.ink_tertiary)
+    .diff_text(p.diff_add, p.diff_del)
     .selection(p.selection);
 
   let link = p.link;

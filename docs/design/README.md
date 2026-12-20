@@ -76,8 +76,8 @@ logo's cheeks. In the working UI it means one thing only: *mikage needs you*.
 6. **Ink, not colour.** Every grey is one ink mixed into one ground. Status is told by shape,
    weight, motion and a word. The only hues: blush for attention, a muted red on the word and
    glyph of a failure. The chrome (sidebar, header, panels, controls, focus rings, selection)
-   has no blue. The transcript is content, not chrome: it may use colour where colour carries
-   meaning, such as file links in `link`.
+   has no blue. The transcript is content, not chrome: it uses colour where colour carries
+   meaning: file links in `link`, tinted diffs and change counts, highlighted code.
 7. **Chrome appears when reached for.** Timestamps, copy buttons, chevrons and row menus are
    revealed by hover or focus. At rest, a thread is just text.
 8. **Every action has a key, and the key is shown.** Keycaps sit next to the buttons they
@@ -214,25 +214,26 @@ One primary button per surface. The send button counts as the composer's primary
 
 ### 4.6 Diffs
 
-Diffs are monochrome by default: added lines are brighter and filled, removed lines are dim and
-nearly unfilled, and the gutter carries `+` and `−`.
+Diffs are tinted wherever they appear, in the diff panel and in the transcript: added lines sit
+on a green wash, removed lines on a red wash, and the gutter carries `+` and `−`. Diff colour is
+content, not status; it is the one place green appears.
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| `diff.add.wash` | #ffffff12 | #0000000d | added line background, text `ink` |
-| `diff.del.wash` | #ffffff06 | #00000006 | removed line background, text `ink.tertiary` |
+| `diff.add` / `diff.del` | #7fcf9a / #f0928a | #1a7040 / #b0362d | gutter numbers, bars, counts, and line text in transcript diffs |
+| `diff.add.wash` / `diff.del.wash` | 8% of the tint | 6% of the tint | line backgrounds; diff panel text keeps its syntax colours |
 | `diff.word` | #ffffff24 | #0000001a | changed words inside a line |
-| `diff.add.tinted` / `diff.del.tinted` | #7fcf9a / #f0928a | #1a7040 / #b0362d | text when the **Tinted diffs** setting is on |
-| `diff.add.tinted-wash` / `diff.del.tinted-wash` | 8% of the tint | 6% of the tint | line backgrounds when Tinted diffs is on |
 
-Counts read `+12 −3` in `mono-sm`: `+12` in `ink`, `−3` in `ink.tertiary` (tinted mode: the
-tinted pair). Always use the real minus sign (U+2212).
+Counts read `+12 −3` in `mono-sm`: `+12` in `diff.add`, `−3` in `diff.del`, in the diff
+panel, the details card and on edit rows in the transcript. Always use the real minus sign
+(U+2212).
 
 ### 4.7 Syntax highlighting
 
-Monochrome: keywords `ink.strong` at 600, strings and numbers `ink.secondary`, comments
-`ink.tertiary` italic, everything else `ink` at 400. Set through
-`SyntaxTheme::neutral(dark).with(..).with_weight(..)` **[ok]**.
+Code is coloured: `SyntaxTheme::from_kit` gives muted, familiar hues (violet keywords, green
+strings, orange numbers, teal types, blue functions, rose properties) at one lightness a step from
+the text, so contrast follows the theme; comments and punctuation stay grey. Inserted and deleted
+tokens use `diff.add` and `diff.del` **[ok]**.
 
 ## 5. Type
 

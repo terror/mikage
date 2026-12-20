@@ -14,21 +14,13 @@ pub(crate) const DANGER: Swatch = Swatch::new(0xf07a_72ff, 0xb835_2dff);
 
 pub(crate) const DANGER_WASH: Swatch = Swatch::new(0xf07a_7214, 0xb835_2d0f);
 
-pub(crate) const DIFF_ADD_TINTED: Swatch =
-  Swatch::new(0x7fcf_9aff, 0x1a70_40ff);
+pub(crate) const DIFF_ADD: Swatch = Swatch::new(0x7fcf_9aff, 0x1a70_40ff);
 
-pub(crate) const DIFF_ADD_TINTED_WASH: Swatch =
-  Swatch::new(0x7fcf_9a14, 0x1a70_400f);
+pub(crate) const DIFF_ADD_WASH: Swatch = Swatch::new(0x7fcf_9a14, 0x1a70_400f);
 
-pub(crate) const DIFF_ADD_WASH: Swatch = Swatch::new(0xffff_ff12, 0x0000_000d);
+pub(crate) const DIFF_DEL: Swatch = Swatch::new(0xf092_8aff, 0xb036_2dff);
 
-pub(crate) const DIFF_DEL_TINTED: Swatch =
-  Swatch::new(0xf092_8aff, 0xb036_2dff);
-
-pub(crate) const DIFF_DEL_TINTED_WASH: Swatch =
-  Swatch::new(0xf092_8a14, 0xb036_2d0f);
-
-pub(crate) const DIFF_DEL_WASH: Swatch = Swatch::new(0xffff_ff06, 0x0000_0006);
+pub(crate) const DIFF_DEL_WASH: Swatch = Swatch::new(0xf092_8a14, 0xb036_2d0f);
 
 #[cfg(test)]
 pub(crate) const DIFF_WORD: Swatch = Swatch::new(0xffff_ff24, 0x0000_001a);
@@ -90,11 +82,9 @@ pub(crate) const ALL: &[(&str, Swatch)] = &[
   ("blush.wash", BLUSH_WASH),
   ("danger", DANGER),
   ("danger.wash", DANGER_WASH),
-  ("diff.add.tinted", DIFF_ADD_TINTED),
-  ("diff.add.tinted-wash", DIFF_ADD_TINTED_WASH),
+  ("diff.add", DIFF_ADD),
   ("diff.add.wash", DIFF_ADD_WASH),
-  ("diff.del.tinted", DIFF_DEL_TINTED),
-  ("diff.del.tinted-wash", DIFF_DEL_TINTED_WASH),
+  ("diff.del", DIFF_DEL),
   ("diff.del.wash", DIFF_DEL_WASH),
   ("diff.word", DIFF_WORD),
   ("fill.hover", FILL_HOVER),
