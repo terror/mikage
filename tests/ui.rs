@@ -196,12 +196,15 @@ fn reconnect() {
 
   let thread = server.thread(&["new", "foo"]).trim().to_owned();
 
+  let other = server.thread(&["new", "qux"]).trim().to_owned();
+
   let (mut child, tree) = server.launch(
     &json!([
       {"t": 0.5, "type": "tap", "key": format!("thread-{thread}"), "wait_s": 5},
       {"t": 0.6, "type": "mark", "name": "connected"},
+      {"t": 0.7, "type": "mark", "name": "settled", "key": "settled", "wait_s": 20},
     ]),
-    6.0,
+    0.8,
   );
 
   Server::mark(&mut child, "connected");
@@ -211,6 +214,8 @@ fn reconnect() {
   server.thread(&["send", &thread, "baz"]);
 
   server.thread(&["watch", &thread]);
+
+  server.thread(&["close", &other]);
 
   let tree = Server::tree(child, &tree);
 
