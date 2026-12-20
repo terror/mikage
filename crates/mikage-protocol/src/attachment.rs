@@ -58,6 +58,14 @@ mod tests {
   use super::*;
 
   #[test]
+  fn display() {
+    assert_eq!(
+      "/foo/bar".parse::<Attachment>().unwrap().to_string(),
+      "/foo/bar"
+    );
+  }
+
+  #[test]
   fn from_str() {
     #[track_caller]
     fn case(s: &str, expected: Option<&str>) {
