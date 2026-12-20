@@ -4173,6 +4173,20 @@ mod tests {
 
     orchestrator.recheck().await;
 
+    orchestrator
+      .execute(
+        None,
+        Command::Probe {
+          harness: Some(foo.clone()),
+        },
+      )
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| state.harnesses()[&foo].status == ProbeStatus::Ready)
+      .await;
+
     assert_eq!(
       orchestrator
         .subscribe(0)
@@ -4187,6 +4201,8 @@ mod tests {
       [
         ProbeStatus::Checking,
         ProbeStatus::Unauthenticated,
+        ProbeStatus::Ready,
+        ProbeStatus::Checking,
         ProbeStatus::Ready,
       ],
     );
