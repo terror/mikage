@@ -43,12 +43,24 @@ pub use self::{
   subscription::Subscription,
 };
 
-use self::status::Status;
+use self::{pending::Pending, status::Status};
+
+macro_rules! pick {
+  ($pattern:pat => $value:expr) => {
+    |response| match response {
+      $pattern => Ok($value),
+      response => Err(response),
+    }
+  };
+}
 
 mod client;
 mod error;
+#[cfg(test)]
+mod fake_server;
 mod feed;
 mod fingerprint;
+mod pending;
 mod status;
 mod subscription;
 

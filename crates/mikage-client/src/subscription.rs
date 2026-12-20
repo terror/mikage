@@ -129,10 +129,10 @@ impl Subscription {
 mod tests {
   use {
     super::*,
+    crate::fake_server::FakeServer,
     mikage_orchestration::Fixture,
     mikage_protocol::{Event, HEARTBEAT, Record, ThreadId, WorktreeState},
     mikage_server::{Server, Token},
-    tokio::net::TcpListener,
   };
 
   async fn connection(
@@ -177,36 +177,15 @@ mod tests {
 
   #[tokio::test]
   async fn gap() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-
-    let address = listener.local_addr().unwrap();
+    let (listener, address) = FakeServer::listen().await;
 
     let server = tokio::spawn(async move {
       for (after, sequences) in [(None, [1, 3]), (Some(1), [1, 2])] {
-        let (stream, _) = listener.accept().await.unwrap();
+        let mut server = FakeServer::accept(&listener, "foo").await;
 
-        let mut websocket =
-          tokio_tungstenite::accept_async(stream).await.unwrap();
-
-        let hello = ServerMessage::Hello(Hello {
-          build: "foo".into(),
-          pid: 0,
-          version: "bar".into(),
-        });
-
-        websocket
-          .send(Message::text(serde_json::to_string(&hello).unwrap()))
-          .await
-          .unwrap();
-
-        let Some(Ok(Message::Text(text))) = websocket.next().await else {
-          panic!("expected text message");
-        };
-
-        assert_eq!(
-          serde_json::from_str::<ClientMessage>(&text).unwrap(),
-          ClientMessage::Subscribe { after, id: 0 },
-        );
+        server
+          .expect(&ClientMessage::Subscribe { after, id: 0 })
+          .await;
 
         let replies = sequences
           .map(|sequence| {
@@ -225,13 +204,10 @@ mod tests {
           }]);
 
         for reply in replies {
-          websocket
-            .send(Message::text(serde_json::to_string(&reply).unwrap()))
-            .await
-            .unwrap();
+          server.reply(reply).await;
         }
 
-        while let Some(Ok(_)) = websocket.next().await {}
+        server.drain().await;
       }
     });
 
@@ -251,44 +227,23 @@ mod tests {
 
   #[tokio::test]
   async fn mismatch() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-
-    let address = listener.local_addr().unwrap();
+    let (listener, address) = FakeServer::listen().await;
 
     let server = tokio::spawn(async move {
       for build in ["1", "2"] {
-        let (stream, _) = listener.accept().await.unwrap();
+        let mut server = FakeServer::accept(&listener, build).await;
 
-        let mut websocket =
-          tokio_tungstenite::accept_async(stream).await.unwrap();
-
-        let hello = ServerMessage::Hello(Hello {
-          build: build.into(),
-          pid: 0,
-          version: "foo".into(),
-        });
-
-        websocket
-          .send(Message::text(serde_json::to_string(&hello).unwrap()))
-          .await
-          .unwrap();
-
-        while let Some(Ok(Message::Text(text))) = websocket.next().await {
-          let ClientMessage::Subscribe { id, .. } =
-            serde_json::from_str(&text).unwrap()
-          else {
+        while let Some(message) = server.recv().await {
+          let ClientMessage::Subscribe { id, .. } = message else {
             panic!("expected subscribe");
           };
 
-          let reply = ServerMessage::Response {
-            id,
-            response: Response::Done,
-          };
-
-          websocket
-            .send(Message::text(serde_json::to_string(&reply).unwrap()))
-            .await
-            .unwrap();
+          server
+            .reply(ServerMessage::Response {
+              id,
+              response: Response::Done,
+            })
+            .await;
         }
       }
     });

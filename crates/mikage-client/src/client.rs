@@ -1,8 +1,5 @@
 use super::*;
 
-type Pending =
-  Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Result<Response, String>>>>>>;
-
 #[derive(Clone)]
 pub struct Client {
   hello: Hello,
@@ -16,10 +13,29 @@ impl Client {
     &self,
     project: ProjectId,
   ) -> Result<(Vec<String>, Option<String>)> {
-    match self.execute(Command::Branches { project }).await? {
-      Response::Branches { branches, current } => Ok((branches, current)),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::Branches { project },
+        pick!(Response::Branches { branches, current } => (branches, current)),
+      )
+      .await
+  }
+
+  async fn call<T>(
+    &self,
+    command: Command,
+    pick: impl FnOnce(Response) -> Result<T, Response>,
+  ) -> Result<T> {
+    self
+      .request(
+        |id| ClientMessage::Command {
+          command,
+          id,
+          request: Some(CommandId::generate()),
+        },
+        pick,
+      )
+      .await
   }
 
   pub async fn cancel(&self, run: RunId) -> Result {
@@ -96,7 +112,7 @@ impl Client {
 
     let (notify, notifications) = mpsc::unbounded_channel();
 
-    let pending = Arc::new(Mutex::new(Some(HashMap::new())));
+    let pending = Pending::open();
 
     tokio::spawn(Self::drive(
       websocket,
@@ -121,10 +137,12 @@ impl Client {
     &self,
     spec: AutomationSpec,
   ) -> Result<AutomationId> {
-    match self.execute(Command::CreateAutomation { spec }).await? {
-      Response::AutomationCreated { automation } => Ok(automation),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::CreateAutomation { spec },
+        pick!(Response::AutomationCreated { automation } => automation),
+      )
+      .await
   }
 
   pub async fn create_thread(
@@ -133,17 +151,16 @@ impl Client {
     title: &str,
     base: Option<&str>,
   ) -> Result<ThreadId> {
-    match self
-      .execute(Command::CreateThread {
-        base: base.map(str::to_owned),
-        project,
-        title: title.into(),
-      })
-      .await?
-    {
-      Response::ThreadCreated { thread } => Ok(thread),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::CreateThread {
+          base: base.map(str::to_owned),
+          project,
+          title: title.into(),
+        },
+        pick!(Response::ThreadCreated { thread } => thread),
+      )
+      .await
   }
 
   pub async fn delete_automation(&self, automation: AutomationId) -> Result {
@@ -155,17 +172,16 @@ impl Client {
     thread: ThreadId,
     options: DiffOptions,
   ) -> Result<Vec<FileDiff>> {
-    match self.execute(Command::Diff { options, thread }).await? {
-      Response::Diff { files } => Ok(files),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::Diff { options, thread },
+        pick!(Response::Diff { files } => files),
+      )
+      .await
   }
 
   async fn done(&self, command: Command) -> Result {
-    match self.execute(command).await? {
-      Response::Done => Ok(()),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self.call(command, pick!(Response::Done => ())).await
   }
 
   async fn drive<S: AsyncRead + AsyncWrite + Unpin>(
@@ -229,20 +245,12 @@ impl Client {
             }
           };
 
-          let sender = pending
-            .lock()
-            .unwrap()
-            .as_mut()
-            .and_then(|pending| pending.remove(&id));
-
-          if let Some(sender) = sender {
-            sender.send(result).ok();
-          }
+          pending.complete(id, result);
         }
       }
     }
 
-    pending.lock().unwrap().take();
+    pending.close();
   }
 
   pub async fn end_session(&self, session: SessionId) -> Result {
@@ -250,13 +258,7 @@ impl Client {
   }
 
   pub async fn execute(&self, command: Command) -> Result<Response> {
-    self
-      .request(|id| ClientMessage::Command {
-        command,
-        id,
-        request: Some(CommandId::generate()),
-      })
-      .await
+    self.call(command, Ok).await
   }
 
   pub async fn files(
@@ -264,17 +266,21 @@ impl Client {
     project: ProjectId,
     thread: Option<ThreadId>,
   ) -> Result<Vec<String>> {
-    match self.execute(Command::Files { project, thread }).await? {
-      Response::Files { files } => Ok(files),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::Files { project, thread },
+        pick!(Response::Files { files } => files),
+      )
+      .await
   }
 
   pub async fn harnesses(&self) -> Result<Vec<HarnessInfo>> {
-    match self.execute(Command::Harnesses).await? {
-      Response::Harnesses { harnesses } => Ok(harnesses),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::Harnesses,
+        pick!(Response::Harnesses { harnesses } => harnesses),
+      )
+      .await
   }
 
   #[must_use]
@@ -283,20 +289,21 @@ impl Client {
   }
 
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
-    match self
-      .execute(Command::OpenProject { root: root.into() })
-      .await?
-    {
-      Response::ProjectOpened { project } => Ok(project),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::OpenProject { root: root.into() },
+        pick!(Response::ProjectOpened { project } => project),
+      )
+      .await
   }
 
   pub async fn open_scratch(&self) -> Result<ProjectId> {
-    match self.execute(Command::OpenScratch).await? {
-      Response::ProjectOpened { project } => Ok(project),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::OpenScratch,
+        pick!(Response::ProjectOpened { project } => project),
+      )
+      .await
   }
 
   pub async fn pause_automation(&self, automation: AutomationId) -> Result {
@@ -312,16 +319,15 @@ impl Client {
   }
 
   pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
-    match self
-      .execute(Command::Prompt {
-        session,
-        text: text.into(),
-      })
-      .await?
-    {
-      Response::RunStarted { run } => Ok(run),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::Prompt {
+          session,
+          text: text.into(),
+        },
+        pick!(Response::RunStarted { run } => run),
+      )
+      .await
   }
 
   async fn read_hello<S: AsyncRead + AsyncWrite + Unpin>(
@@ -348,21 +354,14 @@ impl Client {
     self.done(Command::RenameThread { thread, title }).await
   }
 
-  async fn request(
+  async fn request<T>(
     &self,
     message: impl FnOnce(u64) -> ClientMessage,
-  ) -> Result<Response> {
+    pick: impl FnOnce(Response) -> Result<T, Response>,
+  ) -> Result<T> {
     let id = self.next.fetch_add(1, Ordering::Relaxed);
 
-    let (sender, receiver) = oneshot::channel();
-
-    self
-      .pending
-      .lock()
-      .unwrap()
-      .as_mut()
-      .context(error::ConnectionClosed)?
-      .insert(id, sender);
+    let receiver = self.pending.insert(id)?;
 
     self
       .sender
@@ -370,11 +369,14 @@ impl Client {
       .ok()
       .context(error::ConnectionClosed)?;
 
-    receiver
+    let response = receiver
       .await
       .ok()
       .context(error::ConnectionClosed)?
-      .map_err(|message| error::Remote { message }.build())
+      .map_err(|message| error::Remote { message }.build())?;
+
+    pick(response)
+      .map_err(|response| error::UnexpectedResponse { response }.build())
   }
 
   pub async fn resolve(
@@ -401,10 +403,12 @@ impl Client {
     &self,
     automation: AutomationId,
   ) -> Result<(ThreadId, RunId)> {
-    match self.execute(Command::RunAutomation { automation }).await? {
-      Response::AutomationTriggered { run, thread } => Ok((thread, run)),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::RunAutomation { automation },
+        pick!(Response::AutomationTriggered { run, thread } => (thread, run)),
+      )
+      .await
   }
 
   pub async fn send(
@@ -415,26 +419,27 @@ impl Client {
     attachments: Vec<Attachment>,
     interrupt: bool,
   ) -> Result<RunId> {
-    match self
-      .execute(Command::Send {
-        attachments,
-        harness,
-        interrupt,
-        text: text.parse()?,
-        thread,
-      })
-      .await?
-    {
-      Response::RunQueued { run } => Ok(run),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::Send {
+          attachments,
+          harness,
+          interrupt,
+          text: text.parse()?,
+          thread,
+        },
+        pick!(Response::RunQueued { run } => run),
+      )
+      .await
   }
 
   pub async fn shutdown(&self) -> Result {
-    match self.request(|id| ClientMessage::Shutdown { id }).await? {
-      Response::Done => Ok(()),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .request(
+        |id| ClientMessage::Shutdown { id },
+        pick!(Response::Done => ()),
+      )
+      .await
   }
 
   pub async fn sign_in(&self, harness: HarnessName, method: String) -> Result {
@@ -446,13 +451,12 @@ impl Client {
     thread: ThreadId,
     harness: Option<HarnessName>,
   ) -> Result<SessionId> {
-    match self
-      .execute(Command::StartSession { harness, thread })
-      .await?
-    {
-      Response::SessionStarted { session } => Ok(session),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .call(
+        Command::StartSession { harness, thread },
+        pick!(Response::SessionStarted { session } => session),
+      )
+      .await
   }
 
   pub async fn stop(&self, run: RunId) -> Result {
@@ -460,13 +464,12 @@ impl Client {
   }
 
   pub async fn subscribe(&self, after: Option<u64>) -> Result {
-    match self
-      .request(|id| ClientMessage::Subscribe { after, id })
-      .await?
-    {
-      Response::Done => Ok(()),
-      response => error::UnexpectedResponse { response }.fail(),
-    }
+    self
+      .request(
+        |id| ClientMessage::Subscribe { after, id },
+        pick!(Response::Done => ()),
+      )
+      .await
   }
 
   pub async fn unpin_thread(&self, thread: ThreadId) -> Result {
@@ -492,16 +495,14 @@ impl Client {
 mod tests {
   use {
     super::*,
+    crate::fake_server::FakeServer,
     mikage_protocol::{Event, Record},
-    tokio::net::TcpListener,
-    tungstenite::{Bytes, handshake::server, protocol::Role},
+    tungstenite::{Bytes, protocol::Role},
   };
 
   #[tokio::test]
   async fn client() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-
-    let address = listener.local_addr().unwrap();
+    let (listener, address) = FakeServer::listen().await;
 
     let thread = "00000000-0000-0000-0000-000000000000"
       .parse::<ThreadId>()
@@ -516,87 +517,37 @@ mod tests {
     let server = tokio::spawn({
       let record = record.clone();
       async move {
-        let (stream, _) = listener.accept().await.unwrap();
+        let mut server = FakeServer::accept(&listener, "foo").await;
 
-        let mut websocket = tokio_tungstenite::accept_hdr_async(
-          stream,
-          |request: &server::Request, response: server::Response| {
-            assert_eq!(request.headers()[header::AUTHORIZATION], "Bearer foo");
-            Ok(response)
-          },
-        )
-        .await
-        .unwrap();
+        server
+          .expect(&ClientMessage::Command {
+            command: Command::CloseThread { thread },
+            id: 0,
+            request: None,
+          })
+          .await;
 
-        let hello = ServerMessage::Hello(Hello {
-          build: "foo".into(),
-          pid: 0,
-          version: "bar".into(),
-        });
+        server
+          .reply(ServerMessage::Error {
+            id: 0,
+            message: "bar".into(),
+          })
+          .await;
 
-        websocket
-          .send(Message::text(serde_json::to_string(&hello).unwrap()))
-          .await
-          .unwrap();
+        server
+          .expect(&ClientMessage::Subscribe { after: None, id: 1 })
+          .await;
 
-        let script = [
-          (
-            ClientMessage::Command {
-              command: Command::CloseThread { thread },
-              id: 0,
-              request: None,
-            },
-            vec![ServerMessage::Error {
-              id: 0,
-              message: "bar".into(),
-            }],
-          ),
-          (
-            ClientMessage::Subscribe { after: None, id: 1 },
-            vec![
-              ServerMessage::Event(record),
-              ServerMessage::Response {
-                id: 1,
-                response: Response::Done,
-              },
-            ],
-          ),
-        ];
+        server.reply(ServerMessage::Event(record)).await;
 
-        for (expected, replies) in script {
-          let Message::Text(text) = websocket.next().await.unwrap().unwrap()
-          else {
-            panic!("expected text message");
-          };
+        server
+          .reply(ServerMessage::Response {
+            id: 1,
+            response: Response::Done,
+          })
+          .await;
 
-          let message = match serde_json::from_str(&text).unwrap() {
-            ClientMessage::Command {
-              command,
-              id,
-              request,
-            } => {
-              assert!(request.is_some());
-              ClientMessage::Command {
-                command,
-                id,
-                request: None,
-              }
-            }
-            message @ (ClientMessage::Shutdown { .. }
-            | ClientMessage::Subscribe { .. }) => message,
-          };
-
-          assert_eq!(message, expected);
-
-          for reply in replies {
-            websocket
-              .send(Message::text(serde_json::to_string(&reply).unwrap()))
-              .await
-              .unwrap();
-          }
-        }
-
-        websocket.close(None).await.unwrap();
+        server.close().await;
       }
     });
 
@@ -636,9 +587,7 @@ mod tests {
 
   #[tokio::test(start_paused = true)]
   async fn connect_timeout() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-
-    let address = listener.local_addr().unwrap();
+    let (_listener, address) = FakeServer::listen().await;
 
     let connect = Client::connect(address, "foo");
 
