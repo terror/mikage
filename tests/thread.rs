@@ -143,6 +143,25 @@ fn rewind() {
 }
 
 #[test]
+fn title() {
+  let server = Server::new();
+
+  let thread = server.new_thread("baz");
+
+  server.thread(&["send", &thread, "baz"]);
+
+  server.poll(|| {
+    let list = server.thread(&["list"]);
+
+    if list == format!("{thread}  idle     Foo bar\n") {
+      Ok(())
+    } else {
+      Err(list)
+    }
+  });
+}
+
+#[test]
 fn lifecycle() {
   let server = Server::new();
 

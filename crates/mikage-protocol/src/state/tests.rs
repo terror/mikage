@@ -375,6 +375,7 @@ fn apply() {
           pinned: false,
           project: ids.project,
           remote: None,
+          renamed: true,
           state: ThreadState::Closed,
           title: "qux".into(),
           uncommitted: false,
@@ -880,6 +881,22 @@ fn task() {
       expected,
     );
   }
+}
+
+#[test]
+fn title() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.thread([Event::ThreadTitled {
+    id: ids.thread,
+    title: "foo".into(),
+  }]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.threads()[&ids.thread].title, "foo");
 }
 
 #[test]
@@ -1457,6 +1474,36 @@ fn errors() {
       title: " ".into(),
     }]),
     &format!("thread `{thread}` title is empty"),
+  );
+
+  assert_rejected(
+    &ids.thread([
+      Event::ThreadRenamed {
+        id: thread,
+        title: "foo".into(),
+      },
+      Event::ThreadTitled {
+        id: thread,
+        title: "bar".into(),
+      },
+    ]),
+    &format!("thread `{thread}` was renamed"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::ThreadTitled {
+      id: thread,
+      title: " ".into(),
+    }]),
+    &format!("thread `{thread}` title is empty"),
+  );
+
+  assert_rejected(
+    &[Event::ThreadTitled {
+      id: thread,
+      title: "foo".into(),
+    }],
+    &format!("thread `{thread}` not found"),
   );
 
   assert_rejected(

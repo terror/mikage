@@ -237,6 +237,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("reply `{reply}` has no usable title"))]
+  TitleInvalid {
+    backtrace: Option<Backtrace>,
+    reply: String,
+  },
   #[snafu(display("worktree for thread `{id}` failed: {message}"))]
   WorktreeFailed {
     backtrace: Option<Backtrace>,

@@ -2,7 +2,7 @@ use super::*;
 
 const PAUSE: u64 = 600;
 
-const TITLE: usize = 60;
+const TITLE_DELAY: u64 = 900;
 
 pub(crate) struct Stage {
   pub(crate) diffs: HashMap<ThreadId, Vec<FileDiff>>,
@@ -251,14 +251,7 @@ impl Stage {
     prompt: Prompt,
     now: i64,
   ) -> Option<Wake> {
-    let title = prompt
-      .text
-      .lines()
-      .next()
-      .unwrap_or_default()
-      .chars()
-      .take(TITLE)
-      .collect::<String>();
+    let title = PromptText::title(&prompt.text);
 
     let thread = self.thread(base, config, &harness, project, title, now)?;
 
@@ -763,9 +756,20 @@ impl Stage {
 
     let project = self.model.threads().get(&thread)?.project;
 
-    let script = match AutomationDraft::request(&text) {
-      Some(request) => script::setup(request),
-      None => script::turn(&self.model.projects().get(&project)?.name, &text),
+    let name = &self.model.projects().get(&project)?.name;
+
+    let untitled = self.model.threads().get(&thread)?.title
+      == PromptText::title(&text)
+      && !self.model.runs().values().any(|run| run.thread == thread);
+
+    let script = if let Some(request) = AutomationDraft::request(&text) {
+      script::setup(request)
+    } else {
+      untitled
+        .then(|| (TITLE_DELAY, Beat::Title(script::title(name, &text).into())))
+        .into_iter()
+        .chain(script::turn(name, &text))
+        .collect()
     };
 
     self.session(thread, harness, now)?;
@@ -836,6 +840,11 @@ impl Stage {
         });
 
         return None;
+      }
+      Beat::Title(title) => {
+        let id = self.model.runs().get(&run)?.thread;
+
+        self.emit(Event::ThreadTitled { id, title }, now);
       }
       Beat::Update(event) => self.update(run, event),
     }

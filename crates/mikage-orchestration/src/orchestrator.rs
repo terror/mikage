@@ -41,6 +41,8 @@ impl Orchestrator {
 
   const TICK: Duration = Duration::from_mins(1);
 
+  const TITLE_TIMEOUT: Duration = Duration::from_secs(30);
+
   const WAITING: &str = "the previous run is still queued";
 
   const WORKTREES: &str = "worktrees";
@@ -1107,6 +1109,11 @@ impl Orchestrator {
       Effect::StartTurn { harness, .. } => {
         Ok(self.start_turn(id, harness).await)
       }
+      Effect::Title { harness, run, .. } => {
+        self.title(id, harness, *run).await.inspect_err(|error| {
+          eprintln!("error: failed to title thread `{id}`: {error}");
+        })
+      }
     }
   }
 
@@ -1132,7 +1139,7 @@ impl Orchestrator {
     Enqueue {
       command,
       effect: serde_json::to_string(effect).unwrap(),
-      thread: Some(effect.thread()),
+      thread: effect.lane(),
     }
   }
 
@@ -1828,10 +1835,27 @@ impl Orchestrator {
       Commit::default()
     };
 
-    let (run, queued) = Self::queued(command, thread, harness, prompt);
+    let titled = prompt.origin.is_user() && self.untitled(thread, &prompt.text);
+
+    let (run, queued) = Self::queued(command, thread, harness.clone(), prompt);
+
+    let title = titled.then(|| {
+      Self::enqueue(
+        command,
+        &Effect::Title {
+          harness,
+          run,
+          thread,
+        },
+      )
+    });
 
     self.commit(Commit {
-      enqueue: [resumed.enqueue, queued.enqueue].concat(),
+      enqueue: [resumed.enqueue, queued.enqueue]
+        .into_iter()
+        .flatten()
+        .chain(title)
+        .collect(),
       events: [resumed.events, queued.events].concat(),
       ..Commit::default()
     })?;
@@ -3003,6 +3027,68 @@ impl Orchestrator {
     }
   }
 
+  async fn title(
+    &self,
+    id: ThreadId,
+    harness: &HarnessName,
+    run: RunId,
+  ) -> Result<Vec<Event>> {
+    let (harness, generation) = {
+      let state = self.0.state.borrow();
+
+      let thread = state
+        .threads()
+        .get(&id)
+        .context(error::ThreadNotFound { id })?;
+
+      let run = state
+        .runs()
+        .get(&run)
+        .context(error::RunNotFound { id: run })?;
+
+      let project = Some(thread.project);
+
+      let harness = state
+        .settings()
+        .text_harness(project)
+        .unwrap_or_else(|| harness.clone());
+
+      let attachments = run
+        .attachments
+        .iter()
+        .map(|attachment| attachment.name().to_owned())
+        .collect::<Vec<String>>();
+
+      let generation = Generation {
+        model: state.settings().text_model(project, &harness),
+        prompt: TitlePrompt {
+          attachments: &attachments,
+          message: &run.prompt,
+          project: state
+            .projects()
+            .get(&thread.project)
+            .map(|project| project.name.as_str()),
+        }
+        .to_string(),
+        timeout: Self::TITLE_TIMEOUT,
+      };
+
+      (harness, generation)
+    };
+
+    let reply = self
+      .0
+      .driver
+      .generate(self.harness(&harness)?, generation)
+      .await?;
+
+    let title = Reply(&reply)
+      .title()
+      .context(error::TitleInvalid { reply })?;
+
+    Ok(vec![Event::ThreadTitled { id, title }])
+  }
+
   fn turn(&self, thread: ThreadId, id: RunId) -> Result<(String, String)> {
     let state = self.0.state.borrow();
 
@@ -3035,6 +3121,15 @@ impl Orchestrator {
         version: None,
       },
     })
+  }
+
+  fn untitled(&self, id: ThreadId, prompt: &str) -> bool {
+    let state = self.0.state.borrow();
+
+    state.threads().get(&id).is_some_and(|thread| {
+      thread.title == PromptText::title(prompt)
+        && state.settings().titles(Some(thread.project))
+    }) && !state.runs().values().any(|run| run.thread == id)
   }
 
   fn upcoming(schedule: &Schedule) -> Result<Option<Timestamp>> {
@@ -3156,8 +3251,8 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Run,
-      Scope, SlashCommand, StopReason, Support, ThreadState, ToolDetail,
-      ToolKind,
+      Scope, SettingValue, SlashCommand, StopReason, Support, ThreadState,
+      ToolDetail, ToolKind,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -6369,6 +6464,71 @@ mod tests {
       [ApprovalState::Expired {
         reason: "turn ended".into(),
       }],
+    );
+  }
+
+  #[tokio::test]
+  async fn title() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let send = async |title: &str, prompt: &str| {
+      let thread = orchestrator
+        .create_thread(CommandId::generate(), project, title, None)
+        .await
+        .unwrap();
+
+      orchestrator
+        .send(
+          CommandId::generate(),
+          thread,
+          "foo".parse().unwrap(),
+          prompt.into(),
+          Vec::new(),
+          false,
+        )
+        .await
+        .unwrap();
+
+      thread
+    };
+
+    let configure = |value| {
+      orchestrator
+        .configure_settings(vec![Change {
+          key: SettingKey::Titles,
+          scope: Scope::Global,
+          value,
+        }])
+        .unwrap();
+    };
+
+    let failed = send("fail", "fail").await;
+
+    let explicit = send("foo", "bar").await;
+
+    configure(Some(SettingValue::Bool(false)));
+
+    let off = send("baz", "baz").await;
+
+    configure(None);
+
+    let titled = send("wait", "wait").await;
+
+    let state = fixture
+      .wait(|state| state.threads()[&titled].title == "Foo bar")
+      .await;
+
+    assert_eq!(
+      [failed, explicit, off]
+        .map(|thread| state.threads()[&thread].title.clone()),
+      ["fail", "foo", "baz"],
     );
   }
 

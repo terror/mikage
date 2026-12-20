@@ -78,6 +78,7 @@ fn compact_row(
     thread_menu::title(s, theme, font)
   } else {
     text(thread.title.clone())
+      .key(format!("thread-{id}/title/{}", thread.title))
       .font(font)
       .color(color)
       .truncate()
@@ -776,6 +777,7 @@ pub(crate) fn thread_row(
     thread_menu::title(s, theme, TITLE)
   } else {
     text(thread.title.clone())
+      .key(format!("{prefix}-{id}/title/{}", thread.title))
       .font(TITLE)
       .color(if selected { p.ink_strong } else { p.ink })
       .truncate()

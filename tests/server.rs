@@ -154,8 +154,8 @@ impl Server {
         .keys()
         .map(|name| {
           format!(
-            "[{name}]\nargs = ['{}']\nprogram = 'sh'\n",
-            Path::new(env!("CARGO_MANIFEST_DIR"))
+            "[{name}]\nargs = ['{agent}']\nprogram = 'sh'\ntext = {{ args = ['{agent}', 'text'], program = 'sh' }}\n",
+            agent = Path::new(env!("CARGO_MANIFEST_DIR"))
               .join("tests/fake-agent.sh")
               .display(),
           )

@@ -171,6 +171,7 @@ impl State {
       Event::ThreadRewound { run, thread } => {
         self.thread_rewound(*run, *thread)
       }
+      Event::ThreadTitled { id, title } => self.thread_titled(*id, title),
       Event::ThreadUnpinned { id } => self.thread_unpinned(*id),
       Event::ThreadViewed { run, thread } => self.thread_viewed(*run, *thread),
       Event::WorktreeAdded {

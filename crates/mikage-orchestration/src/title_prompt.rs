@@ -1,9 +1,9 @@
 use super::*;
 
-pub struct TitlePrompt<'a> {
-  pub attachments: &'a [String],
-  pub message: &'a str,
-  pub project: Option<&'a str>,
+pub(crate) struct TitlePrompt<'a> {
+  pub(crate) attachments: &'a [String],
+  pub(crate) message: &'a str,
+  pub(crate) project: Option<&'a str>,
 }
 
 impl TitlePrompt<'_> {

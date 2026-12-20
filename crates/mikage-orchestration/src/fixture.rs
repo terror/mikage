@@ -1,7 +1,7 @@
 use {
   super::*,
   mikage_protocol::Exposure,
-  mikage_provider::{DriverKind, Instructions, Versions},
+  mikage_provider::{DriverKind, Instructions, TextCommand, Versions},
   mikage_provider_acp::Acp,
   std::collections::BTreeMap,
   tempfile::TempDir,
@@ -33,7 +33,11 @@ impl Fixture {
       label: name.into(),
       name: name.parse().unwrap(),
       program: "sh".into(),
-      text: None,
+      text: Some(TextCommand {
+        args: vec!["-c".into(), Self::AGENT.into(), "text".into()],
+        model: None,
+        program: "sh".into(),
+      }),
       versions: Versions::default(),
     }
   }

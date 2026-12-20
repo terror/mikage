@@ -104,6 +104,7 @@ impl State {
         pinned: false,
         project,
         remote: None,
+        renamed: false,
         state: ThreadState::Open,
         title: title.into(),
         uncommitted: false,
@@ -146,7 +147,11 @@ impl State {
       state_error::ThreadTitleEmpty { id },
     }
 
-    self.thread(id)?.title = title.into();
+    let thread = self.thread(id)?;
+
+    thread.renamed = true;
+
+    thread.title = title.into();
 
     Ok(())
   }
@@ -182,6 +187,28 @@ impl State {
         session.native = None;
       }
     }
+
+    Ok(())
+  }
+
+  pub(super) fn thread_titled(
+    &mut self,
+    id: ThreadId,
+    title: &str,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !title.trim().is_empty(),
+      state_error::ThreadTitleEmpty { id },
+    }
+
+    let thread = self.thread(id)?;
+
+    ensure! {
+      !thread.renamed,
+      state_error::ThreadRenamed { id },
+    }
+
+    thread.title = title.into();
 
     Ok(())
   }

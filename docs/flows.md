@@ -49,7 +49,7 @@ Verification layers
    directory and git repository, starts the real `mikage serve` on port 0
    (`Server::restart` kills it and starts it again on the same address), and
    drives it with the `mikage` CLI. Its `harnesses.toml` points every
-   built-in harness at the fake agent.
+   built-in harness, and its `text` command, at the fake agent.
 3. **UI script**: the desktop app run headlessly, `mikage-ui --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
@@ -128,7 +128,8 @@ git -C $REPO init -q
 git -C $REPO -c user.name=foo -c user.email=foo@bar \
   commit -q --allow-empty -m foo
 for h in antigravity claude-code codex cursor fx kiro opencode pi; do
-  printf '[%s]\nprogram = "sh"\nargs = ["%s"]\n' $h $PWD/tests/fake-agent.sh
+  printf '[%s]\nprogram = "sh"\nargs = ["%s"]\ntext = { program = "sh", args = ["%s", "text"] }\n' \
+    $h $PWD/tests/fake-agent.sh $PWD/tests/fake-agent.sh
 done > $DATA/harnesses.toml
 mikage --data $DATA serve --address $ADDR &
 t() { mikage --data $DATA thread --server $ADDR "$@"; }
@@ -1020,6 +1021,52 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::apply`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`title is empty`, `not found`)
 
+**`thread.title`** Title a thread from its first prompt.
+
+Behaviour:
+
+- When the user sends the first run of a thread whose title is still the
+  prompt's first line, cut to 60 characters (what the app gives a new
+  thread), the same commit queues a title generation. It runs beside the
+  turn, not after it: text generations share one queue across the server,
+  apart from the threads' queues, and run one at a time.
+- It asks `text.harness`, else the run's harness, with
+  `harness.NAME.text-model` (`harness.text`), for a title of 2-5 words and at
+  most 50 characters, from the prompt (cut to 2,000 characters, head and tail
+  kept), the attachment names and the project name. A reply with no usable
+  title, or a generation that fails or outlives 30 seconds, leaves the title
+  as it is, and `serve` logs `` error: failed to title thread `ID`: CAUSE ``.
+- The title is recorded as `thread-titled`: `t list`, the sidebar and the
+  header show it, the app with a short crossfade and no change of layout.
+- A thread the user renamed (`thread.rename`) keeps its name:
+  `thread-titled` after `thread-renamed` fails with ``thread `ID` was
+  renamed``, so a rename during generation wins. A thread created with a
+  title other than its first prompt's first line, delegated children,
+  automation runs and later runs are not titled. `text.titles` `false` turns
+  titling off.
+- The web demo titles a new thread a moment after its first prompt, from the
+  scripted turn.
+
+Verify:
+
+```sh
+THREAD=$(t new --repository $REPO baz)
+t send $THREAD baz
+sleep 1; t list   # THREAD  idle     Foo bar
+```
+
+Coverage:
+
+- `tests/thread.rs::title`
+- `crates/mikage-orchestration/src/orchestrator.rs::title` (a failing
+  generator, an explicit title and `text.titles` `false` leave titles as they
+  are; one queue)
+- `crates/mikage-protocol/src/state/tests.rs::title`
+- `crates/mikage-protocol/src/state/tests.rs::apply` (a rename marks the
+  thread renamed)
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`was renamed`,
+  `title is empty`, `not found`)
+
 **`thread.pin`** Pin a thread to the top of the sidebar.
 
 Behaviour:
@@ -1749,8 +1796,8 @@ Coverage:
 Behaviour:
 
 - A generation sends one prompt to a harness, with a model when one is given,
-  and returns the reply's text, trimmed. Nothing calls it yet; titles and step
-  summaries will.
+  and returns the reply's text, trimmed. Thread titles call it
+  (`thread.title`); step summaries will.
 - It runs in a fresh, empty temporary directory, removed afterwards, so no
   project instructions or files are in reach, and its processes join
   `serve`'s process group.
@@ -2856,12 +2903,12 @@ Behaviour:
   waiting and the text runs next; the placeholder reads `Send feedback to
   decline this request` (`app.approval`).
 - Sending to a paused thread resumes its queue (`run.resume`).
-- On the hero it creates a thread titled with the prompt on the chosen base
-  branch, selects it, applies the model choices made in the picker
-  (`configure`), then sends the prompt with the chosen harness. In a thread it
-  sends to that thread. The composer's attachments go with the prompt
-  (`app.composer.attach`). The composer, its attachments and the cached file
-  list are cleared.
+- On the hero it creates a thread titled with the prompt's first line, cut to
+  60 characters (`thread.title`), on the chosen base branch, selects it,
+  applies the model choices made in the picker (`configure`), then sends the
+  prompt with the chosen harness. In a thread it sends to that thread. The
+  composer's attachments go with the prompt (`app.composer.attach`). The
+  composer, its attachments and the cached file list are cleared.
 - A prompt over 120,000 characters is not sent: the draft stays and the banner
   reads `Message not sent: prompt is N characters; the limit is 120000`
   (`run.send`).

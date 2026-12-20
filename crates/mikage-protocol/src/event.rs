@@ -198,6 +198,10 @@ pub enum Event {
     run: RunId,
     thread: ThreadId,
   },
+  ThreadTitled {
+    id: ThreadId,
+    title: String,
+  },
   ThreadUnpinned {
     id: ThreadId,
   },

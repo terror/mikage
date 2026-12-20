@@ -2,6 +2,7 @@ use {
   self::{
     effect::Effect, excerpt::Excerpt, live::Live, prompt::Prompt,
     repository::Repository, setup::Setup, snapshot::Snapshot, stream::Stream,
+    title_prompt::TitlePrompt,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -10,14 +11,14 @@ use {
     AutomationId, AutomationSpec, Capability, Change, Command, CommandId,
     ConfigOption, DiffOptions, DiffScope, Event, FileChange, FileDiff,
     HarnessInfo, HarnessName, Item, Origin, Probe, ProbeStatus, Project,
-    ProjectId, Record, Response, Run, RunId, RunState, Schedule, SessionId,
-    SessionState, SettingKey, State, StateError, Tail, Task, TaskId, TaskState,
-    Thread, ThreadId, ThreadState, Timestamp, Transcript, Update, Workspace,
-    WorktreeState,
+    ProjectId, PromptText, Record, Response, Run, RunId, RunState, Schedule,
+    SessionId, SessionState, SettingKey, State, StateError, Tail, Task, TaskId,
+    TaskState, Thread, ThreadId, ThreadState, Timestamp, Transcript, Update,
+    Workspace, WorktreeState,
   },
   mikage_provider::{
-    Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,
-    SpawnExt, TurnInput, TurnOutcome,
+    Driver, Generation, Harness, Mcp, OpenSession, Opened, ProviderEvent,
+    Session, SpawnExt, TurnInput, TurnOutcome,
   },
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
   serde::{Deserialize, Serialize},
@@ -48,7 +49,7 @@ pub use self::{
   delegation::Delegation, error::Error, notice::Notice,
   orchestrator::Orchestrator, reply::Reply, step_group::StepGroup,
   subscription::Subscription, summary_prompt::SummaryPrompt, timing::Timing,
-  title_prompt::TitlePrompt, tool_server::ToolServer, worktree::Worktree,
+  tool_server::ToolServer, worktree::Worktree,
 };
 
 mod delegation;

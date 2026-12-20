@@ -131,12 +131,20 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
           .hover_group()
           .label(format!("Thread actions for {}", thread.title))
           .child(
-            text(thread.title.clone())
-              .font(CRUMB)
-              .color(p.ink)
-              .truncate_fade()
+            el()
+              .key(format!("crumb-title/{id}"))
+              .transition(Transition::none())
               .shrink()
-              .min_w(0.0),
+              .min_w(0.0)
+              .child(
+                text(thread.title.clone())
+                  .key(format!("crumb-title/{id}/{}", thread.title))
+                  .font(CRUMB)
+                  .color(p.ink)
+                  .truncate_fade()
+                  .shrink()
+                  .min_w(0.0),
+              ),
           )
           .child(
             icon(&glyph::CHEVRON_DOWN, 14.0)

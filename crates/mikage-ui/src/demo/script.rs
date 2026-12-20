@@ -334,7 +334,10 @@ fn finish(
       Beat::Update(event) => {
         stage.streams.entry(id).or_default().push(event);
       }
-      Beat::Ask(_) | Beat::Complete | Beat::Schedule { .. } => {}
+      Beat::Ask(_)
+      | Beat::Complete
+      | Beat::Schedule { .. }
+      | Beat::Title(_) => {}
     }
   }
 
@@ -835,7 +838,10 @@ fn replay(stage: &mut Stage, run: RunId, beats: Vec<(u64, Beat)>, at: i64) {
     match beat {
       Beat::Change(diffs) => stage.change(run, diffs, at),
       Beat::Update(event) => events.push(event),
-      Beat::Ask(_) | Beat::Complete | Beat::Schedule { .. } => {}
+      Beat::Ask(_)
+      | Beat::Complete
+      | Beat::Schedule { .. }
+      | Beat::Title(_) => {}
     }
   }
 
@@ -1035,6 +1041,14 @@ fn tool(kind: ToolKind, title: &str, output: Option<&str>) -> Vec<(u64, Beat)> {
       }),
     ),
   ]
+}
+
+pub(crate) fn title(project: &str, prompt: &str) -> &'static str {
+  match (project, prompt.trim_end().ends_with('?')) {
+    ("mikage", false) => "Sidebar toggle shortcut",
+    ("mikage", true) => "Server events in the UI",
+    _ => "Dark mode styles",
+  }
 }
 
 pub(crate) fn turn(project: &str, prompt: &str) -> VecDeque<(u64, Beat)> {

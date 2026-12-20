@@ -624,6 +624,10 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       value: "bar".into(),
     },
     Event::ThreadPinned { id: thread },
+    Event::ThreadTitled {
+      id: thread,
+      title: "foo".into(),
+    },
     Event::ThreadRenamed {
       id: thread,
       title: "bar".into(),
@@ -697,6 +701,11 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
     Effect::RemoveWorktree { thread },
     Effect::StartTurn {
+      harness: "foo".parse().unwrap(),
+      run: id(1),
+      thread,
+    },
+    Effect::Title {
       harness: "foo".parse().unwrap(),
       run: id(1),
       thread,

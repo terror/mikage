@@ -22,6 +22,11 @@ pub(crate) enum Effect {
     run: RunId,
     thread: ThreadId,
   },
+  Title {
+    harness: HarnessName,
+    run: RunId,
+    thread: ThreadId,
+  },
 }
 
 impl Effect {
@@ -36,7 +41,7 @@ impl Effect {
         message: message.into(),
         thread: *thread,
       }],
-      Self::RemoveWorktree { .. } => Vec::new(),
+      Self::RemoveWorktree { .. } | Self::Title { .. } => Vec::new(),
       Self::StartTurn { run, .. } => vec![Event::RunFailed {
         id: *run,
         message: message.into(),
@@ -45,10 +50,19 @@ impl Effect {
     }
   }
 
+  pub(crate) fn lane(&self) -> Option<ThreadId> {
+    match self {
+      Self::Title { .. } => None,
+      _ => Some(self.thread()),
+    }
+  }
+
   pub(crate) fn retryable(&self) -> bool {
     match self {
       Self::AddWorktree { .. } | Self::RemoveWorktree { .. } => true,
-      Self::Commit { .. } | Self::StartTurn { .. } => false,
+      Self::Commit { .. } | Self::StartTurn { .. } | Self::Title { .. } => {
+        false
+      }
     }
   }
 
@@ -57,7 +71,8 @@ impl Effect {
       Self::AddWorktree { thread, .. }
       | Self::Commit { thread, .. }
       | Self::RemoveWorktree { thread }
-      | Self::StartTurn { thread, .. } => *thread,
+      | Self::StartTurn { thread, .. }
+      | Self::Title { thread, .. } => *thread,
     }
   }
 }

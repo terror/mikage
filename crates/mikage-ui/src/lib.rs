@@ -91,8 +91,8 @@ use {
     FillRule, GrowthSpec, Icon, Key, KeyEvent, LineCap, LinkPaint, Live,
     LocalTime, LoopSpec, Mods, Phase, PointerEvent, PointerPress, PopupAnchor,
     PopupItem, PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, Shortcut, Side,
-    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, Waker,
-    WheelEvent, auto_grow, canvas, col, el, hairline, icon, rich, row,
+    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Transition, Tx,
+    Waker, WheelEvent, auto_grow, canvas, col, el, hairline, icon, rich, row,
     taskbar::AppBadge, text, text_input,
   },
   rune_kit::{

@@ -10,5 +10,6 @@ pub(crate) enum Beat {
     schedule: Schedule,
     title: String,
   },
+  Title(String),
   Update(AgentEvent),
 }

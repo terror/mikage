@@ -247,6 +247,11 @@ pub enum StateError {
     project: ProjectId,
     thread: ThreadId,
   },
+  #[snafu(display("thread `{id}` was renamed"))]
+  ThreadRenamed {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` has a queued or running run"))]
   ThreadRunning {
     backtrace: Option<Backtrace>,

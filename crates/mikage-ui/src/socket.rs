@@ -16,7 +16,7 @@ impl Socket {
     outbox: &Outbox,
   ) -> Result<(), (Option<ThreadId>, mikage_client::Error)> {
     let thread = client
-      .create_thread(project, &prompt.text, base.as_deref())
+      .create_thread(project, &PromptText::title(&prompt.text), base.as_deref())
       .await
       .map_err(|error| (None, error))?;
 

@@ -1626,16 +1626,20 @@ impl State {
     });
   }
 
-  pub(crate) fn poll(
-    &mut self,
-    _: f64,
-    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] tx: &mut Tx,
-  ) -> bool {
+  pub(crate) fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
     let now = unix_ms();
 
     let mut changed = false;
 
     while let Ok(message) = self.receiver.try_recv() {
+      if let Message::Notification(Notification::Event(Record {
+        event: Event::ThreadTitled { .. },
+        ..
+      })) = message
+      {
+        tx.animated();
+      }
+
       self.receive(message, now);
       changed = true;
     }
