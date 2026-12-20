@@ -23,8 +23,8 @@ use {
     StateError, Tail, Thread, ThreadId, ThreadState, Timestamp, Update,
   },
   mikage_provider::{
-    BoxFuture, Driver, DriverKind, Harness, Instructions, Mcp, OpenSession,
-    Opened, ProcessGroup, Versions,
+    BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,
+    OpenSession, Opened, ProcessGroup, TextCommand, Versions,
   },
   mikage_provider_acp::Acp,
   mikage_provider_pi::Pi,

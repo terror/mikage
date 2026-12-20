@@ -32,6 +32,16 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display("model failed: {message}"))]
+  ModelFailed {
+    backtrace: Option<Backtrace>,
+    message: String,
+  },
+  #[snafu(display("pi models are named `provider/model`, not `{model}`"))]
+  ModelFormat {
+    backtrace: Option<Backtrace>,
+    model: String,
+  },
   #[snafu(display("no model is configured"))]
   NoModel { backtrace: Option<Backtrace> },
   #[snafu(display("failed to serialize `{command}`"))]
@@ -44,6 +54,11 @@ pub enum Error {
   Spawn {
     backtrace: Option<Backtrace>,
     program: String,
+    source: io::Error,
+  },
+  #[snafu(display("failed to create temporary directory"))]
+  TempDir {
+    backtrace: Option<Backtrace>,
     source: io::Error,
   },
   #[snafu(display("unknown mode"))]

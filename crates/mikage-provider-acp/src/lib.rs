@@ -1,12 +1,12 @@
 use {
   self::{
-    acp_session::AcpSession, envelope::Envelope, pending::Pending, pump::Pump,
-    writer::Writer,
+    acp_session::AcpSession, envelope::Envelope, one_shot::OneShot,
+    pending::Pending, pump::Pump, throwaway::Throwaway, writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
   },
-  camino::Utf8PathBuf,
+  camino::{FromPathBufError, Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability,
@@ -15,9 +15,10 @@ use {
     ToolKind,
   },
   mikage_provider::{
-    BoxFuture, Content, Controls, Driver, ErrorChain, Harness, Instructions,
-    Mcp, OpenSession, Opened, ProcessGroup, ProviderEvent, Session, SpawnExt,
-    TurnInput, TurnOutcome, Worker, command_line,
+    BoxFuture, Content, Controls, Driver, ErrorChain, Generation, Harness,
+    Instructions, Mcp, OpenSession, Opened, ProcessGroup, ProviderEvent,
+    Session, SpawnExt, TextCommand, TurnInput, TurnOutcome, Worker,
+    command_line,
   },
   serde::{Deserialize, Serialize, de::DeserializeOwned},
   serde_json::Value,
@@ -25,16 +26,18 @@ use {
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap},
-    fs::File,
+    fs::{self, File},
     io,
     pin::Pin,
-    process::Stdio,
+    process::{ExitStatus, Stdio},
+    string::FromUtf8Error,
     sync::{
       Arc, Mutex,
       atomic::{AtomicI64, Ordering},
     },
     time::Duration,
   },
+  tempfile::TempDir,
   tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     process::{Child, Command},
@@ -63,9 +66,11 @@ mod incoming;
 mod method;
 mod normalize;
 mod notification;
+mod one_shot;
 mod pending;
 mod permission;
 mod pump;
+mod throwaway;
 mod writer;
 
 type Modes = Arc<Mutex<Option<v1::SessionModeState>>>;

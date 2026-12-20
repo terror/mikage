@@ -4,6 +4,7 @@ use super::*;
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]
 pub enum Kind {
+  Bool,
   Harness,
   Minutes,
   Text,
@@ -13,6 +14,7 @@ impl Kind {
   #[must_use]
   pub fn accepts(self, value: &SettingValue) -> bool {
     match (self, value) {
+      (Self::Bool, SettingValue::Bool(_)) => true,
       (Self::Harness, SettingValue::Text(text)) => {
         text.parse::<HarnessName>().is_ok()
       }
@@ -27,6 +29,7 @@ impl Kind {
   #[must_use]
   pub fn value(self, raw: &str) -> SettingValue {
     match self {
+      Self::Bool => raw.parse().map_or_else(|_| raw.into(), SettingValue::Bool),
       Self::Harness | Self::Text => raw.into(),
       Self::Minutes => raw
         .parse()
@@ -38,6 +41,7 @@ impl Kind {
 impl Display for Kind {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     match self {
+      Self::Bool => write!(f, "true or false"),
       Self::Harness => write!(f, "a harness name"),
       Self::Minutes => write!(f, "a whole number of minutes from 1"),
       Self::Text => write!(f, "text that is not empty"),
@@ -56,6 +60,9 @@ mod tests {
       assert_eq!(kind.accepts(&kind.value(raw)), expected);
     }
 
+    case(Kind::Bool, "true", true);
+    case(Kind::Bool, "false", true);
+    case(Kind::Bool, "foo", false);
     case(Kind::Harness, "foo", true);
     case(Kind::Harness, "Foo", false);
     case(Kind::Minutes, "1", true);

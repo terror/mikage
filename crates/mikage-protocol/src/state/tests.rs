@@ -1793,6 +1793,8 @@ fn settings() {
 
   let (harness, reprobe) = (SettingKey::Harness, SettingKey::Reprobe);
 
+  let (summaries, titles) = (SettingKey::Summaries, SettingKey::Titles);
+
   let (foo_baz, foo_qux, bar_baz) = (
     option(&foo, "baz"),
     option(&foo, "qux"),
@@ -1823,11 +1825,24 @@ fn settings() {
 
   assert_eq!(settings.reprobe(), Duration::from_mins(5));
 
+  assert!(settings.summaries(Some(ids.project)));
+
+  assert!(settings.titles(Some(ids.project)));
+
+  assert_eq!(settings.text_harness(Some(ids.project)), None);
+
+  assert_eq!(settings.text_model(Some(ids.project), &foo), None);
+
   assert_eq!(settings.resolve(project, &foo_baz), None);
 
   assert_eq!(
     settings.resolved(project),
-    resolved(&[(&harness, "claude-code", None), (&reprobe, "5", None)]),
+    resolved(&[
+      (&harness, "claude-code", None),
+      (&reprobe, "5", None),
+      (&summaries, "true", None),
+      (&titles, "true", None),
+    ]),
   );
 
   change(&mut state, global, &harness, "foo");
@@ -1881,6 +1896,8 @@ fn settings() {
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "d", Some(project)),
       (&reprobe, "2", Some(global)),
+      (&summaries, "true", None),
+      (&titles, "true", None),
     ]),
   );
 
@@ -1899,6 +1916,41 @@ fn settings() {
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "b", Some(global)),
       (&reprobe, "5", None),
+      (&summaries, "true", None),
+      (&titles, "true", None),
     ]),
   );
+
+  let text_model = SettingKey::TextModel {
+    harness: foo.clone(),
+  };
+
+  change(&mut state, global, &titles, "false");
+
+  change(&mut state, project, &summaries, "false");
+
+  change(&mut state, project, &SettingKey::TextHarness, "foo");
+
+  change(&mut state, project, &text_model, "baz");
+
+  let settings = state.settings();
+
+  assert!(!settings.titles(Some(ids.project)));
+
+  assert!(!settings.summaries(Some(ids.project)));
+
+  assert!(settings.summaries(None));
+
+  assert_eq!(settings.text_harness(None), None);
+
+  assert_eq!(settings.text_harness(Some(ids.project)), Some(foo.clone()));
+
+  assert_eq!(settings.text_model(None, &foo), None);
+
+  assert_eq!(
+    settings.text_model(Some(ids.project), &foo),
+    Some("baz".into()),
+  );
+
+  assert_eq!(settings.text_model(Some(ids.project), &bar), None);
 }

@@ -1,7 +1,7 @@
 use {
   self::{
-    effect::Effect, live::Live, prompt::Prompt, repository::Repository,
-    setup::Setup, snapshot::Snapshot, stream::Stream,
+    effect::Effect, excerpt::Excerpt, live::Live, prompt::Prompt,
+    repository::Repository, setup::Setup, snapshot::Snapshot, stream::Stream,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -21,10 +21,12 @@ use {
   },
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
   serde::{Deserialize, Serialize},
+  serde_json::Value,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
     collections::{BTreeSet, HashMap, HashSet},
+    fmt::{self, Display, Formatter},
     io,
     path::PathBuf,
     process,
@@ -44,13 +46,15 @@ pub use self::fixture::Fixture;
 
 pub use self::{
   delegation::Delegation, error::Error, notice::Notice,
-  orchestrator::Orchestrator, subscription::Subscription, timing::Timing,
-  tool_server::ToolServer, worktree::Worktree,
+  orchestrator::Orchestrator, reply::Reply, step_group::StepGroup,
+  subscription::Subscription, summary_prompt::SummaryPrompt, timing::Timing,
+  title_prompt::TitlePrompt, tool_server::ToolServer, worktree::Worktree,
 };
 
 mod delegation;
 mod effect;
 mod error;
+mod excerpt;
 #[cfg(any(test, feature = "fixture"))]
 mod fixture;
 #[cfg(test)]
@@ -59,12 +63,16 @@ mod live;
 mod notice;
 mod orchestrator;
 mod prompt;
+mod reply;
 mod repository;
 mod setup;
 mod snapshot;
+mod step_group;
 mod stream;
 mod subscription;
+mod summary_prompt;
 mod timing;
+mod title_prompt;
 mod tool_server;
 mod worktree;
 

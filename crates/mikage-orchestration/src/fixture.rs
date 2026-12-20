@@ -33,6 +33,7 @@ impl Fixture {
       label: name.into(),
       name: name.parse().unwrap(),
       program: "sh".into(),
+      text: None,
       versions: Versions::default(),
     }
   }

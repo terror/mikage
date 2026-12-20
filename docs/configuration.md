@@ -19,6 +19,7 @@ readable before the log opens stays in a file or a flag.
 | --- | --- | --- | --- |
 | Default harness, per-harness option defaults | log | `thread.harness`, `harness.NAME.option.ID` (global, project) | C1, done |
 | Probe re-check interval | log | `harness.reprobe` (global) | C1, done |
+| Text generation: harness, model, titles, summaries | log | `text.harness`, `harness.NAME.text-model`, `text.titles`, `text.summaries` (global, project) | done |
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |
 | Theme and colours | fixed palette from `tokens.json` | log: `theme.light`, `theme.dark` and `theme.MODE.TOKEN` colour overrides | C10 |
@@ -50,9 +51,9 @@ change (invariant 2) and the app, server and demo share it (invariant 3).
   pattern, `Kind`, default, allowed scopes, `Risk`, `Pane`, label and
   description. `Definition::ALL` is the schema the CLI prints, the MCP
   `settings` tool returns and generated panes render.
-- **`Kind`** checks values: `Harness`, `Minutes`, `Text` today; `Bool`,
+- **`Kind`** checks values: `Bool`, `Harness`, `Minutes`, `Text` today;
   `Enum`, `Color` and `Chords` arrive with the keys that need them.
-  `SettingValue` is an integer or text in JSON.
+  `SettingValue` is a boolean, an integer or text in JSON.
 - **`Scope`** is `global` or `project:ID` today. `device:ID` arrives in
   C3 and `thread:ID` in C9; both are new variants of a string, not new
   stored shapes.

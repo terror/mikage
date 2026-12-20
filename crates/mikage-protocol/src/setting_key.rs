@@ -19,6 +19,12 @@ pub enum SettingKey {
     option: String,
   },
   Reprobe,
+  Summaries,
+  TextHarness,
+  TextModel {
+    harness: HarnessName,
+  },
+  Titles,
 }
 
 impl SettingKey {
@@ -31,8 +37,11 @@ impl SettingKey {
   pub(crate) fn unit(kind: SettingKind) -> Option<Self> {
     match kind {
       SettingKind::Harness => Some(Self::Harness),
-      SettingKind::Option => None,
+      SettingKind::Option | SettingKind::TextModel => None,
       SettingKind::Reprobe => Some(Self::Reprobe),
+      SettingKind::Summaries => Some(Self::Summaries),
+      SettingKind::TextHarness => Some(Self::TextHarness),
+      SettingKind::Titles => Some(Self::Titles),
     }
   }
 
@@ -48,6 +57,7 @@ impl Display for SettingKey {
       Self::Option { harness, option } => {
         write!(f, "harness.{harness}.option.{option}")
       }
+      Self::TextModel { harness } => write!(f, "harness.{harness}.text-model"),
       _ => write!(f, "{}", self.definition().key),
     }
   }
@@ -69,6 +79,15 @@ impl FromStr for SettingKey {
         Some(Self::Option {
           harness: harness.parse().ok()?,
           option: option.into(),
+        })
+      })
+      .or_else(|| {
+        Some(Self::TextModel {
+          harness: s
+            .strip_prefix("harness.")?
+            .strip_suffix(".text-model")?
+            .parse()
+            .ok()?,
         })
       })
       .context(setting_key_error::Unknown { key: s })
@@ -99,6 +118,16 @@ mod tests {
         option: "bar.baz".into(),
       }),
     );
+    case("text.harness", Some(SettingKey::TextHarness));
+    case("text.summaries", Some(SettingKey::Summaries));
+    case("text.titles", Some(SettingKey::Titles));
+    case(
+      "harness.foo.text-model",
+      Some(SettingKey::TextModel {
+        harness: "foo".parse().unwrap(),
+      }),
+    );
+    case("harness.Foo.text-model", None);
     case("harness.foo.option.", None);
     case("harness.Foo.option.bar", None);
     case("harness.foo.bar", None);

@@ -12,6 +12,8 @@ impl Acp {
 
   const SIGN_IN_TIMEOUT: Duration = Duration::from_mins(10);
 
+  pub(crate) const WORK: &'static str = "work";
+
   fn account(status: &v1::AuthStatusResponse) -> Option<String> {
     status
       .accounts
@@ -258,7 +260,7 @@ impl Acp {
     }
   }
 
-  async fn start(&self, request: OpenSession) -> Result<Opened> {
+  pub(crate) async fn start(&self, request: OpenSession) -> Result<Opened> {
     let log = File::create(&request.log).context(error::LogCreate {
       path: request.log.clone(),
     })?;
@@ -335,9 +337,77 @@ impl Acp {
       )),
     })
   }
+
+  async fn text(
+    &self,
+    harness: &Harness,
+    Generation { model, prompt, .. }: Generation,
+  ) -> Result<String> {
+    let model = model.or_else(|| harness.text.as_ref()?.model.clone());
+
+    let dir = TempDir::new().context(error::TempDir)?;
+
+    let root = Utf8PathBuf::try_from(dir.path().to_path_buf())
+      .map_err(FromPathBufError::into_io_error)
+      .context(error::TempDir)?;
+
+    fs::create_dir(root.join(Self::WORK)).context(error::TempDir)?;
+
+    if let Some(command) = &harness.text {
+      let reply = OneShot {
+        command,
+        env: &harness.env,
+        group: self.group.as_deref(),
+        model: model.as_deref(),
+        prompt: &prompt,
+        root: &root,
+      }
+      .run()
+      .await;
+
+      match reply {
+        Err(error) if error.missing() => {}
+        reply => return reply,
+      }
+    }
+
+    Throwaway {
+      acp: self,
+      harness,
+      model: model.as_deref(),
+      prompt,
+      root: &root,
+    }
+    .run()
+    .await
+  }
 }
 
 impl Driver for Acp {
+  fn generate(
+    &self,
+    harness: &Harness,
+    request: Generation,
+  ) -> BoxFuture<'_, mikage_provider::Result<String>> {
+    let harness = harness.clone();
+
+    Box::pin(async move {
+      let timeout = request.timeout;
+
+      tokio::time::timeout(timeout, self.text(&harness, request))
+        .await
+        .ok()
+        .context(mikage_provider::error::GenerateTimeout {
+          harness: harness.name.clone(),
+          timeout,
+        })?
+        .boxed()
+        .context(mikage_provider::error::Generate {
+          harness: harness.name,
+        })
+    })
+  }
+
   fn open(
     &self,
     request: OpenSession,
@@ -447,6 +517,7 @@ mod tests {
       label: "foo".into(),
       name: "foo".parse().unwrap(),
       program: "sh".into(),
+      text: None,
       versions: Versions::default(),
     }
   }
@@ -491,6 +562,160 @@ mod tests {
       [Capability::ImagePrompts, Capability::LoadSession]
         .into_iter()
         .collect(),
+    );
+  }
+
+  #[tokio::test]
+  async fn generate() {
+    async fn case(
+      harness: Harness,
+      model: Option<&str>,
+      prompt: &str,
+      expected: Result<&str, &str>,
+    ) {
+      assert_eq!(
+        Acp::default()
+          .generate(
+            &harness,
+            Generation {
+              model: model.map(Into::into),
+              prompt: prompt.into(),
+              timeout: Duration::from_mins(1),
+            },
+          )
+          .await
+          .map_err(|error| ErrorChain(&error).to_string()),
+        expected.map(str::to_owned).map_err(str::to_owned),
+      );
+    }
+
+    fn command(args: &[&str], model: Option<&str>) -> Harness {
+      Harness {
+        text: Some(TextCommand {
+          args: ["-c", AGENT, "text"]
+            .iter()
+            .chain(args)
+            .map(|arg| (*arg).into())
+            .collect(),
+          model: model.map(Into::into),
+          program: "sh".into(),
+        }),
+        ..initialize(r#"{"protocolVersion":1}"#)
+      }
+    }
+
+    case(
+      command(&[], None),
+      None,
+      "foo",
+      Ok(r#"{"title":"Foo bar"}"#),
+    )
+    .await;
+
+    case(
+      command(&["--model", "{model}"], Some("bar")),
+      Some("baz"),
+      "model",
+      Ok(r#"{"model":"baz"}"#),
+    )
+    .await;
+
+    case(
+      command(
+        &["--model", "{model}", "--output-last-message", "{output}"],
+        Some("bar"),
+      ),
+      None,
+      "model",
+      Ok(r#"{"model":"bar"}"#),
+    )
+    .await;
+
+    case(
+      command(&[], None),
+      None,
+      "fail",
+      Err(
+        "failed to generate text with `foo`: `sh` failed with exit status: 1: foo",
+      ),
+    )
+    .await;
+
+    case(
+      Harness {
+        text: Some(TextCommand {
+          args: Vec::new(),
+          model: None,
+          program: "/foo".into(),
+        }),
+        ..initialize(r#"{"protocolVersion":1}"#)
+      },
+      None,
+      "foo",
+      Ok("bar"),
+    )
+    .await;
+
+    case(
+      initialize(r#"{"protocolVersion":1}"#),
+      None,
+      "ask",
+      Ok("ask"),
+    )
+    .await;
+
+    case(
+      initialize(r#"{"protocolVersion":1}"#),
+      None,
+      "crash",
+      Err("failed to generate text with `foo`: turn failed: session ended"),
+    )
+    .await;
+
+    for (model, expected) in [(Some("baz"), "baz"), (Some("qux"), "foo")] {
+      case(
+        fake("FAKE_AGENT_CATEGORY", "model"),
+        model,
+        "option",
+        Ok(expected),
+      )
+      .await;
+    }
+
+    case(
+      fake("FAKE_AGENT_ERROR", r#"{"code":-32603,"message":"foo"}"#),
+      None,
+      "foo",
+      Err(
+        "failed to generate text with `foo`: agent returned error for `session/new`: foo",
+      ),
+    )
+    .await;
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn generate_timeout() {
+    assert_eq!(
+      Acp::default()
+        .generate(
+          &Harness {
+            text: Some(TextCommand {
+              args: vec!["-c".into(), AGENT.into(), "text".into()],
+              model: None,
+              program: "sh".into(),
+            }),
+            ..initialize(r#"{"protocolVersion":1}"#)
+          },
+          Generation {
+            model: None,
+            prompt: "hang".into(),
+            timeout: Duration::from_mins(1),
+          },
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+      "`foo` did not generate text within 60 seconds",
     );
   }
 

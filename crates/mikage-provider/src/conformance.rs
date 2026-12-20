@@ -270,6 +270,21 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
 
   conformance.interrupt_and_close().await;
 
+  assert_eq!(
+    driver
+      .generate(
+        &open.harness,
+        Generation {
+          model: None,
+          prompt: "foo".into(),
+          timeout: Duration::from_mins(1),
+        },
+      )
+      .await
+      .unwrap(),
+    "bar",
+  );
+
   conformance
     .resume(
       driver,

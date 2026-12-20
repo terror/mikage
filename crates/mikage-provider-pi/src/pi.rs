@@ -14,6 +14,9 @@ impl Pi {
 
   const PROBE_TIMEOUT: Duration = Duration::from_mins(1);
 
+  const TEXT: [&'static str; 4] =
+    ["--no-session", "--offline", "--no-extensions", "--no-tools"];
+
   const THINKING: &'static str = "thinking";
 
   async fn catalog(rpc: &Rpc) -> Result<Option<Vec<ConfigOption>>> {
@@ -184,6 +187,60 @@ impl Pi {
     }
   }
 
+  async fn reply(
+    rpc: &Rpc,
+    records: &mut mpsc::UnboundedReceiver<Record>,
+    model: Option<String>,
+    prompt: String,
+  ) -> Result<String> {
+    if let Some(model) = model {
+      let (provider, id) = model
+        .split_once('/')
+        .context(error::ModelFormat { model: &model })?;
+
+      rpc
+        .request(SetModel {
+          model_id: id.into(),
+          provider: provider.into(),
+        })
+        .await?;
+    }
+
+    rpc.request(Prompt::new(prompt, Vec::new())).await?;
+
+    loop {
+      match records.recv().await.context(error::ConnectionClosed {
+        command: Prompt::NAME,
+      })? {
+        Record::AgentSettled { .. } => break,
+        Record::MessageEnd {
+          message:
+            Message {
+              error,
+              role: Role::Assistant,
+              stop_reason: Some(PiStopReason::Error),
+            },
+        } => {
+          return error::ModelFailed {
+            message: error.unwrap_or_default(),
+          }
+          .fail();
+        }
+        _ => {}
+      }
+    }
+
+    Ok(
+      rpc
+        .request(GetLastAssistantText)
+        .await?
+        .text
+        .unwrap_or_default()
+        .trim()
+        .into(),
+    )
+  }
+
   async fn start(&self, request: OpenSession) -> Result<Opened> {
     let extension = request.log.with_extension("ts");
 
@@ -251,9 +308,62 @@ impl Pi {
       session: Box::new(PiSession::spawn(Arc::new(rpc), records, events, mode)),
     })
   }
+
+  async fn text(
+    &self,
+    harness: &Harness,
+    Generation { model, prompt, .. }: Generation,
+  ) -> Result<String> {
+    let dir = TempDir::new().context(error::TempDir)?;
+
+    let (rpc, mut records) = Rpc::spawn(Spawn {
+      args: Self::TEXT.map(Into::into).into(),
+      cwd: dir.path(),
+      env: BTreeMap::new(),
+      group: self.group.as_deref(),
+      harness,
+      stderr: Stdio::null(),
+    })?;
+
+    let reply = Self::reply(
+      &rpc,
+      &mut records,
+      model.or_else(|| harness.text.as_ref()?.model.clone()),
+      prompt,
+    )
+    .await;
+
+    rpc.kill().await;
+
+    reply
+  }
 }
 
 impl Driver for Pi {
+  fn generate(
+    &self,
+    harness: &Harness,
+    request: Generation,
+  ) -> BoxFuture<'_, mikage_provider::Result<String>> {
+    let harness = harness.clone();
+
+    Box::pin(async move {
+      let timeout = request.timeout;
+
+      tokio::time::timeout(timeout, self.text(&harness, request))
+        .await
+        .ok()
+        .context(mikage_provider::error::GenerateTimeout {
+          harness: harness.name.clone(),
+          timeout,
+        })?
+        .boxed()
+        .context(mikage_provider::error::Generate {
+          harness: harness.name,
+        })
+    })
+  }
+
   fn open(
     &self,
     request: OpenSession,
@@ -312,6 +422,7 @@ mod tests {
       label: "foo".into(),
       name: "foo".parse().unwrap(),
       program: "sh".into(),
+      text: None,
       versions: Versions::default(),
     }
   }
@@ -356,6 +467,50 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     mikage_provider::conformance(&Pi::default(), open(&dir, "foo")).await;
+  }
+
+  #[tokio::test]
+  async fn generate() {
+    async fn case(
+      model: Option<&str>,
+      prompt: &str,
+      expected: Result<&str, &str>,
+    ) {
+      assert_eq!(
+        Pi::default()
+          .generate(
+            &fake("foo"),
+            Generation {
+              model: model.map(Into::into),
+              prompt: prompt.into(),
+              timeout: Duration::from_mins(1),
+            },
+          )
+          .await
+          .map_err(|error| ErrorChain(&error).to_string()),
+        expected.map(str::to_owned).map_err(str::to_owned),
+      );
+    }
+
+    case(Some("bar/baz"), "model", Ok("baz")).await;
+
+    case(None, "model", Ok("foo")).await;
+
+    case(
+      None,
+      "error",
+      Err("failed to generate text with `foo`: model failed: bar"),
+    )
+    .await;
+
+    case(
+      Some("baz"),
+      "model",
+      Err(
+        "failed to generate text with `foo`: pi models are named `provider/model`, not `baz`",
+      ),
+    )
+    .await;
   }
 
   #[tokio::test]

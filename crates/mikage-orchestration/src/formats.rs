@@ -673,6 +673,25 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     }
   }));
 
+  events.extend(
+    [
+      (SettingKey::Summaries, SettingValue::Bool(true)),
+      (SettingKey::TextHarness, "foo".into()),
+      (
+        SettingKey::TextModel {
+          harness: "foo".parse().unwrap(),
+        },
+        "bar".into(),
+      ),
+      (SettingKey::Titles, SettingValue::Bool(false)),
+    ]
+    .map(|(key, value)| Event::SettingChanged {
+      key,
+      scope: Scope::Global,
+      value: Some(value),
+    }),
+  );
+
   let effects = vec![
     Effect::AddWorktree {
       base: Some("foo".into()),

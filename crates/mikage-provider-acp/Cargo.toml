@@ -22,8 +22,9 @@ mikage-provider.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
 mikage-provider = { workspace = true, features = ["conformance"] }
-tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

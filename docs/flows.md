@@ -68,6 +68,7 @@ receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `FAKE_AGENT_ERROR` makes `session/new` fail with that error, and
 `FAKE_AGENT_MODES` makes `session/new` report it as session modes (an ACP
 `modes` object) instead of config options (answering `session/set_mode`).
+`FAKE_AGENT_CATEGORY` gives option `foo` that category.
 `FAKE_AGENT_AUTH=PATH` makes it a signed-out agent until `PATH` exists: its
 `initialize` advertises `auth/status` and the sign-in methods `foo` (agent) and
 `baz` (terminal, argument `login`), `auth/status` answers `unauthenticated`, or
@@ -88,6 +89,7 @@ word of the prompt picks what it does:
 | `commands` | reports slash command `foo` described `bar`, `end_turn` |
 | `config` | reports option `foo` set to `foo`, `end_turn` |
 | `mode MODE` | reports the current mode as MODE, `end_turn` |
+| `option` | message of option `foo`'s current value, `end_turn` |
 | `echo` | one message of every text block of the prompt joined by spaces, `end_turn` |
 | `flood N` | N messages `bar`, `end_turn` |
 | `link` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
@@ -95,13 +97,22 @@ word of the prompt picks what it does:
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
 
+Run with the first argument `text`, it is a one-shot text command instead: it
+reads the prompt from stdin and prints `{"title":"Foo bar"}`, or
+`{"summaries":["Foo 1",...]}` with one entry per `Group N` line, or
+`{"model":"MODEL"}` (the `--model` argument) when the prompt has the word
+`model`. The word `fail` makes it print `foo` to stderr and exit 1, and
+`hang` makes it never answer. `--output-last-message PATH` writes the reply
+to PATH instead.
+
 `tests/fake-pi.sh` is a fake Pi in RPC mode for the Pi adapter tests and the
 `Fixture` tests of native steering. It answers `get_state` (the model from
 `MODEL`, `foo` when unset; none when empty), the model, thinking-level and
-command lists, `set_model`, `abort` (settling aborted) and `clear_queue`.
-A `prompt` of `ask` opens a `confirm` dialog; `error` and `length` end the
-assistant message with that stop reason (`error` with the message `bar`) and
-settle; a `prompt` or `steer` of
+command lists, `set_model`, `abort` (settling aborted), `clear_queue` and
+`get_last_assistant_text` (the last text it streamed). A `prompt` of `ask`
+opens a `confirm` dialog; `error` and `length` end the assistant message
+with that stop reason (`error` with the message `bar`) and settle; `model`
+streams the current model id and settles; a `prompt` or `steer` of
 `wait` streams `wait` and holds, and anything else streams `bar` and settles. A `steer` is
 queued and read at once, with a `queue_update` for each.
 
@@ -460,12 +471,14 @@ Behaviour:
   `fx`, `Kiro`, `OpenCode` and `Pi`. `antigravity` is broken below 1.5.1,
   `fx` unsupported below 0.0.13, `kiro` unsupported below 2.27.0 and `pi`
   broken below 0.84.3. A built-in whose program is not installed probes as
-  `missing` (`harness.probe`).
+  `missing` (`harness.probe`). `claude-code` and `codex` also carry a
+  `text` command for one-shot text generation (`harness.text`).
 - `DIR/harnesses.toml` is optional. Each table names a harness; a table with a
   built-in name replaces it. Keys: `program` (required), `args`, `driver` (`acp`
   or `pi`, default `acp`), `enabled` (default `true`), `env`, `exposure`
   (`direct` or `proxy`, see `mcp.exposure`), `instructions` (`prompt` or
-  `server`, see `harness.acp`), `label` (default the name) and `versions`.
+  `server`, see `harness.acp`), `label` (default the name), `text` (see
+  `harness.text`) and `versions`.
 - A disabled harness is not probed: `serve` records it as `disabled`, the app
   leaves it out of the picker rail and the automation form (unless the thread
   is locked to it), and a send, delegation, automation or session on it fails
@@ -480,7 +493,7 @@ Behaviour:
 - An unknown key fails `serve` with `` error: failed to parse
   `DIR/harnesses.toml` `` and a cause such as `` unknown field `bar`, expected
   one of `args`, `driver`, `enabled`, `env`, `exposure`, `instructions`,
-  `label`, `program`, `versions` ``.
+  `label`, `program`, `text`, `versions` ``.
 
 Verify: the e2e setup's `harnesses.toml`; `harness.list` still lists the
 eight built-in names, now running the fake agent.
@@ -1730,6 +1743,50 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::steer`
 - `crates/mikage-provider-pi/src/prompt.rs::new`
 - manual mode: none
+
+**`harness.text`** Generate short text through a harness.
+
+Behaviour:
+
+- A generation sends one prompt to a harness, with a model when one is given,
+  and returns the reply's text, trimmed. Nothing calls it yet; titles and step
+  summaries will.
+- It runs in a fresh, empty temporary directory, removed afterwards, so no
+  project instructions or files are in reach, and its processes join
+  `serve`'s process group.
+- A harness with a `text` table (`program`, `args`, `model`) runs that
+  command once: the prompt on stdin, the reply on stdout, or in the file
+  named by an `{output}` argument. `{model}` becomes the requested model, or
+  the table's `model`. The built-ins run `claude -p` (model `haiku`, tools,
+  slash commands, MCP servers, hooks and session persistence off) and
+  `codex exec` (model `gpt-6-luna`, low reasoning effort, ephemeral, read-only
+  sandbox, hooks, plugins and apps off). A command that exits non-zero fails
+  with `` `PROGRAM` failed with exit status: N: STDERR ``.
+- An ACP harness without a `text` table, or whose `text` program is not
+  installed, opens a throwaway session without the mikage MCP server, sets the
+  model option when the agent offers that model, declines every permission
+  request, sends the prompt and joins the message text until the turn ends.
+- Pi runs `--no-session --offline --no-extensions --no-tools` in RPC mode,
+  sets a `provider/model` model, prompts, waits for `agent_settled` and
+  reads `get_last_assistant_text`. Any other model name fails with
+  `` pi models are named `provider/model`, not `MODEL` ``.
+- A generation that outlives its timeout is killed and fails with
+  `` `HARNESS` did not generate text within N seconds ``.
+- `text.harness` (unset: the thread's harness), `harness.NAME.text-model`,
+  `text.titles` and `text.summaries` (both `true`) configure the callers.
+
+Verify: `printf foo | claude -p --model haiku --tools ""` and
+`codex exec --model gpt-6-luna -` answer from an empty directory.
+
+Coverage:
+
+- `crates/mikage-provider-acp/src/acp.rs::conformance` and
+  `crates/mikage-provider-pi/src/pi.rs::conformance` (the session paths)
+- `crates/mikage-provider-acp/src/acp.rs::generate`
+- `crates/mikage-provider-acp/src/acp.rs::generate_timeout`
+- `crates/mikage-provider-pi/src/pi.rs::generate`
+- `crates/mikage-orchestration/src/reply.rs::title`, `summaries` (reply
+  cleanup for the callers)
 
 Approvals and questions
 -----------------------

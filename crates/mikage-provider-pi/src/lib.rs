@@ -7,7 +7,8 @@ use {
     extension_ui_response::ExtensionUiResponse,
     get_available_models::GetAvailableModels,
     get_available_thinking_levels::GetAvailableThinkingLevels,
-    get_commands::GetCommands, get_state::GetState, image::Image,
+    get_commands::GetCommands, get_last_assistant_text::GetLastAssistantText,
+    get_state::GetState, image::Image, last_assistant_text::LastAssistantText,
     message::Message, model::Model, models::Models, pi_command::PiCommand,
     pi_mode::PiMode, pi_session::PiSession, pi_stop_reason::PiStopReason,
     pi_tool::PiTool, prompt::Prompt, pump::Pump, record::Record,
@@ -24,9 +25,9 @@ use {
     StopReason, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
   mikage_provider::{
-    BoxFuture, Controls, Driver, ErrorChain, Harness, OpenSession, Opened,
-    ProcessGroup, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome,
-    Worker, command_line,
+    BoxFuture, Controls, Driver, ErrorChain, Generation, Harness, OpenSession,
+    Opened, ProcessGroup, ProviderEvent, Session, SpawnExt, TurnInput,
+    TurnOutcome, Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -49,6 +50,7 @@ use {
     time::Duration,
   },
   strum::{Display, EnumIter, EnumString, IntoEnumIterator},
+  tempfile::TempDir,
   tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -75,8 +77,10 @@ mod extension_ui_response;
 mod get_available_models;
 mod get_available_thinking_levels;
 mod get_commands;
+mod get_last_assistant_text;
 mod get_state;
 mod image;
+mod last_assistant_text;
 mod message;
 mod model;
 mod models;

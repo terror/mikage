@@ -12,6 +12,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
   Migration::Events(automation_config),
   Migration::Events(setting_changed),
   Migration::Additive,
+  Migration::Additive,
 ];
 
 pub(crate) const OLDEST: i64 = 4;

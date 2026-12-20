@@ -6091,6 +6091,7 @@ mod tests {
         label: "foo".into(),
         name: "foo".parse().unwrap(),
         program: "sh".into(),
+        text: None,
         versions: Versions::default(),
       }],
       Timing::default(),

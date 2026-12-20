@@ -16,6 +16,8 @@ fn config() {
 
   config(&["set", "harness.reprobe", "10"]).success();
 
+  config(&["set", "text.titles", "false"]).success();
+
   config(&["get", "thread.harness"])
     .stdout("codex\tglobal\n")
     .success();
@@ -25,6 +27,8 @@ fn config() {
       thread.harness\tcodex\tglobal
       harness.codex.option.model\tfoo\tglobal
       harness.reprobe\t10\tglobal
+      text.summaries\ttrue\tdefault
+      text.titles\tfalse\tglobal
     "})
     .success();
 
@@ -69,6 +73,10 @@ fn config() {
       thread.harness\tharness\tclaude-code\tglobal,project\tfree\tThe harness new threads start with.
       harness.{harness}.option.{option}\ttext\t-\tglobal,project\tfree\tThe value new threads give one of the harness's options. Unset, the agent's own default applies.
       harness.reprobe\tminutes\t5\tglobal\tfree\tHow often serve checks every enabled harness again.
+      text.summaries\tbool\ttrue\tglobal,project\tfree\tWhether a small model labels each finished group of agent steps with a short summary.
+      text.harness\tharness\t-\tglobal,project\tfree\tThe harness that writes titles and summaries. Unset, each thread's own harness does. Another vendor's harness sees the first prompt and the titles of tool calls.
+      harness.{harness}.text-model\ttext\t-\tglobal,project\tfree\tThe model the harness writes titles and summaries with. Unset, the harness's default text model applies.
+      text.titles\tbool\ttrue\tglobal,project\tfree\tWhether a small model titles new threads from their first prompt.
     "})
     .success();
 }

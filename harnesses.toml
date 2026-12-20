@@ -11,10 +11,56 @@ instructions = "server"
 label = "Claude"
 program = "npx"
 
+[claude-code.text]
+args = [
+  "-p",
+  "--model",
+  "{model}",
+  "--output-format",
+  "text",
+  "--tools",
+  "",
+  "--disable-slash-commands",
+  "--strict-mcp-config",
+  "--no-session-persistence",
+  "--permission-mode",
+  "dontAsk",
+  "--settings",
+  '{"disableAllHooks":true}',
+]
+model = "haiku"
+program = "claude"
+
 [codex]
 args = ["-y", "@agentclientprotocol/codex-acp"]
 label = "Codex"
 program = "npx"
+
+[codex.text]
+args = [
+  "exec",
+  "--ephemeral",
+  "--skip-git-repo-check",
+  "--sandbox",
+  "read-only",
+  "--model",
+  "{model}",
+  "--config",
+  'model_reasoning_effort="low"',
+  "--config",
+  'approval_policy="never"',
+  "--disable",
+  "hooks",
+  "--disable",
+  "plugins",
+  "--disable",
+  "apps",
+  "--output-last-message",
+  "{output}",
+  "-",
+]
+model = "gpt-6-luna"
+program = "codex"
 
 [cursor]
 args = ["acp"]

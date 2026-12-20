@@ -22,8 +22,8 @@ serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
 strum = { version = "0.28.0", features = ["derive"] }
+tempfile.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
 mikage-provider = { workspace = true, features = ["conformance"] }
-tempfile.workspace = true

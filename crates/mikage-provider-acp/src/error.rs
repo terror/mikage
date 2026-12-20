@@ -31,11 +31,53 @@ pub enum Error {
     method: &'static str,
     source: serde_json::Error,
   },
+  #[snafu(display("session failed"))]
+  Session {
+    backtrace: Option<Backtrace>,
+    source: mikage_provider::Error,
+  },
+  #[snafu(display("session ended before the turn did"))]
+  SessionEnded { backtrace: Option<Backtrace> },
   #[snafu(display("failed to spawn agent `{program}`"))]
   Spawn {
     backtrace: Option<Backtrace>,
     program: String,
     source: io::Error,
+  },
+  #[snafu(display("failed to create temporary directory"))]
+  TempDir {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
+  #[snafu(display("`{program}` failed with {status}: {stderr}"))]
+  TextExit {
+    backtrace: Option<Backtrace>,
+    program: String,
+    status: ExitStatus,
+    stderr: String,
+  },
+  #[snafu(display("failed to read `{path}`"))]
+  TextOutput {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("`{program}` printed invalid UTF-8"))]
+  TextUtf8 {
+    backtrace: Option<Backtrace>,
+    program: String,
+    source: FromUtf8Error,
+  },
+  #[snafu(display("failed to wait for `{program}`"))]
+  TextWait {
+    backtrace: Option<Backtrace>,
+    program: String,
+    source: io::Error,
+  },
+  #[snafu(display("turn failed: {message}"))]
+  TurnFailed {
+    backtrace: Option<Backtrace>,
+    message: String,
   },
   #[snafu(display("unsupported protocol version `{actual}`"))]
   UnsupportedProtocolVersion {

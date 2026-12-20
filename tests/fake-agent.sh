@@ -7,6 +7,44 @@ if [ "${1:-$0}" = login ]; then
   exit 0
 fi
 
+if [ "$0" = text ] || [ "${1:-}" = text ]; then
+  model=
+  output=
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --model) model=$2; shift ;;
+      --output-last-message) output=$2; shift ;;
+    esac
+    shift
+  done
+  prompt=$(cat)
+  has() {
+    printf '%s\n' "$prompt" | grep -qw "$1"
+  }
+  if has hang; then
+    exec sleep 60
+  fi
+  if has fail; then
+    echo foo >&2
+    exit 1
+  fi
+  summaries=$(printf '%s\n' "$prompt" | sed -n 's/^Group \([0-9][0-9]*\)$/"Foo \1"/p' | paste -sd , -)
+  if has model; then
+    reply="{\"model\":\"$model\"}"
+  elif [ -n "$summaries" ]; then
+    reply="{\"summaries\":[$summaries]}"
+  else
+    reply='{"title":"Foo bar"}'
+  fi
+  if [ -n "$output" ]; then
+    printf '%s\n' "$reply" > "$output"
+  else
+    printf '%s\n' "$reply"
+  fi
+  exit 0
+fi
+
+current=foo
 cwd=
 initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}'
 if [ -n "${FAKE_AGENT_AUTH:-}" ]; then
@@ -46,7 +84,7 @@ finish() {
 }
 
 options() {
-  printf '[{"id":"foo","name":"bar","type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "$1"
+  printf '[{"id":"foo","name":"bar",%s"type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "${FAKE_AGENT_CATEGORY:+"\"category\":\"$FAKE_AGENT_CATEGORY\","}" "$1"
 }
 
 permission() {
@@ -114,6 +152,10 @@ start() {
       ;;
     mcp)
       mcp "$argument"
+      finish end_turn
+      ;;
+    option)
+      chunk "$current"
       finish end_turn
       ;;
     mode)
@@ -189,7 +231,8 @@ while IFS= read -r line; do
       start "$(field text)"
       ;;
     session/set_config_option)
-      reply "$id" "{\"configOptions\":$(options "$(field value)")}"
+      current=$(field value)
+      reply "$id" "{\"configOptions\":$(options "$current")}"
       ;;
     session/set_mode)
       reply "$id" '{}'

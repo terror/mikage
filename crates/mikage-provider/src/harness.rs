@@ -11,6 +11,7 @@ pub struct Harness {
   pub label: String,
   pub name: HarnessName,
   pub program: String,
+  pub text: Option<TextCommand>,
   pub versions: Versions,
 }
 

@@ -2,6 +2,7 @@
 
 set -eu
 
+last=
 model=${MODEL-foo}
 session=foo
 messages=0
@@ -19,6 +20,7 @@ reply() {
 }
 
 chunk() {
+  last=$1
   printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"%s"}}\n' "$1"
 }
 
@@ -45,6 +47,7 @@ while IFS= read -r line; do
       reply "$id" '{"models":[{"id":"foo","name":"Foo","provider":"bar"},{"id":"baz","name":"Baz","provider":"bar"}]}'
       ;;
     *'"type":"get_available_thinking_levels"'*) reply "$id" '{"levels":["off"]}' ;;
+    *'"type":"get_last_assistant_text"'*) reply "$id" "{\"text\":\"$last\"}" ;;
     *'"type":"get_commands"'*)
       reply "$id" '{"commands":[{"name":"foo","description":"bar","source":"prompt"},{"name":"baz","source":"extension"}]}'
       ;;
@@ -70,6 +73,7 @@ while IFS= read -r line; do
           printf '{"type":"message_end","message":{"role":"assistant","stopReason":"length"}}\n'
           settled false
           ;;
+        *'"message":"model"'*) chunk "$model"; settled false ;;
         *'"message":"wait"'*) chunk wait ;;
         *) chunk bar; settled false ;;
       esac

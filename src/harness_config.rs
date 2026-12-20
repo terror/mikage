@@ -17,6 +17,7 @@ pub(crate) struct HarnessConfig {
   instructions: Instructions,
   label: Option<String>,
   program: String,
+  text: Option<TextCommand>,
   #[serde(default)]
   versions: Versions,
 }
@@ -56,6 +57,7 @@ impl HarnessConfig {
       instructions,
       label,
       program,
+      text,
       versions,
     } = self;
 
@@ -69,6 +71,7 @@ impl HarnessConfig {
       label: label.unwrap_or_else(|| name.to_string()),
       name,
       program,
+      text,
       versions,
     }
   }
@@ -166,6 +169,7 @@ mod tests {
         enabled = false
         label = "Foo"
         program = "bar"
+        text = { args = ["baz"], program = "qux" }
         versions = { broken = "<1", limited = "<2", unsupported = "<3" }
       "#}))
       .unwrap()
@@ -182,6 +186,11 @@ mod tests {
         label: "Foo".into(),
         name: "foo".parse().unwrap(),
         program: "bar".into(),
+        text: Some(TextCommand {
+          args: vec!["baz".into()],
+          model: None,
+          program: "qux".into(),
+        }),
         versions: Versions {
           broken: Some("<1".parse().unwrap()),
           limited: Some("<2".parse().unwrap()),
@@ -221,7 +230,7 @@ mod tests {
       HarnessConfig::harnesses(Some("[foo]\nbar = 1\n"))
         .unwrap_err()
         .message(),
-      "unknown field `bar`, expected one of `args`, `driver`, `enabled`, `env`, `exposure`, `instructions`, `label`, `program`, `versions`",
+      "unknown field `bar`, expected one of `args`, `driver`, `enabled`, `env`, `exposure`, `instructions`, `label`, `program`, `text`, `versions`",
     );
   }
 }

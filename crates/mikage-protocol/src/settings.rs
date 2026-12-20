@@ -68,6 +68,13 @@ impl Settings {
       .collect()
   }
 
+  fn enabled(&self, project: Option<ProjectId>, key: &SettingKey) -> bool {
+    self
+      .resolve(project.into(), key)
+      .and_then(|resolved| resolved.value.bool())
+      .unwrap_or(true)
+  }
+
   #[must_use]
   pub fn get(&self, scope: Scope, key: &SettingKey) -> Option<&SettingValue> {
     self.values.get(&scope)?.get(key)
@@ -120,6 +127,47 @@ impl Settings {
       )
       .filter_map(|key| Some((key.clone(), self.resolve(scope, &key)?)))
       .collect()
+  }
+
+  #[must_use]
+  pub fn summaries(&self, project: Option<ProjectId>) -> bool {
+    self.enabled(project, &SettingKey::Summaries)
+  }
+
+  #[must_use]
+  pub fn text_harness(
+    &self,
+    project: Option<ProjectId>,
+  ) -> Option<HarnessName> {
+    self
+      .resolve(project.into(), &SettingKey::TextHarness)?
+      .value
+      .text()?
+      .parse()
+      .ok()
+  }
+
+  #[must_use]
+  pub fn text_model(
+    &self,
+    project: Option<ProjectId>,
+    harness: &HarnessName,
+  ) -> Option<String> {
+    self
+      .resolve(
+        project.into(),
+        &SettingKey::TextModel {
+          harness: harness.clone(),
+        },
+      )?
+      .value
+      .text()
+      .map(str::to_owned)
+  }
+
+  #[must_use]
+  pub fn titles(&self, project: Option<ProjectId>) -> bool {
+    self.enabled(project, &SettingKey::Titles)
   }
 
   pub fn values(

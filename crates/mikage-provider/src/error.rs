@@ -10,6 +10,21 @@ pub enum Error {
     source: BoxError,
     value: String,
   },
+  #[snafu(display("failed to generate text with `{harness}`"))]
+  Generate {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    source: BoxError,
+  },
+  #[snafu(display(
+    "`{harness}` did not generate text within {} seconds",
+    timeout.as_secs(),
+  ))]
+  GenerateTimeout {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    timeout: Duration,
+  },
   #[snafu(display("failed to open session with `{harness}`"))]
   Open {
     backtrace: Option<Backtrace>,
