@@ -397,12 +397,20 @@ fn heading(
 }
 
 fn label(theme: &Theme, label: String) -> El {
-  text(label)
+  text(line(label))
     .font(typography::BODY)
     .color(theme.palette.ink_secondary)
     .truncate_fade()
     .shrink()
     .min_w(0.0)
+}
+
+fn line(text: impl AsRef<str>) -> String {
+  text
+    .as_ref()
+    .split_whitespace()
+    .collect::<Vec<&str>>()
+    .join(" ")
 }
 
 pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {
@@ -722,9 +730,9 @@ fn tool(theme: &Theme, run: RunId, call: &Call) -> El {
   };
 
   let label = if call.live {
-    shimmer::shimmer(theme, "shimmer", call.title, typography::BODY)
+    shimmer::shimmer(theme, "shimmer", &line(call.title), typography::BODY)
   } else {
-    text(call.title.to_owned())
+    text(line(call.title))
       .font(typography::BODY)
       .color(if call.status == ToolCallStatus::Pending {
         p.ink_tertiary
