@@ -129,7 +129,7 @@ impl Action {
         if s.thread().is_none() {
           return false;
         }
-        s.inspector = s.inspector.toggle();
+        s.inspect();
         true
       }
       Self::ToggleSidebar => {
