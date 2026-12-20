@@ -1292,7 +1292,8 @@ Behaviour:
 - The same commit queues removing the worktree, as settling does
   (`thread.close`): a worktree another open thread shares is kept, and one
   with uncommitted changes is kept with `` keeping worktree `PATH` of thread
-  `ID`: it has uncommitted changes ``. The branch and checkpoints are kept.
+  `ID`: it has uncommitted changes ``. The branch is kept; the checkpoint refs
+  go with the worktree (`worktree.remove`).
 - A thread with a running run fails with ``thread `ID` has a running run``.
 
 Verify: `cli.thread-triage`.
