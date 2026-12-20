@@ -149,8 +149,8 @@ takes about 8 s of wall time and stays under 12 s; every test finishes within
 
 Verification time is a metric. Measure the suite (`cargo nextest run
 --workspace` prints per-test times) before and after any change meant to speed
-it up, and report both. `.claude/skills/test-audit` finds and removes
-low-value tests; `.claude/skills/test-performance` profiles and speeds up the
+it up, and report both. `.agents/skills/test-audit` finds and removes
+low-value tests; `.agents/skills/test-performance` profiles and speeds up the
 suite.
 
 Style

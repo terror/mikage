@@ -266,7 +266,7 @@ Scale rigour to risk. Each workflow is a few lines in a skill, not a process.
 
 ### Skills (minimal)
 
-Three project skills in `.claude/skills/`, each under 60 lines, pointing at
+Three project skills in `.agents/skills/` (`.claude/skills` links to it), each under 60 lines, pointing at
 `AGENTS.md` and `docs/flows.md` rather than restating them:
 
 1. `verify`: given flow ids, run their Verify recipe through the fake agent
