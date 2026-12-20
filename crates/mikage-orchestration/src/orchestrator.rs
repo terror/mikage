@@ -2799,6 +2799,22 @@ mod tests {
 
     let (thread, _) = delegation(&fixture, "foo", "foo").await;
 
+    let head = Repository::head(&fixture.repository).await.unwrap();
+
+    std::fs::write(fixture.repository.join("bar"), "bar").unwrap();
+
+    for args in [&["add", "bar"][..], &["commit", "-q", "-m", "bar"]] {
+      assert!(
+        std::process::Command::new("git")
+          .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
+          .args(args)
+          .current_dir(&fixture.repository)
+          .status()
+          .unwrap()
+          .success()
+      );
+    }
+
     let project = orchestrator.thread(thread).unwrap().project;
 
     let mut others = Vec::new();
@@ -2811,6 +2827,14 @@ mod tests {
           .unwrap(),
       );
     }
+
+    fixture
+      .wait(|state| {
+        others
+          .iter()
+          .all(|other| state.threads()[other].base.is_some())
+      })
+      .await;
 
     orchestrator
       .close_thread(CommandId::generate(), others[1])
@@ -2838,10 +2862,7 @@ mod tests {
       }],
     );
 
-    assert_eq!(
-      state.threads()[&thread].base,
-      Some(Repository::head(&fixture.repository).await.unwrap()),
-    );
+    assert_eq!(state.threads()[&thread].base, Some(head));
 
     for other in others {
       assert_eq!(state.threads()[&other].changes, []);
@@ -3097,7 +3118,11 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+    let (parent, first) = delegation(&fixture, "foo", "foo").await;
+
+    fixture
+      .wait(|state| state.runs()[&first].state != RunState::Running)
+      .await;
 
     let command = Command::Delegate {
       harness: "foo".parse().unwrap(),
@@ -3141,6 +3166,8 @@ mod tests {
     );
 
     let task_ = &state.tasks()[&task];
+
+    assert_eq!(task_.parent_run, None);
 
     assert_eq!(
       task_.state,
@@ -3846,7 +3873,7 @@ mod tests {
 
     orchestrator.end_session(first).await.unwrap();
 
-    orchestrator
+    let other = orchestrator
       .start_session(threads[1], &harness)
       .await
       .unwrap();
@@ -3862,6 +3889,24 @@ mod tests {
       state.sessions()[&second].native,
       state.sessions()[&first].native,
     );
+
+    assert_ne!(
+      state.sessions()[&other].native,
+      state.sessions()[&first].native,
+    );
+  }
+
+  #[tokio::test]
+  async fn replay() {
+    let fixture = Fixture::default();
+
+    delegation(&fixture, "foo", "foo").await;
+
+    let (live, replayed) = fixture.orchestrator.replay();
+
+    assert_eq!(replayed.threads().len(), 1);
+
+    assert_eq!(replayed, live);
   }
 
   #[tokio::test]

@@ -324,6 +324,8 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::schema_version_mismatch`
 - `crates/mikage-protocol/src/state.rs::errors`
 - `crates/mikage-protocol/src/state.rs::check`
+- `crates/mikage-orchestration/src/orchestrator.rs::replay` (replaying the log
+  reproduces the live state; every `Fixture` checks it when dropped)
 
 **`server.effects`** Run side effects in order, with retries.
 
@@ -2183,7 +2185,7 @@ The tag says which layer should cover each one.
    script]: creating a thread from the hero, with a base branch and picker
    choices, and `Repository::branches` ordering and filtering.
 9. `approval.question` [e2e]: ACP permission requests carry no text input, so
-    the fake agent cannot ask a question; only Pi and UI unit tests do.
+   the fake agent cannot ask a question; only Pi and UI unit tests do.
 10. `app.unread` [unit]: the app sends `view-thread` once per run, only while
     focused and connected.
 11. `app.details` [UI script]: the details card, editor chooser, branch copy,
