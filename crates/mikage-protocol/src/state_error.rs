@@ -29,6 +29,11 @@ pub enum StateError {
     id: ApprovalId,
     option: String,
   },
+  #[snafu(display("approval `{id}` is pending outside a running run"))]
+  ApprovalOrphaned {
+    backtrace: Option<Backtrace>,
+    id: ApprovalId,
+  },
   #[snafu(display("approval `{id}` already resolved"))]
   ApprovalResolved {
     backtrace: Option<Backtrace>,
@@ -130,6 +135,11 @@ pub enum StateError {
   TaskRunning {
     backtrace: Option<Backtrace>,
     id: TaskId,
+  },
+  #[snafu(display("thread `{id}` has more than one running run"))]
+  ThreadBusy {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
   },
   #[snafu(display("thread `{id}` is closed"))]
   ThreadClosed {

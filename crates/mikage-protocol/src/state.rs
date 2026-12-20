@@ -484,6 +484,28 @@ impl State {
     &self.approvals
   }
 
+  pub fn check(&self) -> Result<(), StateError> {
+    for (id, approval) in self.pending_approvals() {
+      ensure! {
+        self.runs.values().any(|run| {
+          run.session == Some(approval.session) && run.state == RunState::Running
+        }),
+        state_error::ApprovalOrphaned { id: *id },
+      }
+    }
+
+    let mut threads = BTreeSet::new();
+
+    for run in self.runs.values() {
+      ensure! {
+        run.state != RunState::Running || threads.insert(run.thread),
+        state_error::ThreadBusy { id: run.thread },
+      }
+    }
+
+    Ok(())
+  }
+
   fn committed(&mut self, worktree: &Utf8Path) {
     for thread in self
       .threads
@@ -1324,6 +1346,74 @@ mod tests {
     assert_eq!(
       state.threads()[&ids.thread].worktree_state,
       WorktreeState::Ready,
+    );
+  }
+
+  #[test]
+  fn check() {
+    #[track_caller]
+    fn case(events: &[Event], expected: Option<&str>) {
+      let mut state = State::default();
+
+      for event in events {
+        state.apply(event).unwrap();
+      }
+
+      assert_eq!(
+        state
+          .check()
+          .err()
+          .map(|error| error.to_string())
+          .as_deref(),
+        expected,
+      );
+    }
+
+    let ids = Ids::new();
+
+    let other = Ids {
+      run: RunId::generate(),
+      session: SessionId::generate(),
+      ..ids
+    };
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        ids.run_started(),
+        ids.approval_requested(),
+      ],
+      None,
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        ids.approval_requested(),
+      ],
+      Some(&format!(
+        "approval `{}` is pending outside a running run",
+        ids.approval,
+      )),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        ids.session_started(),
+        other.session_started(),
+        ids.run_started(),
+        other.run_started(),
+      ],
+      Some(&format!(
+        "thread `{}` has more than one running run",
+        ids.thread,
+      )),
     );
   }
 

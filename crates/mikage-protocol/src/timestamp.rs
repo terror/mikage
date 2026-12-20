@@ -19,6 +19,18 @@ impl Timestamp {
   }
 }
 
+impl Add<Duration> for Timestamp {
+  type Output = Self;
+
+  fn add(self, duration: Duration) -> Self {
+    Self(
+      self.0.saturating_add(
+        i64::try_from(duration.as_millis()).unwrap_or(i64::MAX),
+      ),
+    )
+  }
+}
+
 impl From<i64> for Timestamp {
   fn from(milliseconds: i64) -> Self {
     Self(milliseconds)
@@ -28,5 +40,25 @@ impl From<i64> for Timestamp {
 impl From<Timestamp> for i64 {
   fn from(timestamp: Timestamp) -> Self {
     timestamp.0
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn add() {
+    #[track_caller]
+    fn case(timestamp: i64, milliseconds: u64, expected: i64) {
+      assert_eq!(
+        Timestamp::from(timestamp) + Duration::from_millis(milliseconds),
+        Timestamp::from(expected),
+      );
+    }
+
+    case(1, 2, 3);
+    case(i64::MAX - 1, 2, i64::MAX);
+    case(1, u64::MAX, i64::MAX);
   }
 }
