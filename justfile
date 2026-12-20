@@ -58,7 +58,7 @@ layers:
 [group: 'test']
 mutants base='HEAD':
   git diff {{ base }} > target/mutants.diff
-  cargo mutants --test-tool nextest --in-diff target/mutants.diff
+  cargo mutants --workspace --test-tool nextest --in-diff target/mutants.diff
 
 [group: 'dev']
 run *args:
