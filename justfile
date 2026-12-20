@@ -16,6 +16,11 @@ app:
   cargo build -p mikage -p mikage-ui
   ./target/debug/mikage-ui
 
+[group: 'test']
+e2e:
+  cargo build -p mikage-ui
+  cargo test -p mikage --test integration -- --ignored
+
 [group: 'dev']
 build:
   cargo build
