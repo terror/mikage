@@ -1,90 +1,79 @@
 use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Step {
+pub(crate) enum Step<'a> {
   Summary {
     activity: Activity,
-    tools: Vec<(usize, WorkKind, String)>,
+    calls: Vec<Call<'a>>,
   },
   Thought {
     index: usize,
     live: bool,
     text: String,
   },
-  Tool {
-    change: Option<Change>,
-    index: usize,
-    kind: WorkKind,
-    live: bool,
-    status: ToolCallStatus,
-    title: String,
-  },
+  Tool(Call<'a>),
 }
 
-impl Step {
-  fn flush(
-    steps: &mut Vec<Self>,
-    pending: &mut Vec<(usize, WorkKind, String)>,
-  ) {
+impl<'a> Step<'a> {
+  fn flush(steps: &mut Vec<Self>, pending: &mut Vec<Call<'a>>) {
     if pending.len() < 2 {
-      steps.extend(pending.drain(..).map(|(index, kind, title)| Self::Tool {
-        change: None,
-        index,
-        kind,
-        live: false,
-        status: ToolCallStatus::Completed,
-        title,
-      }));
+      steps.extend(pending.drain(..).map(Self::Tool));
       return;
     }
 
     let mut activity = Activity::default();
 
-    for (_, kind, _) in pending.iter() {
-      activity.add(*kind);
+    for call in pending.iter() {
+      activity.add(call.kind);
     }
 
     steps.push(Self::Summary {
       activity,
-      tools: mem::take(pending),
+      calls: mem::take(pending),
     });
   }
 
   pub(crate) fn kept(&self) -> bool {
     matches!(
       self,
-      Self::Tool {
-        kind: WorkKind::Edit,
-        ..
-      } | Self::Tool {
-        status: ToolCallStatus::Failed,
-        ..
-      }
+      Self::Tool(
+        Call {
+          kind: WorkKind::Edit,
+          ..
+        } | Call {
+          status: ToolCallStatus::Failed,
+          ..
+        }
+      )
     )
   }
 
-  pub(crate) fn live(items: &[Item], running: bool) -> Option<usize> {
+  pub(crate) fn live(items: &[(usize, &Item)], running: bool) -> Option<usize> {
     if !running {
       return None;
     }
 
-    if let Some(Item::Thought { .. }) = items.last() {
-      return Some(items.len() - 1);
+    if let Some((index, Item::Thought { .. })) = items.last() {
+      return Some(*index);
     }
 
-    items.iter().rposition(|item| {
-      matches!(
-        item,
-        Item::ToolCall {
-          status: ToolCallStatus::InProgress,
-          ..
-        }
-      )
-    })
+    items
+      .iter()
+      .rev()
+      .find(|(_, item)| {
+        matches!(
+          item,
+          Item::ToolCall {
+            status: ToolCallStatus::InProgress,
+            ..
+          }
+        )
+      })
+      .map(|(index, _)| *index)
   }
 
   pub(crate) fn plan(
-    items: &[(usize, &Item)],
+    items: &[(usize, &'a Item)],
     live: Option<usize>,
   ) -> Vec<Self> {
     let mut steps = Vec::new();
@@ -110,28 +99,26 @@ impl Step {
           title,
           ..
         } => {
-          let kind = WorkKind::of(detail.kind, title);
+          let call = Call {
+            detail,
+            index,
+            kind: WorkKind::of(detail.kind, title),
+            live: live == Some(index),
+            status: *status,
+            title,
+          };
 
-          let live = live == Some(index);
-
-          if *status == ToolCallStatus::Completed
-            && kind != WorkKind::Edit
-            && !live
+          if call.status == ToolCallStatus::Completed
+            && call.kind != WorkKind::Edit
+            && !call.live
           {
-            pending.push((index, kind, title.clone()));
+            pending.push(call);
             continue;
           }
 
           Self::flush(&mut steps, &mut pending);
 
-          steps.push(Self::Tool {
-            change: Change::new(&detail.content),
-            index,
-            kind,
-            live,
-            status: *status,
-            title: title.clone(),
-          });
+          steps.push(Self::Tool(call));
         }
       }
     }
@@ -163,9 +150,9 @@ mod tests {
 
     let done = tool(ToolCallStatus::Completed, "Read bar");
 
-    assert_eq!(Step::live(&[running.clone(), done.clone()], true), Some(0));
-    assert_eq!(Step::live(&[done.clone(), thought.clone()], true), Some(1));
-    assert_eq!(Step::live(&[done, thought], false), None);
+    assert_eq!(Step::live(&[(3, &running), (4, &done)], true), Some(3));
+    assert_eq!(Step::live(&[(3, &done), (4, &thought)], true), Some(4));
+    assert_eq!(Step::live(&[(3, &done), (4, &thought)], false), None);
   }
 
   #[test]
@@ -187,8 +174,26 @@ mod tests {
 
     explored.add(WorkKind::Search);
 
+    let detail = ToolDetail::default();
+
+    let call = |index: usize, kind: WorkKind, title: &'static str| Call {
+      detail: &detail,
+      index,
+      kind,
+      live: false,
+      status: ToolCallStatus::Completed,
+      title,
+    };
+
+    let steps = Step::plan(&indexed, Some(5));
+
     assert_eq!(
-      Step::plan(&indexed, Some(5)),
+      steps.iter().map(Step::kept).collect::<Vec<bool>>(),
+      [false, false, true, false, false],
+    );
+
+    assert_eq!(
+      steps,
       [
         Step::Thought {
           index: 0,
@@ -197,35 +202,18 @@ mod tests {
         },
         Step::Summary {
           activity: explored,
-          tools: vec![
-            (1, WorkKind::Read, "Read foo".into()),
-            (2, WorkKind::Search, "grep bar".into()),
+          calls: vec![
+            call(1, WorkKind::Read, "Read foo"),
+            call(2, WorkKind::Search, "grep bar"),
           ],
         },
-        Step::Tool {
-          change: None,
-          index: 3,
-          kind: WorkKind::Edit,
-          live: false,
-          status: ToolCallStatus::Completed,
-          title: "Edit baz".into(),
-        },
-        Step::Tool {
-          change: None,
-          index: 4,
-          kind: WorkKind::Read,
-          live: false,
-          status: ToolCallStatus::Completed,
-          title: "Read qux".into(),
-        },
-        Step::Tool {
-          change: None,
-          index: 5,
-          kind: WorkKind::Run,
+        Step::Tool(call(3, WorkKind::Edit, "Edit baz")),
+        Step::Tool(call(4, WorkKind::Read, "Read qux")),
+        Step::Tool(Call {
           live: true,
           status: ToolCallStatus::InProgress,
-          title: "Run quux".into(),
-        },
+          ..call(5, WorkKind::Run, "Run quux")
+        }),
       ],
     );
   }

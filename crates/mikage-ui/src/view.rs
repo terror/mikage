@@ -1501,4 +1501,208 @@ mod tests {
 
     assert_eq!(runtime.state.renaming, None);
   }
+
+  #[test]
+  fn fold() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let run = state
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| run.prompt.starts_with("Port the sidebar"))
+      .map(|(id, _)| *id)
+      .unwrap();
+
+    let mut runtime = runtime(state);
+
+    let y = |runtime: &Runtime<State>, key: &str| {
+      let key = format!("run-{run}/{key}");
+
+      runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_ref() == Some(&key))
+        .map(|element| element.target[1])
+    };
+
+    assert_eq!(y(&runtime, "message-4"), None);
+
+    assert!(y(&runtime, "message-7").is_some());
+
+    runtime.update(|s, _| s.toggle(&format!("run-{run}/fold")));
+
+    runtime.frame(1.0 / 60.0);
+
+    let [before, inside, after, rule, answer] =
+      ["steps-0", "message-4", "steps-5", "rule", "message-7"]
+        .map(|key| y(&runtime, key).unwrap());
+
+    assert!(before < inside && inside < after && after < rule && rule < answer);
+  }
+
+  #[test]
+  fn tool_detail() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let run = state
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+      .map(|(id, _)| *id)
+      .unwrap();
+
+    let call =
+      |kind: ToolKind, status: ToolCallStatus, input: &str, output: &str| {
+        Item::ToolCall {
+          detail: ToolDetail {
+            content: vec![ToolContent::Text {
+              text: output.into(),
+            }],
+            input: Some(input.into()),
+            kind,
+            locations: Vec::new(),
+          },
+          id: format!("{kind:?}"),
+          status,
+          title: "foo".into(),
+        }
+      };
+
+    let message = || Item::Message { text: "bar".into() };
+
+    let lines = |range: std::ops::RangeInclusive<usize>| {
+      range
+        .map(|n| n.to_string())
+        .collect::<Vec<String>>()
+        .join("\n")
+    };
+
+    state.streams.insert(
+      run,
+      vec![
+        call(
+          ToolKind::Execute,
+          ToolCallStatus::Failed,
+          r#"{"command":"foo"}"#,
+          "```console\nExit code 2\nbar\n```",
+        ),
+        call(
+          ToolKind::Read,
+          ToolCallStatus::Completed,
+          r#"{"file_path":"foo.rs","limit":2,"offset":3}"#,
+          "bar",
+        ),
+        call(
+          ToolKind::Search,
+          ToolCallStatus::Completed,
+          r#"{"path":"bar","pattern":"foo"}"#,
+          "baz",
+        ),
+        message(),
+        call(
+          ToolKind::Fetch,
+          ToolCallStatus::Completed,
+          r#"{"url":"https://foo"}"#,
+          "bar",
+        ),
+        message(),
+        call(
+          ToolKind::Other,
+          ToolCallStatus::Completed,
+          r#"{ "foo": 1 }"#,
+          "bar",
+        ),
+        message(),
+        call(
+          ToolKind::Execute,
+          ToolCallStatus::InProgress,
+          r#"{"command":"bar"}"#,
+          &lines(1..=14),
+        ),
+        Item::ToolCall {
+          detail: ToolDetail::default(),
+          id: "baz".into(),
+          status: ToolCallStatus::Completed,
+          title: "baz".into(),
+        },
+      ]
+      .into(),
+    );
+
+    let mut runtime = runtime(state);
+
+    let texts = |runtime: &Runtime<State>, index: usize| {
+      let path = format!("#!run-{run}%2Ftool-{index}%2Fdetail");
+
+      runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.contains(&path))
+        .filter_map(|element| element.text)
+        .collect::<Vec<String>>()
+    };
+
+    let detail = |runtime: &mut Runtime<State>, index: usize| {
+      runtime.click(&format!("run-{run}/tool-{index}"));
+      texts(runtime, index)
+    };
+
+    assert_eq!(texts(&runtime, 0), Vec::<String>::new());
+
+    assert_eq!(
+      detail(&mut runtime, 0),
+      ["$", "foo", "exit 2", "Exit code 2\nbar"],
+    );
+
+    runtime.click(&format!("run-{run}/summary-1"));
+
+    assert_eq!(detail(&mut runtime, 1), ["foo.rs:3-4", "bar"]);
+
+    assert_eq!(detail(&mut runtime, 2), ["foo in bar", "baz"]);
+
+    assert_eq!(detail(&mut runtime, 4), ["https://foo", "bar"]);
+
+    assert_eq!(detail(&mut runtime, 6), [r#"{"foo":1}"#, "bar"]);
+
+    assert_eq!(
+      detail(&mut runtime, 8),
+      ["$", "bar", &lines(3..=14), "Show all 14 lines"],
+    );
+
+    runtime.click(&format!("run-{run}/tool-8/all"));
+
+    runtime.update(|s, _| {
+      s.streams
+        .get_mut(&run)
+        .unwrap()
+        .push(AgentEvent::ToolCallUpdate {
+          detail: ToolDetail {
+            content: vec![ToolContent::Text {
+              text: lines(1..=15),
+            }],
+            ..ToolDetail::default()
+          },
+          id: "Execute".into(),
+          status: None,
+          title: None,
+        });
+    });
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(
+      texts(&runtime, 8),
+      ["$", "bar", &lines(1..=15), "Show less"],
+    );
+
+    assert_eq!(detail(&mut runtime, 9), Vec::<String>::new());
+  }
 }

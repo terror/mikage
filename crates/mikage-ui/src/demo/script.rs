@@ -929,6 +929,9 @@ fn tool(kind: ToolKind, title: &str, output: Option<&str>) -> Vec<(u64, Beat)> {
       400,
       Beat::Update(AgentEvent::ToolCall {
         detail: ToolDetail {
+          input: (kind == ToolKind::Execute).then(|| {
+            json!({"command": title.trim_start_matches("Run ")}).to_string()
+          }),
           kind,
           ..ToolDetail::default()
         },

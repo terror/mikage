@@ -2601,6 +2601,8 @@ pub(crate) mod tests {
 
         ## Agent
 
+        `RowStatus::Other` already takes a custom glyph, so the rows can keep their layout.
+
         Done. [sidebar.rs](crates/mikage-ui/src/sidebar.rs) is a `SplitView` now, and rows draw their status through `RowStatus::Other`, so the glyphs match the rest of the app.
 
         ```rust

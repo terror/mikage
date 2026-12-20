@@ -20,7 +20,48 @@ fn rows(s: &State, project: ProjectId) -> El {
     .build()
 }";
 
+const FAILED_OUTPUT: &str = "\
+```console
+Exit code 101
+   Compiling mikage-ui v0.1.0
+error[E0599]: no method named `rank` found for enum `Status`
+   --> crates/mikage-ui/src/component/sidebar.rs:121:39
+    |
+121 |   rows.sort_by_key(|row| (row.status.rank(), Reverse(row.id)));
+    |                                       ^^^^ method not found in `Status`
+
+error: could not compile `mikage-ui` (lib) due to 1 previous error
+```";
+
+const LIVE_OUTPUT: &str = "\
+```console
+   Compiling mikage-ui v0.1.0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.38s
+     Running unittests src/lib.rs (target/debug/deps/mikage_ui-3f1c)
+
+running 131 tests
+test component::activity::tests::label ... ok
+test component::change::tests::new ... ok
+test component::count::tests::count ... ok
+test component::detail::tests::new ... ok
+test component::elapsed::tests::prose ... ok
+test component::stamp::tests::stamp ... ok
+test component::status::tests::of_thread ... ok
+test component::step::tests::live ... ok
+test component::step::tests::plan ... ok
+test component::work_kind::tests::infer ... ok
+test state::tests::pin ... ok
+```";
+
 const MINUTE: i64 = 60_000;
+
+const READ_OUTPUT: &str = "\
+```
+118  fn rows(s: &State, project: ProjectId) -> El {
+119    let mut rows = threads(s, project);
+120
+121    rows.sort_by_key(|row| (row.status.rank(), Reverse(row.id)));
+```";
 
 pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
@@ -48,6 +89,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("terminal", |s| detached(s, terminal)),
   ("terminal-split", |s| detached(s, terminal_split)),
   ("thinking", |s| detached(s, thinking)),
+  ("tools", |s| detached(s, tools)),
 ];
 
 const SECOND: i64 = 1000;
@@ -959,6 +1001,10 @@ fn populate(s: &mut State) -> Demo {
           "Read crates/mikage-ui/src/view.rs",
         ),
         tool(ToolCallStatus::Completed, "grep RowStatus"),
+        message(
+          "`RowStatus::Other` already takes a custom glyph, so the rows \
+           can keep their layout.",
+        ),
         tool(
           ToolCallStatus::Completed,
           "Edit crates/mikage-ui/src/view.rs",
@@ -1281,6 +1327,97 @@ fn thread(
   );
 
   (thread, session)
+}
+
+fn tool_call(
+  kind: ToolKind,
+  status: ToolCallStatus,
+  title: &str,
+  input: &Value,
+  output: &str,
+) -> Item {
+  Item::ToolCall {
+    detail: ToolDetail {
+      content: vec![ToolContent::Text {
+        text: output.into(),
+      }],
+      input: Some(input.to_string()),
+      kind,
+      locations: Vec::new(),
+    },
+    id: title.into(),
+    status,
+    title: title.into(),
+  }
+}
+
+pub(crate) fn tools(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  let run = s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  s.streams.insert(
+    run,
+    vec![
+      thought("Rows need a stable key per thread so Reorder can track them."),
+      tool_call(
+        ToolKind::Read,
+        ToolCallStatus::Completed,
+        "Read crates/mikage-ui/src/component/sidebar.rs",
+        &json!({
+          "file_path": "crates/mikage-ui/src/component/sidebar.rs",
+          "limit": 4,
+          "offset": 118,
+        }),
+        READ_OUTPUT,
+      ),
+      tool_call(
+        ToolKind::Search,
+        ToolCallStatus::Completed,
+        "grep fn rank",
+        &json!({"path": "crates/mikage-ui/src", "pattern": "fn rank"}),
+        "No matches found",
+      ),
+      tool_call(
+        ToolKind::Other,
+        ToolCallStatus::Completed,
+        "mcp__mikage__read_thread",
+        &json!({"thread": "Tidy error types"}),
+        "Merged three variants into `Io` with a path context.",
+      ),
+      message(
+        "`Status` has no `rank` yet. Adding it so waiting threads sort \
+         first, then running the UI tests.",
+      ),
+      tool_call(
+        ToolKind::Execute,
+        ToolCallStatus::Failed,
+        "cargo test -p mikage-ui sidebar",
+        &json!({"command": "cargo test -p mikage-ui sidebar"}),
+        FAILED_OUTPUT,
+      ),
+      tool_call(
+        ToolKind::Execute,
+        ToolCallStatus::InProgress,
+        "cargo test -p mikage-ui",
+        &json!({"command": "cargo test -p mikage-ui"}),
+        LIVE_OUTPUT,
+      ),
+    ]
+    .into(),
+  );
+
+  s.expanded.insert(format!("run-{run}/tool-5"));
+
+  s.expanded.insert(format!("run-{run}/tool-6"));
 }
 
 fn tool(status: ToolCallStatus, title: &str) -> Item {

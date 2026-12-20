@@ -19,17 +19,16 @@ rune.workspace = true
 rune-kit.workspace = true
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", version = "0.0.1" }
 serde.workspace = true
+serde_json.workspace = true
 vt100 = "0.18.1"
 
 [dev-dependencies]
 indoc = "2.0.9"
-serde_json.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mikage-client.workspace = true
 portable-pty = "0.9.0"
 rune = { workspace = true, features = ["native-file-dialog"] }
-serde_json.workspace = true
 snafu.workspace = true
 tokio.workspace = true

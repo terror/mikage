@@ -30,20 +30,20 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
 | [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 12 | 30 | 35 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 13 | 30 | 34 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
 | [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 79 | 253 | 575 | 17 | 35 | 959 |
+| **Total** | 80 | 253 | 574 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 53 | 162 | 168 | 3 | 3 | 389 |
-| common | 18 | 79 | 283 | 6 | 10 | 396 |
+| core | 54 | 164 | 165 | 3 | 3 | 389 |
+| common | 18 | 80 | 282 | 6 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
 Navigation
@@ -293,7 +293,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `partial` **Virtualized timeline** (core). One scroll column renders every run of the thread (`crates/mikage-ui/src/component/transcript.rs`, `ScrollSpec::stick_bottom()`); no row windowing, and answers do not use `Markdown::windowed` although design §9.5 calls for it. The column is a fixed 644 (`transcript.rs` `COLUMN`); no "Chat width" or "Word wrap" settings (`app.settings` has only Open in and Color scheme).
 - `missing` **Empty thread** (common). A thread with no runs renders a blank column (`transcript.rs`). Only reachable through `mikage thread new` (`cli.thread-new`), since the app creates a thread together with its first prompt (`socket.rs`).
 - `missing` **Paged history** (common). The app replays and holds the whole log (`server.subscribe`), and the transcript draws every run; there is no "Load earlier turns".
-- `partial` **Turn fold ("Worked for")** (core). A completed run with work folds under `run-ID/fold` "Worked for {prose}" or "Worked", chevron rotates, opens to the steps (`transcript.rs`; `app.transcript`). Gaps: every message of the run is drawn below the fold (`transcript.rs`), so text written between tool calls is not folded, only the last reply should be; edits and failed calls stay visible under the rule (`step.rs`, design §9.6), which the spec does not do. Stopped and failed runs never fold, by design §9.6 ("the last rows stay so you can see where it stopped"), so "You stopped after" has no equivalent; "Continued for" needs steering; folds are not loaded on demand (everything is in memory). Measured: `Worked for 16s >` at 14px gray over a hairline.
+- `partial` **Turn fold ("Worked for")** (core). A completed run with work folds under `run-ID/fold` "Worked for {prose}" or "Worked", chevron rotates, opens to the steps and the text the agent wrote between them, in order; only plans and the last reply stay below the rule (`transcript.rs::flow`; `app.transcript`, `view.rs::fold`). Gaps: edits and failed calls stay visible under the rule (`step.rs`, design §9.6), which the spec does not do. Stopped and failed runs never fold, by design §9.6 ("the last rows stay so you can see where it stopped"), so "You stopped after" has no equivalent; "Continued for" needs steering; folds are not loaded on demand (everything is in memory). Measured: `Worked for 16s >` at 14px gray over a hairline.
 - `missing` **Attempt fold (cut off by a steer)** (niche). Steering exists (`run.steer`) and the steered run is marked `steer`, but the transcript draws the run it cut off like any other.
 - `done` **Live working indicator** (core). The status strip over the composer shows "Working"/"Thinking", the ticking elapsed clock, the latest tool and "esc to stop" (`crates/mikage-ui/src/component/composer.rs`, `app.composer.strip`); the worktree notice shows "Creating worktree" / "Setting up" / "Worktree setup failed". Placed in the strip, not as the last transcript row, per design §9.5 ("the live state is told by the status strip and the shimmering work row"). No "Compacting" variant (see Context compaction row).
 - `done` **Thinking row** (core). Live thought shows the blinking eyes and a "Thinking" shimmer with a 3-line tail; finished, it is a "Thought" disclosure that opens to the text on the rail (`crates/mikage-ui/src/component/work.rs`, `--scene thinking`). Consecutive thoughts are not merged into "Thought (×N)".
@@ -339,16 +339,16 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 ### Work rows (tool calls)
 
 - `done` **Work group with summary** (core). Two or more finished non-edit calls fold into one summary row with an icon and a sentence (`crates/mikage-ui/src/component/step.rs`, `activity.rs`), opening to the rows on a rail (`work.rs`). Wording follows design §9.6 ("Ran 3 commands · 2 reads, 1 search", "Explored 4 files", "Used 3 tools") rather than "… and changed 2 files"; edits and failures stay separate rows. No timestamp on the header. Measured: 24-tall 14px rows. mikage matches.
-- `partial` **Expanded tool list** (core). A summary opens to one row per call (`work.rs`), but the rows themselves do not expand: only edit rows have detail (`work.rs`). No height cap with fade, no per-entry open state for other kinds.
-- `partial` **Command rows** (core). Run-kind rows (terminal icon) show the harness's own title, e.g. "Run cargo test -p mikage-ui", shimmering while in progress (`work.rs`, `work_kind.rs`). No status verbs ("Running/Ran/Failed X"), no shell-wrapper stripping, no "$ command" line or output when expanded.
-- `partial` **Failed command** (core). A failed call gets a red cross and the tooltip "Failed: TITLE", and never folds away (`work.rs`, `step.rs`). No exit code, no output.
-- `missing` **Streaming command output panel** (core). Output is not shown. The ACP client advertises `terminal: false` (`crates/mikage-provider-acp/src/client.rs`), so agents report output as `ToolContent::Text`, which is merged on every update (`tool_detail.rs`) but never drawn; `ToolContent::Terminal` keeps only an id.
+- `partial` **Expanded tool list** (core). A summary opens to one row per call on the rail, and every row with detail (input, text output or locations) expands on click to a recessed `mono` well under it, its open state kept per entry in `State::expanded` (`run-ID/tool-N`; edits keep `run-ID/change-N`); the chevron shows on hover (`work.rs`, `detail.rs`; `app.transcript`, `view.rs::tool_detail`). Missing: rows do not expand with Enter or Space, and an open summary has no height cap with fade.
+- `partial` **Command rows** (core). Run-kind rows (terminal icon) show the harness's own title, shimmering while in progress (`work.rs`, `work_kind.rs`). Expanded: a `$ command` line in `mono` from the call's input (`command` as a string, or an argv with a `sh -c`/`-lc` wrapper stripped; else the title), then the output (`detail.rs`, `view.rs::tool_detail`). Missing: status verbs ("Running/Ran/Failed X") and shell highlighting; long commands wrap instead of folding with "Show more".
+- `done` **Failed command** (core). A failed call gets a red cross and the tooltip "Failed: TITLE", and never folds away (`work.rs`, `step.rs`). Expanded, a red `exit N` sits at the right of the command line when the output names it (`Exit code N`, `Exit code: N`, `exit status N`, `exited with code N`), and the output follows (`detail.rs::new`, `view.rs::tool_detail`, `--scene tools`).
+- `partial` **Streaming command output panel** (core). The output well shows the call's `ToolContent::Text` (a Markdown code fence around it is removed) and updates as the harness streams it; it keeps the last 12 lines with `Show all N lines` / `Show less`, scrolls past 280 sticking to the bottom, and says `No output.` once a call that printed nothing has finished (`work.rs::output`, `view.rs::tool_detail`, `--scene tools`). Missing: a resize handle, "Loading output…" and "Output is no longer available."; ANSI colour is not rendered. The ACP client still advertises `terminal: false` (`crates/mikage-provider-acp/src/client.rs`), so output arrives as text, and `ToolContent::Terminal` keeps only an id.
 - `partial` **File change rows** (core). Edit rows always stand alone with "+A −D" and open to a diff of each changed region (`work.rs`, `change.rs`; `app.transcript` `run-ID/change-N`). Label is the harness title, not "Edited/Created X" by status; no per-file lines and no "Open diff".
 - `missing` **Open diff from a tool call** (core). The inspector offers only the Changes and Uncommitted scopes (`crates/mikage-ui/src/component/inspector.rs`, `app.inspector`); no "Tool call" scope.
-- `partial` **File read rows** (common). Read rows show an eye icon and the harness title, e.g. "Read crates/…/reconnect.rs" (`--scene question`); no line range or contents when expanded; reads of other threads (`mcp.read_thread`) show as generic tool rows.
-- `partial` **File and code search rows** (common). Search-kind rows (magnifier) show the harness title; no pattern, result list or match highlights.
-- `partial` **Web search rows** (common). Fetch-kind rows get a globe icon and the title (`work_kind.rs`); no query list or result links.
-- `partial` **MCP and other tool rows** (common). Other tools get a wrench icon and the title (`work_kind.rs`); `ToolDetail.input` (the raw input JSON) is stored but never shown; no output images.
+- `partial` **File read rows** (common). Read rows show an eye icon and the harness title, e.g. "Read crates/…/reconnect.rs" (`--scene question`); expanded, the path with its lines (`foo.rs:12-31` from the input's `offset` and `limit`) and the first 12 lines of the contents, with `Show all N lines` (`detail.rs`, `view.rs::tool_detail`). Missing: reads of other threads (`mcp.read_thread`) show as generic tool rows, not "Read thread “title”" links.
+- `partial` **File and code search rows** (common). Search-kind rows (magnifier) show the harness title; expanded, `PATTERN in PATH` and the result text (`detail.rs`, `view.rs::tool_detail`). Missing: the match count and match highlights.
+- `partial` **Web search rows** (common). Fetch-kind rows get a globe icon and the title (`work_kind.rs`); expanded, the URL or query and the result text (`detail.rs`, `view.rs::tool_detail`). Missing: result links with snippets.
+- `partial` **MCP and other tool rows** (common). Other tools get a wrench icon and the title (`work_kind.rs`); expanded, the input as compact JSON (clamped to 8 lines) and the output (`detail.rs`, `view.rs::tool_detail`). Missing: key/value layout with JSON highlighting and output images.
 - `missing` **Viewed images strip** (niche). No image content in `ToolContent` (`tool_content.rs`).
 - `done` **Created thread and subagent rows** (common). Delegated tasks show as `task-ID` rows under the run that started them, with status glyph and "Working / Waiting for you / Done / Failed / Cancelled", and open the child thread (`crates/mikage-ui/src/component/task.rs`; `task.delegate`, `app.transcript`). Child approvals are answered in the child thread or from Now (`app.now`), not inline in the parent; there is no side panel to open them in.
 - `n/a` **MCP sign-in card** (niche). ACP and Pi do not surface MCP sign-in requests to the client; mikage's own MCP server authenticates with per-session tokens (`mcp.credentials`).

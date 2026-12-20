@@ -260,6 +260,78 @@ fn failed(
     )
 }
 
+fn flow(
+  s: &State,
+  theme: &Theme,
+  id: RunId,
+  items: &[(usize, &Item)],
+  last: Option<usize>,
+  running: bool,
+  now: i64,
+) -> Vec<El> {
+  let live = Step::live(items, running);
+
+  let streaming = items.last().map(|(index, _)| *index).filter(|_| running);
+
+  let mut shown = Vec::new();
+
+  let mut group = Vec::new();
+
+  let steps = |group: &[(usize, &Item)]| {
+    work::steps(s, theme, id, &Step::plan(group, live))
+      .key(format!("run-{id}/steps-{}", group[0].0))
+  };
+
+  for &(index, item) in items {
+    let next = match item {
+      Item::Message { text } => {
+        let answer = answer(
+          theme,
+          format!("run-{id}/message-{index}"),
+          text,
+          streaming == Some(index),
+        );
+
+        if Some(index) == last {
+          reply(s, theme, id, answer, text, now)
+        } else {
+          answer
+        }
+      }
+      Item::Plan { entries } => {
+        plan::plan(theme, format!("run-{id}/plan-{index}"), entries)
+      }
+      Item::Thought { .. } | Item::ToolCall { .. } => {
+        group.push((index, item));
+        continue;
+      }
+    };
+
+    if !group.is_empty() {
+      shown.push(steps(&group));
+      group.clear();
+    }
+
+    shown.push(next);
+  }
+
+  if !group.is_empty() {
+    shown.push(steps(&group));
+  }
+
+  shown
+    .into_iter()
+    .enumerate()
+    .map(|(n, el)| {
+      el.mt(if n == 0 {
+        0.0
+      } else {
+        space::SPACE_5 - work::ROW_AIR
+      })
+    })
+    .collect()
+}
+
 fn follow(s: &mut State, url: &str, tx: &mut Tx) {
   let Some(path) = s.locate(url) else {
     tx.open_url(url).ok();
@@ -386,14 +458,6 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .rposition(|item| matches!(item, Item::Message { .. }))
     .filter(|_| !running);
 
-  let framed = |index: usize, text: &str, answer: El| {
-    if Some(index) == last {
-      reply(s, theme, id, answer, text, now)
-    } else {
-      answer
-    }
-  };
-
   let row_first = folds
     || !matches!(
       items.first(),
@@ -409,10 +473,16 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     })
     .motion(motion::SETTLE);
 
-  if folds {
-    let indexed = items.iter().enumerate().collect::<Vec<_>>();
+  let indexed = items.iter().enumerate().collect::<Vec<_>>();
 
-    let steps = Step::plan(&indexed, None);
+  if folds {
+    let inside = indexed
+      .iter()
+      .filter(|(index, item)| {
+        Some(*index) != last && !matches!(item, Item::Plan { .. })
+      })
+      .copied()
+      .collect::<Vec<_>>();
 
     let key = format!("run-{id}/fold");
 
@@ -426,7 +496,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     body = body.child(work::disclosure(s, theme, key, None, label));
 
     if open {
-      body = body.child(work::steps(s, theme, id, &steps));
+      body = body.children(flow(s, theme, id, &inside, None, false, now));
     }
 
     body = body.child(
@@ -435,7 +505,10 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         .mt(space::SPACE_1),
     );
 
-    let kept = steps.into_iter().filter(Step::kept).collect::<Vec<Step>>();
+    let kept = Step::plan(&inside, None)
+      .into_iter()
+      .filter(Step::kept)
+      .collect::<Vec<Step>>();
 
     let shown = !open && !kept.is_empty();
 
@@ -447,96 +520,37 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       );
     }
 
-    let mut answers = col()
-      .key(format!("run-{id}/answers"))
-      .w_full()
-      .pt(if shown {
-        space::SPACE_5 - work::ROW_AIR
-      } else {
-        space::SPACE_5
-      })
-      .gap(space::SPACE_3);
-
-    for (index, item) in items.iter().enumerate() {
-      match item {
-        Item::Message { text } => {
-          answers = answers.child(framed(
-            index,
-            text,
-            answer(theme, format!("run-{id}/message-{index}"), text, false),
-          ));
-        }
-        Item::Plan { entries } => {
-          answers = answers.child(plan::plan(
-            theme,
-            format!("run-{id}/plan-{index}"),
-            entries,
-          ));
-        }
-        Item::Thought { .. } | Item::ToolCall { .. } => {}
+    let answers = indexed.iter().filter_map(|(index, item)| match item {
+      Item::Message { text } if Some(*index) == last => Some(reply(
+        s,
+        theme,
+        id,
+        answer(theme, format!("run-{id}/message-{index}"), text, false),
+        text,
+        now,
+      )),
+      Item::Plan { entries } => {
+        Some(plan::plan(theme, format!("run-{id}/plan-{index}"), entries))
       }
-    }
+      Item::Message { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
+        None
+      }
+    });
 
-    body = body.child(answers);
+    body = body.child(
+      col()
+        .key(format!("run-{id}/answers"))
+        .w_full()
+        .pt(if shown {
+          space::SPACE_5 - work::ROW_AIR
+        } else {
+          space::SPACE_5
+        })
+        .gap(space::SPACE_3)
+        .children(answers),
+    );
   } else {
-    let live = Step::live(items, running);
-
-    let mut group = Vec::new();
-
-    let mut first = true;
-
-    let mut gap = || {
-      let gap = if first {
-        0.0
-      } else {
-        space::SPACE_5 - work::ROW_AIR
-      };
-      first = false;
-      gap
-    };
-
-    for (index, item) in items.iter().enumerate() {
-      let shown = match item {
-        Item::Message { text } => framed(
-          index,
-          text,
-          answer(
-            theme,
-            format!("run-{id}/message-{index}"),
-            text,
-            running && index + 1 == items.len(),
-          ),
-        ),
-        Item::Plan { entries } => {
-          plan::plan(theme, format!("run-{id}/plan-{index}"), entries)
-        }
-        Item::Thought { .. } | Item::ToolCall { .. } => {
-          group.push((index, item));
-          continue;
-        }
-      };
-
-      if !group.is_empty() {
-        let steps = Step::plan(&group, live);
-        body = body.child(
-          work::steps(s, theme, id, &steps)
-            .key(format!("run-{id}/steps-{}", group[0].0))
-            .mt(gap()),
-        );
-        group.clear();
-      }
-
-      body = body.child(shown.mt(gap()));
-    }
-
-    if !group.is_empty() {
-      let steps = Step::plan(&group, live);
-      body = body.child(
-        work::steps(s, theme, id, &steps)
-          .key(format!("run-{id}/steps-{}", group[0].0))
-          .mt(gap()),
-      );
-    }
+    body = body.children(flow(s, theme, id, &indexed, last, running, now));
 
     if running
       && let Some((_, approval)) = s

@@ -2,14 +2,164 @@ use super::*;
 
 const LANE: f32 = 16.0;
 
+const LINES: usize = 12;
+
 const ROW: f32 = 24.0;
 
 pub(crate) const ROW_AIR: f32 = (ROW - typography::BODY.line_height) / 2.0;
+
+const WELL: f32 = 280.0;
+
+fn call(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
+  let p = theme.palette;
+
+  let header = tool(theme, run, call);
+
+  let (key, trailing) = match Change::new(&call.detail.content) {
+    Some(change) => (
+      format!("run-{run}/change-{}", call.index),
+      Some((
+        row()
+          .gap(space::SPACE_1)
+          .child(
+            text(format!("+{}", change.added))
+              .font(typography::CAPTION)
+              .color(p.diff_add),
+          )
+          .child(
+            text(format!("−{}", change.removed))
+              .font(typography::CAPTION)
+              .color(p.diff_del),
+          ),
+        change,
+      )),
+    ),
+    None if Detail::shown(call.detail) => {
+      (format!("run-{run}/tool-{}", call.index), None)
+    }
+    None => return header,
+  };
+
+  let open = s.expanded.contains(&key);
+
+  let toggle = key.clone();
+
+  let (counts, change) = trailing.unzip();
+
+  let body = if open {
+    Some(rail(
+      theme,
+      match change {
+        Some(change) => {
+          transcript::answer(theme, key.clone(), &change.markdown, false)
+            .py(space::SPACE_1)
+        }
+        None => detail(s, theme, &key, call),
+      },
+    ))
+  } else {
+    None
+  };
+
+  col()
+    .w_full()
+    .child(
+      header
+        .key(key)
+        .hover_group()
+        .children(counts)
+        .child(
+          chevron(theme, open).group_opacity(if open { 1.0 } else { 0.0 }, 1.0),
+        )
+        .on_press(move |s: &mut State| s.toggle(&toggle)),
+    )
+    .children(body)
+}
 
 fn chevron(theme: &Theme, open: bool) -> El {
   let glyph = icon(&glyph::CHEVRON, 12.0).color(theme.palette.ink_tertiary);
 
   if open { glyph.rotate(FRAC_PI_2) } else { glyph }
+}
+
+fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
+  let p = theme.palette;
+
+  let done = matches!(
+    call.status,
+    ToolCallStatus::Completed | ToolCallStatus::Failed
+  );
+
+  let well = col()
+    .key(format!("{key}/detail"))
+    .w_full()
+    .my(space::SPACE_1)
+    .px(space::SPACE_3)
+    .py(space::SPACE_2_5)
+    .gap(space::SPACE_2)
+    .radius(radius::MD)
+    .fill(p.surface_recessed)
+    .box_shadow(shadow::well(p.line));
+
+  match Detail::new(call.kind, call.status, call.title, call.detail) {
+    Detail::Command {
+      command,
+      exit,
+      output: result,
+    } => well
+      .child(
+        row()
+          .w_full()
+          .gap(space::SPACE_1_5)
+          .child(text("$").font(typography::MONO).color(p.ink_tertiary))
+          .child(
+            text(command)
+              .font(typography::MONO)
+              .color(p.ink)
+              .wrap()
+              .selectable(true)
+              .grow(1.0)
+              .shrink()
+              .min_w(0.0),
+          )
+          .children(exit.map(|exit| {
+            text(format!("exit {exit}"))
+              .font(typography::MONO_SM)
+              .color(p.danger)
+          })),
+      )
+      .children(output(s, theme, key, &result, true, done)),
+    Detail::Input {
+      input,
+      output: result,
+    } => well
+      .child(
+        text(input)
+          .font(typography::MONO_SM)
+          .color(p.ink_secondary)
+          .wrap()
+          .max_lines(8)
+          .selectable(true)
+          .w_full(),
+      )
+      .children(output(s, theme, key, &result, false, false)),
+    Detail::Output { output: result } => {
+      well.children(output(s, theme, key, &result, false, done))
+    }
+    Detail::Target {
+      output: result,
+      target,
+    } => well
+      .child(
+        text(target.clone())
+          .font(typography::MONO)
+          .color(p.ink)
+          .truncate_middle()
+          .help(target)
+          .w_full(),
+      )
+      .children(output(s, theme, key, &result, false, false)),
+  }
 }
 
 pub(crate) fn disclosure(
@@ -79,6 +229,81 @@ fn lane(glyph: &'static Icon, color: Color) -> El {
     .child(icon(glyph, 14.0).color(color))
 }
 
+fn output(
+  s: &State,
+  theme: &Theme,
+  key: &str,
+  output: &str,
+  tail: bool,
+  empty: bool,
+) -> Vec<El> {
+  let p = theme.palette;
+
+  if output.is_empty() {
+    return if empty {
+      vec![
+        text("No output.")
+          .font(typography::MONO_SM)
+          .color(p.ink_tertiary),
+      ]
+    } else {
+      Vec::new()
+    };
+  }
+
+  let all = format!("{key}/all");
+
+  let lines = output.lines().collect::<Vec<&str>>();
+
+  let shown = if lines.len() <= LINES || s.expanded.contains(&all) {
+    output.to_owned()
+  } else if tail {
+    lines[lines.len() - LINES..].join("\n")
+  } else {
+    lines[..LINES].join("\n")
+  };
+
+  let body = col()
+    .w_full()
+    .max_h(WELL)
+    .child(
+      text(shown)
+        .font(typography::MONO_SM)
+        .color(p.ink_secondary)
+        .wrap()
+        .selectable(true)
+        .w_full(),
+    )
+    .scroll(if tail {
+      ScrollSpec::stick_bottom()
+    } else {
+      ScrollSpec::default()
+    });
+
+  if lines.len() <= LINES {
+    return vec![body];
+  }
+
+  let label = if s.expanded.contains(&all) {
+    "Show less".to_owned()
+  } else {
+    format!("Show all {} lines", lines.len())
+  };
+
+  let toggle = all.clone();
+
+  vec![
+    body,
+    row().child(
+      Button::new(all, &label)
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Quiet)
+        .build(theme)
+        .on_press(move |s: &mut State| s.toggle(&toggle)),
+    ),
+  ]
+}
+
 pub(crate) fn rail(theme: &Theme, child: El) -> El {
   row()
     .w_full()
@@ -97,8 +322,8 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
   let p = theme.palette;
 
   match step {
-    Step::Summary { activity, tools } => {
-      let key = format!("run-{run}/summary-{}", tools[0].0);
+    Step::Summary { activity, calls } => {
+      let key = format!("run-{run}/summary-{}", calls[0].index);
 
       let open = s.expanded.contains(&key);
 
@@ -116,17 +341,7 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
           col()
             .w_full()
             .gap(space::SPACE_1)
-            .children(tools.iter().map(|(index, kind, title)| {
-              tool(
-                theme,
-                run,
-                *index,
-                *kind,
-                ToolCallStatus::Completed,
-                title,
-                false,
-              )
-            })),
+            .children(calls.iter().map(|item| call(s, theme, run, item))),
         ));
       }
 
@@ -135,58 +350,7 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
     Step::Thought { index, live, text } => {
       thought(s, theme, run, *index, *live, text)
     }
-    Step::Tool {
-      change,
-      index,
-      kind,
-      live,
-      status,
-      title,
-    } => {
-      let header = tool(theme, run, *index, *kind, *status, title, *live);
-
-      let Some(change) = change else {
-        return header;
-      };
-
-      let key = format!("run-{run}/change-{index}");
-
-      let open = s.expanded.contains(&key);
-
-      let toggle = key.clone();
-
-      let mut group = col().w_full().child(
-        header
-          .key(key.clone())
-          .hover_group()
-          .child(
-            row()
-              .gap(space::SPACE_1)
-              .child(
-                text(format!("+{}", change.added))
-                  .font(typography::CAPTION)
-                  .color(p.diff_add),
-              )
-              .child(
-                text(format!("−{}", change.removed))
-                  .font(typography::CAPTION)
-                  .color(p.diff_del),
-              ),
-          )
-          .child(chevron(theme, open).group_opacity(0.6, 1.0))
-          .on_press(move |s: &mut State| s.toggle(&toggle)),
-      );
-
-      if open {
-        group = group.child(rail(
-          theme,
-          transcript::answer(theme, key, &change.markdown, false)
-            .py(space::SPACE_1),
-        ));
-      }
-
-      group
-    }
+    Step::Tool(item) => call(s, theme, run, item),
   }
 }
 
@@ -274,29 +438,21 @@ fn thought(
   group
 }
 
-fn tool(
-  theme: &Theme,
-  run: RunId,
-  index: usize,
-  kind: WorkKind,
-  status: ToolCallStatus,
-  title: &str,
-  live: bool,
-) -> El {
+fn tool(theme: &Theme, run: RunId, call: &Call) -> El {
   let p = theme.palette;
 
-  let glyph = if status == ToolCallStatus::Failed {
+  let glyph = if call.status == ToolCallStatus::Failed {
     lane(&glyph::CROSS, p.danger)
   } else {
-    lane(kind.icon(), p.ink_tertiary)
+    lane(call.kind.icon(), p.ink_tertiary)
   };
 
-  let label = if live {
-    shimmer::shimmer(theme, "shimmer", title, typography::BODY)
+  let label = if call.live {
+    shimmer::shimmer(theme, "shimmer", call.title, typography::BODY)
   } else {
-    text(title.to_owned())
+    text(call.title.to_owned())
       .font(typography::BODY)
-      .color(if status == ToolCallStatus::Pending {
+      .color(if call.status == ToolCallStatus::Pending {
         p.ink_tertiary
       } else {
         p.ink_secondary
@@ -304,14 +460,14 @@ fn tool(
       .truncate_middle()
   };
 
-  let help = if status == ToolCallStatus::Failed {
-    format!("Failed: {title}")
+  let help = if call.status == ToolCallStatus::Failed {
+    format!("Failed: {}", call.title)
   } else {
-    title.to_owned()
+    call.title.to_owned()
   };
 
   row()
-    .key(format!("run-{run}/tool-{index}"))
+    .key(format!("run-{run}/tool-{}", call.index))
     .w_full()
     .h(ROW)
     .gap(space::SPACE_1_5)

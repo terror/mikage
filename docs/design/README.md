@@ -627,13 +627,22 @@ click on its 14 wide strip closes the row. The strip is not in the tab order. Bu
 with `.on_press(..)` and `.focusable(false)` **[ok]**.
 
 **Tool detail.** `surface.recessed` well, `shadow.well`, `radius-md`, padding 10×12, `mono`,
-on the rail, max 280 then scroll. Terminal output through `AnsiLogView` with a monochrome
-palette **[ok]** (feature `ansi-log`).
+on the rail, max 280 then scroll. A row has detail when its call carries input, text output
+or locations; only then does its chevron show on hover, and a click opens the well. The head
+line is in `mono` `ink`: `$ command` for a command (with `exit N` in `mono-sm` `danger` at the
+right when a failed call's output names it), the target for a read, search or fetch (`path:12-31`,
+`pattern in path`, the URL), or the input as compact JSON in `mono-sm` `ink.secondary`,
+clamped to 8 lines, for other tools. The output follows in `mono-sm` `ink.secondary`: the last
+12 lines of a command (it sticks to the bottom while it streams), the first 12 of anything else,
+then a quiet `Show all N lines` / `Show less`. A finished command with no output says
+`No output.` in `ink.tertiary`. Output is plain text for now; `AnsiLogView` with a monochrome
+palette **[ok]** (feature `ansi-log`) would add colour.
 
 **Work summary (fold).** When the run ends, the group folds (`motion.settle`, rows below on
 `motion.reflow`) into one 28 row above the answer: "Worked for 41s · 9 steps ›" in `ui`
 `ink.secondary`, chevron rotating 90° on open, and a 1pt `line` rule under it. Open, it
-shows the thinking and summary rows. Edit rows and failed rows stay visible under the rule. A
+shows the thinking and summary rows and the text written between them, in order; only plans
+and the last reply sit below the rule. Edit rows and failed rows stay visible under the rule. A
 run with no work items shows no summary. Failed and stopped runs never fold: the last rows
 stay so you can see where it stopped. Built from `Collapsible::new(..).ghost().arrow_end()`
 **[ok]**.

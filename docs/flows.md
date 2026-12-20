@@ -2995,11 +2995,22 @@ Behaviour:
 - `transcript` scrolls with new output while at the bottom. Each run (`run-ID`)
   shows the prompt in a user bubble; agent-sent runs show `From TITLE`; task
   runs show the task line and the result.
-- A finished run folds its steps under `run-ID/fold` (`Worked for DURATION`);
-  edits and failures stay visible. Steps group into summaries such as `Ran N
-  commands` and `Explored ...`, with tools (`run-ID/tool-N`), file changes with
-  line counts (`run-ID/change-N`) and thoughts (`run-ID/thought-N`). A pending
-  approval adds `Waiting for you · TITLE`.
+- A finished run folds its steps, and the text the agent wrote between them,
+  under `run-ID/fold` (`Worked for DURATION`); plans and the last reply stay
+  below the rule, and edits and failures stay visible. Steps group into
+  summaries such as `Ran N commands` and `Explored ...`, with tools
+  (`run-ID/tool-N`), file changes with line counts (`run-ID/change-N`) and
+  thoughts (`run-ID/thought-N`). A pending approval adds `Waiting for you ·
+  TITLE`.
+- A tool row with detail shows a chevron on hover and opens on click to a
+  well (`run-ID/tool-N/detail`): a command shows `$ COMMAND` and its output,
+  with `exit N` when a failed call's output names its exit code; a read,
+  search or fetch shows its target (`PATH:LINES`, `PATTERN in PATH`, the URL
+  or query) and its result; other tools show their input as compact JSON and
+  their output. Output keeps its last 12 lines for commands and its first 12
+  otherwise, with `run-ID/tool-N/all` (`Show all N lines`, `Show less`), and
+  follows the call's updates while it runs; a finished command that printed
+  nothing says `No output.`.
 - `run-ID/footer` explains unusual endings: `Stopped`, `Hit the token limit`,
   `Hit the turn limit`, `Ended` and `The model declined`; `Stopped` comes
   with `run-ID/retry` (`app.retry`). Failed runs show
@@ -3018,7 +3029,8 @@ Behaviour:
   when there is none; web links open in the browser.
 - `task-ID` rows open the child thread.
 
-Verify: `--scene demo`; UI script against a fake agent that streams a tool call
+Verify: `--scene demo`, `--scene tools` (an expanded failed command and a
+running one); UI script against a fake agent that streams a tool call
 and a message, reading `run-ID/...` keys from the tree; move the pointer over a
 bubble and click `run-ID/copy-prompt`.
 
@@ -3030,6 +3042,10 @@ Coverage:
 - `crates/mikage-ui/src/component/work_kind.rs::infer`
 - `crates/mikage-ui/src/component/work_kind.rs::of`
 - `crates/mikage-ui/src/component/change.rs::new`
+- `crates/mikage-ui/src/component/detail.rs::new`
+- `crates/mikage-ui/src/component/detail.rs::shown`
+- `crates/mikage-ui/src/view.rs::fold`
+- `crates/mikage-ui/src/view.rs::tool_detail`
 - `crates/mikage-ui/src/component/task.rs::label`
 - `crates/mikage-ui/src/component/elapsed.rs::prose`
 - `crates/mikage-ui/src/state.rs::replayed_timing`

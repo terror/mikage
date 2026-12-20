@@ -8,10 +8,11 @@ use {
     completion::Completion,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
-      button_variant::ButtonVariant, change::Change, composer, count::Count,
-      details, elapsed::Elapsed, empty_state, header, inspector, now, palette,
-      rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
-      status::Status, step::Step, terminals, transcript, work_kind::WorkKind,
+      button_variant::ButtonVariant, call::Call, change::Change, composer,
+      count::Count, detail::Detail, details, elapsed::Elapsed, empty_state,
+      header, inspector, now, palette, rewind, send_state::SendState, settings,
+      sidebar, stamp::Stamp, status::Status, step::Step, terminals, transcript,
+      work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage},
     diff_panel::DiffPanel,
@@ -76,6 +77,7 @@ use {
     syntax::{Syntax, SyntaxTheme},
   },
   serde::{Deserialize, Serialize},
+  serde_json::{Value, json},
   std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},

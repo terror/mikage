@@ -372,7 +372,12 @@ Features:
 - [Streaming command output panel](parity.md#work-rows-tool-calls) and
   [Expanded tool list](parity.md#work-rows-tool-calls), then [Command rows](parity.md#work-rows-tool-calls),
   [Failed command](parity.md#work-rows-tool-calls), and the read, search, web and MCP rows.
-- [Code blocks](parity.md#assistant-messages-and-markdown), [Turn fold ("Worked for")](parity.md#layout-and-timeline-structure),
+  Done for what `ToolDetail` already carries (`app.transcript`, `--scene
+  tools`): every row with detail expands to its command and output, target
+  and result, or input; a failed command shows `exit N`. Left: status verbs,
+  Enter and Space to expand, a resize handle, result links and highlights.
+- [Code blocks](parity.md#assistant-messages-and-markdown), [Turn fold ("Worked for")](parity.md#layout-and-timeline-structure)
+  (text between tool calls now folds; done but for the kept edit and failure rows),
   [User message bubble](parity.md#user-messages) as Markdown with
   [Long message fold](parity.md#user-messages).
 - [Inline approval card](parity.md#approvals) with the command, paths or diff being
