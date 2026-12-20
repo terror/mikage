@@ -62,6 +62,8 @@ impl Pty {
     grid: Grid,
     waker: Option<Waker>,
   ) -> Result<Self> {
+    ensure!(cwd.is_dir(), error::PtyDirectory { cwd });
+
     let pair = portable_pty::native_pty_system()
       .openpty(Self::size(grid))
       .boxed_error()

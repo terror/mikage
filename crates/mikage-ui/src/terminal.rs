@@ -307,6 +307,18 @@ mod tests {
   #[cfg(not(target_arch = "wasm32"))]
   #[test]
   fn spawn() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let missing = Utf8Path::from_path(dir.path()).unwrap().join("foo");
+
+    assert_eq!(
+      Terminal::spawn(1, &missing, None)
+        .err()
+        .unwrap()
+        .to_string(),
+      format!("failed to start a shell in `{missing}`: no such directory"),
+    );
+
     let (mut terminal, wakes) = spawned();
 
     terminal.key(&KeyEvent {

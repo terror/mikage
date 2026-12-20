@@ -4415,7 +4415,9 @@ Coverage:
 Behaviour: ⌘J and `toggle-terminal` show or hide the selected thread's
 `terminal-drawer` below the composer, opening `Terminal 1` the first time. Each
 terminal is a login shell on a pty in the thread's worktree, kept per thread
-while the app runs and emulated by libghostty-vt, which also answers the shell's
+while the app runs (a thread whose worktree is gone, such as a settled one,
+opens none and shows `` failed to start a shell in `PATH`: no such
+directory ``) and emulated by libghostty-vt, which also answers the shell's
 terminal queries; scenes show a canned session, and the web demo, which has no
 emulator, an empty one. The drawer is 280 tall, resizable by `terminal-resize`
 between 180 and 75% of the window. With the terminal focused, ⌘D splits side by

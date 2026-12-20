@@ -65,6 +65,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
+  #[snafu(display("failed to start a shell in `{cwd}`: no such directory"))]
+  PtyDirectory {
+    backtrace: Option<Backtrace>,
+    cwd: Utf8PathBuf,
+  },
   #[snafu(display("failed to open a terminal"))]
   PtyOpen {
     backtrace: Option<Backtrace>,

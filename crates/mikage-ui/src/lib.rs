@@ -138,7 +138,7 @@ use {
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::Hello,
   serde::de::DeserializeOwned,
-  snafu::{OptionExt, ResultExt, Snafu},
+  snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
     env,
