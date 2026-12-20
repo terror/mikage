@@ -13,7 +13,8 @@ allowed='{
   "mikage-server": ["mikage-orchestration", "mikage-protocol"],
   "mikage-storage": ["mikage-protocol"],
   "mikage-tools": ["mikage-mcp", "mikage-orchestration", "mikage-protocol"],
-  "mikage-ui": ["mikage-client", "mikage-protocol"]
+  "mikage-ui": ["mikage-client", "mikage-protocol"],
+  "mikage-web": ["mikage-ui"]
 }'
 
 edges=$(
