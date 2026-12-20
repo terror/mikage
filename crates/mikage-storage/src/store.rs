@@ -592,6 +592,8 @@ mod tests {
     );
 
     assert_eq!(reopened.records(1).unwrap(), []);
+
+    assert!(!Utf8PathBuf::from(format!("{path}.v5")).exists());
   }
 
   #[test]

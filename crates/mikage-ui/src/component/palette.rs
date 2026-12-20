@@ -59,7 +59,7 @@ fn item(
 
   let (leading, title, inline, detail, trailing, keys) = match entry {
     Entry::Action(action) => (
-      icon(action.glyph(), 16.0).color(p.ink_secondary),
+      Some(icon(action.glyph(), 16.0).color(p.ink_secondary)),
       action.name(s),
       action.detail(s),
       None,
@@ -67,7 +67,7 @@ fn item(
       action.keys().iter().map(|key| (*key).to_owned()).collect(),
     ),
     Entry::Appearance(appearance) => (
-      icon(appearance.glyph(), 16.0).color(p.ink_secondary),
+      Some(icon(appearance.glyph(), 16.0).color(p.ink_secondary)),
       appearance.name().to_owned(),
       None,
       None,
@@ -79,7 +79,7 @@ fn item(
       Vec::new(),
     ),
     Entry::Create => (
-      icon(&glyph::COMPOSE, 16.0).color(p.ink_secondary),
+      Some(icon(&glyph::COMPOSE, 16.0).color(p.ink_secondary)),
       format!("New thread \"{}\"", s.query.text.trim()),
       None,
       None,
@@ -87,7 +87,7 @@ fn item(
       vec!["Enter".to_owned()],
     ),
     Entry::Project(project) => (
-      icon(&glyph::FOLDER, 16.0).color(p.ink_secondary),
+      Some(icon(&glyph::FOLDER, 16.0).color(p.ink_secondary)),
       s.model.projects()[&project].name.clone(),
       None,
       None,
@@ -95,7 +95,7 @@ fn item(
       Vec::new(),
     ),
     Entry::Setting(pane) => (
-      icon(&glyph::SETTINGS, 16.0).color(p.ink_secondary),
+      Some(icon(&glyph::SETTINGS, 16.0).color(p.ink_secondary)),
       pane.setting().to_owned(),
       Some(pane.name().to_owned()),
       None,
@@ -114,11 +114,8 @@ fn item(
         .map_or("", |project| project.name.as_str());
 
       let word = match status {
-        Status::Idle => thread
-          .harness
-          .as_ref()
-          .map_or_else(|| "New".to_owned(), ToString::to_string),
-        status => status.word().to_owned(),
+        Status::Idle if thread.harness.is_none() => "New",
+        status => status.word(),
       };
 
       let current = s.thread() == Some(id);
@@ -129,10 +126,11 @@ fn item(
         .child(sidebar::badge(theme, project))
         .child(
           text(
-            [project.to_owned(), word]
+            [project, word]
               .into_iter()
-              .chain(current.then(|| "Current thread".to_owned()))
-              .collect::<Vec<String>>()
+              .chain(current.then_some("Current thread"))
+              .filter(|part| !part.is_empty())
+              .collect::<Vec<&str>>()
               .join(" · "),
           )
           .font(typography::CAPTION)
@@ -143,20 +141,14 @@ fn item(
         );
 
       (
-        el()
-          .size(16.0, 16.0)
-          .center()
-          .child(status_glyph::status_glyph(theme, status)),
+        None,
         thread.title.clone(),
         None,
         Some(detail),
         Some(
-          text(format!(
-            "{} ago",
-            Elapsed::between(s.active_at(id), unix_ms()).ago()
-          ))
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary),
+          text(Elapsed::between(s.active_at(id), unix_ms()).ago())
+            .font(typography::CAPTION)
+            .color(p.ink_tertiary),
         ),
         position
           .map_or_else(Vec::new, |n| vec!["⌘".to_owned(), (n + 1).to_string()]),
@@ -187,7 +179,9 @@ fn item(
       p.fill_hover
     })
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .child(el().size(16.0, 16.0).center().child(leading))
+    .children(
+      leading.map(|leading| el().size(16.0, 16.0).center().child(leading)),
+    )
     .child(
       col()
         .grow(1.0)
