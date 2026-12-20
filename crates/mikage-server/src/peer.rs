@@ -112,6 +112,13 @@ impl Peer {
             return Ok(());
           };
 
+          if let Err(tungstenite::Error::Protocol(
+            tungstenite::error::ProtocolError::ResetWithoutClosingHandshake,
+          )) = message
+          {
+            return Ok(());
+          }
+
           let text = match message.context(error::WebSocketReceive)? {
             Message::Close(_) => return Ok(()),
             Message::Text(text) => text,
