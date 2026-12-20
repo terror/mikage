@@ -3188,7 +3188,7 @@ impl Orchestrator {
     if let Err(error) = started {
       return vec![Event::RunFailed {
         id: run,
-        message: error.to_string(),
+        message: mikage_provider::ErrorChain(&error).to_string(),
         transcript: Transcript::default(),
       }];
     }
@@ -5725,6 +5725,33 @@ mod tests {
         status: ProbeStatus::Unauthenticated,
         support: None,
         version: None,
+      },
+    );
+  }
+
+  #[tokio::test]
+  async fn open_failure() {
+    let fixture = Fixture::open(
+      Acp::default(),
+      vec![Fixture::harness(
+        "foo",
+        &[("FAKE_AGENT_ERROR", r#"{"code":-32603,"message":"bar"}"#)],
+      )],
+      Timing::default(),
+    );
+
+    let (_, run) = delegation(&fixture, "foo", "foo").await;
+
+    let state = fixture
+      .wait(|state| matches!(state.runs()[&run].state, RunState::Failed { .. }))
+      .await;
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Failed {
+        message: "failed to open session with `foo`: agent returned error \
+                  for `session/new`: bar"
+          .into(),
       },
     );
   }

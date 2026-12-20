@@ -1904,6 +1904,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::errors`
 - `crates/mikage-provider-acp/src/acp.rs::open_error`
+- `crates/mikage-orchestration/src/orchestrator.rs::open_failure` (a run that
+  cannot open its session fails with the cause)
 - `crates/mikage-orchestration/src/orchestrator.rs::resume` (the previous
   session of the same thread is loaded)
 - `crates/mikage-provider-acp/src/acp.rs::conformance` (resume, capabilities)
