@@ -107,6 +107,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("automation-setup", |s| detached(s, automation_setup)),
   ("automations", |s| detached(s, automations)),
   ("automations-empty", |s| detached(s, automations_empty)),
+  ("automations-picker", |s| detached(s, automations_picker)),
   ("commit", |s| detached(s, commit)),
   ("defaults", |s| detached(s, defaults)),
   ("demo", |s| detached(s, demo)),
@@ -283,7 +284,11 @@ pub(crate) fn automation_setup(s: &mut State) {
     s,
     unix_ms(),
     session,
-    &AutomationDraft::setup(request),
+    &AutomationDraft::setup(
+      request,
+      &s.model.settings().harness(Some(project)),
+      &BTreeMap::new(),
+    ),
     Some((
       RunState::Completed {
         stop_reason: StopReason::EndTurn,
@@ -326,6 +331,12 @@ pub(crate) fn automations_empty(s: &mut State) {
   populate(s);
 
   s.select(Selection::Automations);
+}
+
+pub(crate) fn automations_picker(s: &mut State) {
+  automations(s);
+
+  s.picker = true;
 }
 
 pub(crate) fn commit(s: &mut State) {

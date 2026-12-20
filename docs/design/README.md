@@ -542,9 +542,11 @@ hero shows. Inbox opens the Inbox view (9.19) and carries, on the right, a count
 anything needs you: 18 tall, `radius-full`, padding 0×6, `blush` on `blush.wash`; with nothing
 waiting but something working, the working count in `mono-sm` `ink.tertiary` instead.
 Automations opens the automations view in the main pane, in a 720 column: "Automations",
-then a prompt box styled as the hero's composer card ("Describe what should run and when…",
-the project as a chip, the default harness in `ink.tertiary`, a 32 round send button), then
-three example chips with a `line` ring that fill the box. Sending starts a thread whose agent
+then the hero's composer (9.22) at the column's width, with its own draft: placeholder
+"Describe what should run and when…", attach, the model picker chip with its full popover and
+the 32 round send button in the card, and under it the project as a folder chip in place of
+"New worktree", then the permission chip. It shows no branch chip, since an automation has no
+base branch, and no slash menu. Then three example chips with a `line` ring that fill the box. Sending starts a thread whose agent
 sets the automation up with its tools. Under "Scheduled", one bordered list on the page
 background, a row per automation with its title, prompt and schedule line, a switch and a "…"
 menu (Edit, which opens a thread to change it, Edit manually, Run now, Delete). The manual
@@ -1514,7 +1516,7 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
   `question-answered`, `failed`,
-  `offline`, `inbox`, `automations`, `no-projects`, `palette`, `inspector`, `picker`, `picker-setup`,
+  `offline`, `inbox`, `automations`, `automations-picker`, `no-projects`, `palette`, `inspector`, `picker`, `picker-setup`,
   `sidebar` (grouped, one project collapsed) and `sidebar-flat`.
   Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.
 - Headless tests drive components by key (`runtime.find("approval-{id}/allow-once")`) and assert

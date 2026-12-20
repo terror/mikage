@@ -116,7 +116,7 @@ impl State {
   pub(crate) fn active(&self) -> HarnessName {
     self
       .locked()
-      .or(self.harness.as_ref())
+      .or(self.choices().0)
       .cloned()
       .unwrap_or_else(|| self.model.settings().harness(self.project()))
   }
@@ -175,9 +175,11 @@ impl State {
     &mut self,
     attachments: impl IntoIterator<Item = Attachment>,
   ) {
+    let staged = self.staged_mut();
+
     for attachment in attachments {
-      if !self.attachments.contains(&attachment) {
-        self.attachments.push(attachment);
+      if !staged.contains(&attachment) {
+        staged.push(attachment);
       }
     }
   }
@@ -419,6 +421,30 @@ impl State {
     }
   }
 
+  fn choices(&self) -> (Option<&HarnessName>, &BTreeMap<String, String>) {
+    if self.selection == Selection::Automations {
+      (
+        self.automation_draft.harness.as_ref(),
+        &self.automation_draft.config,
+      )
+    } else {
+      (self.harness.as_ref(), &self.config)
+    }
+  }
+
+  fn choices_mut(
+    &mut self,
+  ) -> (&mut Option<HarnessName>, &mut BTreeMap<String, String>) {
+    if self.selection == Selection::Automations {
+      (
+        &mut self.automation_draft.harness,
+        &mut self.automation_draft.config,
+      )
+    } else {
+      (&mut self.harness, &mut self.config)
+    }
+  }
+
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
     self.close_palette();
 
@@ -465,8 +491,9 @@ impl State {
     value: String,
   ) {
     if self.locked().is_none() && self.active() != harness {
-      self.harness = Some(harness);
-      self.config.clear();
+      let (chosen, config) = self.choices_mut();
+      *chosen = Some(harness);
+      config.clear();
     }
 
     self.configure(option, value);
@@ -638,7 +665,7 @@ impl State {
 
   pub(crate) fn configure(&mut self, option: String, value: String) {
     let Some(thread) = self.thread() else {
-      self.config.insert(option, value);
+      self.choices_mut().1.insert(option, value);
       return;
     };
 
@@ -658,8 +685,9 @@ impl State {
       .any(|change| change.key != SettingKey::Reprobe);
 
     if self.request(Request::Settings(changes)) && defaults {
-      self.harness = None;
-      self.config.clear();
+      let (harness, config) = self.choices_mut();
+      *harness = None;
+      config.clear();
     }
   }
 
@@ -693,7 +721,9 @@ impl State {
   }
 
   pub(crate) fn detach(&mut self, attachment: &Attachment) {
-    self.attachments.retain(|candidate| candidate != attachment);
+    self
+      .staged_mut()
+      .retain(|candidate| candidate != attachment);
   }
 
   pub(crate) fn diff_scope(&self, thread: ThreadId) -> Scope {
@@ -909,6 +939,14 @@ impl State {
       .favorites
       .iter()
       .any(|favorite| favorite.harness == *harness && favorite.model == model)
+  }
+
+  pub(crate) fn field(&self) -> &'static str {
+    if self.selection == Selection::Automations {
+      "automation-request"
+    } else {
+      "composer"
+    }
   }
 
   pub(crate) fn fit_inspector(&self, window: f32) -> f32 {
@@ -1495,7 +1533,7 @@ impl State {
     } else {
       let mut config =
         self.model.settings().config(self.project(), &self.active());
-      config.extend(self.config.clone());
+      config.extend(self.choices().1.clone());
       config
     };
 
@@ -1705,9 +1743,11 @@ impl State {
 
   pub(crate) fn project(&self) -> Option<ProjectId> {
     match self.selection {
-      Selection::Automations | Selection::Inbox => {
-        self.projects().first().copied()
-      }
+      Selection::Automations => self
+        .automation_draft
+        .project
+        .or_else(|| self.projects().first().copied()),
+      Selection::Inbox => self.projects().first().copied(),
       Selection::None | Selection::Project(_) => self.hero(),
       Selection::Thread(thread) => self
         .model
@@ -2351,33 +2391,34 @@ impl State {
       return;
     }
 
-    let Some(project) =
-      self.automation_draft.project.or_else(|| self.project())
-    else {
+    let Some(project) = self.project() else {
       return;
     };
 
-    let text = AutomationDraft::setup(&request);
+    let harness = self.active();
+
+    let (_, options) = self.options();
+
+    let text = AutomationDraft::setup(&request, &harness, &options);
 
     if let Err(error) = text.parse::<PromptText>() {
       self.error = Some(Self::unsent_notice(&error));
       return;
     }
 
-    let harness = self.model.settings().harness(Some(project));
-
     let created = self.request(Request::Create {
       base: None,
-      config: BTreeMap::new(),
+      config: self.automation_draft.config.clone(),
       harness,
       project,
       prompt: Prompt {
-        attachments: Vec::new(),
+        attachments: self.automation_draft.attachments.clone(),
         text,
       },
     });
 
     if created {
+      self.automation_draft.attachments.clear();
       self.automation_draft.prompt = TextEdit::default();
     }
   }
@@ -2458,6 +2499,22 @@ impl State {
       ),
       Scope::Turn { run } => Source::Remote(DiffScope::Turn { run }),
       Scope::Uncommitted => Source::Remote(DiffScope::Uncommitted),
+    }
+  }
+
+  pub(crate) fn staged(&self) -> &[Attachment] {
+    if self.selection == Selection::Automations {
+      &self.automation_draft.attachments
+    } else {
+      &self.attachments
+    }
+  }
+
+  fn staged_mut(&mut self) -> &mut Vec<Attachment> {
+    if self.selection == Selection::Automations {
+      &mut self.automation_draft.attachments
+    } else {
+      &mut self.attachments
     }
   }
 
@@ -2632,7 +2689,7 @@ impl State {
   pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {
     if self.picker {
       self.picker = false;
-      tx.focus("composer", false);
+      tx.focus(self.field(), false);
       return;
     }
 
@@ -2756,7 +2813,8 @@ impl State {
       .into_iter()
       .chain(
         self
-          .config
+          .choices()
+          .1
           .iter()
           .filter(|(option, value)| saved.get(*option) != Some(*value))
           .map(|(option, value)| {
@@ -3411,11 +3469,20 @@ pub(crate) mod tests {
 
     state.set_up_automation();
 
+    state.choose_model("foo".parse().unwrap(), "model".into(), "bar".into());
+
+    state.choose_model("foo".parse().unwrap(), "mode".into(), "baz".into());
+
     state.automation_draft.prompt = TextEdit::new(" foo ");
 
     state.set_up_automation();
 
     assert_eq!(state.automation_draft.prompt.text, "");
+
+    assert_eq!(
+      (state.harness.clone(), state.config.clone()),
+      (None, BTreeMap::new())
+    );
 
     state.change_automation(automation);
 
@@ -3452,12 +3519,27 @@ pub(crate) mod tests {
         },
         Request::Create {
           base: None,
-          config: BTreeMap::new(),
-          harness: state.model.settings().harness(state.project()),
+          config: [
+            ("mode".into(), "baz".into()),
+            ("model".into(), "bar".into()),
+          ]
+          .into(),
+          harness: "foo".parse().unwrap(),
           project: state.project().unwrap(),
           prompt: Prompt {
             attachments: Vec::new(),
-            text: AutomationDraft::setup("foo"),
+            text: "foo\n\nSet this up as an automation with your \
+                   create_automation tool: pick the schedule (cron in the \
+                   server's local time, an interval or once), a short title, \
+                   and a prompt that does the work on its own each run. Runs \
+                   post in this thread unless each one should start fresh in \
+                   its own worktree (this_thread: false). Pass harness: \
+                   \"foo\" and options: {\"mode\":\"baz\",\"model\":\"bar\"} \
+                   so each run uses the harness, model and permissions I \
+                   picked. Then confirm the title and schedule back to me in \
+                   a sentence or two. Don't do the work now unless I ask for \
+                   a dry run."
+              .into(),
           },
         },
         Request::Create {

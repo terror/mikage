@@ -69,7 +69,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
         .max_w(WIDTH)
         .gap(space::SPACE_3)
         .child(settings::heading(theme, "Automations"))
-        .child(describe(s, theme))
+        .child(composer::composer(s, theme, now))
         .child(examples(theme))
         .children(list),
     )
@@ -412,115 +412,6 @@ pub(crate) fn dialog(
   )
 }
 
-fn describe(s: &State, theme: &Theme) -> El {
-  let p = theme.palette;
-
-  let draft = &s.automation_draft;
-
-  let project = draft.project.or_else(|| s.project());
-
-  let field = text_input(&draft.prompt, typography::BODY)
-    .key("automation-request")
-    .label("Describe an automation")
-    .placeholder("Describe what should run and when…", p.ink_tertiary)
-    .color(p.ink)
-    .w_full()
-    .return_inserts_newline(s.send_key == SendKey::CommandEnter)
-    .on_edit(|s: &mut State| &mut s.automation_draft.prompt)
-    .on_submit(|s: &mut State, _| s.set_up_automation());
-
-  let projects = s.projects().into_iter().fold(PopupMenu::new(), |menu, id| {
-    menu.item(
-      PopupItem::new(id.to_string(), name(s, id)).checked(project == Some(id)),
-    )
-  });
-
-  let target = project.map(|project| {
-    chip::chip(
-      theme,
-      Some(&glyph::FOLDER),
-      name(s, project),
-      typography::UI,
-      p.ink_tertiary,
-    )
-    .key("automation-request-project")
-    .max_w(200.0)
-    .help("Project to set it up in")
-    .on_press(move |_: &mut State, tx: &mut Tx| {
-      tx.popup_menu(
-        projects.clone(),
-        "automation-request-project",
-        |s: &mut State, picked, _| {
-          if let Some(project) =
-            picked.and_then(|picked| picked.parse::<ProjectId>().ok())
-          {
-            s.automation_draft.project = Some(project);
-          }
-        },
-      );
-    })
-  });
-
-  let harness = project.map(|project| {
-    text(s.label(&s.model.settings().harness(Some(project))))
-      .key("automation-request-harness")
-      .font(typography::UI)
-      .color(p.ink_tertiary)
-      .px(space::SPACE_1_5)
-  });
-
-  let send = el()
-    .key("automation-submit")
-    .size(32.0, 32.0)
-    .center()
-    .radius(radius::FULL)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT);
-
-  let send = if draft.prompt.text.trim().is_empty() {
-    send
-      .fill(p.keycap)
-      .child(icon(&glyph::ARROW_UP, 14.0).color(p.ink_disabled))
-  } else {
-    send
-      .fill(p.primary)
-      .hover_fill(p.primary_hover)
-      .press_fill(p.primary_press)
-      .press_scale(motion::PRESS)
-      .label("Set up automation")
-      .help("Set up automation")
-      .child(icon(&glyph::ARROW_UP, 14.0).color(p.on_primary))
-      .on_press(|s: &mut State| s.set_up_automation())
-  };
-
-  col()
-    .key("automation-describe")
-    .w_full()
-    .radius(radius::XL)
-    .fill(p.surface_float)
-    .elevate(&shadow::float(theme.dark))
-    .child(
-      col()
-        .w_full()
-        .pt(space::SPACE_4)
-        .px(space::SPACE_4)
-        .pb(space::SPACE_2)
-        .child(auto_grow(field, 2, 6)),
-    )
-    .child(
-      row()
-        .w_full()
-        .h(40.0)
-        .px(space::SPACE_2)
-        .pb(space::SPACE_2)
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .children(target)
-        .child(el().grow(1.0))
-        .children(harness)
-        .child(send),
-    )
-}
-
 fn entry(
   s: &State,
   theme: &Theme,
@@ -698,7 +589,7 @@ fn labelled(theme: &Theme, label: &str, content: El) -> El {
     .child(content)
 }
 
-fn name(s: &State, project: ProjectId) -> String {
+pub(crate) fn name(s: &State, project: ProjectId) -> String {
   s.model
     .projects()
     .get(&project)

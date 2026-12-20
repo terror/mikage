@@ -1,5 +1,7 @@
 use super::*;
 
+const DESCRIBE: &str = "Describe what should run and when…";
+
 const PLACEHOLDER: &str = "Ask anything. @ files, / commands";
 
 pub(crate) const WIDTH: f32 = 652.0;
@@ -104,30 +106,54 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
+fn edited(s: &mut State) -> &mut TextEdit {
+  if s.selection == Selection::Automations {
+    &mut s.automation_draft.prompt
+  } else {
+    &mut s.composer
+  }
+}
+
 fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   let p = theme.palette;
 
-  let draft = !s.composer.text.trim().is_empty();
+  let automating = s.selection == Selection::Automations;
+
+  let (edit, label, verb, key) = if automating {
+    (
+      &s.automation_draft.prompt,
+      "Describe an automation",
+      "Set up automation",
+      "automation-submit",
+    )
+  } else {
+    (&s.composer, "Prompt", "Send", "send")
+  };
+
+  let draft = !edit.text.trim().is_empty();
 
   let pending = s.thread().and_then(|thread| s.pending(thread));
 
   let question = s.question().map(|(id, approval)| (id, approval.input));
 
-  let placeholder = match (s.offline(), question, pending) {
+  let placeholder = match (s.offline(), automating, question, pending) {
     (true, ..) => "Offline. Your draft is kept.",
-    (false, Some((_, true)), ..) => "Type your answer",
-    (false, Some((_, false)), ..) => "Choose an option above",
-    (false, None, Some(_)) => "Send feedback to decline this request",
-    (false, None, None) => PLACEHOLDER,
+    (false, true, ..) => DESCRIBE,
+    (false, false, Some((_, true)), _) => "Type your answer",
+    (false, false, Some((_, false)), _) => "Choose an option above",
+    (false, false, None, Some(_)) => "Send feedback to decline this request",
+    (false, false, None, None) => PLACEHOLDER,
   };
 
-  let attachments = (!s.attachments.is_empty()).then(|| {
+  let staged = s.staged();
+
+  let attachments = (!staged.is_empty()).then(|| {
     col()
       .key("attachments")
       .w_full()
       .gap(space::SPACE_1)
       .mb(space::SPACE_3)
-      .children(s.attachments.iter().enumerate().map(|(index, attachment)| {
+      .children(staged.iter().enumerate().map(|(index, attachment)| {
         let directory = attachment
           .path()
           .parent()
@@ -176,14 +202,14 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
       }))
   });
 
-  let field = text_input(&s.composer, typography::BODY)
-    .key("composer")
-    .label("Prompt")
+  let field = text_input(edit, typography::BODY)
+    .key(s.field())
+    .label(label)
     .placeholder(placeholder, p.ink_tertiary)
     .color(p.ink)
     .w_full()
     .return_inserts_newline(s.send_key == SendKey::CommandEnter)
-    .on_edit(|s: &mut State| &mut s.composer)
+    .on_edit(edited)
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
   let answering = question.is_some_and(|(_, input)| input);
@@ -238,7 +264,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
             p.ink_secondary,
           )
         }))
-        .child(send(theme, state, running, s.send_key).key("send")),
+        .child(send(theme, state, running, s.send_key, verb).key(key)),
     )
 }
 
@@ -248,6 +274,10 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
   const ROWS: usize = 9;
 
   let p = theme.palette;
+
+  if s.selection == Selection::Automations {
+    return None;
+  }
 
   let completions = s.completions()?;
 
@@ -471,6 +501,7 @@ fn options(s: &State, theme: &Theme) -> El {
     .gap(space::SPACE_1)
     .center_y()
     .children(worktree)
+    .children(project(s, theme))
     .child(el().grow(1.0))
     .children(branch(s, theme))
     .children(permissions::permissions(
@@ -479,6 +510,50 @@ fn options(s: &State, theme: &Theme) -> El {
       typography::UI,
       p.ink_tertiary,
     ))
+}
+
+fn project(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
+
+  if s.selection != Selection::Automations {
+    return None;
+  }
+
+  let project = s.project()?;
+
+  let menu = s.projects().into_iter().fold(PopupMenu::new(), |menu, id| {
+    menu.item(
+      PopupItem::new(id.to_string(), automations::name(s, id))
+        .checked(id == project),
+    )
+  });
+
+  Some(
+    chip::chip(
+      theme,
+      Some(&glyph::FOLDER),
+      automations::name(s, project),
+      typography::UI,
+      p.ink_tertiary,
+    )
+    .key("automation-request-project")
+    .max_w(200.0)
+    .help("Project to set it up in")
+    .hover_fill(p.fill_hover)
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      tx.popup_menu(
+        menu.clone(),
+        "automation-request-project",
+        |s: &mut State, picked, _| {
+          if let Some(project) =
+            picked.and_then(|picked| picked.parse::<ProjectId>().ok())
+          {
+            s.automation_draft.project = Some(project);
+          }
+        },
+      );
+    }),
+  )
 }
 
 fn question(s: &State, theme: &Theme) -> Option<El> {
@@ -606,6 +681,7 @@ fn send(
   state: SendState,
   running: Option<RunId>,
   key: SendKey,
+  verb: &str,
 ) -> El {
   let p = theme.palette;
 
@@ -646,8 +722,8 @@ fn send(
       .hover_fill(p.primary_hover)
       .press_fill(p.primary_press)
       .press_scale(motion::PRESS)
-      .label("Send")
-      .help(format!("Send  {}", glyph(key.send())))
+      .label(verb)
+      .help(format!("{verb}  {}", glyph(key.send())))
       .child(arrow(p.on_primary))
       .on_press(submit),
     (SendState::Stop, Some(run)) => button
@@ -670,6 +746,11 @@ fn send(
 }
 
 fn submit(s: &mut State, tx: &mut Tx) {
+  if s.selection == Selection::Automations {
+    s.set_up_automation();
+    return;
+  }
+
   if s.composer.text.trim().is_empty() {
     return;
   }

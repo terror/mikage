@@ -4,12 +4,13 @@ const SETUP: &str = "Set this up as an automation with your \
   create_automation tool: pick the schedule (cron in the server's local time, \
   an interval or once), a short title, and a prompt that does the work on its \
   own each run. Runs post in this thread unless each one should start fresh \
-  in its own worktree (this_thread: false). Then confirm the title and \
-  schedule back to me in a sentence or two. Don't do the work now unless I \
-  ask for a dry run.";
+  in its own worktree (this_thread: false).";
 
 #[derive(Debug, Default)]
 pub(crate) struct AutomationDraft {
+  pub(crate) attachments: Vec<Attachment>,
+  pub(crate) config: BTreeMap<String, String>,
+  pub(crate) harness: Option<HarnessName>,
   pub(crate) project: Option<ProjectId>,
   pub(crate) prompt: TextEdit,
 }
@@ -37,10 +38,28 @@ impl AutomationDraft {
   }
 
   pub(crate) fn request(text: &str) -> Option<&str> {
-    text.strip_suffix(SETUP)?.strip_suffix("\n\n")
+    text
+      .split_once(SETUP)
+      .and_then(|(request, _)| request.strip_suffix("\n\n"))
   }
 
-  pub(crate) fn setup(request: &str) -> String {
-    format!("{}\n\n{SETUP}", request.trim())
+  pub(crate) fn setup(
+    request: &str,
+    harness: &HarnessName,
+    options: &BTreeMap<String, String>,
+  ) -> String {
+    let options = if options.is_empty() {
+      String::new()
+    } else {
+      format!(" and options: {}", json!(options))
+    };
+
+    format!(
+      "{}\n\n{SETUP} Pass harness: \"{harness}\"{options} so each run uses \
+       the harness, model and permissions I picked. Then confirm the title and \
+       schedule back to me in a sentence or two. Don't do the work now unless \
+       I ask for a dry run.",
+      request.trim(),
+    )
   }
 }

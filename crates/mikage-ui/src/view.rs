@@ -1289,6 +1289,16 @@ mod tests {
 
     assert_ne!(runtime.find("automation-request"), None);
 
+    press(&mut runtime, "model-picker");
+
+    assert_ne!(runtime.find("model-menu"), None);
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
+
+    runtime.invalidate();
+
+    runtime.frame(1.0 / 60.0);
+
     press(&mut runtime, "inbox");
 
     assert_eq!(runtime.state.selection, Selection::Inbox);

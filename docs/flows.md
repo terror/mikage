@@ -3207,21 +3207,27 @@ Behaviour:
 
 - The sidebar's `automations` row and the `Open automations` palette action
   open `automations` in the main pane under the header `Automations`: a
-  heading `Automations`, then `automation-describe`, a prompt box
-  (`automation-request`, placeholder `Describe what should run and when…`)
-  with the project it sets up in (`automation-request-project`, a menu of
-  projects; default: the first project), that project's default harness
-  (`automation-request-harness`) and `automation-submit`, then three
-  example chips (`automation-example-N`: `Every weekday at 9am, summarise
+  heading `Automations`, then the hero's composer (`composer-card`) with a
+  draft of its own: `automation-request` (placeholder `Describe what should
+  run and when…`), `attach` (`app.composer.attach`), `model-picker` (`app.picker`,
+  choosing for this box only) and `automation-submit` (`Set up
+  automation`); under the card the project it sets up in
+  (`automation-request-project`, a menu of projects; default: the first
+  project) and `permissions` (`app.composer.permissions`). There is no
+  branch chip and no slash menu. Then three example chips (`automation-example-N`: `Every weekday at 9am, summarise
   yesterday's commits`, `Every hour, check CI on master and fix failures`,
   `Every Monday, update dependencies and open a PR`) that fill the box.
 - `automation-submit` (or the send key in the box) starts a thread in that
-  project with its default harness and settings (`thread.create`) and opens
-  it. The first prompt is the request, a blank line, then instructions: set
-  it up with `create_automation` (`mcp.create_automation`), post runs in
-  this thread unless each should start fresh (`this_thread: false`), confirm
-  the title and schedule, and do the work now only for a dry run. The box
-  empties; an empty box sends nothing.
+  project (`thread.create`) with the harness and options picked in the box,
+  as the hero applies its picks, and its attachments, and opens it. The first
+  prompt is the request, a blank line, then instructions: set it up with
+  `create_automation` (`mcp.create_automation`), post runs in this thread
+  unless each should start fresh (`this_thread: false`), pass the picked
+  harness and options (`Pass harness: "NAME" and options: {…}`, the
+  settings' values with the picks over them; no options when there are none)
+  so runs use them, confirm the title and schedule, and do the work now only
+  for a dry run. The box and its attachments empty; an empty box sends
+  nothing.
 - Under `Scheduled`, one bordered list on the page background, one row per
   automation in id order (`automation-ID`): its title, the first line of its
   prompt, and a line joining the schedule in words (`Every 6 hours`, `Daily
@@ -3264,19 +3270,20 @@ Behaviour:
 - The web demo seeds three automations, one skipped and one paused, and answers
   every action, edits included.
 
-Verify: `--scene automations`, `automations-empty`, `automation-setup` and
-`automation-edit`; UI script: tap `automation-example-0`, tap
+Verify: `--scene automations`, `automations-empty`, `automations-picker`,
+`automation-setup` and `automation-edit`; UI script: tap `automation-example-0`, tap
 `automation-submit`: the app opens a new thread whose first message starts
 `Every weekday at 9am, summarise yesterday's commits`.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::automation` (setting up and changing
-  through a thread, the form's edit and errors)
+- `crates/mikage-ui/src/state.rs::automation` (setting up with the picked
+  harness and options and changing through a thread, the form's edit and
+  errors)
 - `crates/mikage-ui/src/automation_form.rs::clock`
 - `crates/mikage-ui/src/automation_form.rs::schedule` (a cron opens as
   `At a time` or `Cron` and saves unchanged)
-- `crates/mikage-ui/src/view.rs::nav`
+- `crates/mikage-ui/src/view.rs::nav` (the picker opens from the box)
 - `crates/mikage-ui/src/component/automations.rs::words`
 - `crates/mikage-ui/src/component/automations.rs::upcoming`
 
