@@ -24,9 +24,9 @@ impl Stage {
       .map(|(id, _)| *id)
   }
 
-  pub(crate) fn advance(&mut self, run: RunId) -> Option<(RunId, u64)> {
-    if let Some(delay) = self.step(run) {
-      return Some((run, delay));
+  pub(crate) fn advance(&mut self, run: RunId) -> Option<Wake> {
+    if let Some(wake) = self.step(run) {
+      return Some(wake);
     }
 
     let thread = self.model.runs().get(&run)?.thread;
@@ -39,7 +39,7 @@ impl Stage {
     action: AutomationAction,
     id: AutomationId,
     now: i64,
-  ) -> Option<(RunId, u64)> {
+  ) -> Option<Wake> {
     let automation = self.model.automations().get(&id)?.clone();
 
     let next = automation
@@ -75,13 +75,13 @@ impl Stage {
           now,
         )?;
 
-        let thread = self.model.runs().get(&started.0)?.thread;
+        let thread = self.model.runs().get(&started.run)?.thread;
 
         self.emit(
           Event::AutomationTriggered {
             id,
             next,
-            run: started.0,
+            run: started.run,
             thread,
           },
           now,
@@ -94,7 +94,15 @@ impl Stage {
     None
   }
 
-  fn cancel(&mut self, run: RunId, now: i64) -> Option<(RunId, u64)> {
+  fn branches(&self, project: ProjectId) {
+    self.outbox.send(Message::Branches(
+      project,
+      script::BRANCHES.map(String::from).to_vec(),
+      Some(script::BRANCHES[0].into()),
+    ));
+  }
+
+  fn cancel(&mut self, run: RunId, now: i64) -> Option<Wake> {
     self.scripts.remove(&run);
 
     let data = self.model.runs().get(&run)?;
@@ -125,16 +133,11 @@ impl Stage {
       );
     }
 
-    let transcript = self.streams.remove(&run).unwrap_or_default();
-
-    self.emit(
-      Event::RunCompleted {
-        id: run,
-        stop_reason: StopReason::Cancelled,
-        transcript,
-      },
-      now,
-    );
+    self.settle(run, now, |transcript| Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::Cancelled,
+      transcript,
+    });
 
     self.promote(thread, now)
   }
@@ -172,6 +175,14 @@ impl Stage {
       },
       now,
     );
+  }
+
+  fn close(&mut self, sessions: Vec<SessionId>, thread: ThreadId, now: i64) {
+    for id in sessions {
+      self.emit(Event::SessionEnded { id }, now);
+    }
+
+    self.emit(Event::ThreadClosed { id: thread }, now);
   }
 
   fn commit(
@@ -215,6 +226,23 @@ impl Stage {
     }
   }
 
+  fn configure(
+    &mut self,
+    option: String,
+    thread: ThreadId,
+    value: String,
+    now: i64,
+  ) {
+    self.emit(
+      Event::ThreadConfigured {
+        id: thread,
+        option,
+        value,
+      },
+      now,
+    );
+  }
+
   fn create(
     &mut self,
     base: Option<String>,
@@ -223,7 +251,7 @@ impl Stage {
     project: ProjectId,
     prompt: Prompt,
     now: i64,
-  ) -> Option<(RunId, u64)> {
+  ) -> Option<Wake> {
     let thread = ThreadId::generate();
 
     let title = prompt
@@ -297,6 +325,17 @@ impl Stage {
     );
   }
 
+  fn diff_files(&self, thread: ThreadId, options: DiffOptions) {
+    let diffs = match options.scope {
+      DiffScope::Turn { run } => self.turns.get(&run),
+      DiffScope::Changes | DiffScope::Uncommitted => self.diffs.get(&thread),
+    };
+
+    let diffs = diffs.cloned().unwrap_or_default();
+
+    self.outbox.send(Message::Diff(thread, options, Ok(diffs)));
+  }
+
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
     if let Err(error) = self.model.apply(&event) {
       self.outbox.send(Message::Error(error.to_string()));
@@ -316,22 +355,15 @@ impl Stage {
     true
   }
 
-  fn end(&mut self, session: SessionId, now: i64) -> Option<(RunId, u64)> {
+  fn end(&mut self, session: SessionId, now: i64) -> Option<Wake> {
     let thread = self.model.sessions().get(&session)?.thread;
 
     if let Some(run) = self.running(session) {
-      self.scripts.remove(&run);
-
-      let transcript = self.streams.remove(&run).unwrap_or_default();
-
-      self.emit(
-        Event::RunFailed {
-          id: run,
-          message: "session ended".into(),
-          transcript,
-        },
-        now,
-      );
+      self.settle(run, now, |transcript| Event::RunFailed {
+        id: run,
+        message: "session ended".into(),
+        transcript,
+      });
     }
 
     self.emit(Event::SessionEnded { id: session }, now);
@@ -339,28 +371,21 @@ impl Stage {
     self.promote(thread, now)
   }
 
-  pub(crate) fn handle(&mut self, request: Request) -> Option<(RunId, u64)> {
+  fn files(&self, project: ProjectId, thread: Option<ThreadId>) {
+    let files = script::FILES.map(String::from).to_vec();
+    self.outbox.send(Message::Files((project, thread), files));
+  }
+
+  pub(crate) fn handle(&mut self, request: Request) -> Option<Wake> {
     let now = unix_ms();
 
     match request {
       Request::Automate { action, automation } => {
         return self.automate(action, automation, now);
       }
-      Request::Branches(project) => {
-        self.outbox.send(Message::Branches(
-          project,
-          script::BRANCHES.map(String::from).to_vec(),
-          Some(script::BRANCHES[0].into()),
-        ));
-      }
+      Request::Branches(project) => self.branches(project),
       Request::Cancel(run) => return self.cancel(run, now),
-      Request::Close { sessions, thread } => {
-        for id in sessions {
-          self.emit(Event::SessionEnded { id }, now);
-        }
-
-        self.emit(Event::ThreadClosed { id: thread }, now);
-      }
+      Request::Close { sessions, thread } => self.close(sessions, thread, now),
       Request::Commit {
         message,
         push,
@@ -370,16 +395,7 @@ impl Stage {
         option,
         thread,
         value,
-      } => {
-        self.emit(
-          Event::ThreadConfigured {
-            id: thread,
-            option,
-            value,
-          },
-          now,
-        );
-      }
+      } => self.configure(option, thread, value, now),
       Request::Create {
         base,
         config,
@@ -387,161 +403,33 @@ impl Stage {
         project,
         prompt,
       } => return self.create(base, config, harness, project, prompt, now),
-      Request::Diff(thread, options) => {
-        let diffs = match options.scope {
-          DiffScope::Turn { run } => self.turns.get(&run),
-          DiffScope::Changes | DiffScope::Uncommitted => {
-            self.diffs.get(&thread)
-          }
-        };
-
-        let diffs = diffs.cloned().unwrap_or_default();
-
-        self.outbox.send(Message::Diff(thread, options, Ok(diffs)));
-      }
+      Request::Diff(thread, options) => self.diff_files(thread, options),
       Request::EndSession(session) => return self.end(session, now),
-      Request::Files(project, thread) => {
-        let files = script::FILES.map(String::from).to_vec();
-        self.outbox.send(Message::Files((project, thread), files));
-      }
-      Request::Open(root) => {
-        let id = ProjectId::generate();
-
-        let name = root.file_name().unwrap_or(root.as_str()).to_owned();
-
-        if self.emit(Event::ProjectCreated { id, name, root }, now) {
-          self.outbox.send(Message::Select(Selection::Project(id)));
-        }
-      }
-      Request::Pin { pinned, thread } => {
-        let event = if pinned {
-          Event::ThreadPinned { id: thread }
-        } else {
-          Event::ThreadUnpinned { id: thread }
-        };
-
-        self.emit(event, now);
-      }
-      Request::Probe(harness) => {
-        let probes = self
-          .model
-          .harnesses()
-          .iter()
-          .filter(|(name, _)| {
-            harness.as_ref().is_none_or(|harness| harness == *name)
-          })
-          .map(|(name, probe)| (name.clone(), probe.clone()))
-          .collect::<Vec<(HarnessName, Probe)>>();
-
-        for (harness, probe) in probes {
-          self.emit(Event::HarnessProbed { harness, probe }, now);
-        }
-      }
-      Request::Rename { thread, title } => {
-        self.emit(Event::ThreadRenamed { id: thread, title }, now);
-      }
+      Request::Files(project, thread) => self.files(project, thread),
+      Request::Open(root) => self.open(root, now),
+      Request::Pin { pinned, thread } => self.pin(pinned, thread, now),
+      Request::Probe(harness) => self.probe(harness.as_ref(), now),
+      Request::Rename { thread, title } => self.rename(thread, title, now),
       Request::Reschedule { automation, spec } => {
-        let current = self.model.automations().get(&automation)?;
-
-        let next = if current.paused {
-          None
-        } else if current.spec.schedule == spec.schedule {
-          current.next
-        } else {
-          spec.schedule.next(Timestamp::from(now), &Utc)
-        };
-
-        self.emit(
-          Event::AutomationUpdated {
-            id: automation,
-            next,
-            spec,
-          },
-          now,
-        );
+        self.reschedule(automation, spec, now);
       }
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
       }
-      Request::Resume(thread) => {
-        self.emit(Event::QueueResumed { thread }, now);
-
-        return self.promote(thread, now);
-      }
-      Request::Rewind { run, .. } => {
-        if let Some(thread) = self.model.runs().get(&run).map(|run| run.thread)
-        {
-          self.emit(Event::ThreadRewound { run, thread }, now);
-        }
-      }
-      Request::Schedule(spec) => {
-        let next = spec.schedule.next(Timestamp::from(now), &Utc);
-
-        self.emit(
-          Event::AutomationCreated {
-            id: AutomationId::generate(),
-            next,
-            spec,
-          },
-          now,
-        );
-      }
-      Request::Scratch => {
-        let id = self.model.scratch().or_else(|| {
-          let id = ProjectId::generate();
-
-          self
-            .emit(
-              Event::ScratchCreated {
-                id,
-                root: "/scratch".into(),
-              },
-              now,
-            )
-            .then_some(id)
-        });
-
-        if let Some(id) = id {
-          self.outbox.send(Message::Select(Selection::Project(id)));
-        }
-      }
+      Request::Resume(thread) => return self.resume(thread, now),
+      Request::Rewind { run, .. } => self.rewind(run, now),
+      Request::Schedule(spec) => self.schedule(spec, now),
+      Request::Scratch => self.scratch(now),
       Request::Send {
         harness,
         interrupt,
         prompt,
         thread,
-      } => {
-        let active = interrupt.then(|| self.active(thread)).flatten();
-
-        let started = self.start(thread, harness, prompt, interrupt, now);
-
-        let promoted = active.and_then(|run| self.cancel(run, now));
-
-        return promoted.or(started);
-      }
-      Request::Settings(changes) => {
-        for change in changes {
-          self.emit(change.into(), now);
-        }
-      }
-      Request::SignIn { harness, .. } => {
-        if let Some(probe) = self.model.harnesses().get(&harness).cloned() {
-          self.emit(
-            Event::HarnessProbed {
-              harness,
-              probe: Probe {
-                status: ProbeStatus::Ready,
-                ..probe
-              },
-            },
-            now,
-          );
-        }
-      }
+      } => return self.send(harness, interrupt, prompt, thread, now),
+      Request::Settings(changes) => self.settings(changes, now),
+      Request::SignIn { harness, .. } => self.sign_in(harness, now),
       Request::Stop(run) => return self.stop(run, now),
-      Request::View { run, thread } => {
-        self.emit(Event::ThreadViewed { run, thread }, now);
-      }
+      Request::View { run, thread } => self.view(run, thread, now),
     }
 
     None
@@ -559,8 +447,22 @@ impl Stage {
     }
   }
 
-  pub(crate) fn next(&self, run: RunId) -> Option<u64> {
-    self.scripts.get(&run)?.front().map(|(delay, _)| *delay)
+  pub(crate) fn next(&self, run: RunId) -> Option<Wake> {
+    self
+      .scripts
+      .get(&run)?
+      .front()
+      .map(|(delay, _)| Wake { delay: *delay, run })
+  }
+
+  fn open(&mut self, root: Utf8PathBuf, now: i64) {
+    let id = ProjectId::generate();
+
+    let name = root.file_name().unwrap_or(root.as_str()).to_owned();
+
+    if self.emit(Event::ProjectCreated { id, name, root }, now) {
+      self.outbox.send(Message::Select(Selection::Project(id)));
+    }
   }
 
   fn paused(&self, thread: ThreadId) -> bool {
@@ -571,7 +473,31 @@ impl Stage {
       .is_some_and(|thread| thread.paused)
   }
 
-  fn promote(&mut self, thread: ThreadId, now: i64) -> Option<(RunId, u64)> {
+  fn pin(&mut self, pinned: bool, thread: ThreadId, now: i64) {
+    let event = if pinned {
+      Event::ThreadPinned { id: thread }
+    } else {
+      Event::ThreadUnpinned { id: thread }
+    };
+
+    self.emit(event, now);
+  }
+
+  fn probe(&mut self, harness: Option<&HarnessName>, now: i64) {
+    let probes = self
+      .model
+      .harnesses()
+      .iter()
+      .filter(|(name, _)| harness.is_none_or(|harness| harness == *name))
+      .map(|(name, probe)| (name.clone(), probe.clone()))
+      .collect::<Vec<(HarnessName, Probe)>>();
+
+    for (harness, probe) in probes {
+      self.emit(Event::HarnessProbed { harness, probe }, now);
+    }
+  }
+
+  fn promote(&mut self, thread: ThreadId, now: i64) -> Option<Wake> {
     if self.active(thread).is_some() || self.paused(thread) {
       return None;
     }
@@ -610,7 +536,39 @@ impl Stage {
 
     self.streams.insert(run, Transcript::default());
 
-    Some((run, self.next(run)?))
+    self.next(run)
+  }
+
+  fn rename(&mut self, thread: ThreadId, title: String, now: i64) {
+    self.emit(Event::ThreadRenamed { id: thread, title }, now);
+  }
+
+  fn reschedule(
+    &mut self,
+    automation: AutomationId,
+    spec: AutomationSpec,
+    now: i64,
+  ) {
+    let Some(current) = self.model.automations().get(&automation) else {
+      return;
+    };
+
+    let next = if current.paused {
+      None
+    } else if current.spec.schedule == spec.schedule {
+      current.next
+    } else {
+      spec.schedule.next(Timestamp::from(now), &Utc)
+    };
+
+    self.emit(
+      Event::AutomationUpdated {
+        id: automation,
+        next,
+        spec,
+      },
+      now,
+    );
   }
 
   fn resolve(
@@ -618,7 +576,7 @@ impl Stage {
     approval: ApprovalId,
     response: ApprovalResponse,
     now: i64,
-  ) -> Option<(RunId, u64)> {
+  ) -> Option<Wake> {
     let session = self.model.approvals().get(&approval)?.session;
 
     let declined = match &response {
@@ -643,7 +601,19 @@ impl Stage {
       self.scripts.insert(run, script::declined());
     }
 
-    Some((run, PAUSE))
+    Some(Wake { delay: PAUSE, run })
+  }
+
+  fn resume(&mut self, thread: ThreadId, now: i64) -> Option<Wake> {
+    self.emit(Event::QueueResumed { thread }, now);
+
+    self.promote(thread, now)
+  }
+
+  fn rewind(&mut self, run: RunId, now: i64) {
+    if let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) {
+      self.emit(Event::ThreadRewound { run, thread }, now);
+    }
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
@@ -657,7 +627,20 @@ impl Stage {
       .map(|(id, _)| *id)
   }
 
-  fn schedule(
+  fn schedule(&mut self, spec: AutomationSpec, now: i64) {
+    let next = spec.schedule.next(Timestamp::from(now), &Utc);
+
+    self.emit(
+      Event::AutomationCreated {
+        id: AutomationId::generate(),
+        next,
+        spec,
+      },
+      now,
+    );
+  }
+
+  fn schedule_thread(
     &mut self,
     run: RunId,
     prompt: String,
@@ -696,6 +679,43 @@ impl Stage {
       },
       now,
     );
+  }
+
+  fn scratch(&mut self, now: i64) {
+    let id = self.model.scratch().or_else(|| {
+      let id = ProjectId::generate();
+
+      self
+        .emit(
+          Event::ScratchCreated {
+            id,
+            root: "/scratch".into(),
+          },
+          now,
+        )
+        .then_some(id)
+    });
+
+    if let Some(id) = id {
+      self.outbox.send(Message::Select(Selection::Project(id)));
+    }
+  }
+
+  fn send(
+    &mut self,
+    harness: HarnessName,
+    interrupt: bool,
+    prompt: Prompt,
+    thread: ThreadId,
+    now: i64,
+  ) -> Option<Wake> {
+    let active = interrupt.then(|| self.active(thread)).flatten();
+
+    let started = self.start(thread, harness, prompt, interrupt, now);
+
+    let promoted = active.and_then(|run| self.cancel(run, now));
+
+    promoted.or(started)
   }
 
   fn session(
@@ -749,6 +769,40 @@ impl Stage {
     Some(id)
   }
 
+  fn settings(&mut self, changes: Vec<mikage_protocol::Change>, now: i64) {
+    for change in changes {
+      self.emit(change.into(), now);
+    }
+  }
+
+  fn settle(
+    &mut self,
+    run: RunId,
+    now: i64,
+    event: impl FnOnce(Transcript) -> Event,
+  ) {
+    self.scripts.remove(&run);
+
+    let transcript = self.streams.remove(&run).unwrap_or_default();
+
+    self.emit(event(transcript), now);
+  }
+
+  fn sign_in(&mut self, harness: HarnessName, now: i64) {
+    if let Some(probe) = self.model.harnesses().get(&harness).cloned() {
+      self.emit(
+        Event::HarnessProbed {
+          harness,
+          probe: Probe {
+            status: ProbeStatus::Ready,
+            ..probe
+          },
+        },
+        now,
+      );
+    }
+  }
+
   fn start(
     &mut self,
     thread: ThreadId,
@@ -756,7 +810,7 @@ impl Stage {
     prompt: Prompt,
     steer: bool,
     now: i64,
-  ) -> Option<(RunId, u64)> {
+  ) -> Option<Wake> {
     let Prompt { attachments, text } = prompt;
 
     let project = self.model.threads().get(&thread)?.project;
@@ -795,7 +849,7 @@ impl Stage {
     self.promote(thread, now)
   }
 
-  pub(crate) fn step(&mut self, run: RunId) -> Option<u64> {
+  pub(crate) fn step(&mut self, run: RunId) -> Option<Wake> {
     let (_, beat) = self.scripts.get_mut(&run)?.pop_front()?;
 
     let now = unix_ms();
@@ -823,22 +877,15 @@ impl Stage {
         prompt,
         schedule,
         title,
-      } => self.schedule(run, prompt, schedule, title, now),
+      } => self.schedule_thread(run, prompt, schedule, title, now),
       Beat::Complete => {
-        self.scripts.remove(&run);
-
-        let transcript = self.streams.remove(&run).unwrap_or_default();
-
         self.diff(run, now);
 
-        self.emit(
-          Event::RunCompleted {
-            id: run,
-            stop_reason: StopReason::EndTurn,
-            transcript,
-          },
-          now,
-        );
+        self.settle(run, now, |transcript| Event::RunCompleted {
+          id: run,
+          stop_reason: StopReason::EndTurn,
+          transcript,
+        });
 
         return None;
       }
@@ -848,7 +895,7 @@ impl Stage {
     self.next(run)
   }
 
-  fn stop(&mut self, run: RunId, now: i64) -> Option<(RunId, u64)> {
+  fn stop(&mut self, run: RunId, now: i64) -> Option<Wake> {
     let thread = self
       .model
       .runs()
@@ -902,6 +949,10 @@ impl Stage {
         session,
       })));
   }
+
+  fn view(&mut self, run: RunId, thread: ThreadId, now: i64) {
+    self.emit(Event::ThreadViewed { run, thread }, now);
+  }
 }
 
 #[cfg(test)]
@@ -923,7 +974,7 @@ mod tests {
       while stage.step(run).is_some() {}
     }
 
-    let (run, _) = stage
+    let run = stage
       .handle(Request::Send {
         harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
         interrupt: false,
@@ -933,7 +984,8 @@ mod tests {
         },
         thread,
       })
-      .unwrap();
+      .unwrap()
+      .run;
 
     while stage.step(run).is_some() {}
 
@@ -990,7 +1042,7 @@ mod tests {
       })
     };
 
-    let (first, _) = send(&mut stage, false).unwrap();
+    let first = send(&mut stage, false).unwrap().run;
 
     assert_eq!(send(&mut stage, false), None);
 
@@ -1012,7 +1064,7 @@ mod tests {
 
     assert_eq!(stage.handle(Request::Cancel(queued[0])), None);
 
-    let (steered, _) = send(&mut stage, true).unwrap();
+    let steered = send(&mut stage, true).unwrap().run;
 
     assert_eq!(waiting(&stage).len(), 1);
 
@@ -1058,7 +1110,7 @@ mod tests {
 
     assert!(!stopped(&mut stage, last));
 
-    let (ended, _) = send(&mut stage, false).unwrap();
+    let ended = send(&mut stage, false).unwrap().run;
 
     let session = stage.model.runs()[&ended].session.unwrap();
 

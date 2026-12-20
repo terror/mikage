@@ -3,21 +3,26 @@ use super::*;
 pub(crate) mod beat;
 pub(crate) mod script;
 pub(crate) mod stage;
+pub(crate) mod wake;
 
 #[derive(Clone)]
 pub(crate) struct Demo(Arc<Mutex<Stage>>);
 
 impl Demo {
-  fn schedule(&self, run: RunId, delay: u64) {
+  fn schedule(&self, wake: Wake) {
     let demo = self.clone();
 
-    rune::task::spawn_after("demo", Duration::from_millis(delay), move || {
-      let next = demo.0.lock().unwrap().advance(run);
+    rune::task::spawn_after(
+      "demo",
+      Duration::from_millis(wake.delay),
+      move || {
+        let next = demo.0.lock().unwrap().advance(wake.run);
 
-      if let Some((run, delay)) = next {
-        demo.schedule(run, delay);
-      }
-    })
+        if let Some(wake) = next {
+          demo.schedule(wake);
+        }
+      },
+    )
     .ok();
   }
 
@@ -37,8 +42,8 @@ impl Demo {
     for run in live {
       let next = demo.0.lock().unwrap().next(run);
 
-      if let Some(delay) = next {
-        demo.schedule(run, delay);
+      if let Some(wake) = next {
+        demo.schedule(wake);
       }
     }
   }
@@ -52,8 +57,8 @@ impl Remote for Demo {
   fn request(&self, request: Request, _: Outbox) {
     let next = self.0.lock().unwrap().handle(request);
 
-    if let Some((run, delay)) = next {
-      self.schedule(run, delay);
+    if let Some(wake) = next {
+      self.schedule(wake);
     }
   }
 }

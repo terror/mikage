@@ -17,7 +17,7 @@ use {
       send_state::SendState, settings, sidebar, stamp::Stamp, status::Status,
       step::Step, tally::Tally, terminals, transcript, work_kind::WorkKind,
     },
-    demo::{Demo, beat::Beat, stage::Stage},
+    demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
     diff_panel::DiffPanel,
     divider::Divider,
     draft::Draft,
