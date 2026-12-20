@@ -63,8 +63,15 @@ fn compact_row(
 
   let selected = s.selection == Selection::Thread(id);
 
+  let shelved = Shelf::of(thread) != Some(Shelf::Active);
+
+  let snoozed = thread.snoozed.is_some()
+    && !matches!(status, Status::NeedsYou | Status::Working);
+
   let (font, color) = if selected {
     (TITLE, p.ink_strong)
+  } else if shelved {
+    (ROW, p.ink_tertiary)
   } else if matches!(
     status,
     Status::Failed | Status::NeedsYou | Status::Stopped | Status::Unread
@@ -91,7 +98,7 @@ fn compact_row(
     .gap(space::SPACE_1_5)
     .center_y()
     .children(
-      (status != Status::Idle)
+      (status != Status::Idle && !snoozed)
         .then(|| status_glyph::status_glyph(theme, status)),
     )
     .child(meta(s, theme, id, status, now));
@@ -230,59 +237,43 @@ fn footer(s: &State, theme: &Theme) -> El {
     ))
   };
 
-  let snoozed = s.recent(Shelf::Snoozed).len();
-
-  let closed = s.recent(Shelf::Settled).len();
-
-  col()
-    .w_full()
-    .px(space::SPACE_2)
-    .pb(space::SPACE_2)
-    .children(triage::undo(s, theme, unix_ms()))
-    .children((snoozed > 0).then(|| {
-      shelf(theme, "snoozed", "Snoozed", snoozed, s.snoozed)
-        .on_press(|s: &mut State| s.snoozed = s.snoozed.toggle())
-    }))
-    .children((closed > 0).then(|| {
-      shelf(theme, "settled", "Settled", closed, s.settled)
-        .on_press(|s: &mut State| s.settled = s.settled.toggle())
-    }))
-    .child(
-      row()
-        .key("sidebar-footer")
-        .w_full()
-        .h(32.0)
-        .gap(space::SPACE_1)
-        .center_y()
-        .child(
-          icon_button::icon_button(
-            theme,
-            "settings",
-            &glyph::SETTINGS,
-            28.0,
-            "Settings  ⌘,",
-          )
-          .size(32.0, 32.0)
-          .radius(radius::MD)
-          .on_press(|s: &mut State| s.settings = Some(Pane::General)),
+  col().w_full().px(space::SPACE_2).pb(space::SPACE_2).child(
+    row()
+      .key("sidebar-footer")
+      .w_full()
+      .h(32.0)
+      .gap(space::SPACE_1)
+      .center_y()
+      .child(
+        icon_button::icon_button(
+          theme,
+          "settings",
+          &glyph::SETTINGS,
+          28.0,
+          "Settings  ⌘,",
         )
-        .child(el().grow(1.0))
-        .child(
-          row()
-            .key("connection")
-            .h(32.0)
-            .min_w(32.0)
-            .px(if connected { 0.0 } else { space::SPACE_2_5 })
-            .gap(space::SPACE_1_5)
-            .center()
-            .label(word)
-            .help(format!("{word} · {}", s.address()))
-            .child(el().size(14.0, 14.0).center().child(dot))
-            .children((!connected).then(|| {
-              text(word).font(typography::CAPTION).color(p.ink_tertiary)
-            })),
-        ),
-    )
+        .size(32.0, 32.0)
+        .radius(radius::MD)
+        .on_press(|s: &mut State| s.settings = Some(Pane::General)),
+      )
+      .child(el().grow(1.0))
+      .children(triage::undo(s, theme, unix_ms()))
+      .child(
+        row()
+          .key("connection")
+          .h(32.0)
+          .min_w(32.0)
+          .px(if connected { 0.0 } else { space::SPACE_2_5 })
+          .gap(space::SPACE_1_5)
+          .center()
+          .label(word)
+          .help(format!("{word} · {}", s.address()))
+          .child(el().size(14.0, 14.0).center().child(dot))
+          .children((!connected).then(|| {
+            text(word).font(typography::CAPTION).color(p.ink_tertiary)
+          })),
+      ),
+  )
 }
 
 fn interact(row: El, id: ThreadId) -> El {
@@ -316,7 +307,7 @@ fn meta(
       .child(
         text(SnoozeChoice::remaining(until, now))
           .font(META)
-          .color(p.ink_secondary),
+          .color(p.ink_tertiary),
       );
   }
 
@@ -698,7 +689,7 @@ pub(crate) fn sidebar(
 ) -> El {
   let p = theme.palette;
 
-  let mut list = col()
+  let list = col()
     .key("threads")
     .w_full()
     .px(space::SPACE_2)
@@ -734,37 +725,36 @@ pub(crate) fn sidebar(
 
   let snoozed = s.recent(Shelf::Snoozed);
 
-  if s.snoozed == Visibility::Shown && !snoozed.is_empty() {
-    list = list
-      .child(
-        text("Snoozed")
-          .key("snoozed-heading")
-          .font(typography::LABEL)
-          .color(p.ink_tertiary)
-          .px(space::SPACE_2_5)
-          .pt(space::SPACE_4)
-          .pb(space::SPACE_1),
-      )
-      .children(snoozed.into_iter().map(|(thread, status)| {
-        thread_row(s, theme, "thread", thread, status, now)
-      }));
-  }
+  let settled = s.recent(Shelf::Settled);
 
-  if s.settled == Visibility::Shown {
-    list = list
-      .child(
-        text("Settled")
-          .key("settled-heading")
-          .font(typography::LABEL)
-          .color(p.ink_tertiary)
-          .px(space::SPACE_2_5)
-          .pt(space::SPACE_4)
-          .pb(space::SPACE_1),
-      )
-      .children(s.recent(Shelf::Settled).into_iter().map(
-        |(thread, status)| thread_row(s, theme, "thread", thread, status, now),
-      ));
-  }
+  let list = list
+    .child(el().grow(1.0))
+    .children((!snoozed.is_empty()).then(|| {
+      shelf(theme, "snoozed", "Snoozed", snoozed.len(), s.snoozed)
+        .on_press(|s: &mut State| s.snoozed = s.snoozed.toggle())
+    }))
+    .children(
+      (s.snoozed == Visibility::Shown)
+        .then_some(snoozed)
+        .into_iter()
+        .flatten()
+        .map(|(thread, status)| {
+          compact_row(s, theme, thread, status, now, true)
+        }),
+    )
+    .children((!settled.is_empty()).then(|| {
+      shelf(theme, "settled", "Settled", settled.len(), s.settled)
+        .on_press(|s: &mut State| s.settled = s.settled.toggle())
+    }))
+    .children(
+      (s.settled == Visibility::Shown)
+        .then_some(settled)
+        .into_iter()
+        .flatten()
+        .map(|(thread, status)| {
+          compact_row(s, theme, thread, status, now, true)
+        }),
+    );
 
   col()
     .key("sidebar")
@@ -890,11 +880,6 @@ pub(crate) fn thread_row(
   };
 
   let word = match status {
-    Status::Idle | Status::Unread | Status::Stopped
-      if thread.snoozed.is_some() =>
-    {
-      "Snoozed"
-    }
     Status::Idle if thread.harness.is_none() => "New",
     status => status.word(),
   };

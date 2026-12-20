@@ -515,9 +515,11 @@ Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow
  36     Bench log replay     ◌ 0:48
   8
  32  ▣ site              ●  2   ›      collapsed: dot if one waits, hidden count
- ..
+ ..                                    shelves sink to the foot of a short list
+ 32  Snoozed  2                ⌄       snoozed shelf, open
+ 36  ▣ Tidy error types       ◷ 3h     dimmed row: chip, title, wake time
  32  Settled  14               ›       settled shelf
- 44  ⚙                  ● Connected    footer
+ 44  ⚙   Snoozed, ↶ ⌘Z to undo   ●     footer: settings, undo notice, connection
 ```
 
 **List.** Pinned threads first, then the rest grouped by project (`State::rows`): a project
@@ -584,7 +586,7 @@ automation is muted (title `ink.secondary`, glyph and line `ink.tertiary`), show
 glyph and leads with "Paused". Pressing a row opens the automation's thread, or a new thread
 in its project with "Change the automation “TITLE” " in the composer. There is no form.
 
-**Thread card.** The flat list, the Settled shelf and the hero's recent threads.
+**Thread card.** The flat list and the hero's recent threads.
 
 | Part | Spec |
 |---|---|
@@ -595,11 +597,20 @@ in its project with "Change the automation “TITLE” " in the composer. There 
 | Selected | `fill.selected`; no accent bar |
 | Secondary click | the thread menu (pin, settle, rename, copy other: thread ID, branch, path) |
 
-**Settled shelf.** "Settled  14" with a chevron above the footer; expands to the settled
-threads in the same order. Hidden when empty.
+**Shelves.** "Snoozed  2" and "Settled  14" headers at the foot of the list, pushed down
+to the footer when the list is short and scrolling with it when long: 32 tall, padding 0×10,
+the name in `label` `ink.secondary`, the count in `caption` and a 12 chevron (down when
+open). Each opens in place under its header, with no second heading: snoozed threads
+soonest to wake first, settled threads most recent first, as one-line rows with the project
+chip in the 16 slot, title 14/400 `ink.tertiary`, grouped or flat. A snoozed row's trailing
+slot is a 12 clock and the time left (`45m`, `3h`, `∞`), both `ink.tertiary`, and no
+status glyph; hover swaps it for wake and `Settle`. Hidden when empty.
 
-**Footer.** 44 tall. Left: a 32 settings icon button. Right: the connection, as a 6 dot and a
-word: `signal.connected` when connected (the word appears on hover), `signal.connecting`
+**Footer.** 44 tall. Left: a 32 settings icon button. For 5 seconds after a snooze,
+archive or unpin, the undo notice sits right-aligned before the connection, arriving on
+`motion.arrive`: "Snoozed," in `caption` `ink.tertiary`, then a 24 tall button, `radius-sm`,
+padding 0×6, a 14 undo arrow and "⌘Z to undo" in `caption` `ink.secondary`, hover
+`fill.hover`. Right: the connection, as a 6 dot and a word: `signal.connected` when connected (the word appears on hover), `signal.connecting`
 breathing (`motion.breathe`) with "Connecting…", `danger` with "Offline" or "Not
 connected". The connection dot is the one traffic-light exception to ink-only status.
 

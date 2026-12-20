@@ -2991,9 +2991,9 @@ Behaviour:
   the time since the last activity (a live clock while working or waiting).
   Pinned rows, above the groups, start with the project chip, which becomes
   `unpin-ID` on hover; children follow their parent with the same row.
-- Flat, and on the Settled shelf, each row is a card: project chip and time,
-  the title, then the status glyph and word (idle threads show their harness,
-  or `New` before the first session); children are indented.
+- Flat, each row is a card: project chip and time, the title, then the
+  status glyph and word (idle threads show their harness, or `New` before
+  the first session); children are indented.
 - Status precedence: a pending approval is `Waiting for you`; else a queued or
   running last run is `Working` (`Offline` when disconnected), or `Stopped`
   when it is queued behind a paused queue (`run.resume`); else an unread
@@ -3004,10 +3004,12 @@ Behaviour:
   else of working ones, and `automations` (`Automations`, `app.automations`).
   The selected view's row is highlighted. `search`, beside `hide-sidebar` in
   the title bar, opens the palette (`app.palette`).
-  `settled` toggles the shelf of closed threads under `settled-heading`,
-  listed in the same order, and `snoozed` the shelf of snoozed threads under
-  `snoozed-heading`, soonest to wake first (`app.sidebar.triage`). Archived
-  threads are listed only in Settings (`app.settings.archive`).
+  At the foot of the list, `snoozed` (`Snoozed N`) and `settled`
+  (`Settled N`) headers toggle their shelves, which open in place under
+  them: snoozed threads soonest to wake first (`app.sidebar.triage`), then
+  closed threads most recent first, each as a dimmed one-line row with its
+  project chip, grouped or flat. Archived threads are listed only in Settings
+  (`app.settings.archive`).
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows
   shown, in the order shown, skipping threads hidden in collapsed groups. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
 - Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
@@ -3087,9 +3089,9 @@ Behaviour:
   `settle-ID`; it opens the snooze menu: `In 1 hour`, `In 3 hours`,
   `This evening` (6 PM, while it is still ahead), `Tomorrow` (9 AM), `Next
   week` (Monday 9 AM), each with its time, then `Indefinitely`. A snoozed
-  row shows `wake-ID` (`Wake thread now`) instead, a clock and the time
-  left (`45m`, `3h`, `2d`, `∞`) as its meta and `Snoozed` as its word,
-  and moves to the `snoozed` shelf until it wakes.
+  thread moves to the `snoozed` shelf until it wakes; its row shows a
+  clock and the time left (`45m`, `3h`, `2d`, `∞`), and `wake-ID`
+  (`Wake thread now`) on hover.
 - The thread menu (`app.thread-menu`) adds `Snooze` (the same choices) or
   `Wake`, `Archive` or `Unarchive`, and `Delete…` in red; the last two
   are disabled while a run is active. The palette adds `Snooze thread` (a
@@ -3100,10 +3102,11 @@ Behaviour:
   `delete-cancel` and `delete-confirm`; Escape or `delete-scrim` cancel.
   When the open thread is deleted the app opens the newest active thread in
   its project, else the project's hero.
-- Snoozing, archiving and unpinning show `undo-notice` above the sidebar
-  footer for 5 seconds: `Snoozed,`, `Archived,` or `Unpinned,`, `undo`
-  and ⌘Z. `undo`, or ⌘Z outside a text field, restores the previous snooze
-  time (or wakes), unarchives or pins again.
+- Snoozing, archiving and unpinning fade `undo-notice` into the sidebar
+  footer, between Settings and the connection dot, for 5 seconds:
+  `Snoozed,`, `Archived,` or `Unpinned,` then `undo` (`⌘Z to undo`).
+  `undo`, or ⌘Z outside a text field, restores the previous snooze time (or
+  wakes), unarchives or pins again.
 
 Verify: `--scene triage` (snoozed shelf, undo notice), `--scene
 delete-confirm`; UI script: hover `thread-ID`, click `snooze-ID`,
@@ -3644,8 +3647,9 @@ Coverage:
 
 **`app.settings.archive`** Restore or delete archived threads.
 
-Behaviour: `settings-archive` (`Archive`) lists archived threads newest first,
-grouped under their project's name, each `archived-ID` with its title,
+Behaviour: `settings-archive` (`Archive`) lists archived threads newest first
+under `Archived threads`, grouped under their project's chip and name, each
+`archived-ID` with its title,
 `Created AGO`, `unarchive-ID` (`Unarchive`) and `delete-ID` (`Delete`,
 which asks first, `app.sidebar.triage`). With none it reads `No archived
 threads` and `Threads you archive stay here and can be restored at any

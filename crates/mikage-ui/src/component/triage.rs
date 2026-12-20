@@ -47,24 +47,37 @@ pub(crate) fn archive(s: &State, theme: &Theme) -> El {
 
   col()
     .w_full()
-    .gap(space::SPACE_6)
-    .children(projects.into_iter().map(|(project, threads)| {
-      let name = s
-        .model
-        .projects()
-        .get(&project)
-        .map_or_else(String::new, |project| project.name.clone());
+    .gap(space::SPACE_3)
+    .child(settings::heading(theme, Pane::Archive.setting()))
+    .children(projects.into_iter().enumerate().map(
+      |(index, (project, threads))| {
+        let found = s.model.projects().get(&project);
 
-      col()
-        .key(format!("archive-{project}"))
-        .w_full()
-        .gap(space::SPACE_2)
-        .child(settings::heading(theme, &name))
-        .child(settings::group(
-          theme,
-          threads.into_iter().map(|id| archived(s, theme, id, now)),
-        ))
-    }))
+        let name = found.map_or_else(String::new, |found| found.name.clone());
+
+        col()
+          .key(format!("archive-{project}"))
+          .w_full()
+          .pt(if index > 0 { space::SPACE_2 } else { 0.0 })
+          .gap(space::SPACE_2)
+          .child(
+            row()
+              .px(space::SPACE_4)
+              .gap(space::SPACE_2)
+              .center_y()
+              .child(sidebar::badge(theme, found))
+              .child(
+                text(name)
+                  .font(typography::UI_STRONG)
+                  .color(p.ink_secondary),
+              ),
+          )
+          .child(settings::group(
+            theme,
+            threads.into_iter().map(|id| archived(s, theme, id, now)),
+          ))
+      },
+    ))
 }
 
 fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
@@ -236,28 +249,46 @@ pub(crate) fn undo(s: &State, theme: &Theme, now: i64) -> Option<El> {
   Some(
     row()
       .key("undo-notice")
-      .w_full()
       .h(32.0)
-      .px(space::SPACE_2_5)
-      .gap(space::SPACE_1_5)
+      .shrink()
+      .min_w(0.0)
+      .gap(space::SPACE_0_5)
       .center_y()
-      .child(
-        text(undo.notice())
-          .font(typography::LABEL)
-          .color(p.ink_secondary),
+      .transition(
+        Transition::opacity()
+          .combined(Transition::offset(0.0, 6.0))
+          .springs(motion::pair::SETTLE),
       )
       .child(
-        text("Undo")
+        text(undo.notice())
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+          .truncate()
+          .shrink()
+          .min_w(0.0),
+      )
+      .child(
+        row()
           .key("undo")
-          .font(typography::LABEL)
-          .color(p.ink)
+          .h(24.0)
+          .px(space::SPACE_1_5)
+          .gap(space::SPACE_1)
+          .center_y()
+          .radius(radius::SM)
+          .hover_fill(p.fill_hover)
+          .press_fill(p.fill_press)
+          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .label("Undo")
+          .child(icon(&glyph::UNDO, 14.0).color(p.ink_secondary))
+          .child(
+            text("\u{2318}Z to undo")
+              .font(typography::CAPTION)
+              .color(p.ink_secondary),
+          )
           .on_press(|s: &mut State| {
             s.undo(unix_ms());
           }),
-      )
-      .child(el().grow(1.0))
-      .child(keycap::keycap(theme, &["\u{2318}", "Z"])),
+      ),
   )
 }
 
