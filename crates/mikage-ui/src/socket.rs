@@ -138,6 +138,9 @@ impl Socket {
       Request::Rename { thread, title } => {
         client.rename_thread(thread, title).await?;
       }
+      Request::Reschedule { automation, spec } => {
+        client.update_automation(automation, spec).await?;
+      }
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }

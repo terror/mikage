@@ -1,6 +1,7 @@
 use super::*;
 
 mod add;
+mod edit;
 mod list;
 mod pause;
 mod remove;
@@ -24,6 +25,8 @@ pub(crate) struct Automations {
 enum Action {
   #[command(about = "Send <PROMPT> on a schedule")]
   Add(add::Add),
+  #[command(about = "Change <AUTOMATION>'s title, prompt, schedule or harness")]
+  Edit(edit::Edit),
   #[command(about = "List automations")]
   List(list::List),
   #[command(about = "Pause <AUTOMATION>")]
@@ -42,6 +45,7 @@ impl Automations {
 
     match self.action {
       Action::Add(add) => add.run(remote).await,
+      Action::Edit(edit) => edit.run(remote).await,
       Action::List(list) => {
         list.run(&remote);
         Ok(())

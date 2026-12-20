@@ -524,8 +524,10 @@ hero (9.22, 10.2), or a thread without a project when there is none, and is sele
 hero shows. Inbox opens the Inbox view (9.19) and carries, on the right, a count pill when
 anything needs you: 18 tall, `radius-full`, padding 0×6, `blush` on `blush.wash`; with nothing
 waiting but something working, the working count in `mono-sm` `ink.tertiary` instead.
-Automations opens the automations view in the main pane: "Scheduled prompts" with
-"New automation", then one card per automation, in a 720 column.
+Automations opens the automations view in the main pane: "Automations" with a ghost
+"New automation", then one bordered list on the page background, a row per automation with
+its title, prompt and schedule line, a switch and a "…" menu, in a 720 column. The add and
+edit form is a 576 dialog over the scrim.
 
 **Thread card.**
 

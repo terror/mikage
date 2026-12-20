@@ -3,6 +3,11 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
+  #[snafu(display("automation `{id}` not found"))]
+  AutomationNotFound {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
   #[snafu(transparent)]
   Client {
     backtrace: Option<Backtrace>,

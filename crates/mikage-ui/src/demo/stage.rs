@@ -65,7 +65,7 @@ impl Stage {
 
         let started = self.create(
           None,
-          BTreeMap::new(),
+          spec.config,
           spec.harness,
           spec.project,
           Prompt {
@@ -439,6 +439,26 @@ impl Stage {
       }
       Request::Rename { thread, title } => {
         self.emit(Event::ThreadRenamed { id: thread, title }, now);
+      }
+      Request::Reschedule { automation, spec } => {
+        let current = self.model.automations().get(&automation)?;
+
+        let next = if current.paused {
+          None
+        } else if current.spec.schedule == spec.schedule {
+          current.next
+        } else {
+          spec.schedule.next(Timestamp::from(now), &Utc)
+        };
+
+        self.emit(
+          Event::AutomationUpdated {
+            id: automation,
+            next,
+            spec,
+          },
+          now,
+        );
       }
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);

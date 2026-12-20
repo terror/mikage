@@ -104,7 +104,10 @@ pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
   ("approval-held", |s| detached(s, approval_held)),
   ("attachments", |s| detached(s, attachments)),
+  ("automation-edit", |s| detached(s, automation_edit)),
+  ("automation-new", |s| detached(s, automation_new)),
   ("automations", |s| detached(s, automations)),
+  ("automations-empty", |s| detached(s, automations_empty)),
   ("commit", |s| detached(s, commit)),
   ("defaults", |s| detached(s, defaults)),
   ("demo", |s| detached(s, demo)),
@@ -215,6 +218,24 @@ pub(crate) fn attachments(s: &mut State) {
   );
 }
 
+pub(crate) fn automation_edit(s: &mut State) {
+  automations(s);
+
+  probed(s);
+
+  let id = s.model.automations().keys().nth(1).copied().unwrap();
+
+  s.edit_automation(id);
+}
+
+pub(crate) fn automation_new(s: &mut State) {
+  automations(s);
+
+  probed(s);
+
+  s.automation = AutomationForm::template(Template::Dependencies);
+}
+
 pub(crate) fn automations(s: &mut State) {
   let demo = populate(s);
 
@@ -229,6 +250,12 @@ pub(crate) fn automations(s: &mut State) {
   for event in demo::script::automations(demo.project, site, unix_ms()) {
     apply(s, &event);
   }
+
+  s.select(Selection::Automations);
+}
+
+pub(crate) fn automations_empty(s: &mut State) {
+  populate(s);
 
   s.select(Selection::Automations);
 }
@@ -767,6 +794,28 @@ fn probe(
       },
     },
   );
+}
+
+fn probed(s: &mut State) {
+  for harness in ["claude-code", "codex"] {
+    let harness = harness.parse::<HarnessName>().unwrap();
+
+    apply(
+      s,
+      &Event::HarnessProbed {
+        probe: Probe {
+          account: None,
+          auth: Vec::new(),
+          message: None,
+          options: demo::script::options(&harness),
+          status: ProbeStatus::Ready,
+          support: None,
+          version: None,
+        },
+        harness,
+      },
+    );
+  }
 }
 
 pub(crate) fn providers(s: &mut State) {

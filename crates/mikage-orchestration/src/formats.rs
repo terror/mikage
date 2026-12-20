@@ -559,6 +559,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
   );
 
   let automation = |destination, schedule| AutomationSpec {
+    config: [("foo".into(), "bar".into())].into(),
     destination,
     harness: "foo".parse().unwrap(),
     project,

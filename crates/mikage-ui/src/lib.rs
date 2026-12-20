@@ -52,6 +52,7 @@ use {
     spot::Spot,
     state::State,
     tally::Tally,
+    template::Template,
     terminal::Terminal,
     theme::{
       Theme, elevate::Elevate, motion, palette::Palette, radius, shadow, space,
@@ -190,6 +191,7 @@ mod split;
 mod spot;
 mod state;
 mod tally;
+mod template;
 mod terminal;
 mod theme;
 mod timing;

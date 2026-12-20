@@ -479,6 +479,16 @@ impl Client {
     self.done(Command::UnpinThread { thread }).await
   }
 
+  pub async fn update_automation(
+    &self,
+    automation: AutomationId,
+    spec: AutomationSpec,
+  ) -> Result {
+    self
+      .done(Command::UpdateAutomation { automation, spec })
+      .await
+  }
+
   pub async fn view_thread(&self, thread: ThreadId, run: RunId) -> Result {
     self.done(Command::ViewThread { run, thread }).await
   }

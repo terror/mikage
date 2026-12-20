@@ -35,16 +35,16 @@ Summary
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 8 | 33 | 158 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 44 | 123 | 0 | 1 | 197 |
-| [Settings](#settings) | 2 | 25 | 91 | 1 | 0 | 119 |
+| [Settings](#settings) | 5 | 28 | 84 | 2 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 95 | 250 | 562 | 17 | 35 | 959 |
+| **Total** | 98 | 253 | 555 | 18 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 62 | 161 | 160 | 3 | 3 | 389 |
-| common | 24 | 78 | 278 | 6 | 10 | 396 |
+| core | 64 | 164 | 154 | 4 | 3 | 389 |
+| common | 25 | 78 | 277 | 6 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
 Navigation
@@ -1141,15 +1141,15 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### Scheduled tasks
 
-- `partial` **Scheduled tasks list and empty state** (core). The sidebar's `Automations` row and the palette's `Open automations` open the list in the main pane (`automations`, header `Automations`): one card per automation with its title, prompt, schedule in words, next run, run count, project and harness, and `No automations yet. Schedule a prompt to run in a new thread.` when empty (crates/mikage-ui/src/component/automations.rs; flow `app.automations`). The rest of this section predates automations (`automation.create`, `automation.fire`) and needs its own audit.
-- `missing` **Task form** (core). No scheduled tasks.
-- `missing` **Destination** (core). No scheduled tasks.
-- `missing` **Workspace** (core). No scheduled tasks.
-- `missing` **Schedule types** (core). No scheduler.
-- `missing` **Gate script** (common). No scheduled tasks.
-- `missing` **Validation** (common). No scheduled tasks.
-- `missing` **Row actions** (core). No scheduled tasks.
-- `missing` **Run behaviour** (core). No scheduled tasks.
+- `done` **Scheduled tasks list and empty state** (core). The sidebar's `Automations` row and the palette's `Open automations` open the list in the main pane: a heading with `New automation`, then one bordered list with a row per automation (title, prompt, schedule in words, next run, run count, project, harness, a skipped reason) and an enable switch. With none, an empty state, three templates that open the form filled in, and `How a run works` (crates/mikage-ui/src/component/automations.rs; flow `app.automations`).
+- `partial` **Task form** (core). A 576 dialog for creating and editing: Name, Destination, Project and Harness, Prompt, Options (the harness's model, mode and effort for new threads) and Schedule, with `Create automation` or `Save automation` (flows `app.automations`, `automation.create`). Missing: the machine picker, Base branch, Gate script and an Enabled field (pausing is the row's switch).
+- `done` **Destination** (core). A new thread each run, or continue an open thread of the project, which fixes the project and harness (`automation.fire`).
+- `different` **Workspace** (core). A new-thread run always gets a fresh worktree of the project (`automation.fire`); there is no choice of running in the project's checkout or a chosen branch.
+- `partial` **Schedule types** (core). At a time (time and weekdays, saved as cron), once (an RFC 3339 time), every interval (minutes) and raw cron, evaluated in server time (`automation.create`, `automation.fire`). Missing: webhooks and a date and time picker for once.
+- `missing` **Gate script** (common). No gate script.
+- `done` **Validation** (common). The form shows the first problem under the schedule: a missing prompt, a bad time, no days, a non-numeric interval or a cron parse error (`app.automations`).
+- `partial` **Row actions** (core). The switch pauses and resumes; the `…` menu has Edit, Run now and Delete (`app.automations`, `automation.manage`). Delete does not ask to confirm.
+- `partial` **Run behaviour** (core). A due automation starts its run as a thread that shows in the sidebar, with its harness options; a run missed while the server was down is skipped with a reason (`automation.fire`). Missing: run history on the row beyond its count.
 
 ### Webhooks
 

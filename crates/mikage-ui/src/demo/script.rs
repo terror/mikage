@@ -91,6 +91,7 @@ pub(crate) fn automations(
 ) -> Vec<Event> {
   let spec = |project, title: &str, harness: &str, prompt: &str, schedule| {
     AutomationSpec {
+      config: BTreeMap::new(),
       destination: Destination::NewThread,
       harness: harness.parse().unwrap(),
       project,
@@ -121,13 +122,16 @@ pub(crate) fn automations(
     cron("0 2 * * *"),
   );
 
-  let commits_spec = spec(
-    mikage,
-    "Summarize yesterday's commits",
-    "codex",
-    "Summarize the commits merged to master yesterday for the changelog.",
-    cron("30 9 * * 1-5"),
-  );
+  let commits_spec = AutomationSpec {
+    config: [("effort".into(), "medium".into())].into(),
+    ..spec(
+      mikage,
+      "Summarize yesterday's commits",
+      "codex",
+      "Summarize the commits merged to master yesterday for the changelog.",
+      cron("30 9 * * 1-5"),
+    )
+  };
 
   let links_spec = spec(
     site,

@@ -1253,6 +1253,7 @@ impl Orchestrator {
       paused,
       spec:
         AutomationSpec {
+          config,
           destination,
           harness,
           project,
@@ -1277,6 +1278,16 @@ impl Orchestrator {
       Destination::NewThread => {
         let (thread, mut commit) =
           self.thread_created(command, project, &title, None);
+
+        commit
+          .events
+          .extend(config.into_iter().map(|(option, value)| {
+            Event::ThreadConfigured {
+              id: thread,
+              option,
+              value,
+            }
+          }));
 
         let (run, queued) = Self::queued(
           command,
@@ -6755,6 +6766,7 @@ mod tests {
     schedule: Schedule,
   ) -> AutomationSpec {
     AutomationSpec {
+      config: BTreeMap::new(),
       destination,
       harness: "foo".parse().unwrap(),
       project,
@@ -6783,20 +6795,20 @@ mod tests {
 
     let command = CommandId::generate();
 
+    let configured = AutomationSpec {
+      config: [("foo".into(), "baz".into())].into(),
+      ..spec(project, Destination::NewThread, every(1))
+    };
+
     let id = orchestrator
-      .create_automation(
-        command,
-        spec(project, Destination::NewThread, every(1)),
-      )
+      .create_automation(command, configured.clone())
       .unwrap();
 
     assert_eq!(
       orchestrator
         .execute(
           Some(command),
-          Command::CreateAutomation {
-            spec: spec(project, Destination::NewThread, every(1)),
-          },
+          Command::CreateAutomation { spec: configured },
         )
         .await
         .unwrap(),
@@ -6822,6 +6834,11 @@ mod tests {
     let thread = state.runs()[&run].thread;
 
     assert_eq!(state.threads()[&thread].title, "baz");
+
+    assert_eq!(
+      state.threads()[&thread].config,
+      [("foo".into(), "baz".into())].into(),
+    );
 
     assert_eq!(
       state.runs()[&run].origin,

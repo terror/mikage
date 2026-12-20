@@ -93,6 +93,7 @@ impl Add {
     let automation = remote
       .client
       .create_automation(AutomationSpec {
+        config: BTreeMap::new(),
         destination,
         harness,
         project,

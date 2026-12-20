@@ -16,6 +16,14 @@ impl Remote {
       .map(|(id, _)| *id)
   }
 
+  pub(crate) fn automation(&self, id: AutomationId) -> Result<&Automation> {
+    self
+      .state
+      .automations()
+      .get(&id)
+      .context(error::AutomationNotFound { id })
+  }
+
   pub(crate) async fn connect(
     server: SocketAddr,
     data: &Utf8Path,

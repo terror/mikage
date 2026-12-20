@@ -33,6 +33,7 @@ fn automation() {
       "runs": [],
       "skipped": null,
       "spec": {
+        "config": {},
         "destination": {"type": "new-thread"},
         "harness": "claude-code",
         "project": listed[0]["spec"]["project"],
@@ -43,12 +44,28 @@ fn automation() {
     }]),
   );
 
+  automation(&["edit", &id, "--cron", "0 9 * * 1-5", "--title", "baz"]);
+
+  assert_eq!(
+    serde_json::from_str::<Value>(&automation(&["list", "--json"])).unwrap()[0]
+      ["spec"],
+    json!({
+      "config": {},
+      "destination": {"type": "new-thread"},
+      "harness": "claude-code",
+      "project": listed[0]["spec"]["project"],
+      "prompt": "bar",
+      "schedule": {"type": "cron", "expression": "0 9 * * 1-5"},
+      "title": "baz",
+    }),
+  );
+
   let thread = automation(&["run", &id]).trim().to_owned();
 
   assert_eq!(
     server.show(&thread, "[EndTurn]"),
     format!(
-      "foo\n{}\n\n> bar\nbar\n[EndTurn]\n",
+      "baz\n{}\n\n> bar\nbar\n[EndTurn]\n",
       server.worktree(&thread).display(),
     ),
   );
@@ -57,7 +74,7 @@ fn automation() {
 
   assert_eq!(
     automation(&["list"]),
-    format!("{id}  paused  -                         every 60 minutes  foo\n"),
+    format!("{id}  paused  -                         cron 0 9 * * 1-5  baz\n"),
   );
 
   assert_eq!(

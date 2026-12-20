@@ -42,6 +42,10 @@ pub(crate) enum Request {
     thread: ThreadId,
     title: String,
   },
+  Reschedule {
+    automation: AutomationId,
+    spec: AutomationSpec,
+  },
   Resolve {
     approval: ApprovalId,
     response: ApprovalResponse,

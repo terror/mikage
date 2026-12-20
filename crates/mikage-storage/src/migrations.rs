@@ -9,9 +9,25 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
   Migration::Events(probe_health),
   Migration::Additive,
   Migration::Additive,
+  Migration::Events(automation_config),
 ];
 
 pub(crate) const OLDEST: i64 = 4;
+
+fn automation_config(event: &mut Value) {
+  if !matches!(
+    event["type"].as_str(),
+    Some("automation-created" | "automation-updated")
+  ) {
+    return;
+  }
+
+  if let Some(spec) = event["spec"].as_object_mut() {
+    spec
+      .entry("config")
+      .or_insert_with(|| Value::Object(serde_json::Map::new()));
+  }
+}
 
 fn probe_health(event: &mut Value) {
   if event["type"] != "harness-probed" {

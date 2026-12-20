@@ -242,17 +242,29 @@ impl State {
   }
 
   pub(crate) fn automation_harness(&self) -> HarnessName {
-    self.automation.harness.clone().unwrap_or_else(|| {
-      self.model.settings().harness(self.automation_project())
-    })
+    self
+      .automation_thread()
+      .and_then(|thread| thread.harness.clone())
+      .or_else(|| self.automation.harness.clone())
+      .unwrap_or_else(|| {
+        self.model.settings().harness(self.automation_project())
+      })
   }
 
   pub(crate) fn automation_project(&self) -> Option<ProjectId> {
     self
-      .automation
-      .project
+      .automation_thread()
+      .map(|thread| thread.project)
+      .or(self.automation.project)
       .or_else(|| self.project())
       .or_else(|| self.projects().first().copied())
+  }
+
+  fn automation_thread(&self) -> Option<&Thread> {
+    match self.automation.destination {
+      Destination::NewThread => None,
+      Destination::Thread { thread } => self.model.threads().get(&thread),
+    }
   }
 
   pub(crate) fn board(&self, now: i64) -> Vec<(Lane, ThreadId, Status)> {
@@ -679,6 +691,12 @@ impl State {
     }
 
     self.rewinding = Some(run);
+  }
+
+  pub(crate) fn edit_automation(&mut self, id: AutomationId) {
+    if let Some(automation) = self.model.automations().get(&id) {
+      self.automation = AutomationForm::edit(id, &automation.spec);
+    }
   }
 
   fn end_terminal(&mut self, id: u32) -> Option<u32> {
@@ -2277,16 +2295,24 @@ impl State {
   }
 
   pub(crate) fn submit_automation(&mut self) {
-    match self
+    let spec = match self
       .automation
       .spec(self.automation_harness(), self.automation_project())
     {
-      Ok(spec) => {
-        if self.request(Request::Schedule(spec)) {
-          self.automation = AutomationForm::default();
-        }
+      Ok(spec) => spec,
+      Err(error) => {
+        self.automation.error = Some(error);
+        return;
       }
-      Err(error) => self.automation.error = Some(error),
+    };
+
+    let request = match self.automation.editing {
+      Some(automation) => Request::Reschedule { automation, spec },
+      None => Request::Schedule(spec),
+    };
+
+    if self.request(request) {
+      self.automation = AutomationForm::default();
     }
   }
 
@@ -3040,6 +3066,21 @@ pub(crate) mod tests {
 
     state.automation.prompt = TextEdit::new("foo\nbar");
 
+    state.automation.time = TextEdit::new("25:00");
+
+    assert_eq!(
+      error(&mut state).as_deref(),
+      Some("Enter a time such as 9:00 AM."),
+    );
+
+    state.automation.time = TextEdit::new("9:00 AM");
+
+    state.automation.days = [false; 7];
+
+    assert_eq!(error(&mut state).as_deref(), Some("Pick at least one day."));
+
+    state.automation.kind = ScheduleKind::Interval;
+
     state.automation.schedule = TextEdit::new("0");
 
     assert_eq!(
@@ -3055,12 +3096,29 @@ pub(crate) mod tests {
 
     let automation = AutomationId::generate();
 
+    let edited = AutomationSpec {
+      config: [("foo".into(), "bar".into())].into(),
+      destination: Destination::NewThread,
+      harness: "foo".parse().unwrap(),
+      project: state.project().unwrap(),
+      prompt: "bar".into(),
+      schedule: Schedule::Cron {
+        expression: "30 14 * * 1,3".parse().unwrap(),
+      },
+      title: "baz".into(),
+    };
+
+    state.automation = AutomationForm::edit(automation, &edited);
+
+    state.submit_automation();
+
     state.automate(automation, AutomationAction::Pause);
 
     assert_eq!(
       *requests.lock().unwrap(),
       [
         Request::Schedule(AutomationSpec {
+          config: BTreeMap::new(),
           destination: Destination::NewThread,
           harness: state.active(),
           project: state.project().unwrap(),
@@ -3070,6 +3128,10 @@ pub(crate) mod tests {
           },
           title: "foo".into(),
         }),
+        Request::Reschedule {
+          automation,
+          spec: edited,
+        },
         Request::Automate {
           action: AutomationAction::Pause,
           automation,

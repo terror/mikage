@@ -71,6 +71,7 @@ mod tests {
     let mut state = State::default();
 
     let spec = |project: ProjectId, title: &str| AutomationSpec {
+      config: BTreeMap::new(),
       destination: Destination::NewThread,
       harness: "foo".parse().unwrap(),
       project,

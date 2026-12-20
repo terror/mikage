@@ -1146,6 +1146,7 @@ mod tests {
 
     fn spec(&self, destination: Destination) -> AutomationSpec {
       AutomationSpec {
+        config: BTreeMap::new(),
         destination,
         harness: "foo".parse().unwrap(),
         project: self.project,

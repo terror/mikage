@@ -76,6 +76,7 @@ impl CreateAutomation {
         command,
         Command::CreateAutomation {
           spec: AutomationSpec {
+            config: BTreeMap::new(),
             destination: if arguments.this_thread {
               Destination::Thread {
                 thread: caller.thread,
