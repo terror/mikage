@@ -3485,9 +3485,12 @@ impl State {
     self
       .model
       .threads()
-      .keys()
+      .iter()
       .rev()
-      .copied()
+      .filter(|(_, thread)| {
+        Shelf::of(thread).is_some_and(|shelf| shelf != Shelf::Snoozed)
+      })
+      .map(|(id, _)| *id)
       .filter(|thread| self.pending(*thread).is_some())
       .collect()
   }

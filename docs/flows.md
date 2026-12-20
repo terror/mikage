@@ -4474,7 +4474,8 @@ Behaviour:
   ⌘⌫ reject · o open`. With nothing to show it reads `All quiet.` with
   `quiet-new-thread`.
 - The approval of the waiting row under the cursor is shown inline and answered
-  with the `app.approval` keys. j and k move the cursor, o opens the thread;
+  with the `app.approval` keys. Snoozed and archived threads are not listed,
+  so the cursor and the keys never reach one. j and k move the cursor, o opens the thread;
   clicking a waiting row moves the cursor, clicking another row opens it.
 - The header shows `Inbox` and `inbox-summary` (`N working · N waiting`).
 
@@ -4482,7 +4483,7 @@ Verify: `--scene inbox`; UI script: ⌘0, j, Enter.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::inbox`
+- `crates/mikage-ui/src/view.rs::inbox` (a snoozed thread is out of reach)
 - `crates/mikage-ui/src/view.rs::nav` (`inbox`)
 
 **`app.unread`** Mark answers read.

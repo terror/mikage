@@ -1526,6 +1526,20 @@ mod tests {
       title(&state, state.thread().unwrap()),
       "Fix flaky reconnect test",
     );
+
+    state
+      .model
+      .apply(&Event::ThreadSnoozed {
+        id: state.thread().unwrap(),
+        until: Timestamp::from(unix_ms() + 60_000),
+      })
+      .unwrap();
+
+    assert!(key(&mut state, Key::Command('0'), true, false));
+
+    assert_eq!(state.attended(), None);
+
+    assert!(!key(&mut state, Key::Enter, false, false));
   }
 
   #[test]
