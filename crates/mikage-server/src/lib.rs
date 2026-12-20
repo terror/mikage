@@ -5,7 +5,7 @@ use {
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
   },
-  mikage_orchestration::Orchestrator,
+  mikage_orchestration::{Notice, Orchestrator, Subscription},
   mikage_protocol::{
     BUILD, ClientMessage, Command, CommandId, PID, Response, ServerMessage,
   },

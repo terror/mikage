@@ -64,9 +64,11 @@ impl Peer {
     id: u64,
     sender: mpsc::UnboundedSender<Outgoing>,
   ) {
-    let (tails, mut updates) = orchestrator.tail();
-
-    let (records, mut events) = match orchestrator.subscribe(after) {
+    let Subscription {
+      mut notices,
+      records,
+      tails,
+    } = match orchestrator.subscribe(after) {
       Ok(subscription) => subscription,
       Err(error) => {
         sender
@@ -95,16 +97,13 @@ impl Peer {
     }
 
     loop {
-      let message = tokio::select! {
-        event = events.recv() => event.map(ServerMessage::Event),
-        update = updates.recv() => {
-          update.map(|update| ServerMessage::Update { update })
+      let message = match notices.recv().await {
+        Ok(Notice::Event(record)) => ServerMessage::Event(record),
+        Ok(Notice::Update(update)) => ServerMessage::Update { update },
+        Err(_) => {
+          sender.send(Outgoing::Close).ok();
+          return;
         }
-      };
-
-      let Ok(message) = message else {
-        sender.send(Outgoing::Close).ok();
-        return;
       };
 
       if sender.send(Outgoing::Message(message)).is_err() {

@@ -40,7 +40,8 @@ use {
 pub use self::fixture::Fixture;
 
 pub use self::{
-  delegation::Delegation, error::Error, orchestrator::Orchestrator,
+  delegation::Delegation, error::Error, notice::Notice,
+  orchestrator::Orchestrator, subscription::Subscription,
   tool_server::ToolServer, worktree::Worktree,
 };
 
@@ -50,10 +51,12 @@ mod error;
 #[cfg(any(test, feature = "fixture"))]
 mod fixture;
 mod live;
+mod notice;
 mod orchestrator;
 mod repository;
 mod setup;
 mod stream;
+mod subscription;
 mod tool_server;
 mod worktree;
 

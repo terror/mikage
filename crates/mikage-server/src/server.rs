@@ -92,6 +92,17 @@ mod tests {
     }
   }
 
+  async fn connect(address: SocketAddr, token: &Token) -> Client {
+    let mut request = format!("ws://{address}").into_client_request().unwrap();
+
+    request.headers_mut().insert(
+      header::AUTHORIZATION,
+      format!("Bearer {token}").parse().unwrap(),
+    );
+
+    Client(tokio_tungstenite::connect_async(request).await.unwrap().0)
+  }
+
   async fn server(fixture: &Fixture) -> (SocketAddr, Token) {
     let token = Token::load_or_generate(&fixture.data).unwrap();
 
@@ -155,20 +166,66 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn ordered() {
+    let fixture = Fixture::default();
+
+    let (address, token) = server(&fixture).await;
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let session = orchestrator
+      .start_session(thread, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let mut client = connect(address, &token).await;
+
+    client
+      .send(&ClientMessage::Subscribe { after: None, id: 0 })
+      .await;
+
+    while client.recv().await
+      != (ServerMessage::Response {
+        id: 0,
+        response: Response::Done,
+      })
+    {}
+
+    let run = orchestrator.prompt(session, "flood 100").unwrap();
+
+    let mut updates = 0;
+
+    loop {
+      match client.recv().await {
+        ServerMessage::Event(Record {
+          event: Event::RunCompleted { id, .. },
+          ..
+        }) if id == run => break,
+        ServerMessage::Update { .. } => updates += 1,
+        _ => {}
+      }
+    }
+
+    assert_eq!(updates, 100);
+  }
+
+  #[tokio::test]
   async fn rpc() {
     let fixture = Fixture::default();
 
     let (address, token) = server(&fixture).await;
 
-    let mut request = format!("ws://{address}").into_client_request().unwrap();
-
-    request.headers_mut().insert(
-      header::AUTHORIZATION,
-      format!("Bearer {token}").parse().unwrap(),
-    );
-
-    let mut client =
-      Client(tokio_tungstenite::connect_async(request).await.unwrap().0);
+    let mut client = connect(address, &token).await;
 
     client
       .send(&ClientMessage::Command {

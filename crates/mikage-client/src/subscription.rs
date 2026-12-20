@@ -277,7 +277,7 @@ mod tests {
     let before = orchestrator
       .subscribe(0)
       .unwrap()
-      .0
+      .records
       .last()
       .unwrap()
       .sequence;
@@ -297,7 +297,7 @@ mod tests {
     let head = orchestrator
       .subscribe(0)
       .unwrap()
-      .0
+      .records
       .last()
       .unwrap()
       .sequence;

@@ -221,8 +221,9 @@ Behaviour:
   run that is streaming (the transcript so far), then
   `{"type":"response","id":N,"response":{"type":"done"}}`.
 - After that it forwards new events and `{"type":"update",...}` messages (one
-  per agent stream delta, see `run.stream`) as they happen.
-- A subscriber that falls more than 1024 events or updates behind is
+  per agent stream delta, see `run.stream`) as they happen, in the order the
+  server produced them, so a run's updates arrive before its `run-completed`.
+- A subscriber that falls more than 1024 events and updates behind is
   disconnected.
 - `Subscription` in `mikage-client` (used by the app and `thread watch`)
   reconnects when the connection drops and resubscribes with `after` set to
@@ -243,6 +244,7 @@ Coverage:
 - `crates/mikage-client/src/subscription.rs::gap` (a gap resubscribes after
   the last applied event; duplicates are skipped)
 - `crates/mikage-server/src/server.rs::rpc` (replay after a sequence, then live)
+- `crates/mikage-server/src/server.rs::ordered` (updates before `run-completed`)
 - `crates/mikage-orchestration/src/orchestrator.rs::subscribe`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (tails and updates)
 

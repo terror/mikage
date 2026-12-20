@@ -6,15 +6,14 @@ pub struct Orchestrator(Arc<Inner>);
 struct Inner {
   data: Utf8PathBuf,
   driver: Box<dyn Driver>,
-  events: broadcast::Sender<Record>,
   harnesses: Vec<Harness>,
   live: Mutex<HashMap<SessionId, Live>>,
+  notices: broadcast::Sender<Notice>,
   notify: Notify,
   state: watch::Sender<State>,
   store: Mutex<Store>,
   streams: Mutex<HashMap<RunId, Stream>>,
   tools: OnceLock<Arc<dyn ToolServer>>,
-  updates: broadcast::Sender<Update>,
   waiting: Mutex<HashSet<TaskId>>,
 }
 
@@ -27,8 +26,6 @@ impl Orchestrator {
 
   const DATABASE: &str = "mikage.db";
 
-  const EVENT_CAPACITY: usize = 1024;
-
   const FLUSH: Duration = Duration::from_secs(2);
 
   const LOGS: &str = "logs";
@@ -37,9 +34,9 @@ impl Orchestrator {
 
   const MAX_DEPTH: usize = 2;
 
-  const POLL: Duration = Duration::from_secs(1);
+  const NOTICE_CAPACITY: usize = 1024;
 
-  const UPDATE_CAPACITY: usize = 1024;
+  const POLL: Duration = Duration::from_secs(1);
 
   const WORKTREES: &str = "worktrees";
 
@@ -255,7 +252,7 @@ impl Orchestrator {
     self.0.state.send_replace(store.state().clone());
 
     for record in records {
-      self.0.events.send(record).ok();
+      self.0.notices.send(Notice::Event(record)).ok();
     }
 
     if enqueued {
@@ -1137,15 +1134,14 @@ impl Orchestrator {
     let orchestrator = Self(Arc::new(Inner {
       data: data.into(),
       driver: Box::new(driver),
-      events: broadcast::channel(Self::EVENT_CAPACITY).0,
       harnesses,
       live: Mutex::default(),
+      notices: broadcast::channel(Self::NOTICE_CAPACITY).0,
       notify: Notify::new(),
       state,
       store: Mutex::new(store),
       streams: Mutex::default(),
       tools: OnceLock::new(),
-      updates: broadcast::channel(Self::UPDATE_CAPACITY).0,
       waiting: Mutex::default(),
     }));
 
@@ -1867,12 +1863,12 @@ impl Orchestrator {
 
       self
         .0
-        .updates
-        .send(Update {
+        .notices
+        .send(Notice::Update(Update {
           event,
           run,
           session,
-        })
+        }))
         .ok();
 
       if let Some(index) = index {
@@ -1887,15 +1883,23 @@ impl Orchestrator {
     }
   }
 
-  pub fn subscribe(
-    &self,
-    after: u64,
-  ) -> Result<(Vec<Record>, broadcast::Receiver<Record>)> {
+  pub fn subscribe(&self, after: u64) -> Result<Subscription> {
+    let streams = self.0.streams.lock().unwrap();
+
     let store = self.0.store.lock().unwrap();
 
-    let events = self.0.events.subscribe();
-
-    Ok((store.records(after)?, events))
+    Ok(Subscription {
+      notices: self.0.notices.subscribe(),
+      records: store.records(after)?,
+      tails: streams
+        .iter()
+        .map(|(run, stream)| Tail {
+          run: *run,
+          session: stream.session,
+          transcript: stream.transcript.clone(),
+        })
+        .collect(),
+    })
   }
 
   async fn supervise(
@@ -2006,21 +2010,6 @@ impl Orchestrator {
 
       self.record(&Event::SessionEnded { id });
     }
-  }
-
-  pub fn tail(&self) -> (Vec<Tail>, broadcast::Receiver<Update>) {
-    let streams = self.0.streams.lock().unwrap();
-
-    let tails = streams
-      .iter()
-      .map(|(run, stream)| Tail {
-        run: *run,
-        session: stream.session,
-        transcript: stream.transcript.clone(),
-      })
-      .collect();
-
-    (tails, self.0.updates.subscribe())
   }
 
   fn thread(&self, id: ThreadId) -> Result<Thread> {
@@ -2307,7 +2296,11 @@ mod tests {
       .await
       .unwrap();
 
-    let (records, mut events) = orchestrator.subscribe(0).unwrap();
+    let Subscription {
+      mut notices,
+      records,
+      ..
+    } = orchestrator.subscribe(0).unwrap();
 
     assert_eq!(
       records
@@ -2317,13 +2310,15 @@ mod tests {
       [1, 2],
     );
 
-    assert_eq!(orchestrator.subscribe(2).unwrap().0, []);
+    assert_eq!(orchestrator.subscribe(2).unwrap().records, []);
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
       .unwrap();
 
-    let record = events.recv().await.unwrap();
+    let Notice::Event(record) = notices.recv().await.unwrap() else {
+      panic!("expected event");
+    };
 
     assert!(record.at.is_some());
 
@@ -2687,7 +2682,7 @@ mod tests {
 
     assert!(worktree.join(".git").exists());
 
-    let (_, mut updates) = orchestrator.tail();
+    let mut notices = orchestrator.subscribe(0).unwrap().notices;
 
     let run = orchestrator.prompt(session, "ask").unwrap();
 
@@ -2703,7 +2698,7 @@ mod tests {
       Transcript::from(vec![Item::Message { text: "ask".into() }]);
 
     assert_eq!(
-      orchestrator.tail().0,
+      orchestrator.subscribe(0).unwrap().tails,
       [Tail {
         run,
         session,
@@ -2721,8 +2716,14 @@ mod tests {
       .await
       .unwrap();
 
+    let update = loop {
+      if let Notice::Update(update) = notices.recv().await.unwrap() {
+        break update;
+      }
+    };
+
     assert_eq!(
-      updates.recv().await.unwrap(),
+      update,
       Update {
         event: AgentEvent::MessageChunk { text: "ask".into() },
         run,
@@ -2739,7 +2740,7 @@ mod tests {
       transcript,
     );
 
-    assert_eq!(orchestrator.tail().0, []);
+    assert_eq!(orchestrator.subscribe(0).unwrap().tails, []);
 
     orchestrator.end_session(session).await.unwrap();
 
