@@ -53,3 +53,26 @@ jobs:
         bun run build
         cp dist/index.html dist/404.html
 
+    - name: Upload
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      uses: actions/upload-pages-artifact@v4
+      with:
+        path: www/dist
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write
+      pages: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+    - name: Deploy
+      id: deploy
+      uses: actions/deploy-pages@v4
