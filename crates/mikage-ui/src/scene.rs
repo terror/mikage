@@ -373,12 +373,16 @@ pub(crate) fn question(s: &mut State) {
 pub(crate) fn queued(s: &mut State) {
   let demo = populate(s);
 
-  for prompt in ["Also cover the empty log.", "Then write up the numbers."] {
+  for (index, prompt) in
+    ["Also cover the empty log.", "Then write up the numbers."]
+      .into_iter()
+      .enumerate()
+  {
     apply(
       s,
       &Event::RunQueued {
         attachments: Vec::new(),
-        id: RunId::generate(),
+        id: id_at(unix_ms() - MINUTE + i64::try_from(index).unwrap()),
         origin: Origin::User,
         prompt: prompt.into(),
         steer: false,
@@ -586,6 +590,10 @@ fn apply(s: &mut State, event: &Event) {
   s.model.apply(event).unwrap();
 }
 
+fn id_at(at: i64) -> RunId {
+  RunId::generate_at(at.unsigned_abs())
+}
+
 fn message(text: &str) -> Item {
   Item::Message { text: text.into() }
 }
@@ -628,6 +636,18 @@ fn populate(s: &mut State) -> Demo {
       root: "/src/mikage".into(),
     },
   );
+
+  let mut ids = (0..8)
+    .map(|_| ThreadId::generate_at(now.unsigned_abs()))
+    .collect::<Vec<ThreadId>>();
+
+  ids.sort();
+
+  let mut ids = ids.into_iter();
+
+  let mut thread = |s: &mut State, project, title, parent| {
+    thread(s, ids.next().unwrap(), project, title, parent)
+  };
 
   let (_, tidy_session) = thread(s, mikage, "Tidy error types", None);
   let (blog, blog_session) = thread(s, site, "Migrate blog to markdown", None);
@@ -1006,7 +1026,7 @@ fn run(
   started: i64,
   ended: Option<i64>,
 ) {
-  let id = RunId::generate();
+  let id = id_at(now - started);
 
   let thread = s.model.sessions()[&session].thread;
 
@@ -1086,12 +1106,11 @@ fn thought(text: &str) -> Item {
 
 fn thread(
   s: &mut State,
+  thread: ThreadId,
   project: ProjectId,
   title: &str,
   parent: Option<ThreadId>,
 ) -> (ThreadId, SessionId) {
-  let thread = ThreadId::generate();
-
   let session = SessionId::generate();
 
   apply(
