@@ -7,6 +7,19 @@ id, such as `thread.create`, that tests, commits and pull requests can cite. A
 change that alters a behaviour listed here updates its entry in the same commit;
 a new feature adds one.
 
+Sections: [Verification layers](#verification-layers) ·
+[Server and storage](#server-and-storage) ·
+[Command line](#command-line) ·
+[Projects](#projects) ·
+[Threads](#threads) ·
+[Runs and streaming](#runs-and-streaming) ·
+[Harnesses and models](#harnesses-and-models) ·
+[Approvals and questions](#approvals-and-questions) ·
+[Delegation and tasks](#delegation-and-tasks) ·
+[MCP tools](#mcp-tools) ·
+[Worktrees and diffs](#worktrees-and-diffs) ·
+[Desktop app](#desktop-app)
+
 Each entry has:
 
 - **Behaviour**: what a user or agent can observe: inputs, outputs, state
@@ -14,7 +27,8 @@ Each entry has:
 - **Verify**: the CLI commands, protocol messages or UI script steps that
   exercise the flow.
 - **Coverage**: the existing tests that exercise it, as `path::test`, or none.
-  Flows with none are collected under Gaps at the end.
+  Flows with none, or with their riskiest path untested, are listed under
+  [coverage debt](roadmap.md#coverage-debt) in the roadmap.
 
 Verification layers
 -------------------
@@ -1829,9 +1843,10 @@ Coverage:
 Desktop app
 -----------
 
-The desktop app, `mikage-ui`, is a client of the same protocol. Its surfaces are
-specified in `docs/parity.md`; the entries below list the behaviour it
-guarantees. Element keys are given in backticks; `ID` stands for a thread, run
+The desktop app, `mikage-ui`, is a client of the same protocol. Its surfaces
+follow the [design system](design/README.md) and are compared with the
+reference app in [parity.md](parity.md); the entries below list the behaviour
+it guarantees. Element keys are given in backticks; `ID` stands for a thread, run
 or approval id. `--scene` starts from seeded state for screenshots and does not
 talk to a server.
 
@@ -1943,10 +1958,11 @@ Coverage:
 
 Behaviour:
 
-- Root threads are grouped by project and sorted by recency, pinned ones first
-  (`thread.pin`), each followed by its children, indented. Each row (`thread-ID`) shows a project chip, the time
-  since the last activity (a live clock while working or waiting), the title,
-  and a status word: `Waiting for you`, `Working`, `Failed`, `New answer`,
+- Open root threads form one flat list across projects: pinned ones first
+  (`thread.pin`), then by most recent activity (`State::recent`), each
+  followed by its children, indented. Each row (`thread-ID`) shows a project
+  chip, the time since the last activity (a live clock while working or
+  waiting), the title, and a status word: `Waiting for you`, `Working`, `Failed`, `New answer`,
   `Stopped` or `Offline`; idle threads show their harness, or `New` before the
   first session.
 - Status precedence: a pending approval is `Waiting for you`; else a queued or
@@ -1954,9 +1970,10 @@ Behaviour:
   last run is `Stopped` (cancelled), `New answer` (completed) or `Failed`; else
   idle.
 - `now-row` shows the count of waiting threads, or else of working ones.
-  `settled` toggles the shelf of closed threads under `settled-heading`.
-- Clicking a row selects the thread. ⌘1 to ⌘9 select the numbered rows. ⌘B,
-  `hide-sidebar` and `show-sidebar` toggle the sidebar.
+  `settled` toggles the shelf of closed threads under `settled-heading`,
+  listed in the same order.
+- Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows in
+  that order. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
 - Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
   the window less 640 (256 by default); a double-click restores 256 and a
   drag below 52 hides the sidebar.
@@ -2569,41 +2586,3 @@ Coverage:
 
 - `crates/mikage-ui/src/alert.rs::new`
 - `crates/mikage-ui/src/state.rs::threads` (attention count)
-
-Gaps
-----
-
-Flows with no test, or with their riskiest path untested, most dangerous first.
-The tag says which layer should cover each one.
-
-1. `app.connect` [UI script]: starting a server when none runs and replacing a
-   server of a different build. A mistake here leaves two servers on one
-   database. The UI tests only attach to a server of the same build.
-2. `server.subscribe` [unit, e2e]: a subscriber that falls 1024 events behind is
-   disconnected and nothing resubscribes; the fake agent's `flood N` prompt
-   produces the load, but no test drives it.
-3. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup command
-   should fail the next send with ``worktree for thread `ID` failed: MESSAGE``;
-   `.mikage.toml` setup has no e2e test.
-4. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]: these
-   tools are tested against the orchestrator, not through an agent calling
-   `mcp.listener`; `tests/mcp.rs::mcp` shows the fake agent's `mcp TOOL`
-   prompt can. `mcp-bridge` has no e2e test.
-5. `cli.run` [e2e]: the approval prompt on stdin and Ctrl-C.
-6. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are asserted
-   only across a restart.
-7. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
-   script]: creating a thread from the hero, with a base branch and picker
-   choices, and `Repository::branches` ordering and filtering.
-8. `approval.question` [e2e]: ACP permission requests carry no text input, so
-   the fake agent cannot ask a question; only Pi and UI unit tests do.
-9. `app.unread` [unit]: the app sends `view-thread` once per run, only while
-   focused and connected.
-10. `app.details` [UI script]: the details card, editor chooser, branch copy,
-    commit options and changes toggle.
-11. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
-    `--json` and the error messages.
-12. `server.serve` [e2e]: default addresses and `failed to bind`.
-13. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
-14. `app.notify` [unit]: the dock badge count and notification clicks.
-15. `cli.mcp-bridge` [e2e]: the missing-variable errors.
