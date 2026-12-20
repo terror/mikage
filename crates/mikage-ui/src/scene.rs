@@ -1,5 +1,25 @@
 use super::*;
 
+const EDIT_NEW: &str = "\
+fn rows(s: &State, project: ProjectId) -> El {
+  let mut rows = threads(s, project);
+
+  rows.sort_by_key(|row| (row.status.rank(), Reverse(row.id)));
+
+  Reorder::new(rows)
+    .key(|row| row.id)
+    .build()
+}";
+
+const EDIT_OLD: &str = "\
+fn rows(s: &State, project: ProjectId) -> El {
+  let rows = threads(s, project);
+
+  Reorder::new(rows)
+    .key(|row| row.id)
+    .build()
+}";
+
 const MINUTE: i64 = 60_000;
 
 pub(crate) const SCENES: &[Scene] = &[
@@ -16,6 +36,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette", |s| detached(s, palette)),
   ("picker", |s| detached(s, picker)),
   ("question", |s| detached(s, question)),
+  ("readme", |s| detached(s, readme)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
   ("slash", |s| detached(s, slash)),
@@ -25,6 +46,41 @@ pub(crate) const SCENES: &[Scene] = &[
 ];
 
 const SECOND: i64 = 1000;
+
+const SIDEBAR_PATCH: &str = "\
+diff --git a/crates/mikage-ui/src/component/sidebar.rs b/crates/mikage-ui/src/component/sidebar.rs
+--- a/crates/mikage-ui/src/component/sidebar.rs
++++ b/crates/mikage-ui/src/component/sidebar.rs
+@@ -118,7 +118,9 @@ fn project(s: &State, project: ProjectId) -> El {
+ fn rows(s: &State, project: ProjectId) -> El {
+-  let rows = threads(s, project);
++  let mut rows = threads(s, project);
++
++  rows.sort_by_key(|row| (row.status.rank(), Reverse(row.id)));
+ 
+   Reorder::new(rows)
+     .key(|row| row.id)
+     .build()
+ }
+";
+
+const VIEW_PATCH: &str = "\
+diff --git a/crates/mikage-ui/src/view.rs b/crates/mikage-ui/src/view.rs
+--- a/crates/mikage-ui/src/view.rs
++++ b/crates/mikage-ui/src/view.rs
+@@ -40,6 +40,8 @@ pub(crate) fn view(s: &State, cx: &Cx) -> El {
+   let main = thread(s, cx);
+ 
+-  row()
+-    .child(sidebar(s, &k).w(WIDTH))
+-    .child(main)
++  SplitView::new(main)
++    .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))
++    .min(220.0)
++    .max(420.0)
++    .build(&k)
+ }
+";
 
 type Scene = (&'static str, fn(&mut State));
 
@@ -268,6 +324,111 @@ pub(crate) fn question(s: &mut State) {
       title: "Which port should the reconnect test listen on?".into(),
     },
   );
+}
+
+pub(crate) fn readme(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  let run = s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  let items = vec![
+    thought("Rows need a stable key per thread so Reorder can track them."),
+    tool(
+      ToolCallStatus::Completed,
+      "Read crates/mikage-ui/src/component/sidebar.rs",
+    ),
+    tool(ToolCallStatus::Completed, "grep Reorder"),
+    Item::ToolCall {
+      detail: ToolDetail {
+        content: vec![ToolContent::Diff {
+          new: EDIT_NEW.into(),
+          old: Some(EDIT_OLD.into()),
+          path: "crates/mikage-ui/src/component/sidebar.rs".into(),
+        }],
+        kind: ToolKind::Edit,
+        ..ToolDetail::default()
+      },
+      id: "edit".into(),
+      status: ToolCallStatus::Completed,
+      title: "Edit crates/mikage-ui/src/component/sidebar.rs".into(),
+    },
+    message(
+      "Rows in [sidebar.rs](crates/mikage-ui/src/component/sidebar.rs) now \
+       sort by `Status::rank`, so a thread that starts waiting floats to \
+       the top of its project:\n\n\
+       ```rust\n\
+       match self {\n  \
+         Self::NeedsYou => 0,\n  \
+         Self::Working => 1,\n  \
+         _ => 2,\n\
+       }\n\
+       ```\n\n\
+       Running the UI tests before wiring the spring.",
+    ),
+    tool(ToolCallStatus::InProgress, "Run cargo test -p mikage-ui"),
+  ];
+
+  let edit = items
+    .iter()
+    .position(|item| matches!(item, Item::ToolCall { id, .. } if id == "edit"))
+    .unwrap();
+
+  s.streams.insert(run, items.into());
+
+  s.expanded.insert(format!("run-{run}/change-{edit}"));
+
+  apply(
+    s,
+    &Event::WorktreeChanged {
+      files: vec![
+        FileChange {
+          additions: 3,
+          deletions: 1,
+          path: "crates/mikage-ui/src/component/sidebar.rs".into(),
+        },
+        FileChange {
+          additions: 5,
+          deletions: 3,
+          path: "crates/mikage-ui/src/view.rs".into(),
+        },
+      ],
+      thread,
+      uncommitted: true,
+    },
+  );
+
+  s.inspector = Visibility::Shown;
+
+  let options = s.diff.options.clone();
+
+  s.diff.load(
+    thread,
+    &options,
+    &[
+      FileDiff {
+        additions: 3,
+        deletions: 1,
+        patch: SIDEBAR_PATCH.into(),
+        path: "crates/mikage-ui/src/component/sidebar.rs".into(),
+      },
+      FileDiff {
+        additions: 5,
+        deletions: 3,
+        patch: VIEW_PATCH.into(),
+        path: "crates/mikage-ui/src/view.rs".into(),
+      },
+    ],
+  );
+
+  s.diff.toggle_all();
 }
 
 pub(crate) fn rewind(s: &mut State) {

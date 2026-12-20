@@ -61,6 +61,10 @@ mutants base='HEAD':
   cargo mutants --workspace --output target --test-tool nextest --in-diff target/mutants.diff
 
 [group: 'dev']
+readme-shot:
+  ./bin/readme-shot
+
+[group: 'dev']
 run *args:
   cargo run {{ args }}
 

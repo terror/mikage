@@ -128,8 +128,8 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`inspector`, `now`, `palette`, `picker`, `question`, `settings`, `slash`,
-`terminal`, `terminal-split` and `thinking`.
+`inspector`, `now`, `palette`, `picker`, `question`, `readme`, `settings`,
+`slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
 ------------------
