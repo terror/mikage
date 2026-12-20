@@ -5,7 +5,9 @@ The order in which mikage closes the gaps in [parity.md](parity.md). Core
 features come before common ones and common before niche. Harness parity comes
 first, because every other surface sits on a run that can be queued, steered,
 stopped and signed in to. Safety comes before all of it: nothing below should
-start while two servers can share one log or a settle can throw away work.
+start while a dead connection looks alive or a settle can throw away work. One
+server per data directory already holds: the store locks `DIR/mikage.db.lock`
+(f241d3b).
 
 Each milestone has a goal, the features it closes (linked to their section of
 parity.md), the flows it adds or changes in [flows.md](flows.md), the stored
@@ -76,15 +78,11 @@ the sequence:
 
 ## 1. Safety
 
-Goal: one server per log, a connection that knows when it is dead, agents that
-cannot widen their own permissions, and no work lost on settle or send.
+Goal: a connection that knows when it is dead, agents that cannot widen their
+own permissions, and no work lost on settle or send.
 
 Features:
 
-- [Single server per data directory](parity.md#server-process): an exclusive lock on
-  `DIR/serve.lock` held for the life of `serve`, and a `DIR/server.json`
-  with the live address and pid, so a second `serve` fails with
-  ``a mikage server is already running on `ADDRESS` (pid N)``.
 - [Server lifecycle stream and heartbeat](parity.md#server-process): a WebSocket ping every
   20 s, a dropped connection after two missed pongs, and a `hello` message
   with the version, so a build mismatch shows a notice instead of a silent
@@ -102,7 +100,7 @@ Features:
 - [Message length limit](parity.md#prompt-editor): a validated prompt length with an exact
   error at the protocol boundary.
 
-Flows: change `server.serve` (the lock and its error), `app.connect` (the
+Flows: change `app.connect` (the
 heartbeat and version notice), `server.subscribe` (dropped dead sockets),
 `task.delegate` and `mcp.delegate_task` (the mode ceiling),
 `thread.close` and `worktree.remove` (a dirty worktree is kept),
@@ -110,17 +108,16 @@ heartbeat and version notice), `server.subscribe` (dropped dead sockets),
 length error).
 
 Stored: a kept worktree needs a worktree state the log can show, a new
-`WorktreeState` variant (`Additive` migration, a sample in `samples.rs`).
+`WorktreeState` variant (`Additive` migration, a sample in `crates/mikage-orchestration/src/formats.rs`).
 Nothing else is stored.
 
-Tests: e2e, a second `serve` on the same `DIR` fails with the exact error;
-client unit test with paused Tokio time, two missed pongs close the
+Tests: client unit test with paused Tokio time, two missed pongs close the
 connection; `mikage-tools` unit test, a plan-mode parent's child gets plan
 mode; `Fixture`, closing a thread with an uncommitted file keeps the
 worktree and the file; UI unit test, a rejected send restores the draft.
 
-Parallel: all six are independent. The lock and the heartbeat touch the server
-and client; the mode ceiling touches tools and orchestration; the dirty check
+Parallel: all five are independent. The heartbeat touches the server and
+client; the mode ceiling touches tools and orchestration; the dirty check
 touches orchestration; the last two are UI and protocol.
 
 Size: M (four S items and one M).
@@ -944,8 +941,8 @@ brackets is the cheapest one that can cover it. Items tied to a milestone land
 with it; the rest can be cleared at any time, most dangerous first.
 
 1. `app.connect` [UI script]: starting a server when none runs and replacing
-   a server of a different build. A mistake here leaves two servers on one
-   database; the UI tests only attach to a server of the same build. With
+   a server of a different build. The data directory lock now stops two servers
+   sharing a log, but the UI tests only attach to a server of the same build. With
    milestone 1.
 2. `server.subscribe` [unit, e2e]: a subscriber that falls 1024 events
    behind is disconnected and nothing resubscribes; the fake agent's

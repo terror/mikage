@@ -95,8 +95,10 @@ The database records its schema version. On open, an older database is copied
 to `mikage.db.vN` and migrated forward in one transaction by the steps in
 `crates/mikage-storage/src/migrations.rs`: an `Events` or `Effects` rewrite of each
 stored JSON value, `Sql`, or `Additive` when a change only adds new shapes.
-Tests compare a sample of every stored shape with a fixture per version, so a
-change without a migration fails before it ships.
+`crates/mikage-orchestration/src/formats.rs` checks a sample of every stored
+shape against a real database written at each schema version
+(`crates/mikage-orchestration/fixtures/vN.db`), so a change without a migration
+fails before it ships.
 
 The app
 -------
@@ -114,6 +116,7 @@ The data directory
 | Path | Holds |
 | --- | --- |
 | `mikage.db` | The event log, receipts and outbox |
+| `mikage.db.lock` | Locked by the running server, so only one server uses the directory |
 | `mikage.db.vN` | The copy taken before migrating from version N |
 | `token` | The bearer token clients present |
 | `harnesses.toml` | Harnesses added to or overriding the built-in ones, if any |

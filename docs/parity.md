@@ -5,7 +5,8 @@ Where mikage stands against the reference app, feature by feature. Every
 feature in the [spec](spec/README.md) has one line here, read against mikage's
 code at commit `7700cbf` on 2026-12-20, then updated for `f225673` (⌘1 to ⌘9
 follow sidebar order) and `a36cbdb` (the new-thread draft survives a project
-switch). The [roadmap](roadmap.md) orders the work.
+switch), and for `f241d3b` (one server per data directory). The
+[roadmap](roadmap.md) orders the work.
 
 Each line gives the status, the feature, its centrality in the reference app
 (core, common or niche; see [centrality](spec/README.md#centrality)), and the
@@ -34,14 +35,14 @@ Summary
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
 | [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
-| [Platform](#platform) | 8 | 22 | 51 | 10 | 15 | 106 |
-| **Total** | 71 | 254 | 582 | 17 | 35 | 959 |
+| [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
+| **Total** | 72 | 253 | 582 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 47 | 166 | 170 | 3 | 3 | 389 |
+| core | 48 | 165 | 170 | 3 | 3 | 389 |
 | common | 16 | 79 | 285 | 6 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
@@ -1207,7 +1208,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Server process
 
-- `partial` **Single server per data directory** (core). The app attaches to whatever answers on `MIKAGE_ADDRESS` and replaces a server of another build (`app.connect`, crates/mikage-ui/src/backend.rs). But `mikage serve` takes no lock on `DIR`: `Store::open` (crates/mikage-storage/src/store.rs) opens `mikage.db` unconditionally, so a second `serve --data DIR --address OTHER` runs two orchestrators on one log (flows.md Gaps #1). No "already running" error and no hint about `pair` or another `--data`.
+- `done` **Single server per data directory** (core). The store holds an exclusive lock on `DIR/mikage.db.lock` while `serve` runs, so a second `serve` on the same data directory fails with ``another mikage server is using `DIR/mikage.db` `` (f241d3b; flow `server.serve`, `crates/mikage-storage/src/store.rs::lock`). The app attaches to whatever answers on `MIKAGE_ADDRESS` and replaces a server of another build (`app.connect`, crates/mikage-ui/src/backend.rs).
 - `done` **Default port and binding** (core). `serve --address` defaults to loopback `127.0.0.1:7271` (src/lib.rs, src/subcommand/serve.rs) and binds any interface given; `--mcp-address` defaults to `127.0.0.1:0` (src/lib.rs); flow `server.serve`. Differences: no env var for the CLI (the app reads `MIKAGE_ADDRESS`, backend.rs), no automatic fallback port (a taken port fails with ``failed to bind``), no `--lan` shorthand (see LAN pairing).
 - `partial` **Foreground start opens the browser** (core). mikage has no browser app; the equivalent is "start the server and open the client". The desktop app spawns `mikage serve` when none answers (`app.connect`, backend.rs), and `mikage run` / `thread new` default the repository to the cwd (src/subcommand/run.rs, thread/new.rs). Missing: a `mikage [PATH]` (or `mikage open PATH`) that starts or attaches the server, opens PATH as a project and launches/focuses the desktop app on it; `serve` prints no pairing details.
 - `n/a` **One-time bootstrap secrets over a file descriptor** (niche). The app and server share the `0600` token file in the data directory (`server.auth`, crates/mikage-server/src/token.rs); there is no launch secret to hand over.
