@@ -293,9 +293,15 @@ pub(crate) fn settings(
 
   let p = theme.palette;
 
+  let narrow = width < sidebar::NARROW;
+
   let nav = col()
     .key("settings-nav")
-    .w(NAV)
+    .w(if narrow {
+      space::SPACE_2 * 2.0 + 32.0
+    } else {
+      NAV
+    })
     .h_full()
     .px(space::SPACE_2)
     .py(space::SPACE_2)
@@ -329,11 +335,14 @@ pub(crate) fn settings(
         } else {
           p.ink_secondary
         }))
-        .child(text(item.name()).font(NAV_ITEM).color(if chosen {
-          p.ink
-        } else {
-          p.ink_secondary
+        .children((!narrow).then(|| {
+          text(item.name()).font(NAV_ITEM).color(if chosen {
+            p.ink
+          } else {
+            p.ink_secondary
+          })
         }))
+        .label(item.name())
         .on_press(move |s: &mut State| s.settings = Some(item))
     }));
 
@@ -367,21 +376,27 @@ pub(crate) fn settings(
     Pane::Threads => threads::threads(s, theme),
   };
 
-  let card_width = (width - INSET * 2.0).clamp(0.0, MAX_WIDTH);
+  let (inset, corner) = if narrow {
+    (0.0, 0.0)
+  } else {
+    (INSET, radius::XL)
+  };
+
+  let card_width = (width - inset * 2.0).clamp(0.0, MAX_WIDTH);
 
   let card = el()
     .key("settings-dialog")
     .w(card_width)
-    .h((height - INSET * 2.0).max(0.0))
-    .radius(radius::XL)
+    .h((height - inset * 2.0).max(0.0))
+    .radius(corner)
     .fill(p.bg_page)
     .elevate(&shadow::overlay(theme.dark))
-    .pin(Some((width - card_width) / 2.0), Some(INSET), None, None)
+    .pin(Some((width - card_width) / 2.0), Some(inset), None, None)
     .child(
       row()
         .w_full()
         .h_full()
-        .clip_rounded(radius::XL)
+        .clip_rounded(corner)
         .child(nav)
         .child(el().w(1.0).h_full().fill(p.line))
         .child(
@@ -398,7 +413,11 @@ pub(crate) fn settings(
                 .grow(1.0)
                 .shrink()
                 .min_h(0.0)
-                .px(space::SPACE_12)
+                .px(if narrow {
+                  space::SPACE_4
+                } else {
+                  space::SPACE_12
+                })
                 .py(space::SPACE_6)
                 .items_center()
                 .child(el().w_full().max_w(848.0).child(

@@ -53,36 +53,42 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
     .items_center()
     .child(
       row()
-        .center_y()
+        .w_full()
+        .flex_wrap()
+        .center()
         .child(
           text("What should we build in ")
             .font(typography::DISPLAY)
             .color(p.ink_strong),
         )
         .child(
-          el()
-            .key("hero-project")
-            .radius(radius::SM)
-            .hover_fill(p.fill_hover)
-            .hover_motion(Anim::INSTANT, Anim::INSTANT)
-            .label("Choose a project")
-            .help("Choose a project")
+          row()
+            .center_y()
             .child(
-              text(name.clone())
-                .font(typography::DISPLAY)
-                .color(p.ink_strong)
-                .text_decoration(
-                  TextDecoration::underline(0..name.len())
-                    .color(p.line_strong)
-                    .thickness(1.0)
-                    .offset(4.0),
-                ),
+              el()
+                .key("hero-project")
+                .radius(radius::SM)
+                .hover_fill(p.fill_hover)
+                .hover_motion(Anim::INSTANT, Anim::INSTANT)
+                .label("Choose a project")
+                .help("Choose a project")
+                .child(
+                  text(name.clone())
+                    .font(typography::DISPLAY)
+                    .color(p.ink_strong)
+                    .text_decoration(
+                      TextDecoration::underline(0..name.len())
+                        .color(p.line_strong)
+                        .thickness(1.0)
+                        .offset(4.0),
+                    ),
+                )
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                  switch(s, project, tx);
+                }),
             )
-            .on_press(move |s: &mut State, tx: &mut Tx| {
-              switch(s, project, tx);
-            }),
-        )
-        .child(text("?").font(typography::DISPLAY).color(p.ink_strong)),
+            .child(text("?").font(typography::DISPLAY).color(p.ink_strong)),
+        ),
     )
     .child(
       el()

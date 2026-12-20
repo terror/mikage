@@ -242,7 +242,8 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .px(space::SPACE_4)
         .pb(space::SPACE_2)
         .children(attachments)
-        .child(auto_grow(field, 2, 9)),
+        .child(auto_grow(field, 2, 9))
+        .on_press(|s: &mut State, tx: &mut Tx| tx.focus(s.field(), false)),
     )
     .child(
       row()

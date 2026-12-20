@@ -56,6 +56,7 @@ pub(crate) struct State {
   pub(crate) link: Link,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
+  pub(crate) narrow: bool,
   pub(crate) page: Option<Page>,
   pub(crate) palette: Visibility,
   pub(crate) permissions: Visibility,
@@ -77,6 +78,7 @@ pub(crate) struct State {
   pub(crate) settings: Option<Pane>,
   pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
+  pub(crate) sheet: Visibility,
   pub(crate) sidebar: Visibility,
   pub(crate) sidebar_width: f32,
   pub(crate) slash: Highlight,
@@ -1349,6 +1351,7 @@ impl State {
       harness: None,
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
+      narrow: false,
       page: None,
       palette: Visibility::Hidden,
       permissions: Visibility::Hidden,
@@ -1370,6 +1373,7 @@ impl State {
       sender,
       settings: None,
       settings_project: None,
+      sheet: Visibility::Hidden,
       sidebar: Visibility::Shown,
       sidebar_width: sidebar::WIDTH,
       slash: Highlight::default(),
@@ -2268,6 +2272,7 @@ impl State {
 
   pub(crate) fn select(&mut self, selection: Selection) {
     self.base = None;
+    self.sheet = Visibility::Hidden;
     self.find = None;
     self.cursor = 0;
     self.permissions = Visibility::Hidden;
@@ -2664,6 +2669,14 @@ impl State {
     self.expanded.remove(Self::MORE);
 
     tx.focus_when_shown("model-search", false);
+  }
+
+  pub(crate) fn toggle_sidebar(&mut self) {
+    if self.narrow {
+      self.sheet = self.sheet.toggle();
+    } else {
+      self.sidebar = self.sidebar.toggle();
+    }
   }
 
   pub(crate) fn toggle_terminal(&mut self) -> Option<u32> {

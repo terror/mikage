@@ -135,6 +135,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("readme", |s| detached(s, readme)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
+  ("sheet", |s| detached(s, sheet)),
   ("sidebar", |s| detached(s, sidebar)),
   ("sidebar-flat", |s| detached(s, sidebar_flat)),
   ("signed-out", |s| detached(s, signed_out)),
@@ -1018,6 +1019,11 @@ pub(crate) fn providers(s: &mut State) {
 pub(crate) fn settings(s: &mut State) {
   demo(s);
   s.settings = Some(Pane::Appearance);
+}
+
+pub(crate) fn sheet(s: &mut State) {
+  demo(s);
+  s.sheet = Visibility::Shown;
 }
 
 pub(crate) fn sidebar(s: &mut State) {

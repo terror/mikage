@@ -18,6 +18,8 @@ pub(crate) const MAX_SHARE: f32 = 0.7;
 
 pub(crate) const MIN_WIDTH: f32 = 360.0;
 
+pub(crate) const PEEK: f32 = 48.0;
+
 pub(crate) const ROOM: f32 = 360.0;
 
 const SURFACES: [(&str, &str, &str, &Icon); 2] = [

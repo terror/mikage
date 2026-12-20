@@ -2,7 +2,13 @@ use super::*;
 
 const DETAILED: f32 = 996.0;
 
-fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
+fn body(
+  s: &State,
+  theme: &Theme,
+  now: i64,
+  (width, height): (f32, f32),
+  narrow: bool,
+) -> El {
   if s.selection == Selection::Automations {
     return automations::automations(s, theme);
   }
@@ -12,6 +18,12 @@ fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
   }
 
   if let Selection::Thread(thread) = s.selection {
+    let gutter = if narrow {
+      space::SPACE_3
+    } else {
+      space::SPACE_6
+    };
+
     let details = s
       .model
       .threads()
@@ -39,8 +51,8 @@ fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
         col()
           .key("composer-dock")
           .w_full()
-          .px(space::SPACE_6)
-          .pr(space::SPACE_6 + inset)
+          .px(gutter)
+          .pr(gutter + inset)
           .pb(space::SPACE_4)
           .items_center()
           .child(
@@ -109,6 +121,11 @@ fn divider(
 fn escape(s: &mut State, now: i64) -> bool {
   if s.picker {
     s.picker = false;
+    return true;
+  }
+
+  if s.narrow && s.sheet == Visibility::Shown {
+    s.sheet = Visibility::Hidden;
     return true;
   }
 
@@ -399,7 +416,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
           true
         }),
       'b' => {
-        s.sidebar = s.sidebar.toggle();
+        s.toggle_sidebar();
         true
       }
       'j' => Action::ToggleTerminal.perform(s, tx),
@@ -424,6 +441,7 @@ fn main(
   now: i64,
   (width, height): (f32, f32),
   inset: f32,
+  narrow: bool,
 ) -> El {
   col()
     .key("main")
@@ -433,16 +451,26 @@ fn main(
     .h_full()
     .min_h(0.0)
     .fill(theme.palette.bg_page)
-    .child(header::header(s, theme, inset))
+    .child(header::header(s, theme, inset, narrow))
     .children(banner::banner(s, theme))
-    .child(body(s, theme, now, width, height))
+    .child(body(s, theme, now, (width, height), narrow))
 }
 
 fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
+  let [top, right, bottom, left] = cx.safe_area();
+
   el()
     .w_full()
     .h_full()
+    .pt(top)
+    .pr(right)
+    .pb(bottom)
+    .pl(left)
+    .fill(theme.palette.bg_page)
     .overlay_target("overlay")
+    .on_layout(|s: &mut State, [_, _, width, _]: [f32; 4]| {
+      s.narrow = width < sidebar::NARROW;
+    })
     .child(shell)
     .children(settings::settings(
       s,
@@ -512,13 +540,19 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let window = cx.window_width();
 
+  let narrow = window < sidebar::NARROW;
+
   let width = s.fit_sidebar(window);
 
-  let panel = s.fit_inspector(window);
+  let panel = if narrow {
+    (window - inspector::PEEK).max(0.0)
+  } else {
+    s.fit_inspector(window)
+  };
 
   let shell = row().w_full().h_full().fill(theme.palette.bg_page);
 
-  let (shell, inset) = if s.sidebar == Visibility::Hidden {
+  let (shell, inset) = if narrow || s.sidebar == Visibility::Hidden {
     (shell, inset)
   } else {
     (
@@ -555,24 +589,44 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     return overlays(s, &theme, cx, shell);
   }
 
-  let sidebar = if s.sidebar == Visibility::Hidden {
+  let sidebar = if narrow || s.sidebar == Visibility::Hidden {
     0.0
   } else {
     width + 1.0
+  };
+
+  let aside = if narrow {
+    0.0
+  } else {
+    inspected.map_or(0.0, |_| panel + 1.0)
   };
 
   let shell = shell.child(main(
     s,
     &theme,
     now,
-    (
-      window - sidebar - inspected.map_or(0.0, |_| panel + 1.0),
-      cx.window_height(),
-    ),
+    (window - sidebar - aside, cx.window_height()),
     inset,
+    narrow,
   ));
 
   let shell = match inspected {
+    Some(thread) if narrow => el()
+      .w_full()
+      .h_full()
+      .child(shell)
+      .child(
+        el()
+          .key("inspector-scrim")
+          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+          .fill(theme.palette.scrim)
+          .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
+      )
+      .child(
+        inspector::inspector(s, &theme, thread, 0.0, panel, now)
+          .pin(None, Some(0.0), Some(0.0), Some(0.0))
+          .elevate(&shadow::pop(theme.dark)),
+      ),
     Some(thread) => shell
       .child(divider(
         &theme,
@@ -592,6 +646,16 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       ))
       .child(inspector::inspector(s, &theme, thread, 0.0, panel, now)),
     None => shell,
+  };
+
+  let shell = if narrow && s.sheet == Visibility::Shown {
+    el()
+      .w_full()
+      .h_full()
+      .child(shell)
+      .child(sidebar::sheet(s, &theme, now, window))
+  } else {
+    shell
   };
 
   overlays(s, &theme, cx, shell)
@@ -2051,6 +2115,52 @@ mod tests {
       "",
       Some(true),
     );
+  }
+
+  #[test]
+  fn narrow() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let thread = state.recent(false)[1].0;
+
+    let mut runtime = Runtime::new(
+      state,
+      view,
+      (393.0, 852.0),
+      Env {
+        scale: 2.0,
+        system_dark: true,
+      },
+    );
+
+    runtime.frame(0.0);
+
+    assert_eq!(runtime.find("sidebar"), None);
+
+    press(&mut runtime, "show-sidebar");
+
+    assert_eq!(runtime.state.sheet, Visibility::Shown);
+
+    runtime.pointer_down(388.0, 400.0);
+
+    runtime.pointer_up(388.0, 400.0);
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.sheet, Visibility::Hidden);
+
+    press(&mut runtime, "show-sidebar");
+
+    press(&mut runtime, &format!("thread-{thread}"));
+
+    assert_eq!(
+      (runtime.state.sheet, runtime.state.selection),
+      (Visibility::Hidden, Selection::Thread(thread)),
+    );
+
+    assert_eq!(runtime.state.sidebar, Visibility::Shown);
   }
 
   #[test]

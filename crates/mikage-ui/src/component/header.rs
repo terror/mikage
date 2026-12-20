@@ -6,7 +6,7 @@ const CRUMB: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
 pub(crate) const HEIGHT: f32 = 52.0;
 
-pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
+pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
   let p = theme.palette;
 
   let (project, thread) = match s.selection {
@@ -26,7 +26,7 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
     .shrink()
     .min_w(0.0);
 
-  if s.sidebar == Visibility::Hidden {
+  if narrow || s.sidebar == Visibility::Hidden {
     crumb = crumb.child(
       icon_button::icon_button(
         theme,
@@ -36,7 +36,7 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
         "Show sidebar  ⌘B",
       )
       .mr(space::SPACE_1)
-      .on_press(|s: &mut State| s.sidebar = Visibility::Shown),
+      .on_press(|s: &mut State| s.toggle_sidebar()),
     );
   }
 
@@ -155,15 +155,17 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
         .fill(if on { p.fill_hover } else { Color::TRANSPARENT })
     };
 
-    chips = chips.child(
-      toggle(
-        "toggle-details",
-        &glyph::DETAILS,
-        "Toggle thread details",
-        s.details == Visibility::Shown,
-      )
-      .on_press(|s: &mut State| s.details = s.details.toggle()),
-    );
+    if !narrow {
+      chips = chips.child(
+        toggle(
+          "toggle-details",
+          &glyph::DETAILS,
+          "Toggle thread details",
+          s.details == Visibility::Shown,
+        )
+        .on_press(|s: &mut State| s.details = s.details.toggle()),
+      );
+    }
 
     if s.inspector == Visibility::Hidden {
       chips = chips.child(terminal_toggle(s, theme)).child(
@@ -177,7 +179,11 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
     .key("titlebar")
     .w_full()
     .h(HEIGHT)
-    .pl((inset + space::SPACE_2).max(space::SPACE_5))
+    .pl(if narrow {
+      space::SPACE_2
+    } else {
+      (inset + space::SPACE_2).max(space::SPACE_5)
+    })
     .pr(space::SPACE_3)
     .gap(space::SPACE_3)
     .center_y()

@@ -365,7 +365,7 @@ spike shows it reads well **[verify]**; opaque is the default.
 | Reading column | max 644, centred, gutters at least 24 (`space-6`) |
 | Wide lane | max 880, same centre: code blocks, tables, diffs in the transcript, the Inbox list |
 | Inspector | 400 default, 320 to 640, ⌘D or ⌥⌘I; inline when the window is 1240 or wider, else it floats over main with `shadow.pop` |
-| Narrow window | below 900 wide the sidebar collapses and opens as an overlay with `shadow.pop` |
+| Narrow window | below 768 wide (phones, the web demo) the sidebar and inspector leave the layout and open as sheets over `scrim` with `shadow.pop`: the sidebar from the left, the window less 12 wide; the inspector from the right, the window less 48 wide. The header always shows `show-sidebar`, the composer dock keeps 12 a side, the hero headline wraps, settings fill the window with an icon-only rail, and the shell keeps clear of the safe-area insets |
 
 The wide lane is how code breaks out of the prose column: the scroll content is 880 wide and
 prose children are capped at 644 with `max_w`, centred. No negative margins.

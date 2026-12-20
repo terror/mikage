@@ -404,16 +404,18 @@ pub(crate) fn palette(
     )
   });
 
+  let card_width = WIDTH.min(width - space::SPACE_3 * 2.0);
+
   let card = col()
     .key("palette")
-    .w(WIDTH)
+    .w(card_width)
     .max_h(max_h)
     .radius(radius::XL)
     .clip_x()
     .fill(p.surface_float)
     .elevate(&shadow::overlay(theme.dark))
     .pin(
-      Some(((width - WIDTH) / 2.0).max(0.0)),
+      Some(((width - card_width) / 2.0).max(0.0)),
       Some(top),
       None,
       None,

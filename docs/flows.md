@@ -2712,6 +2712,32 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::nav` (`project-ID`, `new-thread-ID`, the
   project menu)
 
+**`app.narrow`** Use the app in a narrow window or on a phone.
+
+Behaviour:
+
+- Below 768 points wide (the web demo on a phone, a narrow window) the sidebar
+  is never inline, whatever ⌘B last chose on a wide window. The header always
+  shows `show-sidebar`; it and ⌘B open the sidebar as a sheet from the left,
+  the window less 12 wide, over `sidebar-scrim`. Tapping the scrim,
+  `hide-sidebar`, Escape or choosing a thread or view closes it. The wide
+  layout's sidebar visibility is kept and returns when the window widens.
+- The inspector (`app.inspector`) opens over the page from the right, the
+  window less 48 wide, over `inspector-scrim`, which closes it. Thread
+  details and their toggle are hidden.
+- The composer dock keeps 12 a side, the hero headline wraps, the palette
+  keeps 12 from each edge, and settings fill the window with an icon-only
+  rail. The shell is inset by the browser's safe-area insets.
+- Touch input is Rune's: a tap is a click, a pan scrolls with momentum, and a
+  tap on the composer focuses it and raises the on-screen keyboard.
+
+Verify: `mikage-ui --scene demo --size 393x852` and `--scene sheet` show
+the phone layout; on the site, open the demo in a phone-sized browser.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::narrow`
+
 **`app.sidebar.settle`** Settle a thread.
 
 Behaviour: hovering a row reveals `settle-ID` (`Settle`); it, ⇧⌘S and the
