@@ -5,6 +5,7 @@ const MINUTE: i64 = 60_000;
 pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
   ("approval-held", |s| detached(s, approval_held)),
+  ("commit", |s| detached(s, commit)),
   ("demo", |s| detached(s, demo)),
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
@@ -38,6 +39,11 @@ pub(crate) fn approval(s: &mut State) {
 pub(crate) fn approval_held(s: &mut State) {
   approval(s);
   s.composer = TextEdit::new("Also check the listener backlog");
+}
+
+pub(crate) fn commit(s: &mut State) {
+  demo(s);
+  s.compose_commit(false);
 }
 
 pub(crate) fn demo(s: &mut State) {

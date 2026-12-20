@@ -102,7 +102,7 @@ true` adds Shift. `--duration SECONDS` ends the run and `--size 1280x720` sets
 the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `approval`, `approval-held`, `demo`, `empty`, `failed`, `hero`,
+server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
 `inspector`, `now`, `palette`, `picker`, `question`, `slash` and `thinking`.
 
 Server and storage
@@ -1909,13 +1909,28 @@ Behaviour: `toggle-details` and `Toggle thread details` show `details` when the
 window is at least 996 points wide: `details-worktree` reveals the worktree in
 Finder, `details-editor` opens it in the chosen installed editor (`Open in
 NAME`; Zed, Cursor, VS Code, Xcode or Finder), `details-editors` chooses the
-editor, and `details-changes` (`Changes`, `Uncommitted`, `+N −N`) toggles the
-diff panel.
+editor, `details-branch` (the worktree's branch, `mikage/THREAD`) copies the
+branch name, and `details-changes` (`Changes`, `Uncommitted` while
+`git status` lists anything or nothing has changed, else `Committed`, `+N
+−N`) toggles the diff panel. Once the worktree is ready, `details-commit` reads
+`Commit`, or `Commit & push` when the thread has a remote, and commits the
+changes with the thread's title (`worktree.commit`); it is dimmed with the help
+`Worktree is clean. Make changes before committing.` when nothing is
+uncommitted and reads `Committing…` while a commit runs.
+`details-commit-options` offers `Commit…` and, with a remote, `Commit &
+push…`; each opens `commit-message` (`Leave empty to use the thread title`),
+which commits on Enter and closes on Escape. A failed commit shows its message
+under the row (`details-commit-failure`).
 
 Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
-`inspector`.
+`inspector`. `--scene demo` shows the branch and `Commit` rows; clicking
+`details-commit` in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into
+`Committed`.
 
-Coverage: none.
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::commit`
+- `crates/mikage-ui/src/demo/stage.rs::script`
 
 **`app.inspector`** Review the diff.
 
@@ -2024,8 +2039,8 @@ The tag says which layer should cover each one.
     focused and connected.
 10. `run.queue`, `run.handoff` [e2e]: a second send while the first runs, and
     the handoff text the agent receives after a restart.
-11. `app.details` [UI script]: the details card, editor chooser and changes
-    toggle.
+11. `app.details` [UI script]: the details card, editor chooser, branch copy,
+    commit options and changes toggle.
 12. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
     `--json` and the error messages.
 13. `server.serve` [e2e]: default addresses and `failed to bind`.

@@ -32,6 +32,11 @@ impl Socket {
 
         client.close_thread(thread).await?;
       }
+      Request::Commit {
+        message,
+        push,
+        thread,
+      } => client.commit(thread, message, push).await?,
       Request::Configure {
         option,
         thread,

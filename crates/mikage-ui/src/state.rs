@@ -12,6 +12,8 @@ pub(crate) struct State {
   pub(crate) base: Option<String>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) choice: Highlight,
+  pub(crate) commit_message: TextEdit,
+  pub(crate) commit_push: Option<bool>,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Arc<dyn Remote>>,
@@ -264,6 +266,20 @@ impl State {
     self.request(Request::Close { sessions, thread });
   }
 
+  pub(crate) fn commit(&mut self, message: Option<String>, push: bool) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.commit_push = None;
+
+    self.request(Request::Commit {
+      message,
+      push,
+      thread,
+    });
+  }
+
   pub(crate) fn complete(&mut self, index: usize) -> bool {
     let text = &self.composer.text;
 
@@ -339,6 +355,11 @@ impl State {
     completions.sort_by_key(|command| !command.name.starts_with(query));
 
     Some(completions.into_iter().map(Completion::Command).collect())
+  }
+
+  pub(crate) fn compose_commit(&mut self, push: bool) {
+    self.commit_push = Some(push);
+    self.commit_message = TextEdit::default();
   }
 
   pub(crate) fn configure(&mut self, option: String, value: String) {
@@ -597,6 +618,8 @@ impl State {
       base: None,
       branches: HashMap::new(),
       choice: Highlight::default(),
+      commit_message: TextEdit::default(),
+      commit_push: None,
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
@@ -1102,6 +1125,16 @@ impl State {
       self.composer = TextEdit::default();
       self.files.clear();
     }
+  }
+
+  pub(crate) fn submit_commit(&mut self) {
+    let Some(push) = self.commit_push else {
+      return;
+    };
+
+    let message = mem::take(&mut self.commit_message).text.clone();
+
+    self.commit(Some(message), push);
   }
 
   pub(crate) fn tab(&self) -> HarnessName {

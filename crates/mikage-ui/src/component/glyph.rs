@@ -48,6 +48,12 @@ pub(crate) static COLUMNS: Icon = Icon {
   body: r#"<rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 3V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static COMMIT: Icon = Icon {
+  name: "mikage-commit",
+  view: 16.0,
+  body: r#"<circle cx="8" cy="8" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M1.5 8H5.5M10.5 8H14.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static COMPOSE: Icon = Icon {
   name: "mikage-compose",
   view: 16.0,

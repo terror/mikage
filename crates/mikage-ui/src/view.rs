@@ -64,6 +64,11 @@ fn escape(s: &mut State, tx: &Tx, now: i64) -> bool {
     return true;
   }
 
+  if s.commit_push.is_some() {
+    s.commit_push = None;
+    return true;
+  }
+
   if tx.focus_within("path") || !s.composer.text.trim().is_empty() {
     return false;
   }
@@ -534,6 +539,40 @@ mod tests {
     assert!(key(&mut state, Key::Escape, false, false));
 
     assert_eq!(state.palette, Visibility::Hidden);
+  }
+
+  #[test]
+  fn commit() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    state.sidebar = Visibility::Hidden;
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "details-commit");
+
+    assert_eq!(
+      runtime.state.error.as_deref(),
+      Some("Not connected to the mikage server."),
+    );
+
+    runtime.state.compose_commit(false);
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
+
+    assert_eq!(runtime.state.commit_push, None);
+
+    runtime.state.compose_commit(true);
+
+    runtime.state.commit_message = TextEdit::new("foo");
+
+    runtime.state.submit_commit();
+
+    assert_eq!(runtime.state.commit_push, None);
+
+    assert_eq!(runtime.state.commit_message.text, "");
   }
 
   #[test]

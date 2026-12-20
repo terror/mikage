@@ -8,6 +8,11 @@ pub(crate) enum Request {
     sessions: Vec<SessionId>,
     thread: ThreadId,
   },
+  Commit {
+    message: Option<String>,
+    push: bool,
+    thread: ThreadId,
+  },
   Configure {
     option: String,
     thread: ThreadId,

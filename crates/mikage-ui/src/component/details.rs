@@ -19,6 +19,138 @@ fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
     .child(label.grow(1.0).shrink().min_w(0.0))
 }
 
+fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
+  let p = theme.palette;
+
+  let committing =
+    matches!(thread.commit, Some(CommitState::Committing { .. }));
+
+  let enabled = thread.uncommitted && !committing;
+
+  let push = thread.remote.is_some();
+
+  let label = if committing {
+    "Committing…"
+  } else if push {
+    "Commit & push"
+  } else {
+    "Commit"
+  };
+
+  let menu =
+    PopupMenu::new().item(PopupItem::new("commit", "Commit…").enabled(enabled));
+
+  let menu = if push {
+    menu.item(PopupItem::new("push", "Commit & push…").enabled(enabled))
+  } else {
+    menu
+  };
+
+  let action = item(
+    theme,
+    "details-commit",
+    &glyph::COMMIT,
+    text(label)
+      .font(typography::UI_STRONG)
+      .color(if enabled {
+        p.ink.alpha(0.8)
+      } else {
+        p.ink_tertiary
+      })
+      .truncate_fade(),
+  )
+  .grow(1.0)
+  .shrink()
+  .min_w(0.0)
+  .corners([radius::MD, 0.0, 0.0, radius::MD]);
+
+  let action = if enabled {
+    action.on_press(move |s: &mut State| s.commit(None, push))
+  } else {
+    action.help("Worktree is clean. Make changes before committing.")
+  };
+
+  let options = el()
+    .key("details-commit-options")
+    .size(32.0, 32.0)
+    .center()
+    .corners([0.0, radius::MD, radius::MD, 0.0])
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label("Commit options")
+    .help("Commit options")
+    .child(
+      icon(&glyph::CHEVRON, 12.0)
+        .color(p.ink_tertiary)
+        .rotate(FRAC_PI_2),
+    )
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      tx.popup_menu(
+        menu.clone(),
+        "details-commit-options",
+        |s: &mut State, picked, tx: &mut Tx| {
+          let push = match picked.map(ToString::to_string).as_deref() {
+            Some("commit") => false,
+            Some("push") => true,
+            _ => return,
+          };
+
+          s.compose_commit(push);
+
+          tx.focus_when_shown("commit-message", false);
+        },
+      );
+    });
+
+  let field = s.commit_push.map(|_| {
+    row()
+      .w_full()
+      .h(32.0)
+      .px(space::SPACE_2_5)
+      .center_y()
+      .radius(radius::MD)
+      .fill(p.fill_hover)
+      .focus_within_ring(0.5, -0.5, p.focus)
+      .child(
+        text_input(&s.commit_message, typography::UI)
+          .key("commit-message")
+          .label("Commit message")
+          .placeholder("Leave empty to use the thread title", p.ink_tertiary)
+          .color(p.ink)
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .on_edit(|s: &mut State| &mut s.commit_message)
+          .on_submit(|s: &mut State, _| s.submit_commit()),
+      )
+  });
+
+  let failure = match &thread.commit {
+    Some(CommitState::Failed { message }) => Some(
+      text(message.clone())
+        .key("details-commit-failure")
+        .font(typography::CAPTION)
+        .color(p.ink_secondary)
+        .wrap()
+        .w_full()
+        .px(space::SPACE_2_5)
+        .py(space::SPACE_1),
+    ),
+    Some(CommitState::Committed { .. } | CommitState::Committing { .. })
+    | None => None,
+  };
+
+  [
+    Some(row().w_full().child(action).child(options)),
+    field,
+    failure,
+  ]
+  .into_iter()
+  .flatten()
+  .collect()
+}
+
 pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
   let p = theme.palette;
 
@@ -111,7 +243,34 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
       )
   });
 
+  let branch = thread.branch.clone().map(|branch| {
+    item(
+      theme,
+      "details-branch",
+      &glyph::BRANCH,
+      text(branch.clone())
+        .font(typography::UI_STRONG)
+        .color(strong)
+        .truncate_middle(),
+    )
+    .w_full()
+    .help("Copy branch name")
+    .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(branch.clone()))
+  });
+
+  let commit = if thread.worktree_state == WorktreeState::Ready {
+    commit(s, theme, thread)
+  } else {
+    Vec::new()
+  };
+
   let (additions, deletions) = inspector::totals(&thread.changes);
+
+  let state = if thread.uncommitted || thread.changes.is_empty() {
+    "Uncommitted"
+  } else {
+    "Committed"
+  };
 
   let changes = item(
     theme,
@@ -122,7 +281,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
       .center_y()
       .child(text("Changes").font(typography::UI_STRONG).color(strong))
       .child(
-        text("Uncommitted")
+        text(state)
           .font(typography::UI)
           .color(p.ink_secondary)
           .grow(1.0)
@@ -164,5 +323,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
         .px(space::SPACE_1)
         .child(hairline(p.line)),
     )
+    .children(branch)
+    .children(commit)
     .child(changes)
 }

@@ -77,6 +77,47 @@ impl Stage {
     );
   }
 
+  fn commit(
+    &mut self,
+    message: Option<String>,
+    push: bool,
+    thread: ThreadId,
+    now: i64,
+  ) {
+    let Some(title) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| thread.title.clone())
+    else {
+      return;
+    };
+
+    let message = message
+      .filter(|message| !message.trim().is_empty())
+      .unwrap_or(title);
+
+    let committing = self.emit(
+      Event::WorktreeCommitting {
+        message,
+        push,
+        thread,
+      },
+      now,
+    );
+
+    if committing {
+      self.emit(
+        Event::WorktreeCommitted {
+          commit: script::COMMIT.into(),
+          pushed: push,
+          thread,
+        },
+        now,
+      );
+    }
+  }
+
   fn create(
     &mut self,
     base: Option<String>,
@@ -176,6 +217,11 @@ impl Stage {
 
         self.emit(Event::ThreadClosed { id: thread }, now);
       }
+      Request::Commit {
+        message,
+        push,
+        thread,
+      } => self.commit(message, push, thread, now),
       Request::Configure {
         option,
         thread,
@@ -522,6 +568,23 @@ mod tests {
       RunState::Completed {
         stop_reason: StopReason::EndTurn,
       },
+    );
+
+    assert_eq!(
+      stage.handle(Request::Commit {
+        message: None,
+        push: true,
+        thread,
+      }),
+      None,
+    );
+
+    assert_eq!(
+      stage.model.threads()[&thread].commit,
+      Some(CommitState::Committed {
+        commit: script::COMMIT.into(),
+        pushed: true,
+      }),
     );
 
     let mut mirror = State::new();

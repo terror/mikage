@@ -34,12 +34,12 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, ConfigOption, ConfigValue, Event, FileChange, FileDiff,
-    HarnessName, Item, Notification, Origin, PlanEntry, PlanStatus, Probe,
-    ProbeStatus, ProjectId, Record, Run, RunId, RunState, SessionId,
-    SessionState, SlashCommand, StopReason, Tail, Task, TaskId, TaskState,
-    Thread, ThreadId, ThreadState, Timestamp, ToolCallStatus, ToolContent,
-    ToolDetail, ToolKind, Transcript, Update, WorktreeState,
+    ApprovalResponse, CommitState, ConfigOption, ConfigValue, Event,
+    FileChange, FileDiff, HarnessName, Item, Notification, Origin, PlanEntry,
+    PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run, RunId, RunState,
+    SessionId, SessionState, SlashCommand, StopReason, Tail, Task, TaskId,
+    TaskState, Thread, ThreadId, ThreadState, Timestamp, ToolCallStatus,
+    ToolContent, ToolDetail, ToolKind, Transcript, Update, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,

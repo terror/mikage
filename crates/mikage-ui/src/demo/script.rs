@@ -2,6 +2,8 @@ use super::*;
 
 pub(crate) const BRANCHES: [&str; 3] = ["main", "split-view", "release-0.1"];
 
+pub(crate) const COMMIT: &str = "5f0c3e2a9b1d4c6e8f7a0b2c4d6e8f0a1b3c5d7e";
+
 pub(crate) const FILES: [&str; 12] = [
   "Cargo.toml",
   "README.md",
