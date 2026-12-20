@@ -150,6 +150,9 @@ Behaviour:
 - `--address` defaults to `127.0.0.1:7271`; `--mcp-address` defaults to
   `127.0.0.1:0` (any free port). A taken address fails with `` error: failed to
   bind `ADDRESS` ``.
+- The server holds a lock on `DIR/mikage.db.lock` while it runs, so a second
+  `serve` on the same data directory fails with `` error: another mikage
+  server is using `DIR/mikage.db` `` instead of sharing the log.
 - The build fingerprint sent in the `mikage-build` handshake header is the
   modification time, in nanoseconds, of the running `mikage` executable.
 
@@ -165,6 +168,7 @@ Coverage:
 - `tests/thread.rs::lifecycle` and every e2e test start `serve` with `--address`
   and `--mcp-address` and wait for `serving MCP on`; the default addresses and
   `failed to bind` have none
+- `crates/mikage-storage/src/store.rs::lock` (the data directory lock)
 
 **`server.auth`** Authenticate WebSocket clients.
 

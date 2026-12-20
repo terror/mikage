@@ -1,13 +1,16 @@
 use {
   self::migration::Migration,
-  camino::Utf8Path,
+  camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     CommandId, Event, Record, State, StateError, ThreadId, Timestamp,
   },
   rusqlite::{Connection, OptionalExtension, Transaction},
   serde_json::Value,
   snafu::{ResultExt, Snafu, ensure},
-  std::backtrace::Backtrace,
+  std::{
+    backtrace::Backtrace,
+    fs::{File, TryLockError},
+  },
 };
 
 #[cfg(any(test, feature = "format"))]

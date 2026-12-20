@@ -1,6 +1,7 @@
 use super::*;
 
 pub struct Store {
+  _lock: File,
   connection: Connection,
   state: State,
 }
@@ -210,6 +211,25 @@ impl Store {
     transaction.commit().context(error::SchemaCreate)
   }
 
+  fn lock(path: &Utf8Path) -> Result<File> {
+    let lock = Utf8PathBuf::from(format!("{path}.lock"));
+
+    let file = File::options()
+      .create(true)
+      .truncate(false)
+      .write(true)
+      .open(&lock)
+      .context(error::Lock { path: &lock })?;
+
+    match file.try_lock() {
+      Ok(()) => Ok(file),
+      Err(TryLockError::WouldBlock) => error::Locked { path }.fail(),
+      Err(TryLockError::Error(source)) => {
+        Err(source).context(error::Lock { path: lock })
+      }
+    }
+  }
+
   pub(crate) fn migrate(
     connection: &mut Connection,
     path: &Utf8Path,
@@ -238,6 +258,8 @@ impl Store {
   }
 
   pub fn open(path: &Utf8Path) -> Result<Self> {
+    let lock = Self::lock(path)?;
+
     let mut connection =
       Connection::open(path).context(error::DatabaseOpen { path })?;
 
@@ -279,7 +301,11 @@ impl Store {
         .context(error::EventReplay { sequence })?;
     }
 
-    Ok(Self { connection, state })
+    Ok(Self {
+      _lock: lock,
+      connection,
+      state,
+    })
   }
 
   fn query(connection: &Connection, after: u64) -> Result<Vec<Record>> {
@@ -487,6 +513,22 @@ mod tests {
   }
 
   #[test]
+  fn lock() {
+    let (_dir, path) = tempdir();
+
+    let store = Store::open(&path).unwrap();
+
+    assert_eq!(
+      Store::open(&path).err().unwrap().to_string(),
+      format!("another mikage server is using `{path}`"),
+    );
+
+    drop(store);
+
+    Store::open(&path).unwrap();
+  }
+
+  #[test]
   fn migrate() {
     let (_dir, path) = tempdir();
 
@@ -566,10 +608,11 @@ mod tests {
 
     assert_eq!(claim(&mut store, 1), None);
 
-    let id = Store::open(&path)
-      .unwrap()
-      .claim(Timestamp::from(1))
-      .unwrap();
+    drop(store);
+
+    let mut store = Store::open(&path).unwrap();
+
+    let id = store.claim(Timestamp::from(1)).unwrap();
 
     assert_eq!(id.as_ref().map(|claim| claim.effect.as_str()), Some("foo"));
 
@@ -640,9 +683,13 @@ mod tests {
 
     store.append(Timestamp::from(1), created.clone()).unwrap();
 
+    let state = store.state().clone();
+
+    drop(store);
+
     let reopened = Store::open(&path).unwrap();
 
-    assert_eq!(reopened.state(), store.state());
+    assert_eq!(reopened.state(), &state);
 
     assert_eq!(
       reopened.state().projects().keys().collect::<Vec<_>>(),

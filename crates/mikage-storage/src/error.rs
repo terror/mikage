@@ -34,6 +34,17 @@ pub enum Error {
     sequence: u64,
     source: StateError,
   },
+  #[snafu(display("failed to lock `{path}`"))]
+  Lock {
+    backtrace: Option<Backtrace>,
+    path: camino::Utf8PathBuf,
+    source: std::io::Error,
+  },
+  #[snafu(display("another mikage server is using `{path}`"))]
+  Locked {
+    backtrace: Option<Backtrace>,
+    path: camino::Utf8PathBuf,
+  },
   #[snafu(display("failed to migrate database"))]
   Migrate {
     backtrace: Option<Backtrace>,
