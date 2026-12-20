@@ -123,7 +123,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let draft = !s.composer.text.trim().is_empty();
 
-  let placeholder = match (s.offline, running) {
+  let placeholder = match (s.offline(), running) {
     (true, _) => "Offline. Your draft is kept.",
     (false, Some(_)) => "Running · esc to stop",
     (false, None) => PLACEHOLDER,
@@ -193,7 +193,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .on_edit(|s: &mut State| &mut s.composer)
     .on_submit(|s: &mut State, _| s.submit());
 
-  let state = if s.offline {
+  let state = if s.offline() {
     SendState::Empty
   } else {
     SendState::new(

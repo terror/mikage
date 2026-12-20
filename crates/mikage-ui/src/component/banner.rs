@@ -5,7 +5,7 @@ pub(crate) fn banner(s: &State, theme: &Theme) -> Option<El> {
 
   let error = s.error.as_ref()?;
 
-  let glyph = if s.offline {
+  let glyph = if s.offline() {
     el()
       .size(8.0, 8.0)
       .radius(radius::FULL)

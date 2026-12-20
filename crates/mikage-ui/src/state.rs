@@ -40,9 +40,9 @@ pub(crate) struct State {
   pub(crate) harnesses: Vec<HarnessName>,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) link: Link,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
-  pub(crate) offline: bool,
   pub(crate) page: Option<Page>,
   pub(crate) palette: Visibility,
   pub(crate) path: TextEdit,
@@ -904,11 +904,11 @@ impl State {
       files: HashMap::new(),
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
+      link: Link::Pending,
       mode: Mode::Live,
       harness: HARNESS.parse().unwrap(),
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
-      offline: false,
       page: None,
       palette: Visibility::Hidden,
       path: TextEdit::default(),
@@ -950,6 +950,10 @@ impl State {
       .flat_map(|project| self.threads(project))
       .nth(index)
       .map(|(thread, _)| thread)
+  }
+
+  pub(crate) fn offline(&self) -> bool {
+    self.link == Link::Offline
   }
 
   pub(crate) fn open_palette(&mut self, page: Option<Page>, tx: &mut Tx) {
@@ -1220,7 +1224,7 @@ impl State {
       }
       Message::Connected(connection) => {
         self.connection = Some(connection);
-        self.offline = false;
+        self.link = Link::Pending;
 
         if self.error.as_deref() == Some(Self::LOST) {
           self.error = None;
@@ -1231,10 +1235,14 @@ impl State {
       }
       Message::Disconnected => {
         self.connection = None;
-        self.offline = true;
+        self.link = Link::Offline;
         self.error = Some(Self::LOST.into());
       }
       Message::Error(error) => self.error = Some(error),
+      Message::Failed(error) => {
+        self.error = Some(error);
+        self.link = Link::Unreachable;
+      }
       Message::Harnesses(harnesses) => self.harnesses = harnesses,
       Message::Notification(Notification::Event(record)) => {
         self.record(&record, now);
@@ -1377,7 +1385,7 @@ impl State {
 
   fn request(&mut self, request: Request) -> bool {
     let Some(connection) = &self.connection else {
-      if !self.offline {
+      if !self.offline() {
         self.error = Some(OFFLINE.into());
       }
       return false;
@@ -2286,13 +2294,13 @@ mod tests {
       Some("Lost connection to the mikage server."),
     );
 
-    assert!(state.offline);
+    assert!(state.offline());
 
     state.receive(Message::Connected(Arc::new(Foo)), 0);
 
     assert_eq!(state.error, None);
 
-    assert!(!state.offline);
+    assert!(!state.offline());
   }
 
   #[test]

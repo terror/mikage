@@ -22,7 +22,7 @@ impl Status {
     };
 
     match last.state {
-      RunState::Queued | RunState::Running if s.offline => Self::Unknown,
+      RunState::Queued | RunState::Running if s.offline() => Self::Unknown,
       RunState::Queued | RunState::Running => Self::Working,
       _ if !unseen => Self::Idle,
       RunState::Cancelled
@@ -157,11 +157,11 @@ mod tests {
       Status::Working,
     );
 
-    state.offline = true;
+    state.link = Link::Offline;
 
     assert_eq!(Status::of_thread(&state, thread), Status::Unknown);
 
-    state.offline = false;
+    state.link = Link::Pending;
 
     assert_eq!(
       apply(

@@ -393,7 +393,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let now = cx.unix_ms();
 
-  if !s.offline
+  if !s.offline()
     && (s
       .model
       .runs()

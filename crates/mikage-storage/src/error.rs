@@ -9,7 +9,10 @@ pub enum Error {
     path: camino::Utf8PathBuf,
     source: rusqlite::Error,
   },
-  #[snafu(display("failed to deserialize event {sequence}"))]
+  #[snafu(display(
+    "failed to deserialize event {sequence}, written by another version of \
+    mikage: remove the database to start over"
+  ))]
   EventDeserialize {
     backtrace: Option<Backtrace>,
     sequence: u64,

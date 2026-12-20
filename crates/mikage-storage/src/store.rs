@@ -52,7 +52,7 @@ impl Store {
       VALUES ('epoch', lower(hex(randomblob(16))));
   ";
 
-  const SCHEMA_VERSION: i64 = 4;
+  const SCHEMA_VERSION: i64 = 5;
 
   pub fn append(&mut self, at: Timestamp, event: Event) -> Result<Record> {
     Ok(
@@ -526,13 +526,13 @@ mod tests {
       assert_eq!(
         Store::open(&path).err().unwrap().to_string(),
         format!(
-          "database `{path}` has schema version `{version}`, expected `4`: \
+          "database `{path}` has schema version `{version}`, expected `5`: \
           remove it to start over"
         ),
       );
     }
 
-    case(2);
-    case(5);
+    case(4);
+    case(6);
   }
 }

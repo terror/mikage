@@ -21,6 +21,7 @@ use {
     group::Group,
     highlight::Highlight,
     lane::Lane,
+    link::Link,
     message::Message,
     mode::Mode,
     outbox::Outbox,
@@ -120,6 +121,7 @@ mod error;
 mod group;
 mod highlight;
 mod lane;
+mod link;
 mod logo;
 mod message;
 mod mode;

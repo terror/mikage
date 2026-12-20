@@ -9,6 +9,8 @@ pub(crate) enum Message {
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Disconnected,
   Error(String),
+  #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+  Failed(String),
   Files((ProjectId, Option<ThreadId>), Vec<String>),
   Harnesses(Vec<HarnessName>),
   Notification(Notification),

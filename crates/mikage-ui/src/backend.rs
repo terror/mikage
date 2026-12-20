@@ -64,8 +64,8 @@ impl Backend {
     let (client, notifications) = if let Some(attached) = attached {
       attached
     } else {
-      Self::spawn(address, &data)?;
-      Self::wait(address, &data, current.as_deref()).await?
+      let mut child = Self::spawn(address, &data)?;
+      Self::wait(address, &data, current.as_deref(), &mut child).await?
     };
 
     let mut subscription =
@@ -103,6 +103,28 @@ impl Backend {
       .map(|data| data.join("mikage"))
   }
 
+  fn failure(log: &str) -> String {
+    let lines = log.lines().collect::<Vec<&str>>();
+
+    let Some(start) =
+      lines.iter().rposition(|line| line.starts_with("error: "))
+    else {
+      return "exited without an error".into();
+    };
+
+    lines[start..]
+      .iter()
+      .map(|line| {
+        line
+          .trim_start_matches("error: ")
+          .trim_start()
+          .trim_start_matches("└─ ")
+      })
+      .filter(|line| !line.is_empty())
+      .collect::<Vec<&str>>()
+      .join(": ")
+  }
+
   fn program() -> Result<PathBuf> {
     Ok(
       env::current_exe()
@@ -115,7 +137,7 @@ impl Backend {
     self.outbox.send(message);
   }
 
-  fn spawn(address: SocketAddr, data: &Utf8Path) -> Result {
+  fn spawn(address: SocketAddr, data: &Utf8Path) -> Result<process::Child> {
     std::fs::create_dir_all(data)
       .context(error::DataDirCreate { path: data })?;
 
@@ -140,9 +162,7 @@ impl Backend {
       .stderr(log)
       .process_group(0)
       .spawn()
-      .context(error::ServerSpawn { program })?;
-
-    Ok(())
+      .context(error::ServerSpawn { program })
   }
 
   pub(crate) fn start(self) {
@@ -152,7 +172,7 @@ impl Backend {
         .and_then(|runtime| runtime.block_on(self.connect()));
 
       if let Err(error) = result {
-        self.send(Message::Error(error.to_string()));
+        self.send(Message::Failed(error.to_string()));
       }
     });
   }
@@ -172,11 +192,22 @@ impl Backend {
     address: SocketAddr,
     data: &Utf8Path,
     current: Option<&str>,
+    child: &mut process::Child,
   ) -> Result<Attached> {
     let mut stale = false;
 
     for _ in 0..Self::ATTEMPTS {
       tokio::time::sleep(Self::RETRY).await;
+
+      if let Ok(Some(_)) = child.try_wait() {
+        let log =
+          std::fs::read_to_string(data.join(Self::LOG)).unwrap_or_default();
+
+        return error::ServerExit {
+          message: Self::failure(&log),
+        }
+        .fail();
+      }
 
       match Self::attach(address, data).await {
         Ok(attached) if current.is_none() || attached.0.build() == current => {
@@ -195,5 +226,22 @@ impl Backend {
       log: data.join(Self::LOG),
     }
     .fail()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn failure() {
+    #[track_caller]
+    fn case(log: &str, expected: &str) {
+      assert_eq!(Backend::failure(log), expected);
+    }
+
+    case("", "exited without an error");
+    case("foo\nerror: bar\n", "bar");
+    case("error: foo\nerror: bar\n       └─ baz\n", "bar: baz");
   }
 }

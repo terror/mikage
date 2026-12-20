@@ -167,8 +167,10 @@ fn footer(s: &State, theme: &Theme) -> El {
 
   let word = if connected {
     "Connected"
-  } else if s.offline {
+  } else if s.offline() {
     "Offline"
+  } else if s.link == Link::Unreachable {
+    "Not connected"
   } else {
     "Connecting…"
   };

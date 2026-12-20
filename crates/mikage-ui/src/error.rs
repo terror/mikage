@@ -77,6 +77,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("mikage server stopped: {message}"))]
+  ServerExit {
+    backtrace: Option<Backtrace>,
+    message: String,
+  },
   #[snafu(display("failed to open server log `{path}`"))]
   ServerLog {
     backtrace: Option<Backtrace>,

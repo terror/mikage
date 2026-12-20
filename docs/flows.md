@@ -1809,16 +1809,23 @@ Behaviour:
   server.
 - With no server it starts `mikage --data DATA serve --address ADDRESS` in its
   own process group, appending stderr to `DATA/serve.log`, and retries every 100
-  ms, 100 times. Failures show in the banner: `` mikage server did not start,
-  see `DATA/serve.log` ``, or ``an older mikage server on `ADDRESS` would not
-  stop; quit it and reopen mikage`` when only a different build answered.
+  ms, 100 times. If the server it started exits, the banner shows
+  `mikage server stopped: ` and the last `error:` in `DATA/serve.log` at once
+  (for an outdated database, `` database `PATH` has schema version `N`,
+  expected `M`: remove it to start over ``). Other failures show `` mikage
+  server did not start, see `DATA/serve.log` ``, or ``an older mikage server on
+  `ADDRESS` would not stop; quit it and reopen mikage`` when only a different
+  build answered. After any of these the footer shows `Not connected`.
 - Once attached it subscribes from the start of the log, fetches harnesses, and
   the sidebar footer's `connection` indicator, right of `settings`, shows a
   quiet dot labelled `Connected` (the address in its tooltip); before that it
   shows a breathing dot and `Connecting…`.
 
 Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
-shows `connection` labelled `Connected` and `$DATA/serve.log` exists.
+shows `connection` labelled `Connected` and `$DATA/serve.log` exists. Against a
+`$DATA/mikage.db` with `PRAGMA user_version` set to an old version, the banner
+names the schema version within a second and the footer shows `Not
+connected`.
 
 Coverage:
 
