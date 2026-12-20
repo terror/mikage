@@ -51,6 +51,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
               text("Ask an agent to run work on a schedule. Open one to change it.")
                 .font(DESCRIPTION)
                 .color(p.ink_secondary)
+                .wrap()
                 .px(space::SPACE_4),
             ),
         )

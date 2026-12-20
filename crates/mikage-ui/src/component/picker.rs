@@ -442,6 +442,8 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   let trigger = row()
     .key("model-picker")
     .h(28.0)
+    .min_w(0.0)
+    .shrink()
     .px(space::SPACE_2)
     .gap(space::SPACE_1_5)
     .center_y()
@@ -462,20 +464,24 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
         .font(typography::UI_STRONG)
         .color(p.ink_secondary)
         .truncate_fade()
-        .max_w(224.0),
+        .max_w(224.0)
+        .min_w(0.0)
+        .shrink(),
     )
     .on_press(|s: &mut State, tx: &mut Tx| s.toggle_picker(tx));
 
   if !s.picker {
-    return el().child(trigger);
+    return el().min_w(0.0).shrink().child(trigger);
   }
 
-  let container = el().child(trigger).child(el().key("model-bounds").pin(
-    Some(-BOUNDS),
-    Some(-BOUNDS),
-    Some(-space::SPACE_2),
-    Some(0.0),
-  ));
+  let container = el().min_w(0.0).shrink().child(trigger).child(
+    el().key("model-bounds").pin(
+      Some(-BOUNDS),
+      Some(-BOUNDS),
+      Some(-space::SPACE_2),
+      Some(0.0),
+    ),
+  );
 
   let scrim = el()
     .key("picker-scrim")
