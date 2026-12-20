@@ -2307,13 +2307,28 @@ mod tests {
         .map(|element| element.target[1])
     };
 
+    let paths = |runtime: &Runtime<State>| {
+      let key = format!("run-{run}/message-7");
+
+      runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.key.as_ref() == Some(&key))
+        .map(|element| element.path)
+        .collect::<Vec<String>>()
+    };
+
     assert_eq!(y(&runtime, "message-4"), None);
 
-    assert!(y(&runtime, "message-7").is_some());
+    let reply = paths(&runtime);
+
+    assert_eq!(reply.len(), 1);
 
     runtime.update(|s, _| s.toggle(&format!("run-{run}/fold")));
 
     runtime.frame(1.0 / 60.0);
+
+    assert_eq!(paths(&runtime), reply);
 
     let [before, inside, after, rule, answer] =
       ["steps-0", "message-4", "steps-5", "rule", "message-7"]

@@ -396,7 +396,8 @@ fn flow(
         } else {
           work::steps(s, theme, id, &steps, now)
         }
-        .key(format!("run-{id}/steps-{first}")),
+        .key(format!("run-{id}/steps-{first}"))
+        .fold_glide(motion::SETTLE),
       ),
     });
   }
@@ -631,11 +632,21 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       |elapsed| format!("Worked for {}", elapsed.prose()),
     );
 
-    blocks.push((Block::Row, work::disclosure(s, theme, key, None, label)));
+    let mut work =
+      vec![(Block::Row, work::disclosure(s, theme, key, None, label))];
 
     if open {
-      blocks.extend(flow(s, theme, id, &inside, layout, now));
+      work.extend(flow(s, theme, id, &inside, layout, now));
     }
+
+    blocks.push((
+      Block::Row,
+      col()
+        .key(format!("run-{id}/work"))
+        .w_full()
+        .fold_glide(motion::SETTLE)
+        .children(Block::stack(work)),
+    ));
 
     blocks.push((Block::Rule, hairline(p.line).key(format!("run-{id}/rule"))));
 
@@ -753,6 +764,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .w_full()
     .pt(Block::TURN)
     .motion(motion::SETTLE)
+    .growth(GrowthSpec::default())
     .children(Block::stack(blocks));
 
   let head = match run.origin {
@@ -896,43 +908,48 @@ fn reply(
     .and_then(|timing| timing.ended)
     .or_else(|| id.unix_ms());
 
-  col().w_full().hover_group().child(answer).child(
-    row()
-      .key(format!("run-{id}/meta"))
-      .h(24.0)
-      .mt(space::SPACE_1_5)
-      .gap(space::SPACE_2)
-      .center_y()
-      .group_opacity(0.0, 1.0)
-      .child(
-        row()
-          .gap(2.0)
-          .child(copy(
-            theme,
-            format!("run-{id}/copy-reply"),
-            text,
-            s.copied(&format!("run-{id}/copy-reply"), now),
-            "Copy message",
-          ))
-          .child(
-            action(
+  col()
+    .key(format!("run-{id}/answer"))
+    .w_full()
+    .hover_group()
+    .child(answer)
+    .child(
+      row()
+        .key(format!("run-{id}/meta"))
+        .h(24.0)
+        .mt(space::SPACE_1_5)
+        .gap(space::SPACE_2)
+        .center_y()
+        .group_opacity(0.0, 1.0)
+        .child(
+          row()
+            .gap(2.0)
+            .child(copy(
               theme,
-              format!("run-{id}/reply"),
-              &glyph::REPLY,
-              theme.palette.ink_secondary,
-              "Reply to this response",
-            )
-            .on_press({
-              let text = text.to_owned();
-              move |s: &mut State, tx: &mut Tx| {
-                s.quote(&text);
-                tx.focus("composer", false);
-              }
-            }),
-          ),
-      )
-      .children(at.map(|at| stamp(theme, at, now))),
-  )
+              format!("run-{id}/copy-reply"),
+              text,
+              s.copied(&format!("run-{id}/copy-reply"), now),
+              "Copy message",
+            ))
+            .child(
+              action(
+                theme,
+                format!("run-{id}/reply"),
+                &glyph::REPLY,
+                theme.palette.ink_secondary,
+                "Reply to this response",
+              )
+              .on_press({
+                let text = text.to_owned();
+                move |s: &mut State, tx: &mut Tx| {
+                  s.quote(&text);
+                  tx.focus("composer", false);
+                }
+              }),
+            ),
+        )
+        .children(at.map(|at| stamp(theme, at, now))),
+    )
 }
 
 fn stamp(theme: &Theme, at: i64, now: i64) -> El {

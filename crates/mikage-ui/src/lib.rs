@@ -88,12 +88,12 @@ use {
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
     El, Family, FileDialogFilesResult, FileDialogOptions, FileDialogResult,
-    FillRule, Icon, Key, KeyEvent, LineCap, LinkPaint, Live, LocalTime,
-    LoopSpec, Mods, Phase, PointerEvent, PointerPress, PopupAnchor, PopupItem,
-    PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, Shortcut, Side, Span,
-    TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, Waker, WheelEvent,
-    auto_grow, canvas, col, el, hairline, icon, rich, row, taskbar::AppBadge,
-    text, text_input,
+    FillRule, GrowthSpec, Icon, Key, KeyEvent, LineCap, LinkPaint, Live,
+    LocalTime, LoopSpec, Mods, Phase, PointerEvent, PointerPress, PopupAnchor,
+    PopupItem, PopupMenu, ScrollPos, ScrollSpec, Shadow, Shape, Shortcut, Side,
+    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, Waker,
+    WheelEvent, auto_grow, canvas, col, el, hairline, icon, rich, row,
+    taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,

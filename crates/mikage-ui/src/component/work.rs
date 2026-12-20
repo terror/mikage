@@ -511,6 +511,13 @@ pub(crate) fn sites(
   }
 }
 
+fn stack(rows: impl Iterator<Item = El>) -> El {
+  col()
+    .w_full()
+    .growth(GrowthSpec::default())
+    .children(rows.map(|row| row.fold_glide(motion::SETTLE)))
+}
+
 pub(crate) fn step(
   s: &State,
   theme: &Theme,
@@ -537,9 +544,7 @@ pub(crate) fn step(
       if open {
         group = group.child(rail(
           theme,
-          col()
-            .w_full()
-            .children(calls.iter().map(|item| call(s, theme, run, item, now))),
+          stack(calls.iter().map(|item| call(s, theme, run, item, now))),
         ));
       }
 
@@ -559,9 +564,7 @@ pub(crate) fn steps(
   steps: &[Step],
   now: i64,
 ) -> El {
-  col()
-    .w_full()
-    .children(steps.iter().map(|item| step(s, theme, run, item, now)))
+  stack(steps.iter().map(|item| step(s, theme, run, item, now)))
 }
 
 fn targets(run: RunId, call: &Call, opens: &[String], sites: &mut Vec<Site>) {
