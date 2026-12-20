@@ -48,9 +48,7 @@ export function Hero({ onWake }: { onWake: () => void }) {
         Every agent. One window.
       </h1>
       <p className='text-ink-2 mt-[18px] max-w-[600px] text-[16px] leading-[1.6] sm:mt-6 sm:text-[18px] sm:leading-[1.65]'>
-        mikage runs Claude Code, Codex and pi side by side, each in its own
-        worktree, and tells you the moment one of them needs you. Native, from
-        the server to the pixels.
+        Run your coding agents side by side.
       </p>
 
       <div className='mt-7 flex w-full flex-col gap-2.5 font-mono text-[14px] sm:mt-9 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center sm:gap-3 sm:text-[13px]'>
