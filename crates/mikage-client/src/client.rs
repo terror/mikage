@@ -400,7 +400,7 @@ impl Client {
         attachments,
         harness,
         interrupt,
-        text: text.into(),
+        text: text.parse()?,
         thread,
       })
       .await?

@@ -21,6 +21,11 @@ pub enum Error {
   },
   #[snafu(display("connection closed"))]
   ConnectionClosed { backtrace: Option<Backtrace> },
+  #[snafu(transparent)]
+  PromptText {
+    backtrace: Option<Backtrace>,
+    source: PromptTextError,
+  },
   #[snafu(display("server error: {message}"))]
   Remote {
     backtrace: Option<Backtrace>,

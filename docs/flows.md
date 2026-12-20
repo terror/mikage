@@ -586,7 +586,8 @@ Behaviour:
   at once; use `cli.thread-watch` to follow the run.
 - Each `--attach PATH` (absolute) attaches that file to the run (`run.send`).
 - `--steer` stops the thread's running run so PROMPT runs next (`run.steer`).
-- Errors: ``error: thread `ID` not found`` (local), ``error: server error:
+- Errors: ``error: thread `ID` not found`` and ``error: prompt is N
+  characters; the limit is 120000`` (local), ``error: server error:
   harness `NAME` not found``, `` error: server error: thread `ID` uses harness
   `OTHER` ``, ``error: server error: thread `ID` is closed``.
 
@@ -1005,6 +1006,9 @@ Behaviour:
   HARNESS (`harness.session`).
 - Fails with ``harness `NAME` not found``, `` thread `ID` uses harness `OTHER`
   `` (`harness.lock`), ``thread `ID` not found`` or ``thread `ID` is closed``.
+- TEXT is at most 120,000 characters (`PromptText`). `mikage-client` refuses a
+  longer one with `prompt is N characters; the limit is 120000` before sending;
+  the server cannot read such a `send` and closes the connection.
 - If the session cannot start, the run fails with the error text
   (`server.effects`).
 
@@ -1020,6 +1024,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::diff` (sends to a thread
   with a live session)
 - `crates/mikage-protocol/src/state.rs::queue`
+- `crates/mikage-protocol/src/prompt_text.rs::from_str` (the length limit)
 
 **`run.queue`** Serialise runs within a thread.
 
@@ -2333,6 +2338,14 @@ Behaviour:
   sends to that thread. The composer's attachments go with the prompt
   (`app.composer.attach`). The composer, its attachments and the cached file
   list are cleared.
+- A prompt over 120,000 characters is not sent: the draft stays and the banner
+  reads `Message not sent: prompt is N characters; the limit is 120000`
+  (`run.send`).
+- If the server rejects `create-thread`, `configure` or `send`, the banner reads
+  `Message not sent: REASON` and the prompt and attachments go back into the
+  composer they came from: the thread's, or the hero's if no thread was
+  created. A composer the user has typed into or attached to since keeps what
+  it has.
 - `send` reflects the state: send, empty, queue (running with a draft), stop or
   stopping.
 
@@ -2344,7 +2357,8 @@ Coverage:
 - `tests/ui.rs::send` (in a thread; the hero path, which creates a thread, has
   none)
 - `tests/ui.rs::attach` (a newline and an attachment)
-- `crates/mikage-ui/src/state.rs::submit` (offline path only)
+- `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths)
+- `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back)
 - `crates/mikage-ui/src/component/send_state.rs::new`
 - `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
 

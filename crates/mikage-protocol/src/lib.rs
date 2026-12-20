@@ -34,9 +34,10 @@ pub use self::{
   harness_name_error::HarnessNameError, item::Item, notification::Notification,
   origin::Origin, plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
   probe_status::ProbeStatus, project::Project, project_id::ProjectId,
-  record::Record, response::Response, run::Run, run_id::RunId,
-  run_state::RunState, schedule::Schedule, server_message::ServerMessage,
-  session::Session, session_id::SessionId, session_state::SessionState,
+  prompt_text::PromptText, prompt_text_error::PromptTextError, record::Record,
+  response::Response, run::Run, run_id::RunId, run_state::RunState,
+  schedule::Schedule, server_message::ServerMessage, session::Session,
+  session_id::SessionId, session_state::SessionState,
   slash_command::SlashCommand, state::State, state_error::StateError,
   stop_reason::StopReason, tail::Tail, task::Task, task_id::TaskId,
   task_state::TaskState, thread::Thread, thread_id::ThreadId,
@@ -89,6 +90,8 @@ mod probe;
 mod probe_status;
 mod project;
 mod project_id;
+mod prompt_text;
+mod prompt_text_error;
 mod record;
 mod response;
 mod run;

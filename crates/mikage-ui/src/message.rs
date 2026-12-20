@@ -15,4 +15,10 @@ pub(crate) enum Message {
   Harnesses(Vec<HarnessName>),
   Notification(Notification),
   Select(Selection),
+  #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+  Unsent {
+    error: String,
+    prompt: Prompt,
+    thread: Option<ThreadId>,
+  },
 }

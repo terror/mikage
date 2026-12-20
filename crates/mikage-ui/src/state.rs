@@ -1285,6 +1285,11 @@ impl State {
           .push(update.event);
       }
       Message::Select(selection) => self.select(selection),
+      Message::Unsent {
+        error,
+        prompt,
+        thread,
+      } => self.unsent(thread, prompt, &error),
     }
   }
 
@@ -1566,6 +1571,11 @@ impl State {
   }
 
   pub(crate) fn send(&mut self, prompt: Prompt, interrupt: bool) -> bool {
+    if let Err(error) = prompt.text.parse::<PromptText>() {
+      self.error = Some(Self::unsent_notice(&error));
+      return false;
+    }
+
     let harness = self.harness.clone();
 
     match self.selection {
@@ -1768,6 +1778,31 @@ impl State {
         None
       }
     }
+  }
+
+  fn unsent(&mut self, thread: Option<ThreadId>, prompt: Prompt, error: &str) {
+    self.error = Some(Self::unsent_notice(error));
+
+    let draft = Draft {
+      attachments: prompt.attachments,
+      text: TextEdit::new(prompt.text),
+    };
+
+    if thread != self.thread() {
+      if self.drafts.get(&thread).is_none_or(Draft::is_empty) {
+        self.drafts.insert(thread, draft);
+      }
+      return;
+    }
+
+    if self.attachments.is_empty() && self.composer.text.trim().is_empty() {
+      self.attachments = draft.attachments;
+      self.composer = draft.text;
+    }
+  }
+
+  fn unsent_notice(error: impl Display) -> String {
+    format!("Message not sent: {error}")
   }
 
   fn view(&mut self) {
@@ -2162,6 +2197,54 @@ pub(crate) mod tests {
     state.select(Selection::Project(projects[1]));
 
     assert_eq!(state.composer.text, "baz");
+  }
+
+  #[test]
+  fn unsent() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let main = state.thread().unwrap();
+
+    let attachment = "/foo".parse::<Attachment>().unwrap();
+
+    let unsent = |text: &str, thread: Option<ThreadId>| Message::Unsent {
+      error: "bar".into(),
+      prompt: Prompt {
+        attachments: vec![attachment.clone()],
+        text: text.into(),
+      },
+      thread,
+    };
+
+    state.receive(unsent("foo", Some(main)), 0);
+
+    assert_eq!(state.error.as_deref(), Some("Message not sent: bar"));
+
+    assert_eq!(state.composer.text, "foo");
+
+    assert_eq!(state.attachments, vec![attachment.clone()]);
+
+    state.attachments.clear();
+
+    state.composer = TextEdit::new("baz");
+
+    state.receive(unsent("foo", Some(main)), 0);
+
+    assert_eq!(state.composer.text, "baz");
+
+    assert_eq!(state.attachments, []);
+
+    state.receive(unsent("foo", None), 0);
+
+    state.receive(unsent("qux", None), 0);
+
+    state.select(Selection::None);
+
+    assert_eq!(state.composer.text, "foo");
+
+    assert_eq!(state.attachments, [attachment]);
   }
 
   #[test]
@@ -2769,6 +2852,21 @@ pub(crate) mod tests {
       .into_iter()
       .map(|(run, data)| (run, data.prompt.clone()))
       .collect::<Vec<(RunId, String)>>();
+
+    let long = "a".repeat(PromptText::MAX + 1);
+
+    state.composer = TextEdit::new(&long);
+
+    state.submit(false);
+
+    assert_eq!(state.composer.text.len(), long.len());
+
+    assert_eq!(
+      state.error.as_deref(),
+      Some(
+        "Message not sent: prompt is 120001 characters; the limit is 120000"
+      ),
+    );
 
     for (text, interrupt) in [("foo", false), ("bar", true)] {
       state.composer = TextEdit::new(text);

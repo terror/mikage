@@ -6,6 +6,43 @@ pub(crate) struct Socket {
 }
 
 impl Socket {
+  async fn create(
+    client: &Client,
+    base: Option<String>,
+    config: BTreeMap<String, String>,
+    harness: HarnessName,
+    project: ProjectId,
+    prompt: &Prompt,
+    outbox: &Outbox,
+  ) -> Result<(), (Option<ThreadId>, mikage_client::Error)> {
+    let thread = client
+      .create_thread(project, &prompt.text, base.as_deref())
+      .await
+      .map_err(|error| (None, error))?;
+
+    outbox.send(Message::Select(Selection::Thread(thread)));
+
+    for (option, value) in config {
+      client
+        .configure(thread, option, value)
+        .await
+        .map_err(|error| (Some(thread), error))?;
+    }
+
+    client
+      .send(
+        thread,
+        harness,
+        &prompt.text,
+        prompt.attachments.clone(),
+        false,
+      )
+      .await
+      .map_err(|error| (Some(thread), error))?;
+
+    Ok(())
+  }
+
   async fn perform(
     client: Client,
     request: Request,
@@ -64,19 +101,16 @@ impl Socket {
         project,
         prompt,
       } => {
-        let thread = client
-          .create_thread(project, &prompt.text, base.as_deref())
-          .await?;
-
-        outbox.send(Message::Select(Selection::Thread(thread)));
-
-        for (option, value) in config {
-          client.configure(thread, option, value).await?;
+        if let Err((thread, error)) =
+          Self::create(&client, base, config, harness, project, &prompt, outbox)
+            .await
+        {
+          outbox.send(Message::Unsent {
+            error: error.to_string(),
+            prompt,
+            thread,
+          });
         }
-
-        client
-          .send(thread, harness, &prompt.text, prompt.attachments, false)
-          .await?;
       }
       Request::Diff(thread, options) => {
         let files = client.diff(thread, options.clone()).await?;
@@ -119,9 +153,22 @@ impl Socket {
         prompt,
         thread,
       } => {
-        client
-          .send(thread, harness, &prompt.text, prompt.attachments, interrupt)
-          .await?;
+        if let Err(error) = client
+          .send(
+            thread,
+            harness,
+            &prompt.text,
+            prompt.attachments.clone(),
+            interrupt,
+          )
+          .await
+        {
+          outbox.send(Message::Unsent {
+            error: error.to_string(),
+            prompt,
+            thread: Some(thread),
+          });
+        }
       }
       Request::View { run, thread } => client.view_thread(thread, run).await?,
     }

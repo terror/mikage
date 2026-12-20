@@ -786,7 +786,14 @@ impl Orchestrator {
         thread,
       } => Ok(Response::RunQueued {
         run: self
-          .send(command, thread, harness, text, attachments, interrupt)
+          .send(
+            command,
+            thread,
+            harness,
+            text.to_string(),
+            attachments,
+            interrupt,
+          )
           .await?,
       }),
       Command::ViewThread { run, thread } => {
@@ -3083,7 +3090,7 @@ mod tests {
           attachments: Vec::new(),
           harness: "foo".parse().unwrap(),
           interrupt: false,
-          text: "foo".into(),
+          text: "foo".parse().unwrap(),
           thread,
         },
       )

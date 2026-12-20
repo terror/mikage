@@ -98,7 +98,7 @@ pub enum Command {
     attachments: Vec<Attachment>,
     harness: HarnessName,
     interrupt: bool,
-    text: String,
+    text: PromptText,
     thread: ThreadId,
   },
   StartSession {
