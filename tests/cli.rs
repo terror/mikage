@@ -55,7 +55,12 @@ impl Cli {
   }
 
   pub(crate) fn spawn(mut self) -> Child {
-    self.command.stdout(Stdio::piped()).spawn().unwrap()
+    self
+      .command
+      .stdin(Stdio::piped())
+      .stdout(Stdio::piped())
+      .spawn()
+      .unwrap()
   }
 
   pub(crate) fn stderr(mut self, stderr: impl Into<String>) -> Self {

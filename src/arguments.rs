@@ -23,8 +23,12 @@ impl Arguments {
   pub(crate) fn run(self) -> Result {
     let data = self.data()?;
 
-    tokio::runtime::Runtime::new()
-      .context(error::Runtime)?
-      .block_on(self.subcommand.run(&data))
+    let runtime = tokio::runtime::Runtime::new().context(error::Runtime)?;
+
+    let result = runtime.block_on(self.subcommand.run(&data));
+
+    runtime.shutdown_background();
+
+    result
   }
 }

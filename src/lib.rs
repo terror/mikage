@@ -46,7 +46,7 @@ use {
     time::Duration,
   },
   tokio::{
-    io::{AsyncBufReadExt, BufReader, Lines, Stdin},
+    io::{AsyncBufReadExt, BufReader},
     sync::mpsc::UnboundedReceiver,
   },
 };

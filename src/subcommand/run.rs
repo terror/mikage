@@ -13,34 +13,6 @@ pub(crate) struct Run {
 }
 
 impl Run {
-  async fn ask_approval(
-    stdin: &mut Lines<BufReader<Stdin>>,
-    title: &str,
-    input: bool,
-    options: &[ApprovalOption],
-  ) -> Result<ApprovalResponse> {
-    println!("\n{title}");
-
-    for (i, option) in options.iter().enumerate() {
-      println!("  {}. {}", i + 1, option.name);
-    }
-
-    if input {
-      print!("answer (blank to decline): ");
-    } else {
-      print!("choice (blank to decline): ");
-    }
-    io::stdout().flush().ok();
-
-    let answer = stdin
-      .next_line()
-      .await
-      .context(error::Stdin)?
-      .unwrap_or_default();
-
-    Ok(Self::response(input, options, &answer))
-  }
-
   async fn follow(
     client: &Client,
     mut notifications: UnboundedReceiver<Notification>,
@@ -51,16 +23,33 @@ impl Run {
 
     let mut stdin = BufReader::new(tokio::io::stdin()).lines();
 
+    let mut pending = None::<(ApprovalId, bool, Vec<ApprovalOption>)>;
+
     loop {
       tokio::select! {
         result = tokio::signal::ctrl_c() => {
           result.context(error::Signal)?;
           client.cancel(run).await?;
         }
+        line = stdin.next_line(), if pending.is_some() => {
+          let answer = line.context(error::Stdin)?.unwrap_or_default();
+
+          if let Some((id, input, options)) = pending.take() {
+            client
+              .resolve(id, Self::response(input, &options, &answer))
+              .await?;
+          }
+        }
         notification = notifications.recv() => {
           match notification.context(error::ConnectionClosed)? {
             Notification::Event(record) => {
               state.apply(&record.event)?;
+
+              if pending.as_ref().is_some_and(|(id, _, _)| {
+                state.pending_approvals().all(|(other, _)| other != id)
+              }) {
+                pending = None;
+              }
 
               if state
                 .runs()
@@ -86,10 +75,9 @@ impl Run {
                 continue;
               }
 
-              let response =
-                Self::ask_approval(&mut stdin, &title, input, &options).await?;
+              Self::prompt(&title, input, &options);
 
-              client.resolve(id, response).await?;
+              pending = Some((id, input, options));
             }
             Notification::Tail(_) => {}
             Notification::Update(update) => {
@@ -114,6 +102,22 @@ impl Run {
       | AgentEvent::ToolCallUpdate { .. } => {}
       AgentEvent::ToolCall { title, .. } => println!("\n→ {title}"),
     }
+  }
+
+  fn prompt(title: &str, input: bool, options: &[ApprovalOption]) {
+    println!("\n{title}");
+
+    for (i, option) in options.iter().enumerate() {
+      println!("  {}. {}", i + 1, option.name);
+    }
+
+    if input {
+      print!("answer (blank to decline): ");
+    } else {
+      print!("choice (blank to decline): ");
+    }
+
+    io::stdout().flush().ok();
   }
 
   fn report(state: &RunState, worktree: &Utf8Path) -> String {
