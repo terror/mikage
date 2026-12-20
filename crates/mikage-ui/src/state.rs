@@ -148,6 +148,18 @@ impl State {
     }
   }
 
+  fn attached(&mut self, result: FileDialogFilesResult) {
+    match result {
+      Ok(Some(paths)) => self.attach(
+        paths
+          .iter()
+          .filter_map(|path| path.to_str()?.parse::<Attachment>().ok()),
+      ),
+      Ok(None) => {}
+      Err(error) => self.error = Some(error.to_string()),
+    }
+  }
+
   pub(crate) fn attend(&mut self) -> bool {
     if let Some(thread) = self.thread()
       && self.pending(thread).is_some()
@@ -218,12 +230,20 @@ impl State {
 
   pub(crate) fn browse(tx: &mut Tx) {
     tx.open_folder(FileDialogOptions::default(), |s: &mut State, result, _| {
-      if let Ok(Some(path)) = result
-        && let Ok(root) = Utf8PathBuf::try_from(path)
-      {
-        s.open_root(root);
-      }
+      s.browsed(result);
     });
+  }
+
+  fn browsed(&mut self, result: FileDialogResult) {
+    match result {
+      Ok(Some(path)) => {
+        if let Ok(root) = Utf8PathBuf::try_from(path) {
+          self.open_root(root);
+        }
+      }
+      Ok(None) => {}
+      Err(error) => self.error = Some(error.to_string()),
+    }
   }
 
   pub(crate) fn cancel(&mut self, run: RunId, now: i64) {
@@ -283,13 +303,7 @@ impl State {
 
   pub(crate) fn choose_attachments(tx: &mut Tx) {
     tx.open_files(FileDialogOptions::default(), |s: &mut State, result, _| {
-      if let Ok(Some(paths)) = result {
-        s.attach(
-          paths
-            .iter()
-            .filter_map(|path| path.to_str()?.parse::<Attachment>().ok()),
-        );
-      }
+      s.attached(result);
     });
   }
 
@@ -1778,6 +1792,7 @@ mod tests {
     super::*,
     indoc::indoc,
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
+    rune::{FileDialogError, FileDialogs},
     tempfile::TempDir,
   };
 
@@ -1962,6 +1977,28 @@ mod tests {
     state.detach(&attachment("/foo"));
 
     assert_eq!(state.attachments, [attachment("/bar")]);
+  }
+
+  #[test]
+  fn attached() {
+    let mut state = State::new();
+
+    state.attached(Ok(Some(vec!["/foo".into(), "bar".into()])));
+
+    state.attached(Ok(None));
+
+    assert_eq!(state.attachments, ["/foo".parse::<Attachment>().unwrap()]);
+
+    assert_eq!(state.error, None);
+
+    state.attached(Err(FileDialogError("foo".into())));
+
+    assert_eq!(state.error.as_deref(), Some("foo"));
+  }
+
+  #[test]
+  fn native_file_dialogs() {
+    FileDialogs::native();
   }
 
   #[test]

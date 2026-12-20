@@ -1853,7 +1853,8 @@ Behaviour:
 - `add-project` in the sidebar toggles a `path` field (`Open a folder by path`).
   Submitting it expands a leading `~`, opens the project (`project.open`) and
   selects it.
-- ⌘O and the `Add project` palette action open the folder dialog.
+- ⌘O and the `Add project` palette action open the folder dialog. A dialog
+  that cannot open shows its error in the banner.
 
 Verify: UI script: click `add-project`, focus `path`, type `$REPO`, Enter; the
 tree shows the hero `What should we build in NAME?`.
@@ -2033,8 +2034,9 @@ above the text (`attachment-N`: icon, name, directory, and a remove button
 `attachment-N/remove`); a file already attached is not added twice. Sending
 passes them as `send` attachments (`run.send`), and the user's message shows
 them as chips (`run-ID/attachments`). Attachments are paths on this machine,
-read by the server when the turn starts. The browser demo has no file picker,
-so it shows no `attach` button.
+read by the server when the turn starts. A picker that cannot open shows its
+error in the banner. The browser demo has no file picker, so it shows no
+`attach` button.
 
 Verify: `--scene attachments`; or UI script: tap `attach`, answer the dialog
 with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
@@ -2044,6 +2046,9 @@ Coverage:
 
 - `tests/ui.rs::attach` (also Shift+Enter for a newline)
 - `crates/mikage-ui/src/state.rs::attach`
+- `crates/mikage-ui/src/state.rs::attached` (picker errors)
+- `crates/mikage-ui/src/state.rs::native_file_dialogs` (the native picker is
+  built in)
 - `crates/mikage-ui/src/state.rs::drafts`
 
 **`app.composer.branch`** Pick the base for a new thread.
