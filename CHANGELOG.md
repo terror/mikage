@@ -38,5 +38,6 @@ Changelog
 - Record everything in an event log that survives restarts and upgrades
 - Drive everything from the `mikage` CLI: `run`, `thread`, `automation` and
   `config`
-- Configure harnesses in `harnesses.toml`
+- Add and configure harnesses from the app, the CLI and agents, or in
+  `harnesses.toml`
 - Ship the desktop app as a macOS disk image and Linux binaries
