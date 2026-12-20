@@ -139,7 +139,7 @@ Milestones
 
 | # | Milestone | Size | Roadmap | Flows | Tests |
 | --- | --- | --- | --- | --- | --- |
-| C1 | Registry core: `SettingKey`, `SettingValue`, `Scope`, `Definition`, `Kind`; `setting-changed` replacing `settings-configured` (migration 14); resolution with source; the three existing keys ported. Done | M | 4 | change `settings.configure` | `state.rs::settings`, `state.rs::errors`, `migrations.rs::setting_changed`, `formats` |
+| C1 | Registry core: `SettingKey`, `SettingValue`, `Scope`, `Definition`, `Kind`; `setting-changed` replacing `settings-configured` (migration 14); resolution with source; the three existing keys ported. Done | M | 4 | change `settings.configure` | `state.rs::settings`, `state.rs::errors`, `formats` |
 | C2 | `mikage config` with `list`, `get`, `set`, `unset`, `schema` and `log`. Done | S | 4 | add `cli.config` | `tests/config.rs::config` |
 | C3 | Shared preferences move to the log: appearance, send key, diff options, editor (device scope); `DeviceId` in `hello`; first-paint cache | M | 4 | change `app.settings` | UI unit: a change from elsewhere restyles; scene |
 | C4 | MCP `settings` and `configure` for `Free` keys; `actor` (migration); `Owner` refusal; `expected`. Partly done: `list_settings` and `configure_settings` with the `Owner` refusal; no `actor` or `expected` | M | 4 | add `mcp.settings`, `mcp.configure` | `mikage-tools` unit tests |

@@ -62,7 +62,7 @@ echo "== front"; curl -s 'https://hn.algolia.com/api/v1/search?tags=front_page&h
 echo "== showhn"; curl -s "https://hn.algolia.com/api/v1/search?tags=show_hn&numericFilters=created_at_i>$T&hitsPerPage=20" | jq -r "$f""#;
 
 const READING_ANSWER: &str = "\
-The log is one SQLite table, and `State` is its projection. \
+The log is one redb table, and `State` is its projection. \
 [store.rs](crates/mikage-storage/src/store.rs:42) commits each event with \
 its outbox entries in one transaction.
 
@@ -77,7 +77,7 @@ let mut store = Store::open(&path)?;
 store.commit(command, &[Event::ThreadSettled { id }])?;
 ```
 
-Replay is cheap: see the [SQLite WAL notes](https://sqlite.org/wal.html) \
+Replay is cheap: see the [redb docs](https://docs.rs/redb) \
 and [the benchmark](https://github.com/example/bench).";
 
 const READING_PROMPT: &str = "\
