@@ -1,0 +1,694 @@
+
+*** src/subcommand/serve.rs:17:5: replace Serve::run -> Result with Ok(Default::default())
+
+*** mutation diff:
+--- src/subcommand/serve.rs
++++ replace Serve::run -> Result with Ok(Default::default())
+@@ -9,57 +9,11 @@
+     default_value = MCP_ADDRESS,
+     help = "Serve MCP tools to agents on <MCP_ADDRESS>"
+   )]
+   mcp_address: SocketAddr,
+ }
+ 
+ impl Serve {
+   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
+-    let group = Arc::new(ProcessGroup::new().context(error::ProcessGroup)?);
+-
+-    let orchestrator = Orchestrator::open(
+-      data,
+-      Drivers::new(&group),
+-      HarnessConfig::load(data)?,
+-    )?;
+-
+-    orchestrator.probe();
+-
+-    let credentials = Arc::new(Credentials::default());
+-
+-    let listener = Listener::bind(
+-      self.mcp_address,
+-      credentials.clone(),
+-      mikage_tools::registry(&orchestrator),
+-    )
+-    .await?;
+-
+-    let bridge =
+-      Utf8PathBuf::try_from(env::current_exe().context(error::CurrentExe)?)
+-        .context(error::CurrentExeUtf8)?;
+-
+-    orchestrator.serve_tools(Arc::new(Tools {
+-      bridge: bridge.clone(),
+-      credentials,
+-      url: listener.url.clone(),
+-    }));
+-
+-    let token = Token::load_or_generate(data)?;
+-
+-    let build = mikage_client::fingerprint(bridge.as_std_path()).context(
+-      error::Fingerprint {
+-        path: bridge.clone(),
+-      },
+-    )?;
+-
+-    let server =
+-      Server::bind(orchestrator, self.address, token, &build).await?;
+-
+-    eprintln!("listening on ws://{}", server.local_addr()?);
+-
+-    eprintln!("serving MCP on {}", listener.url);
+-
+-    server.run().await?;
+-
+-    Ok(())
++    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+   }
+ }
+
+
+*** /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo nextest run --no-run --verbose --workspace
+   Compiling rune-headless v0.0.1 (https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0)
+   Compiling mikage v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp)
+warning: unused imports: `Listener`, `Orchestrator`, `Server`, `drivers::Drivers`, `harness_config::HarnessConfig`, and `tools::Tools`
+  --> src/lib.rs:3:27
+   |
+ 3 |     arguments::Arguments, drivers::Drivers, error::Error,
+   |                           ^^^^^^^^^^^^^^^^
+ 4 |     harness_config::HarnessConfig, remote::Remote, subcommand::Subcommand,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5 |     tools::Tools,
+   |     ^^^^^^^^^^^^
+...
+10 |   mikage_mcp::{Caller, Credentials, Listener},
+   |                                     ^^^^^^^^
+11 |   mikage_orchestration::{Orchestrator, ToolServer},
+   |                          ^^^^^^^^^^^^
+...
+24 |   mikage_server::{Server, Token},
+   |                   ^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `data`
+  --> src/subcommand/serve.rs:16:33
+   |
+16 |   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
+   |                                 ^^^^ help: if this is intentional, prefix it with an underscore: `_data`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `Drivers` is never constructed
+ --> src/drivers.rs:3:19
+  |
+3 | pub(crate) struct Drivers {
+  |                   ^^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `new` is never used
+ --> src/drivers.rs:9:17
+  |
+8 | impl Drivers {
+  | ------------ associated function in this implementation
+9 |   pub(crate) fn new(group: &Arc<ProcessGroup>) -> Self {
+  |                 ^^^
+
+warning: variants `ConfigParse`, `ConfigRead`, `CurrentExe`, `CurrentExeUtf8`, `Fingerprint`, and `ProcessGroup` are never constructed
+  --> src/error.rs:12:3
+   |
+ 5 | pub(crate) enum Error {
+   |                 ----- variants in this enum
+...
+12 |   ConfigParse {
+   |   ^^^^^^^^^^^
+...
+18 |   ConfigRead {
+   |   ^^^^^^^^^^
+...
+36 |   CurrentExe {
+   |   ^^^^^^^^^^
+...
+41 |   CurrentExeUtf8 {
+   |   ^^^^^^^^^^^^^^
+...
+53 |   Fingerprint {
+   |   ^^^^^^^^^^^
+...
+74 |   ProcessGroup {
+   |   ^^^^^^^^^^^^
+   |
+   = note: `Error` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: struct `HarnessConfig` is never constructed
+ --> src/harness_config.rs:5:19
+  |
+5 | pub(crate) struct HarnessConfig {
+  |                   ^^^^^^^^^^^^^
+
+warning: associated items `BUILTIN`, `PATH`, `harnesses`, and `load` are never used
+  --> src/harness_config.rs:20:9
+   |
+19 | impl HarnessConfig {
+   | ------------------ associated items in this implementation
+20 |   const BUILTIN: &'static str = include_str!("harnesses.toml");
+   |         ^^^^^^^
+21 |
+22 |   const PATH: &'static str = "harnesses.toml";
+   |         ^^^^
+23 |
+24 |   fn harnesses(config: Option<&str>) -> Result<Vec<Harness>, toml::de::Error> {
+   |      ^^^^^^^^^
+...
+48 |   pub(crate) fn load(data: &Utf8Path) -> Result<Vec<Harness>> {
+   |                 ^^^^
+
+warning: struct `Tools` is never constructed
+ --> src/tools.rs:3:19
+  |
+3 | pub(crate) struct Tools {
+  |                   ^^^^^
+
+warning: associated items `PATH` and `load` are never used
+  --> src/harness_config.rs:22:9
+   |
+19 | impl HarnessConfig {
+   | ------------------ associated items in this implementation
+...
+22 |   const PATH: &'static str = "harnesses.toml";
+   |         ^^^^
+...
+48 |   pub(crate) fn load(data: &Utf8Path) -> Result<Vec<Harness>> {
+   |                 ^^^^
+
+warning: `mikage` (lib test) generated 7 warnings (6 duplicates)
+   Compiling rune-kit-core v0.0.1 (https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0)
+warning: `mikage` (lib) generated 8 warnings (run `cargo fix --lib -p mikage` to apply 2 suggestions)
+   Compiling rune-kit v0.0.1 (https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0)
+   Compiling mikage-ui v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-ui)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `mikage-ui` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.15s
+
+*** result: Success
+
+*** /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo nextest run --verbose --workspace
+warning: unused imports: `Listener`, `Orchestrator`, `Server`, `drivers::Drivers`, `harness_config::HarnessConfig`, and `tools::Tools`
+  --> src/lib.rs:3:27
+   |
+ 3 |     arguments::Arguments, drivers::Drivers, error::Error,
+   |                           ^^^^^^^^^^^^^^^^
+ 4 |     harness_config::HarnessConfig, remote::Remote, subcommand::Subcommand,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5 |     tools::Tools,
+   |     ^^^^^^^^^^^^
+...
+10 |   mikage_mcp::{Caller, Credentials, Listener},
+   |                                     ^^^^^^^^
+11 |   mikage_orchestration::{Orchestrator, ToolServer},
+   |                          ^^^^^^^^^^^^
+...
+24 |   mikage_server::{Server, Token},
+   |                   ^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `data`
+  --> src/subcommand/serve.rs:16:33
+   |
+16 |   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
+   |                                 ^^^^ help: if this is intentional, prefix it with an underscore: `_data`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: struct `Drivers` is never constructed
+ --> src/drivers.rs:3:19
+  |
+3 | pub(crate) struct Drivers {
+  |                   ^^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `new` is never used
+ --> src/drivers.rs:9:17
+  |
+8 | impl Drivers {
+  | ------------ associated function in this implementation
+9 |   pub(crate) fn new(group: &Arc<ProcessGroup>) -> Self {
+  |                 ^^^
+
+warning: variants `ConfigParse`, `ConfigRead`, `CurrentExe`, `CurrentExeUtf8`, `Fingerprint`, and `ProcessGroup` are never constructed
+  --> src/error.rs:12:3
+   |
+ 5 | pub(crate) enum Error {
+   |                 ----- variants in this enum
+...
+12 |   ConfigParse {
+   |   ^^^^^^^^^^^
+...
+18 |   ConfigRead {
+   |   ^^^^^^^^^^
+...
+36 |   CurrentExe {
+   |   ^^^^^^^^^^
+...
+41 |   CurrentExeUtf8 {
+   |   ^^^^^^^^^^^^^^
+...
+53 |   Fingerprint {
+   |   ^^^^^^^^^^^
+...
+74 |   ProcessGroup {
+   |   ^^^^^^^^^^^^
+   |
+   = note: `Error` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: struct `HarnessConfig` is never constructed
+ --> src/harness_config.rs:5:19
+  |
+5 | pub(crate) struct HarnessConfig {
+  |                   ^^^^^^^^^^^^^
+
+warning: associated items `BUILTIN`, `PATH`, `harnesses`, and `load` are never used
+  --> src/harness_config.rs:20:9
+   |
+19 | impl HarnessConfig {
+   | ------------------ associated items in this implementation
+20 |   const BUILTIN: &'static str = include_str!("harnesses.toml");
+   |         ^^^^^^^
+21 |
+22 |   const PATH: &'static str = "harnesses.toml";
+   |         ^^^^
+23 |
+24 |   fn harnesses(config: Option<&str>) -> Result<Vec<Harness>, toml::de::Error> {
+   |      ^^^^^^^^^
+...
+48 |   pub(crate) fn load(data: &Utf8Path) -> Result<Vec<Harness>> {
+   |                 ^^^^
+
+warning: struct `Tools` is never constructed
+ --> src/tools.rs:3:19
+  |
+3 | pub(crate) struct Tools {
+  |                   ^^^^^
+
+warning: associated items `PATH` and `load` are never used
+  --> src/harness_config.rs:22:9
+   |
+19 | impl HarnessConfig {
+   | ------------------ associated items in this implementation
+...
+22 |   const PATH: &'static str = "harnesses.toml";
+   |         ^^^^
+...
+48 |   pub(crate) fn load(data: &Utf8Path) -> Result<Vec<Harness>> {
+   |                 ^^^^
+
+warning: `mikage` (lib) generated 8 warnings (run `cargo fix --lib -p mikage` to apply 2 suggestions)
+warning: `mikage` (lib test) generated 7 warnings (6 duplicates)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `mikage-ui` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+────────────
+ Nextest run ID 797a6794-f626-43f9-b5fd-67cd6e81883d with nextest profile: default
+    Starting 192 tests across 16 binaries (7 tests skipped)
+       START [         ] (  1/192) mikage::integration approval::approve
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact approval::approve --nocapture
+       START [         ] (  1/192) mikage harness_config::tests::harnesses_error
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/8c67db068b33ed3d/out/mikage-8c67db068b33ed3d --exact harness_config::tests::harnesses_error --nocapture
+       START [         ] (  1/192) mikage harness_config::tests::harnesses
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/8c67db068b33ed3d/out/mikage-8c67db068b33ed3d --exact harness_config::tests::harnesses --nocapture
+       START [         ] (  1/192) mikage subcommand::run::tests::response
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/8c67db068b33ed3d/out/mikage-8c67db068b33ed3d --exact subcommand::run::tests::response --nocapture
+       START [         ] (  1/192) mikage::integration mcp::mcp
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact mcp::mcp --nocapture
+       START [         ] (  1/192) mikage::integration restart::restart_mid_approval
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact restart::restart_mid_approval --nocapture
+       START [         ] (  1/192) mikage::integration restart::restart
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact restart::restart --nocapture
+       START [         ] (  1/192) mikage::integration restart::orphans
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact restart::orphans --nocapture
+       START [         ] (  1/192) mikage::integration thread::concurrent
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact thread::concurrent --nocapture
+       START [         ] (  1/192) mikage::integration restart::watch
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact restart::watch --nocapture
+       START [         ] (  1/192) mikage::integration run::run
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact run::run --nocapture
+       START [         ] (  1/192) mikage::integration thread::cancel
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact thread::cancel --nocapture
+        PASS [   0.013s] (  1/192) mikage harness_config::tests::harnesses
+       START [         ] (  2/192) mikage::integration thread::config
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact thread::config --nocapture
+        PASS [   0.014s] (  2/192) mikage harness_config::tests::harnesses_error
+       START [         ] (  3/192) mikage::integration thread::lifecycle
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/42b235af626ae058/out/integration-42b235af626ae058 --exact thread::lifecycle --nocapture
+        PASS [   0.015s] (  3/192) mikage subcommand::run::tests::response
+       START [         ] (  4/192) mikage-client client::tests::client
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-client/9974c85806bbfb7d/out/mikage_client-9974c85806bbfb7d --exact client::tests::client --nocapture
+        PASS [   0.017s] (  4/192) mikage-client client::tests::client
+       START [         ] (  5/192) mikage-client subscription::tests::gap
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-client/9974c85806bbfb7d/out/mikage_client-9974c85806bbfb7d --exact subscription::tests::gap --nocapture
+        PASS [   0.021s] (  5/192) mikage-client subscription::tests::gap
+       START [         ] (  6/192) mikage-client subscription::tests::lag
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-client/9974c85806bbfb7d/out/mikage_client-9974c85806bbfb7d --exact subscription::tests::lag --nocapture
+        PASS [   0.934s] (  6/192) mikage-client subscription::tests::lag
+       START [         ] (  7/192) mikage-mcp bridge::tests::bridge
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-mcp/e84a6737d881c775/out/mikage_mcp-e84a6737d881c775 --exact bridge::tests::bridge --nocapture
+        PASS [   0.019s] (  7/192) mikage-mcp bridge::tests::bridge
+       START [         ] (  8/192) mikage-mcp credentials::tests::issue
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-mcp/e84a6737d881c775/out/mikage_mcp-e84a6737d881c775 --exact credentials::tests::issue --nocapture
+        PASS [   0.009s] (  8/192) mikage-mcp credentials::tests::issue
+       START [         ] (  9/192) mikage-mcp listener::tests::listener
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-mcp/e84a6737d881c775/out/mikage_mcp-e84a6737d881c775 --exact listener::tests::listener --nocapture
+        PASS [   0.017s] (  9/192) mikage-mcp listener::tests::listener
+       START [         ] ( 10/192) mikage-mcp registry::tests::definitions
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-mcp/e84a6737d881c775/out/mikage_mcp-e84a6737d881c775 --exact registry::tests::definitions --nocapture
+        PASS [   0.015s] ( 10/192) mikage-mcp registry::tests::definitions
+       START [         ] ( 11/192) mikage-mcp registry::tests::proxy
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-mcp/e84a6737d881c775/out/mikage_mcp-e84a6737d881c775 --exact registry::tests::proxy --nocapture
+        PASS [   0.010s] ( 11/192) mikage-mcp registry::tests::proxy
+       START [         ] ( 12/192) mikage-mcp registry::tests::search
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-mcp/e84a6737d881c775/out/mikage_mcp-e84a6737d881c775 --exact registry::tests::search --nocapture
+        PASS [   0.010s] ( 12/192) mikage-mcp registry::tests::search
+       START [         ] ( 13/192) mikage-orchestration effect::tests::retryable
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact effect::tests::retryable --nocapture
+        PASS [   0.009s] ( 13/192) mikage-orchestration effect::tests::retryable
+       START [         ] ( 14/192) mikage-orchestration orchestrator::tests::acknowledge
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::acknowledge --nocapture
+        PASS [   0.236s] ( 14/192) mikage-orchestration orchestrator::tests::acknowledge
+       START [         ] ( 15/192) mikage-orchestration orchestrator::tests::backoff
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::backoff --nocapture
+        PASS [   0.008s] ( 15/192) mikage-orchestration orchestrator::tests::backoff
+       START [         ] ( 16/192) mikage-orchestration orchestrator::tests::base
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::base --nocapture
+        PASS [   0.409s] ( 16/192) mikage-orchestration orchestrator::tests::base
+       START [         ] ( 17/192) mikage-orchestration orchestrator::tests::cancel
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::cancel --nocapture
+        PASS [   0.161s] ( 17/192) mikage-orchestration orchestrator::tests::cancel
+       START [         ] ( 18/192) mikage-orchestration orchestrator::tests::cancel_declines_approvals
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::cancel_declines_approvals --nocapture
+        PASS [   0.182s] ( 18/192) mikage-orchestration orchestrator::tests::cancel_declines_approvals
+       START [         ] ( 19/192) mikage-orchestration orchestrator::tests::cancel_task
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::cancel_task --nocapture
+        PASS [   0.219s] ( 19/192) mikage-orchestration orchestrator::tests::cancel_task
+       START [         ] ( 20/192) mikage-orchestration orchestrator::tests::commands
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::commands --nocapture
+        PASS [   0.166s] ( 20/192) mikage-orchestration orchestrator::tests::commands
+       START [         ] ( 21/192) mikage-orchestration orchestrator::tests::commit
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::commit --nocapture
+        PASS [   0.729s] ( 21/192) mikage-orchestration orchestrator::tests::commit
+       START [         ] ( 22/192) mikage-orchestration orchestrator::tests::configure
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::configure --nocapture
+        PASS [   0.331s] ( 22/192) mikage-orchestration orchestrator::tests::configure
+       START [         ] ( 23/192) mikage-orchestration orchestrator::tests::crash
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::crash --nocapture
+        PASS [   0.187s] ( 23/192) mikage-orchestration orchestrator::tests::crash
+       START [         ] ( 24/192) mikage-orchestration orchestrator::tests::delegate_limits
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::delegate_limits --nocapture
+        PASS [   0.178s] ( 24/192) mikage-orchestration orchestrator::tests::delegate_limits
+       START [         ] ( 25/192) mikage-orchestration orchestrator::tests::delegate_wakes_parent
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::delegate_wakes_parent --nocapture
+        PASS [   0.238s] ( 25/192) mikage-orchestration orchestrator::tests::delegate_wakes_parent
+       START [         ] ( 26/192) mikage-orchestration orchestrator::tests::diff
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::diff --nocapture
+        PASS [   0.491s] ( 26/192) mikage-orchestration orchestrator::tests::diff
+       START [         ] ( 27/192) mikage-orchestration orchestrator::tests::effects_resume_after_restart
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::effects_resume_after_restart --nocapture
+        PASS [   0.104s] ( 27/192) mikage-orchestration orchestrator::tests::effects_resume_after_restart
+       START [         ] ( 28/192) mikage-orchestration orchestrator::tests::errors
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::errors --nocapture
+        PASS [   0.109s] ( 28/192) mikage-orchestration orchestrator::tests::errors
+       START [         ] ( 29/192) mikage-orchestration orchestrator::tests::expire
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::expire --nocapture
+        PASS [   0.151s] ( 29/192) mikage-orchestration orchestrator::tests::expire
+       START [         ] ( 30/192) mikage-orchestration orchestrator::tests::harness_locked
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::harness_locked --nocapture
+        SLOW [>  5.000s] (───────) mikage::integration mcp::mcp
+        SLOW [>  5.000s] (───────) mikage::integration run::run
+        SLOW [>  5.000s] (───────) mikage::integration approval::approve
+        SLOW [>  5.000s] (───────) mikage::integration restart::orphans
+        SLOW [>  5.000s] (───────) mikage::integration restart::restart_mid_approval
+        SLOW [>  5.000s] (───────) mikage::integration thread::cancel
+        SLOW [>  5.000s] (───────) mikage::integration thread::concurrent
+        SLOW [>  5.000s] (───────) mikage::integration restart::watch
+        SLOW [>  5.000s] (───────) mikage::integration restart::restart
+        SLOW [>  5.000s] (───────) mikage::integration thread::lifecycle
+        SLOW [>  5.000s] (───────) mikage::integration thread::config
+        PASS [   0.139s] ( 30/192) mikage-orchestration orchestrator::tests::harness_locked
+       START [         ] ( 31/192) mikage-orchestration orchestrator::tests::harnesses
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::harnesses --nocapture
+        PASS [   0.045s] ( 31/192) mikage-orchestration orchestrator::tests::harnesses
+       START [         ] ( 32/192) mikage-orchestration orchestrator::tests::history
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::history --nocapture
+        PASS [   0.008s] ( 32/192) mikage-orchestration orchestrator::tests::history
+       START [         ] ( 33/192) mikage-orchestration orchestrator::tests::message
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::message --nocapture
+        PASS [   0.191s] ( 33/192) mikage-orchestration orchestrator::tests::message
+       START [         ] ( 34/192) mikage-orchestration orchestrator::tests::probe
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::probe --nocapture
+        PASS [   0.060s] ( 34/192) mikage-orchestration orchestrator::tests::probe
+       START [         ] ( 35/192) mikage-orchestration orchestrator::tests::queue
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::queue --nocapture
+        PASS [   0.158s] ( 35/192) mikage-orchestration orchestrator::tests::queue
+       START [         ] ( 36/192) mikage-orchestration orchestrator::tests::receipts
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::receipts --nocapture
+        PASS [   0.049s] ( 36/192) mikage-orchestration orchestrator::tests::receipts
+       START [         ] ( 37/192) mikage-orchestration orchestrator::tests::recover
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::recover --nocapture
+        PASS [   0.012s] ( 37/192) mikage-orchestration orchestrator::tests::recover
+       START [         ] ( 38/192) mikage-orchestration orchestrator::tests::replay
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::replay --nocapture
+        PASS [   0.150s] ( 38/192) mikage-orchestration orchestrator::tests::replay
+       START [         ] ( 39/192) mikage-orchestration orchestrator::tests::reprobe
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::reprobe --nocapture
+        PASS [   0.171s] ( 39/192) mikage-orchestration orchestrator::tests::reprobe
+       START [         ] ( 40/192) mikage-orchestration orchestrator::tests::resume
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::resume --nocapture
+        PASS [   0.198s] ( 40/192) mikage-orchestration orchestrator::tests::resume
+       START [         ] ( 41/192) mikage-orchestration orchestrator::tests::retry
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::retry --nocapture
+        PASS [   1.619s] ( 41/192) mikage-orchestration orchestrator::tests::retry
+       START [         ] ( 42/192) mikage-orchestration orchestrator::tests::session
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::session --nocapture
+        PASS [   0.201s] ( 42/192) mikage-orchestration orchestrator::tests::session
+       START [         ] ( 43/192) mikage-orchestration orchestrator::tests::stream_flushes_new_items
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::stream_flushes_new_items --nocapture
+        PASS [   0.220s] ( 43/192) mikage-orchestration orchestrator::tests::stream_flushes_new_items
+       START [         ] ( 44/192) mikage-orchestration orchestrator::tests::subscribe
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::subscribe --nocapture
+        PASS [   0.068s] ( 44/192) mikage-orchestration orchestrator::tests::subscribe
+       START [         ] ( 45/192) mikage-orchestration orchestrator::tests::tools
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::tools --nocapture
+        PASS [   0.166s] ( 45/192) mikage-orchestration orchestrator::tests::tools
+       START [         ] ( 46/192) mikage-orchestration orchestrator::tests::unauthenticated
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::unauthenticated --nocapture
+        PASS [   0.170s] ( 46/192) mikage-orchestration orchestrator::tests::unauthenticated
+       START [         ] ( 47/192) mikage-orchestration orchestrator::tests::view_thread
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::view_thread --nocapture
+        PASS [   0.190s] ( 47/192) mikage-orchestration orchestrator::tests::view_thread
+       START [         ] ( 48/192) mikage-orchestration orchestrator::tests::wait_task
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact orchestrator::tests::wait_task --nocapture
+        PASS [   0.235s] ( 48/192) mikage-orchestration orchestrator::tests::wait_task
+       START [         ] ( 49/192) mikage-orchestration repository::tests::diff
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact repository::tests::diff --nocapture
+        PASS [   0.141s] ( 49/192) mikage-orchestration repository::tests::diff
+       START [         ] ( 50/192) mikage-orchestration repository::tests::discover
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact repository::tests::discover --nocapture
+        PASS [   0.060s] ( 50/192) mikage-orchestration repository::tests::discover
+       START [         ] ( 51/192) mikage-orchestration repository::tests::discover_error
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact repository::tests::discover_error --nocapture
+        PASS [   0.018s] ( 51/192) mikage-orchestration repository::tests::discover_error
+       START [         ] ( 52/192) mikage-orchestration repository::tests::files
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact repository::tests::files --nocapture
+        PASS [   0.082s] ( 52/192) mikage-orchestration repository::tests::files
+       START [         ] ( 53/192) mikage-orchestration repository::tests::worktree
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact repository::tests::worktree --nocapture
+        PASS [   0.107s] ( 53/192) mikage-orchestration repository::tests::worktree
+       START [         ] ( 54/192) mikage-orchestration setup::tests::load
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact setup::tests::load --nocapture
+        PASS [   0.011s] ( 54/192) mikage-orchestration setup::tests::load
+       START [         ] ( 55/192) mikage-orchestration setup::tests::run
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-orchestration/5342846c5fd8d0a6/out/mikage_orchestration-5342846c5fd8d0a6 --exact setup::tests::run --nocapture
+        PASS [   0.023s] ( 55/192) mikage-orchestration setup::tests::run
+       START [         ] ( 56/192) mikage-protocol client_message::tests::serialization
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact client_message::tests::serialization --nocapture
+        PASS [   0.009s] ( 56/192) mikage-protocol client_message::tests::serialization
+       START [         ] ( 57/192) mikage-protocol event::tests::serialization
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact event::tests::serialization --nocapture
+        PASS [   0.008s] ( 57/192) mikage-protocol event::tests::serialization
+       START [         ] ( 58/192) mikage-protocol harness_name::tests::from_str
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact harness_name::tests::from_str --nocapture
+        PASS [   0.008s] ( 58/192) mikage-protocol harness_name::tests::from_str
+       START [         ] ( 59/192) mikage-protocol harness_name::tests::from_str_error
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact harness_name::tests::from_str_error --nocapture
+        PASS [   0.008s] ( 59/192) mikage-protocol harness_name::tests::from_str_error
+       START [         ] ( 60/192) mikage-protocol server_message::tests::serialization
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact server_message::tests::serialization --nocapture
+        PASS [   0.009s] ( 60/192) mikage-protocol server_message::tests::serialization
+       START [         ] ( 61/192) mikage-protocol state::tests::accessors
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::accessors --nocapture
+        PASS [   0.008s] ( 61/192) mikage-protocol state::tests::accessors
+       START [         ] ( 62/192) mikage-protocol state::tests::apply
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::apply --nocapture
+        PASS [   0.008s] ( 62/192) mikage-protocol state::tests::apply
+       START [         ] ( 63/192) mikage-protocol state::tests::check
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::check --nocapture
+        PASS [   0.008s] ( 63/192) mikage-protocol state::tests::check
+       START [         ] ( 64/192) mikage-protocol state::tests::commit
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::commit --nocapture
+        PASS [   0.008s] ( 64/192) mikage-protocol state::tests::commit
+       START [         ] ( 65/192) mikage-protocol state::tests::errors
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::errors --nocapture
+        PASS [   0.009s] ( 65/192) mikage-protocol state::tests::errors
+       START [         ] ( 66/192) mikage-protocol state::tests::failed_run_keeps_transcript
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::failed_run_keeps_transcript --nocapture
+        PASS [   0.008s] ( 66/192) mikage-protocol state::tests::failed_run_keeps_transcript
+       START [         ] ( 67/192) mikage-protocol state::tests::queue
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::queue --nocapture
+        PASS [   0.009s] ( 67/192) mikage-protocol state::tests::queue
+       START [         ] ( 68/192) mikage-protocol state::tests::task
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::task --nocapture
+        PASS [   0.009s] ( 68/192) mikage-protocol state::tests::task
+       START [         ] ( 69/192) mikage-protocol state::tests::unread
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::unread --nocapture
+        PASS [   0.009s] ( 69/192) mikage-protocol state::tests::unread
+       START [         ] ( 70/192) mikage-protocol state::tests::worktree
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::worktree --nocapture
+        PASS [   0.007s] ( 70/192) mikage-protocol state::tests::worktree
+       START [         ] ( 71/192) mikage-protocol state::tests::worktree_changed
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact state::tests::worktree_changed --nocapture
+        PASS [   0.008s] ( 71/192) mikage-protocol state::tests::worktree_changed
+       START [         ] ( 72/192) mikage-protocol thread_id::tests::generate_at
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact thread_id::tests::generate_at --nocapture
+        PASS [   0.008s] ( 72/192) mikage-protocol thread_id::tests::generate_at
+       START [         ] ( 73/192) mikage-protocol timestamp::tests::add
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact timestamp::tests::add --nocapture
+        PASS [   0.008s] ( 73/192) mikage-protocol timestamp::tests::add
+       START [         ] ( 74/192) mikage-protocol tool_detail::tests::merge
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact tool_detail::tests::merge --nocapture
+        PASS [   0.009s] ( 74/192) mikage-protocol tool_detail::tests::merge
+       START [         ] ( 75/192) mikage-protocol transcript::tests::push
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-protocol/61b3e6b6e002c4c3/out/mikage_protocol-61b3e6b6e002c4c3 --exact transcript::tests::push --nocapture
+        PASS [   0.008s] ( 75/192) mikage-protocol transcript::tests::push
+       START [         ] ( 76/192) mikage-provider process_group::tests::drop
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-provider/ba7e73149ea60c2a/out/mikage_provider-ba7e73149ea60c2a --exact process_group::tests::drop --nocapture
+        PASS [   0.016s] ( 76/192) mikage-provider process_group::tests::drop
+       START [         ] ( 77/192) mikage-provider-acp acp::tests::conformance
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-provider-acp/f72089654b955903/out/mikage_provider_acp-f72089654b955903 --exact acp::tests::conformance --nocapture
+        PASS [   0.154s] ( 77/192) mikage-provider-acp acp::tests::conformance
+       START [         ] ( 78/192) mikage-provider-acp acp::tests::connect
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-provider-acp/f72089654b955903/out/mikage_provider_acp-f72089654b955903 --exact acp::tests::connect --nocapture
+        PASS [   0.023s] ( 78/192) mikage-provider-acp acp::tests::connect
+       START [         ] ( 79/192) mikage-provider-acp acp::tests::instructions
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage-provider-acp/f72089654b955903/out/mikage_provider_acp-f72089654b955903 --exact acp::tests::instructions --nocapture
+ TERMINATING [> 10.000s] (───────) mikage::integration restart::restart
+ TERMINATING [> 10.000s] (───────) mikage::integration restart::orphans
+ TERMINATING [> 10.000s] (───────) mikage::integration run::run
+ TERMINATING [> 10.000s] (───────) mikage::integration approval::approve
+ TERMINATING [> 10.000s] (───────) mikage::integration mcp::mcp
+ TERMINATING [> 10.000s] (───────) mikage::integration thread::cancel
+ TERMINATING [> 10.000s] (───────) mikage::integration restart::restart_mid_approval
+ TERMINATING [> 10.000s] (───────) mikage::integration restart::watch
+ TERMINATING [> 10.000s] (───────) mikage::integration thread::concurrent
+     TIMEOUT [  10.004s] ( 79/192) mikage::integration restart::orphans
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+  Cancelling due to test failure: 11 tests still running
+     TIMEOUT [  10.004s] ( 80/192) mikage::integration mcp::mcp
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.004s] ( 81/192) mikage::integration restart::restart
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.004s] ( 82/192) mikage::integration run::run
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.004s] ( 83/192) mikage::integration approval::approve
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.005s] ( 84/192) mikage::integration thread::cancel
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.004s] ( 85/192) mikage::integration restart::watch
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.005s] ( 86/192) mikage::integration restart::restart_mid_approval
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.005s] ( 87/192) mikage::integration thread::concurrent
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+ TERMINATING [> 10.000s] (───────) mikage::integration thread::config
+ TERMINATING [> 10.000s] (───────) mikage::integration thread::lifecycle
+     TIMEOUT [  10.007s] ( 88/192) mikage::integration thread::lifecycle
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+     TIMEOUT [  10.007s] ( 89/192) mikage::integration thread::config
+  stdout ───
+
+    running 1 test
+
+    (test timed out)
+
+        PASS [   0.266s] ( 90/192) mikage-provider-acp acp::tests::instructions
+────────────
+     Summary [  10.102s] 90/192 tests run: 79 passed, 11 timed out, 7 skipped
+     TIMEOUT [  10.004s] ( 79/192) mikage::integration restart::orphans
+     TIMEOUT [  10.004s] ( 80/192) mikage::integration mcp::mcp
+     TIMEOUT [  10.004s] ( 81/192) mikage::integration restart::restart
+     TIMEOUT [  10.004s] ( 82/192) mikage::integration run::run
+     TIMEOUT [  10.004s] ( 83/192) mikage::integration approval::approve
+     TIMEOUT [  10.005s] ( 84/192) mikage::integration thread::cancel
+     TIMEOUT [  10.004s] ( 85/192) mikage::integration restart::watch
+     TIMEOUT [  10.005s] ( 86/192) mikage::integration restart::restart_mid_approval
+     TIMEOUT [  10.005s] ( 87/192) mikage::integration thread::concurrent
+     TIMEOUT [  10.007s] ( 88/192) mikage::integration thread::lifecycle
+     TIMEOUT [  10.007s] ( 89/192) mikage::integration thread::config
+warning: 102/192 tests were not run due to test failure (run with --no-fail-fast to run all tests, or run with --max-fail)
+error: test run failed
+
+*** result: Failure(100)

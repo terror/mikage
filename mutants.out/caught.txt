@@ -1,0 +1,1 @@
+src/subcommand/serve.rs:17:5: replace Serve::run -> Result with Ok(Default::default())

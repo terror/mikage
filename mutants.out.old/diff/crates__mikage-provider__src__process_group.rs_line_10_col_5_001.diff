@@ -1,0 +1,21 @@
+--- crates/mikage-provider/src/process_group.rs
++++ replace ProcessGroup::id -> i32 with 1
+@@ -2,17 +2,17 @@
+ 
+ pub struct ProcessGroup {
+   anchor: Child,
+ }
+ 
+ impl ProcessGroup {
+   #[must_use]
+   pub fn id(&self) -> i32 {
+-    i32::try_from(self.anchor.id()).unwrap()
++    1 /* ~ changed by cargo-mutants ~ */
+   }
+ 
+   pub fn new() -> io::Result<Self> {
+     Ok(Self {
+       anchor: Command::new("sh")
+         .args(["-c", "read -r line; kill -s KILL 0"])
+         .process_group(0)
+         .stdin(Stdio::piped())

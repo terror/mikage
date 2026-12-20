@@ -1,0 +1,90 @@
+
+*** crates/mikage-provider/src/process_group.rs:10:5: replace ProcessGroup::id -> i32 with 1
+
+*** mutation diff:
+--- crates/mikage-provider/src/process_group.rs
++++ replace ProcessGroup::id -> i32 with 1
+@@ -2,17 +2,17 @@
+ 
+ pub struct ProcessGroup {
+   anchor: Child,
+ }
+ 
+ impl ProcessGroup {
+   #[must_use]
+   pub fn id(&self) -> i32 {
+-    i32::try_from(self.anchor.id()).unwrap()
++    1 /* ~ changed by cargo-mutants ~ */
+   }
+ 
+   pub fn new() -> io::Result<Self> {
+     Ok(Self {
+       anchor: Command::new("sh")
+         .args(["-c", "read -r line; kill -s KILL 0"])
+         .process_group(0)
+         .stdin(Stdio::piped())
+
+
+*** /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo nextest run --no-run --verbose --package=mikage-provider@0.1.0
+   Compiling mikage-provider v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-F9ZMRp.tmp/crates/mikage-provider)
+warning: field `anchor` is never read
+ --> crates/mikage-provider/src/process_group.rs:4:3
+  |
+3 | pub struct ProcessGroup {
+  |            ------------ field in this struct
+4 |   anchor: Child,
+  |   ^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `mikage-provider` (lib) generated 1 warning
+warning: `mikage-provider` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+
+*** result: Success
+
+*** /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo nextest run --verbose --package=mikage-provider@0.1.0
+warning: field `anchor` is never read
+ --> crates/mikage-provider/src/process_group.rs:4:3
+  |
+3 | pub struct ProcessGroup {
+  |            ------------ field in this struct
+4 |   anchor: Child,
+  |   ^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `mikage-provider` (lib) generated 1 warning
+warning: `mikage-provider` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+────────────
+ Nextest run ID 44ac2677-906d-41b7-a76b-75da661ff901 with nextest profile: default
+    Starting 1 test across 1 binary
+       START [         ] (1/1) mikage-provider process_group::tests::drop
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-F9ZMRp.tmp/target/debug/build/mikage-provider/9f6e62157b23153f/out/mikage_provider-9f6e62157b23153f --exact process_group::tests::drop --nocapture
+        FAIL [   0.013s] (1/1) mikage-provider process_group::tests::drop
+  stdout ───
+
+    running 1 test
+    test process_group::tests::drop ... FAILED
+
+    failures:
+
+    failures:
+        process_group::tests::drop
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+  stderr ───
+
+    thread 'process_group::tests::drop' (265047349) panicked at crates/mikage-provider/src/process_group.rs:38:8:
+    called `Result::unwrap()` on an `Err` value: Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  Cancelling due to test failure
+────────────
+     Summary [   0.014s] 1 test run: 0 passed, 1 failed, 0 skipped
+        FAIL [   0.013s] (1/1) mikage-provider process_group::tests::drop
+error: test run failed
+
+*** result: Failure(100)

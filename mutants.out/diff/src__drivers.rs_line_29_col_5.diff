@@ -1,0 +1,18 @@
+--- src/drivers.rs
++++ replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new()
+@@ -21,14 +21,11 @@
+   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {
+     match request.harness.driver {
+       DriverKind::Acp => self.acp.open(request),
+       DriverKind::Pi => self.pi.open(request),
+     }
+   }
+ 
+   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
+-    match harness.driver {
+-      DriverKind::Acp => self.acp.probe(harness),
+-      DriverKind::Pi => self.pi.probe(harness),
+-    }
++    BoxFuture::new() /* ~ changed by cargo-mutants ~ */
+   }
+ }

@@ -1,0 +1,162 @@
+[
+  {
+    "diff": "--- src/drivers.rs\n+++ replace <impl Driver for Drivers>::open -> BoxFuture<'_, mikage_provider::Result<Opened>> with BoxFuture::new()\n@@ -14,20 +14,17 @@\n   }\n }\n \n impl Driver for Drivers {\n   fn open(\n     &self,\n     request: OpenSession,\n   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {\n-    match request.harness.driver {\n-      DriverKind::Acp => self.acp.open(request),\n-      DriverKind::Pi => self.pi.open(request),\n-    }\n+    BoxFuture::new() /* ~ changed by cargo-mutants ~ */\n   }\n \n   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {\n     match harness.driver {\n       DriverKind::Acp => self.acp.probe(harness),\n       DriverKind::Pi => self.pi.probe(harness),\n     }\n   }\n",
+    "file": "src/drivers.rs",
+    "function": {
+      "function_name": "<impl Driver for Drivers>::open",
+      "return_type": "-> BoxFuture<'_, mikage_provider::Result<Opened>>",
+      "span": {
+        "end": {
+          "column": 4,
+          "line": 26
+        },
+        "start": {
+          "column": 3,
+          "line": 18
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/drivers.rs:22:5: replace <impl Driver for Drivers>::open -> BoxFuture<'_, mikage_provider::Result<Opened>> with BoxFuture::new()",
+    "package": "mikage",
+    "replacement": "BoxFuture::new()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 25
+      },
+      "start": {
+        "column": 5,
+        "line": 22
+      }
+    }
+  },
+  {
+    "diff": "--- src/drivers.rs\n+++ replace <impl Driver for Drivers>::open -> BoxFuture<'_, mikage_provider::Result<Opened>> with BoxFuture::new(Ok(Default::default()))\n@@ -14,20 +14,17 @@\n   }\n }\n \n impl Driver for Drivers {\n   fn open(\n     &self,\n     request: OpenSession,\n   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {\n-    match request.harness.driver {\n-      DriverKind::Acp => self.acp.open(request),\n-      DriverKind::Pi => self.pi.open(request),\n-    }\n+    BoxFuture::new(Ok(Default::default())) /* ~ changed by cargo-mutants ~ */\n   }\n \n   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {\n     match harness.driver {\n       DriverKind::Acp => self.acp.probe(harness),\n       DriverKind::Pi => self.pi.probe(harness),\n     }\n   }\n",
+    "file": "src/drivers.rs",
+    "function": {
+      "function_name": "<impl Driver for Drivers>::open",
+      "return_type": "-> BoxFuture<'_, mikage_provider::Result<Opened>>",
+      "span": {
+        "end": {
+          "column": 4,
+          "line": 26
+        },
+        "start": {
+          "column": 3,
+          "line": 18
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/drivers.rs:22:5: replace <impl Driver for Drivers>::open -> BoxFuture<'_, mikage_provider::Result<Opened>> with BoxFuture::new(Ok(Default::default()))",
+    "package": "mikage",
+    "replacement": "BoxFuture::new(Ok(Default::default()))",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 25
+      },
+      "start": {
+        "column": 5,
+        "line": 22
+      }
+    }
+  },
+  {
+    "diff": "--- src/drivers.rs\n+++ replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new()\n@@ -21,14 +21,11 @@\n   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {\n     match request.harness.driver {\n       DriverKind::Acp => self.acp.open(request),\n       DriverKind::Pi => self.pi.open(request),\n     }\n   }\n \n   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {\n-    match harness.driver {\n-      DriverKind::Acp => self.acp.probe(harness),\n-      DriverKind::Pi => self.pi.probe(harness),\n-    }\n+    BoxFuture::new() /* ~ changed by cargo-mutants ~ */\n   }\n }\n",
+    "file": "src/drivers.rs",
+    "function": {
+      "function_name": "<impl Driver for Drivers>::probe",
+      "return_type": "-> BoxFuture<'_, Probe>",
+      "span": {
+        "end": {
+          "column": 4,
+          "line": 33
+        },
+        "start": {
+          "column": 3,
+          "line": 28
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/drivers.rs:29:5: replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new()",
+    "package": "mikage",
+    "replacement": "BoxFuture::new()",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 32
+      },
+      "start": {
+        "column": 5,
+        "line": 29
+      }
+    }
+  },
+  {
+    "diff": "--- src/drivers.rs\n+++ replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new(Default::default())\n@@ -21,14 +21,11 @@\n   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {\n     match request.harness.driver {\n       DriverKind::Acp => self.acp.open(request),\n       DriverKind::Pi => self.pi.open(request),\n     }\n   }\n \n   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {\n-    match harness.driver {\n-      DriverKind::Acp => self.acp.probe(harness),\n-      DriverKind::Pi => self.pi.probe(harness),\n-    }\n+    BoxFuture::new(Default::default()) /* ~ changed by cargo-mutants ~ */\n   }\n }\n",
+    "file": "src/drivers.rs",
+    "function": {
+      "function_name": "<impl Driver for Drivers>::probe",
+      "return_type": "-> BoxFuture<'_, Probe>",
+      "span": {
+        "end": {
+          "column": 4,
+          "line": 33
+        },
+        "start": {
+          "column": 3,
+          "line": 28
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/drivers.rs:29:5: replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new(Default::default())",
+    "package": "mikage",
+    "replacement": "BoxFuture::new(Default::default())",
+    "span": {
+      "end": {
+        "column": 6,
+        "line": 32
+      },
+      "start": {
+        "column": 5,
+        "line": 29
+      }
+    }
+  },
+  {
+    "diff": "--- src/subcommand/serve.rs\n+++ replace Serve::run -> Result with Ok(Default::default())\n@@ -9,57 +9,11 @@\n     default_value = MCP_ADDRESS,\n     help = \"Serve MCP tools to agents on <MCP_ADDRESS>\"\n   )]\n   mcp_address: SocketAddr,\n }\n \n impl Serve {\n   pub(crate) async fn run(self, data: &Utf8Path) -> Result {\n-    let group = Arc::new(ProcessGroup::new().context(error::ProcessGroup)?);\n-\n-    let orchestrator = Orchestrator::open(\n-      data,\n-      Drivers::new(&group),\n-      HarnessConfig::load(data)?,\n-    )?;\n-\n-    orchestrator.probe();\n-\n-    let credentials = Arc::new(Credentials::default());\n-\n-    let listener = Listener::bind(\n-      self.mcp_address,\n-      credentials.clone(),\n-      mikage_tools::registry(&orchestrator),\n-    )\n-    .await?;\n-\n-    let bridge =\n-      Utf8PathBuf::try_from(env::current_exe().context(error::CurrentExe)?)\n-        .context(error::CurrentExeUtf8)?;\n-\n-    orchestrator.serve_tools(Arc::new(Tools {\n-      bridge: bridge.clone(),\n-      credentials,\n-      url: listener.url.clone(),\n-    }));\n-\n-    let token = Token::load_or_generate(data)?;\n-\n-    let build = mikage_client::fingerprint(bridge.as_std_path()).context(\n-      error::Fingerprint {\n-        path: bridge.clone(),\n-      },\n-    )?;\n-\n-    let server =\n-      Server::bind(orchestrator, self.address, token, &build).await?;\n-\n-    eprintln!(\"listening on ws://{}\", server.local_addr()?);\n-\n-    eprintln!(\"serving MCP on {}\", listener.url);\n-\n-    server.run().await?;\n-\n-    Ok(())\n+    Ok(Default::default()) /* ~ changed by cargo-mutants ~ */\n   }\n }\n",
+    "file": "src/subcommand/serve.rs",
+    "function": {
+      "function_name": "Serve::run",
+      "return_type": "-> Result",
+      "span": {
+        "end": {
+          "column": 4,
+          "line": 64
+        },
+        "start": {
+          "column": 3,
+          "line": 16
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "src/subcommand/serve.rs:17:5: replace Serve::run -> Result with Ok(Default::default())",
+    "package": "mikage",
+    "replacement": "Ok(Default::default())",
+    "span": {
+      "end": {
+        "column": 11,
+        "line": 63
+      },
+      "start": {
+        "column": 5,
+        "line": 17
+      }
+    }
+  }
+]

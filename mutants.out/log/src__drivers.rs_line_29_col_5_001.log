@@ -1,0 +1,53 @@
+
+*** src/drivers.rs:29:5: replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new(Default::default())
+
+*** mutation diff:
+--- src/drivers.rs
++++ replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new(Default::default())
+@@ -21,14 +21,11 @@
+   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {
+     match request.harness.driver {
+       DriverKind::Acp => self.acp.open(request),
+       DriverKind::Pi => self.pi.open(request),
+     }
+   }
+ 
+   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
+-    match harness.driver {
+-      DriverKind::Acp => self.acp.probe(harness),
+-      DriverKind::Pi => self.pi.probe(harness),
+-    }
++    BoxFuture::new(Default::default()) /* ~ changed by cargo-mutants ~ */
+   }
+ }
+
+
+*** /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo nextest run --no-run --verbose --workspace
+   Compiling rune v0.0.1 (https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0)
+   Compiling mikage v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp)
+error[E0599]: the associated function or constant `new` exists for struct `Pin<Box<dyn Future<Output = _> + std::marker::Send>>`, but its trait bounds were not satisfied
+    --> src/drivers.rs:29:16
+     |
+  29 |     BoxFuture::new(Default::default()) /* ~ changed by cargo-mutants ~ */
+     |                ^^^ associated function or constant cannot be called due to unsatisfied trait bounds
+     |
+    ::: /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/future/future.rs:37:1
+     |
+  37 | pub trait Future {
+     | ---------------- doesn't satisfy `dyn Future<Output = _> + std::marker::Send: Unpin`
+     |
+note: if you're trying to build a new `Pin<Box<dyn Future<Output = _> + std::marker::Send>>`, consider using `Pin::<Ptr>::new_unchecked` which returns `Pin<_>`
+    --> /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/pin.rs:1351:5
+     |
+1351 |     pub const unsafe fn new_unchecked(pointer: Ptr) -> Pin<Ptr> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: the following trait bounds were not satisfied:
+             `dyn Future<Output = _> + std::marker::Send: Unpin`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `mikage` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `mikage` (lib test) due to 1 previous error
+error: command `/Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo '--color=auto' test --no-run '--message-format=json-render-diagnostics' --workspace` exited with code 101
+
+*** result: Failure(101)

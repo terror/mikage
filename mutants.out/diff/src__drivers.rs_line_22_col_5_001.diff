@@ -1,0 +1,24 @@
+--- src/drivers.rs
++++ replace <impl Driver for Drivers>::open -> BoxFuture<'_, mikage_provider::Result<Opened>> with BoxFuture::new(Ok(Default::default()))
+@@ -14,20 +14,17 @@
+   }
+ }
+ 
+ impl Driver for Drivers {
+   fn open(
+     &self,
+     request: OpenSession,
+   ) -> BoxFuture<'_, mikage_provider::Result<Opened>> {
+-    match request.harness.driver {
+-      DriverKind::Acp => self.acp.open(request),
+-      DriverKind::Pi => self.pi.open(request),
+-    }
++    BoxFuture::new(Ok(Default::default())) /* ~ changed by cargo-mutants ~ */
+   }
+ 
+   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
+     match harness.driver {
+       DriverKind::Acp => self.acp.probe(harness),
+       DriverKind::Pi => self.pi.probe(harness),
+     }
+   }

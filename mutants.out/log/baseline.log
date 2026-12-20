@@ -1,0 +1,260 @@
+
+*** baseline
+
+*** /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo nextest run --no-run --verbose --package=mikage@0.1.0
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.230
+   Compiling itoa v1.0.19
+   Compiling smallvec v1.16.6
+   Compiling pin-project-lite v0.2.19
+   Compiling memchr v2.8.4
+   Compiling bytes v1.12.2
+   Compiling parking_lot_core v0.9.12
+   Compiling scopeguard v1.2.0
+   Compiling foldhash v0.2.0
+   Compiling futures-core v0.3.34
+   Compiling lock_api v0.4.14
+   Compiling strsim v0.11.1
+   Compiling hashbrown v0.17.2
+   Compiling zmij v1.0.23
+   Compiling getrandom v0.4.4
+   Compiling stable_deref_trait v1.2.1
+   Compiling rand_core v0.10.1
+   Compiling equivalent v1.0.3
+   Compiling heck v0.5.0
+   Compiling serde_json v1.0.157
+   Compiling futures-sink v0.3.34
+   Compiling serde v1.0.230
+   Compiling ident_case v1.0.1
+   Compiling futures-channel v0.3.34
+   Compiling futures-task v0.3.34
+   Compiling slab v0.4.12
+   Compiling futures-io v0.3.34
+   Compiling camino v1.2.6
+   Compiling utf_types v1.0.0
+   Compiling sha1_smol v1.0.1
+   Compiling litemap v0.8.3
+   Compiling httparse v1.10.1
+   Compiling writeable v0.6.4
+   Compiling typenum v1.20.1
+   Compiling utf8_iter v1.1.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling icu_properties_data v2.4.0
+   Compiling bitflags v2.13.2
+   Compiling http v1.6.0
+   Compiling cpufeatures v0.3.2
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling const-oid v0.10.3
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling thiserror v2.0.21
+   Compiling chacha20 v0.10.2
+   Compiling pkg-config v0.3.34
+   Compiling log v0.4.35
+   Compiling cc v1.14.0
+   Compiling percent-encoding v2.3.2
+   Compiling vcpkg v0.2.15
+   Compiling sync_wrapper v1.0.3
+   Compiling tower-service v0.3.3
+   Compiling try-lock v0.2.5
+   Compiling form_urlencoded v1.2.3
+   Compiling errno v0.3.15
+   Compiling signal-hook-registry v1.4.9
+   Compiling mio v1.2.6
+   Compiling socket2 v0.6.7
+   Compiling parking_lot v0.12.5
+   Compiling rand v0.10.5
+   Compiling want v0.3.2
+   Compiling tower-layer v0.3.3
+   Compiling http-body v1.1.0
+   Compiling atomic-waker v1.1.2
+   Compiling tracing-core v0.1.37
+   Compiling ref-cast v1.0.27
+   Compiling httpdate v1.0.4
+   Compiling http-body-util v0.1.5
+   Compiling hashlink v0.12.3
+   Compiling hybrid-array v0.4.16
+   Compiling unicode-general-category v1.1.0
+   Compiling winnow v1.0.5
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling unicode-segmentation v1.14.0
+   Compiling ipnet v2.12.3
+   Compiling base64 v0.23.1
+   Compiling fallible-iterator v0.3.0
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling data-encoding v2.11.1
+   Compiling convert_case v0.10.0
+   Compiling dyn-clone v1.0.20
+   Compiling tinyvec v1.13.3
+   Compiling block-buffer v0.12.2
+   Compiling crypto-common v0.2.2
+   Compiling jiff-core v1.1.1
+   Compiling unicode-xid v0.2.6
+   Compiling rmcp v3.16.0
+   Compiling utf8parse v0.2.2
+   Compiling anyhow v1.0.105
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling anstyle-parse v1.0.1
+   Compiling unicode-normalization v0.1.26
+   Compiling colorchoice v1.0.6
+   Compiling anstyle v1.0.15
+   Compiling anstyle-query v1.1.6
+   Compiling pastey v0.2.3
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling option-ext v0.2.0
+   Compiling anstream v1.0.1
+   Compiling clap_lex v1.1.2
+   Compiling indexmap v2.15.0
+   Compiling uuid v1.29.3
+   Compiling digest v0.11.3
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling sha1 v0.11.0
+   Compiling serde_path_to_error v0.1.20
+   Compiling libsqlite3-sys v0.41.0
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling sha2 v0.11.3
+   Compiling clap_builder v4.6.10
+   Compiling dirs-sys v0.5.0
+   Compiling rustix v1.1.6
+   Compiling once_cell v1.21.4
+   Compiling dirs v7.0.0
+   Compiling fastrand v2.5.0
+   Compiling indoc v2.0.9
+   Compiling jiff v1.1.1
+   Compiling tempfile v3.27.0
+   Compiling synstructure v0.14.0
+   Compiling darling_core v0.24.1
+   Compiling serde_derive_internals v0.30.0
+   Compiling snafu-derive v0.9.2
+   Compiling derive_more-impl v2.1.1
+   Compiling strum_macros v0.28.0
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling tokio-macros v2.7.2
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling serde_derive v1.0.230
+   Compiling tokio v1.54.2
+   Compiling futures-macro v0.3.34
+   Compiling thiserror-impl v2.0.21
+   Compiling zerofrom v0.1.8
+   Compiling tracing-attributes v0.1.32
+   Compiling yoke v0.8.4
+   Compiling ref-cast-impl v1.0.27
+   Compiling schemars_derive v1.2.3
+   Compiling snafu v0.9.2
+   Compiling zerovec v0.11.9
+   Compiling futures-util v0.3.34
+   Compiling zerotrie v0.2.5
+   Compiling async-trait v0.1.92
+   Compiling strum v0.28.0
+   Compiling derive_more v2.1.1
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling clap_derive v4.6.9
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling tracing v0.1.45
+   Compiling tungstenite v0.30.0
+   Compiling darling_macro v0.24.1
+   Compiling icu_provider v2.4.0
+   Compiling darling v0.24.1
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling rusqlite v0.44.0
+   Compiling serde_with_macros v3.25.0
+   Compiling clap v4.6.10
+   Compiling schemars v1.2.3
+   Compiling futures-executor v0.3.34
+   Compiling sse-stream v0.2.6
+   Compiling futures v0.3.34
+   Compiling serde_with v3.25.0
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling hyper v1.13.1
+   Compiling tower v0.5.3
+   Compiling tokio-util v0.7.20
+   Compiling tokio-stream v0.1.19
+   Compiling tokio-tungstenite v0.30.0
+   Compiling tower-http v0.6.11
+   Compiling mikage-protocol v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-protocol)
+   Compiling agent-client-protocol-schema v1.26.0
+   Compiling hyper-util v0.1.22
+   Compiling reqwest v0.13.5
+   Compiling mikage-provider v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-provider)
+   Compiling mikage-storage v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-storage)
+   Compiling mikage-client v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-client)
+   Compiling mikage-provider-pi v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-provider-pi)
+   Compiling mikage-orchestration v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-orchestration)
+   Compiling mikage-server v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-server)
+   Compiling mikage-provider-acp v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-provider-acp)
+   Compiling mikage-mcp v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-mcp)
+   Compiling mikage-tools v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/crates/mikage-tools)
+   Compiling mikage v0.1.0 (/private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.88s
+
+*** result: Success
+
+*** /Users/liam/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo nextest run --verbose --package=mikage@0.1.0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+────────────
+ Nextest run ID 2ef2342e-40ec-45d4-87bc-f8f83f36bd5e with nextest profile: default
+    Starting 14 tests across 3 binaries (7 tests skipped)
+       START [         ] ( 1/14) mikage::integration approval::approve
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact approval::approve --nocapture
+       START [         ] ( 1/14) mikage harness_config::tests::harnesses_error
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/55169d54ef346bfd/out/mikage-55169d54ef346bfd --exact harness_config::tests::harnesses_error --nocapture
+       START [         ] ( 1/14) mikage harness_config::tests::harnesses
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/55169d54ef346bfd/out/mikage-55169d54ef346bfd --exact harness_config::tests::harnesses --nocapture
+       START [         ] ( 1/14) mikage subcommand::run::tests::response
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/55169d54ef346bfd/out/mikage-55169d54ef346bfd --exact subcommand::run::tests::response --nocapture
+       START [         ] ( 1/14) mikage::integration restart::restart_mid_approval
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact restart::restart_mid_approval --nocapture
+       START [         ] ( 1/14) mikage::integration mcp::mcp
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact mcp::mcp --nocapture
+       START [         ] ( 1/14) mikage::integration restart::orphans
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact restart::orphans --nocapture
+       START [         ] ( 1/14) mikage::integration restart::restart
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact restart::restart --nocapture
+       START [         ] ( 1/14) mikage::integration thread::concurrent
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact thread::concurrent --nocapture
+       START [         ] ( 1/14) mikage::integration run::run
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact run::run --nocapture
+       START [         ] ( 1/14) mikage::integration thread::cancel
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact thread::cancel --nocapture
+       START [         ] ( 1/14) mikage::integration restart::watch
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact restart::watch --nocapture
+        PASS [   0.010s] ( 1/14) mikage harness_config::tests::harnesses_error
+       START [         ] ( 2/14) mikage::integration thread::config
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact thread::config --nocapture
+        PASS [   0.010s] ( 2/14) mikage harness_config::tests::harnesses
+       START [         ] ( 3/14) mikage::integration thread::lifecycle
+             command: /private/var/folders/px/d5tygjdj7xzcbp_6x9r9nycm0000gn/T/cargo-mutants-agent-a567377ad45f09bc9-U8Wrd4.tmp/target/debug/build/mikage/fb5126775c57cc00/out/integration-fb5126775c57cc00 --exact thread::lifecycle --nocapture
+        PASS [   0.011s] ( 3/14) mikage subcommand::run::tests::response
+        PASS [   1.344s] ( 4/14) mikage::integration thread::cancel
+        PASS [   1.347s] ( 5/14) mikage::integration thread::lifecycle
+        PASS [   1.364s] ( 6/14) mikage::integration thread::config
+        PASS [   1.374s] ( 7/14) mikage::integration run::run
+        PASS [   1.409s] ( 8/14) mikage::integration mcp::mcp
+        PASS [   1.522s] ( 9/14) mikage::integration restart::orphans
+        PASS [   1.546s] (10/14) mikage::integration restart::restart
+        PASS [   1.547s] (11/14) mikage::integration restart::restart_mid_approval
+        PASS [   1.681s] (12/14) mikage::integration thread::concurrent
+        PASS [   1.730s] (13/14) mikage::integration approval::approve
+        PASS [   2.381s] (14/14) mikage::integration restart::watch
+────────────
+     Summary [   2.382s] 14 tests run: 14 passed, 7 skipped
+
+*** result: Success

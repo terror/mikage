@@ -23,13 +23,6 @@ impl ProcessGroup {
   }
 }
 
-impl Drop for ProcessGroup {
-  fn drop(&mut self) {
-    drop(self.anchor.stdin.take());
-    self.anchor.wait().ok();
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use {super::*, std::os::unix::process::ExitStatusExt};
