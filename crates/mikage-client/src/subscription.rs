@@ -6,8 +6,8 @@ pub struct Subscription {
   build: Option<String>,
   delay: Duration,
   notifications: Option<mpsc::UnboundedReceiver<Notification>>,
-  online: bool,
   pending: Option<Client>,
+  status: Status,
   token: String,
 }
 
@@ -16,19 +16,23 @@ impl Subscription {
 
   const MAX_DELAY: Duration = Duration::from_secs(30);
 
-  async fn attach(&mut self) -> Result {
+  pub async fn attach(&mut self) -> Result {
     let (client, notifications) =
       Client::connect(self.address, &self.token).await?;
 
-    ensure! {
-      self.build.is_none() || client.build() == self.build.as_deref(),
-      error::BuildChanged {
-        build: client.build().map(str::to_owned),
-      },
+    let build = client.hello().build.clone();
+
+    if let Some(skew) = self
+      .build
+      .as_deref()
+      .and_then(|expected| Skew::new(expected, &build))
+    {
+      return error::Mismatch { build, skew }.fail();
     }
 
     client.subscribe(self.after).await?;
 
+    self.build = Some(build);
     self.notifications = Some(notifications);
     self.pending = Some(client);
 
@@ -39,36 +43,34 @@ impl Subscription {
     (delay * 2).min(Self::MAX_DELAY)
   }
 
-  pub async fn new(
-    address: SocketAddr,
-    token: &str,
-    client: Client,
-    notifications: mpsc::UnboundedReceiver<Notification>,
-  ) -> Result<Self> {
-    client.subscribe(None).await?;
-
-    Ok(Self {
+  #[must_use]
+  pub fn new(address: SocketAddr, token: &str, build: Option<String>) -> Self {
+    Self {
       address,
       after: None,
-      build: client.build().map(str::to_owned),
+      build,
       delay: Self::DELAY,
-      notifications: Some(notifications),
-      online: true,
-      pending: Some(client),
+      notifications: None,
+      pending: None,
+      status: Status::Online,
       token: token.into(),
-    })
+    }
   }
 
   pub async fn next(&mut self) -> Feed {
     loop {
       let Some(notifications) = &mut self.notifications else {
-        if self.attach().await.is_ok() {
-          continue;
-        }
+        let (status, feed) = match self.attach().await {
+          Ok(()) => continue,
+          Err(Error::Mismatch { skew, .. }) => {
+            (Status::Mismatch(skew), Feed::Mismatch(skew))
+          }
+          Err(_) => (Status::Offline, Feed::Disconnected),
+        };
 
-        if self.online {
-          self.online = false;
-          return Feed::Disconnected;
+        if status != self.status {
+          self.status = status;
+          return feed;
         }
 
         tokio::time::sleep(self.delay).await;
@@ -87,7 +89,7 @@ impl Subscription {
           Err(TryRecvError::Disconnected) => None,
           Err(TryRecvError::Empty) => {
             self.delay = Self::DELAY;
-            self.online = true;
+            self.status = Status::Online;
             return Feed::Connected(client);
           }
         },
@@ -146,7 +148,9 @@ mod tests {
           feeds.push(None);
           return feeds;
         }
-        Feed::Disconnected => panic!("unexpected disconnect"),
+        Feed::Disconnected | Feed::Mismatch(_) => {
+          panic!("unexpected disconnect")
+        }
         Feed::Notification(Notification::Event(record)) => {
           feeds.push(Some(record.sequence));
         }
@@ -184,6 +188,17 @@ mod tests {
         let mut websocket =
           tokio_tungstenite::accept_async(stream).await.unwrap();
 
+        let hello = ServerMessage::Hello(Hello {
+          build: "foo".into(),
+          pid: 0,
+          version: "bar".into(),
+        });
+
+        websocket
+          .send(Message::text(serde_json::to_string(&hello).unwrap()))
+          .await
+          .unwrap();
+
         let Some(Ok(Message::Text(text))) = websocket.next().await else {
           panic!("expected text message");
         };
@@ -220,13 +235,7 @@ mod tests {
       }
     });
 
-    let (client, notifications) =
-      Client::connect(address, "foo").await.unwrap();
-
-    let mut subscription =
-      Subscription::new(address, "foo", client, notifications)
-        .await
-        .unwrap();
+    let mut subscription = Subscription::new(address, "foo", None);
 
     let mut clients = Vec::new();
 
@@ -236,6 +245,68 @@ mod tests {
     );
 
     drop((clients, subscription));
+
+    server.await.unwrap();
+  }
+
+  #[tokio::test]
+  async fn mismatch() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+      for build in ["1", "2"] {
+        let (stream, _) = listener.accept().await.unwrap();
+
+        let mut websocket =
+          tokio_tungstenite::accept_async(stream).await.unwrap();
+
+        let hello = ServerMessage::Hello(Hello {
+          build: build.into(),
+          pid: 0,
+          version: "foo".into(),
+        });
+
+        websocket
+          .send(Message::text(serde_json::to_string(&hello).unwrap()))
+          .await
+          .unwrap();
+
+        while let Some(Ok(Message::Text(text))) = websocket.next().await {
+          let ClientMessage::Subscribe { id, .. } =
+            serde_json::from_str(&text).unwrap()
+          else {
+            panic!("expected subscribe");
+          };
+
+          let reply = ServerMessage::Response {
+            id,
+            response: Response::Done,
+          };
+
+          websocket
+            .send(Message::text(serde_json::to_string(&reply).unwrap()))
+            .await
+            .unwrap();
+        }
+      }
+    });
+
+    let mut subscription = Subscription::new(address, "foo", None);
+
+    loop {
+      match subscription.next().await {
+        Feed::Connected(_) | Feed::Notification(_) => {}
+        Feed::Disconnected => panic!("unexpected disconnect"),
+        Feed::Mismatch(skew) => {
+          assert_eq!(skew, Skew::Newer);
+          break;
+        }
+      }
+    }
+
+    drop(subscription);
 
     server.await.unwrap();
   }
@@ -282,13 +353,7 @@ mod tests {
 
     let token = token.to_string();
 
-    let (client, notifications) =
-      Client::connect(address, &token).await.unwrap();
-
-    let mut subscription =
-      Subscription::new(address, &token, client, notifications)
-        .await
-        .unwrap();
+    let mut subscription = Subscription::new(address, &token, None);
 
     let mut clients = Vec::new();
 

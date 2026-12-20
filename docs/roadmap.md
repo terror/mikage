@@ -83,10 +83,10 @@ own permissions, and no work lost on settle or send.
 
 Features:
 
-- [Server lifecycle stream and heartbeat](parity.md#server-process): the heartbeat is done
-  (a WebSocket ping every 15 s; a connection silent for 30 s drops); left is
-  a `hello` message with the version, so a build mismatch shows a notice
-  instead of a silent refusal.
+- [Server lifecycle stream and heartbeat](parity.md#server-process): done. A WebSocket ping
+  every 15 s; a connection silent for 30 s drops; a `hello` message carries
+  the build and version, so a build mismatch shows a notice naming which side
+  to update instead of a silent refusal.
 - [Tool access by mode](parity.md#mcp-tools-exposed-to-agents): a child delegated over MCP runs with at
   most its parent session's permission mode (done, 1616b10). Left: automations
   an agent creates with `create_automation` carry no ceiling, so a plan-mode
@@ -103,9 +103,7 @@ Features:
 - [Message length limit](parity.md#prompt-editor): a validated prompt length with an exact
   error at the protocol boundary.
 
-Flows: change `app.connect` (the
-version notice),
-`task.delegate` and `mcp.delegate_task` (the mode ceiling),
+Flows: change `task.delegate` and `mcp.delegate_task` (the mode ceiling),
 `thread.close` and `worktree.remove` (a dirty worktree is kept),
 `app.composer.submit` (the unsent prompt comes back) and `run.send` (the
 length error).

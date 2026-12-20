@@ -113,11 +113,12 @@ error: MESSAGE`.
 
 The app connects to `MIKAGE_ADDRESS` (default `127.0.0.1:7271`) using the token
 in `MIKAGE_DATA` (default the platform data directory joined with `mikage`). It
-keeps a server whose `mikage-build` header matches the modification time of the
-`mikage` binary next to `mikage-ui`; otherwise it asks that server to shut down
-and starts `mikage --data $MIKAGE_DATA serve --address $MIKAGE_ADDRESS` itself
-(see `app.connect`). Start the server from the same `target` directory, or let
-the app start it:
+keeps a server whose `hello` build matches the modification time of the
+`mikage` binary next to `mikage-ui`. A server of another build that the app
+started itself is shut down and replaced by
+`mikage --data $MIKAGE_DATA serve --address $MIKAGE_ADDRESS`; one started by
+hand is left running behind a notice (see `app.connect`). Start the server from
+the same `target` directory, or let the app start it:
 
 ```sh
 MIKAGE_DATA=$DATA MIKAGE_ADDRESS=$ADDR target/debug/mikage-ui \
@@ -167,7 +168,7 @@ Behaviour:
 - The server holds a lock on `DIR/mikage.db.lock` while it runs, so a second
   `serve` on the same data directory fails with `` error: another mikage
   server is using `DIR/mikage.db` `` instead of sharing the log.
-- The build fingerprint sent in the `mikage-build` handshake header is the
+- The build fingerprint sent in the `hello` message (`server.auth`) is the
   modification time, in nanoseconds, of the running `mikage` executable.
 
 Verify:
@@ -192,20 +193,25 @@ Behaviour:
   characters, mode `0600`. Later runs reuse it, trimming whitespace.
 - The handshake must carry `Authorization: Bearer TOKEN`; otherwise it is
   rejected with HTTP 401.
-- An accepted handshake returns headers `mikage-build` (the fingerprint) and
-  `mikage-pid` (the server's process id).
+- After an accepted handshake the server's first message is
+  `{"type":"hello","build":FINGERPRINT,"pid":PID,"version":VERSION}`: the
+  build fingerprint (`server.serve`), the server's process id and its package
+  version. `Client::connect` waits for it within the handshake timeout and
+  fails with `` expected hello from `ADDRESS` `` if anything else comes
+  first.
 
 Verify: connect with no header and expect 401; connect with the token and read
-both headers. In e2e, `t list` succeeding proves the CLI read the same token.
+the `hello`. In e2e, `t list` succeeding proves the CLI read the same token.
 
 Coverage:
 
 - `tests/thread.rs::lifecycle` (the CLI reads the token the server wrote)
 - `crates/mikage-server/src/server.rs::unauthorized`
-- `crates/mikage-server/src/server.rs::shutdown` (asserts `mikage-build` and
-  `mikage-pid`)
+- `crates/mikage-server/src/server.rs::shutdown` (asserts the `hello`, as every
+  server test's connection does)
 - `crates/mikage-server/src/token.rs::load_or_generate`
-- `crates/mikage-client/src/client.rs::client` (sends the bearer header)
+- `crates/mikage-client/src/client.rs::client` (sends the bearer header and
+  reads the `hello`)
 
 **`server.commands`** Run commands over the WebSocket.
 
@@ -258,7 +264,10 @@ Behaviour:
   in `sequence`, drops the connection and resubscribes, so consumers see every
   sequence once and in order. A failed reconnect reports `Disconnected`, then
   retries after 1 second, doubling up to 30 seconds, and only to a server of
-  the same build.
+  the same build as the one it expects (the app's own, or else the first server
+  it reached). A server of another build reports `Mismatch`, `Newer` or
+  `Older` by comparing fingerprints, and retrying continues; each change
+  between connected, `Disconnected` and `Mismatch` is reported once.
 
 Verify: `t watch --json THREAD` prints `tail`, `event` and `update` lines; a
 second `t list` after a run shows the same state.
@@ -272,6 +281,9 @@ Coverage:
   the last applied event; duplicates are skipped)
 - `crates/mikage-client/src/subscription.rs::backoff` (the retry delay doubles
   up to 30 seconds)
+- `crates/mikage-client/src/subscription.rs::mismatch` (a reconnect to a newer
+  build reports `Mismatch(Newer)`)
+- `crates/mikage-protocol/src/skew.rs::new` (fingerprints compare as numbers)
 - `crates/mikage-server/src/server.rs::heartbeat` (pings every interval, paused
   time)
 - `crates/mikage-client/src/client.rs::heartbeat` (a ping keeps the connection;
@@ -2100,11 +2112,20 @@ talk to a server.
 Behaviour:
 
 - The app reads `MIKAGE_DATA/token` and connects to `MIKAGE_ADDRESS`. If a
-  server answers and its `mikage-build` matches the fingerprint of the `mikage`
-  binary next to `mikage-ui` (or that binary is missing), the app uses it.
-- If the build differs, the app sends `shutdown`, waits up to 5 seconds for the
-  connection to close, then kills the `mikage-pid` process, and starts its own
-  server.
+  server answers and its `hello` build (`server.auth`) matches the fingerprint
+  of the `mikage` binary next to `mikage-ui` (or that binary is missing), the
+  app uses it.
+- If the build differs and the app started that server (its `hello` pid is the
+  one in `DATA/serve.pid`, which the app writes whenever it starts a server),
+  the app sends `shutdown`, waits up to 5 seconds for the connection to close,
+  then kills that process, and starts its own server.
+- If the build differs and the app did not start it, the app leaves it running
+  and the banner shows `The mikage server is an older build than this app.
+  Restart it to connect.`, or `The mikage server is a newer build than this
+  app. Update the app to connect.` when the server's fingerprint is later. The
+  footer shows `Offline` and the app keeps retrying (`server.subscribe`); the
+  same notice appears when a reconnect finds another build. Once a server of
+  its build answers it connects and clears the notice.
 - With no server it starts `mikage --data DATA serve --address ADDRESS` in its
   own process group, appending stderr to `DATA/serve.log`, and retries every 100
   ms, 100 times. If the server it started exits, the banner shows
@@ -2123,13 +2144,20 @@ Behaviour:
 Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
 shows `connection` labelled `Connected` and `$DATA/serve.log` exists. Against a
 `$DATA/mikage.db` with `PRAGMA user_version` set to 3, the banner names the
-schema version within a second and the footer shows `Not connected`.
+schema version within a second and the footer shows `Not connected`. Start
+`serve` by hand, `touch` the `mikage` binary next to `mikage-ui` and open the
+app: the banner shows the older-build notice and the server keeps running.
 
 Coverage:
 
 - `tests/ui.rs::send` and the other `tests/ui.rs` tests attach to a running
   server of the same build; starting a server and replacing a stale one have
   none
+- `crates/mikage-ui/src/backend.rs::stale` (only a server of another build
+  whose pid is in `DATA/serve.pid` is replaced)
+- `crates/mikage-ui/src/state.rs::receive` (both build notices, cleared on
+  connect)
+- `crates/mikage-client/src/subscription.rs::mismatch`
 
 **`app.offline`** Keep working when the server goes away.
 
@@ -2143,9 +2171,10 @@ Behaviour:
   server leave the draft in place and show `Not connected to the mikage
   server.` `error-dismiss` hides the banner.
 - The app keeps reconnecting to the same address (`server.subscribe`); it does
-  not start a server. Once a server of the same build answers it resumes after
-  the last event it applied, fetches harnesses, shows `Connected` and clears the
-  lost-connection banner.
+  not start a server. A server of another build shows the build notice
+  instead (`app.connect`). Once a server of the same build answers it resumes
+  after the last event it applied, fetches harnesses, shows `Connected` and
+  clears the lost-connection banner.
 
 Verify: UI script that kills `serve` mid-run, then types into `composer` and
 presses Enter; restart `serve` on the same address and `t send` a prompt; the

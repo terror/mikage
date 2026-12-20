@@ -80,6 +80,12 @@ impl State {
 
   const LOST: &str = "Lost connection to the mikage server.";
 
+  const NEWER: &str = "The mikage server is a newer build than this app. \
+                       Update the app to connect.";
+
+  const OLDER: &str = "The mikage server is an older build than this app. \
+                       Restart it to connect.";
+
   const UNCONFIGURED: &BTreeMap<String, String> = &BTreeMap::new();
 
   pub(crate) fn activate_terminal(&mut self, id: u32) {
@@ -1240,7 +1246,9 @@ impl State {
         self.connection = Some(connection);
         self.link = Link::Pending;
 
-        if self.error.as_deref() == Some(Self::LOST) {
+        if let Some(Self::LOST | Self::NEWER | Self::OLDER) =
+          self.error.as_deref()
+        {
           self.error = None;
         }
       }
@@ -1258,6 +1266,17 @@ impl State {
         self.link = Link::Unreachable;
       }
       Message::Harnesses(harnesses) => self.harnesses = harnesses,
+      Message::Mismatch(skew) => {
+        self.connection = None;
+        self.link = Link::Offline;
+        self.error = Some(
+          match skew {
+            Skew::Newer => Self::NEWER,
+            Skew::Older => Self::OLDER,
+          }
+          .into(),
+        );
+      }
       Message::Notification(Notification::Event(record)) => {
         self.record(&record, now);
 
@@ -2450,6 +2469,32 @@ pub(crate) mod tests {
     assert_eq!(state.error, None);
 
     assert!(!state.offline());
+
+    state.receive(Message::Mismatch(Skew::Newer), 0);
+
+    assert_eq!(
+      state.error.as_deref(),
+      Some(
+        "The mikage server is a newer build than this app. Update the app to \
+         connect."
+      ),
+    );
+
+    state.receive(Message::Mismatch(Skew::Older), 0);
+
+    assert_eq!(
+      state.error.as_deref(),
+      Some(
+        "The mikage server is an older build than this app. Restart it to \
+         connect."
+      ),
+    );
+
+    assert!(state.offline());
+
+    state.receive(Message::Connected(Arc::new(Foo)), 0);
+
+    assert_eq!(state.error, None);
   }
 
   #[test]

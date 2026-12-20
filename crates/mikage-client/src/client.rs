@@ -5,10 +5,9 @@ type Pending =
 
 #[derive(Clone)]
 pub struct Client {
-  build: Option<String>,
+  hello: Hello,
   next: Arc<AtomicU64>,
   pending: Pending,
-  pid: Option<u32>,
   sender: mpsc::UnboundedSender<ClientMessage>,
 }
 
@@ -21,11 +20,6 @@ impl Client {
       Response::Branches { branches, current } => Ok((branches, current)),
       response => error::UnexpectedResponse { response }.fail(),
     }
-  }
-
-  #[must_use]
-  pub fn build(&self) -> Option<&str> {
-    self.build.as_deref()
   }
 
   pub async fn cancel(&self, run: RunId) -> Result {
@@ -81,24 +75,18 @@ impl Client {
 
     let timeout = HEARTBEAT * 2;
 
-    let (websocket, response) =
-      tokio::time::timeout(timeout, tokio_tungstenite::connect_async(request))
+    let (websocket, hello) = tokio::time::timeout(timeout, async {
+      let (mut websocket, _) = tokio_tungstenite::connect_async(request)
         .await
-        .ok()
-        .context(error::ConnectTimeout { address })?
         .context(error::Connect { address })?;
 
-    let build = response
-      .headers()
-      .get(BUILD)
-      .and_then(|build| build.to_str().ok())
-      .map(str::to_owned);
+      let hello = Self::read_hello(address, &mut websocket).await?;
 
-    let pid = response
-      .headers()
-      .get(PID)
-      .and_then(|pid| pid.to_str().ok())
-      .and_then(|pid| pid.parse().ok());
+      Ok::<_, Error>((websocket, hello))
+    })
+    .await
+    .ok()
+    .context(error::ConnectTimeout { address })??;
 
     let (sender, outgoing) = mpsc::unbounded_channel();
 
@@ -116,10 +104,9 @@ impl Client {
 
     Ok((
       Self {
-        build,
+        hello,
         next: Arc::default(),
         pending,
-        pid,
         sender,
       },
       notifications,
@@ -226,6 +213,7 @@ impl Client {
               notify.send(Notification::Event(record)).ok();
               continue;
             }
+            ServerMessage::Hello(_) => continue,
             ServerMessage::Response { id, response } => (id, Ok(response)),
             ServerMessage::Tail { tail } => {
               notify.send(Notification::Tail(tail)).ok();
@@ -285,6 +273,11 @@ impl Client {
     }
   }
 
+  #[must_use]
+  pub fn hello(&self) -> &Hello {
+    &self.hello
+  }
+
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
     match self
       .execute(Command::OpenProject { root: root.into() })
@@ -306,11 +299,6 @@ impl Client {
     self.done(Command::PauseAutomation { automation }).await
   }
 
-  #[must_use]
-  pub fn pid(&self) -> Option<u32> {
-    self.pid
-  }
-
   pub async fn pin_thread(&self, thread: ThreadId) -> Result {
     self.done(Command::PinThread { thread }).await
   }
@@ -326,6 +314,26 @@ impl Client {
       Response::RunStarted { run } => Ok(run),
       response => error::UnexpectedResponse { response }.fail(),
     }
+  }
+
+  async fn read_hello<S: AsyncRead + AsyncWrite + Unpin>(
+    address: SocketAddr,
+    websocket: &mut WebSocketStream<S>,
+  ) -> Result<Hello> {
+    while let Some(message) = websocket.next().await {
+      let Message::Text(text) = message.context(error::Connect { address })?
+      else {
+        continue;
+      };
+
+      let Ok(ServerMessage::Hello(hello)) = serde_json::from_str(&text) else {
+        return error::Hello { address }.fail();
+      };
+
+      return Ok(hello);
+    }
+
+    error::ConnectionClosed.fail()
   }
 
   pub async fn rename_thread(&self, thread: ThreadId, title: String) -> Result {
@@ -490,6 +498,17 @@ mod tests {
         .await
         .unwrap();
 
+        let hello = ServerMessage::Hello(Hello {
+          build: "foo".into(),
+          pid: 0,
+          version: "bar".into(),
+        });
+
+        websocket
+          .send(Message::text(serde_json::to_string(&hello).unwrap()))
+          .await
+          .unwrap();
+
         let script = [
           (
             ClientMessage::Command {
@@ -553,6 +572,15 @@ mod tests {
 
     let (client, mut notifications) =
       Client::connect(address, "foo").await.unwrap();
+
+    assert_eq!(
+      client.hello(),
+      &Hello {
+        build: "foo".into(),
+        pid: 0,
+        version: "bar".into(),
+      },
+    );
 
     assert_eq!(
       client.close_thread(thread).await.unwrap_err().to_string(),

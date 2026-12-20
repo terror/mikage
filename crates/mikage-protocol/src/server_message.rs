@@ -5,6 +5,7 @@ use super::*;
 pub enum ServerMessage {
   Error { id: u64, message: String },
   Event(Record),
+  Hello(Hello),
   Response { id: u64, response: Response },
   Tail { tail: Tail },
   Update { update: Update },
@@ -30,6 +31,15 @@ mod tests {
         sequence: 1,
       }),
       r#"{"type":"event","at":1,"event":{"type":"thread-closed","id":"00000000-0000-0000-0000-000000000000"},"sequence":1}"#,
+    );
+
+    case(
+      &ServerMessage::Hello(Hello {
+        build: "foo".into(),
+        pid: 1,
+        version: "bar".into(),
+      }),
+      r#"{"type":"hello","build":"foo","pid":1,"version":"bar"}"#,
     );
 
     case(

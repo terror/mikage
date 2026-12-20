@@ -31,17 +31,17 @@ pub use self::{
   cron_error::CronError, destination::Destination, diff_options::DiffOptions,
   diff_scope::DiffScope, event::Event, exposure::Exposure,
   file_change::FileChange, file_diff::FileDiff, harness_name::HarnessName,
-  harness_name_error::HarnessNameError, item::Item, notification::Notification,
-  origin::Origin, plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
-  probe_status::ProbeStatus, project::Project, project_id::ProjectId,
-  prompt_text::PromptText, prompt_text_error::PromptTextError, record::Record,
-  response::Response, run::Run, run_id::RunId, run_state::RunState,
-  schedule::Schedule, server_message::ServerMessage, session::Session,
-  session_id::SessionId, session_state::SessionState,
-  slash_command::SlashCommand, state::State, state_error::StateError,
-  stop_reason::StopReason, tail::Tail, task::Task, task_id::TaskId,
-  task_state::TaskState, thread::Thread, thread_id::ThreadId,
-  thread_state::ThreadState, timestamp::Timestamp,
+  harness_name_error::HarnessNameError, hello::Hello, item::Item,
+  notification::Notification, origin::Origin, plan_entry::PlanEntry,
+  plan_status::PlanStatus, probe::Probe, probe_status::ProbeStatus,
+  project::Project, project_id::ProjectId, prompt_text::PromptText,
+  prompt_text_error::PromptTextError, record::Record, response::Response,
+  run::Run, run_id::RunId, run_state::RunState, schedule::Schedule,
+  server_message::ServerMessage, session::Session, session_id::SessionId,
+  session_state::SessionState, skew::Skew, slash_command::SlashCommand,
+  state::State, state_error::StateError, stop_reason::StopReason, tail::Tail,
+  task::Task, task_id::TaskId, task_state::TaskState, thread::Thread,
+  thread_id::ThreadId, thread_state::ThreadState, timestamp::Timestamp,
   timestamp_error::TimestampError, tool_call_status::ToolCallStatus,
   tool_content::ToolContent, tool_detail::ToolDetail, tool_kind::ToolKind,
   transcript::Transcript, update::Update, workspace::Workspace,
@@ -81,6 +81,7 @@ mod file_change;
 mod file_diff;
 mod harness_name;
 mod harness_name_error;
+mod hello;
 mod item;
 mod notification;
 mod origin;
@@ -102,6 +103,7 @@ mod server_message;
 mod session;
 mod session_id;
 mod session_state;
+mod skew;
 mod slash_command;
 mod state;
 mod state_error;
@@ -124,8 +126,4 @@ mod update;
 mod workspace;
 mod worktree_state;
 
-pub const BUILD: &str = "mikage-build";
-
 pub const HEARTBEAT: Duration = Duration::from_secs(15);
-
-pub const PID: &str = "mikage-pid";

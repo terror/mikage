@@ -7,7 +7,7 @@ use {
   },
   mikage_orchestration::{Notice, Orchestrator, Subscription},
   mikage_protocol::{
-    BUILD, ClientMessage, Command, CommandId, PID, Response, ServerMessage,
+    ClientMessage, Command, CommandId, Hello, Response, ServerMessage,
   },
   snafu::{ResultExt, Snafu},
   std::{

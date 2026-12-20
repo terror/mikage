@@ -22,10 +22,9 @@ impl Remote {
   ) -> Result<Self> {
     let token = Token::load_or_generate(data)?.to_string();
 
-    let (client, notifications) = Client::connect(server, &token).await?;
+    let mut subscription = Subscription::new(server, &token, None);
 
-    let mut subscription =
-      Subscription::new(server, &token, client, notifications).await?;
+    subscription.attach().await?;
 
     let mut state = State::default();
 
@@ -34,7 +33,9 @@ impl Remote {
     let client = loop {
       match subscription.next().await {
         Feed::Connected(client) => break client,
-        Feed::Disconnected => return error::ConnectionClosed.fail(),
+        Feed::Disconnected | Feed::Mismatch(_) => {
+          return error::ConnectionClosed.fail();
+        }
         Feed::Notification(Notification::Event(record)) => {
           state.apply(&record.event)?;
         }

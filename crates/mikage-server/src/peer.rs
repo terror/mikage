@@ -11,9 +11,8 @@ pub(crate) struct Peer {
 impl Peer {
   fn authorize(
     bearer: &str,
-    build: &str,
     request: &tungstenite::handshake::server::Request,
-    mut response: tungstenite::handshake::server::Response,
+    response: tungstenite::handshake::server::Response,
   ) -> std::result::Result<
     tungstenite::handshake::server::Response,
     tungstenite::handshake::server::ErrorResponse,
@@ -23,14 +22,6 @@ impl Peer {
       .get(header::AUTHORIZATION)
       .is_some_and(|value| value.as_bytes() == bearer.as_bytes())
     {
-      if let Ok(build) = build.parse() {
-        response.headers_mut().insert(BUILD, build);
-      }
-
-      response
-        .headers_mut()
-        .insert(PID, header::HeaderValue::from(std::process::id()));
-
       Ok(response)
     } else {
       let mut error = tungstenite::handshake::server::ErrorResponse::new(None);
@@ -179,7 +170,7 @@ impl Peer {
 
     let websocket =
       tokio_tungstenite::accept_hdr_async(stream, |request: &_, response| {
-        Self::authorize(&bearer, &self.build, request, response)
+        Self::authorize(&bearer, request, response)
       })
       .await
       .context(error::Handshake)?;
@@ -187,6 +178,14 @@ impl Peer {
     let (sink, stream) = websocket.split();
 
     let (sender, receiver) = mpsc::unbounded_channel();
+
+    sender
+      .send(Outgoing::Message(ServerMessage::Hello(Hello {
+        build: self.build.to_string(),
+        pid: std::process::id(),
+        version: env!("CARGO_PKG_VERSION").into(),
+      })))
+      .ok();
 
     tokio::select! {
       result = Self::write(sink, receiver, self.heartbeat) => result,

@@ -9,6 +9,8 @@ impl Backend {
 
   const LOG: &str = "serve.log";
 
+  const PID: &str = "serve.pid";
+
   const RETRY: Duration = Duration::from_millis(100);
 
   const SHUTDOWN: Duration = Duration::from_secs(5);
@@ -34,13 +36,10 @@ impl Backend {
       .ok()
       .and_then(|program| mikage_client::fingerprint(&program).ok());
 
-    let attached = match Self::attach(address, &data).await {
-      Ok((client, notifications))
-        if current.is_none() || client.build() == current.as_deref() =>
+    let start = match Self::attach(address, &data).await {
+      Ok((client, mut notifications))
+        if Self::stale(&data, current.as_deref(), client.hello()) =>
       {
-        Some((client, notifications))
-      }
-      Ok((client, mut notifications)) => {
         client.shutdown().await.ok();
 
         let closed = tokio::time::timeout(Self::SHUTDOWN, async {
@@ -49,28 +48,26 @@ impl Backend {
         .await
         .is_ok();
 
-        if !closed && let Some(pid) = client.pid() {
+        if !closed {
           process::Command::new("kill")
-            .arg(pid.to_string())
+            .arg(client.hello().pid.to_string())
             .status()
             .ok();
         }
 
-        None
+        true
       }
-      Err(_) => None,
+      Ok(_) => false,
+      Err(_) => true,
     };
 
-    let (client, notifications) = if let Some(attached) = attached {
-      attached
-    } else {
+    if start {
       let mut child = Self::spawn(address, &data)?;
-      Self::wait(address, &data, current.as_deref(), &mut child).await?
-    };
+      Self::wait(address, &data, current.as_deref(), &mut child).await?;
+    }
 
     let mut subscription =
-      Subscription::new(address, &Self::token(&data)?, client, notifications)
-        .await?;
+      Subscription::new(address, &Self::token(&data)?, current);
 
     loop {
       match subscription.next().await {
@@ -86,6 +83,7 @@ impl Backend {
           })));
         }
         Feed::Disconnected => self.send(Message::Disconnected),
+        Feed::Mismatch(skew) => self.send(Message::Mismatch(skew)),
         Feed::Notification(notification) => {
           self.send(Message::Notification(notification));
         }
@@ -151,7 +149,7 @@ impl Backend {
 
     let program = Self::program()?;
 
-    process::Command::new(&program)
+    let child = process::Command::new(&program)
       .arg("--data")
       .arg(data)
       .arg("serve")
@@ -162,7 +160,20 @@ impl Backend {
       .stderr(log)
       .process_group(0)
       .spawn()
-      .context(error::ServerSpawn { program })
+      .context(error::ServerSpawn { program })?;
+
+    let path = data.join(Self::PID);
+
+    std::fs::write(&path, child.id().to_string())
+      .context(error::ServerPid { path })?;
+
+    Ok(child)
+  }
+
+  fn stale(data: &Utf8Path, current: Option<&str>, hello: &Hello) -> bool {
+    current.is_some_and(|current| current != hello.build)
+      && std::fs::read_to_string(data.join(Self::PID))
+        .is_ok_and(|pid| pid.trim() == hello.pid.to_string())
   }
 
   pub(crate) fn start(self) {
@@ -193,7 +204,7 @@ impl Backend {
     data: &Utf8Path,
     current: Option<&str>,
     child: &mut process::Child,
-  ) -> Result<Attached> {
+  ) -> Result {
     let mut stale = false;
 
     for _ in 0..Self::ATTEMPTS {
@@ -210,8 +221,10 @@ impl Backend {
       }
 
       match Self::attach(address, data).await {
-        Ok(attached) if current.is_none() || attached.0.build() == current => {
-          return Ok(attached);
+        Ok((client, _))
+          if current.is_none_or(|current| client.hello().build == current) =>
+        {
+          return Ok(());
         }
         Ok(_) => stale = true,
         Err(_) => {}
@@ -243,5 +256,41 @@ mod tests {
     case("", "exited without an error");
     case("foo\nerror: bar\n", "bar");
     case("error: foo\nerror: bar\n       └─ baz\n", "bar: baz");
+  }
+
+  #[test]
+  fn stale() {
+    #[track_caller]
+    fn case(
+      data: &Utf8Path,
+      current: Option<&str>,
+      build: &str,
+      pid: u32,
+      expected: bool,
+    ) {
+      assert_eq!(
+        Backend::stale(
+          data,
+          current,
+          &Hello {
+            build: build.into(),
+            pid,
+            version: "foo".into(),
+          },
+        ),
+        expected,
+      );
+    }
+
+    let data = tempfile::tempdir().unwrap();
+
+    let data = Utf8Path::from_path(data.path()).unwrap();
+
+    std::fs::write(data.join(Backend::PID), "1").unwrap();
+
+    case(data, Some("foo"), "bar", 1, true);
+    case(data, Some("foo"), "bar", 2, false);
+    case(data, Some("foo"), "foo", 1, false);
+    case(data, None, "bar", 1, false);
   }
 }

@@ -55,9 +55,10 @@ use {
     DiffOptions, DiffScope, Event, FileChange, FileDiff, HarnessName, Item,
     Notification, Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId,
     PromptText, Record, Run, RunId, RunState, Schedule, SessionId,
-    SessionState, SlashCommand, StopReason, Tail, Task, TaskId, TaskState,
-    Thread, ThreadId, ThreadState, Timestamp, TimestampError, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind, Transcript, Update, WorktreeState,
+    SessionState, Skew, SlashCommand, StopReason, Tail, Task, TaskId,
+    TaskState, Thread, ThreadId, ThreadState, Timestamp, TimestampError,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Update,
+    WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -93,6 +94,7 @@ use {
     socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
+  mikage_protocol::Hello,
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,

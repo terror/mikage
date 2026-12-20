@@ -88,6 +88,12 @@ pub(crate) enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display("failed to write server pid `{path}`"))]
+  ServerPid {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to start `{}`", program.display()))]
   ServerSpawn {
     backtrace: Option<Backtrace>,

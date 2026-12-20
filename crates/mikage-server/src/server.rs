@@ -64,7 +64,7 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{Event, HEARTBEAT, Record, WorktreeState},
+    mikage_protocol::{Event, HEARTBEAT, Hello, Record, WorktreeState},
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -104,7 +104,19 @@ mod tests {
       format!("Bearer {token}").parse().unwrap(),
     );
 
-    Client(tokio_tungstenite::connect_async(request).await.unwrap().0)
+    let mut client =
+      Client(tokio_tungstenite::connect_async(request).await.unwrap().0);
+
+    assert_eq!(
+      client.recv().await,
+      ServerMessage::Hello(Hello {
+        build: "foo".into(),
+        pid: std::process::id(),
+        version: env!("CARGO_PKG_VERSION").into(),
+      }),
+    );
+
+    client
   }
 
   async fn server(fixture: &Fixture) -> (SocketAddr, Token) {
@@ -147,24 +159,8 @@ mod tests {
 
     let running = tokio::spawn(server.run());
 
-    let mut request = format!("ws://{address}").into_client_request().unwrap();
-
-    request.headers_mut().insert(
-      header::AUTHORIZATION,
-      format!("Bearer {token}").parse().unwrap(),
-    );
-
-    let (websocket, response) =
-      tokio_tungstenite::connect_async(request).await.unwrap();
-
-    assert_eq!(response.headers()[BUILD], "foo");
-
-    assert_eq!(
-      response.headers()[PID],
-      std::process::id().to_string().as_str(),
-    );
-
-    Client(websocket)
+    connect(address, &token)
+      .await
       .send(&ClientMessage::Shutdown { id: 0 })
       .await;
 

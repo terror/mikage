@@ -3,11 +3,6 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub enum Error {
-  #[snafu(display("server build changed to `{}`", build.as_deref().unwrap_or("unknown")))]
-  BuildChanged {
-    backtrace: Option<Backtrace>,
-    build: Option<String>,
-  },
   #[snafu(display("failed to connect to `{address}`"))]
   Connect {
     address: SocketAddr,
@@ -21,6 +16,17 @@ pub enum Error {
   },
   #[snafu(display("connection closed"))]
   ConnectionClosed { backtrace: Option<Backtrace> },
+  #[snafu(display("expected hello from `{address}`"))]
+  Hello {
+    address: SocketAddr,
+    backtrace: Option<Backtrace>,
+  },
+  #[snafu(display("server is a different build `{build}`"))]
+  Mismatch {
+    backtrace: Option<Backtrace>,
+    build: String,
+    skew: Skew,
+  },
   #[snafu(transparent)]
   PromptText {
     backtrace: Option<Backtrace>,

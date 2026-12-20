@@ -3,11 +3,11 @@ use {
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
     ApprovalId, ApprovalResponse, Attachment, AutomationId, AutomationSpec,
-    BUILD, ClientMessage, Command, CommandId, DiffOptions, FileDiff, HEARTBEAT,
-    HarnessName, Notification, PID, ProjectId, PromptTextError, Response,
-    RunId, ServerMessage, SessionId, ThreadId,
+    ClientMessage, Command, CommandId, DiffOptions, FileDiff, HEARTBEAT,
+    HarnessName, Hello, Notification, ProjectId, PromptTextError, Response,
+    RunId, ServerMessage, SessionId, Skew, ThreadId,
   },
-  snafu::{OptionExt, ResultExt, Snafu, ensure},
+  snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
     cmp,
@@ -43,10 +43,13 @@ pub use self::{
   subscription::Subscription,
 };
 
+use self::status::Status;
+
 mod client;
 mod error;
 mod feed;
 mod fingerprint;
+mod status;
 mod subscription;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
