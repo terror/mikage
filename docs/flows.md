@@ -223,8 +223,8 @@ Coverage:
 
 Behaviour:
 
-- On first use the server or CLI creates `DIR/token`: 32 lowercase hex
-  characters, mode `0600`. Later runs reuse it, trimming whitespace.
+- On first use the server or CLI creates `DIR/token`, and `DIR` if it is
+  missing: 32 lowercase hex characters, mode `0600`. Later runs reuse it, trimming whitespace.
 - The handshake must carry `Authorization: Bearer TOKEN`; otherwise it is
   rejected with HTTP 401.
 - After an accepted handshake the server's first message is
