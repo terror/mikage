@@ -28,7 +28,7 @@ pub(crate) struct State {
   pub(crate) details: Visibility,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
-  pub(crate) drafts: HashMap<(ProjectId, Option<ThreadId>), Draft>,
+  pub(crate) drafts: HashMap<Option<ThreadId>, Draft>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) editor: usize,
   pub(crate) editors: Vec<Editor>,
@@ -1499,20 +1499,16 @@ impl State {
       text: mem::take(&mut self.composer),
     };
 
-    if let Some(scope) = self.scope() {
-      if draft.is_empty() {
-        self.drafts.remove(&scope);
-      } else {
-        self.drafts.insert(scope, draft);
-      }
+    if draft.is_empty() {
+      self.drafts.remove(&self.thread());
+    } else {
+      self.drafts.insert(self.thread(), draft);
     }
 
     self.selection = selection;
 
-    let Draft { attachments, text } = self
-      .scope()
-      .and_then(|scope| self.drafts.remove(&scope))
-      .unwrap_or_default();
+    let Draft { attachments, text } =
+      self.drafts.remove(&self.thread()).unwrap_or_default();
 
     self.attachments = attachments;
 
@@ -2048,6 +2044,16 @@ mod tests {
     state.select(Selection::Thread(main));
 
     assert_eq!(state.composer.text, "");
+
+    let projects = state.projects();
+
+    state.select(Selection::Project(projects[0]));
+
+    state.composer = TextEdit::new("baz");
+
+    state.select(Selection::Project(projects[1]));
+
+    assert_eq!(state.composer.text, "baz");
   }
 
   #[test]
