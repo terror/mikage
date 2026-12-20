@@ -934,7 +934,7 @@ Behaviour:
   a question takes the text; anything else, including a blank line, declines.
 - Ctrl-C cancels the run.
 - When the run ends it ends the session and prints `STOP_REASON: WORKTREE` (for
-  example `EndTurn: DIR/worktrees/ID`) or `failed: MESSAGE`.
+  example `EndTurn: DIR/worktrees/ID`), `failed: MESSAGE` or `cancelled`.
 
 Verify:
 
@@ -948,6 +948,7 @@ Coverage:
   have none)
 - `src/subcommand/run.rs::response` (parsing the answer typed at the approval
   prompt)
+- `src/subcommand/run.rs::report` (the line printed when the run ends)
 
 **`cli.mcp-bridge`** `mikage mcp-bridge`
 

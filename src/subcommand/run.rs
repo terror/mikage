@@ -65,7 +65,7 @@ impl Run {
               if state
                 .runs()
                 .get(&run)
-                .is_some_and(|run| run.state != RunState::Running)
+                .is_some_and(|run| !run.state.is_active())
               {
                 return Ok(state);
               }
@@ -116,16 +116,15 @@ impl Run {
     }
   }
 
-  fn report(state: &State, thread: ThreadId, run: RunId) {
-    let worktree = &state.threads()[&thread].worktree;
-
-    match &state.runs()[&run].state {
+  fn report(state: &RunState, worktree: &Utf8Path) -> String {
+    match state {
+      RunState::Cancelled => "cancelled".into(),
       RunState::Completed { stop_reason } => {
-        println!("\n{stop_reason:?}: {worktree}");
+        format!("{stop_reason:?}: {worktree}")
       }
-      RunState::Failed { message } => println!("\nfailed: {message}"),
-      RunState::Cancelled | RunState::Queued | RunState::Running => {
-        unreachable!()
+      RunState::Failed { message } => format!("failed: {message}"),
+      RunState::Queued | RunState::Running => {
+        unreachable!("follow returns once the run settles")
       }
     }
   }
@@ -172,7 +171,13 @@ impl Run {
 
     client.end_session(session).await?;
 
-    Self::report(&state, thread, run);
+    println!(
+      "\n{}",
+      Self::report(
+        &state.runs()[&run].state,
+        &state.threads()[&thread].worktree
+      ),
+    );
 
     Ok(())
   }
@@ -180,7 +185,32 @@ impl Run {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_protocol::ApprovalOptionKind};
+  use {
+    super::*,
+    mikage_protocol::{ApprovalOptionKind, StopReason},
+  };
+
+  #[test]
+  fn report() {
+    #[track_caller]
+    fn case(state: &RunState, expected: &str) {
+      assert_eq!(Run::report(state, Utf8Path::new("/foo")), expected);
+    }
+
+    case(&RunState::Cancelled, "cancelled");
+    case(
+      &RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      "EndTurn: /foo",
+    );
+    case(
+      &RunState::Failed {
+        message: "bar".into(),
+      },
+      "failed: bar",
+    );
+  }
 
   #[test]
   fn response() {
