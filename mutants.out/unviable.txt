@@ -1,4 +1,0 @@
-src/drivers.rs:22:5: replace <impl Driver for Drivers>::open -> BoxFuture<'_, mikage_provider::Result<Opened>> with BoxFuture::new()
-src/drivers.rs:22:5: replace <impl Driver for Drivers>::open -> BoxFuture<'_, mikage_provider::Result<Opened>> with BoxFuture::new(Ok(Default::default()))
-src/drivers.rs:29:5: replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new()
-src/drivers.rs:29:5: replace <impl Driver for Drivers>::probe -> BoxFuture<'_, Probe> with BoxFuture::new(Default::default())
