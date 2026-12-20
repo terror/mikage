@@ -8,7 +8,6 @@ import { Hero } from './components/hero';
 import { How } from './components/how';
 import { Install } from './components/install';
 import { Nav } from './components/nav';
-import { Ticker } from './components/ticker';
 
 export function App() {
   const [started, setStarted] = useState(false);
@@ -23,7 +22,6 @@ export function App() {
   return (
     <>
       <Nav />
-      <Ticker />
       <main>
         <Hero onWake={wake} />
         <Demo ref={frame} started={started} onStart={wake} />
