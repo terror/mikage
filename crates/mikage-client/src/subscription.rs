@@ -35,6 +35,10 @@ impl Subscription {
     Ok(())
   }
 
+  fn backoff(delay: Duration) -> Duration {
+    (delay * 2).min(Self::MAX_DELAY)
+  }
+
   pub async fn new(
     address: SocketAddr,
     token: &str,
@@ -69,7 +73,7 @@ impl Subscription {
 
         tokio::time::sleep(self.delay).await;
 
-        self.delay = (self.delay * 2).min(Self::MAX_DELAY);
+        self.delay = Self::backoff(self.delay);
 
         continue;
       };
@@ -150,6 +154,21 @@ mod tests {
         }
       }
     }
+  }
+
+  #[test]
+  fn backoff() {
+    #[track_caller]
+    fn case(delay: u64, expected: u64) {
+      assert_eq!(
+        Subscription::backoff(Duration::from_secs(delay)),
+        Duration::from_secs(expected),
+      );
+    }
+
+    case(1, 2);
+    case(16, 30);
+    case(30, 30);
   }
 
   #[tokio::test]

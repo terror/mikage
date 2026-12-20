@@ -246,6 +246,8 @@ Coverage:
   behind is disconnected and resumes with no gap or duplicate)
 - `crates/mikage-client/src/subscription.rs::gap` (a gap resubscribes after
   the last applied event; duplicates are skipped)
+- `crates/mikage-client/src/subscription.rs::backoff` (the retry delay doubles
+  up to 30 seconds)
 - `crates/mikage-server/src/server.rs::rpc` (replay after a sequence, then live)
 - `crates/mikage-server/src/server.rs::ordered` (updates before `run-completed`)
 - `crates/mikage-orchestration/src/orchestrator.rs::subscribe`
