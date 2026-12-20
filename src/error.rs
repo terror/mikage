@@ -80,6 +80,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
+  #[snafu(display("project `{id}` not found"))]
+  ProjectNotFound {
+    backtrace: Option<Backtrace>,
+    id: ProjectId,
+  },
   #[snafu(display("thread `{thread}` has no run `{id}`"))]
   RunNotFound {
     backtrace: Option<Backtrace>,
@@ -95,6 +100,11 @@ pub(crate) enum Error {
   Server {
     backtrace: Option<Backtrace>,
     source: mikage_server::Error,
+  },
+  #[snafu(display("setting `{key}` has no value"))]
+  SettingUnset {
+    backtrace: Option<Backtrace>,
+    key: SettingKey,
   },
   #[snafu(display("failed to listen for interrupt signal"))]
   Signal {

@@ -1,5 +1,5 @@
 use {
-  indoc::formatdoc,
+  indoc::{formatdoc, indoc},
   serde_json::{Value, json},
   server::Server,
   std::{
@@ -16,6 +16,7 @@ use {
 
 mod approval;
 mod automation;
+mod config;
 mod mcp;
 mod restart;
 mod run;

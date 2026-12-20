@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Remote {
+  pub(crate) changes: Vec<Record>,
   pub(crate) client: Client,
   pub(crate) state: State,
   pub(crate) subscription: Subscription,
@@ -38,6 +39,8 @@ impl Remote {
 
     let mut tails = Vec::new();
 
+    let mut changes = Vec::new();
+
     let client = loop {
       match subscription.next().await {
         Feed::Connected(client) => break client,
@@ -46,6 +49,10 @@ impl Remote {
         }
         Feed::Notification(Notification::Event(record)) => {
           state.apply(&record.event)?;
+
+          if matches!(record.event, Event::SettingChanged { .. }) {
+            changes.push(record);
+          }
         }
         Feed::Notification(Notification::Tail(tail)) => tails.push(tail),
         Feed::Notification(Notification::Update(_)) => {}
@@ -53,6 +60,7 @@ impl Remote {
     };
 
     Ok(Self {
+      changes,
       client,
       state,
       subscription,

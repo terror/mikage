@@ -579,6 +579,36 @@ Coverage:
 
 - `tests/automation.rs::automation`
 
+**`cli.config`** `mikage config [--server ADDRESS] SUBCOMMAND`
+
+Behaviour:
+
+- `get [--scope SCOPE] [--json] KEY` prints `VALUE\tSOURCE`, where SOURCE is
+  the scope the value came from (`global`, `project:ID`) or `default`
+  (`settings.configure`). `--json` prints `{"key", "source", "value"}`.
+  A key with no value and no default fails with
+  `` error: setting `KEY` has no value ``.
+- `list [--scope SCOPE] [--json]` prints `KEY\tVALUE\tSOURCE` for every
+  key with a value at SCOPE, keys without parameters first, or a JSON array.
+- `set [--scope SCOPE] KEY VALUE` and `unset [--scope SCOPE] KEY` send
+  `configure-settings` and print nothing. VALUE is parsed by the key's kind.
+- `schema [--json]` prints `KEY\tKIND\tDEFAULT\tSCOPES\tRISK\tDESCRIPTION`
+  per definition, or the definitions as JSON.
+- `log [--json] [KEY]` lists `setting-changed` events newest first as
+  `AT\tSCOPE\tKEY\tVALUE` (`-` for a cleared value), or a JSON array of
+  `{"at", "key", "scope", "sequence", "value"}`.
+- SCOPE is `global` (the default) or `project:ID`; an unknown project fails
+  with `` error: project `ID` not found ``, an unknown key with
+  `` unknown setting `KEY` ``, and a value the server rejects with
+  `error: server error: MESSAGE`.
+
+Verify: `mikage config set harness.reprobe 10 && mikage config get harness.reprobe`
+prints `10\tglobal`.
+
+Coverage:
+
+- `tests/config.rs::config`
+
 **`cli.thread-list`** `mikage thread list [--json]`
 
 Behaviour:

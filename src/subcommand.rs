@@ -1,6 +1,7 @@
 use super::*;
 
 mod automation;
+mod config;
 mod mcp_bridge;
 mod run;
 mod serve;
@@ -10,6 +11,8 @@ mod thread;
 pub(crate) enum Subcommand {
   #[command(about = "Manage automations", name = "automation")]
   Automation(automation::Automations),
+  #[command(about = "Read and change settings", name = "config")]
+  Config(config::Config),
   #[command(about = "Proxy the mikage MCP server over standard I/O")]
   McpBridge(mcp_bridge::McpBridge),
   #[command(about = "Run a prompt in a new thread")]
@@ -24,6 +27,7 @@ impl Subcommand {
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
     match self {
       Self::Automation(automations) => automations.run(data).await,
+      Self::Config(config) => config.run(data).await,
       Self::McpBridge(bridge) => bridge.run().await,
       Self::Run(run) => run.run(data).await,
       Self::Serve(serve) => serve.run(data).await,
