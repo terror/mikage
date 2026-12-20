@@ -1,2 +1,12 @@
+nextest-version = "0.9.131"
+
 [profile.default]
 slow-timeout = { period = "5s", terminate-after = 2 }
+
+[profile.ci]
+fail-fast = false
+flaky-result = "fail"
+retries = 1
+
+[profile.ci.junit]
+path = "junit.xml"

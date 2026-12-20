@@ -81,9 +81,57 @@ Scale rigour to risk:
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just mutants` on the touched files; no surviving mutant without a reason in the commit message |
 | A new crate or dependency edge | Update Layers and `bin/layers`; ask first |
 
-A bug fix starts with a test that fails on the bug. A mistake that happens
-twice gets a check (a type, a lint, a test or a `bin/` script), not a line in
-this file.
+A bug fix starts with proof that fails on the bug; it stays as a test only if
+it clears the bar under Testing. A mistake that happens twice gets a check (a
+type, a lint, a test or a `bin/` script), not a line in this file.
+
+Testing
+-------
+
+Every change needs proof that it works; not every change needs a new test.
+Proof can be a test, a `mikage` CLI run, a UI script or scene, or a
+screenshot, and the commit or report names it. Commit a new test only when both
+hold:
+
+- It catches a realistic regression that types, clippy, `State::check` and
+  the existing tests would miss.
+- It guards something that matters: the event log and `State`, approvals and
+  credentials, git and worktree safety, lost or stuck runs, protocol and
+  adapter correctness, or a flow in `docs/flows.md`.
+
+Leave out tests for what types already guarantee, for copy and styling (a
+scene or screenshot proves those), for glue, and for rows that take the same
+branch as an existing row. Extend an existing test or `case` table before
+adding one. Test at the cheapest layer that fails before the fix: `State`,
+then `Fixture`, then `tests/`, then `tests/ui.rs`, which is kept to flows
+only the real app can show.
+
+Tests are deterministic:
+
+- Wait on state or an event (`Fixture::wait`, a committed sequence, a child's
+  exit), never on time. No sleeps, polling loops or elapsed-time assertions.
+- Timers under test use paused Tokio time (`start_paused = true`) or injected
+  intervals, not the wall clock.
+- Each test owns its state: port 0, a temporary data directory, no shared
+  globals and no environment mutation.
+
+A failure is a defect until shown otherwise:
+
+- Classify it before changing anything: product, test, fixture (the fake
+  agent, `Fixture`, the process harness) or environment.
+- To classify, rerun the failing test once, unchanged. If it passes, it is
+  flaky, which is still a bug: find the nondeterminism and remove it.
+- Never turn a run green with retries, longer timeouts, weaker assertions or
+  skips. CI retries a failure once only so a flake is reported as `FLAKY`
+  with its output; the run still fails.
+- Quarantine needs `#[ignore = "quarantine: REASON, until YYYY-MM-DD"]` and a
+  fix before that date.
+
+Verification time is a metric. Measure the suite (`cargo nextest run
+--workspace` prints per-test times) before and after any change meant to speed
+it up, and report both. `.claude/skills/test-audit` finds and removes
+low-value tests; `.claude/skills/test-performance` profiles and speeds up the
+suite.
 
 Style
 -----
@@ -95,7 +143,7 @@ Style
   line between items (`bin/spacing` enforces it).
 - Tests are white-box and minimal: `foo`/`bar` values, whole-value and exact
   error-message assertions, `case` functions for tables, `indoc!` for
-  multiline text. Wait on state (`Fixture::wait`), never on time.
+  multiline text.
 
 Rules
 -----

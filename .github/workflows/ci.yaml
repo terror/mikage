@@ -12,6 +12,13 @@ defaults:
   run:
     shell: bash
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXTEST_PROFILE: ci
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -83,3 +90,9 @@ jobs:
 
     - name: Test
       run: cargo nextest run --workspace
+
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: junit
+        path: target/nextest/ci/junit.xml
