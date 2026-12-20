@@ -135,5 +135,5 @@ protocol, provider, storage <- orchestration <- server, tools
 protocol, client <- ui <- web
 ```
 
-The root binary wires everything together; `bin/layers` fails on any other
-dependency between crates.
+The root binary wires everything together; no other dependency between crates
+is allowed.

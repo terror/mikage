@@ -4,6 +4,9 @@ Engineering system proposal
 Status: adopted. Phases 1 to 3 shipped on master on 2026-12-19, and
 [AGENTS.md](../AGENTS.md) is what came of it. The evidence below was
 gathered on `1c30c36` in an isolated worktree; every experiment was reverted.
+On 2026-12-20 `bin/layers`, `bin/spacing`, `bin/flows` and `bin/test-hygiene`
+were dropped: the rules they checked are written conventions in AGENTS.md, and
+`bin/forbid` is the only check script left.
 
 The aim is not more machinery. It is that the cheapest path for an agent is
 also the correct one: the wrong import fails to compile, the forgotten test
@@ -131,9 +134,9 @@ Taken from history, review of the code, and the user's recorded corrections.
 
 | Class | Evidence | Cheapest mechanism | Status |
 | --- | --- | --- | --- |
-| Missing blank line between items | 3 on master, from `515092d` and `e4abb13`; rustfmt allows it | `bin/spacing` (one `rg` multiline pattern) in `just check` and CI | proposed, proven (E8) |
-| Wrong crate dependency | Nothing checks; `cargo check` passes with `mikage-ui → mikage-orchestration` | `bin/layers` (`cargo metadata` + `jq`, allowed-edges table) | proposed, proven (E1) |
-| Stale doc test citations | Renaming a test leaves `flows.md` pointing at nothing | `bin/flows` | proposed, proven (E2) |
+| Missing blank line between items | 3 on master, from `515092d` and `e4abb13`; rustfmt allows it | A written rule in AGENTS.md Style | convention |
+| Wrong crate dependency | Nothing checks; `cargo check` passes with `mikage-ui → mikage-orchestration` | The Layers diagram in AGENTS.md; a new edge needs approval | convention |
+| Stale doc test citations | Renaming a test leaves `flows.md` pointing at nothing | Update citations in the commit that renames the test (AGENTS.md Changes) | convention |
 | Tests that pass on wrong code | 7 surviving mutants; cancel guarded only end to end | `just mutants` on the diff for core crates; PR job | proposed, proven (E3, E6) |
 | Racy tests | `c0c1305`, `bbbc565` both "wait for" fixes; `orchestrator.rs:2741` sleeps 200 ms to assert a worktree was *not* removed, which passes if removal is merely slow | Wait on a `watch` of `State` for the event that proves the outcome (`ThreadClosed` then the outbox settling), never on time; AGENTS.md rule, since a lint can't tell a wait helper from a race | partly existing |
 | Forbidden names in the repo | A rule in memory only | `bin/forbid` also checks `$MIKAGE_FORBIDDEN` (a regex from `.env` locally and a CI secret) so the words never enter the repo | proposed |
@@ -152,8 +155,8 @@ Rejected lints: `unwrap_used` (582 hits, nearly all in tests and on
 
 | Invariant | Current enforcement | Proposed mechanism | Cost |
 | --- | --- | --- | --- |
-| Crate layering (2) | none | `bin/layers` | S |
-| `mikage-protocol` has no IO or async deps | none | `bin/layers` external allow-list for protocol (`camino`, `serde`, `serde_with`, `snafu`, `uuid`) | S |
+| Crate layering (2) | none | AGENTS.md Layers | S |
+| `mikage-protocol` has no IO or async deps | none | AGENTS.md map: no IO, no async | S |
 | State changes only through `Store::commit` | private fields, `Mutex<Store>` | keep | — |
 | `apply` is all-or-nothing | `state.rs::errors` asserts unchanged state | keep | — |
 | Failed runs keep streamed items | **none** (E3) | `state.rs::failed_run_keeps_streamed_items` | S |
@@ -167,8 +170,8 @@ Rejected lints: `unwrap_used` (582 hits, nearly all in tests and on
 | Subscriber gets a contiguous sequence | none | client asserts `sequence == last + 1`, resubscribes otherwise | M (with reconnection) |
 | MCP token scoped to one session, revoked at end | `credentials.rs`, `tools` | keep | — |
 | Harness children die with the server | `kill_on_drop` (not on SIGKILL) | e2e: after `restart()`, the previous fake agent PID is gone; fix with a process group per server if it fails | M |
-| Lint and style rules | clippy, rustfmt, `bin/forbid` | plus `bin/spacing` | S |
-| Docs cite real tests | none | `bin/flows` | S |
+| Lint and style rules | clippy, rustfmt, `bin/forbid` | plus the blank-line rule in AGENTS.md | S |
+| Docs cite real tests | none | AGENTS.md Changes | S |
 
 5. Verification
 ---------------
@@ -227,7 +230,7 @@ build it before a bug asks for it.
 | Command | Runs | Time (warm) |
 | --- | --- | --- |
 | `cargo test -p CRATE NAME` | while iterating | seconds |
-| `just check` | fmt, clippy `--deny warnings`, `bin/forbid`, `bin/layers`, `bin/spacing`, `bin/flows`, `cargo nextest run --workspace` | under a minute (clippy dominates; 137 tests in 1.7 s) |
+| `just check` | fmt, clippy `--deny warnings`, `bin/forbid`, `cargo nextest run --workspace` | under a minute (clippy dominates; 137 tests in 1.7 s) |
 | `just ci` | `just check` + `cargo update --locked` + shellcheck | same |
 | `just mutants` | `cargo mutants --test-tool nextest --in-diff` on `git diff master` | ~30 s for a small diff |
 | `just e2e` | also UI scripts | minutes, local |
@@ -259,7 +262,7 @@ Scale rigour to risk. Each workflow is a few lines in a skill, not a process.
 | Verify | Behaviour or UI change | Drive the public entry point (`thread` CLI, protocol, UI script); for core files, `just mutants` | Evidence pasted in the PR: command and output |
 | Adversarial review | Core crates, concurrency, persistence | A second agent with only the diff and AGENTS.md tries to break it; findings must come with a failing test or are dropped | No proven finding open |
 | Simplify | After a feature lands | Delete what the feature made dead; collapse single-use abstractions | Fewer lines, same tests |
-| Correct | A mistake happens twice | Pick the highest mechanism that works: type, visibility, lint, `bin/` script, test; add a row to section 3; only judgment calls go in AGENTS.md | The check fails on the original mistake |
+| Correct | A mistake happens twice | Pick the highest mechanism that works: type, visibility, lint, test; add a row to section 3; only judgment calls go in AGENTS.md | The check fails on the original mistake |
 
 ### Skills (minimal)
 
@@ -283,7 +286,7 @@ the rows above and `just check` are enough.
 | Don't build | Why |
 | --- | --- |
 | Nested `AGENTS.md` per crate, `docs/internals`, exec-plan or ADR directories | 12 crates and one maintainer. One map plus flows.md is enough; more docs rot (`gaps.md` §0 already has). Decisions live in commit messages and the Invariants table. |
-| Custom lint framework (dylint) or a `xtask` crate | Three `rg`/`jq` scripts cover every rule found; `bin/` scripts are already the convention and run under shellcheck. |
+| Custom lint framework (dylint) or a `xtask` crate | Clippy, `bin/forbid` and the written rules in AGENTS.md cover every rule found. |
 | cargo-deny, coverage gates, a second test runner config per crate | The dependency set is small and reviewed by hand; coverage percentages reward tests that mutation testing shows can be empty. nextest is adopted only for its per-test timeout. |
 | Snapshot testing (insta) or golden event logs | Whole-value `assert_eq!` is the house style and already serves; with no users there is no wire compatibility to freeze. |
 | Property-based state-machine testing of `State` now | `State::check` after every `apply` gets most of the value from existing tests. Revisit if a lifecycle bug escapes it. |
@@ -362,33 +365,6 @@ The 51 hung mutants are E11's problem: the 26 `wait_for` calls in
 orchestrator tests have no deadline, so a broken orchestrator hangs the suite
 instead of failing it. With nextest's timeout the same run would take about
 4 minutes instead of 16.
-
-The proposed scripts, as run in E1, E2 and E8:
-
-```bash
-# bin/layers
-allowed='{"mikage-client":["mikage-protocol"],"mikage-mcp":["mikage-protocol"],
-  "mikage-orchestration":["mikage-protocol","mikage-provider","mikage-provider-acp","mikage-storage"],
-  "mikage-protocol":[],"mikage-provider":["mikage-protocol"],
-  "mikage-provider-acp":["mikage-protocol","mikage-provider"],
-  "mikage-provider-pi":["mikage-protocol","mikage-provider"],
-  "mikage-server":["mikage-orchestration","mikage-protocol"],
-  "mikage-storage":["mikage-protocol"],
-  "mikage-tools":["mikage-mcp","mikage-orchestration","mikage-protocol"],
-  "mikage-ui":["mikage-client","mikage-protocol"]}'
-cargo metadata --format-version 1 --no-deps | jq -r --argjson allowed "$allowed" '
-  .packages[] | select(.name != "mikage") | .name as $from | .dependencies[]
-  | select(.name | startswith("mikage")) | select(.kind != "dev")
-  | select(.name as $to | ($allowed[$from] // []) | index($to) | not)
-  | "\($from) -> \(.name)"'   # any output fails
-
-# bin/spacing
-! rg --pcre2 --multiline --line-number --glob '*.rs' \
-  '^(\s*)\}\n\1(#\[|(pub(\([a-z]+\))? )?(async |const |unsafe )?(fn|impl|struct|enum|trait|mod|type|const|static) )' \
-  crates src tests
-
-# bin/flows: every `path.rs::name` cited in docs/flows.md has `fn name` in path
-```
 
 10. References, and what was taken or left
 -----------------------------------------

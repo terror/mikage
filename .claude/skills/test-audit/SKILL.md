@@ -47,8 +47,7 @@ to tests that already exist.
 - Prove the guarantee survives: name the test that still fails if the
   behaviour breaks, and check it with a deliberate break when unsure.
 - Remove a production seam together with the only test that needed it.
-- If `docs/flows.md` cites the test, update the citation (`bin/flows`
-  checks it).
+- If `docs/flows.md` cites the test, update the citation.
 
 ## Report
 

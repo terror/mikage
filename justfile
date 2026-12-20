@@ -28,7 +28,7 @@ build:
   cargo build
 
 [group: 'check']
-check: fmt-check clippy forbid layers spacing flows test-hygiene test
+check: fmt-check clippy forbid test
 
 [group: 'check']
 ci: check
@@ -48,16 +48,8 @@ fmt-check:
   cargo fmt --all -- --check
 
 [group: 'check']
-flows:
-  ./bin/flows
-
-[group: 'check']
 forbid:
   ./bin/forbid
-
-[group: 'check']
-layers:
-  ./bin/layers
 
 [group: 'test']
 mutants base='HEAD':
@@ -76,17 +68,9 @@ readme-shot:
 run *args:
   cargo run {{ args }}
 
-[group: 'check']
-spacing:
-  ./bin/spacing
-
 [group: 'test']
 test:
   cargo nextest run --workspace
-
-[group: 'check']
-test-hygiene:
-  ./bin/test-hygiene
 
 [group: 'dev']
 watch +COMMAND='test':

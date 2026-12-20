@@ -40,7 +40,8 @@ Flows
 
 [**Flows**](flows.md) is the behaviour contract. Every feature has a stable id
 such as `thread.create`, the behaviour it guarantees, how to check it by hand,
-and the tests that prove it. `bin/flows` fails when a cited test goes missing.
+and the tests that prove it. A commit that renames or removes a cited test
+updates the citation.
 
 [Server and storage](flows.md#server-and-storage) ·
 [Command line](flows.md#command-line) ·

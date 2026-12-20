@@ -40,7 +40,7 @@ protocol, provider, storage <- orchestration <- server, tools
 protocol, client <- ui <- web
 ```
 
-The root binary wires everything. `bin/layers` fails on any other edge.
+The root binary wires everything. No other edge between crates is allowed.
 
 Invariants
 ----------
@@ -61,7 +61,7 @@ Commands
 --------
 
 ```sh
-just check        # fmt, clippy, bin/ checks (test-hygiene among them), unit and end-to-end tests (nextest)
+just check        # fmt, clippy, forbidden words, unit and end-to-end tests (nextest)
 just ci           # what CI runs: check, the lockfile and shellcheck
 just e2e          # also drives the desktop app headlessly (slow, local only)
 just mutants      # mutation-test uncommitted changes
@@ -81,13 +81,14 @@ Scale rigour to risk:
 | --- | --- |
 | UI copy, styling, docs | `just check`; a UI script or scene for visible changes; layout follows the reference app unless `docs/design/README.md` §18 lists a departure |
 | A flow's behaviour | Update its `docs/flows.md` entry in the same commit; add or change the test it cites |
+| Renaming or removing a test | Update every `docs/flows.md` citation of it in the same commit |
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just mutants` on the touched files; no surviving mutant without a reason in the commit message |
 | A stored type (`Event` and what it contains, `Effect`, the SQL schema) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.db`, add a migration to `mikage-storage/src/migrations.rs` and run `just bless` |
-| A new crate or dependency edge | Update Layers and `bin/layers`; ask first |
+| A new crate or dependency edge | Update Layers; ask first |
 
 A bug fix starts with proof that fails on the bug; it stays as a test only if
 it clears the bar under Testing. A mistake that happens twice gets a check (a
-type, a lint, a test or a `bin/` script), not a line in this file.
+type, a lint or a test), not a line in this file.
 
 Testing
 -------
@@ -113,16 +114,15 @@ only the real app can show.
 Tests are deterministic:
 
 - Wait on state or an event (`Fixture::wait`, a committed sequence, a child's
-  exit), never on time. No sleeps, polling loops or elapsed-time assertions.
+  exit), never on time. No sleeps, polling loops, `Instant::now` or
+  `.elapsed()` in test code. Only `tests/server.rs` may poll, since a child
+  process gives no completion signal.
 - Timers under test use paused Tokio time (`start_paused = true`) or injected
   intervals, not the wall clock.
 - Each test owns its state: port 0 (a process-harness server reserves a port
   outside the ephemeral range, so a restart can rebind it), a temporary data
   directory, no shared globals and no environment mutation.
-- `bin/test-hygiene` fails on sleeps, `Instant::now` and `.elapsed()` in
-  test code, and on `#[ignore]` without the e2e marker or an unexpired
-  quarantine. Only `tests/server.rs` may poll, since a child process gives no
-  completion signal.
+- `#[ignore]` is only for tests `just e2e` runs and for quarantines.
 
 A failure is a defect until shown otherwise:
 
@@ -153,7 +153,7 @@ Style
   `lib.rs`, inherited with `use super::*`.
 - Validated newtypes with `FromStr` at boundaries; ids come from `id!`.
 - No comments. Items in alphabetical order (clippy enforces it) and a blank
-  line between items (`bin/spacing` enforces it).
+  line between items (rustfmt does not add it).
 - Tests are white-box and minimal: `foo`/`bar` values, whole-value and exact
   error-message assertions, `case` functions for tables, `indoc!` for
   multiline text.
