@@ -44,12 +44,22 @@ fn line(s: &State, theme: &Theme, key: String, task: &Task) -> El {
     .on_press(move |s: &mut State| s.select(Selection::Thread(child)))
 }
 
-pub(crate) fn result(s: &State, theme: &Theme, run: RunId, task: &Task) -> El {
-  let body = match &task.state {
+pub(crate) fn body(task: &Task) -> &str {
+  match &task.state {
     TaskState::Cancelled | TaskState::Running => "",
     TaskState::Completed { result } => result,
     TaskState::Failed { message } => message,
-  };
+  }
+}
+
+pub(crate) fn result(
+  s: &State,
+  theme: &Theme,
+  run: RunId,
+  task: &Task,
+  now: i64,
+) -> El {
+  let body = body(task);
 
   col()
     .w_full()
@@ -57,11 +67,12 @@ pub(crate) fn result(s: &State, theme: &Theme, run: RunId, task: &Task) -> El {
     .child(line(s, theme, format!("run-{run}/task"), task))
     .children((!body.is_empty()).then(|| {
       transcript::answer(
+        s,
         theme,
         format!("run-{run}/task-result"),
         body,
         false,
-        Vec::new(),
+        now,
       )
     }))
 }

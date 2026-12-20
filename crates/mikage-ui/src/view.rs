@@ -43,6 +43,7 @@ fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
             el()
               .w_full()
               .max_w(composer::WIDTH)
+              .children(s.behind.then(|| transcript::jump(theme)))
               .child(composer::composer(s, theme, now)),
           ),
       )
@@ -329,6 +330,9 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       (tx.focused().is_none() || focused)
         && s.respond(ApprovalOptionKind::AllowOnce)
     }
+    (Key::End | Key::Home | Key::PageDown | Key::PageUp, false) => {
+      scroll(s, &event.key, tx)
+    }
     (Key::Escape, false) => escape(s, unix_ms()),
     (Key::Text(text), false) if s.selection == Selection::Now && !typing => {
       match text.as_str() {
@@ -424,6 +428,24 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     .children(terminals::confirm(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
+}
+
+fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {
+  if s.thread().is_none()
+    || !(tx.focused().is_none() || tx.focus_within("composer"))
+  {
+    return false;
+  }
+
+  match key {
+    Key::End => tx.scroll_to_bottom("transcript"),
+    Key::Home => tx.scroll_to("transcript", 0.0, 0.0),
+    Key::PageDown => tx.scroll_page("transcript", 1),
+    Key::PageUp => tx.scroll_page("transcript", -1),
+    _ => return false,
+  }
+
+  true
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -2148,6 +2170,28 @@ mod tests {
 
     assert_eq!(texts(&runtime, 0), Vec::<String>::new());
 
+    runtime.hooks.on_key_capture = Some(super::key);
+
+    let typed = |runtime: &mut Runtime<State>, key: Key| {
+      runtime.update(|_, tx| tx.focus(format!("run-{run}/tool-0"), true));
+      runtime.frame(1.0 / 60.0);
+      let event = KeyEvent {
+        key,
+        mods: Mods::default(),
+      };
+      runtime.key(event.clone());
+      runtime.key_up(event);
+      runtime.frame(1.0 / 60.0);
+      runtime
+        .state
+        .expanded
+        .contains(&format!("run-{run}/tool-0"))
+    };
+
+    assert!(typed(&mut runtime, Key::Enter));
+
+    assert!(!typed(&mut runtime, Key::Text(" ".into())));
+
     assert_eq!(
       detail(&mut runtime, 0),
       ["$", "foo", "exit 2", "Exit code 2\nbar"],
@@ -2195,5 +2239,108 @@ mod tests {
     );
 
     assert_eq!(detail(&mut runtime, 9), Vec::<String>::new());
+  }
+
+  #[test]
+  fn prompt() {
+    let (state, run) = reading();
+
+    let more = format!("run-{run}/more");
+
+    let mut runtime = runtime(state);
+
+    assert!(key(&mut runtime.state, Key::Command('f'), true, false));
+
+    runtime.update(|s, tx| {
+      s.find.as_mut().unwrap().query = TextEdit::new("next week");
+      s.search(tx);
+    });
+
+    assert_eq!(
+      runtime.state.hits(),
+      [Hit {
+        opens: vec![more.clone()],
+        spot: Spot {
+          index: 0,
+          site: format!("run-{run}/prompt"),
+        },
+      }],
+    );
+
+    assert!(runtime.state.expanded.contains(&more));
+  }
+
+  fn reading() -> (State, RunId) {
+    let mut state = State::new();
+
+    scene::reading(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let run = *state
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread)
+      .unwrap()
+      .0;
+
+    (state, run)
+  }
+
+  #[test]
+  fn scroll() {
+    fn typed(runtime: &mut Runtime<State>, key: Key) -> (f64, bool) {
+      runtime.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+      });
+      runtime.frame(1.0);
+      runtime.frame(1.0);
+      (
+        runtime.scroll_offset_f64("transcript").unwrap().1,
+        runtime.find("scroll-end").is_some(),
+      )
+    }
+
+    let (mut state, run) = reading();
+
+    state.expanded.insert(format!("run-{run}/more"));
+
+    let mut runtime = runtime(state);
+
+    runtime.hooks.on_key_capture = Some(super::key);
+
+    press(&mut runtime, "composer");
+
+    let max = runtime.scroll_max_f64("transcript").unwrap().1;
+
+    assert!(max > 0.0);
+
+    assert_eq!(typed(&mut runtime, Key::Home), (0.0, true));
+
+    let (down, _) = typed(&mut runtime, Key::PageDown);
+
+    assert!(0.0 < down && down < max, "{down}");
+
+    assert_eq!(typed(&mut runtime, Key::End), (max, false));
+
+    let (up, shown) = typed(&mut runtime, Key::PageUp);
+
+    assert!(0.0 < up && up < max && shown, "{up}");
+
+    press(&mut runtime, "scroll-end");
+
+    runtime.frame(1.0);
+
+    assert_eq!(runtime.scroll_offset_f64("transcript").unwrap().1, max);
+
+    assert!(key(&mut runtime.state, Key::Command('f'), true, false));
+
+    runtime.frame(1.0 / 60.0);
+
+    runtime.update(|_, tx| tx.focus("find", true));
+
+    assert_eq!(typed(&mut runtime, Key::Home), (max, false));
   }
 }

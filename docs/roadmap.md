@@ -380,24 +380,31 @@ Features:
   [Failed command](parity.md#work-rows-tool-calls), and the read, search, web and MCP rows.
   Done for what `ToolDetail` already carries (`app.transcript`, `--scene
   tools`): every row with detail expands to its command and output, target
-  and result, or input; a failed command shows `exit N`. Left: status verbs,
-  Enter and Space to expand, a resize handle, result links and highlights.
+  and result, or input, also with Enter and Space; a failed command shows
+  `exit N`. Left: status verbs, a resize handle, result links and highlights.
 - [Code blocks](parity.md#assistant-messages-and-markdown), [Turn fold ("Worked for")](parity.md#layout-and-timeline-structure)
   (text between tool calls now folds; done but for the kept edit and failure rows),
   [User message bubble](parity.md#user-messages) as Markdown with
-  [Long message fold](parity.md#user-messages).
+  [Long message fold](parity.md#user-messages). Done (`--scene reading`):
+  code blocks show their language and Copy code on hover, prompts render as
+  Markdown and fold past 22rem. Left: a wrap toggle and "Run in terminal".
 - [Inline approval card](parity.md#approvals) with the command, paths or diff being
   approved; [Resolved approval rows](parity.md#approvals) and
   [Answered question row](parity.md#questions-user-input-requests).
 - [Question panel](parity.md#questions-user-input-requests) options and [Question keyboard paths](parity.md#questions-user-input-requests).
 - [Virtualized timeline](parity.md#layout-and-timeline-structure), [Paged history](parity.md#layout-and-timeline-structure) and
   [Keyboard scrolling from the composer](parity.md#scrolling-and-navigation).
+  Keyboard scrolling is done (`view.rs::scroll`); windowing and paging are left.
 - [Find in thread](parity.md#scrolling-and-navigation) and [Stick to bottom](parity.md#scrolling-and-navigation).
   Find is done (`app.find`, `--scene find`): ⌘F, highlights across prompts,
   answers, thoughts and tool detail, Enter and ⌘G to move, folds open on the way.
+  Stick to bottom is done: a `Scroll to end` button, and sending scrolls down.
 - Polish: [To-do checklist row](parity.md#plans-and-to-do-lists), [Assistant message](parity.md#assistant-messages-and-markdown),
   [Markdown rendering](parity.md#assistant-messages-and-markdown), [File links](parity.md#assistant-messages-and-markdown),
   [External links](parity.md#assistant-messages-and-markdown), [Tables](parity.md#assistant-messages-and-markdown).
+  Done but for a "Copy table" action, file-type icons and fetched favicons:
+  plans are a "Tasks d/t" row, tables span the column, file links and web
+  links have right-click menus, web links a globe or GitHub mark.
 
 Flows: change `app.transcript`, `app.approval`, `approval.request` and
 `approval.question`; add `app.find`.

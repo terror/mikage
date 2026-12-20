@@ -17,6 +17,7 @@ pub(crate) struct State {
   pub(crate) automation: AutomationForm,
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
+  pub(crate) behind: bool,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
@@ -1127,6 +1128,7 @@ impl State {
       automation: AutomationForm::default(),
       badge: 0,
       base: None,
+      behind: false,
       branches: HashMap::new(),
       checked: None,
       choice: Highlight::default(),
@@ -1706,6 +1708,15 @@ impl State {
     };
 
     self.request(Request::Diff(thread, self.diff.options.clone()));
+  }
+
+  pub(crate) fn relative(&self, path: &Utf8Path) -> Utf8PathBuf {
+    self
+      .thread()
+      .and_then(|thread| self.model.threads().get(&thread))
+      .and_then(|thread| path.strip_prefix(&thread.worktree).ok())
+      .unwrap_or(path)
+      .into()
   }
 
   pub(crate) fn rename(&mut self, thread: ThreadId, place: Place, tx: &mut Tx) {
@@ -2832,8 +2843,13 @@ pub(crate) mod tests {
   #[test]
   fn locate() {
     #[track_caller]
-    fn case(state: &State, url: &str, expected: Option<&str>) {
-      assert_eq!(state.locate(url).as_deref().map(Utf8Path::as_str), expected);
+    fn case(state: &State, url: &str, expected: Option<(&str, &str)>) {
+      assert_eq!(
+        state
+          .locate(url)
+          .map(|path| (path.to_string(), state.relative(&path).to_string())),
+        expected.map(|(full, relative)| (full.into(), relative.into())),
+      );
     }
 
     let mut state = State::new();
@@ -2844,11 +2860,21 @@ pub(crate) mod tests {
       .worktree
       .clone();
 
-    case(&state, "/foo/bar.rs", Some("/foo/bar.rs"));
-    case(&state, "file:///foo/bar.rs#L1", Some("/foo/bar.rs"));
-    case(&state, "/foo/bar.rs:1:2", Some("/foo/bar.rs"));
-    case(&state, "bar.rs", Some(worktree.join("bar.rs").as_str()));
-    case(&state, "bar.rs:12", Some(worktree.join("bar.rs").as_str()));
+    let bar = worktree.join("bar.rs");
+
+    case(&state, "/foo/bar.rs", Some(("/foo/bar.rs", "/foo/bar.rs")));
+    case(
+      &state,
+      "file:///foo/bar.rs#L1",
+      Some(("/foo/bar.rs", "/foo/bar.rs")),
+    );
+    case(
+      &state,
+      "/foo/bar.rs:1:2",
+      Some(("/foo/bar.rs", "/foo/bar.rs")),
+    );
+    case(&state, "bar.rs", Some((bar.as_str(), "bar.rs")));
+    case(&state, "bar.rs:12", Some((bar.as_str(), "bar.rs")));
     case(&state, "https://foo.com/bar", None);
     case(&state, "mailto:foo", None);
     case(&state, "#bar", None);

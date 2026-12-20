@@ -23,67 +23,20 @@ fn action(
 }
 
 pub(crate) fn answer(
+  s: &State,
   theme: &Theme,
   key: String,
   source: &str,
   streaming: bool,
-  highlights: Vec<(Vec<Range<usize>>, markdown::Highlight)>,
+  now: i64,
 ) -> El {
-  let p = theme.palette;
-
-  let style = MarkdownStyle::from_kit(theme.kit)
-    .text(p.ink.alpha(0.9))
-    .muted(p.ink_secondary)
-    .body_font(typography::BODY)
-    .heading_font(1, typography::TITLE)
-    .heading_font(2, typography::HEADING)
-    .heading_font(3, typography::HEADING)
-    .heading_margin(1, space::SPACE_5, space::SPACE_2)
-    .heading_margin(2, space::SPACE_5, space::SPACE_2)
-    .heading_margin(3, space::SPACE_5, space::SPACE_2)
-    .paragraph_margin(0.0, space::SPACE_3)
-    .list(space::SPACE_5, space::SPACE_1)
-    .quote(p.line_strong, 2.0, space::SPACE_3, p.ink_secondary)
-    .link(p.ink)
-    .link_underline(p.ink_tertiary)
-    .inline_code_bg(p.ink.alpha(0.1))
-    .inline_code_font(0.85, 400.0)
-    .inline_code_pad(4.0)
-    .code_block(p.surface_recessed, p.line)
-    .code_block_font(typography::MONO)
-    .code_block_padding(14.0, space::SPACE_3)
-    .code_block_radius(radius::LG)
-    .syntax_theme(syntax::get(theme.dark))
-    .diff(p.diff_add_wash, p.diff_del_wash)
-    .diff_text(p.diff_add, p.diff_del)
-    .highlight_bg(p.find_match)
-    .highlight_current_bg(p.find_current)
-    .highlight_current_ring(None)
-    .selection(p.selection);
-
-  let link = p.link;
-
-  Markdown::new(source)
-    .key(key)
-    .style(style)
-    .link_style(move |url| {
-      local(url).map(|_| {
-        (
-          Span::new(0, 0).color(link).weight(500.0),
-          LinkPaint::new().underline(link.alpha(0.4)),
-        )
-      })
-    })
-    .on_link_tx(follow)
-    .highlights(highlights)
+  markdown(s, theme, key, source, theme.palette.ink.alpha(0.9), now)
     .streaming(streaming)
     .reveal(if theme.reduced_motion {
       0.0
     } else {
       motion::WORD_FADE
     })
-    .selectable(true)
-    .copy_source(true)
     .build(theme.kit)
     .w_full()
 }
@@ -100,8 +53,45 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   )
   .on_press(move |s: &mut State| s.edit(run));
 
+  let body =
+    markdown(s, theme, format!("run-{run}/prompt"), prompt, p.ink, now)
+      .build(theme.kit)
+      .w_full();
+
+  let more = format!("run-{run}/more");
+
+  let open = s.expanded.contains(&more);
+
+  let folded = clip(prompt).is_some();
+
+  let body = col().key("body").w_full().child(body);
+
+  let body = if folded && !open {
+    body.max_h(CLIPPED).clip_fade_linear(0.0, 0.0, 0.0, 48.0)
+  } else {
+    body
+  };
+
+  let toggle = folded.then(|| {
+    let label = if open {
+      "Show less"
+    } else {
+      "Show full message"
+    };
+
+    let toggle = more.clone();
+
+    row().key("fold").mt(space::SPACE_1).child(
+      Button::new(more, label)
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Quiet)
+        .build(theme)
+        .on_press(move |s: &mut State| s.toggle(&toggle)),
+    )
+  });
+
   let bubble = row().w_full().justify_end().child(
-    el()
+    col()
       .max_w_frac(0.8)
       .min_w(40.0)
       .shrink()
@@ -109,20 +99,8 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
       .py(space::SPACE_3)
       .radius(radius::XL)
       .fill(p.surface_soft)
-      .child(
-        text(prompt.to_owned())
-          .font(typography::BODY)
-          .color(p.ink)
-          .wrap()
-          .w_full()
-          .selectable(true)
-          .text_highlights(s.marks(
-            theme,
-            &format!("run-{run}/prompt"),
-            prompt,
-            &(0..prompt.len()),
-          )),
-      ),
+      .child(body)
+      .children(toggle),
   );
 
   let attachments = s
@@ -157,6 +135,8 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         }))
     });
 
+  let copy = format!("run-{run}/copy-prompt");
+
   col()
     .w_full()
     .gap(space::SPACE_1)
@@ -173,23 +153,94 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         .center_y()
         .group_opacity(0.0, 1.0)
         .children(run.unix_ms().map(|at| stamp(theme, at, now)))
-        .child(row().gap(2.0).child(edit).child(copy(
-          s,
+        .child(row().gap(2.0).child(edit).child(self::copy(
           theme,
-          format!("run-{run}/copy-prompt"),
+          copy.clone(),
           prompt,
-          now,
+          s.copied(&copy, now),
+          "Copy message",
         ))),
     )
 }
 
-fn copy(s: &State, theme: &Theme, key: String, text: &str, now: i64) -> El {
+pub(crate) fn clip(prompt: &str) -> Option<usize> {
+  let mut lines = 0;
+
+  let mut end = None;
+
+  let mut start = 0;
+
+  for line in prompt.split_inclusive('\n') {
+    let chars = line.trim_end_matches(['\n', '\r']).chars().count();
+
+    let wrapped = chars.div_ceil(LINE).max(1);
+
+    if end.is_none() && lines + wrapped > SHOWN {
+      end = line
+        .char_indices()
+        .nth((SHOWN - lines) * LINE)
+        .map(|(offset, _)| start + offset);
+    }
+
+    lines += wrapped;
+
+    start += line.len();
+  }
+
+  end.filter(|_| lines >= LONG)
+}
+
+fn code(
+  theme: &Theme,
+  key: &str,
+  card: El,
+  frame: &CodeFrame<'_>,
+  copied: Option<&str>,
+) -> El {
   let p = theme.palette;
 
-  let (glyph, color, help) = if s.copied(&key, now) {
+  let key = format!("{key}/code-{}", frame.index);
+
+  let copy = format!("{key}/copy");
+
+  col().key(key).w_full().hover_group().child(card).child(
+    row()
+      .pin(None, Some(space::SPACE_1_5), Some(space::SPACE_1_5), None)
+      .h(24.0)
+      .pl(space::SPACE_2)
+      .gap(space::SPACE_1)
+      .center_y()
+      .radius(radius::MD)
+      .fill(p.surface_recessed)
+      .group_opacity(0.0, 1.0)
+      .children(frame.language.map(|language| {
+        text(language.to_owned())
+          .font(typography::MICRO)
+          .color(p.ink_tertiary)
+      }))
+      .child(self::copy(
+        theme,
+        copy.clone(),
+        frame.source,
+        copied == Some(copy.as_str()),
+        "Copy code",
+      )),
+  )
+}
+
+fn copy(
+  theme: &Theme,
+  key: String,
+  text: &str,
+  copied: bool,
+  help: &str,
+) -> El {
+  let p = theme.palette;
+
+  let (glyph, color, help) = if copied {
     (&glyph::CHECK, p.ink, "Copied")
   } else {
-    (&glyph::COPY, p.ink_secondary, "Copy message")
+    (&glyph::COPY, p.ink_secondary, help)
   };
 
   let text = text.to_owned();
@@ -288,12 +339,14 @@ fn flow(
     .map(|(n, part)| {
       let el = match part {
         Part::Message { index, text } => {
-          let key = format!("run-{id}/message-{index}");
-
-          let highlights = s.highlights(&key, text);
-
-          let answer =
-            answer(theme, key, text, streaming == Some(index), highlights);
+          let answer = answer(
+            s,
+            theme,
+            format!("run-{id}/message-{index}"),
+            text,
+            streaming == Some(index),
+            now,
+          );
 
           if Some(index) == last {
             reply(s, theme, id, answer, text, now)
@@ -302,9 +355,9 @@ fn flow(
           }
         }
         Part::Plan { entries, index } => {
-          plan::plan(theme, format!("run-{id}/plan-{index}"), entries)
+          plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries)
         }
-        Part::Steps { first, steps } => work::steps(s, theme, id, &steps)
+        Part::Steps { first, steps } => work::steps(s, theme, id, &steps, now)
           .key(format!("run-{id}/steps-{first}")),
       };
 
@@ -363,6 +416,32 @@ fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
   Some(note(theme, reason))
 }
 
+pub(crate) fn jump(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  row()
+    .key("jump")
+    .w_full()
+    .justify_center()
+    .pin(Some(0.0), Some(-44.0), Some(0.0), None)
+    .child(
+      el()
+        .key("scroll-end")
+        .size(32.0, 32.0)
+        .center()
+        .radius(radius::FULL)
+        .fill(p.surface_float)
+        .elevate(&shadow::float(theme.dark))
+        .hover_fill(p.surface_raised)
+        .label("Scroll to end")
+        .help("Scroll to end")
+        .child(icon(&glyph::ARROW_DOWN, 16.0).color(p.ink_secondary))
+        .on_press(|_: &mut State, tx: &mut Tx| {
+          tx.scroll_to_bottom("transcript");
+        }),
+    )
+}
+
 pub(crate) fn local(url: &str) -> Option<&str> {
   let path = url.strip_prefix("file://").unwrap_or(url);
 
@@ -381,6 +460,88 @@ pub(crate) fn local(url: &str) -> Option<&str> {
   };
 
   (!path.is_empty()).then_some(path)
+}
+
+fn markdown(
+  s: &State,
+  theme: &Theme,
+  key: String,
+  source: &str,
+  ink: Color,
+  now: i64,
+) -> Markdown {
+  let p = theme.palette;
+
+  let style = MarkdownStyle::from_kit(theme.kit)
+    .text(ink)
+    .muted(p.ink_secondary)
+    .body_font(typography::BODY)
+    .heading_font(1, typography::TITLE)
+    .heading_font(2, typography::HEADING)
+    .heading_font(3, typography::HEADING)
+    .heading_margin(1, space::SPACE_5, space::SPACE_2)
+    .heading_margin(2, space::SPACE_5, space::SPACE_2)
+    .heading_margin(3, space::SPACE_5, space::SPACE_2)
+    .paragraph_margin(0.0, space::SPACE_3)
+    .list(space::SPACE_5, space::SPACE_1)
+    .quote(p.line_strong, 2.0, space::SPACE_3, p.ink_secondary)
+    .link(p.ink)
+    .link_underline(p.ink_tertiary)
+    .link_icons(14.0, 4.0)
+    .inline_code_bg(p.ink.alpha(0.1))
+    .inline_code_font(0.85, 400.0)
+    .inline_code_pad(4.0)
+    .code_block(p.surface_recessed, p.line)
+    .code_block_font(typography::MONO)
+    .code_block_padding(14.0, space::SPACE_3)
+    .code_block_radius(radius::LG)
+    .table_full_width(true)
+    .table_rules(p.line)
+    .table_row_hover(Some(p.fill_hover))
+    .syntax_theme(syntax::get(theme.dark))
+    .diff(p.diff_add_wash, p.diff_del_wash)
+    .diff_text(p.diff_add, p.diff_del)
+    .highlight_bg(p.find_match)
+    .highlight_current_bg(p.find_current)
+    .highlight_current_ring(None)
+    .selection(p.selection);
+
+  let teal = p.link;
+
+  let copied = s
+    .copied
+    .as_ref()
+    .filter(|(copied, at)| copied.starts_with(&key) && now - at < State::COPIED)
+    .map(|(copied, _)| copied.clone());
+
+  let frame = (key.clone(), copied.clone(), theme.dark);
+
+  let highlights = s.highlights(&key, source);
+
+  let theme = *theme;
+
+  let prefix = key.clone();
+
+  Markdown::new(source)
+    .key(key)
+    .style(style)
+    .link_style(move |url| {
+      local(url).map(|_| {
+        (
+          Span::new(0, 0).color(teal).weight(500.0),
+          LinkPaint::new().underline(teal.alpha(0.4)),
+        )
+      })
+    })
+    .on_link_tx(follow)
+    .on_link_secondary(options)
+    .highlights(highlights)
+    .code_frame(move |card, frame| {
+      code(&theme, &prefix, card, frame, copied.as_deref())
+    })
+    .code_frame_key(frame)
+    .selectable(true)
+    .copy_source(true)
 }
 
 fn marker(theme: &Theme, approval: &Approval) -> El {
@@ -427,11 +588,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
   let elapsed = s.timings.get(&id).map(|timing| timing.elapsed(now));
 
-  let row_first = folds
-    || !matches!(
-      items.first(),
-      Some(Item::Message { .. } | Item::Plan { .. })
-    );
+  let row_first = folds || !matches!(items.first(), Some(Item::Message { .. }));
 
   let mut body = col()
     .w_full()
@@ -477,30 +634,34 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
     if shown {
       body = body.child(
-        work::steps(s, theme, id, &kept)
+        work::steps(s, theme, id, &kept, now)
           .key(format!("run-{id}/kept"))
           .mt(space::SPACE_2),
       );
     }
 
     let answers = indexed.iter().filter_map(|(index, item)| match item {
-      Item::Message { text } if Some(*index) == last => {
-        let key = format!("run-{id}/message-{index}");
-
-        let highlights = s.highlights(&key, text);
-
-        Some(reply(
+      Item::Message { text } if Some(*index) == last => Some(reply(
+        s,
+        theme,
+        id,
+        answer(
           s,
           theme,
-          id,
-          answer(theme, key, text, false, highlights),
+          format!("run-{id}/message-{index}"),
           text,
+          false,
           now,
-        ))
-      }
-      Item::Plan { entries } => {
-        Some(plan::plan(theme, format!("run-{id}/plan-{index}"), entries))
-      }
+        ),
+        text,
+        now,
+      )),
+      Item::Plan { entries } => Some(plan::plan(
+        s,
+        theme,
+        format!("run-{id}/plan-{index}"),
+        entries,
+      )),
       Item::Message { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
         None
       }
@@ -565,7 +726,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     ),
     Origin::Task { task } => match s.model.tasks().get(&task) {
       Some(task) if task.parent == run.thread => {
-        task::result(s, theme, id, task)
+        task::result(s, theme, id, task, now)
       }
       Some(task) => {
         sent(s, theme, sender(s, task.parent), id, &run.prompt, now)
@@ -615,6 +776,54 @@ fn sent(
     .child(bubble(s, theme, run, prompt, now))
 }
 
+fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
+  let url = url.to_owned();
+
+  let Some(path) = s.locate(&url) else {
+    let menu = PopupMenu::new()
+      .item(PopupItem::new("open", "Open link"))
+      .item(PopupItem::new("copy", "Copy link"));
+
+    tx.popup_menu(menu, at, move |_: &mut State, picked, tx| match picked {
+      Some("copy") => tx.copy(url),
+      Some("open") => {
+        tx.open_url(&url).ok();
+      }
+      _ => {}
+    });
+
+    return;
+  };
+
+  let editor = s.editors.get(s.editor).copied();
+
+  let relative = s.relative(&path);
+
+  let menu = editor
+    .map_or_else(PopupMenu::new, |editor| {
+      PopupMenu::new()
+        .item(PopupItem::new("open", format!("Open in {}", editor.name)))
+    })
+    .item(PopupItem::new("reveal", "Reveal in Finder"))
+    .separator()
+    .item(PopupItem::new("relative", "Copy relative path"))
+    .item(PopupItem::new("full", "Copy full path"));
+
+  tx.popup_menu(menu, at, move |_: &mut State, picked, tx| match picked {
+    Some("full") => tx.copy(path.to_string()),
+    Some("open") => {
+      if let Some(editor) = editor {
+        editor.open(&path);
+      }
+    }
+    Some("relative") => tx.copy(relative.to_string()),
+    Some("reveal") => {
+      tx.reveal_path(&path).ok();
+    }
+    _ => {}
+  });
+}
+
 fn reply(
   s: &State,
   theme: &Theme,
@@ -640,7 +849,13 @@ fn reply(
       .child(
         row()
           .gap(2.0)
-          .child(copy(s, theme, format!("run-{id}/copy-reply"), text, now))
+          .child(copy(
+            theme,
+            format!("run-{id}/copy-reply"),
+            text,
+            s.copied(&format!("run-{id}/copy-reply"), now),
+            "Copy message",
+          ))
           .child(
             action(
               theme,
@@ -681,12 +896,17 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
       Origin::Agent { .. } | Origin::Automation { .. } | Origin::User => None,
     };
 
-    if task.is_none_or(|task| task.parent != run.thread) {
-      sites.push(Site::text(
-        format!("run-{id}/prompt"),
-        &run.prompt,
+    if let Some(task) = task.filter(|task| task.parent == run.thread) {
+      sites.push(Site::markdown(
+        format!("run-{id}/task-result"),
+        task::body(task),
         Vec::new(),
       ));
+    } else {
+      sites.push(Site {
+        window: clip(&run.prompt).map(|end| (0..end, format!("run-{id}/more"))),
+        ..Site::markdown(format!("run-{id}/prompt"), &run.prompt, Vec::new())
+      });
     }
 
     let layout = Layout::new(s, id, run);
@@ -747,6 +967,9 @@ pub(crate) fn transcript(
       runs(s, thread).map(|(id, data)| run(s, theme, *id, data, now)),
     ))
     .scroll(ScrollSpec::stick_bottom())
+    .on_scroll_tail_gap_if(BEHIND, |s: &mut State, behind| {
+      mem::replace(&mut s.behind, behind) != behind
+    })
     .on_scroll_offset({
       let scrolled = s.scrolled.clone();
       move |at: ScrollPos| {
@@ -759,4 +982,34 @@ pub(crate) fn transcript(
     .min_h(0.0)
 }
 
+const BEHIND: f32 = 96.0;
+
+const CLIPPED: f32 = 176.0;
+
 pub(crate) const COLUMN: f32 = 644.0;
+
+const LINE: usize = 64;
+
+const LONG: usize = 16;
+
+const SHOWN: usize = 7;
+
+#[cfg(test)]
+mod tests {
+  #[test]
+  fn clip() {
+    #[track_caller]
+    fn case(prompt: &str, expected: Option<usize>) {
+      assert_eq!(super::clip(prompt), expected);
+    }
+
+    case("foo", None);
+    case(&"\n".repeat(15), None);
+    case(&"\n".repeat(16), Some(7));
+    case(&"a".repeat(64 * 16), Some(64 * 7));
+    case(
+      &format!("{}\n{}", "a".repeat(64 * 7), "\n".repeat(9)),
+      Some(449),
+    );
+  }
+}

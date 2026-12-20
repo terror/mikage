@@ -3053,25 +3053,32 @@ Coverage:
 
 Behaviour:
 
-- `transcript` scrolls with new output while at the bottom. Each run (`run-ID`)
-  shows the prompt in a user bubble; agent-sent runs show `From TITLE`; task
-  runs show the task line and the result.
+- `transcript` scrolls with new output while at the bottom. 96 or more above
+  the end, `scroll-end` (`Scroll to end`) floats above the composer and
+  scrolls back down; sending scrolls to the end. With the composer or nothing
+  focused, PageUp and PageDown page the transcript, Home goes to the top and
+  End to the end.
+- Each run (`run-ID`) shows the prompt in a user bubble, rendered as
+  Markdown; agent-sent runs show `From TITLE`; task runs show the task line
+  and the result. A prompt of about 16 wrapped lines or more clips with a fade
+  and `run-ID/more` toggles `Show full message` and `Show less`.
 - A finished run folds its steps, and the text the agent wrote between them,
   under `run-ID/fold` (`Worked for DURATION`); plans and the last reply stay
   below the rule, and edits and failures stay visible. Steps group into
   summaries such as `Ran N commands` and `Explored ...`, with tools
   (`run-ID/tool-N`), file changes with line counts (`run-ID/change-N`) and
-  thoughts (`run-ID/thought-N`). A pending approval adds `Waiting for you ·
-  TITLE`.
-- A tool row with detail shows a chevron on hover and opens on click to a
-  well (`run-ID/tool-N/detail`): a command shows `$ COMMAND` and its output,
-  with `exit N` when a failed call's output names its exit code; a read,
-  search or fetch shows its target (`PATH:LINES`, `PATTERN in PATH`, the URL
-  or query) and its result; other tools show their input as compact JSON and
-  their output. Output keeps its last 12 lines for commands and its first 12
-  otherwise, with `run-ID/tool-N/all` (`Show all N lines`, `Show less`), and
-  follows the call's updates while it runs; a finished command that printed
-  nothing says `No output.`.
+  thoughts (`run-ID/thought-N`). A plan is one row, `Tasks DONE/TOTAL ·
+  STEP`, that opens (`run-ID/plan-N`) to its steps. A pending approval adds
+  `Waiting for you · TITLE`.
+- A tool row with detail shows a chevron on hover and opens on click to a well
+  (`run-ID/tool-N/detail`): a command shows `$ COMMAND` and its output, with
+  `exit N` when a failed call's output names its exit code; a read, search or
+  fetch shows its target (`PATH:LINES`, `PATTERN in PATH`, the URL or query)
+  and its result; other tools show their input as compact JSON and their
+  output. A focused row opens with Enter or Space. Output keeps its last 12
+  lines for commands and its first 12 otherwise, with `run-ID/tool-N/all`
+  (`Show all N lines`, `Show less`), and follows the call's updates while it
+  runs; a finished command that printed nothing says `No output.`.
 - `run-ID/footer` explains unusual endings: `Stopped`, `Hit the token limit`,
   `Hit the turn limit`, `Ended` and `The model declined`; `Stopped` comes
   with `run-ID/retry` (`app.retry`). Failed runs show
@@ -3087,11 +3094,17 @@ Behaviour:
   check for a second.
 - Links to local files (absolute, `file://`, or relative to the worktree, with
   an optional `:LINE`) are teal and open in the chosen editor, or in Finder
-  when there is none; web links open in the browser.
+  when there is none; right-click offers `Open in EDITOR`, `Reveal in
+  Finder`, `Copy relative path` and `Copy full path`. Web links carry a
+  globe, or the GitHub mark, open in the browser, and right-click offers
+  `Open link` and `Copy link`. Hovering a code block shows its language
+  and `…/code-N/copy` (`Copy code`). Tables span the column.
 - `task-ID` rows open the child thread.
 
 Verify: `--scene demo`, `--scene tools` (an expanded failed command and a
-running one); UI script against a fake agent that streams a tool call
+running one), `--scene reading` (a folded prompt, a plan, a table, a code
+block and links); script on `--scene reading` tapping `composer` and
+pressing Home shows `scroll-end`; UI script against a fake agent that streams a tool call
 and a message, reading `run-ID/...` keys from the tree; move the pointer over a
 bubble and click `run-ID/copy-prompt`.
 
@@ -3107,6 +3120,10 @@ Coverage:
 - `crates/mikage-ui/src/component/detail.rs::shown`
 - `crates/mikage-ui/src/view.rs::fold`
 - `crates/mikage-ui/src/view.rs::tool_detail`
+- `crates/mikage-ui/src/view.rs::prompt`
+- `crates/mikage-ui/src/view.rs::scroll`
+- `crates/mikage-ui/src/component/transcript.rs::clip`
+- `crates/mikage-ui/src/component/plan.rs::label`
 - `crates/mikage-ui/src/component/task.rs::label`
 - `crates/mikage-ui/src/component/elapsed.rs::prose`
 - `crates/mikage-ui/src/state.rs::replayed_timing`

@@ -55,6 +55,43 @@ test state::tests::pin ... ok
 
 const MINUTE: i64 = 60_000;
 
+const READING_ANSWER: &str = "\
+The log is one SQLite table, and `State` is its projection. \
+[store.rs](crates/mikage-storage/src/store.rs:42) commits each event with \
+its outbox entries in one transaction.
+
+| Table | Holds | Written by |
+| --- | --- | --- |
+| `events` | every committed `Event` | `Store::commit` |
+| `receipts` | command receipts | `Store::commit` |
+| `outbox` | effects to run | `Orchestrator` |
+
+```rust
+let mut store = Store::open(&path)?;
+store.commit(command, &[Event::ThreadSettled { id }])?;
+```
+
+Replay is cheap: see the [SQLite WAL notes](https://sqlite.org/wal.html) \
+and [the benchmark](https://github.com/example/bench).";
+
+const READING_PROMPT: &str = "\
+Walk me through how the event log is stored and replayed. I'm reading \
+`crates/mikage-storage` for the first time and want to know:
+
+1. Which table holds what, and who writes each one.
+2. How `Store::commit` keeps events, receipts and the outbox in one \
+transaction.
+3. What happens on open when the schema is older than the binary.
+4. Why a subscriber replays from a sequence instead of a snapshot.
+5. Where `State::apply` rejects an event, and what the caller sees.
+
+Answer with a table for the first question and a short code sample for \
+the second. Link the files you cite so I can open them, and keep the \
+rest to a few paragraphs. If anything in the storage layer looks wrong \
+to you while reading it, say so at the end, but don't change any code \
+yet. I'd rather understand it before we touch it, since the migration \
+work next week depends on it.";
+
 const READ_OUTPUT: &str = "\
 ```
 118  fn rows(s: &State, project: ProjectId) -> El {
@@ -83,6 +120,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("providers", |s| detached(s, providers)),
   ("question", |s| detached(s, question)),
   ("queued", |s| detached(s, queued)),
+  ("reading", |s| detached(s, reading)),
   ("readme", |s| detached(s, readme)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
@@ -478,6 +516,69 @@ pub(crate) fn queued(s: &mut State) {
   s.select(Selection::Thread(demo.bench));
 
   s.composer = TextEdit::new("Skip the warmup pass.");
+}
+
+pub(crate) fn reading(s: &mut State) {
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let (thread, session) = thread(
+    s,
+    ThreadId::generate(),
+    project,
+    "Explain the event log",
+    None,
+  );
+
+  run(
+    s,
+    unix_ms(),
+    session,
+    READING_PROMPT,
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![
+        Item::Plan {
+          entries: vec![
+            PlanEntry {
+              content: "Read the store".into(),
+              status: PlanStatus::Completed,
+            },
+            PlanEntry {
+              content: "Read the migrations".into(),
+              status: PlanStatus::Completed,
+            },
+            PlanEntry {
+              content: "Write the answer".into(),
+              status: PlanStatus::InProgress,
+            },
+          ],
+        },
+        tool(
+          ToolCallStatus::Completed,
+          "Read crates/mikage-storage/src/store.rs",
+        ),
+        message(READING_ANSWER),
+      ],
+    )),
+    6 * MINUTE,
+    Some(5 * MINUTE),
+  );
+
+  s.select(Selection::Thread(thread));
+
+  let run = *s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == thread)
+    .unwrap()
+    .0;
+
+  s.expanded.insert(format!("run-{run}/plan-0"));
 }
 
 pub(crate) fn readme(s: &mut State) {

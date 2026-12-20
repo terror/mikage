@@ -10,7 +10,7 @@ pub(crate) const ROW_AIR: f32 = (ROW - typography::BODY.line_height) / 2.0;
 
 const WELL: f32 = 280.0;
 
-fn call(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
+fn call(s: &State, theme: &Theme, run: RunId, call: &Call, now: i64) -> El {
   let p = theme.palette;
 
   let header = tool(theme, run, call);
@@ -50,18 +50,15 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
     Some(rail(
       theme,
       match change {
-        Some(change) => {
-          let highlights = s.highlights(&key, &change.markdown);
-
-          transcript::answer(
-            theme,
-            key.clone(),
-            &change.markdown,
-            false,
-            highlights,
-          )
-          .py(space::SPACE_1)
-        }
+        Some(change) => transcript::answer(
+          s,
+          theme,
+          key.clone(),
+          &change.markdown,
+          false,
+          now,
+        )
+        .py(space::SPACE_1),
         None => detail(s, theme, &key, call),
       },
     ))
@@ -74,6 +71,10 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call) -> El {
     .child(
       header
         .key(key)
+        .focusable(true)
+        .keyboard_focus_only()
+        .press_on_return()
+        .expanded(open)
         .hover_group()
         .children(counts)
         .child(
@@ -219,6 +220,10 @@ pub(crate) fn disclosure(
         .min_w(0.0),
     )
     .child(chevron(theme, open).group_opacity(0.6, 1.0))
+    .focusable(true)
+    .keyboard_focus_only()
+    .press_on_return()
+    .expanded(open)
     .on_press(move |s: &mut State| s.toggle(&toggle))
 }
 
@@ -250,7 +255,7 @@ fn eyes(theme: &Theme, blinking: bool) -> El {
   }
 }
 
-fn lane(glyph: &'static Icon, color: Color) -> El {
+pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {
   el()
     .size(LANE, LANE)
     .center()
@@ -379,7 +384,13 @@ pub(crate) fn sites(
   }
 }
 
-pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
+pub(crate) fn step(
+  s: &State,
+  theme: &Theme,
+  run: RunId,
+  step: &Step,
+  now: i64,
+) -> El {
   let p = theme.palette;
 
   match step {
@@ -402,7 +413,7 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
           col()
             .w_full()
             .gap(space::SPACE_1)
-            .children(calls.iter().map(|item| call(s, theme, run, item))),
+            .children(calls.iter().map(|item| call(s, theme, run, item, now))),
         ));
       }
 
@@ -411,7 +422,7 @@ pub(crate) fn step(s: &State, theme: &Theme, run: RunId, step: &Step) -> El {
     Step::Thought { index, live, text } => {
       thought(s, theme, run, *index, *live, text)
     }
-    Step::Tool(item) => call(s, theme, run, item),
+    Step::Tool(item) => call(s, theme, run, item, now),
   }
 }
 
@@ -420,11 +431,12 @@ pub(crate) fn steps(
   theme: &Theme,
   run: RunId,
   steps: &[Step],
+  now: i64,
 ) -> El {
   col()
     .w_full()
     .gap(space::SPACE_1)
-    .children(steps.iter().map(|item| step(s, theme, run, item)))
+    .children(steps.iter().map(|item| step(s, theme, run, item, now)))
 }
 
 fn targets(run: RunId, call: &Call, opens: &[String], sites: &mut Vec<Site>) {

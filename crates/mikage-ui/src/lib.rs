@@ -83,7 +83,7 @@ use {
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
     diff::{DiffLook, DiffMode, DiffState, DiffView, FoldRow},
-    markdown::{self, Case},
+    markdown::{self, Case, CodeFrame},
     search::Fold,
     syntax::{Syntax, SyntaxTheme},
   },

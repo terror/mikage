@@ -199,7 +199,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .w_full()
     .return_inserts_newline(s.send_key == SendKey::CommandEnter)
     .on_edit(|s: &mut State| &mut s.composer)
-    .on_submit(|s: &mut State, _| s.submit(false));
+    .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
   let follow_up = if s.thread().and_then(|thread| s.pending(thread)).is_some() {
     format!("{} to decline and queue", s.send_key.send())
@@ -613,7 +613,7 @@ fn send(
         glyph(key.steer()),
       ))
       .child(arrow(p.on_primary))
-      .on_press(|s: &mut State| s.submit(false)),
+      .on_press(submit),
     (SendState::Send, _) => button
       .key("send")
       .fill(p.primary)
@@ -623,7 +623,7 @@ fn send(
       .label("Send")
       .help(format!("Send  {}", glyph(key.send())))
       .child(arrow(p.on_primary))
-      .on_press(|s: &mut State| s.submit(false)),
+      .on_press(submit),
     (SendState::Stop, Some(run)) => button
       .key("stop")
       .fill(p.primary)
@@ -736,6 +736,16 @@ fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
           .color(p.ink_tertiary),
       ),
   )
+}
+
+fn submit(s: &mut State, tx: &mut Tx) {
+  if s.composer.text.trim().is_empty() {
+    return;
+  }
+
+  s.submit(false);
+
+  tx.scroll_to_bottom("transcript");
 }
 
 pub(crate) fn unavailable(

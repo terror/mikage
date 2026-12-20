@@ -5,7 +5,8 @@ Where mikage stands against the reference app, feature by feature. Every
 feature in the [spec](spec/README.md) has one line here, read against mikage's
 code at commit `7700cbf` on 2026-12-20, then updated for `f225673` (⌘1 to ⌘9
 follow sidebar order) and `a36cbdb` (the new-thread draft survives a project
-switch), and for `f241d3b` (one server per data directory). The
+switch), for `f241d3b` (one server per data directory), and for the reading
+surface of [roadmap](roadmap.md) §8. The
 [roadmap](roadmap.md) orders the work.
 
 Each line gives the status, the feature, its centrality in the reference app
@@ -30,13 +31,13 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
 | [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 14 | 30 | 33 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 18 | 28 | 31 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
 | [Panels](#panels) | 25 | 47 | 124 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 81 | 256 | 570 | 17 | 35 | 959 |
+| **Total** | 85 | 254 | 568 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
@@ -303,21 +304,21 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 
 ### User messages
 
-- `partial` **User message bubble** (core). Right-aligned bubble, max 80% wide, `surface.soft`, radius XL, selectable (`transcript.rs`). The prompt is drawn as plain `text()`, not markdown, so inline code, links and quotes show raw; no "Pasted text" attachment. Measured: radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75; hover actions are 24px ghost buttons (radius 8, 12px icons) and copy shows a check for 1 s. mikage matches.
-- `missing` **Long message fold** (common). The bubble never clamps (`transcript.rs`); design §9.4 specifies a 12-line clamp with "Show more", not built.
+- `partial` **User message bubble** (core). Right-aligned bubble, max 80% wide, `surface.soft`, radius XL, the prompt rendered as selectable Markdown like an answer, so inline code, links, lists and quotes show formatted (`transcript.rs::bubble`, `--scene reading`). No "Pasted text" attachment. Measured: radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75; hover actions are 24px ghost buttons (radius 8, 12px icons) and copy shows a check for 1 s. mikage matches.
+- `done` **Long message fold** (common). A prompt estimated at 16 or more wrapped lines (about 22rem) clips to 176 (11rem) with a fade, and `run-ID/more` toggles "Show full message" / "Show less"; find opens it when a match falls past the fold (`transcript.rs::clip`, `view.rs::prompt`, `--scene reading`). The height is estimated from the source at 64 characters a line, not measured.
 - `done` **User message actions** (core). Hover reveals `run-ID/actions`: day-aware time with the full date on hover, `run-ID/edit` "Edit from here" and `run-ID/copy-prompt` "Copy message", which shows a check and "Copied" for a second (`transcript.rs`, `stamp.rs`; `app.transcript`). Edit while busy shows "Interrupt the current turn before reverting checkpoints." instead of being disabled (`state.rs`). No "Copy prompt link" (see Prompt deep links); actions always sit below the bubble.
 - `partial` **Provenance badges on user messages** (common). Runs sent by another thread or task show "From TITLE" (`transcript.rs`; `task.message`). No steer badges (runs carry `steer`, `run.steer`), no automations, guests or moved threads.
 - `partial` **User message attachments** (common). Attached files show as 28-tall chips with icon and name above the bubble, full path in the tooltip (`transcript.rs`; `app.composer.attach`). No image thumbnails, preview or download, no "Sending…" state, and no drop overlay (the composer has no drag and drop).
-- `partial` **Reply quote in a user message** (common). "Reply to this response" puts a Markdown blockquote of the reply above the draft (`state.rs`), but the sent bubble is plain text, so the quote shows as raw "> …" lines, is not clipped to two lines and does not link back to the response.
+- `partial` **Reply quote in a user message** (common). "Reply to this response" puts a Markdown blockquote of the reply above the draft (`state.rs`), and the sent bubble renders it as a quote, but it is not clipped to two lines and does not link back to the response.
 
 ### Assistant messages and markdown
 
 - `partial` **Assistant message** (core). Full width, no bubble, streamed word by word with `Markdown::streaming` and a word fade (`transcript.rs`, design §9.5). No "(empty response)" placeholder, no screen-reader heading, and no "Response streaming" setting.
 - `partial` **Markdown rendering** (core). GFM through rune-kit's `Markdown` with headings, lists, tables, quotes, inline code and task lists (`transcript.rs`). Task checkboxes are read-only (`on_task` unset); no GitHub alert / Insight callouts, no math (rune's `math_renderer` hooks are not installed), no source/rendered toggle or markdown-fence preview. Measured: 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4.
-- `partial` **Code blocks** (core). Syntax highlighted with the theme's syntax palette in a recessed card (`transcript.rs`). No language label/icon, no Copy code, no wrap toggle, no "Run in terminal": `Markdown::code_frame` (rune-kit-core `markdown/builder.rs`) is not used, although design §9.5 marks the hover header with a CopyButton as built.
-- `partial` **Tables** (common). Tables render through rune-kit (`markdown/table.rs`); no "Copy table" button or menu.
-- `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). No file-type icon, no "File options" menu (open diff, reveal, copy relative/full path), no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
-- `partial` **External links** (core). Web links open in the system browser (`transcript.rs`). No favicon (`Markdown::link_favicon` unused), no PR linking (mikage has no PR integration).
+- `partial` **Code blocks** (core). Syntax highlighted with the theme's syntax palette in a recessed card; hovering shows the language and `…/code-N/copy` "Copy code", which shows a check and "Copied" for a second (`transcript.rs::code` through `Markdown::code_frame`, `--scene reading`). No wrap toggle and no "Run in terminal".
+- `partial` **Tables** (common). Tables render full width with hairline rules and a row hover (`transcript.rs::markdown`, `--scene reading`). No "Copy table" button or menu: rune-kit has no per-table frame hook to attach one to.
+- `partial` **File links** (core). Absolute, `file://` and worktree-relative paths (with `:LINE`) render teal 500 and open in the chosen editor, else Finder (`transcript.rs`, `state.rs::locate`; `app.transcript`). Right-click opens the file options: "Open in EDITOR", "Reveal in Finder", "Copy relative path" and "Copy full path" (`transcript.rs::options`, `state.rs::relative`). No file-type icon, no "Open diff", no error toasts. Measured: teal (`rgb(13,154,180)`) 14/500 links with a language icon; mikage has no icon.
+- `partial` **External links** (core). Web links open in the system browser, with a globe before them, or the GitHub mark for github.com; right-click offers "Open link" and "Copy link" (`transcript.rs`, `--scene reading`). No fetched favicon (`Markdown::link_favicon` needs a network loader), no PR linking (mikage has no PR integration).
 - `missing` **Images and media in replies** (common). `Markdown::images`/`on_image` are not set, so image references render as broken glyphs or text; no audio/video.
 - `missing` **Expanded image viewer** (common). No image dialog in the app.
 - `missing` **Mermaid diagrams** (niche). rune-kit supports diagram renderers, but mikage enables only the `markdown` and `syntax` features (root `Cargo.toml`) and installs none.
@@ -339,7 +340,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 ### Work rows (tool calls)
 
 - `done` **Work group with summary** (core). Two or more finished non-edit calls fold into one summary row with an icon and a sentence (`crates/mikage-ui/src/component/step.rs`, `activity.rs`), opening to the rows on a rail (`work.rs`). Wording follows design §9.6 ("Ran 3 commands · 2 reads, 1 search", "Explored 4 files", "Used 3 tools") rather than "… and changed 2 files"; edits and failures stay separate rows. No timestamp on the header. Measured: 24-tall 14px rows. mikage matches.
-- `partial` **Expanded tool list** (core). A summary opens to one row per call on the rail, and every row with detail (input, text output or locations) expands on click to a recessed `mono` well under it, its open state kept per entry in `State::expanded` (`run-ID/tool-N`; edits keep `run-ID/change-N`); the chevron shows on hover (`work.rs`, `detail.rs`; `app.transcript`, `view.rs::tool_detail`). Missing: rows do not expand with Enter or Space, and an open summary has no height cap with fade.
+- `partial` **Expanded tool list** (core). A summary opens to one row per call on the rail, and every row with detail (input, text output or locations) expands on click to a recessed `mono` well under it, its open state kept per entry in `State::expanded` (`run-ID/tool-N`; edits keep `run-ID/change-N`); the chevron shows on hover (`work.rs`, `detail.rs`; `app.transcript`, `view.rs::tool_detail`). Rows and disclosures take keyboard focus and open with Enter or Space (`view.rs::tool_detail`). Missing: an open summary has no height cap with fade.
 - `partial` **Command rows** (core). Run-kind rows (terminal icon) show the harness's own title, shimmering while in progress (`work.rs`, `work_kind.rs`). Expanded: a `$ command` line in `mono` from the call's input (`command` as a string, or an argv with a `sh -c`/`-lc` wrapper stripped; else the title), then the output (`detail.rs`, `view.rs::tool_detail`). Missing: status verbs ("Running/Ran/Failed X") and shell highlighting; long commands wrap instead of folding with "Show more".
 - `done` **Failed command** (core). A failed call gets a red cross and the tooltip "Failed: TITLE", and never folds away (`work.rs`, `step.rs`). Expanded, a red `exit N` sits at the right of the command line when the output names it (`Exit code N`, `Exit code: N`, `exit status N`, `exited with code N`), and the output follows (`detail.rs::new`, `view.rs::tool_detail`, `--scene tools`).
 - `partial` **Streaming command output panel** (core). The output well shows the call's `ToolContent::Text` (a Markdown code fence around it is removed) and updates as the harness streams it; it keeps the last 12 lines with `Show all N lines` / `Show less`, scrolls past 280 sticking to the bottom, and says `No output.` once a call that printed nothing has finished (`work.rs::output`, `view.rs::tool_detail`, `--scene tools`). Missing: a resize handle, "Loading output…" and "Output is no longer available."; ANSI colour is not rendered. The ACP client still advertises `terminal: false` (`crates/mikage-provider-acp/src/client.rs`), so output arrives as text, and `ToolContent::Terminal` keeps only an id.
@@ -356,7 +357,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 
 ### Plans and to-do lists
 
-- `partial` **To-do checklist row** (core). An agent plan renders inline as a card "Plan · 1 of 3 done" with ✓ / ● / ○ marks and updates in place, since a new plan replaces the old item (`crates/mikage-ui/src/component/plan.rs`, `crates/mikage-protocol/src/transcript.rs`; `--scene demo`). It is always expanded; no collapsed "Tasks d/t · current step" row.
+- `done` **To-do checklist row** (core). An agent plan is one row, "Tasks {done}/{total} · {current step}" or "Tasks {done}/{total}", that updates in place, since a new plan replaces the old item, and opens (`run-ID/plan-N`) to the steps on a rail with ✓, a ringed dot for the step in progress and a ring for the rest (`crates/mikage-ui/src/component/plan.rs`, `crates/mikage-protocol/src/transcript.rs`; `--scene reading`).
 - `missing` **Proposed plan card** (common). No plan-mode output type; ACP has no proposed-plan message, and Claude's plan arrives as an ordinary tool call or message.
 
 ### Approvals
@@ -387,9 +388,9 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 
 ### Scrolling and navigation
 
-- `partial` **Stick to bottom** (core). `ScrollSpec::stick_bottom()` follows new output while at the bottom (`transcript.rs`, design §7.5); scrolling up only fades in the header rule (`header.rs`). No "Scroll to end" pill; scrolling the new prompt into view on send is marked [verify] in design §7.5.
+- `done` **Stick to bottom** (core). `ScrollSpec::stick_bottom()` follows new output while at the bottom (`transcript.rs`, design §7.5); 96 or more above the end, a round `scroll-end` "Scroll to end" button floats above the composer and scrolls back down, re-pinning; sending scrolls to the end (`composer.rs::submit`, `view.rs::scroll`).
 - `missing` **Open at your last message** (niche). No setting; threads open at the end.
-- `missing` **Keyboard scrolling from the composer** (common). PageUp/PageDown/Home/End are not routed from the composer to the transcript (`view.rs` has no handling).
+- `done` **Keyboard scrolling from the composer** (common). With the composer or nothing focused, PageUp and PageDown page the transcript, Home goes to the top and End to the end (`view.rs::scroll`).
 - `missing` **Timeline minimap** (common). No minimap or turn navigation.
 - `done` **Find in thread** (core). ⌘F, or `Find in thread` in the palette, opens `find` at the top right of the transcript (rune-kit's `FindBar`; component/finder.rs): `Find in thread`, `N of M` or `No matches`, `Previous match`, `Next match` and `Close find`. Typing highlights every match in prompts, answers, thoughts and tool detail (command, input, target, output and edit diffs), in `find.match`, the current one in `find.current`, and moves to the first; Enter and ⌘G go to the next, ⇧Enter and ⇧⌘G to the previous, opening the turn fold, summary, thought or tool row and `Show all` that hold it and scrolling it into view; Escape closes it and clears the query (find.rs, state.rs; flow `app.find`). "Searching…" and "Search failed" do not apply: the search is local and synchronous. mikage has no tool-call visibility setting to override.
 - `missing` **Prompt deep links** (niche). mikage registers no URL scheme, so there is nothing to link to.
