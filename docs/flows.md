@@ -2149,6 +2149,10 @@ Behaviour:
   harness's latest session anywhere, or else the harness's probe
   (`harness.probe`), so every ready harness lists its models before its first
   session.
+- The reasoning column, other settings and mode control follow the browsed
+  rail: another harness's rail shows that harness's options with nothing
+  chosen yet, and choosing one there switches to that harness like choosing
+  its model.
 - Choosing a model in another harness switches the harness and clears earlier
   choices. In a thread whose harness is locked, other rails are disabled with
   the tip `Start a new thread to switch harnesses`.

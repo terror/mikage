@@ -81,6 +81,8 @@ impl State {
 
   const LOST: &str = "Lost connection to the mikage server.";
 
+  const UNCONFIGURED: &BTreeMap<String, String> = &BTreeMap::new();
+
   pub(crate) fn activate_terminal(&mut self, id: u32) {
     if let Some(drawer) = self.drawer_mut() {
       drawer.activate(id);
@@ -244,6 +246,21 @@ impl State {
       Ok(None) => {}
       Err(error) => self.error = Some(error.to_string()),
     }
+  }
+
+  pub(crate) fn browsing(
+    &self,
+  ) -> (HarnessName, &[ConfigOption], &BTreeMap<String, String>) {
+    let tab = self.tab();
+
+    if tab == self.active() {
+      let (options, config) = self.options();
+      return (tab, options, config);
+    }
+
+    let options = self.catalog(&tab);
+
+    (tab, options, Self::UNCONFIGURED)
   }
 
   pub(crate) fn cancel(&mut self, run: RunId, now: i64) {
@@ -2799,6 +2816,19 @@ mod tests {
       .unwrap();
 
     assert_eq!(state.catalog(&harness), [option("foo")]);
+
+    state.config.insert("bar".into(), "baz".into());
+
+    state.tab = Some(harness.clone());
+
+    assert_eq!(
+      state.browsing(),
+      (
+        harness.clone(),
+        [option("foo")].as_slice(),
+        &BTreeMap::new()
+      ),
+    );
 
     let project = ProjectId::generate();
 

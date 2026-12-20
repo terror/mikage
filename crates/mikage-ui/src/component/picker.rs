@@ -33,7 +33,7 @@ fn chosen<'a>(
 }
 
 fn footer(s: &State, theme: &Theme) -> Option<El> {
-  let control = mode(s, theme, "picker-mode")?;
+  let control = mode(theme, "picker-mode", s.browsing())?;
 
   Some(
     col().w_full().child(hairline(theme.palette.line)).child(
@@ -51,7 +51,7 @@ fn footer(s: &State, theme: &Theme) -> Option<El> {
 fn levels(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let (options, config) = s.options();
+  let (harness, options, config) = s.browsing();
 
   let model = chosen(options, config, "model").map(short);
 
@@ -82,7 +82,11 @@ fn levels(s: &State, theme: &Theme) -> El {
   let current = level.and_then(|_| chosen(options, config, "thought_level"));
 
   let rows = level.into_iter().flat_map(|option| {
+    let harness = &harness;
+
     option.values.iter().map(move |value| {
+      let harness = harness.clone();
+
       let id = option.id.clone();
 
       let picked = value.value.clone();
@@ -109,7 +113,9 @@ fn levels(s: &State, theme: &Theme) -> El {
           (current == Some(value.name.as_str()))
             .then(|| icon(&glyph::CHECK, 14.0).color(p.ink)),
         )
-        .on_press(move |s: &mut State| s.configure(id.clone(), picked.clone()))
+        .on_press(move |s: &mut State| {
+          s.choose_model(harness.clone(), id.clone(), picked.clone());
+        })
     })
   });
 
@@ -138,7 +144,7 @@ fn levels(s: &State, theme: &Theme) -> El {
         .find(|value| value.value == *current)
         .map_or(current.as_str(), |value| value.name.as_str());
 
-      setting(theme, option, label)
+      setting(theme, &harness, option, label)
     })
     .collect::<Vec<El>>();
 
@@ -279,10 +285,16 @@ fn list(s: &State, theme: &Theme) -> El {
     )
 }
 
-pub(crate) fn mode(s: &State, theme: &Theme, key: &str) -> Option<El> {
+pub(crate) fn mode(
+  theme: &Theme,
+  key: &str,
+  (harness, options, config): (
+    HarnessName,
+    &[ConfigOption],
+    &BTreeMap<String, String>,
+  ),
+) -> Option<El> {
   let p = theme.palette;
-
-  let (options, config) = s.options();
 
   let option = options
     .iter()
@@ -313,6 +325,8 @@ pub(crate) fn mode(s: &State, theme: &Theme, key: &str) -> Option<El> {
       .help(option.name.clone())
       .child(text(label).font(typography::CAPTION).color(p.ink_tertiary))
       .on_press(move |_: &mut State, tx: &mut Tx| {
+        let harness = harness.clone();
+
         let id = id.clone();
 
         tx.popup_menu(
@@ -320,7 +334,7 @@ pub(crate) fn mode(s: &State, theme: &Theme, key: &str) -> Option<El> {
           &anchor,
           move |s: &mut State, picked, _| {
             if let Some(picked) = picked.map(ToString::to_string) {
-              s.configure(id.clone(), picked);
+              s.choose_model(harness.clone(), id.clone(), picked);
             }
           },
         );
@@ -463,7 +477,12 @@ fn rail(s: &State, theme: &Theme) -> El {
     }))
 }
 
-fn setting(theme: &Theme, option: &ConfigOption, label: &str) -> El {
+fn setting(
+  theme: &Theme,
+  harness: &HarnessName,
+  option: &ConfigOption,
+  label: &str,
+) -> El {
   let p = theme.palette;
 
   let key = format!("setting-{}", option.id);
@@ -471,6 +490,8 @@ fn setting(theme: &Theme, option: &ConfigOption, label: &str) -> El {
   let menu = option.values.iter().fold(PopupMenu::new(), |menu, value| {
     menu.item(PopupItem::new(value.value.clone(), value.name.clone()))
   });
+
+  let harness = harness.clone();
 
   let id = option.id.clone();
 
@@ -507,11 +528,13 @@ fn setting(theme: &Theme, option: &ConfigOption, label: &str) -> El {
     )
     .child(icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary))
     .on_press(move |_: &mut State, tx: &mut Tx| {
+      let harness = harness.clone();
+
       let id = id.clone();
 
       tx.popup_menu(menu.clone(), &anchor, move |s: &mut State, picked, _| {
         if let Some(picked) = picked.map(ToString::to_string) {
-          s.configure(id.clone(), picked);
+          s.choose_model(harness.clone(), id.clone(), picked);
         }
       });
     })

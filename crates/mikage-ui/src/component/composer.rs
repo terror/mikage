@@ -38,14 +38,17 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     card = card.child(strip).child(hairline(p.line));
   }
 
-  let below = picker::mode(s, theme, "mode").map(|mode| {
-    row()
-      .w_full()
-      .pt(space::SPACE_1)
-      .px(space::SPACE_2)
-      .child(el().grow(1.0))
-      .child(mode)
-  });
+  let (options, config) = s.options();
+
+  let below =
+    picker::mode(theme, "mode", (s.active(), options, config)).map(|mode| {
+      row()
+        .w_full()
+        .pt(space::SPACE_1)
+        .px(space::SPACE_2)
+        .child(el().grow(1.0))
+        .child(mode)
+    });
 
   col()
     .w_full()
