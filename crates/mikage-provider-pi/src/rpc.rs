@@ -130,7 +130,7 @@ impl Rpc {
       command.process_group(group.id());
     }
 
-    let mut child = command.spawn().context(error::Spawn {
+    let mut child = command.spawn_exclusive().context(error::Spawn {
       program: harness.program.clone(),
     })?;
 

@@ -40,9 +40,8 @@ impl Setup {
       .current_dir(worktree)
       .env("MIKAGE_ROOT", root)
       .env("MIKAGE_WORKTREE", worktree)
-      .stdin(process::Stdio::null())
       .kill_on_drop(true)
-      .output()
+      .output_shared()
       .await
       .context(error::SetupSpawn { command })?;
 

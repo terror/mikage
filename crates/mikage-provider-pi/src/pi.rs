@@ -114,9 +114,8 @@ impl Pi {
         .args(&harness.args)
         .arg("--version")
         .envs(&harness.env)
-        .stdin(Stdio::null())
         .kill_on_drop(true)
-        .output(),
+        .output_shared(),
     )
     .await
     .ok()

@@ -226,7 +226,7 @@ impl Repository {
     }
 
     let output = git
-      .output()
+      .output_shared()
       .await
       .context(error::GitInvoke { command: &command })?;
 

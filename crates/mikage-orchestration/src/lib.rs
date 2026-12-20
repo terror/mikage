@@ -14,7 +14,7 @@ use {
   },
   mikage_provider::{
     Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,
-    TurnInput, TurnOutcome,
+    SpawnExt, TurnInput, TurnOutcome,
   },
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
   serde::{Deserialize, Serialize},

@@ -32,7 +32,9 @@ impl Agent {
       command.process_group(group.id());
     }
 
-    let mut child = command.spawn().context(error::Spawn { program })?;
+    let mut child = command
+      .spawn_exclusive()
+      .context(error::Spawn { program })?;
 
     let (client, inbox) = Client::connect(
       child.stdout.take().unwrap(),

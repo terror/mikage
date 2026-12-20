@@ -14,7 +14,8 @@ use {
     fs, io,
     os::unix::process::CommandExt,
     pin::Pin,
-    process::{Child, Command, Stdio},
+    process::{Child, Command, Output, Stdio},
+    sync::{PoisonError, RwLock},
   },
   tokio::sync::mpsc,
 };
@@ -27,7 +28,8 @@ pub use self::{
   driver::Driver, driver_kind::DriverKind, error::Error, harness::Harness,
   instructions::Instructions, mcp::Mcp, open_session::OpenSession,
   opened::Opened, process_group::ProcessGroup, provider_event::ProviderEvent,
-  session::Session, turn_input::TurnInput, turn_outcome::TurnOutcome,
+  session::Session, spawn_ext::SpawnExt, turn_input::TurnInput,
+  turn_outcome::TurnOutcome,
 };
 
 mod capabilities;
@@ -46,6 +48,7 @@ mod opened;
 mod process_group;
 mod provider_event;
 mod session;
+mod spawn_ext;
 mod turn_input;
 mod turn_outcome;
 
