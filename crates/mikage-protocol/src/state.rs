@@ -188,6 +188,26 @@ impl State {
           },
         )?;
       }
+      Event::QueuePaused { thread: id } => {
+        let thread = self.open_thread(*id)?;
+
+        ensure! {
+          !thread.paused,
+          state_error::QueuePaused { id: *id },
+        }
+
+        thread.paused = true;
+      }
+      Event::QueueResumed { thread: id } => {
+        let thread = self.open_thread(*id)?;
+
+        ensure! {
+          thread.paused,
+          state_error::QueueNotPaused { id: *id },
+        }
+
+        thread.paused = false;
+      }
       Event::RunCancelled { id } => {
         self.queued_run(*id)?.state = RunState::Cancelled;
       }
@@ -478,6 +498,7 @@ impl State {
             config: BTreeMap::new(),
             harness: None,
             parent: *parent,
+            paused: false,
             pinned: false,
             project: *project,
             remote: None,
@@ -1289,6 +1310,7 @@ mod tests {
             config: [("foo".into(), "bar".into())].into(),
             harness: Some("bar".parse().unwrap()),
             parent: None,
+            paused: false,
             pinned: false,
             project: ids.project,
             remote: None,
@@ -1417,6 +1439,25 @@ mod tests {
     }
 
     assert_eq!(state.runs()[&ids.run].transcript, transcript);
+  }
+
+  #[test]
+  fn pause() {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    for event in [ids.project_created(), ids.thread_created()] {
+      state.apply(&event).unwrap();
+    }
+
+    for (event, paused) in [
+      (Event::QueuePaused { thread: ids.thread }, true),
+      (Event::QueueResumed { thread: ids.thread }, false),
+    ] {
+      state.apply(&event).unwrap();
+      assert_eq!(state.threads()[&ids.thread].paused, paused);
+    }
   }
 
   #[test]
@@ -2445,6 +2486,25 @@ mod tests {
         Event::ThreadUnpinned { id: thread },
       ],
       &format!("thread `{thread}` is not pinned"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        Event::QueuePaused { thread },
+        Event::QueuePaused { thread },
+      ],
+      &format!("thread `{thread}` queue is already paused"),
+    );
+
+    case(
+      &[
+        ids.project_created(),
+        ids.thread_created(),
+        Event::QueueResumed { thread },
+      ],
+      &format!("thread `{thread}` queue is not paused"),
     );
 
     let rewound = Event::ThreadRewound { run, thread };

@@ -6,6 +6,7 @@ cwd=
 initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}'
 prompt=
 session="foo-$$"
+stuck=
 token=
 url=
 
@@ -111,6 +112,10 @@ start() {
       update "{\"sessionUpdate\":\"current_mode_update\",\"currentModeId\":\"$argument\"}"
       finish end_turn
       ;;
+    stuck)
+      stuck=1
+      chunk stuck
+      ;;
     tool)
       printf 'bar\n' > "$cwd/foo"
       update "{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"foo\",\"title\":\"Write foo\",\"kind\":\"edit\",\"status\":\"in_progress\",\"locations\":[{\"path\":\"$cwd/foo\"}],\"content\":[{\"type\":\"diff\",\"path\":\"$cwd/foo\",\"oldText\":null,\"newText\":\"bar\\n\"}]}"
@@ -136,7 +141,9 @@ while IFS= read -r line; do
       reply "$id" "${FAKE_AGENT_INITIALIZE:-$initialize}"
       ;;
     session/cancel)
-      finish cancelled
+      if [ -z "$stuck" ]; then
+        finish cancelled
+      fi
       ;;
     session/load)
       reply "$id" "{\"configOptions\":$(options foo)}"

@@ -174,6 +174,12 @@ pub(crate) static PAPERCLIP: Icon = Icon {
   body: r#"<path d="M16 6L7.586 14.586A2 2 0 0 0 10.415 17.415L18.829 8.829A4 4 0 1 0 13.172 3.172L4.793 11.723A6 6 0 1 0 13.278 20.208L21.657 11.657" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static PAUSE: Icon = Icon {
+  name: "mikage-pause",
+  view: 16.0,
+  body: r#"<rect x="4" y="3" width="2.5" height="10" rx="0.75" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="3" width="2.5" height="10" rx="0.75" fill="none" stroke="currentColor" stroke-width="1.4"/>"#,
+};
+
 pub(crate) static PENCIL: Icon = Icon {
   name: "mikage-pencil",
   view: 16.0,

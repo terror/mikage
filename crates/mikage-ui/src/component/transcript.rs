@@ -274,13 +274,28 @@ fn follow(s: &mut State, url: &str, tx: &mut Tx) {
   }
 }
 
-fn footer(theme: &Theme, run: &Run) -> Option<El> {
+fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
   let RunState::Completed { stop_reason } = run.state else {
     return None;
   };
 
   let reason = match stop_reason {
-    StopReason::Cancelled => "Stopped",
+    StopReason::Cancelled => {
+      return Some(
+        row()
+          .gap(space::SPACE_2)
+          .center_y()
+          .child(note(theme, "Stopped"))
+          .child(
+            Button::new(format!("run-{id}/retry"), "Retry")
+              .size(ButtonSize::Sm)
+              .variant(ButtonVariant::Quiet)
+              .build(theme)
+              .mt(space::SPACE_2)
+              .on_press(move |s: &mut State| s.retry(id)),
+          ),
+      );
+    }
     StopReason::EndTurn => return None,
     StopReason::MaxTokens => "Hit the token limit",
     StopReason::MaxTurnRequests => "Hit the turn limit",
@@ -537,7 +552,8 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   match &run.state {
     RunState::Completed { .. } => {
       body = body.children(
-        footer(theme, run).map(|footer| footer.key(format!("run-{id}/footer"))),
+        footer(theme, id, run)
+          .map(|footer| footer.key(format!("run-{id}/footer"))),
       );
     }
     RunState::Failed { message } => {

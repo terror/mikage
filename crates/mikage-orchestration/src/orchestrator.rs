@@ -784,6 +784,10 @@ impl Orchestrator {
         self.resolve(approval, response).await?;
         Ok(Response::Done)
       }
+      Command::Resume { thread } => {
+        self.resume(command, thread)?;
+        Ok(Response::Done)
+      }
       Command::ResumeAutomation { automation } => {
         self.resume_automation(automation)?;
         Ok(Response::Done)
@@ -822,6 +826,10 @@ impl Orchestrator {
         Ok(Response::SessionStarted {
           session: self.start_session(thread, &harness).await?,
         })
+      }
+      Command::Stop { run } => {
+        self.stop(run).await?;
+        Ok(Response::Done)
       }
       Command::UnpinThread { thread } => {
         self.pin_thread(thread, false)?;
@@ -1552,9 +1560,19 @@ impl Orchestrator {
 
     self.lock(thread, &harness)?;
 
-    let (run, commit) = Self::queued(command, thread, harness, prompt);
+    let resumed = if prompt.origin.is_user() && self.thread(thread)?.paused {
+      self.resumed(command, thread)?
+    } else {
+      Commit::default()
+    };
 
-    self.commit(commit)?;
+    let (run, queued) = Self::queued(command, thread, harness, prompt);
+
+    self.commit(Commit {
+      enqueue: [resumed.enqueue, queued.enqueue].concat(),
+      events: [resumed.events, queued.events].concat(),
+      ..Commit::default()
+    })?;
 
     Ok(run)
   }
@@ -1756,6 +1774,10 @@ impl Orchestrator {
     Ok(())
   }
 
+  pub fn resume(&self, command: CommandId, thread: ThreadId) -> Result {
+    self.commit(self.resumed(command, thread)?)
+  }
+
   pub fn resume_automation(&self, id: AutomationId) -> Result {
     let next = Self::upcoming(&self.automation(id)?.spec.schedule)?;
 
@@ -1764,6 +1786,32 @@ impl Orchestrator {
     self.0.schedule.notify_one();
 
     Ok(())
+  }
+
+  fn resumed(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
+    let harness = self.thread(thread)?.harness;
+
+    let state = self.0.state.borrow();
+
+    Ok(Commit {
+      enqueue: harness
+        .iter()
+        .flat_map(|harness| {
+          state.queue(thread).into_iter().map(|(run, _)| {
+            Self::enqueue(
+              command,
+              &Effect::StartTurn {
+                harness: harness.clone(),
+                run,
+                thread,
+              },
+            )
+          })
+        })
+        .collect(),
+      events: vec![Event::QueueResumed { thread }],
+      ..Commit::default()
+    })
   }
 
   fn revoke(&self, session: SessionId) {
@@ -2184,8 +2232,17 @@ impl Orchestrator {
       .await
       .ok();
 
-    if self.0.state.borrow().queue(thread).is_empty() {
-      return Vec::new();
+    {
+      let state = self.0.state.borrow();
+
+      if state.queue(thread).is_empty()
+        || state
+          .threads()
+          .get(&thread)
+          .is_some_and(|thread| thread.paused)
+      {
+        return Vec::new();
+      }
     }
 
     let session = match self.live(thread) {
@@ -2268,6 +2325,31 @@ impl Orchestrator {
     live.steer(active, turn).ok();
 
     Ok(())
+  }
+
+  pub async fn stop(&self, id: RunId) -> Result {
+    let (thread, pause) = {
+      let state = self.0.state.borrow();
+
+      let run = state.runs().get(&id).context(error::RunNotFound { id })?;
+
+      ensure! {
+        run.state == RunState::Running,
+        error::RunNotRunning { id },
+      }
+
+      (
+        run.thread,
+        !state.queue(run.thread).is_empty()
+          && !state.threads()[&run.thread].paused,
+      )
+    };
+
+    if pause {
+      self.append(Event::QueuePaused { thread })?;
+    }
+
+    self.cancel(id).await
   }
 
   fn stream(&self, session: SessionId, event: AgentEvent) {
@@ -3010,15 +3092,24 @@ mod tests {
 
     let worktree = data.join("worktrees").join(thread.to_string());
 
+    let run = RunId::generate();
+
     Store::open(&data.join("mikage.db"))
       .unwrap()
       .commit(
         Timestamp::from(1),
         Commit {
-          enqueue: vec![Orchestrator::enqueue(
-            CommandId::generate(),
-            &Effect::AddWorktree { base: None, thread },
-          )],
+          enqueue: [
+            Effect::StartTurn {
+              harness: "foo".parse().unwrap(),
+              run,
+              thread,
+            },
+            Effect::AddWorktree { base: None, thread },
+          ]
+          .iter()
+          .map(|effect| Orchestrator::enqueue(CommandId::generate(), effect))
+          .collect(),
           events: vec![
             Event::ProjectCreated {
               id: project,
@@ -3033,13 +3124,22 @@ mod tests {
               title: "bar".into(),
               worktree: worktree.clone(),
             },
+            Event::RunQueued {
+              attachments: Vec::new(),
+              id: run,
+              origin: Origin::User,
+              prompt: "foo".into(),
+              steer: false,
+              thread,
+            },
+            Event::QueuePaused { thread },
           ],
           ..Commit::default()
         },
       )
       .unwrap();
 
-    tokio::time::timeout(
+    let state = tokio::time::timeout(
       Duration::from_secs(5),
       Orchestrator::open(
         data,
@@ -3055,9 +3155,12 @@ mod tests {
     )
     .await
     .unwrap()
-    .unwrap();
+    .unwrap()
+    .clone();
 
     assert!(worktree.join(".git").is_file());
+
+    assert_eq!(state.runs()[&run].state, RunState::Queued);
   }
 
   #[tokio::test]
@@ -4809,6 +4912,198 @@ mod tests {
           stop_reason: StopReason::Cancelled,
         },
       ],
+    );
+  }
+
+  #[tokio::test]
+  async fn force_stop() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let send = |text: &str| {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
+    };
+
+    let first = send("stuck").await.unwrap();
+
+    let second = send("bar").await.unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&first].transcript.items().is_empty())
+      .await;
+
+    orchestrator.stop(first).await.unwrap();
+
+    orchestrator
+      .end_session(state.runs()[&first].session.unwrap())
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| state.runs()[&first].state != RunState::Running)
+      .await;
+
+    assert_eq!(
+      [first, second].map(|run| state.runs()[&run].state.clone()),
+      [
+        RunState::Failed {
+          message: "session ended".into(),
+        },
+        RunState::Queued,
+      ],
+    );
+
+    assert!(state.threads()[&thread].paused);
+
+    orchestrator.resume(CommandId::generate(), thread).unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        matches!(state.runs()[&second].state, RunState::Completed { .. })
+      })
+      .await;
+
+    assert_eq!(
+      state.runs()[&second].state,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+    );
+  }
+
+  #[tokio::test]
+  async fn stop() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let send = |text: &str| {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
+    };
+
+    let stop = async |run: RunId| {
+      fixture
+        .wait(|state| state.runs()[&run].state == RunState::Running)
+        .await;
+
+      orchestrator.stop(run).await.unwrap();
+
+      let paused = orchestrator.state().borrow().threads()[&thread].paused;
+
+      let state = fixture
+        .wait(|state| state.runs()[&run].state != RunState::Running)
+        .await;
+
+      assert_eq!(
+        state.runs()[&run].state,
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
+        },
+      );
+
+      paused
+    };
+
+    let ended = |run: RunId| {
+      fixture.wait(move |state| {
+        matches!(state.runs()[&run].state, RunState::Completed { .. })
+      })
+    };
+
+    let first = send("wait").await.unwrap();
+
+    let second = send("bar").await.unwrap();
+
+    assert!(stop(first).await);
+
+    assert_eq!(
+      orchestrator.state().borrow().runs()[&second].state,
+      RunState::Queued,
+    );
+
+    orchestrator.resume(CommandId::generate(), thread).unwrap();
+
+    let state = ended(second).await;
+
+    assert!(!state.threads()[&thread].paused);
+
+    let third = send("wait").await.unwrap();
+
+    let fourth = send("bar").await.unwrap();
+
+    assert!(stop(third).await);
+
+    let fifth = send("bar").await.unwrap();
+
+    let state = ended(fifth).await;
+
+    assert_eq!(
+      [second, fourth, fifth].map(|run| state.runs()[&run].state.clone()),
+      [const {
+        RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        }
+      }; 3],
+    );
+
+    assert!(!state.threads()[&thread].paused);
+
+    let sixth = send("wait").await.unwrap();
+
+    assert!(!stop(sixth).await);
+
+    assert_eq!(
+      orchestrator.stop(sixth).await.unwrap_err().to_string(),
+      format!("run `{sixth}` is not running"),
+    );
+
+    assert_eq!(
+      orchestrator
+        .resume(CommandId::generate(), thread)
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{thread}` queue is not paused"),
     );
   }
 

@@ -377,6 +377,10 @@ impl Client {
     self.done(Command::Resolve { approval, response }).await
   }
 
+  pub async fn resume(&self, thread: ThreadId) -> Result {
+    self.done(Command::Resume { thread }).await
+  }
+
   pub async fn resume_automation(&self, automation: AutomationId) -> Result {
     self.done(Command::ResumeAutomation { automation }).await
   }
@@ -437,6 +441,10 @@ impl Client {
       Response::SessionStarted { session } => Ok(session),
       response => error::UnexpectedResponse { response }.fail(),
     }
+  }
+
+  pub async fn stop(&self, run: RunId) -> Result {
+    self.done(Command::Stop { run }).await
   }
 
   pub async fn subscribe(&self, after: Option<u64>) -> Result {

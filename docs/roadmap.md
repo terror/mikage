@@ -144,26 +144,28 @@ Features:
   Left: the steer badges and send icon.
 - [Stop and resume](parity.md#turn-lifecycle), then [Force stop](parity.md#turn-lifecycle): a user stop
   pauses the thread's queue until Resume; Stop that is ignored for 10 s offers
-  `end-session`.
+  `end-session`. Done (`run.resume`, `app.stop`).
 - [Pending approvals and questions in the composer](parity.md#send-stop-steer-and-queue): sending while
-  an approval waits declines it and queues the text.
-- [Interrupted run](parity.md#errors-retries-and-stopping): Retry on stopped runs.
-- [Paused queue and resume](parity.md#send-stop-steer-and-queue) and [Edit a queued message](parity.md#send-stop-steer-and-queue)
-  follow once the panel exists.
+  an approval waits declines it and queues the text. Done
+  (`app.composer.submit`).
+- [Interrupted run](parity.md#errors-retries-and-stopping): Retry on stopped runs. Done (`app.retry`).
+- [Paused queue and resume](parity.md#send-stop-steer-and-queue) done; [Edit a queued message](parity.md#send-stop-steer-and-queue)
+  is left.
 
 Flows: change `run.queue`, `run.cancel`, `app.stop`, `app.composer.submit`
-and `app.approval`; add `run.steer` and `run.resume`.
+and `app.approval`; add `run.steer` and `run.resume` (done but for
+`RunEdited`).
 
 Stored: `Session.capabilities` and `Run.steer` (done: one `Events` migration
 adds `capabilities` to `session-started` and `steer` to `run-queued`, fixture
-`v8`); `QueuePaused` and `QueueResumed` events and
-`RunEdited` (`Additive`, with samples). Invariant 5's recovery gains a
-paused queue after a restart.
+`v8`); `QueuePaused` and `QueueResumed` events (done: `Additive`, fixture
+`v9`) and `RunEdited` (`Additive`, with samples). Invariant 5's recovery
+keeps a paused queue paused after a restart (done).
 
-Tests: `State` tests for the paused queue and edited runs; `Fixture` tests
-for steer (interrupt and send) and resume against the fake agent; the
-provider `conformance` test checks each adapter's declared capabilities; a
-fake-agent scenario that ignores cancel drives Force stop.
+Tests: `State` tests for the paused queue (done) and edited runs; `Fixture`
+tests for steer (interrupt and send) and resume against the fake agent (done);
+the provider `conformance` test checks each adapter's declared capabilities; a
+fake-agent scenario that ignores cancel drives Force stop (done: `stuck`).
 
 Parallel: the capability matrix blocks steer only. Queue UI, stop and resume,
 and Force stop can start at once.

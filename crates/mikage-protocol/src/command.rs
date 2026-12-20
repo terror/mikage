@@ -83,6 +83,9 @@ pub enum Command {
     approval: ApprovalId,
     response: ApprovalResponse,
   },
+  Resume {
+    thread: ThreadId,
+  },
   ResumeAutomation {
     automation: AutomationId,
   },
@@ -104,6 +107,9 @@ pub enum Command {
   StartSession {
     harness: HarnessName,
     thread: ThreadId,
+  },
+  Stop {
+    run: RunId,
   },
   UnpinThread {
     thread: ThreadId,

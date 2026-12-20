@@ -200,6 +200,12 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .on_edit(|s: &mut State| &mut s.composer)
     .on_submit(|s: &mut State, _| s.submit(false));
 
+  let follow_up = if s.thread().and_then(|thread| s.pending(thread)).is_some() {
+    "Enter to decline and queue"
+  } else {
+    "Enter to queue · ⌘Enter to steer"
+  };
+
   let state = if s.offline() {
     SendState::Empty
   } else {
@@ -233,7 +239,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .children(branch(s, theme))
         .child(el().key("toolbar-spacer").grow(1.0))
         .children(running.map(|_| {
-          text("Enter to queue · ⌘Enter to steer")
+          text(follow_up)
             .key("follow-up")
             .font(typography::CAPTION)
             .color(p.ink_tertiary)
@@ -436,6 +442,30 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
     return None;
   }
 
+  let paused = s.paused(thread).then(|| {
+    row()
+      .key("paused")
+      .w_full()
+      .h(28.0)
+      .pl(space::SPACE_2)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(icon(&glyph::PAUSE, 14.0).color(p.ink_tertiary))
+      .child(
+        text(format!("Paused · {} queued", queued.len()))
+          .font(typography::UI)
+          .color(p.ink_secondary)
+          .grow(1.0),
+      )
+      .child(
+        Button::new("resume", "Resume")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Outline)
+          .build(theme)
+          .on_press(move |s: &mut State| s.resume(thread)),
+      )
+  });
+
   let rows = queued.into_iter().map(|(run, data)| {
     let prompt = data.prompt.lines().next().unwrap_or_default().to_owned();
 
@@ -493,6 +523,7 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       .px(space::SPACE_3)
       .mb(space::SPACE_2)
       .gap(space::SPACE_0_5)
+      .children(paused)
       .children(rows),
   )
 }
@@ -544,7 +575,7 @@ fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
       .label("Stop")
       .help("Stop  esc")
       .child(square())
-      .on_press(move |s: &mut State| s.cancel(run, unix_ms())),
+      .on_press(move |s: &mut State| s.stop(run, unix_ms())),
     (SendState::Stop | SendState::Stopping, _) => button
       .key("stop")
       .fill(p.primary)
@@ -584,11 +615,17 @@ fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
 
   let dot = || text("·").font(typography::UI).color(p.ink_tertiary);
 
-  if s.stopping(run, now) {
+  let ignored = s.ignored(run, now);
+
+  if s.stopping(run, now) || ignored {
     strip = strip.child(
-      text("Stopping…")
-        .font(typography::UI)
-        .color(p.ink_secondary),
+      text(if ignored {
+        "Not responding to stop"
+      } else {
+        "Stopping…"
+      })
+      .font(typography::UI)
+      .color(p.ink_secondary),
     );
   } else {
     strip = strip.child(shimmer::shimmer(
@@ -618,7 +655,19 @@ fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
     );
   }
 
-  strip.child(el().grow(1.0)).child(
+  strip = strip.child(el().grow(1.0));
+
+  if ignored {
+    return strip.child(
+      Button::new("force-stop", "Force stop")
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Danger)
+        .build(theme)
+        .on_press(move |s: &mut State| s.force_stop(run)),
+    );
+  }
+
+  strip.child(
     row()
       .gap(space::SPACE_1_5)
       .center_y()

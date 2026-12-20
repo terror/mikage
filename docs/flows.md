@@ -85,6 +85,7 @@ word of the prompt picks what it does:
 | `flood N` | N messages `bar`, `end_turn` |
 | `link` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
 | `crash` | message `bar`, then exits |
+| `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
 
 `tests/fake-pi.sh` is a fake Pi in RPC mode for the Pi adapter tests and the
@@ -154,7 +155,7 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`inspector`, `now`, `palette`, `picker`, `question`, `readme`, `settings`,
+`inspector`, `now`, `palette`, `paused`, `picker`, `question`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -341,7 +342,7 @@ Behaviour:
 - Every state change is an event in `DIR/mikage.db`; restarting replays them.
 - On open, runs still `running` fail with `server restarted`, pending approvals
   expire with reason `server restarted`, and running sessions end. Queued runs
-  stay queued.
+  stay queued, and a paused queue stays paused (`run.resume`).
 - Effects (`worktree.add`, `worktree.remove`, turn starts) that were in flight
   go back to pending and run again, so a thread created just before a crash
   still gets its worktree.
@@ -364,6 +365,7 @@ Coverage:
 - `tests/restart.rs::restart_mid_approval` (a run and approval in flight)
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
+  (a paused run's turn does not start)
 - `crates/mikage-storage/src/store.rs::reopen`
 - `tests/restart.rs::orphans` (`SIGKILL` mid-run leaves no agent process)
 - `crates/mikage-provider/src/process_group.rs::drop`
@@ -1183,9 +1185,12 @@ Behaviour:
   asks the agent to stop (ACP `session/cancel`, Pi `abort`); the run then completes
   with stop reason `cancelled` when the agent answers. A cancel that reaches the
   agent before the turn starts ends that turn as cancelled without prompting.
+- `stop {run}` is the app's Stop: it cancels a running run the same way, and
+  first pauses the thread's queue (`queue-paused`) when runs are queued behind
+  it, so they wait for `run.resume`. A stop with nothing queued pauses nothing.
 - Fails with ``run `ID` not found`` or ``run `ID` is not running``.
 
-Verify: `cli.thread-cancel`.
+Verify: `cli.thread-cancel`; `app.stop` for `stop`.
 
 Coverage:
 
@@ -1194,8 +1199,40 @@ Coverage:
   ends the turn only on `session/cancel`)
 - `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator.rs::stop`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
+
+**`run.resume`** Resume a paused queue.
+
+Behaviour:
+
+- While a thread's queue is paused (`run.cancel`), its queued runs stay
+  queued, including runs that agents, tasks and automations queue later, and
+  across a restart (`server.recover`). A running run is not affected.
+- `resume {thread}` records `queue-resumed` and starts the queued runs in
+  `run.queue` order. It fails with ``thread `ID` queue is not paused``.
+- A user `send` to a paused thread resumes it in the same commit: the queued
+  runs go first, then the new prompt. `message` from an agent does not.
+- Force stop: when the harness ignores a stop, `end-session` fails the run with
+  `session ended` (`harness.session-end`) and the queue stays paused until
+  `resume`, which starts the next run in a new session.
+
+Verify: `--scene paused`; or UI script: send `wait`, type `foo`, Enter,
+Escape; read `paused` (`Paused · 1 queued`), tap `resume`; `t show` lists
+`foo` answered `bar`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::stop` (resume, a send
+  resumes, no pause without a queue, errors)
+- `crates/mikage-orchestration/src/orchestrator.rs::force_stop` (the fake
+  agent's `stuck` prompt)
+- `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
+- `crates/mikage-protocol/src/state.rs::pause`
+- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo pauses and
+  resumes)
 
 **`run.handoff`** Carry context into a session that could not resume.
 
@@ -2295,7 +2332,8 @@ Behaviour:
   `Stopped` or `Offline`; idle threads show their harness, or `New` before the
   first session.
 - Status precedence: a pending approval is `Waiting for you`; else a queued or
-  running last run is `Working` (`Offline` when disconnected); else an unread
+  running last run is `Working` (`Offline` when disconnected), or `Stopped`
+  when it is queued behind a paused queue (`run.resume`); else an unread
   last run is `Stopped` (cancelled), `New answer` (completed) or `Failed`; else
   idle.
 - `now-row` shows the count of waiting threads, or else of working ones.
@@ -2414,6 +2452,11 @@ Behaviour:
 - If the thread has a pending question, the text answers it.
 - If the selected thread has a running run, Enter queues the prompt and ⌘Enter
   steers with it (`app.composer.queue`).
+- If the thread has a pending approval that is not a question, sending the
+  text also declines every pending approval of the thread, so the agent stops
+  waiting and the text runs next; `follow-up` reads `Enter to decline and
+  queue` (`app.approval`).
+- Sending to a paused thread resumes its queue (`run.resume`).
 - On the hero it creates a thread titled with the prompt on the chosen base
   branch, selects it, applies the model choices made in the picker
   (`configure`), then sends the prompt with the chosen harness. In a thread it
@@ -2439,7 +2482,8 @@ Coverage:
 - `tests/ui.rs::send` (in a thread; the hero path, which creates a thread, has
   none)
 - `tests/ui.rs::attach` (a newline and an attachment)
-- `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths)
+- `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths,
+  declining a held approval)
 - `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back)
 - `crates/mikage-ui/src/component/send_state.rs::new`
 - `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
@@ -2455,16 +2499,20 @@ Behaviour:
 - The thread's queued runs are listed above the composer in the order they
   will run, steers first (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
   first line. `queued-RUN/remove` cancels that run (`run.cancel`).
+- When the queue is paused (`run.resume`), the list starts with `paused`:
+  `Paused · N queued` and `resume`, which resumes it. Sending a prompt also
+  resumes it.
 - The browser demo queues the same way: a queued run starts when the one
-  before it ends or is stopped.
+  before it ends, and a stop pauses the queue.
 
-Verify: `--scene queued`; or UI script: send `wait`, type `foo`, Enter,
-read `queued`, tap `queued-RUN/remove`; `t show` lists the run
+Verify: `--scene queued`, `--scene paused`; or UI script: send `wait`, type
+`foo`, Enter, read `queued`, tap `queued-RUN/remove`; `t show` lists the run
 `[Cancelled]`.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::submit`
+- `crates/mikage-ui/src/view.rs::queue` (`remove` and `resume`)
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
@@ -2560,17 +2608,28 @@ Coverage:
 
 **`app.stop`** Stop a run.
 
-Behaviour: Escape (when the picker is closed, the composer is empty and `path`
-is not focused), `stop` and the stop state of `send` cancel the thread's running
-run. The button shows `stopping` for up to 10 seconds or until the run ends; a
-failed cancel clears it.
+Behaviour:
+
+- Escape (when the picker is closed, the composer is empty and `path` is not
+  focused), `stop` and the stop state of `send` send `stop` for the
+  thread's running run, which cancels it and pauses the runs queued behind it
+  (`run.cancel`, `run.resume`). The button and `strip` show `Stopping…` for
+  up to 10 seconds or until the run ends; a failed stop clears it.
+- If the run is still running 10 seconds after the stop, `strip` reads `Not
+  responding to stop` and offers `force-stop` (`Force stop`), which ends the
+  run's session (`harness.session-end`): the run fails with `session ended`
+  and the queue stays paused. Stop can be pressed again meanwhile.
 
 Verify: UI script: send `wait`, press Escape; `t show` ends with `[Cancelled]`.
+Send `stuck`, press Escape, wait 10 seconds, tap `force-stop`; `t show` ends
+with `[failed: session ended]`.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::escape`
+- `crates/mikage-ui/src/view.rs::queue` (`force-stop` ends the session)
 - `crates/mikage-ui/src/state.rs::stopping`
+- `crates/mikage-orchestration/src/orchestrator.rs::force_stop`
 
 **`app.picker`** Choose harness, model, reasoning and mode.
 
@@ -2618,6 +2677,9 @@ Behaviour:
   when the approval has no option of that kind. Shift+Enter is not handled.
 - A question shows `approval-ID-answer` and is answered from the composer
   (`approval.question`).
+- Typing in the composer holds the approval back (`Waiting for you` and
+  `review`); sending the text declines it and queues the text
+  (`app.composer.submit`).
 - ⇧⌘A and `Go to what needs you` focus the current thread's approval if one
   waits, else select the next thread that needs you.
 
@@ -2629,6 +2691,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::approve`
 - `crates/mikage-ui/src/view.rs::shortcuts` (⇧⌘A)
 - `crates/mikage-ui/src/state.rs::question`
+- `crates/mikage-ui/src/state.rs::submit` (sending declines)
 
 **`app.palette`** Search commands, projects and threads.
 
@@ -2752,18 +2815,20 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::markdown`
 
-**`app.retry`** Retry a failed run.
+**`app.retry`** Retry a failed or stopped run.
 
-Behaviour: when the thread's last run failed, `run-ID/retry`, ⌘R and `Retry
-failed run` send the same prompt again to the thread, unless a run is already
-running.
+Behaviour: `run-ID/retry` on a failed run, or beside `Stopped` on a stopped
+run, sends the same prompt and attachments again to the thread as a new run,
+unless a run is already running. When the thread's last run failed, ⌘R and
+`Retry failed run` do the same.
 
-Verify: `--scene failed`; UI script against a fake agent that fails once,
-clicking `run-ID/retry`.
+Verify: `--scene failed`, `--scene paused`; UI script against a fake agent
+that fails once, clicking `run-ID/retry`.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::retry`
+- `crates/mikage-ui/src/view.rs::queue` (retrying a stopped run)
 
 **`app.transcript`** Show a thread's runs.
 
@@ -2778,7 +2843,8 @@ Behaviour:
   line counts (`run-ID/change-N`) and thoughts (`run-ID/thought-N`). A pending
   approval adds `Waiting for you · TITLE`.
 - `run-ID/footer` explains unusual endings: `Stopped`, `Hit the token limit`,
-  `Hit the turn limit`, `Ended` and `The model declined`. Failed runs show
+  `Hit the turn limit`, `Ended` and `The model declined`; `Stopped` comes
+  with `run-ID/retry` (`app.retry`). Failed runs show
   `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
   `run-ID/copy`. Cancelled runs show `run-ID/note`; queued runs are left
   out of the transcript and listed above the composer (`app.composer.queue`).

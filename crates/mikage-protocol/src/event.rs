@@ -69,6 +69,12 @@ pub enum Event {
     name: String,
     root: Utf8PathBuf,
   },
+  QueuePaused {
+    thread: ThreadId,
+  },
+  QueueResumed {
+    thread: ThreadId,
+  },
   RunCancelled {
     id: RunId,
   },

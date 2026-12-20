@@ -9,6 +9,7 @@ pub struct Thread {
   pub config: BTreeMap<String, String>,
   pub harness: Option<HarnessName>,
   pub parent: Option<ThreadId>,
+  pub paused: bool,
   pub pinned: bool,
   pub project: ProjectId,
   pub remote: Option<String>,

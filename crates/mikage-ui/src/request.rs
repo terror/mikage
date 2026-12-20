@@ -30,6 +30,7 @@ pub(crate) enum Request {
     prompt: Prompt,
   },
   Diff(ThreadId, DiffOptions),
+  EndSession(SessionId),
   Files(ProjectId, Option<ThreadId>),
   Open(Utf8PathBuf),
   Pin {
@@ -44,6 +45,7 @@ pub(crate) enum Request {
     approval: ApprovalId,
     response: ApprovalResponse,
   },
+  Resume(ThreadId),
   Rewind {
     files: bool,
     run: RunId,
@@ -56,6 +58,7 @@ pub(crate) enum Request {
     prompt: Prompt,
     thread: ThreadId,
   },
+  Stop(RunId),
   View {
     run: RunId,
     thread: ThreadId,

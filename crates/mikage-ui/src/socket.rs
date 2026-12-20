@@ -116,6 +116,7 @@ impl Socket {
         let files = client.diff(thread, options.clone()).await?;
         outbox.send(Message::Diff(thread, options, files));
       }
+      Request::EndSession(session) => client.end_session(session).await?,
       Request::Files(project, thread) => {
         let files = client.files(project, thread).await?;
         outbox.send(Message::Files((project, thread), files));
@@ -137,6 +138,7 @@ impl Socket {
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }
+      Request::Resume(thread) => client.resume(thread).await?,
       Request::Rewind { files, run } => {
         client.rewind(run, files).await?;
       }
@@ -169,6 +171,15 @@ impl Socket {
             thread: Some(thread),
           });
         }
+      }
+      Request::Stop(run) => {
+        let result = client.stop(run).await;
+
+        if result.is_err() {
+          outbox.send(Message::CancelFailed(run));
+        }
+
+        result?;
       }
       Request::View { run, thread } => client.view_thread(thread, run).await?,
     }

@@ -100,6 +100,16 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     root: Utf8PathBuf,
   },
+  #[snafu(display("thread `{id}` queue is not paused"))]
+  QueueNotPaused {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` queue is already paused"))]
+  QueuePaused {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("run `{id}` already exists"))]
   RunExists {
     backtrace: Option<Backtrace>,

@@ -23,6 +23,7 @@ impl Status {
 
     match last.state {
       RunState::Queued | RunState::Running if s.offline() => Self::Unknown,
+      RunState::Queued if s.paused(thread) => Self::Stopped,
       RunState::Queued | RunState::Running => Self::Working,
       _ if !unseen => Self::Idle,
       RunState::Cancelled
@@ -179,6 +180,26 @@ mod tests {
     assert_eq!(
       apply(&mut state, Event::ThreadViewed { run, thread }),
       Status::Idle,
+    );
+
+    assert_eq!(
+      apply(
+        &mut state,
+        Event::RunQueued {
+          attachments: Vec::new(),
+          id: RunId::generate(),
+          origin: Origin::User,
+          prompt: "foo".into(),
+          steer: false,
+          thread,
+        },
+      ),
+      Status::Working,
+    );
+
+    assert_eq!(
+      apply(&mut state, Event::QueuePaused { thread }),
+      Status::Stopped,
     );
   }
 

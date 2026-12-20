@@ -601,6 +601,8 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   events.extend([
     Event::TaskAcknowledged { id: id(1) },
+    Event::QueuePaused { thread },
+    Event::QueueResumed { thread },
     Event::ThreadConfigured {
       id: thread,
       option: "foo".into(),

@@ -116,7 +116,7 @@ fn escape(s: &mut State, now: i64) -> bool {
     return false;
   }
 
-  s.cancel(run, now);
+  s.stop(run, now);
 
   true
 }
@@ -1133,13 +1133,14 @@ mod tests {
   fn queue() {
     #[track_caller]
     fn case(
+      scene: fn(&mut State),
       target: fn(&State) -> String,
       steer: bool,
       expected: fn(&State) -> Vec<Request>,
     ) {
       let mut state = State::new();
 
-      scene::queued(&mut state);
+      scene(&mut state);
 
       let requests = state::tests::recorded(&mut state);
 
@@ -1174,7 +1175,29 @@ mod tests {
       s.queued(s.thread().unwrap())[0].0
     }
 
+    fn stopped(s: &State) -> (RunId, &Run) {
+      s.model
+        .runs()
+        .iter()
+        .find(|(_, run)| {
+          run.thread == s.thread().unwrap()
+            && run.state
+              == RunState::Completed {
+                stop_reason: StopReason::Cancelled,
+              }
+        })
+        .map(|(id, run)| (*id, run))
+        .unwrap()
+    }
+
+    fn stuck(s: &mut State) {
+      scene::queued(s);
+      let run = s.running(s.thread().unwrap()).unwrap();
+      s.stopping.insert(run, 0);
+    }
+
     case(
+      scene::queued,
       |_| "composer".into(),
       true,
       |s| {
@@ -1190,12 +1213,52 @@ mod tests {
       },
     );
 
-    case(|_| "model-picker".into(), true, |_| Vec::new());
+    case(
+      scene::queued,
+      |_| "model-picker".into(),
+      true,
+      |_| Vec::new(),
+    );
 
     case(
+      scene::queued,
       |s| format!("queued-{}/remove", first(s)),
       false,
       |s| vec![Request::Cancel(first(s))],
+    );
+
+    case(
+      scene::paused,
+      |_| "resume".into(),
+      false,
+      |s| vec![Request::Resume(s.thread().unwrap())],
+    );
+
+    case(
+      scene::paused,
+      |s| format!("run-{}/retry", stopped(s).0),
+      false,
+      |s| {
+        vec![Request::Send {
+          harness: s.harness.clone(),
+          interrupt: false,
+          prompt: Prompt {
+            attachments: stopped(s).1.attachments.clone(),
+            text: stopped(s).1.prompt.clone(),
+          },
+          thread: s.thread().unwrap(),
+        }]
+      },
+    );
+
+    case(
+      stuck,
+      |_| "force-stop".into(),
+      false,
+      |s| {
+        let run = s.running(s.thread().unwrap()).unwrap();
+        vec![Request::EndSession(s.model.runs()[&run].session.unwrap())]
+      },
     );
   }
 

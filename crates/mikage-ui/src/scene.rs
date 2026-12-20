@@ -35,6 +35,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("inspector", |s| detached(s, inspector)),
   ("now", |s| detached(s, now)),
   ("palette", |s| detached(s, palette)),
+  ("paused", |s| detached(s, paused)),
   ("picker", |s| detached(s, picker)),
   ("question", |s| detached(s, question)),
   ("queued", |s| detached(s, queued)),
@@ -246,6 +247,27 @@ pub(crate) fn slash(s: &mut State) {
   s.select(Selection::Thread(thread));
 
   s.composer = TextEdit::new("/re");
+}
+
+pub(crate) fn paused(s: &mut State) {
+  queued(s);
+
+  let thread = s.thread().unwrap();
+
+  let run = s.running(thread).unwrap();
+
+  apply(
+    s,
+    &Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::Cancelled,
+      transcript: Transcript::default(),
+    },
+  );
+
+  apply(s, &Event::QueuePaused { thread });
+
+  s.composer = TextEdit::default();
 }
 
 pub(crate) fn picker(s: &mut State) {

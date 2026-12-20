@@ -292,16 +292,6 @@ impl State {
     (tab, options, Self::UNCONFIGURED)
   }
 
-  pub(crate) fn cancel(&mut self, run: RunId, now: i64) {
-    if self.stopping(run, now) {
-      return;
-    }
-
-    if self.request(Request::Cancel(run)) {
-      self.stopping.insert(run, now);
-    }
-  }
-
   pub(crate) fn cancel_rename(&mut self) {
     self.renaming = None;
   }
@@ -720,12 +710,27 @@ impl State {
     }
   }
 
+  pub(crate) fn force_stop(&mut self, run: RunId) {
+    if let Some(session) =
+      self.model.runs().get(&run).and_then(|run| run.session)
+    {
+      self.request(Request::EndSession(session));
+    }
+  }
+
   pub(crate) fn hero(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::None => self.projects().first().copied(),
       Selection::Project(project) => Some(project),
       Selection::Now | Selection::Thread(_) => None,
     }
+  }
+
+  pub(crate) fn ignored(&self, run: RunId, now: i64) -> bool {
+    self
+      .stopping
+      .get(&run)
+      .is_some_and(|at| now - at >= STOP_TIMEOUT)
   }
 
   pub(crate) fn input(&mut self, id: u32, event: &KeyEvent) -> bool {
@@ -1059,14 +1064,29 @@ impl State {
     }
   }
 
+  pub(crate) fn paused(&self, thread: ThreadId) -> bool {
+    self
+      .model
+      .threads()
+      .get(&thread)
+      .is_some_and(|thread| thread.paused)
+  }
+
   pub(crate) fn pending(
     &self,
     thread: ThreadId,
   ) -> Option<(ApprovalId, &Approval)> {
+    self.pending_all(thread).next()
+  }
+
+  fn pending_all(
+    &self,
+    thread: ThreadId,
+  ) -> impl Iterator<Item = (ApprovalId, &Approval)> {
     self
       .model
       .pending_approvals()
-      .find(|(_, approval)| {
+      .filter(move |(_, approval)| {
         self
           .model
           .sessions()
@@ -1499,6 +1519,10 @@ impl State {
     self.preferences = Some((path, Preferences::of(self)));
   }
 
+  pub(crate) fn resume(&mut self, thread: ThreadId) {
+    self.request(Request::Resume(thread));
+  }
+
   pub(crate) fn retry(&mut self, run: RunId) {
     let Some(data) = self.model.runs().get(&run) else {
       return;
@@ -1654,6 +1678,16 @@ impl State {
     }
   }
 
+  pub(crate) fn stop(&mut self, run: RunId, now: i64) {
+    if self.stopping(run, now) {
+      return;
+    }
+
+    if self.request(Request::Stop(run)) {
+      self.stopping.insert(run, now);
+    }
+  }
+
   pub(crate) fn stopping(&self, run: RunId, now: i64) -> bool {
     self
       .stopping
@@ -1679,11 +1713,24 @@ impl State {
       text,
     };
 
-    if self.send(prompt, interrupt) {
-      self.attachments.clear();
-      self.composer = TextEdit::default();
-      self.files.clear();
+    if !self.send(prompt, interrupt) {
+      return;
     }
+
+    let declined = self.thread().map_or_default(|thread| {
+      self
+        .pending_all(thread)
+        .map(|(id, _)| id)
+        .collect::<Vec<ApprovalId>>()
+    });
+
+    for approval in declined {
+      self.resolve(approval, ApprovalResponse::Declined);
+    }
+
+    self.attachments.clear();
+    self.composer = TextEdit::default();
+    self.files.clear();
   }
 
   pub(crate) fn submit_automation(&mut self) {
@@ -2804,7 +2851,7 @@ pub(crate) mod tests {
 
     let run = state.running(state.thread().unwrap()).unwrap();
 
-    state.cancel(run, 0);
+    state.stop(run, 0);
 
     assert_eq!(state.stopping, HashMap::new());
 
@@ -2813,6 +2860,10 @@ pub(crate) mod tests {
     assert!(state.stopping(run, STOP_TIMEOUT - 1));
 
     assert!(!state.stopping(run, STOP_TIMEOUT));
+
+    assert!(!state.ignored(run, STOP_TIMEOUT - 1));
+
+    assert!(state.ignored(run, STOP_TIMEOUT));
 
     state.receive(Message::CancelFailed(run), 0);
 
@@ -2940,6 +2991,41 @@ pub(crate) mod tests {
         .map(|(_, prompt)| prompt)
         .collect::<Vec<String>>(),
       ["Also cover the empty log.", "Then write up the numbers."],
+    );
+
+    let mut state = State::new();
+
+    scene::approval_held(&mut state);
+
+    let requests = recorded(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let declined = state
+      .pending_all(thread)
+      .map(|(approval, _)| Request::Resolve {
+        approval,
+        response: ApprovalResponse::Declined,
+      })
+      .collect::<Vec<Request>>();
+
+    state.submit(false);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        vec![Request::Send {
+          harness: state.harness.clone(),
+          interrupt: false,
+          prompt: Prompt {
+            attachments: Vec::new(),
+            text: "Also check the listener backlog".into(),
+          },
+          thread,
+        }],
+        declined,
+      ]
+      .concat(),
     );
   }
 

@@ -286,6 +286,29 @@ impl Stage {
     true
   }
 
+  fn end(&mut self, session: SessionId, now: i64) -> Option<(RunId, u64)> {
+    let thread = self.model.sessions().get(&session)?.thread;
+
+    if let Some(run) = self.running(session) {
+      self.scripts.remove(&run);
+
+      let transcript = self.streams.remove(&run).unwrap_or_default();
+
+      self.emit(
+        Event::RunFailed {
+          id: run,
+          message: "session ended".into(),
+          transcript,
+        },
+        now,
+      );
+    }
+
+    self.emit(Event::SessionEnded { id: session }, now);
+
+    self.promote(thread, now)
+  }
+
   pub(crate) fn handle(&mut self, request: Request) -> Option<(RunId, u64)> {
     let now = unix_ms();
 
@@ -338,6 +361,7 @@ impl Stage {
         let diffs = self.diffs.get(&thread).cloned().unwrap_or_default();
         self.outbox.send(Message::Diff(thread, options, diffs));
       }
+      Request::EndSession(session) => return self.end(session, now),
       Request::Files(project, thread) => {
         let files = script::FILES.map(String::from).to_vec();
         self.outbox.send(Message::Files((project, thread), files));
@@ -365,6 +389,11 @@ impl Stage {
       }
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
+      }
+      Request::Resume(thread) => {
+        self.emit(Event::QueueResumed { thread }, now);
+
+        return self.promote(thread, now);
       }
       Request::Rewind { run, .. } => {
         if let Some(thread) = self.model.runs().get(&run).map(|run| run.thread)
@@ -417,6 +446,7 @@ impl Stage {
 
         return promoted.or(started);
       }
+      Request::Stop(run) => return self.stop(run, now),
       Request::View { run, thread } => {
         self.emit(Event::ThreadViewed { run, thread }, now);
       }
@@ -440,8 +470,16 @@ impl Stage {
     self.scripts.get(&run)?.front().map(|(delay, _)| *delay)
   }
 
+  fn paused(&self, thread: ThreadId) -> bool {
+    self
+      .model
+      .threads()
+      .get(&thread)
+      .is_some_and(|thread| thread.paused)
+  }
+
   fn promote(&mut self, thread: ThreadId, now: i64) -> Option<(RunId, u64)> {
-    if self.active(thread).is_some() {
+    if self.active(thread).is_some() || self.paused(thread) {
       return None;
     }
 
@@ -588,6 +626,10 @@ impl Stage {
 
     self.session(thread, harness, now)?;
 
+    if self.paused(thread) {
+      self.emit(Event::QueueResumed { thread }, now);
+    }
+
     let run = RunId::generate();
 
     let queued = self.emit(
@@ -654,6 +696,21 @@ impl Stage {
     }
 
     self.next(run)
+  }
+
+  fn stop(&mut self, run: RunId, now: i64) -> Option<(RunId, u64)> {
+    let thread = self
+      .model
+      .runs()
+      .get(&run)
+      .filter(|run| run.state == RunState::Running)?
+      .thread;
+
+    if !self.model.queue(thread).is_empty() && !self.paused(thread) {
+      self.emit(Event::QueuePaused { thread }, now);
+    }
+
+    self.cancel(run, now)
   }
 
   pub(crate) fn tail(&mut self, run: RunId, events: Vec<AgentEvent>) {
@@ -826,6 +883,51 @@ mod tests {
           RunState::Running,
         ],
       ),
+    );
+
+    let stopped = |stage: &mut Stage, run: RunId| {
+      stage.handle(Request::Stop(run));
+      stage.paused(thread)
+    };
+
+    assert!(stopped(&mut stage, steered));
+
+    assert_eq!(stage.model.runs()[&queued[1]].state, RunState::Queued);
+
+    send(&mut stage, false);
+
+    assert!(!stage.paused(thread));
+
+    let last = waiting(&stage)[0];
+
+    assert!(stopped(&mut stage, queued[1]));
+
+    stage.handle(Request::Resume(thread));
+
+    assert!(!stage.paused(thread));
+
+    assert!(!stopped(&mut stage, last));
+
+    let (ended, _) = send(&mut stage, false).unwrap();
+
+    let session = stage.model.runs()[&ended].session.unwrap();
+
+    stage.handle(Request::EndSession(session));
+
+    assert_eq!(
+      [queued[1], last, ended]
+        .map(|run| stage.model.runs()[&run].state.clone()),
+      [
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
+        },
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
+        },
+        RunState::Failed {
+          message: "session ended".into(),
+        },
+      ],
     );
 
     let mut mirror = State::new();
