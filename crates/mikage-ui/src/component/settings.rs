@@ -345,38 +345,43 @@ pub(crate) fn settings(
     Pane::Threads => threads::threads(s, theme),
   };
 
-  let card = row()
+  let card = el()
     .key("settings-dialog")
     .w((width - INSET * 2.0).max(0.0))
     .h((height - INSET * 2.0).max(0.0))
     .radius(radius::XL)
-    .clip_rounded(radius::XL)
     .fill(p.bg_page)
     .elevate(&shadow::overlay(theme.dark))
     .pin(Some(INSET), Some(INSET), None, None)
-    .child(nav)
-    .child(el().w(1.0).h_full().fill(p.line))
     .child(
-      col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
+      row()
+        .w_full()
         .h_full()
-        .child(header)
-        .child(hairline(p.line))
+        .clip_rounded(radius::XL)
+        .child(nav)
+        .child(el().w(1.0).h_full().fill(p.line))
         .child(
           col()
-            .w_full()
             .grow(1.0)
             .shrink()
-            .min_h(0.0)
-            .px(space::SPACE_12)
-            .py(space::SPACE_6)
-            .items_center()
-            .child(el().w_full().max_w(848.0).child(
-              content.key(format!("pane-{}", pane.name().to_lowercase())),
-            ))
-            .scroll(ScrollSpec::default()),
+            .min_w(0.0)
+            .h_full()
+            .child(header)
+            .child(hairline(p.line))
+            .child(
+              col()
+                .w_full()
+                .grow(1.0)
+                .shrink()
+                .min_h(0.0)
+                .px(space::SPACE_12)
+                .py(space::SPACE_6)
+                .items_center()
+                .child(el().w_full().max_w(848.0).child(
+                  content.key(format!("pane-{}", pane.name().to_lowercase())),
+                ))
+                .scroll(ScrollSpec::default()),
+            ),
         ),
     );
 

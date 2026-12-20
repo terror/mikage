@@ -105,56 +105,60 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
 
   let p = theme.palette;
 
-  let card = col()
+  let card = el()
     .key("close-terminal-dialog")
     .w(DIALOG.min(width - space::SPACE_8))
     .radius(radius::XL)
-    .clip_rounded(radius::XL)
     .fill(p.surface_float)
     .elevate(&shadow::overlay(theme.dark))
     .child(
       col()
         .w_full()
-        .px(space::SPACE_6)
-        .py(space::SPACE_6)
-        .gap(space::SPACE_2)
+        .clip_rounded(radius::XL)
         .child(
-          text(format!("Close terminal \u{201c}Terminal {id}\u{201d}?"))
-            .font(TITLE)
-            .color(p.ink),
+          col()
+            .w_full()
+            .px(space::SPACE_6)
+            .py(space::SPACE_6)
+            .gap(space::SPACE_2)
+            .child(
+              text(format!("Close terminal \u{201c}Terminal {id}\u{201d}?"))
+                .font(TITLE)
+                .color(p.ink),
+            )
+            .child(
+              text("This stops the running process and clears its history.")
+                .font(BODY)
+                .color(p.ink_secondary)
+                .wrap()
+                .w_full(),
+            ),
         )
+        .child(hairline(p.line))
         .child(
-          text("This stops the running process and clears its history.")
-            .font(BODY)
-            .color(p.ink_secondary)
-            .wrap()
-            .w_full(),
-        ),
-    )
-    .child(hairline(p.line))
-    .child(
-      row()
-        .w_full()
-        .px(space::SPACE_6)
-        .py(space::SPACE_4)
-        .gap(space::SPACE_2)
-        .justify_end()
-        .fill(p.ink.alpha(0.022))
-        .child(
-          Button::new("close-terminal-cancel", "Cancel")
-            .variant(ButtonVariant::Outline)
-            .build(theme)
-            .on_press(|s: &mut State| s.closing = None),
-        )
-        .child(
-          Button::new("close-terminal-confirm", "Confirm")
-            .variant(ButtonVariant::Danger)
-            .build(theme)
-            .on_press(|s: &mut State, tx: &mut Tx| {
-              if let Some(id) = s.confirm_close() {
-                focus(tx, id);
-              }
-            }),
+          row()
+            .w_full()
+            .px(space::SPACE_6)
+            .py(space::SPACE_4)
+            .gap(space::SPACE_2)
+            .justify_end()
+            .fill(p.ink.alpha(0.022))
+            .child(
+              Button::new("close-terminal-cancel", "Cancel")
+                .variant(ButtonVariant::Outline)
+                .build(theme)
+                .on_press(|s: &mut State| s.closing = None),
+            )
+            .child(
+              Button::new("close-terminal-confirm", "Confirm")
+                .variant(ButtonVariant::Danger)
+                .build(theme)
+                .on_press(|s: &mut State, tx: &mut Tx| {
+                  if let Some(id) = s.confirm_close() {
+                    focus(tx, id);
+                  }
+                }),
+            ),
         ),
     );
 

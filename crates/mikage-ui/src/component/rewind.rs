@@ -21,54 +21,58 @@ pub(crate) fn rewind(s: &State, theme: &Theme, width: f32) -> Option<El> {
      This message has no checkpoint, so files stay as they are."
   };
 
-  let card = col()
+  let card = el()
     .key("rewind-dialog")
     .w(WIDTH.min(width - space::SPACE_8))
     .radius(radius::XL)
-    .clip_rounded(radius::XL)
     .fill(p.surface_float)
     .elevate(&shadow::overlay(theme.dark))
     .child(
       col()
         .w_full()
-        .px(space::SPACE_6)
-        .py(space::SPACE_6)
-        .gap(space::SPACE_2)
-        .child(text("Edit from here?").font(TITLE).color(p.ink))
+        .clip_rounded(radius::XL)
         .child(
-          text(description)
-            .font(BODY)
-            .color(p.ink_secondary)
-            .wrap()
-            .w_full(),
-        ),
-    )
-    .child(hairline(p.line))
-    .child(
-      row()
-        .w_full()
-        .px(space::SPACE_6)
-        .py(space::SPACE_4)
-        .gap(space::SPACE_2)
-        .justify_end()
-        .fill(p.ink.alpha(0.022))
-        .child(
-          Button::new("rewind-cancel", "Cancel")
-            .variant(ButtonVariant::Outline)
-            .build(theme)
-            .on_press(|s: &mut State| s.rewinding = None),
+          col()
+            .w_full()
+            .px(space::SPACE_6)
+            .py(space::SPACE_6)
+            .gap(space::SPACE_2)
+            .child(text("Edit from here?").font(TITLE).color(p.ink))
+            .child(
+              text(description)
+                .font(BODY)
+                .color(p.ink_secondary)
+                .wrap()
+                .w_full(),
+            ),
         )
-        .children(files.then(|| {
-          Button::new("rewind-files", "Revert files too")
-            .variant(ButtonVariant::Danger)
-            .build(theme)
-            .on_press(|s: &mut State, tx: &mut Tx| s.rewind(true, tx))
-        }))
+        .child(hairline(p.line))
         .child(
-          Button::new("rewind-keep", "Revert and keep changes")
-            .variant(ButtonVariant::Primary)
-            .build(theme)
-            .on_press(|s: &mut State, tx: &mut Tx| s.rewind(false, tx)),
+          row()
+            .w_full()
+            .px(space::SPACE_6)
+            .py(space::SPACE_4)
+            .gap(space::SPACE_2)
+            .justify_end()
+            .fill(p.ink.alpha(0.022))
+            .child(
+              Button::new("rewind-cancel", "Cancel")
+                .variant(ButtonVariant::Outline)
+                .build(theme)
+                .on_press(|s: &mut State| s.rewinding = None),
+            )
+            .children(files.then(|| {
+              Button::new("rewind-files", "Revert files too")
+                .variant(ButtonVariant::Danger)
+                .build(theme)
+                .on_press(|s: &mut State, tx: &mut Tx| s.rewind(true, tx))
+            }))
+            .child(
+              Button::new("rewind-keep", "Revert and keep changes")
+                .variant(ButtonVariant::Primary)
+                .build(theme)
+                .on_press(|s: &mut State, tx: &mut Tx| s.rewind(false, tx)),
+            ),
         ),
     );
 
