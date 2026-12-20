@@ -29,11 +29,13 @@ Verification layers
 2. **e2e**: the `integration` test binary in the root crate's `tests/` directory
    (`cargo test -p mikage --test integration`, also part of `cargo test
    --workspace` and CI). `Server` in `tests/server.rs` creates a temporary data
-   directory and git repository, starts the real `mikage serve` on port 0,
-   and drives it with the `mikage` CLI. Its `harnesses.toml` points
+   directory and git repository, starts the real `mikage serve` on port 0
+   (`Server::restart` kills it and starts it again on the same address), and
+   drives it with the `mikage` CLI. Its `harnesses.toml` points
    `claude-code`, `codex` and `pi` at a fake ACP agent, an `sh` script that
    answers every prompt with the message `bar` and `end_turn`, except a prompt
-   of `wait`, which it holds until `session/cancel`.
+   of `wait`, which it holds until `session/cancel`, and `hold`, which sends
+   `bar` and then holds.
 3. **UI script**: the desktop app run headlessly, `mikage-ui --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
@@ -267,7 +269,8 @@ restarted"}`.
 Coverage:
 
 - `tests/restart.rs::restart` (state survives a restart and the thread takes new
-  runs; a run in flight during the restart is not tested)
+  runs)
+- `tests/restart.rs::watch` (a run in flight fails with `server restarted`)
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
 - `crates/mikage-storage/src/store.rs::reopen`
@@ -463,12 +466,18 @@ Behaviour:
   prints a newline and exits 0. With no active run it exits at once.
 - `--json` prints one JSON line per server message: the thread's tails, every
   event (events are not filtered by thread), and the thread's updates.
+- When the server restarts or drops it, it reconnects (`server.subscribe`) and
+  prints the events after the last one it saw, such as the run failing with
+  `server restarted`.
 
 Verify: `t send $THREAD foo; t watch $THREAD` prints the fake agent's answer and
 exits.
 
-Coverage: none. `tests/restart.rs::restart`, `tests/ui.rs::send` and
-`tests/ui.rs::transcript` use it to wait for a run but do not assert its output.
+Coverage:
+
+- `tests/restart.rs::watch` (`--json` across a restart mid-run)
+- `tests/restart.rs::restart`, `tests/ui.rs::send` and `tests/ui.rs::transcript`
+  use it to wait for a run
 
 **`cli.thread-cancel`** `mikage thread cancel [--run RUN] THREAD`
 
@@ -1949,9 +1958,8 @@ The tag says which layer should cover each one.
 1. `app.connect` [UI script]: starting a server when none runs and replacing a
    server of a different build. A mistake here leaves two servers on one
    database. The UI tests only attach to a server of the same build.
-2. `server.recover` [e2e]: a run or approval in flight when `serve` is killed
-   should come back as `server restarted`. `tests/restart.rs::restart` only
-   restarts between runs.
+2. `server.recover` [e2e]: an approval in flight when `serve` is killed should
+   expire. `tests/restart.rs::watch` covers a run in flight.
 3. `approval.request`, `approval.resolve`, `cli.run` [e2e]: the fake agent never
    asks permission, so no e2e test answers or declines an approval, over the CLI
    prompt or the protocol.
@@ -1961,8 +1969,8 @@ The tag says which layer should cover each one.
 5. `task.delegate`, `task.wake`, `task.message`, `task.cancel`, `mcp.*` [e2e]:
    tools are tested against the orchestrator, not through a real agent calling
    `mcp.listener` or `mcp-bridge`.
-6. `cli.thread-watch` [e2e]: used by tests to wait, but its streamed output and
-   `--json` lines are not asserted.
+6. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are asserted
+   only across a restart.
 7. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
    script]: creating a thread from the hero, with a base branch and picker
    choices, and `Repository::branches` ordering and filtering.

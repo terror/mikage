@@ -6,7 +6,7 @@ use {
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
-  mikage_client::Client,
+  mikage_client::{Client, Feed, Subscription},
   mikage_mcp::{Caller, Credentials, Listener},
   mikage_orchestration::{Orchestrator, ToolServer},
   mikage_protocol::{
@@ -33,10 +33,7 @@ use {
     process::ExitCode,
     sync::Arc,
   },
-  tokio::{
-    io::{AsyncBufReadExt, BufReader},
-    sync::mpsc,
-  },
+  tokio::io::{AsyncBufReadExt, BufReader},
 };
 
 mod arguments;

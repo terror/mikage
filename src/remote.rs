@@ -2,8 +2,8 @@ use super::*;
 
 pub(crate) struct Remote {
   pub(crate) client: Client,
-  pub(crate) notifications: mpsc::UnboundedReceiver<Notification>,
   pub(crate) state: State,
+  pub(crate) subscription: Subscription,
   pub(crate) tails: Vec<Tail>,
 }
 
@@ -12,29 +12,33 @@ impl Remote {
     server: SocketAddr,
     data: &Utf8Path,
   ) -> Result<Self> {
-    let token = Token::load_or_generate(data)?;
+    let token = Token::load_or_generate(data)?.to_string();
 
-    let (client, mut notifications) =
-      Client::connect(server, &token.to_string()).await?;
+    let (client, notifications) = Client::connect(server, &token).await?;
 
-    client.subscribe(None).await?;
+    let mut subscription =
+      Subscription::new(server, &token, client, notifications).await?;
 
     let mut state = State::default();
 
     let mut tails = Vec::new();
 
-    while let Ok(notification) = notifications.try_recv() {
-      match notification {
-        Notification::Event(record) => state.apply(&record.event)?,
-        Notification::Tail(tail) => tails.push(tail),
-        Notification::Update(_) => {}
+    let client = loop {
+      match subscription.next().await {
+        Feed::Connected(client) => break client,
+        Feed::Disconnected => return error::ConnectionClosed.fail(),
+        Feed::Notification(Notification::Event(record)) => {
+          state.apply(&record.event)?;
+        }
+        Feed::Notification(Notification::Tail(tail)) => tails.push(tail),
+        Feed::Notification(Notification::Update(_)) => {}
       }
-    }
+    };
 
     Ok(Self {
       client,
-      notifications,
       state,
+      subscription,
       tails,
     })
   }

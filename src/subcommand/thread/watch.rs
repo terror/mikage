@@ -28,21 +28,18 @@ impl Watch {
     }
 
     while remote.running(self.thread).is_some() {
-      match remote
-        .notifications
-        .recv()
-        .await
-        .context(error::ConnectionClosed)?
-      {
-        Notification::Event(record) => {
+      match remote.subscription.next().await {
+        Feed::Connected(_)
+        | Feed::Disconnected
+        | Feed::Notification(Notification::Tail(_)) => {}
+        Feed::Notification(Notification::Event(record)) => {
           remote.state.apply(&record.event)?;
 
           if self.json {
             json(&ServerMessage::Event(record));
           }
         }
-        Notification::Tail(_) => {}
-        Notification::Update(update) => {
+        Feed::Notification(Notification::Update(update)) => {
           if !remote.owns(self.thread, update.session) {
             continue;
           }

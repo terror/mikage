@@ -14,6 +14,10 @@ while IFS= read -r line; do
     *'"method":"session/new"'*) reply "$id" '{"sessionId":"foo"}' ;;
     *'"method":"session/cancel"'*) reply "$pending" '{"stopReason":"cancelled"}' ;;
     *'"method":"session/prompt"'*'"text":"wait"'*) pending=$id ;;
+    *'"method":"session/prompt"'*'"text":"hold"'*)
+      printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"bar"}}}}\n'
+      pending=$id
+      ;;
     *'"method":"session/prompt"'*)
       printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"foo","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"bar"}}}}\n'
       reply "$id" '{"stopReason":"end_turn"}'
@@ -42,6 +46,39 @@ impl Server {
         .unwrap()
         .success()
     );
+  }
+
+  pub(crate) fn launch(
+    &self,
+    events: &Value,
+    duration: f64,
+  ) -> (Child, PathBuf) {
+    let ui =
+      Path::new(env!("CARGO_BIN_EXE_mikage")).with_file_name("mikage-ui");
+
+    assert!(ui.exists(), "build mikage-ui first with `just e2e`");
+
+    let script = self.log.with_file_name("script.json");
+
+    let tree = self.log.with_file_name("tree.json");
+
+    fs::write(&script, events.to_string()).unwrap();
+
+    let child = Command::new(ui)
+      .env("MIKAGE_ADDRESS", &self.address)
+      .env("MIKAGE_DATA", &self.data)
+      .arg("--realtime")
+      .arg("--script")
+      .arg(&script)
+      .args(["--duration", &duration.to_string(), "--size", "1280x720"])
+      .arg("--tree")
+      .arg(&tree)
+      .stdout(Stdio::piped())
+      .stderr(Stdio::piped())
+      .spawn()
+      .unwrap();
+
+    (child, tree)
   }
 
   pub(crate) fn mikage(&self, args: &[&str]) -> String {
@@ -108,7 +145,7 @@ impl Server {
 
     let log = root.join("log");
 
-    let (address, child) = Self::serve(&data, &log);
+    let (address, child) = Self::serve(&data, &log, "127.0.0.1:0");
 
     Self {
       _dir: dir,
@@ -125,17 +162,18 @@ impl Server {
 
     self.child.wait().unwrap();
 
-    (self.address, self.child) = Self::serve(&self.data, &self.log);
+    (self.address, self.child) =
+      Self::serve(&self.data, &self.log, &self.address);
   }
 
-  fn serve(data: &Path, log: &Path) -> (String, Child) {
+  fn serve(data: &Path, log: &Path, address: &str) -> (String, Child) {
     let child = Command::new(env!("CARGO_BIN_EXE_mikage"))
       .arg("--data")
       .arg(data)
       .args([
         "serve",
         "--address",
-        "127.0.0.1:0",
+        address,
         "--mcp-address",
         "127.0.0.1:0",
       ])
@@ -166,19 +204,18 @@ impl Server {
   }
 
   pub(crate) fn show(&self, thread: &str, state: &str) -> String {
-    let start = Instant::now();
+    self.until(thread, &format!("[{state}]\n"))
+  }
 
-    loop {
-      let show = self.thread(&["show", thread]);
-
-      if show.ends_with(&format!("[{state}]\n")) {
-        return show;
-      }
-
-      assert!(start.elapsed() < Duration::from_secs(10), "{show}");
-
-      std::thread::sleep(Duration::from_millis(10));
-    }
+  pub(crate) fn spawn(&self, args: &[&str]) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_mikage"))
+      .arg("--data")
+      .arg(&self.data)
+      .args(["thread", "--server", &self.address])
+      .args(args)
+      .stdout(Stdio::piped())
+      .spawn()
+      .unwrap()
   }
 
   pub(crate) fn thread(&self, args: &[&str]) -> String {
@@ -190,29 +227,8 @@ impl Server {
     )
   }
 
-  pub(crate) fn ui(&self, events: &Value, duration: f64) -> Tree {
-    let ui =
-      Path::new(env!("CARGO_BIN_EXE_mikage")).with_file_name("mikage-ui");
-
-    assert!(ui.exists(), "build mikage-ui first with `just e2e`");
-
-    let script = self.log.with_file_name("script.json");
-
-    let tree = self.log.with_file_name("tree.json");
-
-    fs::write(&script, events.to_string()).unwrap();
-
-    let output = Command::new(ui)
-      .env("MIKAGE_ADDRESS", &self.address)
-      .env("MIKAGE_DATA", &self.data)
-      .arg("--realtime")
-      .arg("--script")
-      .arg(&script)
-      .args(["--duration", &duration.to_string(), "--size", "1280x720"])
-      .arg("--tree")
-      .arg(&tree)
-      .output()
-      .unwrap();
+  pub(crate) fn tree(child: Child, tree: &Path) -> Tree {
+    let output = child.wait_with_output().unwrap();
 
     assert!(
       output.status.success(),
@@ -221,6 +237,27 @@ impl Server {
     );
 
     Tree::new(serde_json::from_str(&fs::read_to_string(tree).unwrap()).unwrap())
+  }
+
+  pub(crate) fn ui(&self, events: &Value, duration: f64) -> Tree {
+    let (child, tree) = self.launch(events, duration);
+    Self::tree(child, &tree)
+  }
+
+  pub(crate) fn until(&self, thread: &str, suffix: &str) -> String {
+    let start = Instant::now();
+
+    loop {
+      let show = self.thread(&["show", thread]);
+
+      if show.ends_with(suffix) {
+        return show;
+      }
+
+      assert!(start.elapsed() < Duration::from_secs(10), "{show}");
+
+      std::thread::sleep(Duration::from_millis(10));
+    }
   }
 
   pub(crate) fn worktree(&self, thread: &str) -> PathBuf {
