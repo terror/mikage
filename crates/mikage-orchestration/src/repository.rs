@@ -146,9 +146,13 @@ impl Repository {
 
   pub(crate) async fn dirty(path: &Utf8Path) -> Result<bool> {
     Ok(
-      !Self::output(path, &["status", "--porcelain", "-z"], None)
-        .await?
-        .is_empty(),
+      !Self::output(
+        path,
+        &["--no-optional-locks", "status", "--porcelain", "-z"],
+        None,
+      )
+      .await?
+      .is_empty(),
     )
   }
 
@@ -744,6 +748,30 @@ mod tests {
     );
 
     assert_eq!(fixture.git(&["diff", "--cached", "--name-only"]), "");
+  }
+
+  #[tokio::test]
+  async fn dirty() {
+    let fixture = Fixture::repository();
+
+    let foo = fixture.path.join("foo");
+
+    std::fs::write(&foo, "bar").unwrap();
+
+    fixture.git(&["add", "foo"]);
+
+    std::fs::remove_file(&foo).unwrap();
+
+    std::fs::write(&foo, "bar").unwrap();
+
+    let index = std::fs::read(fixture.path.join(".git/index")).unwrap();
+
+    assert!(Repository::dirty(&fixture.path).await.unwrap());
+
+    assert_eq!(
+      std::fs::read(fixture.path.join(".git/index")).unwrap(),
+      index,
+    );
   }
 
   #[tokio::test]
