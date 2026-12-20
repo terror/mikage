@@ -9,7 +9,7 @@ pub(crate) enum Record {
   ExtensionUiRequest {
     id: String,
     message: Option<String>,
-    method: String,
+    method: DialogMethod,
     #[serde(default)]
     options: Vec<String>,
     title: Option<String>,

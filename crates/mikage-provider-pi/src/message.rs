@@ -5,6 +5,6 @@ use super::*;
 pub(crate) struct Message {
   #[serde(rename = "errorMessage")]
   pub(crate) error: Option<String>,
-  pub(crate) role: String,
-  pub(crate) stop_reason: Option<String>,
+  pub(crate) role: Role,
+  pub(crate) stop_reason: Option<PiStopReason>,
 }

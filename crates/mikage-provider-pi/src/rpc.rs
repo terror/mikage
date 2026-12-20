@@ -59,59 +59,60 @@ impl Rpc {
     pending.lock().unwrap().clear();
   }
 
-  pub(crate) async fn request<T: DeserializeOwned>(
+  pub(crate) async fn request<C: PiCommand>(
     &self,
-    command: &'static str,
-    mut fields: Value,
-  ) -> Result<T> {
+    command: C,
+  ) -> Result<C::Response> {
     let id = self.next.fetch_add(1, Ordering::Relaxed).to_string();
-
-    fields["id"] = id.clone().into();
-
-    fields["type"] = command.into();
 
     let (sender, receiver) = oneshot::channel();
 
-    self.pending.lock().unwrap().insert(id, sender);
+    self.pending.lock().unwrap().insert(id.clone(), sender);
 
-    self.send(&fields).await?;
+    self
+      .write(Envelope {
+        command,
+        id: Some(id),
+        kind: C::NAME,
+      })
+      .await?;
 
     let response = receiver
       .await
       .ok()
-      .context(error::ConnectionClosed { command })?;
+      .context(error::ConnectionClosed { command: C::NAME })?;
 
     ensure! {
       response.success,
       error::Command {
-        command,
+        command: C::NAME,
         message: response.error.unwrap_or_default(),
       },
     }
 
     serde_json::from_value(response.data.unwrap_or(Value::Null))
-      .context(error::Deserialize { command })
+      .context(error::Deserialize { command: C::NAME })
   }
 
-  pub(crate) async fn send(&self, record: &Value) -> Result {
-    let mut line = record.to_string().into_bytes();
-
-    line.push(b'\n');
-
-    let mut stdin = self.stdin.lock().await;
-
-    stdin.write_all(&line).await.context(error::Write)?;
-
-    stdin.flush().await.context(error::Write)
+  pub(crate) async fn send<C: PiCommand>(&self, command: C) -> Result {
+    self
+      .write(Envelope {
+        command,
+        id: None,
+        kind: C::NAME,
+      })
+      .await
   }
 
   pub(crate) fn spawn(
-    harness: &Harness,
-    args: &[String],
-    env: &BTreeMap<String, String>,
-    cwd: &Path,
-    stderr: impl Into<Stdio>,
-    group: Option<&ProcessGroup>,
+    Spawn {
+      args,
+      cwd,
+      env,
+      group,
+      harness,
+      stderr,
+    }: Spawn,
   ) -> Result<(Self, mpsc::UnboundedReceiver<Record>)> {
     let mut command = Command::new(&harness.program);
 
@@ -156,6 +157,20 @@ impl Rpc {
       receiver,
     ))
   }
+
+  async fn write<C: PiCommand>(&self, envelope: Envelope<C>) -> Result {
+    let mut line = serde_json::to_vec(&envelope).context(error::Serialize {
+      command: envelope.kind,
+    })?;
+
+    line.push(b'\n');
+
+    let mut stdin = self.stdin.lock().await;
+
+    stdin.write_all(&line).await.context(error::Write)?;
+
+    stdin.flush().await.context(error::Write)
+  }
 }
 
 #[cfg(test)]
@@ -171,8 +186,12 @@ mod tests {
   async fn group() {
     let group = ProcessGroup::new().unwrap();
 
-    let (rpc, _records) = Rpc::spawn(
-      &Harness {
+    let (rpc, _records) = Rpc::spawn(Spawn {
+      args: Vec::new(),
+      cwd: Path::new("/"),
+      env: BTreeMap::new(),
+      group: Some(&group),
+      harness: &Harness {
         args: vec!["60".into()],
         driver: DriverKind::Pi,
         enabled: true,
@@ -184,12 +203,8 @@ mod tests {
         program: "sleep".into(),
         versions: Versions::default(),
       },
-      &[],
-      &BTreeMap::new(),
-      Path::new("/"),
-      Stdio::null(),
-      Some(&group),
-    )
+      stderr: Stdio::null(),
+    })
     .unwrap();
 
     drop(group);

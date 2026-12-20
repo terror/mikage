@@ -1,10 +1,20 @@
 use {
   self::{
-    channels::Channels, command_entry::CommandEntry, commands::Commands,
-    content::Content, dialog::Dialog, dialogs::Dialogs, message::Message,
-    model::Model, models::Models, pi_session::PiSession, record::Record,
-    response::Response, rpc::Rpc, state::State,
-    thinking_levels::ThinkingLevels, tool_result::ToolResult, update::Update,
+    abort::Abort, accepted::Accepted, channels::Channels,
+    clear_queue::ClearQueue, command_entry::CommandEntry, commands::Commands,
+    content::Content, dialog::Dialog, dialog_answer::DialogAnswer,
+    dialog_method::DialogMethod, dialogs::Dialogs, disposition::Disposition,
+    envelope::Envelope, extension_ui_response::ExtensionUiResponse,
+    get_available_models::GetAvailableModels,
+    get_available_thinking_levels::GetAvailableThinkingLevels,
+    get_commands::GetCommands, get_state::GetState, image::Image,
+    message::Message, model::Model, models::Models, pi_command::PiCommand,
+    pi_mode::PiMode, pi_session::PiSession, pi_stop_reason::PiStopReason,
+    pi_tool::PiTool, prompt::Prompt, record::Record, response::Response,
+    role::Role, rpc::Rpc, set_model::SetModel,
+    set_thinking_level::SetThinkingLevel, spawn::Spawn, state::State,
+    steer::Steer, thinking_levels::ThinkingLevels, tool_result::ToolResult,
+    update::Update,
   },
   camino::Utf8PathBuf,
   mikage_protocol::{
@@ -14,11 +24,14 @@ use {
     StopReason, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
   mikage_provider::{
-    BoxFuture, Driver, Harness, OpenSession, Opened, ProcessGroup,
+    BoxFuture, Driver, ErrorChain, Harness, OpenSession, Opened, ProcessGroup,
     ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome, command_line,
   },
-  serde::{Deserialize, de::DeserializeOwned},
-  serde_json::{Value, json},
+  serde::{
+    Deserialize, Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+  },
+  serde_json::Value,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
@@ -34,6 +47,7 @@ use {
     },
     time::Duration,
   },
+  strum::{Display, EnumIter, EnumString, IntoEnumIterator},
   tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -44,23 +58,46 @@ use {
 
 pub use self::{error::Error, pi::Pi};
 
+mod abort;
+mod accepted;
 mod channels;
+mod clear_queue;
 mod command_entry;
 mod commands;
 mod content;
 mod dialog;
+mod dialog_answer;
+mod dialog_method;
 mod dialogs;
+mod disposition;
+mod envelope;
 mod error;
+mod extension_ui_response;
+mod get_available_models;
+mod get_available_thinking_levels;
+mod get_commands;
+mod get_state;
+mod image;
 mod message;
 mod model;
 mod models;
 mod normalize;
 mod pi;
+mod pi_command;
+mod pi_mode;
 mod pi_session;
+mod pi_stop_reason;
+mod pi_tool;
+mod prompt;
 mod record;
 mod response;
+mod role;
 mod rpc;
+mod set_model;
+mod set_thinking_level;
+mod spawn;
 mod state;
+mod steer;
 mod thinking_levels;
 mod tool_result;
 mod update;

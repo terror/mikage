@@ -10,13 +10,10 @@ fn path(args: &Value) -> Option<&str> {
 pub(crate) fn started(tool: String, name: &str, args: &Value) -> AgentEvent {
   let command = args.get("command").and_then(Value::as_str);
 
-  let kind = match name {
-    "bash" => ToolKind::Execute,
-    "edit" | "write" => ToolKind::Edit,
-    "find" | "grep" | "ls" => ToolKind::Search,
-    "read" => ToolKind::Read,
-    _ if command.is_some() => ToolKind::Execute,
-    _ => ToolKind::Other,
+  let kind = match name.parse::<PiTool>() {
+    Ok(tool) => tool.kind(),
+    Err(_) if command.is_some() => ToolKind::Execute,
+    Err(_) => ToolKind::Other,
   };
 
   let title = match (command, path(args)) {
@@ -74,7 +71,7 @@ pub(crate) fn ended(
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, serde_json::json};
 
   #[test]
   fn started() {

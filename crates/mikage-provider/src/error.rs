@@ -47,6 +47,15 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     harness: HarnessName,
   },
+  #[snafu(display(
+    "`{harness}` did not start within {} seconds",
+    timeout.as_secs(),
+  ))]
+  StartTimeout {
+    backtrace: Option<Backtrace>,
+    harness: HarnessName,
+    timeout: Duration,
+  },
   #[snafu(display("session cannot steer"))]
   SteerUnsupported { backtrace: Option<Backtrace> },
   #[snafu(display("`{harness}` is not signed in"))]

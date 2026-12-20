@@ -1720,7 +1720,7 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog, a
   steer)
 - `crates/mikage-orchestration/src/orchestrator.rs::steer`
-- `crates/mikage-provider-pi/src/pi_session.rs::prompt`
+- `crates/mikage-provider-pi/src/prompt.rs::new`
 - manual mode: none
 
 Approvals and questions

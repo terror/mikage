@@ -2311,7 +2311,7 @@ impl Orchestrator {
         match orchestrator.0.driver.sign_in(harness.clone(), method).await {
           Ok(()) => orchestrator.inspect(&harness).await,
           Err(error) => Probe {
-            message: Some(mikage_provider::chain(&error)),
+            message: Some(mikage_provider::ErrorChain(&error).to_string()),
             ..previous
           },
         };

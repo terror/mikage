@@ -13,3 +13,10 @@ pub struct Harness {
   pub program: String,
   pub versions: Versions,
 }
+
+impl Harness {
+  pub fn argv(&self) -> impl Iterator<Item = &str> {
+    std::iter::once(self.program.as_str())
+      .chain(self.args.iter().map(String::as_str))
+  }
+}

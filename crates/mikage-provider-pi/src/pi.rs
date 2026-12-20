@@ -17,20 +17,28 @@ impl Pi {
   const THINKING: &'static str = "thinking";
 
   async fn catalog(rpc: &Rpc) -> Result<Option<Vec<ConfigOption>>> {
-    let state = rpc.request::<State>("get_state", json!({})).await?;
+    let state = rpc.request(GetState).await?;
 
     if state.model.is_none() {
       return Ok(None);
     }
 
-    Ok(Some(Self::options(rpc, "auto").await?))
+    Ok(Some(Self::options(rpc, PiMode::default()).await?))
+  }
+
+  fn config_value(value: String) -> ConfigValue {
+    let mut name = value.clone();
+
+    name[..1].make_ascii_uppercase();
+
+    ConfigValue { name, value }
   }
 
   fn configuration(
     state: &State,
     models: &[Model],
     levels: Vec<String>,
-    mode: &str,
+    mode: PiMode,
   ) -> Vec<ConfigOption> {
     let model = state.model.as_ref().map(|model| ConfigOption {
       category: Some("model".into()),
@@ -51,29 +59,16 @@ impl Pi {
       current: state.thinking_level.clone(),
       id: Self::THINKING.into(),
       name: "Thinking".into(),
-      values: levels
-        .into_iter()
-        .map(|level| {
-          let mut name = level.clone();
-
-          name[..1].make_ascii_uppercase();
-
-          ConfigValue { name, value: level }
-        })
-        .collect(),
+      values: levels.into_iter().map(Self::config_value).collect(),
     };
 
     let mode = ConfigOption {
       category: Some("mode".into()),
-      current: mode.into(),
+      current: mode.to_string(),
       id: Self::MODE.into(),
       name: "Mode".into(),
-      values: [("Auto", "auto"), ("Manual", "manual")]
-        .into_iter()
-        .map(|(name, value)| ConfigValue {
-          name: name.into(),
-          value: value.into(),
-        })
+      values: PiMode::iter()
+        .map(|mode| Self::config_value(mode.to_string()))
         .collect(),
     };
 
@@ -87,17 +82,13 @@ impl Pi {
 
   pub(crate) async fn options(
     rpc: &Rpc,
-    mode: &str,
+    mode: PiMode,
   ) -> Result<Vec<ConfigOption>> {
-    let state = rpc.request::<State>("get_state", json!({})).await?;
+    let state = rpc.request(GetState).await?;
 
-    let models = rpc
-      .request::<Models>("get_available_models", json!({}))
-      .await?;
+    let models = rpc.request(GetAvailableModels).await?;
 
-    let levels = rpc
-      .request::<ThinkingLevels>("get_available_thinking_levels", json!({}))
-      .await?;
+    let levels = rpc.request(GetAvailableThinkingLevels).await?;
 
     Ok(Self::configuration(
       &state,
@@ -126,14 +117,14 @@ impl Pi {
     .filter(|version| !version.is_empty());
 
     let state = tokio::time::timeout(Self::PROBE_TIMEOUT, async {
-      let (rpc, _records) = Rpc::spawn(
-        &harness,
-        &[],
-        &BTreeMap::new(),
-        &std::env::temp_dir(),
-        Stdio::null(),
-        self.group.as_deref(),
-      )?;
+      let (rpc, _records) = Rpc::spawn(Spawn {
+        args: Vec::new(),
+        cwd: &std::env::temp_dir(),
+        env: BTreeMap::new(),
+        group: self.group.as_deref(),
+        harness: &harness,
+        stderr: Stdio::null(),
+      })?;
 
       let options = Self::catalog(&rpc).await;
 
@@ -160,11 +151,7 @@ impl Pi {
           description: Some("Run `pi` and sign in with /login".into()),
           id: "login".into(),
           kind: AuthKind::Terminal {
-            command: command_line(
-              [],
-              std::iter::once(harness.program.as_str())
-                .chain(harness.args.iter().map(String::as_str)),
-            ),
+            command: command_line([], harness.argv()),
           },
           name: "Log in".into(),
         }],
@@ -172,7 +159,7 @@ impl Pi {
         ..probe
       },
       Ok(Err(error)) => Probe {
-        message: Some(mikage_provider::chain(&error)),
+        message: Some(ErrorChain(&error).to_string()),
         status: if error.missing() {
           ProbeStatus::Missing
         } else if probe.version.is_some() {
@@ -183,11 +170,14 @@ impl Pi {
         ..probe
       },
       Err(_) => Probe {
-        message: Some(format!(
-          "`{}` did not start within {} seconds",
-          harness.name,
-          Self::PROBE_TIMEOUT.as_secs(),
-        )),
+        message: Some(
+          mikage_provider::error::StartTimeout {
+            harness: harness.name,
+            timeout: Self::PROBE_TIMEOUT,
+          }
+          .build()
+          .to_string(),
+        ),
         status: ProbeStatus::Error,
         ..probe
       },
@@ -217,39 +207,30 @@ impl Pi {
       )
       .collect::<Vec<String>>();
 
-    let env = request
-      .mcp
-      .iter()
-      .flat_map(|mcp| {
-        [
-          ("MIKAGE_INSTRUCTIONS".into(), mcp.instructions.clone()),
-          ("MIKAGE_MCP_TOKEN".into(), mcp.token.clone()),
-          ("MIKAGE_MCP_URL".into(), mcp.url.clone()),
-        ]
-      })
-      .collect::<BTreeMap<String, String>>();
+    let (rpc, records) = Rpc::spawn(Spawn {
+      args,
+      cwd: request.cwd.as_std_path(),
+      env: request
+        .mcp
+        .as_ref()
+        .map_or_default(mikage_provider::Mcp::env),
+      group: self.group.as_deref(),
+      harness: &request.harness,
+      stderr: log.into(),
+    })?;
 
-    let (rpc, records) = Rpc::spawn(
-      &request.harness,
-      &args,
-      &env,
-      request.cwd.as_std_path(),
-      log,
-      self.group.as_deref(),
-    )?;
-
-    let state = rpc.request::<State>("get_state", json!({})).await?;
+    let state = rpc.request(GetState).await?;
 
     ensure!(state.model.is_some(), error::NoModel);
 
-    let mode = "auto".to_owned();
+    let mode = PiMode::default();
 
-    let options = Self::options(&rpc, &mode).await?;
+    let options = Self::options(&rpc, mode).await?;
 
     let (events, receiver) = mpsc::unbounded_channel();
 
     let commands = rpc
-      .request::<Commands>("get_commands", json!({}))
+      .request(GetCommands)
       .await?
       .commands
       .into_iter()

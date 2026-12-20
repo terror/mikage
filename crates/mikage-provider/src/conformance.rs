@@ -1,35 +1,58 @@
 use {super::*, mikage_protocol::Capability};
 
-async fn next(
-  events: &mut mpsc::UnboundedReceiver<ProviderEvent>,
-) -> Option<ProviderEvent> {
-  loop {
-    match events.recv().await {
-      Some(ProviderEvent::Commands { .. }) => {}
-      event => return event,
-    }
-  }
+struct Conformance {
+  capabilities: Capabilities,
+  events: mpsc::UnboundedReceiver<ProviderEvent>,
+  session: Box<dyn Session>,
 }
 
-pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
-  let Opened {
-    mut events,
-    native,
-    options,
-    resumed,
-    session,
-  } = driver.open(open.clone()).await.unwrap();
+impl Conformance {
+  async fn approval(&mut self) {
+    let run = self.start("ask");
 
-  let capabilities = session.capabilities().clone();
+    self.expect_chunk("ask").await;
 
-  assert!(!resumed);
+    let Some(ProviderEvent::RequestOpened {
+      options, request, ..
+    }) = self.next().await
+    else {
+      panic!("expected request");
+    };
 
-  assert_eq!(
-    capabilities.contains(Capability::Configure),
-    !options.is_empty(),
-  );
+    self
+      .session
+      .respond(
+        request,
+        ApprovalResponse::Selected {
+          option: options[0].id.clone(),
+        },
+      )
+      .await
+      .unwrap();
 
-  if let Some(option) = options.first() {
+    self.expect_ended(run, completed(StopReason::EndTurn)).await;
+
+    assert_eq!(
+      self
+        .session
+        .respond(request, ApprovalResponse::Declined)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("request `{request}` is not open"),
+    );
+  }
+
+  async fn configure(&self, options: &[ConfigOption]) {
+    assert_eq!(
+      self.capabilities.contains(Capability::Configure),
+      !options.is_empty(),
+    );
+
+    let Some(option) = options.first() else {
+      return;
+    };
+
     let value = option
       .values
       .iter()
@@ -39,7 +62,8 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
       .clone();
 
     assert_eq!(
-      session
+      self
+        .session
         .configure(option.id.clone(), value.clone())
         .await
         .unwrap()
@@ -51,270 +75,208 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     );
   }
 
-  let run = RunId::generate();
+  async fn expect(&mut self, event: ProviderEvent) {
+    assert_eq!(self.next().await.unwrap(), event);
+  }
 
-  session
-    .start_turn(TurnInput {
-      attachments: Vec::new(),
-      handoff: None,
-      run,
-      text: "foo".into(),
-    })
-    .unwrap();
-
-  assert_eq!(
-    next(&mut events).await.unwrap(),
-    ProviderEvent::ItemDelta {
-      event: AgentEvent::MessageChunk { text: "bar".into() },
-    },
-  );
-
-  assert_eq!(
-    next(&mut events).await.unwrap(),
-    ProviderEvent::TurnEnded {
-      outcome: TurnOutcome::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      run,
-    },
-  );
-
-  let run = RunId::generate();
-
-  session
-    .start_turn(TurnInput {
-      attachments: Vec::new(),
-      handoff: None,
-      run,
-      text: "ask".into(),
-    })
-    .unwrap();
-
-  assert_eq!(
-    next(&mut events).await.unwrap(),
-    ProviderEvent::ItemDelta {
-      event: AgentEvent::MessageChunk { text: "ask".into() },
-    },
-  );
-
-  let Some(ProviderEvent::RequestOpened {
-    options, request, ..
-  }) = next(&mut events).await
-  else {
-    panic!("expected request");
-  };
-
-  session
-    .respond(
-      request,
-      ApprovalResponse::Selected {
-        option: options[0].id.clone(),
-      },
-    )
-    .await
-    .unwrap();
-
-  assert_eq!(
-    next(&mut events).await.unwrap(),
-    ProviderEvent::TurnEnded {
-      outcome: TurnOutcome::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      run,
-    },
-  );
-
-  assert_eq!(
-    session
-      .respond(request, ApprovalResponse::Declined)
-      .await
-      .unwrap_err()
-      .to_string(),
-    format!("request `{request}` is not open"),
-  );
-
-  let run = RunId::generate();
-
-  session.interrupt(run).unwrap();
-
-  session
-    .start_turn(TurnInput {
-      attachments: Vec::new(),
-      handoff: None,
-      run,
-      text: "foo".into(),
-    })
-    .unwrap();
-
-  assert_eq!(
-    next(&mut events).await.unwrap(),
-    ProviderEvent::TurnEnded {
-      outcome: TurnOutcome::Completed {
-        stop_reason: StopReason::Cancelled,
-      },
-      run,
-    },
-  );
-
-  let run = RunId::generate();
-
-  let steered = RunId::generate();
-
-  let steer = TurnInput {
-    attachments: Vec::new(),
-    handoff: None,
-    run: steered,
-    text: "foo".into(),
-  };
-
-  if capabilities.contains(Capability::Steer) {
-    session
-      .start_turn(TurnInput {
-        attachments: Vec::new(),
-        handoff: None,
-        run,
-        text: "wait".into(),
+  async fn expect_chunk(&mut self, text: &str) {
+    self
+      .expect(ProviderEvent::ItemDelta {
+        event: AgentEvent::MessageChunk { text: text.into() },
       })
-      .unwrap();
+      .await;
+  }
+
+  async fn expect_ended(&mut self, run: RunId, outcome: TurnOutcome) {
+    self.expect(ProviderEvent::TurnEnded { outcome, run }).await;
+  }
+
+  async fn interrupt_and_close(&mut self) {
+    for close in [false, true] {
+      let run = self.start("wait");
+
+      self.expect_chunk("wait").await;
+
+      let outcome = if close {
+        self.session.close().await;
+
+        TurnOutcome::Failed {
+          message: "session ended".into(),
+        }
+      } else {
+        self.session.interrupt(run).unwrap();
+
+        completed(StopReason::Cancelled)
+      };
+
+      self.expect_ended(run, outcome).await;
+    }
+
+    assert_eq!(self.next().await, None);
 
     assert_eq!(
-      next(&mut events).await.unwrap(),
-      ProviderEvent::ItemDelta {
-        event: AgentEvent::MessageChunk {
-          text: "wait".into(),
-        },
-      },
-    );
-
-    session.steer(run, steer).unwrap();
-
-    assert_eq!(
-      next(&mut events).await.unwrap(),
-      ProviderEvent::TurnSteered {
-        next: steered,
-        outcome: TurnOutcome::Completed {
-          stop_reason: StopReason::EndTurn,
-        },
-        run,
-      },
-    );
-
-    assert_eq!(
-      next(&mut events).await.unwrap(),
-      ProviderEvent::ItemDelta {
-        event: AgentEvent::MessageChunk { text: "bar".into() },
-      },
-    );
-
-    assert_eq!(
-      next(&mut events).await.unwrap(),
-      ProviderEvent::TurnEnded {
-        outcome: TurnOutcome::Completed {
-          stop_reason: StopReason::EndTurn,
-        },
-        run: steered,
-      },
-    );
-  } else {
-    assert_eq!(
-      session.steer(run, steer).unwrap_err().to_string(),
-      "session cannot steer",
+      self
+        .session
+        .start_turn(TurnInput::new(RunId::generate(), "foo"))
+        .unwrap_err()
+        .to_string(),
+      "session closed",
     );
   }
 
-  for close in [false, true] {
+  async fn interrupt_before_start(&mut self) {
     let run = RunId::generate();
 
-    session
+    self.session.interrupt(run).unwrap();
+
+    self.session.start_turn(TurnInput::new(run, "foo")).unwrap();
+
+    self
+      .expect_ended(run, completed(StopReason::Cancelled))
+      .await;
+  }
+
+  fn new(
+    Opened {
+      events, session, ..
+    }: Opened,
+  ) -> Self {
+    Self {
+      capabilities: session.capabilities().clone(),
+      events,
+      session,
+    }
+  }
+
+  async fn next(&mut self) -> Option<ProviderEvent> {
+    loop {
+      match self.events.recv().await {
+        Some(ProviderEvent::Commands { .. }) => {}
+        event => return event,
+      }
+    }
+  }
+
+  async fn prompt(&mut self) {
+    let run = self.start("foo");
+
+    self.expect_chunk("bar").await;
+
+    self.expect_ended(run, completed(StopReason::EndTurn)).await;
+  }
+
+  async fn resume(&self, driver: &dyn Driver, open: OpenSession) {
+    let native = open.resume.clone().unwrap();
+
+    let opened = driver.open(open).await.unwrap();
+
+    assert_eq!(
+      opened.resumed,
+      self.capabilities.contains(Capability::LoadSession),
+    );
+
+    if opened.resumed {
+      assert_eq!(opened.native, native);
+    }
+
+    let mut resumed = Self::new(opened);
+
+    resumed
+      .session
       .start_turn(TurnInput {
-        attachments: Vec::new(),
-        handoff: None,
-        run,
-        text: "wait".into(),
+        handoff: Some("bar".into()),
+        ..TurnInput::new(RunId::generate(), "foo")
       })
       .unwrap();
 
-    assert_eq!(
-      next(&mut events).await.unwrap(),
-      ProviderEvent::ItemDelta {
-        event: AgentEvent::MessageChunk {
-          text: "wait".into(),
-        },
-      },
-    );
+    resumed.expect_chunk("bar").await;
 
-    let outcome = if close {
-      session.close().await;
-
-      TurnOutcome::Failed {
-        message: "session ended".into(),
-      }
-    } else {
-      session.interrupt(run).unwrap();
-
-      TurnOutcome::Completed {
-        stop_reason: StopReason::Cancelled,
-      }
-    };
-
-    assert_eq!(
-      next(&mut events).await.unwrap(),
-      ProviderEvent::TurnEnded { outcome, run },
-    );
+    resumed.session.close().await;
   }
 
-  assert_eq!(next(&mut events).await, None);
+  fn start(&self, text: &str) -> RunId {
+    let run = RunId::generate();
 
-  assert_eq!(
-    session
-      .start_turn(TurnInput {
-        attachments: Vec::new(),
-        handoff: None,
-        run: RunId::generate(),
-        text: "foo".into(),
+    self.session.start_turn(TurnInput::new(run, text)).unwrap();
+
+    run
+  }
+
+  async fn steer(&mut self) {
+    let run = RunId::generate();
+
+    let steered = RunId::generate();
+
+    let steer = TurnInput::new(steered, "foo");
+
+    if !self.capabilities.contains(Capability::Steer) {
+      assert_eq!(
+        self.session.steer(run, steer).unwrap_err().to_string(),
+        "session cannot steer",
+      );
+
+      return;
+    }
+
+    self
+      .session
+      .start_turn(TurnInput::new(run, "wait"))
+      .unwrap();
+
+    self.expect_chunk("wait").await;
+
+    self.session.steer(run, steer).unwrap();
+
+    self
+      .expect(ProviderEvent::TurnSteered {
+        next: steered,
+        outcome: completed(StopReason::EndTurn),
+        run,
       })
-      .unwrap_err()
-      .to_string(),
-    "session closed",
-  );
+      .await;
 
-  let Opened {
-    mut events,
-    native: loaded,
-    resumed,
-    session,
-    ..
-  } = driver
-    .open(OpenSession {
-      resume: Some(native.clone()),
-      ..open
-    })
-    .await
-    .unwrap();
+    self.expect_chunk("bar").await;
 
-  assert_eq!(resumed, capabilities.contains(Capability::LoadSession));
-
-  if resumed {
-    assert_eq!(loaded, native);
+    self
+      .expect_ended(steered, completed(StopReason::EndTurn))
+      .await;
   }
+}
 
-  let run = RunId::generate();
+fn completed(stop_reason: StopReason) -> TurnOutcome {
+  TurnOutcome::Completed { stop_reason }
+}
 
-  session
-    .start_turn(TurnInput {
-      attachments: Vec::new(),
-      handoff: Some("bar".into()),
-      run,
-      text: "foo".into(),
-    })
-    .unwrap();
+pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
+  let opened = driver.open(open.clone()).await.unwrap();
 
-  assert_eq!(
-    next(&mut events).await.unwrap(),
-    ProviderEvent::ItemDelta {
-      event: AgentEvent::MessageChunk { text: "bar".into() },
-    },
-  );
+  assert!(!opened.resumed);
 
-  session.close().await;
+  let native = opened.native.clone();
+
+  let options = opened.options.clone();
+
+  let mut conformance = Conformance::new(opened);
+
+  conformance.configure(&options).await;
+
+  conformance.prompt().await;
+
+  conformance.approval().await;
+
+  conformance.interrupt_before_start().await;
+
+  conformance.steer().await;
+
+  conformance.interrupt_and_close().await;
+
+  conformance
+    .resume(
+      driver,
+      OpenSession {
+        resume: Some(native),
+        ..open
+      },
+    )
+    .await;
 }

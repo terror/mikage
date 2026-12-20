@@ -12,12 +12,14 @@ use {
     backtrace::Backtrace,
     cmp::Ordering,
     collections::BTreeMap,
+    fmt::{self, Display, Formatter},
     fs, io,
     os::unix::process::CommandExt,
     pin::Pin,
     process::{Child, Command, Output, Stdio},
     str::FromStr,
     sync::{PoisonError, RwLock},
+    time::Duration,
   },
   tokio::sync::mpsc,
 };
@@ -27,12 +29,12 @@ pub use self::conformance::conformance;
 
 pub use self::{
   command_line::command_line, content::Content, driver::Driver,
-  driver_kind::DriverKind, error::Error, harness::Harness,
-  instructions::Instructions, mcp::Mcp, open_session::OpenSession,
-  opened::Opened, process_group::ProcessGroup, provider_event::ProviderEvent,
-  session::Session, spawn_ext::SpawnExt, turn_input::TurnInput,
-  turn_outcome::TurnOutcome, version::Version, version_error::VersionError,
-  version_range::VersionRange, versions::Versions,
+  driver_kind::DriverKind, error::Error, error_chain::ErrorChain,
+  harness::Harness, instructions::Instructions, mcp::Mcp,
+  open_session::OpenSession, opened::Opened, process_group::ProcessGroup,
+  provider_event::ProviderEvent, session::Session, spawn_ext::SpawnExt,
+  turn_input::TurnInput, turn_outcome::TurnOutcome, version::Version,
+  version_error::VersionError, version_range::VersionRange, versions::Versions,
 };
 
 mod command_line;
@@ -42,6 +44,7 @@ mod content;
 mod driver;
 mod driver_kind;
 pub mod error;
+mod error_chain;
 mod harness;
 mod instructions;
 mod mcp;
@@ -57,13 +60,6 @@ mod version;
 mod version_error;
 mod version_range;
 mod versions;
-
-pub fn chain(error: &dyn std::error::Error) -> String {
-  std::iter::successors(Some(error), |error| error.source())
-    .map(ToString::to_string)
-    .collect::<Vec<String>>()
-    .join(": ")
-}
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 

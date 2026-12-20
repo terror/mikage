@@ -59,9 +59,10 @@ mod tests {
     assert_eq!(Content::read(&file, true).unwrap(), Content::File(file));
 
     assert_eq!(
-      chain(
+      ErrorChain(
         &Content::read(&"/foo/bar.png".parse().unwrap(), true).unwrap_err(),
-      ),
+      )
+      .to_string(),
       "failed to read attachment `/foo/bar.png`: No such file or directory (os error 2)",
     );
   }

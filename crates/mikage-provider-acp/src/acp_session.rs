@@ -166,7 +166,7 @@ impl AcpSession {
               events
                 .send(ProviderEvent::TurnEnded {
                   outcome: TurnOutcome::Failed {
-                    message: chain(&error),
+                    message: ErrorChain(&error).to_string(),
                   },
                   run,
                 })

@@ -1,12 +1,12 @@
 use super::*;
 
-type Accepting = Pin<Box<dyn Future<Output = Result<Value>> + Send>>;
+type Accepting = Pin<Box<dyn Future<Output = Result<Option<Accepted>>> + Send>>;
 
 pub(crate) struct PiSession {
   capabilities: Capabilities,
   dialogs: Dialogs,
   interrupts: mpsc::UnboundedSender<RunId>,
-  mode: Mutex<String>,
+  mode: Mutex<PiMode>,
   rpc: Arc<Rpc>,
   steers: mpsc::UnboundedSender<(RunId, TurnInput)>,
   stop: Mutex<Option<oneshot::Sender<()>>>,
@@ -19,12 +19,12 @@ impl PiSession {
     dialogs: &Dialogs,
     events: &mpsc::UnboundedSender<ProviderEvent>,
     id: String,
-    method: &str,
+    method: DialogMethod,
     title: String,
     options: Vec<String>,
   ) {
     let (dialog, options) = match method {
-      "confirm" => (
+      DialogMethod::Confirm => (
         Dialog::Confirm,
         vec![
           ApprovalOption {
@@ -39,7 +39,7 @@ impl PiSession {
           },
         ],
       ),
-      "select" => (
+      DialogMethod::Select => (
         Dialog::Select,
         options
           .into_iter()
@@ -50,8 +50,8 @@ impl PiSession {
           })
           .collect(),
       ),
-      "editor" | "input" => (Dialog::Input, Vec::new()),
-      _ => return,
+      DialogMethod::Editor | DialogMethod::Input => (Dialog::Input, Vec::new()),
+      DialogMethod::Unknown => return,
     };
 
     let request = ApprovalId::generate();
@@ -80,40 +80,6 @@ impl PiSession {
       },
       (false, Some(message)) => TurnOutcome::Failed { message },
       (false, None) => TurnOutcome::Completed { stop_reason },
-    }
-  }
-
-  fn prompt(
-    message: String,
-    attachments: Vec<mikage_provider::Content>,
-  ) -> Value {
-    let (files, images) = attachments.into_iter().fold(
-      (Vec::new(), Vec::new()),
-      |(mut files, mut images), content| {
-        match content {
-          mikage_provider::Content::File(attachment) => {
-            files.push(format!("@{}", attachment.path()));
-          }
-          mikage_provider::Content::Image { data, mime } => {
-            images
-              .push(json!({ "type": "image", "data": data, "mimeType": mime }));
-          }
-        }
-
-        (files, images)
-      },
-    );
-
-    let message = if files.is_empty() {
-      message
-    } else {
-      format!("{message}\n\n{}", files.join("\n"))
-    };
-
-    if images.is_empty() {
-      json!({ "message": message })
-    } else {
-      json!({ "message": message, "images": images })
     }
   }
 
@@ -147,7 +113,7 @@ impl PiSession {
             if !steering.is_empty() {
               steering.clear();
 
-              rpc.send(&json!({ "type": "clear_queue" })).await.ok();
+              rpc.send(ClearQueue).await.ok();
             }
 
             let outcome = Self::outcome(aborted, failure.take(), stop_reason);
@@ -169,14 +135,14 @@ impl PiSession {
               (None, None) => String::new(),
             };
 
-            Self::dialog(&dialogs, &events, id, &method, title, options);
+            Self::dialog(&dialogs, &events, id, method, title, options);
           }
-          Some(Record::MessageEnd { message }) if message.role == "assistant" => {
-            match message.stop_reason.as_deref() {
-              Some("error") => {
+          Some(Record::MessageEnd { message }) if message.role == Role::Assistant => {
+            match message.stop_reason {
+              Some(PiStopReason::Error) => {
                 failure = Some(message.error.unwrap_or_default());
               }
-              Some("length") => stop_reason = StopReason::MaxTokens,
+              Some(PiStopReason::Length) => stop_reason = StopReason::MaxTokens,
               _ => stop_reason = StopReason::EndTurn,
             }
           }
@@ -231,7 +197,9 @@ impl PiSession {
           accepting = None;
 
           let outcome = match accepted {
-            Ok(data) if data["disposition"] == "handled" => {
+            Ok(Some(Accepted {
+              disposition: Disposition::Handled,
+            })) => {
               TurnOutcome::Completed {
                 stop_reason: StopReason::EndTurn,
               }
@@ -262,11 +230,11 @@ impl PiSession {
 
           tokio::spawn(async move {
             if clear {
-              rpc.send(&json!({ "type": "clear_queue" })).await.ok();
+              rpc.send(ClearQueue).await.ok();
             }
 
             if !steered {
-              rpc.request::<Value>("abort", json!({})).await.ok();
+              rpc.request(Abort).await.ok();
             }
           });
         }
@@ -304,7 +272,7 @@ impl PiSession {
               events
                 .send(ProviderEvent::TurnEnded {
                   outcome: TurnOutcome::Failed {
-                    message: mikage_provider::chain(&error),
+                    message: ErrorChain(&error).to_string(),
                   },
                   run,
                 })
@@ -319,7 +287,7 @@ impl PiSession {
             None => text,
           };
 
-          let params = Self::prompt(message, attachments);
+          let prompt = Prompt::new(message, attachments);
 
           current = Some(run);
 
@@ -330,7 +298,7 @@ impl PiSession {
           let rpc = rpc.clone();
 
           accepting = Some(Box::pin(async move {
-            rpc.request("prompt", params).await
+            rpc.request(prompt).await
           }));
         }
         Some((run, turn)) = channels.steers.recv() => {
@@ -348,10 +316,15 @@ impl PiSession {
           };
 
           let accepted = rpc
-            .request::<Value>("steer", Self::prompt(turn.text, attachments))
+            .request(Steer(Prompt::new(turn.text, attachments)))
             .await;
 
-          if accepted.is_ok_and(|data| data["disposition"] == "queued") {
+          if matches!(
+            accepted,
+            Ok(Some(Accepted {
+              disposition: Disposition::Queued,
+            })),
+          ) {
             steering.push_back(turn.run);
           }
         }
@@ -379,7 +352,7 @@ impl PiSession {
     rpc: Arc<Rpc>,
     records: mpsc::UnboundedReceiver<Record>,
     events: mpsc::UnboundedSender<ProviderEvent>,
-    mode: String,
+    mode: PiMode,
   ) -> Self {
     let (interrupts, interrupted) = mpsc::unbounded_channel();
 
@@ -454,38 +427,40 @@ impl Session for PiSession {
       let result = async {
         match option.as_str() {
           Pi::MODE => {
+            let mode =
+              value.parse::<PiMode>().ok().context(error::UnknownMode)?;
+
             self
               .rpc
-              .request::<Value>(
-                "prompt",
-                json!({ "message": format!("/mikage-mode {value}") }),
-              )
+              .request(Prompt::new(format!("/mikage-mode {mode}"), Vec::new()))
               .await?;
 
-            self.mode.lock().unwrap().clone_from(&value);
+            *self.mode.lock().unwrap() = mode;
           }
           Pi::MODEL => {
             let (provider, model) = value.split_once('/').unwrap_or_default();
 
             self
               .rpc
-              .request::<Value>(
-                "set_model",
-                json!({ "modelId": model, "provider": provider }),
-              )
+              .request(SetModel {
+                model_id: model.into(),
+                provider: provider.into(),
+              })
               .await?;
           }
           _ => {
             self
               .rpc
-              .request::<Value>("set_thinking_level", json!({ "level": value }))
+              .request(SetThinkingLevel {
+                level: value.clone(),
+              })
               .await?;
           }
         }
 
-        let mode = self.mode.lock().unwrap().clone();
+        let mode = *self.mode.lock().unwrap();
 
-        Pi::options(&self.rpc, &mode).await
+        Pi::options(&self.rpc, mode).await
       }
       .await;
 
@@ -516,31 +491,27 @@ impl Session for PiSession {
         .remove(&request)
         .context(mikage_provider::error::RequestNotOpen { request })?;
 
-      let record = match (response, dialog) {
+      let answer = match (response, dialog) {
         (ApprovalResponse::Answered { text }, Dialog::Input) => {
-          json!({ "value": text })
+          DialogAnswer::Value { value: text }
         }
         (ApprovalResponse::Answered { .. } | ApprovalResponse::Declined, _)
         | (ApprovalResponse::Selected { .. }, Dialog::Input) => {
-          json!({ "cancelled": true })
+          DialogAnswer::Cancelled { cancelled: true }
         }
         (ApprovalResponse::Selected { option }, Dialog::Confirm) => {
-          json!({ "confirmed": option == "allow" })
+          DialogAnswer::Confirmed {
+            confirmed: option == "allow",
+          }
         }
         (ApprovalResponse::Selected { option }, Dialog::Select) => {
-          json!({ "value": option })
+          DialogAnswer::Value { value: option }
         }
       };
 
-      let mut record = record;
-
-      record["id"] = id.into();
-
-      record["type"] = "extension_ui_response".into();
-
       self
         .rpc
-        .send(&record)
+        .send(ExtensionUiResponse { answer, id })
         .await
         .boxed()
         .context(mikage_provider::error::Respond { request })
@@ -561,39 +532,5 @@ impl Session for PiSession {
       .send((run, turn))
       .ok()
       .context(mikage_provider::error::SessionClosed)
-  }
-}
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn prompt() {
-    #[track_caller]
-    fn case(attachments: Vec<mikage_provider::Content>, expected: &Value) {
-      assert_eq!(&PiSession::prompt("foo".into(), attachments), expected);
-    }
-
-    case(Vec::new(), &json!({ "message": "foo" }));
-
-    case(
-      vec![
-        mikage_provider::Content::File("/bar.rs".parse().unwrap()),
-        mikage_provider::Content::File("/baz.rs".parse().unwrap()),
-      ],
-      &json!({ "message": "foo\n\n@/bar.rs\n@/baz.rs" }),
-    );
-
-    case(
-      vec![mikage_provider::Content::Image {
-        data: "bar".into(),
-        mime: "image/png",
-      }],
-      &json!({
-        "message": "foo",
-        "images": [{ "type": "image", "data": "bar", "mimeType": "image/png" }],
-      }),
-    );
   }
 }

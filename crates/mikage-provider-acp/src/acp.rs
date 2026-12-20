@@ -128,8 +128,8 @@ impl Acp {
                   .collect::<BTreeMap<&String, &String>>()
                   .into_iter()
                   .map(|(key, value)| (key.as_str(), value.as_str())),
-                std::iter::once(harness.program.as_str())
-                  .chain(harness.args.iter().map(String::as_str))
+                harness
+                  .argv()
                   .chain(terminal.args.iter().map(String::as_str)),
               ),
             },
@@ -195,7 +195,7 @@ impl Acp {
       },
       Err(error) if error.unauthenticated() => probe,
       Err(error) => Probe {
-        message: Some(chain(&error)),
+        message: Some(ErrorChain(&error).to_string()),
         status: ProbeStatus::Warning,
         ..probe
       },
@@ -215,8 +215,8 @@ impl Acp {
       v1::McpServerStdio::new(Self::MCP, mcp.bridge)
         .args(vec!["mcp-bridge".into()])
         .env(vec![
-          v1::EnvVariable::new("MIKAGE_MCP_TOKEN", mcp.token),
-          v1::EnvVariable::new("MIKAGE_MCP_URL", mcp.url),
+          v1::EnvVariable::new(Mcp::TOKEN, mcp.token),
+          v1::EnvVariable::new(Mcp::URL, mcp.url),
         ]),
     )
   }
@@ -233,16 +233,17 @@ impl Acp {
       {
         Ok(Ok(probe)) => return probe,
         Ok(Err(error)) if error.missing() => {
-          (ProbeStatus::Missing, chain(&error))
+          (ProbeStatus::Missing, ErrorChain(&error).to_string())
         }
-        Ok(Err(error)) => (ProbeStatus::Error, chain(&error)),
+        Ok(Err(error)) => (ProbeStatus::Error, ErrorChain(&error).to_string()),
         Err(_) => (
           ProbeStatus::Error,
-          format!(
-            "`{}` did not start within {} seconds",
-            harness.name,
-            Self::PROBE_TIMEOUT.as_secs(),
-          ),
+          mikage_provider::error::StartTimeout {
+            harness: harness.name,
+            timeout: Self::PROBE_TIMEOUT,
+          }
+          .build()
+          .to_string(),
         ),
       };
 
@@ -523,12 +524,7 @@ mod tests {
 
       for expected in expected {
         session
-          .start_turn(TurnInput {
-            attachments: Vec::new(),
-            handoff: None,
-            run: RunId::generate(),
-            text: "echo".into(),
-          })
+          .start_turn(TurnInput::new(RunId::generate(), "echo"))
           .unwrap();
 
         assert_eq!(
@@ -599,12 +595,7 @@ mod tests {
     );
 
     session
-      .start_turn(TurnInput {
-        attachments: Vec::new(),
-        handoff: None,
-        run: RunId::generate(),
-        text: "mode foo".into(),
-      })
+      .start_turn(TurnInput::new(RunId::generate(), "mode foo"))
       .unwrap();
 
     assert_eq!(

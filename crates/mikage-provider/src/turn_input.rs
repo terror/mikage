@@ -7,3 +7,15 @@ pub struct TurnInput {
   pub run: RunId,
   pub text: String,
 }
+
+impl TurnInput {
+  #[must_use]
+  pub fn new(run: RunId, text: impl Into<String>) -> Self {
+    Self {
+      attachments: Vec::new(),
+      handoff: None,
+      run,
+      text: text.into(),
+    }
+  }
+}
