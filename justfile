@@ -16,8 +16,8 @@ app:
 
 [group: 'test']
 e2e:
-  cargo build -p mikage-ui
-  cargo test -p mikage --test integration -- --ignored
+  cargo build --workspace --bins
+  cargo test --workspace --test integration -- --ignored
 
 [group: 'test']
 bless:
@@ -59,7 +59,17 @@ forbid:
 [group: 'test']
 mutants base='HEAD':
   git diff {{ base }} > target/mutants.diff
-  cargo mutants --workspace --output target --test-tool nextest --in-diff target/mutants.diff
+  cargo mutants \
+    --in-diff target/mutants.diff \
+    --in-place \
+    --output target \
+    --package mikage-orchestration \
+    --package mikage-protocol \
+    --package mikage-provider \
+    --package mikage-provider-acp \
+    --package mikage-provider-pi \
+    --package mikage-storage \
+    --test-tool nextest
 
 [group: 'dev']
 live-shot:

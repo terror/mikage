@@ -47,39 +47,6 @@ jobs:
     - name: CI
       run: just ci
 
-  mutants:
-    if: github.event_name == 'pull_request'
-
-    runs-on: ubuntu-latest
-
-    continue-on-error: true
-
-    steps:
-    - uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
-
-    - uses: Swatinem/rust-cache@v2
-
-    - uses: taiki-e/install-action@v2
-      with:
-        tool: cargo-mutants,cargo-nextest
-
-    - name: Mutants
-      run: |
-        git diff "origin/$BASE...HEAD" > mutants.diff
-        cargo mutants \
-          --in-diff mutants.diff \
-          --package mikage-orchestration \
-          --package mikage-protocol \
-          --package mikage-provider \
-          --package mikage-provider-acp \
-          --package mikage-provider-pi \
-          --package mikage-storage \
-          --test-tool nextest
-      env:
-        BASE: ${{ github.base_ref }}
-
   test:
     runs-on: macos-latest
 

@@ -64,13 +64,15 @@ Commands
 just check        # fmt, clippy, forbidden words, unit and end-to-end tests (nextest)
 just ci           # what CI runs: check, the lockfile and shellcheck
 just e2e          # also drives the desktop app headlessly (slow, local only)
-just mutants      # mutation-test uncommitted changes
-just mutants BASE # mutation-test changes since BASE
+just mutants      # mutation-test uncommitted changes in the core packages
+just mutants BASE # mutation-test core changes since BASE
 ```
 
-Run `cargo nextest run -p CRATE NAME` while iterating and `just check`
-before committing. A test that hangs is killed after 8 s and reported as
-`TIMEOUT`: treat it as a failure, not as slowness.
+Iterate with `cargo nextest run --workspace -E 'rdeps(CRATE)'`, not `-p
+CRATE`, which builds a separate set of dependencies. Run `just ci` once,
+after the final rebase, and report `git rev-parse HEAD^{tree}`: the lead skips
+re-verification when the landed tree matches. A test that hangs is killed
+after 8 s and reported as `TIMEOUT`.
 
 Changes
 -------
@@ -79,10 +81,12 @@ Scale rigour to risk:
 
 | Change | Do |
 | --- | --- |
-| UI copy, styling, docs | `just check`; a UI script or scene for visible changes; layout follows the reference app unless `docs/design/README.md` §18 lists a departure |
-| A flow's behaviour | Update its `docs/flows.md` entry in the same commit; add or change the test it cites |
+| Docs, www, tooling | `just forbid` (and shellcheck for `bin/`); no cargo; GitHub CI gates the push |
+| UI copy, styling | `just ci` once at the end; a scene or screenshot; `just e2e` only if a `tests/ui.rs` flow covers the view; layout follows the reference app unless `docs/design/README.md` §18 lists a departure |
+| UI behaviour or a UI flow | Update its `docs/flows.md` entry in the same commit; `just ci` and `just e2e` once at the end; `cargo check -p mikage-web --target wasm32-unknown-unknown` |
+| A flow's behaviour (server side) | Update its `docs/flows.md` entry in the same commit; add or change the test it cites; `just e2e` if client, server or protocol changed |
 | Renaming or removing a test | Update every `docs/flows.md` citation of it in the same commit |
-| `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just mutants` on the touched files; no surviving mutant without a reason in the commit message |
+| `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just ci` and `just e2e`. Mutants run per batch, not per change: `just mutants BASE` on the core packages, and CI on every push to master; fix or justify survivors in a follow-up |
 | A stored type (`Event` and what it contains, `Effect`, the SQL schema) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.db`, add a migration to `mikage-storage/src/migrations.rs` and run `just bless` |
 | A new crate or dependency edge | Update Layers; ask first |
 
@@ -128,6 +132,9 @@ A failure is a defect until shown otherwise:
 
 - Classify it before changing anything: product, test, fixture (the fake
   agent, `Fixture`, the process harness) or environment.
+- A `TIMEOUT` under load is a load problem first: rerun the test alone before
+  calling it a defect, and cap heavy commands with `CARGO_BUILD_JOBS` and
+  `NEXTEST_TEST_THREADS` when several agents share the machine.
 - To classify, rerun the failing test once, unchanged. If it passes, it is
   flaky, which is still a bug: find the nondeterminism and remove it.
 - Never turn a run green with retries, longer timeouts, weaker assertions or

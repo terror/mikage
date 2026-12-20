@@ -114,6 +114,11 @@ lto = true
 indoc = "2.0.9"
 tempfile.workspace = true
 
+[[bin]]
+name = "mikage"
+path = "src/main.rs"
+test = false
+
 [[test]]
 name = "integration"
 path = "tests/integration.rs"
