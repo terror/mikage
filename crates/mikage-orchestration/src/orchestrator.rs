@@ -793,6 +793,15 @@ impl Orchestrator {
           Repository::discover(&self.project(thread.project)?.root).await?;
 
         if thread.worktree.exists() {
+          if Repository::dirty(&thread.worktree).await? {
+            eprintln!(
+              "keeping worktree `{}` of thread `{id}`: it has uncommitted \
+               changes",
+              thread.worktree,
+            );
+            return Ok(Vec::new());
+          }
+
           repository.remove_worktree(&thread.worktree).await?;
         }
 
@@ -2871,6 +2880,56 @@ mod tests {
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+  }
+
+  #[tokio::test]
+  async fn settle_keeps_uncommitted_worktree() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let worktree = fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await
+      .threads()[&thread]
+      .worktree
+      .clone();
+
+    std::fs::write(worktree.join("foo"), "bar").unwrap();
+
+    orchestrator
+      .append(Event::ThreadClosed { id: thread })
+      .unwrap();
+
+    let effect = Effect::RemoveWorktree { thread };
+
+    orchestrator.effect(&effect).await.unwrap();
+
+    assert_eq!(
+      std::fs::read_to_string(worktree.join("foo")).unwrap(),
+      "bar"
+    );
+
+    std::fs::remove_file(worktree.join("foo")).unwrap();
+
+    orchestrator.effect(&effect).await.unwrap();
+
+    assert!(!worktree.exists());
   }
 
   async fn delegation(

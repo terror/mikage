@@ -615,7 +615,7 @@ Coverage:
 
 Behaviour: ends every running session of the thread, then closes it
 (`thread.close`). Afterwards `t list` shows it as `closed` and its worktree is
-removed unless another open thread shares it.
+removed unless another open thread shares it or it has uncommitted changes.
 
 Verify: `t close $THREAD && t list`.
 
@@ -834,8 +834,9 @@ Behaviour:
 - It fails with ``thread `ID` has running sessions`` while any session of the
   thread is running; end them first (`harness.session-end`). `cli.thread-close`
   and `app.sidebar.settle` do this.
-- Unless another open thread shares the worktree, it queues `git worktree remove
-  --force PATH`. The `mikage/THREAD` branch is kept.
+- Unless another open thread shares the worktree, it queues its removal
+  (`worktree.remove`), which keeps a worktree with uncommitted changes. The
+  `mikage/THREAD` branch is kept.
 
 Verify: `cli.thread-close`; `test ! -e $DATA/worktrees/$THREAD`.
 
@@ -844,6 +845,7 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `tests/ui.rs::settle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (worktree removed)
+- `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
   (shared worktree kept)
 - `crates/mikage-protocol/src/state.rs::errors` (`is closed`, `has running
@@ -1759,14 +1761,17 @@ Coverage:
 
 Behaviour: closing a thread runs `git worktree remove --force PATH` unless an
 open thread shares the path, then deletes the thread's checkpoint refs
-(`run.checkpoint`). Uncommitted work in it is discarded. A missing path is a
-no-op.
+(`run.checkpoint`). A worktree with uncommitted changes (modified tracked
+files or untracked, non-ignored ones) is kept with its checkpoint refs, and
+`serve.log` says so. A missing path is a no-op.
 
-Verify: `cli.thread-close`.
+Verify: `cli.thread-close`; with an untracked file in the worktree, the
+worktree stays and `serve.log` has a `keeping worktree` line.
 
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
 
 **`worktree.commit`** Commit, and optionally push, a thread's changes.
@@ -1999,7 +2004,8 @@ Coverage:
 Behaviour: hovering a row reveals `settle-ID` (`Settle`); it, ⇧⌘S and the
 `Settle thread` action send `end-session` for each of the thread's running
 sessions, then `close-thread`, like `cli.thread-close`. The thread moves to the
-`Settled N` shelf.
+`Settled N` shelf. On a thread with uncommitted changes the button's label and
+tooltip read `Settle thread (keeps uncommitted changes)`.
 
 Verify: UI script: send a prompt, wait for the answer, hover the row, click
 `settle-ID`; `mikage thread list` shows the thread `closed`.

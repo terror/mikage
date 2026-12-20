@@ -417,6 +417,12 @@ pub(crate) fn thread_row(
     meta
   };
 
+  let help = if thread.uncommitted {
+    "Settle thread (keeps uncommitted changes)"
+  } else {
+    "Settle thread"
+  };
+
   let settle = open.then(|| {
     row()
       .key(format!("settle-{id}"))
@@ -427,8 +433,8 @@ pub(crate) fn thread_row(
       .hover_fill(p.fill_hover)
       .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .group_opacity(0.0, 1.0)
-      .label("Settle thread")
-      .help("Settle thread")
+      .label(help)
+      .help(help)
       .child(text("Settle").font(META).color(p.ink_secondary))
       .on_press(move |s: &mut State| s.close(id))
       .pin(None, Some(8.0), Some(6.0), None)
