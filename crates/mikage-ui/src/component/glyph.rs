@@ -114,6 +114,12 @@ pub(crate) static FOLDER: Icon = Icon {
   body: r#"<path d="M2 4.5C2 3.95 2.45 3.5 3 3.5H6.5L8 5H13C13.55 5 14 5.45 14 6V12C14 12.55 13.55 13 13 13H3C2.45 13 2 12.55 2 12Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static FOLDER_DASHED: Icon = Icon {
+  name: "mikage-folder-dashed",
+  view: 24.0,
+  body: r#"<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2.5 3" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static GLOBE: Icon = Icon {
   name: "mikage-globe",
   view: 16.0,
@@ -274,12 +280,6 @@ pub(crate) static SPLIT_STACKED: Icon = Icon {
   name: "mikage-split-stacked",
   view: 24.0,
   body: r#"<path d="M5 8V5C5 3.9 5.9 3 7 3H17C18.1 3 19 3.9 19 5V8M19 16V19C19 20.1 18.1 21 17 21H7C5.9 21 5 20.1 5 19V16M4 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
-pub(crate) static SQUARE_DASHED: Icon = Icon {
-  name: "mikage-square-dashed",
-  view: 24.0,
-  body: r#"<path d="M5 3a2 2 0 0 0-2 2M19 3a2 2 0 0 1 2 2M21 19a2 2 0 0 1-2 2M5 21a2 2 0 0 1-2-2M9 3h1M9 21h1M14 3h1M14 21h1M3 9v1M21 9v1M3 14v1M21 14v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
 pub(crate) static SUN: Icon = Icon {

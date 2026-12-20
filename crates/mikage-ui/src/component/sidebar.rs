@@ -24,7 +24,7 @@ pub(crate) fn badge(theme: &Theme, project: Option<&Project>) -> El {
   let p = theme.palette;
 
   if project.is_some_and(|project| project.scratch) {
-    return icon(&glyph::SQUARE_DASHED, BADGE).color(p.ink_tertiary);
+    return icon(&glyph::FOLDER_DASHED, BADGE).color(p.ink_tertiary);
   }
 
   let initial = project

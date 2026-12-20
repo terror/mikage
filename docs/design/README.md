@@ -503,7 +503,7 @@ children indented 12 per level. ⌘1 to ⌘9 select the first nine rows shown, i
 the order shown. The list scrolls between the nav rows and the footer.
 
 **Project header.** 32 tall, `radius-sm`, padding 0×10, gap 10, `SPACE_2` above every header
-but the first: the 14 project chip in a 16 slot (a dashed square in `ink.tertiary` for
+but the first: the 14 project chip in a 16 slot (a dashed folder in `ink.tertiary` for
 `No project`), the name in `ui-strong` `ink`, then on the right
 a 20 slot and a 12 chevron in `ink.tertiary`. Expanded, the chevron points down and shows only
 on hover; collapsed, it points right and stays. Collapsed, the slot shows the hidden count in
@@ -1519,6 +1519,7 @@ Three layers decide how a screen looks. A higher layer wins.
 | --- | --- | --- |
 | 2026-12-20 | Sidebar | New thread, Inbox and Automations rows at the top; search is a magnifier beside the collapse button. |
 | 2026-12-20 | Sidebar | Unsettled threads are grouped by project by default; a setting shows one flat list. Settled threads stay on the Settled shelf. |
+| 2026-12-20 | Icons | No square placeholder glyphs: tool groups use the wrench, and threads without a project use a dashed folder. |
 | 2026-12-20 | Inbox | The attention view (formerly Now) is the Inbox. |
 | 2026-12-20 | Settings | Each section is one bordered list with dividers, on the page background, on every pane. |
 | 2026-12-20 | Settings | Everything is configurable, and agents may change any setting the app can, risky ones through an approval. |
