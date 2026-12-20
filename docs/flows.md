@@ -2535,14 +2535,20 @@ Behaviour:
   Clicking a header collapses or expands it; a collapsed header shows how many
   threads it hides, and a dot when one of them waits for you, and keeps the
   selected thread listed. Hovering a header reveals `new-thread-ID` (`New
-  thread in NAME`), which opens that project's hero (`app.hero`). With
-  grouping off (`app.settings`, or `Ungroup sidebar threads` in the palette)
-  the list is flat.
-- Each row (`thread-ID`) shows the time since the last activity (a live clock
-  while working or waiting), the title, and a status word: `Waiting for you`,
-  `Working`, `Failed`, `New answer`, `Stopped` or `Offline`; idle threads
-  show their harness, or `New` before the first session. Rows outside a
-  project group (pinned, flat, settled) also show a project chip.
+  thread in NAME`), which opens that project's hero (`app.hero`). Secondary
+  click on a header opens a menu: `New thread` opens that project's hero and
+  `Copy path` copies its root. The `No project` header shows a dashed
+  square instead of a chip. With grouping off (`app.settings`, or `Ungroup
+  sidebar threads` in the palette) the list is flat.
+- Grouped, each row (`thread-ID`) is one line: the title, truncated with an
+  ellipsis, then the status glyph (tooltip: `Waiting for you`, `Working`,
+  `Failed`, `New answer`, `Stopped` or `Offline`; none when idle) and
+  the time since the last activity (a live clock while working or waiting).
+  Pinned rows, above the groups, start with the project chip, which becomes
+  `unpin-ID` on hover; children follow their parent with the same row.
+- Flat, and on the Settled shelf, each row is a card: project chip and time,
+  the title, then the status glyph and word (idle threads show their harness,
+  or `New` before the first session); children are indented.
 - Status precedence: a pending approval is `Waiting for you`; else a queued or
   running last run is `Working` (`Offline` when disconnected), or `Stopped`
   when it is queued behind a paused queue (`run.resume`); else an unread
@@ -2580,7 +2586,8 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::pin` (pinned first)
 - `crates/mikage-ui/src/state.rs::rows` (groups, collapse, pinned on top, ⌘1
   order, flat)
-- `crates/mikage-ui/src/view.rs::nav` (`project-ID`, `new-thread-ID`)
+- `crates/mikage-ui/src/view.rs::nav` (`project-ID`, `new-thread-ID`, the
+  project menu)
 
 **`app.sidebar.settle`** Settle a thread.
 
@@ -2601,8 +2608,9 @@ Coverage:
 
 Behaviour: ⇧⌘P, the `Pin thread` / `Unpin thread` action and the thread menu
 (`app.thread-menu`) send `pin-thread` or `unpin-thread` (`thread.pin`). A pinned
-row sorts first and shows a pin (`unpin-ID`) after its project chip; hovering
-it shows a crossed-out pin, and clicking it unpins.
+row sorts first. Grouped, hovering it turns its project chip into a crossed-out
+pin (`unpin-ID`); flat, it shows a pin (`unpin-ID`) after its project chip,
+which turns crossed-out on hover. Clicking `unpin-ID` unpins.
 
 Verify: UI script: secondary-click `thread-ID`, `menu-pick` `pin`; `t list
 --json` shows `"pinned":true` and the row moves to the top.

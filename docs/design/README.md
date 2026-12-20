@@ -482,13 +482,11 @@ Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow
  32  ⊡ Inbox                     2     count = needs you; ⌘0
  32  ◷ Automations                     scheduled prompts
  16
-     mikage · 0:34                     pinned card: project chip and time
-     Fix flaky reconnect               title
-     Waiting for you                   status word
+ 36  ▣ Fix flaky reconn…    ◉ 0:34    pinned row: chip, title, status and time
   8
  32  ▣ mikage                   + ⌄    project header; + and ⌄ on hover
-        Tidy error types     now       grouped card: title and time
-        Working                        status word
+ 36     Tidy error types       now    row: title, then status and time
+ 36     Bench log replay     ◌ 0:48
   8
  32  ▣ site              ●  2   ›      collapsed: dot if one waits, hidden count
  ..
@@ -498,19 +496,34 @@ Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow
 
 **List.** Pinned threads first, then the rest grouped by project (`State::rows`): a project
 header, then that project's threads by most recent activity (`State::recent`), each root
-followed by its children, indented. Projects follow their most recent thread; scratch threads
-group under `No project`. Settings → General → Sidebar → Group threads (or the palette) turns
-grouping off for one flat list in the same order. ⌘1 to ⌘9 select the first nine rows shown, in
+followed by its children. Projects follow their most recent thread; scratch threads group
+under `No project`. Grouped, every row is a one-line row; Settings → General → Sidebar → Group
+threads (or the palette) turns grouping off for one flat list of thread cards in the same order,
+children indented 12 per level. ⌘1 to ⌘9 select the first nine rows shown, in
 the order shown. The list scrolls between the nav rows and the footer.
 
-**Project header.** 32 tall, `radius-sm`, padding 0×10, gap 8, `SPACE_2` above every header
-but the first: the 14 project chip, the name in `ui-strong` `ink.secondary`, then on the right
+**Project header.** 32 tall, `radius-sm`, padding 0×10, gap 10, `SPACE_2` above every header
+but the first: the 14 project chip in a 16 slot (a dashed square in `ink.tertiary` for
+`No project`), the name in `ui-strong` `ink`, then on the right
 a 20 slot and a 12 chevron in `ink.tertiary`. Expanded, the chevron points down and shows only
 on hover; collapsed, it points right and stays. Collapsed, the slot shows the hidden count in
 `caption` `ink.tertiary`, with a 6 `blush` dot before it when a hidden thread waits for you; on
 hover a 12 plus (`New thread in NAME`) replaces the count. Hover `fill.hover`, press
 `fill.press`. Clicking the header collapses or expands it; collapsed groups still list the
-selected thread. Collapsed projects persist with the other app settings.
+selected thread. Collapsed projects persist with the other app settings. Secondary click opens
+the project menu: `New thread` (the project's hero) and `Copy path` (its root).
+
+**Row.** Grouped lists draw each thread as one line, 36 tall, `radius-sm`, padding 0×10, gap 10:
+inside a group the row is inset 36 so the title lines up with the project name; a pinned row
+(and its children) puts its project chip in the 16 slot instead, and on hover the chip turns
+into a crossed-out pin that unpins. Delegated threads follow their parent with the same row, no
+extra inset. The title is 14/400 `ink.secondary` at rest, 14/500 `ink` while the thread has
+something unseen (waiting, failed, stopped, new answer) and 14/500 `ink.strong` when selected,
+truncated with an ellipsis. On the right, where the reference app puts its status, sits the
+section 8 glyph (none when idle) and the time: the live clock while working, the time waited in
+`ink.strong` while it needs you, else the relative age. The glyph carries the status word as
+its tooltip; the row shows no harness mark. Hover, selection, `Settle` and the secondary-click
+menu are the thread card's.
 
 **Search.** A 28 icon button with a 16 magnifier beside the hide-sidebar button in the title
 bar (`Search  ⌘K`). A trigger for the command palette (9.20), not a live filter. Projects are
@@ -529,12 +542,12 @@ Automations opens the automations view in the main pane: "Automations" with a gh
 its title, prompt and schedule line, a switch and a "…" menu, in a 720 column. The add and
 edit form is a 576 dialog over the scrim.
 
-**Thread card.**
+**Thread card.** The flat list, the Settled shelf and the hero's recent threads.
 
 | Part | Spec |
 |---|---|
-| Line 1 | project chip, then the time in `caption` `ink.secondary`: live clock while working (time waited, in `ink.strong`, when it needs you), else relative age; a 12 pin after the chip when pinned, which unpins on click. Under a project header this line is dropped and the time moves beside the title |
-| Line 2 | title, 14/500 `ink` (`ink.strong` when selected), `truncate_fade()`; double-click renames inline. Under a project header the card is inset 22 so its text lines up with the project name |
+| Line 1 | project chip, then the time in `caption` `ink.secondary`: live clock while working (time waited, in `ink.strong`, when it needs you), else relative age; a 12 pin after the chip when pinned, which unpins on click |
+| Line 2 | title, 14/500 `ink` (`ink.strong` when selected), truncated with an ellipsis; double-click renames inline |
 | Line 3 | the status word from section 8: `Waiting for you`, `Working`, `Failed`, `New answer`, `Stopped`, `Offline`; idle threads show their harness, or `New` before the first session |
 | Hover | `fill.hover`; the time fades out and a quiet `Settle` button takes its place |
 | Selected | `fill.selected`; no accent bar |

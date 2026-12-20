@@ -2,9 +2,13 @@ use super::*;
 
 const BADGE: f32 = 14.0;
 
+const ICON: f32 = 16.0;
+
 const INDENT: f32 = 12.0;
 
 const META: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
+
+const ROW: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
 
 const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
@@ -16,10 +20,15 @@ pub(crate) const ROOM: f32 = 640.0;
 
 pub(crate) const WIDTH: f32 = 256.0;
 
-pub(crate) fn badge(theme: &Theme, name: &str) -> El {
+pub(crate) fn badge(theme: &Theme, project: Option<&Project>) -> El {
   let p = theme.palette;
 
-  let initial = name
+  if project.is_some_and(|project| project.scratch) {
+    return icon(&glyph::SQUARE_DASHED, BADGE).color(p.ink_tertiary);
+  }
+
+  let initial = project
+    .map_or("", |project| project.name.as_str())
     .chars()
     .next()
     .map_or_else(String::new, |initial| initial.to_uppercase().to_string());
@@ -34,6 +43,116 @@ pub(crate) fn badge(theme: &Theme, name: &str) -> El {
         .font(TextStyle::new(8.5, 700.0).lh(10.0))
         .color(p.ink_secondary),
     )
+}
+
+fn compact_row(
+  s: &State,
+  theme: &Theme,
+  id: ThreadId,
+  status: Status,
+  now: i64,
+  chip: bool,
+) -> El {
+  let p = theme.palette;
+
+  let thread = &s.model.threads()[&id];
+
+  let selected = s.selection == Selection::Thread(id);
+
+  let (font, color) = if selected {
+    (TITLE, p.ink_strong)
+  } else if matches!(
+    status,
+    Status::Failed | Status::NeedsYou | Status::Stopped | Status::Unread
+  ) {
+    (TITLE, p.ink)
+  } else {
+    (ROW, p.ink_secondary)
+  };
+
+  let title = if s.renaming == Some((id, Place::Sidebar)) {
+    thread_menu::title(s, theme, font)
+  } else {
+    text(thread.title.clone())
+      .font(font)
+      .color(color)
+      .truncate()
+  };
+
+  let open = thread.state != ThreadState::Closed;
+
+  let trailing = row()
+    .h(20.0)
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .children(
+      (status != Status::Idle)
+        .then(|| status_glyph::status_glyph(theme, status)),
+    )
+    .child(meta(s, theme, id, status, now));
+
+  let trailing = if open {
+    trailing.group_opacity(1.0, 0.0)
+  } else {
+    trailing
+  };
+
+  let leading = chip.then(|| {
+    let badge = badge(theme, s.model.projects().get(&thread.project));
+
+    let slot = el().size(ICON, ICON).center();
+
+    if thread.pinned {
+      slot
+        .key(format!("unpin-{id}"))
+        .label("Unpin thread")
+        .help("Unpin thread")
+        .child(badge.group_opacity(1.0, 0.0))
+        .child(
+          icon(&glyph::PIN_OFF, 12.0)
+            .color(p.ink_secondary)
+            .group_opacity(0.0, 1.0)
+            .pin(Some(2.0), Some(2.0), None, None),
+        )
+        .on_press(move |s: &mut State| s.pin(id))
+    } else {
+      slot.child(badge)
+    }
+  });
+
+  interact(
+    row()
+      .key(format!("thread-{id}"))
+      .w_full()
+      .h(36.0)
+      .pl(if chip {
+        space::SPACE_2_5
+      } else {
+        space::SPACE_2_5 + ICON + space::SPACE_2_5
+      })
+      .pr(space::SPACE_2_5)
+      .gap(space::SPACE_2_5)
+      .center_y()
+      .radius(radius::SM)
+      .fill(if selected {
+        p.fill_selected
+      } else {
+        Color::TRANSPARENT
+      })
+      .hover_fill(if selected {
+        p.fill_selected
+      } else {
+        p.fill_hover
+      })
+      .press_fill(p.fill_press)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .hover_group()
+      .children(leading)
+      .child(title.grow(1.0).shrink().min_w(0.0))
+      .child(trailing)
+      .children(open.then(|| settle(theme, id, thread.uncommitted))),
+    id,
+  )
 }
 
 fn count(s: &State, theme: &Theme) -> Option<El> {
@@ -182,6 +301,54 @@ fn footer(s: &State, theme: &Theme) -> El {
     )
 }
 
+fn interact(row: El, id: ThreadId) -> El {
+  row
+    .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
+    .on_double_press(move |s: &mut State, tx: &mut Tx| {
+      s.rename(id, Place::Sidebar, tx);
+    })
+    .on_secondary_press(move |s: &mut State, press, tx| {
+      thread_menu::open(s, id, Place::Sidebar, press, tx);
+    })
+}
+
+fn meta(
+  s: &State,
+  theme: &Theme,
+  id: ThreadId,
+  status: Status,
+  now: i64,
+) -> El {
+  let p = theme.palette;
+
+  let (meta, color) = match status {
+    Status::NeedsYou => s
+      .pending(id)
+      .and_then(|(approval, _)| s.asked.get(&approval))
+      .map_or_else(
+        || (String::new(), p.ink_secondary),
+        |asked| (Elapsed::between(*asked, now).clock(), p.ink_strong),
+      ),
+    Status::Working => s
+      .running(id)
+      .and_then(|run| s.timings.get(&run))
+      .map_or_else(
+        || (String::new(), p.ink_secondary),
+        |timing| (timing.elapsed(now).clock(), p.ink_secondary),
+      ),
+    _ => (
+      Elapsed::between(s.active_at(id), now).ago(),
+      p.ink_secondary,
+    ),
+  };
+
+  if matches!(status, Status::NeedsYou | Status::Working) {
+    text(meta).font(typography::MONO_SM).color(color)
+  } else {
+    text(meta).font(META).color(color)
+  }
+}
+
 fn nav(s: &State, theme: &Theme) -> El {
   col()
     .key("nav")
@@ -276,6 +443,24 @@ fn nav_row(
     .children(trailing)
 }
 
+fn project_menu(id: ProjectId, press: PointerPress, tx: &mut Tx) {
+  tx.popup_menu(
+    PopupMenu::new()
+      .item(PopupItem::new("new-thread", "New thread"))
+      .item(PopupItem::new("path", "Copy path")),
+    press,
+    move |s: &mut State, picked, tx| match picked {
+      Some("new-thread") => s.select(Selection::Project(id)),
+      Some("path") => {
+        if let Some(project) = s.model.projects().get(&id) {
+          tx.copy(project.root.to_string());
+        }
+      }
+      _ => {}
+    },
+  );
+}
+
 fn project_row(
   s: &State,
   theme: &Theme,
@@ -285,11 +470,9 @@ fn project_row(
 ) -> El {
   let p = theme.palette;
 
-  let name = s
-    .model
-    .projects()
-    .get(&id)
-    .map_or("", |project| project.name.as_str());
+  let project = s.model.projects().get(&id);
+
+  let name = project.map_or("", |project| project.name.as_str());
 
   let help = format!("New thread in {name}");
 
@@ -322,7 +505,7 @@ fn project_row(
       .w_full()
       .h(32.0)
       .px(space::SPACE_2_5)
-      .gap(space::SPACE_2)
+      .gap(space::SPACE_2_5)
       .center_y()
       .radius(radius::SM)
       .hover_fill(p.fill_hover)
@@ -335,11 +518,11 @@ fn project_row(
       } else {
         "Hide threads"
       })
-      .child(badge(theme, name))
+      .child(el().size(ICON, ICON).center().child(badge(theme, project)))
       .child(
         text(name.to_owned())
           .font(typography::UI_STRONG)
-          .color(p.ink_secondary)
+          .color(p.ink)
           .truncate_fade()
           .grow(1.0)
           .shrink()
@@ -364,8 +547,36 @@ fn project_row(
         ),
       )
       .child(chevron)
-      .on_press(move |s: &mut State| s.fold(id)),
+      .on_press(move |s: &mut State| s.fold(id))
+      .on_secondary_press(move |_: &mut State, press, tx| {
+        project_menu(id, press, tx);
+      }),
   )
+}
+
+fn settle(theme: &Theme, id: ThreadId, uncommitted: bool) -> El {
+  let p = theme.palette;
+
+  let help = if uncommitted {
+    "Settle thread (keeps uncommitted changes)"
+  } else {
+    "Settle thread"
+  };
+
+  row()
+    .key(format!("settle-{id}"))
+    .h(20.0)
+    .px(space::SPACE_1_5)
+    .center_y()
+    .radius(radius::SM)
+    .hover_fill(p.fill_hover)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .group_opacity(0.0, 1.0)
+    .label(help)
+    .help(help)
+    .child(text("Settle").font(META).color(p.ink_secondary))
+    .on_press(move |s: &mut State| s.close(id))
+    .pin(None, Some(8.0), Some(6.0), None)
 }
 
 pub(crate) fn sidebar(
@@ -401,7 +612,11 @@ pub(crate) fn sidebar(
             })
           }
           Row::Thread(thread, status) => {
-            thread_row(s, theme, ("thread", *grouped), thread, status, now)
+            if s.grouping == Grouping::Flat {
+              thread_row(s, theme, "thread", thread, status, now)
+            } else {
+              compact_row(s, theme, thread, status, now, !*grouped)
+            }
           }
         })
       },
@@ -419,7 +634,7 @@ pub(crate) fn sidebar(
           .pb(space::SPACE_1),
       )
       .children(s.recent(true).into_iter().map(|(thread, status)| {
-        thread_row(s, theme, ("thread", false), thread, status, now)
+        thread_row(s, theme, "thread", thread, status, now)
       }));
   }
 
@@ -478,7 +693,7 @@ pub(crate) fn sidebar(
 pub(crate) fn thread_row(
   s: &State,
   theme: &Theme,
-  (prefix, grouped): (&str, bool),
+  prefix: &str,
   id: ThreadId,
   status: Status,
   now: i64,
@@ -500,69 +715,19 @@ pub(crate) fn thread_row(
 
   let selected = s.selection == Selection::Thread(id);
 
-  let project = s
-    .model
-    .projects()
-    .get(&thread.project)
-    .map_or("", |project| project.name.as_str());
+  let project = s.model.projects().get(&thread.project);
 
-  let (meta, color) = match status {
-    Status::NeedsYou => s
-      .pending(id)
-      .and_then(|(approval, _)| s.asked.get(&approval))
-      .map_or_else(
-        || (String::new(), p.ink_secondary),
-        |asked| (Elapsed::between(*asked, now).clock(), p.ink_strong),
-      ),
-    Status::Working => s
-      .running(id)
-      .and_then(|run| s.timings.get(&run))
-      .map_or_else(
-        || (String::new(), p.ink_secondary),
-        |timing| (timing.elapsed(now).clock(), p.ink_secondary),
-      ),
-    _ => (
-      Elapsed::between(s.active_at(id), now).ago(),
-      p.ink_secondary,
-    ),
-  };
-
-  let meta = if matches!(status, Status::NeedsYou | Status::Working) {
-    text(meta).font(typography::MONO_SM).color(color)
-  } else {
-    text(meta).font(META).color(color)
-  };
+  let name = project.map_or("", |project| project.name.as_str());
 
   let open = thread.state != ThreadState::Closed;
+
+  let meta = meta(s, theme, id, status, now);
 
   let meta = if open {
     meta.group_opacity(1.0, 0.0)
   } else {
     meta
   };
-
-  let help = if thread.uncommitted {
-    "Settle thread (keeps uncommitted changes)"
-  } else {
-    "Settle thread"
-  };
-
-  let settle = open.then(|| {
-    row()
-      .key(format!("settle-{id}"))
-      .h(20.0)
-      .px(space::SPACE_1_5)
-      .center_y()
-      .radius(radius::SM)
-      .hover_fill(p.fill_hover)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
-      .group_opacity(0.0, 1.0)
-      .label(help)
-      .help(help)
-      .child(text("Settle").font(META).color(p.ink_secondary))
-      .on_press(move |s: &mut State| s.close(id))
-      .pin(None, Some(8.0), Some(6.0), None)
-  });
 
   let pin = thread.pinned.then(|| {
     el()
@@ -592,25 +757,38 @@ pub(crate) fn thread_row(
     text(thread.title.clone())
       .font(TITLE)
       .color(if selected { p.ink_strong } else { p.ink })
-      .truncate_fade()
+      .truncate()
   };
 
-  let (lines, inset) = if grouped {
-    (
-      vec![
-        row()
-          .w_full()
-          .h(20.0)
-          .gap(space::SPACE_2)
-          .center_y()
-          .child(title.grow(1.0).shrink().min_w(0.0))
-          .child(meta),
-      ],
-      BADGE + space::SPACE_2,
-    )
-  } else {
-    (
-      vec![
+  let word = match status {
+    Status::Idle if thread.harness.is_none() => "New",
+    status => status.word(),
+  };
+
+  interact(
+    col()
+      .key(format!("{prefix}-{id}"))
+      .w_full()
+      .pt(space::SPACE_2_5)
+      .pb(space::SPACE_2)
+      .pl(space::SPACE_2_5 + INDENT * f32::from(depth))
+      .pr(space::SPACE_2_5)
+      .gap(space::SPACE_1)
+      .radius(radius::SM)
+      .fill(if selected {
+        p.fill_selected
+      } else {
+        Color::TRANSPARENT
+      })
+      .hover_fill(if selected {
+        p.fill_selected
+      } else {
+        p.fill_hover
+      })
+      .press_fill(p.fill_press)
+      .hover_motion(Anim::INSTANT, Anim::INSTANT)
+      .hover_group()
+      .child(
         row()
           .w_full()
           .h(16.0)
@@ -619,83 +797,46 @@ pub(crate) fn thread_row(
           .child(badge(theme, project))
           .children(pin)
           .child(
-            text(project.to_owned())
+            text(name.to_owned())
               .font(META)
               .color(p.ink_secondary)
-              .truncate_fade()
+              .truncate()
               .grow(1.0)
               .shrink()
               .min_w(0.0),
           )
           .child(meta),
-        title.w_full(),
-      ],
-      0.0,
-    )
-  };
-
-  let word = match status {
-    Status::Idle if thread.harness.is_none() => "New",
-    status => status.word(),
-  };
-
-  col()
-    .key(format!("{prefix}-{id}"))
-    .w_full()
-    .pt(space::SPACE_2_5)
-    .pb(space::SPACE_2)
-    .pl(space::SPACE_2_5 + inset + INDENT * f32::from(depth))
-    .pr(space::SPACE_2_5)
-    .gap(space::SPACE_1)
-    .radius(radius::SM)
-    .fill(if selected {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if selected {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .hover_group()
-    .children(lines)
-    .child(
-      row()
-        .w_full()
-        .h(16.0)
-        .gap(space::SPACE_1_5)
-        .center_y()
-        .child(
-          el()
-            .size(14.0, 14.0)
-            .center()
-            .child(status_glyph::status_glyph(theme, status)),
-        )
-        .child(
-          text(word)
-            .font(META)
-            .color(p.ink_secondary)
-            .truncate_fade()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0),
-        )
-        .children(
-          thread
-            .harness
-            .as_ref()
-            .map(|harness| brand::mark(theme, harness, 12.0)),
-        ),
-    )
-    .children(settle)
-    .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
-    .on_double_press(move |s: &mut State, tx: &mut Tx| {
-      s.rename(id, Place::Sidebar, tx);
-    })
-    .on_secondary_press(move |s: &mut State, press, tx| {
-      thread_menu::open(s, id, Place::Sidebar, press, tx);
-    })
+      )
+      .child(title.w_full())
+      .child(
+        row()
+          .w_full()
+          .h(16.0)
+          .gap(space::SPACE_1_5)
+          .center_y()
+          .child(
+            el()
+              .size(14.0, 14.0)
+              .center()
+              .child(status_glyph::status_glyph(theme, status)),
+          )
+          .child(
+            text(word)
+              .font(META)
+              .color(p.ink_secondary)
+              .truncate()
+              .grow(1.0)
+              .shrink()
+              .min_w(0.0),
+          )
+          .children(
+            thread
+              .harness
+              .as_ref()
+              .map(|harness| brand::mark(theme, harness, 12.0)),
+          ),
+      )
+      .children(open.then(|| settle(theme, id, thread.uncommitted))),
+    id,
+  )
 }

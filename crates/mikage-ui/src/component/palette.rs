@@ -107,11 +107,9 @@ fn item(
 
       let thread = &s.model.threads()[&id];
 
-      let project = s
-        .model
-        .projects()
-        .get(&thread.project)
-        .map_or("", |project| project.name.as_str());
+      let project = s.model.projects().get(&thread.project);
+
+      let name = project.map_or("", |project| project.name.as_str());
 
       let word = match status {
         Status::Idle if thread.harness.is_none() => "New",
@@ -126,7 +124,7 @@ fn item(
         .child(sidebar::badge(theme, project))
         .child(
           text(
-            [project, word]
+            [name, word]
               .into_iter()
               .chain(current.then_some("Current thread"))
               .filter(|part| !part.is_empty())

@@ -1202,6 +1202,34 @@ mod tests {
 
     assert_eq!(runtime.state.collapsed_projects, BTreeSet::from([site]));
 
+    let (x, y) = runtime.find(&format!("project-{site}")).unwrap();
+
+    runtime.secondary_down(x, y);
+
+    runtime.secondary_up(x, y);
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(
+      runtime
+        .popup_menu()
+        .unwrap()
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry {
+          PopupEntry::Item(item) => Some(item.title().to_owned()),
+          _ => None,
+        })
+        .collect::<Vec<String>>(),
+      ["New thread", "Copy path"],
+    );
+
+    runtime.resolve_popup(Some("new-thread")).unwrap();
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.selection, Selection::Project(site));
+
     press(&mut runtime, &format!("new-thread-{site}"));
 
     assert_eq!(runtime.state.selection, Selection::Project(site));
