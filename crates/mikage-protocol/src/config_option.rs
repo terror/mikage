@@ -8,3 +8,96 @@ pub struct ConfigOption {
   pub name: String,
   pub values: Vec<ConfigValue>,
 }
+
+impl ConfigOption {
+  pub fn ceiling<'a>(&'a self, value: &'a str) -> Option<&'a str> {
+    if !self.is_mode()
+      || self.values.iter().any(|candidate| candidate.value == value)
+    {
+      return Some(value);
+    }
+
+    let limit = Self::rank(value);
+
+    let ranked = self.values.iter().filter_map(|candidate| {
+      Some((Self::rank(&candidate.value)?, candidate.value.as_str()))
+    });
+
+    ranked
+      .clone()
+      .filter(|(access, _)| Some(*access) <= limit)
+      .max()
+      .or_else(|| ranked.min())
+      .map(|(_, value)| value)
+  }
+
+  pub fn is_mode(&self) -> bool {
+    self.category.as_deref() == Some("mode")
+  }
+
+  fn rank(mode: &str) -> Option<u8> {
+    match mode {
+      "plan" => Some(0),
+      "default" | "manual" | "read-only" => Some(1),
+      "acceptEdits" | "workspace-write" => Some(2),
+      "agent" | "auto" => Some(3),
+      "agent-full-access" | "build" | "bypassPermissions" => Some(4),
+      _ => None,
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn ceiling() {
+    #[track_caller]
+    fn case(
+      category: &str,
+      values: &[&str],
+      value: &str,
+      expected: Option<&str>,
+    ) {
+      let option = ConfigOption {
+        category: Some(category.into()),
+        current: String::new(),
+        id: "foo".into(),
+        name: "bar".into(),
+        values: values
+          .iter()
+          .map(|value| ConfigValue {
+            name: "baz".into(),
+            value: (*value).into(),
+          })
+          .collect(),
+      };
+
+      assert_eq!(option.ceiling(value), expected);
+    }
+
+    let codex = ["read-only", "workspace-write", "agent", "agent-full-access"];
+
+    case("mode", &["default", "plan"], "plan", Some("plan"));
+    case("mode", &["foo"], "foo", Some("foo"));
+    case("mode", &codex, "acceptEdits", Some("workspace-write"));
+    case(
+      "mode",
+      &codex,
+      "bypassPermissions",
+      Some("agent-full-access"),
+    );
+    case("mode", &codex, "auto", Some("agent"));
+    case("mode", &codex, "default", Some("read-only"));
+    case("mode", &codex, "plan", Some("read-only"));
+    case(
+      "mode",
+      &["default", "acceptEdits", "plan"],
+      "foo",
+      Some("plan"),
+    );
+    case("mode", &["foo", "bar"], "plan", None);
+    case("model", &["foo"], "bar", Some("bar"));
+  }
+}

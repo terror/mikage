@@ -463,7 +463,10 @@ mod tests {
     } = Acp::default()
       .open(OpenSession {
         cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
-        harness: fake("FAKE_AGENT_MODES", "1"),
+        harness: fake(
+          "FAKE_AGENT_MODES",
+          r#"{"currentModeId":"foo","availableModes":[{"id":"foo","name":"Foo"},{"id":"baz","name":"Baz"}]}"#,
+        ),
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
         mcp: None,
         resume: None,

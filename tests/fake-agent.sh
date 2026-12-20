@@ -148,7 +148,7 @@ while IFS= read -r line; do
       if [ -n "${FAKE_AGENT_ERROR:-}" ]; then
         send "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":$FAKE_AGENT_ERROR}"
       elif [ -n "${FAKE_AGENT_MODES:-}" ]; then
-        reply "$id" "{\"sessionId\":\"$session\",\"modes\":{\"currentModeId\":\"foo\",\"availableModes\":[{\"id\":\"foo\",\"name\":\"Foo\"},{\"id\":\"baz\",\"name\":\"Baz\"}]}}"
+        reply "$id" "{\"sessionId\":\"$session\",\"modes\":$FAKE_AGENT_MODES}"
       else
         reply "$id" "{\"sessionId\":\"$session\",\"configOptions\":$(options foo)}"
       fi

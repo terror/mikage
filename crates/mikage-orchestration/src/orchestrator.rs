@@ -425,7 +425,7 @@ impl Orchestrator {
 
     self.harness(&harness)?;
 
-    let (project, worktree, depth, running, parent_run) = {
+    let (project, worktree, depth, running, parent_run, mode) = {
       let state = self.0.state.borrow();
 
       let parent_run = state
@@ -447,12 +447,23 @@ impl Orchestrator {
         })
         .count();
 
+      let mode = state
+        .sessions()
+        .values()
+        .filter(|session| {
+          session.thread == parent && session.state == SessionState::Running
+        })
+        .flat_map(|session| &session.options)
+        .find(|option| option.is_mode())
+        .map(|option| (option.id.clone(), option.current.clone()));
+
       (
         thread.project,
         thread.worktree.clone(),
         Self::depth(&state, parent),
         running,
         parent_run,
+        mode,
       )
     };
 
@@ -499,15 +510,21 @@ impl Orchestrator {
 
     self.commit(Commit {
       enqueue,
-      events: vec![
-        Event::ThreadCreated {
-          id: thread,
-          parent: Some(parent),
-          pending: isolated,
-          project,
-          title: title.clone(),
-          worktree,
-        },
+      events: [Event::ThreadCreated {
+        id: thread,
+        parent: Some(parent),
+        pending: isolated,
+        project,
+        title: title.clone(),
+        worktree,
+      }]
+      .into_iter()
+      .chain(mode.map(|(option, value)| Event::ThreadConfigured {
+        id: thread,
+        option,
+        value,
+      }))
+      .chain([
         Event::RunQueued {
           attachments: Vec::new(),
           id: run,
@@ -523,7 +540,8 @@ impl Orchestrator {
           run,
           title,
         },
-      ],
+      ])
+      .collect(),
       receipt: Some(Receipt {
         command,
         response: serde_json::to_string(&response).unwrap(),
@@ -2055,11 +2073,20 @@ impl Orchestrator {
     }
 
     for (option, value) in self.thread(thread)?.config {
-      let stale = options
+      let Some(value) = options
         .iter()
-        .any(|candidate| candidate.id == option && candidate.current != value);
+        .find(|candidate| candidate.id == option)
+        .and_then(|candidate| {
+          candidate
+            .ceiling(&value)
+            .filter(|value| *value != candidate.current)
+        })
+        .map(str::to_owned)
+      else {
+        continue;
+      };
 
-      if stale && let Ok(options) = session.configure(option, value).await {
+      if let Ok(options) = session.configure(option, value).await {
         self.append(Event::SessionConfigured { id, options })?;
       }
     }
@@ -4204,6 +4231,115 @@ mod tests {
         .unwrap_err()
         .to_string(),
       format!("thread `{parent}` already has 4 running tasks"),
+    );
+  }
+
+  #[tokio::test]
+  async fn delegate_mode() {
+    let fixture = Fixture::default();
+
+    let dir = TempDir::new().unwrap();
+
+    let orchestrator = Orchestrator::open(
+      Utf8Path::from_path(dir.path()).unwrap(),
+      mikage_provider_acp::Acp::default(),
+      vec![
+        Fixture::harness(
+          "foo",
+          &[(
+            "FAKE_AGENT_MODES",
+            r#"{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]}"#,
+          )],
+        ),
+        Fixture::harness(
+          "bar",
+          &[(
+            "FAKE_AGENT_MODES",
+            r#"{"currentModeId":"agent","availableModes":[{"id":"read-only","name":"Read-only"},{"id":"agent","name":"Agent"}]}"#,
+          )],
+        ),
+      ],
+      Timing::default(),
+    )
+    .unwrap();
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let other = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    orchestrator
+      .start_session(other, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let parent = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    orchestrator
+      .configure(parent, "mode".into(), "plan".into())
+      .await
+      .unwrap();
+
+    orchestrator
+      .start_session(parent, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let children = ["foo", "bar"].map(|harness| {
+      let Response::Delegated { thread, .. } = orchestrator
+        .delegate(
+          CommandId::generate(),
+          Delegation {
+            harness: harness.parse().unwrap(),
+            parent,
+            prompt: "foo".into(),
+            title: "baz".into(),
+            workspace: Workspace::Shared,
+          },
+        )
+        .unwrap()
+      else {
+        unreachable!()
+      };
+
+      thread
+    });
+
+    let state = tokio::time::timeout(
+      Duration::from_secs(5),
+      orchestrator.state().wait_for(|state| {
+        state
+          .runs()
+          .values()
+          .filter(|run| children.contains(&run.thread))
+          .all(|run| matches!(run.state, RunState::Completed { .. }))
+      }),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .clone();
+
+    assert_eq!(
+      children.map(|child| {
+        state
+          .sessions()
+          .values()
+          .find(|session| session.thread == child)
+          .unwrap()
+          .options[0]
+          .current
+          .clone()
+      }),
+      ["plan", "read-only"],
     );
   }
 

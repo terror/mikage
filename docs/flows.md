@@ -66,8 +66,8 @@ option `foo` with values `foo` and `baz`), `session/load`,
 `session/set_config_option` and `session/cancel`, and logs each method it
 receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `FAKE_AGENT_ERROR` makes `session/new` fail with that error, and
-`FAKE_AGENT_MODES` makes `session/new` report session modes `foo` and `baz`
-instead of config options (answering `session/set_mode`). The first
+`FAKE_AGENT_MODES` makes `session/new` report it as session modes (an ACP
+`modes` object) instead of config options (answering `session/set_mode`). The first
 word of the prompt picks what it does:
 
 | Prompt | Agent does |
@@ -1333,7 +1333,8 @@ Behaviour:
   session's new options. A value the agent rejects fails with `` failed to set
   `OPTION` to `VALUE` `` after the thread choice is recorded.
 - When a later session starts, each recorded choice that differs from the
-  session's current value is applied again.
+  session's current value is applied again. A `mode` choice the session does
+  not offer is replaced by its mode ceiling (`task.delegate`).
 - Pi reports `model` (values `provider/model`), `thinking` and `mode` (`auto` or
   `manual`, see `harness.pi`).
 - An ACP agent that reports session modes but no config options gets one
@@ -1347,6 +1348,8 @@ Coverage:
 
 - `tests/thread.rs::config`
 - `crates/mikage-orchestration/src/orchestrator.rs::configure`
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_mode` (a mode the
+  session does not offer)
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-acp/src/acp.rs::modes`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
@@ -1528,6 +1531,23 @@ Behaviour:
   delegate at most 2 levels deep`) and may have at most 4 running tasks
   (``thread `ID` already has 4 running tasks``). An unknown harness fails with
   ``harness `NAME` not found``.
+- Mode ceiling: when the parent has a running session with a `mode` option
+  (category `mode`), the child records that option's current value as its own
+  choice (`thread-configured`, `harness.config`), so a child never runs with
+  more access than its parent. When the child's session starts:
+  - a value it offers is set as is;
+  - otherwise it gets the most permissive offered mode ranked at or below the
+    parent's;
+  - otherwise (the parent's value is below every offered mode, or unranked) its
+    most restrictive ranked mode;
+  - a child whose modes are all unranked, or that has no `mode` option, keeps
+    its own default.
+
+  Ranks, most restrictive first: `plan`; `default`, `manual`, `read-only`;
+  `acceptEdits`, `workspace-write`; `agent`, `auto`; `agent-full-access`,
+  `build`, `bypassPermissions`. Other values are unranked. Pi's `auto`
+  never asks but ranks with the others named `auto`. A parent without a running
+  session (a `delegate` sent by a client) sets no ceiling.
 
 Verify: a fake agent that calls the `delegate_task` MCP tool; `t list` shows the
 child and `t list --json` shows its `parent`.
@@ -1536,6 +1556,10 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_limits`
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_mode` (a `plan`
+  parent's child gets `plan` on the same harness, `read-only` on one without
+  `plan`)
+- `crates/mikage-protocol/src/config_option.rs::ceiling`
 - `crates/mikage-orchestration/src/orchestrator.rs::wait_task` (waiting for
   a task acknowledges it, so it never wakes the parent)
 - `crates/mikage-orchestration/src/orchestrator.rs::receipts` (the receipt
@@ -1810,7 +1834,8 @@ Behaviour:
   `workspace` (`shared` or `worktree`), `wait` (default false), `timeout_ms`
   (1000 to 45000, default 30000) and `request_id` (a retry with the same id from
   the same session returns the first task).
-- Runs `task.delegate`. Output: `task_id`, `thread_id`, `run_id`, `status`
+- Runs `task.delegate`, so the child runs with at most the caller's mode (the
+  mode ceiling). Output: `task_id`, `thread_id`, `run_id`, `status`
   (`running`, `completed`, `failed` or `cancelled`) and `timed_out`. Without
   `wait`, or when the wait times out, it adds `next`: `The result arrives in
   this thread as a new message when the task finishes. Keep working or end your
