@@ -3,17 +3,40 @@ Changelog
 
 ## [0.1.0](https://github.com/terror/mikage/releases/tag/0.1.0) - 2026-12-20
 
-### Added
+### Threads
 
-- Run Claude Code, Codex, pi, Cursor, OpenCode and other ACP harnesses, each
-  thread in its own git worktree
-- Record everything in an event log that survives restarts and upgrades
+- Run Claude Code, Codex, pi, Antigravity, Cursor, Kiro, OpenCode and other ACP
+  harnesses, each thread in its own git worktree
+- Start threads in a project from any branch or commit, or without a project
+- Queue and steer prompts, stop and retry runs, and attach files and images
 - Approve, deny and answer agent requests from the transcript
-- Review a thread's changes in the diff panel, then commit and push them
+- Pick each harness's model, reasoning and mode, and sign in to harnesses from
+  the app
+- Title threads from their first prompt and summarize finished stretches of work
 - Checkpoint runs and rewind a thread to any of them
-- Queue and steer prompts, and attach files and images
+- Fork a thread from a response into its own worktree
+- Let agents delegate to and message their parent and child threads over MCP
+
+### Review
+
+- Review a thread's changes, whole or per turn, in the diff panel
+- Commit and push with generated commit messages, and open pull requests through
+  `gh`
 - Run a shell in the thread's worktree from the terminal drawer
-- Schedule prompts with automations
-- Let agents message their parent and child threads over MCP
-- Drive everything from the `mikage` CLI: `thread`, `automation` and `config`
-- Find threads, projects and actions from the command palette
+
+### Organize
+
+- See working and waiting threads in the sidebar and the inbox, with desktop
+  notifications
+- Pin, rename, archive, snooze and delete threads, with undo
+- Find threads, projects and actions from the command palette, and text in a
+  thread with ⌘F
+- Schedule prompts with automations, each run in its own thread
+
+### Platform
+
+- Record everything in an event log that survives restarts and upgrades
+- Drive everything from the `mikage` CLI: `run`, `thread`, `automation` and
+  `config`
+- Configure harnesses in `harnesses.toml`
+- Ship the desktop app as a macOS disk image and Linux binaries
