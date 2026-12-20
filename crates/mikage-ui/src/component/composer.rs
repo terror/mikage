@@ -1,8 +1,14 @@
 use super::*;
 
+const ATTACHED: f32 = 110.0;
+
 const DESCRIBE: &str = "Describe what should run and when…";
 
 const PLACEHOLDER: &str = "Ask anything. @ files, / commands";
+
+const QUEUE: f32 = 104.0;
+
+const SHELF: usize = 4;
 
 pub(crate) const WIDTH: f32 = 652.0;
 
@@ -148,7 +154,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   let staged = s.staged();
 
   let attachments = (!staged.is_empty()).then(|| {
-    col()
+    let list = col()
       .key("attachments")
       .w_full()
       .gap(space::SPACE_1)
@@ -199,7 +205,16 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
               .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
               .on_press(move |s: &mut State| s.detach(&removed)),
           )
-      }))
+      }));
+
+    if staged.len() > SHELF {
+      list
+        .h(ATTACHED)
+        .scroll(ScrollSpec::default())
+        .scroll_edge_fade(space::SPACE_6)
+    } else {
+      list
+    }
   });
 
   let field = text_input(edit, typography::BODY)
@@ -208,6 +223,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .placeholder(placeholder, p.ink_tertiary)
     .color(p.ink)
     .w_full()
+    .wrap_anywhere()
     .return_inserts_newline(s.send_key == SendKey::CommandEnter)
     .on_edit(edited)
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
@@ -634,8 +650,10 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       )
   });
 
+  let count = queued.len();
+
   let rows = queued.into_iter().map(|(run, data)| {
-    let prompt = data.prompt.lines().next().unwrap_or_default().to_owned();
+    let prompt = line::flatten(&data.prompt);
 
     row()
       .key(format!("queued-{run}"))
@@ -684,6 +702,21 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       )
   });
 
+  let rows = col()
+    .key("queued-rows")
+    .w_full()
+    .gap(space::SPACE_0_5)
+    .children(rows);
+
+  let rows = if count > SHELF {
+    rows
+      .h(QUEUE)
+      .scroll(ScrollSpec::default())
+      .scroll_edge_fade(space::SPACE_6)
+  } else {
+    rows
+  };
+
   Some(
     col()
       .key("queued")
@@ -692,7 +725,7 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       .mb(space::SPACE_2)
       .gap(space::SPACE_0_5)
       .children(paused)
-      .children(rows),
+      .child(rows),
   )
 }
 

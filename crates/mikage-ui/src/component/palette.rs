@@ -297,7 +297,8 @@ fn item(
                 .font(typography::CAPTION)
                 .color(p.ink_tertiary)
                 .truncate_fade()
-                .shrink()
+                .flex_basis(0.0)
+                .grow(1.0)
                 .min_w(0.0)
             })),
         )
