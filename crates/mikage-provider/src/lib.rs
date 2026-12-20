@@ -12,7 +12,9 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, BTreeSet},
     fs, io,
+    os::unix::process::CommandExt,
     pin::Pin,
+    process::{Child, Command, Stdio},
   },
   tokio::sync::mpsc,
 };
@@ -24,8 +26,8 @@ pub use self::{
   capabilities::Capabilities, capability::Capability, content::Content,
   driver::Driver, driver_kind::DriverKind, error::Error, harness::Harness,
   instructions::Instructions, mcp::Mcp, open_session::OpenSession,
-  opened::Opened, provider_event::ProviderEvent, session::Session,
-  turn_input::TurnInput, turn_outcome::TurnOutcome,
+  opened::Opened, process_group::ProcessGroup, provider_event::ProviderEvent,
+  session::Session, turn_input::TurnInput, turn_outcome::TurnOutcome,
 };
 
 mod capabilities;
@@ -41,6 +43,7 @@ mod instructions;
 mod mcp;
 mod open_session;
 mod opened;
+mod process_group;
 mod provider_event;
 mod session;
 mod turn_input;

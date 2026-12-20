@@ -58,6 +58,7 @@ word of the prompt picks what it does:
 | --- | --- |
 | anything else | message `bar`, `end_turn` |
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
+| `hang` | starts `sleep 60` in the background, message `hang PID CHILD` with both process ids, then waits for the child without reading its input |
 | `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
 | `expire` | permission `bar`, then `end_turn` without waiting |
 | `tool` | writes `bar` to `foo` in its working directory, reports an edit tool call with the diff, `end_turn` |
@@ -287,10 +288,16 @@ Behaviour:
 - Effects (`worktree.add`, `worktree.remove`, turn starts) that were in flight
   go back to pending and run again, so a thread created just before a crash
   still gets its worktree.
+- `serve` starts every harness process (ACP agents and pi) in one process
+  group, held open by a watchdog `sh` that reads a pipe from `serve`. When
+  `serve` exits for any reason, `SIGKILL` included, the pipe closes and the
+  watchdog kills the group, so no harness, or process a harness started
+  without leaving its group, outlives the server.
 
 Verify: `t send $THREAD ask`, kill `serve` while the approval waits, restart
 it, then `t show THREAD` ends with `[failed: server restarted]` and no
-approval line.
+approval line. `t send $THREAD hang`, `kill -9` `serve`; both process ids in
+the `hang` message are gone.
 
 Coverage:
 
@@ -301,6 +308,10 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
 - `crates/mikage-storage/src/store.rs::reopen`
+- `tests/restart.rs::orphans` (`SIGKILL` mid-run leaves no agent process)
+- `crates/mikage-provider/src/process_group.rs::drop`
+- `crates/mikage-provider-acp/src/agent.rs::group`
+- `crates/mikage-provider-pi/src/rpc.rs::group`
 
 **`storage.integrity`** Reject invalid events and unknown schemas.
 
@@ -2346,31 +2357,28 @@ The tag says which layer should cover each one.
 2. `server.subscribe` [unit, e2e]: a subscriber that falls 1024 events behind is
    disconnected and nothing resubscribes; the fake agent's `flood N` prompt
    produces the load, but no test drives it.
-3. `server.recover` [e2e]: agent processes of a killed `serve` are orphaned;
-   the fake agent exits when its stdin closes, so the restart tests cannot see
-   it.
-4. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup command
+3. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup command
    should fail the next send with ``worktree for thread `ID` failed: MESSAGE``;
    `.mikage.toml` setup has no e2e test.
-5. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]: these
+4. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]: these
    tools are tested against the orchestrator, not through an agent calling
    `mcp.listener`; `tests/mcp.rs::mcp` shows the fake agent's `mcp TOOL`
    prompt can. `mcp-bridge` has no e2e test.
-6. `cli.run` [e2e]: the approval prompt on stdin and Ctrl-C.
-7. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are asserted
+5. `cli.run` [e2e]: the approval prompt on stdin and Ctrl-C.
+6. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are asserted
    only across a restart.
-8. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
+7. `app.composer.submit`, `app.composer.branch`, `project.branches` [unit, UI
    script]: creating a thread from the hero, with a base branch and picker
    choices, and `Repository::branches` ordering and filtering.
-9. `approval.question` [e2e]: ACP permission requests carry no text input, so
+8. `approval.question` [e2e]: ACP permission requests carry no text input, so
    the fake agent cannot ask a question; only Pi and UI unit tests do.
-10. `app.unread` [unit]: the app sends `view-thread` once per run, only while
-    focused and connected.
-11. `app.details` [UI script]: the details card, editor chooser, branch copy,
+9. `app.unread` [unit]: the app sends `view-thread` once per run, only while
+   focused and connected.
+10. `app.details` [UI script]: the details card, editor chooser, branch copy,
     commit options and changes toggle.
-12. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
+11. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]: `--base`,
     `--json` and the error messages.
-13. `server.serve` [e2e]: default addresses and `failed to bind`.
-14. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
-15. `app.notify` [unit]: the dock badge count and notification clicks.
-16. `cli.mcp-bridge` [e2e]: the missing-variable errors.
+12. `server.serve` [e2e]: default addresses and `failed to bind`.
+13. `harness.pi` [unit]: manual mode, and the `select` and `input` dialogs.
+14. `app.notify` [unit]: the dock badge count and notification clicks.
+15. `cli.mcp-bridge` [e2e]: the missing-variable errors.

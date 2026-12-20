@@ -88,7 +88,7 @@ impl Default for Fixture {
 
     let orchestrator = Orchestrator::open(
       &data,
-      Acp,
+      Acp::default(),
       vec![
         Self::harness("foo", &[]),
         Self::harness("bar", &[]),

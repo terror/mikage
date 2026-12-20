@@ -1,7 +1,9 @@
 use super::*;
 
 #[derive(Default)]
-pub struct Acp;
+pub struct Acp {
+  group: Option<Arc<ProcessGroup>>,
+}
 
 impl Acp {
   const MCP: &'static str = "mikage";
@@ -31,11 +33,17 @@ impl Acp {
   }
 
   pub async fn connect(
+    &self,
     harness: &Harness,
     stderr: impl Into<Stdio>,
   ) -> Result<Connection> {
-    let agent =
-      Agent::spawn(&harness.program, &harness.args, &harness.env, stderr)?;
+    let agent = Agent::spawn(
+      &harness.program,
+      &harness.args,
+      &harness.env,
+      stderr,
+      self.group.as_deref(),
+    )?;
 
     let response = agent
       .client
@@ -86,10 +94,15 @@ impl Acp {
     )
   }
 
-  async fn probe(harness: Harness) -> Probe {
+  #[must_use]
+  pub fn new(group: Arc<ProcessGroup>) -> Self {
+    Self { group: Some(group) }
+  }
+
+  async fn ready(&self, harness: Harness) -> Probe {
     let error = match tokio::time::timeout(
       Self::PROBE_TIMEOUT,
-      Self::connect(&harness, Stdio::null()),
+      self.connect(&harness, Stdio::null()),
     )
     .await
     {
@@ -117,7 +130,7 @@ impl Acp {
     }
   }
 
-  async fn start(request: OpenSession) -> Result<Opened> {
+  async fn start(&self, request: OpenSession) -> Result<Opened> {
     let log = File::create(&request.log).context(error::LogCreate {
       path: request.log.clone(),
     })?;
@@ -126,7 +139,7 @@ impl Acp {
       mut agent,
       capabilities,
       ..
-    } = Self::connect(&request.harness, log).await?;
+    } = self.connect(&request.harness, log).await?;
 
     let instructions = request.mcp.as_ref().map(|mcp| mcp.instructions.clone());
 
@@ -192,7 +205,7 @@ impl Driver for Acp {
     Box::pin(async move {
       let harness = request.harness.name.clone();
 
-      match Self::start(request).await {
+      match self.start(request).await {
         Err(error) if error.unauthenticated() => {
           mikage_provider::error::Unauthenticated { harness }.fail()
         }
@@ -204,7 +217,7 @@ impl Driver for Acp {
   }
 
   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
-    Box::pin(Self::probe(harness.clone()))
+    Box::pin(self.ready(harness.clone()))
   }
 }
 
@@ -281,7 +294,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     mikage_provider::conformance(
-      &Acp,
+      &Acp::default(),
       OpenSession {
         cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
         harness: initialize(
@@ -297,7 +310,8 @@ mod tests {
 
   #[tokio::test]
   async fn connect() {
-    let connection = Acp::connect(
+    let connection = Acp::default()
+      .connect(
       &initialize(
         r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
       ),
@@ -323,7 +337,7 @@ mod tests {
         mut events,
         session,
         ..
-      } = Acp
+      } = Acp::default()
         .open(OpenSession {
           cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
           harness: Harness {
@@ -373,7 +387,7 @@ mod tests {
   async fn open_unauthenticated() {
     let dir = TempDir::new().unwrap();
 
-    let error = Acp
+    let error = Acp::default()
       .open(OpenSession {
         cwd: "/".into(),
         harness: fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
@@ -391,7 +405,7 @@ mod tests {
   #[tokio::test]
   async fn probe() {
     assert_eq!(
-      Acp
+      Acp::default()
         .probe(&initialize(
           r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"}]}"#,
         ))
@@ -409,7 +423,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp
+      Acp::default()
         .probe(&Harness {
           program: "/foo".into(),
           ..initialize("{}")
@@ -431,7 +445,7 @@ mod tests {
   async fn open_error() {
     let dir = TempDir::new().unwrap();
 
-    let error = Acp
+    let error = Acp::default()
       .open(OpenSession {
         cwd: "/".into(),
         harness: initialize(r#"{"protocolVersion":0}"#),

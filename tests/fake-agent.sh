@@ -94,6 +94,11 @@ start() {
       done
       finish end_turn
       ;;
+    hang)
+      sleep 60 &
+      chunk "hang $$ $!"
+      wait
+      ;;
     link)
       chunk "$(printf '%s\n' "$line" | grep -oE '"uri":"[^"]*"' | sed -E 's/^"uri":"(.*)"$/\1/' | paste -sd ' ' -)"
       finish end_turn

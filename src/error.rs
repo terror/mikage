@@ -70,6 +70,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_orchestration::Error,
   },
+  #[snafu(display("failed to start harness process group"))]
+  ProcessGroup {
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

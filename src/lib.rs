@@ -17,7 +17,7 @@ use {
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Harness, Instructions, Mcp, OpenSession,
-    Opened,
+    Opened, ProcessGroup,
   },
   mikage_provider_acp::Acp,
   mikage_provider_pi::Pi,

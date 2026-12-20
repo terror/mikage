@@ -111,8 +111,11 @@ impl Rpc {
     env: &BTreeMap<String, String>,
     cwd: &Path,
     stderr: impl Into<Stdio>,
+    group: Option<&ProcessGroup>,
   ) -> Result<(Self, mpsc::UnboundedReceiver<Record>)> {
-    let mut child = Command::new(&harness.program)
+    let mut command = Command::new(&harness.program);
+
+    command
       .args(&harness.args)
       .args(args)
       .envs(&harness.env)
@@ -121,11 +124,15 @@ impl Rpc {
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
       .stderr(stderr)
-      .kill_on_drop(true)
-      .spawn()
-      .context(error::Spawn {
-        program: harness.program.clone(),
-      })?;
+      .kill_on_drop(true);
+
+    if let Some(group) = group {
+      command.process_group(group.id());
+    }
+
+    let mut child = command.spawn().context(error::Spawn {
+      program: harness.program.clone(),
+    })?;
 
     let pending = Pending::default();
 
@@ -148,5 +155,45 @@ impl Rpc {
       },
       receiver,
     ))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*,
+    mikage_protocol::Exposure,
+    mikage_provider::{DriverKind, Instructions},
+    std::os::unix::process::ExitStatusExt,
+  };
+
+  #[tokio::test]
+  async fn group() {
+    let group = ProcessGroup::new().unwrap();
+
+    let (rpc, _records) = Rpc::spawn(
+      &Harness {
+        args: vec!["60".into()],
+        driver: DriverKind::Pi,
+        env: BTreeMap::new(),
+        exposure: Exposure::Direct,
+        instructions: Instructions::Prompt,
+        name: "foo".parse().unwrap(),
+        program: "sleep".into(),
+      },
+      &[],
+      &BTreeMap::new(),
+      Path::new("/"),
+      Stdio::null(),
+      Some(&group),
+    )
+    .unwrap();
+
+    drop(group);
+
+    assert_eq!(
+      rpc.child.lock().await.wait().await.unwrap().signal(),
+      Some(9),
+    );
   }
 }

@@ -153,6 +153,24 @@ impl Server {
       .unwrap()
   }
 
+  pub(crate) fn poll<T>(&self, mut f: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+
+    loop {
+      if let Some(value) = f() {
+        return value;
+      }
+
+      assert!(
+        start.elapsed() < Duration::from_secs(8),
+        "{}",
+        fs::read_to_string(&self.log).unwrap(),
+      );
+
+      std::thread::sleep(Duration::from_millis(10));
+    }
+  }
+
   pub(crate) fn restart(&mut self) {
     self.child.kill().unwrap();
 
@@ -160,6 +178,15 @@ impl Server {
 
     (self.address, self.child) =
       Self::serve(&self.data, &self.log, &self.address);
+  }
+
+  pub(crate) fn running(pid: &str) -> bool {
+    Command::new("kill")
+      .args(["-0", pid])
+      .stderr(Stdio::null())
+      .status()
+      .unwrap()
+      .success()
   }
 
   fn serve(data: &Path, log: &Path, address: &str) -> (String, Child) {

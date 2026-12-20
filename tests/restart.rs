@@ -1,6 +1,31 @@
 use super::*;
 
 #[test]
+fn orphans() {
+  let mut server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  server.thread(&["send", &thread, "hang"]);
+
+  let pids = server.poll(|| {
+    server.thread(&["show", &thread]).lines().find_map(|line| {
+      line
+        .strip_prefix("hang ")
+        .map(|pids| pids.split(' ').map(str::to_owned).collect::<Vec<String>>())
+    })
+  });
+
+  assert_eq!(pids.len(), 2);
+
+  assert!(pids.iter().all(|pid| Server::running(pid)));
+
+  server.restart();
+
+  server.poll(|| (!pids.iter().any(|pid| Server::running(pid))).then_some(()));
+}
+
+#[test]
 fn restart() {
   let mut server = Server::new();
 

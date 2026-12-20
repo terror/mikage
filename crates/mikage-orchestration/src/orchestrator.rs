@@ -2290,11 +2290,12 @@ mod tests {
 
     drop(store);
 
-    let state = Orchestrator::open(data, mikage_provider_acp::Acp, Vec::new())
-      .unwrap()
-      .state()
-      .borrow()
-      .clone();
+    let state =
+      Orchestrator::open(data, mikage_provider_acp::Acp::default(), Vec::new())
+        .unwrap()
+        .state()
+        .borrow()
+        .clone();
 
     assert_eq!(
       state.runs()[&run].state,
@@ -2358,7 +2359,7 @@ mod tests {
 
     tokio::time::timeout(
       Duration::from_secs(5),
-      Orchestrator::open(data, mikage_provider_acp::Acp, Vec::new())
+      Orchestrator::open(data, mikage_provider_acp::Acp::default(), Vec::new())
         .unwrap()
         .state()
         .wait_for(|state| {
@@ -3958,7 +3959,7 @@ mod tests {
 
     let orchestrator = Orchestrator::open(
       Utf8Path::from_path(dir.path()).unwrap(),
-      mikage_provider_acp::Acp,
+      mikage_provider_acp::Acp::default(),
       vec![Fixture::harness(
         "foo",
         &[(

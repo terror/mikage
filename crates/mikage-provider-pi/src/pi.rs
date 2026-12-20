@@ -1,7 +1,9 @@
 use super::*;
 
 #[derive(Default)]
-pub struct Pi;
+pub struct Pi {
+  group: Option<Arc<ProcessGroup>>,
+}
 
 impl Pi {
   const EXTENSION: &'static str = include_str!("extension.ts");
@@ -68,6 +70,11 @@ impl Pi {
     model.into_iter().chain([thinking, mode]).collect()
   }
 
+  #[must_use]
+  pub fn new(group: Arc<ProcessGroup>) -> Self {
+    Self { group: Some(group) }
+  }
+
   pub(crate) async fn options(
     rpc: &Rpc,
     mode: &str,
@@ -90,7 +97,7 @@ impl Pi {
     ))
   }
 
-  async fn probe(harness: Harness) -> Probe {
+  async fn ready(&self, harness: Harness) -> Probe {
     let version = tokio::time::timeout(
       Self::PROBE_TIMEOUT,
       Command::new(&harness.program)
@@ -116,6 +123,7 @@ impl Pi {
         &BTreeMap::new(),
         &std::env::temp_dir(),
         Stdio::null(),
+        self.group.as_deref(),
       )?;
 
       let state = rpc.request::<State>("get_state", json!({})).await;
@@ -162,7 +170,7 @@ impl Pi {
     }
   }
 
-  async fn start(request: OpenSession) -> Result<Opened> {
+  async fn start(&self, request: OpenSession) -> Result<Opened> {
     let extension = request.log.with_extension("ts");
 
     std::fs::write(&extension, Self::EXTENSION).context(
@@ -203,6 +211,7 @@ impl Pi {
       &env,
       request.cwd.as_std_path(),
       log,
+      self.group.as_deref(),
     )?;
 
     let state = rpc.request::<State>("get_state", json!({})).await?;
@@ -247,7 +256,7 @@ impl Driver for Pi {
     Box::pin(async move {
       let harness = request.harness.name.clone();
 
-      match Self::start(request).await {
+      match self.start(request).await {
         Err(Error::NoModel { .. }) => {
           mikage_provider::error::Unauthenticated { harness }.fail()
         }
@@ -259,7 +268,7 @@ impl Driver for Pi {
   }
 
   fn probe(&self, harness: &Harness) -> BoxFuture<'_, Probe> {
-    Box::pin(Self::probe(harness.clone()))
+    Box::pin(self.ready(harness.clone()))
   }
 }
 
@@ -362,7 +371,7 @@ mod tests {
   async fn commands() {
     let dir = TempDir::new().unwrap();
 
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+    let mut opened = Pi::default().open(open(&dir, "foo")).await.unwrap();
 
     assert_eq!(
       opened.events.recv().await.unwrap(),
@@ -387,7 +396,7 @@ mod tests {
   async fn conformance() {
     let dir = TempDir::new().unwrap();
 
-    mikage_provider::conformance(&Pi, open(&dir, "foo")).await;
+    mikage_provider::conformance(&Pi::default(), open(&dir, "foo")).await;
   }
 
   #[tokio::test]
@@ -395,7 +404,12 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     assert_eq!(
-      Pi.open(open(&dir, "")).await.err().unwrap().to_string(),
+      Pi::default()
+        .open(open(&dir, ""))
+        .await
+        .err()
+        .unwrap()
+        .to_string(),
       "`foo` is not signed in",
     );
   }
@@ -403,7 +417,7 @@ mod tests {
   #[tokio::test]
   async fn probe() {
     assert_eq!(
-      Pi.probe(&fake("foo")).await,
+      Pi::default().probe(&fake("foo")).await,
       Probe {
         auth: Vec::new(),
         message: None,
@@ -413,7 +427,7 @@ mod tests {
     );
 
     assert_eq!(
-      Pi.probe(&fake("")).await.status,
+      Pi::default().probe(&fake("")).await.status,
       ProbeStatus::Unauthenticated
     );
   }
