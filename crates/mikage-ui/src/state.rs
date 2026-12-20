@@ -1885,7 +1885,7 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn restore(&mut self, path: Utf8PathBuf) {
-    match Preferences::load(&path) {
+    match Preferences::load(&path, &Preferences::of(self)) {
       Ok(Some(preferences)) => preferences.apply(self),
       Ok(None) => {}
       Err(error) => self.error = Some(error.to_string()),
@@ -1896,7 +1896,7 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn restore_drafts(&mut self, path: Utf8PathBuf) {
-    match Drafts::load(&path) {
+    match Drafts::load(&path, &Drafts::of(self)) {
       Ok(Some(drafts)) => drafts.apply(self),
       Ok(None) => {}
       Err(error) => self.error = Some(error.to_string()),

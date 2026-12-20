@@ -114,14 +114,16 @@ mod tests {
       .unwrap()
       .join("foo/bar.json");
 
-    assert_eq!(Preferences::load(&path).unwrap(), None);
+    let base = Preferences::of(&State::new());
+
+    assert_eq!(Preferences::load(&path, &base).unwrap(), None);
 
     let parent = path.parent().unwrap();
 
     std::fs::create_dir(parent).unwrap();
 
     assert_eq!(
-      Preferences::load(parent).unwrap_err().to_string(),
+      Preferences::load(parent, &base).unwrap_err().to_string(),
       format!("failed to read settings `{parent}`"),
     );
 
@@ -176,12 +178,27 @@ mod tests {
       "#},
     );
 
-    assert_eq!(Preferences::load(&path).unwrap(), Some(preferences));
+    assert_eq!(
+      Preferences::load(&path, &base).unwrap(),
+      Some(preferences.clone()),
+    );
 
-    std::fs::write(&path, "{}").unwrap();
+    std::fs::write(&path, r#"{"wrap": true}"#).unwrap();
 
     assert_eq!(
-      Preferences::load(&path).unwrap_err().to_string(),
+      Preferences::load(&path, &preferences).unwrap(),
+      Some(Preferences {
+        wrap: true,
+        ..preferences.clone()
+      }),
+    );
+
+    std::fs::write(&path, "[]").unwrap();
+
+    assert_eq!(
+      Preferences::load(&path, &preferences)
+        .unwrap_err()
+        .to_string(),
       format!("failed to parse settings `{path}`"),
     );
   }

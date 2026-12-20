@@ -2950,8 +2950,10 @@ Behaviour:
   them at launch: the color scheme, the editor (by name), the send shortcut,
   whether the sidebar, thread details and diff panel are shown, the sidebar's
   and diff panel's widths (once a drag ends), and the diff panel's split, wrap
-  and whitespace toggles. A file that does not parse shows ``failed to parse
-  settings `PATH` `` and is replaced on the next change. Scenes and the web demo
+  and whitespace toggles. A setting missing from the file keeps its default, so
+  a file written before a setting existed still loads. A file that does not
+  parse shows ``failed to parse settings `PATH` `` and is replaced on the next
+  change. Scenes and the web demo
   keep settings in memory.
 
 Verify: `--scene settings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, tap

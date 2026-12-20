@@ -90,7 +90,7 @@ use {
     syntax::{Syntax, SyntaxTheme},
   },
   serde::{Deserialize, Serialize},
-  serde_json::{Value, json},
+  serde_json::{Map, Value, json},
   std::{
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},

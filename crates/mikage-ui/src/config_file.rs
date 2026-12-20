@@ -5,7 +5,7 @@ pub(crate) trait ConfigFile: DeserializeOwned + Serialize {
 
   const NAME: &'static str;
 
-  fn load(path: &Utf8Path) -> Result<Option<Self>> {
+  fn load(path: &Utf8Path, base: &Self) -> Result<Option<Self>> {
     let json = match std::fs::read_to_string(path) {
       Ok(json) => json,
       Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -17,12 +17,23 @@ pub(crate) trait ConfigFile: DeserializeOwned + Serialize {
       }
     };
 
-    serde_json::from_str(&json)
-      .map(Some)
-      .context(error::ConfigParse {
-        name: Self::NAME,
-        path,
-      })
+    let context = error::ConfigParse {
+      name: Self::NAME,
+      path,
+    };
+
+    let base = serde_json::to_value(base)
+      .and_then(serde_json::from_value::<Map<String, Value>>)
+      .context(context)?;
+
+    let file =
+      serde_json::from_str::<Map<String, Value>>(&json).context(context)?;
+
+    serde_json::from_value(Value::Object(
+      base.into_iter().chain(file).collect(),
+    ))
+    .map(Some)
+    .context(context)
   }
 
   fn path() -> Result<Utf8PathBuf> {
