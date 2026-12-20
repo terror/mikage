@@ -2659,7 +2659,8 @@ Behaviour:
 - `run-ID/footer` explains unusual endings: `Stopped`, `Hit the token limit`,
   `Hit the turn limit`, `Ended` and `The model declined`. Failed runs show
   `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
-  `run-ID/copy`. Cancelled and queued runs show `run-ID/note`.
+  `run-ID/copy`. Cancelled runs show `run-ID/note`; queued runs are left
+  out of the transcript and listed above the composer (`app.composer.queue`).
 - Hovering a user bubble reveals `run-ID/actions`: the time it was sent
   (`stamp`, the full date on hover), `run-ID/edit` (`Edit from here`,
   `app.rewind`) and `run-ID/copy-prompt`. Rewound runs are hidden. Hovering a finished run's last message reveals

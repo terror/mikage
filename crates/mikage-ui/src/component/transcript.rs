@@ -546,10 +546,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     RunState::Cancelled => {
       body = body.child(note(theme, "Cancelled").key(format!("run-{id}/note")));
     }
-    RunState::Queued => {
-      body = body.child(note(theme, "Queued").key(format!("run-{id}/note")));
-    }
-    RunState::Running => {}
+    RunState::Queued | RunState::Running => {}
   }
 
   let head = match run.origin {
@@ -677,11 +674,9 @@ pub(crate) fn transcript(
   now: i64,
   inset: f32,
 ) -> El {
-  let runs = s
-    .model
-    .runs()
-    .iter()
-    .filter(|(_, run)| run.thread == thread && !run.rewound);
+  let runs = s.model.runs().iter().filter(|(_, run)| {
+    run.thread == thread && !run.rewound && run.state != RunState::Queued
+  });
 
   col()
     .key("transcript")

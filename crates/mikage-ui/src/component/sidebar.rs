@@ -159,7 +159,7 @@ fn footer(s: &State, theme: &Theme) -> El {
     .w_full()
     .px(space::SPACE_2)
     .pb(space::SPACE_2)
-    .child(
+    .children((closed > 0).then(|| {
       row()
         .key("settled")
         .w_full()
@@ -189,8 +189,8 @@ fn footer(s: &State, theme: &Theme) -> El {
             chevron
           }
         })
-        .on_press(|s: &mut State| s.settled = s.settled.toggle()),
-    )
+        .on_press(|s: &mut State| s.settled = s.settled.toggle())
+    }))
     .child(
       row()
         .key("sidebar-footer")
