@@ -1459,7 +1459,7 @@ Desktop app
 -----------
 
 The desktop app, `mikage-ui`, is a client of the same protocol. Its surfaces are
-specified in `design/parity.md`; the entries below list the behaviour it
+specified in `docs/parity.md`; the entries below list the behaviour it
 guarantees. Element keys are given in backticks; `ID` stands for a thread, run
 or approval id. `--scene` starts from seeded state for screenshots and does not
 talk to a server.
