@@ -3003,6 +3003,17 @@ impl Orchestrator {
     harness: &HarnessName,
   ) -> Result<SessionId> {
     self
+      .start_session_until(thread, harness, std::future::pending())
+      .await
+  }
+
+  async fn start_session_until(
+    &self,
+    thread: ThreadId,
+    harness: &HarnessName,
+    abandon: impl Future<Output = ()>,
+  ) -> Result<SessionId> {
+    self
       .0
       .state
       .subscribe()
@@ -3056,21 +3067,26 @@ impl Orchestrator {
 
     let id = SessionId::generate();
 
-    let opened = self
-      .0
-      .driver
-      .open(OpenSession {
-        cwd: worktree,
-        harness: harness.clone(),
-        log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
-        mcp: self
-          .0
-          .tools
-          .get()
-          .map(|tools| tools.issue(project, thread, id, &harness)),
-        resume,
-      })
-      .await;
+    let open = self.0.driver.open(OpenSession {
+      cwd: worktree,
+      harness: harness.clone(),
+      log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
+      mcp: self
+        .0
+        .tools
+        .get()
+        .map(|tools| tools.issue(project, thread, id, &harness)),
+      resume,
+    });
+
+    let opened = tokio::select! {
+      opened = open => opened,
+      () = abandon => {
+        self.revoke(id);
+
+        return error::SessionAbandoned { thread }.fail();
+      }
+    };
 
     if opened.is_err() {
       self.revoke(id);
@@ -3175,22 +3191,33 @@ impl Orchestrator {
       .await
       .ok();
 
-    {
+    let first = {
       let state = self.0.state.borrow();
 
-      if state.queue(thread).is_empty()
-        || state
-          .threads()
-          .get(&thread)
-          .is_some_and(|thread| thread.paused)
+      if state
+        .threads()
+        .get(&thread)
+        .is_some_and(|thread| thread.paused)
       {
         return Vec::new();
       }
-    }
+
+      let Some(first) = state.queue(thread).first().map(|(id, _)| *id) else {
+        return Vec::new();
+      };
+
+      first
+    };
 
     let session = match self.live(thread) {
       Some(session) => Ok(session),
-      None => self.start_session(thread, harness).await,
+      None => match self
+        .start_session_until(thread, harness, self.withdrawn(first))
+        .await
+      {
+        Err(Error::SessionAbandoned { .. }) => return Vec::new(),
+        session => session,
+      },
     };
 
     let Some((run, prompt, attachments)) = self
@@ -3808,6 +3835,21 @@ impl Orchestrator {
         && run.state == RunState::Queued
         && run.origin == Origin::Automation { automation: id }
     })
+  }
+
+  async fn withdrawn(&self, run: RunId) {
+    self
+      .0
+      .state
+      .subscribe()
+      .wait_for(|state| {
+        state
+          .runs()
+          .get(&run)
+          .is_none_or(|run| run.state != RunState::Queued)
+      })
+      .await
+      .ok();
   }
 
   async fn work(self) {
@@ -4440,6 +4482,97 @@ mod tests {
     assert!(worktree.join(".git").is_file());
 
     assert_eq!(state.runs()[&run].state, RunState::Queued);
+  }
+
+  #[tokio::test]
+  async fn abandon() {
+    let dir = TempDir::new().unwrap();
+
+    let root = Utf8Path::from_path(dir.path()).unwrap();
+
+    let fifo = root.join("foo");
+
+    let ready = root.join("bar");
+
+    assert!(
+      std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success()
+    );
+
+    let fixture = Fixture::open(
+      Acp::default(),
+      vec![Harness {
+        args: vec![
+          "-c".into(),
+          format!(
+            "[ -e {ready} ] || {{ echo > {fifo}; exec sleep 60; }}\n{}",
+            Fixture::AGENT,
+          ),
+        ],
+        ..Fixture::harness("foo", &[])
+      }],
+      Timing::default(),
+    );
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let send = |text: &str| {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
+    };
+
+    let first = send("baz").await.unwrap();
+
+    tokio::task::spawn_blocking(move || std::fs::read(fifo))
+      .await
+      .unwrap()
+      .unwrap();
+
+    std::fs::write(&ready, "").unwrap();
+
+    orchestrator.cancel(first).await.unwrap();
+
+    let second = send("baz").await.unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        !matches!(
+          state.runs()[&second].state,
+          RunState::Queued | RunState::Running
+        )
+      })
+      .await;
+
+    assert_eq!(state.runs()[&first].state, RunState::Cancelled);
+
+    assert_eq!(
+      state.runs()[&second].state,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+    );
   }
 
   #[tokio::test]

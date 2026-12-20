@@ -1582,7 +1582,9 @@ Behaviour:
 
 - `cancel {run}` on a queued run marks it `cancelled` at once; it never starts.
   A queued steer is also withdrawn from the live session holding it
-  (`run.steer`).
+  (`run.steer`). If the run was waiting for its session to start, the start is
+  abandoned and the agent stopped, so the next run starts a fresh session
+  instead of waiting behind an agent that never answers.
 - On a running run it declines every pending approval of the session, then
   asks the agent to stop (ACP `session/cancel`, Pi `abort`); the run then completes
   with stop reason `cancelled` when the agent answers. A cancel that reaches the
@@ -1600,6 +1602,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::cancel` (the fake agent
   ends the turn only on `session/cancel`)
 - `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
+- `crates/mikage-orchestration/src/orchestrator.rs::abandon` (an agent that
+  never answers `initialize`)
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator.rs::stop`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`

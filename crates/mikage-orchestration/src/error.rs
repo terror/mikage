@@ -290,6 +290,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: serde_json::Error,
   },
+  #[snafu(display("session start for thread `{thread}` was abandoned"))]
+  SessionAbandoned {
+    backtrace: Option<Backtrace>,
+    thread: ThreadId,
+  },
   #[snafu(display("session `{id}` is not live"))]
   SessionNotLive {
     backtrace: Option<Backtrace>,
