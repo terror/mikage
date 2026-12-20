@@ -59,7 +59,7 @@ Commands
 --------
 
 ```sh
-just check        # fmt, clippy, bin/ checks, unit and end-to-end tests (nextest)
+just check        # fmt, clippy, bin/ checks (test-hygiene among them), unit and end-to-end tests (nextest)
 just ci           # what CI runs: check, the lockfile and shellcheck
 just e2e          # also drives the desktop app headlessly (slow, local only)
 just mutants      # mutation-test uncommitted changes
@@ -114,8 +114,13 @@ Tests are deterministic:
   exit), never on time. No sleeps, polling loops or elapsed-time assertions.
 - Timers under test use paused Tokio time (`start_paused = true`) or injected
   intervals, not the wall clock.
-- Each test owns its state: port 0, a temporary data directory, no shared
-  globals and no environment mutation.
+- Each test owns its state: port 0 (a process-harness server reserves a port
+  outside the ephemeral range, so a restart can rebind it), a temporary data
+  directory, no shared globals and no environment mutation.
+- `bin/test-hygiene` fails on sleeps, `Instant::now` and `.elapsed()` in
+  test code, and on `#[ignore]` without the e2e marker or an unexpired
+  quarantine. Only `tests/server.rs` may poll, since a child process gives no
+  completion signal.
 
 A failure is a defect until shown otherwise:
 

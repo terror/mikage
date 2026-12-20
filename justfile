@@ -24,7 +24,7 @@ build:
   cargo build
 
 [group: 'check']
-check: fmt-check clippy forbid layers spacing flows test
+check: fmt-check clippy forbid layers spacing flows test-hygiene test
 
 [group: 'check']
 ci: check
@@ -75,6 +75,10 @@ spacing:
 [group: 'test']
 test:
   cargo nextest run --workspace
+
+[group: 'check']
+test-hygiene:
+  ./bin/test-hygiene
 
 [group: 'dev']
 watch +COMMAND='test':
