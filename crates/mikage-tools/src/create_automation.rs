@@ -51,7 +51,9 @@ impl TypedTool for CreateAutomation {
     caller: Caller,
     arguments: Arguments,
   ) -> Result<Summary, ToolError> {
-    let title = arguments.title.unwrap_or_else(|| title(&arguments.prompt));
+    let title = arguments
+      .title
+      .unwrap_or_else(|| PromptText::title(&arguments.prompt));
 
     let response = self
       .0

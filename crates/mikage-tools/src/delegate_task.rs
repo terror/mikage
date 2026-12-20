@@ -85,7 +85,9 @@ impl TypedTool for DelegateTask {
     caller: Caller,
     arguments: Arguments,
   ) -> Result<Output, ToolError> {
-    let title = arguments.title.unwrap_or_else(|| title(&arguments.task));
+    let title = arguments
+      .title
+      .unwrap_or_else(|| PromptText::title(&arguments.task));
 
     let response = self
       .0

@@ -1171,7 +1171,7 @@ mod tests {
 
     let run = stage
       .handle(Request::Send {
-        harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
+        harness: HarnessName::default_harness(),
         interrupt: false,
         prompt: Prompt {
           attachments: Vec::new(),
@@ -1232,7 +1232,7 @@ mod tests {
 
     let send = |stage: &mut Stage, interrupt: bool| {
       stage.handle(Request::Send {
-        harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
+        harness: HarnessName::default_harness(),
         interrupt,
         prompt: Prompt {
           attachments: Vec::new(),

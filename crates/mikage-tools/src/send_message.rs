@@ -78,10 +78,10 @@ impl TypedTool for SendMessage {
           || (thread != caller.thread
             && descends(&state, thread, caller.thread)));
 
-      let busy = state.runs().values().any(|run| {
-        run.thread == thread
-          && matches!(run.state, RunState::Queued | RunState::Running)
-      });
+      let busy = state
+        .runs()
+        .values()
+        .any(|run| run.thread == thread && run.state.is_active());
 
       (allowed, busy)
     };

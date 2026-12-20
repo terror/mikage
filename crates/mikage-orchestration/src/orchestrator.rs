@@ -277,10 +277,7 @@ impl Orchestrator {
         .borrow()
         .runs()
         .iter()
-        .filter(|(_, run)| {
-          run.thread == child
-            && matches!(run.state, RunState::Queued | RunState::Running)
-        })
+        .filter(|(_, run)| run.thread == child && run.state.is_active())
         .map(|(id, _)| *id)
         .collect::<Vec<RunId>>();
 
@@ -2256,9 +2253,7 @@ impl Orchestrator {
       .borrow()
       .runs()
       .iter()
-      .filter(|(_, run)| {
-        !matches!(run.state, RunState::Queued | RunState::Running)
-      })
+      .filter(|(_, run)| !run.state.is_active())
       .map(|(id, _)| *id)
       .collect::<HashSet<RunId>>();
 
@@ -2354,10 +2349,7 @@ impl Orchestrator {
       .borrow()
       .runs()
       .iter()
-      .filter(|(id, run)| {
-        !matches!(run.state, RunState::Queued | RunState::Running)
-          && ended.insert(**id)
-      })
+      .filter(|(id, run)| !run.state.is_active() && ended.insert(**id))
       .map(|(id, run)| (*id, run.thread))
       .collect::<Vec<(RunId, ThreadId)>>();
 
@@ -2590,7 +2582,7 @@ impl Orchestrator {
       let worktree = state.threads()[&thread].worktree.clone();
 
       let shared = state.runs().values().any(|other| {
-        matches!(other.state, RunState::Queued | RunState::Running)
+        other.state.is_active()
           && state.threads()[&other.thread].worktree == worktree
       });
 
@@ -8307,12 +8299,7 @@ mod tests {
     assert!(orchestrator.state().borrow().automations().is_empty());
 
     fixture
-      .wait(|state| {
-        state
-          .runs()
-          .values()
-          .all(|run| !matches!(run.state, RunState::Queued | RunState::Running))
-      })
+      .wait(|state| state.runs().values().all(|run| !run.state.is_active()))
       .await;
   }
 

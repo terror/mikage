@@ -3,10 +3,10 @@ use {
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Change, Command, CommandId,
-    CronError, Exposure, HarnessName, Item, Kind, Response, Risk, Run, RunId,
-    RunState, Schedule, Scope, ScopeKind, SettingKey, SettingKeyError,
-    SettingValue, State, TaskId, TaskState, ThreadId, ThreadState, Timestamp,
-    TimestampError,
+    CronError, Exposure, HarnessName, Item, Kind, PromptText, Response, Risk,
+    Run, RunId, RunState, Schedule, Scope, ScopeKind, SettingKey,
+    SettingKeyError, SettingValue, State, TaskId, TaskState, ThreadId,
+    ThreadState, Timestamp, TimestampError,
   },
   minijinja::{
     AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
@@ -71,8 +71,6 @@ mod triage_thread;
 mod update_automation;
 mod workspace;
 
-const TITLE: usize = 60;
-
 fn command<T: TypedTool>(
   caller: &Caller,
   request: Option<String>,
@@ -113,16 +111,6 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .register(Arc::new(SendMessage(orchestrator.clone())))
     .register(Arc::new(TriageThread(orchestrator.clone())))
     .register(Arc::new(UpdateAutomation(orchestrator.clone())))
-}
-
-fn title(text: &str) -> String {
-  text
-    .lines()
-    .next()
-    .unwrap_or_default()
-    .chars()
-    .take(TITLE)
-    .collect()
 }
 
 #[cfg(test)]

@@ -25,10 +25,7 @@ impl Status {
       .filter(|run| run.thread == thread)
       .collect::<Vec<&Run>>();
 
-    if runs
-      .iter()
-      .any(|run| matches!(run.state, RunState::Queued | RunState::Running))
-    {
+    if runs.iter().any(|run| run.state.is_active()) {
       return Self::Working;
     }
 

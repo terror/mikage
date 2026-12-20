@@ -2230,7 +2230,7 @@ fn thread(
     s,
     &Event::SessionStarted {
       capabilities: Capabilities::default(),
-      harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
+      harness: HarnessName::default_harness(),
       id: session,
       native: None,
       thread,

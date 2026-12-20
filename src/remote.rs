@@ -81,10 +81,7 @@ impl Remote {
       .state
       .runs()
       .iter()
-      .find(|(_, run)| {
-        matches!(run.state, RunState::Queued | RunState::Running)
-          && run.thread == thread
-      })
+      .find(|(_, run)| run.state.is_active() && run.thread == thread)
       .map(|(id, _)| *id)
   }
 

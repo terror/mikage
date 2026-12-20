@@ -37,11 +37,9 @@ pub(crate) struct Add {
 }
 
 impl Add {
-  const TITLE: usize = 60;
-
   pub(crate) async fn run(self, remote: Remote) -> Result {
     let Some(schedule) = self.cadence.schedule() else {
-      unreachable!()
+      unreachable!("clap requires a schedule")
     };
 
     let (project, locked) = if let Some(id) = self.thread {
@@ -61,16 +59,9 @@ impl Add {
       .or(locked)
       .unwrap_or_else(|| remote.state.settings().harness(Some(project)));
 
-    let title = self.title.unwrap_or_else(|| {
-      self
-        .prompt
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .take(Self::TITLE)
-        .collect()
-    });
+    let title = self
+      .title
+      .unwrap_or_else(|| PromptText::title(&self.prompt));
 
     let automation = remote
       .client
