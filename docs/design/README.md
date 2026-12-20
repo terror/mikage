@@ -470,72 +470,54 @@ Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow
 
 ```
 256 ────────────────────────────────
- 48  ● ● ●                   ✎  ▤      top bar: new thread ⌘N, hide sidebar ⌘B (28 icon buttons)
- 32  ⌕ Search or jump         ⌘K       search trigger
+ 52  ● ● ●  (o_o) mikage          ▤    title bar: logo, name, hide sidebar ⌘B
+ 28  ⌕ Search            ▢  ✎         search trigger ⌘K, open folder ⌘O, new thread ⌘N
  32  ◉ Now                     2       Now row; count = needs you
- 12
- 28  mikage                    +       project header
- 30  ◉ Fix flaky reconnect   0:34      thread rows
- 30  ◠ Port sidebar to Spl…  4:12
- 30  • Write release notes    12m
- 30    Tidy error types        2h
- 20
- 28  site                      +
- 30  × Fix og images          25m
+  8
+     mikage · 0:34                     thread card: project chip and time
+     Fix flaky reconnect               title
+     Waiting for you                   status word
+     site · 2h
+     Fix og images
+     Failed
  ..
- 30  Closed  14                ›       closed shelf
- 40  (o_o) mikage      3◠ 2◉   ⚙       footer
+ 32  Settled  14               ›       settled shelf
+ 44  ⚙                  ● Connected    footer
 ```
 
-**List.** 8 inset left and right; rows have 8 inner padding, so text sits 16 from the sidebar
-edge. Scrolls between the Now row and the footer. Beyond 200 rows use `Sidebar::virtual_rows`
-**[ok]**.
+**List.** One flat list across projects: pinned threads first, then by most recent activity
+(`State::recent`), each root followed by its children, indented. ⌘1 to ⌘9 select the first
+nine rows in this order. The list scrolls between the Now row and the footer.
 
-**Search row.** 32 tall, `radius-md`, `fill.hover` background, 14 magnifier in `ink.tertiary`,
-"Search or jump" in `ui` `ink.tertiary`, keycap `⌘K` on the right. It is a trigger for the
-command palette (9.20), not a live filter.
+**Search row.** 28 tall, `radius-md`. A trigger for the command palette (9.20), not a live
+filter, with the open-folder and new-thread icon buttons beside it.
 
-**Now row.** 32 tall, `radius-sm`. Glyph lane holds a 14 "now" glyph (a small ringed dot in
-`ink.secondary`), label "Now" in `ui`, and on the right a count pill when anything needs you:
-18 tall, `radius-full`, `blush.wash` fill, `label` in `blush`, padding 0×6. With nothing
-waiting but something working, the right side shows the working count in `mono-sm`
-`ink.tertiary`. Selected when the Now view is open.
+**Now row.** 32 tall, `radius-sm`. Label "Now" in `ui`, and on the right a count pill when
+anything needs you: 18 tall, `radius-full`, padding 0×6. With nothing waiting but something
+working, it shows the working count instead. Selected when the Now view is open.
 
-**Project header.** 28 tall, 20 above (except the first), project name in `label`
-`ink.tertiary`. Hover reveals (`motion.hover`) a 20 "+" icon button (new thread in this
-project) and a 12 chevron (collapse, `motion.settle`). Collapsed groups show counts on the
-right in `mono-sm`: "2◠ 1◉". Tooltip: the project root, middle-truncated.
-
-**Thread row.**
+**Thread card.**
 
 | Part | Spec |
 |---|---|
-| Size | 30 tall, `radius-sm`, padding 0×8, 2 between rows |
-| Glyph lane | 14 wide, always reserved so titles align; status glyph from section 8 |
-| Gap | 8 |
-| Title | `ui` `ink.secondary` at rest; `ui-strong` `ink` when needs you or unread; `ui-strong` `ink.strong` when selected; `truncate_fade()` **[ok]** |
-| Trailing meta | `mono-sm`: working → live elapsed of the run in `ink.secondary`; needs you → time waited in `ink.strong`; else relative age in `ink.tertiary` |
-| Hover | `fill.hover`; trailing meta swaps for a 20 "⋯" icon button (Rename, Close thread, Copy worktree path, Reveal in Finder) |
+| Line 1 | project chip, then the time in `caption` `ink.secondary`: live clock while working (time waited, in `ink.strong`, when it needs you), else relative age; a 12 pin after the chip when pinned, which unpins on click |
+| Line 2 | title, 14/500 `ink` (`ink.strong` when selected), `truncate_fade()`; double-click renames inline |
+| Line 3 | the status word from section 8: `Waiting for you`, `Working`, `Failed`, `New answer`, `Stopped`, `Offline`; idle threads show their harness, or `New` before the first session |
+| Hover | `fill.hover`; the time fades out and a quiet `Settle` button takes its place |
 | Selected | `fill.selected`; no accent bar |
-| Pressed | `fill.press` |
-| Double-click | inline rename **[protocol]** (fallback: no rename) |
+| Secondary click | the thread menu (pin, settle, rename, copy) |
 
-Ordering inside a project: needs you, then working, then most recent activity. A thread that
-starts waiting re-sorts with `motion.reflow` through `Reorder` **[ok]**; re-sorts caused by the
-keyboard are instant. Projects are ordered by most recent activity.
+**Settled shelf.** "Settled  14" with a chevron above the footer; expands to the settled
+threads in the same order. Hidden when empty.
 
-**Closed shelf.** One row at the bottom of each project's list: "Closed  14" in `ui`
-`ink.tertiary` with a chevron; expands to the closed rows in `ink.tertiary`. Hidden when empty.
-
-**Footer.** 40 tall, `line` seam above, padding 0×12. Left: logo 18 + "mikage" in `ui-strong`
-`ink.secondary`. Middle: live counts in `mono-sm` `ink.tertiary` ("3◠ 2◉", hidden when zero).
-Right: connection dot and a 28 settings icon button. Connection dot: 6 solid `ink.tertiary` when
-connected; a hollow ring breathing (`motion.breathe`) when reconnecting; a `danger` cross when
-refused. `.help` gives the server address.
+**Footer.** 44 tall. Left: a 32 settings icon button. Right: the connection, as a 6 dot and a
+word: `signal.connected` when connected (the word appears on hover), `signal.connecting`
+breathing (`motion.breathe`) with "Connecting…", `danger` with "Offline" or "Not
+connected". The connection dot is the one traffic-light exception to ink-only status.
 
 Usage:
 
-- No avatars and no project icons in rows; the group header already says the project.
+- No avatars in rows; the project chip names the project.
 - Never show a status glyph and a spinner together. Never two trailing items.
 
 ### 9.3 Thread header
