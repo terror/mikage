@@ -5,7 +5,9 @@ mikage is a native control plane for coding agents. `mikage serve` runs
 harnesses (Claude Code, Codex, pi) in git worktrees, records everything in an
 event log, and serves the desktop app and CLI over a WebSocket. It has no users
 yet: no backwards compatibility and no fallbacks, but stored data migrates
-forward so the log survives upgrades.
+forward so the log survives upgrades. Why it exists is in
+[docs/vision.md](docs/vision.md); how it fits together is in
+[docs/architecture.md](docs/architecture.md).
 
 Map
 ---
@@ -26,7 +28,7 @@ Map
 | `www/` | The site: Vite, React and Tailwind, deployed to GitHub Pages with the web demo. |
 | `docs/flows.md` | The behaviour contract: every flow, how to verify it, which tests cover it, and the gaps. |
 | `docs/design/` | The design system. `tokens.json` is the source of the UI theme. |
-| `docs/reference/` | Feature maps of the reference app. A dated snapshot; the code wins. |
+| `docs/spec/` | The spec of the reference app, by area. A dated snapshot; the code wins. |
 
 Layers
 ------
