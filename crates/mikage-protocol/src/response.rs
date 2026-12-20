@@ -3,6 +3,13 @@ use super::*;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Response {
+  AutomationCreated {
+    automation: AutomationId,
+  },
+  AutomationTriggered {
+    run: RunId,
+    thread: ThreadId,
+  },
   Branches {
     branches: Vec<String>,
     current: Option<String>,

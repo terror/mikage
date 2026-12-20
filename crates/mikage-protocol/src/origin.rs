@@ -6,6 +6,9 @@ pub enum Origin {
   Agent {
     thread: ThreadId,
   },
+  Automation {
+    automation: AutomationId,
+  },
   Task {
     task: TaskId,
   },

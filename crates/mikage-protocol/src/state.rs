@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
   approvals: BTreeMap<ApprovalId, Approval>,
+  automations: BTreeMap<AutomationId, Automation>,
   harnesses: BTreeMap<HarnessName, Probe>,
   projects: BTreeMap<ProjectId, Project>,
   runs: BTreeMap<RunId, Run>,
@@ -79,6 +80,92 @@ impl State {
         approval.state = ApprovalState::Resolved {
           response: response.clone(),
         };
+      }
+      Event::AutomationCreated { id, next, spec } => {
+        ensure! {
+          !self.automations.contains_key(id),
+          state_error::AutomationExists { id: *id },
+        }
+
+        self.check_automation(*id, spec)?;
+
+        self.automations.insert(
+          *id,
+          Automation {
+            next: *next,
+            paused: false,
+            runs: Vec::new(),
+            skipped: None,
+            spec: spec.clone(),
+          },
+        );
+      }
+      Event::AutomationDeleted { id } => {
+        self
+          .automations
+          .remove(id)
+          .context(state_error::AutomationNotFound { id: *id })?;
+      }
+      Event::AutomationPaused { id } => {
+        let automation = self.automation(*id)?;
+
+        ensure! {
+          !automation.paused,
+          state_error::AutomationPaused { id: *id },
+        }
+
+        automation.next = None;
+
+        automation.paused = true;
+      }
+      Event::AutomationResumed { id, next } => {
+        let automation = self.automation(*id)?;
+
+        ensure! {
+          automation.paused,
+          state_error::AutomationNotPaused { id: *id },
+        }
+
+        automation.next = *next;
+
+        automation.paused = false;
+      }
+      Event::AutomationSkipped { id, next, reason } => {
+        let automation = self.automation(*id)?;
+
+        automation.next = *next;
+
+        automation.skipped = Some(reason.clone());
+      }
+      Event::AutomationTriggered {
+        id,
+        next,
+        run,
+        thread,
+      } => {
+        ensure! {
+          self.runs.get(run).is_some_and(|candidate| candidate.thread == *thread),
+          state_error::RunNotFound { id: *run },
+        }
+
+        let automation = self.automation(*id)?;
+
+        automation.next = *next;
+
+        automation.runs.push(*run);
+
+        automation.skipped = None;
+      }
+      Event::AutomationUpdated { id, next, spec } => {
+        self.automation(*id)?;
+
+        self.check_automation(*id, spec)?;
+
+        let automation = self.automation(*id)?;
+
+        automation.next = *next;
+
+        automation.spec = spec.clone();
       }
       Event::HarnessProbed { harness, probe } => {
         self.harnesses.insert(harness.clone(), probe.clone());
@@ -567,6 +654,20 @@ impl State {
     &self.approvals
   }
 
+  fn automation(
+    &mut self,
+    id: AutomationId,
+  ) -> Result<&mut Automation, StateError> {
+    self
+      .automations
+      .get_mut(&id)
+      .context(state_error::AutomationNotFound { id })
+  }
+
+  pub fn automations(&self) -> &BTreeMap<AutomationId, Automation> {
+    &self.automations
+  }
+
   pub fn check(&self) -> Result<(), StateError> {
     for (id, approval) in self.pending_approvals() {
       ensure! {
@@ -583,6 +684,46 @@ impl State {
       ensure! {
         run.state != RunState::Running || threads.insert(run.thread),
         state_error::ThreadBusy { id: run.thread },
+      }
+    }
+
+    Ok(())
+  }
+
+  fn check_automation(
+    &self,
+    id: AutomationId,
+    spec: &AutomationSpec,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !spec.title.trim().is_empty(),
+      state_error::AutomationTitleEmpty { id },
+    }
+
+    ensure! {
+      !spec.prompt.trim().is_empty(),
+      state_error::AutomationPromptEmpty { id },
+    }
+
+    ensure! {
+      self.projects.contains_key(&spec.project),
+      state_error::ProjectNotFound { id: spec.project },
+    }
+
+    if let Destination::Thread { thread } = spec.destination {
+      let candidate = self
+        .threads
+        .get(&thread)
+        .context(state_error::ThreadNotFound { id: thread })?;
+
+      ensure! {
+        candidate.state == ThreadState::Open,
+        state_error::ThreadClosed { id: thread },
+      }
+
+      ensure! {
+        candidate.project == spec.project,
+        state_error::ThreadProject { project: spec.project, thread },
       }
     }
 
@@ -794,6 +935,7 @@ mod tests {
   #[derive(Clone, Copy)]
   struct Ids {
     approval: ApprovalId,
+    automation: AutomationId,
     project: ProjectId,
     run: RunId,
     session: SessionId,
@@ -824,6 +966,14 @@ mod tests {
       }
     }
 
+    fn automation_created(&self, destination: Destination) -> Event {
+      Event::AutomationCreated {
+        id: self.automation,
+        next: Some(Timestamp::from(1)),
+        spec: self.spec(destination),
+      }
+    }
+
     fn config() -> ConfigOption {
       ConfigOption {
         category: None,
@@ -837,6 +987,7 @@ mod tests {
     fn new() -> Self {
       Self {
         approval: ApprovalId::generate(),
+        automation: AutomationId::generate(),
         project: ProjectId::generate(),
         run: RunId::generate(),
         session: SessionId::generate(),
@@ -908,6 +1059,19 @@ mod tests {
         id: self.session,
         native: Some("foo".into()),
         thread: self.thread,
+      }
+    }
+
+    fn spec(&self, destination: Destination) -> AutomationSpec {
+      AutomationSpec {
+        destination,
+        harness: "foo".parse().unwrap(),
+        project: self.project,
+        prompt: "bar".into(),
+        schedule: Schedule::Once {
+          at: Timestamp::from(1),
+        },
+        title: "baz".into(),
       }
     }
 
@@ -1047,6 +1211,7 @@ mod tests {
           },
         )]
         .into(),
+        automations: BTreeMap::new(),
         harnesses: BTreeMap::new(),
         projects: [(
           ids.project,
@@ -1115,6 +1280,94 @@ mod tests {
         .into(),
       },
     );
+  }
+
+  #[test]
+  fn automation() {
+    let ids = Ids::new();
+
+    let id = ids.automation;
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      ids.automation_created(Destination::NewThread),
+      Event::AutomationPaused { id },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.automations()[&id],
+      Automation {
+        next: None,
+        paused: true,
+        runs: Vec::new(),
+        skipped: None,
+        spec: ids.spec(Destination::NewThread),
+      },
+    );
+
+    for event in [
+      Event::AutomationResumed {
+        id,
+        next: Some(Timestamp::from(2)),
+      },
+      Event::AutomationSkipped {
+        id,
+        next: Some(Timestamp::from(3)),
+        reason: "foo".into(),
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.automations()[&id],
+      Automation {
+        next: Some(Timestamp::from(3)),
+        paused: false,
+        runs: Vec::new(),
+        skipped: Some("foo".into()),
+        spec: ids.spec(Destination::NewThread),
+      },
+    );
+
+    let destination = Destination::Thread { thread: ids.thread };
+
+    for event in [
+      ids.run_queued(),
+      Event::AutomationTriggered {
+        id,
+        next: Some(Timestamp::from(4)),
+        run: ids.run,
+        thread: ids.thread,
+      },
+      Event::AutomationUpdated {
+        id,
+        next: Some(Timestamp::from(5)),
+        spec: ids.spec(destination),
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.automations()[&id],
+      Automation {
+        next: Some(Timestamp::from(5)),
+        paused: false,
+        runs: vec![ids.run],
+        skipped: None,
+        spec: ids.spec(destination),
+      },
+    );
+
+    state.apply(&Event::AutomationDeleted { id }).unwrap();
+
+    assert!(state.automations().is_empty());
   }
 
   #[test]
@@ -1788,6 +2041,7 @@ mod tests {
 
     let Ids {
       approval,
+      automation,
       project,
       run,
       session,
@@ -2229,5 +2483,164 @@ mod tests {
       ],
       &format!("thread `{thread}` has no ready worktree"),
     );
+    let elsewhere = Ids {
+      project: ProjectId::generate(),
+      thread: ThreadId::generate(),
+      ..ids
+    };
+
+    let destination = Destination::Thread { thread };
+
+    let sibling = Ids {
+      thread: ThreadId::generate(),
+      ..ids
+    };
+
+    let empty = |title: &str, prompt: &str| Event::AutomationCreated {
+      id: automation,
+      next: None,
+      spec: AutomationSpec {
+        prompt: prompt.into(),
+        title: title.into(),
+        ..ids.spec(Destination::NewThread)
+      },
+    };
+
+    for (events, expected) in [
+      (
+        vec![
+          ids.project_created(),
+          ids.automation_created(Destination::NewThread),
+          ids.automation_created(Destination::NewThread),
+        ],
+        format!("automation `{automation}` already exists"),
+      ),
+      (
+        vec![ids.project_created(), empty(" ", "bar")],
+        format!("automation `{automation}` title is empty"),
+      ),
+      (
+        vec![ids.project_created(), empty("foo", " ")],
+        format!("automation `{automation}` prompt is empty"),
+      ),
+      (
+        vec![ids.automation_created(Destination::NewThread)],
+        format!("project `{project}` not found"),
+      ),
+      (
+        vec![ids.project_created(), ids.automation_created(destination)],
+        format!("thread `{thread}` not found"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          ids.thread_created(),
+          ids.thread_closed(),
+          ids.automation_created(destination),
+        ],
+        format!("thread `{thread}` is closed"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          Event::ProjectCreated {
+            id: elsewhere.project,
+            name: "foo".into(),
+            root: "/bar".into(),
+          },
+          elsewhere.thread_created(),
+          ids.automation_created(Destination::Thread {
+            thread: elsewhere.thread,
+          }),
+        ],
+        format!(
+          "thread `{}` is not in project `{project}`",
+          elsewhere.thread,
+        ),
+      ),
+      (
+        vec![Event::AutomationPaused { id: automation }],
+        format!("automation `{automation}` not found"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          ids.automation_created(Destination::NewThread),
+          Event::AutomationPaused { id: automation },
+          Event::AutomationPaused { id: automation },
+        ],
+        format!("automation `{automation}` is already paused"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          ids.automation_created(Destination::NewThread),
+          Event::AutomationResumed {
+            id: automation,
+            next: None,
+          },
+        ],
+        format!("automation `{automation}` is not paused"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          ids.thread_created(),
+          sibling.thread_created(),
+          ids.run_queued(),
+          ids.automation_created(Destination::NewThread),
+          Event::AutomationTriggered {
+            id: automation,
+            next: None,
+            run,
+            thread: sibling.thread,
+          },
+        ],
+        format!("run `{run}` not found"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          ids.thread_created(),
+          ids.run_queued(),
+          Event::AutomationTriggered {
+            id: automation,
+            next: None,
+            run,
+            thread,
+          },
+        ],
+        format!("automation `{automation}` not found"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          Event::AutomationUpdated {
+            id: automation,
+            next: None,
+            spec: ids.spec(Destination::NewThread),
+          },
+        ],
+        format!("automation `{automation}` not found"),
+      ),
+      (
+        vec![
+          ids.project_created(),
+          ids.automation_created(Destination::NewThread),
+          Event::AutomationUpdated {
+            id: automation,
+            next: None,
+            spec: ids.spec(destination),
+          },
+        ],
+        format!("thread `{thread}` not found"),
+      ),
+      (
+        vec![Event::AutomationDeleted { id: automation }],
+        format!("automation `{automation}` not found"),
+      ),
+    ] {
+      case(&events, &expected);
+    }
   }
 }

@@ -23,6 +23,9 @@ pub enum Command {
     thread: ThreadId,
     value: String,
   },
+  CreateAutomation {
+    spec: AutomationSpec,
+  },
   CreateThread {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
@@ -35,6 +38,9 @@ pub enum Command {
     prompt: String,
     title: String,
     workspace: Workspace,
+  },
+  DeleteAutomation {
+    automation: AutomationId,
   },
   Diff {
     options: DiffOptions,
@@ -59,6 +65,9 @@ pub enum Command {
     root: Utf8PathBuf,
   },
   OpenScratch,
+  PauseAutomation {
+    automation: AutomationId,
+  },
   PinThread {
     thread: ThreadId,
   },
@@ -74,9 +83,15 @@ pub enum Command {
     approval: ApprovalId,
     response: ApprovalResponse,
   },
+  ResumeAutomation {
+    automation: AutomationId,
+  },
   Rewind {
     files: bool,
     run: RunId,
+  },
+  RunAutomation {
+    automation: AutomationId,
   },
   Send {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -91,6 +106,10 @@ pub enum Command {
   },
   UnpinThread {
     thread: ThreadId,
+  },
+  UpdateAutomation {
+    automation: AutomationId,
+    spec: AutomationSpec,
   },
   ViewThread {
     run: RunId,

@@ -553,12 +553,27 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   }
 
   let head = match run.origin {
-    Origin::Agent { thread } => sent(s, theme, thread, id, &run.prompt, now),
+    Origin::Agent { thread } => {
+      sent(s, theme, sender(s, thread), id, &run.prompt, now)
+    }
+    Origin::Automation { automation } => sent(
+      s,
+      theme,
+      s.model
+        .automations()
+        .get(&automation)
+        .map_or("an automation", |automation| automation.spec.title.as_str()),
+      id,
+      &run.prompt,
+      now,
+    ),
     Origin::Task { task } => match s.model.tasks().get(&task) {
       Some(task) if task.parent == run.thread => {
         task::result(s, theme, id, task)
       }
-      Some(task) => sent(s, theme, task.parent, id, &run.prompt, now),
+      Some(task) => {
+        sent(s, theme, sender(s, task.parent), id, &run.prompt, now)
+      }
       None => bubble(s, theme, id, &run.prompt, now),
     },
     Origin::User => bubble(s, theme, id, &run.prompt, now),
@@ -571,10 +586,17 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .child(body)
 }
 
+fn sender(s: &State, thread: ThreadId) -> &str {
+  s.model
+    .threads()
+    .get(&thread)
+    .map_or("another thread", |thread| thread.title.as_str())
+}
+
 fn sent(
   s: &State,
   theme: &Theme,
-  from: ThreadId,
+  from: &str,
   run: RunId,
   prompt: &str,
   now: i64,
@@ -584,15 +606,9 @@ fn sent(
     .gap(space::SPACE_1_5)
     .items_end()
     .child(
-      text(format!(
-        "From {}",
-        s.model
-          .threads()
-          .get(&from)
-          .map_or("another thread", |thread| thread.title.as_str())
-      ))
-      .font(typography::CAPTION)
-      .color(theme.palette.ink_tertiary),
+      text(format!("From {from}"))
+        .font(typography::CAPTION)
+        .color(theme.palette.ink_tertiary),
     )
     .child(bubble(s, theme, run, prompt, now))
 }

@@ -1,14 +1,17 @@
 use {
   camino::{Utf8Path, Utf8PathBuf},
+  chrono::{DateTime, SecondsFormat, TimeZone, Utc},
+  croner::parser::{CronParser, Seconds, Year},
   serde::{Deserialize, Serialize},
   serde_with::{DeserializeFromStr, SerializeDisplay},
-  snafu::{OptionExt, Snafu, ensure},
+  snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
     fmt::{self, Display, Formatter},
-    ops::Add,
+    num::NonZeroU32,
+    ops::{Add, Sub},
     str::FromStr,
     time::{Duration, SystemTime, UNIX_EPOCH},
   },
@@ -21,24 +24,27 @@ pub use self::{
   approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   attachment::Attachment, attachment_error::AttachmentError,
-  auth_method::AuthMethod, client_message::ClientMessage, command::Command,
-  command_id::CommandId, commit_state::CommitState,
-  config_option::ConfigOption, config_value::ConfigValue,
-  diff_options::DiffOptions, diff_scope::DiffScope, event::Event,
-  exposure::Exposure, file_change::FileChange, file_diff::FileDiff,
-  harness_name::HarnessName, harness_name_error::HarnessNameError, item::Item,
-  notification::Notification, origin::Origin, plan_entry::PlanEntry,
-  plan_status::PlanStatus, probe::Probe, probe_status::ProbeStatus,
-  project::Project, project_id::ProjectId, record::Record, response::Response,
-  run::Run, run_id::RunId, run_state::RunState, server_message::ServerMessage,
+  auth_method::AuthMethod, automation::Automation, automation_id::AutomationId,
+  automation_spec::AutomationSpec, client_message::ClientMessage,
+  command::Command, command_id::CommandId, commit_state::CommitState,
+  config_option::ConfigOption, config_value::ConfigValue, cron::Cron,
+  cron_error::CronError, destination::Destination, diff_options::DiffOptions,
+  diff_scope::DiffScope, event::Event, exposure::Exposure,
+  file_change::FileChange, file_diff::FileDiff, harness_name::HarnessName,
+  harness_name_error::HarnessNameError, item::Item, notification::Notification,
+  origin::Origin, plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
+  probe_status::ProbeStatus, project::Project, project_id::ProjectId,
+  record::Record, response::Response, run::Run, run_id::RunId,
+  run_state::RunState, schedule::Schedule, server_message::ServerMessage,
   session::Session, session_id::SessionId, session_state::SessionState,
   slash_command::SlashCommand, state::State, state_error::StateError,
   stop_reason::StopReason, tail::Tail, task::Task, task_id::TaskId,
   task_state::TaskState, thread::Thread, thread_id::ThreadId,
   thread_state::ThreadState, timestamp::Timestamp,
-  tool_call_status::ToolCallStatus, tool_content::ToolContent,
-  tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
-  update::Update, workspace::Workspace, worktree_state::WorktreeState,
+  timestamp_error::TimestampError, tool_call_status::ToolCallStatus,
+  tool_content::ToolContent, tool_detail::ToolDetail, tool_kind::ToolKind,
+  transcript::Transcript, update::Update, workspace::Workspace,
+  worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -54,12 +60,18 @@ mod approval_state;
 mod attachment;
 mod attachment_error;
 mod auth_method;
+mod automation;
+mod automation_id;
+mod automation_spec;
 mod client_message;
 mod command;
 mod command_id;
 mod commit_state;
 mod config_option;
 mod config_value;
+mod cron;
+mod cron_error;
+mod destination;
 mod diff_options;
 mod diff_scope;
 mod event;
@@ -82,6 +94,7 @@ mod response;
 mod run;
 mod run_id;
 mod run_state;
+mod schedule;
 mod server_message;
 mod session;
 mod session_id;
@@ -98,6 +111,7 @@ mod thread;
 mod thread_id;
 mod thread_state;
 mod timestamp;
+mod timestamp_error;
 mod tool_call_status;
 mod tool_content;
 mod tool_detail;

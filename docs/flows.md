@@ -1560,6 +1560,117 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::message`
 - `crates/mikage-tools/src/send_message.rs::send`
 
+Automations
+-----------
+
+An automation sends a prompt on a schedule: to a new thread per run, or to one
+existing thread. Schedules are a 5-field cron expression in the server's local
+time, a fixed interval in minutes, or once at a timestamp.
+
+**`automation.create`** Save an automation.
+
+Behaviour:
+
+- `create-automation {spec}` with `spec` `{destination, harness, project,
+  prompt, schedule, title}` records `automation-created` with the next run
+  and answers `automation-created {automation}`. `destination` is
+  `new-thread` or `thread {thread}`; `schedule` is `cron {expression}`,
+  `interval {minutes}` or `once {at}` (milliseconds since the epoch).
+- A cron expression must have 5 fields (```cron expression `EXPR` must have 5
+  fields``); an invalid one fails with ```invalid cron expression `EXPR`:
+  REASON``. `minutes` must be at least 1.
+- A schedule with no run after now, such as `once` in the past, fails with
+  `schedule has no run in the future`. An unknown harness fails with
+  ```harness `NAME` not found``; a destination thread locked to another
+  harness with ```thread `ID` uses harness `NAME```. `State` rejects an
+  empty title or prompt (```automation `ID` title is empty``, ```automation `ID`
+  prompt is empty``), an unknown project, and a destination thread that is
+  missing, closed (```thread `ID` is closed``) or in another project
+  (```thread `ID` is not in project `PROJECT```).
+- `update-automation {automation, spec}` replaces the spec. The next run is
+  kept when the schedule is unchanged, recomputed when it changed, and empty
+  while paused.
+
+Verify: `mikage automation add --cron '0 9 * * 1-5' --title foo bar` prints
+the id; `mikage automation list` shows it with its next run.
+
+Coverage:
+
+- `crates/mikage-protocol/src/state.rs::automation`
+- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-protocol/src/cron.rs::from_str`
+- `crates/mikage-orchestration/src/orchestrator.rs::automation_errors`
+- `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
+  (update keeps or recomputes the next run)
+
+**`automation.fire`** Run an automation when it is due, or on demand.
+
+Behaviour:
+
+- The server checks automations when the earliest next run comes due, at least
+  once a minute. A due automation runs exactly as a user's send: for
+  `new-thread` one commit creates a thread titled with the automation's title
+  (`thread-created`, a worktree like `thread.create`) and queues the prompt
+  (`run-queued` with origin `automation`); for `thread` it queues the prompt
+  in that thread behind any running run. The same commit records
+  `automation-triggered {id, next, run, thread}`.
+- The next run follows the schedule: cron from now, an interval from the slot
+  that was due (keeping its cadence and skipping slots that passed), and none
+  after `once`.
+- A scheduled run into a thread whose previous run from this automation is
+  still queued is skipped (`automation-skipped` with `the previous run is
+  still queued`) instead of queueing a second copy. A run that cannot start
+  (a closed thread, a harness that is gone) is skipped with the error as its
+  reason. Each skip still advances the next run.
+- `run-automation {automation}` runs it now, even while paused, and answers
+  `automation-triggered {run, thread}`. A run now resets an interval's cadence
+  to start from now.
+
+Verify: `mikage automation run ID` prints the run and thread; `t show
+THREAD` shows the prompt answered `bar`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::automation`
+- `crates/mikage-orchestration/src/orchestrator.rs::automation_thread`
+- `crates/mikage-protocol/src/schedule.rs::advance`
+- `crates/mikage-protocol/src/schedule.rs::next`
+
+**`automation.missed`** Skip cron runs missed while the server was down.
+
+Behaviour: the next run is stored in the log, so a restarted server finds
+automations that came due while it was down. A cron automation more than 10
+minutes late is skipped (`missed a scheduled run because the server was not
+running at that time`) unless one of its slots fell within the last 10
+minutes, which runs. An interval or `once` automation that came due runs once,
+late.
+
+Verify: unit.
+
+Coverage:
+
+- `crates/mikage-protocol/src/schedule.rs::missed`
+- `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
+
+**`automation.manage`** Pause, resume and delete automations.
+
+Behaviour: `pause-automation` records `automation-paused` and clears the next
+run; a paused automation never runs on schedule. Pausing twice fails with
+```automation `ID` is already paused``. `resume-automation` records
+`automation-resumed` with the next run after now, or fails with `schedule has
+no run in the future`; resuming one that is not paused fails with
+```automation `ID` is not paused``. `delete-automation` records
+`automation-deleted`; its threads and runs stay. An unknown id fails with
+```automation `ID` not found``.
+
+Verify: `mikage automation pause ID`, `resume ID` and `remove ID`, then
+`mikage automation list`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
+- `crates/mikage-protocol/src/state.rs::automation`
+
 MCP tools
 ---------
 

@@ -13,6 +13,11 @@ pub enum Error {
     attachment: Attachment,
     backtrace: Option<Backtrace>,
   },
+  #[snafu(display("automation `{id}` not found"))]
+  AutomationNotFound {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
   #[snafu(display("no branch or commit named `{base}`"))]
   BaseNotFound {
     backtrace: Option<Backtrace>,
@@ -115,6 +120,8 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("schedule has no run in the future"))]
+  ScheduleExpired { backtrace: Option<Backtrace> },
   #[snafu(display("session `{id}` is not live"))]
   SessionNotLive {
     backtrace: Option<Backtrace>,

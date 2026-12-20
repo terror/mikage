@@ -39,6 +39,36 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("automation `{id}` already exists"))]
+  AutomationExists {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
+  #[snafu(display("automation `{id}` not found"))]
+  AutomationNotFound {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
+  #[snafu(display("automation `{id}` is not paused"))]
+  AutomationNotPaused {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
+  #[snafu(display("automation `{id}` is already paused"))]
+  AutomationPaused {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
+  #[snafu(display("automation `{id}` prompt is empty"))]
+  AutomationPromptEmpty {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
+  #[snafu(display("automation `{id}` title is empty"))]
+  AutomationTitleEmpty {
+    backtrace: Option<Backtrace>,
+    id: AutomationId,
+  },
   #[snafu(display("thread `{id}` has no commit in progress"))]
   CommitNotPending {
     backtrace: Option<Backtrace>,
@@ -175,6 +205,12 @@ pub enum StateError {
   ThreadPinned {
     backtrace: Option<Backtrace>,
     id: ThreadId,
+  },
+  #[snafu(display("thread `{thread}` is not in project `{project}`"))]
+  ThreadProject {
+    backtrace: Option<Backtrace>,
+    project: ProjectId,
+    thread: ThreadId,
   },
   #[snafu(display("thread `{id}` has a queued or running run"))]
   ThreadRunning {

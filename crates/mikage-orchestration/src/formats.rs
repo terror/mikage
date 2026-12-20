@@ -6,7 +6,7 @@ use {
     ToolContent, ToolDetail, ToolKind,
   },
   rusqlite::{Connection, OpenFlags},
-  std::{env, fmt::Debug, fs, str::FromStr},
+  std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
   tempfile::TempDir,
 };
 
@@ -515,6 +515,73 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       wake: Some(id(9)),
     }),
   );
+
+  let automation = |destination, schedule| AutomationSpec {
+    destination,
+    harness: "foo".parse().unwrap(),
+    project,
+    prompt: "bar".into(),
+    schedule,
+    title: "baz".into(),
+  };
+
+  events.extend([
+    Event::AutomationCreated {
+      id: id(1),
+      next: Some(Timestamp::from(0)),
+      spec: automation(
+        Destination::NewThread,
+        Schedule::Cron {
+          expression: "0 9 * * *".parse().unwrap(),
+        },
+      ),
+    },
+    Event::AutomationCreated {
+      id: id(2),
+      next: Some(Timestamp::from(0)),
+      spec: automation(
+        Destination::Thread { thread },
+        Schedule::Interval {
+          minutes: NonZeroU32::MIN,
+        },
+      ),
+    },
+    Event::AutomationUpdated {
+      id: id(2),
+      next: None,
+      spec: automation(
+        Destination::Thread { thread },
+        Schedule::Once {
+          at: Timestamp::from(0),
+        },
+      ),
+    },
+    Event::AutomationPaused { id: id(2) },
+    Event::AutomationResumed {
+      id: id(2),
+      next: Some(Timestamp::from(0)),
+    },
+    Event::AutomationSkipped {
+      id: id(1),
+      next: Some(Timestamp::from(0)),
+      reason: "foo".into(),
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: id(11),
+      origin: Origin::Automation { automation: id(1) },
+      prompt: "bar".into(),
+      thread,
+    },
+    Event::AutomationTriggered {
+      id: id(1),
+      next: None,
+      run: id(11),
+      thread,
+    },
+    Event::RunCancelled { id: id(11) },
+    Event::AutomationDeleted { id: id(2) },
+  ]);
 
   events.extend([
     Event::TaskAcknowledged { id: id(1) },

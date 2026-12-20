@@ -296,6 +296,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "croner"
+version = "5.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ce2669da8c43cfc155b0dd009b7e179e9b38ced20406300f5fe109e7f62d0c1"
+dependencies = [
+ "chrono",
+ "jiff 1.1.1",
+ "serde",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1161,6 +1172,7 @@ name = "mikage-orchestration"
 version = "0.1.0"
 dependencies = [
  "camino",
+ "chrono",
  "indoc",
  "mikage-protocol",
  "mikage-provider",
@@ -1181,6 +1193,8 @@ name = "mikage-protocol"
 version = "0.1.0"
 dependencies = [
  "camino",
+ "chrono",
+ "croner",
  "serde",
  "serde_json",
  "serde_with",

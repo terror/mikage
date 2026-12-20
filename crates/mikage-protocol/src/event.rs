@@ -19,6 +19,42 @@ pub enum Event {
     id: ApprovalId,
     response: ApprovalResponse,
   },
+  AutomationCreated {
+    id: AutomationId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next: Option<Timestamp>,
+    spec: AutomationSpec,
+  },
+  AutomationDeleted {
+    id: AutomationId,
+  },
+  AutomationPaused {
+    id: AutomationId,
+  },
+  AutomationResumed {
+    id: AutomationId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next: Option<Timestamp>,
+  },
+  AutomationSkipped {
+    id: AutomationId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next: Option<Timestamp>,
+    reason: String,
+  },
+  AutomationTriggered {
+    id: AutomationId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next: Option<Timestamp>,
+    run: RunId,
+    thread: ThreadId,
+  },
+  AutomationUpdated {
+    id: AutomationId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next: Option<Timestamp>,
+    spec: AutomationSpec,
+  },
   HarnessProbed {
     harness: HarnessName,
     probe: Probe,
