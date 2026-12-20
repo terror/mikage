@@ -3,8 +3,12 @@ use {
   mikage_orchestration::Orchestrator,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Command, CommandId, CronError,
-    HarnessName, Item, Response, Run, RunId, RunState, Schedule, State, TaskId,
-    TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
+    Exposure, HarnessName, Item, Response, Run, RunId, RunState, Schedule,
+    State, TaskId, TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
+  },
+  minijinja::{
+    AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
+    value::Serde,
   },
   rmcp::{
     model::ToolAnnotations,
@@ -17,7 +21,7 @@ use {
     convert::Infallible,
     future::{self, Future},
     num::NonZeroU32,
-    sync::Arc,
+    sync::{Arc, LazyLock},
     time::Duration,
   },
   tokio::sync::watch,
@@ -33,8 +37,8 @@ pub use self::{
 };
 
 use self::{
-  schedule_argument::ScheduleArgument, status::Status, summary::Summary,
-  workspace::Workspace,
+  instructions::Instructions, schedule_argument::ScheduleArgument,
+  status::Status, summary::Summary, template::Template, workspace::Workspace,
 };
 
 #[cfg(test)]
@@ -46,6 +50,7 @@ mod create_automation;
 mod create_pull_request;
 mod delegate_task;
 mod fork_thread;
+mod instructions;
 mod list_automations;
 mod list_threads;
 mod read_thread;
@@ -53,28 +58,13 @@ mod schedule_argument;
 mod send_message;
 mod status;
 mod summary;
+mod template;
 #[cfg(test)]
 mod testing;
 mod tool_error;
 mod triage_thread;
 mod update_automation;
 mod workspace;
-
-pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
-  coordinates several coding agents working on the same project. Use the \
-  mikage tools to delegate self-contained work to other agents \
-  (delegate_task), check on threads (list_threads, read_thread), message the \
-  thread that started you or threads you started (send_message), cancel \
-  tasks you started (cancel_task), archive, snooze, wake or delete threads \
-  (triage_thread), fork a thread from one of its responses (fork_thread), commit this thread's changes or open a pull request for \
-  them (commit_changes, create_pull_request), and schedule prompts to run \
-  later or on a repeat (create_automation, list_automations, \
-  update_automation). When a delegated task finishes, its result \
-  arrives in this thread as a new message, so keep working or end your turn \
-  instead of polling.";
-
-pub const PROXY_INSTRUCTIONS: &str = "Only some mikage tools are listed. \
-  Find the others with tool_search and call them with tool_call.";
 
 const TITLE: usize = 60;
 
@@ -87,6 +77,13 @@ fn command<T: TypedTool>(
   })
 }
 
+pub fn instructions(exposure: Exposure) -> String {
+  Instructions {
+    proxy: exposure == Exposure::Proxy,
+  }
+  .render()
+}
+
 fn descends(state: &State, thread: ThreadId, ancestor: ThreadId) -> bool {
   std::iter::successors(Some(thread), |thread| {
     state.threads().get(thread).and_then(|thread| thread.parent)
@@ -96,7 +93,7 @@ fn descends(state: &State, thread: ThreadId, ancestor: ThreadId) -> bool {
 
 pub fn registry(orchestrator: &Orchestrator) -> Registry {
   Registry::default()
-    .with_instructions(INSTRUCTIONS)
+    .with_instructions(&instructions(Exposure::Direct))
     .register(Arc::new(CancelTask(orchestrator.clone())))
     .register(Arc::new(CommitChanges(orchestrator.clone())))
     .register(Arc::new(CreateAutomation(orchestrator.clone())))

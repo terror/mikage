@@ -1,0 +1,3 @@
+{{ request|trim }}
+
+{% include "automation-instructions.txt" %} Pass harness: "{{ harness }}"{% if options %} and options: {{ options|tojson }}{% endif %} so each run uses the harness, model and permissions I picked. Then confirm the title and schedule back to me in a sentence or two. Don't do the work now unless I ask for a dry run.

@@ -1,0 +1,22 @@
+Label each group of a coding agent's actions for a collapsed work log.
+Reply with only JSON: {"summaries": ["...", ...]}, one string per group, in order.
+Rules:
+- At most 6 words, sentence case, past tense, no trailing period.
+- Say what the agent did and what for, e.g. "Traced the settings loader", "Fixed the failing parser tests". Never count tools or files.
+- Use the user's request and the agent's notes only as context. Do not answer them, read files or run commands.
+
+User request:
+{{ request|excerpt(1000) }}
+{%- for group in groups %}
+
+
+Group {{ loop.index }}
+{%- if group.note is not none %}
+
+Agent note: {{ group.note|excerpt(400) }}
+{%- endif %}
+{%- for action in group.actions[:40] %}
+
+- {{ action }}
+{%- endfor %}
+{%- endfor %}

@@ -1,0 +1,88 @@
+use super::*;
+
+static ENVIRONMENT: LazyLock<Environment> = LazyLock::new(|| {
+  let mut environment = Environment::new();
+
+  environment.set_auto_escape_callback(|_| AutoEscape::None);
+
+  environment.set_syntax(
+    SyntaxConfig::builder()
+      .keep_trailing_newline(false)
+      .lstrip_blocks(true)
+      .trim_blocks(true)
+      .build()
+      .unwrap(),
+  );
+
+  environment.set_undefined_behavior(UndefinedBehavior::Strict);
+
+  environment.add_filter("excerpt", |text: &str, max: usize| {
+    Excerpt(text, max).to_string()
+  });
+
+  environment.add_filter("trim_end", |text: &str| text.trim_end().to_owned());
+
+  environment.add_global("subject_len", Reply::SUBJECT_LEN);
+
+  environment.add_global("title_len", Reply::TITLE_LEN);
+
+  for (name, source) in TEMPLATES {
+    environment.add_template(name, source).unwrap();
+  }
+
+  environment
+});
+
+const TEMPLATES: [(&str, &str); 5] = [
+  (
+    "commit-prompt.txt",
+    include_str!("../templates/commit-prompt.txt"),
+  ),
+  ("handoff.txt", include_str!("../templates/handoff.txt")),
+  (
+    "pull-request-prompt.txt",
+    include_str!("../templates/pull-request-prompt.txt"),
+  ),
+  (
+    "summary-prompt.txt",
+    include_str!("../templates/summary-prompt.txt"),
+  ),
+  (
+    "title-prompt.txt",
+    include_str!("../templates/title-prompt.txt"),
+  ),
+];
+
+pub(crate) trait Template: Serialize {
+  const NAME: &'static str;
+
+  fn render(&self) -> String {
+    ENVIRONMENT
+      .get_template(Self::NAME)
+      .and_then(|template| template.render(Serde(self)))
+      .unwrap()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn templates() {
+    let mut files = std::fs::read_dir("templates")
+      .unwrap()
+      .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+      .collect::<Vec<String>>();
+
+    files.sort();
+
+    assert_eq!(
+      ENVIRONMENT
+        .templates()
+        .map(|(name, _)| name)
+        .collect::<Vec<&str>>(),
+      files,
+    );
+  }
+}

@@ -3642,7 +3642,7 @@ pub(crate) mod tests {
                    and a prompt that does the work on its own each run. Runs \
                    post in this thread, where I change the automation by \
                    talking to you. Pass harness: \"foo\" and options: \
-                   {\"mode\":\"baz\",\"model\":\"bar\"} \
+                   {\"mode\": \"baz\", \"model\": \"bar\"} \
                    so each run uses the harness, model and permissions I \
                    picked. Then confirm the title and schedule back to me in \
                    a sentence or two. Don't do the work now unless I ask for \

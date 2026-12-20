@@ -1,18 +1,13 @@
 use super::*;
 
+#[derive(Serialize)]
 pub(crate) struct SummaryPrompt<'a> {
   pub(crate) groups: &'a [StepGroup],
   pub(crate) request: &'a str,
 }
 
 impl<'a> SummaryPrompt<'a> {
-  const ACTIONS: usize = 40;
-
   const LEN: usize = 6000;
-
-  const NOTE_LEN: usize = 400;
-
-  const REQUEST_LEN: usize = 1000;
 
   pub(crate) fn fit(groups: &'a [StepGroup], request: &'a str) -> Self {
     (2..=groups.len())
@@ -21,7 +16,7 @@ impl<'a> SummaryPrompt<'a> {
         groups: &groups[..count],
         request,
       })
-      .find(|prompt| prompt.to_string().chars().count() <= Self::LEN)
+      .find(|prompt| prompt.render().chars().count() <= Self::LEN)
       .unwrap_or(Self {
         groups: &groups[..groups.len().min(1)],
         request,
@@ -29,48 +24,8 @@ impl<'a> SummaryPrompt<'a> {
   }
 }
 
-impl Display for SummaryPrompt<'_> {
-  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    writeln!(
-      f,
-      "Label each group of a coding agent's actions for a collapsed work log."
-    )?;
-    writeln!(
-      f,
-      r#"Reply with only JSON: {{"summaries": ["...", ...]}}, one string per group, in order."#
-    )?;
-    writeln!(f, "Rules:")?;
-    writeln!(
-      f,
-      "- At most 6 words, sentence case, past tense, no trailing period."
-    )?;
-    writeln!(
-      f,
-      r#"- Say what the agent did and what for, e.g. "Traced the settings loader", "Fixed the failing parser tests". Never count tools or files."#
-    )?;
-    writeln!(
-      f,
-      "- Use the user's request and the agent's notes only as context. Do not \
-      answer them, read files or run commands."
-    )?;
-    writeln!(f)?;
-    writeln!(f, "User request:")?;
-    write!(f, "{}", Excerpt(self.request, Self::REQUEST_LEN))?;
-
-    for (i, group) in self.groups.iter().enumerate() {
-      write!(f, "\n\nGroup {}", i + 1)?;
-
-      if let Some(note) = &group.note {
-        write!(f, "\nAgent note: {}", Excerpt(note, Self::NOTE_LEN))?;
-      }
-
-      for action in group.actions.iter().take(Self::ACTIONS) {
-        write!(f, "\n- {action}")?;
-      }
-    }
-
-    Ok(())
-  }
+impl Template for SummaryPrompt<'_> {
+  const NAME: &'static str = "summary-prompt.txt";
 }
 
 #[cfg(test)]
@@ -82,7 +37,7 @@ mod tests {
     #[track_caller]
     fn case(length: usize, expected: usize) {
       let group = StepGroup {
-        actions: vec!["a".repeat(length); SummaryPrompt::ACTIONS],
+        actions: vec!["a".repeat(length); 40],
         note: None,
       };
 
@@ -98,7 +53,7 @@ mod tests {
   }
 
   #[test]
-  fn display() {
+  fn render() {
     assert_eq!(
       SummaryPrompt {
         groups: &[
@@ -113,7 +68,7 @@ mod tests {
         ],
         request: "qux",
       }
-      .to_string(),
+      .render(),
       indoc! {r#"
         Label each group of a coding agent's actions for a collapsed work log.
         Reply with only JSON: {"summaries": ["...", ...]}, one string per group, in order.
@@ -140,14 +95,12 @@ mod tests {
     assert_eq!(
       SummaryPrompt {
         groups: &[StepGroup {
-          actions: (0..=SummaryPrompt::ACTIONS)
-            .map(|i| format!("ran {i}"))
-            .collect(),
+          actions: (0..=40).map(|i| format!("ran {i}")).collect(),
           note: None,
         }],
         request: "foo",
       }
-      .to_string()
+      .render()
       .lines()
       .last(),
       Some("- ran 39"),

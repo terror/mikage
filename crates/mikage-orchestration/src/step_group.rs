@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct StepGroup {
   pub(crate) actions: Vec<String>,
   pub(crate) note: Option<String>,

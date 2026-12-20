@@ -1,10 +1,11 @@
 use {
   self::{
     commit_prompt::CommitPrompt, effect::Effect, excerpt::Excerpt,
-    github::GitHub, live::Live, prompt::Prompt,
-    pull_request_prompt::PullRequestPrompt, repository::Repository,
-    setup::Setup, snapshot::Snapshot, step_group::StepGroup, stream::Stream,
-    summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn, live::Live,
+    prompt::Prompt, pull_request_prompt::PullRequestPrompt,
+    repository::Repository, setup::Setup, snapshot::Snapshot,
+    step_group::StepGroup, stream::Stream, summarizing::Summarizing,
+    summary_prompt::SummaryPrompt, template::Template,
     title_prompt::TitlePrompt,
   },
   camino::{Utf8Path, Utf8PathBuf},
@@ -25,6 +26,10 @@ use {
     Session, SpawnExt, TurnInput, TurnOutcome,
   },
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
+  minijinja::{
+    AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
+    value::Serde,
+  },
   serde::{Deserialize, Serialize},
   serde_json::Value,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
@@ -37,7 +42,7 @@ use {
     path::PathBuf,
     process,
     string::FromUtf8Error,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     time::Duration,
   },
   strum::VariantNames,
@@ -66,6 +71,8 @@ mod fixture;
 #[cfg(test)]
 mod formats;
 mod github;
+mod handoff;
+mod handoff_turn;
 mod live;
 mod notice;
 mod orchestrator;
@@ -80,6 +87,7 @@ mod stream;
 mod subscription;
 mod summarizing;
 mod summary_prompt;
+mod template;
 mod timing;
 mod title_prompt;
 mod tool_server;

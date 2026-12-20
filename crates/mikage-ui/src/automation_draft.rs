@@ -1,10 +1,7 @@
 use super::*;
 
-const SETUP: &str = "Set this up as an automation with your \
-  create_automation tool: pick the schedule (cron in the server's local time, \
-  an interval or once), a short title, and a prompt that does the work on its \
-  own each run. Runs post in this thread, where I change the automation by \
-  talking to you.";
+static INSTRUCTIONS: LazyLock<String> =
+  LazyLock::new(|| AutomationInstructions.render());
 
 #[derive(Debug, Default)]
 pub(crate) struct AutomationDraft {
@@ -19,7 +16,7 @@ pub(crate) struct AutomationDraft {
 impl AutomationDraft {
   pub(crate) fn request(text: &str) -> Option<&str> {
     text
-      .split_once(SETUP)
+      .split_once(INSTRUCTIONS.as_str())
       .and_then(|(request, _)| request.strip_suffix("\n\n"))
   }
 
@@ -28,18 +25,11 @@ impl AutomationDraft {
     harness: &HarnessName,
     options: &BTreeMap<String, String>,
   ) -> String {
-    let options = if options.is_empty() {
-      String::new()
-    } else {
-      format!(" and options: {}", json!(options))
-    };
-
-    format!(
-      "{}\n\n{SETUP} Pass harness: \"{harness}\"{options} so each run uses \
-       the harness, model and permissions I picked. Then confirm the title and \
-       schedule back to me in a sentence or two. Don't do the work now unless \
-       I ask for a dry run.",
-      request.trim(),
-    )
+    AutomationSetup {
+      harness,
+      options,
+      request,
+    }
+    .render()
   }
 }

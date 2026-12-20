@@ -2386,6 +2386,7 @@ dependencies = [
  "mikage-provider-acp",
  "mikage-provider-pi",
  "mikage-storage",
+ "minijinja",
  "serde",
  "serde_json",
  "snafu",
@@ -2490,6 +2491,7 @@ dependencies = [
  "mikage-mcp",
  "mikage-orchestration",
  "mikage-protocol",
+ "minijinja",
  "rmcp",
  "serde",
  "serde_json",
@@ -2508,6 +2510,7 @@ dependencies = [
  "indoc",
  "mikage-client",
  "mikage-protocol",
+ "minijinja",
  "portable-pty",
  "rune",
  "rune-kit",
@@ -2525,6 +2528,15 @@ version = "0.1.0"
 dependencies = [
  "mikage-ui",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

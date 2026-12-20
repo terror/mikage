@@ -1641,7 +1641,7 @@ Coverage:
 - `crates/mikage-orchestration/src/summarizing.rs::enqueue`, `request`
 - `crates/mikage-orchestration/src/effect.rs::lane`
 - `crates/mikage-orchestration/src/step_group.rs::action`, `new`
-- `crates/mikage-orchestration/src/summary_prompt.rs::display`
+- `crates/mikage-orchestration/src/summary_prompt.rs::render`
 - `crates/mikage-ui/src/component/part.rs::split`
 - `crates/mikage-ui/src/demo/stage.rs::script`
 
@@ -2798,7 +2798,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
 - `crates/mikage-orchestration/src/orchestrator/commits.rs::commit_message`
-- `crates/mikage-orchestration/src/commit_prompt.rs::display`
+- `crates/mikage-orchestration/src/commit_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::commit_message`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
@@ -2843,7 +2843,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator/commits.rs::pull_request`
 - `crates/mikage-orchestration/src/github.rs::host`
-- `crates/mikage-orchestration/src/pull_request_prompt.rs::display`
+- `crates/mikage-orchestration/src/pull_request_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::pull_request`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `tests/thread.rs::commit`

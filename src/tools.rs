@@ -14,18 +14,9 @@ impl ToolServer for Tools {
     session: SessionId,
     harness: &Harness,
   ) -> Mcp {
-    let instructions = match harness.exposure {
-      Exposure::Direct => mikage_tools::INSTRUCTIONS.into(),
-      Exposure::Proxy => format!(
-        "{} {}",
-        mikage_tools::INSTRUCTIONS,
-        mikage_tools::PROXY_INSTRUCTIONS,
-      ),
-    };
-
     Mcp {
       bridge: self.bridge.clone(),
-      instructions,
+      instructions: mikage_tools::instructions(harness.exposure),
       token: self.credentials.issue(Caller {
         exposure: harness.exposure,
         harness: harness.name.clone(),

@@ -1,48 +1,14 @@
 use super::*;
 
+#[derive(Serialize)]
 pub(crate) struct CommitPrompt<'a> {
   pub(crate) branch: Option<&'a str>,
   pub(crate) files: &'a str,
   pub(crate) patch: Option<&'a str>,
 }
 
-impl CommitPrompt<'_> {
-  const FILES_LEN: usize = 6000;
-
-  const PATCH_LEN: usize = 12000;
-}
-
-impl Display for CommitPrompt<'_> {
-  fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    writeln!(f, "You write concise git commit messages.")?;
-    writeln!(f, "Return a JSON object with keys: subject, body.")?;
-    writeln!(f, "Rules:")?;
-    writeln!(
-      f,
-      "- subject must be imperative, <= {} chars, and no trailing period",
-      Reply::SUBJECT_LEN,
-    )?;
-    writeln!(f, "- body can be empty string or short bullet points")?;
-    writeln!(
-      f,
-      "- capture the primary user-visible or developer-visible change"
-    )?;
-    writeln!(f)?;
-    writeln!(f, "Branch: {}", self.branch.unwrap_or("(detached)"))?;
-    writeln!(f)?;
-    writeln!(f, "Staged files:")?;
-    writeln!(f, "{}", Excerpt(self.files.trim_end(), Self::FILES_LEN))?;
-    writeln!(f)?;
-    writeln!(f, "Staged patch:")?;
-    write!(
-      f,
-      "{}",
-      Excerpt(
-        self.patch.map_or("(not valid UTF-8)", str::trim_end),
-        Self::PATCH_LEN
-      )
-    )
-  }
+impl Template for CommitPrompt<'_> {
+  const NAME: &'static str = "commit-prompt.txt";
 }
 
 #[cfg(test)]
@@ -50,14 +16,14 @@ mod tests {
   use {super::*, indoc::indoc};
 
   #[test]
-  fn display() {
+  fn render() {
     assert_eq!(
       CommitPrompt {
         branch: Some("bar"),
         files: " foo | 1 +\n",
         patch: Some("baz\n"),
       }
-      .to_string(),
+      .render(),
       indoc! {"
         You write concise git commit messages.
         Return a JSON object with keys: subject, body.
@@ -81,7 +47,7 @@ mod tests {
         files: "foo",
         patch: None,
       }
-      .to_string()
+      .render()
       .lines()
       .filter(|line| line.starts_with("Branch") || line.starts_with('('))
       .collect::<Vec<&str>>(),

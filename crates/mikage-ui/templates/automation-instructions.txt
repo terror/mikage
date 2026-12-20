@@ -1,0 +1,1 @@
+Set this up as an automation with your create_automation tool: pick the schedule (cron in the server's local time, an interval or once), a short title, and a prompt that does the work on its own each run. Runs post in this thread, where I change the automation by talking to you.

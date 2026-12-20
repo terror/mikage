@@ -6,6 +6,8 @@ use {
     automation_action::AutomationAction,
     automation_draft::AutomationDraft,
     automation_filter::AutomationFilter,
+    automation_instructions::AutomationInstructions,
+    automation_setup::AutomationSetup,
     boot::Boot,
     cell::Cell,
     completion::Completion,
@@ -62,6 +64,7 @@ use {
     split::Split,
     spot::Spot,
     state::State,
+    template::Template,
     terminal::Terminal,
     terminal_link::TerminalLink,
     theme::{
@@ -88,6 +91,10 @@ use {
     Support, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
     Timestamp, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
     Update, WorktreeState,
+  },
+  minijinja::{
+    AutoEscape, Environment, UndefinedBehavior, syntax::SyntaxConfig,
+    value::Serde,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -117,7 +124,7 @@ use {
     mem,
     num::NonZeroU32,
     ops::Range,
-    sync::{Arc, Mutex, OnceLock, mpsc},
+    sync::{Arc, LazyLock, Mutex, OnceLock, mpsc},
     time::Duration,
   },
 };
@@ -151,6 +158,8 @@ mod appearance;
 mod automation_action;
 mod automation_draft;
 mod automation_filter;
+mod automation_instructions;
+mod automation_setup;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
 mod boot;
@@ -212,6 +221,7 @@ mod source;
 mod split;
 mod spot;
 mod state;
+mod template;
 mod terminal;
 mod terminal_link;
 mod theme;

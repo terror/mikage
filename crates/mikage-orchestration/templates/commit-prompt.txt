@@ -1,0 +1,14 @@
+You write concise git commit messages.
+Return a JSON object with keys: subject, body.
+Rules:
+- subject must be imperative, <= {{ subject_len }} chars, and no trailing period
+- body can be empty string or short bullet points
+- capture the primary user-visible or developer-visible change
+
+Branch: {{ "(detached)" if branch is none else branch }}
+
+Staged files:
+{{ files|trim_end|excerpt(6000) }}
+
+Staged patch:
+{{ "(not valid UTF-8)" if patch is none else patch|trim_end|excerpt(12000) }}

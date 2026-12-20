@@ -23,6 +23,7 @@ camino.workspace = true
 chrono = { version = "0.4.46", default-features = false, features = ["std"] }
 dirs.workspace = true
 mikage-protocol.workspace = true
+minijinja = { version = "3.1.0", features = ["json", "serde"] }
 rune.workspace = true
 rune-kit.workspace = true
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", version = "0.0.1" }

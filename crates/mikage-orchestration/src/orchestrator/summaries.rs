@@ -147,7 +147,7 @@ impl Orchestrator {
           model: state
             .settings()
             .text_model(Some(thread.project), &harness.name),
-          prompt: prompt.to_string(),
+          prompt: prompt.render(),
           timeout: Self::SUMMARY_TIMEOUT,
         },
       )

@@ -19,7 +19,7 @@ impl Orchestrator {
       files: &files,
       patch: patch.as_deref(),
     }
-    .to_string();
+    .render();
 
     let message = match self.write(thread, prompt).await {
       Ok(reply) => Reply(&reply).commit_message(),
@@ -173,7 +173,7 @@ impl Orchestrator {
       stat: &stat,
       thread: &self.prompts(id),
     }
-    .to_string();
+    .render();
 
     let content = match self.write(thread, prompt).await {
       Ok(reply) => Reply(&reply).pull_request(),

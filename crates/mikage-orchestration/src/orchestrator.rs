@@ -1637,8 +1637,8 @@ impl Orchestrator {
           RunState::Completed { .. } | RunState::Failed { .. }
         )
       })
-      .map(|run| {
-        let reply = run
+      .map(|run| HandoffTurn {
+        messages: run
           .transcript
           .items()
           .iter()
@@ -1648,22 +1648,16 @@ impl Orchestrator {
             | Item::Thought { .. }
             | Item::ToolCall { .. } => None,
           })
-          .collect::<Vec<&str>>()
-          .join("\n\n");
-
-        format!("User: {}\n\nAssistant: {reply}", run.prompt)
+          .collect(),
+        prompt: &run.prompt,
       })
-      .collect::<Vec<String>>();
+      .collect::<Vec<HandoffTurn>>();
 
     if turns.is_empty() {
       return None;
     }
 
-    Some(format!(
-      "This conversation continues from an earlier session that could not \
-       be resumed. The conversation so far:\n\n{}\n\nContinue from here.",
-      turns.join("\n\n"),
-    ))
+    Some(Handoff { turns }.render())
   }
 
   fn home(&self, automation: &Automation) -> Option<ThreadId> {
@@ -3355,7 +3349,7 @@ impl Orchestrator {
             .get(&thread.project)
             .map(|project| project.name.as_str()),
         }
-        .to_string(),
+        .render(),
         timeout: Self::TITLE_TIMEOUT,
       };
 
