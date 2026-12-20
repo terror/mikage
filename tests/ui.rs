@@ -170,12 +170,15 @@ fn reconnect() {
 
   let thread = server.thread(&["new", "foo"]).trim().to_owned();
 
-  let (child, tree) = server.launch(
-    &json!([{"t": 0.5, "type": "tap", "key": format!("thread-{thread}")}]),
+  let (mut child, tree) = server.launch(
+    &json!([
+      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}"), "wait_s": 5},
+      {"t": 0.6, "type": "mark", "name": "connected"},
+    ]),
     6.0,
   );
 
-  std::thread::sleep(Duration::from_secs(1));
+  Server::mark(&mut child, "connected");
 
   server.restart();
 
