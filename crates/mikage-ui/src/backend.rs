@@ -9,6 +9,8 @@ impl Backend {
 
   const LOG: &str = "serve.log";
 
+  const LOGIN: Duration = Duration::from_secs(5);
+
   const PID: &str = "serve.pid";
 
   const RETRY: Duration = Duration::from_millis(100);
@@ -64,7 +66,9 @@ impl Backend {
     if start {
       self.send(Message::Starting);
 
-      let mut child = Self::spawn(address, &data)?;
+      let shell_path = Self::login_path().await;
+
+      let mut child = Self::spawn(address, &data, shell_path.as_deref())?;
       Self::wait(address, &data, current.as_deref(), &mut child).await?;
     }
 
@@ -125,6 +129,37 @@ impl Backend {
       .join(": ")
   }
 
+  async fn login_path() -> Option<OsString> {
+    let shell = env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
+
+    let output = tokio::time::timeout(
+      Self::LOGIN,
+      tokio::process::Command::new(shell)
+        .args(["-i", "-l", "-c", r#"printf '\0%s\0' "$PATH""#])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+
+    Self::path(&output.stdout)
+  }
+
+  fn path(stdout: &[u8]) -> Option<OsString> {
+    let mut fields = stdout.split(|byte| *byte == 0);
+
+    fields.next()?;
+
+    let path = fields.next().filter(|path| !path.is_empty())?;
+
+    fields.next()?;
+
+    Some(OsString::from_vec(path.to_vec()))
+  }
+
   fn program() -> Result<PathBuf> {
     Ok(
       env::current_exe()
@@ -137,7 +172,11 @@ impl Backend {
     self.outbox.send(message);
   }
 
-  fn spawn(address: SocketAddr, data: &Utf8Path) -> Result<process::Child> {
+  fn spawn(
+    address: SocketAddr,
+    data: &Utf8Path,
+    shell_path: Option<&OsStr>,
+  ) -> Result<process::Child> {
     std::fs::create_dir_all(data)
       .context(error::DataDirCreate { path: data })?;
 
@@ -151,7 +190,9 @@ impl Backend {
 
     let program = Self::program()?;
 
-    let child = process::Command::new(&program)
+    let mut command = process::Command::new(&program);
+
+    command
       .arg("--data")
       .arg(data)
       .arg("serve")
@@ -160,9 +201,13 @@ impl Backend {
       .stdin(Stdio::null())
       .stdout(Stdio::null())
       .stderr(log)
-      .process_group(0)
-      .spawn()
-      .context(error::ServerSpawn { program })?;
+      .process_group(0);
+
+    if let Some(shell_path) = shell_path {
+      command.env("PATH", shell_path);
+    }
+
+    let child = command.spawn().context(error::ServerSpawn { program })?;
 
     let path = data.join(Self::PID);
 
@@ -258,6 +303,19 @@ mod tests {
     case("", "exited without an error");
     case("foo\nerror: bar\n", "bar");
     case("error: foo\nerror: bar\n       └─ baz\n", "bar: baz");
+  }
+
+  #[test]
+  fn path() {
+    #[track_caller]
+    fn case(stdout: &[u8], expected: Option<&str>) {
+      assert_eq!(Backend::path(stdout), expected.map(OsString::from));
+    }
+
+    case(b"foo\0/bar:/baz\0", Some("/bar:/baz"));
+    case(b"foo\0/bar", None);
+    case(b"foo\0\0", None);
+    case(b"foo", None);
   }
 
   #[test]

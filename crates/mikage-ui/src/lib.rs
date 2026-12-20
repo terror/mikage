@@ -143,10 +143,11 @@ use {
   std::{
     backtrace::Backtrace,
     env,
+    ffi::{OsStr, OsString},
     fs::File,
     io,
     net::{AddrParseError, SocketAddr},
-    os::unix::process::CommandExt,
+    os::unix::{ffi::OsStringExt, process::CommandExt},
     path::PathBuf,
     process::{self, Stdio},
   },

@@ -3098,7 +3098,9 @@ Behaviour:
   its build answers it connects and clears the notice.
 - With no server it starts `mikage --data DATA serve --address ADDRESS` in its
   own process group, appending stderr to `DATA/serve.log`, and retries every 100
-  ms, 100 times. If the server it started exits, the banner shows
+  ms, 100 times. The server gets the `PATH` of the user's interactive login
+  shell (`$SHELL -i -l`, given 5 seconds), so an app opened from the Finder,
+  whose `PATH` is only the system directories, still finds the harnesses. If the server it started exits, the banner shows
   `mikage server stopped: ` and the last `error:` in `DATA/serve.log` at once
   (for a database too old to migrate, `` database `PATH` has schema version
   `N`, but this mikage reads `4` to `6`: remove it to start over ``). Other failures show `` mikage
