@@ -173,7 +173,7 @@ fn footer(s: &State, theme: &Theme) -> El {
     )
   };
 
-  let (word, dot) = if s.connection.is_some() {
+  let (word, dot) = if s.connection.is_some() || s.mode == Mode::Scene {
     (
       "Connected",
       el()
