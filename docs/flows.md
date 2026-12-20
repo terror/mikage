@@ -331,18 +331,18 @@ Behaviour:
 - Every event is applied to a copy of the state before it is written; an event
   that does not apply is not stored and the command fails with the state error,
   for example ``thread `ID` is closed`` or ``session `ID` has a running run``.
-- A new database gets the current schema, version 5. A database from version 4
+- A new database gets the current schema, version 6. A database from version 4
   up is migrated forward on open: the store first copies it to `PATH.vN`
   (`VACUUM INTO`), then runs each migration in `migrations::MIGRATIONS` past
   its version in one transaction, rewriting stored events and effects as JSON
   or running SQL, and sets the new version. Any other version fails to open
   with ``database `PATH` has schema version `N`, but this mikage reads `4` to
-  `5`: remove it to start over``.
-- `crates/mikage-storage/fixtures/vN` holds the schema and one sample of every
-  stored event and effect shape as version N wrote them. A shape that differs
-  from the current version's fixtures fails the format tests until a migration
-  bumps the version and `just bless` writes the new fixtures; every older
-  version's fixtures must load after migrating.
+  `6`: remove it to start over``.
+- `crates/mikage-orchestration/fixtures/vN.db` is a database the store wrote at
+  version N, holding one sample of every stored event and effect shape. A
+  shape or schema that differs from the current version's database fails until
+  a migration bumps the version and `just bless` writes the new one; every
+  older database must open, migrate and replay.
 - In debug builds, after every orchestrator commit `State::check` asserts that
   no approval is pending outside a running run of its session and that no
   thread has two running runs; a violation panics with `commit broke an
@@ -355,10 +355,8 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::invalid_events_are_not_persisted`
 - `crates/mikage-storage/src/store.rs::schema_version_mismatch`
 - `crates/mikage-storage/src/store.rs::migrate`
-- `crates/mikage-storage/src/store.rs::formats`
-- `crates/mikage-storage/src/store.rs::migrations`
-- `crates/mikage-orchestration/src/effect.rs::formats`
-- `crates/mikage-orchestration/src/effect.rs::migrations`
+- `crates/mikage-orchestration/src/formats.rs::formats`
+- `crates/mikage-orchestration/src/formats.rs::migrations`
 - `crates/mikage-protocol/src/state.rs::errors`
 - `crates/mikage-protocol/src/state.rs::check`
 - `crates/mikage-orchestration/src/orchestrator.rs::replay` (replaying the log

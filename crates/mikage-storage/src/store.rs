@@ -197,7 +197,7 @@ impl Store {
     Ok(records)
   }
 
-  pub(crate) fn create(connection: &mut Connection) -> Result {
+  fn create(connection: &mut Connection) -> Result {
     let transaction = connection.transaction().context(error::SchemaCreate)?;
 
     transaction
@@ -230,7 +230,7 @@ impl Store {
     }
   }
 
-  pub(crate) fn migrate(
+  fn migrate(
     connection: &mut Connection,
     path: &Utf8Path,
     version: i64,
@@ -409,7 +409,7 @@ impl Store {
     &self.state
   }
 
-  pub(crate) fn version() -> i64 {
+  fn version() -> i64 {
     migrations::OLDEST
       + i64::try_from(migrations::MIGRATIONS.len()).unwrap_or_default()
   }
@@ -418,13 +418,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
   use {
-    super::*,
-    camino::Utf8PathBuf,
-    mikage_protocol::{
-      ApprovalOptionKind, ApprovalResponse, Item, Origin, PlanStatus,
-      ProbeStatus, ProjectId, StopReason, TaskState, ToolCallStatus,
-      ToolContent, ToolKind,
-    },
+    super::*, camino::Utf8PathBuf, mikage_protocol::ProjectId,
     tempfile::TempDir,
   };
 
@@ -452,64 +446,6 @@ mod tests {
     );
 
     assert_eq!(Store::open(&path).unwrap().state(), &State::default());
-  }
-
-  #[test]
-  fn formats() {
-    const TAG: &str = r#"{"type":"~"}"#;
-
-    const UNIT: &str = r#""~""#;
-
-    let events = samples::events()
-      .iter()
-      .map(|event| serde_json::to_string(event).unwrap())
-      .collect::<Vec<String>>();
-
-    assert_samples(
-      &[
-        events.clone(),
-        vec![serde_json::to_string(&Origin::User).unwrap()],
-      ]
-      .concat(),
-      &[
-        serde_json::from_str::<ApprovalOptionKind>(UNIT).unwrap_err(),
-        serde_json::from_str::<ApprovalResponse>(TAG).unwrap_err(),
-        serde_json::from_str::<Event>(TAG).unwrap_err(),
-        serde_json::from_str::<Item>(TAG).unwrap_err(),
-        serde_json::from_str::<Origin>(TAG).unwrap_err(),
-        serde_json::from_str::<PlanStatus>(UNIT).unwrap_err(),
-        serde_json::from_str::<ProbeStatus>(UNIT).unwrap_err(),
-        serde_json::from_str::<StopReason>(UNIT).unwrap_err(),
-        serde_json::from_str::<TaskState>(TAG).unwrap_err(),
-        serde_json::from_str::<ToolCallStatus>(UNIT).unwrap_err(),
-        serde_json::from_str::<ToolContent>(TAG).unwrap_err(),
-        serde_json::from_str::<ToolKind>(UNIT).unwrap_err(),
-      ],
-    );
-
-    assert_format("events.jsonl", &events);
-
-    let mut connection = Connection::open_in_memory().unwrap();
-
-    Store::create(&mut connection).unwrap();
-
-    let schema = connection
-      .prepare(
-        "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY rowid",
-      )
-      .unwrap()
-      .query_map([], |row| row.get::<_, String>(0))
-      .unwrap()
-      .map(|sql| {
-        sql
-          .unwrap()
-          .split_whitespace()
-          .collect::<Vec<&str>>()
-          .join(" ")
-      })
-      .collect::<Vec<String>>();
-
-    assert_format("schema.sql", &schema);
   }
 
   #[test]
@@ -556,13 +492,6 @@ mod tests {
         .unwrap(),
       Store::version(),
     );
-  }
-
-  #[test]
-  fn migrations() {
-    assert_migrations("events.jsonl", |json| {
-      serde_json::from_str::<Event>(json).map(drop)
-    });
   }
 
   #[test]

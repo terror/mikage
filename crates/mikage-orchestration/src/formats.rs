@@ -1,0 +1,598 @@
+use {
+  super::*,
+  mikage_protocol::{
+    ApprovalOption, ApprovalOptionKind, AuthMethod, ConfigOption, ConfigValue,
+    PlanEntry, PlanStatus, SlashCommand, StopReason, ToolCallStatus,
+    ToolContent, ToolDetail, ToolKind,
+  },
+  rusqlite::{Connection, OpenFlags},
+  std::{env, fmt::Debug, fs, str::FromStr},
+  tempfile::TempDir,
+};
+
+#[track_caller]
+fn assert_covered<T: Serialize + VariantNames>(samples: &[T]) {
+  assert_eq!(
+    samples
+      .iter()
+      .map(|sample| {
+        serde_json::to_value(sample).unwrap()["type"]
+          .as_str()
+          .unwrap()
+          .to_owned()
+      })
+      .collect::<BTreeSet<String>>(),
+    T::VARIANTS
+      .iter()
+      .map(|variant| (*variant).to_owned())
+      .collect::<BTreeSet<String>>(),
+    "every variant needs a sample in `crates/mikage-orchestration/src/formats.rs`",
+  );
+}
+
+fn config_option() -> ConfigOption {
+  ConfigOption {
+    category: Some("foo".into()),
+    current: "bar".into(),
+    id: "baz".into(),
+    name: "qux".into(),
+    values: vec![ConfigValue {
+      name: "foo".into(),
+      value: "bar".into(),
+    }],
+  }
+}
+
+fn database() -> (TempDir, Utf8PathBuf) {
+  let dir = TempDir::new().unwrap();
+
+  let path = Utf8PathBuf::try_from(dir.path().join("database")).unwrap();
+
+  (dir, path)
+}
+
+fn detail(kind: ToolKind) -> ToolDetail {
+  ToolDetail {
+    content: vec![
+      ToolContent::Diff {
+        new: "foo".into(),
+        old: Some("bar".into()),
+        path: "/baz".into(),
+      },
+      ToolContent::Terminal { id: "foo".into() },
+      ToolContent::Text { text: "foo".into() },
+    ],
+    input: Some("foo".into()),
+    kind,
+    locations: vec!["/foo".into()],
+  }
+}
+
+fn diff(expected: &[String], actual: &[String]) -> String {
+  let removed = expected
+    .iter()
+    .filter(|line| !actual.contains(line))
+    .map(|line| format!("- {line}"));
+
+  let added = actual
+    .iter()
+    .filter(|line| !expected.contains(line))
+    .map(|line| format!("+ {line}"));
+
+  removed.chain(added).collect::<Vec<String>>().join("\n")
+}
+
+fn dump(path: &Utf8Path) -> Vec<String> {
+  [schema(path), events(path), effects(path)].concat()
+}
+
+fn effects(path: &Utf8Path) -> Vec<String> {
+  query(path, "SELECT effect FROM outbox ORDER BY rowid")
+}
+
+fn events(path: &Utf8Path) -> Vec<String> {
+  query(path, "SELECT event FROM events ORDER BY sequence")
+}
+
+fn fixtures() -> Utf8PathBuf {
+  Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
+}
+
+#[test]
+fn formats() {
+  let (events, effects) = samples();
+
+  assert_covered(&events);
+
+  assert_covered(&effects);
+
+  let (_dir, path) = database();
+
+  Store::open(&path)
+    .unwrap()
+    .commit(
+      Timestamp::from(0),
+      Commit {
+        enqueue: effects
+          .iter()
+          .map(|effect| Enqueue {
+            command: CommandId::generate(),
+            effect: serde_json::to_string(effect).unwrap(),
+            thread: Some(effect.thread()),
+          })
+          .collect(),
+        events,
+        ..Commit::default()
+      },
+    )
+    .unwrap();
+
+  let fixture = fixtures().join(format!("v{}.db", version(&path)));
+
+  if !fixture.exists() && env::var_os("MIKAGE_BLESS").is_some() {
+    fs::copy(&path, &fixture).unwrap();
+  }
+
+  assert!(
+    fixture.exists(),
+    "`{fixture}` does not exist: run `just bless` to write it",
+  );
+
+  let expected = dump(&fixture);
+
+  let actual = dump(&path);
+
+  assert!(
+    actual == expected,
+    "stored formats differ from `{fixture}`: add a migration to \
+    `crates/mikage-storage/src/migrations.rs` (`Migration::Additive` when \
+    only adding variants), then run `just bless`\n{}",
+    diff(&expected, &actual),
+  );
+}
+
+fn id<T>(n: u8) -> T
+where
+  T: FromStr,
+  T::Err: Debug,
+{
+  format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
+}
+
+#[test]
+fn migrations() {
+  let (dir, path) = database();
+
+  Store::open(&path).unwrap();
+
+  let current = version(&path);
+
+  for fixture in fs::read_dir(fixtures()).unwrap() {
+    let fixture = Utf8PathBuf::try_from(fixture.unwrap().path()).unwrap();
+
+    let old = version(&fixture);
+
+    if old == current {
+      continue;
+    }
+
+    let path =
+      Utf8PathBuf::try_from(dir.path().join(fixture.file_name().unwrap()))
+        .unwrap();
+
+    fs::copy(&fixture, &path).unwrap();
+
+    Store::open(&path).unwrap_or_else(|error| {
+      panic!(
+        "`{fixture}` fails to open: {error}: add a migration to \
+        `crates/mikage-storage/src/migrations.rs`"
+      )
+    });
+
+    assert!(Utf8PathBuf::from(format!("{path}.v{old}")).exists());
+
+    for event in events(&path) {
+      serde_json::from_str::<Event>(&event).unwrap();
+    }
+
+    for effect in effects(&path) {
+      serde_json::from_str::<Effect>(&effect).unwrap_or_else(|error| {
+        panic!(
+          "an effect in `{fixture}` fails to load after migrating: {error}: \
+          add a migration to `crates/mikage-storage/src/migrations.rs`\n{effect}"
+        )
+      });
+    }
+  }
+}
+
+fn query(path: &Utf8Path, sql: &str) -> Vec<String> {
+  Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    .unwrap()
+    .prepare(sql)
+    .unwrap()
+    .query_map([], |row| row.get(0))
+    .unwrap()
+    .collect::<rusqlite::Result<Vec<String>>>()
+    .unwrap()
+}
+
+fn samples() -> (Vec<Event>, Vec<Effect>) {
+  let project = id::<ProjectId>(1);
+
+  let session = id::<SessionId>(1);
+
+  let thread = id::<ThreadId>(1);
+
+  let child = id::<ThreadId>(2);
+
+  let mut events = [
+    ProbeStatus::Error,
+    ProbeStatus::Ready,
+    ProbeStatus::Unauthenticated,
+  ]
+  .map(|status| Event::HarnessProbed {
+    harness: "foo".parse().unwrap(),
+    probe: Probe {
+      auth: vec![AuthMethod {
+        description: Some("foo".into()),
+        id: "bar".into(),
+        name: "baz".into(),
+      }],
+      message: Some("foo".into()),
+      options: vec![config_option()],
+      status,
+      version: Some("bar".into()),
+    },
+  })
+  .to_vec();
+
+  events.extend([
+    Event::ProjectCreated {
+      id: project,
+      name: "foo".into(),
+      root: "/foo".into(),
+    },
+    Event::ScratchCreated {
+      id: id(2),
+      root: "/bar".into(),
+    },
+    Event::ThreadCreated {
+      id: thread,
+      parent: None,
+      pending: false,
+      project,
+      title: "foo".into(),
+      worktree: "/foo".into(),
+    },
+    Event::ThreadCreated {
+      id: child,
+      parent: Some(thread),
+      pending: true,
+      project,
+      title: "bar".into(),
+      worktree: "/bar".into(),
+    },
+    Event::WorktreeSetup {
+      command: "foo".into(),
+      thread: child,
+    },
+    Event::WorktreeAdded {
+      base: Some("foo".into()),
+      branch: Some("bar".into()),
+      remote: Some("baz".into()),
+      thread: child,
+    },
+    Event::ThreadCreated {
+      id: id(3),
+      parent: Some(thread),
+      pending: true,
+      project,
+      title: "baz".into(),
+      worktree: "/baz".into(),
+    },
+    Event::WorktreeFailed {
+      message: "foo".into(),
+      thread: id(3),
+    },
+    Event::WorktreeChanged {
+      files: vec![FileChange {
+        additions: 1,
+        deletions: 2,
+        path: "foo".into(),
+      }],
+      thread,
+      uncommitted: true,
+    },
+    Event::WorktreeCommitting {
+      message: "foo".into(),
+      push: true,
+      thread,
+    },
+    Event::WorktreeCommitted {
+      commit: "foo".into(),
+      pushed: true,
+      thread,
+    },
+    Event::WorktreeCommitting {
+      message: "foo".into(),
+      push: true,
+      thread,
+    },
+    Event::WorktreeCommitFailed {
+      commit: Some("foo".into()),
+      message: "bar".into(),
+      thread,
+    },
+    Event::SessionStarted {
+      harness: "foo".parse().unwrap(),
+      id: session,
+      native: Some("bar".into()),
+      thread,
+    },
+    Event::SessionCommands {
+      commands: vec![SlashCommand {
+        description: "foo".into(),
+        hint: Some("bar".into()),
+        name: "baz".into(),
+      }],
+      id: session,
+    },
+    Event::SessionConfigured {
+      id: session,
+      options: vec![config_option()],
+    },
+  ]);
+
+  events.extend(
+    [
+      Origin::Agent { thread: child },
+      Origin::Task { task: id(1) },
+      Origin::User,
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|(origin, n)| Event::RunQueued {
+      attachments: vec!["/foo".parse::<Attachment>().unwrap()],
+      id: id(n),
+      origin,
+      prompt: "bar".into(),
+      thread,
+    }),
+  );
+
+  events.extend([
+    Event::RunCheckpointed {
+      checkpoint: "foo".into(),
+      id: id(1),
+    },
+    Event::RunCancelled { id: id(1) },
+    Event::RunCancelled { id: id(2) },
+    Event::RunStarted {
+      id: id(3),
+      prompt: "bar".into(),
+      session,
+    },
+  ]);
+
+  events.extend((1..=4).map(|n| {
+    Event::ApprovalRequested {
+      id: id(n),
+      input: true,
+      options: [
+        ApprovalOptionKind::AllowAlways,
+        ApprovalOptionKind::AllowOnce,
+        ApprovalOptionKind::Other,
+        ApprovalOptionKind::RejectAlways,
+        ApprovalOptionKind::RejectOnce,
+      ]
+      .into_iter()
+      .map(|kind| ApprovalOption {
+        id: "foo".into(),
+        kind,
+        name: "bar".into(),
+      })
+      .collect(),
+      session,
+      title: "foo".into(),
+    }
+  }));
+
+  events.extend(
+    [
+      ApprovalResponse::Answered { text: "foo".into() },
+      ApprovalResponse::Declined,
+      ApprovalResponse::Selected {
+        option: "foo".into(),
+      },
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|(response, n)| Event::ApprovalResolved {
+      id: id(n),
+      response,
+    }),
+  );
+
+  events.push(Event::ApprovalExpired {
+    id: id(4),
+    reason: "foo".into(),
+  });
+
+  events.extend(
+    [
+      (ToolKind::Delete, ToolCallStatus::Completed),
+      (ToolKind::Edit, ToolCallStatus::Failed),
+      (ToolKind::Execute, ToolCallStatus::InProgress),
+      (ToolKind::Fetch, ToolCallStatus::Pending),
+      (ToolKind::Move, ToolCallStatus::Completed),
+      (ToolKind::Other, ToolCallStatus::Completed),
+      (ToolKind::Read, ToolCallStatus::Completed),
+      (ToolKind::Search, ToolCallStatus::Completed),
+      (ToolKind::Think, ToolCallStatus::Completed),
+    ]
+    .map(|(kind, status)| Event::ItemUpdated {
+      index: 0,
+      item: Item::ToolCall {
+        detail: detail(kind),
+        id: "foo".into(),
+        status,
+        title: "bar".into(),
+      },
+      run: id(3),
+    }),
+  );
+
+  events.push(Event::RunFailed {
+    id: id(3),
+    message: "foo".into(),
+    transcript: transcript(),
+  });
+
+  events.extend(
+    [
+      StopReason::Cancelled,
+      StopReason::EndTurn,
+      StopReason::MaxTokens,
+      StopReason::MaxTurnRequests,
+      StopReason::Other,
+      StopReason::Refusal,
+    ]
+    .into_iter()
+    .zip(4..)
+    .flat_map(|(stop_reason, n)| {
+      [
+        Event::RunStarted {
+          id: id(n),
+          prompt: "foo".into(),
+          session,
+        },
+        Event::RunCompleted {
+          id: id(n),
+          stop_reason,
+          transcript: transcript(),
+        },
+      ]
+    }),
+  );
+
+  events.extend([
+    Event::ThreadViewed { run: id(9), thread },
+    Event::ThreadRewound { run: id(9), thread },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: id(10),
+      origin: Origin::User,
+      prompt: "foo".into(),
+      thread: child,
+    },
+  ]);
+
+  events.extend((1..=3).map(|n| Event::TaskCreated {
+    child,
+    id: id(n),
+    parent: thread,
+    parent_run: Some(id(9)),
+    run: id(10),
+    title: "foo".into(),
+  }));
+
+  events.extend(
+    [
+      TaskState::Cancelled,
+      TaskState::Completed {
+        result: "foo".into(),
+      },
+      TaskState::Failed {
+        message: "foo".into(),
+      },
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|(state, n)| Event::TaskEnded {
+      id: id(n),
+      state,
+      wake: Some(id(9)),
+    }),
+  );
+
+  events.extend([
+    Event::TaskAcknowledged { id: id(1) },
+    Event::ThreadConfigured {
+      id: thread,
+      option: "foo".into(),
+      value: "bar".into(),
+    },
+    Event::ThreadPinned { id: thread },
+    Event::ThreadRenamed {
+      id: thread,
+      title: "bar".into(),
+    },
+    Event::ThreadUnpinned { id: thread },
+    Event::SessionEnded { id: session },
+    Event::ThreadClosed { id: thread },
+  ]);
+
+  let effects = vec![
+    Effect::AddWorktree {
+      base: Some("foo".into()),
+      thread,
+    },
+    Effect::Commit {
+      message: "foo".into(),
+      push: true,
+      thread,
+    },
+    Effect::RemoveWorktree { thread },
+    Effect::StartTurn {
+      harness: "foo".parse().unwrap(),
+      run: id(1),
+      thread,
+    },
+  ];
+
+  (events, effects)
+}
+
+fn schema(path: &Utf8Path) -> Vec<String> {
+  query(
+    path,
+    "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY rowid",
+  )
+  .iter()
+  .map(|sql| sql.split_whitespace().collect::<Vec<&str>>().join(" "))
+  .collect()
+}
+
+fn transcript() -> Transcript {
+  Transcript::from(vec![
+    Item::Message { text: "foo".into() },
+    Item::Plan {
+      entries: [
+        PlanStatus::Completed,
+        PlanStatus::InProgress,
+        PlanStatus::Pending,
+      ]
+      .into_iter()
+      .map(|status| PlanEntry {
+        content: "foo".into(),
+        status,
+      })
+      .collect(),
+    },
+    Item::Thought { text: "foo".into() },
+    Item::ToolCall {
+      detail: detail(ToolKind::Edit),
+      id: "foo".into(),
+      status: ToolCallStatus::Completed,
+      title: "bar".into(),
+    },
+  ])
+}
+
+fn version(path: &Utf8Path) -> i64 {
+  Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    .unwrap()
+    .pragma_query_value(None, "user_version", |row| row.get(0))
+    .unwrap()
+}

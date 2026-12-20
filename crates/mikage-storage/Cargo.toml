@@ -16,10 +16,6 @@ mikage-protocol.workspace = true
 rusqlite = { workspace = true, features = ["fallible_uint"] }
 serde_json.workspace = true
 snafu.workspace = true
-tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true
-
-[features]
-format = ["dep:tempfile"]

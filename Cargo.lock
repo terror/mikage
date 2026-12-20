@@ -1166,9 +1166,11 @@ dependencies = [
  "mikage-provider",
  "mikage-provider-acp",
  "mikage-storage",
+ "rusqlite",
  "serde",
  "serde_json",
  "snafu",
+ "strum",
  "tempfile",
  "tokio",
  "toml",
@@ -1183,6 +1185,7 @@ dependencies = [
  "serde_json",
  "serde_with",
  "snafu",
+ "strum",
  "uuid",
 ]
 

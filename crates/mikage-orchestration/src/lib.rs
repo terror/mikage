@@ -30,6 +30,7 @@ use {
     },
     time::Duration,
   },
+  strum::VariantNames,
   tokio::{
     sync::{Notify, broadcast, mpsc, watch},
     task::JoinHandle,
@@ -50,6 +51,8 @@ mod effect;
 mod error;
 #[cfg(any(test, feature = "fixture"))]
 mod fixture;
+#[cfg(test)]
+mod formats;
 mod live;
 mod notice;
 mod orchestrator;

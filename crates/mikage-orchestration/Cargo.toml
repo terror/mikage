@@ -22,6 +22,7 @@ mikage-storage.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
+strum = { version = "0.28.0", features = ["derive"] }
 tempfile = { workspace = true, optional = true }
 tokio.workspace = true
 toml = "1.2.3"
@@ -29,5 +30,5 @@ toml = "1.2.3"
 [dev-dependencies]
 indoc = "2.0.9"
 mikage-provider-acp.workspace = true
-mikage-storage = { workspace = true, features = ["format"] }
+rusqlite.workspace = true
 tempfile.workspace = true

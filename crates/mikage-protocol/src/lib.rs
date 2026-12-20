@@ -12,6 +12,7 @@ use {
     str::FromStr,
     time::{Duration, SystemTime, UNIX_EPOCH},
   },
+  strum::VariantNames,
   uuid::Uuid,
 };
 
