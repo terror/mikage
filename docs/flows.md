@@ -1499,7 +1499,7 @@ Behaviour:
   ms, 100 times. Failures show in the banner: `` mikage server did not start,
   see `DATA/serve.log` ``, or ``an older mikage server on `ADDRESS` would not
   stop; quit it and reopen mikage`` when only a different build answered.
-- Once attached it fetches harnesses, subscribes from the start of the log, and
+- Once attached it subscribes from the start of the log, fetches harnesses, and
   shows `Connected` in the sidebar (`connection`); before that, `Connecting…`.
 
 Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
@@ -1513,17 +1513,26 @@ Coverage:
 
 **`app.offline`** Keep working when the server goes away.
 
-Behaviour: when the subscription ends the banner (`error`) shows `Lost
-connection to the mikage server.`, the sidebar shows `Offline`, running threads
-show status `Offline`, and the composer placeholder becomes `Offline. Your draft
-is kept.` Actions that need the server leave the draft in place and show `Not
-connected to the mikage server.` The app does not reconnect; reopen it.
-`error-dismiss` hides the banner.
+Behaviour:
+
+- When the connection drops and an immediate reconnect fails, the banner
+  (`error`) shows `Lost connection to the mikage server.`, the sidebar shows
+  `Offline`, running threads show status `Offline`, and the composer
+  placeholder becomes `Offline. Your draft is kept.` Actions that need the
+  server leave the draft in place and show `Not connected to the mikage
+  server.` `error-dismiss` hides the banner.
+- The app keeps reconnecting to the same address (`server.subscribe`); it does
+  not start a server. Once a server of the same build answers it resumes after
+  the last event it applied, fetches harnesses, shows `Connected` and clears the
+  lost-connection banner.
 
 Verify: UI script that kills `serve` mid-run, then types into `composer` and
-presses Enter.
+presses Enter; restart `serve` on the same address and `t send` a prompt; the
+`--tree` dump shows `connection` reading `Connected` and the new turn.
 
 Coverage:
+
+- `tests/ui.rs::reconnect`
 
 - `crates/mikage-ui/src/state.rs::receive`
 - `crates/mikage-ui/src/state.rs::submit`

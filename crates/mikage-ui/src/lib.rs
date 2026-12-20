@@ -68,7 +68,7 @@ use {
 #[cfg(not(target_arch = "wasm32"))]
 use {
   self::{backend::Backend, error::Error, socket::Socket},
-  mikage_client::Client,
+  mikage_client::{Client, Feed, Subscription},
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,

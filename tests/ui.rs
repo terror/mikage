@@ -25,6 +25,33 @@ fn palette() {
 
 #[test]
 #[ignore = "drives the desktop app; run with `just e2e`"]
+fn reconnect() {
+  let mut server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  let (child, tree) = server.launch(
+    &json!([{"t": 0.5, "type": "tap", "key": format!("thread-{thread}")}]),
+    6.0,
+  );
+
+  std::thread::sleep(Duration::from_secs(1));
+
+  server.restart();
+
+  server.thread(&["send", &thread, "baz"]);
+
+  server.thread(&["watch", &thread]);
+
+  let tree = Server::tree(child, &tree);
+
+  assert_eq!(tree.texts("connection"), ["Connected"]);
+
+  assert_eq!(tree.texts("transcript"), ["baz", "bar"]);
+}
+
+#[test]
+#[ignore = "drives the desktop app; run with `just e2e`"]
 fn send() {
   let server = Server::new();
 

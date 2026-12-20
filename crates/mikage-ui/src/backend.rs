@@ -20,12 +20,7 @@ impl Backend {
   }
 
   async fn attach(address: SocketAddr, data: &Utf8Path) -> Result<Attached> {
-    let path = data.join(Self::TOKEN);
-
-    let token =
-      std::fs::read_to_string(&path).context(error::TokenRead { path })?;
-
-    Ok(Client::connect(address, token.trim()).await?)
+    Ok(Client::connect(address, &Self::token(data)?).await?)
   }
 
   async fn connect(&self) -> Result {
@@ -66,33 +61,36 @@ impl Backend {
       Err(_) => None,
     };
 
-    let (client, mut notifications) = if let Some(attached) = attached {
+    let (client, notifications) = if let Some(attached) = attached {
       attached
     } else {
       Self::spawn(address, &data)?;
       Self::wait(address, &data, current.as_deref()).await?
     };
 
-    self.send(Message::Harnesses(client.harnesses().await?));
+    let mut subscription =
+      Subscription::new(address, &Self::token(&data)?, client, notifications)
+        .await?;
 
-    client.subscribe(None).await?;
+    loop {
+      match subscription.next().await {
+        Feed::Connected(client) => {
+          match client.harnesses().await {
+            Ok(harnesses) => self.send(Message::Harnesses(harnesses)),
+            Err(error) => self.send(Message::Error(error.to_string())),
+          }
 
-    while let Ok(notification) = notifications.try_recv() {
-      self.send(Message::Notification(notification));
+          self.send(Message::Connected(Arc::new(Socket {
+            client,
+            handle: Handle::current(),
+          })));
+        }
+        Feed::Disconnected => self.send(Message::Disconnected),
+        Feed::Notification(notification) => {
+          self.send(Message::Notification(notification));
+        }
+      }
     }
-
-    self.send(Message::Connected(Arc::new(Socket {
-      client,
-      handle: Handle::current(),
-    })));
-
-    while let Some(notification) = notifications.recv().await {
-      self.send(Message::Notification(notification));
-    }
-
-    self.send(Message::Disconnected);
-
-    Ok(())
   }
 
   fn data() -> Result<Utf8PathBuf> {
@@ -157,6 +155,17 @@ impl Backend {
         self.send(Message::Error(error.to_string()));
       }
     });
+  }
+
+  fn token(data: &Utf8Path) -> Result<String> {
+    let path = data.join(Self::TOKEN);
+
+    Ok(
+      std::fs::read_to_string(&path)
+        .context(error::TokenRead { path })?
+        .trim()
+        .into(),
+    )
   }
 
   async fn wait(

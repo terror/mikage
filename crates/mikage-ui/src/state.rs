@@ -57,6 +57,8 @@ pub(crate) struct State {
 impl State {
   pub(crate) const COPIED: i64 = 1_000;
 
+  const LOST: &str = "Lost connection to the mikage server.";
+
   pub(crate) fn active(&self) -> HarnessName {
     self.locked().unwrap_or(&self.harness).clone()
   }
@@ -808,12 +810,16 @@ impl State {
       Message::Connected(connection) => {
         self.connection = Some(connection);
         self.offline = false;
+
+        if self.error.as_deref() == Some(Self::LOST) {
+          self.error = None;
+        }
       }
       Message::Diff(thread, files) => self.diff.load(thread, &files),
       Message::Disconnected => {
         self.connection = None;
         self.offline = true;
-        self.error = Some("Lost connection to the mikage server.".into());
+        self.error = Some(Self::LOST.into());
       }
       Message::Error(error) => self.error = Some(error),
       Message::Harnesses(harnesses) => self.harnesses = harnesses,
@@ -1248,6 +1254,16 @@ mod tests {
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
   };
 
+  struct Foo;
+
+  impl Remote for Foo {
+    fn address(&self) -> String {
+      "foo".into()
+    }
+
+    fn request(&self, _: Request, _: Outbox) {}
+  }
+
   #[test]
   fn completions() {
     let mut state = State::new();
@@ -1509,6 +1525,12 @@ mod tests {
     );
 
     assert!(state.offline);
+
+    state.receive(Message::Connected(Arc::new(Foo)), 0);
+
+    assert_eq!(state.error, None);
+
+    assert!(!state.offline);
   }
 
   #[test]
