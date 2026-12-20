@@ -6,9 +6,10 @@ use {
     FileDiff, HarnessName, Notification, PID, ProjectId, Response, RunId,
     ServerMessage, SessionId, ThreadId,
   },
-  snafu::{OptionExt, ResultExt, Snafu},
+  snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
+    cmp,
     collections::HashMap,
     io,
     net::SocketAddr,
@@ -17,11 +18,14 @@ use {
       Arc, Mutex,
       atomic::{AtomicU64, Ordering},
     },
-    time::UNIX_EPOCH,
+    time::{Duration, UNIX_EPOCH},
   },
   tokio::{
     net::TcpStream,
-    sync::{mpsc, oneshot},
+    sync::{
+      mpsc::{self, error::TryRecvError},
+      oneshot,
+    },
   },
   tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
@@ -33,10 +37,15 @@ use {
   },
 };
 
-pub use self::{client::Client, error::Error, fingerprint::fingerprint};
+pub use self::{
+  client::Client, error::Error, feed::Feed, fingerprint::fingerprint,
+  subscription::Subscription,
+};
 
 mod client;
 mod error;
+mod feed;
 mod fingerprint;
+mod subscription;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

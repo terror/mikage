@@ -18,3 +18,7 @@ serde_json.workspace = true
 snafu.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
+
+[dev-dependencies]
+mikage-orchestration = { workspace = true, features = ["fixture"] }
+mikage-server.workspace = true

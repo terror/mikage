@@ -195,6 +195,13 @@ Behaviour:
   per agent stream delta, see `run.stream`) as they happen.
 - A subscriber that falls more than 1024 events or updates behind is
   disconnected.
+- `Subscription` in `mikage-client` (used by the app and `thread watch`)
+  reconnects when the connection drops and resubscribes with `after` set to
+  the last event it applied. It skips events it already applied and, on a gap
+  in `sequence`, drops the connection and resubscribes, so consumers see every
+  sequence once and in order. A failed reconnect reports `Disconnected`, then
+  retries after 1 second, doubling up to 30 seconds, and only to a server of
+  the same build.
 
 Verify: `t watch --json THREAD` prints `tail`, `event` and `update` lines; a
 second `t list` after a run shows the same state.
@@ -202,6 +209,10 @@ second `t list` after a run shows the same state.
 Coverage:
 
 - `tests/thread.rs::lifecycle` (every CLI command replays the log)
+- `crates/mikage-client/src/subscription.rs::lag` (a subscriber 1100 events
+  behind is disconnected and resumes with no gap or duplicate)
+- `crates/mikage-client/src/subscription.rs::gap` (a gap resubscribes after
+  the last applied event; duplicates are skipped)
 - `crates/mikage-server/src/server.rs::rpc` (replay after a sequence, then live)
 - `crates/mikage-orchestration/src/orchestrator.rs::subscribe`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (tails and updates)
