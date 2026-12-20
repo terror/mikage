@@ -197,13 +197,18 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .placeholder(placeholder, p.ink_tertiary)
     .color(p.ink)
     .w_full()
+    .return_inserts_newline(s.send_key == SendKey::CommandEnter)
     .on_edit(|s: &mut State| &mut s.composer)
     .on_submit(|s: &mut State, _| s.submit(false));
 
   let follow_up = if s.thread().and_then(|thread| s.pending(thread)).is_some() {
-    "Enter to decline and queue"
+    format!("{} to decline and queue", s.send_key.send())
   } else {
-    "Enter to queue · ⌘Enter to steer"
+    format!(
+      "{} to queue · {} to steer",
+      s.send_key.send(),
+      s.send_key.steer(),
+    )
   };
 
   let state = if s.offline() {
@@ -248,7 +253,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
             .min_w(0.0)
         }))
         .child(picker::picker(s, theme))
-        .child(send(theme, state, running).key("send")),
+        .child(send(theme, state, running, s.send_key).key("send")),
     )
 }
 
@@ -528,8 +533,15 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   )
 }
 
-fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
+fn send(
+  theme: &Theme,
+  state: SendState,
+  running: Option<RunId>,
+  key: SendKey,
+) -> El {
   let p = theme.palette;
+
+  let glyph = |chord: &str| chord.replace("Enter", "↩");
 
   let arrow = |color: Color| icon(&glyph::ARROW_UP, 14.0).color(color);
 
@@ -553,7 +565,11 @@ fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
       .press_fill(p.primary_press)
       .press_scale(motion::PRESS)
       .label("Queue")
-      .help("Queue  ↩ · Steer  ⌘↩")
+      .help(format!(
+        "Queue  {} · Steer  {}",
+        glyph(key.send()),
+        glyph(key.steer()),
+      ))
       .child(arrow(p.on_primary))
       .on_press(|s: &mut State| s.submit(false)),
     (SendState::Send, _) => button
@@ -563,7 +579,7 @@ fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
       .press_fill(p.primary_press)
       .press_scale(motion::PRESS)
       .label("Send")
-      .help("Send  ↩")
+      .help(format!("Send  {}", glyph(key.send())))
       .child(arrow(p.on_primary))
       .on_press(|s: &mut State| s.submit(false)),
     (SendState::Stop, Some(run)) => button

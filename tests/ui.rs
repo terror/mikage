@@ -40,6 +40,29 @@ fn attach() {
 
 #[test]
 #[ignore = "drives the desktop app; run with `just e2e`"]
+fn draft() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  let select =
+    json!({"t": 0.5, "type": "tap", "key": format!("thread-{thread}")});
+
+  let focus = json!({"t": 0.8, "type": "tap", "key": "composer"});
+
+  server.ui(
+    &json!([select, focus, {"t": 1.0, "type": "type", "text": "bar"}]),
+    1.6,
+  );
+
+  assert_eq!(
+    server.ui(&json!([select, focus]), 1.0).texts("composer"),
+    ["bar"],
+  );
+}
+
+#[test]
+#[ignore = "drives the desktop app; run with `just e2e`"]
 fn palette() {
   let server = Server::new();
 

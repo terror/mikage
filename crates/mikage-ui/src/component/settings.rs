@@ -74,35 +74,44 @@ fn appearance(s: &State, theme: &Theme) -> El {
     )
 }
 
+fn choice(theme: &Theme, key: String, label: &'static str, chosen: bool) -> El {
+  let p = theme.palette;
+
+  el()
+    .key(key)
+    .h(28.0)
+    .px(space::SPACE_2_5)
+    .center()
+    .radius(radius::MD)
+    .fill(if chosen {
+      p.fill_selected
+    } else {
+      Color::TRANSPARENT
+    })
+    .hover_fill(if chosen {
+      p.fill_selected
+    } else {
+      p.fill_hover
+    })
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .child(text(label).font(typography::UI).color(if chosen {
+      p.ink
+    } else {
+      p.ink_secondary
+    }))
+}
+
 fn general(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let choices = s.editors.iter().enumerate().map(|(index, editor)| {
-    let chosen = index == s.editor;
-
-    el()
-      .key(format!("editor-{index}"))
-      .h(28.0)
-      .px(space::SPACE_2_5)
-      .center()
-      .radius(radius::MD)
-      .fill(if chosen {
-        p.fill_selected
-      } else {
-        Color::TRANSPARENT
-      })
-      .hover_fill(if chosen {
-        p.fill_selected
-      } else {
-        p.fill_hover
-      })
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
-      .child(text(editor.name).font(typography::UI).color(if chosen {
-        p.ink
-      } else {
-        p.ink_secondary
-      }))
-      .on_press(move |s: &mut State| s.editor = index)
+  let editors = s.editors.iter().enumerate().map(|(index, editor)| {
+    choice(
+      theme,
+      format!("editor-{index}"),
+      editor.name,
+      index == s.editor,
+    )
+    .on_press(move |s: &mut State| s.editor = index)
   });
 
   let empty = s.editors.is_empty().then(|| {
@@ -111,35 +120,33 @@ fn general(s: &State, theme: &Theme) -> El {
       .color(p.ink_tertiary)
   });
 
+  let keys = SendKey::ALL.into_iter().enumerate().map(|(index, key)| {
+    choice(
+      theme,
+      format!("send-key-{index}"),
+      key.send(),
+      key == s.send_key,
+    )
+    .on_press(move |s: &mut State| s.send_key = key)
+  });
+
   col()
     .w_full()
     .gap(space::SPACE_3)
     .child(heading(theme, Pane::General.setting()))
-    .child(
-      row()
-        .w_full()
-        .px(space::SPACE_4)
-        .py(space::SPACE_3)
-        .gap(space::SPACE_4)
-        .center_y()
-        .radius(radius::LG)
-        .fill(p.surface_soft)
-        .box_shadow(shadow::ring(p.line))
-        .child(
-          col()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .gap(space::SPACE_1)
-            .child(text("Open in").font(NAV_ITEM).color(p.ink))
-            .child(
-              text("Thread details and file links open the worktree here.")
-                .font(typography::CAPTION)
-                .color(p.ink_secondary),
-            ),
-        )
-        .child(row().gap(space::SPACE_1).children(choices).children(empty)),
-    )
+    .child(setting(
+      theme,
+      "Open in",
+      "Thread details and file links open the worktree here.",
+      row().gap(space::SPACE_1).children(editors).children(empty),
+    ))
+    .child(heading(theme, "Composer").pt(space::SPACE_4))
+    .child(setting(
+      theme,
+      "Send shortcut",
+      "Choose whether Enter sends a prompt or starts a new line.",
+      row().gap(space::SPACE_1).children(keys),
+    ))
 }
 
 pub(crate) fn heading(theme: &Theme, title: &str) -> El {
@@ -197,6 +204,39 @@ fn preview(dark: bool) -> El {
             .box_shadow(shadow::ring(p.line_strong)),
         ),
     )
+}
+
+fn setting(
+  theme: &Theme,
+  title: &'static str,
+  description: &'static str,
+  control: El,
+) -> El {
+  let p = theme.palette;
+
+  row()
+    .w_full()
+    .px(space::SPACE_4)
+    .py(space::SPACE_3)
+    .gap(space::SPACE_4)
+    .center_y()
+    .radius(radius::LG)
+    .fill(p.surface_soft)
+    .box_shadow(shadow::ring(p.line))
+    .child(
+      col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(space::SPACE_1)
+        .child(text(title).font(NAV_ITEM).color(p.ink))
+        .child(
+          text(description)
+            .font(typography::CAPTION)
+            .color(p.ink_secondary),
+        ),
+    )
+    .child(control)
 }
 
 pub(crate) fn settings(
@@ -310,7 +350,9 @@ pub(crate) fn settings(
             .px(space::SPACE_12)
             .py(space::SPACE_6)
             .items_center()
-            .child(el().w_full().max_w(848.0).child(content))
+            .child(el().w_full().max_w(848.0).child(
+              content.key(format!("pane-{}", pane.name().to_lowercase())),
+            ))
             .scroll(ScrollSpec::default()),
         ),
     );

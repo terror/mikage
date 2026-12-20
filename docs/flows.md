@@ -2447,11 +2447,15 @@ Coverage:
 Behaviour:
 
 - Enter in `composer` submits the trimmed text; empty text does nothing.
-  Shift+Enter or Option+Enter inserts a newline. The field is two lines tall
+  Shift+Enter or Option+Enter inserts a newline. With the send shortcut set
+  to ⌘Enter (`app.settings`), ⌘Enter submits and Enter, with or without
+  Shift or Option, inserts a newline; the hints below and the `send`
+  tooltip name the chosen keys. The field is two lines tall
   and grows with its text to nine, then scrolls.
 - If the thread has a pending question, the text answers it.
-- If the selected thread has a running run, Enter queues the prompt and ⌘Enter
-  steers with it (`app.composer.queue`).
+- If the selected thread has a running run, the send key queues the prompt
+  and ⌘Enter (⇧⌘Enter when the send key is ⌘Enter) steers with it
+  (`app.composer.queue`).
 - If the thread has a pending approval that is not a question, sending the
   text also declines every pending approval of the thread, so the agent stops
   waiting and the text runs next; `follow-up` reads `Enter to decline and
@@ -2485,6 +2489,8 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths,
   declining a held approval)
 - `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back)
+- `crates/mikage-ui/src/view.rs::send_key` (both send keys, idle and
+  running)
 - `crates/mikage-ui/src/component/send_state.rs::new`
 - `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
 
@@ -2493,9 +2499,10 @@ Coverage:
 Behaviour:
 
 - While the selected thread runs, the footer reads `Enter to queue · ⌘Enter to
-  steer` (`follow-up`). Enter, or `send` in its queue state, sends the
-  prompt (`run.queue`); ⌘Enter in `composer` sends it with `interrupt`
-  (`run.steer`). Either clears the composer.
+  steer` (`follow-up`), or `⌘Enter to queue · ⇧⌘Enter to steer` when the
+  send shortcut is ⌘Enter. The send key, or `send` in its queue state, sends
+  the prompt (`run.queue`); the steer key in `composer` sends it with
+  `interrupt` (`run.steer`). Either clears the composer.
 - The thread's queued runs are listed above the composer in the order they
   will run, steers first (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
   first line. `queued-RUN/remove` cancels that run (`run.cancel`).
@@ -2513,6 +2520,8 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::submit`
 - `crates/mikage-ui/src/view.rs::queue` (`remove` and `resume`)
+- `crates/mikage-ui/src/view.rs::send_key` (queue and steer with ⌘Enter as
+  the send key)
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
@@ -2520,15 +2529,27 @@ Behaviour: each thread, and each project's hero, keeps its own composer text
 and attachments. Changing the selection stashes them under the thread or
 project they were added in and restores the ones stashed for the new one, or
 an empty composer. A draft of whitespace and no attachments is dropped instead
-of stashed. Drafts live in the
-app's memory and are lost when it quits.
+of stashed.
+
+Drafts survive quitting: the app writes every thread's draft and the hero's,
+text and attachment paths, to `drafts.json` beside `settings.json` in
+`MIKAGE_CONFIG`, 300 ms after the last change, on every selection change and
+on quit, and restores them at launch (the caret goes to the end). Once the app
+has caught up with the server, drafts of threads that no longer exist are
+dropped. A file that does not parse shows ``failed to parse drafts `PATH` ``
+and is replaced on the next change. Scenes and the web demo keep drafts in
+memory.
 
 Verify: UI script: type `foo` in one thread, click another thread's row, type
-`bar`, click back; read `composer` (`foo`).
+`bar`, click back; read `composer` (`foo`). Quit and relaunch; select the
+other thread and read `composer` (`bar`).
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::drafts`
+- `crates/mikage-ui/src/state.rs::persist_drafts` (debounce, flush on select
+  and quit, restore, dropping a missing thread's draft, a broken file)
+- `tests/ui.rs::draft` (a thread's draft survives a relaunch)
 
 **`app.composer.attach`** Attach files to a prompt.
 
@@ -2734,7 +2755,7 @@ Coverage:
 - `crates/mikage-ui/src/action.rs::clip_thread_id`
 - `crates/mikage-ui/src/action.rs::name`
 
-**`app.settings`** Change how the app looks and opens worktrees.
+**`app.settings`** Change how the app looks, opens worktrees and sends prompts.
 
 Behaviour:
 
@@ -2744,15 +2765,18 @@ Behaviour:
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
-  that thread details and the `Open in` action use.
+  that thread details and the `Open in` action use. `Send shortcut`, under
+  Composer, picks the key that sends a prompt: `send-key-0` (Enter; ⇧Enter
+  is a newline, the default) or `send-key-1` (⌘Enter; Enter is a newline)
+  (`app.composer.submit`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
   `appearance-dark` with previews; System follows macOS.
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
-  them at launch: the color scheme, the editor (by name), whether the sidebar,
-  thread details and diff panel are shown, the sidebar's and diff panel's
-  widths (once a drag ends), and the diff panel's split, wrap and whitespace
-  toggles. A file that does not parse shows ``failed to parse
+  them at launch: the color scheme, the editor (by name), the send shortcut,
+  whether the sidebar, thread details and diff panel are shown, the sidebar's
+  and diff panel's widths (once a drag ends), and the diff panel's split, wrap
+  and whitespace toggles. A file that does not parse shows ``failed to parse
   settings `PATH` `` and is replaced on the next change. Scenes and the web demo
   keep settings in memory.
 

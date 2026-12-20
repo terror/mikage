@@ -200,6 +200,16 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return false;
   }
 
+  if event.key == Key::Enter
+    && s.send_key.steers(mods)
+    && tx.text_focused()
+    && tx.focus_within("composer")
+    && s.thread().and_then(|thread| s.running(thread)).is_some()
+  {
+    s.submit(true);
+    return true;
+  }
+
   if mods.alt {
     return mods.cmd
       && match (&event.key, mods.shift) {
@@ -285,14 +295,6 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match (&event.key, mods.cmd) {
     (Key::Backspace, true) => {
       !typing && s.respond(ApprovalOptionKind::RejectOnce)
-    }
-    (Key::Enter, true)
-      if typing
-        && tx.focus_within("composer")
-        && s.thread().and_then(|thread| s.running(thread)).is_some() =>
-    {
-      s.submit(true);
-      true
     }
     (Key::Enter, true) => !typing && s.respond(ApprovalOptionKind::AllowAlways),
     (Key::Enter, false) => {
@@ -1259,6 +1261,90 @@ mod tests {
         let run = s.running(s.thread().unwrap()).unwrap();
         vec![Request::EndSession(s.model.runs()[&run].session.unwrap())]
       },
+    );
+  }
+
+  #[test]
+  fn send_key() {
+    #[track_caller]
+    fn case(
+      send_key: SendKey,
+      scene: fn(&mut State),
+      mods: Mods,
+      composer: &str,
+      sent: Option<bool>,
+    ) {
+      let mut state = State::new();
+
+      scene(&mut state);
+
+      state.composer = TextEdit::default();
+
+      state.send_key = send_key;
+
+      let requests = state::tests::recorded(&mut state);
+
+      let expected = sent
+        .map(|interrupt| Request::Send {
+          harness: state.harness.clone(),
+          interrupt,
+          prompt: Prompt {
+            attachments: Vec::new(),
+            text: "foo".into(),
+          },
+          thread: state.thread().unwrap(),
+        })
+        .into_iter()
+        .collect::<Vec<Request>>();
+
+      let mut runtime = runtime(state);
+
+      runtime.hooks.on_key_capture = Some(super::key);
+
+      press(&mut runtime, "composer");
+
+      for (key, mods) in [
+        (Key::Text("foo".into()), Mods::default()),
+        (Key::Enter, mods),
+      ] {
+        runtime.key(KeyEvent { key, mods });
+        runtime.frame(1.0 / 60.0);
+      }
+
+      assert_eq!(runtime.state.composer.text, composer);
+
+      assert_eq!(*requests.lock().unwrap(), expected);
+    }
+
+    let cmd = Mods {
+      cmd: true,
+      ..Mods::default()
+    };
+
+    case(
+      SendKey::Enter,
+      scene::queued,
+      Mods::default(),
+      "",
+      Some(false),
+    );
+
+    case(
+      SendKey::CommandEnter,
+      scene::hero,
+      Mods::default(),
+      "foo\n",
+      None,
+    );
+
+    case(SendKey::CommandEnter, scene::queued, cmd, "", Some(false));
+
+    case(
+      SendKey::CommandEnter,
+      scene::queued,
+      Mods { shift: true, ..cmd },
+      "",
+      Some(true),
     );
   }
 

@@ -9,15 +9,20 @@ pub(crate) struct Preferences {
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) send_key: SendKey,
   pub(crate) sidebar: Visibility,
   pub(crate) sidebar_width: f32,
   pub(crate) split: bool,
   pub(crate) wrap: bool,
 }
 
-impl Preferences {
-  const FILE: &str = "settings.json";
+impl ConfigFile for Preferences {
+  const FILE: &'static str = "settings.json";
 
+  const NAME: &'static str = "settings";
+}
+
+impl Preferences {
   pub(crate) fn apply(self, state: &mut State) {
     let Self {
       appearance,
@@ -26,6 +31,7 @@ impl Preferences {
       ignore_whitespace,
       inspector,
       inspector_width,
+      send_key,
       sidebar,
       sidebar_width,
       split,
@@ -51,6 +57,8 @@ impl Preferences {
 
     state.inspector_width = inspector_width;
 
+    state.send_key = send_key;
+
     state.sidebar = sidebar;
 
     state.sidebar_width = sidebar_width;
@@ -64,20 +72,6 @@ impl Preferences {
     state.diff.state.set_wrap(wrap);
   }
 
-  pub(crate) fn load(path: &Utf8Path) -> Result<Option<Self>> {
-    let json = match std::fs::read_to_string(path) {
-      Ok(json) => json,
-      Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-      Err(error) => {
-        return Err(error).context(error::PreferencesRead { path });
-      }
-    };
-
-    serde_json::from_str(&json)
-      .map(Some)
-      .context(error::PreferencesParse { path })
-  }
-
   pub(crate) fn of(state: &State) -> Self {
     Self {
       appearance: state.appearance,
@@ -89,33 +83,12 @@ impl Preferences {
       ignore_whitespace: state.diff.options.ignore_whitespace,
       inspector: state.inspector,
       inspector_width: state.inspector_width,
+      send_key: state.send_key,
       sidebar: state.sidebar,
       sidebar_width: state.sidebar_width,
       split: state.diff.state.mode() == DiffMode::Split,
       wrap: state.diff.state.wrap(),
     }
-  }
-
-  pub(crate) fn path() -> Result<Utf8PathBuf> {
-    if let Ok(config) = env::var("MIKAGE_CONFIG") {
-      return Ok(Utf8PathBuf::from(config).join(Self::FILE));
-    }
-
-    Utf8PathBuf::try_from(dirs::config_dir().context(error::ConfigDir)?)
-      .context(error::ConfigDirUtf8)
-      .map(|config| config.join("mikage").join(Self::FILE))
-  }
-
-  pub(crate) fn save(&self, path: &Utf8Path) -> Result {
-    if let Some(parent) = path.parent() {
-      std::fs::create_dir_all(parent)
-        .context(error::PreferencesWrite { path })?;
-    }
-
-    let json = serde_json::to_string_pretty(self)
-      .context(error::PreferencesSerialize)?;
-
-    std::fs::write(path, json + "\n").context(error::PreferencesWrite { path })
   }
 }
 
@@ -149,6 +122,7 @@ mod tests {
       ignore_whitespace: false,
       inspector: Visibility::Shown,
       inspector_width: 400.0,
+      send_key: SendKey::CommandEnter,
       sidebar: Visibility::Hidden,
       sidebar_width: 300.0,
       split: true,
@@ -167,6 +141,7 @@ mod tests {
           "ignore-whitespace": false,
           "inspector": "shown",
           "inspector-width": 400.0,
+          "send-key": "command-enter",
           "sidebar": "hidden",
           "sidebar-width": 300.0,
           "split": true,

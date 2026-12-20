@@ -35,6 +35,7 @@ use {
     request::Request,
     schedule_kind::ScheduleKind,
     selection::Selection,
+    send_key::SendKey,
     split::Split,
     state::State,
     terminal::Terminal,
@@ -64,10 +65,10 @@ use {
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
     El, Family, FileDialogFilesResult, FileDialogOptions, FileDialogResult,
     FillRule, Icon, Key, KeyEvent, LineCap, LinkPaint, Live, LocalTime,
-    LoopSpec, Phase, PopupAnchor, PopupItem, PopupMenu, ScrollPos, ScrollSpec,
-    Shadow, Shape, Shortcut, Side, Span, TextDecoration, TextEdit, TextStyle,
-    Tx, Waker, auto_grow, canvas, col, el, hairline, icon, rich, row,
-    taskbar::AppBadge, text, text_input,
+    LoopSpec, Mods, Phase, PopupAnchor, PopupItem, PopupMenu, ScrollPos,
+    ScrollSpec, Shadow, Shape, Shortcut, Side, Span, TextDecoration, TextEdit,
+    TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline, icon, rich,
+    row, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -90,11 +91,12 @@ use {
 #[cfg(not(target_arch = "wasm32"))]
 use {
   self::{
-    backend::Backend, error::Error, preferences::Preferences, pty::Pty,
-    socket::Socket,
+    backend::Backend, config_file::ConfigFile, drafts::Drafts, error::Error,
+    preferences::Preferences, pty::Pty, socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::Hello,
+  serde::de::DeserializeOwned,
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
@@ -118,10 +120,14 @@ mod automation_form;
 mod backend;
 mod completion;
 mod component;
+#[cfg(not(target_arch = "wasm32"))]
+mod config_file;
 mod demo;
 mod diff_panel;
 mod divider;
 mod draft;
+#[cfg(not(target_arch = "wasm32"))]
+mod drafts;
 mod drawer;
 mod editor;
 mod entry;
@@ -148,6 +154,7 @@ mod request;
 mod scene;
 mod schedule_kind;
 mod selection;
+mod send_key;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
 mod split;
@@ -190,6 +197,9 @@ pub fn run() {
     full_size_content: true,
     traffic_lights: Some((20.0, 19.0)),
   });
+
+  #[cfg(not(target_arch = "wasm32"))]
+  let app = app.on_quit(State::quit);
 
   let handle = app.handle();
 

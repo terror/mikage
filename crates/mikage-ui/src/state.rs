@@ -30,6 +30,10 @@ pub(crate) struct State {
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
   pub(crate) drafts: HashMap<Option<ThreadId>, Draft>,
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) drafts_saved: Option<(Utf8PathBuf, Drafts)>,
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) drafts_unsaved: Option<(Drafts, i64)>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) editor: usize,
   pub(crate) editors: Vec<Editor>,
@@ -58,6 +62,7 @@ pub(crate) struct State {
   pub(crate) scrolled: Live<f32>,
   pub(crate) search: TextEdit,
   pub(crate) selection: Selection,
+  pub(crate) send_key: SendKey,
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) settings: Option<Pane>,
   pub(crate) settled: Visibility,
@@ -77,6 +82,9 @@ pub(crate) struct State {
 
 impl State {
   pub(crate) const COPIED: i64 = 1_000;
+
+  #[cfg(not(target_arch = "wasm32"))]
+  const DEBOUNCE: i64 = 300;
 
   const LOST: &str = "Lost connection to the mikage server.";
 
@@ -688,6 +696,19 @@ impl State {
     )
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn flush_drafts(&mut self) {
+    let current = Drafts::of(self);
+
+    if self
+      .drafts_saved
+      .as_ref()
+      .is_some_and(|(_, saved)| *saved != current)
+    {
+      self.write_drafts(current);
+    }
+  }
+
   pub(crate) fn focus(&mut self, focused: bool) {
     self.window = if focused {
       WindowFocus::Focused
@@ -934,6 +955,10 @@ impl State {
       diff: DiffPanel::default(),
       dismissed: None,
       drafts: HashMap::new(),
+      #[cfg(not(target_arch = "wasm32"))]
+      drafts_saved: None,
+      #[cfg(not(target_arch = "wasm32"))]
+      drafts_unsaved: None,
       drawers: HashMap::new(),
       editor: 0,
       editors: Editor::installed(),
@@ -963,6 +988,7 @@ impl State {
       search: TextEdit::default(),
       settled: Visibility::Hidden,
       selection: Selection::None,
+      send_key: SendKey::Enter,
       sender,
       settings: None,
       sidebar: Visibility::Shown,
@@ -1121,6 +1147,34 @@ impl State {
     self.preferences = Some((path, current));
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn persist_drafts(&mut self, now: i64) -> bool {
+    let Some((_, saved)) = &self.drafts_saved else {
+      return false;
+    };
+
+    let current = Drafts::of(self);
+
+    if *saved == current {
+      self.drafts_unsaved = None;
+      return false;
+    }
+
+    let since = match self.drafts_unsaved.take() {
+      Some((unsaved, since)) if unsaved == current => since,
+      _ => now,
+    };
+
+    if now - since < Self::DEBOUNCE {
+      self.drafts_unsaved = Some((current, since));
+      return true;
+    }
+
+    self.write_drafts(current);
+
+    false
+  }
+
   pub(crate) fn pin(&mut self, thread: ThreadId) {
     let Some(pinned) = self
       .model
@@ -1137,7 +1191,11 @@ impl State {
     });
   }
 
-  pub(crate) fn poll(&mut self, _: f64, _: &mut Tx) -> bool {
+  pub(crate) fn poll(
+    &mut self,
+    _: f64,
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] tx: &mut Tx,
+  ) -> bool {
     let now = unix_ms();
 
     let mut changed = false;
@@ -1153,6 +1211,11 @@ impl State {
 
     #[cfg(not(target_arch = "wasm32"))]
     self.persist();
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if self.persist_drafts(now) {
+      tx.wake_after(Duration::from_millis(Self::DEBOUNCE.unsigned_abs()));
+    }
 
     let inspected = self
       .thread()
@@ -1232,6 +1295,12 @@ impl State {
     self.model.queue(thread)
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn quit(&mut self, _: &mut Tx) {
+    self.persist();
+    self.flush_drafts();
+  }
+
   pub(crate) fn quote(&mut self, text: &str) {
     let quote = text
       .trim()
@@ -1259,6 +1328,10 @@ impl State {
       Message::Connected(connection) => {
         self.connection = Some(connection);
         self.link = Link::Pending;
+
+        self.drafts.retain(|thread, _| {
+          thread.is_none_or(|thread| self.model.threads().contains_key(&thread))
+        });
 
         if let Some(Self::LOST | Self::NEWER | Self::OLDER) =
           self.error.as_deref()
@@ -1519,6 +1592,17 @@ impl State {
     self.preferences = Some((path, Preferences::of(self)));
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  fn restore_drafts(&mut self, path: Utf8PathBuf) {
+    match Drafts::load(&path) {
+      Ok(Some(drafts)) => drafts.apply(self),
+      Ok(None) => {}
+      Err(error) => self.error = Some(error.to_string()),
+    }
+
+    self.drafts_saved = Some((path, Drafts::of(self)));
+  }
+
   pub(crate) fn resume(&mut self, thread: ThreadId) {
     self.request(Request::Resume(thread));
   }
@@ -1589,12 +1673,10 @@ impl State {
 
     self.selection = selection;
 
-    let Draft { attachments, text } =
-      self.drafts.remove(&self.thread()).unwrap_or_default();
+    self.unstash();
 
-    self.attachments = attachments;
-
-    self.composer = text;
+    #[cfg(not(target_arch = "wasm32"))]
+    self.flush_drafts();
 
     if let Some(project) = self.hero() {
       self.branches.remove(&project);
@@ -1653,6 +1735,12 @@ impl State {
     #[cfg(not(target_arch = "wasm32"))]
     match Preferences::path() {
       Ok(path) => self.restore(path),
+      Err(error) => self.error = Some(error.to_string()),
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    match Drafts::path() {
+      Ok(path) => self.restore_drafts(path),
       Err(error) => self.error = Some(error.to_string()),
     }
 
@@ -1843,10 +1931,7 @@ impl State {
   fn unsent(&mut self, thread: Option<ThreadId>, prompt: Prompt, error: &str) {
     self.error = Some(Self::unsent_notice(error));
 
-    let draft = Draft {
-      attachments: prompt.attachments,
-      text: TextEdit::new(prompt.text),
-    };
+    let draft = Draft::from(prompt);
 
     if thread != self.thread() {
       if self.drafts.get(&thread).is_none_or(Draft::is_empty) {
@@ -1863,6 +1948,15 @@ impl State {
 
   fn unsent_notice(error: impl Display) -> String {
     format!("Message not sent: {error}")
+  }
+
+  pub(crate) fn unstash(&mut self) {
+    let Draft { attachments, text } =
+      self.drafts.remove(&self.thread()).unwrap_or_default();
+
+    self.attachments = attachments;
+
+    self.composer = text;
   }
 
   fn view(&mut self) {
@@ -1896,6 +1990,21 @@ impl State {
       .copied()
       .filter(|thread| self.pending(*thread).is_some())
       .collect()
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  fn write_drafts(&mut self, drafts: Drafts) {
+    let Some((path, _)) = self.drafts_saved.take() else {
+      return;
+    };
+
+    if let Err(error) = drafts.save(&path) {
+      self.error = Some(error.to_string());
+    }
+
+    self.drafts_saved = Some((path, drafts));
+
+    self.drafts_unsaved = None;
   }
 }
 
@@ -1933,7 +2042,7 @@ fn matching<'a>(files: &'a [String], query: &str) -> Vec<&'a str> {
 pub(crate) mod tests {
   use {
     super::*,
-    indoc::indoc,
+    indoc::{formatdoc, indoc},
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
     rune::{FileDialogError, FileDialogs},
     tempfile::TempDir,
@@ -2573,6 +2682,8 @@ pub(crate) mod tests {
 
     saved.editor = 1;
 
+    saved.send_key = SendKey::CommandEnter;
+
     saved.sidebar = Visibility::Hidden;
 
     saved.diff.state.set_mode(DiffMode::Split);
@@ -2604,6 +2715,7 @@ pub(crate) mod tests {
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
         inspector_width: 400.0,
+        send_key: SendKey::CommandEnter,
         sidebar: Visibility::Hidden,
         sidebar_width: 300.0,
         split: true,
@@ -2622,6 +2734,108 @@ pub(crate) mod tests {
     assert_eq!(
       broken.error,
       Some(format!("failed to parse settings `{path}`")),
+    );
+  }
+
+  #[test]
+  fn persist_drafts() {
+    let dir = TempDir::new().unwrap();
+
+    let path = Utf8Path::from_path(dir.path()).unwrap().join("foo.json");
+
+    let mut saved = State::new();
+
+    scene::demo(&mut saved);
+
+    let thread = saved.thread().unwrap();
+
+    saved.restore_drafts(path.clone());
+
+    assert!(!saved.persist_drafts(0));
+
+    saved.composer = TextEdit::new("fo");
+
+    let attachment = "/bar".parse::<Attachment>().unwrap();
+
+    saved.attach([attachment.clone()]);
+
+    assert!(saved.persist_drafts(0));
+
+    saved.composer = TextEdit::new("foo");
+
+    assert!(saved.persist_drafts(200));
+
+    assert!(saved.persist_drafts(499));
+
+    assert!(!path.exists());
+
+    assert!(!saved.persist_drafts(500));
+
+    assert_eq!(
+      std::fs::read_to_string(&path).unwrap(),
+      formatdoc! {r#"
+        {{
+          "hero": null,
+          "threads": {{
+            "{thread}": {{
+              "attachments": [
+                "/bar"
+              ],
+              "text": "foo"
+            }}
+          }}
+        }}
+      "#},
+    );
+
+    saved.select(Selection::None);
+
+    saved.composer = TextEdit::new("baz");
+
+    saved.drafts.insert(
+      Some(ThreadId::generate()),
+      Draft::from(Prompt {
+        attachments: Vec::new(),
+        text: "qux".into(),
+      }),
+    );
+
+    saved.quit(&mut Tx::default());
+
+    let mut restored = State::new();
+
+    restored.model = saved.model.clone();
+
+    restored.restore_drafts(path.clone());
+
+    assert_eq!(restored.composer.text, "baz");
+
+    restored.receive(Message::Connected(Arc::new(Foo)), 0);
+
+    restored.select(Selection::Thread(thread));
+
+    assert_eq!(restored.composer.text, "foo");
+
+    assert_eq!(restored.attachments, [attachment]);
+
+    assert_eq!(
+      restored
+        .drafts
+        .keys()
+        .copied()
+        .collect::<Vec<Option<ThreadId>>>(),
+      [None],
+    );
+
+    std::fs::write(&path, "foo").unwrap();
+
+    let mut broken = State::new();
+
+    broken.restore_drafts(path.clone());
+
+    assert_eq!(
+      broken.error,
+      Some(format!("failed to parse drafts `{path}`"))
     );
   }
 

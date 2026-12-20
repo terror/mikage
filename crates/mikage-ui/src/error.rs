@@ -20,6 +20,33 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
+  #[snafu(display("failed to parse {name} `{path}`"))]
+  ConfigParse {
+    backtrace: Option<Backtrace>,
+    name: &'static str,
+    path: Utf8PathBuf,
+    source: serde_json::Error,
+  },
+  #[snafu(display("failed to read {name} `{path}`"))]
+  ConfigRead {
+    backtrace: Option<Backtrace>,
+    name: &'static str,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to serialize {name}"))]
+  ConfigSerialize {
+    backtrace: Option<Backtrace>,
+    name: &'static str,
+    source: serde_json::Error,
+  },
+  #[snafu(display("failed to write {name} `{path}`"))]
+  ConfigWrite {
+    backtrace: Option<Backtrace>,
+    name: &'static str,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to locate the mikage-ui executable"))]
   CurrentExe {
     backtrace: Option<Backtrace>,
@@ -37,29 +64,6 @@ pub(crate) enum Error {
   DataDirUtf8 {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
-  },
-  #[snafu(display("failed to parse settings `{path}`"))]
-  PreferencesParse {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: serde_json::Error,
-  },
-  #[snafu(display("failed to read settings `{path}`"))]
-  PreferencesRead {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: io::Error,
-  },
-  #[snafu(display("failed to serialize settings"))]
-  PreferencesSerialize {
-    backtrace: Option<Backtrace>,
-    source: serde_json::Error,
-  },
-  #[snafu(display("failed to write settings `{path}`"))]
-  PreferencesWrite {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: io::Error,
   },
   #[snafu(display("failed to open a terminal"))]
   PtyOpen {

@@ -29,21 +29,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 10 | 24 | 41 | 1 | 6 | 82 |
-| [Composer](#composer) | 4 | 32 | 42 | 1 | 3 | 82 |
+| [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 12 | 30 | 35 | 0 | 5 | 82 |
-| [Providers](#providers) | 6 | 42 | 35 | 3 | 1 | 87 |
+| [Providers](#providers) | 8 | 40 | 35 | 3 | 1 | 87 |
 | [Git](#git) | 4 | 36 | 159 | 1 | 4 | 204 |
 | [Panels](#panels) | 25 | 44 | 127 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 24 | 92 | 1 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 72 | 253 | 582 | 17 | 35 | 959 |
+| **Total** | 79 | 250 | 578 | 17 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 48 | 165 | 170 | 3 | 3 | 389 |
-| common | 16 | 79 | 285 | 6 | 10 | 396 |
+| core | 53 | 162 | 168 | 3 | 3 | 389 |
+| common | 18 | 79 | 283 | 6 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
 Navigation
@@ -183,14 +183,14 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 ### Drafts and persistence
 
 - `partial` **Per-thread and per-project drafts** (core). Each thread keeps its own draft, and the hero one draft for every project (a36cbdb): text (with cursor, `TextEdit`) and attachments; an empty draft is dropped (crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `drafts`; flow `app.composer.draft`). Missing from the draft: model, options and harness (one global `harness`/`config`, crates/mikage-ui/src/state.rs), base branch (`base` is cleared on every selection change, crates/mikage-ui/src/state.rs), reply target, context chips.
-- `missing` **Draft persistence** (core). Drafts live in memory and are lost when the app quits (flow `app.composer.draft`); `Preferences` stores layout only (crates/mikage-ui/src/preferences.rs).
+- `done` **Draft persistence** (core). Every thread's draft and the hero's, text and attachment paths, are saved to `drafts.json` beside `settings.json` in `MIKAGE_CONFIG` 300 ms after the last change, on every selection change and on quit, and restored at launch; once the app has caught up with the server, drafts of threads that no longer exist are dropped (crates/mikage-ui/src/drafts.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `persist_drafts`; flow `app.composer.draft`). Attachments are paths, so nothing is too large to keep, and there is one window, so no cross-tab merge. What a draft holds is tracked under Per-thread and per-project drafts.
 - `missing` **Unsent draft in sidebar** (core). The sidebar lists threads only (crates/mikage-ui/src/component/sidebar.rs); hero drafts are invisible once you leave them.
 - `done` **Send keeps draft until accepted** (core). Offline sends keep the draft and show "Not connected to the mikage server." (`request` returns false, crates/mikage-ui/src/state.rs; flow `app.offline`). When the server rejects `create-thread`, `configure` or `send`, the prompt and attachments go back into the thread's composer, or the hero's if no thread was created, unless the user has typed or attached since, with "Message not sent: REASON" (`Message::Unsent`, crates/mikage-ui/src/socket.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `unsent`; flow `app.composer.submit`). A `Create` that fails after the thread exists selects that thread with the prompt in its composer.
 
 ### Prompt editor
 
 - `partial` **Editor and placeholder** (core). Auto-growing field, two to nine lines then scrolls (crates/mikage-ui/src/component/composer.rs); placeholders "Ask anything. @ files, / commands", "Running · esc to stop", "Offline. Your draft is kept." (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/composer.rs) and "Type your answer" for questions (crates/mikage-ui/src/component/approval.rs). Missing: "$ skills" in the placeholder (no skills), approval placeholders ("Send feedback to decline this request"), "Enable a provider…" when no harness is ready, composer font settings; the closed-thread placeholder in docs/design/README.md §3 is not implemented either. Measured: a 652-wide card (`#0e0e0e`, radius 16, 1px `#1a1a1a` edge); 14px on 22.75, 16 in from the sides and top, two lines growing to 208 then scrolling. mikage matches the sizes.
-- `partial` **Send shortcut** (core). Enter sends, Shift+Enter or Option+Enter insert a newline (flow `app.composer.submit`, crates/mikage-ui/src/component/composer.rs). Missing: the "Send shortcut" setting (Enter / ⌘Enter for multiline / ⌘Enter always) and an explicit IME guard (left to Rune's text input).
+- `partial` **Send shortcut** (core). Enter sends, Shift+Enter or Option+Enter insert a newline; with Settings → General → Composer → "Send shortcut" set to ⌘Enter, ⌘Enter sends and Enter inserts a newline, and the footer hints and `send` tooltip name the chosen keys (`send-key` in `settings.json`; crates/mikage-ui/src/send_key.rs, crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/view.rs; test crates/mikage-ui/src/view.rs `send_key`; flows `app.composer.submit`, `app.settings`). Rune's text input keeps Return for an IME composition. Missing: the "⌘Enter for multiline prompts" option.
 - `missing` **Live Markdown (rich text composer)** (common). The composer is a plain `text_input` (crates/mikage-ui/src/component/composer.rs).
 - `missing` **Code block language picker** (niche). No rich editor, so no code blocks.
 - `done` **Message length limit** (core). `Command::Send.text` is a `PromptText` of at most 120,000 characters (crates/mikage-protocol/src/prompt_text.rs), failing with "prompt is N characters; the limit is 120000"; `mikage-client` checks it before sending, and the app refuses to send with "Message not sent: prompt is N characters; the limit is 120000", keeping the draft (crates/mikage-ui/src/state.rs; tests `prompt_text.rs::from_str`, `state.rs::submit`; flows `run.send`, `app.composer.submit`).
@@ -254,7 +254,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 
 - `done` **Stop** (core). Escape (picker closed, composer empty, not in a terminal), `stop` and the stop state of `send` stop the run and pause the runs queued behind it; "Stopping…" for up to 10 s, then "Not responding to stop" with Force stop; the transcript footer reads "Stopped" with Retry (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs; flows `app.stop`, `run.cancel`, `run.resume`).
 - `done` **Stop** (core). Escape (picker closed, composer empty, not in a terminal), `stop` and the stop state of `send` cancel the run; "Stopping…" for up to 10 s; the transcript footer reads "Stopped" (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs; flows `app.stop`, `run.cancel`).
-- `partial` **Follow-up behavior: steer vs queue** (core). While a run is running, Enter queues the prompt (`run.queue`) and ⌘Enter steers (`run.steer`): natively on Pi, by interrupt-and-restart on ACP, and the steer runs ahead of queued prompts (crates/mikage-ui/src/state.rs; flow `app.composer.queue`). Missing: the setting, whose default is Steer (mikage queues on Enter), and swapping the modifier with it.
+- `partial` **Follow-up behavior: steer vs queue** (core). While a run is running, Enter queues the prompt (`run.queue`) and ⌘Enter steers (`run.steer`): natively on Pi, by interrupt-and-restart on ACP, and the steer runs ahead of queued prompts (crates/mikage-ui/src/state.rs; flow `app.composer.queue`). The steer key follows the send shortcut: ⇧⌘Enter when ⌘Enter sends (crates/mikage-ui/src/send_key.rs; test crates/mikage-ui/src/view.rs `send_key`). Missing: the setting, whose default is Steer (mikage queues on the send key).
 - `missing` **Send variants** (common). ⌘Enter in the composer only answers approvals (Allow always, when not typing, crates/mikage-ui/src/view.rs).
 - `partial` **Queued messages panel** (core). Queued runs already render in the transcript with a "Queued" note (crates/mikage-ui/src/component/transcript.rs) and a queued run can be cancelled over the CLI (flow `run.cancel`). Missing: the "{n} queued" control above the composer with rows, Send now, Edit and Remove, Show more, Ctrl+Enter and ⇧⌘Enter.
 - `missing` **Edit a queued message** (common). No way to change a queued run's prompt.
@@ -281,7 +281,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `partial` **System banners above the composer** (common). The strip shows "Sign in to NAME" or "NAME is unavailable" from the probe, worktree progress and failure (crates/mikage-ui/src/component/composer.rs, crates/mikage-ui/src/component/composer.rs; flow `app.composer.strip`); offline is a top banner plus the offline placeholder and an empty send button (flow `app.offline`). Missing: "not installed" with setup help, a Refresh action (re-probe), dismiss, "known broken version", "No models are available"; "Environment disconnected" on the send button.
 - `missing` **Read aloud** (niche). No text-to-speech.
 - `partial` **Composer keybindings** (core). Bound: ⌘N and ⇧⌘N new thread, ⌥⌘N without a project, Escape stop, ⇧⌘A go to what needs you, ⌘1–9 threads, ⌘K palette (crates/mikage-ui/src/view.rs; crates/mikage-ui/src/action.rs). Missing: ⌘S stash, ⇧⌘M model, ⇧⌘E effort and ⌃⇧,/., permissions, ⇧⌘X workspace, ⇧⌘G branch, ⇧⌘L, ⇧⌘D dictation, ⌘Enter/⌥⌘Enter variants, Ctrl+Enter and ⇧⌘Enter queue keys, ⌥↑; bindings are not remappable. ⇧⌘A means "go to what needs you" in mikage, not permissions.
-- `missing` **Composer settings** (common). Settings has General (Open in) and Appearance only (crates/mikage-ui/src/component/settings.rs; flow `app.settings`).
+- `partial` **Composer settings** (common). Settings → General has a Composer section with "Send shortcut" (crates/mikage-ui/src/component/settings.rs; flow `app.settings`). Missing: a Chat pane, Rich text composer, Resize image attachments, Show skills in slash menu and Follow-up behavior.
 
 Transcript
 ----------
@@ -1028,7 +1028,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Per-row reset** (common). No row knows its default.
 - `missing` **Restore device defaults** (common). No reset for `settings.json`.
 - `missing` **Managed policy locks** (niche). No policy file or locked rows.
-- `partial` **Settings storage** (core). Device settings live in `settings.json` under `MIKAGE_CONFIG`, saved on change and restored at launch (`crates/mikage-ui/src/preferences.rs`, `crates/mikage-ui/src/state.rs`); harness configuration is a hand-edited `DIR/harnesses.toml` (`server.harness-config`). Missing: server settings shared by every client, project overrides, the list of project-scopable keys, and sync between app windows.
+- `partial` **Settings storage** (core). Device settings live in `settings.json` and composer drafts in `drafts.json` under `MIKAGE_CONFIG`, saved on change and restored at launch (`crates/mikage-ui/src/preferences.rs`, `crates/mikage-ui/src/state.rs`); harness configuration is a hand-edited `DIR/harnesses.toml` (`server.harness-config`). Missing: server settings shared by every client, project overrides, the list of project-scopable keys, and sync between app windows.
 
 ### General
 
@@ -1066,10 +1066,10 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Chat
 
 - `missing` **Rich text composer** (common). The composer is plain text.
-- `partial` **Send shortcut** (core). Enter sends, Shift+Enter or Option+Enter inserts a newline (`app.composer.submit`). Missing: the setting with "Mod + Enter for multiline prompts" and "Mod + Enter always".
+- `partial` **Send shortcut** (core). "Send shortcut" in General → Composer picks Enter (Shift+Enter or Option+Enter inserts a newline) or ⌘Enter (Enter inserts a newline), saved in `settings.json` (`app.settings`, `app.composer.submit`). Missing: "Mod + Enter for multiline prompts", and a Chat pane to hold it.
 - `missing` **Resize image attachments** (niche). Attachments are server paths read by the harness as-is (`run.send`); no image scaling.
 - `missing` **Show skills in slash menu** (niche). The `/` menu lists the agent's published commands (`harness.commands`); skills are not listed separately.
-- `partial` **Follow-up behavior** (core). The server queues runs per thread (`run.send`, `run.queue`) and can interrupt a turn with a message (`Command::Message { interrupt }`, `task.message`), but the app sends nothing while a run is running and keeps the draft (`app.composer.submit`). Missing: queue or steer from the composer, Mod+Enter for the opposite, and the setting.
+- `partial` **Follow-up behavior** (core). While a run is running the send key queues the prompt and ⌘Enter steers, or ⇧⌘Enter when ⌘Enter sends (`app.composer.queue`, `run.queue`, `run.steer`). Missing: the Steer / Queue setting (mikage always queues on the send key).
 - `missing` **Open subagents and side chats in** (common). Task rows open the child thread in the main view only (`app.transcript`); there is no side panel for threads.
 - `missing` **Open threads at your last message** (niche). The transcript always opens at the end (`app.transcript`).
 - `missing` **Tool calls in chat** (common). Fixed: finished runs fold their steps; edits and failures stay visible (`app.transcript`; design rule "Summary before detail", `docs/design/README.md` §2.3). No Show all / Hide successful / Hide all / Zen choice.
