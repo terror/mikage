@@ -6,6 +6,12 @@ const META: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
 
 const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
+pub(crate) const COLLAPSE: f32 = 0.25;
+
+pub(crate) const MIN_WIDTH: f32 = 208.0;
+
+pub(crate) const ROOM: f32 = 640.0;
+
 pub(crate) const WIDTH: f32 = 256.0;
 
 fn path(s: &State, theme: &Theme) -> El {
@@ -311,7 +317,13 @@ fn search(s: &State, theme: &Theme) -> El {
     }))
 }
 
-pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
+pub(crate) fn sidebar(
+  s: &State,
+  theme: &Theme,
+  inset: f32,
+  now: i64,
+  width: f32,
+) -> El {
   let p = theme.palette;
 
   let mut list = col()
@@ -350,7 +362,7 @@ pub(crate) fn sidebar(s: &State, theme: &Theme, inset: f32, now: i64) -> El {
 
   col()
     .key("sidebar")
-    .w(WIDTH)
+    .w(width)
     .h_full()
     .min_h(0.0)
     .fill(p.bg_sidebar)

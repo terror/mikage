@@ -14,6 +14,12 @@ const STAT: TextStyle = TextStyle::new(11.0, 400.0)
   .family(Family::SystemMono)
   .features("'tnum' 1");
 
+pub(crate) const MAX_SHARE: f32 = 0.7;
+
+pub(crate) const MIN_WIDTH: f32 = 360.0;
+
+pub(crate) const ROOM: f32 = 360.0;
+
 pub(crate) const WIDTH: f32 = 540.0;
 
 fn base(s: &State, theme: &Theme, thread: ThreadId) -> El {
@@ -146,6 +152,7 @@ pub(crate) fn inspector(
   theme: &Theme,
   thread: ThreadId,
   inset: f32,
+  width: f32,
 ) -> El {
   let p = theme.palette;
 
@@ -201,7 +208,7 @@ pub(crate) fn inspector(
   let panel = if s.diff.maximized {
     panel.grow(1.0).shrink().min_w(0.0)
   } else {
-    panel.w(WIDTH)
+    panel.w(width)
   };
 
   panel

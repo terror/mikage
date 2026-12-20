@@ -1878,6 +1878,9 @@ Behaviour:
   `settled` toggles the shelf of closed threads under `settled-heading`.
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the numbered rows. ⌘B,
   `hide-sidebar` and `show-sidebar` toggle the sidebar.
+- Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
+  the window less 640 (256 by default); a double-click restores 256 and a
+  drag below 52 hides the sidebar.
 
 Verify: UI script: create two threads, click `thread-ID`, read `crumb` in the
 tree.
@@ -1890,6 +1893,8 @@ Coverage:
 - `crates/mikage-ui/src/component/status.rs::rank`
 - `crates/mikage-ui/src/view.rs::select_thread`
 - `crates/mikage-ui/src/view.rs::shortcuts` (⌘B)
+- `crates/mikage-ui/src/view.rs::resize`
+- `crates/mikage-ui/src/state.rs::resize`
 - `crates/mikage-ui/src/view.rs::palette` (⌘1)
 - `crates/mikage-ui/src/state.rs::pin` (pinned first)
 
@@ -2212,15 +2217,16 @@ Behaviour:
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
   them at launch: the color scheme, the editor (by name), whether the sidebar,
-  thread details and diff panel are shown, and the diff panel's split, wrap and
-  whitespace toggles. A file that does not parse shows ``failed to parse
+  thread details and diff panel are shown, the sidebar's and diff panel's
+  widths (once a drag ends), and the diff panel's split, wrap and whitespace
+  toggles. A file that does not parse shows ``failed to parse
   settings `PATH` `` and is replaced on the next change. Scenes and the web demo
   keep settings in memory.
 
-Verify: `--scene settings`; UI script: tap `settings`, tap
-`settings-appearance`, tap `appearance-light`, ⌘B; `settings.json` reads
-`"appearance": "light"` and `"sidebar": "hidden"`, and the next launch
-opens light without the sidebar.
+Verify: `--scene settings`; UI script: drag `sidebar-resize` 64 right, tap
+`settings`, tap `settings-appearance`, tap `appearance-light`, ⌘B;
+`settings.json` reads `"appearance": "light"`, `"sidebar": "hidden"` and
+`"sidebar-width": 320.0`, and the next launch opens light without the sidebar.
 
 Coverage:
 
@@ -2360,7 +2366,9 @@ Behaviour: ⌘D, `toggle-panel` (shown while the panel is hidden) and
 `details-changes` toggle `inspector` for the selected thread; its
 `close-inspector` hides it. While it is open its bar, not the header, holds
 `toggle-terminal`, and `inspector-maximize` (`Maximize panel`, then `Restore
-panel size`) widens it over the conversation, leaving the sidebar. It fetches `diff.files` when shown, when the
+panel size`) widens it over the conversation, leaving the sidebar. Dragging
+`inspector-resize`, its left edge, sets its width from 360 up to 70% of the
+window, leaving the conversation at least 360 (540 by default). It fetches `diff.files` when shown, when the
 selection changes, when the thread's changes change and on
 `inspector-refresh`. The `inspector-toolbar` shows `inspector-scope` (a menu of
 `Changes` and `Uncommitted`), then, for `Changes`, `vs` and `inspector-base` (a
@@ -2389,6 +2397,8 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::compare`
 - `crates/mikage-ui/src/view.rs::inspector`
 - `crates/mikage-ui/src/view.rs::maximize`
+- `crates/mikage-ui/src/view.rs::resize`
+- `crates/mikage-ui/src/state.rs::resize`
 
 **`app.terminal`** Run a shell in the thread's worktree.
 

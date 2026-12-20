@@ -8,7 +8,9 @@ pub(crate) struct Preferences {
   pub(crate) editor: Option<String>,
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
+  pub(crate) inspector_width: f32,
   pub(crate) sidebar: Visibility,
+  pub(crate) sidebar_width: f32,
   pub(crate) split: bool,
   pub(crate) wrap: bool,
 }
@@ -25,7 +27,9 @@ impl Preferences {
       editor,
       ignore_whitespace,
       inspector,
+      inspector_width,
       sidebar,
+      sidebar_width,
       split,
       wrap,
     } = self;
@@ -47,7 +51,11 @@ impl Preferences {
 
     state.inspector = inspector;
 
+    state.inspector_width = inspector_width;
+
     state.sidebar = sidebar;
+
+    state.sidebar_width = sidebar_width;
 
     state.diff.state.set_mode(if split {
       DiffMode::Split
@@ -84,7 +92,9 @@ impl Preferences {
         .map(|editor| editor.name.to_owned()),
       ignore_whitespace: state.diff.options.ignore_whitespace,
       inspector: state.inspector,
+      inspector_width: state.inspector_width,
       sidebar: state.sidebar,
+      sidebar_width: state.sidebar_width,
       split: state.diff.state.mode() == DiffMode::Split,
       wrap: state.diff.state.wrap(),
     }
@@ -144,7 +154,9 @@ mod tests {
       editor: Some("Zed".into()),
       ignore_whitespace: false,
       inspector: Visibility::Shown,
+      inspector_width: 400.0,
       sidebar: Visibility::Hidden,
+      sidebar_width: 300.0,
       split: true,
       wrap: false,
     };
@@ -160,7 +172,9 @@ mod tests {
           "editor": "Zed",
           "ignore-whitespace": false,
           "inspector": "shown",
+          "inspector-width": 400.0,
           "sidebar": "hidden",
+          "sidebar-width": 300.0,
           "split": true,
           "wrap": false
         }

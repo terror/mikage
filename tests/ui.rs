@@ -77,12 +77,13 @@ fn settings() {
 
   let tree = server.ui(
     &json!([
-      {"t": 0.5, "type": "tap", "key": "settings"},
-      {"t": 0.8, "type": "tap", "key": "settings-appearance"},
-      {"t": 1.1, "type": "tap", "key": "appearance-light"},
-      {"t": 1.3, "type": "key", "name": "b", "cmd": true},
+      {"t": 0.4, "type": "drag", "key": "sidebar-resize", "dx": 64, "dur": 0.3},
+      {"t": 0.9, "type": "tap", "key": "settings"},
+      {"t": 1.2, "type": "tap", "key": "settings-appearance"},
+      {"t": 1.5, "type": "tap", "key": "appearance-light"},
+      {"t": 1.7, "type": "key", "name": "b", "cmd": true},
     ]),
-    1.7,
+    2.1,
   );
 
   assert_eq!(
@@ -93,9 +94,10 @@ fn settings() {
   assert_eq!(
     (
       &server.settings()["appearance"],
-      &server.settings()["sidebar"]
+      &server.settings()["sidebar"],
+      &server.settings()["sidebar-width"],
     ),
-    (&json!("light"), &json!("hidden")),
+    (&json!("light"), &json!("hidden"), &json!(320.0)),
   );
 
   assert_eq!(server.ui(&json!([]), 0.5).label("settings"), None);

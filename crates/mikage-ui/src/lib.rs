@@ -13,6 +13,7 @@ use {
     },
     demo::{Demo, beat::Beat, stage::Stage},
     diff_panel::DiffPanel,
+    divider::Divider,
     draft::Draft,
     drawer::Drawer,
     editor::Editor,
@@ -106,6 +107,7 @@ mod completion;
 mod component;
 mod demo;
 mod diff_panel;
+mod divider;
 mod draft;
 mod drawer;
 mod editor;

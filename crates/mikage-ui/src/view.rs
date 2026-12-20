@@ -63,6 +63,36 @@ fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
   }
 }
 
+fn divider(
+  theme: &Theme,
+  key: &str,
+  on_drag: impl Fn(&mut State, &mut Drag, &mut Tx) + 'static,
+) -> El {
+  el()
+    .w(1.0)
+    .h_full()
+    .fill(theme.palette.line)
+    .paint_order(1)
+    .child(
+      el()
+        .key(key.to_owned())
+        .w(9.0)
+        .h_full()
+        .pin(Some(-4.0), Some(0.0), None, Some(0.0))
+        .center()
+        .cursor(Cursor::ResizeColumn)
+        .hover_group()
+        .child(
+          el()
+            .w(2.0)
+            .h_full()
+            .fill(theme.palette.line_strong)
+            .group_opacity(0.0, 1.0),
+        )
+        .on_drag(on_drag),
+    )
+}
+
 fn escape(s: &mut State, tx: &Tx, now: i64) -> bool {
   if s.picker {
     s.picker = false;
@@ -378,55 +408,87 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let inspected = s.thread().filter(|_| s.inspector == Visibility::Shown);
 
-  let panel = if inspected.is_some() {
-    inspector::WIDTH + 1.0
-  } else {
-    0.0
-  };
+  let window = cx.window_width();
+
+  let width = s.fit_sidebar(window);
+
+  let panel = s.fit_inspector(window);
 
   let shell = row().w_full().h_full().fill(theme.palette.bg_page);
 
-  if let Some(thread) = inspected.filter(|_| s.diff.maximized) {
-    let shell = if s.sidebar == Visibility::Hidden {
-      shell.child(inspector::inspector(s, &theme, thread, inset))
-    } else {
+  let (shell, inset) = if s.sidebar == Visibility::Hidden {
+    (shell, inset)
+  } else {
+    (
       shell
-        .child(sidebar::sidebar(s, &theme, inset, now))
-        .child(el().w(1.0).h_full().fill(theme.palette.line))
-        .child(inspector::inspector(s, &theme, thread, 0.0))
-    };
+        .child(sidebar::sidebar(s, &theme, inset, now, width))
+        .child(divider(
+          &theme,
+          "sidebar-resize",
+          move |s: &mut State, drag: &mut Drag, _: &mut Tx| {
+            if drag.phase == Phase::Down {
+              drag.data = width;
+              s.resizing = Some(Divider::Sidebar);
+            }
+
+            if drag.clicks == 2 {
+              s.sidebar_width = sidebar::WIDTH;
+            } else {
+              s.resize_sidebar(drag.data + drag.dx, window);
+            }
+
+            if drag.phase == Phase::Up {
+              s.resizing = None;
+            }
+          },
+        )),
+      0.0,
+    )
+  };
+
+  if let Some(thread) = inspected.filter(|_| s.diff.maximized) {
+    let shell =
+      shell.child(inspector::inspector(s, &theme, thread, inset, panel));
 
     return overlays(s, &theme, cx, shell);
   }
 
-  let shell = if s.sidebar == Visibility::Hidden {
-    shell.child(main(
-      s,
-      &theme,
-      now,
-      (cx.window_width() - panel, cx.window_height()),
-      inset,
-    ))
+  let sidebar = if s.sidebar == Visibility::Hidden {
+    0.0
   } else {
-    shell
-      .child(sidebar::sidebar(s, &theme, inset, now))
-      .child(el().w(1.0).h_full().fill(theme.palette.line))
-      .child(main(
-        s,
-        &theme,
-        now,
-        (
-          cx.window_width() - sidebar::WIDTH - 1.0 - panel,
-          cx.window_height(),
-        ),
-        0.0,
-      ))
+    width + 1.0
   };
+
+  let shell = shell.child(main(
+    s,
+    &theme,
+    now,
+    (
+      window - sidebar - inspected.map_or(0.0, |_| panel + 1.0),
+      cx.window_height(),
+    ),
+    inset,
+  ));
 
   let shell = match inspected {
     Some(thread) => shell
-      .child(el().w(1.0).h_full().fill(theme.palette.line))
-      .child(inspector::inspector(s, &theme, thread, 0.0)),
+      .child(divider(
+        &theme,
+        "inspector-resize",
+        move |s: &mut State, drag: &mut Drag, _: &mut Tx| {
+          if drag.phase == Phase::Down {
+            drag.data = panel;
+            s.resizing = Some(Divider::Inspector);
+          }
+
+          s.resize_inspector(drag.data - drag.dx, window);
+
+          if drag.phase == Phase::Up {
+            s.resizing = None;
+          }
+        },
+      ))
+      .child(inspector::inspector(s, &theme, thread, 0.0, panel)),
     None => shell,
   };
 
@@ -645,6 +707,49 @@ mod tests {
     press(&mut runtime, "inspector-maximize");
 
     assert_eq!(shown(&runtime), [true, true, true]);
+  }
+
+  #[test]
+  fn resize() {
+    let mut state = State::new();
+
+    scene::inspector(&mut state);
+
+    let mut runtime = runtime(state);
+
+    let drag = |runtime: &mut Runtime<State>, key: &str, dx: f32| {
+      let (x, y) = runtime.find(key).unwrap();
+
+      runtime.pointer_down(x, y);
+
+      runtime.pointer_move(x + dx, y);
+
+      runtime.pointer_up(x + dx, y);
+
+      runtime.frame(1.0 / 60.0);
+
+      (
+        runtime.state.sidebar_width,
+        runtime.state.inspector_width,
+        runtime.state.resizing,
+      )
+    };
+
+    assert_eq!(
+      drag(&mut runtime, "sidebar-resize", 40.0),
+      (296.0, 540.0, None)
+    );
+
+    assert_eq!(
+      drag(&mut runtime, "inspector-resize", 40.0),
+      (296.0, 403.0, None),
+    );
+
+    press(&mut runtime, "sidebar-resize");
+
+    press(&mut runtime, "sidebar-resize");
+
+    assert_eq!(runtime.state.sidebar_width, 256.0);
   }
 
   #[test]

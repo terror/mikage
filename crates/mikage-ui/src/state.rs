@@ -39,6 +39,7 @@ pub(crate) struct State {
   pub(crate) harness: HarnessName,
   pub(crate) harnesses: Vec<HarnessName>,
   pub(crate) inspector: Visibility,
+  pub(crate) inspector_width: f32,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
   pub(crate) offline: bool,
@@ -51,6 +52,7 @@ pub(crate) struct State {
   pub(crate) query: TextEdit,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<(ThreadId, Place)>,
+  pub(crate) resizing: Option<Divider>,
   pub(crate) review: bool,
   pub(crate) rewinding: Option<RunId>,
   pub(crate) scrolled: Live<f32>,
@@ -60,6 +62,7 @@ pub(crate) struct State {
   pub(crate) settings: Option<Pane>,
   pub(crate) settled: Visibility,
   pub(crate) sidebar: Visibility,
+  pub(crate) sidebar_width: f32,
   pub(crate) slash: Highlight,
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
@@ -600,6 +603,28 @@ impl State {
       .map(|(id, _)| id)
   }
 
+  pub(crate) fn fit_inspector(&self, window: f32) -> f32 {
+    let sidebar = if self.sidebar == Visibility::Shown {
+      self.fit_sidebar(window) + 1.0
+    } else {
+      0.0
+    };
+
+    let max = (window * inspector::MAX_SHARE)
+      .floor()
+      .min(window - sidebar - inspector::ROOM)
+      .max(inspector::MIN_WIDTH);
+
+    self.inspector_width.clamp(inspector::MIN_WIDTH, max)
+  }
+
+  pub(crate) fn fit_sidebar(&self, window: f32) -> f32 {
+    self.sidebar_width.clamp(
+      sidebar::MIN_WIDTH,
+      (window - sidebar::ROOM).max(sidebar::MIN_WIDTH),
+    )
+  }
+
   pub(crate) fn focus(&mut self, focused: bool) {
     self.window = if focused {
       WindowFocus::Focused
@@ -838,6 +863,7 @@ impl State {
       expanded: HashSet::new(),
       files: HashMap::new(),
       inspector: Visibility::Hidden,
+      inspector_width: inspector::WIDTH,
       mode: Mode::Live,
       harness: HARNESS.parse().unwrap(),
       harnesses: Vec::new(),
@@ -852,6 +878,7 @@ impl State {
       query: TextEdit::default(),
       receiver,
       renaming: None,
+      resizing: None,
       review: false,
       rewinding: None,
       scrolled: Live::new(0.0),
@@ -861,6 +888,7 @@ impl State {
       sender,
       settings: None,
       sidebar: Visibility::Shown,
+      sidebar_width: sidebar::WIDTH,
       slash: Highlight::default(),
       stopping: HashMap::new(),
       streams: HashMap::new(),
@@ -998,6 +1026,10 @@ impl State {
     let Some((path, saved)) = &self.preferences else {
       return;
     };
+
+    if self.resizing.is_some() {
+      return;
+    }
 
     let current = Preferences::of(self);
 
@@ -1319,6 +1351,22 @@ impl State {
     if let Some(drawer) = self.drawer_mut() {
       drawer.height = height;
     }
+  }
+
+  pub(crate) fn resize_inspector(&mut self, width: f32, window: f32) {
+    self.inspector_width = width;
+    self.inspector_width = self.fit_inspector(window);
+  }
+
+  pub(crate) fn resize_sidebar(&mut self, width: f32, window: f32) {
+    if width < sidebar::MIN_WIDTH * sidebar::COLLAPSE {
+      self.resizing = None;
+      self.sidebar = Visibility::Hidden;
+      return;
+    }
+
+    self.sidebar_width = width;
+    self.sidebar_width = self.fit_sidebar(window);
   }
 
   pub(crate) fn resize_terminal(&mut self, id: u32, width: f32, height: f32) {
@@ -2222,6 +2270,18 @@ mod tests {
 
     saved.diff.state.set_mode(DiffMode::Split);
 
+    saved.inspector_width = 400.0;
+
+    saved.resizing = Some(Divider::Inspector);
+
+    saved.persist();
+
+    assert!(!path.exists());
+
+    saved.resizing = None;
+
+    saved.sidebar_width = 300.0;
+
     saved.persist();
 
     let mut restored = state();
@@ -2236,7 +2296,9 @@ mod tests {
         editor: Some("Bar".into()),
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
+        inspector_width: 400.0,
         sidebar: Visibility::Hidden,
+        sidebar_width: 300.0,
         split: true,
         wrap: true,
       },
@@ -2377,6 +2439,69 @@ mod tests {
         title: "foo".into(),
       }],
     );
+  }
+
+  #[test]
+  fn resize() {
+    let mut state = State::new();
+
+    let mut resize = |divider: Divider, width: f32| {
+      state.resizing = Some(divider);
+
+      match divider {
+        Divider::Inspector => state.resize_inspector(width, 1440.0),
+        Divider::Sidebar => state.resize_sidebar(width, 1440.0),
+      }
+
+      (
+        state.sidebar,
+        state.sidebar_width,
+        state.inspector_width,
+        state.resizing,
+      )
+    };
+
+    assert_eq!(
+      resize(Divider::Sidebar, 100.0),
+      (Visibility::Shown, 208.0, 540.0, Some(Divider::Sidebar)),
+    );
+
+    assert_eq!(
+      resize(Divider::Sidebar, 1000.0),
+      (Visibility::Shown, 800.0, 540.0, Some(Divider::Sidebar)),
+    );
+
+    assert_eq!(
+      resize(Divider::Sidebar, 300.0),
+      (Visibility::Shown, 300.0, 540.0, Some(Divider::Sidebar)),
+    );
+
+    assert_eq!(
+      resize(Divider::Inspector, 100.0),
+      (Visibility::Shown, 300.0, 360.0, Some(Divider::Inspector)),
+    );
+
+    assert_eq!(
+      resize(Divider::Inspector, 1200.0),
+      (Visibility::Shown, 300.0, 779.0, Some(Divider::Inspector)),
+    );
+
+    assert_eq!(
+      resize(Divider::Sidebar, 52.0),
+      (Visibility::Shown, 208.0, 779.0, Some(Divider::Sidebar)),
+    );
+
+    assert_eq!(
+      resize(Divider::Sidebar, 51.0),
+      (Visibility::Hidden, 208.0, 779.0, None),
+    );
+
+    assert_eq!(
+      resize(Divider::Inspector, 1200.0),
+      (Visibility::Hidden, 208.0, 1008.0, Some(Divider::Inspector)),
+    );
+
+    assert_eq!(state.fit_sidebar(800.0), 208.0);
   }
 
   #[test]
