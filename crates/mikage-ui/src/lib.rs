@@ -5,7 +5,6 @@ use {
     appearance::Appearance,
     automation_action::AutomationAction,
     automation_draft::AutomationDraft,
-    automation_form::AutomationForm,
     cell::Cell,
     completion::Completion,
     component::{
@@ -50,7 +49,6 @@ use {
     remote::Remote,
     request::Request,
     row::Row,
-    schedule_kind::ScheduleKind,
     scope::Scope,
     selection::Selection,
     send_key::SendKey,
@@ -76,14 +74,14 @@ use {
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, ApprovalState, Attachment, AuthKind, AuthMethod,
     Automation, AutomationId, AutomationSpec, Capabilities, CommitState,
-    ConfigOption, ConfigValue, CronError, Destination, DiffOptions, DiffScope,
-    Event, FileChange, FileDiff, HarnessInfo, HarnessName, Item, Notification,
-    Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, Project, ProjectId,
-    PromptText, Record, Run, RunId, RunState, Schedule, SessionId,
-    SessionState, SettingKey, SettingValue, Skew, SlashCommand, StopReason,
-    Support, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
-    Timestamp, TimestampError, ToolCallStatus, ToolContent, ToolDetail,
-    ToolKind, Transcript, Update, WorktreeState,
+    ConfigOption, ConfigValue, Destination, DiffOptions, DiffScope, Event,
+    FileChange, FileDiff, HarnessInfo, HarnessName, Item, Notification, Origin,
+    PlanEntry, PlanStatus, Probe, ProbeStatus, Project, ProjectId, PromptText,
+    Record, Run, RunId, RunState, Schedule, SessionId, SessionState,
+    SettingKey, SettingValue, Skew, SlashCommand, StopReason, Support, Tail,
+    Task, TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Update,
+    WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -145,7 +143,6 @@ mod alert;
 mod appearance;
 mod automation_action;
 mod automation_draft;
-mod automation_form;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
 mod cell;
@@ -194,7 +191,6 @@ mod remote;
 mod request;
 mod row;
 mod scene;
-mod schedule_kind;
 mod scope;
 mod selection;
 mod send_key;

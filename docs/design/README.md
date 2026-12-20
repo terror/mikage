@@ -542,17 +542,26 @@ hero (9.22, 10.2), or a thread without a project when there is none, and is sele
 hero shows. Inbox opens the Inbox view (9.19) and carries, on the right, a count pill when
 anything needs you: 18 tall, `radius-full`, padding 0×6, `blush` on `blush.wash`; with nothing
 waiting but something working, the working count in `mono-sm` `ink.tertiary` instead.
-Automations opens the automations view in the main pane, in a 720 column: "Automations",
-then the hero's composer (9.22) at the column's width, with its own draft: placeholder
-"Describe what should run and when…", attach, the model picker chip with its full popover and
-the 32 round send button in the card, and under it the project as a folder chip in place of
-"New worktree", then the permission chip. It shows no branch chip, since an automation has no
-base branch, and no slash menu. Then three example chips with a `line` ring that fill the box. Sending starts a thread whose agent
-sets the automation up with its tools. Under "Scheduled", one bordered list on the page
-background, a row per automation with its title, prompt and schedule line, a switch and a "…"
-menu (Edit, which opens a thread to change it, Edit manually, Run now, Delete). The manual
-edit form is a 576 dialog over the scrim. With no automations the view is just the prompt box
-and the examples.
+Automations opens the automations view in the main pane, in a 720 column: "Automations" in
+the settings heading over one line in `ink.secondary`, "Ask an agent to run work on a
+schedule. Open one to change it.", then the hero's composer (9.22) at the column's width, with
+its own draft: placeholder "Describe what should run and when…", attach, the model picker chip
+with its full popover and the 32 round send button in the card, and under it the project as a
+folder chip in place of "New worktree" (a dashed folder for "No project", last in its menu
+after a separator), then the permission chip. It shows no branch chip, since an automation has
+no base branch, and no slash menu. Sending starts a thread whose agent sets the automation up
+with its tools. Under the composer, 24 below, one list with no border: with no automations,
+"Recommended" in `ui-strong` `ink.secondary` over the templates; with automations, the
+automations instead. Every row is the same: padding 12×16, `radius-lg`, a 16 glyph, 16, then
+the title in 14/500 `ink` over a `ui` `ink.secondary` line, and a trailing slot; rows are
+divided by `line` hairlines inset 16 from each side. Hover fills `fill.hover`. A template's
+glyph is its own (commit, wrench, refresh), its line is its request and its trailing slot a 16
+plus in `ink.tertiary`; pressing it fills the composer. An automation's glyph is the clock,
+its line "SCHEDULE · Next run in 7h · PROJECT" and its trailing slot the 28 "…" button, shown
+on hover, with Run now, Pause or Resume, and Delete (destructive) after a separator. A paused
+automation is muted (title `ink.secondary`, glyph and line `ink.tertiary`), shows the pause
+glyph and leads with "Paused". Pressing a row opens the automation's thread, or a new thread
+in its project with "Change the automation “TITLE” " in the composer. There is no form.
 
 **Thread card.** The flat list, the Settled shelf and the hero's recent threads.
 
@@ -1590,7 +1599,7 @@ Three layers decide how a screen looks. A higher layer wins.
 
 | Date | Where | Decision |
 | --- | --- | --- |
-| 2026-12-20 | Automations | Automations are created by describing them in a prompt; an agent thread sets them up. |
+| 2026-12-20 | Automations | Automations are created and changed only through agents: describing one starts a thread that sets it up, and opening one goes to its thread or a new one to say what to change. There is no task form. The list and templates follow agent-first automations: template rows under "Recommended", then one quiet row per automation with its schedule and next run, Pause, Resume, Run now and Delete behind "…". |
 | 2026-12-20 | Sidebar | New thread, Inbox and Automations rows at the top; search is a magnifier beside the collapse button. |
 | 2026-12-20 | Sidebar | Unsettled threads are grouped by project by default; a setting shows one flat list. Settled threads stay on the Settled shelf. |
 | 2026-12-20 | Icons | No square placeholder glyphs: tool groups use the wrench, and threads without a project use a dashed folder. |

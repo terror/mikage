@@ -138,9 +138,6 @@ impl Socket {
       Request::Rename { thread, title } => {
         client.rename_thread(thread, title).await?;
       }
-      Request::Reschedule { automation, spec } => {
-        client.update_automation(automation, spec).await?;
-      }
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }
@@ -149,12 +146,12 @@ impl Socket {
       Request::Rewind { files, run } => {
         client.rewind(run, files).await?;
       }
-      Request::Schedule(spec) => {
-        client.create_automation(spec).await?;
-      }
-      Request::Scratch => {
+      Request::Scratch { select } => {
         let project = client.open_scratch().await?;
-        outbox.send(Message::Select(Selection::Project(project)));
+
+        if select {
+          outbox.send(Message::Select(Selection::Project(project)));
+        }
       }
       Request::Send {
         harness,

@@ -14,7 +14,7 @@ impl Example {
   pub(crate) fn glyph(self) -> &'static Icon {
     match self {
       Self::Ci => &component::glyph::WRENCH,
-      Self::Commits => &component::glyph::INBOX,
+      Self::Commits => &component::glyph::COMMIT,
       Self::Dependencies => &component::glyph::REFRESH,
     }
   }
@@ -38,6 +38,14 @@ impl Example {
       Self::Ci => "Every hour, check CI on master and fix failures",
       Self::Commits => "Every weekday at 9am, summarise yesterday's commits",
       Self::Dependencies => "Every Monday, update dependencies and open a PR",
+    }
+  }
+
+  pub(crate) fn title(self) -> &'static str {
+    match self {
+      Self::Ci => "Fix failing CI",
+      Self::Commits => "Summarise commits",
+      Self::Dependencies => "Update dependencies",
     }
   }
 }

@@ -13,6 +13,12 @@ pub(crate) struct Add {
   harness: Option<HarnessName>,
   #[arg(long, help = "Print JSON")]
   json: bool,
+  #[arg(
+    long,
+    conflicts_with_all = ["repository", "thread"],
+    help = "Create threads without a project"
+  )]
+  no_project: bool,
   #[arg(help = "Send <PROMPT> to the agent")]
   prompt: String,
   #[arg(
@@ -42,6 +48,12 @@ impl Add {
         thread.project,
         Destination::Thread { thread: id },
         thread.harness.clone(),
+      )
+    } else if self.no_project {
+      (
+        remote.client.open_scratch().await?,
+        Destination::NewThread,
+        None,
       )
     } else {
       let repository = self.repository.map_or_else(current_dir, Ok)?;

@@ -103,7 +103,6 @@ const READ_OUTPUT: &str = "\
 pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
   ("attachments", |s| detached(s, attachments)),
-  ("automation-edit", |s| detached(s, automation_edit)),
   ("automation-setup", |s| detached(s, automation_setup)),
   ("automations", |s| detached(s, automations)),
   ("automations-empty", |s| detached(s, automations_empty)),
@@ -254,16 +253,6 @@ pub(crate) fn attachments(s: &mut State) {
   s.composer = TextEdit::new(
     "Match the hero to these tokens.\nKeep the spacing from the screenshot.",
   );
-}
-
-pub(crate) fn automation_edit(s: &mut State) {
-  automations(s);
-
-  probed(s);
-
-  let id = s.model.automations().keys().nth(1).copied().unwrap();
-
-  s.edit_automation(id);
 }
 
 pub(crate) fn automation_setup(s: &mut State) {

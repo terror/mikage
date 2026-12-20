@@ -35,16 +35,16 @@ Summary
 | [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
 | [Git](#git) | 8 | 33 | 158 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 44 | 123 | 0 | 1 | 197 |
-| [Settings](#settings) | 5 | 28 | 84 | 2 | 0 | 119 |
+| [Settings](#settings) | 3 | 26 | 84 | 6 | 0 | 119 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 98 | 253 | 555 | 18 | 35 | 959 |
+| **Total** | 96 | 251 | 555 | 22 | 35 | 959 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 64 | 164 | 154 | 4 | 3 | 389 |
-| common | 25 | 78 | 277 | 6 | 10 | 396 |
+| core | 63 | 162 | 154 | 7 | 3 | 389 |
+| common | 24 | 78 | 277 | 7 | 10 | 396 |
 | niche | 8 | 9 | 127 | 8 | 22 | 174 |
 
 Navigation
@@ -1141,15 +1141,15 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### Scheduled tasks
 
-- `done` **Scheduled tasks list and empty state** (core). The sidebar's `Automations` row and the palette's `Open automations` open the view in the main pane: a heading, the prompt box and its examples, then under `Scheduled` one bordered list with a row per automation (title, prompt, schedule in words, next run, run count, project, harness, a skipped reason) and an enable switch. With none, just the prompt box and the examples (crates/mikage-ui/src/component/automations.rs; flow `app.automations`).
-- `different` **Creating tasks** (core). By design (docs/design/README.md §18) an automation is created by describing it: the hero's composer, with its model picker and permission chip, and three examples starts a thread in the chosen project with the picked harness, model and mode, whose agent sets it up with `create_automation`, passing those options so runs use them, and confirms the schedule; `Edit` on a row opens a thread (the automation's own when it posts to one) whose agent changes it with `update_automation` (flows `app.automations`, `mcp.create_automation`, `mcp.update_automation`). The reference app's `New task` form is not reachable for creating.
-- `partial` **Task form** (core). A 576 dialog for editing, reached from a row's `Edit manually`: Name, Destination, Project and Harness, Prompt, Options (the harness's model, mode and effort for new threads) and Schedule, with `Save automation` (flows `app.automations`, `automation.create`). Missing: the machine picker, Base branch, Gate script and an Enabled field (pausing is the row's switch).
+- `different` **Scheduled tasks list and empty state** (core). By design (docs/design/README.md §18) the view follows agent-first automations rather than the reference app: the sidebar's `Automations` row and the palette's `Open automations` open a heading and one line, the prompt box, then with none three template rows under `Recommended` (glyph, title, request, `+`), else one quiet row per automation (title, schedule in words, next run or `Running now`, a skipped mark and the project; paused rows muted) with `…` on hover. No enable switch and no `New task` (crates/mikage-ui/src/component/automations.rs; flow `app.automations`).
+- `different` **Creating tasks** (core). By design (docs/design/README.md §18) an automation is created and changed only through an agent: the hero's composer, with its model picker, permission chip and a project menu that includes `No project`, starts a thread in the chosen project (or none) with the picked harness, model and mode, whose agent sets it up with `create_automation`, passing those options so runs use them, and confirms the schedule; pressing a row opens the automation's thread, or a new thread with `Change the automation “TITLE” ` in the composer, whose agent changes it with `update_automation` (flows `app.automations`, `mcp.create_automation`, `mcp.update_automation`). The reference app's `New task` form is not in the app.
+- `different` **Task form** (core). By design (docs/design/README.md §18) there is no form: agents change automations with `update_automation`, and `mikage automation edit` changes them from the CLI (flows `app.automations`, `cli.automation`).
 - `done` **Destination** (core). A new thread each run, or continue an open thread of the project, which fixes the project and harness (`automation.fire`).
 - `different` **Workspace** (core). A new-thread run always gets a fresh worktree of the project (`automation.fire`); there is no choice of running in the project's checkout or a chosen branch.
 - `partial` **Schedule types** (core). At a time (time and weekdays, saved as cron), once (an RFC 3339 time), every interval (minutes) and raw cron, evaluated in server time (`automation.create`, `automation.fire`). Missing: webhooks and a date and time picker for once.
 - `missing` **Gate script** (common). No gate script.
-- `done` **Validation** (common). The form shows the first problem under the schedule: a missing prompt, a bad time, no days, a non-numeric interval or a cron parse error (`app.automations`).
-- `partial` **Row actions** (core). The switch pauses and resumes; the `…` menu has Edit (through an agent thread), Edit manually, Run now and Delete (`app.automations`, `automation.manage`). Delete does not ask to confirm.
+- `different` **Validation** (common). With no form there is nothing to validate in the app; `create_automation` and `update_automation` return a bad schedule's error to the agent, which asks again (`mcp.create_automation`, `automation.create`).
+- `different` **Row actions** (core). Following agent-first automations, the row itself opens the automation's thread to change it, and the `…` menu, shown on hover, has Run now, Pause or Resume, and Delete; there is no switch and no Edit (`app.automations`, `automation.manage`). Delete does not ask to confirm.
 - `partial` **Run behaviour** (core). A due automation starts its run as a thread that shows in the sidebar, with its harness options; a run missed while the server was down is skipped with a reason (`automation.fire`). Missing: run history on the row beyond its count.
 
 ### Webhooks

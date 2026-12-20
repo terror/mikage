@@ -410,16 +410,12 @@ impl Stage {
       Request::Pin { pinned, thread } => self.pin(pinned, thread, now),
       Request::Probe(harness) => self.probe(harness.as_ref(), now),
       Request::Rename { thread, title } => self.rename(thread, title, now),
-      Request::Reschedule { automation, spec } => {
-        self.reschedule(automation, spec, now);
-      }
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
       }
       Request::Resume(thread) => return self.resume(thread, now),
       Request::Rewind { run, .. } => self.rewind(run, now),
-      Request::Schedule(spec) => self.schedule(spec, now),
-      Request::Scratch => self.scratch(now),
+      Request::Scratch { select } => self.scratch(select, now),
       Request::Send {
         harness,
         interrupt,
@@ -543,34 +539,6 @@ impl Stage {
     self.emit(Event::ThreadRenamed { id: thread, title }, now);
   }
 
-  fn reschedule(
-    &mut self,
-    automation: AutomationId,
-    spec: AutomationSpec,
-    now: i64,
-  ) {
-    let Some(current) = self.model.automations().get(&automation) else {
-      return;
-    };
-
-    let next = if current.paused {
-      None
-    } else if current.spec.schedule == spec.schedule {
-      current.next
-    } else {
-      spec.schedule.next(Timestamp::from(now), &Utc)
-    };
-
-    self.emit(
-      Event::AutomationUpdated {
-        id: automation,
-        next,
-        spec,
-      },
-      now,
-    );
-  }
-
   fn resolve(
     &mut self,
     approval: ApprovalId,
@@ -627,19 +595,6 @@ impl Stage {
       .map(|(id, _)| *id)
   }
 
-  fn schedule(&mut self, spec: AutomationSpec, now: i64) {
-    let next = spec.schedule.next(Timestamp::from(now), &Utc);
-
-    self.emit(
-      Event::AutomationCreated {
-        id: AutomationId::generate(),
-        next,
-        spec,
-      },
-      now,
-    );
-  }
-
   fn schedule_thread(
     &mut self,
     run: RunId,
@@ -681,7 +636,7 @@ impl Stage {
     );
   }
 
-  fn scratch(&mut self, now: i64) {
+  fn scratch(&mut self, select: bool, now: i64) {
     let id = self.model.scratch().or_else(|| {
       let id = ProjectId::generate();
 
@@ -696,7 +651,7 @@ impl Stage {
         .then_some(id)
     });
 
-    if let Some(id) = id {
+    if let Some(id) = id.filter(|_| select) {
       self.outbox.send(Message::Select(Selection::Project(id)));
     }
   }

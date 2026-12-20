@@ -14,7 +14,6 @@ pub(crate) struct State {
   pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) attachments: Vec<Attachment>,
-  pub(crate) automation: AutomationForm,
   pub(crate) automation_draft: AutomationDraft,
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
@@ -245,29 +244,13 @@ impl State {
     self.request(Request::Automate { action, automation });
   }
 
-  pub(crate) fn automation_harness(&self) -> HarnessName {
-    self
-      .automation_thread()
-      .and_then(|thread| thread.harness.clone())
-      .or_else(|| self.automation.harness.clone())
-      .unwrap_or_else(|| {
-        self.model.settings().harness(self.automation_project())
-      })
-  }
+  pub(crate) fn automation_project(&mut self, project: Option<ProjectId>) {
+    self.automation_draft.project = project;
 
-  pub(crate) fn automation_project(&self) -> Option<ProjectId> {
-    self
-      .automation_thread()
-      .map(|thread| thread.project)
-      .or(self.automation.project)
-      .or_else(|| self.project())
-      .or_else(|| self.projects().first().copied())
-  }
+    self.automation_draft.scratch = project.is_none();
 
-  fn automation_thread(&self) -> Option<&Thread> {
-    match self.automation.destination {
-      Destination::NewThread => None,
-      Destination::Thread { thread } => self.model.threads().get(&thread),
+    if project.is_none() && self.model.scratch().is_none() {
+      self.request(Request::Scratch { select: false });
     }
   }
 
@@ -364,15 +347,13 @@ impl State {
   }
 
   pub(crate) fn change_automation(&mut self, id: AutomationId) {
-    let Some(automation) = self.model.automations().get(&id) else {
+    let Some(spec) = self
+      .model
+      .automations()
+      .get(&id)
+      .map(|automation| automation.spec.clone())
+    else {
       return;
-    };
-
-    let spec = &automation.spec;
-
-    let prompt = Prompt {
-      attachments: Vec::new(),
-      text: AutomationDraft::change(id, automation, unix_ms()),
     };
 
     let linked = match spec.destination {
@@ -382,43 +363,17 @@ impl State {
         .threads()
         .get(&thread)
         .filter(|linked| linked.state == ThreadState::Open)
-        .map(|linked| {
-          (
-            thread,
-            linked
-              .harness
-              .clone()
-              .unwrap_or_else(|| spec.harness.clone()),
-          )
-        }),
+        .map(|_| thread),
     };
 
-    let Some((thread, harness)) = linked else {
-      let project = spec.project;
-
-      let harness = self.model.settings().harness(Some(project));
-
-      self.request(Request::Create {
-        base: None,
-        config: BTreeMap::new(),
-        harness,
-        project,
-        prompt,
-      });
-
-      return;
-    };
-
-    let sent = self.request(Request::Send {
-      harness,
-      interrupt: false,
-      prompt,
-      thread,
-    });
-
-    if sent {
+    if let Some(thread) = linked {
       self.select(Selection::Thread(thread));
+      return;
     }
+
+    self.select(Selection::Project(spec.project));
+
+    self.composer = TextEdit::new(AutomationDraft::change(&spec));
   }
 
   fn choices(&self) -> (Option<&HarnessName>, &BTreeMap<String, String>) {
@@ -803,12 +758,6 @@ impl State {
     }
 
     self.rewinding = Some(run);
-  }
-
-  pub(crate) fn edit_automation(&mut self, id: AutomationId) {
-    if let Some(automation) = self.model.automations().get(&id) {
-      self.automation = AutomationForm::edit(id, &automation.spec);
-    }
   }
 
   fn end_terminal(&mut self, id: u32) -> Option<u32> {
@@ -1356,7 +1305,6 @@ impl State {
       appearance: Appearance::System,
       asked: HashMap::new(),
       attachments: Vec::new(),
-      automation: AutomationForm::default(),
       automation_draft: AutomationDraft::default(),
       badge: 0,
       base: None,
@@ -1746,10 +1694,16 @@ impl State {
 
   pub(crate) fn project(&self) -> Option<ProjectId> {
     match self.selection {
-      Selection::Automations => self
-        .automation_draft
-        .project
-        .or_else(|| self.projects().first().copied()),
+      Selection::Automations => {
+        if self.automation_draft.scratch {
+          self.model.scratch()
+        } else {
+          self
+            .automation_draft
+            .project
+            .or_else(|| self.projects().first().copied())
+        }
+      }
       Selection::Inbox => self.projects().first().copied(),
       Selection::None | Selection::Project(_) => self.hero(),
       Selection::Thread(thread) => self
@@ -2542,7 +2496,7 @@ impl State {
     match self.model.scratch() {
       Some(project) => self.select(Selection::Project(project)),
       None => {
-        self.request(Request::Scratch);
+        self.request(Request::Scratch { select: true });
       }
     }
   }
@@ -2602,28 +2556,6 @@ impl State {
     self.attachments.clear();
     self.composer = TextEdit::default();
     self.files.clear();
-  }
-
-  pub(crate) fn submit_automation(&mut self) {
-    let spec = match self
-      .automation
-      .spec(self.automation_harness(), self.automation_project())
-    {
-      Ok(spec) => spec,
-      Err(error) => {
-        self.automation.error = Some(error);
-        return;
-      }
-    };
-
-    let request = match self.automation.editing {
-      Some(automation) => Request::Reschedule { automation, spec },
-      None => Request::Schedule(spec),
-    };
-
-    if self.request(request) {
-      self.automation = AutomationForm::default();
-    }
   }
 
   pub(crate) fn submit_commit(&mut self) {
@@ -3405,62 +3337,19 @@ pub(crate) mod tests {
 
     let requests = recorded(&mut state);
 
-    state.automation.open = true;
-
-    let error = |state: &mut State| {
-      state.submit_automation();
-      state.automation.error.clone()
-    };
-
-    assert_eq!(error(&mut state).as_deref(), Some("Enter a prompt."));
-
-    state.automation.prompt = TextEdit::new("foo\nbar");
-
-    state.automation.time = TextEdit::new("25:00");
-
-    assert_eq!(
-      error(&mut state).as_deref(),
-      Some("Enter a time such as 9:00 AM."),
-    );
-
-    state.automation.time = TextEdit::new("9:00 AM");
-
-    state.automation.days = [false; 7];
-
-    assert_eq!(error(&mut state).as_deref(), Some("Pick at least one day."));
-
-    state.automation.kind = ScheduleKind::Interval;
-
-    state.automation.schedule = TextEdit::new("0");
-
-    assert_eq!(
-      error(&mut state).as_deref(),
-      Some("Enter a whole number of minutes."),
-    );
-
-    state.automation.schedule = TextEdit::new("60");
-
-    assert_eq!(error(&mut state), None);
-
-    assert!(!state.automation.open);
-
     let automation = AutomationId::generate();
 
-    let edited = AutomationSpec {
-      config: [("foo".into(), "bar".into())].into(),
+    let spec = AutomationSpec {
+      config: BTreeMap::new(),
       destination: Destination::NewThread,
       harness: "foo".parse().unwrap(),
       project: state.project().unwrap(),
       prompt: "bar".into(),
-      schedule: Schedule::Cron {
-        expression: "30 14 * * 1,3".parse().unwrap(),
+      schedule: Schedule::Interval {
+        minutes: NonZeroU32::MIN,
       },
       title: "baz".into(),
     };
-
-    state.automation = AutomationForm::edit(automation, &edited);
-
-    state.submit_automation();
 
     state.automate(automation, AutomationAction::Pause);
 
@@ -3479,7 +3368,7 @@ pub(crate) mod tests {
           next: None,
           spec: AutomationSpec {
             destination,
-            ..edited.clone()
+            ..spec.clone()
           },
         })
         .unwrap();
@@ -3504,35 +3393,43 @@ pub(crate) mod tests {
       (None, BTreeMap::new())
     );
 
-    state.change_automation(automation);
+    state.automation_project(None);
+
+    assert_eq!(state.project(), None);
+
+    let scratch = ProjectId::generate();
+
+    state
+      .model
+      .apply(&Event::ScratchCreated {
+        id: scratch,
+        root: "/foo".into(),
+      })
+      .unwrap();
+
+    assert_eq!(state.project(), Some(scratch));
+
+    state.automation_project(Some(spec.project));
+
+    assert_eq!(state.project(), Some(spec.project));
 
     state.change_automation(linked);
 
     assert_eq!(state.selection, Selection::Thread(main));
 
-    let change = |id: AutomationId| Prompt {
-      attachments: Vec::new(),
-      text: AutomationDraft::change(id, &state.model.automations()[&id], 0),
-    };
+    state.change_automation(automation);
+
+    assert_eq!(
+      (state.selection, state.composer.text.as_str()),
+      (
+        Selection::Project(spec.project),
+        "Change the automation “baz” "
+      ),
+    );
 
     assert_eq!(
       *requests.lock().unwrap(),
       [
-        Request::Schedule(AutomationSpec {
-          config: BTreeMap::new(),
-          destination: Destination::NewThread,
-          harness: state.active(),
-          project: state.project().unwrap(),
-          prompt: "foo\nbar".into(),
-          schedule: Schedule::Interval {
-            minutes: NonZeroU32::new(60).unwrap(),
-          },
-          title: "foo".into(),
-        }),
-        Request::Reschedule {
-          automation,
-          spec: edited,
-        },
         Request::Automate {
           action: AutomationAction::Pause,
           automation,
@@ -3545,7 +3442,7 @@ pub(crate) mod tests {
           ]
           .into(),
           harness: "foo".parse().unwrap(),
-          project: state.project().unwrap(),
+          project: spec.project,
           prompt: Prompt {
             attachments: Vec::new(),
             text: "foo\n\nSet this up as an automation with your \
@@ -3562,19 +3459,7 @@ pub(crate) mod tests {
               .into(),
           },
         },
-        Request::Create {
-          base: None,
-          config: BTreeMap::new(),
-          harness: state.model.settings().harness(state.project()),
-          project: state.project().unwrap(),
-          prompt: change(automation),
-        },
-        Request::Send {
-          harness: state.model.threads()[&main].harness.clone().unwrap(),
-          interrupt: false,
-          prompt: change(linked),
-          thread: main,
-        },
+        Request::Scratch { select: false },
       ],
     );
   }

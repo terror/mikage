@@ -519,40 +519,59 @@ fn project(s: &State, theme: &Theme) -> Option<El> {
     return None;
   }
 
-  let project = s.project()?;
+  let project = s.project();
 
-  let menu = s.projects().into_iter().fold(PopupMenu::new(), |menu, id| {
-    menu.item(
-      PopupItem::new(id.to_string(), automations::name(s, id))
-        .checked(id == project),
-    )
-  });
+  let scratch = s.model.scratch();
+
+  let (glyph, label, unplaced) = match project {
+    Some(project) if Some(project) != scratch => {
+      (&glyph::FOLDER, automations::name(s, project), false)
+    }
+    None if !s.automation_draft.scratch => return None,
+    _ => (
+      &glyph::FOLDER_DASHED,
+      mikage_protocol::Project::SCRATCH.to_owned(),
+      true,
+    ),
+  };
+
+  let menu = s
+    .projects()
+    .into_iter()
+    .filter(|id| Some(*id) != scratch)
+    .fold(PopupMenu::new(), |menu, id| {
+      menu.item(
+        PopupItem::new(id.to_string(), automations::name(s, id))
+          .checked(Some(id) == project),
+      )
+    })
+    .separator()
+    .item(
+      PopupItem::new("scratch", mikage_protocol::Project::SCRATCH)
+        .checked(unplaced),
+    );
 
   Some(
-    chip::chip(
-      theme,
-      Some(&glyph::FOLDER),
-      automations::name(s, project),
-      typography::UI,
-      p.ink_tertiary,
-    )
-    .key("automation-request-project")
-    .max_w(200.0)
-    .help("Project to set it up in")
-    .hover_fill(p.fill_hover)
-    .on_press(move |_: &mut State, tx: &mut Tx| {
-      tx.popup_menu(
-        menu.clone(),
-        "automation-request-project",
-        |s: &mut State, picked, _| {
-          if let Some(project) =
-            picked.and_then(|picked| picked.parse::<ProjectId>().ok())
-          {
-            s.automation_draft.project = Some(project);
-          }
-        },
-      );
-    }),
+    chip::chip(theme, Some(glyph), label, typography::UI, p.ink_tertiary)
+      .key("automation-request-project")
+      .max_w(200.0)
+      .help("Project to set it up in")
+      .hover_fill(p.fill_hover)
+      .on_press(move |_: &mut State, tx: &mut Tx| {
+        tx.popup_menu(
+          menu.clone(),
+          "automation-request-project",
+          |s: &mut State, picked, _| match picked {
+            Some("scratch") => s.automation_project(None),
+            Some(picked) => {
+              if let Ok(project) = picked.parse::<ProjectId>() {
+                s.automation_project(Some(project));
+              }
+            }
+            None => {}
+          },
+        );
+      }),
   )
 }
 

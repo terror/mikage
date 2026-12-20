@@ -13,28 +13,12 @@ pub(crate) struct AutomationDraft {
   pub(crate) harness: Option<HarnessName>,
   pub(crate) project: Option<ProjectId>,
   pub(crate) prompt: TextEdit,
+  pub(crate) scratch: bool,
 }
 
 impl AutomationDraft {
-  pub(crate) fn change(
-    id: AutomationId,
-    automation: &Automation,
-    now: i64,
-  ) -> String {
-    let spec = &automation.spec;
-
-    format!(
-      "Change the automation “{}”\n\n\
-       Use your update_automation tool on automation {id}. Its schedule is {} \
-       ({}), its harness {}, and its prompt:\n\n\
-       {}\n\n\
-       Ask me what to change, then confirm the new schedule back to me.",
-      spec.title,
-      automations::words(&spec.schedule, now),
-      spec.schedule,
-      spec.harness,
-      spec.prompt,
-    )
+  pub(crate) fn change(spec: &AutomationSpec) -> String {
+    format!("Change the automation “{}” ", spec.title)
   }
 
   pub(crate) fn request(text: &str) -> Option<&str> {

@@ -42,10 +42,6 @@ pub(crate) enum Request {
     thread: ThreadId,
     title: String,
   },
-  Reschedule {
-    automation: AutomationId,
-    spec: AutomationSpec,
-  },
   Resolve {
     approval: ApprovalId,
     response: ApprovalResponse,
@@ -55,8 +51,9 @@ pub(crate) enum Request {
     files: bool,
     run: RunId,
   },
-  Schedule(AutomationSpec),
-  Scratch,
+  Scratch {
+    select: bool,
+  },
   Send {
     harness: HarnessName,
     interrupt: bool,

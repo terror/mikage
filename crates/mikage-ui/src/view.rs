@@ -212,11 +212,6 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
-  if s.automation.open && event.key == Key::Escape {
-    s.automation = AutomationForm::default();
-    return true;
-  }
-
   if s.rewinding.is_some() && event.key == Key::Escape {
     s.rewinding = None;
     return true;
@@ -462,12 +457,6 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       cx.window_height(),
     ))
     .children(rewind::rewind(s, theme, cx.window_width()))
-    .children(automations::dialog(
-      s,
-      theme,
-      cx.window_width(),
-      cx.window_height(),
-    ))
     .children(terminals::confirm(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))

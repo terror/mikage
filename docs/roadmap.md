@@ -868,7 +868,7 @@ Features:
   [Destination](parity.md#scheduled-tasks), [Workspace](parity.md#scheduled-tasks), [Row actions](parity.md#scheduled-tasks)
   and [Scheduled tasks list and empty state](parity.md#scheduled-tasks). Done: automations
   (`automation.create`, `automation.fire`, `automation.manage`), the list, empty state and
-  templates, and a dialog that creates and edits them with harness options
+  templates, created and changed through agents with harness options, in a project or none
   (`app.automations`, `mikage automation edit`). Left: Gate script, a Workspace choice, Base
   branch and a date picker for once.
 - [Webhook trigger](parity.md#webhooks), then [Webhook signature](parity.md#webhooks),

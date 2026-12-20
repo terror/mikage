@@ -80,4 +80,37 @@ fn automation() {
   automation(&["remove", &id]).success();
 
   automation(&["list"]).stdout("").success();
+
+  let scratch = automation(&["add", "--no-project", "--every", "60", "bar"])
+    .success()
+    .trim()
+    .to_owned();
+
+  let project =
+    automation(&["list", "--json"]).json()[0]["spec"]["project"].clone();
+
+  assert_ne!(project, listed[0]["spec"]["project"]);
+
+  let thread = automation(&["run", &scratch]).success().trim().to_owned();
+
+  assert_eq!(
+    server.show(&thread, "[EndTurn]"),
+    format!(
+      "bar\n{}\n\n> bar\nbar\n[EndTurn]\n",
+      server.worktree(&thread).display(),
+    ),
+  );
+
+  assert_eq!(
+    server
+      .cli("thread")
+      .args(["list", "--json"])
+      .json()
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|listed| listed["id"] == thread.as_str())
+      .unwrap()["project"],
+    project,
+  );
 }
