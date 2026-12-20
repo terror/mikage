@@ -2781,6 +2781,8 @@ Behaviour:
 - The inspector (`app.inspector`) opens over the page from the right, the
   window less 48 wide, over `inspector-scrim`, which closes it. Thread
   details and their toggle are hidden.
+- Sheets slide in and out on `GLIDE`, opaque, while their scrim fades; the
+  page under them keeps its layout.
 - The composer dock keeps 12 a side, the hero headline wraps, the palette
   keeps 12 from each edge, and settings fill the window with an icon-only
   rail. The shell is inset by the browser's safe-area insets.

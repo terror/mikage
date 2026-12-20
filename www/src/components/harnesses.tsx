@@ -173,10 +173,10 @@ function Rotator() {
       {HARNESSES.map((harness, index) => {
         const state =
           index === current
-            ? `translate-y-0 opacity-100 blur-none transition-[translate,opacity,filter] duration-700 ${EASE}`
+            ? `translate-y-0 opacity-100 transition-[translate,opacity] duration-700 ${EASE}`
             : index === previous
-              ? `-translate-y-3.5 opacity-0 blur-[3px] transition-[translate,opacity,filter] duration-500 ${EASE}`
-              : 'translate-y-3.5 opacity-0 blur-[3px]';
+              ? `-translate-y-3.5 opacity-0 transition-[translate,opacity] [transition-duration:500ms,250ms] ${EASE}`
+              : 'invisible translate-y-3.5 opacity-0';
 
         return (
           <span
@@ -184,7 +184,7 @@ function Rotator() {
             ref={(item) => {
               items.current[index] = item;
             }}
-            className={`absolute top-0 left-0 flex h-full items-center gap-2 whitespace-nowrap ${state}`}
+            className={`absolute top-0 left-0 flex h-full items-center gap-2 whitespace-nowrap will-change-[translate,opacity] ${state}`}
           >
             <Logo harness={harness} className='size-[18px] shrink-0' />
             <span className='text-ink text-[15px] font-[520] tracking-[-0.01em]'>

@@ -611,23 +611,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   ));
 
   let shell = match inspected {
-    Some(thread) if narrow => el()
-      .w_full()
-      .h_full()
-      .child(shell)
-      .child(
-        el()
-          .key("inspector-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(theme.palette.scrim)
-          .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
-      )
-      .child(
-        inspector::inspector(s, &theme, thread, 0.0, panel, now)
-          .pin(None, Some(0.0), Some(0.0), Some(0.0))
-          .elevate(&shadow::pop(theme.dark)),
-      ),
-    Some(thread) => shell
+    Some(thread) if !narrow => shell
       .child(divider(
         &theme,
         "inspector-resize",
@@ -645,15 +629,37 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
         },
       ))
       .child(inspector::inspector(s, &theme, thread, 0.0, panel, now)),
-    None => shell,
+    _ => shell,
   };
 
-  let shell = if narrow && s.sheet == Visibility::Shown {
+  let shell = if narrow {
     el()
       .w_full()
       .h_full()
       .child(shell)
-      .child(sidebar::sheet(s, &theme, now, window))
+      .children(inspected.into_iter().flat_map(|thread| {
+        [
+          el()
+            .key("inspector-scrim")
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .fill(theme.palette.scrim)
+            .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
+          inspector::inspector(s, &theme, thread, 0.0, panel, now)
+            .pin(None, Some(0.0), Some(0.0), Some(0.0))
+            .elevate(&shadow::pop(theme.dark))
+            .transition(
+              Transition::move_edge(Edge::Trailing)
+                .springs(motion::pair::GLIDE)
+                .fade_last(0.01),
+            ),
+        ]
+      }))
+      .children(
+        (s.sheet == Visibility::Shown)
+          .then(|| sidebar::sheet(s, &theme, now, window))
+          .into_iter()
+          .flatten(),
+      )
   } else {
     shell
   };

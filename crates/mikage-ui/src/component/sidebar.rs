@@ -584,21 +584,27 @@ fn settle(theme: &Theme, id: ThreadId, uncommitted: bool) -> El {
     .pin(None, Some(8.0), Some(6.0), None)
 }
 
-pub(crate) fn sheet(s: &State, theme: &Theme, now: i64, window: f32) -> El {
-  el()
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .child(
-      el()
-        .key("sidebar-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(theme.palette.scrim)
-        .on_press(|s: &mut State| s.sheet = Visibility::Hidden),
-    )
-    .child(
-      sidebar(s, theme, 0.0, now, window - PEEK)
-        .pin(Some(0.0), Some(0.0), None, Some(0.0))
-        .elevate(&shadow::pop(theme.dark)),
-    )
+pub(crate) fn sheet(
+  s: &State,
+  theme: &Theme,
+  now: i64,
+  window: f32,
+) -> [El; 2] {
+  [
+    el()
+      .key("sidebar-scrim")
+      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+      .fill(theme.palette.scrim)
+      .on_press(|s: &mut State| s.sheet = Visibility::Hidden),
+    sidebar(s, theme, 0.0, now, window - PEEK)
+      .pin(Some(0.0), Some(0.0), None, Some(0.0))
+      .elevate(&shadow::pop(theme.dark))
+      .transition(
+        Transition::move_edge(Edge::Leading)
+          .springs(motion::pair::GLIDE)
+          .fade_last(0.01),
+      ),
+  ]
 }
 
 pub(crate) fn sidebar(

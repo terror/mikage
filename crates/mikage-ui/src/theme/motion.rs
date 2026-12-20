@@ -1,4 +1,4 @@
-pub(crate) use rune::tok::motion::{CSS_ENTER, REFLOW, SETTLE, SNAP};
+pub(crate) use rune::tok::motion::{CSS_ENTER, REFLOW, SETTLE, SNAP, pair};
 
 pub(crate) const BREATHE_LOW: f32 = 0.35;
 
