@@ -8,6 +8,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ApprovalId,
   },
+  #[snafu(display("attachment `{attachment}` is not a file"))]
+  AttachmentNotFound {
+    attachment: Attachment,
+    backtrace: Option<Backtrace>,
+  },
   #[snafu(display("no branch or commit named `{base}`"))]
   BaseNotFound {
     backtrace: Option<Backtrace>,

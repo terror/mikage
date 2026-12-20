@@ -47,10 +47,10 @@ impl Socket {
         config,
         harness,
         project,
-        text,
+        prompt,
       } => {
         let thread = client
-          .create_thread(project, &text, base.as_deref())
+          .create_thread(project, &prompt.text, base.as_deref())
           .await?;
 
         outbox.send(Message::Select(Selection::Thread(thread)));
@@ -59,7 +59,9 @@ impl Socket {
           client.configure(thread, option, value).await?;
         }
 
-        client.send(thread, harness, &text).await?;
+        client
+          .send(thread, harness, &prompt.text, prompt.attachments)
+          .await?;
       }
       Request::Diff(thread) => {
         outbox.send(Message::Diff(thread, client.diff(thread).await?));
@@ -87,10 +89,12 @@ impl Socket {
       }
       Request::Send {
         harness,
-        text,
+        prompt,
         thread,
       } => {
-        client.send(thread, harness, &text).await?;
+        client
+          .send(thread, harness, &prompt.text, prompt.attachments)
+          .await?;
       }
       Request::View { run, thread } => client.view_thread(thread, run).await?,
     }

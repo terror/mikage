@@ -3,6 +3,12 @@ use super::*;
 #[derive(Parser)]
 pub(crate) struct Send {
   #[arg(
+    help = "Attach the file at absolute <PATH>",
+    long = "attach",
+    value_name = "PATH"
+  )]
+  attachments: Vec<Attachment>,
+  #[arg(
     long,
     default_value = "claude-code",
     help = "Start a session with <HARNESS> if <THREAD> has none"
@@ -22,7 +28,7 @@ impl Send {
 
     let run = remote
       .client
-      .send(self.thread, self.harness, &self.prompt)
+      .send(self.thread, self.harness, &self.prompt, self.attachments)
       .await?;
 
     if self.json {

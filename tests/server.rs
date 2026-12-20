@@ -6,7 +6,7 @@ pub(crate) struct Server {
   child: Child,
   data: PathBuf,
   log: PathBuf,
-  repository: PathBuf,
+  pub(crate) repository: PathBuf,
 }
 
 impl Server {

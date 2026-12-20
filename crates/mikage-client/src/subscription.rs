@@ -289,6 +289,7 @@ mod tests {
           thread,
           "bar".parse().unwrap(),
           "foo".into(),
+          Vec::new(),
         )
         .unwrap();
     }

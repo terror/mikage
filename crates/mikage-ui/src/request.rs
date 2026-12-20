@@ -23,7 +23,7 @@ pub(crate) enum Request {
     config: BTreeMap<String, String>,
     harness: HarnessName,
     project: ProjectId,
-    text: String,
+    prompt: Prompt,
   },
   Diff(ThreadId),
   Files(ProjectId, Option<ThreadId>),
@@ -42,7 +42,7 @@ pub(crate) enum Request {
   },
   Send {
     harness: HarnessName,
-    text: String,
+    prompt: Prompt,
     thread: ThreadId,
   },
   View {

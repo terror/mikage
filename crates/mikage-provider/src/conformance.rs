@@ -48,6 +48,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
 
   session
     .start_turn(TurnInput {
+      attachments: Vec::new(),
       handoff: None,
       run,
       text: "foo".into(),
@@ -75,6 +76,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
 
   session
     .start_turn(TurnInput {
+      attachments: Vec::new(),
       handoff: None,
       run,
       text: "ask".into(),
@@ -130,6 +132,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
 
   session
     .start_turn(TurnInput {
+      attachments: Vec::new(),
       handoff: None,
       run,
       text: "foo".into(),
@@ -151,6 +154,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
 
     session
       .start_turn(TurnInput {
+        attachments: Vec::new(),
         handoff: None,
         run,
         text: "wait".into(),
@@ -191,6 +195,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   assert_eq!(
     session
       .start_turn(TurnInput {
+        attachments: Vec::new(),
         handoff: None,
         run: RunId::generate(),
         text: "foo".into(),
@@ -222,6 +227,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
 
   session
     .start_turn(TurnInput {
+      attachments: Vec::new(),
       handoff: Some("bar".into()),
       run,
       text: "foo".into(),

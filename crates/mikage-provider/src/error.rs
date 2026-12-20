@@ -16,6 +16,12 @@ pub enum Error {
     harness: HarnessName,
     source: BoxError,
   },
+  #[snafu(display("failed to read attachment `{attachment}`"))]
+  ReadAttachment {
+    attachment: Attachment,
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
   #[snafu(display("request `{request}` is not open"))]
   RequestNotOpen {
     backtrace: Option<Backtrace>,

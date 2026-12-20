@@ -1,14 +1,17 @@
 use {
+  base64::{Engine, prelude::BASE64_STANDARD},
   camino::Utf8PathBuf,
   mikage_protocol::{
-    AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, ConfigOption,
-    Exposure, HarnessName, Probe, RunId, SlashCommand, StopReason,
+    AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
+    ConfigOption, Exposure, HarnessName, Probe, RunId, SlashCommand,
+    StopReason,
   },
   serde::Deserialize,
-  snafu::Snafu,
+  snafu::{ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, BTreeSet},
+    fs, io,
     pin::Pin,
   },
   tokio::sync::mpsc,
@@ -18,8 +21,8 @@ use {
 pub use self::conformance::conformance;
 
 pub use self::{
-  capabilities::Capabilities, capability::Capability, driver::Driver,
-  driver_kind::DriverKind, error::Error, harness::Harness,
+  capabilities::Capabilities, capability::Capability, content::Content,
+  driver::Driver, driver_kind::DriverKind, error::Error, harness::Harness,
   instructions::Instructions, mcp::Mcp, open_session::OpenSession,
   opened::Opened, provider_event::ProviderEvent, session::Session,
   turn_input::TurnInput, turn_outcome::TurnOutcome,
@@ -29,6 +32,7 @@ mod capabilities;
 mod capability;
 #[cfg(feature = "conformance")]
 mod conformance;
+mod content;
 mod driver;
 mod driver_kind;
 pub mod error;

@@ -48,6 +48,8 @@ pub enum Event {
     transcript: Transcript,
   },
   RunQueued {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
     id: RunId,
     #[serde(default, skip_serializing_if = "Origin::is_user")]
     origin: Origin,

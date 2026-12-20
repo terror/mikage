@@ -152,6 +152,7 @@ impl State {
         };
       }
       Event::RunQueued {
+        attachments,
         id,
         origin,
         prompt,
@@ -167,6 +168,7 @@ impl State {
         self.runs.insert(
           *id,
           Run {
+            attachments: attachments.clone(),
             origin: *origin,
             prompt: prompt.clone(),
             session: None,
@@ -202,6 +204,7 @@ impl State {
             self.runs.insert(
               *id,
               Run {
+                attachments: Vec::new(),
                 origin: Origin::User,
                 prompt: prompt.clone(),
                 session: None,
@@ -803,6 +806,7 @@ mod tests {
 
     fn run_queued(&self) -> Event {
       Event::RunQueued {
+        attachments: Vec::new(),
         id: self.run,
         origin: Origin::User,
         prompt: "foo".into(),
@@ -978,6 +982,7 @@ mod tests {
         runs: [(
           ids.run,
           Run {
+            attachments: Vec::new(),
             origin: Origin::User,
             prompt: "foo".into(),
             session: Some(ids.session),
@@ -1102,6 +1107,7 @@ mod tests {
       assert_eq!(
         actual.runs()[&ids.run],
         Run {
+          attachments: Vec::new(),
           origin: Origin::User,
           prompt: "foo".into(),
           session: started.then_some(ids.session),
@@ -1156,6 +1162,7 @@ mod tests {
         worktree: "/baz".into(),
       },
       Event::RunQueued {
+        attachments: Vec::new(),
         id: ids.run,
         origin: Origin::Task { task },
         prompt: "foo".into(),

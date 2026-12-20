@@ -452,6 +452,7 @@ impl Orchestrator {
           worktree,
         },
         Event::RunQueued {
+          attachments: Vec::new(),
           id: run,
           origin: Origin::Task { task },
           prompt,
@@ -656,11 +657,12 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::Send {
+        attachments,
         harness,
         text,
         thread,
       } => Ok(Response::RunQueued {
-        run: self.send(command, thread, harness, text)?,
+        run: self.send(command, thread, harness, text, attachments)?,
       }),
       Command::ViewThread { run, thread } => {
         self.view_thread(run, thread)?;
@@ -896,6 +898,7 @@ impl Orchestrator {
 
       if let Some((run, harness)) = &wake {
         events.push(Event::RunQueued {
+          attachments: Vec::new(),
           id: *run,
           origin: Origin::Task { task: id },
           prompt: Self::report(id, &task, &ended),
@@ -1063,6 +1066,7 @@ impl Orchestrator {
       thread,
       harness,
       text,
+      Vec::new(),
       Origin::Agent { thread: from },
     )?;
 
@@ -1231,7 +1235,7 @@ impl Orchestrator {
   pub fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
     let run = RunId::generate();
 
-    self.start(session, run, text)?;
+    self.start(session, run, text, Vec::new())?;
 
     Ok(run)
   }
@@ -1242,6 +1246,7 @@ impl Orchestrator {
     thread: ThreadId,
     harness: HarnessName,
     text: String,
+    attachments: Vec<Attachment>,
     origin: Origin,
   ) -> Result<RunId> {
     self.harness(&harness)?;
@@ -1260,6 +1265,7 @@ impl Orchestrator {
         },
       )],
       events: vec![Event::RunQueued {
+        attachments,
         id: run,
         origin,
         prompt: text,
@@ -1454,8 +1460,16 @@ impl Orchestrator {
     thread: ThreadId,
     harness: HarnessName,
     text: String,
+    attachments: Vec<Attachment>,
   ) -> Result<RunId> {
-    self.queue(command, thread, harness, text, Origin::User)
+    for attachment in &attachments {
+      ensure! {
+        attachment.path().is_file(),
+        error::AttachmentNotFound { attachment: attachment.clone() },
+      }
+    }
+
+    self.queue(command, thread, harness, text, attachments, Origin::User)
   }
 
   pub fn serve_tools(&self, tools: Arc<dyn ToolServer>) {
@@ -1506,7 +1520,13 @@ impl Orchestrator {
     Ok(())
   }
 
-  fn start(&self, session: SessionId, run: RunId, text: &str) -> Result {
+  fn start(
+    &self,
+    session: SessionId,
+    run: RunId,
+    text: &str,
+    attachments: Vec<Attachment>,
+  ) -> Result {
     let live = self.session(session)?;
 
     let handoff = self
@@ -1525,6 +1545,7 @@ impl Orchestrator {
 
     if live
       .start_turn(TurnInput {
+        attachments,
         handoff,
         run,
         text: text.into(),
@@ -1690,12 +1711,12 @@ impl Orchestrator {
     harness: &HarnessName,
     run: RunId,
   ) -> Result {
-    let prompt = {
+    let (prompt, attachments) = {
       let state = self.0.state.borrow();
 
       match state.runs().get(&run) {
         Some(queued) if queued.state == RunState::Queued => {
-          queued.prompt.clone()
+          (queued.prompt.clone(), queued.attachments.clone())
         }
         _ => return Ok(()),
       }
@@ -1706,7 +1727,7 @@ impl Orchestrator {
       None => self.start_session(thread, harness).await?,
     };
 
-    self.start(session, run, &prompt)?;
+    self.start(session, run, &prompt, attachments)?;
 
     self
       .0
@@ -2672,6 +2693,7 @@ mod tests {
     assert_eq!(
       state.runs()[&run],
       Run {
+        attachments: Vec::new(),
         origin: Origin::User,
         prompt: "ask".into(),
         session: Some(session),
@@ -2714,6 +2736,7 @@ mod tests {
         parent,
         harness.parse().unwrap(),
         prompt.into(),
+        Vec::new(),
       )
       .unwrap();
 
@@ -2873,6 +2896,7 @@ mod tests {
         thread,
         "foo".parse().unwrap(),
         "tool".into(),
+        Vec::new(),
       )
       .unwrap();
 
@@ -3412,6 +3436,54 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn attachments() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let path = fixture.repository.join("baz");
+
+    let attachment = path.as_str().parse::<Attachment>().unwrap();
+
+    let send = || {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "bar".parse().unwrap(),
+        "foo".into(),
+        vec![attachment.clone()],
+      )
+    };
+
+    assert_eq!(
+      send().unwrap_err().to_string(),
+      format!("attachment `{path}` is not a file"),
+    );
+
+    std::fs::write(&path, "qux").unwrap();
+
+    let run = send().unwrap();
+
+    assert_eq!(
+      orchestrator.state().borrow().runs()[&run].attachments,
+      vec![attachment],
+    );
+  }
+
+  #[tokio::test]
   async fn queue() {
     let fixture = Fixture::default();
 
@@ -3437,6 +3509,7 @@ mod tests {
           thread,
           "foo".parse().unwrap(),
           text.into(),
+          Vec::new(),
         )
         .unwrap()
     };
@@ -3579,6 +3652,7 @@ mod tests {
           thread,
           "bar".parse().unwrap(),
           "baz".into(),
+          Vec::new(),
         )
         .unwrap_err()
         .to_string(),

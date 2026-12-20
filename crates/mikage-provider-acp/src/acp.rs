@@ -345,6 +345,7 @@ mod tests {
       for expected in expected {
         session
           .start_turn(TurnInput {
+            attachments: Vec::new(),
             handoff: None,
             run: RunId::generate(),
             text: "echo".into(),

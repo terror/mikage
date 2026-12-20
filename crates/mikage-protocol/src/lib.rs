@@ -19,6 +19,7 @@ pub use self::{
   agent_event::AgentEvent, approval::Approval, approval_id::ApprovalId,
   approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, approval_state::ApprovalState,
+  attachment::Attachment, attachment_error::AttachmentError,
   auth_method::AuthMethod, client_message::ClientMessage, command::Command,
   command_id::CommandId, commit_state::CommitState,
   config_option::ConfigOption, config_value::ConfigValue, event::Event,
@@ -48,6 +49,8 @@ mod approval_option;
 mod approval_option_kind;
 mod approval_response;
 mod approval_state;
+mod attachment;
+mod attachment_error;
 mod auth_method;
 mod client_message;
 mod command;

@@ -94,6 +94,10 @@ start() {
       done
       finish end_turn
       ;;
+    link)
+      chunk "$(printf '%s\n' "$line" | grep -oE '"uri":"[^"]*"' | sed -E 's/^"uri":"(.*)"$/\1/' | paste -sd ' ' -)"
+      finish end_turn
+      ;;
     mcp)
       mcp "$argument"
       finish end_turn

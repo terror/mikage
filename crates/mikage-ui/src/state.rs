@@ -11,6 +11,7 @@ pub(crate) struct State {
   pub(crate) alerts: Vec<Alert>,
   pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
+  pub(crate) attachments: Vec<Attachment>,
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
@@ -25,7 +26,7 @@ pub(crate) struct State {
   pub(crate) details: Visibility,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
-  pub(crate) drafts: HashMap<(ProjectId, Option<ThreadId>), TextEdit>,
+  pub(crate) drafts: HashMap<(ProjectId, Option<ThreadId>), Draft>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) editor: usize,
   pub(crate) editors: Vec<Editor>,
@@ -762,6 +763,7 @@ impl State {
       alerts: Vec::new(),
       appearance: Appearance::System,
       asked: HashMap::new(),
+      attachments: Vec::new(),
       badge: 0,
       base: None,
       branches: HashMap::new(),
@@ -1263,7 +1265,10 @@ impl State {
       return;
     };
 
-    let prompt = data.prompt.clone();
+    let prompt = Prompt {
+      attachments: data.attachments.clone(),
+      text: data.prompt.clone(),
+    };
 
     if self.running(data.thread).is_some() {
       return;
@@ -1291,10 +1296,13 @@ impl State {
     self.picker = false;
     self.review = false;
 
-    let draft = mem::take(&mut self.composer);
+    let draft = Draft {
+      attachments: mem::take(&mut self.attachments),
+      text: mem::take(&mut self.composer),
+    };
 
     if let Some(scope) = self.scope() {
-      if draft.text.trim().is_empty() {
+      if draft.is_empty() {
         self.drafts.remove(&scope);
       } else {
         self.drafts.insert(scope, draft);
@@ -1303,10 +1311,14 @@ impl State {
 
     self.selection = selection;
 
-    self.composer = self
+    let Draft { attachments, text } = self
       .scope()
       .and_then(|scope| self.drafts.remove(&scope))
       .unwrap_or_default();
+
+    self.attachments = attachments;
+
+    self.composer = text;
 
     if let Some(project) = self.hero() {
       self.branches.remove(&project);
@@ -1319,7 +1331,7 @@ impl State {
     self.view();
   }
 
-  pub(crate) fn send(&mut self, text: String) -> bool {
+  pub(crate) fn send(&mut self, prompt: Prompt) -> bool {
     let harness = self.harness.clone();
 
     match self.selection {
@@ -1337,13 +1349,13 @@ impl State {
           config,
           harness,
           project,
-          text,
+          prompt,
         })
       }
       Selection::Now => false,
       Selection::Thread(thread) => self.request(Request::Send {
         harness,
-        text,
+        prompt,
         thread,
       }),
     }
@@ -1395,7 +1407,11 @@ impl State {
       return;
     }
 
-    if self.send(text) {
+    if self.send(Prompt {
+      attachments: self.attachments.clone(),
+      text,
+    }) {
+      self.attachments.clear();
       self.composer = TextEdit::default();
       self.files.clear();
     }

@@ -2,9 +2,9 @@ use {
   camino::Utf8Path,
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
-    ApprovalId, ApprovalResponse, BUILD, ClientMessage, Command, CommandId,
-    FileDiff, HarnessName, Notification, PID, ProjectId, Response, RunId,
-    ServerMessage, SessionId, ThreadId,
+    ApprovalId, ApprovalResponse, Attachment, BUILD, ClientMessage, Command,
+    CommandId, FileDiff, HarnessName, Notification, PID, ProjectId, Response,
+    RunId, ServerMessage, SessionId, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{

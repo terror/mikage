@@ -124,12 +124,13 @@ impl Stage {
     config: BTreeMap<String, String>,
     harness: HarnessName,
     project: ProjectId,
-    text: String,
+    prompt: Prompt,
     now: i64,
   ) -> Option<(RunId, u64)> {
     let thread = ThreadId::generate();
 
-    let title = text
+    let title = prompt
+      .text
       .lines()
       .next()
       .unwrap_or_default()
@@ -176,7 +177,7 @@ impl Stage {
       now,
     );
 
-    self.start(thread, harness, text, now)
+    self.start(thread, harness, prompt, now)
   }
 
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
@@ -241,8 +242,8 @@ impl Stage {
         config,
         harness,
         project,
-        text,
-      } => return self.create(base, config, harness, project, text, now),
+        prompt,
+      } => return self.create(base, config, harness, project, prompt, now),
       Request::Diff(thread) => {
         let diffs = self.diffs.get(&thread).cloned().unwrap_or_default();
         self.outbox.send(Message::Diff(thread, diffs));
@@ -277,9 +278,9 @@ impl Stage {
       }
       Request::Send {
         harness,
-        text,
+        prompt,
         thread,
-      } => return self.start(thread, harness, text, now),
+      } => return self.start(thread, harness, prompt, now),
       Request::View { run, thread } => {
         self.emit(Event::ThreadViewed { run, thread }, now);
       }
@@ -401,9 +402,11 @@ impl Stage {
     &mut self,
     thread: ThreadId,
     harness: HarnessName,
-    text: String,
+    prompt: Prompt,
     now: i64,
   ) -> Option<(RunId, u64)> {
+    let Prompt { attachments, text } = prompt;
+
     let project = self.model.threads().get(&thread)?.project;
 
     let script =
@@ -415,6 +418,7 @@ impl Stage {
 
     let queued = self.emit(
       Event::RunQueued {
+        attachments,
         id: run,
         origin: Origin::User,
         prompt: text.clone(),
@@ -551,7 +555,10 @@ mod tests {
     let (run, _) = stage
       .handle(Request::Send {
         harness: HARNESS.parse().unwrap(),
-        text: "foo".into(),
+        prompt: Prompt {
+          attachments: Vec::new(),
+          text: "foo".into(),
+        },
         thread,
       })
       .unwrap();

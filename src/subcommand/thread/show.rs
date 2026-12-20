@@ -49,6 +49,10 @@ impl Show {
     for ShownRun { run, .. } in runs {
       println!("\n> {}", run.prompt);
 
+      for attachment in &run.attachments {
+        println!("+ {attachment}");
+      }
+
       for item in run.transcript.items() {
         if let Item::Message { text } = item {
           println!("{text}");

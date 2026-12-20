@@ -231,6 +231,7 @@ mod tests {
         worktree: "/foo".into(),
       },
       Event::RunQueued {
+        attachments: Vec::new(),
         id: run,
         origin: Origin::Task { task },
         prompt: "baz".into(),

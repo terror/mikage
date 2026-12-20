@@ -67,6 +67,40 @@ impl PiSession {
       .ok();
   }
 
+  fn prompt(
+    message: String,
+    attachments: Vec<mikage_provider::Content>,
+  ) -> Value {
+    let (files, images) = attachments.into_iter().fold(
+      (Vec::new(), Vec::new()),
+      |(mut files, mut images), content| {
+        match content {
+          mikage_provider::Content::File(attachment) => {
+            files.push(format!("@{}", attachment.path()));
+          }
+          mikage_provider::Content::Image { data, mime } => {
+            images
+              .push(json!({ "type": "image", "data": data, "mimeType": mime }));
+          }
+        }
+
+        (files, images)
+      },
+    );
+
+    let message = if files.is_empty() {
+      message
+    } else {
+      format!("{message}\n\n{}", files.join("\n"))
+    };
+
+    if images.is_empty() {
+      json!({ "message": message })
+    } else {
+      json!({ "message": message, "images": images })
+    }
+  }
+
   async fn pump(
     rpc: Arc<Rpc>,
     mut channels: Channels,
@@ -189,7 +223,13 @@ impl PiSession {
           }
         }
         turn = channels.turns.recv(), if current.is_none() => {
-          let Some(TurnInput { handoff, run, text }) = turn else {
+          let Some(TurnInput {
+            attachments,
+            handoff,
+            run,
+            text,
+          }) = turn
+          else {
             break;
           };
 
@@ -206,10 +246,32 @@ impl PiSession {
             continue;
           }
 
+          let attachments = match attachments
+            .iter()
+            .map(|attachment| mikage_provider::Content::read(attachment, true))
+            .collect::<mikage_provider::Result<Vec<mikage_provider::Content>>>()
+          {
+            Ok(attachments) => attachments,
+            Err(error) => {
+              events
+                .send(ProviderEvent::TurnEnded {
+                  outcome: TurnOutcome::Failed {
+                    message: mikage_provider::chain(&error),
+                  },
+                  run,
+                })
+                .ok();
+
+              continue;
+            }
+          };
+
           let message = match handoff {
             Some(handoff) => format!("{handoff}\n\n{text}"),
             None => text,
           };
+
+          let params = Self::prompt(message, attachments);
 
           current = Some(run);
 
@@ -220,7 +282,7 @@ impl PiSession {
           let rpc = rpc.clone();
 
           accepting = Some(Box::pin(async move {
-            rpc.request("prompt", json!({ "message": message })).await
+            rpc.request("prompt", params).await
           }));
         }
         _ = &mut channels.stop => break,
@@ -270,9 +332,13 @@ impl PiSession {
     ));
 
     Self {
-      capabilities: [Capability::LoadSession, Capability::McpHttp]
-        .into_iter()
-        .collect(),
+      capabilities: [
+        Capability::ImagePrompts,
+        Capability::LoadSession,
+        Capability::McpHttp,
+      ]
+      .into_iter()
+      .collect(),
       dialogs,
       interrupts,
       mode: Mutex::new(mode),
@@ -411,5 +477,39 @@ impl Session for PiSession {
       .send(turn)
       .ok()
       .context(mikage_provider::error::SessionClosed)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn prompt() {
+    #[track_caller]
+    fn case(attachments: Vec<mikage_provider::Content>, expected: &Value) {
+      assert_eq!(&PiSession::prompt("foo".into(), attachments), expected);
+    }
+
+    case(Vec::new(), &json!({ "message": "foo" }));
+
+    case(
+      vec![
+        mikage_provider::Content::File("/bar.rs".parse().unwrap()),
+        mikage_provider::Content::File("/baz.rs".parse().unwrap()),
+      ],
+      &json!({ "message": "foo\n\n@/bar.rs\n@/baz.rs" }),
+    );
+
+    case(
+      vec![mikage_provider::Content::Image {
+        data: "bar".into(),
+        mime: "image/png",
+      }],
+      &json!({
+        "message": "foo",
+        "images": [{ "type": "image", "data": "bar", "mimeType": "image/png" }],
+      }),
+    );
   }
 }

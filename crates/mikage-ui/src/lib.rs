@@ -13,6 +13,7 @@ use {
     },
     demo::{Demo, beat::Beat, stage::Stage},
     diff_panel::DiffPanel,
+    draft::Draft,
     drawer::Drawer,
     editor::Editor,
     entry::Entry,
@@ -25,6 +26,7 @@ use {
     page::Page,
     pane::Pane,
     place::Place,
+    prompt::Prompt,
     remote::Remote,
     request::Request,
     selection::Selection,
@@ -42,12 +44,13 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, CommitState, ConfigOption, ConfigValue, Event,
-    FileChange, FileDiff, HarnessName, Item, Notification, Origin, PlanEntry,
-    PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run, RunId, RunState,
-    SessionId, SessionState, SlashCommand, StopReason, Tail, Task, TaskId,
-    TaskState, Thread, ThreadId, ThreadState, Timestamp, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind, Transcript, Update, WorktreeState,
+    ApprovalResponse, Attachment, CommitState, ConfigOption, ConfigValue,
+    Event, FileChange, FileDiff, HarnessName, Item, Notification, Origin,
+    PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run, RunId,
+    RunState, SessionId, SessionState, SlashCommand, StopReason, Tail, Task,
+    TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Update,
+    WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -101,6 +104,7 @@ mod completion;
 mod component;
 mod demo;
 mod diff_panel;
+mod draft;
 mod drawer;
 mod editor;
 mod entry;
@@ -116,6 +120,7 @@ mod outbox;
 mod page;
 mod pane;
 mod place;
+mod prompt;
 #[cfg(not(target_arch = "wasm32"))]
 mod pty;
 mod remote;

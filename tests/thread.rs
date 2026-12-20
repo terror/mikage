@@ -1,6 +1,29 @@
 use super::*;
 
 #[test]
+fn attach() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  let attachment = server.repository.join("bar.rs");
+
+  fs::write(&attachment, "baz").unwrap();
+
+  let attachment = attachment.to_str().unwrap();
+
+  server.thread(&["send", &thread, "link", "--attach", attachment]);
+
+  assert_eq!(
+    server.show(&thread, "EndTurn"),
+    format!(
+      "foo\n{}\n\n> link\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n",
+      server.worktree(&thread).display(),
+    ),
+  );
+}
+
+#[test]
 fn cancel() {
   let server = Server::new();
 

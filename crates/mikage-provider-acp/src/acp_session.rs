@@ -12,6 +12,20 @@ pub(crate) struct AcpSession {
 }
 
 impl AcpSession {
+  fn block(content: Content) -> v1::ContentBlock {
+    match content {
+      Content::File(attachment) => {
+        v1::ContentBlock::ResourceLink(v1::ResourceLink::new(
+          attachment.name(),
+          format!("file://{}", attachment.path()),
+        ))
+      }
+      Content::Image { data, mime } => {
+        v1::ContentBlock::Image(v1::ImageContent::new(data, mime))
+      }
+    }
+  }
+
   async fn pump(
     mut agent: Agent,
     acp: v1::SessionId,
@@ -19,6 +33,7 @@ impl AcpSession {
     events: mpsc::UnboundedSender<ProviderEvent>,
     permissions: Permissions,
     mut instructions: Option<String>,
+    images: bool,
   ) {
     let mut pending = None::<(RunId, PromptFuture)>;
 
@@ -109,7 +124,13 @@ impl AcpSession {
           }
         }
         turn = channels.turns.recv(), if pending.is_none() => {
-          let Some(TurnInput { handoff, run, text }) = turn else {
+          let Some(TurnInput {
+            attachments,
+            handoff,
+            run,
+            text,
+          }) = turn
+          else {
             break;
           };
 
@@ -126,6 +147,26 @@ impl AcpSession {
             continue;
           }
 
+          let attachments = match attachments
+            .iter()
+            .map(|attachment| Content::read(attachment, images))
+            .collect::<mikage_provider::Result<Vec<Content>>>()
+          {
+            Ok(attachments) => attachments,
+            Err(error) => {
+              events
+                .send(ProviderEvent::TurnEnded {
+                  outcome: TurnOutcome::Failed {
+                    message: chain(&error),
+                  },
+                  run,
+                })
+                .ok();
+
+              continue;
+            }
+          };
+
           let client = agent.client.clone();
 
           let request = v1::PromptRequest::new(
@@ -136,6 +177,7 @@ impl AcpSession {
               .chain(handoff)
               .chain([text])
               .map(|text| v1::ContentBlock::Text(v1::TextContent::new(text)))
+              .chain(attachments.into_iter().map(Self::block))
               .collect(),
           );
 
@@ -192,6 +234,7 @@ impl AcpSession {
       events,
       permissions.clone(),
       instructions,
+      capabilities.contains(Capability::ImagePrompts),
     ));
 
     Self {
@@ -296,5 +339,34 @@ impl Session for AcpSession {
       .send(turn)
       .ok()
       .context(mikage_provider::error::SessionClosed)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, serde_json::json};
+
+  #[test]
+  fn block() {
+    #[track_caller]
+    fn case(content: Content, expected: &Value) {
+      assert_eq!(
+        &serde_json::to_value(AcpSession::block(content)).unwrap(),
+        expected,
+      );
+    }
+
+    case(
+      Content::File("/foo/bar.rs".parse().unwrap()),
+      &json!({"type": "resource_link", "name": "bar.rs", "uri": "file:///foo/bar.rs"}),
+    );
+
+    case(
+      Content::Image {
+        data: "foo".into(),
+        mime: "image/png",
+      },
+      &json!({"type": "image", "data": "foo", "mimeType": "image/png"}),
+    );
   }
 }

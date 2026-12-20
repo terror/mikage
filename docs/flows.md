@@ -457,14 +457,16 @@ Coverage:
 Behaviour:
 
 - Prints the title, the worktree path, then for each run of the thread a blank
-  line, `> PROMPT`, the run's assistant messages, and its state: `[EndTurn]` (or
+  line, `> PROMPT`, a `+ PATH` line per attachment, the run's assistant
+  messages, and its state: `[EndTurn]` (or
   another stop reason in this spelling: `Cancelled`, `MaxTokens`,
   `MaxTurnRequests`, `Other`, `Refusal`), `[failed: MESSAGE]`, `[cancelled]`,
   `[queued]` or `[running]`.
 - Then one line per pending approval of the thread's sessions: `? TITLE:
   OPTION, OPTION`, listing option ids.
 - `--json` prints the thread object with `id` and `runs`, each run carrying
-  `id`, `origin`, `prompt`, `session`, `state`, `thread` and `transcript`.
+  `attachments`, `id`, `origin`, `prompt`, `session`, `state`, `thread` and
+  `transcript`.
 - An unknown id fails with ``error: thread `ID` not found``.
 
 Verify: `t show $THREAD` after a run whose fake agent answers `bar` prints `>
@@ -474,19 +476,21 @@ Coverage:
 
 - `tests/thread.rs::lifecycle`
 - `tests/thread.rs::cancel`
+- `tests/thread.rs::attach` (`+ PATH`)
 - `tests/restart.rs::restart`
 - `tests/restart.rs::restart_mid_approval` (`[failed: ...]`)
 - `tests/approval.rs::approve` (the approval line)
 - `--json`: none
 
-**`cli.thread-send`** `mikage thread send [--harness NAME] [--json] THREAD
-PROMPT`
+**`cli.thread-send`** `mikage thread send [--harness NAME] [--json] [--attach
+PATH]... THREAD PROMPT`
 
 Behaviour:
 
 - Queues PROMPT as a run in THREAD with harness NAME (default `claude-code`;
   `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
   at once; use `cli.thread-watch` to follow the run.
+- Each `--attach PATH` (absolute) attaches that file to the run (`run.send`).
 - Errors: ``error: thread `ID` not found`` (local), ``error: server error:
   harness `NAME` not found``, `` error: server error: thread `ID` uses harness
   `OTHER` ``, ``error: server error: thread `ID` is closed``.
@@ -496,6 +500,7 @@ Verify: `RUN=$(t send $THREAD foo)`.
 Coverage:
 
 - `tests/thread.rs::lifecycle` (default harness; errors have none)
+- `tests/thread.rs::attach`
 
 **`cli.thread-watch`** `mikage thread watch [--json] THREAD`
 
@@ -821,8 +826,12 @@ Runs and streaming
 
 Behaviour:
 
-- `send {thread, harness, text}` records a `queued` run (origin `user`) and
-  answers `run-queued`. Its turn starts when the thread's earlier effects
+- `send {thread, harness, text, attachments}` records a `queued` run (origin
+  `user`) and answers `run-queued`. `attachments` (optional) are absolute
+  paths on the server's machine, each checked to be a file (``attachment `PATH`
+  is not a file``) and kept on the run; the harness reads them when the turn
+  starts (`harness.acp`, `harness.pi`), and a file it cannot read then fails
+  the run with ``failed to read attachment `PATH`: REASON``. Its turn starts when the thread's earlier effects
   finish: the thread's live session is reused, or a new one is started with
   HARNESS (`harness.session`).
 - Fails with ``harness `NAME` not found``, `` thread `ID` uses harness `OTHER`
@@ -836,6 +845,9 @@ Coverage:
 
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator.rs::attachments`
+- `crates/mikage-provider/src/content.rs::read`
+- `tests/thread.rs::attach`
 - `crates/mikage-orchestration/src/orchestrator.rs::diff` (sends to a thread
   with a live session)
 - `crates/mikage-protocol/src/state.rs::queue`
@@ -1139,6 +1151,10 @@ Behaviour:
   (built-in `claude-code`) they are only the MCP server's instructions.
 - Only `session/request_permission` is served among agent-to-client requests;
   any other request gets a method-not-found error.
+- A run's attachments follow the prompt text: `.png`, `.jpg`, `.jpeg`, `.gif`
+  and `.webp` files go as base64 `image` blocks when the agent advertises
+  `promptCapabilities.image`; every other file, and images otherwise, go as
+  `resource_link` blocks (`file://PATH`), which every ACP agent accepts.
 
 Verify: a fake agent that logs its `session/new` and first `session/prompt`
 lines.
@@ -1149,6 +1165,8 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::instructions`
 - `crates/mikage-provider-acp/src/acp.rs::connect`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-acp/src/acp_session.rs::block`
+- `tests/thread.rs::attach` (the fake agent answers a `resource_link`)
 - `crates/mikage-provider-acp/src/client.rs::unknown_request`
 - `crates/mikage-provider-acp/src/client.rs::permission`
 - `crates/mikage-provider-acp/src/agent.rs::spawn`
@@ -1168,12 +1186,15 @@ Behaviour:
 - Mode `manual` makes the extension ask before each tool call except `find`,
   `grep`, `ls`, `read` and mikage's own tools; a rejected call is blocked with
   `The user declined this tool call`. Mode `auto` never asks.
+- A run's image attachments go in the `prompt` command's `images`; other files
+  are appended to the message as `@PATH` lines, for the agent to read.
 
 Verify: needs a Pi binary or a fake one speaking Pi RPC; unit level.
 
 Coverage:
 
 - `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog)
+- `crates/mikage-provider-pi/src/pi_session.rs::prompt`
 - manual mode: none
 
 Approvals and questions

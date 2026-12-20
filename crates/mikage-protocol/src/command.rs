@@ -73,6 +73,8 @@ pub enum Command {
     response: ApprovalResponse,
   },
   Send {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
     harness: HarnessName,
     text: String,
     thread: ThreadId,

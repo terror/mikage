@@ -326,9 +326,11 @@ impl Client {
     thread: ThreadId,
     harness: HarnessName,
     text: &str,
+    attachments: Vec<Attachment>,
   ) -> Result<RunId> {
     match self
       .execute(Command::Send {
+        attachments,
         harness,
         text: text.into(),
         thread,
