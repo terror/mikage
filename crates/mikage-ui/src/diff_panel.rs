@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct DiffPanel {
   pub(crate) expanded: BTreeSet<String>,
+  pub(crate) maximized: bool,
   pub(crate) options: DiffOptions,
   pub(crate) state: DiffState,
   pub(crate) thread: Option<ThreadId>,
@@ -15,6 +16,7 @@ impl Default for DiffPanel {
 
     Self {
       expanded: BTreeSet::new(),
+      maximized: false,
       options: DiffOptions {
         ignore_whitespace: true,
         ..DiffOptions::default()

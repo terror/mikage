@@ -160,20 +160,8 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
       .on_press(|s: &mut State| s.details = s.details.toggle()),
     );
 
-    chips = chips.child(
-      toggle(
-        "toggle-terminal",
-        &glyph::PANEL_BOTTOM,
-        "Toggle terminal drawer  ⌘J",
-        s.drawer().is_some(),
-      )
-      .on_press(|s: &mut State, tx: &mut Tx| {
-        Action::ToggleTerminal.perform(s, tx);
-      }),
-    );
-
     if s.inspector == Visibility::Hidden {
-      chips = chips.child(
+      chips = chips.child(terminal_toggle(s, theme)).child(
         toggle("toggle-panel", &glyph::PANEL, "Toggle right panel", false)
           .on_press(|s: &mut State| s.inspect()),
       );
@@ -202,4 +190,23 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
   }
 
   bar
+}
+
+pub(crate) fn terminal_toggle(s: &State, theme: &Theme) -> El {
+  icon_button::icon_button(
+    theme,
+    "toggle-terminal",
+    &glyph::PANEL_BOTTOM,
+    28.0,
+    "Toggle terminal drawer  ⌘J",
+  )
+  .radius(radius::MD)
+  .fill(if s.drawer().is_some() {
+    theme.palette.fill_hover
+  } else {
+    Color::TRANSPARENT
+  })
+  .on_press(|s: &mut State, tx: &mut Tx| {
+    Action::ToggleTerminal.perform(s, tx);
+  })
 }

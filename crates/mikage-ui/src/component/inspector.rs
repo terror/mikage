@@ -141,7 +141,12 @@ fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
     )
 }
 
-pub(crate) fn inspector(s: &State, theme: &Theme, thread: ThreadId) -> El {
+pub(crate) fn inspector(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  inset: f32,
+) -> El {
   let p = theme.palette;
 
   let loaded = s.diff.thread == Some(thread);
@@ -185,9 +190,21 @@ pub(crate) fn inspector(s: &State, theme: &Theme, thread: ThreadId) -> El {
       )
   };
 
-  col()
-    .key("inspector")
-    .w(WIDTH)
+  let (maximize, maximize_help) = if s.diff.maximized {
+    (&glyph::MINIMIZE, "Restore panel size")
+  } else {
+    (&glyph::MAXIMIZE, "Maximize panel")
+  };
+
+  let panel = col().key("inspector");
+
+  let panel = if s.diff.maximized {
+    panel.grow(1.0).shrink().min_w(0.0)
+  } else {
+    panel.w(WIDTH)
+  };
+
+  panel
     .h_full()
     .min_h(0.0)
     .fill(p.bg_page)
@@ -195,7 +212,7 @@ pub(crate) fn inspector(s: &State, theme: &Theme, thread: ThreadId) -> El {
       row()
         .w_full()
         .h(header::HEIGHT)
-        .pl(space::SPACE_2)
+        .pl(space::SPACE_2 + inset)
         .pr(space::SPACE_3)
         .gap(space::SPACE_1)
         .center_y()
@@ -213,6 +230,18 @@ pub(crate) fn inspector(s: &State, theme: &Theme, thread: ThreadId) -> El {
             .child(text("Diff").font(typography::CAPTION).color(p.ink)),
         )
         .child(el().grow(1.0))
+        .child(
+          icon_button::icon_button(
+            theme,
+            "inspector-maximize",
+            maximize,
+            BAR,
+            maximize_help,
+          )
+          .radius(radius::MD)
+          .on_press(|s: &mut State| s.diff.maximized = !s.diff.maximized),
+        )
+        .child(header::terminal_toggle(s, theme))
         .child(
           icon_button::icon_button(
             theme,

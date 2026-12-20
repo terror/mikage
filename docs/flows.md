@@ -2358,7 +2358,9 @@ Coverage:
 
 Behaviour: ⌘D, `toggle-panel` (shown while the panel is hidden) and
 `details-changes` toggle `inspector` for the selected thread; its
-`close-inspector` hides it. It fetches `diff.files` when shown, when the
+`close-inspector` hides it. While it is open its bar, not the header, holds
+`toggle-terminal`, and `inspector-maximize` (`Maximize panel`, then `Restore
+panel size`) widens it over the conversation, leaving the sidebar. It fetches `diff.files` when shown, when the
 selection changes, when the thread's changes change and on
 `inspector-refresh`. The `inspector-toolbar` shows `inspector-scope` (a menu of
 `Changes` and `Uncommitted`), then, for `Changes`, `vs` and `inspector-base` (a
@@ -2386,6 +2388,7 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::branches`
 - `crates/mikage-ui/src/state.rs::compare`
 - `crates/mikage-ui/src/view.rs::inspector`
+- `crates/mikage-ui/src/view.rs::maximize`
 
 **`app.terminal`** Run a shell in the thread's worktree.
 

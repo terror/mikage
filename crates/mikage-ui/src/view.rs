@@ -335,6 +335,29 @@ fn main(
     .child(body(s, theme, now, width, height))
 }
 
+fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
+  el()
+    .w_full()
+    .h_full()
+    .overlay_target("overlay")
+    .child(shell)
+    .children(settings::settings(
+      s,
+      theme,
+      cx.window_width(),
+      cx.window_height(),
+    ))
+    .children(palette::palette(
+      s,
+      theme,
+      cx.window_width(),
+      cx.window_height(),
+    ))
+    .children(rewind::rewind(s, theme, cx.window_width()))
+    .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
+    .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
+}
+
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   let theme = Theme::from_cx(cx, s.appearance);
 
@@ -363,6 +386,19 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let shell = row().w_full().h_full().fill(theme.palette.bg_page);
 
+  if let Some(thread) = inspected.filter(|_| s.diff.maximized) {
+    let shell = if s.sidebar == Visibility::Hidden {
+      shell.child(inspector::inspector(s, &theme, thread, inset))
+    } else {
+      shell
+        .child(sidebar::sidebar(s, &theme, inset, now))
+        .child(el().w(1.0).h_full().fill(theme.palette.line))
+        .child(inspector::inspector(s, &theme, thread, 0.0))
+    };
+
+    return overlays(s, &theme, cx, shell);
+  }
+
   let shell = if s.sidebar == Visibility::Hidden {
     shell.child(main(
       s,
@@ -390,30 +426,11 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   let shell = match inspected {
     Some(thread) => shell
       .child(el().w(1.0).h_full().fill(theme.palette.line))
-      .child(inspector::inspector(s, &theme, thread)),
+      .child(inspector::inspector(s, &theme, thread, 0.0)),
     None => shell,
   };
 
-  el()
-    .w_full()
-    .h_full()
-    .overlay_target("overlay")
-    .child(shell)
-    .children(settings::settings(
-      s,
-      &theme,
-      cx.window_width(),
-      cx.window_height(),
-    ))
-    .children(palette::palette(
-      s,
-      &theme,
-      cx.window_width(),
-      cx.window_height(),
-    ))
-    .children(rewind::rewind(s, &theme, cx.window_width()))
-    .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
-    .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
+  overlays(s, &theme, cx, shell)
 }
 
 #[cfg(test)]
@@ -568,6 +585,30 @@ mod tests {
     pick(&mut runtime, "inspector-base", "automatic");
 
     assert_eq!(runtime.state.diff.options.base, None);
+  }
+
+  #[test]
+  fn maximize() {
+    let mut state = State::new();
+
+    scene::inspector(&mut state);
+
+    let mut runtime = runtime(state);
+
+    let shown = |runtime: &Runtime<State>| {
+      ["transcript", "inspector", "toggle-terminal"]
+        .map(|key| runtime.find(key).is_some())
+    };
+
+    assert_eq!(shown(&runtime), [true, true, true]);
+
+    press(&mut runtime, "inspector-maximize");
+
+    assert_eq!(shown(&runtime), [false, true, true]);
+
+    press(&mut runtime, "inspector-maximize");
+
+    assert_eq!(shown(&runtime), [true, true, true]);
   }
 
   #[test]
