@@ -1,116 +1,63 @@
 use super::*;
 
 pub struct Store {
-  _lock: File,
-  connection: Connection,
-  path: Utf8PathBuf,
+  database: Database,
   state: State,
 }
 
 impl Store {
-  const LANE: &str = "default";
-
-  const SCHEMA: &str = "
-    CREATE TABLE events (
-      sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-      event TEXT NOT NULL,
-      at INTEGER,
-      command_id TEXT,
-      thread_id TEXT
-    ) STRICT;
-
-    CREATE TABLE receipts (
-      command_id TEXT PRIMARY KEY,
-      thread_id TEXT,
-      sequence INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      response TEXT,
-      error TEXT,
-      accepted_at INTEGER NOT NULL
-    ) STRICT;
-
-    CREATE TABLE outbox (
-      id TEXT PRIMARY KEY,
-      command_id TEXT NOT NULL,
-      thread_id TEXT,
-      lane TEXT NOT NULL,
-      effect TEXT NOT NULL,
-      status TEXT NOT NULL,
-      attempts INTEGER NOT NULL DEFAULT 0,
-      available_at INTEGER NOT NULL,
-      last_error TEXT,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    ) STRICT;
-
-    CREATE INDEX outbox_claim ON outbox (status, available_at);
-
-    CREATE INDEX outbox_thread ON outbox (thread_id, status);
-
-    CREATE TABLE metadata (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    ) STRICT;
-
-    INSERT INTO metadata (key, value)
-      VALUES ('epoch', lower(hex(randomblob(16))));
-  ";
+  pub const SCHEMA_VERSION: u64 = migrations::MIGRATIONS.len() as u64;
 
   pub fn append(&mut self, at: Timestamp, event: Event) -> Result<Record> {
     Ok(self.commit(at, Commit::new().event(event))?.remove(0))
   }
 
   pub fn attempts(&self, command: CommandId) -> Result<Vec<u32>> {
-    self
-      .connection
-      .prepare(
-        "SELECT attempts FROM outbox WHERE command_id = ?1 ORDER BY rowid",
-      )
-      .and_then(|mut statement| {
-        statement
-          .query_map([command.to_string()], |row| row.get(0))?
-          .collect::<rusqlite::Result<Vec<u32>>>()
-      })
-      .context(error::Outbox { path: &self.path })
-  }
+    let transaction = self.database.begin_read()?;
 
-  #[must_use]
-  pub fn backup_path(path: &Utf8Path, version: i64) -> Utf8PathBuf {
-    format!("{path}.v{version}").into()
+    let mut attempts = Vec::new();
+
+    for definition in [EFFECT_ID_TO_OUTBOX_ENTRY, EFFECT_ID_TO_SETTLED_ENTRY] {
+      for result in transaction.open_table(definition)?.iter()? {
+        let (id, entry) = result?;
+
+        let entry = entry.value();
+
+        if entry.command == command {
+          attempts.push((id.value(), entry.attempts));
+        }
+      }
+    }
+
+    attempts.sort_unstable();
+
+    Ok(attempts.into_iter().map(|(_, attempts)| attempts).collect())
   }
 
   pub fn claim(&mut self, now: Timestamp) -> Result<Option<Claim>> {
-    self
-      .connection
-      .query_row(
-        "
-          UPDATE outbox SET status = ?3, updated_at = ?1
-          WHERE id = (
-            SELECT id FROM outbox AS head
-            WHERE status = ?2
-              AND available_at <= ?1
-              AND NOT EXISTS (
-                SELECT 1 FROM outbox AS earlier
-                WHERE earlier.thread_id IS head.thread_id
-                  AND earlier.status IN (?2, ?3)
-                  AND earlier.rowid < head.rowid
-              )
-            ORDER BY rowid
-            LIMIT 1
-          )
-          RETURNING id, effect, attempts
-        ",
-        (i64::from(now), OutboxStatus::Pending, OutboxStatus::Running),
-        |row| {
-          Ok(Claim {
-            attempts: row.get(2)?,
-            effect: row.get(1)?,
-            id: row.get(0)?,
-          })
-        },
-      )
-      .optional()
-      .context(error::Outbox { path: &self.path })
+    let transaction = self.database.begin_write()?;
+
+    let mut outbox = transaction.open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?;
+
+    let Some((id, mut entry)) = Self::head(&outbox, now)? else {
+      drop(outbox);
+      transaction.abort()?;
+      return Ok(None);
+    };
+
+    entry.status = OutboxStatus::Running;
+
+    outbox.insert(id, &entry)?;
+
+    drop(outbox);
+
+    transaction.commit()?;
+
+    Ok(Some(Claim {
+      attempts: entry.attempts,
+      effect: entry.effect,
+      id: EffectId(id),
+    }))
   }
 
   pub fn commit(
@@ -124,233 +71,207 @@ impl Store {
       state.apply(event)?;
     }
 
-    let path = &self.path;
-
-    let transaction = self
-      .connection
-      .transaction()
-      .context(error::Transaction { path })?;
+    let transaction = self.database.begin_write()?;
 
     let mut records = Vec::new();
 
-    for event in commit.events {
-      let sequence = transaction
-        .query_row(
-          "INSERT INTO events (at, event) VALUES (?1, ?2) RETURNING sequence",
-          (i64::from(at), serde_json::to_string(&event).unwrap()),
-          |row| row.get::<_, u64>(0),
-        )
-        .context(error::EventInsert { path })?;
+    {
+      let mut events = transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
 
-      records.push(Record {
-        at: Some(at),
-        event,
-        sequence,
-      });
+      let first = events
+        .last()?
+        .map_or(1, |(sequence, _)| sequence.value() + 1);
+
+      for (sequence, event) in (first..).zip(commit.events) {
+        events.insert(
+          sequence,
+          (
+            i64::from(at),
+            serde_json::to_string(&event).unwrap().as_str(),
+          ),
+        )?;
+
+        records.push(Record {
+          at: Some(at),
+          event,
+          sequence,
+        });
+      }
     }
 
-    for enqueue in commit.enqueue {
-      transaction
-        .execute(
-          "
-            INSERT INTO outbox (
-              id, command_id, thread_id, lane, effect, status, available_at,
-              created_at, updated_at
-            ) VALUES (
-              lower(hex(randomblob(16))), ?1, ?2, ?3, ?4, ?5, ?6, ?6, ?6
-            )
-          ",
-          (
-            enqueue.command.to_string(),
-            enqueue.thread.map(|thread| thread.to_string()),
-            Self::LANE,
-            enqueue.effect,
-            OutboxStatus::Pending,
-            i64::from(at),
-          ),
-        )
-        .context(error::Outbox { path })?;
+    if !commit.enqueue.is_empty() {
+      Self::enqueue(&transaction, at, commit.enqueue)?;
     }
 
     if let Some(receipt) = commit.receipt {
-      transaction
-        .execute(
-          "
-            INSERT OR IGNORE INTO receipts (
-              command_id, sequence, status, response, accepted_at
-            ) VALUES (?1, ?2, 'accepted', ?3, ?4)
-          ",
-          (
-            receipt.command.to_string(),
-            records.last().map_or(0, |record| record.sequence),
-            receipt.response,
-            i64::from(at),
-          ),
-        )
-        .context(error::Receipt {
-          command: receipt.command,
-        })?;
+      let mut receipts = transaction.open_table(COMMAND_ID_TO_RESPONSE)?;
+
+      let command = receipt.command.to_string();
+
+      if receipts.get(command.as_str())?.is_none() {
+        receipts.insert(command.as_str(), receipt.response.as_str())?;
+      }
     }
 
     if let Some(settle) = commit.settle {
-      Self::settle(&transaction, path, at, settle)?;
+      Self::settle(&transaction, settle)?;
     }
 
-    transaction.commit().context(error::Transaction { path })?;
+    transaction.commit()?;
 
     self.state = state;
 
     Ok(records)
   }
 
-  fn create(connection: &mut Connection, path: &Utf8Path) -> Result {
-    let transaction = connection
-      .transaction()
-      .context(error::SchemaCreate { path })?;
-
-    transaction
-      .execute_batch(Self::SCHEMA)
-      .context(error::SchemaCreate { path })?;
-
-    transaction
-      .pragma_update(None, "user_version", Self::version())
-      .context(error::SchemaCreate { path })?;
-
-    transaction.commit().context(error::SchemaCreate { path })
-  }
-
-  fn lock(path: &Utf8Path) -> Result<File> {
-    let lock = Utf8PathBuf::from(format!("{path}.lock"));
-
-    let file = File::options()
-      .create(true)
-      .truncate(false)
-      .write(true)
-      .open(&lock)
-      .context(error::Lock { path: &lock })?;
-
-    match file.try_lock() {
-      Ok(()) => Ok(file),
-      Err(TryLockError::WouldBlock) => error::Locked { path }.fail(),
-      Err(TryLockError::Error(source)) => {
-        Err(source).context(error::Lock { path: lock })
-      }
-    }
-  }
-
-  fn migrate(
-    connection: &mut Connection,
-    path: &Utf8Path,
-    version: i64,
+  fn enqueue(
+    transaction: &WriteTransaction,
+    at: Timestamp,
+    enqueue: Vec<Enqueue>,
   ) -> Result {
-    let backup = Self::backup_path(path, version);
+    let mut statistics = transaction.open_table(STATISTIC_TO_VALUE)?;
 
-    connection
-      .execute("VACUUM INTO ?1", [backup.as_str()])
-      .context(error::MigrateBackup { path: backup })?;
+    let mut outbox = transaction.open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?;
 
-    let transaction = connection
-      .transaction()
-      .context(error::Migrate { path, version })?;
+    let first = Statistic::Effects.get(&statistics)?.unwrap_or_default();
 
-    for migration in migrations::MIGRATIONS
-      .iter()
-      .skip(usize::try_from(version - migrations::OLDEST).unwrap_or_default())
-    {
-      migration.run(&transaction, path, version)?;
+    let count = u64::try_from(enqueue.len()).unwrap();
+
+    for (id, enqueue) in (first..).zip(enqueue) {
+      outbox.insert(
+        id,
+        OutboxEntry {
+          attempts: 0,
+          available: at,
+          command: enqueue.command,
+          effect: enqueue.effect,
+          error: None,
+          status: OutboxStatus::Pending,
+          thread: enqueue.thread,
+        },
+      )?;
     }
 
-    transaction
-      .pragma_update(None, "user_version", Self::version())
-      .context(error::Migrate { path, version })?;
+    statistics.insert(Statistic::Effects.key(), first + count)?;
 
-    transaction
-      .commit()
-      .context(error::Migrate { path, version })
+    Ok(())
+  }
+
+  fn head(
+    outbox: &impl ReadableTable<u64, OutboxEntry>,
+    now: Timestamp,
+  ) -> Result<Option<(u64, OutboxEntry)>> {
+    let mut blocked = HashSet::new();
+
+    for result in outbox.iter()? {
+      let (id, entry) = result?;
+
+      let entry = entry.value();
+
+      if entry.status == OutboxStatus::Pending
+        && entry.available <= now
+        && !blocked.contains(&entry.thread)
+      {
+        return Ok(Some((id.value(), entry)));
+      }
+
+      blocked.insert(entry.thread);
+    }
+
+    Ok(None)
   }
 
   pub fn open(path: &Utf8Path) -> Result<Self> {
-    let lock = Self::lock(path)?;
+    Self::open_with(path, migrations::MIGRATIONS)
+  }
 
-    let mut connection =
-      Connection::open(path).context(error::DatabaseOpen { path })?;
+  fn open_with(path: &Utf8Path, migrations: &[Migration]) -> Result<Self> {
+    let backend = Backend::open(path).context(error::BackendOpen { path })?;
 
-    let version = Self::schema_version(&connection)
-      .context(error::SchemaVersionQuery { path })?;
+    let database = match Database::builder().create_with_backend(backend) {
+      Ok(database) => database,
+      Err(DatabaseError::DatabaseAlreadyOpen) => {
+        return error::Locked { path }.fail();
+      }
+      Err(source) => return Err(source).context(error::DatabaseOpen { path }),
+    };
 
-    ensure! {
-      version == 0 || (migrations::OLDEST..=Self::version()).contains(&version),
-      error::SchemaVersionMismatch {
-        actual: version,
-        expected: Self::version(),
-        oldest: migrations::OLDEST,
-        path,
-      },
+    let expected = u64::try_from(migrations.len()).unwrap();
+
+    let transaction = database.begin_write()?;
+
+    let fresh = transaction.list_tables()?.next().is_none();
+
+    {
+      let mut statistics = transaction.open_table(STATISTIC_TO_VALUE)?;
+
+      let actual = if fresh {
+        expected
+      } else {
+        Statistic::Schema
+          .get(&statistics)?
+          .context(error::SchemaVersionMissing { path })?
+      };
+
+      ensure! {
+        actual <= expected,
+        error::SchemaVersionMismatch {
+          actual,
+          expected,
+          path,
+        },
+      }
+
+      for migration in &migrations[usize::try_from(actual).unwrap()..] {
+        migration.run(&transaction)?;
+      }
+
+      statistics.insert(Statistic::Schema.key(), expected)?;
     }
 
-    if version == 0 {
-      Self::create(&mut connection, path)?;
-    } else if version < Self::version() {
-      Self::migrate(&mut connection, path, version)?;
-    }
+    transaction.open_table(COMMAND_ID_TO_RESPONSE)?;
 
-    connection
-      .execute(
-        "UPDATE outbox SET status = ?1 WHERE status = ?2",
-        (OutboxStatus::Pending, OutboxStatus::Running),
-      )
-      .context(error::Outbox { path })?;
+    transaction.open_table(EFFECT_ID_TO_SETTLED_ENTRY)?;
+
+    transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
+
+    Self::recover(&transaction)?;
+
+    transaction.commit()?;
 
     let mut state = State::default();
 
     for Record {
       sequence, event, ..
-    } in Self::query(&connection, path, 0)?
+    } in Self::query(&database, 0)?
     {
       state
         .apply(&event)
         .context(error::EventReplay { sequence })?;
     }
 
-    Ok(Self {
-      _lock: lock,
-      connection,
-      path: path.into(),
-      state,
-    })
+    Ok(Self { database, state })
   }
 
-  fn query(
-    connection: &Connection,
-    path: &Utf8Path,
-    after: u64,
-  ) -> Result<Vec<Record>> {
-    let mut statement = connection
-      .prepare(
-        "SELECT sequence, at, event FROM events WHERE sequence > ?1 ORDER BY sequence",
-      )
-      .context(error::EventQuery { path })?;
+  fn query(database: &Database, after: u64) -> Result<Vec<Record>> {
+    let transaction = database.begin_read()?;
 
-    let rows = statement
-      .query_map([after], |row| {
-        Ok((
-          row.get::<_, u64>(0)?,
-          row.get::<_, Option<i64>>(1)?,
-          row.get::<_, String>(2)?,
-        ))
-      })
-      .context(error::EventQuery { path })?;
+    let events = transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
 
     let mut records = Vec::new();
 
-    for row in rows {
-      let (sequence, at, json) = row.context(error::EventQuery { path })?;
+    for result in events.range((Bound::Excluded(after), Bound::Unbounded))? {
+      let (sequence, value) = result?;
 
-      let event = serde_json::from_str::<Event>(&json)
+      let sequence = sequence.value();
+
+      let (at, json) = value.value();
+
+      let event = serde_json::from_str::<Event>(json)
         .context(error::EventDeserialize { sequence })?;
 
       records.push(Record {
-        at: at.map(Timestamp::from),
+        at: Some(Timestamp::from(at)),
         event,
         sequence,
       });
@@ -360,19 +281,42 @@ impl Store {
   }
 
   pub fn receipt(&self, command: CommandId) -> Result<Option<String>> {
-    self
-      .connection
-      .query_row(
-        "SELECT response FROM receipts WHERE command_id = ?1",
-        [command.to_string()],
-        |row| row.get(0),
-      )
-      .optional()
-      .context(error::Receipt { command })
+    Ok(
+      self
+        .database
+        .begin_read()?
+        .open_table(COMMAND_ID_TO_RESPONSE)?
+        .get(command.to_string().as_str())?
+        .map(|response| response.value().to_owned()),
+    )
   }
 
   pub fn records(&self, after: u64) -> Result<Vec<Record>> {
-    Self::query(&self.connection, &self.path, after)
+    Self::query(&self.database, after)
+  }
+
+  fn recover(transaction: &WriteTransaction) -> Result {
+    let mut outbox = transaction.open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?;
+
+    let mut running = Vec::new();
+
+    for result in outbox.iter()? {
+      let (id, entry) = result?;
+
+      let entry = entry.value();
+
+      if entry.status == OutboxStatus::Running {
+        running.push((id.value(), entry));
+      }
+    }
+
+    for (id, mut entry) in running {
+      entry.status = OutboxStatus::Pending;
+
+      outbox.insert(id, entry)?;
+    }
+
+    Ok(())
   }
 
   pub fn retry(
@@ -381,46 +325,47 @@ impl Store {
     error: &str,
     available: Timestamp,
   ) -> Result {
-    self
-      .connection
-      .execute(
-        "
-          UPDATE outbox
-          SET status = ?4, attempts = attempts + 1, last_error = ?2,
-            available_at = ?3, updated_at = ?3
-          WHERE id = ?1
-        ",
-        (id, error, i64::from(available), OutboxStatus::Pending),
-      )
-      .context(error::Outbox { path: &self.path })?;
+    let transaction = self.database.begin_write()?;
+
+    {
+      let mut outbox = transaction.open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?;
+
+      let entry = outbox.get(id.0)?.map(|entry| entry.value());
+
+      if let Some(mut entry) = entry {
+        entry.attempts += 1;
+        entry.available = available;
+        entry.error = Some(error.into());
+        entry.status = OutboxStatus::Pending;
+
+        outbox.insert(id.0, entry)?;
+      }
+    }
+
+    transaction.commit()?;
 
     Ok(())
   }
 
-  pub fn schema_version(connection: &Connection) -> rusqlite::Result<i64> {
-    connection.pragma_query_value(None, "user_version", |row| row.get(0))
-  }
-
-  fn settle(
-    transaction: &Transaction,
-    path: &Utf8Path,
-    at: Timestamp,
-    settle: Settle,
-  ) -> Result {
+  fn settle(transaction: &WriteTransaction, settle: Settle) -> Result {
     let (id, status, error) = match settle {
       Settle::Done { id } => (id, OutboxStatus::Done, None),
       Settle::Failed { error, id } => (id, OutboxStatus::Failed, Some(error)),
     };
 
-    transaction
-      .execute(
-        "
-          UPDATE outbox SET status = ?2, last_error = ?3, updated_at = ?4
-          WHERE id = ?1
-        ",
-        (id, status, error, i64::from(at)),
-      )
-      .context(error::Outbox { path })?;
+    let entry = transaction
+      .open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?
+      .remove(id.0)?
+      .map(|entry| entry.value());
+
+    if let Some(mut entry) = entry {
+      entry.error = error;
+      entry.status = status;
+
+      transaction
+        .open_table(EFFECT_ID_TO_SETTLED_ENTRY)?
+        .insert(id.0, entry)?;
+    }
 
     Ok(())
   }
@@ -428,11 +373,6 @@ impl Store {
   #[must_use]
   pub fn state(&self) -> &State {
     &self.state
-  }
-
-  fn version() -> i64 {
-    migrations::OLDEST
-      + i64::try_from(migrations::MIGRATIONS.len()).unwrap_or_default()
   }
 }
 
@@ -486,26 +426,71 @@ mod tests {
   fn migrate() {
     let (_dir, path) = tempdir();
 
-    assert_eq!(Store::backup_path(Utf8Path::new("foo"), 1), "foo.v1");
+    let mut store = Store::open_with(&path, &[]).unwrap();
 
-    Store::open(&path).unwrap();
+    let id = ProjectId::generate();
 
-    Store::open(&path).unwrap();
-
-    assert!(!Store::backup_path(&path, Store::version()).exists());
-
-    Connection::open(&path)
-      .unwrap()
-      .pragma_update(None, "user_version", migrations::OLDEST)
+    store
+      .commit(
+        Timestamp::from(1),
+        Commit::new()
+          .event(Event::ProjectCreated {
+            id,
+            name: "foo".into(),
+            root: "/foo".into(),
+          })
+          .enqueue(CommandId::generate(), ThreadId::generate(), &"foo"),
+      )
       .unwrap();
 
-    Store::open(&path).unwrap();
+    drop(store);
 
-    assert!(Store::backup_path(&path, migrations::OLDEST).exists());
+    let migrations = [
+      Migration::Additive,
+      Migration::Events(|event| {
+        let name = format!("{}bar", event["name"].as_str().unwrap());
+        event["name"] = name.into();
+      }),
+      Migration::Effects(|effect| {
+        *effect = format!("{}bar", effect.as_str().unwrap()).into();
+      }),
+    ];
+
+    Store::open_with(&path, &migrations).unwrap();
+
+    let mut store = Store::open_with(&path, &migrations).unwrap();
 
     assert_eq!(
-      Store::schema_version(&Connection::open(&path).unwrap()).unwrap(),
-      Store::version(),
+      store.records(0).unwrap(),
+      [Record {
+        at: Some(Timestamp::from(1)),
+        event: Event::ProjectCreated {
+          id,
+          name: "foobar".into(),
+          root: "/foo".into(),
+        },
+        sequence: 1,
+      }],
+    );
+
+    assert_eq!(store.state().projects()[&id].name, "foobar");
+
+    assert_eq!(
+      store.claim(Timestamp::from(1)).unwrap().unwrap().effect,
+      r#""foobar""#,
+    );
+
+    drop(store);
+
+    assert_eq!(
+      Store::open_with(&path, &migrations[..1])
+        .err()
+        .unwrap()
+        .to_string(),
+      format!(
+        "database `{path}` has schema version `3`, but this mikage reads up \
+        to `1`: upgrade mikage"
+      ),
     );
   }
 
@@ -524,8 +509,14 @@ mod tests {
         Timestamp::from(1),
         Commit::new()
           .enqueue(command, foo, &"foo")
-          .enqueue(command, foo, &"bar")
-          .enqueue(command, ThreadId::generate(), &"baz"),
+          .enqueue(command, foo, &"bar"),
+      )
+      .unwrap();
+
+    store
+      .commit(
+        Timestamp::from(1),
+        Commit::new().enqueue(command, ThreadId::generate(), &"baz"),
       )
       .unwrap();
 
@@ -565,14 +556,14 @@ mod tests {
 
     assert_eq!(claim(&mut store, 5), Some(("foo".into(), 1)));
 
-    assert_eq!(store.attempts(command).unwrap(), [1, 0, 0]);
-
     store
       .commit(
         Timestamp::from(6),
         Commit::new().settle(Settle::Done { id }),
       )
       .unwrap();
+
+    assert_eq!(store.attempts(command).unwrap(), [1, 0, 0]);
 
     assert_eq!(claim(&mut store, 6), Some(("bar".into(), 0)));
   }
@@ -616,6 +607,14 @@ mod tests {
 
     store.append(Timestamp::from(1), created.clone()).unwrap();
 
+    let second = Event::ProjectCreated {
+      id: ProjectId::generate(),
+      name: "qux".into(),
+      root: "/qux".into(),
+    };
+
+    store.append(Timestamp::from(2), second.clone()).unwrap();
+
     let state = store.state().clone();
 
     drop(store);
@@ -624,48 +623,59 @@ mod tests {
 
     assert_eq!(reopened.state(), &state);
 
-    assert_eq!(
-      reopened.state().projects().keys().collect::<Vec<_>>(),
-      [&id]
-    );
+    assert_eq!(reopened.state().projects()[&id].name, "bar");
 
     assert_eq!(
       reopened.records(0).unwrap(),
-      [Record {
-        at: Some(Timestamp::from(1)),
-        event: created,
-        sequence: 1,
-      }],
+      [
+        Record {
+          at: Some(Timestamp::from(1)),
+          event: created,
+          sequence: 1,
+        },
+        Record {
+          at: Some(Timestamp::from(2)),
+          event: second.clone(),
+          sequence: 2,
+        },
+      ],
     );
 
-    assert_eq!(reopened.records(1).unwrap(), []);
-
-    assert!(!Store::backup_path(&path, 5).exists());
+    assert_eq!(
+      reopened.records(1).unwrap(),
+      [Record {
+        at: Some(Timestamp::from(2)),
+        event: second,
+        sequence: 2,
+      }],
+    );
   }
 
   #[test]
-  fn schema_version_mismatch() {
-    #[track_caller]
-    fn case(version: i64) {
-      let (_dir, path) = tempdir();
+  fn schema_version_missing() {
+    let (_dir, path) = tempdir();
 
-      Connection::open(&path)
-        .unwrap()
-        .pragma_update(None, "user_version", version)
-        .unwrap();
+    Store::open(&path).unwrap();
 
-      assert_eq!(
-        Store::open(&path).err().unwrap().to_string(),
-        format!(
-          "database `{path}` has schema version `{version}`, but this mikage reads \
-          `{}` to `{}`: remove it to start over",
-          migrations::OLDEST,
-          Store::version(),
-        ),
-      );
-    }
+    let database = Database::create(&path).unwrap();
 
-    case(migrations::OLDEST - 1);
-    case(Store::version() + 1);
+    let transaction = database.begin_write().unwrap();
+
+    transaction
+      .open_table(STATISTIC_TO_VALUE)
+      .unwrap()
+      .remove(Statistic::Schema.key())
+      .unwrap();
+
+    transaction.commit().unwrap();
+
+    drop(database);
+
+    assert_eq!(
+      Store::open(&path).err().unwrap().to_string(),
+      format!(
+        "database `{path}` has no schema version: remove it to start over"
+      ),
+    );
   }
 }

@@ -28,7 +28,7 @@ impl Orchestrator {
 
   const CHECKPOINTS: &str = "refs/mikage/checkpoints";
 
-  const DATABASE: &str = "mikage.db";
+  const DATABASE: &str = "mikage.redb";
 
   const LOGS: &str = "logs";
 
@@ -3522,7 +3522,7 @@ mod tests {
 
     let thread = ThreadId::generate();
 
-    let mut store = Store::open(&data.join("mikage.db")).unwrap();
+    let mut store = Store::open(&data.join("mikage.redb")).unwrap();
 
     for event in [
       Event::ProjectCreated {
@@ -3608,7 +3608,7 @@ mod tests {
 
     let run = RunId::generate();
 
-    Store::open(&data.join("mikage.db"))
+    Store::open(&data.join("mikage.redb"))
       .unwrap()
       .commit(
         Timestamp::from(1),

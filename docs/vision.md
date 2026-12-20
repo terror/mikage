@@ -19,7 +19,7 @@ Principles
 ----------
 
 1. **The log is the truth.** Every change is an `Event` committed to one
-   SQLite log. The app, the server and the tests project it with the same pure
+   redb log. The app, the server and the tests project it with the same pure
    `State::apply`, so any client can rebuild any moment, and stored data
    migrates forward with every release instead of being thrown away.
 2. **Harnesses own their tool loop.** mikage does not reimplement agents. It

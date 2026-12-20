@@ -1,70 +1,78 @@
 use super::*;
 
+#[cfg_attr(
+  not(test),
+  expect(dead_code, reason = "no stored shape has changed yet")
+)]
 pub(crate) enum Migration {
   Additive,
-  #[expect(dead_code, reason = "no effect has changed shape yet")]
   Effects(fn(&mut Value)),
   Events(fn(&mut Value)),
-  #[expect(dead_code, reason = "no table change has needed one yet")]
-  Sql(&'static str),
 }
 
 impl Migration {
   fn rewrite(
-    transaction: &Transaction,
-    path: &Utf8Path,
-    version: i64,
-    table: &'static str,
-    column: &str,
+    json: &str,
+    key: u64,
+    table: &str,
     rewrite: fn(&mut Value),
-  ) -> Result {
-    let rows = transaction
-      .prepare(&format!(
-        "SELECT rowid, {column} FROM {table} ORDER BY rowid"
-      ))
-      .and_then(|mut statement| {
-        statement
-          .query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-          })?
-          .collect::<rusqlite::Result<Vec<(i64, String)>>>()
-      })
-      .context(error::Migrate { path, version })?;
+  ) -> Result<String> {
+    let mut value = serde_json::from_str::<Value>(json)
+      .context(error::MigrateDeserialize { key, table })?;
 
-    for (rowid, json) in rows {
-      let mut value = serde_json::from_str::<Value>(&json)
-        .context(error::MigrateDeserialize { rowid, table })?;
+    rewrite(&mut value);
 
-      rewrite(&mut value);
+    Ok(value.to_string())
+  }
 
-      transaction
-        .execute(
-          &format!("UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"),
-          (value.to_string(), rowid),
-        )
-        .context(error::Migrate { path, version })?;
+  pub(crate) fn run(&self, transaction: &WriteTransaction) -> Result {
+    match self {
+      Self::Additive => {}
+      Self::Effects(rewrite) => {
+        for definition in
+          [EFFECT_ID_TO_OUTBOX_ENTRY, EFFECT_ID_TO_SETTLED_ENTRY]
+        {
+          let mut table = transaction.open_table(definition)?;
+
+          let entries = table
+            .iter()?
+            .map(|result| result.map(|(id, entry)| (id.value(), entry.value())))
+            .collect::<Result<Vec<(u64, OutboxEntry)>, StorageError>>()?;
+
+          for (id, mut entry) in entries {
+            entry.effect =
+              Self::rewrite(&entry.effect, id, definition.name(), *rewrite)?;
+
+            table.insert(id, entry)?;
+          }
+        }
+      }
+      Self::Events(rewrite) => {
+        let mut events = transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
+
+        let rows = events
+          .iter()?
+          .map(|result| {
+            result.map(|(sequence, value)| {
+              let (at, json) = value.value();
+              (sequence.value(), at, json.to_owned())
+            })
+          })
+          .collect::<Result<Vec<(u64, i64, String)>, StorageError>>()?;
+
+        for (sequence, at, json) in rows {
+          let json = Self::rewrite(
+            &json,
+            sequence,
+            SEQUENCE_NUMBER_TO_EVENT.name(),
+            *rewrite,
+          )?;
+
+          events.insert(sequence, (at, json.as_str()))?;
+        }
+      }
     }
 
     Ok(())
-  }
-
-  pub(crate) fn run(
-    &self,
-    transaction: &Transaction,
-    path: &Utf8Path,
-    version: i64,
-  ) -> Result {
-    match self {
-      Self::Additive => Ok(()),
-      Self::Effects(rewrite) => {
-        Self::rewrite(transaction, path, version, "outbox", "effect", *rewrite)
-      }
-      Self::Events(rewrite) => {
-        Self::rewrite(transaction, path, version, "events", "event", *rewrite)
-      }
-      Self::Sql(sql) => transaction
-        .execute_batch(sql)
-        .context(error::Migrate { path, version }),
-    }
   }
 }

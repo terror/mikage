@@ -42,7 +42,7 @@ It runs harness CLIs over SSH by installing a runtime on the host.
 What mikage has that it does not:
 
 - **One process, one binary.** Store, orchestrator, MCP listener and drivers
-  live in one Rust process with bundled SQLite. There is no runtime to install
+  live in one Rust process with an embedded redb store. There is no runtime to install
   anywhere.
 - **A pure projection everywhere.** `State::apply` in mikage-protocol is the
   same code on the server, in the UI and in tests, so any client can rebuild any
@@ -371,10 +371,10 @@ transcript mode, and approval buttons. Arrow keys move focus, Return opens,
 project, prompts, answers, tool output and failures, before it repeats a dead
 end.
 
-**Why us.** The log is the complete record and it is already in SQLite; FTS5
-ships in bundled rusqlite and can be fed in the same transaction as the append.
+**Why us.** The log is the complete record and it is already in one store; a
+search index can be fed in the same write transaction as the append.
 
-**Build.** An FTS5 table in mikage-storage (thread, run, index, kind, text)
+**Build.** An inverted index table in mikage-storage (term to thread, run, index, kind)
 written by `Store::append` for prompts, messages, tool input and output, and
 failures. `Command::Search { limit, project, query }` returns hits with snippets
 and times. A direct `search_history` tool in mikage-tools, with one line in
@@ -464,7 +464,7 @@ can keep a full read-only replica of the log.
 log is append-only with dense sequences, so replication is "subscribe after my
 last sequence" and retries are free of duplicates.
 
-**Build.** A persistent outbox in mikage-client (SQLite in the client's data
+**Build.** A persistent outbox in mikage-client (redb in the client's data
 directory) of ids and commands, retried with the same id on reconnect, shown as
 "Queued offline" chips. `Store::open_replica` accepts only contiguous records;
 `mikage mirror <server>` keeps one current, and the UI opens a replica read-only
@@ -481,7 +481,7 @@ random disconnects.
 **Pitch.** Point mikage at any SSH host; it copies one static binary over and
 that machine's agents appear in the same sidebar as your local ones.
 
-**Why us.** One Rust binary with bundled SQLite and nothing to install, and a
+**Why us.** One Rust binary with an embedded store and nothing to install, and a
 JSON protocol that runs over any byte stream. The reference installs a runtime
 on each host.
 

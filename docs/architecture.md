@@ -11,7 +11,7 @@ flowchart LR
   cli["mikage CLI"] -- WebSocket --> server
   subgraph serve["mikage serve"]
     server["Server<br/>token, handshake"] --> orchestrator["Orchestrator<br/>only writer"]
-    orchestrator --> store[("Store<br/>SQLite: log, receipts, outbox")]
+    orchestrator --> store[("Store<br/>redb: log, receipts, outbox")]
     orchestrator --> drivers["Drivers<br/>ACP, pi"]
     mcp["MCP listener<br/>token per session"] --> orchestrator
   end
@@ -28,7 +28,7 @@ The event log
 
 Every change is an `Event` (`crates/mikage-protocol/src/event.rs`): a project
 opened, a run queued, an item streamed, an approval answered. `Store::commit`
-appends events in one SQLite transaction together with the effects they cause
+appends events in one redb write transaction together with the effects they cause
 and the command's receipt, then applies them to `State`. `State::apply` is
 pure: it either applies an event or rejects it and changes nothing, and a
 rejected event is never stored.
@@ -91,14 +91,19 @@ resume from the outbox.
 Storage and migrations
 ----------------------
 
-The database records its schema version. On open, an older database is copied
-to `mikage.db.vN` and migrated forward in one transaction by the steps in
-`crates/mikage-storage/src/migrations.rs`: an `Events` or `Effects` rewrite of each
-stored JSON value, `Sql`, or `Additive` when a change only adds new shapes.
+The log lives in one redb file. Each table is named for what it maps, as in
+`SEQUENCE_NUMBER_TO_EVENT`, and events and effects are stored as JSON, so
+`State` and the wire share one encoding. A statistics table records the schema
+version, which is the number of steps in
+`crates/mikage-storage/src/migrations.rs`. On open, an older database is
+migrated forward in the same write transaction that reads its version: an
+`Events` or `Effects` rewrite of each stored JSON value, or `Additive` when a
+change only adds new shapes. A failed migration commits nothing. A newer
+database is refused with `upgrade mikage`.
 `crates/mikage-orchestration/src/formats.rs` checks a sample of every stored
-shape against a real database written at each schema version
-(`crates/mikage-orchestration/fixtures/vN.db`), so a change without a migration
-fails before it ships.
+shape against `crates/mikage-orchestration/fixtures/vN.jsonl`, the shapes
+written at the current version, so a change without a migration fails before
+it ships.
 
 The app
 -------
@@ -115,9 +120,7 @@ The data directory
 
 | Path | Holds |
 | --- | --- |
-| `mikage.db` | The event log, receipts and outbox |
-| `mikage.db.lock` | Locked by the running server, so only one server uses the directory |
-| `mikage.db.vN` | The copy taken before migrating from version N |
+| `mikage.redb` | The event log, receipts and outbox, locked by the running server so only one server uses the directory |
 | `token` | The bearer token clients present |
 | `harnesses.toml` | Harnesses added to or overriding the built-in ones, if any |
 | `serve.log` | The server's own log |

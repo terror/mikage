@@ -5,9 +5,7 @@ use {
     ConfigValue, PlanEntry, PlanStatus, Scope, SettingValue, SlashCommand,
     StopReason, Support, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
   },
-  rusqlite::{Connection, OpenFlags},
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
-  tempfile::TempDir,
 };
 
 #[track_caller]
@@ -43,14 +41,6 @@ fn config_option() -> ConfigOption {
   }
 }
 
-fn database() -> (TempDir, Utf8PathBuf) {
-  let dir = TempDir::new().unwrap();
-
-  let path = Utf8PathBuf::try_from(dir.path().join("database")).unwrap();
-
-  (dir, path)
-}
-
 fn detail(kind: ToolKind) -> ToolDetail {
   ToolDetail {
     content: vec![
@@ -82,18 +72,6 @@ fn diff(expected: &[String], actual: &[String]) -> String {
   removed.chain(added).collect::<Vec<String>>().join("\n")
 }
 
-fn dump(path: &Utf8Path) -> Vec<String> {
-  [schema(path), events(path), effects(path)].concat()
-}
-
-fn effects(path: &Utf8Path) -> Vec<String> {
-  query(path, "SELECT effect FROM outbox ORDER BY rowid")
-}
-
-fn events(path: &Utf8Path) -> Vec<String> {
-  query(path, "SELECT event FROM events ORDER BY sequence")
-}
-
 fn fixtures() -> Utf8PathBuf {
   Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
 }
@@ -106,24 +84,24 @@ fn formats() {
 
   assert_covered(&effects);
 
-  let (_dir, path) = database();
-
-  Store::open(&path)
-    .unwrap()
-    .commit(
-      Timestamp::from(0),
+  let actual = events
+    .iter()
+    .map(|event| serde_json::to_string(event).unwrap())
+    .chain(
       effects
         .iter()
-        .fold(Commit::new().events(events), |commit, effect| {
-          commit.enqueue(CommandId::generate(), effect.thread(), effect)
-        }),
+        .map(|effect| serde_json::to_string(effect).unwrap()),
     )
-    .unwrap();
+    .collect::<Vec<String>>();
 
-  let fixture = fixtures().join(format!("v{}.db", version(&path)));
+  let fixture = fixtures().join(format!("v{}.jsonl", Store::SCHEMA_VERSION));
 
   if !fixture.exists() && env::var_os("MIKAGE_BLESS").is_some() {
-    fs::copy(&path, &fixture).unwrap();
+    for stale in fs::read_dir(fixtures()).unwrap() {
+      fs::remove_file(stale.unwrap().path()).unwrap();
+    }
+
+    fs::write(&fixture, actual.join("\n") + "\n").unwrap();
   }
 
   assert!(
@@ -131,9 +109,11 @@ fn formats() {
     "`{fixture}` does not exist: run `just bless` to write it",
   );
 
-  let expected = dump(&fixture);
-
-  let actual = dump(&path);
+  let expected = fs::read_to_string(&fixture)
+    .unwrap()
+    .lines()
+    .map(str::to_owned)
+    .collect::<Vec<String>>();
 
   assert!(
     actual == expected,
@@ -150,64 +130,6 @@ where
   T::Err: Debug,
 {
   format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
-}
-
-#[test]
-fn migrations() {
-  let (dir, path) = database();
-
-  Store::open(&path).unwrap();
-
-  let current = version(&path);
-
-  for fixture in fs::read_dir(fixtures()).unwrap() {
-    let fixture = Utf8PathBuf::try_from(fixture.unwrap().path()).unwrap();
-
-    let old = version(&fixture);
-
-    if old == current {
-      continue;
-    }
-
-    let path =
-      Utf8PathBuf::try_from(dir.path().join(fixture.file_name().unwrap()))
-        .unwrap();
-
-    fs::copy(&fixture, &path).unwrap();
-
-    Store::open(&path).unwrap_or_else(|error| {
-      panic!(
-        "`{fixture}` fails to open: {error}: add a migration to \
-        `crates/mikage-storage/src/migrations.rs`"
-      )
-    });
-
-    assert!(Store::backup_path(&path, old).exists());
-
-    for event in events(&path) {
-      serde_json::from_str::<Event>(&event).unwrap();
-    }
-
-    for effect in effects(&path) {
-      serde_json::from_str::<Effect>(&effect).unwrap_or_else(|error| {
-        panic!(
-          "an effect in `{fixture}` fails to load after migrating: {error}: \
-          add a migration to `crates/mikage-storage/src/migrations.rs`\n{effect}"
-        )
-      });
-    }
-  }
-}
-
-fn query(path: &Utf8Path, sql: &str) -> Vec<String> {
-  Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-    .unwrap()
-    .prepare(sql)
-    .unwrap()
-    .query_map([], |row| row.get(0))
-    .unwrap()
-    .collect::<rusqlite::Result<Vec<String>>>()
-    .unwrap()
 }
 
 fn samples() -> (Vec<Event>, Vec<Effect>) {
@@ -723,16 +645,6 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
   (events, effects)
 }
 
-fn schema(path: &Utf8Path) -> Vec<String> {
-  query(
-    path,
-    "SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY rowid",
-  )
-  .iter()
-  .map(|sql| sql.split_whitespace().collect::<Vec<&str>>().join(" "))
-  .collect()
-}
-
 fn transcript() -> Transcript {
   Transcript::from(vec![
     Item::Message { text: "foo".into() },
@@ -757,12 +669,4 @@ fn transcript() -> Transcript {
       title: "bar".into(),
     },
   ])
-}
-
-fn version(path: &Utf8Path) -> i64 {
-  Store::schema_version(
-    &Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-      .unwrap(),
-  )
-  .unwrap()
 }

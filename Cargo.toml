@@ -55,7 +55,6 @@ mikage-storage = { version = "0.1.0", path = "crates/mikage-storage" }
 mikage-tools = { version = "0.1.0", path = "crates/mikage-tools" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", default-features = false, features = ["markdown", "syntax"] }
-rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 serde_with = "3.25.0"

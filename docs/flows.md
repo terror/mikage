@@ -190,16 +190,16 @@ Behaviour:
 
 - `mikage serve` opens the data directory (`--data DIR`, default the platform
   data directory joined with `mikage`), creates `DIR/logs`, opens
-  `DIR/mikage.db`, loads harnesses (`server.harness-config`), starts probing
+  `DIR/mikage.redb`, loads harnesses (`server.harness-config`), starts probing
   every harness (`harness.probe`), binds the MCP listener (`mcp.listener`) and
   the WebSocket server, then prints to stderr `listening on ws://ADDRESS` and
   `serving MCP on http://127.0.0.1:PORT/mcp`.
 - `--address` defaults to `127.0.0.1:7271`; `--mcp-address` defaults to
   `127.0.0.1:0` (any free port). A taken address fails with `` error: failed to
   bind `ADDRESS` ``.
-- The server holds a lock on `DIR/mikage.db.lock` while it runs, so a second
+- The server holds a lock on `DIR/mikage.redb` while it runs, so a second
   `serve` on the same data directory fails with `` error: another mikage
-  server is using `DIR/mikage.db` `` instead of sharing the log.
+  server is using `DIR/mikage.redb` `` instead of sharing the log.
 - The build fingerprint sent in the `hello` message (`server.auth`) is the
   modification time, in nanoseconds, of the running `mikage` executable.
 
@@ -362,7 +362,7 @@ Coverage:
 
 Behaviour:
 
-- Every state change is an event in `DIR/mikage.db`; restarting replays them.
+- Every state change is an event in `DIR/mikage.redb`; restarting replays them.
 - On open, runs still `running` fail with `server restarted`, pending approvals
   expire with reason `server restarted`, and running sessions end. Queued runs
   stay queued, and a paused queue stays paused (`run.resume`).
@@ -402,18 +402,18 @@ Behaviour:
 - Every event is applied to a copy of the state before it is written; an event
   that does not apply is not stored and the command fails with the state error,
   for example ``thread `ID` is closed`` or ``session `ID` has a running run``.
-- A new database gets the current schema, version 6. A database from version 4
-  up is migrated forward on open: the store first copies it to `PATH.vN`
-  (`VACUUM INTO`), then runs each migration in `migrations::MIGRATIONS` past
-  its version in one transaction, rewriting stored events and effects as JSON
-  or running SQL, and sets the new version. Any other version fails to open
-  with ``database `PATH` has schema version `N`, but this mikage reads `4` to
-  `6`: remove it to start over``.
-- `crates/mikage-orchestration/fixtures/vN.db` is a database the store wrote at
-  version N, holding one sample of every stored event and effect shape. A
-  shape or schema that differs from the current version's database fails until
-  a migration bumps the version and `just bless` writes the new one; every
-  older database must open, migrate and replay.
+- A new database gets the current schema version, the number of migrations in
+  `migrations::MIGRATIONS`. An older database is migrated forward on open: each
+  migration past its version rewrites stored events or effects as JSON, all in
+  the write transaction that reads the version and sets the new one, so a
+  failed migration changes nothing. A newer database fails to open with
+  ``database `PATH` has schema version `N`, but this mikage reads up to `M`:
+  upgrade mikage``, and a file without a version with ``database `PATH` has
+  no schema version: remove it to start over``.
+- `crates/mikage-orchestration/fixtures/vN.jsonl` holds one sample of every
+  stored event and effect shape, as written at version N. A shape that differs
+  from the current version's fixture fails until a migration bumps the version
+  and `just bless` writes the new fixture in place of the old one.
 - In debug builds, after every orchestrator commit `State::check` asserts that
   no approval is pending outside a running run of its session and that no
   thread has two running runs; a violation panics with `commit broke an
@@ -424,10 +424,9 @@ Verify: unit only.
 Coverage:
 
 - `crates/mikage-storage/src/store.rs::invalid_events_are_not_persisted`
-- `crates/mikage-storage/src/store.rs::schema_version_mismatch`
-- `crates/mikage-storage/src/store.rs::migrate`
+- `crates/mikage-storage/src/store.rs::migrate` (also a newer version)
+- `crates/mikage-storage/src/store.rs::schema_version_missing`
 - `crates/mikage-orchestration/src/formats.rs::formats`
-- `crates/mikage-orchestration/src/formats.rs::migrations`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/state/tests.rs::check`
 - `crates/mikage-orchestration/src/orchestrator.rs::replay` (replaying the log
@@ -1756,7 +1755,6 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/setting_key.rs::from_str`
 - `crates/mikage-protocol/src/kind.rs::accepts`
-- `crates/mikage-storage/src/migrations.rs::setting_changed`
 - `crates/mikage-orchestration/src/orchestrator.rs::defaults` (a new thread
   takes the saved harness and options; an unknown harness)
 - `crates/mikage-ui/src/view.rs::defaults`
@@ -2168,10 +2166,6 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_errors`
 - `crates/mikage-orchestration/src/orchestrator.rs::automation_schedule`
   (update keeps or recomputes the next run)
-- `crates/mikage-orchestration/src/formats.rs::migrations` (specs stored
-  before `config` gain an empty one)
-- `crates/mikage-storage/src/migrations.rs::automation_thread` (a stored
-  `thread` destination becomes the automation's thread)
 - `tests/automation.rs::automation` (edit from the CLI)
 
 **`automation.fire`** Run an automation when it is due, or on demand.
@@ -2666,8 +2660,8 @@ project in `$DATA` and no server, `--realtime --tree-at 0.05,0.6` shows
 `loading` with no `empty` or `hero`, then `loading-status` with `Starting
 mikage…`, and the final dump shows `hero`; `--scene loading` shows the
 status line. Against a
-`$DATA/mikage.db` with `PRAGMA user_version` set to 3, the banner names the
-schema version within a second and the footer shows `Not connected`. Start
+`$DATA/mikage.redb` written by a newer mikage, the banner names the schema
+version within a second and the footer shows `Not connected`. Start
 `serve` by hand, `touch` the `mikage` binary next to `mikage-ui` and open the
 app: the banner shows the older-build notice and the server keeps running.
 

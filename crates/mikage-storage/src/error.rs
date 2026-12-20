@@ -3,11 +3,22 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub enum Error {
+  #[snafu(display("failed to open `{path}`"))]
+  BackendOpen {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(context(false), display("failed to commit to the database"))]
+  Commit {
+    backtrace: Option<Backtrace>,
+    source: redb::CommitError,
+  },
   #[snafu(display("failed to open database at `{path}`"))]
   DatabaseOpen {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
-    source: rusqlite::Error,
+    source: DatabaseError,
   },
   #[snafu(display(
     "failed to deserialize event {sequence}, written by another version of \
@@ -18,29 +29,11 @@ pub enum Error {
     sequence: u64,
     source: serde_json::Error,
   },
-  #[snafu(display("failed to insert event into `{path}`"))]
-  EventInsert {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: rusqlite::Error,
-  },
-  #[snafu(display("failed to query events in `{path}`"))]
-  EventQuery {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: rusqlite::Error,
-  },
   #[snafu(display("failed to replay event {sequence}"))]
   EventReplay {
     backtrace: Option<Backtrace>,
     sequence: u64,
     source: StateError,
-  },
-  #[snafu(display("failed to lock `{path}`"))]
-  Lock {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: std::io::Error,
   },
   #[snafu(display("another mikage server is using `{path}`"))]
   Locked {
@@ -48,73 +41,49 @@ pub enum Error {
     path: Utf8PathBuf,
   },
   #[snafu(display(
-    "failed to migrate `{path}` from schema version `{version}`"
-  ))]
-  Migrate {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: rusqlite::Error,
-    version: i64,
-  },
-  #[snafu(display("failed to back up database to `{path}` before migrating"))]
-  MigrateBackup {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: rusqlite::Error,
-  },
-  #[snafu(display(
-    "failed to deserialize row {rowid} of `{table}` while migrating"
+    "failed to deserialize entry {key} of `{table}` while migrating"
   ))]
   MigrateDeserialize {
     backtrace: Option<Backtrace>,
-    rowid: i64,
+    key: u64,
     source: serde_json::Error,
-    table: &'static str,
-  },
-  #[snafu(display("failed to update effect outbox in `{path}`"))]
-  Outbox {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: rusqlite::Error,
-  },
-  #[snafu(display("failed to access receipt for command `{command}`"))]
-  Receipt {
-    backtrace: Option<Backtrace>,
-    command: CommandId,
-    source: rusqlite::Error,
-  },
-  #[snafu(display("failed to create database schema in `{path}`"))]
-  SchemaCreate {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: rusqlite::Error,
+    table: String,
   },
   #[snafu(display(
     "database `{path}` has schema version `{actual}`, but this mikage reads \
-    `{oldest}` to `{expected}`: remove it to start over"
+    up to `{expected}`: upgrade mikage"
   ))]
   SchemaVersionMismatch {
-    actual: i64,
+    actual: u64,
     backtrace: Option<Backtrace>,
-    expected: i64,
-    oldest: i64,
+    expected: u64,
     path: Utf8PathBuf,
   },
-  #[snafu(display("failed to query schema version of `{path}`"))]
-  SchemaVersionQuery {
+  #[snafu(display(
+    "database `{path}` has no schema version: remove it to start over"
+  ))]
+  SchemaVersionMissing {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
-    source: rusqlite::Error,
   },
   #[snafu(transparent)]
   State {
     backtrace: Option<Backtrace>,
     source: StateError,
   },
-  #[snafu(display("failed to commit transaction to `{path}`"))]
+  #[snafu(context(false), display("failed to access the database"))]
+  Storage {
+    backtrace: Option<Backtrace>,
+    source: StorageError,
+  },
+  #[snafu(context(false), display("failed to open a database table"))]
+  Table {
+    backtrace: Option<Backtrace>,
+    source: redb::TableError,
+  },
+  #[snafu(context(false), display("failed to begin a database transaction"))]
   Transaction {
     backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: rusqlite::Error,
+    source: redb::TransactionError,
   },
 }

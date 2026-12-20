@@ -15,7 +15,7 @@ Map
 | Path | Owns |
 | --- | --- |
 | `crates/mikage-protocol` | Wire types, ids, and `State`, the projection of the event log. No IO, no async. |
-| `crates/mikage-storage` | `Store`: the SQLite event log, command receipts and effect outbox. |
+| `crates/mikage-storage` | `Store`: the redb event log, command receipts and effect outbox, and the migrations that carry stored data forward. |
 | `crates/mikage-provider` | `Driver` and `Session`, the contract every harness adapter meets, and its `conformance` test. |
 | `crates/mikage-provider-acp`, `crates/mikage-provider-pi` | Adapters: ACP over stdio, pi over its RPC mode. Native messages become `ProviderEvent`s here and nowhere else. |
 | `crates/mikage-orchestration` | `Orchestrator`, the only writer of the log: sessions, runs, approvals, tasks, worktrees, effects. `Fixture` for tests. |
@@ -47,7 +47,7 @@ Invariants
 
 | # | Invariant | Enforced by |
 | --- | --- | --- |
-| 1 | State changes only as `Event`s committed by `Store::commit`, with their outbox entries and receipt, in one transaction. | Private `State` fields; `Store` is the only caller of `State::apply` on the server; `Fixture` checks that replaying the log reproduces the live state |
+| 1 | State changes only as `Event`s committed by `Store::commit`, with their outbox entries and receipt, in one redb write transaction. | Private `State` fields; `Store` is the only caller of `State::apply` on the server; `Fixture` checks that replaying the log reproduces the live state |
 | 2 | `State::apply` either applies an event or returns `StateError` and changes nothing; rejected events are never stored. | `state/tests.rs::errors`, `store.rs::invalid_events_are_not_persisted` |
 | 3 | The app and server project the same log with the same `State`. | Shared type in `mikage-protocol` |
 | 4 | Effects run from the outbox, FIFO per thread, retried only when `Effect::retryable`. | `store.rs::outbox`, `orchestrator.rs::effects_resume_after_restart` |
@@ -87,7 +87,7 @@ Scale rigour to risk:
 | A flow's behaviour (server side) | Update its `docs/flows.md` entry in the same commit; add or change the test it cites; `just e2e` if client, server or protocol changed |
 | Renaming or removing a test | Update every `docs/flows.md` citation of it in the same commit |
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just ci` and `just e2e`. Mutants run per batch, not per change: `just mutants BASE` on the core packages, and CI on every push to master; fix or justify survivors in a follow-up |
-| A stored type (`Event` and what it contains, `Effect`, the SQL schema) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.db`, add a migration to `mikage-storage/src/migrations.rs` and run `just bless` |
+| A stored type (`Event` and what it contains, `Effect`, the redb tables) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.jsonl`, add a migration to `mikage-storage/src/migrations.rs` and run `just bless` |
 | A new crate or dependency edge | Update Layers; ask first |
 
 A bug fix starts with proof that fails on the bug; it stays as a test only if

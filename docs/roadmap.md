@@ -6,7 +6,7 @@ features come before common ones and common before niche. Harness parity comes
 first, because every other surface sits on a run that can be queued, steered,
 stopped and signed in to. Safety comes before all of it: nothing below should
 start while a dead connection looks alive or a settle can throw away work. One
-server per data directory already holds: the store locks `DIR/mikage.db.lock`
+server per data directory already holds: the store locks `DIR/mikage.redb`
 (f241d3b).
 
 Each milestone has a goal, the features it closes (linked to their section of

@@ -253,7 +253,7 @@ mod tests {
 
     let run = RunId::generate();
 
-    Store::open(&data.join("mikage.db"))
+    Store::open(&data.join("mikage.redb"))
       .unwrap()
       .commit(
         Timestamp::from(1),

@@ -2,7 +2,7 @@
 name = "mikage-storage"
 authors.workspace = true
 categories.workspace = true
-description = "SQLite event log, command receipts and effect outbox of mikage"
+description = "redb event log, command receipts and effect outbox of mikage"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true
@@ -17,11 +17,11 @@ workspace = true
 [dependencies]
 camino.workspace = true
 mikage-protocol.workspace = true
-rusqlite = { workspace = true, features = ["fallible_uint"] }
+redb = "5.0.1"
+rustix = { version = "1.1.6", features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
-strum = { version = "0.28.0", features = ["derive"] }
 
 [dev-dependencies]
 tempfile.workspace = true

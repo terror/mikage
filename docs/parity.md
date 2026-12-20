@@ -1201,7 +1201,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Import projects and their threads** (common). No import of agent history.
 - `missing` **Theme export and import** (niche). No themes to export.
 - `missing` **Browser cookie import** (niche). No in-app browser.
-- `done` **No export of threads or settings** (niche). Everything lives in `DIR` (`mikage.db`, `token`, `harnesses.toml`, `logs`); the store migrates older schemas forward on open and keeps a `VACUUM INTO` copy as `mikage.db.vN` first (`crates/mikage-storage/src/store.rs`; `server.recover`, `app.connect`). There is no thread export either.
+- `done` **No export of threads or settings** (niche). Everything lives in `DIR` (`mikage.redb`, `token`, `harnesses.toml`, `logs`); the store migrates older schemas forward on open, in one write transaction (`crates/mikage-storage/src/store.rs`; `server.recover`, `app.connect`). There is no thread export either.
 
 Platform
 --------
@@ -1210,7 +1210,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Server process
 
-- `done` **Single server per data directory** (core). The store holds an exclusive lock on `DIR/mikage.db.lock` while `serve` runs, so a second `serve` on the same data directory fails with ``another mikage server is using `DIR/mikage.db` `` (f241d3b; flow `server.serve`, `crates/mikage-storage/src/store.rs::lock`). The app attaches to whatever answers on `MIKAGE_ADDRESS`, replaces a server of another build that it started, and shows a notice for one it did not (`app.connect`, crates/mikage-ui/src/backend.rs).
+- `done` **Single server per data directory** (core). The store holds redb's exclusive lock on `DIR/mikage.redb` while `serve` runs, so a second `serve` on the same data directory fails with ``another mikage server is using `DIR/mikage.redb` `` (f241d3b; flow `server.serve`, `crates/mikage-storage/src/store.rs::lock`). The app attaches to whatever answers on `MIKAGE_ADDRESS`, replaces a server of another build that it started, and shows a notice for one it did not (`app.connect`, crates/mikage-ui/src/backend.rs).
 - `done` **Default port and binding** (core). `serve --address` defaults to loopback `127.0.0.1:7271` (src/lib.rs, src/subcommand/serve.rs) and binds any interface given; `--mcp-address` defaults to `127.0.0.1:0` (src/lib.rs); flow `server.serve`. Differences: no env var for the CLI (the app reads `MIKAGE_ADDRESS`, backend.rs), no automatic fallback port (a taken port fails with ``failed to bind``), no `--lan` shorthand (see LAN pairing).
 - `partial` **Foreground start opens the browser** (core). mikage has no browser app; the equivalent is "start the server and open the client". The desktop app spawns `mikage serve` when none answers (`app.connect`, backend.rs), and `mikage run` / `thread new` default the repository to the cwd (src/subcommand/run.rs, thread/new.rs). Missing: a `mikage [PATH]` (or `mikage open PATH`) that starts or attaches the server, opens PATH as a project and launches/focuses the desktop app on it; `serve` prints no pairing details.
 - `n/a` **One-time bootstrap secrets over a file descriptor** (niche). The app and server share the `0600` token file in the data directory (`server.auth`, crates/mikage-server/src/token.rs); there is no launch secret to hand over.
@@ -1242,12 +1242,12 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Persistence and migrations
 
-- `done` **Data directory layout** (core). `--data DIR` (default platform data dir + `mikage`, src/arguments.rs) holds `mikage.db`, `token`, `harnesses.toml`, `logs/SESSION.log`, `worktrees/ID` (orchestrator.rs) and `serve.log` (`server.serve`, `server.logs`). App settings live apart in `MIKAGE_CONFIG` (`app.settings`). Not present: an attachments dir, a pid/address file, a CLI env var.
-- `done` **SQLite event store with command receipts** (core). AGENTS.md Invariant 1; `server.receipts` (orchestrator.rs `receipts`, store.rs `receipt`), `storage.integrity`.
-- `done` **Numbered forward migrations** (core). `migrations::MIGRATIONS` (crates/mikage-storage/src/migrations.rs) run in one transaction after a `VACUUM INTO PATH.vN` backup (store.rs); unknown versions are refused with ``database `PATH` has schema version `N`, but this mikage reads `4` to `5` `` and the app banner shows it (`storage.integrity`, `app.connect`); fixtures per version guard stored shapes. Not present: progress reporting for long migrations.
+- `done` **Data directory layout** (core). `--data DIR` (default platform data dir + `mikage`, src/arguments.rs) holds `mikage.redb`, `token`, `harnesses.toml`, `logs/SESSION.log`, `worktrees/ID` (orchestrator.rs) and `serve.log` (`server.serve`, `server.logs`). App settings live apart in `MIKAGE_CONFIG` (`app.settings`). Not present: an attachments dir, a pid/address file, a CLI env var.
+- `done` **Event store with command receipts** (core). One redb file. AGENTS.md Invariant 1; `server.receipts` (orchestrator.rs `receipts`, store.rs `receipt`), `storage.integrity`.
+- `done` **Numbered forward migrations** (core). `migrations::MIGRATIONS` (crates/mikage-storage/src/migrations.rs) run in the write transaction that opens the database (store.rs); a newer version is refused with ``database `PATH` has schema version `N`, but this mikage reads up to `M`: upgrade mikage`` and the app banner shows it (`storage.integrity`, `app.connect`); a fixture of the current version's shapes guards them. Not present: a backup before migrating. Not present: progress reporting for long migrations.
 - `n/a` **V1 to V2 database migration** (niche). A one-off split of the reference's own database; mikage migrates its one database in place (`storage.integrity`).
-- `missing` **Storage cleanup rules** (common). `logs/SESSION.log`, `logs/SESSION.ts`, the append-only `serve.log` and every `mikage.db.vN` backup grow forever; no rule, no Delete now.
-- `missing` **Reclaim database space** (common). No `VACUUM` outside migration backups; no free-page accounting.
+- `missing` **Storage cleanup rules** (common). `logs/SESSION.log`, `logs/SESSION.ts`, and the append-only `serve.log` grow forever; no rule, no Delete now.
+- `missing` **Reclaim database space** (common). No redb compaction; no free-page accounting.
 - `missing` **`<cli> doctor` repair** (common). No such command.
 - `partial` **settings.json hot reload** (common). Server configuration is `harnesses.toml`, read once by `serve` (`server.harness-config`, src/harness_config.rs); the app's `settings.json` is read at launch and a bad file shows ``failed to parse settings `PATH` `` (`app.settings`). Missing: a server settings file, reload on save, running on defaults while invalid.
 
