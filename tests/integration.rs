@@ -8,7 +8,7 @@ use {
     fmt::{self, Display, Formatter},
     fs::{self, File},
     io::{BufRead, BufReader},
-    net::TcpListener,
+    net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},

@@ -235,7 +235,7 @@ impl Server {
         let reservation = File::create(dir.join(port.to_string())).unwrap();
 
         (reservation.try_lock().is_ok()
-          && TcpListener::bind(("127.0.0.1", port)).is_ok())
+          && TcpStream::connect(("127.0.0.1", port)).is_err())
         .then_some((port, reservation))
       })
       .expect("no free port to reserve")

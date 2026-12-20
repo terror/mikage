@@ -23,6 +23,7 @@ struct Inner {
   timing: Timing,
   tools: OnceLock<Arc<dyn ToolServer>>,
   waiting: Mutex<HashSet<TaskId>>,
+  worktrees: tokio::sync::Mutex<()>,
 }
 
 impl Orchestrator {
@@ -1139,7 +1140,7 @@ impl Orchestrator {
 
     let Ok(thread) = self.thread(id) else {
       return if let Effect::DeleteWorktree { root, worktree, .. } = effect {
-        Self::remove_worktree(id, root, worktree).await
+        self.remove_worktree(id, root, worktree).await
       } else {
         Ok(Vec::new())
       };
@@ -1162,14 +1163,19 @@ impl Orchestrator {
             (None, None) => None,
           };
 
-          Repository::discover(&root)
-            .await?
+          let repository = Repository::discover(&root).await?;
+
+          let worktrees = self.0.worktrees.lock().await;
+
+          repository
             .add_worktree(
               &thread.worktree,
               &format!("mikage/{id}"),
               base.as_deref(),
             )
             .await?;
+
+          drop(worktrees);
 
           if let Some(checkpoint) = checkpoint {
             Repository::restore(&thread.worktree, checkpoint).await?;
@@ -1215,15 +1221,16 @@ impl Orchestrator {
           .await
       }
       Effect::DeleteWorktree { root, worktree, .. } => {
-        Self::remove_worktree(id, root, worktree).await
+        self.remove_worktree(id, root, worktree).await
       }
       Effect::RemoveWorktree { .. } => {
-        Self::remove_worktree(
-          id,
-          &self.project(thread.project)?.root,
-          &thread.worktree,
-        )
-        .await
+        self
+          .remove_worktree(
+            id,
+            &self.project(thread.project)?.root,
+            &thread.worktree,
+          )
+          .await
       }
       Effect::StartTurn { harness, .. } => {
         Ok(self.start_turn(id, harness).await)
@@ -1778,6 +1785,7 @@ impl Orchestrator {
       timing,
       tools: OnceLock::new(),
       waiting: Mutex::default(),
+      worktrees: tokio::sync::Mutex::default(),
     }));
 
     tokio::spawn(orchestrator.clone().work());
@@ -2240,6 +2248,7 @@ impl Orchestrator {
   }
 
   async fn remove_worktree(
+    &self,
     id: ThreadId,
     root: &Utf8Path,
     worktree: &Utf8Path,
@@ -2254,6 +2263,8 @@ impl Orchestrator {
         );
         return Ok(Vec::new());
       }
+
+      let _worktrees = self.0.worktrees.lock().await;
 
       repository.remove_worktree(worktree).await?;
     }

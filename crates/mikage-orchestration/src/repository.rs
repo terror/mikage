@@ -33,9 +33,25 @@ impl Repository {
     branch: &str,
     base: Option<&str>,
   ) -> Result<Worktree> {
-    let mut args = vec!["worktree", "add", "-b", branch, path.as_str()];
+    let reference = format!("refs/heads/{branch}");
 
-    args.extend(base);
+    let exists = Self::blocking(&self.root, move |repository, path| {
+      Ok(
+        repository
+          .try_find_reference(reference.as_str())
+          .context(error::RepositoryRead { path })?
+          .is_some(),
+      )
+    })
+    .await?;
+
+    let args = if exists {
+      vec!["worktree", "add", path.as_str(), branch]
+    } else {
+      let mut args = vec!["worktree", "add", "-b", branch, path.as_str()];
+      args.extend(base);
+      args
+    };
 
     Self::git(&self.root, &args).await?;
 
@@ -1333,5 +1349,12 @@ mod tests {
     repository.remove_worktree(&path).await.unwrap();
 
     assert!(!path.exists());
+
+    repository.add_worktree(&path, "bar", None).await.unwrap();
+
+    assert_eq!(
+      fixture.git(&["-C", "foo", "branch", "--show-current"]),
+      "bar\n",
+    );
   }
 }
