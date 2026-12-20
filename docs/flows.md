@@ -325,9 +325,12 @@ Behaviour:
 - Every event is applied to a copy of the state before it is written; an event
   that does not apply is not stored and the command fails with the state error,
   for example ``thread `ID` is closed`` or ``session `ID` has a running run``.
-- A new database gets the current schema, version 4. There are no migrations:
-  a database with any other version fails to open with ``database `PATH` has
-  schema version `N`, expected `4`: remove it to start over``.
+- A new database gets the current schema, version 5. A database from version 4
+  up is migrated forward on open: the store first copies it to `PATH.vN`
+  (`VACUUM INTO`), then runs each migration in `migrations::MIGRATIONS` past
+  its version in one transaction, rewriting stored events as JSON, and sets the
+  new version. Any other version fails to open with ``database `PATH` has schema
+  version `N`, but this mikage reads `4` to `5`: remove it to start over``.
 - In debug builds, after every orchestrator commit `State::check` asserts that
   no approval is pending outside a running run of its session and that no
   thread has two running runs; a violation panics with `commit broke an
@@ -339,6 +342,7 @@ Coverage:
 
 - `crates/mikage-storage/src/store.rs::invalid_events_are_not_persisted`
 - `crates/mikage-storage/src/store.rs::schema_version_mismatch`
+- `crates/mikage-storage/src/store.rs::migrate`
 - `crates/mikage-protocol/src/state.rs::errors`
 - `crates/mikage-protocol/src/state.rs::check`
 - `crates/mikage-orchestration/src/orchestrator.rs::replay` (replaying the log
@@ -1811,8 +1815,8 @@ Behaviour:
   own process group, appending stderr to `DATA/serve.log`, and retries every 100
   ms, 100 times. If the server it started exits, the banner shows
   `mikage server stopped: ` and the last `error:` in `DATA/serve.log` at once
-  (for an outdated database, `` database `PATH` has schema version `N`,
-  expected `M`: remove it to start over ``). Other failures show `` mikage
+  (for a database too old to migrate, `` database `PATH` has schema version
+  `N`, but this mikage reads `4` to `5`: remove it to start over ``). Other failures show `` mikage
   server did not start, see `DATA/serve.log` ``, or ``an older mikage server on
   `ADDRESS` would not stop; quit it and reopen mikage`` when only a different
   build answered. After any of these the footer shows `Not connected`.
@@ -1823,9 +1827,8 @@ Behaviour:
 
 Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
 shows `connection` labelled `Connected` and `$DATA/serve.log` exists. Against a
-`$DATA/mikage.db` with `PRAGMA user_version` set to an old version, the banner
-names the schema version within a second and the footer shows `Not
-connected`.
+`$DATA/mikage.db` with `PRAGMA user_version` set to 3, the banner names the
+schema version within a second and the footer shows `Not connected`.
 
 Coverage:
 

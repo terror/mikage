@@ -4,7 +4,8 @@ AGENTS.md
 mikage is a native control plane for coding agents. `mikage serve` runs
 harnesses (Claude Code, Codex, pi) in git worktrees, records everything in an
 event log, and serves the desktop app and CLI over a WebSocket. It has no users
-yet: no backwards compatibility, no migrations, no fallbacks.
+yet: no backwards compatibility and no fallbacks, but stored data migrates
+forward so the log survives upgrades.
 
 Map
 ---
@@ -79,6 +80,7 @@ Scale rigour to risk:
 | UI copy, styling, docs | `just check`; a UI script or scene for visible changes |
 | A flow's behaviour | Update its `docs/flows.md` entry in the same commit; add or change the test it cites |
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just mutants` on the touched files; no surviving mutant without a reason in the commit message |
+| A stored type (`Event` and what it contains, `Effect`, the SQL schema) | Add a migration to `mikage-storage/src/migrations.rs` in the same commit: an `Events` rewrite of each event's JSON or `Sql`; extend `store.rs::migrate` with the old shape |
 | A new crate or dependency edge | Update Layers and `bin/layers`; ask first |
 
 A bug fix starts with proof that fails on the bug; it stays as a test only if

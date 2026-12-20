@@ -52,8 +52,6 @@ impl Store {
       VALUES ('epoch', lower(hex(randomblob(16))));
   ";
 
-  const SCHEMA_VERSION: i64 = 5;
-
   pub fn append(&mut self, at: Timestamp, event: Event) -> Result<Record> {
     Ok(
       self
@@ -193,10 +191,37 @@ impl Store {
       .context(error::SchemaCreate)?;
 
     transaction
-      .pragma_update(None, "user_version", Self::SCHEMA_VERSION)
+      .pragma_update(None, "user_version", Self::version())
       .context(error::SchemaCreate)?;
 
     transaction.commit().context(error::SchemaCreate)
+  }
+
+  fn migrate(
+    connection: &mut Connection,
+    path: &Utf8Path,
+    version: i64,
+  ) -> Result {
+    let backup = camino::Utf8PathBuf::from(format!("{path}.v{version}"));
+
+    connection
+      .execute("VACUUM INTO ?1", [backup.as_str()])
+      .context(error::MigrateBackup { path: backup })?;
+
+    let transaction = connection.transaction().context(error::Migrate)?;
+
+    for migration in migrations::MIGRATIONS
+      .iter()
+      .skip(usize::try_from(version - migrations::OLDEST).unwrap_or_default())
+    {
+      migration.run(&transaction)?;
+    }
+
+    transaction
+      .pragma_update(None, "user_version", Self::version())
+      .context(error::Migrate)?;
+
+    transaction.commit().context(error::Migrate)
   }
 
   pub fn open(path: &Utf8Path) -> Result<Self> {
@@ -208,16 +233,19 @@ impl Store {
       .context(error::SchemaVersionQuery)?;
 
     ensure! {
-      version == 0 || version == Self::SCHEMA_VERSION,
+      version == 0 || (migrations::OLDEST..=Self::version()).contains(&version),
       error::SchemaVersionMismatch {
         actual: version,
-        expected: Self::SCHEMA_VERSION,
+        expected: Self::version(),
+        oldest: migrations::OLDEST,
         path,
       },
     }
 
     if version == 0 {
       Self::create(&mut connection)?;
+    } else if version < Self::version() {
+      Self::migrate(&mut connection, path, version)?;
     }
 
     connection
@@ -341,12 +369,19 @@ impl Store {
   pub fn state(&self) -> &State {
     &self.state
   }
+
+  fn version() -> i64 {
+    migrations::OLDEST
+      + i64::try_from(migrations::MIGRATIONS.len()).unwrap_or_default()
+  }
 }
 
 #[cfg(test)]
 mod tests {
   use {
-    super::*, camino::Utf8PathBuf, mikage_protocol::ProjectId,
+    super::*,
+    camino::Utf8PathBuf,
+    mikage_protocol::{Probe, ProbeStatus, ProjectId},
     tempfile::TempDir,
   };
 
@@ -374,6 +409,53 @@ mod tests {
     );
 
     assert_eq!(Store::open(&path).unwrap().state(), &State::default());
+  }
+
+  #[test]
+  fn migrate() {
+    let (_dir, path) = tempdir();
+
+    let event = Event::HarnessProbed {
+      harness: "foo".parse().unwrap(),
+      probe: Probe {
+        auth: Vec::new(),
+        message: None,
+        options: Vec::new(),
+        status: ProbeStatus::Ready,
+        version: None,
+      },
+    };
+
+    Store::open(&path)
+      .unwrap()
+      .append(Timestamp::from(1), event.clone())
+      .unwrap();
+
+    let connection = Connection::open(&path).unwrap();
+
+    connection
+      .execute(
+        "UPDATE events SET event = json_remove(event, '$.probe.options')",
+        [],
+      )
+      .unwrap();
+
+    connection.pragma_update(None, "user_version", 4).unwrap();
+
+    drop(connection);
+
+    assert_eq!(
+      Store::open(&path)
+        .unwrap()
+        .records(0)
+        .unwrap()
+        .into_iter()
+        .map(|record| record.event)
+        .collect::<Vec<Event>>(),
+      [event],
+    );
+
+    assert!(Utf8PathBuf::from(format!("{path}.v4")).exists());
   }
 
   #[test]
@@ -526,13 +608,13 @@ mod tests {
       assert_eq!(
         Store::open(&path).err().unwrap().to_string(),
         format!(
-          "database `{path}` has schema version `{version}`, expected `5`: \
-          remove it to start over"
+          "database `{path}` has schema version `{version}`, but this mikage reads \
+          `4` to `5`: remove it to start over"
         ),
       );
     }
 
-    case(4);
+    case(3);
     case(6);
   }
 }

@@ -34,6 +34,17 @@ pub enum Error {
     sequence: u64,
     source: StateError,
   },
+  #[snafu(display("failed to migrate database"))]
+  Migrate {
+    backtrace: Option<Backtrace>,
+    source: rusqlite::Error,
+  },
+  #[snafu(display("failed to back up database to `{path}` before migrating"))]
+  MigrateBackup {
+    backtrace: Option<Backtrace>,
+    path: camino::Utf8PathBuf,
+    source: rusqlite::Error,
+  },
   #[snafu(display("failed to update effect outbox"))]
   Outbox {
     backtrace: Option<Backtrace>,
@@ -50,13 +61,14 @@ pub enum Error {
     source: rusqlite::Error,
   },
   #[snafu(display(
-    "database `{path}` has schema version `{actual}`, expected `{expected}`: \
-    remove it to start over"
+    "database `{path}` has schema version `{actual}`, but this mikage reads \
+    `{oldest}` to `{expected}`: remove it to start over"
   ))]
   SchemaVersionMismatch {
     actual: i64,
     backtrace: Option<Backtrace>,
     expected: i64,
+    oldest: i64,
     path: camino::Utf8PathBuf,
   },
   #[snafu(display("failed to query database schema version"))]
