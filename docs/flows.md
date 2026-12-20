@@ -3892,7 +3892,7 @@ Behaviour:
   steps and text. When it completes, the header gives way to `run-ID/fold`.
 - A finished run folds its steps, and the text the agent wrote between them,
   under `run-ID/fold` (`Worked for DURATION`); plans and the last reply stay
-  below the rule, and edits and failures stay visible. While a run is live,
+  below the rule, with no steps. While a run is live,
   steps group into summaries such as `Ran N commands` and `Explored ...`,
   with tools (`run-ID/tool-N`), file changes with line counts
   (`run-ID/change-N`) and thoughts (`run-ID/thought-N`). An open fold shows

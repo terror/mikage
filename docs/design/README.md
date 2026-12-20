@@ -67,7 +67,7 @@ logo's cheeks. In the working UI it means one thing only: *mikage needs you*.
 3. **Summary before detail.** Thoughts and tool calls are single rows in `ink.secondary`.
    While live, the active row shimmers. Once done, each says in one line what happened
    ("Thought for 4s", "Ran 3 commands · 2 reads") and its detail opens under it. When the run
-   ends, the rows fold into one line. Edits and failures never fold out of sight.
+   ends, the rows fold into one line, and the reply stands alone under it.
 4. **Your turn is the only loud thing.** Needs you outranks working, which outranks unread,
    which outranks idle. Every list (sidebar, Inbox, toasts, dock badge) sorts and weighs by that
    order.
@@ -744,7 +744,7 @@ actions" for the rest ("Changed 1 file, ran 1 command, and performed 1 other act
 of edits and reads are distinct files), and the time the run started at the right in
 `caption` `ink.tertiary`. A group row is closed by default and opens to its thoughts and
 calls on the rail, one row each, in order. A stretch with only thoughts shows its thought rows
-without a group. Only plans and the last reply sit below the rule. Edit rows and failed rows stay visible under the rule. A
+without a group. Only plans and the last reply sit below the rule. A
 run with no work items shows no summary. Failed and stopped runs never fold: the last rows
 stay so you can see where it stopped. Built from `Collapsible::new(..).ghost().arrow_end()`
 **[ok]**.
@@ -1320,7 +1320,6 @@ the tooltip.
 | Keep the reading column at 644 and let code break out to 880 | Stretch prose across the whole pane |
 | Put the user in a bubble and the agent on the page | Give the agent a bubble, an avatar or a name label |
 | Name each finished step in one line ("Thought for 4s", "Ran 3 commands") and fold the run into "Worked for 41s · 9 steps" | Leave every tool call expanded after the run ends |
-| Keep edits and failures visible under the fold | Hide what the agent changed or where it broke |
 | Use blush only for "needs you" | Use blush for running, selected, new or success |
 | Tell status by glyph, motion and a word | Tell status by colour alone, or add a new status colour |
 | Use `ink.secondary` for machinery and `ink` for content | Make tool rows as loud as the answer |
@@ -1652,4 +1651,5 @@ Three layers decide how a screen looks. A higher layer wins.
 | 2026-12-19 | Transcript | Colour is allowed in the transcript: diffs, syntax and status. |
 | 2026-12-19 | Status bar | The connection dot is green when connected, yellow while connecting and red when disconnected. |
 | 2026-12-19 | Projects | Opening a folder uses the native folder picker. |
+| 2026-12-20 | Transcript | A finished run keeps no steps under its fold, not even edits and failures; "Worked for" opens them. |
 | 2026-12-20 | Launch | Launch shows nothing for 400 ms, then the logo with a working arc and the startup phase, instead of a bare logo. |

@@ -45,21 +45,6 @@ impl<'a> Step<'a> {
     });
   }
 
-  pub(crate) fn kept(&self) -> bool {
-    matches!(
-      self,
-      Self::Tool(
-        Call {
-          kind: WorkKind::Edit,
-          ..
-        } | Call {
-          status: ToolCallStatus::Failed,
-          ..
-        }
-      )
-    )
-  }
-
   pub(crate) fn live(items: &[(usize, &Item)], running: bool) -> Option<usize> {
     if !running {
       return None;
@@ -198,11 +183,6 @@ mod tests {
     };
 
     let steps = Step::plan(&indexed, Some(5));
-
-    assert_eq!(
-      steps.iter().map(Step::kept).collect::<Vec<bool>>(),
-      [false, false, true, false, false],
-    );
 
     assert_eq!(
       steps,

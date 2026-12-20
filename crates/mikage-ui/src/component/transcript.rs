@@ -690,26 +690,6 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
     blocks.push((Block::Rule, hairline(p.line).key(format!("run-{id}/rule"))));
 
-    if !open {
-      let kept = Step::plan(&inside, None)
-        .into_iter()
-        .filter(Step::kept)
-        .collect::<Vec<Step>>();
-
-      if !kept.is_empty() {
-        blocks.push((
-          Block::Row,
-          work::steps(s, theme, id, &kept, now).key(format!("run-{id}/kept")),
-        ));
-      }
-
-      blocks.extend(
-        asked(s, theme, id)
-          .into_iter()
-          .map(|(_, row)| (Block::Row, row)),
-      );
-    }
-
     blocks.extend(indexed.iter().filter_map(|(index, item)| match item {
       Item::Message { text } if Some(*index) == last => Some((
         Block::Prose,
