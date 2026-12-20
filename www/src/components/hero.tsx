@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 
 import { Ghost } from './ghost';
+import { Tag } from './label';
+
+const HARNESSES = ['claude-code', 'codex', 'pi', 'any ACP agent'];
 
 export function Hero({ onWake }: { onWake: () => void }) {
   const [awake, setAwake] = useState(false);
@@ -27,7 +30,10 @@ export function Hero({ onWake }: { onWake: () => void }) {
   }, [onWake]);
 
   return (
-    <header className='mx-auto flex max-w-6xl flex-col items-center px-6 pt-20 pb-16 text-center'>
+    <header
+      id='top'
+      className='mx-auto flex max-w-[1120px] flex-col items-center px-5 pt-14 pb-12 text-center sm:px-6 sm:pt-[88px] sm:pb-[72px]'
+    >
       <button
         type='button'
         onClick={wake}
@@ -35,40 +41,64 @@ export function Hero({ onWake }: { onWake: () => void }) {
         className='group flex flex-col items-center'
         aria-label='Wake mikage and open the live demo'
       >
-        <Ghost size={96} awake={awake} float follow={awake} />
+        <div className='hidden sm:block'>
+          <Ghost size={112} awake={awake} float follow={awake} />
+        </div>
+        <div className='sm:hidden'>
+          <Ghost size={84} awake={awake} float follow={awake} />
+        </div>
         <span
-          className={`border-line-strong mt-5 flex h-[88px] w-[88px] flex-col justify-between rounded-[18px] border bg-gradient-to-b from-[#2a2a2a] to-[#121212] p-3 text-left shadow-[0_10px_30px_-10px_#000,inset_0_1px_0_#ffffff22] transition-transform duration-100 ${pressed ? 'translate-y-[3px] shadow-[0_4px_14px_-8px_#000,inset_0_1px_0_#ffffff22]' : 'group-hover:-translate-y-px'}`}
+          className={`border-line-strong mt-3.5 flex size-[76px] flex-col justify-between rounded-2xl border bg-gradient-to-b from-[#2a2a2a] to-[#121212] px-3 py-2.5 text-left transition-transform duration-100 sm:mt-[18px] sm:size-24 sm:rounded-[20px] sm:px-3.5 sm:py-3 ${pressed || awake ? 'translate-y-[3px] shadow-[0_4px_14px_-8px_#000,inset_0_1px_0_#ffffff22]' : 'shadow-[0_12px_32px_-10px_#000,inset_0_1px_0_#ffffff22] group-hover:-translate-y-px'}`}
         >
-          <span className='text-ink-2 self-end font-mono text-[18px]'>⌘</span>
-          <span className='text-ink font-mono text-[15px]'>K</span>
+          <span className='text-ink-2 self-end font-mono text-[16px] sm:text-[19px]'>
+            ⌘
+          </span>
+          <span className='text-ink font-mono text-[14px] sm:text-[16px]'>
+            K
+          </span>
         </span>
-        <span className='text-ink-3 mt-3 font-mono text-[12px]'>
-          {awake ? 'Press it' : 'Wake it up'}
+        <span className='text-ink-3 mt-3 font-mono text-[12px] tracking-[0.08em] uppercase sm:mt-3.5'>
+          {awake ? 'Awake. The demo is below' : 'Click to wake it'}
         </span>
       </button>
 
-      <h1 className='mt-10 max-w-4xl text-[52px] leading-[1.02] font-[540] tracking-[-0.055em] sm:text-[76px]'>
+      <h1 className='mt-9 max-w-[900px] text-[46px] leading-none font-[540] tracking-[-0.055em] sm:mt-11 sm:text-[76px]'>
         Every agent. One window.
       </h1>
-      <p className='text-ink-2 mt-6 max-w-xl text-[18px] leading-[1.65]'>
+      <p className='text-ink-2 mt-[18px] max-w-[600px] text-[16px] leading-[1.6] sm:mt-6 sm:text-[18px] sm:leading-[1.65]'>
         mikage runs Claude Code, Codex and pi side by side, each in its own
         worktree, and tells you the moment one of them needs you. Native, from
         the server to the pixels.
       </p>
 
-      <div className='mt-9 flex flex-wrap items-center justify-center gap-3 font-mono text-[13px]'>
+      <div className='mt-7 flex w-full flex-col gap-2.5 font-mono text-[14px] sm:mt-9 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center sm:gap-3 sm:text-[13px]'>
         <a
           href='#demo'
-          className='bg-ink rounded-full px-5 py-2.5 font-bold text-black transition-opacity hover:opacity-90'
+          onClick={wake}
+          className='bg-ink flex h-12 items-center justify-center gap-2.5 rounded-[10px] px-[18px] font-bold text-black transition-opacity hover:opacity-90 sm:h-auto sm:py-3'
         >
-          Try the live demo ↓
+          Try the live demo
+          <span className='hidden rounded border border-black/20 px-[5px] font-normal sm:inline'>
+            ⌘K
+          </span>
         </a>
         <a
           href='#install'
-          className='border-line-strong text-ink hover:bg-raised rounded-full border px-5 py-2.5 transition-colors'
+          className='border-line-strong hover:bg-raised flex h-12 items-center justify-center rounded-[10px] border px-[18px] transition-colors sm:h-auto sm:py-3'
         >
           Install from source
         </a>
+      </div>
+
+      <div className='mt-7 flex flex-wrap items-center justify-center gap-2.5 sm:mt-10'>
+        <span className='text-ink-3 hidden font-mono text-[12px] tracking-[0.08em] uppercase sm:inline'>
+          Runs
+        </span>
+        {HARNESSES.map((harness) => (
+          <Tag key={harness} name>
+            {harness}
+          </Tag>
+        ))}
       </div>
     </header>
   );

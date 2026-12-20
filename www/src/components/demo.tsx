@@ -28,45 +28,55 @@ export const Demo = forwardRef<
   }, []);
 
   return (
-    <section id='demo' className='mx-auto max-w-6xl scroll-mt-20 px-6'>
-      <div className='border-line bg-panel overflow-hidden rounded-xl border'>
-        <div className='relative aspect-[16/10] w-full bg-black'>
-          {source === 'app' && started && (
-            <iframe
-              ref={ref}
-              title='mikage live demo'
-              src={BASE + 'demo/index.html'}
-              className='absolute inset-0 size-full'
+    <section
+      id='demo'
+      className='mx-auto max-w-[1280px] scroll-mt-20 px-3 sm:px-6'
+    >
+      <div className='relative aspect-[16/10] w-full overflow-hidden rounded-[10px] bg-black shadow-[0_0_0_1px_#ffffff1a,0_60px_140px_-40px_#000] sm:rounded-[14px]'>
+        {source === 'app' && started && (
+          <iframe
+            ref={ref}
+            title='mikage live demo'
+            src={BASE + 'demo/index.html'}
+            className='absolute inset-0 size-full'
+          />
+        )}
+        {source === 'video' && (
+          <video
+            src={BASE + 'media/demo.mp4'}
+            poster={BASE + 'media/demo.png'}
+            autoPlay
+            muted
+            loop
+            playsInline
+            className='absolute inset-0 size-full object-cover'
+          />
+        )}
+        {source !== 'video' && !(source === 'app' && started) && (
+          <button
+            type='button'
+            onClick={onStart}
+            disabled={source !== 'app'}
+            className='group absolute inset-0 flex items-center justify-center'
+          >
+            <img
+              src={BASE + 'media/demo.png'}
+              alt='The mikage app: a sidebar of threads, a conversation and the changes panel'
+              className='absolute inset-0 size-full object-cover opacity-55 transition-opacity group-hover:opacity-45'
             />
-          )}
-          {source === 'app' && !started && (
-            <button
-              type='button'
-              onClick={onStart}
-              className='group absolute inset-0 flex items-center justify-center'
-            >
-              <img
-                src={BASE + 'media/demo.png'}
-                alt=''
-                className='absolute inset-0 size-full object-cover opacity-60 transition-opacity group-hover:opacity-40'
-              />
-              <span className='bg-ink relative rounded-full px-5 py-2.5 font-mono text-[13px] font-bold text-black'>
-                Start the app ▶
+            {source === 'app' && (
+              <span className='bg-ink relative flex items-center gap-3 rounded-xl px-[22px] py-3.5 font-mono text-[14px] font-bold text-black shadow-[0_20px_60px_#000]'>
+                ▶ Start the app
               </span>
-            </button>
-          )}
-          {source === 'video' && (
-            <video
-              src={BASE + 'media/demo.mp4'}
-              autoPlay
-              muted
-              loop
-              playsInline
-              className='absolute inset-0 size-full object-cover'
-            />
-          )}
-        </div>
+            )}
+          </button>
+        )}
       </div>
+      <p className='text-ink-3 mx-2 mt-3.5 text-center text-[13px] leading-[1.5] sm:mt-5 sm:text-[14px]'>
+        {source === 'video'
+          ? 'A recording of the real app.'
+          : 'The real app, compiled to WebAssembly. Only the agents are scripted.'}
+      </p>
     </section>
   );
 });

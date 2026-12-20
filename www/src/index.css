@@ -12,11 +12,11 @@
   --color-line: #ffffff1a;
   --color-line-strong: #ffffff2e;
   --color-ink: #f2f2ef;
-  --color-ink-2: #f2f2efa3;
-  --color-ink-3: #f2f2ef66;
+  --color-ink-2: #a3a3a3;
+  --color-ink-3: #8f8f8f;
+  --color-soft: #c8c8c6;
+  --color-tag: #1a1a1a;
   --color-cheek: #ff8fa3;
-  --color-add: #7fcf9a;
-  --color-del: #f0928a;
   --animate-bob: bob 4.8s ease-in-out infinite;
   --animate-spin-slow: spin 1.6s linear infinite;
 }

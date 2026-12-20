@@ -1,21 +1,24 @@
 import { useState } from 'react';
 
-import { Label } from './label';
+import { Keys, Label } from './label';
 
 const TABS = [
   {
     name: 'From source',
-    note: 'Needs Rust and just, plus an agent CLI: claude, codex or pi.',
+    note: 'Clone, build, open. The app starts its own local server.',
+    shell: true,
     code: 'git clone https://github.com/terror/mikage\ncd mikage\njust app',
   },
   {
     name: 'Add an agent',
     note: 'Any Agent Client Protocol agent, in <data>/harnesses.toml.',
+    shell: false,
     code: '[my-agent]\nprogram = "my-agent"\nargs = ["--acp"]',
   },
   {
     name: 'From the terminal',
     note: 'The same server, driven from a shell.',
+    shell: true,
     code: 'mikage thread new "Fix flaky test"\nmikage thread send <thread> "Make it pass"\nmikage thread watch <thread>',
   },
 ];
@@ -33,42 +36,52 @@ export function Install() {
   };
 
   return (
-    <section id='install' className='mx-auto max-w-3xl scroll-mt-20 px-6 pt-28'>
-      <div className='text-center'>
+    <section
+      id='install'
+      className='mx-auto grid max-w-[1120px] scroll-mt-20 items-start gap-6 px-5 pt-20 sm:px-6 sm:pt-32 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] md:gap-12'
+    >
+      <div>
         <Label>Install</Label>
-        <h2 className='mt-4 text-[40px] font-[540] tracking-[-0.045em]'>
+        <h2 className='mt-3 text-[36px] leading-[1.05] font-[540] tracking-[-0.05em] sm:mt-4 sm:text-[54px] sm:leading-[1.02] sm:tracking-[-0.055em]'>
           Run it tonight.
         </h2>
+        <p className='text-ink-2 mt-[18px] text-[16px] leading-[1.65]'>
+          Needs Rust and just, plus an agent CLI: claude, codex or pi. macOS
+          first; Linux builds from the same source.
+        </p>
       </div>
-      <div className='border-line bg-panel mx-auto mt-8 inline-flex w-full justify-center gap-1 rounded-xl border p-1 font-mono text-[13px]'>
-        {TABS.map((item, index) => (
-          <button
-            key={item.name}
-            type='button'
-            onClick={() => setTab(index)}
-            className={`flex-1 rounded-lg px-3 py-2 transition-colors ${index === tab ? 'bg-raised text-ink' : 'text-ink-3 hover:text-ink-2'}`}
-          >
-            {item.name}
-          </button>
-        ))}
-      </div>
-      <div className='border-line mt-3 overflow-hidden rounded-xl border'>
-        <div className='border-line flex items-center justify-between border-b px-5 py-3'>
+      <div className='border-line overflow-hidden rounded-[14px] border'>
+        <div className='border-line flex overflow-x-auto border-b font-mono text-[13px] whitespace-nowrap sm:grid sm:grid-cols-3'>
+          {TABS.map((item, index) => (
+            <button
+              key={item.name}
+              type='button'
+              onClick={() => setTab(index)}
+              className={`border-line border-r px-3.5 py-[13px] transition-colors last:border-r-0 ${index === tab ? 'bg-panel text-ink shadow-[inset_0_-2px_0_#ff8fa3]' : 'text-ink-3 hover:text-ink-2'}`}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+        <div className='border-line flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5'>
           <span className='text-ink-3 text-[13px]'>{current.note}</span>
           <button
             type='button'
             onClick={copy}
-            className='text-ink-2 hover:text-ink font-mono text-[12px]'
+            className='text-ink-2 hover:text-ink flex shrink-0 items-center gap-1.5 font-mono text-[12px]'
           >
             {copied ? 'Copied' : 'Copy'}
+            <span className='hidden sm:inline-flex'>
+              <Keys keys={['⌘', 'C']} />
+            </span>
           </button>
         </div>
-        <pre className='bg-black px-5 py-4 font-mono text-[14px] leading-[1.8]'>
+        <pre className='min-h-[120px] overflow-x-auto bg-black p-4 font-mono text-[13px] leading-[1.85] sm:p-5 sm:text-[14px]'>
           {current.code.split('\n').map((line) => (
             <div key={line}>
-              <span className='text-ink-3 select-none'>
-                {tab === 1 ? '' : '$ '}
-              </span>
+              {current.shell && (
+                <span className='text-ink-3 select-none'>$ </span>
+              )}
               {line}
             </div>
           ))}
