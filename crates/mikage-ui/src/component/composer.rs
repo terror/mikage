@@ -15,9 +15,8 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 
   let shown = s.approval().is_some();
 
-  let strip = match (shown, pending, running) {
-    (false, Some(_), _) => Some(held(theme)),
-    (false, None, Some(run)) => Some(strip(s, theme, run, now)),
+  let strip = match (shown, pending) {
+    (false, Some(_)) => Some(held(theme)),
     _ => worktree(s, theme).or_else(|| notice(s, theme)),
   };
 
@@ -38,24 +37,12 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     card = card.child(strip).child(hairline(p.line));
   }
 
-  let (options, config) = s.options();
-
-  let below =
-    picker::mode(theme, "mode", (s.active(), options, &config)).map(|mode| {
-      row()
-        .w_full()
-        .pt(space::SPACE_1)
-        .px(space::SPACE_2)
-        .child(el().grow(1.0))
-        .child(mode)
-    });
-
   col()
     .w_full()
     .children(menu(s, theme))
     .children(thread.and_then(|thread| queued(s, theme, thread)))
     .child(card.child(face))
-    .children(below)
+    .children(thread.is_none().then(|| options(s, theme)))
 }
 
 fn attach(theme: &Theme) -> El {
@@ -130,10 +117,10 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let draft = !s.composer.text.trim().is_empty();
 
-  let placeholder = match (s.offline(), running) {
-    (true, _) => "Offline. Your draft is kept.",
-    (false, Some(_)) => "Running · esc to stop",
-    (false, None) => PLACEHOLDER,
+  let placeholder = if s.offline() {
+    "Offline. Your draft is kept."
+  } else {
+    PLACEHOLDER
   };
 
   let attachments = (!s.attachments.is_empty()).then(|| {
@@ -242,7 +229,6 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .gap(space::SPACE_1_5)
         .center_y()
         .children((!cfg!(target_arch = "wasm32")).then(|| attach(theme)))
-        .children(branch(s, theme))
         .child(el().key("toolbar-spacer").grow(1.0))
         .children(running.map(|_| {
           text(follow_up)
@@ -254,6 +240,14 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
             .min_w(0.0)
         }))
         .child(picker::picker(s, theme))
+        .children(s.thread().and_then(|_| {
+          permissions::permissions(
+            s,
+            theme,
+            typography::UI_STRONG,
+            p.ink_secondary,
+          )
+        }))
         .child(send(theme, state, running, s.send_key).key("send")),
     )
 }
@@ -481,6 +475,46 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
+fn options(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let worktree = s
+    .hero()
+    .filter(|project| s.model.scratch() != Some(*project))
+    .map(|_| {
+      row()
+        .key("checkout")
+        .h(28.0)
+        .px(space::SPACE_2_5)
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .help("Each thread runs in its own worktree")
+        .child(icon(&glyph::FOLDER, 12.0).color(p.ink_tertiary))
+        .child(
+          text("New worktree")
+            .font(typography::UI)
+            .color(p.ink_tertiary),
+        )
+    });
+
+  row()
+    .key("hero-options")
+    .w_full()
+    .pt(space::SPACE_1_5)
+    .px(space::SPACE_1_5)
+    .gap(space::SPACE_1)
+    .center_y()
+    .children(worktree)
+    .child(el().grow(1.0))
+    .children(branch(s, theme))
+    .children(permissions::permissions(
+      s,
+      theme,
+      typography::UI,
+      p.ink_tertiary,
+    ))
+}
+
 fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   let p = theme.palette;
 
@@ -642,101 +676,6 @@ fn send(
       .help("Stopping…")
       .child(square()),
   }
-}
-
-fn strip(s: &State, theme: &Theme, run: RunId, now: i64) -> El {
-  let p = theme.palette;
-
-  let data = &s.model.runs()[&run];
-
-  let items = s.streams.get(&run).unwrap_or(&data.transcript).items();
-
-  let elapsed = s
-    .timings
-    .get(&run)
-    .map(|timing| timing.elapsed(now).clock());
-
-  let thinking = matches!(items.last(), Some(Item::Thought { .. }) | None);
-
-  let latest = items.iter().rev().find_map(|item| match item {
-    Item::ToolCall { title, .. } => Some(title.clone()),
-    _ => None,
-  });
-
-  let mut strip = row()
-    .key("strip")
-    .w_full()
-    .h(32.0)
-    .px(14.0)
-    .gap(space::SPACE_2)
-    .center_y()
-    .child(status_glyph::status_glyph(theme, Status::Working));
-
-  let dot = || text("·").font(typography::UI).color(p.ink_tertiary);
-
-  let ignored = s.ignored(run, now);
-
-  if s.stopping(run, now) || ignored {
-    strip = strip.child(
-      text(if ignored {
-        "Not responding to stop"
-      } else {
-        "Stopping…"
-      })
-      .font(typography::UI)
-      .color(p.ink_secondary),
-    );
-  } else {
-    strip = strip.child(shimmer::shimmer(
-      theme,
-      "status",
-      if thinking { "Thinking" } else { "Working" },
-      typography::UI,
-    ));
-  }
-
-  if let Some(elapsed) = elapsed {
-    strip = strip.child(dot()).child(
-      text(elapsed)
-        .font(typography::MONO_SM)
-        .color(p.ink_tertiary),
-    );
-  }
-
-  if !thinking && let Some(latest) = latest {
-    strip = strip.child(dot()).child(
-      text(latest)
-        .font(typography::UI)
-        .color(p.ink_secondary)
-        .truncate_fade()
-        .shrink()
-        .min_w(0.0),
-    );
-  }
-
-  strip = strip.child(el().grow(1.0));
-
-  if ignored {
-    return strip.child(
-      Button::new("force-stop", "Force stop")
-        .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Danger)
-        .build(theme)
-        .on_press(move |s: &mut State| s.force_stop(run)),
-    );
-  }
-
-  strip.child(
-    row()
-      .gap(space::SPACE_1_5)
-      .center_y()
-      .child(keycap::keycap(theme, &["esc"]))
-      .child(
-        text("to stop")
-          .font(typography::CAPTION)
-          .color(p.ink_tertiary),
-      ),
-  )
 }
 
 fn submit(s: &mut State, tx: &mut Tx) {

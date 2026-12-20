@@ -35,7 +35,7 @@ impl ConfigOption {
     self.category.as_deref() == Some("mode")
   }
 
-  fn rank(mode: &str) -> Option<u8> {
+  pub fn rank(mode: &str) -> Option<u8> {
     match mode {
       "plan" => Some(0),
       "default" | "manual" | "read-only" => Some(1),

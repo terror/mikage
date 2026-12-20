@@ -2685,8 +2685,10 @@ Coverage:
 **`app.hero`** Start a thread in a project.
 
 Behaviour: selecting a project (or the first project when nothing is selected)
-shows `hero`: `What should we build in NAME?`, the composer, and the project's
-three most recent threads (`recent-ID`). ⌘N, the sidebar's `new-thread` row and
+shows `hero`: `What should we build in NAME?`, the composer, and under it
+`hero-options`: `checkout` (`New worktree`, as every thread gets its own),
+`branch` (`app.composer.branch`) and `permissions`
+(`app.composer.permissions`). ⌘N, the sidebar's `new-thread` row and
 the `New thread` action select the current project's hero; with no project the
 row opens a thread without one (`app.project.open`).
 
@@ -2834,14 +2836,44 @@ Coverage:
 
 **`app.composer.branch`** Pick the base for a new thread.
 
-Behaviour: on the hero, `branch` shows the current branch and opens a menu of up
-to 40 branches from `project.branches`; choosing one sets the base for the next
+Behaviour: on the hero, `branch`, under the composer, shows the current branch
+and opens a menu of up to 40 branches from `project.branches`; choosing one sets the base for the next
 thread. The choice is cleared when the selection changes.
 
 Verify: UI script: click `branch`, click a branch row, submit; `t list --json`
 shows `base` at that branch's commit.
 
 Coverage: none.
+
+**`app.composer.permissions`** Choose how much the agent may do unasked.
+
+Behaviour:
+
+- `permissions` shows the harness's `mode` option (`harness.config`) under
+  one of four names, by the mode's rank (`task.delegate`): `Supervised`
+  (`default`, `manual`, `read-only`), `Auto-accept edits` (`acceptEdits`,
+  `workspace-write`), `Auto` (`agent`, `auto`) and `Full access`
+  (`agent-full-access`, `build`, `bypassPermissions`). Any other mode, such
+  as `plan`, shows the harness's own name for it. Without a `mode` option
+  there is no button.
+- In a thread it sits in the composer footer, beside the model; on the hero
+  it sits under the composer (`app.hero`).
+- It opens `permissions-menu`: `Permissions`, one segment per name
+  (`permission-supervised`, `permission-auto-accept-edits`,
+  `permission-auto`, `permission-full-access`), and the chosen one's
+  description. A segment picks the first of the harness's modes with that
+  rank, like a choice in the picker (`app.picker`); a segment the harness
+  has no mode for is dimmed and does nothing. Escape or `permissions-scrim`
+  closes it.
+
+Verify: `--scene permissions`; or UI script: in a thread, tap `permissions`,
+then `permission-full-access`; `t list --json` shows `config` with `mode`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::permissions`
+- `crates/mikage-ui/src/component/permission.rs::of`
+- `crates/mikage-ui/src/component/permission.rs::value`
 
 **`app.composer.slash`** Complete commands and files.
 
@@ -2863,13 +2895,13 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::completions`
 
-**`app.composer.strip`** Show run status and harness problems.
+**`app.composer.strip`** Show harness problems and a held approval.
 
 Behaviour:
 
-- While the thread works, `strip` shows `Working` or `Thinking`, the elapsed
-  time, the latest tool, and `esc to stop`; while it waits, `Waiting for you`
-  and a review button. The composer placeholder becomes `Running · esc to stop`.
+- While an approval is held back, `strip` shows `Waiting for you` and a
+  review button. A working run shows nothing here: its status is in the
+  transcript (`app.transcript`), and the placeholder stays the same.
 - `notice` shows, from the harness probe and with the harness's label,
   `Sign in to NAME` (`unauthenticated`), `NAME is not installed`
   (`missing`), `NAME is unavailable` (`error`), `NAME needs attention`
@@ -2883,14 +2915,12 @@ Behaviour:
   gets `notice-sign-in` (`harness.sign-in`). `worktree-notice` shows
   `Creating worktree`, `Setting up` or `Worktree setup failed`.
 
-Verify: `--scene thinking`; `--scene signed-out`; UI script against a fake
-harness that is not signed in.
+Verify: `--scene approval-held`; `--scene signed-out`; UI script against a
+fake harness that is not signed in.
 
 Coverage:
 
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
-- `crates/mikage-ui/src/component/activity.rs::label`
-- `crates/mikage-ui/src/component/elapsed.rs::clock`
 
 **`app.stop`** Stop a run.
 
@@ -2899,10 +2929,11 @@ Behaviour:
 - Escape (when the picker is closed, the composer is empty and `path` is not
   focused), `stop` and the stop state of `send` send `stop` for the
   thread's running run, which cancels it and pauses the runs queued behind it
-  (`run.cancel`, `run.resume`). The button and `strip` show `Stopping…` for
-  up to 10 seconds or until the run ends; a failed stop clears it.
-- If the run is still running 10 seconds after the stop, `strip` reads `Not
-  responding to stop` and offers `force-stop` (`Force stop`), which ends the
+  (`run.cancel`, `run.resume`). The button and the run's `run-ID/working`
+  header show `Stopping…` for up to 10 seconds or until the run ends; a
+  failed stop clears it.
+- If the run is still running 10 seconds after the stop, `run-ID/working`
+  reads `Not responding to stop` and offers `force-stop` (`Force stop`), which ends the
   run's session (`harness.session-end`): the run fails with `session ended`
   and the queue stays paused. Stop can be pressed again meanwhile.
 
@@ -3262,6 +3293,10 @@ Behaviour:
   Markdown; agent-sent runs show `From TITLE`; task runs show the task line
   and the result. A prompt of about 16 wrapped lines or more clips with a fade
   and `run-ID/more` toggles `Show full message` and `Show less`.
+- A running run starts with `run-ID/working`, `Working for DURATION` ticking
+  each second, over a rule (`app.stop` words it while stopping); then
+  `run-ID/thinking` (`Thinking`) until the agent's first output, and its live
+  steps and text. When it completes, the header gives way to `run-ID/fold`.
 - A finished run folds its steps, and the text the agent wrote between them,
   under `run-ID/fold` (`Worked for DURATION`); plans and the last reply stay
   below the rule, and edits and failures stay visible. Steps group into

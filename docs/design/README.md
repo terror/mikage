@@ -113,10 +113,10 @@ Copy for common states:
 
 | State | Where | Copy |
 |---|---|---|
-| Run working | status strip | Working · 0:41 · Read crates/mikage-ui/src/view.rs |
-| Run thinking | status strip | Thinking · 0:06 |
+| Run working | run header | Working for 41s |
+| Run thinking | live row | Thinking |
 | Waiting on approval | status strip, row tooltip | Waiting for you |
-| Stopping | status strip | Stopping… |
+| Stopping | run header | Stopping… |
 | Finished run | work summary | Worked for 41s · 9 steps |
 | Thought | work row | Thought for 12s (or "Thought" when no time is known) |
 | Finished tool calls | summary row | Ran 3 commands · 2 reads, 1 search |
@@ -127,7 +127,6 @@ Copy for common states:
 | Offline | banner | Lost connection to the mikage server. Retrying in 4s. |
 | Composer, new thread | placeholder | Describe a task |
 | Composer, idle thread | placeholder | Reply |
-| Composer, running | placeholder | Running · esc to stop |
 | Composer, closed thread | placeholder | This thread is closed |
 | Composer, offline | placeholder | Offline. Your draft is kept. |
 | Inbox, nothing going on | empty state | All quiet. Nothing running, nothing waiting. |
@@ -410,7 +409,9 @@ column on each side so the editor's text lines up with the prose. Bottom to top:
 
 1. **Composer** (always). Its one surface shows the editor, or the approval while one is
    pending (9.11).
-2. **Status strip**, attached to the composer's top edge as one surface while a run is live.
+2. **Status strip**, attached to the composer's top edge as one surface while there is a
+   harness notice, worktree progress or a held approval (9.9). A working run never shows here:
+   its status is the run's header in the transcript (10.4).
 3. **Queued list**, the thread's queued prompts oldest first, 8 above the composer and inset
    12: rows 28 tall with a hollow `ink.tertiary` ring, "Queued" in `caption`
    `ink.secondary`, the prompt's first line in `ui` `ink` (`truncate_fade`) and a 24 ×
@@ -619,8 +620,8 @@ mikage / Fix flaky reconnect test ⌄           ⎇ fix-reconnect   +12 −3   �
   480 tall, then it scrolls inside.
 - Streaming (`motion.stream`): each word fades in over 180ms as it lands and the growing
   bottom edge feathers over 24, so text arrives without jumps **[ok]**. No caret and no
-  per-character motion; the live state is told by the status strip and the shimmering work
-  row, not by the prose. Under Reduce Motion pass `reveal(0.0)`: words appear at once.
+  per-character motion; the live state is told by the run's "Working for" header and the
+  shimmering work row, not by the prose. Under Reduce Motion pass `reveal(0.0)`: words appear at once.
 
 ### 9.6 Work group
 
@@ -734,18 +735,18 @@ Replaces the run footer when `RunState::Failed { message }`.
 
 32 tall, attached to the top of the composer as one surface (`surface.float`, one
 `shadow.float`, top corners `radius-2xl`, a 1pt `line` seam between strip and editor).
-Padding 0×14. When its words change in place (Thinking to Working, Working to Stopping…), the
-old words hand off to the new (`motion.handoff`).
+Padding 0×14. It carries what blocks or explains the next send, never a run's progress.
 
-- Working: arc glyph · "Working" shimmering in `ui` · elapsed in `mono-sm` `ink.tertiary` ·
-  latest step title in `ui` `ink.secondary`, `truncate_fade`. Right: "esc" keycap + "to stop"
-  in `caption` `ink.tertiary`.
-- Thinking: "Thinking" instead of "Working", no step title.
-- Stopping: "Stopping…" static, no shimmer, until the run state lands.
+- Harness notice: status glyph · title in `ui` · detail in `caption` `ink.tertiary` · Sign in,
+  Refresh, Open provider setup.
+- Worktree: arc glyph · "Creating worktree" or "Setting up" (command in `mono-sm`), or
+  "Worktree setup failed".
 - Waiting: hidden while the composer shows the approval. When the approval is held back
   (focus safety, 9.11): ringed blush dot + "Waiting for you" + "⌘⇧A to review" (no shimmer:
   the agent is not working).
-- Enter and exit with `motion.settle` (height and fade). Hidden when idle.
+- A working run is not shown here: the run's header in the transcript reads "Working for 12s"
+  (10.4), and Escape and the Stop button stop it. Enter and exit with `motion.settle` (height
+  and fade). Hidden otherwise.
 
 ### 9.10 Composer
 
@@ -762,9 +763,10 @@ old words hand off to the new (`motion.handoff`).
 - Editor: `TextArea::new(&s.draft).auto_grow(1, 10).plain()` **[ok]**, `body` `ink`, padding
   14 top, 12 sides, so typed text starts where the prose does; Return sends, Shift+Return inserts a newline (TextArea default) **[ok]**.
   Placeholder in `ink.tertiary` from the copy table in section 3.
-- Footer row: 40 tall, padding 0 8 8 8, 6 gaps. Left: harness chip, then worktree chip (on
-  new threads: "New worktree from main" **[protocol]**). Right: "↩" keycap in `ink.tertiary`
-  while the draft has text, then the send button.
+- Footer row: 40 tall, padding 0 8 8 8, 6 gaps. Left: attach. Right: while a run works,
+  "Enter to queue · ⌘Enter to steer" in `caption` `ink.tertiary`; the model chip (harness
+  mark, model and effort, "Opus 5.5 High"); in a thread, the permission chip; then the send
+  button. The placeholder never changes while a run works.
 - Height: 82 at one line (14 + 22 + 6 + 40), growing 22 a line to 300, then the editor scrolls.
   Growth on `motion.reflow`.
 - Focus: no ring on the field; the card's ring turns `focus` while the editor has focus.
@@ -819,8 +821,15 @@ divided by `line`: a 44 rail, a 316 model list and a 192 Reasoning column, 346 t
   providers…", then on the right "Set as default" (hero only) and the mode chip with a 12
   up chevron.
 
-**Worktree chip.** 28 tall, ghost, ⎇ + name in `mono-sm` `ink.secondary`; read-only in a thread
-(click copies the path).
+**Permission chip.** 28 tall, `radius-md`, ghost: a 14 glyph + the mode in `ui-strong`
+`ink.secondary` (on the hero, `ui` `ink.tertiary` in the row under the card). The harness's
+`mode` option shows under four names by rank: Supervised (lock), Auto-accept edits (pencil),
+Auto (shield with a check) and Full access (shield struck through); any other mode keeps the
+harness's own name. It opens a 264 popover above it (`surface.float`, `radius-lg`,
+`shadow.pop`, padding 12): "Permissions" in `caption` `ink.secondary`, a four-way segmented
+control (28 tall segments in a 1pt `line` ring, the chosen one `fill.selected`, one the
+harness lacks at 40%), then the chosen name in `ui-strong` and its one-line description in
+`caption` `ink.secondary`.
 
 ### 9.11 Approval
 
@@ -1084,14 +1093,13 @@ The default view when nothing is selected, using the last project.
 - Headline in `display` `ink.strong`, centred: "What should we build in **mikage**?" The
   project name is an inline picker with a 1pt dotted underline in `ink.tertiary` **[verify]**
   (fallback: solid underline in `line.strong`). Its top sits at 34% of the pane height.
-- Composer centred 20 below, column width, placeholder "Describe a task", footer chips: harness
-  and "New worktree from main".
-- 24 below the composer: "Recents" in `label` `ink.tertiary`, then up to 3 thread rows
-  (same component as the sidebar, 30 tall) so the screen doubles as "continue where you left off".
+- Composer centred 20 below, column width, placeholder "Ask anything. @ files, / commands",
+  footer: attach, model chip, send.
+- 6 below the card, a quiet row in `ui` `ink.tertiary`: folder + "New worktree" on the left;
+  the branch chip (⎇ main) and the permission chip on the right. Nothing else under it.
 - On first send the composer moves to the dock with `motion.morph`
-  (`El::matched("composer").matched_motion(..)` **[verify]**) while the headline and recents
-  fade out on the `motion.fade` exit. Fallback:
-  cross-fade over 0.3s.
+  (`El::matched("composer").matched_motion(..)` **[verify]**) while the headline and the row
+  under the card fade out on the `motion.fade` exit. Fallback: cross-fade over 0.3s.
 
 ### 10.3 Thread
 
@@ -1101,7 +1109,10 @@ Header, transcript of runs (7.3), composer stack (7.4). The latest run's footer 
 
 The last run's work group is open and live: rows appear on `transition_motion` **[ok]**, the
 newest in-progress row shimmers, the thinking row shows its preview, the answer streams under
-the rows, the status strip sits on the composer, and the send button is Stop. The transcript
+the rows, and the send button is Stop. The run opens with "Working for 12s" in `body`
+`ink.secondary` (ticking each second, "Stopping…" or "Not responding to stop" with Force stop
+after a stop) over a 1pt rule, the same place "Worked for 12s ›" takes when it finishes; until
+the agent's first output a shimmering "Thinking" row sits under the rule. The transcript
 is a growth stack and the live answer a streaming row (`motion.stream`), so rows ease in and
 words fade in behind a feathered edge.
 

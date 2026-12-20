@@ -588,7 +588,8 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
   let elapsed = s.timings.get(&id).map(|timing| timing.elapsed(now));
 
-  let row_first = folds || !matches!(items.first(), Some(Item::Message { .. }));
+  let row_first =
+    folds || running || !matches!(items.first(), Some(Item::Message { .. }));
 
   let mut body = col()
     .w_full()
@@ -680,7 +681,42 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         .children(answers),
     );
   } else {
-    body = body.children(flow(s, theme, id, &indexed, last, running, now));
+    if running {
+      body = body.child(working(s, theme, id, elapsed, now)).child(
+        hairline(p.line)
+          .key(format!("run-{id}/rule"))
+          .mt(space::SPACE_1),
+      );
+
+      if items.is_empty() {
+        body = body.child(
+          row()
+            .key(format!("run-{id}/thinking"))
+            .h(work::ROW)
+            .mt(space::SPACE_2)
+            .center_y()
+            .child(shimmer::shimmer(
+              theme,
+              "thinking",
+              "Thinking",
+              typography::BODY,
+            )),
+        );
+      }
+    }
+
+    body = body.children(
+      flow(s, theme, id, &indexed, last, running, now)
+        .into_iter()
+        .enumerate()
+        .map(|(n, el)| {
+          if running && n == 0 {
+            el.mt(space::SPACE_2)
+          } else {
+            el
+          }
+        }),
+    );
 
     if running
       && let Some((_, approval)) = s
@@ -1005,6 +1041,45 @@ const LINE: usize = 64;
 const LONG: usize = 16;
 
 const SHOWN: usize = 7;
+
+fn working(
+  s: &State,
+  theme: &Theme,
+  id: RunId,
+  elapsed: Option<Elapsed>,
+  now: i64,
+) -> El {
+  let ignored = s.ignored(id, now);
+
+  let label = if ignored {
+    "Not responding to stop".to_owned()
+  } else if s.stopping(id, now) {
+    "Stopping…".to_owned()
+  } else {
+    elapsed.map_or_else(
+      || "Working".to_owned(),
+      |elapsed| format!("Working for {}", elapsed.prose()),
+    )
+  };
+
+  row()
+    .key(format!("run-{id}/working"))
+    .h(work::ROW)
+    .gap(space::SPACE_2)
+    .center_y()
+    .child(
+      text(label)
+        .font(typography::BODY)
+        .color(theme.palette.ink_secondary),
+    )
+    .children(ignored.then(|| {
+      Button::new("force-stop", "Force stop")
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Danger)
+        .build(theme)
+        .on_press(move |s: &mut State| s.force_stop(id))
+    }))
+}
 
 #[cfg(test)]
 mod tests {

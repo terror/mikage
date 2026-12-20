@@ -4,7 +4,7 @@ const LANE: f32 = 16.0;
 
 const LINES: usize = 12;
 
-const ROW: f32 = 24.0;
+pub(crate) const ROW: f32 = 24.0;
 
 pub(crate) const ROW_AIR: f32 = (ROW - typography::BODY.line_height) / 2.0;
 

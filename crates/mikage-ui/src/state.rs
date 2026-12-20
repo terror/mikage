@@ -57,6 +57,7 @@ pub(crate) struct State {
   pub(crate) model: mikage_protocol::State,
   pub(crate) page: Option<Page>,
   pub(crate) palette: Visibility,
+  pub(crate) permissions: Visibility,
   pub(crate) pick: Highlight,
   pub(crate) picker: bool,
   #[cfg(not(target_arch = "wasm32"))]
@@ -1362,6 +1363,7 @@ impl State {
       model: mikage_protocol::State::default(),
       page: None,
       palette: Visibility::Hidden,
+      permissions: Visibility::Hidden,
       pick: Highlight::default(),
       picker: false,
       #[cfg(not(target_arch = "wasm32"))]
@@ -2261,6 +2263,7 @@ impl State {
     self.base = None;
     self.find = None;
     self.cursor = 0;
+    self.permissions = Visibility::Hidden;
     self.picker = false;
     self.review = false;
 

@@ -110,37 +110,13 @@ pub(crate) fn hero(
   project: ProjectId,
   now: i64,
 ) -> El {
-  let p = theme.palette;
-
-  let recent = s.threads(project);
-
-  let mut content = col()
+  let content = col()
     .key("hero")
     .w_full()
     .max_w(composer::WIDTH)
     .items_center()
     .child(heading(s, theme, project))
     .child(composer::composer(s, theme, now).mt(space::SPACE_5));
-
-  if !recent.is_empty() {
-    content = content.child(
-      col()
-        .w_full()
-        .mt(space::SPACE_6)
-        .px(space::SPACE_3)
-        .gap(space::SPACE_0_5)
-        .child(
-          text("Recents")
-            .font(typography::LABEL)
-            .color(p.ink_tertiary)
-            .px(space::SPACE_2)
-            .pb(space::SPACE_1_5),
-        )
-        .children(recent.into_iter().take(3).map(|(thread, status)| {
-          sidebar::thread_row(s, theme, "recent", thread, status, now)
-        })),
-    );
-  }
 
   col()
     .w_full()

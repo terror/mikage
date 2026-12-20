@@ -122,6 +122,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette", |s| detached(s, palette)),
   ("palette-projects", |s| detached(s, palette_projects)),
   ("paused", |s| detached(s, paused)),
+  ("permissions", |s| detached(s, permissions)),
   ("picker", |s| detached(s, picker)),
   ("picker-setup", |s| detached(s, picker_setup)),
   ("providers", |s| detached(s, providers)),
@@ -489,6 +490,11 @@ pub(crate) fn paused(s: &mut State) {
   apply(s, &Event::QueuePaused { thread });
 
   s.composer = TextEdit::default();
+}
+
+pub(crate) fn permissions(s: &mut State) {
+  hero(s);
+  s.permissions = Visibility::Shown;
 }
 
 pub(crate) fn picker(s: &mut State) {
@@ -1224,6 +1230,8 @@ fn populate(s: &mut State) -> Demo {
     name: name.parse().unwrap(),
   })
   .collect();
+
+  probed(s);
 
   let mikage = ProjectId::generate();
 

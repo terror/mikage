@@ -112,6 +112,11 @@ fn escape(s: &mut State, now: i64) -> bool {
     return true;
   }
 
+  if s.permissions == Visibility::Shown {
+    s.permissions = Visibility::Hidden;
+    return true;
+  }
+
   if s.commit_push.is_some() {
     s.commit_push = None;
     return true;
@@ -687,6 +692,40 @@ mod tests {
     case(Key::Enter, false, false, true);
     case(Key::Enter, false, true, false);
     case(Key::Enter, true, false, true);
+  }
+
+  #[test]
+  fn permissions() {
+    let mut state = State::new();
+
+    scene::queued(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let requests = state::tests::recorded(&mut state);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "permissions");
+
+    assert_ne!(runtime.find("permission-auto"), None);
+
+    press(&mut runtime, "permission-auto");
+
+    press(&mut runtime, "permission-full-access");
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Configure {
+        option: "mode".into(),
+        thread,
+        value: "bypassPermissions".into(),
+      }],
+    );
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
+
+    assert_eq!(runtime.state.permissions, Visibility::Hidden);
   }
 
   #[test]

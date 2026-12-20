@@ -27,6 +27,8 @@ pub(crate) mod keycap;
 pub(crate) mod layout;
 pub(crate) mod palette;
 pub(crate) mod part;
+pub(crate) mod permission;
+pub(crate) mod permissions;
 pub(crate) mod picker;
 pub(crate) mod plan;
 pub(crate) mod providers;
