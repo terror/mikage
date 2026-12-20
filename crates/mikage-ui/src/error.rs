@@ -31,6 +31,17 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
+  #[snafu(display("failed to open a terminal"))]
+  PtyOpen {
+    backtrace: Option<Backtrace>,
+    source: Box<dyn std::error::Error + Send + Sync>,
+  },
+  #[snafu(display("failed to start a shell in `{cwd}`"))]
+  PtySpawn {
+    backtrace: Option<Backtrace>,
+    cwd: Utf8PathBuf,
+    source: Box<dyn std::error::Error + Send + Sync>,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

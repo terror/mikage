@@ -23,6 +23,7 @@ pub(crate) struct State {
   pub(crate) details: Visibility,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
+  pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) editor: usize,
   pub(crate) editors: Vec<Editor>,
   pub(crate) error: Option<String>,
@@ -53,6 +54,7 @@ pub(crate) struct State {
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) tab: Option<HarnessName>,
+  pub(crate) terminal: Option<u32>,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
@@ -63,6 +65,12 @@ impl State {
   pub(crate) const COPIED: i64 = 1_000;
 
   const LOST: &str = "Lost connection to the mikage server.";
+
+  pub(crate) fn activate_terminal(&mut self, id: u32) {
+    if let Some(drawer) = self.drawer_mut() {
+      drawer.activate(id);
+    }
+  }
 
   pub(crate) fn active(&self) -> HarnessName {
     self.locked().unwrap_or(&self.harness).clone()
@@ -276,6 +284,14 @@ impl State {
     self.palette = Visibility::Hidden;
   }
 
+  pub(crate) fn close_terminal(&mut self, id: u32) -> Option<u32> {
+    let drawer = self.drawer_mut()?;
+
+    drawer.close(id);
+
+    (drawer.visibility == Visibility::Shown).then_some(drawer.active)
+  }
+
   pub(crate) fn commit(&mut self, message: Option<String>, push: bool) {
     let Some(thread) = self.thread() else {
       return;
@@ -392,6 +408,18 @@ impl State {
       .is_some_and(|(copied, at)| copied == key && now - at < Self::COPIED)
   }
 
+  pub(crate) fn drawer(&self) -> Option<&Drawer> {
+    self
+      .thread()
+      .and_then(|thread| self.drawers.get(&thread))
+      .filter(|drawer| drawer.visibility == Visibility::Shown)
+  }
+
+  fn drawer_mut(&mut self) -> Option<&mut Drawer> {
+    let thread = self.thread()?;
+    self.drawers.get_mut(&thread)
+  }
+
   pub(crate) fn edit(&mut self, prompt: &str) {
     self.composer = TextEdit::new(prompt);
   }
@@ -496,12 +524,31 @@ impl State {
     self.view();
   }
 
+  pub(crate) fn focus_terminal(&mut self, id: u32, focused: bool) {
+    if focused {
+      self.terminal = Some(id);
+
+      if let Some(drawer) = self.drawer_mut() {
+        drawer.activate(id);
+      }
+    } else if self.terminal == Some(id) {
+      self.terminal = None;
+    }
+  }
+
   pub(crate) fn hero(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::None => self.projects().first().copied(),
       Selection::Project(project) => Some(project),
       Selection::Now | Selection::Thread(_) => None,
     }
+  }
+
+  pub(crate) fn input(&mut self, id: u32, event: &KeyEvent) -> bool {
+    self
+      .drawer_mut()
+      .and_then(|drawer| drawer.terminal_mut(id))
+      .is_some_and(|terminal| terminal.key(event))
   }
 
   pub(crate) fn inspect(&mut self) {
@@ -519,6 +566,26 @@ impl State {
       .iter()
       .rfind(|(_, run)| run.thread == thread)
       .map(|(id, run)| (*id, run))
+  }
+
+  fn launch(&mut self, thread: ThreadId, id: u32) -> Option<Terminal> {
+    let worktree = self.model.threads().get(&thread)?.worktree.clone();
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if self.mode == Mode::Live {
+      return match Terminal::spawn(id, &worktree, self.waker.clone()) {
+        Ok(terminal) => Some(terminal),
+        Err(error) => {
+          self.error = Some(error.to_string());
+          None
+        }
+      };
+    }
+
+    Some(Terminal::canned(
+      id,
+      &format!("{} % ", worktree.file_name().unwrap_or(worktree.as_str())),
+    ))
   }
 
   fn lineage(&self, thread: ThreadId) -> Vec<(ThreadId, Status)> {
@@ -602,6 +669,12 @@ impl State {
       + "\n"
   }
 
+  pub(crate) fn measure_terminals(&mut self, cell: f32) {
+    for drawer in self.drawers.values_mut() {
+      drawer.measure(cell);
+    }
+  }
+
   pub(crate) fn mention(&self) -> Option<&str> {
     let text = &self.composer.text;
 
@@ -670,6 +743,7 @@ impl State {
       details: Visibility::Shown,
       diff: DiffPanel::default(),
       dismissed: None,
+      drawers: HashMap::new(),
       editor: 0,
       editors: Editor::installed(),
       error: None,
@@ -700,6 +774,7 @@ impl State {
       stopping: HashMap::new(),
       streams: HashMap::new(),
       tab: None,
+      terminal: None,
       timings: HashMap::new(),
       viewing: None,
       waker: None,
@@ -746,6 +821,29 @@ impl State {
     self.request(Request::Open(root));
   }
 
+  pub(crate) fn open_terminal(&mut self, split: Option<Split>) -> Option<u32> {
+    let thread = self.thread()?;
+
+    let drawer = self.drawers.entry(thread).or_default();
+
+    if split.is_some() && !drawer.splittable() {
+      return None;
+    }
+
+    let id = drawer.next_id();
+
+    let terminal = self.launch(thread, id)?;
+
+    let drawer = self.drawers.get_mut(&thread)?;
+
+    match split {
+      Some(split) => drawer.split(terminal, split),
+      None => drawer.add(terminal),
+    }
+
+    Some(id)
+  }
+
   pub(crate) fn options(&self) -> (&[ConfigOption], &BTreeMap<String, String>) {
     let thread = self
       .thread()
@@ -777,6 +875,15 @@ impl State {
     }
   }
 
+  pub(crate) fn paste(&mut self, text: &str) {
+    if let Some(id) = self.terminal
+      && let Some(terminal) =
+        self.drawer_mut().and_then(|drawer| drawer.terminal_mut(id))
+    {
+      terminal.paste(text);
+    }
+  }
+
   pub(crate) fn pending(
     &self,
     thread: ThreadId,
@@ -802,6 +909,10 @@ impl State {
     while let Ok(message) = self.receiver.try_recv() {
       self.receive(message, now);
       changed = true;
+    }
+
+    for drawer in self.drawers.values_mut() {
+      changed |= drawer.pump();
     }
 
     if self.connection.is_some()
@@ -1023,6 +1134,22 @@ impl State {
     connection.request(request, self.outbox());
 
     true
+  }
+
+  pub(crate) fn resize_drawer(&mut self, height: f32) {
+    if let Some(drawer) = self.drawer_mut() {
+      drawer.height = height;
+    }
+  }
+
+  pub(crate) fn resize_terminal(&mut self, id: u32, width: f32, height: f32) {
+    if let Some(drawer) = self.drawer_mut() {
+      let cell = drawer.cell;
+
+      if let Some(terminal) = drawer.terminal_mut(id) {
+        terminal.resize([width, height], cell);
+      }
+    }
   }
 
   pub(crate) fn resolve(
@@ -1251,6 +1378,26 @@ impl State {
     self.tab = None;
 
     tx.focus_when_shown("model-search", false);
+  }
+
+  pub(crate) fn toggle_terminal(&mut self) -> Option<u32> {
+    let thread = self.thread()?;
+
+    let drawer = self.drawers.entry(thread).or_default();
+
+    match drawer.visibility {
+      Visibility::Hidden if drawer.groups.is_empty() => {
+        self.open_terminal(None)
+      }
+      Visibility::Hidden => {
+        drawer.visibility = Visibility::Shown;
+        Some(drawer.active)
+      }
+      Visibility::Shown => {
+        drawer.visibility = Visibility::Hidden;
+        None
+      }
+    }
   }
 
   fn view(&mut self) {

@@ -2,7 +2,7 @@ use super::*;
 
 const DETAILED: f32 = 996.0;
 
-fn body(s: &State, theme: &Theme, now: i64, width: f32) -> El {
+fn body(s: &State, theme: &Theme, now: i64, width: f32, height: f32) -> El {
   if s.selection == Selection::Now {
     return now::now(s, theme, now);
   }
@@ -19,6 +19,10 @@ fn body(s: &State, theme: &Theme, now: i64, width: f32) -> El {
     } else {
       0.0
     };
+
+    let drawer = s
+      .drawer()
+      .map(|drawer| terminals::drawer(s, theme, drawer, height));
 
     return col()
       .key("body")
@@ -42,6 +46,7 @@ fn body(s: &State, theme: &Theme, now: i64, width: f32) -> El {
               .child(composer::composer(s, theme, now)),
           ),
       )
+      .children(drawer)
       .children(details.map(|thread| {
         details::details(s, theme, thread).pin(
           None,
@@ -138,6 +143,12 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   if s.settings.is_some() && event.key == Key::Escape {
     s.settings = None;
     return true;
+  }
+
+  if tx.focus_within("terminal-drawer")
+    && (!mods.cmd || terminals::chord(event))
+  {
+    return false;
   }
 
   if mods.alt {
@@ -269,6 +280,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         s.sidebar = s.sidebar.toggle();
         true
       }
+      'j' => Action::ToggleTerminal.perform(s, tx),
       'd' => Action::ToggleInspector.perform(s, tx),
       'k' => {
         s.open_palette(None, tx);
@@ -283,7 +295,13 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 }
 
-fn main(s: &State, theme: &Theme, now: i64, width: f32, inset: f32) -> El {
+fn main(
+  s: &State,
+  theme: &Theme,
+  now: i64,
+  (width, height): (f32, f32),
+  inset: f32,
+) -> El {
   col()
     .key("main")
     .grow(1.0)
@@ -294,7 +312,7 @@ fn main(s: &State, theme: &Theme, now: i64, width: f32, inset: f32) -> El {
     .fill(theme.palette.bg_page)
     .child(header::header(s, theme, inset))
     .children(banner::banner(s, theme))
-    .child(body(s, theme, now, width))
+    .child(body(s, theme, now, width, height))
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -326,7 +344,13 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   let shell = row().w_full().h_full().fill(theme.palette.bg_page);
 
   let shell = if s.sidebar == Visibility::Hidden {
-    shell.child(main(s, &theme, now, cx.window_width() - panel, inset))
+    shell.child(main(
+      s,
+      &theme,
+      now,
+      (cx.window_width() - panel, cx.window_height()),
+      inset,
+    ))
   } else {
     shell
       .child(sidebar::sidebar(s, &theme, inset, now))
@@ -335,7 +359,10 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
         s,
         &theme,
         now,
-        cx.window_width() - sidebar::WIDTH - 1.0 - panel,
+        (
+          cx.window_width() - sidebar::WIDTH - 1.0 - panel,
+          cx.window_height(),
+        ),
         0.0,
       ))
   };
@@ -365,6 +392,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       cx.window_height(),
     ))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
+    .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
 }
 
 #[cfg(test)]
@@ -810,5 +838,67 @@ mod tests {
     press(&mut runtime, &format!("thread-{thread}"));
 
     assert_eq!(runtime.state.selection, Selection::Thread(thread));
+  }
+
+  #[test]
+  fn terminal() {
+    let mut state = State::new();
+
+    scene::terminal(&mut state);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "terminal-1");
+
+    assert_eq!(runtime.state.terminal, Some(1));
+
+    let chord = |runtime: &mut Runtime<State>, c: char, shift: bool| {
+      runtime.key(KeyEvent {
+        key: Key::Command(c),
+        mods: Mods {
+          cmd: true,
+          shift,
+          ..Mods::default()
+        },
+      });
+
+      runtime.frame(0.0);
+
+      let drawer = runtime.state.drawer();
+
+      (
+        drawer.map_or_else(Vec::new, Drawer::ids),
+        drawer.and_then(Drawer::group).map(Group::label),
+        runtime.state.terminal,
+      )
+    };
+
+    assert_eq!(
+      chord(&mut runtime, 'd', false),
+      (vec![1, 2], Some("Side by side"), Some(2)),
+    );
+
+    assert_eq!(
+      chord(&mut runtime, 'd', true),
+      (vec![1, 2, 3], Some("Stacked"), Some(3)),
+    );
+
+    assert_eq!(
+      chord(&mut runtime, 'w', false),
+      (vec![1, 2], Some("Stacked"), Some(2)),
+    );
+
+    assert_eq!(
+      chord(&mut runtime, 'n', false),
+      (vec![1, 2, 4], Some("Single"), Some(4)),
+    );
+
+    assert!(key(&mut runtime.state, Key::Command('j'), true, false));
+
+    assert_eq!(runtime.state.drawer().map(Drawer::ids), None);
+
+    assert!(key(&mut runtime.state, Key::Command('j'), true, false));
+
+    assert_eq!(runtime.state.drawer().map(Drawer::ids), Some(vec![1, 2, 4]));
   }
 }

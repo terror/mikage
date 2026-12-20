@@ -67,6 +67,7 @@ impl Server {
     let child = Command::new(ui)
       .env("MIKAGE_ADDRESS", &self.address)
       .env("MIKAGE_DATA", &self.data)
+      .env("SHELL", "/bin/sh")
       .arg("--realtime")
       .arg("--script")
       .arg(&script)

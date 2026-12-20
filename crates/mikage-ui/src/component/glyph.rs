@@ -144,10 +144,22 @@ pub(crate) static PANEL: Icon = Icon {
   body: r#"<rect x="2" y="2.5" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10 2.5V13.5" fill="none" stroke="currentColor" stroke-width="1.4"/>"#,
 };
 
+pub(crate) static PANEL_BOTTOM: Icon = Icon {
+  name: "mikage-panel-bottom",
+  view: 16.0,
+  body: r#"<rect x="2" y="2.5" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 10H14" fill="none" stroke="currentColor" stroke-width="1.4"/>"#,
+};
+
 pub(crate) static PENCIL: Icon = Icon {
   name: "mikage-pencil",
   view: 16.0,
   body: r#"<path d="M10.5 2.5L13.5 5.5L5.5 13.5H2.5V10.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static PLUS: Icon = Icon {
+  name: "mikage-plus",
+  view: 24.0,
+  body: r#"<path d="M5 12H19M12 5V19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
 pub(crate) static REFRESH: Icon = Icon {
@@ -186,6 +198,18 @@ pub(crate) static SLIDERS: Icon = Icon {
   body: r#"<path d="M14 17H5M19 7H10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static SPLIT_SIDE: Icon = Icon {
+  name: "mikage-split-side",
+  view: 24.0,
+  body: r#"<path d="M8 19H5C3.9 19 3 18.1 3 17V7C3 5.9 3.9 5 5 5H8M16 5H19C20.1 5 21 5.9 21 7V17C21 18.1 20.1 19 19 19H16M12 4V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static SPLIT_STACKED: Icon = Icon {
+  name: "mikage-split-stacked",
+  view: 24.0,
+  body: r#"<path d="M5 8V5C5 3.9 5.9 3 7 3H17C18.1 3 19 3.9 19 5V8M19 16V19C19 20.1 18.1 21 17 21H7C5.9 21 5 20.1 5 19V16M4 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static SQUARE: Icon = Icon {
   name: "mikage-square",
   view: 16.0,
@@ -202,6 +226,18 @@ pub(crate) static TERMINAL: Icon = Icon {
   name: "mikage-terminal",
   view: 16.0,
   body: r#"<path d="M3 4.5L6.5 8L3 11.5M8.5 12H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static TERMINAL_SQUARE: Icon = Icon {
+  name: "mikage-terminal-square",
+  view: 24.0,
+  body: r#"<rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11L9 9L7 7M11 13H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static TRASH: Icon = Icon {
+  name: "mikage-trash",
+  view: 24.0,
+  body: r#"<path d="M3 6H21M19 6V20C19 21 18 22 17 22H7C6 22 5 21 5 20V6M8 6V4C8 3 9 2 10 2H14C15 2 16 3 16 4V6M10 11V17M14 11V17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
 pub(crate) static WRAP: Icon = Icon {

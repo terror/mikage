@@ -16,10 +16,11 @@ pub(crate) enum Action {
   ToggleDetails,
   ToggleInspector,
   ToggleSidebar,
+  ToggleTerminal,
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 12] = [
+  pub(crate) const ALL: [Self; 13] = [
     Self::NewThread,
     Self::Review,
     Self::Retry,
@@ -31,6 +32,7 @@ impl Action {
     Self::ChangeAppearance,
     Self::ToggleDetails,
     Self::ToggleInspector,
+    Self::ToggleTerminal,
     Self::ToggleSidebar,
   ];
 
@@ -44,7 +46,8 @@ impl Action {
       | Self::CopyThread
       | Self::CopyThreadId
       | Self::ToggleDetails
-      | Self::ToggleInspector => s.thread().is_some(),
+      | Self::ToggleInspector
+      | Self::ToggleTerminal => s.thread().is_some(),
       Self::NewThread => s.project().is_some(),
       Self::OpenEditor => {
         s.thread().is_some() && s.editors.get(s.editor).is_some()
@@ -83,7 +86,8 @@ impl Action {
       | Self::SettleThread
       | Self::ToggleDetails
       | Self::ToggleInspector
-      | Self::ToggleSidebar => None,
+      | Self::ToggleSidebar
+      | Self::ToggleTerminal => None,
     }
   }
 
@@ -105,7 +109,8 @@ impl Action {
       | Self::SettleThread
       | Self::ToggleDetails
       | Self::ToggleInspector
-      | Self::ToggleSidebar => None,
+      | Self::ToggleSidebar
+      | Self::ToggleTerminal => None,
     }
   }
 
@@ -124,6 +129,7 @@ impl Action {
       Self::ToggleDetails => &component::glyph::DETAILS,
       Self::ToggleInspector => &component::glyph::PANEL,
       Self::ToggleSidebar => &component::glyph::SIDEBAR,
+      Self::ToggleTerminal => &component::glyph::PANEL_BOTTOM,
     }
   }
 
@@ -143,6 +149,7 @@ impl Action {
       Self::SettleThread => &["⇧", "⌘", "S"],
       Self::ToggleInspector => &["⌘", "D"],
       Self::ToggleSidebar => &["⌘", "B"],
+      Self::ToggleTerminal => &["⌘", "J"],
     }
   }
 
@@ -171,6 +178,7 @@ impl Action {
       Self::ToggleDetails => "Toggle thread details".into(),
       Self::ToggleInspector => "Toggle diff panel".into(),
       Self::ToggleSidebar => "Toggle sidebar".into(),
+      Self::ToggleTerminal => "Toggle terminal".into(),
     }
   }
 
@@ -216,6 +224,11 @@ impl Action {
       Self::ToggleDetails => s.details = s.details.toggle(),
       Self::ToggleInspector => s.inspect(),
       Self::ToggleSidebar => s.sidebar = s.sidebar.toggle(),
+      Self::ToggleTerminal => {
+        if let Some(id) = s.toggle_terminal() {
+          tx.focus_when_shown(format!("terminal-{id}"), false);
+        }
+      }
     }
 
     true

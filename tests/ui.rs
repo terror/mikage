@@ -135,6 +135,33 @@ fn settle() {
 
 #[test]
 #[ignore = "drives the desktop app; run with `just e2e`"]
+fn terminal() {
+  let server = Server::new();
+
+  let thread = server.thread(&["new", "foo"]).trim().to_owned();
+
+  let tree = server.ui(
+    &json!([
+      {"t": 0.5, "type": "tap", "key": format!("thread-{thread}")},
+      {"t": 0.8, "type": "key", "name": "j", "cmd": true},
+      {"t": 1.0, "type": "move", "key": "terminal-1", "wait_s": 5.0},
+      {"t": 1.2, "type": "type", "text": "echo foo bar"},
+      {"t": 2.2, "type": "key", "name": "Enter"},
+    ]),
+    3.5,
+  );
+
+  assert!(
+    tree.texts("terminal-1")[0]
+      .lines()
+      .any(|line| line == "foo bar"),
+    "{:?}",
+    tree.texts("terminal-1"),
+  );
+}
+
+#[test]
+#[ignore = "drives the desktop app; run with `just e2e`"]
 fn transcript() {
   let server = Server::new();
 

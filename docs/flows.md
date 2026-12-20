@@ -103,8 +103,8 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`inspector`, `now`, `palette`, `picker`, `question`, `settings`, `slash` and
-`thinking`.
+`inspector`, `now`, `palette`, `picker`, `question`, `settings`, `slash`,
+`terminal`, `terminal-split` and `thinking`.
 
 Server and storage
 ------------------
@@ -1999,6 +1999,34 @@ Coverage:
 
 - `crates/mikage-ui/src/diff_panel.rs::load`
 - `crates/mikage-ui/src/diff_panel.rs::toggle_all`
+
+**`app.terminal`** Run a shell in the thread's worktree.
+
+Behaviour: ⌘J and `toggle-terminal` show or hide the selected thread's
+`terminal-drawer` below the composer, opening `Terminal 1` the first time. Each
+terminal is a login shell on a pty in the thread's worktree, kept per thread
+while the app runs; scenes and the web demo show a canned session instead. The
+drawer is 280 tall, resizable by `terminal-resize` between 180 and 75% of the
+window. With the terminal focused, ⌘D splits side by side and ⇧⌘D stacked (at
+most 4 per group), ⌘N opens a terminal in a new group and ⌘W closes the active
+one; other keys and pastes go to the shell. With one terminal the
+`terminal-toolbar` floats top right; with more, `terminal-list` lists groups
+(`Single`, `Side by side` or `Stacked`) and `terminal-tab-N` rows whose
+icon closes them. A shell that exits closes its terminal; closing the last
+hides the drawer.
+
+Verify: `--scene terminal` and `--scene terminal-split`; UI script against a
+live server: tap `thread-ID`, ⌘J, type a command and Enter, ⌘D, then snap.
+
+Coverage:
+
+- `crates/mikage-ui/src/drawer.rs::close`
+- `crates/mikage-ui/src/drawer.rs::split`
+- `crates/mikage-ui/src/terminal.rs::encode`
+- `crates/mikage-ui/src/terminal.rs::render`
+- `crates/mikage-ui/src/terminal.rs::spawn`
+- `crates/mikage-ui/src/view.rs::terminal`
+- `tests/ui.rs::terminal`
 
 **`app.now`** Triage everything in one place.
 

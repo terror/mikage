@@ -9,12 +9,14 @@ use {
       button_variant::ButtonVariant, change::Change, composer, count::Count,
       details, elapsed::Elapsed, empty_state, header, inspector, now, palette,
       send_state::SendState, settings, sidebar, stamp::Stamp, status::Status,
-      step::Step, transcript, work_kind::WorkKind,
+      step::Step, terminals, transcript, work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage},
     diff_panel::DiffPanel,
+    drawer::Drawer,
     editor::Editor,
     entry::Entry,
+    group::Group,
     highlight::Highlight,
     lane::Lane,
     message::Message,
@@ -25,7 +27,9 @@ use {
     remote::Remote,
     request::Request,
     selection::Selection,
+    split::Split,
     state::State,
+    terminal::Terminal,
     theme::{
       Theme, elevate::Elevate, motion, palette::Palette, radius, shadow, space,
       swatch::Swatch, syntax, typography,
@@ -45,12 +49,12 @@ use {
     ToolContent, ToolDetail, ToolKind, Transcript, Update, WorktreeState,
   },
   rune::{
-    Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,
-    FileDialogOptions, FillRule, Icon, Key, KeyEvent, LineCap, LinkPaint, Live,
-    LocalTime, LoopSpec, PopupItem, PopupMenu, ScrollPos, ScrollSpec, Shadow,
-    Shape, Side, Span, TextDecoration, TextEdit, TextStyle, Tx, Waker,
-    auto_grow, canvas, col, el, hairline, icon, row, taskbar::AppBadge, text,
-    text_input,
+    Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
+    El, Family, FileDialogOptions, FillRule, Icon, Key, KeyEvent, LineCap,
+    LinkPaint, Live, LocalTime, LoopSpec, Phase, PopupItem, PopupMenu,
+    ScrollPos, ScrollSpec, Shadow, Shape, Side, Span, TextDecoration, TextEdit,
+    TextStyle, Tx, Waker, auto_grow, canvas, col, el, hairline, icon, rich,
+    row, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -63,6 +67,7 @@ use {
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
     mem,
+    num::NonZeroU16,
     sync::{Arc, Mutex, OnceLock, mpsc},
     time::Duration,
   },
@@ -70,7 +75,7 @@ use {
 
 #[cfg(not(target_arch = "wasm32"))]
 use {
-  self::{backend::Backend, error::Error, socket::Socket},
+  self::{backend::Backend, error::Error, pty::Pty, socket::Socket},
   mikage_client::{Client, Feed, Subscription},
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
@@ -95,10 +100,12 @@ mod completion;
 mod component;
 mod demo;
 mod diff_panel;
+mod drawer;
 mod editor;
 mod entry;
 #[cfg(not(target_arch = "wasm32"))]
 mod error;
+mod group;
 mod highlight;
 mod lane;
 mod logo;
@@ -107,13 +114,17 @@ mod mode;
 mod outbox;
 mod page;
 mod pane;
+#[cfg(not(target_arch = "wasm32"))]
+mod pty;
 mod remote;
 mod request;
 mod scene;
 mod selection;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
+mod split;
 mod state;
+mod terminal;
 mod theme;
 mod timing;
 mod view;

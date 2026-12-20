@@ -137,6 +137,18 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32) -> El {
       .on_press(|s: &mut State| s.details = s.details.toggle()),
     );
 
+    chips = chips.child(
+      toggle(
+        "toggle-terminal",
+        &glyph::PANEL_BOTTOM,
+        "Toggle terminal drawer  ⌘J",
+        s.drawer().is_some(),
+      )
+      .on_press(|s: &mut State, tx: &mut Tx| {
+        Action::ToggleTerminal.perform(s, tx);
+      }),
+    );
+
     if s.inspector == Visibility::Hidden {
       chips = chips.child(
         toggle("toggle-panel", &glyph::PANEL, "Toggle right panel", false)

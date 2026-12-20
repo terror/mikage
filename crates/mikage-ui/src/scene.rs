@@ -17,6 +17,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("question", |s| detached(s, question)),
   ("settings", |s| detached(s, settings)),
   ("slash", |s| detached(s, slash)),
+  ("terminal", |s| detached(s, terminal)),
+  ("terminal-split", |s| detached(s, terminal_split)),
   ("thinking", |s| detached(s, thinking)),
 ];
 
@@ -254,6 +256,46 @@ pub(crate) fn settings(s: &mut State) {
 pub(crate) fn thinking(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.bench));
+}
+
+pub(crate) fn terminal(s: &mut State) {
+  demo(s);
+
+  s.mode = Mode::Scene;
+
+  let id = s.toggle_terminal().unwrap();
+
+  let thread = s.thread().unwrap();
+
+  let prompt = format!(
+    "{} % ",
+    s.model.threads()[&thread].worktree.file_name().unwrap()
+  );
+
+  s.drawers
+    .get_mut(&thread)
+    .unwrap()
+    .terminal_mut(id)
+    .unwrap()
+    .feed(&format!(
+      "cargo test -p mikage-ui\r\n\
+       \x1b[1;32m   Compiling\x1b[0m mikage-ui v0.1.0\r\n\
+       \x1b[1;32m    Finished\x1b[0m `test` profile [unoptimized + debuginfo] \
+       target(s) in 4.21s\r\n\
+       \x1b[1;32m     Running\x1b[0m unittests src/lib.rs\r\n\r\n\
+       running 128 tests\r\n\
+       test result: \x1b[32mok\x1b[0m. 128 passed; 0 failed; 0 ignored\r\n\r\n\
+       {prompt}git status --short\r\n\
+       \x1b[31m M\x1b[0m src/reconnect.rs\r\n\
+       \x1b[31m M\x1b[0m tests/reconnect.rs\r\n\
+       {prompt}"
+    ));
+}
+
+pub(crate) fn terminal_split(s: &mut State) {
+  terminal(s);
+
+  s.open_terminal(Some(Split::SideBySide)).unwrap();
 }
 
 fn config(
