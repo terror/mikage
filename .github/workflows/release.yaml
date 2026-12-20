@@ -157,7 +157,7 @@ jobs:
         ' CHANGELOG.md > RELEASE_NOTES.md
 
     - name: Publish Archives
-      uses: softprops/action-gh-release@v3.0.3
+      uses: softprops/action-gh-release@v3.0.6
       with:
         draft: false
         files: |
@@ -194,7 +194,7 @@ jobs:
         shasum -a 256 ./* > ../SHA256SUMS
 
     - name: Publish Checksums
-      uses: softprops/action-gh-release@v3.0.3
+      uses: softprops/action-gh-release@v3.0.6
       with:
         draft: false
         files: SHA256SUMS
