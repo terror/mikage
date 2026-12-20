@@ -40,12 +40,6 @@ pub enum Error {
     max: usize,
     thread: ThreadId,
   },
-  #[snafu(display("failed to copy git index to `{path}`"))]
-  DiffIndex {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: io::Error,
-  },
   #[snafu(display("failed to invoke `git {command}`"))]
   GitInvoke {
     backtrace: Option<Backtrace>,
@@ -95,6 +89,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
+  #[snafu(display("path is not valid UTF-8"))]
+  PathUtf8 {
+    backtrace: Option<Backtrace>,
+    source: FromUtf8Error,
+  },
   #[snafu(display("project `{id}` not found"))]
   ProjectNotFound {
     backtrace: Option<Backtrace>,
@@ -109,6 +108,45 @@ pub enum Error {
   ReceiptDeserialize {
     backtrace: Option<Backtrace>,
     source: serde_json::Error,
+  },
+  #[snafu(display("git repository at `{path}` has no worktree"))]
+  RepositoryBare {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display("failed to open git repository: {source}"))]
+  RepositoryOpen {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: gix::Error,
+  },
+  #[snafu(display("failed to read git repository at `{path}`: {source}"))]
+  RepositoryRead {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: gix::Error,
+  },
+  #[snafu(display("failed to resolve repository root `{}`", path.display()))]
+  RepositoryRoot {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("git task failed"))]
+  RepositoryTask {
+    backtrace: Option<Backtrace>,
+    source: tokio::task::JoinError,
+  },
+  #[snafu(display("failed to write to git repository at `{path}`: {source}"))]
+  RepositoryWrite {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: gix::Error,
+  },
+  #[snafu(display("repository root is not valid UTF-8"))]
+  RootUtf8 {
+    backtrace: Option<Backtrace>,
+    source: camino::FromPathBufError,
   },
   #[snafu(display("run `{id}` has no checkpoint"))]
   RunNoCheckpoint {
@@ -204,6 +242,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
     message: String,
+  },
+  #[snafu(display("failed to read `{}`", path.display()))]
+  WorktreeFile {
+    backtrace: Option<Backtrace>,
+    path: PathBuf,
+    source: io::Error,
   },
   #[snafu(display(
     "thread `{id}` shares its worktree with a queued or running run"

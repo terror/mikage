@@ -16,6 +16,7 @@ fixture = ["dep:mikage-provider-acp", "dep:tempfile"]
 [dependencies]
 camino.workspace = true
 chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
+gix = { version = "0.91.0", default-features = false, features = ["revision", "sha1", "status"] }
 mikage-protocol.workspace = true
 mikage-provider.workspace = true
 mikage-provider-acp = { workspace = true, optional = true }

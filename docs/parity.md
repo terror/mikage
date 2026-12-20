@@ -587,7 +587,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Worktree branch sync** (niche). `branch` is recorded once at `worktree-added`; an agent `git checkout` is never noticed.
 - `partial` **Agent worktree MCP tools** (common). `delegate_task` takes `workspace` `shared` or `worktree` (delegate_task.rs, `mcp.delegate_task`). Missing: worktree handoff, worktree status and list tools.
 - `missing` **Multiple-model sends force worktrees** (niche). No multi-model send.
-- `partial` **Project inside another repo / worktree container errors** (niche). `open-project` resolves `git rev-parse --show-toplevel`, so a subfolder opens the enclosing repository; non-repos fail with the raw git error (`project.open`). No tailored messages for bare containers or untracked subfolders.
+- `partial` **Project inside another repo / worktree container errors** (niche). `open-project` discovers the enclosing repository's top level, so a subfolder opens it; non-repos fail with the raw discovery error (`project.open`). No tailored messages for bare containers or untracked subfolders.
 - `partial` **Scratch (no project) folders** (common). `open-scratch` makes one `DATA/scratch` git repo; scratch threads get worktrees like any other, and the branch chip is hidden (composer.rs, `project.scratch`). Differs: one shared repo instead of a folder per thread; worktree, diff and commit controls stay visible; no "Turn into project".
 - `missing` **Pull request threads in a worktree** (niche). No PR checkout.
 - `n/a` **Mobile branches and worktrees sheet** (niche). mikage has no mobile client (desktop app and web demo only, AGENTS.md Map).
@@ -628,7 +628,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Push hooks approval (agent PR creation)** (niche). No agent PR tool.
 - `missing` **PR merge conflicts and updating from base** (common). No PR state.
 - `done` **Stash and discard** (niche). Matches: neither app offers stash or discard; undo is rewind with files (`thread.rewind`).
-- `missing` **Git error classification** (niche). Git failures carry raw stderr in the message (`GitStatus` error, repository.rs).
+- `missing` **Git error classification** (niche). Git failures carry raw stderr or the library error in the message (`GitStatus` and `Repository*` errors, repository.rs).
 - `n/a` **Mobile Git sheets** (common). mikage has no mobile client (AGENTS.md Map).
 
 ### Checkpoints, rewind and fork

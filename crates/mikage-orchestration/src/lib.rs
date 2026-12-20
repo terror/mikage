@@ -1,7 +1,7 @@
 use {
   self::{
     effect::Effect, live::Live, prompt::Prompt, repository::Repository,
-    setup::Setup, stream::Stream,
+    setup::Setup, snapshot::Snapshot, stream::Stream,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -25,12 +25,11 @@ use {
   std::{
     backtrace::Backtrace,
     collections::{BTreeSet, HashMap, HashSet},
-    io, process,
+    io,
+    path::PathBuf,
+    process,
     string::FromUtf8Error,
-    sync::{
-      Arc, Mutex, OnceLock,
-      atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
   },
   strum::VariantNames,
@@ -62,6 +61,7 @@ mod orchestrator;
 mod prompt;
 mod repository;
 mod setup;
+mod snapshot;
 mod stream;
 mod subscription;
 mod timing;

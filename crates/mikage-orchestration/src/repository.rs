@@ -1,4 +1,20 @@
-use {super::*, tokio::process::Command};
+use {
+  super::*,
+  gix::{
+    ObjectId,
+    bstr::{BString, ByteSlice},
+    dir::entry::{Kind, Status},
+    objs::tree::EntryKind,
+    refs::transaction::{Change, PreviousValue, RefEdit, RefLog},
+    status::{
+      UntrackedFiles, index_worktree,
+      plumbing::index_as_worktree::{self, EntryStatus},
+      tree_index::TrackRenames,
+    },
+  },
+  std::{collections::BTreeMap, io::Read, os::unix::fs::PermissionsExt},
+  tokio::process::Command,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Repository {
@@ -27,10 +43,113 @@ impl Repository {
     })
   }
 
-  pub(crate) async fn branch(path: &Utf8Path) -> Result<Option<String>> {
-    let branch = Self::git(path, &["branch", "--show-current"]).await?;
+  fn blob(
+    repository: &gix::Repository,
+    path: &Utf8Path,
+    pipeline: &mut gix::filter::Pipeline,
+    index: &gix::index::State,
+    entry: &BString,
+    previous: Option<gix::index::entry::Mode>,
+  ) -> Result<Option<(EntryKind, ObjectId)>> {
+    let file = repository
+      .workdir_path(entry)
+      .context(error::RepositoryBare { path })?;
 
-    Ok(Some(branch.trim_end().to_owned()).filter(|branch| !branch.is_empty()))
+    let metadata = match std::fs::symlink_metadata(&file) {
+      Err(error)
+        if matches!(
+          error.kind(),
+          io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+        ) =>
+      {
+        return Ok(None);
+      }
+      result => result.context(error::WorktreeFile { path: &file })?,
+    };
+
+    let write = |data: &[u8]| {
+      repository
+        .write_blob(data)
+        .map(gix::Id::detach)
+        .context(error::RepositoryWrite { path })
+    };
+
+    if metadata.is_symlink() {
+      let target = std::fs::read_link(&file)
+        .context(error::WorktreeFile { path: &file })?;
+
+      return Ok(Some((
+        EntryKind::Link,
+        write(
+          gix::path::into_bstr(target)
+            .context(error::RepositoryRead { path })?
+            .as_bytes(),
+        )?,
+      )));
+    }
+
+    if !metadata.is_file() {
+      return Ok(None);
+    }
+
+    let executable = if repository
+      .filesystem_options()
+      .context(error::RepositoryRead { path })?
+      .executable_bit
+    {
+      metadata.permissions().mode() & 0o100 != 0
+    } else {
+      previous
+        .is_some_and(|mode| mode == gix::index::entry::Mode::FILE_EXECUTABLE)
+    };
+
+    let reader = std::fs::File::open(&file)
+      .context(error::WorktreeFile { path: &file })?;
+
+    let mut data = Vec::new();
+
+    pipeline
+      .convert_to_git(
+        reader,
+        &gix::path::from_bstr(entry.as_bstr())
+          .context(error::RepositoryRead { path })?,
+        index,
+      )
+      .context(error::RepositoryRead { path })?
+      .read_to_end(&mut data)
+      .context(error::WorktreeFile { path: &file })?;
+
+    Ok(Some((
+      if executable {
+        EntryKind::BlobExecutable
+      } else {
+        EntryKind::Blob
+      },
+      write(&data)?,
+    )))
+  }
+
+  async fn blocking<T: Send + 'static>(
+    path: &Utf8Path,
+    f: impl FnOnce(&gix::Repository, &Utf8Path) -> Result<T> + Send + 'static,
+  ) -> Result<T> {
+    let path = path.to_owned();
+
+    tokio::task::spawn_blocking(move || f(&Self::open(&path)?, &path))
+      .await
+      .context(error::RepositoryTask)?
+  }
+
+  pub(crate) async fn branch(path: &Utf8Path) -> Result<Option<String>> {
+    Self::blocking(path, |repository, path| {
+      Ok(
+        repository
+          .head_name()
+          .context(error::RepositoryRead { path })?
+          .map(|name| name.shorten().to_string()),
+      )
+    })
+    .await
   }
 
   pub(crate) async fn branches(&self) -> Result<(Vec<String>, Option<String>)> {
@@ -54,12 +173,7 @@ impl Repository {
       .map(str::to_owned)
       .collect();
 
-    let current = Self::git(&self.root, &["branch", "--show-current"]).await?;
-
-    let current =
-      Some(current.trim_end().to_owned()).filter(|current| !current.is_empty());
-
-    Ok((branches, current))
+    Ok((branches, Self::branch(&self.root).await?))
   }
 
   pub(crate) async fn changes(
@@ -67,43 +181,59 @@ impl Repository {
     from: &str,
     to: &str,
   ) -> Result<Vec<FileChange>> {
-    Self::numstat(path, &[from, to], false, None).await
+    let (from, to) = (from.to_owned(), to.to_owned());
+
+    Self::blocking(path, move |repository, path| {
+      Self::count(
+        repository,
+        path,
+        &Self::peel(repository, path, &from)?,
+        &Self::peel(repository, path, &to)?,
+      )
+    })
+    .await
   }
 
   pub(crate) async fn checkpoint(
     path: &Utf8Path,
     reference: &str,
   ) -> Result<String> {
-    let scratch = Self::scratch(path).await?;
+    let reference = reference.to_owned();
 
-    let tree = Self::tree(path, &scratch).await;
+    Self::blocking(path, move |repository, path| {
+      let (tree, _) = Self::tree(repository, path)?;
 
-    tokio::fs::remove_file(&scratch).await.ok();
+      let parent = repository
+        .head_id()
+        .context(error::RepositoryRead { path })?
+        .detach();
 
-    let commit = Self::git(
-      path,
-      &[
-        "-c",
-        "user.name=mikage",
-        "-c",
-        "user.email=mikage@localhost",
-        "-c",
-        "commit.gpgsign=false",
-        "commit-tree",
-        &tree?,
-        "-p",
-        "HEAD",
-        "-m",
-        reference,
-      ],
-    )
-    .await?;
+      let signature = gix::actor::Signature {
+        email: "mikage@localhost".into(),
+        name: "mikage".into(),
+        time: gix::date::Time::now_local_or_utc(),
+      };
 
-    let commit = commit.trim_end();
+      let commit = repository
+        .write_object(gix::objs::Commit {
+          author: signature.clone(),
+          committer: signature,
+          encoding: None,
+          extra_headers: Vec::new(),
+          message: format!("{reference}\n").into(),
+          parents: std::iter::once(parent).collect(),
+          tree,
+        })
+        .context(error::RepositoryWrite { path })?
+        .detach();
 
-    Self::git(path, &["update-ref", reference, commit]).await?;
+      repository
+        .reference(reference.as_str(), commit, PreviousValue::Any, "")
+        .context(error::RepositoryWrite { path })?;
 
-    Ok(commit.into())
+      Ok(commit.to_string())
+    })
+    .await
   }
 
   pub(crate) async fn commit(path: &Utf8Path, message: &str) -> Result<String> {
@@ -125,54 +255,188 @@ impl Repository {
     to: &str,
     ignore_whitespace: bool,
   ) -> Result<Vec<FileDiff>> {
-    Self::patches(path, &[from, to], ignore_whitespace, None).await
-  }
+    let revisions = [from, to];
 
-  pub(crate) async fn delete_refs(&self, prefix: &str) -> Result {
-    let references =
-      Self::git(&self.root, &["for-each-ref", "--format=%(refname)", prefix])
-        .await?;
+    let changes = Self::numstat(path, &revisions, ignore_whitespace).await?;
 
-    for reference in references.lines() {
-      Self::git(&self.root, &["update-ref", "-d", reference]).await?;
+    let unified = [
+      Self::DIFF.as_slice(),
+      Self::whitespace(ignore_whitespace),
+      &revisions,
+    ]
+    .concat();
+
+    let unified = Self::output(path, &unified).await?;
+
+    let mut chunks = Vec::<Vec<u8>>::new();
+
+    for line in unified.split_inclusive(|byte| *byte == b'\n') {
+      match chunks.last_mut() {
+        Some(chunk) if !line.starts_with(b"diff --git ") => {
+          chunk.extend_from_slice(line);
+        }
+        _ => chunks.push(line.to_vec()),
+      }
     }
 
-    Ok(())
-  }
-
-  pub(crate) async fn diff(
-    path: &Utf8Path,
-    base: &str,
-    ignore_whitespace: bool,
-  ) -> Result<Vec<FileDiff>> {
-    let scratch = Self::scratch(path).await?;
-
-    let result =
-      Self::scratch_diff(path, base, ignore_whitespace, &scratch).await;
-
-    tokio::fs::remove_file(&scratch).await.ok();
-
-    result
-  }
-
-  pub(crate) async fn dirty(path: &Utf8Path) -> Result<bool> {
     Ok(
-      !Self::output(
-        path,
-        &["--no-optional-locks", "status", "--porcelain", "-z"],
-        None,
-      )
-      .await?
-      .is_empty(),
+      changes
+        .into_iter()
+        .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
+        .map(|(change, chunk)| FileDiff {
+          additions: change.additions,
+          deletions: change.deletions,
+          patch: chunk
+            .and_then(|chunk| String::from_utf8(chunk).ok())
+            .unwrap_or_default(),
+          path: change.path,
+        })
+        .collect(),
     )
   }
 
-  pub(crate) async fn discover(path: &Utf8Path) -> Result<Self> {
-    let root = Self::git(path, &["rev-parse", "--show-toplevel"]).await?;
+  fn count(
+    repository: &gix::Repository,
+    path: &Utf8Path,
+    from: &gix::Tree,
+    to: &gix::Tree,
+  ) -> Result<Vec<FileChange>> {
+    let mut cache = repository
+      .diff_resource_cache_for_tree_diff()
+      .context(error::RepositoryRead { path })?;
 
-    Ok(Self {
-      root: root.trim_end().into(),
+    let mut changes = Vec::new();
+
+    from
+      .changes()
+      .context(error::RepositoryRead { path })?
+      .options(|options| {
+        options.track_path().track_rewrites(None);
+      })
+      .for_each_to_obtain_tree(to, |change| {
+        let (location, old, new) = match change {
+          gix::object::tree::diff::Change::Addition {
+            location,
+            entry_mode,
+            id,
+            ..
+          } => (location, None, Some((entry_mode, id.detach()))),
+          gix::object::tree::diff::Change::Deletion {
+            location,
+            entry_mode,
+            id,
+            ..
+          } => (location, Some((entry_mode, id.detach())), None),
+          gix::object::tree::diff::Change::Modification {
+            location,
+            previous_entry_mode,
+            previous_id,
+            entry_mode,
+            id,
+          } => (
+            location,
+            Some((previous_entry_mode, previous_id.detach())),
+            Some((entry_mode, id.detach())),
+          ),
+          gix::object::tree::diff::Change::Rewrite { .. } => {
+            return Ok(std::ops::ControlFlow::Continue(()));
+          }
+        };
+
+        let old = old.filter(|(mode, _)| !mode.is_tree());
+
+        let new = new.filter(|(mode, _)| !mode.is_tree());
+
+        if old.is_none() && new.is_none() {
+          return Ok(std::ops::ControlFlow::Continue(()));
+        }
+
+        changes.push((location.to_owned(), old, new));
+
+        Ok(std::ops::ControlFlow::Continue(()))
+      })
+      .context(error::RepositoryRead { path })?;
+
+    changes.sort_by(|(a, _, _), (b, _, _)| a.cmp(b));
+
+    changes
+      .into_iter()
+      .map(|(location, old, new)| {
+        let (additions, deletions) = Self::lines(
+          repository,
+          path,
+          &mut cache,
+          location.as_bstr(),
+          old,
+          new,
+        )?;
+
+        Ok(FileChange {
+          additions,
+          deletions,
+          path: String::from_utf8(location.into()).context(error::PathUtf8)?,
+        })
+      })
+      .collect()
+  }
+
+  pub(crate) async fn delete_refs(&self, prefix: &str) -> Result {
+    let prefix = format!("{prefix}/");
+
+    Self::blocking(&self.root, move |repository, path| {
+      let references = repository
+        .references()
+        .context(error::RepositoryRead { path })?;
+
+      let edits = references
+        .prefixed(prefix.as_bytes().as_bstr())
+        .context(error::RepositoryRead { path })?
+        .map(|reference| {
+          Ok(RefEdit {
+            change: Change::Delete {
+              expected: PreviousValue::Any,
+              log: RefLog::AndReference,
+            },
+            deref: false,
+            name: reference
+              .map_err(gix::Error::from_error)
+              .context(error::RepositoryRead { path })?
+              .detach()
+              .name,
+          })
+        })
+        .collect::<Result<Vec<RefEdit>>>()?;
+
+      repository
+        .edit_references(edits)
+        .context(error::RepositoryWrite { path })?;
+
+      Ok(())
     })
+    .await
+  }
+
+  pub(crate) async fn dirty(path: &Utf8Path) -> Result<bool> {
+    Self::blocking(path, |repository, path| {
+      Ok(!Self::status(repository, path)?.is_empty())
+    })
+    .await
+  }
+
+  pub(crate) async fn discover(path: &Utf8Path) -> Result<Self> {
+    Self::blocking(path, |repository, path| {
+      let root = repository
+        .workdir()
+        .context(error::RepositoryBare { path })?;
+
+      let root = std::fs::canonicalize(root)
+        .context(error::RepositoryRoot { path: root })?;
+
+      Ok(Self {
+        root: Utf8PathBuf::try_from(root).context(error::RootUtf8)?,
+      })
+    })
+    .await
   }
 
   pub(crate) async fn files(&self) -> Result<Vec<String>> {
@@ -185,7 +449,6 @@ impl Repository {
         "--exclude-standard",
         "-z",
       ],
-      None,
     )
     .await?;
 
@@ -206,24 +469,24 @@ impl Repository {
   async fn git(dir: &Utf8Path, args: &[&str]) -> Result<String> {
     let command = args.join(" ");
 
-    String::from_utf8(Self::output(dir, args, None).await?)
+    String::from_utf8(Self::output(dir, args).await?)
       .context(error::GitUtf8 { command: &command })
   }
 
   pub(crate) async fn head(path: &Utf8Path) -> Result<String> {
-    Ok(
-      Self::git(path, &["rev-parse", "HEAD"])
-        .await?
-        .trim_end()
-        .into(),
-    )
+    Self::blocking(path, |repository, path| {
+      Ok(
+        repository
+          .head_id()
+          .context(error::RepositoryRead { path })?
+          .to_string(),
+      )
+    })
+    .await
   }
 
   pub(crate) async fn init(root: &Utf8Path) -> Result<Self> {
-    if Self::git(root, &["rev-parse", "--verify", "HEAD"])
-      .await
-      .is_err()
-    {
+    if Self::head(root).await.is_err() {
       tokio::fs::create_dir_all(root)
         .await
         .context(error::DataDirectory { path: root })?;
@@ -252,6 +515,63 @@ impl Repository {
     Self::discover(root).await
   }
 
+  fn lines(
+    repository: &gix::Repository,
+    path: &Utf8Path,
+    cache: &mut gix::diff::blob::Platform,
+    location: &gix::bstr::BStr,
+    old: Option<(gix::objs::tree::EntryMode, ObjectId)>,
+    new: Option<(gix::objs::tree::EntryMode, ObjectId)>,
+  ) -> Result<(u64, u64)> {
+    let commit = |side: Option<(gix::objs::tree::EntryMode, ObjectId)>| {
+      side.is_some_and(|(mode, _)| mode.is_commit())
+    };
+
+    if old.is_some() && new.is_some() && commit(old) != commit(new) {
+      let (additions, _) =
+        Self::lines(repository, path, cache, location, None, new)?;
+
+      let (_, deletions) =
+        Self::lines(repository, path, cache, location, old, None)?;
+
+      return Ok((additions, deletions));
+    }
+
+    if commit(old) || commit(new) {
+      return Ok((u64::from(new.is_some()), u64::from(old.is_some())));
+    }
+
+    let kind = old.or(new).map_or(EntryKind::Blob, |(mode, _)| mode.kind());
+
+    for (side, resource) in [
+      (old, gix::diff::blob::ResourceKind::OldOrSource),
+      (new, gix::diff::blob::ResourceKind::NewOrDestination),
+    ] {
+      cache
+        .set_resource(
+          side.map(|(_, id)| id),
+          side.map_or(kind, |(mode, _)| mode.kind()),
+          location,
+          resource,
+          &repository.objects,
+        )
+        .map_err(gix::Error::from)
+        .context(error::RepositoryRead { path })?;
+    }
+
+    let counts = gix::object::blob::diff::Platform {
+      resource_cache: cache,
+    }
+    .line_counts()
+    .context(error::RepositoryRead { path })?;
+
+    cache.clear_resource_cache_keep_allocation();
+
+    Ok(counts.map_or((0, 0), |counts| {
+      (u64::from(counts.insertions), u64::from(counts.removals))
+    }))
+  }
+
   pub(crate) async fn merge_base(
     path: &Utf8Path,
     base: &str,
@@ -267,7 +587,6 @@ impl Repository {
     worktree: &Utf8Path,
     revisions: &[&str],
     ignore_whitespace: bool,
-    index: Option<&Utf8Path>,
   ) -> Result<Vec<FileChange>> {
     let numstat = [
       Self::DIFF.as_slice(),
@@ -277,7 +596,7 @@ impl Repository {
     ]
     .concat();
 
-    let numstat = Self::output(worktree, &numstat, index).await?;
+    let numstat = Self::output(worktree, &numstat).await?;
 
     let count = |count: &[u8]| {
       str::from_utf8(count)
@@ -309,26 +628,18 @@ impl Repository {
       .collect()
   }
 
-  async fn output(
-    dir: &Utf8Path,
-    args: &[&str],
-    index: Option<&Utf8Path>,
-  ) -> Result<Vec<u8>> {
+  fn open(path: &Utf8Path) -> Result<gix::Repository> {
+    gix::discover(path).context(error::RepositoryOpen { path })
+  }
+
+  async fn output(dir: &Utf8Path, args: &[&str]) -> Result<Vec<u8>> {
     let command = args.join(" ");
 
-    let mut git = Command::new("git");
-
-    git
+    let output = Command::new("git")
       .arg("-C")
       .arg(dir)
       .args(args)
-      .env("GIT_TERMINAL_PROMPT", "0");
-
-    if let Some(index) = index {
-      git.env("GIT_INDEX_FILE", index);
-    }
-
-    let output = git
+      .env("GIT_TERMINAL_PROMPT", "0")
       .output_shared()
       .await
       .context(error::GitInvoke { command: &command })?;
@@ -346,49 +657,16 @@ impl Repository {
     Ok(output.stdout)
   }
 
-  async fn patches(
-    worktree: &Utf8Path,
-    revisions: &[&str],
-    ignore_whitespace: bool,
-    index: Option<&Utf8Path>,
-  ) -> Result<Vec<FileDiff>> {
-    let changes =
-      Self::numstat(worktree, revisions, ignore_whitespace, index).await?;
-
-    let unified = [
-      Self::DIFF.as_slice(),
-      Self::whitespace(ignore_whitespace),
-      revisions,
-    ]
-    .concat();
-
-    let unified = Self::output(worktree, &unified, index).await?;
-
-    let mut chunks = Vec::<Vec<u8>>::new();
-
-    for line in unified.split_inclusive(|byte| *byte == b'\n') {
-      match chunks.last_mut() {
-        Some(chunk) if !line.starts_with(b"diff --git ") => {
-          chunk.extend_from_slice(line);
-        }
-        _ => chunks.push(line.to_vec()),
-      }
-    }
-
-    Ok(
-      changes
-        .into_iter()
-        .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
-        .map(|(change, chunk)| FileDiff {
-          additions: change.additions,
-          deletions: change.deletions,
-          patch: chunk
-            .and_then(|chunk| String::from_utf8(chunk).ok())
-            .unwrap_or_default(),
-          path: change.path,
-        })
-        .collect(),
-    )
+  fn peel<'repository>(
+    repository: &'repository gix::Repository,
+    path: &Utf8Path,
+    revision: &str,
+  ) -> Result<gix::Tree<'repository>> {
+    repository
+      .rev_parse_single(revision)
+      .and_then(|id| id.object())
+      .and_then(gix::Object::peel_to_tree)
+      .context(error::RepositoryRead { path })
   }
 
   pub(crate) async fn push(path: &Utf8Path, remote: &str) -> Result {
@@ -399,17 +677,18 @@ impl Repository {
   }
 
   pub(crate) async fn remote(&self) -> Result<Option<String>> {
-    let remotes = Self::git(&self.root, &["remote"]).await?;
+    Self::blocking(&self.root, |repository, _| {
+      let remotes = repository.remote_names();
 
-    let remotes = remotes.lines().collect::<Vec<&str>>();
-
-    Ok(
-      remotes
-        .iter()
-        .find(|remote| **remote == "origin")
-        .or(remotes.first())
-        .map(|remote| (*remote).to_owned()),
-    )
+      Ok(
+        remotes
+          .iter()
+          .find(|remote| *remote == "origin")
+          .or(remotes.first())
+          .map(ToString::to_string),
+      )
+    })
+    .await
   }
 
   pub(crate) async fn remove_worktree(&self, path: &Utf8Path) -> Result {
@@ -425,19 +704,15 @@ impl Repository {
   pub(crate) async fn resolve(&self, base: &str) -> Result<String> {
     let revision = format!("{base}^{{commit}}");
 
-    Self::git(
-      &self.root,
-      &[
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        "--end-of-options",
-        &revision,
-      ],
-    )
-    .await
-    .ok()
-    .map(|commit| commit.trim_end().to_owned())
+    Self::blocking(&self.root, move |repository, _| {
+      Ok(
+        repository
+          .rev_parse_single(revision.as_str())
+          .ok()
+          .map(|id| id.to_string()),
+      )
+    })
+    .await?
     .context(error::BaseNotFound { base })
   }
 
@@ -455,58 +730,187 @@ impl Repository {
     &self.root
   }
 
-  async fn scratch(path: &Utf8Path) -> Result<Utf8PathBuf> {
-    static SCRATCH: AtomicU64 = AtomicU64::new(0);
-
-    let index = Self::git(path, &["rev-parse", "--git-path", "index"]).await?;
-
-    let index = path.join(index.trim_end());
-
-    let scratch = index.with_extension(format!(
-      "mikage-{}-{}",
-      process::id(),
-      SCRATCH.fetch_add(1, Ordering::Relaxed),
-    ));
-
-    if index.exists() {
-      tokio::fs::copy(&index, &scratch)
-        .await
-        .context(error::DiffIndex { path: &scratch })?;
-    }
-
-    Ok(scratch)
-  }
-
-  async fn scratch_diff(
-    worktree: &Utf8Path,
+  pub(crate) async fn snapshot(
+    path: &Utf8Path,
     base: &str,
-    ignore_whitespace: bool,
-    index: &Utf8Path,
-  ) -> Result<Vec<FileDiff>> {
-    Self::output(worktree, &["add", "-A"], Some(index)).await?;
+  ) -> Result<Snapshot> {
+    let base = base.to_owned();
 
-    Self::patches(
-      worktree,
-      &["--cached", base],
-      ignore_whitespace,
-      Some(index),
-    )
+    Self::blocking(path, move |repository, path| {
+      let (tree, dirty) = Self::tree(repository, path)?;
+
+      let changes = Self::count(
+        repository,
+        path,
+        &Self::peel(repository, path, &base)?,
+        &repository
+          .find_tree(tree)
+          .context(error::RepositoryRead { path })?,
+      )?;
+
+      Ok(Snapshot {
+        changes,
+        dirty,
+        tree: tree.to_string(),
+      })
+    })
     .await
   }
 
-  async fn tree(path: &Utf8Path, index: &Utf8Path) -> Result<String> {
-    Self::output(path, &["add", "-A"], Some(index)).await?;
+  fn status(
+    repository: &gix::Repository,
+    path: &Utf8Path,
+  ) -> Result<Vec<gix::status::Item>> {
+    repository
+      .status(gix::progress::Discard)
+      .context(error::RepositoryRead { path })?
+      .untracked_files(UntrackedFiles::Files)
+      .tree_index_track_renames(TrackRenames::Disabled)
+      .index_worktree_rewrites(None)
+      .into_iter(Vec::new())
+      .context(error::RepositoryRead { path })?
+      .collect::<gix::Result<Vec<gix::status::Item>>>()
+      .context(error::RepositoryRead { path })
+  }
 
-    let tree = Self::output(path, &["write-tree"], Some(index)).await?;
+  fn tree(
+    repository: &gix::Repository,
+    path: &Utf8Path,
+  ) -> Result<(ObjectId, bool)> {
+    let items = Self::status(repository, path)?;
 
-    Ok(
-      String::from_utf8(tree)
-        .context(error::GitUtf8 {
-          command: "write-tree",
-        })?
-        .trim_end()
-        .into(),
-    )
+    let (mut pipeline, index) = repository
+      .filter_pipeline(None)
+      .context(error::RepositoryRead { path })?;
+
+    let mut entries = BTreeMap::<BString, Option<(EntryKind, ObjectId)>>::new();
+
+    for item in &items {
+      if let gix::status::Item::TreeIndex(change) = item {
+        match change {
+          gix::diff::index::Change::Addition {
+            location,
+            entry_mode,
+            id,
+            ..
+          }
+          | gix::diff::index::Change::Modification {
+            location,
+            entry_mode,
+            id,
+            ..
+          } => {
+            entries.insert(
+              location.clone().into_owned(),
+              entry_mode
+                .to_tree_entry_mode()
+                .map(|mode| (mode.kind(), id.clone().into_owned())),
+            );
+          }
+          gix::diff::index::Change::Deletion { location, .. } => {
+            entries.insert(location.clone().into_owned(), None);
+          }
+          gix::diff::index::Change::Rewrite { .. } => {}
+        }
+      }
+    }
+
+    for item in &items {
+      match item {
+        gix::status::Item::IndexWorktree(
+          index_worktree::Item::Modification {
+            entry,
+            rela_path,
+            status,
+            ..
+          },
+        ) => match status {
+          EntryStatus::Change(
+            index_as_worktree::Change::SubmoduleModification(submodule),
+          ) => {
+            if let Some(head) = submodule.checked_out_head_id {
+              entries
+                .insert(rela_path.clone(), Some((EntryKind::Commit, head)));
+            }
+          }
+          _ => {
+            entries.insert(
+              rela_path.clone(),
+              Self::blob(
+                repository,
+                path,
+                &mut pipeline,
+                &index,
+                rela_path,
+                Some(entry.mode),
+              )?,
+            );
+          }
+        },
+        gix::status::Item::IndexWorktree(
+          index_worktree::Item::DirectoryContents { entry, .. },
+        ) if entry.status == Status::Untracked => match entry.disk_kind {
+          Some(Kind::File | Kind::Symlink) => {
+            entries.insert(
+              entry.rela_path.clone(),
+              Self::blob(
+                repository,
+                path,
+                &mut pipeline,
+                &index,
+                &entry.rela_path,
+                None,
+              )?,
+            );
+          }
+          Some(Kind::Repository) => {
+            if let Some(head) = repository
+              .workdir_path(&entry.rela_path)
+              .and_then(|nested| gix::open(nested).ok())
+              .and_then(|nested| nested.head_id().ok().map(gix::Id::detach))
+            {
+              entries.insert(
+                entry.rela_path.clone(),
+                Some((EntryKind::Commit, head)),
+              );
+            }
+          }
+          _ => {}
+        },
+        _ => {}
+      }
+    }
+
+    let mut editor = repository
+      .edit_tree(
+        repository
+          .head_tree_id_or_empty()
+          .context(error::RepositoryRead { path })?,
+      )
+      .context(error::RepositoryRead { path })?;
+
+    for (location, _) in entries.iter().filter(|(_, entry)| entry.is_none()) {
+      editor
+        .remove(location)
+        .context(error::RepositoryWrite { path })?;
+    }
+
+    for (location, (kind, id)) in entries
+      .iter()
+      .filter_map(|(location, entry)| Some((location, (*entry)?)))
+    {
+      editor
+        .upsert(location, kind, id)
+        .context(error::RepositoryWrite { path })?;
+    }
+
+    Ok((
+      editor
+        .write()
+        .context(error::RepositoryWrite { path })?
+        .detach(),
+      !items.is_empty(),
+    ))
   }
 
   fn whitespace(ignore: bool) -> &'static [&'static str] {
@@ -593,13 +997,19 @@ mod tests {
 
     std::fs::write(fixture.path.join("foo"), "a\n").unwrap();
 
+    std::fs::write(fixture.path.join("corge"), "g\n").unwrap();
+
     fixture.git(&["add", "."]);
 
     commit("foo");
 
     std::fs::write(fixture.path.join("foo"), "b\n").unwrap();
 
-    std::fs::write(fixture.path.join("bar"), "c\n").unwrap();
+    std::fs::remove_file(fixture.path.join("corge")).unwrap();
+
+    std::fs::create_dir(fixture.path.join("bar")).unwrap();
+
+    std::fs::write(fixture.path.join("bar/grault"), "c\n").unwrap();
 
     let checkpoint =
       Repository::checkpoint(&fixture.path, "refs/mikage/checkpoints/foo/bar")
@@ -613,10 +1023,13 @@ mod tests {
 
     assert_eq!(
       fixture.git(&["ls-tree", "-r", "--name-only", &checkpoint]),
-      ".gitignore\nbar\nfoo\n",
+      ".gitignore\nbar/grault\nfoo\n",
     );
 
-    assert_eq!(fixture.git(&["status", "--porcelain"]), " M foo\n?? bar\n");
+    assert_eq!(
+      fixture.git(&["status", "--porcelain"]),
+      " D corge\n M foo\n?? bar/\n",
+    );
 
     std::fs::write(fixture.path.join("foo"), "d\n").unwrap();
 
@@ -624,7 +1037,7 @@ mod tests {
 
     let head = fixture.git(&["rev-parse", "HEAD"]);
 
-    std::fs::remove_file(fixture.path.join("bar")).unwrap();
+    std::fs::remove_dir_all(fixture.path.join("bar")).unwrap();
 
     std::fs::write(fixture.path.join("baz"), "e\n").unwrap();
 
@@ -640,7 +1053,7 @@ mod tests {
     );
 
     assert_eq!(
-      std::fs::read_to_string(fixture.path.join("bar")).unwrap(),
+      std::fs::read_to_string(fixture.path.join("bar/grault")).unwrap(),
       "c\n",
     );
 
@@ -650,7 +1063,7 @@ mod tests {
 
     assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head);
 
-    assert_eq!(fixture.git(&["status", "--porcelain"]), " M foo\n?? bar\n");
+    assert_eq!(fixture.git(&["status", "--porcelain"]), " M foo\n?? bar/\n");
 
     Repository::discover(&fixture.path)
       .await
@@ -712,7 +1125,10 @@ mod tests {
         .await
         .unwrap_err()
         .to_string(),
-      "`git rev-parse --show-toplevel` failed: fatal: not a git repository (or any of the parent directories): .git",
+      format!(
+        "failed to open git repository: Could not find a git repository in \"{}\" or in any of its parents",
+        fixture.path,
+      ),
     );
   }
 
@@ -743,9 +1159,36 @@ mod tests {
 
     std::fs::write(fixture.path.join("bar"), "baz\n").unwrap();
 
-    let files = Repository::diff(&fixture.path, base.trim_end(), false)
+    let snapshot = Repository::snapshot(&fixture.path, base.trim_end())
       .await
       .unwrap();
+
+    assert_eq!(
+      snapshot.changes,
+      [
+        FileChange {
+          additions: 1,
+          deletions: 0,
+          path: "bar".into(),
+        },
+        FileChange {
+          additions: 1,
+          deletions: 1,
+          path: "foo".into(),
+        },
+      ],
+    );
+
+    assert!(snapshot.dirty);
+
+    let files = Repository::compare(
+      &fixture.path,
+      base.trim_end(),
+      &snapshot.tree,
+      false,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
       files,

@@ -673,6 +673,43 @@ impl Orchestrator {
     thread: ThreadId,
     options: &DiffOptions,
   ) -> Result<Vec<FileDiff>> {
+    let Some((worktree, base, snapshot)) = self.diff_worktree(thread).await?
+    else {
+      return Ok(Vec::new());
+    };
+
+    let base = match (options.scope, &options.base) {
+      (DiffScope::Changes, Some(base)) => {
+        Repository::merge_base(&worktree, base).await?
+      }
+      (DiffScope::Changes, None) => base,
+      (DiffScope::Turn { run }, _) => {
+        let (start, end) = self.turn(thread, run)?;
+
+        return Repository::compare(
+          &worktree,
+          &start,
+          &end,
+          options.ignore_whitespace,
+        )
+        .await;
+      }
+      (DiffScope::Uncommitted, _) => "HEAD".into(),
+    };
+
+    Repository::compare(
+      &worktree,
+      &base,
+      &snapshot.tree,
+      options.ignore_whitespace,
+    )
+    .await
+  }
+
+  async fn diff_worktree(
+    &self,
+    thread: ThreadId,
+  ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
     let (worktree, base) = {
       let state = self.0.state.borrow();
 
@@ -688,19 +725,12 @@ impl Orchestrator {
     };
 
     if !worktree.exists() {
-      return Ok(Vec::new());
+      return Ok(None);
     }
 
-    let base = base.as_deref().unwrap_or("HEAD");
+    let base = base.unwrap_or_else(|| "HEAD".into());
 
-    let files = Repository::diff(&worktree, base, false).await?;
-
-    let uncommitted = Repository::dirty(&worktree).await?;
-
-    let changes = files
-      .iter()
-      .map(FileDiff::change)
-      .collect::<Vec<FileChange>>();
+    let snapshot = Repository::snapshot(&worktree, &base).await?;
 
     let events = self
       .0
@@ -711,12 +741,13 @@ impl Orchestrator {
       .filter(|(_, thread)| {
         thread.worktree == worktree
           && thread.state == ThreadState::Open
-          && (thread.changes != changes || thread.uncommitted != uncommitted)
+          && (thread.changes != snapshot.changes
+            || thread.uncommitted != snapshot.dirty)
       })
       .map(|(id, _)| Event::WorktreeChanged {
-        files: changes.clone(),
+        files: snapshot.changes.clone(),
         thread: *id,
-        uncommitted,
+        uncommitted: snapshot.dirty,
       })
       .collect::<Vec<Event>>();
 
@@ -727,30 +758,7 @@ impl Orchestrator {
       })?;
     }
 
-    if *options == DiffOptions::default() {
-      return Ok(files);
-    }
-
-    let base = match (options.scope, &options.base) {
-      (DiffScope::Changes, Some(base)) => {
-        Repository::merge_base(&worktree, base).await?
-      }
-      (DiffScope::Changes, None) => base.to_owned(),
-      (DiffScope::Turn { run }, _) => {
-        let (start, end) = self.turn(thread, run)?;
-
-        return Repository::compare(
-          &worktree,
-          &start,
-          &end,
-          options.ignore_whitespace,
-        )
-        .await;
-      }
-      (DiffScope::Uncommitted, _) => "HEAD".into(),
-    };
-
-    Repository::diff(&worktree, &base, options.ignore_whitespace).await
+    Ok(Some((worktree, base, snapshot)))
   }
 
   async fn dispatch(
@@ -1952,9 +1960,7 @@ impl Orchestrator {
       let orchestrator = self.clone();
 
       tokio::spawn(async move {
-        if let Err(error) =
-          orchestrator.diff(thread, &DiffOptions::default()).await
-        {
+        if let Err(error) = orchestrator.diff_worktree(thread).await {
           eprintln!("failed to diff thread `{thread}`: {error}");
         }
       });
@@ -2133,7 +2139,7 @@ impl Orchestrator {
     self.append(Event::ThreadRewound { run, thread })?;
 
     if checkpoint.is_some() {
-      self.diff(thread, &DiffOptions::default()).await?;
+      self.diff_worktree(thread).await?;
     }
 
     Ok(())
@@ -6669,8 +6675,8 @@ mod tests {
       state.threads()[&thread].worktree_state,
       WorktreeState::Failed {
         message: format!(
-          "`git rev-parse --show-toplevel` failed: fatal: cannot change to \
-           '{}': No such file or directory",
+          "failed to open git repository: Failed to access a directory, or \
+           path is not a directory: \"{}\"",
           fixture.repository,
         ),
       },

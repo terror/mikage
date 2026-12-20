@@ -528,8 +528,9 @@ Behaviour:
   `project.open`), creates a thread titled TITLE (`thread.create`), and prints
   the thread id, or `{"thread":"ID"}` with `--json`. It returns before the
   worktree is ready.
-- A directory outside git fails with ``error: server error: `git rev-parse
-  --show-toplevel` failed: GIT_STDERR``.
+- A directory outside git fails with `error: server error: failed to open git
+  repository: Could not find a git repository in "DIR" or in any of its
+  parents`.
 - An unknown `--base` fails with `` error: server error: no branch or commit
   named `REV` ``.
 
@@ -858,13 +859,13 @@ Projects
 
 Behaviour:
 
-- `open-project {root}` resolves `git rev-parse --show-toplevel` from ROOT and
-  answers `project-opened` with the project id. The project is named after the
-  top-level directory.
+- `open-project {root}` discovers the top level of the repository containing
+  ROOT and answers `project-opened` with the project id. The project is named
+  after the top-level directory.
 - Opening the same repository again, from any directory inside it, returns the
   existing project and records nothing.
-- A path outside git fails with `` `git rev-parse --show-toplevel` failed:
-  GIT_STDERR ``.
+- A path outside git fails with `failed to open git repository: Could not find
+  a git repository in "ROOT" or in any of its parents`.
 
 Verify: `t new --repository $REPO/sub foo` twice; `t list --json` shows one
 `project` id for both threads.
