@@ -99,32 +99,59 @@ impl Acp {
     Self { group: Some(group) }
   }
 
-  async fn ready(&self, harness: Harness) -> Probe {
-    let error = match tokio::time::timeout(
-      Self::PROBE_TIMEOUT,
-      self.connect(&harness, Stdio::null()),
-    )
-    .await
-    {
-      Ok(Ok(connection)) => {
-        return Probe {
-          auth: connection.auth,
-          message: None,
-          status: ProbeStatus::Ready,
-          version: connection.version,
-        };
-      }
-      Ok(Err(error)) => mikage_provider::chain(&error),
-      Err(_) => format!(
-        "`{}` did not start within {} seconds",
-        harness.name,
-        Self::PROBE_TIMEOUT.as_secs(),
+  async fn inspect(&self, harness: &Harness) -> Result<Probe> {
+    let Connection {
+      mut agent,
+      auth,
+      version,
+      ..
+    } = self.connect(harness, Stdio::null()).await?;
+
+    let response = agent
+      .client
+      .request(v1::NewSessionRequest::new(std::env::temp_dir()))
+      .await;
+
+    agent.kill().await.ok();
+
+    let (options, status) = match response {
+      Ok(response) => (
+        response.config_options.unwrap_or_default().normalize(),
+        ProbeStatus::Ready,
       ),
+      Err(error) if error.unauthenticated() => {
+        (Vec::new(), ProbeStatus::Unauthenticated)
+      }
+      Err(error) => return Err(error),
     };
+
+    Ok(Probe {
+      auth,
+      message: None,
+      options,
+      status,
+      version,
+    })
+  }
+
+  async fn ready(&self, harness: Harness) -> Probe {
+    let error =
+      match tokio::time::timeout(Self::PROBE_TIMEOUT, self.inspect(&harness))
+        .await
+      {
+        Ok(Ok(probe)) => return probe,
+        Ok(Err(error)) => mikage_provider::chain(&error),
+        Err(_) => format!(
+          "`{}` did not start within {} seconds",
+          harness.name,
+          Self::PROBE_TIMEOUT.as_secs(),
+        ),
+      };
 
     Probe {
       auth: Vec::new(),
       message: Some(error),
+      options: Vec::new(),
       status: ProbeStatus::Error,
       version: None,
     }
@@ -417,8 +444,56 @@ mod tests {
           name: "Bar".into(),
         }],
         message: None,
+        options: vec![ConfigOption {
+          category: None,
+          current: "foo".into(),
+          id: "foo".into(),
+          name: "bar".into(),
+          values: vec![
+            ConfigValue {
+              name: "Foo".into(),
+              value: "foo".into(),
+            },
+            ConfigValue {
+              name: "Baz".into(),
+              value: "baz".into(),
+            },
+          ],
+        }],
         status: ProbeStatus::Ready,
         version: Some("1.2.3".into()),
+      },
+    );
+
+    assert_eq!(
+      Acp::default()
+        .probe(&fake(
+          "FAKE_AGENT_ERROR",
+          r#"{"code":-32000,"message":"foo"}"#
+        ))
+        .await,
+      Probe {
+        auth: Vec::new(),
+        message: None,
+        options: Vec::new(),
+        status: ProbeStatus::Unauthenticated,
+        version: None,
+      },
+    );
+
+    assert_eq!(
+      Acp::default()
+        .probe(&fake(
+          "FAKE_AGENT_ERROR",
+          r#"{"code":-32603,"message":"foo"}"#
+        ))
+        .await,
+      Probe {
+        auth: Vec::new(),
+        message: Some("agent returned error for `session/new`: foo".into(),),
+        options: Vec::new(),
+        status: ProbeStatus::Error,
+        version: None,
       },
     );
 
@@ -435,6 +510,7 @@ mod tests {
           "failed to spawn agent `/foo`: No such file or directory (os error 2)"
             .into(),
         ),
+        options: Vec::new(),
         status: ProbeStatus::Error,
         version: None,
       },

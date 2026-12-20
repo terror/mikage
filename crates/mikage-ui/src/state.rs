@@ -269,7 +269,15 @@ impl State {
       .find(|session| {
         session.harness == *harness && !session.options.is_empty()
       })
-      .map_or(&[][..], |session| session.options.as_slice())
+      .map(|session| session.options.as_slice())
+      .or_else(|| {
+        self
+          .model
+          .harnesses()
+          .get(harness)
+          .map(|probe| probe.options.as_slice())
+      })
+      .unwrap_or_default()
   }
 
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
@@ -2758,6 +2766,75 @@ mod tests {
     state.toggle("foo");
 
     assert_eq!(state.expanded, HashSet::new());
+  }
+
+  #[test]
+  fn catalog() {
+    let mut state = State::new();
+
+    let harness = "foo".parse::<HarnessName>().unwrap();
+
+    let option = |current: &str| ConfigOption {
+      category: None,
+      current: current.into(),
+      id: "bar".into(),
+      name: "baz".into(),
+      values: Vec::new(),
+    };
+
+    assert_eq!(state.catalog(&harness), []);
+
+    state
+      .model
+      .apply(&Event::HarnessProbed {
+        harness: harness.clone(),
+        probe: Probe {
+          auth: Vec::new(),
+          message: None,
+          options: vec![option("foo")],
+          status: ProbeStatus::Ready,
+          version: None,
+        },
+      })
+      .unwrap();
+
+    assert_eq!(state.catalog(&harness), [option("foo")]);
+
+    let project = ProjectId::generate();
+
+    let thread = ThreadId::generate();
+
+    let session = SessionId::generate();
+
+    for event in [
+      Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      },
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree: "/foo".into(),
+      },
+      Event::SessionStarted {
+        harness: harness.clone(),
+        id: session,
+        native: None,
+        thread,
+      },
+      Event::SessionConfigured {
+        id: session,
+        options: vec![option("qux")],
+      },
+    ] {
+      state.model.apply(&event).unwrap();
+    }
+
+    assert_eq!(state.catalog(&harness), [option("qux")]);
   }
 
   #[test]

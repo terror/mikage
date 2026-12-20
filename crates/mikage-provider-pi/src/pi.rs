@@ -16,6 +16,16 @@ impl Pi {
 
   const THINKING: &'static str = "thinking";
 
+  async fn catalog(rpc: &Rpc) -> Result<Option<Vec<ConfigOption>>> {
+    let state = rpc.request::<State>("get_state", json!({})).await?;
+
+    if state.model.is_none() {
+      return Ok(None);
+    }
+
+    Ok(Some(Self::options(rpc, "auto").await?))
+  }
+
   fn configuration(
     state: &State,
     models: &[Model],
@@ -126,34 +136,37 @@ impl Pi {
         self.group.as_deref(),
       )?;
 
-      let state = rpc.request::<State>("get_state", json!({})).await;
+      let options = Self::catalog(&rpc).await;
 
       rpc.kill().await;
 
-      state
+      options
     })
     .await;
 
     match state {
-      Ok(Ok(State { model: Some(_), .. })) => Probe {
+      Ok(Ok(Some(options))) => Probe {
         auth: Vec::new(),
         message: None,
+        options,
         status: ProbeStatus::Ready,
         version,
       },
-      Ok(Ok(State { model: None, .. })) => Probe {
+      Ok(Ok(None)) => Probe {
         auth: vec![AuthMethod {
           description: Some("Run `pi` and sign in with /login".into()),
           id: "login".into(),
           name: "Log in".into(),
         }],
         message: None,
+        options: Vec::new(),
         status: ProbeStatus::Unauthenticated,
         version,
       },
       Ok(Err(error)) => Probe {
         auth: Vec::new(),
         message: Some(mikage_provider::chain(&error)),
+        options: Vec::new(),
         status: ProbeStatus::Error,
         version: None,
       },
@@ -164,6 +177,7 @@ impl Pi {
           harness.name,
           Self::PROBE_TIMEOUT.as_secs(),
         )),
+        options: Vec::new(),
         status: ProbeStatus::Error,
         version: None,
       },
@@ -416,11 +430,56 @@ mod tests {
 
   #[tokio::test]
   async fn probe() {
+    fn option(
+      category: &str,
+      current: &str,
+      id: &str,
+      name: &str,
+      values: &[(&str, &str)],
+    ) -> ConfigOption {
+      ConfigOption {
+        category: Some(category.into()),
+        current: current.into(),
+        id: id.into(),
+        name: name.into(),
+        values: values
+          .iter()
+          .map(|(name, value)| ConfigValue {
+            name: (*name).into(),
+            value: (*value).into(),
+          })
+          .collect(),
+      }
+    }
+
     assert_eq!(
       Pi::default().probe(&fake("foo")).await,
       Probe {
         auth: Vec::new(),
         message: None,
+        options: vec![
+          option(
+            "model",
+            "bar/foo",
+            "model",
+            "Model",
+            &[("Foo", "bar/foo"), ("Baz", "bar/baz")]
+          ),
+          option(
+            "thought_level",
+            "off",
+            "thinking",
+            "Thinking",
+            &[("Off", "off")]
+          ),
+          option(
+            "mode",
+            "auto",
+            "mode",
+            "Mode",
+            &[("Auto", "auto"), ("Manual", "manual")]
+          ),
+        ],
         status: ProbeStatus::Ready,
         version: None,
       },

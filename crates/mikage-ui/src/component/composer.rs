@@ -623,6 +623,7 @@ mod tests {
           &Probe {
             auth,
             message: Some("bar".into()),
+            options: Vec::new(),
             status,
             version: None,
           },

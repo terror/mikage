@@ -347,6 +347,7 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
         probe: Probe {
           auth: Vec::new(),
           message: None,
+          options: Vec::new(),
           status: ProbeStatus::Ready,
           version: Some("1.0.0".into()),
         },

@@ -2031,6 +2031,7 @@ impl Orchestrator {
       probe: Probe {
         auth: probe.map_or_default(|probe| probe.auth),
         message: None,
+        options: Vec::new(),
         status: ProbeStatus::Unauthenticated,
         version: None,
       },
@@ -3064,6 +3065,22 @@ mod tests {
       Probe {
         auth: Vec::new(),
         message: None,
+        options: vec![ConfigOption {
+          category: None,
+          current: "foo".into(),
+          id: "foo".into(),
+          name: "bar".into(),
+          values: vec![
+            ConfigValue {
+              name: "Foo".into(),
+              value: "foo".into(),
+            },
+            ConfigValue {
+              name: "Baz".into(),
+              value: "baz".into(),
+            },
+          ],
+        }],
         status: ProbeStatus::Ready,
         version: None,
       },
@@ -3092,6 +3109,7 @@ mod tests {
       Probe {
         auth: Vec::new(),
         message: None,
+        options: Vec::new(),
         status: ProbeStatus::Unauthenticated,
         version: None,
       },

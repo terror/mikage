@@ -1084,14 +1084,21 @@ Behaviour:
 
 - `serve` probes every harness in the background and records `harness-probed
   {harness, probe}` with `status` `ready`, `unauthenticated` or `error`, the
-  agent's version, its sign-in methods and an error message.
-- ACP: spawn the agent and send `initialize`; `ready` with the advertised auth
-  methods, or `error` with the cause chain (for example ``failed to spawn agent
-  `/foo`: No such file or directory (os error 2)``), or `` `NAME` did not start
-  within 120 seconds ``.
-- Pi: run `pi --mode rpc --version` and `get_state`; `ready` when a model is
-  configured, `unauthenticated` with method `Log in` (``Run `pi` and sign in
-  with /login``) when none is, `error` otherwise, with a 60 second limit.
+  agent's version, its sign-in methods, its config options (the model, reasoning
+  and mode catalog the picker shows before any session exists) and an error
+  message.
+- ACP: spawn the agent, send `initialize`, then `session/new` in the system
+  temporary directory without MCP servers, and stop the agent; `ready` with the
+  advertised auth methods and the session's config options, `unauthenticated`
+  when `session/new` fails with `auth_required`, or `error` with the cause
+  chain (for example ``failed to spawn agent `/foo`: No such file or directory
+  (os error 2)`` or ``agent returned error for `session/new`: foo``), or ``
+  `NAME` did not start within 120 seconds ``.
+- Pi: run `pi --mode rpc --version`, `get_state`, `get_available_models` and
+  `get_available_thinking_levels`; `ready` with the `model`, `thinking` and
+  `mode` options when a model is configured, `unauthenticated` with method
+  `Log in` (``Run `pi` and sign in with /login``) when none is, `error`
+  otherwise, with a 60 second limit.
 - After a session starts for a harness whose probe is not `ready`, it is probed
   again.
 
@@ -2127,8 +2134,10 @@ Behaviour:
 - `model-picker` opens `model-menu` with a harness rail (`rail-NAME`), a search
   field (`model-search`), models (`model-NAME-VALUE`), reasoning levels
   (`level-VALUE`), other settings (`setting-ID`) and a mode control
-  (`picker-mode`). Options come from the thread's latest session, or the
-  harness's latest session anywhere.
+  (`picker-mode`). Options come from the thread's latest session, the
+  harness's latest session anywhere, or else the harness's probe
+  (`harness.probe`), so every ready harness lists its models before its first
+  session.
 - Choosing a model in another harness switches the harness and clears earlier
   choices. In a thread whose harness is locked, other rails are disabled with
   the tip `Start a new thread to switch harnesses`.
@@ -2143,6 +2152,7 @@ row; `t list --json` shows `config`.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::picker`
+- `crates/mikage-ui/src/state.rs::catalog`
 - `crates/mikage-ui/src/state.rs::options`
 - `crates/mikage-ui/src/component/picker.rs::shorten`
 

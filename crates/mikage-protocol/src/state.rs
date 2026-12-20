@@ -904,6 +904,7 @@ mod tests {
     let probe = Probe {
       auth: Vec::new(),
       message: None,
+      options: Vec::new(),
       status: ProbeStatus::Ready,
       version: None,
     };
