@@ -34,6 +34,7 @@ should feel like, the exact numbers, every component, and how all of it maps to 
 15. [Protocol needs](#15-protocol-needs)
 16. [Rust mapping](#16-rust-mapping)
 17. [How this system was chosen](#17-how-this-system-was-chosen)
+18. [Parity and divergences](#18-parity-and-divergences)
 
 ---
 
@@ -1465,3 +1466,31 @@ clearly better there: 0.5 ring hairlines instead of borders, 13/16 chrome agains
 the 16/20/32 rhythm, summary rows before detail, the composer turning into the approval,
 zero-bounce springs with hand-offs, and streamed words fading in behind a feathered edge. It
 kept the ink-only palette, blush as the one hue, and no blue.
+
+## 18. Parity and divergences
+
+Three layers decide how a screen looks. A higher layer wins.
+
+1. **The owner's decisions.** The table below lists every deliberate departure
+   from the reference app. Only the owner adds a row; an agent that wants a
+   new departure proposes it in its report and builds the reference app's way
+   until it is accepted.
+2. **The reference app's layout and behaviour.** Structure, information
+   architecture, what lives where, interactions, controls, states and copy
+   follow the reference app. Start every visible change from a screenshot of
+   its equivalent screen.
+3. **mikage's look and feel.** Colour (§4), type (§5), space, radius and
+   depth (§6), icons, the logo (§9.23), motion (§11) and voice (§3) are
+   mikage's own. Matching the reference app never means taking its colours,
+   fonts or brand.
+
+| Date | Where | Decision |
+| --- | --- | --- |
+| 2026-12-20 | Sidebar | New thread, Inbox and Automations rows at the top; search is a magnifier beside the collapse button. |
+| 2026-12-20 | Sidebar | Unsettled threads are grouped by project by default; a setting shows one flat list. Settled threads stay on the Settled shelf. |
+| 2026-12-20 | Inbox | The attention view (formerly Now) is the Inbox. |
+| 2026-12-20 | Settings | Each section is one bordered list with dividers, on the page background, on every pane. |
+| 2026-12-20 | Settings | Everything is configurable, and agents may change any setting the app can, risky ones through an approval. |
+| 2026-12-19 | Transcript | Colour is allowed in the transcript: diffs, syntax and status. |
+| 2026-12-19 | Status bar | The connection dot is green when connected, yellow while connecting and red when disconnected. |
+| 2026-12-19 | Projects | Opening a folder uses the native folder picker. |

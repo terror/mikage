@@ -79,7 +79,7 @@ Scale rigour to risk:
 
 | Change | Do |
 | --- | --- |
-| UI copy, styling, docs | `just check`; a UI script or scene for visible changes |
+| UI copy, styling, docs | `just check`; a UI script or scene for visible changes; layout follows the reference app unless `docs/design/README.md` §18 lists a departure |
 | A flow's behaviour | Update its `docs/flows.md` entry in the same commit; add or change the test it cites |
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just mutants` on the touched files; no surviving mutant without a reason in the commit message |
 | A stored type (`Event` and what it contains, `Effect`, the SQL schema) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.db`, add a migration to `mikage-storage/src/migrations.rs` and run `just bless` |
