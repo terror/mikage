@@ -13,6 +13,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_client::Error,
   },
+  #[snafu(display("{message}"))]
+  CommitFailed {
+    backtrace: Option<Backtrace>,
+    message: String,
+  },
   #[snafu(display("failed to parse `{path}`"))]
   ConfigParse {
     backtrace: Option<Backtrace>,

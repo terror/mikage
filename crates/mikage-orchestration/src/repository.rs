@@ -25,6 +25,8 @@ impl Repository {
   const DIFF: [&str; 4] =
     ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
 
+  const PATCH_BYTES: usize = 64 * 1024;
+
   pub(crate) async fn add_worktree(
     &self,
     path: &Utf8Path,
@@ -657,6 +659,22 @@ impl Repository {
     Ok(output.stdout)
   }
 
+  async fn patch(dir: &Utf8Path, args: &[&str]) -> Result<Option<String>> {
+    let output = Self::output(dir, &[&Self::DIFF[..], args].concat()).await?;
+
+    let output = &output[..output.len().min(Self::PATCH_BYTES)];
+
+    Ok(match str::from_utf8(output) {
+      Ok(patch) => Some(patch.into()),
+      Err(error) if error.error_len().is_none() => {
+        str::from_utf8(&output[..error.valid_up_to()])
+          .ok()
+          .map(Into::into)
+      }
+      Err(_) => None,
+    })
+  }
+
   fn peel<'repository>(
     repository: &'repository gix::Repository,
     path: &Utf8Path,
@@ -757,6 +775,21 @@ impl Repository {
     .await
   }
 
+  pub(crate) async fn stage(path: &Utf8Path) -> Result {
+    Self::git(path, &["add", "--all"]).await?;
+
+    Ok(())
+  }
+
+  pub(crate) async fn staged(
+    path: &Utf8Path,
+  ) -> Result<(String, Option<String>)> {
+    Ok((
+      Self::git(path, &["diff", "--cached", "--stat"]).await?,
+      Self::patch(path, &["--cached"]).await?,
+    ))
+  }
+
   fn status(
     repository: &gix::Repository,
     path: &Utf8Path,
@@ -771,6 +804,17 @@ impl Repository {
       .context(error::RepositoryRead { path })?
       .collect::<gix::Result<Vec<gix::status::Item>>>()
       .context(error::RepositoryRead { path })
+  }
+
+  pub(crate) async fn summary(
+    path: &Utf8Path,
+    base: &str,
+  ) -> Result<(String, String, Option<String>)> {
+    Ok((
+      Self::git(path, &["log", "--oneline", &format!("{base}..HEAD")]).await?,
+      Self::git(path, &["diff", "--stat", base, "HEAD"]).await?,
+      Self::patch(path, &[base, "HEAD"]).await?,
+    ))
   }
 
   fn tree(
@@ -911,6 +955,15 @@ impl Repository {
         .detach(),
       !items.is_empty(),
     ))
+  }
+
+  pub(crate) async fn url(path: &Utf8Path, remote: &str) -> Result<String> {
+    Ok(
+      Self::git(path, &["remote", "get-url", remote])
+        .await?
+        .trim()
+        .to_owned(),
+    )
   }
 
   fn whitespace(ignore: bool) -> &'static [&'static str] {

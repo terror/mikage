@@ -1831,6 +1831,19 @@ impl State {
     projects
   }
 
+  pub(crate) fn pull_request(&mut self) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.commit_push = None;
+
+    self.request(Request::Pr {
+      message: None,
+      thread,
+    });
+  }
+
   pub(crate) fn question(&self) -> Option<(ApprovalId, &Approval)> {
     self
       .pending(self.attended()?)

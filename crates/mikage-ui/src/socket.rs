@@ -153,6 +153,9 @@ impl Socket {
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }
+      Request::Pr { message, thread } => {
+        client.open_pull_request(thread, message).await?;
+      }
       Request::Probe(harness) => client.probe(harness).await?,
       Request::Resume(thread) => client.resume(thread).await?,
       Request::Rewind { files, run } => {

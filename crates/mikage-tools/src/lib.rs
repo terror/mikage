@@ -24,7 +24,8 @@ use {
 };
 
 pub use self::{
-  cancel_task::CancelTask, create_automation::CreateAutomation,
+  cancel_task::CancelTask, commit_changes::CommitChanges,
+  create_automation::CreateAutomation, create_pull_request::CreatePullRequest,
   delegate_task::DelegateTask, list_automations::ListAutomations,
   list_threads::ListThreads, read_thread::ReadThread,
   send_message::SendMessage, tool_error::ToolError,
@@ -40,7 +41,9 @@ use self::{
 use self::testing::{call, caller, parent};
 
 mod cancel_task;
+mod commit_changes;
 mod create_automation;
+mod create_pull_request;
 mod delegate_task;
 mod list_automations;
 mod list_threads;
@@ -62,8 +65,10 @@ pub const INSTRUCTIONS: &str = "You are running inside mikage, which \
   (delegate_task), check on threads (list_threads, read_thread), message the \
   thread that started you or threads you started (send_message), cancel \
   tasks you started (cancel_task), archive, snooze, wake or delete threads \
-  (triage_thread), and schedule prompts to run later or on a \
-  repeat (create_automation, list_automations, update_automation). When a delegated task finishes, its result \
+  (triage_thread), commit this thread's changes or open a pull request for \
+  them (commit_changes, create_pull_request), and schedule prompts to run \
+  later or on a repeat (create_automation, list_automations, \
+  update_automation). When a delegated task finishes, its result \
   arrives in this thread as a new message, so keep working or end your turn \
   instead of polling.";
 
@@ -92,7 +97,9 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
   Registry::default()
     .with_instructions(INSTRUCTIONS)
     .register(Arc::new(CancelTask(orchestrator.clone())))
+    .register(Arc::new(CommitChanges(orchestrator.clone())))
     .register(Arc::new(CreateAutomation(orchestrator.clone())))
+    .register(Arc::new(CreatePullRequest(orchestrator.clone())))
     .register(Arc::new(DelegateTask(orchestrator.clone())))
     .register(Arc::new(ListAutomations(orchestrator.state())))
     .register(Arc::new(ListThreads(orchestrator.state())))
@@ -128,7 +135,9 @@ mod tests {
         .collect::<Vec<String>>(),
       [
         "cancel_task",
+        "commit_changes",
         "create_automation",
+        "create_pull_request",
         "delegate_task",
         "list_automations",
         "list_threads",

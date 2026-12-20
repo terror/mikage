@@ -29,23 +29,23 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 11 | 25 | 39 | 1 | 6 | 82 |
-| [Composer](#composer) | 9 | 31 | 38 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 19 | 28 | 30 | 0 | 5 | 82 |
-| [Providers](#providers) | 8 | 43 | 32 | 3 | 1 | 87 |
-| [Git](#git) | 8 | 33 | 158 | 1 | 4 | 204 |
-| [Panels](#panels) | 29 | 44 | 123 | 0 | 1 | 197 |
-| [Settings](#settings) | 3 | 26 | 84 | 6 | 0 | 119 |
+| [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
+| [Composer](#composer) | 10 | 30 | 38 | 1 | 3 | 82 |
+| [Transcript](#transcript) | 21 | 29 | 27 | 0 | 5 | 82 |
+| [Providers](#providers) | 8 | 44 | 31 | 3 | 1 | 87 |
+| [Git](#git) | 10 | 40 | 149 | 1 | 4 | 204 |
+| [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
+| [Settings](#settings) | 2 | 27 | 83 | 8 | 0 | 120 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 96 | 251 | 555 | 22 | 35 | 959 |
+| **Total** | 105 | 264 | 532 | 24 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 63 | 162 | 154 | 7 | 3 | 389 |
-| common | 24 | 78 | 277 | 7 | 10 | 396 |
-| niche | 8 | 9 | 127 | 8 | 22 | 174 |
+| core | 68 | 171 | 139 | 9 | 3 | 390 |
+| common | 27 | 85 | 267 | 7 | 10 | 396 |
+| niche | 10 | 8 | 126 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -209,7 +209,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **@ project mentions** (common). `@` searches files only.
 - `missing` **@ model mentions** (common). `@` searches files only.
 - `n/a` **@ machine mentions** (niche). mikage has no linked machines: the app talks to one `mikage serve` (AGENTS.md, first paragraph).
-- `missing` **# pull requests** (common). No pull-request listing anywhere (no `gh` integration in orchestration).
+- `missing` **# pull requests** (common). No pull-request listing anywhere (`gh` is used only to create pull requests).
 - `partial` **/ command menu** (core). The harness's advertised commands (session commands, else the harness's latest session) fill `slash-menu` with "No matching command." (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `harness.commands`, `app.composer.slash`). Missing: built-in commands (/model, /side, /btw, /fork, /clear), hiding provider fork/clear when built-ins exist, skills in the menu, "Commands" group label; `/` only at the start of the message. Measured: a drawer under the card's top edge, at most 288 tall, `No matching command.` mikage matches.
 - `missing` **$ skills** (common). No skill discovery or `$` trigger.
 - `missing` **: skill expander** (niche). No skills.
@@ -479,7 +479,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 ### Defaults
 
 - `partial` **Default and fallback model for new threads** (core). Hero picker choices apply to the next thread (`app.picker`), not persisted across launches; no settings row, project override, fallback model or default permissions.
-- `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); commit messages fall back to the thread title. No generated text.
+- `partial` **Text generation model** (common). `text.harness` with `harness.NAME.text-model` writes thread titles (`thread.title`), commit messages (`worktree.commit`) and pull request titles and bodies (`worktree.pull-request`). Missing: a model picker for it in the app.
 - `missing` **Text generators (direct model APIs)** (common). None.
 - `missing` **Prompt suggestions** (niche). None.
 
@@ -608,17 +608,17 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 
 ### Git actions: commit, push, pull, publish and PR creation
 
-- `partial` **Git actions row (split button in thread details)** (core). `details-commit` split button with `details-commit-options` chevron, shown once the worktree is ready (details.rs, `app.details`, `worktree.commit`). Missing: status-driven primary, "Initialize Git", refresh on open/hover/wake, "Git action options" label.
-- `partial` **Quick action resolution (primary button)** (core). Primary reads `Commit` or `Commit & push` from whether a remote exists, `Committing…` while busy, and is dimmed with "Worktree is clean. Make changes before committing." (details.rs). Missing: the 11-step resolution (detached HEAD, behind → Pull, ahead → Push / Push & create PR, Create PR, Sync ref, up-to-date hints).
-- `partial` **Git action options menu** (core). Menu offers `Commit…` and, with a remote, `Commit & push…` (details.rs). Missing: standalone Push, Create PR, "Publish repository...", disabled items with reasons, detached/behind warnings.
-- `partial` **Commit dialog** (core). An inline field `commit-message` ("Leave empty to use the thread title") commits on Enter (details.rs). Missing: "Commit changes" dialog with Folder/Branch summary, file list with +N/-N, Edit/include checkboxes (partial commit), "Commit on new branch", inline retry.
-- `missing` **AI-generated commit message** (core). A blank message falls back to the thread title (orchestrator.rs).
+- `partial` **Git actions row (split button in thread details)** (core). `details-commit` split button with the `details-commit-options` chevron ("Git action options"), shown once the worktree is ready (details.rs, `app.details`, `worktree.commit`). Missing: "Initialize Git", refresh on open/hover/wake.
+- `partial` **Quick action resolution (primary button)** (core). Primary reads `Commit, push & PR` (uncommitted, remote, no PR), `Commit & push`, `Commit`, or `Create PR` on a clean committed branch without a PR, shows the phase while busy, and is dimmed with "Worktree is clean. Make changes before committing." (details.rs). Missing: detached HEAD, behind → Pull, ahead → Push, Sync ref and up-to-date hints (no ahead/behind tracking).
+- `partial` **Git action options menu** (core). Menu offers `Commit…`, and with a remote `Commit & push…` and, without a PR, `Create PR` (details.rs). Missing: standalone Push, "Publish repository...", disabled items with reasons, detached/behind warnings.
+- `partial` **Commit dialog** (core). An inline field `commit-message` ("Leave empty to auto-generate") commits on Enter (details.rs). Missing: "Commit changes" dialog with Folder/Branch summary, file list with +N/-N, Edit/include checkboxes (partial commit), "Commit on new branch", inline retry.
+- `done` **AI-generated commit message** (core). A blank message is generated from the branch, staged stat and a capped staged patch by the text harness, as a JSON subject and body; a failed generation falls back to the thread title (commit_prompt.rs, orchestrator/commits.rs; `worktree.commit`). Differences: smaller caps; no repository convention sampling.
 - `missing` **Commit on new branch / feature branch** (common). No branch creation.
 - `missing` **Default-branch confirmation dialog** (core). Unreachable today: every thread commits on its own `mikage/THREAD` branch. Needed once local-checkout threads can sit on the default branch.
 - `missing` **Expected-branch guard** (common). Commit sends no expected branch.
 - `partial` **Push** (core). Push exists only after a commit: `commit {push: true}` runs `git push --quiet --set-upstream REMOTE HEAD` with prompts disabled, recording `worktree-commit-failed` on error (repository.rs, orchestrator.rs). Missing: push without committing, up-to-date skip, mapped error messages (raw stderr is shown), recorded merge base.
-- `missing` **Create PR / Commit, push & create PR** (core). No host integration; no PR creation.
-- `partial` **Progress display and Cancel** (core). Primary reads `Committing…` while `CommitState::Committing` (details.rs). Missing: phase labels, elapsed timer, hook output line, Cancel for push.
+- `partial` **Create PR / Commit, push & create PR** (core). `open-pull-request` commits (generated message), pushes, reuses an open PR or runs `gh pr create` with a generated title and body (`--fill` if generation fails), and records the PR on the thread; no `gh`, a non-GitHub remote, no auth, no remote and detached HEAD fail with their messages (github.rs, orchestrator/commits.rs; `worktree.pull-request`). Missing: repository PR templates, base branch choice (uses the repository's default branch), draft PRs, a generated branch name.
+- `partial` **Progress display and Cancel** (core). Primary shows the phase while `CommitState::Committing`: `Generating commit message…`, `Committing…`, `Pushing…`, `Generating PR content…`, `Creating pull request…` (details.rs). Missing: elapsed timer, hook output line, Cancel for push.
 - `partial` **Success and error feedback** (core). Failures show under the row as `details-commit-failure` (details.rs); success flips Changes to `Committed`. Missing: inline "Committed abc1234"/"Pushed … to …"/"Created PR #N" for 10 s, follow-up CTA, error toasts.
 - `missing` **Pull (fast-forward only)** (core). No pull.
 - `missing` **Behind/ahead counts and upstream tracking** (common). Only `uncommitted` (porcelain non-empty) and diff totals are tracked (`diff.changes`).
@@ -709,11 +709,11 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 
 - `missing` **Check out a PR from the detail header** (common). No PR checkout.
 - `missing` **Checkout PR into a thread dialog (Work on PR)** (common). No PR checkout.
-- `missing` **Create PR from a thread (Git actions)** (core). No PR creation (see Create PR / Commit, push & create PR).
+- `partial` **Create PR from a thread (Git actions)** (core). `Create PR` and `Commit, push & PR` in thread details (see Create PR / Commit, push & create PR).
 - `missing` **Link PR to thread dialog** (common). No PR links.
 - `missing` **Thread links from a PR (linked threads)** (common). No PR links.
 - `missing` **Linked items panel (ThreadPullRequestsPanel)** (core). The right panel has only the `Diff` tab (`app.inspector`).
-- `missing` **Thread details PR rows** (core). Thread details has worktree, editor, branch, commit and Changes rows only (details.rs).
+- `partial` **Thread details PR rows** (core). `details-pull-request` shows `#N TITLE` for the thread's pull request and opens it (details.rs). Missing: state, checks and review status, linking other PRs.
 - `missing` **Watching PRs (babysit) — UI** (core). No PR watching.
 - `missing` **Watching PRs — server wake and stop rules** (core). No PR watching; the nearest mechanism is task wakes (`task.wake`), which queue a run in the parent thread.
 - `missing` **Linked PR sync and auto-link/settle (server)** (common). No PR links.
@@ -725,7 +725,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Remove agent credits when merging** (niche). No merge.
 - `missing` **Default merge method setting** (common). No merge.
 - `missing` **Open pull requests in-app setting** (common). No in-app PR view.
-- `missing` **Agent PR MCP tools** (core). MCP tools are `delegate_task`, `list_threads`, `read_thread`, `send_message`, `cancel_task` (`mcp.*` flows); agents can still run `gh` themselves.
+- `partial` **Agent PR MCP tools** (core). `commit_changes` and `create_pull_request` queue a commit or a pull request for the caller's thread after its turn (`mcp.commit_changes`, `mcp.create_pull_request`). Missing: PR listing, linking and watching tools.
 - `missing` **Composer `#` PR references and prompt links** (niche). Composer completes `@` files and `/` commands only (`app.composer.slash`).
 - `n/a` **Mobile pull requests** (niche). mikage has no mobile client (AGENTS.md Map).
 - `missing` **Server caching and limits** (niche). No host reads to cache.
@@ -744,7 +744,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Sign in with the GitHub app (device flow)** (common). No host integration; would need a mikage GitHub App.
 - `missing` **Generic host settings form (Bitbucket, GitCafe) and Bitbucket token help** (common). No host integration.
 - `missing` **Capability model (source-control-core)** (niche). No host abstraction.
-- `missing` **GitHub host** (core). No host integration; pushes go to the `origin` remote with plain git (repository.rs).
+- `partial` **GitHub host** (core). PR creation goes through the server's `gh` CLI, checking `gh auth status` for the remote's host (github.rs, `worktree.pull-request`). Missing: host settings, accounts, PR listing and state sync.
 - `missing` **GitLab host** (common). No host integration; hosts beyond GitHub come after it ([roadmap](roadmap.md#deliberately-last)).
 - `missing` **Forgejo / Gitea host** (common). No host integration.
 - `missing` **Bitbucket host** (common). No host integration.
@@ -752,7 +752,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **GitCafe host** (niche). No host integration.
 - `missing` **Cursor Origin host** (niche). No host integration.
 - `missing` **TanStack Source host** (niche). No host integration.
-- `missing` **Commits & pull requests writing style** (common). No generated commit or PR text.
+- `partial` **Commits & pull requests writing style** (common). Commit messages and PR titles and bodies are generated (`worktree.commit`, `worktree.pull-request`). Missing: the writing style setting and custom instructions.
 - `missing` **Review guides toggle** (common). No review guides.
 - `missing` **Source control app access notice and toast** (niche). No GitHub App.
 - `missing` **Fork PR badge** (niche). No PR lookup.
@@ -832,7 +832,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Branch row** (core). `details-branch` shows `mikage/ID` and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
 - `missing` **Linked pull request rows** (core). no git-host integration.
 - `missing` **Linked issue rows** (common). no issue trackers (issue trackers come after GitHub, see the [roadmap](roadmap.md#deliberately-last)).
-- `partial` **Git actions row** (common). `details-commit` split control: "Commit" / "Commit & push" / "Committing…", chevron "Commit…" and "Commit & push…" opening `commit-message`, failure line (details.rs; flow `worktree.commit`). Missing: Push alone, Create PR, progress with Cancel, "Initialize Git", off-by-default visibility.
+- `partial` **Git actions row** (common). `details-commit` split control: "Commit, push & PR" / "Commit & push" / "Commit" / "Create PR" / the phase, chevron "Commit…", "Commit & push…" and "Create PR", failure line (details.rs; flows `worktree.commit`, `worktree.pull-request`). Missing: Push alone, Cancel, "Initialize Git", off-by-default visibility.
 - `done` **Changes row** (core). `details-changes`: file icon, "Changes", "Uncommitted"/"Committed", +N in `diff.add` and −N, toggles the diff panel (details.rs; flows `app.details`, `diff.changes`). Differences: shows "Committed" instead of "vs BASE", no breakdown tooltip.
 - `missing` **Repositories section** (common). threads are single-repository.
 - `missing` **Servers section** (common). no port discovery.
@@ -1128,7 +1128,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 - `missing` **Repository defaults** (common). No automatic pull or merge.
 - `missing` **Version control and hosts** (common). Git is assumed; no detected tools, host sign-in or issue trackers.
-- `partial` **Commit and pull request writing** (common). Commit uses the thread title or a typed message (`worktree.commit`). Missing: generated messages following repository conventions, Conventional Commits, custom instructions, a writer model, and review guides.
+- `partial` **Commit and pull request writing** (common). Blank commit messages and PR titles and bodies are generated by the text harness (`worktree.commit`, `worktree.pull-request`). Missing: repository conventions, Conventional Commits, custom instructions, review guides.
 
 ### Worktrees and cleanup
 
@@ -1224,7 +1224,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 - `done` **WebSocket RPC at /ws** (core). One WebSocket per client authenticated by `Authorization: Bearer` on the upgrade (`server.auth`, crates/mikage-server/src/peer.rs), carrying commands, subscribe and shutdown (`server.commands`, `server.subscribe`). No cookie or ticket flow because there are no browser clients; per-method scopes are tracked under Authorization scopes.
 - `partial` **Every RPC method** (core). 21 command types plus `subscribe` and `shutdown` (`server.commands`) against 281 methods. Present in kind: orchestration dispatch, diff, files, branches, harnesses. Absent namespaces: server/config, auth and access, projects fs read/write/search, vcs/git, provider install/auth, terminal (mikage runs terminals in the app, crates/mikage-ui/src/pty.rs), preview, device, PRs, issues.
-- `partial` **Orchestration commands** (core). Receipted commands exist (`server.receipts`, Invariant 1): create/close/rename/pin/unpin/view/archive/unarchive/snooze/wake/delete thread, send/prompt/cancel, resolve, configure, delegate, message, commit, rewind, open-project, start/end-session. Missing: mark-unread, pin reorder, tags/groups, fork, provider switch, queue resume, PR/issue link and watch, force-stop, workspace move.
+- `partial` **Orchestration commands** (core). Receipted commands exist (`server.receipts`, Invariant 1): create/close/rename/pin/unpin/view/archive/unarchive/snooze/wake/delete thread, send/prompt/cancel, resolve, configure, delegate, message, commit, open-pull-request, rewind, open-project, start/end-session. Missing: mark-unread, pin reorder, tags/groups, fork, provider switch, queue resume, PR/issue link and watch, force-stop, workspace move.
 - `partial` **HTTP routes** (core). The WS listener answers only the upgrade; MCP has its own loopback port with `/mcp` (`mcp.listener`, crates/mikage-mcp/src/listener.rs). Most reference routes serve its web app, OAuth, Connect, guests and voice; the ones mikage needs are a pre-auth environment descriptor, a pairing exchange and (later) attachment upload.
 - `missing` **Environment descriptor** (common). Identity is only the `hello` (build, pid, version) sent after a successful bearer handshake (peer.rs, `server.auth`); no stable environment id or name.
 - `different` **Static web app and dev proxy** (common). AGENTS.md: mikage is a native control plane whose server "serves the desktop app and CLI over a WebSocket"; the browser build runs only against the demo `Remote` (AGENTS.md, `crates/mikage-web`).

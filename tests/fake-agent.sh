@@ -21,15 +21,18 @@ if [ "$0" = text ] || [ "${1:-}" = text ]; then
   has() {
     printf '%s\n' "$prompt" | grep -qw "$1"
   }
-  if has hang; then
+  summaries=$(printf '%s\n' "$prompt" | sed -n 's/^Group \([0-9][0-9]*\)$/"Foo \1"/p' | paste -sd , -)
+  if printf '%s\n' "$prompt" | grep -q 'change request content'; then
+    lines=$(printf '%s\n' "$prompt" | grep -E '^(USER: |\+[a-z]| [0-9]+ files? changed)' | awk 'BEGIN { ORS = "\\n" } { print "- " $0 }')
+    reply="{\"title\":\"Foo bar\",\"body\":\"## Summary\\n$lines\"}"
+  elif has hang; then
     exec sleep 60
-  fi
-  if has fail; then
+  elif has fail; then
     echo foo >&2
     exit 1
-  fi
-  summaries=$(printf '%s\n' "$prompt" | sed -n 's/^Group \([0-9][0-9]*\)$/"Foo \1"/p' | paste -sd , -)
-  if has model; then
+  elif printf '%s\n' "$prompt" | grep -q 'concise git commit messages'; then
+    reply='{"subject":"Foo bar.","body":"- baz"}'
+  elif has model; then
     reply="{\"model\":\"$model\"}"
   elif [ -n "$summaries" ]; then
     reply="{\"summaries\":[$summaries]}"

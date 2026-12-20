@@ -10,7 +10,10 @@ pub(crate) enum Effect {
     thread: ThreadId,
   },
   Commit {
-    message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pr: bool,
     push: bool,
     thread: ThreadId,
   },
@@ -131,7 +134,8 @@ mod tests {
 
     case(
       &Effect::Commit {
-        message: "foo".into(),
+        message: Some("foo".into()),
+        pr: false,
         push: false,
         thread,
       },

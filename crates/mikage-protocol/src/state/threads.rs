@@ -124,6 +124,7 @@ impl State {
         paused: false,
         pinned: false,
         project,
+        pull_request: None,
         remote: None,
         renamed: false,
         snoozed: None,

@@ -432,6 +432,14 @@ fn project(stage: &mut Stage, name: &str, at: i64) -> ProjectId {
   id
 }
 
+pub(crate) fn pull_request() -> PullRequest {
+  PullRequest {
+    number: 128,
+    title: "Add a sidebar shortcut".into(),
+    url: "https://github.com/example/app/pull/128".into(),
+  }
+}
+
 pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
   let harnesses = ["claude-code", "codex", "pi"]
     .map(|harness| harness.parse::<HarnessName>().unwrap());

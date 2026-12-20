@@ -14,6 +14,7 @@ pub struct Thread {
   pub paused: bool,
   pub pinned: bool,
   pub project: ProjectId,
+  pub pull_request: Option<PullRequest>,
   pub remote: Option<String>,
   pub renamed: bool,
   pub snoozed: Option<Timestamp>,

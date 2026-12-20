@@ -110,6 +110,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("automations-empty", |s| detached(s, automations_empty)),
   ("automations-picker", |s| detached(s, automations_picker)),
   ("commit", |s| detached(s, commit)),
+  ("commit-generating", |s| detached(s, commit_generating)),
   ("defaults", |s| detached(s, defaults)),
   ("delete-confirm", |s| detached(s, delete_confirm)),
   ("demo", |s| detached(s, demo)),
@@ -130,6 +131,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("picker", |s| detached(s, picker)),
   ("picker-setup", |s| detached(s, picker_setup)),
   ("providers", |s| detached(s, providers)),
+  ("pull-request", |s| detached(s, pull_request)),
   ("question", |s| detached(s, question)),
   ("question-answered", |s| detached(s, question_answered)),
   ("question-input", |s| detached(s, question_input)),
@@ -428,6 +430,27 @@ pub(crate) fn automations_picker(s: &mut State) {
 pub(crate) fn commit(s: &mut State) {
   demo(s);
   s.compose_commit(false);
+}
+
+pub(crate) fn commit_generating(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  for event in [
+    Event::WorktreeCommitting {
+      message: None,
+      pr: true,
+      push: true,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
+      phase: CommitPhase::Generating,
+      thread,
+    },
+  ] {
+    apply(s, &event);
+  }
 }
 
 pub(crate) fn defaults(s: &mut State) {
@@ -732,6 +755,36 @@ pub(crate) fn picker_setup(s: &mut State) {
   probes(s);
 
   s.rail = Rail::Harness("codex".parse().unwrap());
+}
+
+pub(crate) fn pull_request(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  for event in [
+    Event::WorktreeCommitting {
+      message: None,
+      pr: true,
+      push: true,
+      thread,
+    },
+    Event::PullRequestOpened {
+      pull_request: PullRequest {
+        number: 128,
+        title: "Add a sidebar shortcut".into(),
+        url: "https://github.com/example/mikage/pull/128".into(),
+      },
+      thread,
+    },
+    Event::WorktreeCommitted {
+      commit: "5f0c3e2a9b1d4c6e8f7a0b2c4d6e8f0a1b3c5d7e".into(),
+      pushed: true,
+      thread,
+    },
+  ] {
+    apply(s, &event);
+  }
 }
 
 pub(crate) fn question(s: &mut State) {
@@ -1956,7 +2009,7 @@ fn thread(
     &Event::WorktreeAdded {
       base: Some("main".into()),
       branch: Some(format!("mikage/{thread}")),
-      remote: None,
+      remote: Some("origin".into()),
       thread,
     },
   );

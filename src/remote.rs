@@ -107,4 +107,39 @@ impl Remote {
       .get(&id)
       .context(error::ThreadNotFound { id })
   }
+
+  pub(crate) async fn wait_commit(&mut self, id: ThreadId) -> Result<&Thread> {
+    let mut started = false;
+
+    loop {
+      match self.subscription.next().await {
+        Feed::Disconnected | Feed::Mismatch(_) => {
+          return error::ConnectionClosed.fail();
+        }
+        Feed::Connected(_)
+        | Feed::Notification(Notification::Tail(_) | Notification::Update(_)) =>
+          {}
+        Feed::Notification(Notification::Event(record)) => {
+          self.state.apply(&record.event)?;
+
+          started |= matches!(
+            record.event,
+            Event::WorktreeCommitting { thread, .. } if thread == id
+          );
+        }
+      }
+
+      if !started {
+        continue;
+      }
+
+      match &self.thread(id)?.commit {
+        Some(CommitState::Committing { .. }) => {}
+        Some(CommitState::Failed { message }) => {
+          return error::CommitFailed { message }.fail();
+        }
+        Some(CommitState::Committed { .. }) | None => return self.thread(id),
+      }
+    }
+  }
 }

@@ -318,6 +318,16 @@ impl Client {
       .await
   }
 
+  pub async fn open_pull_request(
+    &self,
+    thread: ThreadId,
+    message: Option<String>,
+  ) -> Result {
+    self
+      .done(Command::OpenPullRequest { message, thread })
+      .await
+  }
+
   pub async fn open_scratch(&self) -> Result<ProjectId> {
     self
       .call(

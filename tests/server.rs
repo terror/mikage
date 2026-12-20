@@ -35,7 +35,7 @@ impl Server {
     Cli::new(command)
   }
 
-  fn git(repository: &Path, args: &[&str]) {
+  pub(crate) fn git(repository: &Path, args: &[&str]) {
     assert!(
       Command::new("git")
         .arg("-C")
@@ -141,6 +141,14 @@ impl Server {
     fs::create_dir(&data).unwrap();
 
     fs::create_dir(&repository).unwrap();
+
+    fs::create_dir(root.join("bin")).unwrap();
+
+    std::os::unix::fs::symlink(
+      Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-gh.sh"),
+      root.join("bin/gh"),
+    )
+    .unwrap();
 
     Self::git(&repository, &["init", "-q"]);
 
@@ -263,6 +271,14 @@ impl Server {
         "--mcp-address",
         "127.0.0.1:0",
       ])
+      .env(
+        "PATH",
+        format!(
+          "{}:{}",
+          data.with_file_name("bin").display(),
+          std::env::var("PATH").unwrap(),
+        ),
+      )
       .stdout(Stdio::null())
       .stderr(File::create(log).unwrap())
       .spawn()

@@ -22,26 +22,47 @@ fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
 fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
   let p = theme.palette;
 
-  let committing =
-    matches!(thread.commit, Some(CommitState::Committing { .. }));
+  let phase = match &thread.commit {
+    Some(CommitState::Committing { phase, .. }) => Some(*phase),
+    Some(CommitState::Committed { .. } | CommitState::Failed { .. }) | None => {
+      None
+    }
+  };
 
-  let enabled = thread.uncommitted && !committing;
+  let committed = matches!(thread.commit, Some(CommitState::Committed { .. }));
 
   let push = thread.remote.is_some();
 
-  let label = if committing {
-    "Committing…"
-  } else if push {
-    "Commit & push"
-  } else {
-    "Commit"
+  let pr = push && thread.pull_request.is_none();
+
+  let uncommitted = thread.uncommitted && phase.is_none();
+
+  let (label, press): (&str, Option<fn(&mut State)>) = match phase {
+    Some(phase) => (phase_label(phase), None),
+    None if uncommitted && pr => {
+      ("Commit, push & PR", Some(State::pull_request))
+    }
+    None if uncommitted && push => {
+      ("Commit & push", Some(|s: &mut State| s.commit(None, true)))
+    }
+    None if uncommitted => {
+      ("Commit", Some(|s: &mut State| s.commit(None, false)))
+    }
+    None if pr && committed => ("Create PR", Some(State::pull_request)),
+    None => ("Commit", None),
   };
 
-  let menu =
-    PopupMenu::new().item(PopupItem::new("commit", "Commit…").enabled(enabled));
+  let menu = PopupMenu::new()
+    .item(PopupItem::new("commit", "Commit…").enabled(uncommitted));
 
   let menu = if push {
-    menu.item(PopupItem::new("push", "Commit & push…").enabled(enabled))
+    menu.item(PopupItem::new("push", "Commit & push…").enabled(uncommitted))
+  } else {
+    menu
+  };
+
+  let menu = if pr {
+    menu.item(PopupItem::new("pr", "Create PR").enabled(phase.is_none()))
   } else {
     menu
   };
@@ -52,7 +73,7 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
     &glyph::COMMIT,
     text(label)
       .font(typography::UI_STRONG)
-      .color(if enabled {
+      .color(if press.is_some() {
         p.ink.alpha(0.8)
       } else {
         p.ink_tertiary
@@ -64,10 +85,12 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
   .min_w(0.0)
   .corners([radius::MD, 0.0, 0.0, radius::MD]);
 
-  let action = if enabled {
-    action.on_press(move |s: &mut State| s.commit(None, push))
-  } else {
-    action.help("Worktree is clean. Make changes before committing.")
+  let action = match (press, phase) {
+    (Some(press), _) => action.on_press(press),
+    (None, Some(_)) => action.help("Git action in progress."),
+    (None, None) => {
+      action.help("Worktree is clean. Make changes before committing.")
+    }
   };
 
   let options = el()
@@ -78,8 +101,8 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .label("Commit options")
-    .help("Commit options")
+    .label("Git action options")
+    .help("Git action options")
     .child(
       icon(&glyph::CHEVRON, 12.0)
         .color(p.ink_tertiary)
@@ -93,6 +116,10 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
           let push = match picked.map(ToString::to_string).as_deref() {
             Some("commit") => false,
             Some("push") => true,
+            Some("pr") => {
+              s.pull_request();
+              return;
+            }
             _ => return,
           };
 
@@ -116,7 +143,7 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
         text_input(&s.commit_message, typography::UI)
           .key("commit-message")
           .label("Commit message")
-          .placeholder("Leave empty to use the thread title", p.ink_tertiary)
+          .placeholder("Leave empty to auto-generate", p.ink_tertiary)
           .color(p.ink)
           .grow(1.0)
           .shrink()
@@ -141,7 +168,38 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
     | None => None,
   };
 
+  let pull_request = thread.pull_request.clone().map(|pull_request| {
+    item(
+      theme,
+      "details-pull-request",
+      &glyph::PULL_REQUEST,
+      row()
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .child(
+          text(format!("#{}", pull_request.number))
+            .font(typography::UI_STRONG)
+            .color(p.ink.alpha(0.8)),
+        )
+        .child(
+          text(pull_request.title)
+            .font(typography::UI)
+            .color(p.ink_secondary)
+            .truncate_fade()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0),
+        ),
+    )
+    .w_full()
+    .help("Open pull request")
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      tx.open_url(&pull_request.url).ok();
+    })
+  });
+
   [
+    pull_request,
     Some(row().w_full().child(action).child(options)),
     field,
     failure,
@@ -326,4 +384,14 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
     .children(branch)
     .children(commit)
     .child(changes)
+}
+
+fn phase_label(phase: CommitPhase) -> &'static str {
+  match phase {
+    CommitPhase::Committing => "Committing…",
+    CommitPhase::Describing => "Generating PR content…",
+    CommitPhase::Generating => "Generating commit message…",
+    CommitPhase::Opening => "Creating pull request…",
+    CommitPhase::Pushing => "Pushing…",
+  }
 }

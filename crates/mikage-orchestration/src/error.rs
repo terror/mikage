@@ -40,6 +40,53 @@ pub enum Error {
     max: usize,
     thread: ThreadId,
   },
+  #[snafu(display("no enabled harness can generate text"))]
+  GeneratorMissing { backtrace: Option<Backtrace> },
+  #[snafu(display("failed to invoke `gh {command}`"))]
+  GitHubInvoke {
+    backtrace: Option<Backtrace>,
+    command: String,
+    source: io::Error,
+  },
+  #[snafu(display("failed to parse `gh` output `{output}`"))]
+  GitHubJson {
+    backtrace: Option<Backtrace>,
+    output: String,
+    source: serde_json::Error,
+  },
+  #[snafu(display(
+    "GitHub is not available on this server: Install the GitHub command-line \
+     tool (`gh`) via https://cli.github.com/ or your package manager (for \
+     example `brew install gh`)."
+  ))]
+  GitHubMissing { backtrace: Option<Backtrace> },
+  #[snafu(display(
+    "Remote `{remote}` (`{url}`) is not on GitHub. No pull request was \
+     opened."
+  ))]
+  GitHubRemote {
+    backtrace: Option<Backtrace>,
+    remote: String,
+    url: String,
+  },
+  #[snafu(display("`gh {command}` failed: {stderr}"))]
+  GitHubStatus {
+    backtrace: Option<Backtrace>,
+    command: String,
+    stderr: String,
+  },
+  #[snafu(display(
+    "GitHub is not authenticated on this server. Sign in or configure \
+     credentials using the `gh` tool on the server host to enable change \
+     request features."
+  ))]
+  GitHubUnauthenticated { backtrace: Option<Backtrace> },
+  #[snafu(display("`gh {command}` output is not valid UTF-8"))]
+  GitHubUtf8 {
+    backtrace: Option<Backtrace>,
+    command: String,
+    source: FromUtf8Error,
+  },
   #[snafu(display("failed to invoke `git {command}`"))]
   GitInvoke {
     backtrace: Option<Backtrace>,
@@ -103,6 +150,26 @@ pub enum Error {
   Provider {
     backtrace: Option<Backtrace>,
     source: mikage_provider::Error,
+  },
+  #[snafu(display("Cannot create a pull request from detached HEAD."))]
+  PullRequestDetached {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display(
+    "`gh pr create` finished, but `gh pr view` found no open pull request \
+     in `{worktree}`"
+  ))]
+  PullRequestMissing {
+    backtrace: Option<Backtrace>,
+    worktree: Utf8PathBuf,
+  },
+  #[snafu(display(
+    r#"Add an "origin" remote before creating a pull request."#
+  ))]
+  PullRequestNoRemote {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
   },
   #[snafu(display("failed to deserialize command receipt"))]
   ReceiptDeserialize {

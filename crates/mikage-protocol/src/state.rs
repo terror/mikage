@@ -82,6 +82,10 @@ impl State {
       Event::ProjectCreated { id, name, root } => {
         self.project_created(*id, name, root)
       }
+      Event::PullRequestOpened {
+        pull_request,
+        thread,
+      } => self.pull_request_opened(pull_request, *thread),
       Event::QueuePaused { thread } => self.queue_paused(*thread),
       Event::QueueResumed { thread } => self.queue_resumed(*thread),
       Event::RunCancelled { id } => self.run_cancelled(*id),
@@ -205,14 +209,17 @@ impl State {
         message,
         thread,
       } => self.worktree_commit_failed(commit.as_deref(), message, *thread),
+      Event::WorktreeCommitPhase { phase, thread } => {
+        self.worktree_commit_phase(*phase, *thread)
+      }
       Event::WorktreeCommitted {
         commit,
         pushed,
         thread,
       } => self.worktree_committed(commit, *pushed, *thread),
-      Event::WorktreeCommitting { push, thread, .. } => {
-        self.worktree_committing(*push, *thread)
-      }
+      Event::WorktreeCommitting {
+        pr, push, thread, ..
+      } => self.worktree_committing(*pr, *push, *thread),
       Event::WorktreeFailed { message, thread } => {
         self.worktree_failed(message, *thread)
       }

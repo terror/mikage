@@ -401,6 +401,7 @@ fn apply() {
           paused: false,
           pinned: false,
           project: ids.project,
+          pull_request: None,
           remote: None,
           renamed: true,
           snoozed: None,
@@ -1390,7 +1391,8 @@ fn commit() {
   let mut state = State::default();
 
   let committing = Event::WorktreeCommitting {
-    message: "foo".into(),
+    message: None,
+    pr: true,
     push: true,
     thread: ids.thread,
   };
@@ -1421,16 +1423,53 @@ fn commit() {
 
   assert_eq!(
     state.threads()[&ids.thread].commit,
-    Some(CommitState::Committing { push: true }),
+    Some(CommitState::Committing {
+      phase: CommitPhase::Committing,
+      pr: true,
+      push: true,
+    }),
   );
 
   state
-    .apply(&Event::WorktreeCommitted {
-      commit: "bar".into(),
-      pushed: true,
+    .apply(&Event::WorktreeCommitPhase {
+      phase: CommitPhase::Opening,
       thread: ids.thread,
     })
     .unwrap();
+
+  assert_eq!(
+    state.threads()[&ids.thread].commit,
+    Some(CommitState::Committing {
+      phase: CommitPhase::Opening,
+      pr: true,
+      push: true,
+    }),
+  );
+
+  let pull_request = PullRequest {
+    number: 1,
+    title: "foo".into(),
+    url: "bar".into(),
+  };
+
+  for event in [
+    Event::WorktreeCommitted {
+      commit: "bar".into(),
+      pushed: true,
+      thread: ids.thread,
+    },
+    Event::PullRequestOpened {
+      pull_request: pull_request.clone(),
+      thread: ids.thread,
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.threads()[&ids.thread].pull_request,
+    Some(pull_request),
+  );
 
   assert_eq!(
     state.threads()[&ids.thread].commit,
@@ -1895,7 +1934,8 @@ fn errors() {
   );
 
   let committing = Event::WorktreeCommitting {
-    message: "foo".into(),
+    message: Some("foo".into()),
+    pr: false,
     push: false,
     thread,
   };

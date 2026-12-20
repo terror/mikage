@@ -176,8 +176,8 @@ true` adds Shift. `--duration SECONDS` ends the run and `--size 1280x720` sets
 the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `approval`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `loading`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `question`,
+server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
+`find`, `inbox`, `inspector`, `loading`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `question-answered`, `question-input`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
@@ -776,6 +776,31 @@ Coverage:
 
 - `tests/thread.rs::lifecycle` (closes a thread with a live session; worktree
   removal is not asserted)
+
+**`cli.thread-commit`** `mikage thread commit [--message MESSAGE] [--push]
+THREAD`
+
+Behaviour: commits the thread's changes (`worktree.commit`), with a generated
+message unless `--message` is given, waits for the commit and prints its hash.
+A failed commit exits 1 with its message.
+
+Verify: `t commit $THREAD` after a fake agent writes a file.
+
+Coverage:
+
+- `tests/thread.rs::commit`
+
+**`cli.thread-pr`** `mikage thread pr [--message MESSAGE] THREAD`
+
+Behaviour: commits, pushes and opens a pull request for the thread
+(`worktree.pull-request`), waits, and prints the pull request's URL. A
+failure exits 1 with its message.
+
+Verify: `t pr $THREAD` with `gh` authenticated and an `origin` on GitHub.
+
+Coverage:
+
+- `tests/thread.rs::commit`
 
 **`cli.thread-rename`** `mikage thread rename THREAD TITLE`
 
@@ -2515,6 +2540,33 @@ Coverage:
 
 - `crates/mikage-tools/src/cancel_task.rs::cancel`
 
+**`mcp.commit_changes`** Tool: commit the caller's changes.
+
+Behaviour: arguments `message` (default: generated), `push` (default false)
+and `request_id`. Runs `worktree.commit` on the caller's thread and returns
+`status` `queued` and `thread_id`; the commit runs after the caller's turn.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `git -C DIR/worktrees/THREAD log -1` after the turn.
+
+Coverage:
+
+- `crates/mikage-tools/src/commit_changes.rs::commit`
+
+**`mcp.create_pull_request`** Tool: open a pull request for the caller.
+
+Behaviour: arguments `message` (for uncommitted changes; default: generated)
+and `request_id`. Runs `worktree.pull-request` on the caller's thread and
+returns `status` `queued` and `thread_id`; errors that `open-pull-request`
+reports at once (no remote, detached `HEAD`) are the tool's error.
+
+Verify: as `mcp.commit_changes`, then `t list --json` shows the thread's
+`pull_request`.
+
+Coverage:
+
+- `crates/mikage-tools/src/create_pull_request.rs::pull_request`
+
 **`mcp.create_automation`** Tool: schedule a prompt.
 
 Behaviour: arguments `prompt`, `schedule` (`{"type": "cron", "expression":
@@ -2643,33 +2695,88 @@ Coverage:
 Behaviour:
 
 - `commit {thread, message?, push}` records `worktree-committing {message,
-  push}`, queues the commit and answers `done` at once. A blank or missing
-  message uses the thread's title. `push` on a thread without a `remote`
-  fails with ``thread `ID` has no remote to push to``; a second commit while
-  one is in progress fails with ``thread `ID` already has a commit in
-  progress``; a worktree that is not ready fails with ``thread `ID` has no
-  ready worktree``.
-- The effect runs `git add --all` and `git commit --quiet --message MESSAGE` in
-  the worktree with the user's git configuration, then, with `push`, `git push
-  --quiet --set-upstream REMOTE HEAD` with terminal prompts disabled. It
-  records `worktree-committed {commit, pushed}` and clears `uncommitted` on
-  every thread sharing the worktree; the thread's `commit` becomes
-  `committed`.
+  push}`, queues the commit and answers `done` at once. `push` on a thread
+  without a `remote` fails with ``thread `ID` has no remote to push to``; a
+  second commit while one is in progress fails with ``thread `ID` already has
+  a commit in progress``; a worktree that is not ready fails with ``thread
+  `ID` has no ready worktree``. The commit runs after the thread's current
+  turn.
+- The effect runs `git add --all`. A blank or missing message is generated
+  (phase `generating`): `text.harness`, else the thread's harness, with
+  `harness.NAME.text-model` (`harness.text`) gets the branch, the
+  staged `git diff --cached --stat` and a capped staged patch, and answers a
+  JSON `subject` (imperative, at most 72 characters, no trailing period) and
+  `body`. If generation fails or times out after 60 s, the thread's title is
+  the message. It then runs `git commit --quiet --message MESSAGE` (phase
+  `committing`) in the worktree with the user's git configuration and, with
+  `push`, `git push --quiet --set-upstream REMOTE HEAD` (phase `pushing`)
+  with terminal prompts disabled. Each phase is recorded as
+  `worktree-commit-phase`. It records `worktree-committed {commit, pushed}`
+  and clears `uncommitted` on every thread sharing the worktree; the thread's
+  `commit` becomes `committed`.
 - A clean worktree fails with ``no changes to commit in `PATH```; a failed
   push records `worktree-commit-failed {commit, message}` (the commit stays
   and `uncommitted` is cleared). Failures set the thread's `commit` to
   `failed` with the message and are not retried.
 
-Verify: in the app, after a fake agent writes a file, click `details-commit`;
-`git -C DIR/worktrees/THREAD log -1 --format=%s` prints the thread's title. With
-an `origin` remote the row reads `Commit & push` and the remote gains branch
-`mikage/THREAD`.
+Verify: `t commit $THREAD` after a fake agent writes a file prints the commit;
+`git -C DIR/worktrees/THREAD log -1 --format=%B` prints `Foo bar`, a blank
+line and `- baz` (the fake agent's generated message).
 
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
+- `crates/mikage-orchestration/src/orchestrator/commits.rs::commit_message`
+- `crates/mikage-orchestration/src/commit_prompt.rs::display`
+- `crates/mikage-orchestration/src/reply.rs::commit_message`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
+- `tests/thread.rs::commit`
+
+**`worktree.pull-request`** Commit, push and open a GitHub pull request.
+
+Behaviour:
+
+- `open-pull-request {thread, message?}` fails at once on a thread without a
+  remote with `Add an "origin" remote before creating a pull request.` and on
+  a detached worktree with `Cannot create a pull request from detached
+  HEAD.`; otherwise it records `worktree-committing {message, pr: true, push:
+  true}` and queues the commit like `worktree.commit`.
+- The effect first checks GitHub through `gh` on the server: no `gh` fails
+  with `GitHub is not available on this server: Install the GitHub
+  command-line tool (\`gh\`) via https://cli.github.com/ or your package
+  manager (for example \`brew install gh\`).`; a remote whose host is not
+  GitHub fails with ``Remote `REMOTE` (`URL`) is not on GitHub. No pull
+  request was opened.``; `gh auth status --hostname HOST` failing on a
+  GitHub host fails with `GitHub is not authenticated on this server. Sign in
+  or configure credentials using the \`gh\` tool on the server host to enable
+  change request features.`
+- Uncommitted changes are committed (with a generated message when none is
+  given) and the branch is pushed; a clean worktree pushes `HEAD`. If `gh pr
+  view` finds an open pull request for the branch it is reused. Otherwise
+  (phase `describing`) the text harness gets the base and head branches, the
+  commit log, diff stat and capped patch since the thread's base, and the
+  thread's prompts, and answers a JSON `title` and Markdown `body`; `gh pr
+  create --title TITLE --body BODY` opens the pull request (phase `opening`),
+  or `gh pr create --fill` if generation failed. The pull request is read back
+  with `gh pr view --json number,state,title,url` and recorded as
+  `pull-request-opened {pull_request: {number, title, url}}` on the thread,
+  before `worktree-committed`.
+- A failed `gh` command fails the commit with ```gh COMMAND` failed:
+  STDERR``.
+
+Verify: with `gh` authenticated and an `origin` on GitHub, `t pr $THREAD`
+prints the pull request's URL and the app's details show `#N TITLE`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator/commits.rs::pull_request`
+- `crates/mikage-orchestration/src/github.rs::host`
+- `crates/mikage-orchestration/src/pull_request_prompt.rs::display`
+- `crates/mikage-orchestration/src/reply.rs::pull_request`
+- `crates/mikage-protocol/src/state/tests.rs::commit`
+- `tests/thread.rs::commit`
+
 
 **`diff.changes`** Track each thread's changes.
 
@@ -3857,19 +3964,27 @@ editor, `details-branch` (the worktree's branch, `mikage/THREAD`) copies the
 branch name, and `details-changes` (`Changes`, `Uncommitted` while
 `git status` lists anything or nothing has changed, else `Committed`, `+N
 −N`) toggles the diff panel. Once the worktree is ready, `details-commit` reads
-`Commit`, or `Commit & push` when the thread has a remote, and commits the
-changes with the thread's title (`worktree.commit`); it is dimmed with the help
-`Worktree is clean. Make changes before committing.` when nothing is
-uncommitted and reads `Committing…` while a commit runs.
-`details-commit-options` offers `Commit…` and, with a remote, `Commit &
-push…`; each opens `commit-message` (`Leave empty to use the thread title`),
-which commits on Enter and closes on Escape. A failed commit shows its message
-under the row (`details-commit-failure`).
+`Commit, push & PR` when the thread has a remote, uncommitted changes and no
+pull request, `Commit & push` with a remote and `Commit` otherwise, and
+commits with a generated message (`worktree.commit`,
+`worktree.pull-request`); with a remote, a clean committed worktree and no pull
+request it reads `Create PR`. Otherwise it is dimmed with the help `Worktree
+is clean. Make changes before committing.`; while a commit runs it shows the
+phase (`Generating commit message…`, `Committing…`, `Pushing…`,
+`Generating PR content…`, `Creating pull request…`) with the help `Git
+action in progress.`. `details-commit-options` (`Git action options`)
+offers `Commit…` and, with a remote, `Commit & push…` and, without a pull
+request, `Create PR`; the first two open `commit-message` (`Leave empty to
+auto-generate`), which commits on Enter and closes on Escape. A thread's pull
+request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
+A failed commit shows its message under the row (`details-commit-failure`).
 
 Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
-`inspector`. `--scene demo` shows the branch and `Commit` rows; clicking
-`details-commit` in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into
-`Committed`.
+`inspector`. `--scene demo` shows the branch and `Commit, push & PR` rows,
+`--scene commit-generating` shows `Generating commit message…` and `--scene
+pull-request` shows `#128 Add a sidebar shortcut`; clicking `details-commit`
+in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into `Committed` and
+shows the pull request.
 
 Coverage:
 

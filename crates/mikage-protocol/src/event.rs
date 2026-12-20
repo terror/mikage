@@ -77,6 +77,10 @@ pub enum Event {
     name: String,
     root: Utf8PathBuf,
   },
+  PullRequestOpened {
+    pull_request: PullRequest,
+    thread: ThreadId,
+  },
   QueuePaused {
     thread: ThreadId,
   },
@@ -250,13 +254,20 @@ pub enum Event {
     message: String,
     thread: ThreadId,
   },
+  WorktreeCommitPhase {
+    phase: CommitPhase,
+    thread: ThreadId,
+  },
   WorktreeCommitted {
     commit: String,
     pushed: bool,
     thread: ThreadId,
   },
   WorktreeCommitting {
-    message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pr: bool,
     push: bool,
     thread: ThreadId,
   },

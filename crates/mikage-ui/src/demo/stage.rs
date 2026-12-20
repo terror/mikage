@@ -188,37 +188,38 @@ impl Stage {
   fn commit(
     &mut self,
     message: Option<String>,
+    pr: bool,
     push: bool,
     thread: ThreadId,
     now: i64,
   ) {
-    let Some(title) = self
-      .model
-      .threads()
-      .get(&thread)
-      .map(|thread| thread.title.clone())
-    else {
-      return;
-    };
-
-    let message = message
-      .filter(|message| !message.trim().is_empty())
-      .unwrap_or(title);
-
     let committing = self.emit(
       Event::WorktreeCommitting {
-        message,
+        message: message.filter(|message| !message.trim().is_empty()),
+        pr,
         push,
         thread,
       },
       now,
     );
 
-    if committing {
+    if !committing {
+      return;
+    }
+
+    self.emit(
+      Event::WorktreeCommitted {
+        commit: script::COMMIT.into(),
+        pushed: push,
+        thread,
+      },
+      now,
+    );
+
+    if pr {
       self.emit(
-        Event::WorktreeCommitted {
-          commit: script::COMMIT.into(),
-          pushed: push,
+        Event::PullRequestOpened {
+          pull_request: script::pull_request(),
           thread,
         },
         now,
@@ -370,7 +371,7 @@ impl Stage {
         message,
         push,
         thread,
-      } => self.commit(message, push, thread, now),
+      } => self.commit(message, false, push, thread, now),
       Request::Configure {
         option,
         thread,
@@ -394,6 +395,9 @@ impl Stage {
         }
       }
       Request::Pin { pinned, thread } => self.pin(pinned, thread, now),
+      Request::Pr { message, thread } => {
+        self.commit(message, true, true, thread, now);
+      }
       Request::Probe(harness) => self.probe(harness.as_ref(), now),
       Request::Rename { thread, title } => self.rename(thread, title, now),
       Request::Resolve { approval, response } => {

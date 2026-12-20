@@ -1,5 +1,6 @@
 use super::*;
 
+mod commits;
 mod summaries;
 
 #[derive(Clone)]
@@ -9,6 +10,7 @@ struct Inner {
   data: Utf8PathBuf,
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
+  gh: Mutex<Utf8PathBuf>,
   harnesses: Vec<Harness>,
   live: Mutex<HashMap<SessionId, Live>>,
   notices: broadcast::Sender<Notice>,
@@ -366,9 +368,20 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
     message: Option<&str>,
+    pr: bool,
     push: bool,
   ) -> Result {
-    let Thread { remote, title, .. } = self.thread(thread)?;
+    let Thread { branch, remote, .. } = self.thread(thread)?;
+
+    ensure! {
+      !pr || remote.is_some(),
+      error::PullRequestNoRemote { id: thread },
+    }
+
+    ensure! {
+      !pr || branch.is_some(),
+      error::PullRequestDetached { id: thread },
+    }
 
     ensure! {
       !push || remote.is_some(),
@@ -378,20 +391,21 @@ impl Orchestrator {
     let message = message
       .map(str::trim)
       .filter(|message| !message.is_empty())
-      .unwrap_or(&title)
-      .to_owned();
+      .map(str::to_owned);
 
     self.commit(Commit {
       enqueue: vec![Self::enqueue(
         command,
         &Effect::Commit {
           message: message.clone(),
+          pr,
           push,
           thread,
         },
       )],
       events: vec![Event::WorktreeCommitting {
         message,
+        pr,
         push,
         thread,
       }],
@@ -896,7 +910,13 @@ impl Orchestrator {
         push,
         thread,
       } => {
-        self.commit_changes(command, thread, message.as_deref(), push)?;
+        self.commit_changes(
+          command,
+          thread,
+          message.as_deref(),
+          false,
+          push,
+        )?;
         Ok(Response::Done)
       }
       Command::Configure {
@@ -1001,6 +1021,10 @@ impl Orchestrator {
       Command::OpenProject { root } => Ok(Response::ProjectOpened {
         project: self.open_project(&root).await?,
       }),
+      Command::OpenPullRequest { message, thread } => {
+        self.commit_changes(command, thread, message.as_deref(), true, true)?;
+        Ok(Response::Done)
+      }
       Command::OpenScratch => Ok(Response::ProjectOpened {
         project: self.open_scratch().await?,
       }),
@@ -1156,38 +1180,12 @@ impl Orchestrator {
           thread: id,
         }])
       }
-      Effect::Commit { message, push, .. } => {
-        let commit = Repository::commit(&thread.worktree, message).await?;
-
-        if !push {
-          return Ok(vec![Event::WorktreeCommitted {
-            commit,
-            pushed: false,
-            thread: id,
-          }]);
-        }
-
-        let pushed = match Repository::discover(&thread.worktree)
-          .await?
-          .remote()
-          .await?
-        {
-          Some(remote) => Repository::push(&thread.worktree, &remote).await,
-          None => error::NoRemote { id }.fail(),
-        };
-
-        Ok(vec![match pushed {
-          Ok(()) => Event::WorktreeCommitted {
-            commit,
-            pushed: true,
-            thread: id,
-          },
-          Err(error) => Event::WorktreeCommitFailed {
-            commit: Some(commit),
-            message: error.to_string(),
-            thread: id,
-          },
-        }])
+      Effect::Commit {
+        message, pr, push, ..
+      } => {
+        self
+          .commit_worktree(id, &thread, message.as_deref(), *pr, *push)
+          .await
       }
       Effect::DeleteWorktree { root, worktree, .. } => {
         Self::remove_worktree(id, root, worktree).await
@@ -1660,6 +1658,7 @@ impl Orchestrator {
       data: data.into(),
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
+      gh: Mutex::new("gh".into()),
       harnesses,
       live: Mutex::default(),
       notices: broadcast::channel(Self::NOTICE_CAPACITY).0,
@@ -3330,6 +3329,10 @@ impl Orchestrator {
     self.0.schedule.notify_one();
 
     Ok(())
+  }
+
+  pub fn use_gh(&self, program: Utf8PathBuf) {
+    *self.0.gh.lock().unwrap() = program;
   }
 
   pub fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
@@ -5605,7 +5608,7 @@ mod tests {
       head
     );
 
-    assert_eq!(git(&worktree, &["log", "-1", "--format=%s"]), "qux");
+    assert_eq!(git(&worktree, &["log", "-1", "--format=%s"]), "Foo bar");
 
     let nowhere = repository.with_file_name("nowhere");
 

@@ -234,7 +234,8 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       uncommitted: true,
     },
     Event::WorktreeCommitting {
-      message: "foo".into(),
+      message: Some("foo".into()),
+      pr: false,
       push: true,
       thread,
     },
@@ -243,9 +244,22 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       pushed: true,
       thread,
     },
+    Event::PullRequestOpened {
+      pull_request: PullRequest {
+        number: 1,
+        title: "foo".into(),
+        url: "bar".into(),
+      },
+      thread,
+    },
     Event::WorktreeCommitting {
-      message: "foo".into(),
+      message: None,
+      pr: true,
       push: true,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
+      phase: CommitPhase::Pushing,
       thread,
     },
     Event::WorktreeCommitFailed {
@@ -632,7 +646,14 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       thread,
     },
     Effect::Commit {
-      message: "foo".into(),
+      message: Some("foo".into()),
+      pr: false,
+      push: true,
+      thread,
+    },
+    Effect::Commit {
+      message: None,
+      pr: true,
       push: true,
       thread,
     },

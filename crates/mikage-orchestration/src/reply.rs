@@ -3,6 +3,10 @@ use super::*;
 pub struct Reply<'a>(pub &'a str);
 
 impl Reply<'_> {
+  pub const PULL_REQUEST_TITLE_LEN: usize = 256;
+
+  pub const SUBJECT_LEN: usize = 72;
+
   pub const SUMMARY_LEN: usize = 60;
 
   pub const TITLE_LEN: usize = 50;
@@ -26,6 +30,47 @@ impl Reply<'_> {
       .then(|| text.into())
   }
 
+  #[must_use]
+  pub fn commit_message(&self) -> String {
+    let object = self.object();
+
+    let (subject, body) = match &object {
+      Some(object) => (
+        object
+          .get("subject")
+          .and_then(Value::as_str)
+          .unwrap_or_default(),
+        object
+          .get("body")
+          .and_then(Value::as_str)
+          .unwrap_or_default(),
+      ),
+      None => self.0.trim().split_once('\n').unwrap_or((self.0, "")),
+    };
+
+    let subject = subject
+      .lines()
+      .next()
+      .unwrap_or_default()
+      .trim()
+      .trim_end_matches('.')
+      .trim_end()
+      .chars()
+      .take(Self::SUBJECT_LEN)
+      .collect::<String>();
+
+    let subject = if subject.is_empty() {
+      "Update project files".into()
+    } else {
+      subject
+    };
+
+    match body.trim() {
+      "" => subject,
+      body => format!("{subject}\n\n{body}"),
+    }
+  }
+
   fn object(&self) -> Option<serde_json::Map<String, Value>> {
     self.0.match_indices('{').find_map(|(i, _)| {
       match serde_json::Deserializer::from_str(&self.0[i..])
@@ -37,6 +82,32 @@ impl Reply<'_> {
         _ => None,
       }
     })
+  }
+
+  #[must_use]
+  pub fn pull_request(&self) -> Option<(String, String)> {
+    let object = self.object()?;
+
+    let title = object
+      .get("title")?
+      .as_str()?
+      .lines()
+      .next()?
+      .split_whitespace()
+      .collect::<Vec<&str>>()
+      .join(" ")
+      .chars()
+      .take(Self::PULL_REQUEST_TITLE_LEN)
+      .collect::<String>();
+
+    let body = object
+      .get("body")
+      .and_then(Value::as_str)
+      .unwrap_or_default()
+      .trim()
+      .to_owned();
+
+    (!title.is_empty()).then_some((title, body))
   }
 
   #[must_use]
@@ -68,6 +139,52 @@ impl Reply<'_> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn commit_message() {
+    #[track_caller]
+    fn case(reply: &str, expected: &str) {
+      assert_eq!(Reply(reply).commit_message(), expected);
+    }
+
+    case(r#"{"subject":"Add foo.","body":""}"#, "Add foo");
+    case(
+      r#"{"subject":"Add foo\nbar","body":" - baz\n"}"#,
+      "Add foo\n\n- baz",
+    );
+    case(
+      r#"{"subject":"","body":"bar"}"#,
+      "Update project files\n\nbar",
+    );
+    case(r#"{"foo":"bar"}"#, "Update project files");
+    case("Add foo\n\nbar", "Add foo\n\nbar");
+    case("", "Update project files");
+    case(&"é".repeat(Reply::SUBJECT_LEN + 1), &"é".repeat(72));
+  }
+
+  #[test]
+  fn pull_request() {
+    #[track_caller]
+    fn case(reply: &str, expected: Option<(&str, &str)>) {
+      assert_eq!(
+        Reply(reply).pull_request(),
+        expected.map(|(title, body)| (title.into(), body.into())),
+      );
+    }
+
+    case(
+      r###"{"title":" Foo  bar\nbaz","body":"## Summary\n"}"###,
+      Some(("Foo bar", "## Summary")),
+    );
+    case(r#"{"title":"Foo"}"#, Some(("Foo", "")));
+    case(r#"{"title":" ","body":"bar"}"#, None);
+    case(r#"{"body":"bar"}"#, None);
+    case("Foo", None);
+    case(
+      &format!(r#"{{"title":"{}"}}"#, "a".repeat(257)),
+      Some((&"a".repeat(256), "")),
+    );
+  }
 
   #[test]
   fn summaries() {

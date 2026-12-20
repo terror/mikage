@@ -43,6 +43,10 @@ pub(crate) enum Request {
     pinned: bool,
     thread: ThreadId,
   },
+  Pr {
+    message: Option<String>,
+    thread: ThreadId,
+  },
   Probe(Option<HarnessName>),
   Rename {
     thread: ThreadId,

@@ -41,6 +41,64 @@ fn cancel() {
 }
 
 #[test]
+fn commit() {
+  let server = Server::new();
+
+  let repository = &server.repository;
+
+  let remote = repository.with_file_name("remote");
+
+  Server::git(
+    repository.parent().unwrap(),
+    &["init", "-q", "--bare", "remote"],
+  );
+
+  for args in [
+    &["config", "user.name", "foo"][..],
+    &["config", "user.email", "foo@bar"],
+    &["config", "commit.gpgsign", "false"],
+    &["remote", "add", "origin", "https://github.com/foo/bar.git"],
+    &["config", "remote.origin.pushurl", remote.to_str().unwrap()],
+  ] {
+    Server::git(repository, args);
+  }
+
+  let thread = server.new_thread("foo");
+
+  server.thread(&["send", &thread, "baz"]);
+
+  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
+
+  let worktree = server.worktree(&thread);
+
+  let git = |args: &[&str]| {
+    let output = Command::new("git")
+      .arg("-C")
+      .arg(&worktree)
+      .args(args)
+      .output()
+      .unwrap();
+    String::from_utf8(output.stdout).unwrap()
+  };
+
+  fs::write(worktree.join("foo"), "bar\n").unwrap();
+
+  assert_eq!(
+    server.thread(&["commit", &thread]),
+    git(&["rev-parse", "HEAD"])
+  );
+
+  assert_eq!(git(&["log", "-1", "--format=%B"]), "Foo bar\n\n- baz\n\n");
+
+  fs::write(worktree.join("bar"), "baz\n").unwrap();
+
+  assert_eq!(
+    server.thread(&["pr", &thread]),
+    "https://github.com/foo/bar/pull/1\n",
+  );
+}
+
+#[test]
 fn concurrent() {
   let server = Server::new();
 

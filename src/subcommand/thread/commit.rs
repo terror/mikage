@@ -1,0 +1,29 @@
+use super::*;
+
+#[derive(Parser)]
+pub(crate) struct Commit {
+  #[arg(long, help = "Use <MESSAGE> instead of a generated commit message")]
+  message: Option<String>,
+  #[arg(long, help = "Push the commit to the thread's remote")]
+  push: bool,
+  thread: ThreadId,
+}
+
+impl Commit {
+  pub(crate) async fn run(self, mut remote: Remote) -> Result {
+    remote.thread(self.thread)?;
+
+    remote
+      .client
+      .commit(self.thread, self.message, self.push)
+      .await?;
+
+    if let Some(CommitState::Committed { commit, .. }) =
+      &remote.wait_commit(self.thread).await?.commit
+    {
+      println!("{commit}");
+    }
+
+    Ok(())
+  }
+}

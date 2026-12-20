@@ -11,6 +11,16 @@ impl State {
     }
   }
 
+  pub(super) fn pull_request_opened(
+    &mut self,
+    pull_request: &PullRequest,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    self.thread(thread)?.pull_request = Some(pull_request.clone());
+
+    Ok(())
+  }
+
   pub(super) fn worktree_added(
     &mut self,
     base: Option<&str>,
@@ -60,6 +70,20 @@ impl State {
     Ok(())
   }
 
+  pub(super) fn worktree_commit_phase(
+    &mut self,
+    phase: CommitPhase,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    if let Some(CommitState::Committing { phase: current, .. }) =
+      &mut self.committing(thread)?.commit
+    {
+      *current = phase;
+    }
+
+    Ok(())
+  }
+
   pub(super) fn worktree_committed(
     &mut self,
     commit: &str,
@@ -82,6 +106,7 @@ impl State {
 
   pub(super) fn worktree_committing(
     &mut self,
+    pr: bool,
     push: bool,
     id: ThreadId,
   ) -> Result<(), StateError> {
@@ -97,7 +122,11 @@ impl State {
       state_error::CommitPending { id },
     }
 
-    thread.commit = Some(CommitState::Committing { push });
+    thread.commit = Some(CommitState::Committing {
+      phase: CommitPhase::Committing,
+      pr,
+      push,
+    });
 
     Ok(())
   }

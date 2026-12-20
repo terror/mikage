@@ -4,11 +4,13 @@ mod approve;
 mod archive;
 mod cancel;
 mod close;
+mod commit;
 mod config;
 mod delete;
 mod list;
 mod new;
 mod pin;
+mod pr;
 mod rename;
 mod rewind;
 mod send;
@@ -37,6 +39,11 @@ enum Action {
   Cancel(cancel::Cancel),
   #[command(about = "End sessions in <THREAD> and close it")]
   Close(close::Close),
+  #[command(
+    about = "Commit the changes in <THREAD>, with a generated message unless \
+             --message is given"
+  )]
+  Commit(commit::Commit),
   #[command(about = "Show or set the options of <THREAD>")]
   Config(config::Config),
   #[command(about = "Delete <THREAD> and its history")]
@@ -47,6 +54,11 @@ enum Action {
   New(new::New),
   #[command(about = "Pin <THREAD> to the top of the sidebar")]
   Pin(pin::Pin),
+  #[command(
+    about = "Commit, push and open a GitHub pull request for <THREAD>, and \
+             print its URL"
+  )]
+  Pr(pr::Pr),
   #[command(about = "Rename <THREAD> to <TITLE>")]
   Rename(rename::Rename),
   #[command(about = "Rewind <THREAD> to before <RUN> and print <RUN>'s prompt")]
@@ -76,11 +88,13 @@ impl Threads {
       Action::Archive(archive) => archive.run(remote).await,
       Action::Cancel(cancel) => cancel.run(remote).await,
       Action::Close(close) => close.run(remote).await,
+      Action::Commit(commit) => commit.run(remote).await,
       Action::Config(config) => config.run(remote).await,
       Action::Delete(delete) => delete.run(remote).await,
       Action::List(list) => list.run(remote).await,
       Action::New(new) => new.run(remote).await,
       Action::Pin(pin) => pin.run(remote).await,
+      Action::Pr(pr) => pr.run(remote).await,
       Action::Rename(rename) => rename.run(remote).await,
       Action::Rewind(rewind) => rewind.run(remote).await,
       Action::Send(send) => send.run(remote).await,

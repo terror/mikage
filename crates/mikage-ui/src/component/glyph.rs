@@ -276,6 +276,12 @@ pub(crate) static PLUS: Icon = Icon {
   body: r#"<path d="M5 12H19M12 5V19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static PULL_REQUEST: Icon = Icon {
+  name: "mikage-pull-request",
+  view: 24.0,
+  body: r#"<circle cx="18" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 6H16A2 2 0 0 1 18 8V15M6 9V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static REFRESH: Icon = Icon {
   name: "mikage-refresh",
   view: 24.0,

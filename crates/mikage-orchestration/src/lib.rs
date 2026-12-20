@@ -1,21 +1,24 @@
 use {
   self::{
-    effect::Effect, excerpt::Excerpt, live::Live, prompt::Prompt,
-    repository::Repository, setup::Setup, snapshot::Snapshot,
-    step_group::StepGroup, stream::Stream, summarizing::Summarizing,
-    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt,
+    commit_prompt::CommitPrompt, effect::Effect, excerpt::Excerpt,
+    github::GitHub, live::Live, prompt::Prompt,
+    pull_request_prompt::PullRequestPrompt, repository::Repository,
+    setup::Setup, snapshot::Snapshot, step_group::StepGroup, stream::Stream,
+    summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    title_prompt::TitlePrompt,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind, Automation,
     AutomationId, AutomationSpec, Capability, Change, Command, CommandId,
-    ConfigOption, DiffOptions, DiffScope, Event, FileChange, FileDiff,
-    HarnessInfo, HarnessName, Item, Origin, Probe, ProbeStatus, Project,
-    ProjectId, PromptText, Record, Response, Run, RunId, RunState, Schedule,
-    SessionId, SessionState, SettingKey, State, StateError, Tail, Task, TaskId,
-    TaskState, Thread, ThreadId, ThreadState, Timestamp, ToolContent,
-    ToolDetail, ToolKind, Transcript, Update, Workspace, WorktreeState,
+    CommitPhase, ConfigOption, DiffOptions, DiffScope, Event, FileChange,
+    FileDiff, HarnessInfo, HarnessName, Item, Origin, Probe, ProbeStatus,
+    Project, ProjectId, PromptText, PullRequest, Record, Response, Run, RunId,
+    RunState, Schedule, SessionId, SessionState, SettingKey, State, StateError,
+    Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp,
+    ToolContent, ToolDetail, ToolKind, Transcript, Update, Workspace,
+    WorktreeState,
   },
   mikage_provider::{
     Driver, Generation, Harness, Mcp, OpenSession, Opened, ProviderEvent,
@@ -53,6 +56,7 @@ pub use self::{
   timing::Timing, tool_server::ToolServer, worktree::Worktree,
 };
 
+mod commit_prompt;
 mod delegation;
 mod effect;
 mod error;
@@ -61,10 +65,12 @@ mod excerpt;
 mod fixture;
 #[cfg(test)]
 mod formats;
+mod github;
 mod live;
 mod notice;
 mod orchestrator;
 mod prompt;
+mod pull_request_prompt;
 mod reply;
 mod repository;
 mod setup;

@@ -5,7 +5,11 @@ impl Orchestrator {
 
   const SUMMARY_TIMEOUT: Duration = Duration::from_secs(30);
 
-  fn generator(&self, state: &State, thread: &Thread) -> Option<&Harness> {
+  pub(super) fn generator(
+    &self,
+    state: &State,
+    thread: &Thread,
+  ) -> Option<&Harness> {
     let name = state
       .settings()
       .text_harness(Some(thread.project))
