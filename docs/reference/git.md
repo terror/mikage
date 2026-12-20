@@ -1,4 +1,4 @@
-# Feature map: git, worktrees and source control
+# Feature map: Git, worktrees and source control
 
 Source: 
 Scope: apps/server/src/git, packages/source-control-*, packages/issue-tracker-*, packages/secret-provider-*

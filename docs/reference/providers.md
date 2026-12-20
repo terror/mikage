@@ -1,4 +1,4 @@
-# Feature map: providers and sessions (the reference app reference)
+# Feature map: Providers and sessions
 
 Paths are relative to the reference app's `apps/web/src/` unless they start with `packages/`.
 `S` = apps/server/src, `O` = apps/server/src/orchestration-v2, `C` = packages/contracts/src.

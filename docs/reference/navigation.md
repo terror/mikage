@@ -1,4 +1,4 @@
-# Feature map: navigation and app management (apps/web/src)
+# Feature map: Navigation and app management
 
 Paths are relative to the reference app's `apps/web/src/` unless they start with `packages/`.
 Centrality: **[core]** = used constantly by every user; **[common]** = regular use; **[niche]** = power-user, Labs, or platform-specific.

@@ -1,4 +1,4 @@
-# the reference app feature map: thread / transcript view (apps/web/src)
+# Feature map: The transcript
 
 Paths are relative to `apps/web/src`. "chat/" = `components/chat/`.
 Centrality: [core] = every-thread, high-traffic; [common] = regularly hit; [niche] = special-case / provider- or platform-specific.

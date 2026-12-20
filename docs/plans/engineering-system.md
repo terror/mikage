@@ -1,9 +1,9 @@
 Engineering system proposal
 ===========================
 
-Status: proposal for approval. Nothing here has been applied. Evidence was
-gathered on `1c30c36` (master, 2026-12-19) in an isolated worktree; every
-experiment was reverted.
+Status: adopted. Phases 1 to 3 shipped on master on 2026-12-19, and
+[AGENTS.md](../../AGENTS.md) is what came of it. The evidence below was
+gathered on `1c30c36` in an isolated worktree; every experiment was reverted.
 
 The aim is not more machinery. It is that the cheapest path for an agent is
 also the correct one: the wrong import fails to compile, the forgotten test
@@ -299,7 +299,7 @@ the rows above and `just check` are enough.
 Each phase is a handful of one-commit changes, each with its experiment.
 
 **Phase 1: guardrails (S, about a day).** Add `AGENTS.md` (from
-`docs/proposals/AGENTS.md`) with `CLAUDE.md` as a symlink; `bin/layers`,
+`AGENTS.md`) with `CLAUDE.md` as a symlink; `bin/layers`,
 `bin/spacing`, `bin/flows`, `$MIKAGE_FORBIDDEN` in `bin/forbid`; nextest with a timeout; fix
 the 3 spacing violations; `just check`; CI runs `just ci`; delete the
 `msrv` job; add the `failed_run_keeps_streamed_items` test and kill the

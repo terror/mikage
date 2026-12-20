@@ -1,4 +1,4 @@
-# the reference app feature map: product as documented
+# Feature map: The product as documented
 
 Scope: README.md, docs/ (user/, internals/ & operations/ only by title), apps/docs, apps/marketing, AGENTS.md, skills/, evals/.
 Paths are relative to the reference app's `apps/web/src/` unless they start with `packages/`.

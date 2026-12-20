@@ -1,4 +1,4 @@
-# Composer / prompt input: feature map (reference app)
+# Feature map: Composer
 
 Paths are relative to the reference app's `apps/web/src/` unless they start with `packages/`.
 Centrality: [core] = used on nearly every message; [common] = regular power use; [niche] = edge/advanced.

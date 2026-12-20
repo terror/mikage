@@ -1,4 +1,4 @@
-# Feature map: secondary panels and tools (the reference app apps/web/src)
+# Feature map: Panels and tools
 
 Paths are relative to `apps/web/src`. Centrality: **core** = central, used constantly; **std** = regular; **niche** = specialist or edge.
 

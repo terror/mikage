@@ -1,4 +1,4 @@
-# Feature map: platform and remote access
+# Feature map: Platform and remote access
 
 Source: the reference app-src (apps/desktop, apps/mobile, apps/mobile-nitro, packages/ssh, packages/tailscale, apps/server/src/{auth,cloud,device,desktopUpdate,guest,cli}, packaging/).
 Usage legend: **[core]** central / most users touch it; **[common]** regular but optional; **[niche]** power-user, alpha, or platform-specific.
