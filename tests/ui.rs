@@ -19,7 +19,7 @@ fn attach() {
       {"t": 0.8, "type": "tap", "key": "attach"},
       {"t": 1.0, "type": "file-dialog", "paths": [attachment]},
       {"t": 1.2, "type": "tap", "key": "composer"},
-      {"t": 1.4, "type": "type", "text": "baz"},
+      {"t": 1.4, "type": "type", "text": "link baz"},
       {"t": 1.6, "type": "key", "name": "Enter", "shift": true},
       {"t": 1.8, "type": "type", "text": "qux"},
       {"t": 2.0, "type": "key", "name": "Enter"},
@@ -32,7 +32,7 @@ fn attach() {
   assert_eq!(
     server.thread(&["show", &thread]),
     format!(
-      "foo\n{}\n\n> baz\nqux\n+ {attachment}\nqux\n[EndTurn]\n",
+      "foo\n{}\n\n> link baz\nqux\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n",
       server.worktree(&thread).display(),
     ),
   );

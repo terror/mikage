@@ -15,7 +15,7 @@ fn attach() {
   server.thread(&["send", &thread, "link", "--attach", attachment]);
 
   assert_eq!(
-    server.show(&thread, "EndTurn"),
+    server.show(&thread, "[EndTurn]"),
     format!(
       "foo\n{}\n\n> link\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n",
       server.worktree(&thread).display(),

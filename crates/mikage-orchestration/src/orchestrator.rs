@@ -2526,6 +2526,7 @@ mod tests {
       orchestrator.execute(
         Some(id),
         Command::Send {
+          attachments: Vec::new(),
           harness: "foo".parse().unwrap(),
           text: "foo".into(),
           thread,
@@ -3463,7 +3464,7 @@ mod tests {
         CommandId::generate(),
         thread,
         "bar".parse().unwrap(),
-        "foo".into(),
+        "link".into(),
         vec![attachment.clone()],
       )
     };
@@ -3477,9 +3478,27 @@ mod tests {
 
     let run = send().unwrap();
 
+    let state = fixture
+      .wait(|state| {
+        matches!(state.runs()[&run].state, RunState::Completed { .. })
+      })
+      .await;
+
+    assert_eq!(state.runs()[&run].attachments, vec![attachment]);
+
     assert_eq!(
-      orchestrator.state().borrow().runs()[&run].attachments,
-      vec![attachment],
+      state.runs()[&run].state,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+    );
+
+    assert_eq!(
+      state.runs()[&run].transcript,
+      vec![Item::Message {
+        text: format!("file://{path}"),
+      }]
+      .into(),
     );
   }
 
@@ -3606,6 +3625,7 @@ mod tests {
 
     state
       .apply(&Event::RunQueued {
+        attachments: Vec::new(),
         id: RunId::generate(),
         origin: Origin::User,
         prompt: "bob".into(),
@@ -4061,6 +4081,7 @@ mod tests {
         thread,
         "foo".parse().unwrap(),
         "wait".into(),
+        Vec::new(),
       )
       .unwrap();
 

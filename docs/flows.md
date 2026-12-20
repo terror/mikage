@@ -65,6 +65,7 @@ word of the prompt picks what it does:
 | `config` | reports option `foo` set to `foo`, `end_turn` |
 | `echo` | one message of every text block of the prompt joined by spaces, `end_turn` |
 | `flood N` | N messages `bar`, `end_turn` |
+| `link` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
 | `crash` | message `bar`, then exits |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
 
@@ -1166,7 +1167,8 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::connect`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-acp/src/acp_session.rs::block`
-- `tests/thread.rs::attach` (the fake agent answers a `resource_link`)
+- `tests/thread.rs::attach` (the fake agent's `link` scenario echoes the
+  `resource_link` URI)
 - `crates/mikage-provider-acp/src/client.rs::unknown_request`
 - `crates/mikage-provider-acp/src/client.rs::permission`
 - `crates/mikage-provider-acp/src/agent.rs::spawn`
