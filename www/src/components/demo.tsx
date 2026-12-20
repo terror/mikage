@@ -30,7 +30,7 @@ export const Demo = forwardRef<
   return (
     <section
       id='demo'
-      className='mx-auto max-w-[1280px] scroll-mt-20 px-3 sm:px-6'
+      className='mx-auto max-w-[1280px] scroll-mt-20 px-3 pb-24 sm:px-6 sm:pb-32'
     >
       <div className='relative aspect-[16/10] w-full overflow-hidden rounded-[10px] bg-black shadow-[0_0_0_1px_#ffffff1a,0_60px_140px_-40px_#000] sm:rounded-[14px]'>
         {source === 'app' && started && (

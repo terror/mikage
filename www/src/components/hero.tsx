@@ -5,12 +5,9 @@ import { Harnesses } from './harnesses';
 
 export function Hero({ onWake }: { onWake: () => void }) {
   const [awake, setAwake] = useState(false);
-  const [pressed, setPressed] = useState(false);
 
   const wake = () => {
     setAwake(true);
-    setPressed(true);
-    window.setTimeout(() => setPressed(false), 140);
     onWake();
   };
 
@@ -36,8 +33,8 @@ export function Hero({ onWake }: { onWake: () => void }) {
         type='button'
         onClick={wake}
         onPointerEnter={() => setAwake(true)}
-        className='group flex flex-col items-center'
-        aria-label='Wake mikage and open the live demo'
+        className='flex flex-col items-center'
+        aria-label='Wake mikage and watch the demo'
       >
         <div className='hidden sm:block'>
           <Ghost size={112} awake={awake} float follow={awake} />
@@ -45,19 +42,6 @@ export function Hero({ onWake }: { onWake: () => void }) {
         <div className='sm:hidden'>
           <Ghost size={84} awake={awake} float follow={awake} />
         </div>
-        <span
-          className={`border-line-strong mt-3.5 flex size-[76px] flex-col justify-between rounded-2xl border bg-gradient-to-b from-[#2a2a2a] to-[#121212] px-3 py-2.5 text-left transition-transform duration-100 sm:mt-[18px] sm:size-24 sm:rounded-[20px] sm:px-3.5 sm:py-3 ${pressed || awake ? 'translate-y-[3px] shadow-[0_4px_14px_-8px_#000,inset_0_1px_0_#ffffff22]' : 'shadow-[0_12px_32px_-10px_#000,inset_0_1px_0_#ffffff22] group-hover:-translate-y-px'}`}
-        >
-          <span className='text-ink-2 self-end font-mono text-[16px] sm:text-[19px]'>
-            ⌘
-          </span>
-          <span className='text-ink font-mono text-[14px] sm:text-[16px]'>
-            K
-          </span>
-        </span>
-        <span className='text-ink-3 mt-3 font-mono text-[12px] tracking-[0.08em] uppercase sm:mt-3.5'>
-          {awake ? 'Awake. The demo is below' : 'Click to wake it'}
-        </span>
       </button>
 
       <h1 className='mt-9 max-w-[900px] text-[46px] leading-none font-[540] tracking-[-0.055em] sm:mt-11 sm:text-[76px]'>
@@ -75,16 +59,13 @@ export function Hero({ onWake }: { onWake: () => void }) {
           onClick={wake}
           className='bg-ink flex h-12 items-center justify-center gap-2.5 rounded-[10px] px-[18px] font-bold text-black transition-opacity hover:opacity-90 sm:h-auto sm:py-3'
         >
-          Try the live demo
-          <span className='hidden rounded border border-black/20 px-[5px] font-normal sm:inline'>
-            ⌘K
-          </span>
+          Watch the demo
         </a>
         <a
-          href='#install'
+          href='https://github.com/terror/mikage'
           className='border-line-strong hover:bg-raised flex h-12 items-center justify-center rounded-[10px] border px-[18px] transition-colors sm:h-auto sm:py-3'
         >
-          Install from source
+          View source
         </a>
       </div>
 
