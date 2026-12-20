@@ -57,8 +57,6 @@ pub(crate) const LINE: Swatch = Swatch::new(0xffff_ff14, 0x0000_0014);
 
 pub(crate) const LINE_STRONG: Swatch = Swatch::new(0xffff_ff26, 0x0000_0024);
 
-pub(crate) const LINK: Swatch = Swatch::new(0x0d9a_b4ff, 0x0a7c_91ff);
-
 pub(crate) const LOGO_CHEEK: Swatch = Swatch::new(0xff8f_a3ff, 0xff8f_a3ff);
 
 pub(crate) const ON_PRIMARY: Swatch = Swatch::new(0x0a0a_0aff, 0xffff_ffff);
@@ -109,7 +107,6 @@ pub(crate) const ALL: &[(&str, Swatch)] = &[
   ("keycap", KEYCAP),
   ("line", LINE),
   ("line.strong", LINE_STRONG),
-  ("link", LINK),
   ("logo.cheek", LOGO_CHEEK),
   ("on-primary", ON_PRIMARY),
   ("primary", PRIMARY),
