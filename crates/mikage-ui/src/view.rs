@@ -2075,6 +2075,41 @@ mod tests {
   }
 
   #[test]
+  fn branch() {
+    #[track_caller]
+    fn case(current: Option<&str>, expected: &str) {
+      let mut state = State::new();
+
+      scene::hero(&mut state);
+
+      state.branches.insert(
+        state.hero().unwrap(),
+        (vec!["foo".into()], current.map(Into::into)),
+      );
+
+      let runtime = runtime(state);
+
+      assert_eq!(
+        runtime
+          .elements()
+          .into_iter()
+          .find(|element| element.key.as_deref() == Some("branch"))
+          .and_then(|element| {
+            runtime
+              .elements()
+              .into_iter()
+              .filter(|child| child.path.starts_with(&element.path))
+              .find_map(|child| child.text)
+          }),
+        Some(expected.into()),
+      );
+    }
+
+    case(Some("foo"), "foo");
+    case(None, "HEAD");
+  }
+
+  #[test]
   fn new_thread() {
     #[track_caller]
     fn case(c: char, alt: bool, shift: bool) {

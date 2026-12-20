@@ -77,7 +77,11 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
 
   let (branches, current) = s.branches.get(&project)?;
 
-  let label = s.base.clone().or_else(|| current.clone())?;
+  let label = s
+    .base
+    .clone()
+    .or_else(|| current.clone())
+    .unwrap_or_else(|| "HEAD".into());
 
   let menu = branches
     .iter()
