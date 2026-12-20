@@ -48,7 +48,7 @@ Invariants
 | # | Invariant | Enforced by |
 | --- | --- | --- |
 | 1 | State changes only as `Event`s committed by `Store::commit`, with their outbox entries and receipt, in one transaction. | Private `State` fields; `Store` is the only caller of `State::apply` on the server; `Fixture` checks that replaying the log reproduces the live state |
-| 2 | `State::apply` either applies an event or returns `StateError` and changes nothing; rejected events are never stored. | `state.rs::errors`, `store.rs::invalid_events_are_not_persisted` |
+| 2 | `State::apply` either applies an event or returns `StateError` and changes nothing; rejected events are never stored. | `state/tests.rs::errors`, `store.rs::invalid_events_are_not_persisted` |
 | 3 | The app and server project the same log with the same `State`. | Shared type in `mikage-protocol` |
 | 4 | Effects run from the outbox, FIFO per thread, retried only when `Effect::retryable`. | `store.rs::outbox`, `orchestrator.rs::effects_resume_after_restart` |
 | 5 | After a restart, running runs fail with `server restarted`, pending approvals expire and running sessions end. Harness processes die with `serve`, even on `SIGKILL`. | `orchestrator.rs::recover`, `ProcessGroup`, `tests/restart.rs` |
