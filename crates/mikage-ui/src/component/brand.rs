@@ -61,7 +61,7 @@ pub(crate) fn mark(theme: &Theme, harness: &HarnessName, size: f32) -> El {
         .fill_svg(OPENCODE_INNER, p.ink_tertiary)
         .fill_svg_with(OPENCODE, FillRule::EvenOdd, p.ink),
     )
-  } else if name == "pi" || name.starts_with("pi-") {
+  } else if name.starts_with("pi") {
     Some(
       Shape::new()
         .view_box(469.43, 469.43)
