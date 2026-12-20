@@ -342,6 +342,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
         text(state)
           .font(typography::UI)
           .color(p.ink_secondary)
+          .truncate_fade()
           .grow(1.0)
           .shrink()
           .min_w(0.0),
