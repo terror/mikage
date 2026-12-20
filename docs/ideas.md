@@ -1,5 +1,5 @@
-Ambitions
-=========
+Ideas
+=====
 
 Parity with the reference app makes mikage as good as it. This file is the list
 of things that would make mikage better: features that are cheap for us because

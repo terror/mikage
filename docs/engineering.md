@@ -2,7 +2,7 @@ Engineering system proposal
 ===========================
 
 Status: adopted. Phases 1 to 3 shipped on master on 2026-12-19, and
-[AGENTS.md](../../AGENTS.md) is what came of it. The evidence below was
+[AGENTS.md](../AGENTS.md) is what came of it. The evidence below was
 gathered on `1c30c36` in an isolated worktree; every experiment was reverted.
 
 The aim is not more machinery. It is that the cheapest path for an agent is

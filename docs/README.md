@@ -11,7 +11,7 @@ flowchart LR
   parity --> flows["flows.md<br/>what mikage promises"]
   flows --> tests["tests/ and crates/<br/>proof"]
   design["design/<br/>how it looks"] --> parity
-  plans["plans/<br/>where it goes next"] --> flows
+  plans["ideas.md<br/>where it goes next"] --> flows
 ```
 
 How does mikage behave?
@@ -76,9 +76,9 @@ rules win.
 Where is it going?
 ------------------
 
-- [**Ambitions**](plans/ambitions.md): what would make mikage better than the
+- [**Ambitions**](ideas.md): what would make mikage better than the
   reference, ranked, with the five to build next.
-- [**Engineering system**](plans/engineering-system.md): the audit behind
+- [**Engineering system**](engineering.md): the audit behind
   AGENTS.md, the `bin/` checks and the test harness, and the phased plan
   that built them.
 
@@ -92,4 +92,4 @@ Reading paths
 - **Changing pixels.** Read the component in [the design system](design/README.md#9-components),
   measure the reference, and update its row in [parity.md](parity.md).
 - **Choosing what's next.** [Gaps](flows.md#gaps), the "partial" and "missing"
-  rows in [parity.md](parity.md), then [ambitions](plans/ambitions.md).
+  rows in [parity.md](parity.md), then [ambitions](ideas.md).

@@ -1,0 +1,136 @@
+Architecture
+============
+
+One process, `mikage serve`, owns everything that lasts. Clients (the desktop
+app and the CLI) hold a copy of the state, rebuilt from the same log, and send
+commands back.
+
+```mermaid
+flowchart LR
+  app["Desktop app<br/>(Rune)"] -- "WebSocket<br/>commands, events" --> server
+  cli["mikage CLI"] -- WebSocket --> server
+  subgraph serve["mikage serve"]
+    server["Server<br/>token, handshake"] --> orchestrator["Orchestrator<br/>only writer"]
+    orchestrator --> store[("Store<br/>SQLite: log, receipts, outbox")]
+    orchestrator --> drivers["Drivers<br/>ACP, pi"]
+    mcp["MCP listener<br/>token per session"] --> orchestrator
+  end
+  drivers --> harness["Harness processes<br/>Claude Code, Codex, pi, ..."]
+  harness -- "MCP tools" --> mcp
+  orchestrator --> git["git worktrees<br/>and checkpoints"]
+```
+
+The rules this design keeps are listed, with what enforces each, under
+Invariants in [AGENTS.md](../AGENTS.md). This page explains how the parts fit.
+
+The event log
+-------------
+
+Every change is an `Event` (`crates/mikage-protocol/src/event.rs`): a project
+opened, a run queued, an item streamed, an approval answered. `Store::commit`
+appends events in one SQLite transaction together with the effects they cause
+and the command's receipt, then applies them to `State`. `State::apply` is
+pure: it either applies an event or rejects it and changes nothing, and a
+rejected event is never stored.
+
+Clients subscribe from a sequence number, replay the log, then follow it live.
+The app runs the same `State` type, so the app and the server can never
+disagree about what the log means. A subscriber that falls 1024 events behind is
+dropped and resubscribes after the last sequence it applied.
+
+Commands, receipts and effects
+------------------------------
+
+A client sends a `Command` with a `CommandId`. The orchestrator validates it,
+commits the resulting events and stores a receipt, so a retried command answers
+the same response instead of acting twice.
+
+Work outside the database (adding a worktree, starting a turn, committing) is
+an `Effect` written to the outbox in the same transaction. A worker runs
+effects first in, first out per thread, records their outcome as events, and
+retries only effects that are safe to retry. Because effects are durable, work
+queued before a crash still runs after a restart.
+
+Threads, runs and sessions
+--------------------------
+
+- A **project** is a git repository. The scratch project, `No project`, is a
+  repository mikage creates in its data directory.
+- A **thread** belongs to a project, gets a worktree under
+  `$DATA/worktrees/ID` on branch `mikage/ID`, and is locked to one harness.
+- A **run** is one prompt and the agent's turn in reply. Runs queue per thread;
+  a session runs one at a time. Each run checkpoints the worktree under
+  `refs/mikage/checkpoints`, which is what rewind restores.
+- A **session** is a live harness process. Its approvals expire when the turn
+  or the session ends.
+
+Harnesses
+---------
+
+A harness is an external agent program. `mikage-provider` defines `Driver`
+and `Session`, the contract every adapter meets, with a conformance test.
+`mikage-provider-acp` speaks ACP over stdio and `mikage-provider-pi` speaks pi's
+RPC mode. Native messages become `ProviderEvent`s in the adapter and nowhere
+else, so the rest of mikage never sees a harness-specific shape. Harnesses are
+configured in `harnesses.toml` and probed on start for their models, options
+and sign-in state.
+
+mikage adds tools to agents only over MCP. Each session gets its own bearer
+token for the MCP listener, revoked when the session ends. The tools
+(`mikage-tools`) let an agent delegate a task to a new thread and wait for it,
+message a thread, list and read threads, and cancel a task.
+
+Recovery
+--------
+
+Harness processes run in a process group that dies with `serve`, even on
+`SIGKILL`. On the next start, runs that were running fail with
+`server restarted`, pending approvals expire and sessions end; queued effects
+resume from the outbox.
+
+Storage and migrations
+----------------------
+
+The database records its schema version. On open, an older database is copied
+to `mikage.db.vN` and migrated forward in one transaction by the steps in
+`crates/mikage-storage/src/migrations.rs`: an `Events` or `Effects` rewrite of each
+stored JSON value, `Sql`, or `Additive` when a change only adds new shapes.
+Tests compare a sample of every stored shape with a fixture per version, so a
+change without a migration fails before it ships.
+
+The app
+-------
+
+`mikage-ui` is a Rune app. The view is a function of `State`; every server call
+goes through `State::request` and a `Remote`, either the WebSocket client or an
+in-memory demo server that the web build and `MIKAGE_DEMO=1` use. When no
+server is running, the app starts one and reports why if it stops. The same
+views render headlessly for scenes, scripts and screenshots
+(`--scene`, `--script`, `--snap`, `--tree`).
+
+The data directory
+------------------
+
+| Path | Holds |
+| --- | --- |
+| `mikage.db` | The event log, receipts and outbox |
+| `mikage.db.vN` | The copy taken before migrating from version N |
+| `token` | The bearer token clients present |
+| `harnesses.toml` | Harnesses added to or overriding the built-in ones, if any |
+| `serve.log` | The server's own log |
+| `logs/` | One stderr log per harness session |
+| `worktrees/ID` | Each thread's worktree |
+| `scratch/` | The `No project` repository |
+
+Layers
+------
+
+```
+protocol <- storage, provider, client, mcp
+provider <- provider-acp, provider-pi
+protocol, provider, storage <- orchestration <- server, tools
+protocol, client <- ui <- web
+```
+
+The root binary wires everything together; `bin/layers` fails on any other
+dependency between crates.
