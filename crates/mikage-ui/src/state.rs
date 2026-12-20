@@ -767,9 +767,9 @@ impl State {
       }
       Phase::Up => {
         if terminal.release()
-          && let Some((_, link)) = terminal.link.clone()
+          && let Some(link) = terminal.link.clone()
         {
-          self.follow_link(&link.target, tx);
+          self.follow_link(&link.hyperlink.target, tx);
         }
       }
     }
@@ -1088,7 +1088,10 @@ impl State {
 
       (Hyperlink::url(&link.target)
         || self.locate(&link.target).is_some_and(|path| path.exists()))
-      .then_some((point.line, link))
+      .then_some(TerminalLink {
+        hyperlink: link,
+        line: point.line,
+      })
     });
 
     if let Some(terminal) = self.terminal_mut(id) {

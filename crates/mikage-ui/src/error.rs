@@ -70,10 +70,20 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: Box<dyn std::error::Error + Send + Sync>,
   },
+  #[snafu(display("failed to read from a terminal"))]
+  PtyReader {
+    backtrace: Option<Backtrace>,
+    source: Box<dyn std::error::Error + Send + Sync>,
+  },
   #[snafu(display("failed to start a shell in `{cwd}`"))]
   PtySpawn {
     backtrace: Option<Backtrace>,
     cwd: Utf8PathBuf,
+    source: Box<dyn std::error::Error + Send + Sync>,
+  },
+  #[snafu(display("failed to write to a terminal"))]
+  PtyWriter {
+    backtrace: Option<Backtrace>,
     source: Box<dyn std::error::Error + Send + Sync>,
   },
   #[snafu(display("failed to start async runtime"))]

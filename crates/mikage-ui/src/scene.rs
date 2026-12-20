@@ -1231,7 +1231,10 @@ pub(crate) fn terminal_scrollback(s: &mut State) {
     },
   });
 
-  terminal.link = Some((local, link));
+  terminal.link = Some(TerminalLink {
+    hyperlink: link,
+    line: local,
+  });
 }
 
 pub(crate) fn terminal_split(s: &mut State) {

@@ -1,5 +1,6 @@
 use super::*;
 
+pub(crate) mod ansi;
 pub(crate) mod color;
 pub(crate) mod elevate;
 pub(crate) mod kit;

@@ -6,13 +6,23 @@ pub(crate) struct Hyperlink {
 }
 
 impl Hyperlink {
+  const FILE_SCHEME: &str = "file://";
+
+  const PATH_PUNCTUATION: &str = "._-/~+@";
+
+  const SCHEMES: [&str; 2] = ["http://", "https://"];
+
+  const SEPARATORS: &str = "\"'`<>()[]{}|";
+
+  const TRAILING_PUNCTUATION: [char; 6] = ['.', ',', ';', ':', '!', '?'];
+
   pub(crate) fn detect(line: &str) -> Vec<Self> {
     let mut links = Vec::new();
 
     let mut start = 0;
 
     for token in line.split(Self::separator) {
-      let target = token.trim_end_matches(['.', ',', ';', ':', '!', '?']);
+      let target = token.trim_end_matches(Self::TRAILING_PUNCTUATION);
 
       if Self::url(target) || Self::path(target) {
         links.push(Self {
@@ -29,7 +39,7 @@ impl Hyperlink {
   }
 
   fn path(token: &str) -> bool {
-    let body = token.strip_prefix("file://").unwrap_or(token);
+    let body = token.strip_prefix(Self::FILE_SCHEME).unwrap_or(token);
 
     let (body, position) = match body.split_once(':') {
       Some((body, position))
@@ -46,17 +56,17 @@ impl Hyperlink {
     body.chars().any(|c| c.is_ascii_alphanumeric())
       && body
         .chars()
-        .all(|c| c.is_alphanumeric() || "._-/~+@".contains(c))
+        .all(|c| c.is_alphanumeric() || Self::PATH_PUNCTUATION.contains(c))
       && !body.starts_with("//")
       && (body.contains('/') || (position && body.contains('.')))
   }
 
   pub(crate) fn separator(c: char) -> bool {
-    c.is_whitespace() || "\"'`<>()[]{}|".contains(c)
+    c.is_whitespace() || Self::SEPARATORS.contains(c)
   }
 
   pub(crate) fn url(target: &str) -> bool {
-    ["http://", "https://"].iter().any(|scheme| {
+    Self::SCHEMES.iter().any(|scheme| {
       target
         .strip_prefix(scheme)
         .is_some_and(|rest| rest.chars().any(char::is_alphanumeric))

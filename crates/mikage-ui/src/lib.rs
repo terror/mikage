@@ -27,6 +27,7 @@ use {
     example::Example,
     favorite::Favorite,
     find::Find,
+    grid::Grid,
     group::Group,
     grouping::Grouping,
     highlight::Highlight,
@@ -43,6 +44,7 @@ use {
     place::Place,
     point::Point,
     prompt::Prompt,
+    pty::Pty,
     rail::Rail,
     region::Region,
     remote::Remote,
@@ -58,6 +60,7 @@ use {
     spot::Spot,
     state::State,
     terminal::Terminal,
+    terminal_link::TerminalLink,
     theme::{
       Theme, elevate::Elevate, motion, palette::Palette, radius, shadow, space,
       swatch::Swatch, syntax, typography,
@@ -118,7 +121,7 @@ use {
 use {
   self::{
     backend::Backend, config_file::ConfigFile, drafts::Drafts, error::Error,
-    preferences::Preferences, pty::Pty, socket::Socket,
+    preferences::Preferences, socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::Hello,
@@ -164,6 +167,7 @@ mod error;
 mod example;
 mod favorite;
 mod find;
+mod grid;
 mod group;
 mod grouping;
 mod highlight;
@@ -183,7 +187,6 @@ mod point;
 #[cfg(not(target_arch = "wasm32"))]
 mod preferences;
 mod prompt;
-#[cfg(not(target_arch = "wasm32"))]
 mod pty;
 mod rail;
 mod region;
@@ -203,6 +206,7 @@ mod split;
 mod spot;
 mod state;
 mod terminal;
+mod terminal_link;
 mod theme;
 mod timing;
 mod view;
