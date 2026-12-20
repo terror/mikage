@@ -2509,7 +2509,7 @@ Behaviour:
 
 - `settings` in the sidebar footer, ⌘, and the palette's Settings rows open
   `settings-dialog`, 40 in from each window edge over `settings-scrim`: a nav
-  (`settings-general`, `settings-appearance`) beside `settings-header`
+  (`settings-general`, `settings-appearance`, `settings-automations`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
@@ -2537,6 +2537,40 @@ Coverage:
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::persist`
+
+**`app.automations`** See, run and schedule automations in Settings.
+
+Behaviour:
+
+- `settings-automations` opens `Scheduled prompts`: one card per automation
+  in id order (`automation-ID`) with its title, prompt, and a line joining the
+  schedule in words (`Every 6 hours`, `Daily at 2:00 AM`, `Weekdays at 9:30
+  AM`, `Mondays at …`, `Hourly at :05`, `Once at TIME`, else `Cron EXPR`),
+  `Next run in DURATION` (or `Paused`, `Not scheduled`), the run count,
+  project and harness. A skipped fire shows `Skipped: REASON`.
+- `automation-ID/run` runs it now (`automation.manage`) and selects the new
+  thread behind the dialog; `automation-ID/toggle` pauses or resumes it;
+  `automation-ID/delete` deletes it.
+- `automation-new` opens `automation-form`: title (default: the prompt's first
+  line), prompt, project and harness choices (default: the selected project and
+  harness), and a schedule kind (`Every` minutes, `Cron`, `Once` at an RFC
+  3339 time) with its value. `automation-create` (or Enter in a field) creates
+  it with a new thread per run, or shows `automation-error`: `Enter a
+  prompt.`, `Enter a whole number of minutes.` or the schedule's parse error.
+  `automation-cancel` discards the form.
+- The web demo seeds three automations, one skipped and one paused, and answers
+  every action.
+
+Verify: `--scene automations`; UI script: tap `automation-new`, type a prompt,
+tap `automation-kind-cron`, type `0 9 * *` into `automation-schedule`, tap
+`automation-create`: `automation-error` reads ``cron expression `0 9 * *`
+must have 5 fields``.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::automation`
+- `crates/mikage-ui/src/component/automations.rs::words`
+- `crates/mikage-ui/src/component/automations.rs::upcoming`
 
 **`app.copy`** Copy a thread as markdown.
 

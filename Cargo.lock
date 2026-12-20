@@ -1292,6 +1292,7 @@ name = "mikage-ui"
 version = "0.1.0"
 dependencies = [
  "camino",
+ "chrono",
  "dirs",
  "indoc",
  "mikage-client",

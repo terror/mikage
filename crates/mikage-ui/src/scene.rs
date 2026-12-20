@@ -26,6 +26,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
   ("approval-held", |s| detached(s, approval_held)),
   ("attachments", |s| detached(s, attachments)),
+  ("automations", |s| detached(s, automations)),
   ("commit", |s| detached(s, commit)),
   ("demo", |s| detached(s, demo)),
   ("empty", |s| detached(s, empty)),
@@ -117,6 +118,25 @@ pub(crate) fn attachments(s: &mut State) {
   s.composer = TextEdit::new(
     "Match the hero to these tokens.\nKeep the spacing from the screenshot.",
   );
+}
+
+pub(crate) fn automations(s: &mut State) {
+  let demo = populate(s);
+
+  let site = s
+    .model
+    .projects()
+    .iter()
+    .find(|(_, project)| project.name == "site")
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  for event in demo::script::automations(demo.project, site, unix_ms()) {
+    apply(s, &event);
+  }
+
+  s.select(Selection::Thread(demo.main));
+  s.settings = Some(Pane::Automations);
 }
 
 pub(crate) fn commit(s: &mut State) {

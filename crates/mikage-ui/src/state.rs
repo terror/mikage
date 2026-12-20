@@ -14,6 +14,7 @@ pub(crate) struct State {
   pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) attachments: Vec<Attachment>,
+  pub(crate) automation: AutomationForm,
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
@@ -207,6 +208,30 @@ impl State {
       .count();
 
     u32::try_from(count).unwrap_or(u32::MAX)
+  }
+
+  pub(crate) fn automate(
+    &mut self,
+    automation: AutomationId,
+    action: AutomationAction,
+  ) {
+    self.request(Request::Automate { action, automation });
+  }
+
+  pub(crate) fn automation_harness(&self) -> HarnessName {
+    self
+      .automation
+      .harness
+      .clone()
+      .unwrap_or_else(|| self.harness.clone())
+  }
+
+  pub(crate) fn automation_project(&self) -> Option<ProjectId> {
+    self
+      .automation
+      .project
+      .or_else(|| self.project())
+      .or_else(|| self.projects().first().copied())
   }
 
   pub(crate) fn board(&self, now: i64) -> Vec<(Lane, ThreadId, Status)> {
@@ -878,6 +903,7 @@ impl State {
       appearance: Appearance::System,
       asked: HashMap::new(),
       attachments: Vec::new(),
+      automation: AutomationForm::default(),
       badge: 0,
       base: None,
       branches: HashMap::new(),
@@ -1626,6 +1652,20 @@ impl State {
     }
   }
 
+  pub(crate) fn submit_automation(&mut self) {
+    match self
+      .automation
+      .spec(self.automation_harness(), self.automation_project())
+    {
+      Ok(spec) => {
+        if self.request(Request::Schedule(spec)) {
+          self.automation = AutomationForm::default();
+        }
+      }
+      Err(error) => self.automation.error = Some(error),
+    }
+  }
+
   pub(crate) fn submit_commit(&mut self) {
     let Some(push) = self.commit_push else {
       return;
@@ -1900,6 +1940,63 @@ mod tests {
     assert_eq!(state.composer.text, "see @bar/foo.rs ");
 
     assert!(!state.complete(0));
+  }
+
+  #[test]
+  fn automation() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let requests = recorded(&mut state);
+
+    state.automation.open = true;
+
+    let error = |state: &mut State| {
+      state.submit_automation();
+      state.automation.error.clone()
+    };
+
+    assert_eq!(error(&mut state).as_deref(), Some("Enter a prompt."));
+
+    state.automation.prompt = TextEdit::new("foo\nbar");
+
+    state.automation.schedule = TextEdit::new("0");
+
+    assert_eq!(
+      error(&mut state).as_deref(),
+      Some("Enter a whole number of minutes."),
+    );
+
+    state.automation.schedule = TextEdit::new("60");
+
+    assert_eq!(error(&mut state), None);
+
+    assert!(!state.automation.open);
+
+    let automation = AutomationId::generate();
+
+    state.automate(automation, AutomationAction::Pause);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        Request::Schedule(AutomationSpec {
+          destination: Destination::NewThread,
+          harness: state.harness.clone(),
+          project: state.project().unwrap(),
+          prompt: "foo\nbar".into(),
+          schedule: Schedule::Interval {
+            minutes: NonZeroU32::new(60).unwrap(),
+          },
+          title: "foo".into(),
+        }),
+        Request::Automate {
+          action: AutomationAction::Pause,
+          automation,
+        },
+      ],
+    );
   }
 
   #[test]

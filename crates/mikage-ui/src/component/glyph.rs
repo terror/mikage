@@ -48,6 +48,12 @@ pub(crate) static CHEVRONS_UP_DOWN: Icon = Icon {
   body: r#"<path d="M7 15L12 20L17 15M7 9L12 4L17 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static CLOCK: Icon = Icon {
+  name: "mikage-clock",
+  view: 16.0,
+  body: r#"<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 4.5V8L10.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static COLUMNS: Icon = Icon {
   name: "mikage-columns",
   view: 24.0,

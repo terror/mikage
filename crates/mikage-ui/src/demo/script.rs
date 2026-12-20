@@ -84,6 +84,88 @@ fn at(unix_ms: i64) -> u64 {
   u64::try_from(unix_ms).unwrap_or_default()
 }
 
+pub(crate) fn automations(
+  mikage: ProjectId,
+  site: ProjectId,
+  now: i64,
+) -> Vec<Event> {
+  let spec = |project, title: &str, harness: &str, prompt: &str, schedule| {
+    AutomationSpec {
+      destination: Destination::NewThread,
+      harness: harness.parse().unwrap(),
+      project,
+      prompt: prompt.into(),
+      schedule,
+      title: title.into(),
+    }
+  };
+
+  let cron = |expression: &str| Schedule::Cron {
+    expression: expression.parse().unwrap(),
+  };
+
+  let next = |schedule: &Schedule| schedule.next(Timestamp::from(now), &Utc);
+
+  let [dependencies, commits, links] = [
+    AutomationId::generate(),
+    AutomationId::generate(),
+    AutomationId::generate(),
+  ];
+
+  let dependencies_spec = spec(
+    mikage,
+    "Update dependencies",
+    "claude-code",
+    "Update outdated crates, run the tests and open a pull request if they \
+     pass.",
+    cron("0 2 * * *"),
+  );
+
+  let commits_spec = spec(
+    mikage,
+    "Summarize yesterday's commits",
+    "codex",
+    "Summarize the commits merged to master yesterday for the changelog.",
+    cron("30 9 * * 1-5"),
+  );
+
+  let links_spec = spec(
+    site,
+    "Check for broken links",
+    "pi",
+    "Crawl the built site and list any links that return an error.",
+    Schedule::Interval {
+      minutes: NonZeroU32::new(360).unwrap(),
+    },
+  );
+
+  vec![
+    Event::AutomationCreated {
+      id: dependencies,
+      next: next(&dependencies_spec.schedule),
+      spec: dependencies_spec,
+    },
+    Event::AutomationCreated {
+      id: commits,
+      next: next(&commits_spec.schedule),
+      spec: commits_spec.clone(),
+    },
+    Event::AutomationSkipped {
+      id: commits,
+      next: next(&commits_spec.schedule),
+      reason: "missed a scheduled run because the server was not running at \
+               that time"
+        .into(),
+    },
+    Event::AutomationCreated {
+      id: links,
+      next: next(&links_spec.schedule),
+      spec: links_spec,
+    },
+    Event::AutomationPaused { id: links },
+  ]
+}
+
 fn chunks(text: &str, event: fn(String) -> AgentEvent) -> Vec<(u64, Beat)> {
   text
     .split_inclusive(' ')
@@ -361,6 +443,10 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
   let site = project(stage, "site", now - 30 * 24 * HOUR);
 
   let mikage = project(stage, "mikage", now - 29 * 24 * HOUR);
+
+  for event in automations(mikage, site, now) {
+    stage.emit(event, now);
+  }
 
   let (blog, blog_session) = thread(
     stage,

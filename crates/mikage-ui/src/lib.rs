@@ -3,6 +3,8 @@ use {
     action::Action,
     alert::Alert,
     appearance::Appearance,
+    automation_action::AutomationAction,
+    automation_form::AutomationForm,
     completion::Completion,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
@@ -31,6 +33,7 @@ use {
     prompt::Prompt,
     remote::Remote,
     request::Request,
+    schedule_kind::ScheduleKind,
     selection::Selection,
     split::Split,
     state::State,
@@ -44,15 +47,17 @@ use {
     window_focus::WindowFocus,
   },
   camino::{Utf8Path, Utf8PathBuf},
+  chrono::Utc,
   mikage_protocol::{
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, Attachment, CommitState, ConfigOption, ConfigValue,
+    ApprovalResponse, Attachment, Automation, AutomationId, AutomationSpec,
+    CommitState, ConfigOption, ConfigValue, CronError, Destination,
     DiffOptions, DiffScope, Event, FileChange, FileDiff, HarnessName, Item,
     Notification, Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId,
-    Record, Run, RunId, RunState, SessionId, SessionState, SlashCommand,
-    StopReason, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
-    Timestamp, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
-    Update, WorktreeState,
+    Record, Run, RunId, RunState, Schedule, SessionId, SessionState,
+    SlashCommand, StopReason, Tail, Task, TaskId, TaskState, Thread, ThreadId,
+    ThreadState, Timestamp, TimestampError, ToolCallStatus, ToolContent,
+    ToolDetail, ToolKind, Transcript, Update, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -75,7 +80,7 @@ use {
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
     mem,
-    num::NonZeroU16,
+    num::{NonZeroU16, NonZeroU32},
     sync::{Arc, Mutex, OnceLock, mpsc},
     time::Duration,
   },
@@ -105,6 +110,8 @@ use {
 mod action;
 mod alert;
 mod appearance;
+mod automation_action;
+mod automation_form;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
 mod completion;
@@ -137,6 +144,7 @@ mod pty;
 mod remote;
 mod request;
 mod scene;
+mod schedule_kind;
 mod selection;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;

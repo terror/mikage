@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 camino.workspace = true
+chrono = { version = "0.4.46", default-features = false, features = ["std"] }
 dirs.workspace = true
 mikage-protocol.workspace = true
 rune.workspace = true

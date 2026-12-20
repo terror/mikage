@@ -142,7 +142,7 @@ fn general(s: &State, theme: &Theme) -> El {
     )
 }
 
-fn heading(theme: &Theme, title: &str) -> El {
+pub(crate) fn heading(theme: &Theme, title: &str) -> El {
   text(title.to_owned())
     .font(HEADING)
     .color(theme.palette.ink)
@@ -278,6 +278,7 @@ pub(crate) fn settings(
 
   let content = match pane {
     Pane::Appearance => appearance(s, theme),
+    Pane::Automations => automations::automations(s, theme),
     Pane::General => general(s, theme),
   };
 

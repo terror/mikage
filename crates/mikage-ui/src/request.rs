@@ -2,6 +2,10 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Request {
+  Automate {
+    action: AutomationAction,
+    automation: AutomationId,
+  },
   Branches(ProjectId),
   Cancel(RunId),
   Close {
@@ -44,6 +48,7 @@ pub(crate) enum Request {
     files: bool,
     run: RunId,
   },
+  Schedule(AutomationSpec),
   Scratch,
   Send {
     harness: HarnessName,

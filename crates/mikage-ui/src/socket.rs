@@ -12,6 +12,21 @@ impl Socket {
     outbox: &Outbox,
   ) -> Result<(), mikage_client::Error> {
     match request {
+      Request::Automate { action, automation } => match action {
+        AutomationAction::Delete => {
+          client.delete_automation(automation).await?;
+        }
+        AutomationAction::Pause => {
+          client.pause_automation(automation).await?;
+        }
+        AutomationAction::Resume => {
+          client.resume_automation(automation).await?;
+        }
+        AutomationAction::Run => {
+          let (thread, _) = client.run_automation(automation).await?;
+          outbox.send(Message::Select(Selection::Thread(thread)));
+        }
+      },
       Request::Branches(project) => {
         let (branches, current) = client.branches(project).await?;
         outbox.send(Message::Branches(project, branches, current));
@@ -90,6 +105,9 @@ impl Socket {
       }
       Request::Rewind { files, run } => {
         client.rewind(run, files).await?;
+      }
+      Request::Schedule(spec) => {
+        client.create_automation(spec).await?;
       }
       Request::Scratch => {
         let project = client.open_scratch().await?;

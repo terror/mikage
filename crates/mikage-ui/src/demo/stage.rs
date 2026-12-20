@@ -14,6 +14,66 @@ pub(crate) struct Stage {
 }
 
 impl Stage {
+  fn automate(
+    &mut self,
+    action: AutomationAction,
+    id: AutomationId,
+    now: i64,
+  ) -> Option<(RunId, u64)> {
+    let automation = self.model.automations().get(&id)?.clone();
+
+    let next = automation
+      .spec
+      .schedule
+      .next(Timestamp::from(now), &Utc)
+      .filter(|_| !automation.paused);
+
+    match action {
+      AutomationAction::Delete => {
+        self.emit(Event::AutomationDeleted { id }, now);
+      }
+      AutomationAction::Pause => {
+        self.emit(Event::AutomationPaused { id }, now);
+      }
+      AutomationAction::Resume => {
+        let next = automation.spec.schedule.next(Timestamp::from(now), &Utc);
+
+        self.emit(Event::AutomationResumed { id, next }, now);
+      }
+      AutomationAction::Run => {
+        let spec = automation.spec;
+
+        let started = self.create(
+          None,
+          BTreeMap::new(),
+          spec.harness,
+          spec.project,
+          Prompt {
+            attachments: Vec::new(),
+            text: spec.prompt,
+          },
+          now,
+        )?;
+
+        let thread = self.model.runs().get(&started.0)?.thread;
+
+        self.emit(
+          Event::AutomationTriggered {
+            id,
+            next,
+            run: started.0,
+            thread,
+          },
+          now,
+        );
+
+        return Some(started);
+      }
+    }
+
+    None
+  }
+
   fn cancel(&mut self, run: RunId, now: i64) {
     self.scripts.remove(&run);
 
@@ -203,6 +263,9 @@ impl Stage {
     let now = unix_ms();
 
     match request {
+      Request::Automate { action, automation } => {
+        return self.automate(action, automation, now);
+      }
       Request::Branches(project) => {
         self.outbox.send(Message::Branches(
           project,
@@ -281,6 +344,18 @@ impl Stage {
         {
           self.emit(Event::ThreadRewound { run, thread }, now);
         }
+      }
+      Request::Schedule(spec) => {
+        let next = spec.schedule.next(Timestamp::from(now), &Utc);
+
+        self.emit(
+          Event::AutomationCreated {
+            id: AutomationId::generate(),
+            next,
+            spec,
+          },
+          now,
+        );
       }
       Request::Scratch => {
         let id = self.model.scratch().or_else(|| {
