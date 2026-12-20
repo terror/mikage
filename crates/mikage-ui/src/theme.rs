@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) mod ansi;
 pub(crate) mod color;
+pub(crate) mod drop_shadow;
 pub(crate) mod elevate;
 pub(crate) mod kit;
 pub(crate) mod motion;
