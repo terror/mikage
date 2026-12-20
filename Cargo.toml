@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 repository.workspace = true
 version.workspace = true
+autotests = false
 
 [workspace]
 members = ["crates/*"]
@@ -87,3 +88,10 @@ workspace = true
 [profile.release]
 codegen-units = 1
 lto = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
