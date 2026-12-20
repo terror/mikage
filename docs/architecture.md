@@ -79,8 +79,8 @@ probed on start and on each change for its models, options and sign-in state.
 mikage adds tools to agents only over MCP. Each session gets its own bearer
 token for the MCP listener, revoked when the session ends. The tools
 (`mikage-tools`) let an agent delegate a task to a new thread and cancel it,
-fork, message, list, read and triage threads, commit changes and open a pull
-request, and create, list and update automations.
+fork, message, list, read and triage threads, list and remove projects, commit
+changes and open a pull request, and create, list and update automations.
 
 Recovery
 --------

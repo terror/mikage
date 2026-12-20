@@ -29,7 +29,7 @@ readable before the log opens stays in a file or a flag.
 | Harnesses | log, `harness.NAME.*` over the built-ins; secret env values in `DATA/secrets.json` (0600) | log, global | C7, done |
 | Model favourites and hidden models | log | `harness.NAME.favorites`, `harness.NAME.hidden` (global) | done |
 | `.mikage.toml` setup commands | repo file | stays a repo file, read as a layer below the project | later |
-| Sidebar and inspector widths and visibility, per-thread diff scopes, drafts | app config dir | stay on the device | none |
+| Sidebar and inspector widths and visibility, sidebar project scope (`project-scope`), per-thread diff scopes, drafts | app config dir | stay on the device | none |
 | `serve --address`, `--mcp-address`, `--data`, `DATA/token` | flags and files | stay flags; read-only startup keys in the schema | later |
 | `MIKAGE_*` environment variables | env | stay env: process plumbing and test seams | none |
 

@@ -3,6 +3,7 @@ use {self::server_arguments::ServerArguments, super::*};
 mod automation;
 mod config;
 mod mcp_bridge;
+mod project;
 mod run;
 mod serve;
 mod server_arguments;
@@ -16,6 +17,8 @@ pub(crate) enum Subcommand {
   Config(config::Config),
   #[command(about = "Proxy the mikage MCP server over standard I/O")]
   McpBridge(mcp_bridge::McpBridge),
+  #[command(about = "Manage projects", name = "project")]
+  Project(project::Projects),
   #[command(about = "Run a prompt in a new thread")]
   Run(run::Run),
   #[command(about = "Serve the control plane over WebSocket")]
@@ -30,6 +33,7 @@ impl Subcommand {
       Self::Automation(automations) => automations.run(data).await,
       Self::Config(config) => config.run(data).await,
       Self::McpBridge(bridge) => bridge.run().await,
+      Self::Project(projects) => projects.run(data).await,
       Self::Run(run) => run.run(data).await,
       Self::Serve(serve) => serve.run(data).await,
       Self::Thread(threads) => threads.run(data).await,

@@ -1124,6 +1124,10 @@ impl Orchestrator {
       Command::Prompt { session, text } => Ok(Response::RunStarted {
         run: self.prompt(session, &text)?,
       }),
+      Command::RemoveProject { force, project } => {
+        self.remove_project(command, project, force).await?;
+        Ok(Response::Done)
+      }
       Command::RenameThread { thread, title } => {
         self.rename_thread(thread, &title)?;
         Ok(Response::Done)
@@ -2410,6 +2414,105 @@ impl Orchestrator {
         self.refresh_harness(harness);
       }
     }
+  }
+
+  pub async fn remove_project(
+    &self,
+    command: CommandId,
+    id: ProjectId,
+    force: bool,
+  ) -> Result {
+    let root = self.project(id)?.root;
+
+    let (threads, automations) = {
+      let state = self.0.state.borrow();
+
+      let threads = state
+        .threads()
+        .iter()
+        .filter(|(_, thread)| thread.project == id)
+        .map(|(thread, found)| (*thread, found.worktree.clone()))
+        .collect::<Vec<(ThreadId, Utf8PathBuf)>>();
+
+      let automations = state
+        .automations()
+        .iter()
+        .filter(|(_, automation)| automation.spec.project == id)
+        .map(|(automation, _)| Event::AutomationDeleted { id: *automation })
+        .collect::<Vec<Event>>();
+
+      (threads, automations)
+    };
+
+    ensure! {
+      force || threads.is_empty() && automations.is_empty(),
+      error::ProjectNotEmpty { id },
+    }
+
+    for (thread, _) in &threads {
+      ensure! {
+        self.active(*thread).is_none(),
+        error::ThreadRunning { id: *thread },
+      }
+    }
+
+    let (sessions, queued) = {
+      let state = self.0.state.borrow();
+
+      let sessions = state
+        .sessions()
+        .iter()
+        .filter(|(_, session)| {
+          session.state == SessionState::Running
+            && threads.iter().any(|(thread, _)| *thread == session.thread)
+        })
+        .map(|(session, _)| *session)
+        .collect::<Vec<SessionId>>();
+
+      let queued = threads
+        .iter()
+        .flat_map(|(thread, _)| state.queue(*thread))
+        .map(|(run, _)| Event::RunCancelled { id: run })
+        .collect::<Vec<Event>>();
+
+      (sessions, queued)
+    };
+
+    for session in sessions {
+      self.end_session(session).await?;
+    }
+
+    let worktrees = threads
+      .iter()
+      .map(|(thread, worktree)| (worktree.clone(), *thread))
+      .collect::<BTreeMap<Utf8PathBuf, ThreadId>>();
+
+    self.commit(Commit {
+      enqueue: worktrees
+        .into_iter()
+        .map(|(worktree, thread)| {
+          Self::enqueue(
+            command,
+            &Effect::DeleteWorktree {
+              root: root.clone(),
+              thread,
+              worktree,
+            },
+          )
+        })
+        .collect(),
+      events: queued
+        .into_iter()
+        .chain(
+          threads
+            .into_iter()
+            .map(|(thread, _)| Event::ThreadDeleted { id: thread }),
+        )
+        .chain(automations)
+        .chain([Event::ProjectRemoved { id }])
+        .collect(),
+      ..Commit::default()
+    })
   }
 
   async fn remove_worktree(
@@ -3716,7 +3819,6 @@ mod tests {
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
     mikage_provider_pi::Pi,
-    std::collections::BTreeMap,
     tempfile::TempDir,
   };
 
@@ -7902,6 +8004,173 @@ mod tests {
     assert!(task.acknowledged);
 
     assert_eq!(task.wake, None);
+  }
+
+  #[tokio::test]
+  async fn remove_project() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let scratch = orchestrator.open_scratch().await.unwrap();
+
+    orchestrator
+      .remove_project(CommandId::generate(), scratch, false)
+      .await
+      .unwrap();
+
+    let scratch = orchestrator.open_scratch().await.unwrap();
+
+    let kept = orchestrator
+      .create_thread(CommandId::generate(), scratch, "baz", None)
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state.threads()[&kept].worktree_state == WorktreeState::Ready
+      })
+      .await;
+
+    let running = orchestrator
+      .start_session(kept, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let worktree = fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await
+      .threads()[&thread]
+      .worktree
+      .clone();
+
+    let shared = ThreadId::generate();
+
+    orchestrator
+      .append(Event::ThreadCreated {
+        id: shared,
+        parent: None,
+        pending: false,
+        project,
+        title: "bar".into(),
+        worktree,
+      })
+      .unwrap();
+
+    orchestrator
+      .create_automation(CommandId::generate(), spec(project, every(60)), None)
+      .unwrap();
+
+    let session = orchestrator
+      .start_session(thread, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    orchestrator
+      .start_session(shared, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let run = orchestrator.prompt(session, "wait").unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&run].state == RunState::Running)
+      .await;
+
+    assert_eq!(
+      orchestrator
+        .remove_project(CommandId::generate(), project, false)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!(
+        "project `{project}` has threads or automations: remove it with \
+         force to delete them"
+      ),
+    );
+
+    assert_eq!(
+      orchestrator
+        .remove_project(CommandId::generate(), project, true)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{thread}` has a running run"),
+    );
+
+    orchestrator.cancel(run).await.unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
+
+    orchestrator.append(Event::QueuePaused { thread }).unwrap();
+
+    orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "foo".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let command = CommandId::generate();
+
+    orchestrator
+      .remove_project(command, project, true)
+      .await
+      .unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(
+      (
+        state.automations().len(),
+        state.projects().keys().copied().collect::<Vec<ProjectId>>(),
+        state.runs().len(),
+        state
+          .sessions()
+          .iter()
+          .map(|(id, session)| (*id, session.state))
+          .collect::<Vec<(SessionId, SessionState)>>(),
+        state.threads().keys().copied().collect::<Vec<ThreadId>>(),
+      ),
+      (
+        0,
+        vec![scratch],
+        0,
+        vec![(running, SessionState::Running)],
+        vec![kept],
+      ),
+    );
+
+    assert_eq!(
+      orchestrator
+        .0
+        .store
+        .lock()
+        .unwrap()
+        .attempts(command)
+        .unwrap()
+        .len(),
+      1,
+    );
   }
 
   #[tokio::test]

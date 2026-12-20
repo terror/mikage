@@ -3,6 +3,7 @@ pub(crate) enum Page {
   Appearance,
   CopyOther,
   Projects,
+  Scope,
   Snooze,
 }
 
@@ -12,6 +13,7 @@ impl Page {
       Self::Appearance => "Change appearance",
       Self::CopyOther => "Copy other",
       Self::Projects => "Projects",
+      Self::Scope => "Scope sidebar",
       Self::Snooze => "Snooze thread",
     }
   }

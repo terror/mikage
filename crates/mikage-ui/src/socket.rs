@@ -161,6 +161,7 @@ impl Socket {
         client.open_pull_request(thread, message).await?;
       }
       Request::Probe(harness) => client.probe(harness).await?,
+      Request::Remove(project) => client.remove_project(project, true).await?,
       Request::Resume(thread) => client.resume(thread).await?,
       Request::Rewind { files, run } => {
         client.rewind(run, files).await?;

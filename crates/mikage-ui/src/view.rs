@@ -254,6 +254,11 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
+  if s.removing.is_some() && event.key == Key::Escape {
+    s.removing = None;
+    return true;
+  }
+
   if tx.focus_within("terminal-drawer")
     && (!mods.cmd || terminals::chord(event))
   {
@@ -505,6 +510,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     .children(provider::confirm(s, theme, cx.window_width()))
     .children(terminals::confirm(s, theme, cx.window_width()))
     .children(triage::confirm(s, theme, cx.window_width()))
+    .children(triage::confirm_remove(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
 }
@@ -736,6 +742,117 @@ mod tests {
     assert!(runtime.elements().into_iter().any(
       |element| element.text.as_deref() == Some("What should we work on?")
     ));
+  }
+
+  #[test]
+  fn project_scope() {
+    let mut state = State::new();
+
+    scene::sidebar(&mut state);
+
+    let requests = state::tests::recorded(&mut state);
+
+    let site = state
+      .model
+      .projects()
+      .iter()
+      .find(|(_, project)| project.name == "site")
+      .map(|(id, _)| *id)
+      .unwrap();
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "project-scope");
+
+    assert_eq!(
+      runtime
+        .popup_menu()
+        .unwrap()
+        .entries()
+        .iter()
+        .map(|entry| match entry {
+          PopupEntry::Item(item) if item.checked => {
+            format!("✓ {}", item.title())
+          }
+          PopupEntry::Item(item) => item.title().to_owned(),
+          _ => "-".into(),
+        })
+        .collect::<Vec<String>>(),
+      [
+        "✓ All projects",
+        "-",
+        "mikage",
+        "No project",
+        "site",
+        "-",
+        "Add project…",
+      ],
+    );
+
+    runtime.resolve_popup(Some(&site.to_string())).unwrap();
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.scoped(), Some(site));
+
+    let (x, y) = runtime.find(&format!("project-{site}")).unwrap();
+
+    runtime.secondary_down(x, y);
+
+    runtime.secondary_up(x, y);
+
+    runtime.frame(1.0 / 60.0);
+
+    runtime.resolve_popup(Some("remove")).unwrap();
+
+    runtime.frame(1.0 / 60.0);
+
+    press(&mut runtime, "remove-confirm");
+
+    assert_eq!(*requests.lock().unwrap(), [Request::Remove(site)]);
+
+    let model = &runtime.state.model;
+
+    let threads = model
+      .sessions()
+      .iter()
+      .filter(|(_, session)| {
+        session.state == SessionState::Running
+          && model.threads()[&session.thread].project == site
+      })
+      .map(|(id, _)| Event::SessionEnded { id: *id })
+      .chain(
+        model
+          .threads()
+          .iter()
+          .filter(|(_, thread)| thread.project == site)
+          .map(|(id, _)| Event::ThreadDeleted { id: *id }),
+      )
+      .chain(
+        model
+          .automations()
+          .iter()
+          .filter(|(_, automation)| automation.spec.project == site)
+          .map(|(id, _)| Event::AutomationDeleted { id: *id }),
+      )
+      .chain([Event::ProjectRemoved { id: site }])
+      .collect::<Vec<Event>>();
+
+    for event in threads {
+      runtime.state.receive(
+        Message::Notification(Notification::Event(Record {
+          at: None,
+          event,
+          sequence: 1,
+        })),
+        0,
+      );
+    }
+
+    assert_eq!(
+      (runtime.state.project_scope, runtime.state.error.clone()),
+      (None, None),
+    );
   }
 
   fn key(state: &mut State, key: Key, cmd: bool, shift: bool) -> bool {
@@ -1477,7 +1594,7 @@ mod tests {
           _ => None,
         })
         .collect::<Vec<String>>(),
-      ["New thread", "Copy path"],
+      ["New thread", "Copy path", "Remove project…"],
     );
 
     runtime.resolve_popup(Some("new-thread")).unwrap();

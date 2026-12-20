@@ -899,6 +899,47 @@ fn queue() {
 }
 
 #[test]
+fn remove_project() {
+  let ids = Ids::new();
+
+  let other = ProjectId::generate();
+
+  let setting = |scope| Event::SettingChanged {
+    key: SettingKey::Harness,
+    scope,
+    value: Some(SettingKey::Harness.value("foo")),
+  };
+
+  let kept = [
+    Event::ProjectCreated {
+      id: other,
+      name: "bar".into(),
+      root: "/bar".into(),
+    },
+    setting(Scope::Project(other)),
+  ];
+
+  let mut expected = State::default();
+
+  for event in &kept {
+    expected.apply(event).unwrap();
+  }
+
+  let mut state = State::default();
+
+  for event in [ids.project_created()].into_iter().chain(kept).chain([
+    setting(Scope::Project(ids.project)),
+    Event::ProjectRemoved { id: ids.project },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state, expected);
+
+  state.apply(&ids.project_created()).unwrap();
+}
+
+#[test]
 fn rewind() {
   let earlier = RunId::generate();
 
@@ -1763,6 +1804,25 @@ fn errors() {
   assert_rejected(
     &[ids.project_created(), other.project_created()],
     "project already exists at `/foo`",
+  );
+
+  assert_rejected(
+    &[Event::ProjectRemoved { id: project }],
+    &format!("project `{project}` not found"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::ProjectRemoved { id: project }]),
+    &format!("project `{project}` still has threads or automations"),
+  );
+
+  assert_rejected(
+    &[
+      ids.project_created(),
+      ids.automation_created(None),
+      Event::ProjectRemoved { id: project },
+    ],
+    &format!("project `{project}` still has threads or automations"),
   );
 
   assert_rejected(

@@ -394,6 +394,14 @@ impl Client {
     error::ConnectionClosed.fail()
   }
 
+  pub async fn remove_project(
+    &self,
+    project: ProjectId,
+    force: bool,
+  ) -> Result {
+    self.done(Command::RemoveProject { force, project }).await
+  }
+
   pub async fn rename_thread(&self, thread: ThreadId, title: String) -> Result {
     self.done(Command::RenameThread { thread, title }).await
   }

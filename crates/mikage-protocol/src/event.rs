@@ -80,6 +80,9 @@ pub enum Event {
     name: String,
     root: Utf8PathBuf,
   },
+  ProjectRemoved {
+    id: ProjectId,
+  },
   PullRequestOpened {
     pull_request: PullRequest,
     thread: ThreadId,

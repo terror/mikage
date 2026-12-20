@@ -37,6 +37,31 @@ impl State {
     )
   }
 
+  pub(super) fn project_removed(
+    &mut self,
+    id: ProjectId,
+  ) -> Result<(), StateError> {
+    ensure! {
+      self.projects.contains_key(&id),
+      state_error::ProjectNotFound { id },
+    }
+
+    ensure! {
+      !self.threads.values().any(|thread| thread.project == id)
+        && !self
+          .automations
+          .values()
+          .any(|automation| automation.spec.project == id),
+      state_error::ProjectNotEmpty { id },
+    }
+
+    self.projects.remove(&id);
+
+    self.settings.remove(Scope::Project(id));
+
+    Ok(())
+  }
+
   pub(super) fn scratch_created(
     &mut self,
     id: ProjectId,

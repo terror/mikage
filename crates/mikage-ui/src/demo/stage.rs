@@ -449,6 +449,7 @@ impl Stage {
         self.commit(message, true, true, thread, now);
       }
       Request::Probe(harness) => self.probe(harness.as_ref(), now),
+      Request::Remove(project) => self.remove(project, now),
       Request::Rename { thread, title } => self.rename(thread, title, now),
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
@@ -613,6 +614,34 @@ impl Stage {
     self.streams.insert(run, Transcript::default());
 
     self.next(run)
+  }
+
+  fn remove(&mut self, project: ProjectId, now: i64) {
+    let threads = self
+      .model
+      .threads()
+      .iter()
+      .filter(|(_, thread)| thread.project == project)
+      .map(|(id, _)| *id)
+      .collect::<Vec<ThreadId>>();
+
+    for thread in threads {
+      self.delete(thread, now);
+    }
+
+    let automations = self
+      .model
+      .automations()
+      .iter()
+      .filter(|(_, automation)| automation.spec.project == project)
+      .map(|(id, _)| *id)
+      .collect::<Vec<AutomationId>>();
+
+    for id in automations {
+      self.emit(Event::AutomationDeleted { id }, now);
+    }
+
+    self.emit(Event::ProjectRemoved { id: project }, now);
   }
 
   fn rename(&mut self, thread: ThreadId, title: String, now: i64) {

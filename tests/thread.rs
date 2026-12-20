@@ -189,9 +189,30 @@ fn triage() {
 
   server.thread(&["unarchive", &thread]);
 
+  let project = server.cli("project").args(["list", "--json"]).json()[0]["id"]
+    .as_str()
+    .unwrap()
+    .to_owned();
+
+  server
+    .cli("project")
+    .args(["remove", &project])
+    .stderr(format!(
+      "error: server error: project `{project}` has threads or automations: \
+       remove it with force to delete them\n"
+    ))
+    .failure();
+
   server.thread(&["delete", &thread]);
 
   assert_eq!(server.thread(&["list"]), "");
+
+  server
+    .cli("project")
+    .args(["remove", server.repository.to_str().unwrap()])
+    .success();
+
+  server.cli("project").args(["list"]).stdout("").success();
 }
 
 #[test]

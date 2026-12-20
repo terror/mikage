@@ -144,6 +144,12 @@ pub(crate) static FILE_PLUS: Icon = Icon {
   body: r#"<path d="M4 2.5H9.5L12.5 5.5V13C12.5 13.28 12.28 13.5 12 13.5H4C3.72 13.5 3.5 13.28 3.5 13V3C3.5 2.72 3.72 2.5 4 2.5Z M9.5 2.5V5.5H12.5 M6 9.5H10M8 7.5V11.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static FILTER: Icon = Icon {
+  name: "mikage-filter",
+  view: 24.0,
+  body: r#"<path d="M3 6H21M7 12H17M10 18H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static FOLDER: Icon = Icon {
   name: "mikage-folder",
   view: 16.0,

@@ -19,8 +19,10 @@ pub(crate) enum Action {
   OpenEditor,
   OpenFolder,
   PinThread,
+  RemoveProject,
   Retry,
   Review,
+  ScopeSidebar,
   SettleThread,
   SnoozeThread,
   ToggleDetails,
@@ -32,7 +34,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 24] = [
+  pub(crate) const ALL: [Self; 26] = [
     Self::NewThread,
     Self::NewThreadIn,
     Self::NewScratchThread,
@@ -47,6 +49,7 @@ impl Action {
     Self::WakeThread,
     Self::ArchiveThread,
     Self::DeleteThread,
+    Self::RemoveProject,
     Self::CopyOther,
     Self::OpenEditor,
     Self::OpenFolder,
@@ -56,6 +59,7 @@ impl Action {
     Self::ToggleInspector,
     Self::ToggleTerminal,
     Self::ToggleSidebar,
+    Self::ScopeSidebar,
     Self::ToggleGrouping,
   ];
 
@@ -87,6 +91,8 @@ impl Action {
         s.thread().and_then(|thread| s.forkable(thread)).is_some()
       }
       Self::NewThread => s.project().is_some(),
+      Self::RemoveProject => Self::removal(s).is_some(),
+      Self::ScopeSidebar => !s.model.projects().is_empty(),
       Self::PinThread => s.thread().is_some_and(|thread| {
         s.model.threads().get(&thread).is_some_and(|thread| {
           thread.pinned || thread.state == ThreadState::Open
@@ -147,8 +153,10 @@ impl Action {
       | Self::OpenEditor
       | Self::OpenFolder
       | Self::PinThread
+      | Self::RemoveProject
       | Self::Retry
       | Self::Review
+      | Self::ScopeSidebar
       | Self::SettleThread
       | Self::SnoozeThread
       | Self::ToggleDetails
@@ -182,8 +190,10 @@ impl Action {
       | Self::OpenEditor
       | Self::OpenFolder
       | Self::PinThread
+      | Self::RemoveProject
       | Self::Retry
       | Self::Review
+      | Self::ScopeSidebar
       | Self::SettleThread
       | Self::SnoozeThread
       | Self::ToggleDetails
@@ -204,7 +214,7 @@ impl Action {
       Self::CopyPath | Self::OpenFolder => &component::glyph::FOLDER,
       Self::CopyThread => &component::glyph::FILE,
       Self::CopyThreadId => &component::glyph::HASH,
-      Self::DeleteThread => &component::glyph::TRASH,
+      Self::DeleteThread | Self::RemoveProject => &component::glyph::TRASH,
       Self::FindInThread => &component::glyph::SEARCH,
       Self::ForkThread => &component::glyph::FORK,
       Self::NewScratchThread | Self::NewThread | Self::NewThreadIn => {
@@ -213,6 +223,7 @@ impl Action {
       Self::OpenAutomations | Self::SnoozeThread => &component::glyph::CLOCK,
       Self::OpenEditor => &component::glyph::PENCIL,
       Self::PinThread => &component::glyph::PIN,
+      Self::ScopeSidebar => &component::glyph::FILTER,
       Self::Retry => &component::glyph::ARROW_UP,
       Self::Review => &component::glyph::EYE,
       Self::SettleThread => &component::glyph::CHECK,
@@ -238,6 +249,8 @@ impl Action {
       | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenEditor
+      | Self::RemoveProject
+      | Self::ScopeSidebar
       | Self::SnoozeThread
       | Self::ToggleDetails
       | Self::ToggleGrouping
@@ -305,8 +318,15 @@ impl Action {
           "Pin thread".into()
         }
       }
+      Self::RemoveProject => Self::removal(s)
+        .and_then(|project| s.model.projects().get(&project))
+        .map_or_else(
+          || "Remove project".into(),
+          |project| format!("Remove project {}", project.name),
+        ),
       Self::Retry => "Retry failed run".into(),
       Self::Review => "Go to what needs you".into(),
+      Self::ScopeSidebar => "Scope sidebar to a project".into(),
       Self::SettleThread => "Settle thread".into(),
       Self::SnoozeThread => "Snooze thread".into(),
       Self::ToggleDetails => "Toggle thread details".into(),
@@ -326,6 +346,7 @@ impl Action {
       Self::ChangeAppearance => Some(Page::Appearance),
       Self::CopyOther => Some(Page::CopyOther),
       Self::NewThreadIn => Some(Page::Projects),
+      Self::ScopeSidebar => Some(Page::Scope),
       Self::SnoozeThread => Some(Page::Snooze),
       Self::ArchiveThread
       | Self::CopyBranch
@@ -341,6 +362,7 @@ impl Action {
       | Self::OpenEditor
       | Self::OpenFolder
       | Self::PinThread
+      | Self::RemoveProject
       | Self::Retry
       | Self::Review
       | Self::SettleThread
@@ -367,6 +389,7 @@ impl Action {
       Self::ChangeAppearance
       | Self::CopyOther
       | Self::NewThreadIn
+      | Self::ScopeSidebar
       | Self::SnoozeThread => {
         s.open_palette(self.page(), tx);
       }
@@ -407,6 +430,7 @@ impl Action {
           s.pin(thread);
         }
       }
+      Self::RemoveProject => s.removing = Self::removal(s),
       Self::Retry => {
         if let Some(run) = s.failed() {
           s.retry(run);
@@ -435,6 +459,15 @@ impl Action {
     }
 
     true
+  }
+
+  fn removal(s: &State) -> Option<ProjectId> {
+    match s.selection {
+      Selection::Automations | Selection::Inbox => None,
+      Selection::None | Selection::Project(_) | Selection::Thread(_) => {
+        s.project().filter(|project| s.removable(*project))
+      }
+    }
   }
 }
 

@@ -182,6 +182,10 @@ impl Settings {
       .unwrap_or_default()
   }
 
+  pub(crate) fn remove(&mut self, scope: Scope) {
+    self.values.remove(&scope);
+  }
+
   #[must_use]
   pub fn reprobe(&self) -> Duration {
     self

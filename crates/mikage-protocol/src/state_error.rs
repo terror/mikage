@@ -90,6 +90,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ProjectId,
   },
+  #[snafu(display("project `{id}` still has threads or automations"))]
+  ProjectNotEmpty {
+    backtrace: Option<Backtrace>,
+    id: ProjectId,
+  },
   #[snafu(display("project `{id}` not found"))]
   ProjectNotFound {
     backtrace: Option<Backtrace>,

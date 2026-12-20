@@ -25,7 +25,8 @@ mod tests {
        (list_threads, read_thread), message the thread that started you or \
        threads you started (send_message), cancel tasks you started \
        (cancel_task), archive, snooze, wake or delete threads \
-       (triage_thread), fork a thread from one of its responses \
+       (triage_thread), list projects or remove one (list_projects, \
+       remove_project), fork a thread from one of its responses \
        (fork_thread), commit this thread's changes or open a pull request for \
        them (commit_changes, create_pull_request), schedule prompts to run \
        later or on a repeat (create_automation, list_automations, \

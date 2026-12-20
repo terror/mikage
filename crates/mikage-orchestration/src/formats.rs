@@ -593,6 +593,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::ThreadArchived { id: thread },
     Event::ThreadUnarchived { id: thread },
     Event::ThreadDeleted { id: thread },
+    Event::ProjectRemoved { id: project },
   ]);
 
   events.extend(

@@ -69,10 +69,12 @@ pub(crate) struct State {
   pub(crate) picker: bool,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
+  pub(crate) project_scope: Option<ProjectId>,
   pub(crate) provider: Option<HarnessName>,
   pub(crate) query: TextEdit,
   pub(crate) rail: Rail,
   pub(crate) receiver: mpsc::Receiver<Message>,
+  pub(crate) removing: Option<ProjectId>,
   pub(crate) renaming: Option<(ThreadId, Place)>,
   pub(crate) resizing: Option<Divider>,
   pub(crate) rewinding: Option<RunId>,
@@ -573,6 +575,7 @@ impl State {
         self.start_scratch();
         tx.focus_when_shown("composer", false);
       }
+      Entry::Scope(project) => self.scope_sidebar(project),
       Entry::Setting(pane) => self.settings = Some(pane),
       Entry::Snooze(until) => {
         if let Some(thread) = self.thread() {
@@ -859,6 +862,12 @@ impl State {
     self.configure_settings(changes);
   }
 
+  pub(crate) fn confirm_remove(&mut self) {
+    if let Some(project) = self.removing.take() {
+      self.request(Request::Remove(project));
+    }
+  }
+
   pub(crate) fn copied(&self, key: &str, now: i64) -> bool {
     self
       .copied
@@ -1079,6 +1088,19 @@ impl State {
               .then_some(Entry::Scratch),
           )
           .chain(others.into_iter().map(Entry::Project))
+          .collect();
+      }
+      Some(Page::Scope) => {
+        return matches("All projects")
+          .then_some(Entry::Scope(None))
+          .into_iter()
+          .chain(
+            self
+              .projects_by_name()
+              .into_iter()
+              .filter(|project| matches(&self.model.projects()[project].name))
+              .map(|project| Entry::Scope(Some(project))),
+          )
           .collect();
       }
       Some(Page::Snooze) => {
@@ -1673,10 +1695,12 @@ impl State {
       picker: false,
       #[cfg(not(target_arch = "wasm32"))]
       preferences: None,
+      project_scope: None,
       provider: None,
       query: TextEdit::default(),
       rail: Rail::Active,
       receiver,
+      removing: None,
       renaming: None,
       resizing: None,
       rewinding: None,
@@ -2096,6 +2120,21 @@ impl State {
     projects
   }
 
+  pub(crate) fn projects_by_name(&self) -> Vec<ProjectId> {
+    let mut projects = self
+      .model
+      .projects()
+      .keys()
+      .copied()
+      .collect::<Vec<ProjectId>>();
+
+    projects.sort_by_key(|project| {
+      self.model.projects()[project].name.to_lowercase()
+    });
+
+    projects
+  }
+
   pub(crate) fn pull_request(&mut self) {
     let Some(thread) = self.thread() else {
       return;
@@ -2226,6 +2265,10 @@ impl State {
 
         if let Some((thread, project)) = deleted {
           self.deleted(thread, project);
+        }
+
+        if let Event::ProjectRemoved { id } = record.event {
+          self.removed(id);
         }
 
         self.view();
@@ -2364,6 +2407,38 @@ impl State {
       .and_then(|thread| path.strip_prefix(&thread.worktree).ok())
       .unwrap_or(path)
       .into()
+  }
+
+  pub(crate) fn removable(&self, project: ProjectId) -> bool {
+    self.model.projects().contains_key(&project)
+      && !self.model.runs().values().any(|run| {
+        run.state == RunState::Running
+          && self
+            .model
+            .threads()
+            .get(&run.thread)
+            .is_some_and(|thread| thread.project == project)
+      })
+  }
+
+  fn removed(&mut self, project: ProjectId) {
+    if self.removing == Some(project) {
+      self.removing = None;
+    }
+
+    if self.project_scope == Some(project) {
+      self.project_scope = None;
+    }
+
+    if self.automation_draft.project == Some(project) {
+      self.automation_draft.project = None;
+    }
+
+    self.collapsed_projects.remove(&project);
+
+    if self.selection == Selection::Project(project) {
+      self.select(Selection::None);
+    }
   }
 
   pub(crate) fn rename(&mut self, thread: ThreadId, place: Place, tx: &mut Tx) {
@@ -2546,6 +2621,9 @@ impl State {
       .iter()
       .filter(|(_, thread)| {
         Shelf::of(thread) == Some(section)
+          && self
+            .scoped()
+            .is_none_or(|project| thread.project == project)
           && thread
             .parent
             .is_none_or(|parent| !threads.contains_key(&parent))
@@ -2660,6 +2738,16 @@ impl State {
 
   pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
     Some((self.project()?, self.thread()))
+  }
+
+  pub(crate) fn scope_sidebar(&mut self, project: Option<ProjectId>) {
+    self.project_scope = project;
+  }
+
+  pub(crate) fn scoped(&self) -> Option<ProjectId> {
+    self
+      .project_scope
+      .filter(|project| self.model.projects().contains_key(project))
   }
 
   pub(crate) fn search(&mut self, tx: &mut Tx) {
@@ -4840,6 +4928,7 @@ pub(crate) mod tests {
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
         inspector_width: 400.0,
+        project_scope: None,
         scope: Scope::Latest,
         scopes: [(thread, Scope::Latest)].into(),
         send_key: SendKey::CommandEnter,
@@ -5586,6 +5675,10 @@ pub(crate) mod tests {
     );
 
     assert_eq!(state.collapsed_projects, BTreeSet::from([site]));
+
+    state.scope_sidebar(Some(site));
+
+    case(&state, &["Fix og images", "Migrate blog to markdown"]);
   }
 
   #[test]

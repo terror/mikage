@@ -4,10 +4,10 @@ use {
   mikage_prompts::Template,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Change, Command, CommandId,
-    CronError, Exposure, HarnessName, Item, Kind, PromptText, Response, Risk,
-    Run, RunId, RunState, Schedule, Scope, ScopeKind, SettingKey,
-    SettingKeyError, SettingValue, State, TaskId, TaskState, ThreadId,
-    ThreadState, Timestamp, TimestampError,
+    CronError, Exposure, HarnessName, Item, Kind, ProjectId, PromptText,
+    Response, Risk, Run, RunId, RunState, Schedule, Scope, ScopeKind,
+    SettingKey, SettingKeyError, SettingValue, State, TaskId, TaskState,
+    ThreadId, ThreadState, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,
@@ -31,9 +31,11 @@ pub use self::{
   configure_settings::ConfigureSettings, create_automation::CreateAutomation,
   create_pull_request::CreatePullRequest, delegate_task::DelegateTask,
   fork_thread::ForkThread, list_automations::ListAutomations,
-  list_settings::ListSettings, list_threads::ListThreads,
-  read_thread::ReadThread, send_message::SendMessage, tool_error::ToolError,
-  triage_thread::TriageThread, update_automation::UpdateAutomation,
+  list_projects::ListProjects, list_settings::ListSettings,
+  list_threads::ListThreads, read_thread::ReadThread,
+  remove_project::RemoveProject, send_message::SendMessage,
+  tool_error::ToolError, triage_thread::TriageThread,
+  update_automation::UpdateAutomation,
 };
 
 use self::{
@@ -53,9 +55,11 @@ mod delegate_task;
 mod fork_thread;
 mod instructions;
 mod list_automations;
+mod list_projects;
 mod list_settings;
 mod list_threads;
 mod read_thread;
+mod remove_project;
 mod schedule_argument;
 mod send_message;
 mod status;
@@ -101,9 +105,11 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
     .register(Arc::new(DelegateTask(orchestrator.clone())))
     .register(Arc::new(ForkThread(orchestrator.clone())))
     .register(Arc::new(ListAutomations(orchestrator.state())))
+    .register(Arc::new(ListProjects(orchestrator.state())))
     .register(Arc::new(ListSettings(orchestrator.clone())))
     .register(Arc::new(ListThreads(orchestrator.state())))
     .register(Arc::new(ReadThread(orchestrator.clone())))
+    .register(Arc::new(RemoveProject(orchestrator.clone())))
     .register(Arc::new(SendMessage(orchestrator.clone())))
     .register(Arc::new(TriageThread(orchestrator.clone())))
     .register(Arc::new(UpdateAutomation(orchestrator.clone())))
@@ -132,9 +138,11 @@ mod tests {
         "delegate_task",
         "fork_thread",
         "list_automations",
+        "list_projects",
         "list_settings",
         "list_threads",
         "read_thread",
+        "remove_project",
         "send_message",
         "triage_thread",
         "update_automation",

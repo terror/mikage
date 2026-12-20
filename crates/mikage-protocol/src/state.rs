@@ -86,6 +86,7 @@ impl State {
       Event::ProjectCreated { id, name, root } => {
         self.project_created(*id, name, root)
       }
+      Event::ProjectRemoved { id } => self.project_removed(*id),
       Event::PullRequestOpened {
         pull_request,
         thread,

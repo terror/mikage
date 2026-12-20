@@ -76,6 +76,29 @@ impl Remote {
       .is_some_and(|session| session.thread == thread)
   }
 
+  pub(crate) fn project(&self, project: &str) -> Result<ProjectId> {
+    let projects = self.state.projects();
+
+    if let Ok(id) = project.parse::<ProjectId>()
+      && projects.contains_key(&id)
+    {
+      return Ok(id);
+    }
+
+    let canonical = fs::canonicalize(project)
+      .ok()
+      .and_then(|path| Utf8PathBuf::try_from(path).ok());
+
+    projects
+      .iter()
+      .find(|(_, found)| {
+        found.root.as_str() == project
+          || Some(&found.root) == canonical.as_ref()
+      })
+      .map(|(id, _)| *id)
+      .context(error::ProjectUnknown { project })
+  }
+
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
     self
       .state

@@ -52,6 +52,7 @@ pub(crate) enum Request {
     thread: ThreadId,
   },
   Probe(Option<HarnessName>),
+  Remove(ProjectId),
   Rename {
     thread: ThreadId,
     title: String,

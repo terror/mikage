@@ -11,6 +11,7 @@ pub(crate) struct Preferences {
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) project_scope: Option<ProjectId>,
   pub(crate) scope: Scope,
   pub(crate) scopes: BTreeMap<ThreadId, Scope>,
   pub(crate) send_key: SendKey,
@@ -37,6 +38,7 @@ impl Preferences {
       ignore_whitespace,
       inspector,
       inspector_width,
+      project_scope,
       scope,
       scopes,
       send_key,
@@ -68,6 +70,8 @@ impl Preferences {
     state.inspector = inspector;
 
     state.inspector_width = inspector_width;
+
+    state.project_scope = project_scope;
 
     state.diff.default = scope;
 
@@ -101,6 +105,7 @@ impl Preferences {
       ignore_whitespace: state.diff.options.ignore_whitespace,
       inspector: state.inspector,
       inspector_width: state.inspector_width,
+      project_scope: state.project_scope,
       scope: state.diff.default,
       scopes: state.diff.scopes.clone(),
       send_key: state.send_key,
@@ -149,6 +154,9 @@ mod tests {
       ignore_whitespace: false,
       inspector: Visibility::Shown,
       inspector_width: 400.0,
+      project_scope: Some(
+        "00000000-0000-0000-0000-000000000003".parse().unwrap(),
+      ),
       scope: Scope::Latest,
       scopes: [(
         "00000000-0000-0000-0000-000000000000".parse().unwrap(),
@@ -180,6 +188,7 @@ mod tests {
           "ignore-whitespace": false,
           "inspector": "shown",
           "inspector-width": 400.0,
+          "project-scope": "00000000-0000-0000-0000-000000000003",
           "scope": "latest",
           "scopes": {
             "00000000-0000-0000-0000-000000000000": {

@@ -920,6 +920,30 @@ Coverage:
 
 - `tests/thread.rs::config` (`--json` has none)
 
+**`cli.project`** `mikage project [--server ADDRESS] SUBCOMMAND`
+
+Behaviour:
+
+- `list [--json]` prints one line per project in id order: `ID  THREADS
+  NAME  ROOT`. `--json` prints an array of objects with `id`, `name`,
+  `root`, `scratch` and `threads`.
+- `remove [--force] PROJECT` removes a project by id or root
+  (`project.remove`) and prints nothing. An unknown project fails with
+  `` error: project `PROJECT` not found ``; one with threads or automations
+  fails without `--force`.
+
+Verify:
+
+```sh
+t project list
+t project remove $REPO            # exits 1 while it has threads
+t project remove --force $REPO
+```
+
+Coverage:
+
+- `tests/thread.rs::triage` (list, refusal, removal by root)
+
 **`cli.run`** `mikage run [--harness NAME] [--repository DIR] PROMPT`
 
 Behaviour:
@@ -1030,6 +1054,33 @@ Verify: unit; in the app, type `@` in the composer (`app.composer.mention`).
 Coverage:
 
 - `crates/mikage-orchestration/src/repository.rs::files`
+
+**`project.remove`** Remove a project.
+
+Behaviour:
+
+- `remove-project {project, force}` records `project-removed`. Without
+  `force`, a project with threads (archived ones included) or automations
+  fails with `` project `ID` has threads or automations: remove it with
+  force to delete them ``.
+- With `force`, it refuses while any of its threads has a running run
+  (`` thread `ID` has a running run ``). Otherwise, in one commit, it
+  cancels their queued runs, ends their running sessions, deletes every thread
+  (`thread.delete`), deletes the project's automations, then removes the
+  project. Each distinct worktree gets one `delete-worktree` effect, which
+  keeps a worktree with uncommitted changes. The project's settings overrides
+  are dropped; files in the project folder are not touched.
+- The scratch project can be removed; `open-scratch` creates it again.
+  Opening the same root again creates a new project.
+
+Verify: `t project remove --force $REPO`; `t list` and `t project list` no
+longer show it.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::remove_project`
+- `crates/mikage-protocol/src/state/tests.rs::remove_project`
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 
 Threads
 -------
@@ -2590,6 +2641,31 @@ Coverage:
 - `crates/mikage-tools/src/triage_thread.rs::triage`
 - `crates/mikage-tools/src/list_threads.rs::list` (`archived`)
 
+**`mcp.list_projects`** Tool: list projects.
+
+Behaviour: no arguments. Returns `projects`, each with `project_id`,
+`name`, `root`, `threads` (its thread count) and `current` (the
+caller's project). Read-only.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`).
+
+Coverage:
+
+- `crates/mikage-tools/src/remove_project.rs::remove`
+
+**`mcp.remove_project`** Tool: remove a project.
+
+Behaviour: arguments `project_id` and `force` (default false). Runs
+`project.remove` and returns `project_id`. Annotated as destructive.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t project list`.
+
+Coverage:
+
+- `crates/mikage-tools/src/remove_project.rs::remove`
+
 **`mcp.fork_thread`** Tool: fork a thread from one of its responses.
 
 Behaviour: arguments `thread_id` (a thread in the caller's project, else
@@ -3269,6 +3345,53 @@ Coverage:
 - `crates/mikage-ui/src/snooze_choice.rs::remaining`
 - `crates/mikage-ui/src/component/triage.rs::snooze`
 - `crates/mikage-ui/src/view.rs::thread_menu`
+
+**`app.sidebar.scope`** Scope the sidebar to a project.
+
+Behaviour:
+
+- `project-scope`, beside `search` in the title bar, opens `All
+  projects`, the projects by name and `Add project…`, with a check on the
+  current choice. Picking a project lists only its threads, grouped or flat,
+  shelves included; the button then shows the project's badge and its help
+  reads `Projects: NAME`. The palette's `Scope sidebar to a project` page
+  offers the same choices.
+- The scope is a device preference, `project-scope` in the app's
+  `settings.json`, and is dropped when its project is removed.
+- A scoped list with no rows shows `No active threads in NAME` (or `No
+  threads in NAME yet`) and `show-all-projects`.
+
+Verify: `--scene sidebar-scoped`; UI script: click `project-scope`,
+`menu-pick` a project id, read the sidebar.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::project_scope`
+- `crates/mikage-ui/src/state.rs::rows` (scoped)
+- `crates/mikage-ui/src/preferences.rs::load`
+
+**`app.project.remove`** Remove a project from the app.
+
+Behaviour:
+
+- The project menu (secondary click on `project-ID`) ends with `Remove
+  project…` in red, and the palette offers `Remove project NAME` for the
+  current project; both are disabled while one of its threads is running.
+- They open `remove-dialog`: `Remove project "NAME" and delete its N
+  threads?` (or `Remove project "NAME"?`), the path, what is deleted,
+  that worktrees with uncommitted changes and the project folder are kept,
+  `This action cannot be undone.`, then `remove-cancel` and
+  `remove-confirm`; Escape or `remove-scrim` cancel. Confirming sends
+  `remove-project` with `force` (`project.remove`); when the project goes,
+  its selection, scope and collapsed state go with it.
+
+Verify: `--scene remove-confirm`; UI script: secondary-click `project-ID`,
+`menu-pick` `remove`, tap `remove-confirm`; `t project list`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::project_scope` (confirm, removal clears
+  the scope)
 
 **`app.sidebar.pin`** Pin a thread to the top of the sidebar.
 

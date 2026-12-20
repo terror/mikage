@@ -156,6 +156,14 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: FromUtf8Error,
   },
+  #[snafu(display(
+    "project `{id}` has threads or automations: remove it with force to \
+     delete them"
+  ))]
+  ProjectNotEmpty {
+    backtrace: Option<Backtrace>,
+    id: ProjectId,
+  },
   #[snafu(display("project `{id}` not found"))]
   ProjectNotFound {
     backtrace: Option<Backtrace>,

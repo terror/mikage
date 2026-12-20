@@ -142,10 +142,90 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
 
   let thread = s.model.threads().get(&id)?;
 
+  Some(dialog(
+    theme,
+    width,
+    "delete",
+    (
+      &format!(
+        "Delete thread \u{201c}{}\u{201d}?",
+        line::flatten(&thread.title)
+      ),
+      "This permanently clears conversation history for this thread.",
+      "Confirm",
+    ),
+    |s| s.deleting = None,
+    State::confirm_delete,
+  ))
+}
+
+pub(crate) fn confirm_remove(
+  s: &State,
+  theme: &Theme,
+  width: f32,
+) -> Option<El> {
+  let id = s.removing?;
+
+  let project = s.model.projects().get(&id)?;
+
+  let threads = s
+    .model
+    .threads()
+    .values()
+    .filter(|thread| thread.project == id)
+    .count();
+
+  let name = &project.name;
+
+  let (title, deleted) = match threads {
+    0 => (
+      format!("Remove project \u{201c}{name}\u{201d}?"),
+      "Its automations are deleted.",
+    ),
+    1 => (
+      format!("Remove project \u{201c}{name}\u{201d} and delete its 1 thread?"),
+      "That thread, its worktree and the project's automations are deleted.",
+    ),
+    _ => (
+      format!(
+        "Remove project \u{201c}{name}\u{201d} and delete its {threads} threads?"
+      ),
+      "Those threads, their worktrees and the project's automations are \
+       deleted.",
+    ),
+  };
+
+  Some(dialog(
+    theme,
+    width,
+    "remove",
+    (
+      &title,
+      &format!(
+        "Path: {}. {deleted} Worktrees with uncommitted changes are kept, and \
+         the files in the project folder stay on disk. This action cannot be \
+         undone.",
+        project.root,
+      ),
+      "Remove",
+    ),
+    |s| s.removing = None,
+    State::confirm_remove,
+  ))
+}
+
+fn dialog(
+  theme: &Theme,
+  width: f32,
+  key: &str,
+  (title, body, action): (&str, &str, &str),
+  cancel: fn(&mut State),
+  confirm: fn(&mut State),
+) -> El {
   let p = theme.palette;
 
   let card = el()
-    .key("delete-dialog")
+    .key(format!("{key}-dialog"))
     .w(DIALOG.min(width - space::SPACE_8))
     .radius(radius::XL)
     .fill(p.surface_float)
@@ -161,23 +241,18 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
             .py(space::SPACE_6)
             .gap(space::SPACE_2)
             .child(
-              text(format!(
-                "Delete thread \u{201c}{}\u{201d}?",
-                line::flatten(&thread.title)
-              ))
-              .font(TITLE)
-              .color(p.ink)
-              .wrap_anywhere()
-              .w_full(),
+              text(title.to_owned())
+                .font(TITLE)
+                .color(p.ink)
+                .wrap_anywhere()
+                .w_full(),
             )
             .child(
-              text(
-                "This permanently clears conversation history for this thread.",
-              )
-              .font(BODY)
-              .color(p.ink_secondary)
-              .wrap()
-              .w_full(),
+              text(body.to_owned())
+                .font(BODY)
+                .color(p.ink_secondary)
+                .wrap()
+                .w_full(),
             ),
         )
         .child(hairline(p.line))
@@ -190,33 +265,31 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
             .justify_end()
             .fill(p.ink.alpha(0.022))
             .child(
-              Button::new("delete-cancel", "Cancel")
+              Button::new(format!("{key}-cancel"), "Cancel")
                 .variant(ButtonVariant::Outline)
                 .build(theme)
-                .on_press(|s: &mut State| s.deleting = None),
+                .on_press(move |s: &mut State| cancel(s)),
             )
             .child(
-              Button::new("delete-confirm", "Confirm")
+              Button::new(format!("{key}-confirm"), action)
                 .variant(ButtonVariant::Danger)
                 .build(theme)
-                .on_press(|s: &mut State| s.confirm_delete()),
+                .on_press(move |s: &mut State| confirm(s)),
             ),
         ),
     );
 
-  Some(
-    el()
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-      .center()
-      .child(
-        el()
-          .key("delete-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(p.scrim)
-          .on_press(|s: &mut State| s.deleting = None),
-      )
-      .child(card),
-  )
+  el()
+    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+    .center()
+    .child(
+      el()
+        .key(format!("{key}-scrim"))
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(p.scrim)
+        .on_press(move |s: &mut State| cancel(s)),
+    )
+    .child(card)
 }
 
 pub(crate) fn snooze(picked: &str) -> Option<Timestamp> {

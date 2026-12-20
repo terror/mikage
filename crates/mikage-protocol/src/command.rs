@@ -103,6 +103,11 @@ pub enum Command {
     session: SessionId,
     text: String,
   },
+  RemoveProject {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    force: bool,
+    project: ProjectId,
+  },
   RenameThread {
     thread: ThreadId,
     title: String,

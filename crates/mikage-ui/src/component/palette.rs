@@ -53,7 +53,7 @@ fn group(s: &State, entry: Entry) -> &'static str {
     | Entry::Appearance(_)
     | Entry::Create
     | Entry::Snooze(_) => "Actions",
-    Entry::Project(_) | Entry::Scratch => "Projects",
+    Entry::Project(_) | Entry::Scope(_) | Entry::Scratch => "Projects",
     Entry::Setting(_) => "Settings",
     Entry::Thread(..) => "Threads",
   }
@@ -67,6 +67,7 @@ fn row_height(s: &State, entry: Entry) -> f32 {
     | Entry::Appearance(_)
     | Entry::Create
     | Entry::Project(_)
+    | Entry::Scope(_)
     | Entry::Scratch
     | Entry::Setting(_)
     | Entry::Snooze(_) => 32.0,
@@ -158,6 +159,24 @@ fn item(
         .map(|key| (*key).to_owned())
         .collect(),
     ),
+    Entry::Scope(project) => (
+      Some(project.map_or_else(
+        || icon(&glyph::FILTER, 16.0).color(p.ink_secondary),
+        |project| sidebar::badge(theme, s.model.projects().get(&project)),
+      )),
+      project.map_or_else(
+        || "All projects".to_owned(),
+        |project| s.model.projects()[&project].name.clone(),
+      ),
+      None,
+      None,
+      (s.scoped() == project).then(|| {
+        text("Current")
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+      }),
+      Vec::new(),
+    ),
     Entry::Setting(pane) => (
       Some(icon(&glyph::SETTINGS, 16.0).color(p.ink_secondary)),
       pane.setting().to_owned(),
@@ -244,6 +263,7 @@ fn item(
     Entry::Appearance(_)
     | Entry::Create
     | Entry::Project(_)
+    | Entry::Scope(_)
     | Entry::Scratch
     | Entry::Setting(_)
     | Entry::Snooze(_)

@@ -430,11 +430,17 @@ fn nav_row(
     .children(trailing)
 }
 
-fn project_menu(id: ProjectId, press: PointerPress, tx: &mut Tx) {
+fn project_menu(s: &State, id: ProjectId, press: PointerPress, tx: &mut Tx) {
   tx.popup_menu(
     PopupMenu::new()
       .item(PopupItem::new("new-thread", "New thread"))
-      .item(PopupItem::new("path", "Copy path")),
+      .item(PopupItem::new("path", "Copy path"))
+      .separator()
+      .item(
+        PopupItem::new("remove", "Remove project\u{2026}")
+          .destructive(true)
+          .enabled(s.removable(id)),
+      ),
     press,
     move |s: &mut State, picked, tx| match picked {
       Some("new-thread") => s.select(Selection::Project(id)),
@@ -443,6 +449,7 @@ fn project_menu(id: ProjectId, press: PointerPress, tx: &mut Tx) {
           tx.copy(project.root.to_string());
         }
       }
+      Some("remove") => s.removing = Some(id),
       _ => {}
     },
   );
@@ -535,8 +542,8 @@ fn project_row(
       )
       .child(chevron)
       .on_press(move |s: &mut State| s.fold(id))
-      .on_secondary_press(move |_: &mut State, press, tx| {
-        project_menu(id, press, tx);
+      .on_secondary_press(move |s: &mut State, press, tx| {
+        project_menu(s, id, press, tx);
       }),
   )
 }
@@ -612,6 +619,109 @@ fn settle(theme: &Theme, id: ThreadId, uncommitted: bool) -> El {
     .help(help)
     .child(text("Settle").font(META).color(p.ink_secondary))
     .on_press(move |s: &mut State| s.close(id))
+}
+
+fn scope(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let scoped = s.scoped();
+
+  let project = scoped.and_then(|id| s.model.projects().get(&id));
+
+  let help = project.map_or_else(
+    || "All projects".to_owned(),
+    |project| format!("Projects: {}", project.name),
+  );
+
+  let menu = s
+    .projects_by_name()
+    .into_iter()
+    .fold(
+      PopupMenu::new()
+        .item(PopupItem::new("all", "All projects").checked(scoped.is_none()))
+        .separator(),
+      |menu, id| {
+        menu.item(
+          PopupItem::new(id.to_string(), s.model.projects()[&id].name.clone())
+            .checked(scoped == Some(id)),
+        )
+      },
+    )
+    .separator()
+    .item(PopupItem::new("add", "Add project\u{2026}"));
+
+  el()
+    .key("project-scope")
+    .size(28.0, 28.0)
+    .center()
+    .radius(radius::MD)
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(help.clone())
+    .help(help)
+    .child(match project {
+      Some(project) => badge(theme, Some(project)),
+      None => icon(&glyph::FILTER, ICON).color(p.ink_tertiary),
+    })
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      tx.popup_menu(
+        menu.clone(),
+        "project-scope",
+        |s: &mut State, picked, tx| match picked {
+          Some("add") => State::browse(tx),
+          Some("all") => s.scope_sidebar(None),
+          Some(picked) => {
+            if let Ok(project) = picked.parse::<ProjectId>() {
+              s.scope_sidebar(Some(project));
+            }
+          }
+          None => {}
+        },
+      );
+    })
+}
+
+fn scoped_empty(s: &State, theme: &Theme, project: ProjectId) -> El {
+  let p = theme.palette;
+
+  let name = s
+    .model
+    .projects()
+    .get(&project)
+    .map_or("", |project| project.name.as_str());
+
+  let message = if s
+    .model
+    .threads()
+    .values()
+    .any(|thread| thread.project == project)
+  {
+    format!("No active threads in {name}")
+  } else {
+    format!("No threads in {name} yet")
+  };
+
+  col()
+    .key("scope-empty")
+    .w_full()
+    .px(space::SPACE_2_5)
+    .py(space::SPACE_4)
+    .gap(space::SPACE_2)
+    .child(
+      text(message)
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary)
+        .wrap()
+        .w_full(),
+    )
+    .child(
+      Button::new("show-all-projects", "Show all projects")
+        .variant(ButtonVariant::Outline)
+        .size(ButtonSize::Sm)
+        .build(theme)
+        .on_press(|s: &mut State| s.scope_sidebar(None)),
+    )
 }
 
 fn shelf(
@@ -723,7 +833,13 @@ pub(crate) fn sidebar(
 
   let settled = s.recent(Shelf::Settled);
 
+  let empty = s
+    .scoped()
+    .filter(|_| s.rows().is_empty())
+    .map(|project| scoped_empty(s, theme, project));
+
   let list = list
+    .children(empty)
     .child(el().grow(1.0))
     .children((!snoozed.is_empty()).then(|| {
       shelf(theme, "snoozed", "Snoozed", snoozed.len(), s.snoozed)
@@ -770,6 +886,7 @@ pub(crate) fn sidebar(
         .window_drag()
         .child(logo::logo(16.0, p.ink_strong, p.bg_sidebar, p.logo_cheek))
         .child(text("mikage").font(TITLE).color(p.ink_secondary).grow(1.0))
+        .child(scope(s, theme))
         .child(
           icon_button::icon_button(
             theme,

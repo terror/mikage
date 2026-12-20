@@ -149,11 +149,13 @@ pub(crate) const SCENES: &[Scene] = &[
   ("queued", |s| detached(s, queued)),
   ("reading", |s| detached(s, reading)),
   ("readme", |s| detached(s, readme)),
+  ("remove-confirm", |s| detached(s, remove_confirm)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
   ("sheet", |s| detached(s, sheet)),
   ("sidebar", |s| detached(s, sidebar)),
   ("sidebar-flat", |s| detached(s, sidebar_flat)),
+  ("sidebar-scoped", |s| detached(s, sidebar_scoped)),
   ("signed-out", |s| detached(s, signed_out)),
   ("slash", |s| detached(s, slash)),
   ("stress", |s| detached(s, stress)),
@@ -1201,6 +1203,11 @@ pub(crate) fn readme(s: &mut State) {
   s.diff.toggle_all();
 }
 
+pub(crate) fn remove_confirm(s: &mut State) {
+  demo(s);
+  s.removing = named(s, "site");
+}
+
 pub(crate) fn rewind(s: &mut State) {
   let demo = populate(s);
 
@@ -1468,6 +1475,12 @@ pub(crate) fn sidebar(s: &mut State) {
 pub(crate) fn sidebar_flat(s: &mut State) {
   sidebar(s);
   s.grouping = Grouping::Flat;
+}
+
+pub(crate) fn sidebar_scoped(s: &mut State) {
+  sidebar(s);
+  s.project_scope = named(s, "site");
+  s.collapsed_projects.clear();
 }
 
 pub(crate) fn threads(s: &mut State) {
@@ -2133,6 +2146,14 @@ fn id_at(at: i64) -> RunId {
 
 fn message(text: &str) -> Item {
   Item::Message { text: text.into() }
+}
+
+fn named(s: &State, name: &str) -> Option<ProjectId> {
+  s.model
+    .projects()
+    .iter()
+    .find(|(_, project)| project.name == name)
+    .map(|(id, _)| *id)
 }
 
 fn populate(s: &mut State) -> Demo {
