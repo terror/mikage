@@ -485,6 +485,16 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let now = cx.unix_ms();
 
+  if let Some(boot) = s.boot {
+    let shown = now >= s.launched + loading::DELAY;
+
+    if !shown {
+      cx.wake_at_unix(s.launched + loading::DELAY);
+    }
+
+    return loading::loading(&theme, boot, shown);
+  }
+
   if !s.offline()
     && (s
       .model

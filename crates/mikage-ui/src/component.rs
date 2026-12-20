@@ -25,6 +25,7 @@ pub(crate) mod inbox;
 pub(crate) mod inspector;
 pub(crate) mod keycap;
 pub(crate) mod layout;
+pub(crate) mod loading;
 pub(crate) mod palette;
 pub(crate) mod part;
 pub(crate) mod permission;

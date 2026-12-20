@@ -5,6 +5,7 @@ use {
     appearance::Appearance,
     automation_action::AutomationAction,
     automation_draft::AutomationDraft,
+    boot::Boot,
     cell::Cell,
     completion::Completion,
     component::{
@@ -12,9 +13,10 @@ use {
       button_size::ButtonSize, button_variant::ButtonVariant, call::Call,
       change::Change, composer, count::Count, detail::Detail, details,
       elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
-      layout::Layout, palette, part::Part, permission::Permission, rewind,
-      send_state::SendState, settings, sidebar, stamp::Stamp, status::Status,
-      step::Step, tally::Tally, terminals, transcript, work_kind::WorkKind,
+      layout::Layout, loading, palette, part::Part, permission::Permission,
+      rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
+      status::Status, step::Step, tally::Tally, terminals, transcript,
+      work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
     diff_panel::DiffPanel,
@@ -145,6 +147,7 @@ mod automation_action;
 mod automation_draft;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
+mod boot;
 mod cell;
 mod completion;
 mod component;

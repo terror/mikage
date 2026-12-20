@@ -18,6 +18,8 @@ pub(crate) enum Message {
   Notification(Notification),
   Select(Selection),
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+  Starting,
+  #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Unsent {
     error: String,
     prompt: Prompt,

@@ -1080,6 +1080,7 @@ the name.
 |---|---|---|
 | 18 | sidebar footer, next to "mikage" | blinks every 5 to 7s while any run is working (the heartbeat); asleep (closed arcs) when offline |
 | 40 | Inbox, all quiet | asleep: closed arcs, shadow at 20% |
+| 64 | launch (10.9) | awake, still; fades in after 400 ms |
 | 72 | no projects, fatal | awake, one blink on appear, then every 5 to 7s; press squashes to (1.06, 0.94) on `motion.pop` |
 | app icon | dock | white ghost and blush cheeks on a black squircle, the same in both themes |
 
@@ -1165,6 +1166,16 @@ run, which uses a `Dialog` with "Stop and close" (danger) and "Cancel".
 A window over the scrim, 40 from the top and bottom edges and at least 40 from the sides, at
 most 1280 wide and centred, `radius-xl`: a 240 nav on `bg.sidebar`, a 1pt seam, then the
 48 header ("Settings / PANE" and close) over the pane, whose content column is at most 848.
+
+### 10.9 Launch
+
+Until the app has connected and applied the replay it shows no sidebar and no empty state, so it
+never flashes "Point me at a folder." or a hero. The whole window is `bg.page` and drags the
+window. For the first 400 ms that is all, so a fast start goes from a blank frame straight to the
+real screen. Then, on `motion.fade`, the 64 logo, centred in the window, and 24 below it the
+working arc beside "Starting mikage…" (while it starts a server) or "Connecting…" in `caption`
+`ink.tertiary`. Under Reduce Motion the arc holds still. A failure ends it: the banner (9.18)
+and the footer's red dot take over.
 
 ## 11. Motion
 
@@ -1548,7 +1559,7 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
   `question-answered`, `failed`,
-  `offline`, `inbox`, `automations`, `automations-picker`, `no-projects`, `palette`, `inspector`, `launcher`, `worklog`,
+  `offline`, `inbox`, `automations`, `automations-picker`, `loading`, `no-projects`, `palette`, `inspector`, `launcher`, `worklog`,
   `picker`, `picker-setup`,
   `sidebar` (grouped, one project collapsed) and `sidebar-flat`.
   Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.

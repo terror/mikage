@@ -118,6 +118,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
   ("launcher", |s| detached(s, launcher)),
+  ("loading", |s| detached(s, loading)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
   ("palette-projects", |s| detached(s, palette_projects)),
@@ -422,6 +423,10 @@ pub(crate) fn launcher(s: &mut State) {
   inspector(s);
 
   s.diff.tab = Visibility::Hidden;
+}
+
+pub(crate) fn loading(s: &mut State) {
+  s.boot = Some(Boot::Starting);
 }
 
 pub(crate) fn no_turns(s: &mut State) {

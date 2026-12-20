@@ -162,7 +162,7 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `question`,
+`find`, `inbox`, `inspector`, `loading`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `question`,
 `question-answered`, `question-input`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
@@ -2475,14 +2475,24 @@ Behaviour:
   server did not start, see `DATA/serve.log` ``, or ``an older mikage server on
   `ADDRESS` would not stop; quit it and reopen mikage`` when only a different
   build answered. After any of these the footer shows `Not connected`.
+- Until it is attached and has applied the replay, the window shows `loading`
+  in place of the sidebar and any empty state, so it never lands on `Point me at
+  a folder.` or a hero it is about to replace. `loading` is blank for its
+  first 400 ms, then fades in the logo over `loading-status`, a spinning arc
+  and `Starting mikage…` while the app starts a server or `Connecting…`
+  otherwise. A failure, `Offline` or a build notice ends it, and the banner and
+  footer below take over. The demo connects at once and never shows it.
 - Once attached it subscribes from the start of the log, fetches harnesses, and
   the sidebar footer's `connection` indicator, right of `settings`, shows a
-  green dot labelled `Connected` (the address in its tooltip); before that it
-  shows a breathing yellow dot and `Connecting…`, and a red dot with `Offline`
-  or `Not connected`.
+  green dot labelled `Connected` (the address in its tooltip), and a red dot
+  with `Offline` or `Not connected`.
 
 Verify: UI script against an empty `$DATA` with no server; the `--tree` dump
-shows `connection` labelled `Connected` and `$DATA/serve.log` exists. Against a
+shows `connection` labelled `Connected` and `$DATA/serve.log` exists. With a
+project in `$DATA` and no server, `--realtime --tree-at 0.05,0.6` shows
+`loading` with no `empty` or `hero`, then `loading-status` with `Starting
+mikage…`, and the final dump shows `hero`; `--scene loading` shows the
+status line. Against a
 `$DATA/mikage.db` with `PRAGMA user_version` set to 3, the banner names the
 schema version within a second and the footer shows `Not connected`. Start
 `serve` by hand, `touch` the `mikage` binary next to `mikage-ui` and open the
@@ -2497,6 +2507,8 @@ Coverage:
   whose pid is in `DATA/serve.pid` is replaced)
 - `crates/mikage-ui/src/state.rs::receive` (both build notices, cleared on
   connect)
+- `crates/mikage-ui/src/state.rs::boot` (loading lasts through the replay and
+  ends on connect, a failure, `Offline` or a build notice)
 - `crates/mikage-client/src/subscription.rs::mismatch`
 
 **`app.offline`** Keep working when the server goes away.

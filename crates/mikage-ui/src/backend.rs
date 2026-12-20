@@ -62,6 +62,8 @@ impl Backend {
     };
 
     if start {
+      self.send(Message::Starting);
+
       let mut child = Self::spawn(address, &data)?;
       Self::wait(address, &data, current.as_deref(), &mut child).await?;
     }

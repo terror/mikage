@@ -18,6 +18,7 @@ pub(crate) struct State {
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) behind: bool,
+  pub(crate) boot: Option<Boot>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
@@ -51,6 +52,7 @@ pub(crate) struct State {
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
+  pub(crate) launched: i64,
   pub(crate) link: Link,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
@@ -1309,6 +1311,7 @@ impl State {
       badge: 0,
       base: None,
       behind: false,
+      boot: None,
       branches: HashMap::new(),
       checked: None,
       choice: Highlight::default(),
@@ -1340,6 +1343,7 @@ impl State {
       grouping: Grouping::Project,
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
+      launched: 0,
       link: Link::Pending,
       mode: Mode::Live,
       harness: None,
@@ -1774,6 +1778,7 @@ impl State {
         self.stopping.remove(&run);
       }
       Message::Connected(connection) => {
+        self.boot = None;
         self.connection = Some(connection);
         self.link = Link::Pending;
 
@@ -1800,17 +1805,20 @@ impl State {
         );
       }
       Message::Disconnected => {
+        self.boot = None;
         self.connection = None;
         self.link = Link::Offline;
         self.error = Some(Self::LOST.into());
       }
       Message::Error(error) => self.error = Some(error),
       Message::Failed(error) => {
+        self.boot = None;
         self.error = Some(error);
         self.link = Link::Unreachable;
       }
       Message::Harnesses(harnesses) => self.harnesses = harnesses,
       Message::Mismatch(skew) => {
+        self.boot = None;
         self.connection = None;
         self.link = Link::Offline;
         self.error = Some(
@@ -1857,6 +1865,7 @@ impl State {
           .push(update.event);
       }
       Message::Select(selection) => self.select(selection),
+      Message::Starting => self.boot = Some(Boot::Starting),
       Message::Unsent {
         error,
         prompt,
@@ -2398,6 +2407,9 @@ impl State {
       Ok(path) => self.restore_drafts(path),
       Err(error) => self.error = Some(error.to_string()),
     }
+
+    self.boot = Some(Boot::Connecting);
+    self.launched = unix_ms();
 
     let outbox = self.outbox();
 
@@ -3462,6 +3474,37 @@ pub(crate) mod tests {
         Request::Scratch { select: false },
       ],
     );
+  }
+
+  #[test]
+  fn boot() {
+    #[track_caller]
+    fn case(message: Message, expected: Option<Boot>) {
+      let mut state = State::new();
+
+      state.boot = Some(Boot::Connecting);
+
+      state.receive(message, 0);
+
+      assert_eq!(state.boot, expected);
+    }
+
+    case(Message::Starting, Some(Boot::Starting));
+    case(
+      Message::Notification(Notification::Event(Record {
+        at: None,
+        event: Event::ScratchCreated {
+          id: ProjectId::generate(),
+          root: "/foo".into(),
+        },
+        sequence: 1,
+      })),
+      Some(Boot::Connecting),
+    );
+    case(Message::Connected(Arc::new(Foo)), None);
+    case(Message::Disconnected, None);
+    case(Message::Failed("foo".into()), None);
+    case(Message::Mismatch(Skew::Newer), None);
   }
 
   #[test]
