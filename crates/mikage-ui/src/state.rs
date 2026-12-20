@@ -67,7 +67,6 @@ pub(crate) struct State {
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<(ThreadId, Place)>,
   pub(crate) resizing: Option<Divider>,
-  pub(crate) review: bool,
   pub(crate) rewinding: Option<RunId>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) search: TextEdit,
@@ -157,15 +156,19 @@ impl State {
   }
 
   pub(crate) fn approval(&self) -> Option<ApprovalId> {
-    if let Some(question) = self.question() {
-      return Some(question);
-    }
+    self
+      .pending(self.attended()?)
+      .filter(|(_, approval)| !Self::asks(approval))
+      .map(|(id, _)| id)
+  }
 
-    if !self.composer.text.trim().is_empty() && !self.review {
-      return None;
-    }
-
-    self.pending(self.attended()?).map(|(id, _)| id)
+  pub(crate) fn asks(approval: &Approval) -> bool {
+    approval.input
+      || (!approval.options.is_empty()
+        && approval
+          .options
+          .iter()
+          .all(|option| option.kind == ApprovalOptionKind::Other))
   }
 
   pub(crate) fn attach(
@@ -192,14 +195,6 @@ impl State {
   }
 
   pub(crate) fn attend(&mut self) -> bool {
-    if let Some(thread) = self.thread()
-      && self.pending(thread).is_some()
-      && self.approval().is_none()
-    {
-      self.review = true;
-      return true;
-    }
-
     let next = self.projects().into_iter().find_map(|project| {
       self
         .threads(project)
@@ -1373,7 +1368,6 @@ impl State {
       receiver,
       renaming: None,
       resizing: None,
-      review: false,
       rewinding: None,
       scrolled: Live::new(0.0),
       search: TextEdit::default(),
@@ -1615,6 +1609,18 @@ impl State {
     false
   }
 
+  pub(crate) fn pick(&mut self, index: usize) -> bool {
+    let Some((id, option)) = self.question().and_then(|(id, approval)| {
+      Some((id, approval.options.get(index)?.id.clone()))
+    }) else {
+      return false;
+    };
+
+    self.resolve(id, ApprovalResponse::Selected { option });
+
+    true
+  }
+
   pub(crate) fn pin(&mut self, thread: ThreadId) {
     let Some(pinned) = self
       .model
@@ -1730,11 +1736,10 @@ impl State {
     projects
   }
 
-  pub(crate) fn question(&self) -> Option<ApprovalId> {
+  pub(crate) fn question(&self) -> Option<(ApprovalId, &Approval)> {
     self
       .pending(self.attended()?)
-      .filter(|(_, approval)| approval.input)
-      .map(|(id, _)| id)
+      .filter(|(_, approval)| Self::asks(approval))
   }
 
   pub(crate) fn queued(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
@@ -1914,12 +1919,8 @@ impl State {
       return;
     }
 
-    match event {
-      Event::ApprovalRequested { id, .. } => {
-        self.asked.insert(*id, now);
-      }
-      Event::ApprovalResolved { .. } => self.review = false,
-      _ => {}
+    if let Event::ApprovalRequested { id, .. } = event {
+      self.asked.insert(*id, now);
     }
 
     if self.window == WindowFocus::Blurred
@@ -2265,7 +2266,6 @@ impl State {
     self.cursor = 0;
     self.permissions = Visibility::Hidden;
     self.picker = false;
-    self.review = false;
 
     let draft = Draft {
       attachments: mem::take(&mut self.attachments),
@@ -2494,7 +2494,9 @@ impl State {
       return;
     }
 
-    if let Some(question) = self.question() {
+    if let Some((question, approval)) = self.question()
+      && approval.input
+    {
       self.resolve(question, ApprovalResponse::Answered { text });
       self.composer = TextEdit::default();
       return;
@@ -4251,23 +4253,55 @@ pub(crate) mod tests {
 
     scene::question(&mut state);
 
-    let question = state.question().unwrap();
+    let requests = recorded(&mut state);
+
+    let (question, _) = state.question().unwrap();
+
+    assert_eq!(state.approval(), None);
+
+    assert!(!state.pick(3));
+
+    assert!(state.pick(1));
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Resolve {
+        approval: question,
+        response: ApprovalResponse::Selected {
+          option: "7272".into(),
+        },
+      }],
+    );
+
+    let mut state = State::new();
+
+    scene::question_input(&mut state);
+
+    let requests = recorded(&mut state);
+
+    let (question, _) = state.question().unwrap();
 
     state.composer = TextEdit::new("foo");
-
-    assert_eq!(state.approval(), Some(question));
 
     state.submit(false);
 
     assert_eq!(state.composer.text, "");
 
-    assert_eq!(state.error.as_deref(), Some(OFFLINE));
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Resolve {
+        approval: question,
+        response: ApprovalResponse::Answered { text: "foo".into() },
+      }],
+    );
 
     let mut state = State::new();
 
     scene::approval(&mut state);
 
     assert_eq!(state.question(), None);
+
+    assert_ne!(state.approval(), None);
   }
 
   #[test]
@@ -4579,7 +4613,9 @@ pub(crate) mod tests {
 
     let mut state = State::new();
 
-    scene::approval_held(&mut state);
+    scene::approval(&mut state);
+
+    state.composer = TextEdit::new("Also check the listener backlog");
 
     let requests = recorded(&mut state);
 
@@ -4674,6 +4710,7 @@ pub(crate) mod tests {
         session,
       },
       Event::ApprovalRequested {
+        detail: ToolDetail::default(),
         id: ApprovalId::generate(),
         input: false,
         options: Vec::new(),

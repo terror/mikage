@@ -223,13 +223,14 @@ pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
 
           let card =
             s.pending(*thread).filter(|_| chosen).map(|(id, approval)| {
-              el()
-                .w_full()
-                .my(space::SPACE_2)
-                .radius(radius::XL)
-                .fill(p.surface_float)
-                .elevate(&shadow::float(theme.dark))
-                .child(approval::approval(s, theme, id, approval, now))
+              if State::asks(approval) {
+                approval::question(s, theme, id, approval, true)
+                  .my(space::SPACE_2)
+                  .radius(radius::LG)
+                  .border(1.0, p.line)
+              } else {
+                approval::approval(s, theme, id, approval)
+              }
             });
 
           std::iter::once(item(s, theme, *thread, *status, chosen, now))

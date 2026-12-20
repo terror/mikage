@@ -806,6 +806,7 @@ impl Stage {
 
         self.emit(
           Event::ApprovalRequested {
+            detail: ToolDetail::default(),
             id: ApprovalId::generate(),
             input: false,
             options: script::approvals(),

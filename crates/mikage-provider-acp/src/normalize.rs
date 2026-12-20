@@ -50,12 +50,7 @@ impl Normalize<Option<AgentEvent>> for v1::SessionUpdate {
         title: tool_call.title,
       }),
       Self::ToolCallUpdate(update) => Some(AgentEvent::ToolCallUpdate {
-        detail: ToolDetail {
-          content: update.fields.content.unwrap_or_default().normalize(),
-          input: update.fields.raw_input.as_ref().map(ToString::to_string),
-          kind: kind(update.fields.kind, update.fields.raw_input.as_ref()),
-          locations: update.fields.locations.unwrap_or_default().normalize(),
-        },
+        detail: update.fields.clone().normalize(),
         id: update.tool_call_id.0.to_string(),
         status: update.fields.status.map(Normalize::normalize),
         title: update.fields.title,
@@ -239,6 +234,17 @@ impl Normalize<ToolCallStatus> for v1::ToolCallStatus {
   }
 }
 
+impl Normalize<ToolDetail> for v1::ToolCallUpdateFields {
+  fn normalize(self) -> ToolDetail {
+    ToolDetail {
+      content: self.content.unwrap_or_default().normalize(),
+      input: self.raw_input.as_ref().map(ToString::to_string),
+      kind: kind(self.kind, self.raw_input.as_ref()),
+      locations: self.locations.unwrap_or_default().normalize(),
+    }
+  }
+}
+
 impl Normalize<ToolKind> for v1::ToolKind {
   fn normalize(self) -> ToolKind {
     match self {
@@ -280,6 +286,23 @@ mod tests {
           name: "qux".into(),
         },
       ],
+    );
+  }
+
+  #[test]
+  fn tool_call_fields() {
+    assert_eq!(
+      serde_json::from_str::<v1::ToolCallUpdateFields>(
+        r#"{"title":"foo","rawInput":{"command":"bar"},"locations":[{"path":"/baz"}]}"#,
+      )
+      .unwrap()
+      .normalize(),
+      ToolDetail {
+        content: Vec::new(),
+        input: Some(r#"{"command":"bar"}"#.into()),
+        kind: ToolKind::Execute,
+        locations: vec!["/baz".into()],
+      },
     );
   }
 

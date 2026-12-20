@@ -2788,6 +2788,7 @@ impl Orchestrator {
         }
         ProviderEvent::ItemDelta { event } => self.stream(id, event),
         ProviderEvent::RequestOpened {
+          detail,
           input,
           options,
           request,
@@ -2795,6 +2796,7 @@ impl Orchestrator {
         } => {
           if self
             .append(Event::ApprovalRequested {
+              detail,
               id: request,
               input,
               options,
@@ -3121,7 +3123,8 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Run,
-      Scope, SlashCommand, StopReason, Support, ThreadState,
+      Scope, SlashCommand, StopReason, Support, ThreadState, ToolDetail,
+      ToolKind,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -3395,6 +3398,7 @@ mod tests {
         session,
       },
       Event::ApprovalRequested {
+        detail: ToolDetail::default(),
         id: approval,
         input: false,
         options: Vec::new(),
@@ -3851,6 +3855,12 @@ mod tests {
     assert_eq!(
       state.approvals()[&approval],
       Approval {
+        detail: ToolDetail {
+          input: Some(r#"{"command":"bar"}"#.into()),
+          kind: ToolKind::Execute,
+          ..ToolDetail::default()
+        },
+        index: 1,
         input: false,
         options: vec![
           ApprovalOption {
@@ -3864,6 +3874,7 @@ mod tests {
             name: "Reject".into(),
           },
         ],
+        run: Some(run),
         session,
         state: ApprovalState::Resolved {
           response: ApprovalResponse::Selected {

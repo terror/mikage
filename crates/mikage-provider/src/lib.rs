@@ -4,7 +4,7 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
     Capabilities, ConfigOption, Exposure, HarnessName, Probe, RunId,
-    SlashCommand, StopReason, Support,
+    SlashCommand, StopReason, Support, ToolDetail,
   },
   serde::Deserialize,
   snafu::{OptionExt, ResultExt, Snafu, ensure},

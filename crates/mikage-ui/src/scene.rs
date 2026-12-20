@@ -102,7 +102,6 @@ const READ_OUTPUT: &str = "\
 
 pub(crate) const SCENES: &[Scene] = &[
   ("approval", |s| detached(s, approval)),
-  ("approval-held", |s| detached(s, approval_held)),
   ("attachments", |s| detached(s, attachments)),
   ("automation-edit", |s| detached(s, automation_edit)),
   ("automation-setup", |s| detached(s, automation_setup)),
@@ -127,6 +126,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("picker-setup", |s| detached(s, picker_setup)),
   ("providers", |s| detached(s, providers)),
   ("question", |s| detached(s, question)),
+  ("question-answered", |s| detached(s, question_answered)),
+  ("question-input", |s| detached(s, question_input)),
   ("queued", |s| detached(s, queued)),
   ("reading", |s| detached(s, reading)),
   ("readme", |s| detached(s, readme)),
@@ -199,9 +200,40 @@ pub(crate) fn approval(s: &mut State) {
   s.select(Selection::Thread(demo.approval));
 }
 
-pub(crate) fn approval_held(s: &mut State) {
+fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
   approval(s);
-  s.composer = TextEdit::new("Also check the listener backlog");
+
+  let (id, approval) = s.pending(s.thread().unwrap()).unwrap();
+
+  let session = approval.session;
+
+  apply(
+    s,
+    &Event::ApprovalResolved {
+      id,
+      response: ApprovalResponse::Declined,
+    },
+  );
+
+  let run = running(s, session);
+
+  let items = s.streams[&run].items().to_vec();
+
+  for (index, item) in items.into_iter().enumerate() {
+    apply(s, &Event::ItemUpdated { index, item, run });
+  }
+
+  apply(
+    s,
+    &Event::ApprovalRequested {
+      detail: ToolDetail::default(),
+      id: ApprovalId::generate(),
+      input,
+      options,
+      session,
+      title: "Which port should the reconnect test listen on?".into(),
+    },
+  );
 }
 
 pub(crate) fn attachments(s: &mut State) {
@@ -591,30 +623,42 @@ pub(crate) fn picker_setup(s: &mut State) {
 }
 
 pub(crate) fn question(s: &mut State) {
-  approval(s);
+  ask(
+    s,
+    false,
+    [
+      ("0", "Any free port"),
+      ("7272", "7272"),
+      ("reserved", "A reserved port outside the ephemeral range"),
+    ]
+    .into_iter()
+    .map(|(id, name)| ApprovalOption {
+      id: id.into(),
+      kind: ApprovalOptionKind::Other,
+      name: name.into(),
+    })
+    .collect(),
+  );
+}
 
-  let (id, approval) = s.pending(s.thread().unwrap()).unwrap();
+pub(crate) fn question_answered(s: &mut State) {
+  question(s);
 
-  let session = approval.session;
+  let (id, _) = s.question().unwrap();
 
   apply(
     s,
     &Event::ApprovalResolved {
       id,
-      response: ApprovalResponse::Declined,
+      response: ApprovalResponse::Selected {
+        option: "7272".into(),
+      },
     },
   );
+}
 
-  apply(
-    s,
-    &Event::ApprovalRequested {
-      id: ApprovalId::generate(),
-      input: true,
-      options: Vec::new(),
-      session,
-      title: "Which port should the reconnect test listen on?".into(),
-    },
-  );
+pub(crate) fn question_input(s: &mut State) {
+  ask(s, true, Vec::new());
 }
 
 pub(crate) fn queued(s: &mut State) {
@@ -1399,6 +1443,14 @@ fn populate(s: &mut State) -> Demo {
   apply(
     s,
     &Event::ApprovalRequested {
+      detail: ToolDetail {
+        input: Some(
+          json!({"command": "cargo test -p mikage-server --test reconnect"})
+            .to_string(),
+        ),
+        kind: ToolKind::Execute,
+        ..ToolDetail::default()
+      },
       id: ApprovalId::generate(),
       input: false,
       options: vec![

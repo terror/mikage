@@ -249,6 +249,21 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
+  if mods.alt
+    && !mods.cmd
+    && let Some(index) = tx
+      .key_base()
+      .or_else(|| match &event.key {
+        Key::Text(text) => text.chars().next(),
+        _ => None,
+      })
+      .and_then(|key| key.to_digit(10))
+      .and_then(|digit| usize::try_from(digit).ok()?.checked_sub(1))
+    && s.pick(index)
+  {
+    return true;
+  }
+
   if mods.alt {
     return mods.cmd
       && match (&event.key, mods.shift) {
@@ -726,6 +741,36 @@ mod tests {
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
     assert_eq!(runtime.state.permissions, Visibility::Hidden);
+  }
+
+  #[test]
+  fn pick() {
+    let mut state = State::new();
+
+    scene::question(&mut state);
+
+    let mut pressed = |text: &str| {
+      super::key(
+        &mut state,
+        &KeyEvent {
+          key: Key::Text(text.into()),
+          mods: Mods {
+            alt: true,
+            ..Mods::default()
+          },
+        },
+        &mut Tx::default(),
+      )
+    };
+
+    assert!(!pressed("4"));
+
+    assert!(pressed("2"));
+
+    assert_eq!(
+      state.error.as_deref(),
+      Some("Not connected to the mikage server."),
+    );
   }
 
   #[test]
@@ -1730,13 +1775,9 @@ mod tests {
   fn shortcuts() {
     let mut state = State::new();
 
-    scene::approval_held(&mut state);
+    scene::approval(&mut state);
 
     let waiting = state.selection;
-
-    assert!(key(&mut state, Key::Command('a'), true, true));
-
-    assert!(state.review);
 
     assert!(key(&mut state, Key::Command('b'), true, false));
 

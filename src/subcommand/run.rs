@@ -102,6 +102,7 @@ impl Run {
                 options,
                 session: requester,
                 title,
+                ..
               } = record.event
               else {
                 continue;

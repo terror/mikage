@@ -9,6 +9,8 @@ pub enum Event {
     reason: String,
   },
   ApprovalRequested {
+    #[serde(default, skip_serializing_if = "ToolDetail::is_empty")]
+    detail: ToolDetail,
     id: ApprovalId,
     input: bool,
     options: Vec<ApprovalOption>,

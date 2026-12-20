@@ -41,6 +41,22 @@ pub(crate) fn answer(
     .w_full()
 }
 
+fn asked(s: &State, theme: &Theme, run: RunId) -> Vec<(usize, El)> {
+  let mut asked = s
+    .model
+    .approvals()
+    .iter()
+    .filter(|(_, approval)| approval.run == Some(run) && State::asks(approval))
+    .filter_map(|(id, approval)| {
+      Some((approval.index, approval::asked(theme, *id, approval)?))
+    })
+    .collect::<Vec<(usize, El)>>();
+
+  asked.sort_by_key(|(index, _)| *index);
+
+  asked
+}
+
 fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   let p = theme.palette;
 
@@ -333,41 +349,57 @@ fn flow(
 ) -> Vec<El> {
   let streaming = items.last().map(|(index, _)| *index).filter(|_| running);
 
-  Part::split(items, Step::live(items, running))
+  let mut asked = asked(s, theme, id).into_iter().peekable();
+
+  let mut els = Vec::new();
+
+  for (n, part) in Part::split(items, Step::live(items, running))
     .into_iter()
     .enumerate()
-    .map(|(n, part)| {
-      let el = match part {
-        Part::Message { index, text } => {
-          let answer = answer(
-            s,
-            theme,
-            format!("run-{id}/message-{index}"),
-            text,
-            streaming == Some(index),
-            now,
-          );
+  {
+    let start = match &part {
+      Part::Message { index, .. } | Part::Plan { index, .. } => *index,
+      Part::Steps { first, .. } => *first,
+    };
 
-          if Some(index) == last {
-            reply(s, theme, id, answer, text, now)
-          } else {
-            answer
-          }
-        }
-        Part::Plan { entries, index } => {
-          plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries)
-        }
-        Part::Steps { first, steps } => work::steps(s, theme, id, &steps, now)
-          .key(format!("run-{id}/steps-{first}")),
-      };
+    while let Some((_, row)) = asked.next_if(|(index, _)| *index <= start) {
+      els.push(row.mt(space::SPACE_1));
+    }
 
-      el.mt(if n == 0 {
-        0.0
-      } else {
-        space::SPACE_5 - work::ROW_AIR
-      })
-    })
-    .collect()
+    let el = match part {
+      Part::Message { index, text } => {
+        let answer = answer(
+          s,
+          theme,
+          format!("run-{id}/message-{index}"),
+          text,
+          streaming == Some(index),
+          now,
+        );
+
+        if Some(index) == last {
+          reply(s, theme, id, answer, text, now)
+        } else {
+          answer
+        }
+      }
+      Part::Plan { entries, index } => {
+        plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries)
+      }
+      Part::Steps { first, steps } => work::steps(s, theme, id, &steps, now)
+        .key(format!("run-{id}/steps-{first}")),
+    };
+
+    els.push(el.mt(if n == 0 {
+      0.0
+    } else {
+      space::SPACE_5 - work::ROW_AIR
+    }));
+  }
+
+  els.extend(asked.map(|(_, row)| row.mt(space::SPACE_1)));
+
+  els
 }
 
 fn follow(s: &mut State, url: &str, tx: &mut Tx) {
@@ -385,6 +417,8 @@ fn follow(s: &mut State, url: &str, tx: &mut Tx) {
 }
 
 fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
+  let p = theme.palette;
+
   let RunState::Completed { stop_reason } = run.state else {
     return None;
   };
@@ -393,15 +427,27 @@ fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
     StopReason::Cancelled => {
       return Some(
         row()
+          .h(28.0)
+          .mt(space::SPACE_2)
           .gap(space::SPACE_2)
           .center_y()
-          .child(note(theme, "Stopped"))
+          .child(
+            el()
+              .size(16.0, 16.0)
+              .center()
+              .child(status_glyph::status_glyph(theme, Status::Stopped)),
+          )
+          .child(text("Run interrupted").font(typography::UI).color(p.ink))
+          .child(
+            text("Stopped by user")
+              .font(typography::UI)
+              .color(p.ink_tertiary),
+          )
           .child(
             Button::new(format!("run-{id}/retry"), "Retry")
               .size(ButtonSize::Sm)
               .variant(ButtonVariant::Quiet)
               .build(theme)
-              .mt(space::SPACE_2)
               .on_press(move |s: &mut State| s.retry(id)),
           ),
       );
@@ -544,28 +590,6 @@ fn markdown(
     .copy_source(true)
 }
 
-fn marker(theme: &Theme, approval: &Approval) -> El {
-  row()
-    .key("marker")
-    .h(28.0)
-    .gap(space::SPACE_1_5)
-    .center_y()
-    .child(
-      el()
-        .size(16.0, 16.0)
-        .center()
-        .child(status_glyph::status_glyph(theme, Status::NeedsYou)),
-    )
-    .child(
-      text(format!("Waiting for you · {}", approval.title))
-        .font(typography::UI)
-        .color(theme.palette.ink_secondary)
-        .truncate_fade()
-        .shrink()
-        .min_w(0.0),
-    )
-}
-
 fn note(theme: &Theme, label: &str) -> El {
   row().h(22.0).mt(space::SPACE_2).center_y().child(
     text(label.to_owned())
@@ -631,15 +655,27 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       .filter(Step::kept)
       .collect::<Vec<Step>>();
 
-    let shown = !open && !kept.is_empty();
+    let asked = if open {
+      Vec::new()
+    } else {
+      asked(s, theme, id)
+    };
 
-    if shown {
+    let shown = !open && (!kept.is_empty() || !asked.is_empty());
+
+    if !open && !kept.is_empty() {
       body = body.child(
         work::steps(s, theme, id, &kept, now)
           .key(format!("run-{id}/kept"))
           .mt(space::SPACE_2),
       );
     }
+
+    body = body.children(
+      asked
+        .into_iter()
+        .map(|(_, row)| row.mt(space::SPACE_2 - work::ROW_AIR)),
+    );
 
     let answers = indexed.iter().filter_map(|(index, item)| match item {
       Item::Message { text } if Some(*index) == last => Some(reply(
@@ -718,13 +754,14 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         }),
     );
 
-    if running
-      && let Some((_, approval)) = s
-        .pending(run.thread)
-        .filter(|(_, approval)| Some(approval.session) == run.session)
-    {
-      body = body.child(marker(theme, approval).mt(space::SPACE_1));
-    }
+    body = body.children(
+      s.model
+        .pending_approvals()
+        .find(|(_, approval)| {
+          approval.run == Some(id) && !State::asks(approval)
+        })
+        .map(|(approval, data)| approval::approval(s, theme, *approval, data)),
+    );
   }
 
   body = body.children(task::tasks(s, theme, id));

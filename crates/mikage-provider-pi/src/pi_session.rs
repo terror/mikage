@@ -60,6 +60,7 @@ impl PiSession {
 
     events
       .send(ProviderEvent::RequestOpened {
+        detail: ToolDetail::default(),
         input: dialog == Dialog::Input,
         options,
         request,

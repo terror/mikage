@@ -115,18 +115,21 @@ Copy for common states:
 |---|---|---|
 | Run working | run header | Working for 41s |
 | Run thinking | live row | Thinking |
-| Waiting on approval | status strip, row tooltip | Waiting for you |
+| Waiting on approval | row tooltip | Waiting for you |
 | Stopping | run header | Stopping… |
 | Finished run | work summary | Worked for 41s · 9 steps |
 | Thought | work row | Thought for 12s (or "Thought" when no time is known) |
 | Finished tool calls | summary row | Ran 3 commands · 2 reads, 1 search |
-| Approval held back | status strip | Waiting for you · ⌘⇧A to review |
-| Stopped by user | run footer | Stopped |
+| Stopped by user | run footer | Run interrupted · Stopped by user |
 | Failed run | failed block | Failed after 0:12 |
 | Approval resolved | receipt | Allowed once · Run cargo test |
 | Offline | banner | Lost connection to the mikage server. Retrying in 4s. |
 | Composer, new thread | placeholder | Describe a task |
 | Composer, idle thread | placeholder | Reply |
+| Composer, approval waiting | placeholder | Send feedback to decline this request |
+| Composer, question with options | placeholder | Choose an option above |
+| Composer, text question | placeholder | Type your answer |
+| Question asked | transcript row | Input requested |
 | Composer, closed thread | placeholder | This thread is closed |
 | Composer, offline | placeholder | Offline. Your draft is kept. |
 | Inbox, nothing going on | empty state | All quiet. Nothing running, nothing waiting. |
@@ -407,11 +410,11 @@ it grow after the fact.
 Everything you act on lives in one stack at the bottom of the column, 12 wider than the
 column on each side so the editor's text lines up with the prose. Bottom to top:
 
-1. **Composer** (always). Its one surface shows the editor, or the approval while one is
-   pending (9.11).
+1. **Composer** (always). Its one surface shows the editor; a pending approval is a card in
+   the transcript and a question docks its panel above the composer (9.11).
 2. **Status strip**, attached to the composer's top edge as one surface while there is a
-   harness notice, worktree progress or a held approval (9.9). A working run never shows here:
-   its status is the run's header in the transcript (10.4).
+   harness notice or worktree progress (9.9). A working run never shows here: its status is
+   the run's header in the transcript (10.4), and a waiting approval is its card (9.11).
 3. **Queued list**, the thread's queued prompts oldest first, 8 above the composer and inset
    12: rows 28 tall with a hollow `ink.tertiary` ring, "Queued" in `caption`
    `ink.secondary`, the prompt's first line in `ui` `ink` (`truncate_fade`) and a 24 ×
@@ -705,7 +708,7 @@ buttons. Always visible on the latest run; hover-revealed on older runs.
 | `StopReason` | Shown | Extra |
 |---|---|---|
 | `EndTurn` | nothing | |
-| `Cancelled` | Stopped | |
+| `Cancelled` | Run interrupted · Stopped by user | Retry quiet button |
 | `MaxTokens` | Hit the token limit | "Continue" ghost button |
 | `MaxTurnRequests` | Hit the turn limit | "Continue" ghost button |
 | `Refusal` | The model declined | |
@@ -741,9 +744,6 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
   Refresh, Open provider setup.
 - Worktree: arc glyph · "Creating worktree" or "Setting up" (command in `mono-sm`), or
   "Worktree setup failed".
-- Waiting: hidden while the composer shows the approval. When the approval is held back
-  (focus safety, 9.11): ringed blush dot + "Waiting for you" + "⌘⇧A to review" (no shimmer:
-  the agent is not working).
 - A working run is not shown here: the run's header in the transcript reads "Working for 12s"
   (10.4), and Escape and the Stop button stop it. Enter and exit with `motion.settle` (height
   and fade). Hidden otherwise.
@@ -832,64 +832,65 @@ harness lacks at 40%), then the chosen name in `ui-strong` and its one-line desc
 
 ### 9.11 Approval
 
-The most important component. It says what will happen in plain words, appears exactly where
-your attention already is, and lets you answer with one key, without ever stealing a keystroke
-meant for the composer.
+The most important component. It says what will happen in plain words, sits where the work
+that asked for it is, and lets you answer with one key, without ever stealing a keystroke meant
+for the composer.
 
 ```
-╭──────────────────────────────────────────────────────────────────────────╮
-│ ◉  Run cargo test in mikage                  1 of 3 · claude-code · 0:34 │  title + meta
-│ ┌──────────────────────────────────────────────────────────────────────┐ │
-│ │ cargo test -p mikage-server --test reconnect                         │ │  command well
-│ └──────────────────────────────────────────────────────────────────────┘ │
-│                          ⋯   Reject ⌘⌫   (Always allow ⌘↩)  [Allow once ↩] │  actions
-╰──────────────────────────────────────────────────────────────────────────╯
+◉  Command approval                                                   1 of 3   title + count
+┌──────────────────────────────────────────────────────────────────────────┐
+│ cargo test -p mikage-server --test reconnect                             │   well
+└──────────────────────────────────────────────────────────────────────────┘
+This command requires approval                                                  hint
+                                      [ Decline ⌘⌫ ]  [ Approve ↩ ]  ⋯          actions
 ```
 
-- **The composer becomes the approval.** The composer's surface morphs into it: one surface,
-  its height on `motion.morph`, the editor face fading out over 0.15s while the approval face
-  rises 6 and fades in. The transcript rides the surface's top edge. When answered, it morphs
-  back and the draft, caret and focus return. Never a modal, never a second card.
-- Surface: the composer's (652, `surface.float`, `radius-xl`, `shadow.float`), padding 16,
-  gap 12. A `blush.wash` fades down 24 from the top edge.
-- Row 1: ringed blush dot (section 8) + the approval title as a sentence in `title` `ink.strong`
-  (backticked spans in `mono`). Right: harness and time waited in `caption` `ink.tertiary`
-  (`mono-sm` for the time). Requests queue oldest first and the face shows the oldest; with
-  more than one, "1 of 3" in `mono-sm` leads the meta.
-- Row 2, when there is a command, path or diff **[protocol]**: `surface.recessed` well,
-  `shadow.well`, `radius-md`, padding 10×12, `mono`, max 160 then scroll; control characters
-  shown by name; very long text shows the head, "… 1,204 characters hidden …", then the tail.
-  Fallback today: no well, the title carries the request.
-- Row 3, actions, right-aligned, 8 gaps, md buttons. Built from the native options, ordered and
-  styled by kind, labelled with the option's own name:
+- **A card in the transcript.** The pending approval of a running run is a card after the
+  run's items, in the transcript column: `radius-lg`, a 1pt `line` border on the page
+  background (no fill), padding 12×16, gap 10. The composer stays where it is; its placeholder
+  reads "Send feedback to decline this request", and sending declines the thread's approvals
+  and queues the text.
+- Row 1: ringed blush dot (section 8) + a title by tool kind in `ui-strong` `ink.strong`:
+  "Command approval" (execute), "File change approval" (edit, delete, move), "File read
+  approval" (read), else the agent's own title. With more than one pending, "1 of 3" in
+  `mono-sm` `ink.tertiary` on the right; the card shows the oldest.
+- Row 2, the well: the command (from the tool's input, else the title) or the paths, relative
+  to the worktree, one per line. `surface.recessed`, `shadow.well`, `radius-md`, padding
+  8×10, `mono` `ink.secondary`, max 160, selectable. No well for other kinds.
+- Row 3, commands only: "This command requires approval" in `caption` `ink.tertiary`.
+- Row 4, actions, right-aligned, 8 gaps, md buttons:
 
-| `ApprovalOptionKind` | Button | Keycap |
+| Button | Sends | Keycap |
 |---|---|---|
-| `AllowOnce` | primary | ↩ |
-| `AllowAlways` | outline | ⌘↩ |
-| `RejectOnce` | ghost | ⌘⌫ |
-| `RejectAlways`, `Other` | items in the ⋯ menu | |
-| (no option) | "Decline" in the ⋯ menu, sends `ApprovalResponse::Declined` | |
+| Decline, outline | the `RejectOnce` option, else `Declined` | ⌘⌫ |
+| Approve, primary | the `AllowOnce` option | ↩ |
+| ⋯ → Cancel | `Declined` | |
+| ⋯ → Always allow this session | the `AllowAlways` option | ⌘↩ |
+| ⋯ → the option's own name | `RejectAlways` and `Other` options | |
 
-  Allow and reject differ by fill, position and words, never by colour.
-- **Focus safety:** the composer morphs, and the approval face takes focus
-  (`focus_when_shown` **[ok]**), only if the draft is empty and was not typed into in the last
-  1.5s. Otherwise the approval is held back: the editor stays, the strip says "Waiting for you
-  · ⌘⇧A to review", and the morph waits for ⌘⇧A or an empty draft. While the approval face
-  shows, the hidden editor holds no focus, so ↩ and esc cannot reach it. ↩ answers only when
-  the face has focus; ⌘↩ and ⌘⌫ work whenever the thread is focused.
-- **In the transcript:** a 28 marker row after the work group that asked, "◉ Waiting for you ·
-  Run cargo test" in `ui` `ink.secondary`; clicking it focuses the approval. Answered, it
-  becomes a receipt (`motion.handoff`) in `ui` `ink.tertiary`: "✓ Allowed once · Run cargo
-  test", "✓ Always allowed · …", "× Rejected · …", "– Declined · …".
-- **Rune:** the handler that applies a new or answered approval calls `tx.animated()`,
-  `tx.motion_curve(theme::motion::MORPH)` and `tx.follow_edge()`; both faces carry
-  `.transition(theme::motion::face())` (section 11) **[ok]**. `animated()` is needed
-  because the change comes from the server, not from input in this window.
-- **Elsewhere:** the sidebar glyph, the Inbox count, a toast (9.17) when another thread is open, a
-  system notification with Allow once and Reject actions when the window is unfocused, and the
-  dock badge count **[verify]** (`rune-notify` needs an app identity in dev builds; fallback:
-  sidebar and toast only).
+  Allow and decline differ by fill, position and words, never by colour.
+- **Keys:** ↩ approves only when nothing is focused or the card has focus, so it never
+  reaches the composer; ⌘↩ and ⌘⌫ work whenever no text field is focused.
+- **Elsewhere:** the sidebar glyph, the Inbox (which shows the same card under the waiting
+  row), a toast (9.17) when another thread is open, a system notification when the window is
+  unfocused, and the dock badge count.
+
+**Questions.** An approval that takes text (`input`) or whose options are all `Other` is a
+question. It docks above the composer like the slash menu (`surface.raised`, `shadow.pop`,
+top corners `radius-xl`, overlapping the card by 17):
+
+- Header row, 32: "Question" in `ui` `ink.secondary` and a chevron that collapses the
+  panel to "Question · TEXT".
+- The question in `body` `ink`, then one 32 radio row per option: a 16 ring
+  (`line.strong`), the name in `body`, and a ⌥N keycap on the right for the first nine.
+  Clicking a row or pressing ⌥N answers with it.
+- The composer stays: its placeholder reads "Choose an option above", or "Type your answer"
+  for a text question, which the composer answers; a primary sm "Submit" sits left of the
+  send button, which stays Stop while the run works.
+- In the transcript the run shows a 28 row with a speech-bubble glyph: "Input requested"
+  while it waits; answered, the question in `ink.secondary` and the answer in `ink` on one
+  row, placed after the items the run had when it asked, and above the reply when the run
+  folds.
 
 ### 9.12 Buttons
 
@@ -991,8 +992,8 @@ row.
   `truncate_fade`) · project and harness in `caption` `ink.tertiary` (160) · current step in `ui`
   `ink.secondary` with shimmer on working rows (240, `truncate_fade`) · time in `mono-sm` (56,
   right-aligned).
-- The selected Needs-you row expands in place into the approval (9.11's face on a
-  `surface.float` card, `radius-xl`); j and k move the selection instantly and expand the next.
+- The selected Needs-you row expands in place into the approval card (9.11), or the question
+  panel with its own answer field; j and k move the selection instantly and expand the next.
 - Footer hint row, 28, pinned to the bottom of the pane in `caption` `ink.tertiary`:
   "j k move · ↩ allow once · ⌘↩ always · ⌘⌫ reject · o open".
 - Empty: the sleeping logo at 40, "All quiet." in `title`, "Nothing running, nothing waiting."
@@ -1117,9 +1118,10 @@ words fade in behind a feathered edge.
 
 ### 10.5 Pending approval
 
-The composer has become the approval (9.11), or, when it is held back, the strip reads
-"Waiting for you · ⌘⇧A to review"; a marker row sits after the work group that asked; the
-sidebar row shows `NeedsYou` and floats to the top of its project; the Inbox count pill appears.
+The approval card sits at the end of the running run (9.11) and the composer stays, its
+placeholder "Send feedback to decline this request"; a question docks its panel above the
+composer instead. The sidebar row shows `NeedsYou` and floats to the top of its project; the
+Inbox count pill appears.
 
 ### 10.6 Inbox
 
@@ -1150,7 +1152,7 @@ the one exception.
 | `motion.arrive` | Spring(0.30, 0), 6 rise + fade | `motion::SETTLE` + `Transition::offset(0.0, 6.0)` | the needs-you glyph appearing, toasts in |
 | `motion.reflow` | Spring(0.40, 0) | `motion::REFLOW` | sidebar re-sort, rows below a fold sliding, composer growing, summary counts |
 | `motion.glide` | Spring(0.32, 0), exit `GLIDE_EXIT` | `motion::GLIDE` | sidebar and inspector open and close by pointer |
-| `motion.morph` | Spring(0.40, 0); faces: in 6 rise + fade on Spring(0.40, 0), out fade on Spring(0.15, 0) | `Spring::new(0.4, 0.0)`; faces `Transition::asymmetric(..).springs(..)` **[ok]** | composer ⇄ approval, hero composer to dock |
+| `motion.morph` | Spring(0.40, 0); faces: in 6 rise + fade on Spring(0.40, 0), out fade on Spring(0.15, 0) | `Spring::new(0.4, 0.0)`; faces `Transition::asymmetric(..).springs(..)` **[ok]** | hero composer to dock |
 | `motion.stream` | growth Spring(0.32, 0), 24 feathered edge, 180ms word fade | `El::growth(GrowthSpec::default())` on the transcript, `.streaming(live).adaptive_stream(8.0)` on the live answer, `Markdown::reveal(0.18)` **[ok]** | streamed answers and arriving rows |
 | `motion.pop` | Spring(0.25, 0.15) | `motion::POP` | logo press only: the one bounce |
 
@@ -1190,7 +1192,7 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 | Inbox | ⌘0 |
 | Thread 1 to 9 in sidebar order | ⌘1 … ⌘9 |
 | Previous / next thread | ⌥↑ / ⌥↓ (j / k in Sidebar and Inbox) |
-| Next thing that needs you, or show a held-back approval | ⌘⇧A |
+| Next thing that needs you | ⌘⇧A |
 | New thread / in another project | ⌘N / ⌘⇧N |
 | Focus composer | ⌘L, or any printable key when nothing has focus |
 | Harness picker | ⌘J |
@@ -1510,7 +1512,8 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
   `rune_kit::css::box_shadows` and compare to the arrays, ignoring empty layers.
 - `theme::tests::contrast` checks every text token on every surface at 4.5:1 (section 13).
 - Each component gets a scene for the headless tooling, in both themes:
-  `hero`, `thread`, `running`, `thinking`, `approval`, `approval-held`, `failed`,
+  `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
+  `question-answered`, `failed`,
   `offline`, `inbox`, `automations`, `no-projects`, `palette`, `inspector`, `picker`, `picker-setup`,
   `sidebar` (grouped, one project collapsed) and `sidebar-flat`.
   Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.

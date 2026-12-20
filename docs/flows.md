@@ -161,8 +161,9 @@ true` adds Shift. `--duration SECONDS` ends the run and `--size 1280x720` sets
 the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `approval`, `approval-held`, `commit`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `question`, `readme`, `settings`,
+server: `approval`, `commit`, `demo`, `empty`, `failed`, `hero`,
+`find`, `inbox`, `inspector`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `question`,
+`question-answered`, `question-input`, `readme`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -1731,9 +1732,12 @@ Behaviour:
 
 - An agent permission request (ACP `session/request_permission`, a Pi dialog)
   records `approval-requested` with a title, options (`option_id`, `name`,
-  `kind`: `allow_once`, `allow_always`, `reject_once` or `reject_always`) and
-  `input` (true for a free-text question). The approval is `pending` and the
-  thread's status becomes "needs you" in clients.
+  `kind`: `allow_once`, `allow_always`, `reject_once` or `reject_always`),
+  `input` (true for a free-text question) and, for ACP, the tool call's
+  `detail` (kind, raw input and locations, as on a `tool-call` item). The
+  approval is `pending` and the thread's status becomes "needs you" in
+  clients. `State` ties it to the session's running run and to the number of
+  items that run had, so clients place it in the transcript.
 - The agent's turn blocks until the approval is resolved or expires.
 
 Verify: `t send $THREAD ask`; `t show $THREAD` ends with `? bar: allow,
@@ -1742,7 +1746,10 @@ reject`; `cli.run` prints the numbered options.
 Coverage:
 
 - `tests/approval.rs::approve`
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
+- `crates/mikage-orchestration/src/orchestrator.rs::session` (the detail, run
+  and position)
+- `crates/mikage-protocol/src/state.rs::apply`
+- `crates/mikage-provider-acp/src/normalize.rs::tool_call_fields`
 - `crates/mikage-provider-acp/src/client.rs::permission`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
@@ -1789,18 +1796,32 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
 
-**`approval.question`** Ask the user for text.
+**`approval.question`** Ask the user a question.
 
-Behaviour: an approval with `input` true is a question (Pi `input` and `editor`
-dialogs). It is answered with `answered` text. In the app the composer answers
-it (`app.composer.submit`); in `cli.run` the prompt reads `answer (blank to
-decline):`.
+Behaviour:
 
-Verify: unit; `--scene question` in the app.
+- An approval with `input` true (Pi `input` and `editor` dialogs), or whose
+  options are all `other` (Pi `select` dialogs), is a question. Text answers
+  the first (`answered`), one of the options the second (`selected`).
+- In the app the question docks above the composer as `question-ID`:
+  `question-ID/header` (`Question`, collapsing to `Question · TEXT`), the
+  text, and a radio row per option (`question-ID/option-N`) with `⌥N` for the
+  first nine. Clicking a row or pressing ⌥N answers with that option. The
+  composer placeholder reads `Choose an option above`, or `Type your answer`
+  for a text question, which the composer answers (`app.composer.submit`,
+  `question-ID/submit`). Sending text to an options question declines it.
+- The run shows `approval-ID/asked`: `Input requested` while it waits, then
+  the question and its answer on one row, placed after the items the run had
+  when it asked. A declined or expired question leaves no row.
+- In `cli.run` the prompt reads `answer (blank to decline):`.
+
+Verify: unit; `--scene question`, `--scene question-input` and `--scene
+question-answered` in the app.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::question`
+- `crates/mikage-ui/src/view.rs::pick` (⌥N)
 - `crates/mikage-protocol/src/state.rs::errors` (`does not take an answer`)
 
 Delegation and tasks
@@ -2710,13 +2731,15 @@ Behaviour:
   Shift or Option, inserts a newline; the hints below and the `send`
   tooltip name the chosen keys. The field is two lines tall
   and grows with its text to nine, then scrolls.
-- If the thread has a pending question, the text answers it.
+- If the thread has a pending text question, the text answers it, and
+  `question-ID/submit` (`Submit`) beside `send` does the same.
 - If the selected thread has a running run, the send key queues the prompt
   and ⌘Enter (⇧⌘Enter when the send key is ⌘Enter) steers with it
   (`app.composer.queue`).
 - If the thread has a pending approval that is not a question, sending the
   text also declines every pending approval of the thread, so the agent stops
-  waiting and the text runs next (`app.approval`).
+  waiting and the text runs next; the placeholder reads `Send feedback to
+  decline this request` (`app.approval`).
 - Sending to a paused thread resumes its queue (`run.resume`).
 - On the hero it creates a thread titled with the prompt on the chosen base
   branch, selects it, applies the model choices made in the picker
@@ -2744,7 +2767,7 @@ Coverage:
   none)
 - `tests/ui.rs::attach` (a newline and an attachment)
 - `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths,
-  declining a held approval)
+  declining a pending approval)
 - `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back)
 - `crates/mikage-ui/src/view.rs::send_key` (both send keys, idle and
   running)
@@ -2894,13 +2917,14 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::completions`
 
-**`app.composer.strip`** Show harness problems and a held approval.
+**`app.composer.strip`** Show harness problems and worktree setup.
 
 Behaviour:
 
-- While an approval is held back, `strip` shows `Waiting for you` and a
-  review button. A working run shows nothing here: its status is in the
-  transcript (`app.transcript`), and the placeholder stays the same.
+- A working run shows nothing here: its status is in the transcript
+  (`app.transcript`), and the placeholder stays the same. A waiting approval
+  or question shows nothing here either: the card or the question panel says
+  so.
 - `notice` shows, from the harness probe and with the harness's label,
   `Sign in to NAME` (`unauthenticated`), `NAME is not installed`
   (`missing`), `NAME is unavailable` (`error`), `NAME needs attention`
@@ -2914,7 +2938,7 @@ Behaviour:
   gets `notice-sign-in` (`harness.sign-in`). `worktree-notice` shows
   `Creating worktree`, `Setting up` or `Worktree setup failed`.
 
-Verify: `--scene approval-held`; `--scene signed-out`; UI script against a
+Verify: `--scene signed-out`; UI script against a
 fake harness that is not signed in.
 
 Coverage:
@@ -3013,20 +3037,22 @@ Coverage:
 
 Behaviour:
 
-- The thread's pending approval shows as `approval-ID` with `N of M` when
-  several are waiting, the harness and a clock, and a button per allow option
-  (`approval-ID-OPTION`). `approval-ID-more` opens the remaining options and
-  Decline.
-- Enter allows once (when nothing is focused or the card is), ⌘Enter allows
-  always, ⌘Backspace rejects once; these do nothing while typing in a field, or
+- The pending approval of a running run shows in the transcript, after the
+  run's items, as the card `approval-ID`: a title by tool kind (`Command
+  approval`, `File change approval`, `File read approval`, else the agent's
+  title), `N of M` when several are waiting, the command or the paths in a
+  well, `This command requires approval` for commands, and the buttons
+  `approval-ID-decline` (`Decline`: the reject-once option, else
+  `declined`) and `approval-ID-OPTION` (`Approve`, the allow-once option).
+  `approval-ID-more` opens `Cancel` (`declined`), `Always allow this
+  session` (the allow-always option) and the remaining options by name.
+- Enter approves (when nothing is focused or the card is), ⌘Enter allows
+  always, ⌘Backspace declines; these do nothing while typing in a field, or
   when the approval has no option of that kind. Shift+Enter is not handled.
-- A question shows `approval-ID-answer` and is answered from the composer
-  (`approval.question`).
-- Typing in the composer holds the approval back (`Waiting for you` and
-  `review`); sending the text declines it and queues the text
-  (`app.composer.submit`).
-- ⇧⌘A and `Go to what needs you` focus the current thread's approval if one
-  waits, else select the next thread that needs you.
+- The composer stays; sending text declines the thread's approvals and queues
+  the text (`app.composer.submit`). Questions dock above the composer
+  instead (`approval.question`).
+- ⇧⌘A and `Go to what needs you` select the next thread that needs you.
 
 Verify: `--scene approval`; UI script against a fake agent that asks permission:
 press Enter, then `t show` shows the run continuing.
@@ -3035,6 +3061,8 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::approve`
 - `crates/mikage-ui/src/view.rs::shortcuts` (⇧⌘A)
+- `crates/mikage-orchestration/src/orchestrator.rs::session` (the run the
+  card sits under)
 - `crates/mikage-ui/src/state.rs::question`
 - `crates/mikage-ui/src/state.rs::submit` (sending declines)
 
@@ -3266,8 +3294,8 @@ Coverage:
 
 **`app.retry`** Retry a failed or stopped run.
 
-Behaviour: `run-ID/retry` on a failed run, or beside `Stopped` on a stopped
-run, sends the same prompt and attachments again to the thread as a new run,
+Behaviour: `run-ID/retry` on a failed run, or beside `Run interrupted` on a
+stopped run, sends the same prompt and attachments again to the thread as a new run,
 unless a run is already running. When the thread's last run failed, ⌘R and
 `Retry failed run` do the same.
 
@@ -3303,7 +3331,8 @@ Behaviour:
   (`run-ID/tool-N`), file changes with line counts (`run-ID/change-N`) and
   thoughts (`run-ID/thought-N`). A plan is one row, `Tasks DONE/TOTAL ·
   STEP`, that opens (`run-ID/plan-N`) to its steps. A pending approval adds
-  `Waiting for you · TITLE`.
+  its card (`app.approval`), a question its `Input requested` row
+  (`approval.question`).
 - An expanded file change shows its diff, preceded by each file with `+A −D`
   when it touched more than one. Hovering the row shows
   `run-ID/change-N/open` (`Open diff`), an icon beside the counts that opens
@@ -3317,9 +3346,10 @@ Behaviour:
   lines for commands and its first 12 otherwise, with `run-ID/tool-N/all`
   (`Show all N lines`, `Show less`), and follows the call's updates while it
   runs; a finished command that printed nothing says `No output.`.
-- `run-ID/footer` explains unusual endings: `Stopped`, `Hit the token limit`,
-  `Hit the turn limit`, `Ended` and `The model declined`; `Stopped` comes
-  with `run-ID/retry` (`app.retry`). Failed runs show
+- `run-ID/footer` explains unusual endings: `Run interrupted · Stopped by
+  user`, `Hit the token limit`, `Hit the turn limit`, `Ended` and `The
+  model declined`; `Run interrupted` comes with `run-ID/retry`
+  (`app.retry`). Failed runs show
   `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
   `run-ID/copy`. Cancelled runs show `run-ID/note`; queued runs are left
   out of the transcript and listed above the composer (`app.composer.queue`).

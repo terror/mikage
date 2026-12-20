@@ -12,6 +12,7 @@ pub enum ProviderEvent {
     event: AgentEvent,
   },
   RequestOpened {
+    detail: ToolDetail,
     input: bool,
     options: Vec<ApprovalOption>,
     request: ApprovalId,

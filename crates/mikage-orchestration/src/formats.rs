@@ -418,6 +418,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   events.extend((1..=4).map(|n| {
     Event::ApprovalRequested {
+      detail: detail(ToolKind::Execute),
       id: id(n),
       input: true,
       options: [

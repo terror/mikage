@@ -413,8 +413,12 @@ Features:
   Markdown and fold past 22rem. Left: a wrap toggle and "Run in terminal".
 - [Inline approval card](parity.md#approvals) with the command, paths or diff being
   approved; [Resolved approval rows](parity.md#approvals) and
-  [Answered question row](parity.md#questions-user-input-requests).
+  [Answered question row](parity.md#questions-user-input-requests). Done but for
+  diffs, the cwd and resolved approval rows (`--scene approval`, `--scene
+  question-answered`): the card sits in the transcript with the command or paths
+  ACP sends, and answered questions collapse to one row.
 - [Question panel](parity.md#questions-user-input-requests) options and [Question keyboard paths](parity.md#questions-user-input-requests).
+  Done (`--scene question`): radio rows with ⌥N docked above the composer.
 - [Virtualized timeline](parity.md#layout-and-timeline-structure), [Paged history](parity.md#layout-and-timeline-structure) and
   [Keyboard scrolling from the composer](parity.md#scrolling-and-navigation).
   Keyboard scrolling is done (`view.rs::scroll`); windowing and paging are left.

@@ -5,126 +5,80 @@ pub(crate) fn approval(
   theme: &Theme,
   id: ApprovalId,
   approval: &Approval,
-  now: i64,
 ) -> El {
   let p = theme.palette;
 
   let pending = s
     .model
     .pending_approvals()
-    .filter(|(_, other)| {
-      s.model
-        .sessions()
-        .get(&other.session)
-        .map(|session| session.thread)
-        == s
-          .model
-          .sessions()
-          .get(&approval.session)
-          .map(|session| session.thread)
-    })
+    .filter(|(_, other)| other.session == approval.session)
     .map(|(other, _)| *other)
     .collect::<Vec<ApprovalId>>();
 
-  let mut meta = Vec::new();
-
-  if pending.len() > 1 {
+  let count = (pending.len() > 1).then(|| {
     let position = pending.iter().position(|other| *other == id).unwrap_or(0);
-    meta.push((
-      format!("{} of {}", position + 1, pending.len()),
-      typography::MONO_SM,
-    ));
-  }
 
-  if let Some(session) = s.model.sessions().get(&approval.session) {
-    meta.push((s.label(&session.harness), typography::CAPTION));
-  }
+    text(format!("{} of {}", position + 1, pending.len()))
+      .font(typography::MONO_SM)
+      .color(p.ink_tertiary)
+  });
 
-  if let Some(asked) = s.asked.get(&id) {
-    meta.push((Elapsed::between(*asked, now).clock(), typography::MONO_SM));
-  }
+  let subject = subject(s, approval).map(|subject| {
+    text(subject)
+      .font(typography::MONO)
+      .color(p.ink_secondary)
+      .wrap()
+      .selectable(true)
+      .w_full()
+      .max_h(160.0)
+      .px(space::SPACE_2_5)
+      .py(space::SPACE_2)
+      .radius(radius::MD)
+      .fill(p.surface_recessed)
+      .box_shadow(shadow::well(p.line))
+  });
 
-  let mut actions = row()
-    .w_full()
-    .justify_end()
-    .center_y()
-    .gap(space::SPACE_2)
-    .child(more(theme, id, approval));
+  let hint = (approval.detail.kind == ToolKind::Execute).then(|| {
+    text("This command requires approval")
+      .font(typography::CAPTION)
+      .color(p.ink_tertiary)
+  });
 
-  let choices = approval
+  let decline = approval
     .options
     .iter()
-    .all(|option| option.kind == ApprovalOptionKind::Other);
+    .find(|option| option.kind == ApprovalOptionKind::RejectOnce)
+    .map_or(ApprovalResponse::Declined, |option| {
+      ApprovalResponse::Selected {
+        option: option.id.clone(),
+      }
+    });
 
-  if choices {
-    for option in &approval.options {
-      actions = actions.child(option_button(
-        id,
-        option,
-        ButtonVariant::Outline,
-        &[],
-        theme,
-      ));
-    }
-  }
+  let approve = approval
+    .options
+    .iter()
+    .find(|option| option.kind == ApprovalOptionKind::AllowOnce)
+    .map(|option| {
+      let response = ApprovalResponse::Selected {
+        option: option.id.clone(),
+      };
 
-  if approval.input {
-    actions = actions.child(
-      Button::new(format!("approval-{id}-answer"), "Answer")
+      Button::new(format!("approval-{id}-{}", option.id), "Approve")
         .variant(ButtonVariant::Primary)
         .keys(&["↩"])
         .build(theme)
-        .on_press(|s: &mut State| s.submit(false)),
-    );
-  }
-
-  for (kind, variant, keys) in [
-    (
-      ApprovalOptionKind::RejectOnce,
-      ButtonVariant::Ghost,
-      ["⌘", "⌫"].as_slice(),
-    ),
-    (
-      ApprovalOptionKind::AllowAlways,
-      ButtonVariant::Outline,
-      ["⌘", "↩"].as_slice(),
-    ),
-    (
-      ApprovalOptionKind::AllowOnce,
-      ButtonVariant::Primary,
-      ["↩"].as_slice(),
-    ),
-  ] {
-    for option in approval.options.iter().filter(|option| option.kind == kind) {
-      actions = actions.child(option_button(id, option, variant, keys, theme));
-    }
-  }
-
-  let meta = meta
-    .into_iter()
-    .enumerate()
-    .flat_map(|(index, (part, font))| {
-      let separator = (index > 0)
-        .then(|| text(" · ").font(typography::CAPTION).color(p.ink_tertiary));
-
-      separator
-        .into_iter()
-        .chain([text(part).font(font).color(p.ink_tertiary)])
+        .on_press(move |s: &mut State| s.resolve(id, response.clone()))
     });
 
   col()
     .key(format!("approval-{id}"))
     .w_full()
-    .padding(space::SPACE_4)
-    .gap(space::SPACE_3)
-    .child(
-      el()
-        .pin(Some(0.0), Some(0.0), Some(0.0), None)
-        .h(space::SPACE_6)
-        .corners([radius::XXL, radius::XXL, 0.0, 0.0])
-        .fill(p.blush_wash)
-        .mask_linear(PI, [(0.0, 1.0), (1.0, 0.0)]),
-    )
+    .mt(space::SPACE_2)
+    .px(space::SPACE_4)
+    .py(space::SPACE_3)
+    .gap(space::SPACE_2_5)
+    .radius(radius::LG)
+    .border(1.0, p.line)
     .child(
       row()
         .w_full()
@@ -136,55 +90,134 @@ pub(crate) fn approval(
             .child(status_glyph::status_glyph(theme, Status::NeedsYou)),
         )
         .child(
-          text(approval.title.clone())
-            .font(typography::TITLE)
+          text(heading(approval))
+            .font(typography::UI_STRONG)
             .color(p.ink_strong)
             .wrap()
             .grow(1.0)
             .shrink()
             .min_w(0.0),
         )
-        .child(row().h(22.0).center_y().children(meta)),
+        .children(count.map(|count| row().h(22.0).center_y().child(count))),
     )
-    .children(approval.input.then(|| answer(s, theme)))
-    .child(actions)
+    .children(subject)
+    .children(hint)
+    .child(
+      row()
+        .w_full()
+        .justify_end()
+        .center_y()
+        .gap(space::SPACE_2)
+        .child(
+          Button::new(format!("approval-{id}-decline"), "Decline")
+            .variant(ButtonVariant::Outline)
+            .keys(&["⌘", "⌫"])
+            .build(theme)
+            .on_press(move |s: &mut State| s.resolve(id, decline.clone())),
+        )
+        .children(approve)
+        .child(more(theme, id, approval)),
+    )
 }
 
-fn answer(s: &State, theme: &Theme) -> El {
+pub(crate) fn asked(
+  theme: &Theme,
+  id: ApprovalId,
+  approval: &Approval,
+) -> Option<El> {
   let p = theme.palette;
 
-  let field = text_input(&s.composer, typography::BODY)
-    .key("composer")
-    .label("Answer")
-    .placeholder("Type your answer", p.ink_tertiary)
-    .color(p.ink)
-    .w_full()
-    .on_edit(|s: &mut State| &mut s.composer)
-    .on_submit(|s: &mut State, _| s.submit(false));
+  let answer = match &approval.state {
+    ApprovalState::Expired { .. }
+    | ApprovalState::Resolved {
+      response: ApprovalResponse::Declined,
+    } => return None,
+    ApprovalState::Pending => None,
+    ApprovalState::Resolved {
+      response: ApprovalResponse::Answered { text },
+    } => Some(text.clone()),
+    ApprovalState::Resolved {
+      response: ApprovalResponse::Selected { option },
+    } => Some(
+      approval
+        .options
+        .iter()
+        .find(|candidate| candidate.id == *option)
+        .map_or_else(|| option.clone(), |candidate| candidate.name.clone()),
+    ),
+  };
 
-  el()
+  let row = row()
+    .key(format!("approval-{id}/asked"))
     .w_full()
-    .px(space::SPACE_1)
-    .child(auto_grow(field, 1, 6))
+    .h(28.0)
+    .gap(space::SPACE_2)
+    .center_y()
+    .child(icon(&glyph::MESSAGE, 14.0).color(p.ink_tertiary));
+
+  Some(match answer {
+    None => row.child(
+      text("Input requested")
+        .font(typography::UI)
+        .color(p.ink_secondary),
+    ),
+    Some(answer) => row
+      .child(
+        text(approval.title.clone())
+          .font(typography::UI)
+          .color(p.ink_secondary)
+          .truncate_fade()
+          .shrink()
+          .min_w(0.0),
+      )
+      .child(
+        text(answer)
+          .font(typography::UI)
+          .color(p.ink)
+          .truncate_fade()
+          .shrink()
+          .min_w(0.0),
+      ),
+  })
+}
+
+fn heading(approval: &Approval) -> String {
+  match approval.detail.kind {
+    ToolKind::Delete | ToolKind::Edit | ToolKind::Move => {
+      "File change approval".into()
+    }
+    ToolKind::Execute => "Command approval".into(),
+    ToolKind::Read => "File read approval".into(),
+    ToolKind::Fetch | ToolKind::Other | ToolKind::Search | ToolKind::Think => {
+      approval.title.clone()
+    }
+  }
 }
 
 fn more(theme: &Theme, id: ApprovalId, approval: &Approval) -> El {
   let key = format!("approval-{id}-more");
 
-  let mut menu = PopupMenu::new();
+  let mut menu = PopupMenu::new().item(PopupItem::new("cancel", "Cancel"));
 
-  let mut responses = HashMap::new();
+  let mut responses =
+    HashMap::from([("cancel".to_owned(), ApprovalResponse::Declined)]);
 
-  let choices = approval
-    .options
-    .iter()
-    .all(|option| option.kind == ApprovalOptionKind::Other);
+  for option in &approval.options {
+    let item = match option.kind {
+      ApprovalOptionKind::AllowAlways => {
+        PopupItem::new(option.id.clone(), "Always allow this session")
+          .key_equivalent("mod+enter".parse::<Shortcut>().unwrap())
+      }
+      ApprovalOptionKind::Other | ApprovalOptionKind::RejectAlways => {
+        PopupItem::new(option.id.clone(), &option.name)
+      }
+      ApprovalOptionKind::AllowOnce | ApprovalOptionKind::RejectOnce => {
+        continue;
+      }
+    };
 
-  for option in approval.options.iter().filter(|option| {
-    option.kind == ApprovalOptionKind::RejectAlways
-      || (option.kind == ApprovalOptionKind::Other && !choices)
-  }) {
-    menu = menu.item(PopupItem::new(option.id.clone(), &option.name));
+    menu = menu.item(item);
+
     responses.insert(
       option.id.clone(),
       ApprovalResponse::Selected {
@@ -192,9 +225,6 @@ fn more(theme: &Theme, id: ApprovalId, approval: &Approval) -> El {
       },
     );
   }
-
-  menu = menu.item(PopupItem::new("decline", "Decline"));
-  responses.insert("decline".to_owned(), ApprovalResponse::Declined);
 
   let anchor = key.clone();
 
@@ -216,20 +246,176 @@ fn more(theme: &Theme, id: ApprovalId, approval: &Approval) -> El {
     })
 }
 
-fn option_button(
-  id: ApprovalId,
-  option: &ApprovalOption,
-  variant: ButtonVariant,
-  keys: &'static [&'static str],
+pub(crate) fn question(
+  s: &State,
   theme: &Theme,
+  id: ApprovalId,
+  approval: &Approval,
+  field: bool,
 ) -> El {
-  let response = ApprovalResponse::Selected {
-    option: option.id.clone(),
-  };
+  let p = theme.palette;
 
-  Button::new(format!("approval-{id}-{}", option.id), &option.name)
-    .variant(variant)
-    .keys(keys)
-    .build(theme)
-    .on_press(move |s: &mut State| s.resolve(id, response.clone()))
+  let key = format!("question-{id}/collapsed");
+
+  let collapsed = s.expanded.contains(&key);
+
+  let header = row()
+    .key(format!("question-{id}/header"))
+    .w_full()
+    .h(32.0)
+    .px(space::SPACE_3)
+    .gap(space::SPACE_2)
+    .center_y()
+    .radius(radius::MD)
+    .hover_fill(p.fill_hover)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(if collapsed {
+      "Show the question and its options"
+    } else {
+      "Hide the question and its options"
+    })
+    .child(
+      text(if collapsed {
+        format!("Question · {}", approval.title)
+      } else {
+        "Question".to_owned()
+      })
+      .font(typography::UI)
+      .color(p.ink_secondary)
+      .truncate_fade()
+      .grow(1.0)
+      .shrink()
+      .min_w(0.0),
+    )
+    .child(
+      icon(
+        if collapsed {
+          &glyph::CHEVRON_UP
+        } else {
+          &glyph::CHEVRON_DOWN
+        },
+        14.0,
+      )
+      .color(p.ink_tertiary),
+    )
+    .on_press(move |s: &mut State| s.toggle(&key));
+
+  let body = (!collapsed).then(|| {
+    col()
+      .w_full()
+      .px(space::SPACE_3)
+      .pb(space::SPACE_2)
+      .gap(space::SPACE_1)
+      .child(
+        text(approval.title.clone())
+          .font(typography::BODY)
+          .color(p.ink)
+          .wrap()
+          .w_full()
+          .pb(space::SPACE_1),
+      )
+      .children(approval.options.iter().enumerate().map(|(index, option)| {
+        let keys = (index < 9)
+          .then(|| keycap::keycap(theme, &["⌥", &(index + 1).to_string()]));
+
+        row()
+          .key(format!("question-{id}/option-{index}"))
+          .w_full()
+          .h(32.0)
+          .mx(-space::SPACE_2)
+          .px(space::SPACE_2)
+          .gap(space::SPACE_2_5)
+          .center_y()
+          .radius(radius::MD)
+          .hover_fill(p.fill_hover)
+          .press_fill(p.fill_press)
+          .hover_motion(Anim::INSTANT, Anim::INSTANT)
+          .label(option.name.clone())
+          .child(
+            el()
+              .size(16.0, 16.0)
+              .radius(radius::FULL)
+              .border(1.5, p.line_strong),
+          )
+          .child(
+            text(option.name.clone())
+              .font(typography::BODY)
+              .color(p.ink)
+              .truncate_fade()
+              .grow(1.0)
+              .shrink()
+              .min_w(0.0),
+          )
+          .children(keys)
+          .on_press(move |s: &mut State| {
+            s.pick(index);
+          })
+      }))
+      .children((field && approval.input).then(|| answer(s, theme, id)))
+  });
+
+  col()
+    .key(format!("question-{id}"))
+    .w_full()
+    .padding(space::SPACE_1)
+    .child(header)
+    .children(body)
+}
+
+fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
+  let p = theme.palette;
+
+  let field = text_input(&s.composer, typography::BODY)
+    .key("composer")
+    .label("Answer")
+    .placeholder("Type your answer", p.ink_tertiary)
+    .color(p.ink)
+    .w_full()
+    .on_edit(|s: &mut State| &mut s.composer)
+    .on_submit(|s: &mut State, _| s.submit(false));
+
+  col()
+    .w_full()
+    .gap(space::SPACE_2)
+    .pt(space::SPACE_2)
+    .child(auto_grow(field, 1, 6))
+    .child(
+      row().w_full().justify_end().child(
+        Button::new(format!("question-{id}/submit"), "Submit")
+          .variant(ButtonVariant::Primary)
+          .keys(&["↩"])
+          .build(theme)
+          .on_press(|s: &mut State| s.submit(false)),
+      ),
+    )
+}
+
+fn subject(s: &State, approval: &Approval) -> Option<String> {
+  let detail = &approval.detail;
+
+  match detail.kind {
+    ToolKind::Delete | ToolKind::Edit | ToolKind::Move | ToolKind::Read => {
+      Some(if detail.locations.is_empty() {
+        approval.title.clone()
+      } else {
+        detail
+          .locations
+          .iter()
+          .map(|path| s.relative(path).to_string())
+          .collect::<Vec<String>>()
+          .join("\n")
+      })
+    }
+    ToolKind::Execute => Some(Detail::command(
+      detail
+        .input
+        .as_deref()
+        .and_then(|input| serde_json::from_str::<Value>(input).ok())
+        .as_ref(),
+      &approval.title,
+    )),
+    ToolKind::Fetch | ToolKind::Other | ToolKind::Search | ToolKind::Think => {
+      None
+    }
+  }
 }

@@ -706,6 +706,14 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
 
   stage.emit(
     Event::ApprovalRequested {
+      detail: ToolDetail {
+        input: Some(
+          json!({"command": "cargo test -p mikage-server --test reconnect"})
+            .to_string(),
+        ),
+        kind: ToolKind::Execute,
+        ..ToolDetail::default()
+      },
       id: ApprovalId::generate(),
       input: false,
       options: approvals(),

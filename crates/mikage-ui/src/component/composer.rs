@@ -11,19 +11,9 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 
   let running = thread.and_then(|thread| s.running(thread));
 
-  let pending = thread.and_then(|thread| s.pending(thread));
+  let strip = worktree(s, theme).or_else(|| notice(s, theme));
 
-  let shown = s.approval().is_some();
-
-  let strip = match (shown, pending) {
-    (false, Some(_)) => Some(held(theme)),
-    _ => worktree(s, theme).or_else(|| notice(s, theme)),
-  };
-
-  let face = match pending.filter(|_| shown) {
-    Some((id, data)) => approval::approval(s, theme, id, data, now),
-    None => editor(s, theme, running, now),
-  };
+  let face = editor(s, theme, running, now);
 
   let mut card = col()
     .key("composer-card")
@@ -37,9 +27,11 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     card = card.child(strip).child(hairline(p.line));
   }
 
+  let docked = menu(s, theme).or_else(|| question(s, theme));
+
   col()
     .w_full()
-    .children(menu(s, theme))
+    .children(docked)
     .children(thread.and_then(|thread| queued(s, theme, thread)))
     .child(card.child(face))
     .children(thread.is_none().then(|| options(s, theme)))
@@ -117,10 +109,16 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let draft = !s.composer.text.trim().is_empty();
 
-  let placeholder = if s.offline() {
-    "Offline. Your draft is kept."
-  } else {
-    PLACEHOLDER
+  let pending = s.thread().and_then(|thread| s.pending(thread));
+
+  let question = s.question().map(|(id, approval)| (id, approval.input));
+
+  let placeholder = match (s.offline(), question, pending) {
+    (true, ..) => "Offline. Your draft is kept.",
+    (false, Some((_, true)), ..) => "Type your answer",
+    (false, Some((_, false)), ..) => "Choose an option above",
+    (false, None, Some(_)) => "Send feedback to decline this request",
+    (false, None, None) => PLACEHOLDER,
   };
 
   let attachments = (!s.attachments.is_empty()).then(|| {
@@ -188,15 +186,25 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .on_edit(|s: &mut State| &mut s.composer)
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
+  let answering = question.is_some_and(|(_, input)| input);
+
   let state = if s.offline() {
     SendState::Empty
   } else {
     SendState::new(
-      draft,
+      draft && !answering,
       running.is_some(),
       running.is_some_and(|run| s.stopping(run, now)),
     )
   };
+
+  let submit = question.filter(|(_, input)| *input).map(|(id, _)| {
+    Button::new(format!("question-{id}/submit"), "Submit")
+      .variant(ButtonVariant::Primary)
+      .size(ButtonSize::Sm)
+      .build(theme)
+      .on_press(|s: &mut State| s.submit(false))
+  });
 
   col()
     .key("composer-editor")
@@ -221,6 +229,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .children((!cfg!(target_arch = "wasm32")).then(|| attach(theme)))
         .child(el().key("toolbar-spacer").grow(1.0))
         .child(picker::picker(s, theme))
+        .children(submit)
         .children(s.thread().and_then(|_| {
           permissions::permissions(
             s,
@@ -230,30 +239,6 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
           )
         }))
         .child(send(theme, state, running, s.send_key).key("send")),
-    )
-}
-
-fn held(theme: &Theme) -> El {
-  let p = theme.palette;
-
-  row()
-    .key("strip")
-    .w_full()
-    .h(32.0)
-    .pl(14.0)
-    .pr(space::SPACE_1)
-    .gap(space::SPACE_2)
-    .center_y()
-    .child(status_glyph::status_glyph(theme, Status::NeedsYou))
-    .child(text("Waiting for you").font(typography::UI).color(p.ink))
-    .child(el().grow(1.0))
-    .child(
-      Button::new("review", "Review")
-        .size(ButtonSize::Sm)
-        .variant(ButtonVariant::Quiet)
-        .keys(&["⌘", "⇧", "A"])
-        .build(theme)
-        .on_press(|s: &mut State| s.review = true),
     )
 }
 
@@ -494,6 +479,31 @@ fn options(s: &State, theme: &Theme) -> El {
       typography::UI,
       p.ink_tertiary,
     ))
+}
+
+fn question(s: &State, theme: &Theme) -> Option<El> {
+  const OVERLAP: f32 = 17.0;
+
+  let p = theme.palette;
+
+  let (id, approval) = s.question()?;
+
+  Some(
+    col()
+      .key("question")
+      .w_full()
+      .px(space::SPACE_3)
+      .mb(-OVERLAP)
+      .child(
+        col()
+          .w_full()
+          .pb(OVERLAP)
+          .corners([radius::XL, radius::XL, 0.0, 0.0])
+          .fill(p.surface_raised)
+          .elevate(&shadow::pop(theme.dark))
+          .child(approval::question(s, theme, id, approval, false)),
+      ),
+  )
 }
 
 fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {

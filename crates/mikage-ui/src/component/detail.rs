@@ -21,7 +21,7 @@ pub(crate) enum Detail {
 }
 
 impl Detail {
-  fn command(input: Option<&Value>, title: &str) -> String {
+  pub(crate) fn command(input: Option<&Value>, title: &str) -> String {
     match input.and_then(|input| input.get("command")) {
       Some(Value::String(command)) => command.clone(),
       Some(Value::Array(words)) => {

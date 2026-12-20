@@ -39,6 +39,7 @@ impl State {
         };
       }
       Event::ApprovalRequested {
+        detail,
         id,
         input,
         options,
@@ -52,11 +53,18 @@ impl State {
 
         self.running_session(*session)?;
 
+        let run = self.runs.iter().find(|(_, run)| {
+          run.session == Some(*session) && run.state == RunState::Running
+        });
+
         self.approvals.insert(
           *id,
           Approval {
+            detail: detail.clone(),
+            index: run.map_or(0, |(_, run)| run.transcript.items().len()),
             input: *input,
             options: options.clone(),
+            run: run.map(|(id, _)| *id),
             session: *session,
             state: ApprovalState::Pending,
             title: title.clone(),
@@ -1025,6 +1033,11 @@ mod tests {
   impl Ids {
     fn approval_requested(&self) -> Event {
       Event::ApprovalRequested {
+        detail: ToolDetail {
+          input: Some("foo".into()),
+          kind: ToolKind::Execute,
+          ..ToolDetail::default()
+        },
         id: self.approval,
         input: false,
         options: vec![Self::option()],
@@ -1231,6 +1244,11 @@ mod tests {
       ids.thread_created(),
       ids.session_started(),
       ids.run_started(),
+      Event::ItemUpdated {
+        index: 0,
+        item: Item::Message { text: "foo".into() },
+        run: ids.run,
+      },
       ids.approval_requested(),
     ] {
       state.apply(&event).unwrap();
@@ -1284,8 +1302,15 @@ mod tests {
         approvals: [(
           ids.approval,
           Approval {
+            detail: ToolDetail {
+              input: Some("foo".into()),
+              kind: ToolKind::Execute,
+              ..ToolDetail::default()
+            },
+            index: 1,
             input: false,
             options: vec![Ids::option()],
+            run: Some(ids.run),
             session: ids.session,
             state: ApprovalState::Resolved {
               response: ApprovalResponse::Selected {
@@ -1369,6 +1394,42 @@ mod tests {
           },
         )]
         .into(),
+      },
+    );
+  }
+
+  #[test]
+  fn approval_outside_run() {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    for event in [
+      ids.project_created(),
+      ids.thread_created(),
+      ids.session_started(),
+      ids.run_started(),
+      ids.run_completed(),
+      ids.approval_requested(),
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      state.approvals()[&ids.approval],
+      Approval {
+        detail: ToolDetail {
+          input: Some("foo".into()),
+          kind: ToolKind::Execute,
+          ..ToolDetail::default()
+        },
+        index: 0,
+        input: false,
+        options: vec![Ids::option()],
+        run: None,
+        session: ids.session,
+        state: ApprovalState::Pending,
+        title: "baz".into(),
       },
     );
   }

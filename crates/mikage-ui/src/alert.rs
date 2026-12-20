@@ -168,6 +168,7 @@ mod tests {
     case(
       &model,
       &Event::ApprovalRequested {
+        detail: ToolDetail::default(),
         id: ApprovalId::generate(),
         input: false,
         options: Vec::new(),

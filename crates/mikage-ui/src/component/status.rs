@@ -138,6 +138,7 @@ mod tests {
       apply(
         &mut state,
         Event::ApprovalRequested {
+          detail: ToolDetail::default(),
           id: approval,
           input: false,
           options: Vec::new(),

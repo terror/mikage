@@ -49,13 +49,9 @@ impl AcpSession {
           Some(Incoming::Permission(permission)) => {
             let request = ApprovalId::generate();
 
-            let title = permission
-              .request
-              .tool_call
-              .fields
-              .title
-              .clone()
-              .unwrap_or_default();
+            let fields = permission.request.tool_call.fields.clone();
+
+            let title = fields.title.clone().unwrap_or_default();
 
             let options = permission
               .request
@@ -69,6 +65,7 @@ impl AcpSession {
 
             events
               .send(ProviderEvent::RequestOpened {
+                detail: fields.normalize(),
                 input: false,
                 options,
                 request,
