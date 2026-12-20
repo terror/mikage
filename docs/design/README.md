@@ -619,7 +619,7 @@ happened, closed by default, and its detail opens under it.
 | Trailing | duration in `mono-sm` `ink.tertiary` (live: ticking via `live_text` **[ok]**); chevron on hover when there is detail |
 
 Glyph by kind: read = eye, edit = pencil, run = terminal, search = magnifier, fetch = globe,
-other = small square. **[protocol]** the protocol carries title and status only; until it
+other = wrench; a group of mixed tools takes the glyph of its first kind, else the wrench. **[protocol]** the protocol carries title and status only; until it
 carries ACP's tool kind, infer the kind from the title's first word.
 
 States, from `ToolCallStatus`:

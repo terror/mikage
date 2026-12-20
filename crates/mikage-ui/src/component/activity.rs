@@ -34,7 +34,7 @@ impl Activity {
     } else if self.fetches > 0 {
       &glyph::GLOBE
     } else {
-      &glyph::SQUARE
+      &glyph::WRENCH
     }
   }
 

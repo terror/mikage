@@ -276,12 +276,6 @@ pub(crate) static SPLIT_STACKED: Icon = Icon {
   body: r#"<path d="M5 8V5C5 3.9 5.9 3 7 3H17C18.1 3 19 3.9 19 5V8M19 16V19C19 20.1 18.1 21 17 21H7C5.9 21 5 20.1 5 19V16M4 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-pub(crate) static SQUARE: Icon = Icon {
-  name: "mikage-square",
-  view: 16.0,
-  body: r#"<path d="M5 4.5H11C11.28 4.5 11.5 4.72 11.5 5V11C11.5 11.28 11.28 11.5 11 11.5H5C4.72 11.5 4.5 11.28 4.5 11V5C4.5 4.72 4.72 4.5 5 4.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
 pub(crate) static SUN: Icon = Icon {
   name: "mikage-sun",
   view: 24.0,

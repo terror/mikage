@@ -337,7 +337,7 @@ fn list(theme: &Theme, drawer: &Drawer) -> El {
       .any(|terminal| terminal.id == drawer.active);
 
     let glyph = match (group.terminals.len() > 1, group.split) {
-      (false, _) => &glyph::SQUARE,
+      (false, _) => &glyph::TERMINAL,
       (true, Split::SideBySide) => &glyph::SPLIT_SIDE,
       (true, Split::Stacked) => &glyph::SPLIT_STACKED,
     };
