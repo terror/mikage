@@ -8,7 +8,7 @@ use {
   clap::Parser,
   mikage_client::{Client, Feed, Subscription},
   mikage_mcp::{Caller, Credentials, Listener},
-  mikage_orchestration::{Orchestrator, ToolServer},
+  mikage_orchestration::{Orchestrator, Timing, ToolServer},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
     Event, Exposure, HarnessName, Item, Notification, Probe, ProjectId, Run,

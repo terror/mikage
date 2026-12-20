@@ -34,20 +34,7 @@ impl Fixture {
     }
   }
 
-  pub async fn wait(&self, predicate: impl FnMut(&State) -> bool) -> State {
-    tokio::time::timeout(
-      Self::DEADLINE,
-      self.orchestrator.state().wait_for(predicate),
-    )
-    .await
-    .expect("timed out waiting for state")
-    .unwrap()
-    .clone()
-  }
-}
-
-impl Default for Fixture {
-  fn default() -> Self {
+  pub fn new(timing: Timing) -> Self {
     let dir = TempDir::new().unwrap();
 
     let root =
@@ -100,6 +87,7 @@ impl Default for Fixture {
           )],
         ),
       ],
+      timing,
     )
     .unwrap();
 
@@ -109,6 +97,23 @@ impl Default for Fixture {
       data,
       repository,
     }
+  }
+
+  pub async fn wait(&self, predicate: impl FnMut(&State) -> bool) -> State {
+    tokio::time::timeout(
+      Self::DEADLINE,
+      self.orchestrator.state().wait_for(predicate),
+    )
+    .await
+    .expect("timed out waiting for state")
+    .unwrap()
+    .clone()
+  }
+}
+
+impl Default for Fixture {
+  fn default() -> Self {
+    Self::new(Timing::default())
   }
 }
 

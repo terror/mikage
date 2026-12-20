@@ -20,6 +20,7 @@ impl Serve {
       data,
       Drivers::new(&group),
       HarnessConfig::load(data)?,
+      Timing::default(),
     )?;
 
     orchestrator.probe();

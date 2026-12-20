@@ -13,6 +13,7 @@ struct Inner {
   state: watch::Sender<State>,
   store: Mutex<Store>,
   streams: Mutex<HashMap<RunId, Stream>>,
+  timing: Timing,
   tools: OnceLock<Arc<dyn ToolServer>>,
   waiting: Mutex<HashSet<TaskId>>,
 }
@@ -20,13 +21,9 @@ struct Inner {
 impl Orchestrator {
   const ANSWER: usize = 8000;
 
-  const ATTEMPTS: u32 = 5;
-
   const CHECKPOINTS: &str = "refs/mikage/checkpoints";
 
   const DATABASE: &str = "mikage.db";
-
-  const FLUSH: Duration = Duration::from_secs(2);
 
   const LOGS: &str = "logs";
 
@@ -35,8 +32,6 @@ impl Orchestrator {
   const MAX_DEPTH: usize = 2;
 
   const NOTICE_CAPACITY: usize = 1024;
-
-  const POLL: Duration = Duration::from_secs(1);
 
   const WORKTREES: &str = "worktrees";
 
@@ -94,11 +89,6 @@ impl Orchestrator {
       events: vec![event],
       ..Commit::default()
     })
-  }
-
-  fn backoff(attempts: u32) -> Option<Duration> {
-    (attempts + 1 < Self::ATTEMPTS)
-      .then(|| Duration::from_millis(100 << attempts))
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
@@ -1119,6 +1109,7 @@ impl Orchestrator {
     data: &Utf8Path,
     driver: impl Driver,
     harnesses: Vec<Harness>,
+    timing: Timing,
   ) -> Result<Self> {
     let logs = data.join(Self::LOGS);
 
@@ -1141,6 +1132,7 @@ impl Orchestrator {
       state,
       store: Mutex::new(store),
       streams: Mutex::default(),
+      timing,
       tools: OnceLock::new(),
       waiting: Mutex::default(),
     }));
@@ -1194,7 +1186,7 @@ impl Orchestrator {
     let retry = effect
       .as_ref()
       .is_ok_and(Effect::retryable)
-      .then(|| Self::backoff(claim.attempts))
+      .then(|| self.0.timing.backoff(claim.attempts))
       .flatten();
 
     let result = match (outcome, retry) {
@@ -1908,7 +1900,7 @@ impl Orchestrator {
     mut events: mpsc::UnboundedReceiver<ProviderEvent>,
     session: Arc<dyn Session>,
   ) {
-    let mut flush = tokio::time::interval(Self::FLUSH);
+    let mut flush = tokio::time::interval(self.0.timing.flush);
 
     loop {
       let event = tokio::select! {
@@ -2089,13 +2081,13 @@ impl Orchestrator {
           tokio::spawn(self.clone().perform(claim));
         }
         Ok(None) => {
-          tokio::time::timeout(Self::POLL, self.0.notify.notified())
+          tokio::time::timeout(self.0.timing.poll, self.0.notify.notified())
             .await
             .ok();
         }
         Err(error) => {
           eprintln!("error: failed to claim effect: {error}");
-          tokio::time::sleep(Self::POLL).await;
+          tokio::time::sleep(self.0.timing.poll).await;
         }
       }
     }
@@ -2389,12 +2381,16 @@ mod tests {
 
     drop(store);
 
-    let state =
-      Orchestrator::open(data, mikage_provider_acp::Acp::default(), Vec::new())
-        .unwrap()
-        .state()
-        .borrow()
-        .clone();
+    let state = Orchestrator::open(
+      data,
+      mikage_provider_acp::Acp::default(),
+      Vec::new(),
+      Timing::default(),
+    )
+    .unwrap()
+    .state()
+    .borrow()
+    .clone();
 
     assert_eq!(
       state.runs()[&run].state,
@@ -2458,12 +2454,17 @@ mod tests {
 
     tokio::time::timeout(
       Duration::from_secs(5),
-      Orchestrator::open(data, mikage_provider_acp::Acp::default(), Vec::new())
-        .unwrap()
-        .state()
-        .wait_for(|state| {
-          state.threads()[&thread].worktree_state == WorktreeState::Ready
-        }),
+      Orchestrator::open(
+        data,
+        mikage_provider_acp::Acp::default(),
+        Vec::new(),
+        Timing::default(),
+      )
+      .unwrap()
+      .state()
+      .wait_for(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      }),
     )
     .await
     .unwrap()
@@ -2761,13 +2762,7 @@ mod tests {
       .close_thread(CommandId::generate(), thread)
       .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while worktree.exists() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
-    })
-    .await
-    .unwrap();
+    fixture.wait(|_| !worktree.exists()).await;
 
     let state = orchestrator.state().borrow().clone();
 
@@ -3010,13 +3005,7 @@ mod tests {
       .close_thread(CommandId::generate(), thread)
       .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while !references().is_empty() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
-    })
-    .await
-    .unwrap();
+    fixture.wait(|_| references().is_empty()).await;
   }
 
   #[tokio::test]
@@ -4335,22 +4324,6 @@ mod tests {
       .await;
   }
 
-  #[test]
-  fn backoff() {
-    #[track_caller]
-    fn case(attempts: u32, expected: Option<u64>) {
-      assert_eq!(
-        Orchestrator::backoff(attempts),
-        expected.map(Duration::from_millis),
-      );
-    }
-
-    case(0, Some(100));
-    case(1, Some(200));
-    case(3, Some(800));
-    case(4, None);
-  }
-
   #[tokio::test]
   async fn crash() {
     let fixture = Fixture::default();
@@ -4409,6 +4382,7 @@ mod tests {
           r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
         )],
       )],
+      Timing::default(),
     )
     .unwrap();
 
@@ -4475,7 +4449,10 @@ mod tests {
 
   #[tokio::test]
   async fn retry() {
-    let fixture = Fixture::default();
+    let fixture = Fixture::new(Timing {
+      backoff: Duration::from_millis(1),
+      ..Timing::default()
+    });
 
     let orchestrator = &fixture.orchestrator;
 
@@ -4486,10 +4463,10 @@ mod tests {
 
     std::fs::remove_dir_all(&fixture.repository).unwrap();
 
-    let start = std::time::Instant::now();
+    let command = CommandId::generate();
 
     let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
+      .create_thread(command, project, "foo", None)
       .await
       .unwrap();
 
@@ -4497,7 +4474,16 @@ mod tests {
       .wait(|state| !state.threads()[&thread].worktree_state.pending())
       .await;
 
-    assert!(start.elapsed() >= Duration::from_millis(1500));
+    assert_eq!(
+      orchestrator
+        .0
+        .store
+        .lock()
+        .unwrap()
+        .attempts(command)
+        .unwrap(),
+      [Timing::ATTEMPTS - 1],
+    );
 
     assert_eq!(
       state.threads()[&thread].worktree_state,
@@ -4513,7 +4499,10 @@ mod tests {
 
   #[tokio::test]
   async fn stream_flushes_new_items() {
-    let fixture = Fixture::default();
+    let fixture = Fixture::new(Timing {
+      flush: Duration::from_hours(1),
+      ..Timing::default()
+    });
 
     let (thread, _) = delegation(&fixture, "foo", "foo").await;
 
@@ -4528,17 +4517,9 @@ mod tests {
       )
       .unwrap();
 
-    let state = tokio::time::timeout(
-      Duration::from_secs(1),
-      fixture
-        .orchestrator
-        .state()
-        .wait_for(|state| !state.runs()[&run].transcript.items().is_empty()),
-    )
-    .await
-    .unwrap()
-    .unwrap()
-    .clone();
+    let state = fixture
+      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
+      .await;
 
     assert_eq!(
       state.runs()[&run].transcript,

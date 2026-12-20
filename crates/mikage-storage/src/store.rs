@@ -66,6 +66,19 @@ impl Store {
     )
   }
 
+  pub fn attempts(&self, command: CommandId) -> Result<Vec<u32>> {
+    self
+      .connection
+      .prepare(
+        "SELECT attempts FROM outbox WHERE command_id = ?1 ORDER BY rowid",
+      )
+      .context(error::Outbox)?
+      .query_map([command.to_string()], |row| row.get(0))
+      .context(error::Outbox)?
+      .collect::<rusqlite::Result<Vec<u32>>>()
+      .context(error::Outbox)
+  }
+
   pub fn claim(&mut self, now: Timestamp) -> Result<Option<Claim>> {
     self
       .connection
@@ -517,6 +530,8 @@ mod tests {
     assert_eq!(claim(&mut store, 4), None);
 
     assert_eq!(claim(&mut store, 5), Some(("foo".into(), 1)));
+
+    assert_eq!(store.attempts(command).unwrap(), [1, 0, 0]);
 
     store
       .commit(

@@ -41,7 +41,7 @@ pub use self::fixture::Fixture;
 
 pub use self::{
   delegation::Delegation, error::Error, notice::Notice,
-  orchestrator::Orchestrator, subscription::Subscription,
+  orchestrator::Orchestrator, subscription::Subscription, timing::Timing,
   tool_server::ToolServer, worktree::Worktree,
 };
 
@@ -57,6 +57,7 @@ mod repository;
 mod setup;
 mod stream;
 mod subscription;
+mod timing;
 mod tool_server;
 mod worktree;
 

@@ -370,8 +370,8 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::outbox`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
-- `crates/mikage-orchestration/src/orchestrator.rs::retry`
-- `crates/mikage-orchestration/src/orchestrator.rs::backoff`
+- `crates/mikage-orchestration/src/orchestrator.rs::retry` (counts the attempts)
+- `crates/mikage-orchestration/src/timing.rs::backoff`
 - `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
 
 **`server.harness-config`** Configure harnesses.
