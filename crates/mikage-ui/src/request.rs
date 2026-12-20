@@ -25,7 +25,7 @@ pub(crate) enum Request {
     project: ProjectId,
     prompt: Prompt,
   },
-  Diff(ThreadId),
+  Diff(ThreadId, DiffOptions),
   Files(ProjectId, Option<ThreadId>),
   Open(Utf8PathBuf),
   Pin {

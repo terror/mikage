@@ -63,8 +63,9 @@ impl Socket {
           .send(thread, harness, &prompt.text, prompt.attachments)
           .await?;
       }
-      Request::Diff(thread) => {
-        outbox.send(Message::Diff(thread, client.diff(thread).await?));
+      Request::Diff(thread, options) => {
+        let files = client.diff(thread, options.clone()).await?;
+        outbox.send(Message::Diff(thread, options, files));
       }
       Request::Files(project, thread) => {
         let files = client.files(project, thread).await?;

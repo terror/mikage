@@ -45,12 +45,12 @@ use {
   mikage_protocol::{
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, Attachment, CommitState, ConfigOption, ConfigValue,
-    Event, FileChange, FileDiff, HarnessName, Item, Notification, Origin,
-    PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, Record, Run, RunId,
-    RunState, SessionId, SessionState, SlashCommand, StopReason, Tail, Task,
-    TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Update,
-    WorktreeState,
+    DiffOptions, DiffScope, Event, FileChange, FileDiff, HarnessName, Item,
+    Notification, Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId,
+    Record, Run, RunId, RunState, SessionId, SessionState, SlashCommand,
+    StopReason, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
+    Timestamp, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
+    Update, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,

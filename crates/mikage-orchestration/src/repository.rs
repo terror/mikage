@@ -123,10 +123,12 @@ impl Repository {
   pub(crate) async fn diff(
     path: &Utf8Path,
     base: &str,
+    ignore_whitespace: bool,
   ) -> Result<Vec<FileDiff>> {
     let scratch = Self::scratch(path).await?;
 
-    let result = Self::scratch_diff(path, base, &scratch).await;
+    let result =
+      Self::scratch_diff(path, base, ignore_whitespace, &scratch).await;
 
     tokio::fs::remove_file(&scratch).await.ok();
 
@@ -191,6 +193,17 @@ impl Repository {
         .trim_end()
         .into(),
     )
+  }
+
+  pub(crate) async fn merge_base(
+    path: &Utf8Path,
+    base: &str,
+  ) -> Result<String> {
+    Self::git(path, &["merge-base", "--end-of-options", base, "HEAD"])
+      .await
+      .ok()
+      .map(|commit| commit.trim_end().to_owned())
+      .context(error::MergeBaseNotFound { base })
   }
 
   async fn output(
@@ -319,6 +332,7 @@ impl Repository {
   async fn scratch_diff(
     worktree: &Utf8Path,
     base: &str,
+    ignore_whitespace: bool,
     index: &Utf8Path,
   ) -> Result<Vec<FileDiff>> {
     const DIFF: [&str; 5] = [
@@ -331,11 +345,18 @@ impl Repository {
 
     Self::output(worktree, &["add", "-A"], Some(index)).await?;
 
-    let numstat = [DIFF.as_slice(), &["--numstat", "-z", base]].concat();
+    let whitespace = if ignore_whitespace {
+      &["--ignore-all-space"][..]
+    } else {
+      &[]
+    };
+
+    let numstat =
+      [DIFF.as_slice(), whitespace, &["--numstat", "-z", base]].concat();
 
     let numstat = Self::output(worktree, &numstat, Some(index)).await?;
 
-    let unified = [DIFF.as_slice(), &[base]].concat();
+    let unified = [DIFF.as_slice(), whitespace, &[base]].concat();
 
     let unified = Self::output(worktree, &unified, Some(index)).await?;
 
@@ -629,7 +650,7 @@ mod tests {
 
     std::fs::write(fixture.path.join("bar"), "baz\n").unwrap();
 
-    let files = Repository::diff(&fixture.path, base.trim_end())
+    let files = Repository::diff(&fixture.path, base.trim_end(), false)
       .await
       .unwrap();
 

@@ -37,6 +37,7 @@ pub enum Command {
     workspace: Workspace,
   },
   Diff {
+    options: DiffOptions,
     thread: ThreadId,
   },
   EndSession {

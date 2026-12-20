@@ -244,9 +244,9 @@ impl Stage {
         project,
         prompt,
       } => return self.create(base, config, harness, project, prompt, now),
-      Request::Diff(thread) => {
+      Request::Diff(thread, options) => {
         let diffs = self.diffs.get(&thread).cloned().unwrap_or_default();
-        self.outbox.send(Message::Diff(thread, diffs));
+        self.outbox.send(Message::Diff(thread, options, diffs));
       }
       Request::Files(project, thread) => {
         let files = script::FILES.map(String::from).to_vec();

@@ -22,7 +22,8 @@ pub use self::{
   attachment::Attachment, attachment_error::AttachmentError,
   auth_method::AuthMethod, client_message::ClientMessage, command::Command,
   command_id::CommandId, commit_state::CommitState,
-  config_option::ConfigOption, config_value::ConfigValue, event::Event,
+  config_option::ConfigOption, config_value::ConfigValue,
+  diff_options::DiffOptions, diff_scope::DiffScope, event::Event,
   exposure::Exposure, file_change::FileChange, file_diff::FileDiff,
   harness_name::HarnessName, harness_name_error::HarnessNameError, item::Item,
   notification::Notification, origin::Origin, plan_entry::PlanEntry,
@@ -58,6 +59,8 @@ mod command_id;
 mod commit_state;
 mod config_option;
 mod config_value;
+mod diff_options;
+mod diff_scope;
 mod event;
 mod exposure;
 mod file_change;

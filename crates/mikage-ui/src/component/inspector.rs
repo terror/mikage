@@ -16,6 +16,71 @@ const STAT: TextStyle = TextStyle::new(11.0, 400.0)
 
 pub(crate) const WIDTH: f32 = 540.0;
 
+fn base(s: &State, theme: &Theme, thread: ThreadId) -> El {
+  let p = theme.palette;
+
+  let options = s.diff.options.clone();
+
+  let branches = s
+    .model
+    .threads()
+    .get(&thread)
+    .and_then(|thread| s.branches.get(&thread.project))
+    .map_or(&[][..], |(branches, _)| branches.as_slice());
+
+  let menu = branches.iter().take(40).fold(
+    PopupMenu::new()
+      .item(
+        PopupItem::new("automatic", "Automatic")
+          .checked(options.base.is_none()),
+      )
+      .separator(),
+    |menu, branch| {
+      menu.item(
+        PopupItem::new(format!("ref-{branch}"), branch)
+          .checked(options.base.as_ref() == Some(branch)),
+      )
+    },
+  );
+
+  let label = options.base.clone().unwrap_or_else(|| "Automatic".into());
+
+  row()
+    .gap(space::SPACE_1)
+    .center_y()
+    .min_w(0.0)
+    .shrink()
+    .child(text("vs").font(typography::CAPTION).color(p.ink_secondary))
+    .child(
+      menu_button(
+        theme,
+        "inspector-base",
+        &label,
+        p.ink_secondary,
+        Color::TRANSPARENT,
+      )
+      .help(format!("Change comparison target. Currently {label}"))
+      .on_press(move |_: &mut State, tx: &mut Tx| {
+        let options = options.clone();
+
+        tx.popup_menu(
+          menu.clone(),
+          "inspector-base",
+          move |s: &mut State, picked, _| {
+            let Some(picked) = picked.map(ToString::to_string) else {
+              return;
+            };
+
+            s.compare(DiffOptions {
+              base: picked.strip_prefix("ref-").map(str::to_owned),
+              ..options.clone()
+            });
+          },
+        );
+      }),
+    )
+}
+
 fn file(s: &State, theme: &Theme, file: usize, collapsed: bool) -> El {
   let p = theme.palette;
 
@@ -189,6 +254,83 @@ fn look(theme: &Theme) -> DiffLook {
     .separator(p.surface_recessed)
 }
 
+fn menu_button(
+  theme: &Theme,
+  key: &str,
+  label: &str,
+  color: Color,
+  fill: Color,
+) -> El {
+  let p = theme.palette;
+
+  row()
+    .key(key.to_owned())
+    .h(24.0)
+    .px(7.0)
+    .gap(6.0)
+    .center_y()
+    .min_w(0.0)
+    .shrink()
+    .radius(radius::MD)
+    .fill(fill)
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(label.to_owned())
+    .child(
+      text(label.to_owned())
+        .font(typography::LABEL)
+        .color(color)
+        .truncate_fade()
+        .shrink()
+        .min_w(0.0),
+    )
+    .child(icon(&glyph::CHEVRON_DOWN, 14.0).color(color))
+}
+
+fn scope(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let options = s.diff.options.clone();
+
+  let menu = [
+    (DiffScope::Changes, "changes", "Changes"),
+    (DiffScope::Uncommitted, "uncommitted", "Uncommitted"),
+  ]
+  .into_iter()
+  .fold(PopupMenu::new(), |menu, (scope, id, name)| {
+    menu.item(PopupItem::new(id, name).checked(options.scope == scope))
+  });
+
+  let label = match options.scope {
+    DiffScope::Changes => "Changes",
+    DiffScope::Uncommitted => "Uncommitted",
+  };
+
+  menu_button(theme, "inspector-scope", label, p.ink, p.fill_hover)
+    .help(format!("Diff scope: {label}"))
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      let options = options.clone();
+
+      tx.popup_menu(
+        menu.clone(),
+        "inspector-scope",
+        move |s: &mut State, picked, _| {
+          let scope = match picked.map(ToString::to_string).as_deref() {
+            Some("changes") => DiffScope::Changes,
+            Some("uncommitted") => DiffScope::Uncommitted,
+            _ => return,
+          };
+
+          s.compare(DiffOptions {
+            scope,
+            ..options.clone()
+          });
+        },
+      );
+    })
+}
+
 fn tool(
   theme: &Theme,
   key: &str,
@@ -215,13 +357,16 @@ fn tool(
 fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
   let p = theme.palette;
 
-  let changes = s
-    .model
-    .threads()
-    .get(&thread)
-    .map_or(&[][..], |thread| thread.changes.as_slice());
+  let (additions, deletions) =
+    s.diff
+      .state
+      .files()
+      .iter()
+      .fold((0, 0), |(additions, deletions), file| {
+        (additions + file.additions(), deletions + file.deletions())
+      });
 
-  let (additions, deletions) = totals(changes);
+  let ignore_whitespace = s.diff.options.ignore_whitespace;
 
   let collapsed = !loaded || s.diff.collapsed();
 
@@ -263,24 +408,28 @@ fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
     .px(space::SPACE_2)
     .gap(space::SPACE_1)
     .center_y()
-    .child(
-      row()
-        .h(24.0)
-        .px(space::SPACE_2)
-        .center_y()
-        .radius(radius::MD)
-        .fill(p.fill_hover)
-        .child(text("Changes").font(typography::LABEL).color(p.ink)),
+    .child(scope(s, theme))
+    .children(
+      (s.diff.options.scope == DiffScope::Changes)
+        .then(|| base(s, theme, thread)),
     )
     .child(el().grow(1.0))
-    .child(
+    .children(loaded.then(|| {
       row()
         .key("inspector-stat")
         .gap(space::SPACE_1)
         .mr(space::SPACE_1)
-        .child(text(format!("+{additions}")).font(STAT).color(p.diff_add))
-        .child(text(format!("-{deletions}")).font(STAT).color(p.diff_del)),
-    )
+        .child(
+          text(format!("+{additions}"))
+            .font(STAT)
+            .color(p.diff_add),
+        )
+        .child(
+          text(format!("-{deletions}"))
+            .font(STAT)
+            .color(p.diff_del),
+        )
+    }))
     .child(
       tool(
         theme,
@@ -332,6 +481,25 @@ fn toolbar(s: &State, theme: &Theme, thread: ThreadId, loaded: bool) -> El {
       .on_press(|s: &mut State| {
         let wrap = s.diff.state.wrap();
         s.diff.state.set_wrap(!wrap);
+      }),
+    )
+    .child(
+      tool(
+        theme,
+        "inspector-whitespace",
+        &glyph::PILCROW,
+        if ignore_whitespace {
+          "Show whitespace changes"
+        } else {
+          "Hide whitespace changes"
+        },
+        ignore_whitespace,
+      )
+      .on_press(|s: &mut State| {
+        s.compare(DiffOptions {
+          ignore_whitespace: !s.diff.options.ignore_whitespace,
+          ..s.diff.options.clone()
+        });
       }),
     )
 }

@@ -97,8 +97,11 @@ pub(crate) fn inspector(s: &mut State) {
 
   s.inspector = Visibility::Shown;
 
+  let options = s.diff.options.clone();
+
   s.diff.load(
     thread,
+    &options,
     &[
       FileDiff {
         additions: 3,

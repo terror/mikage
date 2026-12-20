@@ -3,8 +3,8 @@ use {
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
     ApprovalId, ApprovalResponse, Attachment, BUILD, ClientMessage, Command,
-    CommandId, FileDiff, HarnessName, Notification, PID, ProjectId, Response,
-    RunId, ServerMessage, SessionId, ThreadId,
+    CommandId, DiffOptions, FileDiff, HarnessName, Notification, PID,
+    ProjectId, Response, RunId, ServerMessage, SessionId, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{

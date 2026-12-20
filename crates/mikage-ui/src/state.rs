@@ -367,6 +367,12 @@ impl State {
     self.request(Request::Rename { thread, title });
   }
 
+  pub(crate) fn compare(&mut self, options: DiffOptions) {
+    self.diff.options = options;
+
+    self.refresh();
+  }
+
   pub(crate) fn complete(&mut self, index: usize) -> bool {
     let text = &self.composer.text;
 
@@ -1015,8 +1021,14 @@ impl State {
       changed |= drawer.pump();
     }
 
+    let inspected = self
+      .thread()
+      .filter(|_| self.inspector == Visibility::Shown)
+      .and_then(|thread| self.model.threads().get(&thread))
+      .map(|thread| thread.project);
+
     if self.connection.is_some()
-      && let Some(project) = self.hero()
+      && let Some(project) = self.hero().or(inspected)
       && !self.branches.contains_key(&project)
     {
       self.list_branches(project);
@@ -1102,7 +1114,9 @@ impl State {
           self.error = None;
         }
       }
-      Message::Diff(thread, files) => self.diff.load(thread, &files),
+      Message::Diff(thread, options, files) => {
+        self.diff.load(thread, &options, &files);
+      }
       Message::Disconnected => {
         self.connection = None;
         self.offline = true;
@@ -1225,7 +1239,7 @@ impl State {
       return;
     };
 
-    self.request(Request::Diff(thread));
+    self.request(Request::Diff(thread, self.diff.options.clone()));
   }
 
   pub(crate) fn rename(&mut self, thread: ThreadId, place: Place, tx: &mut Tx) {
@@ -1767,6 +1781,29 @@ mod tests {
     assert_eq!(state.composer.text, "see @bar/foo.rs ");
 
     assert!(!state.complete(0));
+  }
+
+  #[test]
+  fn compare() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let requests = recorded(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let options = DiffOptions {
+      base: Some("foo".into()),
+      ignore_whitespace: false,
+      scope: DiffScope::Uncommitted,
+    };
+
+    state.compare(options.clone());
+
+    assert_eq!(state.diff.options, options);
+
+    assert_eq!(*requests.lock().unwrap(), [Request::Diff(thread, options)]);
   }
 
   #[test]

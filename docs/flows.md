@@ -1745,16 +1745,22 @@ Coverage:
 
 **`diff.files`** Fetch the full diff.
 
-Behaviour: `diff {thread}` answers `diff {files}`, each with `path`,
+Behaviour: `diff {options, thread}` answers `diff {files}`, each with `path`,
 `additions`, `deletions` (both 0 for binary files) and its `git diff` `patch`,
-in git's order, and refreshes `diff.changes`. A thread whose worktree no longer
-exists has no files.
+in git's order, and refreshes `diff.changes` (always from the default
+comparison). `options` has `scope` (`changes`: against the thread's base as in
+`diff.changes`, or against the merge base of `base` and `HEAD` when `base` names
+a ref; `uncommitted`: against `HEAD`) and `ignore_whitespace` (git's
+`--ignore-all-space`; a file whose only changes are whitespace is left out). A
+`base` with no common commit fails with ``no common commit between `REF` and
+HEAD``. A thread whose worktree no longer exists has no files.
 
 Verify: protocol `diff`; the app's diff panel (`app.inspector`).
 
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::diff`
+- `crates/mikage-orchestration/src/orchestrator.rs::diff_options`
 - `crates/mikage-orchestration/src/repository.rs::diff`
 
 Desktop app
@@ -2341,23 +2347,31 @@ Behaviour: ⌘D, `toggle-panel` (shown while the panel is hidden) and
 `details-changes` toggle `inspector` for the selected thread; its
 `close-inspector` hides it. It fetches `diff.files` when shown, when the
 selection changes, when the thread's changes change and on
-`inspector-refresh`. The `inspector-toolbar` shows `Changes`, the thread's
-`+A -D` (`inspector-stat`), `inspector-refresh`, `inspector-expand` (`Expand
-all files` while every file is collapsed, else `Collapse all files`),
-`inspector-stacked` and `inspector-split`, and `inspector-wrap` (on by
-default). `inspector-files` lists each file as a `change-PATH` row (chevron,
+`inspector-refresh`. The `inspector-toolbar` shows `inspector-scope` (a menu of
+`Changes` and `Uncommitted`), then, for `Changes`, `vs` and `inspector-base` (a
+menu of `Automatic`, the thread's base, and the project's branches and
+remotes), the shown diff's `+A -D` (`inspector-stat`), `inspector-refresh`,
+`inspector-expand` (`Expand all files` while every file is collapsed, else
+`Collapse all files`), `inspector-stacked` and `inspector-split`,
+`inspector-wrap` (on by default) and `inspector-whitespace` (`Show whitespace
+changes` while whitespace is ignored, the default). Changing the scope, base or
+whitespace refetches `diff.files` with those `options`; a response for other
+options is dropped. `inspector-files` lists each file as a `change-PATH` row (chevron,
 icon, path, `+N -N`), collapsed by default; pressing it toggles its hunks, and
 a file stays expanded across refreshes of the same thread. Unchanged lines fold
 to `N unmodified lines`; binary files read `Binary file not shown`; a thread
 without changes reads `No changes` (`inspector-empty`).
 
-Verify: `--scene inspector`; UI script: tap `inspector-split`,
+Verify: `--scene inspector`; UI script: tap `inspector-scope` and pick
+`uncommitted`, tap `inspector-split`,
 `inspector-expand` and `change-PATH`, then snap.
 
 Coverage:
 
 - `crates/mikage-ui/src/diff_panel.rs::load`
 - `crates/mikage-ui/src/diff_panel.rs::toggle_all`
+- `crates/mikage-ui/src/state.rs::compare`
+- `crates/mikage-ui/src/view.rs::inspector`
 
 **`app.terminal`** Run a shell in the thread's worktree.
 

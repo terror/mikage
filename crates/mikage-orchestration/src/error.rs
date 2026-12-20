@@ -70,6 +70,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     name: HarnessName,
   },
+  #[snafu(display("no common commit between `{base}` and HEAD"))]
+  MergeBaseNotFound {
+    backtrace: Option<Backtrace>,
+    base: String,
+  },
   #[snafu(display("thread `{id}` has no remote to push to"))]
   NoRemote {
     backtrace: Option<Backtrace>,

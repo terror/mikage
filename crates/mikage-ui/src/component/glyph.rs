@@ -162,6 +162,12 @@ pub(crate) static PENCIL: Icon = Icon {
   body: r#"<path d="M10.5 2.5L13.5 5.5L5.5 13.5H2.5V10.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static PILCROW: Icon = Icon {
+  name: "mikage-pilcrow",
+  view: 24.0,
+  body: r#"<path d="M13 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static PIN: Icon = Icon {
   name: "mikage-pin",
   view: 24.0,

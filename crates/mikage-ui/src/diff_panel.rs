@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct DiffPanel {
   pub(crate) expanded: BTreeSet<String>,
+  pub(crate) options: DiffOptions,
   pub(crate) state: DiffState,
   pub(crate) thread: Option<ThreadId>,
 }
@@ -14,6 +15,10 @@ impl Default for DiffPanel {
 
     Self {
       expanded: BTreeSet::new(),
+      options: DiffOptions {
+        ignore_whitespace: true,
+        ..DiffOptions::default()
+      },
       state,
       thread: None,
     }
@@ -25,7 +30,16 @@ impl DiffPanel {
     (0..self.state.files().len()).all(|file| self.state.collapsed(file))
   }
 
-  pub(crate) fn load(&mut self, thread: ThreadId, files: &[FileDiff]) {
+  pub(crate) fn load(
+    &mut self,
+    thread: ThreadId,
+    options: &DiffOptions,
+    files: &[FileDiff],
+  ) {
+    if *options != self.options {
+      return;
+    }
+
     if self.thread != Some(thread) {
       self.expanded.clear();
       self.thread = Some(thread);
@@ -105,17 +119,23 @@ mod tests {
 
     let thread = ThreadId::generate();
 
-    panel.load(thread, &[file("foo"), file("bar")]);
+    let options = panel.options.clone();
+
+    panel.load(thread, &options, &[file("foo"), file("bar")]);
 
     assert_eq!(collapsed(&panel), [true, true]);
 
     panel.toggle(1);
 
-    panel.load(thread, &[file("bar"), file("baz")]);
+    panel.load(thread, &options, &[file("bar"), file("baz")]);
 
     assert_eq!(collapsed(&panel), [false, true]);
 
-    panel.load(ThreadId::generate(), &[file("bar")]);
+    panel.load(ThreadId::generate(), &options, &[file("bar")]);
+
+    assert_eq!(collapsed(&panel), [true]);
+
+    panel.load(thread, &DiffOptions::default(), &[file("foo")]);
 
     assert_eq!(collapsed(&panel), [true]);
   }
@@ -124,7 +144,9 @@ mod tests {
   fn toggle_all() {
     let mut panel = DiffPanel::default();
 
-    panel.load(ThreadId::generate(), &[file("foo"), file("bar")]);
+    let options = panel.options.clone();
+
+    panel.load(ThreadId::generate(), &options, &[file("foo"), file("bar")]);
 
     panel.toggle_all();
 

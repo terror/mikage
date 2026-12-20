@@ -527,6 +527,50 @@ mod tests {
   }
 
   #[test]
+  fn inspector() {
+    let mut state = State::new();
+
+    scene::inspector(&mut state);
+
+    let project = state.project().unwrap();
+
+    state
+      .branches
+      .insert(project, (vec!["foo".into()], Some("foo".into())));
+
+    let mut runtime = runtime(state);
+
+    let pick = |runtime: &mut Runtime<State>, key: &str, id: &str| {
+      press(runtime, key);
+      runtime.resolve_popup(Some(id)).unwrap();
+      runtime.frame(1.0 / 60.0);
+    };
+
+    pick(&mut runtime, "inspector-scope", "uncommitted");
+
+    assert_eq!(runtime.find("inspector-base"), None);
+
+    pick(&mut runtime, "inspector-scope", "changes");
+
+    pick(&mut runtime, "inspector-base", "ref-foo");
+
+    press(&mut runtime, "inspector-whitespace");
+
+    assert_eq!(
+      runtime.state.diff.options,
+      DiffOptions {
+        base: Some("foo".into()),
+        ignore_whitespace: false,
+        scope: DiffScope::Changes,
+      },
+    );
+
+    pick(&mut runtime, "inspector-base", "automatic");
+
+    assert_eq!(runtime.state.diff.options.base, None);
+  }
+
+  #[test]
   fn now() {
     let mut state = State::new();
 

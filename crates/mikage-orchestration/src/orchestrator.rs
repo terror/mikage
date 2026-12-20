@@ -500,7 +500,11 @@ impl Orchestrator {
       - 1
   }
 
-  pub async fn diff(&self, thread: ThreadId) -> Result<Vec<FileDiff>> {
+  pub async fn diff(
+    &self,
+    thread: ThreadId,
+    options: &DiffOptions,
+  ) -> Result<Vec<FileDiff>> {
     let (worktree, base) = {
       let state = self.0.state.borrow();
 
@@ -519,8 +523,9 @@ impl Orchestrator {
       return Ok(Vec::new());
     }
 
-    let files =
-      Repository::diff(&worktree, base.as_deref().unwrap_or("HEAD")).await?;
+    let base = base.as_deref().unwrap_or("HEAD");
+
+    let files = Repository::diff(&worktree, base, false).await?;
 
     let uncommitted = Repository::dirty(&worktree).await?;
 
@@ -554,7 +559,19 @@ impl Orchestrator {
       })?;
     }
 
-    Ok(files)
+    if *options == DiffOptions::default() {
+      return Ok(files);
+    }
+
+    let base = match (options.scope, &options.base) {
+      (DiffScope::Changes, Some(base)) => {
+        Repository::merge_base(&worktree, base).await?
+      }
+      (DiffScope::Changes, None) => base.to_owned(),
+      (DiffScope::Uncommitted, _) => "HEAD".into(),
+    };
+
+    Repository::diff(&worktree, &base, options.ignore_whitespace).await
   }
 
   async fn dispatch(
@@ -620,8 +637,8 @@ impl Orchestrator {
           workspace,
         },
       ),
-      Command::Diff { thread } => Ok(Response::Diff {
-        files: self.diff(thread).await?,
+      Command::Diff { options, thread } => Ok(Response::Diff {
+        files: self.diff(thread, &options).await?,
       }),
       Command::EndSession { session } => {
         self.end_session(session).await?;
@@ -1390,7 +1407,9 @@ impl Orchestrator {
       let orchestrator = self.clone();
 
       tokio::spawn(async move {
-        if let Err(error) = orchestrator.diff(thread).await {
+        if let Err(error) =
+          orchestrator.diff(thread, &DiffOptions::default()).await
+        {
           eprintln!("failed to diff thread `{thread}`: {error}");
         }
       });
@@ -1515,7 +1534,7 @@ impl Orchestrator {
     self.append(Event::ThreadRewound { run, thread })?;
 
     if checkpoint.is_some() {
-      self.diff(thread).await?;
+      self.diff(thread, &DiffOptions::default()).await?;
     }
 
     Ok(())
@@ -3180,7 +3199,11 @@ mod tests {
     }
 
     assert_eq!(
-      orchestrator.diff(thread).await.unwrap()[0].patch,
+      orchestrator
+        .diff(thread, &DiffOptions::default())
+        .await
+        .unwrap()[0]
+        .patch,
       indoc! {"
         diff --git a/foo b/foo
         new file mode 100644
@@ -3190,6 +3213,142 @@ mod tests {
         @@ -0,0 +1 @@
         +bar
       "},
+    );
+  }
+
+  #[tokio::test]
+  async fn diff_options() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let worktree = fixture
+      .wait(|state| !state.threads()[&thread].worktree_state.pending())
+      .await
+      .threads()[&thread]
+      .worktree
+      .clone();
+
+    std::fs::write(
+      worktree.join("foo"),
+      "foo
+",
+    )
+    .unwrap();
+
+    for args in [&["add", "foo"][..], &["commit", "-q", "-m", "foo"]] {
+      assert!(
+        std::process::Command::new("git")
+          .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
+          .args(["-c", "commit.gpgsign=false"])
+          .args(args)
+          .current_dir(&worktree)
+          .status()
+          .unwrap()
+          .success()
+      );
+    }
+
+    std::fs::write(
+      worktree.join("foo"),
+      "foo 
+",
+    )
+    .unwrap();
+
+    std::fs::write(
+      worktree.join("bar"),
+      "bar
+",
+    )
+    .unwrap();
+
+    let paths = |options| async move {
+      orchestrator
+        .diff(thread, &options)
+        .await
+        .map(|files| {
+          files
+            .into_iter()
+            .map(|file| file.path)
+            .collect::<Vec<String>>()
+        })
+        .map_err(|error| error.to_string())
+    };
+
+    assert_eq!(paths(DiffOptions::default()).await.unwrap(), ["bar", "foo"]);
+
+    assert_eq!(
+      paths(DiffOptions {
+        ignore_whitespace: true,
+        ..DiffOptions::default()
+      })
+      .await
+      .unwrap(),
+      ["bar", "foo"],
+    );
+
+    assert_eq!(
+      paths(DiffOptions {
+        ignore_whitespace: true,
+        scope: DiffScope::Uncommitted,
+        ..DiffOptions::default()
+      })
+      .await
+      .unwrap(),
+      ["bar"],
+    );
+
+    assert_eq!(
+      paths(DiffOptions {
+        scope: DiffScope::Uncommitted,
+        ..DiffOptions::default()
+      })
+      .await
+      .unwrap(),
+      ["bar", "foo"],
+    );
+
+    assert_eq!(
+      paths(DiffOptions {
+        base: Some("HEAD".into()),
+        ignore_whitespace: true,
+        ..DiffOptions::default()
+      })
+      .await
+      .unwrap(),
+      ["bar"],
+    );
+
+    assert_eq!(
+      paths(DiffOptions {
+        base: Some("baz".into()),
+        ..DiffOptions::default()
+      })
+      .await
+      .unwrap_err(),
+      "no common commit between `baz` and HEAD",
+    );
+
+    assert_eq!(
+      orchestrator
+        .thread(thread)
+        .unwrap()
+        .changes
+        .into_iter()
+        .map(|change| change.path)
+        .collect::<Vec<String>>(),
+      ["bar", "foo"],
     );
   }
 
@@ -3278,7 +3437,10 @@ mod tests {
     );
 
     let changes = |thread, additions| async move {
-      orchestrator.diff(thread).await.unwrap();
+      orchestrator
+        .diff(thread, &DiffOptions::default())
+        .await
+        .unwrap();
 
       let Thread {
         changes,
@@ -3392,7 +3554,10 @@ mod tests {
 
     std::fs::write(worktree.join("bar"), "baz\n").unwrap();
 
-    orchestrator.diff(pushed).await.unwrap();
+    orchestrator
+      .diff(pushed, &DiffOptions::default())
+      .await
+      .unwrap();
 
     assert_eq!(
       orchestrator.thread(local).unwrap().changes,
