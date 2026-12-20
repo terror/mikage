@@ -75,7 +75,9 @@ logo's cheeks. In the working UI it means one thing only: *mikage needs you*.
    Every spring lands without a bounce.
 6. **Ink, not colour.** Every grey is one ink mixed into one ground. Status is told by shape,
    weight, motion and a word. The only hues: blush for attention, a muted red on the word and
-   glyph of a failure. No blue anywhere, including focus rings, links and selection.
+   glyph of a failure. The chrome (sidebar, header, panels, controls, focus rings, selection)
+   has no blue. The transcript is content, not chrome: it may use colour where colour carries
+   meaning, such as file links in `link`.
 7. **Chrome appears when reached for.** Timestamps, copy buttons, chevrons and row menus are
    revealed by hover or focus. At rest, a thread is just text.
 8. **Every action has a key, and the key is shown.** Keycaps sit next to the buttons they
@@ -201,12 +203,14 @@ One primary button per surface. The send button counts as the composer's primary
 | `blush.wash` | #ff8fa314 | #b52d570d | (same) | approval top wash, Now count pill fill |
 | `danger` | #f07a72 | #b8352d | something failed | the word "Failed", the failure cross, destructive menu items |
 | `danger.wash` | #f07a7214 | #b8352d0f | (same) | failed-run block, destructive hover |
+| `link` | #0d9ab4 | #0a7c91 | a file you can open | file links in agent prose |
 | `logo.cheek` | #ff8fa3 | #ff8fa3 | the logo | logo cheeks only |
 
 - Blush never marks "working", "selected", "focused", "new" or "success".
 - Success has no colour. A finished run is just a finished run.
-- Blue does not exist in mikage. Rune and rune-kit default to blue accents; every one of those
-  roles is overridden in `theme::kit` (see 16.3).
+- Blue does not exist in mikage's chrome. Rune and rune-kit default to blue accents; every one
+  of those roles is overridden in `theme::kit` (see 16.3). The transcript may use colour for
+  content, such as `link` on file links.
 
 ### 4.6 Diffs
 
@@ -261,8 +265,8 @@ Rules:
 - Markdown inside an answer: paragraphs 12 apart; h1 = `title`, h2 and h3 = `heading`, 20 above
   and 8 below; lists indent 20, items 4 apart; blockquote 2pt rule in `line.strong` with
   `ink.secondary` text; inline code `mono` at 0.85em on `ink` at 10%, `radius-xs`, padding
-  1×4; links in `ink` with a 1pt underline in `ink.tertiary`; links to local files in `ink`
-  at weight 500 with the same underline. All through `MarkdownStyle` builders **[ok]**.
+  1×4; links in `ink` with a 1pt underline in `ink.tertiary`; links to local files in `link`
+  at weight 500, underlined only on hover. All through `MarkdownStyle` builders **[ok]**.
 
 ## 6. Space, radius, lines and depth
 

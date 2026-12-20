@@ -57,7 +57,7 @@ pub(crate) fn answer(
     .diff_text(p.ink, p.ink_tertiary)
     .selection(p.selection);
 
-  let (ink, underline) = (p.ink, p.ink_tertiary);
+  let link = p.link;
 
   Markdown::new(source)
     .key(key)
@@ -65,8 +65,8 @@ pub(crate) fn answer(
     .link_style(move |url| {
       local(url).map(|_| {
         (
-          Span::new(0, 0).color(ink).weight(500.0),
-          LinkPaint::new().underline(underline),
+          Span::new(0, 0).color(link).weight(500.0),
+          LinkPaint::new().underline(link.alpha(0.4)),
         )
       })
     })
