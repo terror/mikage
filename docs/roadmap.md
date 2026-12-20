@@ -227,11 +227,18 @@ features land in, and choices that survive a restart.
 
 Features:
 
-- [Settings storage](parity.md#settings-shell): a settings record changed only by events,
-  with environment values and overrides keyed by project, projected by both
-  server and app (invariants 1 and 3). Done (`settings.configure`): the
-  default harness, per-harness option defaults and the provider re-check
-  interval.
+- [Settings storage](parity.md#settings-shell): one registry of settings for people, the
+  CLI and agents, designed in [configuration](configuration.md) as milestones C1
+  to C10. Done: C1, the registry in `mikage-protocol` (typed keys, a
+  definition per key, validation in `State::apply`, resolution with its
+  source) holding the default harness, per-harness option defaults and the
+  re-check interval (`settings.configure`); C2, `mikage config`
+  (`cli.config`). Left: C3, appearance, send key, diff options and the
+  editor (device scope) move from the app's `settings.json` to the log; C4,
+  the MCP `settings` and `configure` tools with an actor on every change;
+  C5, approvals for `Ask` keys, `agents.max-mode` among them; C6, panes
+  generated from the schema with a scope switcher, Reset and search; C8,
+  history and undo.
 - [Settings dialog](parity.md#settings-shell): nav groups and empty panes for Threads, Chat,
   Worktrees, Projects, Keybindings and Providers. Threads and Providers are
   done; left: nav groups and the other panes.
@@ -256,19 +263,24 @@ Features:
   beside `settings.json`; left: the model, options and base in each draft.
 - [Thread notifications](parity.md#general) and [Thread notification mode](parity.md#notifications-and-badges).
 
-Flows: add `settings.configure`; change `app.settings`, `app.picker`,
-`harness.config`, `app.composer.draft` and `app.notify`.
+Flows: add `settings.configure` and `cli.config` (done), `mcp.settings`,
+`mcp.configure`, `approval.configure` and `settings.undo`; change
+`app.settings`, `app.picker`, `harness.config`, `task.delegate`,
+`app.composer.draft` and `app.notify`.
 
-Stored: a `SettingsConfigured` event (or one per scope) and a
-`RuntimeMode` type (`Additive`). Device settings and drafts stay in the
-app's config directory, not the log.
+Stored: `setting-changed` replaced `settings-configured` (migration 14).
+New keys need no migration. C4 adds an actor to `setting-changed` and C5 an
+approval kind to `approval-requested` (`Events` migrations); a
+`RuntimeMode` type (`Additive`). Device settings live in the log under a
+device scope; layout state and drafts stay in the app's config directory.
 
-Tests: `State` tests for override resolution (project over environment over
-default); `Fixture` test that a new thread takes the saved default; UI unit
-tests for draft persistence and the send-key setting.
+Tests: per milestone in [configuration](configuration.md#milestones);
+`Fixture` test that a new thread takes the saved default; UI unit tests for
+draft persistence and the send-key setting.
 
-Parallel: settings storage first; then defaults, runtime modes and drafts in
-parallel. Drafts and the send shortcut need nothing from the server.
+Parallel: C1 first; then C2, C3, C4, runtime modes and drafts in parallel; C5
+after C4; C6 after C3. Drafts and the send shortcut need nothing from the
+server.
 
 Size: L.
 
@@ -293,15 +305,18 @@ Features:
 Flows: change `server.harness-config` and `harness.list`; add
 `harness.configure`.
 
-Stored: harness configuration moves into the log as events (or stays in
-`harnesses.toml` written by a command; decide before building).
-Either way, a new stored shape needs a sample and a migration.
+Stored: harness configuration moves into the log as `harness.NAME.*` keys
+(configuration C7): no new stored shape, since keys are strings. Secret
+environment values go to `DATA/secrets.json` (0600). `serve` refuses to
+start while `DATA/harnesses.toml` exists and names
+`mikage config import harnesses.toml`.
 
 Tests: `Fixture` test that adding a harness makes it probe and list without a
 restart; e2e test that `harnesses.toml` and in-app edits agree.
 
 Parallel: the add dialog and the instance card share one command; the
-welcome setup is UI only.
+welcome setup is UI only. Needs configuration C1 and C5 (`harness.NAME.*`
+keys are `Ask`).
 
 Size: L.
 
@@ -359,6 +374,8 @@ Features:
 - [Fork titles](parity.md#thread-titles) and the lineage rows in
   [Lifecycle rows](parity.md#layout-and-timeline-structure).
 - [Fresh session (/clear)](parity.md#session-lifecycle) and [/clear (fresh session)](parity.md#trigger-menus-mentions-pull-requests-commands-skills).
+- Optional: thread option choices become thread-scope setting keys
+  ([configuration](configuration.md#milestones) C9).
 
 Flows: add `thread.title`, `thread.fork` and `run.clear`; change
 `thread.rename` and `app.transcript`.
@@ -892,6 +909,8 @@ cost.
   [Layout widths](parity.md#appearance-and-themes), [Restore device defaults](parity.md#settings-shell),
   [Settings search](parity.md#settings-shell), [Keep awake while agents work](parity.md#maintenance-and-diagnostics),
   [Diagnostics](parity.md#maintenance-and-diagnostics), [Tools (MCP servers)](parity.md#agents-panes-brief).
+- Themes ([configuration](configuration.md#milestones) C10): [Theme gallery](parity.md#appearance-and-themes) and
+  [Theme editor](parity.md#appearance-and-themes) as `theme.*` setting keys, with the ink palette as the default.
 - Platform: [Thread scripting exit codes](parity.md#cli),
   [Server trace file and `trace summary`](parity.md#telemetry-privacy-and-diagnostics),
   [`<cli> doctor` repair](parity.md#persistence-and-migrations), [Reclaim database space](parity.md#persistence-and-migrations),
@@ -963,10 +982,9 @@ the first gap analysis on 2026-12-17, and each reason still holds.
   [Push notifications and Live Activities](parity.md#mobile-brief) and
   [Product usage telemetry](parity.md#telemetry-privacy-and-diagnostics). mikage is not a service
   ([vision](vision.md#what-mikage-is-not)).
-- **Themes**: [Theme gallery](parity.md#appearance-and-themes), [Theme editor](parity.md#appearance-and-themes) and
-  [Add theme: community search and file import](parity.md#appearance-and-themes). mikage has one
-  ink palette in light and dark ([vision](vision.md#what-mikage-is-not)),
-  although the spec ranks the gallery core.
+- **Community themes**: [Add theme: community search and file import](parity.md#appearance-and-themes)
+  needs a hosted catalogue. Palettes and colour overrides are settings
+  (milestone 23).
 - **Device simulators** ([Device surface](parity.md#right-panel-framework)): platform SDKs and a
   screen stream for a job that is not directing agents.
 - **Office, PDF and EPUB viewers** ([PDF viewer](parity.md#file-browser-and-file-viewereditor),

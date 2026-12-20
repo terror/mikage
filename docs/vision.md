@@ -56,6 +56,5 @@ What mikage is not
 - **Not an agent.** It never runs a model or a tool loop of its own.
 - **Not a service.** Everything runs on machines you own. No account, relay or
   cloud is needed to use it.
-- **Not a theme engine.** One ink palette in light and dark, chosen with care.
 - **Not backwards compatible.** It has no users yet, so the protocol and the
   app change freely. Only stored data is migrated forward.
