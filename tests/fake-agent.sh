@@ -107,6 +107,10 @@ start() {
       mcp "$argument"
       finish end_turn
       ;;
+    mode)
+      update "{\"sessionUpdate\":\"current_mode_update\",\"currentModeId\":\"$argument\"}"
+      finish end_turn
+      ;;
     tool)
       printf 'bar\n' > "$cwd/foo"
       update "{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"foo\",\"title\":\"Write foo\",\"kind\":\"edit\",\"status\":\"in_progress\",\"locations\":[{\"path\":\"$cwd/foo\"}],\"content\":[{\"type\":\"diff\",\"path\":\"$cwd/foo\",\"oldText\":null,\"newText\":\"bar\\n\"}]}"
@@ -143,6 +147,8 @@ while IFS= read -r line; do
       token=$(printf '%s\n' "$line" | sed -n 's/.*"Bearer \([^"]*\)".*/\1/p')
       if [ -n "${FAKE_AGENT_ERROR:-}" ]; then
         send "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":$FAKE_AGENT_ERROR}"
+      elif [ -n "${FAKE_AGENT_MODES:-}" ]; then
+        reply "$id" "{\"sessionId\":\"$session\",\"modes\":{\"currentModeId\":\"foo\",\"availableModes\":[{\"id\":\"foo\",\"name\":\"Foo\"},{\"id\":\"baz\",\"name\":\"Baz\"}]}}"
       else
         reply "$id" "{\"sessionId\":\"$session\",\"configOptions\":$(options foo)}"
       fi
@@ -153,6 +159,9 @@ while IFS= read -r line; do
       ;;
     session/set_config_option)
       reply "$id" "{\"configOptions\":$(options "$(field value)")}"
+      ;;
+    session/set_mode)
+      reply "$id" '{}'
       ;;
     '')
       case $(field optionId) in

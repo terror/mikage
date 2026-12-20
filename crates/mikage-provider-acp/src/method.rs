@@ -35,3 +35,9 @@ impl Method for v1::SetSessionConfigOptionRequest {
 
   type Response = v1::SetSessionConfigOptionResponse;
 }
+
+impl Method for v1::SetSessionModeRequest {
+  const NAME: &'static str = AGENT_METHOD_NAMES.session_set_mode;
+
+  type Response = v1::SetSessionModeResponse;
+}

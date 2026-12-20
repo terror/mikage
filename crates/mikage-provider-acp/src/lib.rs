@@ -68,6 +68,8 @@ mod pending;
 mod permission;
 mod writer;
 
+type Modes = Arc<Mutex<Option<v1::SessionModeState>>>;
+
 type Permissions = Arc<Mutex<HashMap<ApprovalId, Permission>>>;
 
 type PromptFuture =

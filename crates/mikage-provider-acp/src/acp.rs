@@ -32,6 +32,23 @@ impl Acp {
     .collect()
   }
 
+  fn catalog(
+    options: Option<Vec<v1::SessionConfigOption>>,
+    modes: Option<v1::SessionModeState>,
+  ) -> (Vec<ConfigOption>, Option<v1::SessionModeState>) {
+    match options {
+      Some(options) => (options.normalize(), None),
+      None => (
+        modes
+          .clone()
+          .map(Normalize::normalize)
+          .into_iter()
+          .collect(),
+        modes,
+      ),
+    }
+  }
+
   pub async fn connect(
     &self,
     harness: &Harness,
@@ -75,6 +92,41 @@ impl Acp {
     })
   }
 
+  async fn inspect(&self, harness: &Harness) -> Result<Probe> {
+    let Connection {
+      mut agent,
+      auth,
+      version,
+      ..
+    } = self.connect(harness, Stdio::null()).await?;
+
+    let response = agent
+      .client
+      .request(v1::NewSessionRequest::new(std::env::temp_dir()))
+      .await;
+
+    agent.kill().await.ok();
+
+    let (options, status) = match response {
+      Ok(response) => (
+        Self::catalog(response.config_options, response.modes).0,
+        ProbeStatus::Ready,
+      ),
+      Err(error) if error.unauthenticated() => {
+        (Vec::new(), ProbeStatus::Unauthenticated)
+      }
+      Err(error) => return Err(error),
+    };
+
+    Ok(Probe {
+      auth,
+      message: None,
+      options,
+      status,
+      version,
+    })
+  }
+
   fn mcp(capabilities: &Capabilities, mcp: Mcp) -> v1::McpServer {
     if capabilities.contains(Capability::McpHttp) {
       return v1::McpServer::Http(
@@ -97,41 +149,6 @@ impl Acp {
   #[must_use]
   pub fn new(group: Arc<ProcessGroup>) -> Self {
     Self { group: Some(group) }
-  }
-
-  async fn inspect(&self, harness: &Harness) -> Result<Probe> {
-    let Connection {
-      mut agent,
-      auth,
-      version,
-      ..
-    } = self.connect(harness, Stdio::null()).await?;
-
-    let response = agent
-      .client
-      .request(v1::NewSessionRequest::new(std::env::temp_dir()))
-      .await;
-
-    agent.kill().await.ok();
-
-    let (options, status) = match response {
-      Ok(response) => (
-        response.config_options.unwrap_or_default().normalize(),
-        ProbeStatus::Ready,
-      ),
-      Err(error) if error.unauthenticated() => {
-        (Vec::new(), ProbeStatus::Unauthenticated)
-      }
-      Err(error) => return Err(error),
-    };
-
-    Ok(Probe {
-      auth,
-      message: None,
-      options,
-      status,
-      version,
-    })
   }
 
   async fn ready(&self, harness: Harness) -> Probe {
@@ -185,7 +202,7 @@ impl Acp {
         )
         .await
         .ok()
-        .map(|response| (resume, response.config_options)),
+        .map(|response| (resume, response.config_options, response.modes)),
       _ => None,
     };
 
@@ -193,7 +210,7 @@ impl Acp {
 
     let resumed = loaded.is_some();
 
-    let (native, options) = if let Some(loaded) = loaded {
+    let (native, options, modes) = if let Some(loaded) = loaded {
       loaded
     } else {
       let response = agent
@@ -201,15 +218,21 @@ impl Acp {
         .request(v1::NewSessionRequest::new(request.cwd).mcp_servers(servers))
         .await?;
 
-      (response.session_id.0.to_string(), response.config_options)
+      (
+        response.session_id.0.to_string(),
+        response.config_options,
+        response.modes,
+      )
     };
+
+    let (options, modes) = Self::catalog(options, modes);
 
     let (events, receiver) = mpsc::unbounded_channel();
 
     Ok(Opened {
       events: receiver,
       native: native.clone(),
-      options: options.unwrap_or_default().normalize(),
+      options,
       resumed,
       session: Box::new(AcpSession::spawn(
         agent,
@@ -219,6 +242,7 @@ impl Acp {
         instructions.filter(|_| {
           !resumed && request.harness.instructions == Instructions::Prompt
         }),
+        modes,
       )),
     })
   }
@@ -408,6 +432,70 @@ mod tests {
 
     case(Instructions::Prompt, ["qux echo", "echo"]).await;
     case(Instructions::Server, ["echo", "echo"]).await;
+  }
+
+  #[tokio::test]
+  async fn modes() {
+    let dir = TempDir::new().unwrap();
+
+    let option = |current: &str| ConfigOption {
+      category: Some("mode".into()),
+      current: current.into(),
+      id: "mode".into(),
+      name: "Mode".into(),
+      values: vec![
+        ConfigValue {
+          name: "Foo".into(),
+          value: "foo".into(),
+        },
+        ConfigValue {
+          name: "Baz".into(),
+          value: "baz".into(),
+        },
+      ],
+    };
+
+    let Opened {
+      mut events,
+      options,
+      session,
+      ..
+    } = Acp::default()
+      .open(OpenSession {
+        cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
+        harness: fake("FAKE_AGENT_MODES", "1"),
+        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+        mcp: None,
+        resume: None,
+      })
+      .await
+      .unwrap();
+
+    assert_eq!(options, [option("foo")]);
+
+    assert_eq!(
+      session
+        .configure("mode".into(), "baz".into())
+        .await
+        .unwrap(),
+      [option("baz")],
+    );
+
+    session
+      .start_turn(TurnInput {
+        attachments: Vec::new(),
+        handoff: None,
+        run: RunId::generate(),
+        text: "mode foo".into(),
+      })
+      .unwrap();
+
+    assert_eq!(
+      events.recv().await.unwrap(),
+      ProviderEvent::Configured {
+        options: vec![option("foo")],
+      },
+    );
   }
 
   #[tokio::test]

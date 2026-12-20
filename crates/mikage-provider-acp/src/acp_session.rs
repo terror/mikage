@@ -5,6 +5,7 @@ pub(crate) struct AcpSession {
   capabilities: Capabilities,
   client: Client,
   interrupts: mpsc::UnboundedSender<RunId>,
+  modes: Modes,
   permissions: Permissions,
   stop: Mutex<Option<oneshot::Sender<()>>>,
   task: Mutex<Option<JoinHandle<()>>>,
@@ -30,11 +31,13 @@ impl AcpSession {
     mut agent: Agent,
     acp: v1::SessionId,
     mut channels: Channels,
-    events: mpsc::UnboundedSender<ProviderEvent>,
     permissions: Permissions,
+    modes: Modes,
     mut instructions: Option<String>,
     images: bool,
   ) {
+    let events = channels.events.clone();
+
     let mut pending = None::<(RunId, PromptFuture)>;
 
     let mut interrupted = None::<RunId>;
@@ -83,6 +86,15 @@ impl AcpSession {
               v1::SessionUpdate::ConfigOptionUpdate(update) => {
                 Some(ProviderEvent::Configured {
                   options: update.config_options.normalize(),
+                })
+              }
+              v1::SessionUpdate::CurrentModeUpdate(update) => {
+                modes.lock().unwrap().as_mut().map(|modes| {
+                  modes.current_mode_id = update.current_mode_id;
+
+                  ProviderEvent::Configured {
+                    options: vec![modes.clone().normalize()],
+                  }
                 })
               }
               update => update
@@ -212,6 +224,7 @@ impl AcpSession {
     events: mpsc::UnboundedSender<ProviderEvent>,
     acp: v1::SessionId,
     instructions: Option<String>,
+    modes: Option<v1::SessionModeState>,
   ) -> Self {
     let (interrupts, interrupted) = mpsc::unbounded_channel();
 
@@ -221,18 +234,21 @@ impl AcpSession {
 
     let permissions = Permissions::default();
 
+    let modes = Arc::new(Mutex::new(modes));
+
     let client = agent.client.clone();
 
     let task = tokio::spawn(Self::pump(
       agent,
       acp.clone(),
       Channels {
+        events,
         interrupts: interrupted,
         stop: stopped,
         turns: turned,
       },
-      events,
       permissions.clone(),
+      modes.clone(),
       instructions,
       capabilities.contains(Capability::ImagePrompts),
     ));
@@ -242,6 +258,7 @@ impl AcpSession {
       capabilities,
       client,
       interrupts,
+      modes,
       permissions,
       stop: Mutex::new(Some(stop)),
       task: Mutex::new(Some(task)),
@@ -275,6 +292,29 @@ impl Session for AcpSession {
     value: String,
   ) -> BoxFuture<'_, mikage_provider::Result<Vec<ConfigOption>>> {
     Box::pin(async move {
+      let modes = self.modes.lock().unwrap().clone();
+
+      if let Some(mut modes) = modes {
+        self
+          .client
+          .request(v1::SetSessionModeRequest::new(
+            self.acp.clone(),
+            value.clone(),
+          ))
+          .await
+          .boxed()
+          .context(mikage_provider::error::Configure {
+            option: option.clone(),
+            value: value.clone(),
+          })?;
+
+        modes.current_mode_id = v1::SessionModeId::new(value);
+
+        *self.modes.lock().unwrap() = Some(modes.clone());
+
+        return Ok(vec![modes.normalize()]);
+      }
+
       let response = self
         .client
         .request(v1::SetSessionConfigOptionRequest::new(

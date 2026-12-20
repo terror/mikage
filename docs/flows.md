@@ -50,8 +50,10 @@ and the ACP adapter tests run it with `sh -c`, and the e2e and UI layers point
 harnesses at it. It answers `initialize`, `session/new` (reporting a `select`
 option `foo` with values `foo` and `baz`), `session/load`,
 `session/set_config_option` and `session/cancel`, and logs each method it
-receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result
-and `FAKE_AGENT_ERROR` makes `session/new` fail with that error. The first
+receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
+`FAKE_AGENT_ERROR` makes `session/new` fail with that error, and
+`FAKE_AGENT_MODES` makes `session/new` report session modes `foo` and `baz`
+instead of config options (answering `session/set_mode`). The first
 word of the prompt picks what it does:
 
 | Prompt | Agent does |
@@ -64,6 +66,7 @@ word of the prompt picks what it does:
 | `tool` | writes `bar` to `foo` in its working directory, reports an edit tool call with the diff, `end_turn` |
 | `commands` | reports slash command `foo` described `bar`, `end_turn` |
 | `config` | reports option `foo` set to `foo`, `end_turn` |
+| `mode MODE` | reports the current mode as MODE, `end_turn` |
 | `echo` | one message of every text block of the prompt joined by spaces, `end_turn` |
 | `flood N` | N messages `bar`, `end_turn` |
 | `link` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
@@ -1213,6 +1216,10 @@ Behaviour:
   session's current value is applied again.
 - Pi reports `model` (values `provider/model`), `thinking` and `mode` (`auto` or
   `manual`, see `harness.pi`).
+- An ACP agent that reports session modes but no config options gets one
+  option `mode` (category `mode`, named `Mode`) listing its modes; choosing a
+  value sends `session/set_mode`, and `current_mode_update` notifications
+  update it.
 
 Verify: `cli.thread-config`.
 
@@ -1221,6 +1228,7 @@ Coverage:
 - `tests/thread.rs::config`
 - `crates/mikage-orchestration/src/orchestrator.rs::configure`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-acp/src/acp.rs::modes`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-protocol/src/state.rs::apply`
 

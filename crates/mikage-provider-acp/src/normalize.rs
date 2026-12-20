@@ -97,6 +97,25 @@ impl Normalize<PlanStatus> for v1::PlanEntryStatus {
   }
 }
 
+impl Normalize<ConfigOption> for v1::SessionModeState {
+  fn normalize(self) -> ConfigOption {
+    ConfigOption {
+      category: Some("mode".into()),
+      current: self.current_mode_id.0.to_string(),
+      id: "mode".into(),
+      name: "Mode".into(),
+      values: self
+        .available_modes
+        .into_iter()
+        .map(|mode| ConfigValue {
+          name: mode.name,
+          value: mode.id.0.to_string(),
+        })
+        .collect(),
+    }
+  }
+}
+
 impl Normalize<StopReason> for v1::StopReason {
   fn normalize(self) -> StopReason {
     match self {
