@@ -301,20 +301,7 @@ fn failed(
         .child(icon(&glyph::CROSS, 14.0).color(p.danger))
         .child(text(title).font(typography::UI_STRONG).color(p.danger)),
     )
-    .child(
-      text(message.to_owned())
-        .font(typography::MONO)
-        .color(p.ink_secondary)
-        .wrap()
-        .selectable(true)
-        .w_full()
-        .max_h(160.0)
-        .px(space::SPACE_2_5)
-        .py(space::SPACE_2)
-        .radius(radius::MD)
-        .fill(p.surface_recessed)
-        .box_shadow(shadow::well(p.line)),
-    )
+    .child(well(theme, format!("run-{run}/error"), message.to_owned()))
     .child(
       row()
         .gap(space::SPACE_2)
@@ -594,6 +581,7 @@ fn markdown(
     .code_frame_key(frame)
     .selectable(true)
     .copy_source(true)
+    .wrap_anywhere(true)
 }
 
 fn lineage(
@@ -1127,6 +1115,8 @@ const LONG: usize = 16;
 
 const SHOWN: usize = 7;
 
+const WELL: f32 = 160.0;
+
 fn turns(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> Vec<El> {
   let threads = s.model.threads();
 
@@ -1207,6 +1197,30 @@ fn working(
         .build(theme)
         .on_press(move |s: &mut State| s.force_stop(id))
     }))
+}
+
+pub(crate) fn well(theme: &Theme, key: String, content: String) -> El {
+  let p = theme.palette;
+
+  col()
+    .key(key)
+    .w_full()
+    .max_h(WELL)
+    .radius(radius::MD)
+    .fill(p.surface_recessed)
+    .box_shadow(shadow::well(p.line))
+    .child(
+      text(content)
+        .font(typography::MONO)
+        .color(p.ink_secondary)
+        .wrap_anywhere()
+        .selectable(true)
+        .w_full()
+        .px(space::SPACE_2_5)
+        .py(space::SPACE_2),
+    )
+    .scroll(ScrollSpec::default())
+    .scroll_edge_fade(space::SPACE_6)
 }
 
 #[cfg(test)]

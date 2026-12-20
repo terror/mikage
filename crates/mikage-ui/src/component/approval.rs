@@ -24,18 +24,7 @@ pub(crate) fn approval(
   });
 
   let subject = subject(s, approval).map(|subject| {
-    text(subject)
-      .font(typography::MONO)
-      .color(p.ink_secondary)
-      .wrap()
-      .selectable(true)
-      .w_full()
-      .max_h(160.0)
-      .px(space::SPACE_2_5)
-      .py(space::SPACE_2)
-      .radius(radius::MD)
-      .fill(p.surface_recessed)
-      .box_shadow(shadow::well(p.line))
+    transcript::well(theme, format!("approval-{id}/subject"), subject)
   });
 
   let hint = (approval.detail.kind == ToolKind::Execute).then(|| {
