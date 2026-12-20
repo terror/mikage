@@ -10,10 +10,10 @@ pub(crate) struct Send {
   attachments: Vec<Attachment>,
   #[arg(
     long,
-    default_value = "claude-code",
-    help = "Start a session with <HARNESS> if <THREAD> has none"
+    help = "Start a session with <HARNESS> if <THREAD> has none, instead of \
+            the default harness"
   )]
-  harness: HarnessName,
+  harness: Option<HarnessName>,
   #[arg(long, help = "Print JSON")]
   json: bool,
   #[arg(index = 2, help = "Send <PROMPT> to the agent")]

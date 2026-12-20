@@ -32,7 +32,7 @@ impl Socket {
     client
       .send(
         thread,
-        harness,
+        Some(harness),
         &prompt.text,
         prompt.attachments.clone(),
         false,
@@ -159,7 +159,7 @@ impl Socket {
         if let Err(error) = client
           .send(
             thread,
-            harness,
+            Some(harness),
             &prompt.text,
             prompt.attachments.clone(),
             interrupt,
@@ -172,6 +172,9 @@ impl Socket {
             thread: Some(thread),
           });
         }
+      }
+      Request::Settings { project, settings } => {
+        client.configure_settings(project, settings).await?;
       }
       Request::SignIn { harness, method } => {
         client.sign_in(harness, method).await?;

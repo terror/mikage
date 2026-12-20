@@ -7,12 +7,13 @@ use {
   chrono::Local,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind, Automation,
-    AutomationId, AutomationSpec, Capability, Command, CommandId, Destination,
-    DiffOptions, DiffScope, Event, FileChange, FileDiff, HarnessInfo,
-    HarnessName, Item, Origin, Probe, ProbeStatus, Project, ProjectId, Record,
-    Response, Run, RunId, RunState, Schedule, SessionId, SessionState, State,
-    StateError, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
-    Timestamp, Transcript, Update, Workspace, WorktreeState,
+    AutomationId, AutomationSpec, Capability, Command, CommandId, ConfigOption,
+    Destination, DiffOptions, DiffScope, Event, FileChange, FileDiff,
+    HarnessInfo, HarnessName, Item, Origin, Probe, ProbeStatus, Project,
+    ProjectId, Record, Response, Run, RunId, RunState, Schedule, SessionId,
+    SessionState, Setting, State, StateError, Tail, Task, TaskId, TaskState,
+    Thread, ThreadId, ThreadState, Timestamp, Transcript, Update, Workspace,
+    WorktreeState,
   },
   mikage_provider::{
     Driver, Harness, Mcp, OpenSession, Opened, ProviderEvent, Session,
@@ -36,7 +37,6 @@ use {
   tokio::{
     sync::{Notify, broadcast, mpsc, watch},
     task::{JoinHandle, JoinSet},
-    time::MissedTickBehavior,
   },
 };
 

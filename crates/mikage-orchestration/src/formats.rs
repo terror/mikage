@@ -632,6 +632,39 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::ThreadClosed { id: thread },
   ]);
 
+  events.extend(
+    [
+      Setting::Config {
+        harness: "foo".parse().unwrap(),
+        option: "bar".into(),
+        value: Some("baz".into()),
+      },
+      Setting::Config {
+        harness: "foo".parse().unwrap(),
+        option: "bar".into(),
+        value: None,
+      },
+      Setting::Harness {
+        value: Some("foo".parse().unwrap()),
+      },
+      Setting::Harness { value: None },
+    ]
+    .into_iter()
+    .flat_map(|setting| {
+      [None, Some(project)].map(|project| Event::SettingsConfigured {
+        project,
+        setting: setting.clone(),
+      })
+    }),
+  );
+
+  events.extend([Some(NonZeroU32::MIN), None].map(|minutes| {
+    Event::SettingsConfigured {
+      project: None,
+      setting: Setting::Reprobe { minutes },
+    }
+  }));
+
   let effects = vec![
     Effect::AddWorktree {
       base: Some("foo".into()),

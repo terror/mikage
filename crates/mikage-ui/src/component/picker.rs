@@ -33,7 +33,21 @@ fn chosen<'a>(
 }
 
 fn footer(s: &State, theme: &Theme) -> Option<El> {
-  let control = mode(theme, "picker-mode", s.browsing())?;
+  let (harness, options, config) = s.browsing();
+
+  let control = mode(theme, "picker-mode", (harness, options, &config));
+
+  let save = (!s.unsaved().is_empty()).then(|| {
+    Button::new("picker-default", "Set as default")
+      .size(ButtonSize::Sm)
+      .variant(ButtonVariant::Quiet)
+      .build(theme)
+      .on_press(|s: &mut State| s.save_defaults())
+  });
+
+  if control.is_none() && save.is_none() {
+    return None;
+  }
 
   Some(
     col().w_full().child(hairline(theme.palette.line)).child(
@@ -42,8 +56,9 @@ fn footer(s: &State, theme: &Theme) -> Option<El> {
         .h(44.0)
         .px(space::SPACE_3)
         .center_y()
+        .children(save)
         .child(el().grow(1.0))
-        .child(control),
+        .children(control),
     ),
   )
 }
@@ -52,6 +67,8 @@ fn levels(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
   let (harness, options, config) = s.browsing();
+
+  let config = &config;
 
   let model = chosen(options, config, "model").map(short);
 
@@ -186,6 +203,8 @@ fn list(s: &State, theme: &Theme) -> El {
   let active = s.active();
 
   let (options, config) = s.options();
+
+  let config = &config;
 
   let current = options
     .iter()
@@ -348,6 +367,8 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   let harness = s.active();
 
   let (options, config) = s.options();
+
+  let config = &config;
 
   let label = match (
     chosen(options, config, "model"),

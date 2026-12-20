@@ -290,7 +290,7 @@ fn look(theme: &Theme) -> DiffLook {
     .separator(p.surface_recessed)
 }
 
-fn menu_button(
+pub(crate) fn menu_button(
   theme: &Theme,
   key: &str,
   label: &str,

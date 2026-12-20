@@ -7,6 +7,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
   Migration::Events(steering),
   Migration::Additive,
   Migration::Events(probe_health),
+  Migration::Additive,
 ];
 
 pub(crate) const OLDEST: i64 = 4;

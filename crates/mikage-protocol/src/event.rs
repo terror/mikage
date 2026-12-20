@@ -132,6 +132,11 @@ pub enum Event {
     native: Option<String>,
     thread: ThreadId,
   },
+  SettingsConfigured {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<ProjectId>,
+    setting: Setting,
+  },
   TaskAcknowledged {
     id: TaskId,
   },

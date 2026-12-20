@@ -353,6 +353,33 @@ impl Orchestrator {
     Ok(())
   }
 
+  pub fn configure_settings(
+    &self,
+    project: Option<ProjectId>,
+    settings: Vec<Setting>,
+  ) -> Result {
+    for setting in &settings {
+      if let Setting::Config { harness, .. }
+      | Setting::Harness {
+        value: Some(harness),
+      } = setting
+      {
+        ensure! {
+          self.0.harnesses.iter().any(|candidate| candidate.name == *harness),
+          error::HarnessNotFound { name: harness.clone() },
+        }
+      }
+    }
+
+    self.commit(Commit {
+      events: settings
+        .into_iter()
+        .map(|setting| Event::SettingsConfigured { project, setting })
+        .collect(),
+      ..Commit::default()
+    })
+  }
+
   pub fn create_automation(
     &self,
     command: CommandId,
@@ -425,6 +452,39 @@ impl Orchestrator {
     }
 
     Ok(())
+  }
+
+  fn defaults(&self, thread: ThreadId, harness: &HarnessName) -> Result {
+    let events = {
+      let state = self.0.state.borrow();
+
+      let current = state
+        .threads()
+        .get(&thread)
+        .context(error::ThreadNotFound { id: thread })?;
+
+      state
+        .settings()
+        .config(Some(current.project), harness)
+        .into_iter()
+        .filter(|(option, value)| match current.config.get(option) {
+          None => true,
+          Some(chosen) => {
+            current.parent.is_some() && ConfigOption::within(value, chosen)
+          }
+        })
+        .map(|(option, value)| Event::ThreadConfigured {
+          id: thread,
+          option,
+          value,
+        })
+        .collect::<Vec<Event>>()
+    };
+
+    self.commit(Commit {
+      events,
+      ..Commit::default()
+    })
   }
 
   pub fn delegate(
@@ -694,6 +754,10 @@ impl Orchestrator {
             .await?;
         Ok(Response::Branches { branches, current })
       }
+      Command::ConfigureSettings { project, settings } => {
+        self.configure_settings(project, settings)?;
+        Ok(Response::Done)
+      }
       Command::CreateAutomation { spec } => Ok(Response::AutomationCreated {
         automation: self.create_automation(command, spec)?,
       }),
@@ -818,7 +882,7 @@ impl Orchestrator {
           .send(
             command,
             thread,
-            harness,
+            self.harness_of(thread, harness)?,
             text.to_string(),
             attachments,
             interrupt,
@@ -835,7 +899,9 @@ impl Orchestrator {
       }
       Command::StartSession { harness, thread } => {
         Ok(Response::SessionStarted {
-          session: self.start_session(thread, &harness).await?,
+          session: self
+            .start_session(thread, &self.harness_of(thread, harness)?)
+            .await?,
         })
       }
       Command::Stop { run } => {
@@ -1270,6 +1336,24 @@ impl Orchestrator {
     Ok(harness)
   }
 
+  fn harness_of(
+    &self,
+    thread: ThreadId,
+    harness: Option<HarnessName>,
+  ) -> Result<HarnessName> {
+    if let Some(harness) = harness {
+      return Ok(harness);
+    }
+
+    let Thread {
+      harness, project, ..
+    } = self.thread(thread)?;
+
+    Ok(harness.unwrap_or_else(|| {
+      self.0.state.borrow().settings().harness(Some(project))
+    }))
+  }
+
   fn history(state: &State, thread: ThreadId) -> Option<String> {
     let turns = state
       .runs()
@@ -1539,23 +1623,31 @@ impl Orchestrator {
   }
 
   pub fn probe(&self) {
-    if let Some(period) = self.0.timing.reprobe {
-      let orchestrator = self.clone();
+    let orchestrator = self.clone();
 
-      tokio::spawn(async move {
-        let mut ticks = tokio::time::interval_at(
-          tokio::time::Instant::now() + period,
-          period,
-        );
+    tokio::spawn(async move {
+      let mut state = orchestrator.state();
 
-        ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+      loop {
+        let period = state.borrow_and_update().settings().reprobe();
 
-        loop {
-          ticks.tick().await;
-          orchestrator.recheck().await;
+        let changed = async {
+          state
+            .wait_for(|state| state.settings().reprobe() != period)
+            .await
+            .is_ok()
+        };
+
+        tokio::select! {
+          () = tokio::time::sleep(period) => orchestrator.recheck().await,
+          changed = changed => {
+            if !changed {
+              break;
+            }
+          }
         }
-      });
-    }
+      }
+    });
 
     for harness in &self.0.harnesses {
       if harness.enabled {
@@ -2260,6 +2352,7 @@ impl Orchestrator {
       .ok();
 
     let Thread {
+      harness: locked,
       project,
       worktree,
       worktree_state,
@@ -2365,6 +2458,10 @@ impl Orchestrator {
         id,
         options: options.clone(),
       })?;
+    }
+
+    if locked.is_none() {
+      self.defaults(thread, &harness.name)?;
     }
 
     for (option, value) in self.thread(thread)?.config {
@@ -3531,7 +3628,7 @@ mod tests {
         Some(id),
         Command::Send {
           attachments: Vec::new(),
-          harness: "foo".parse().unwrap(),
+          harness: Some("foo".parse().unwrap()),
           interrupt: false,
           text: "foo".parse().unwrap(),
           thread,
@@ -4378,6 +4475,7 @@ mod tests {
       assert!(
         std::process::Command::new("git")
           .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
+          .args(["-c", "commit.gpgsign=false"])
           .args(args)
           .current_dir(&fixture.repository)
           .status()
@@ -4833,6 +4931,140 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn defaults() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let bar = "bar".parse::<HarnessName>().unwrap();
+
+    let configure = |project, settings| {
+      orchestrator
+        .execute(None, Command::ConfigureSettings { project, settings })
+    };
+
+    configure(
+      None,
+      vec![
+        Setting::Harness {
+          value: Some(bar.clone()),
+        },
+        Setting::Config {
+          harness: bar.clone(),
+          option: "foo".into(),
+          value: Some("foo".into()),
+        },
+      ],
+    )
+    .await
+    .unwrap();
+
+    configure(
+      Some(project),
+      vec![Setting::Config {
+        harness: bar.clone(),
+        option: "foo".into(),
+        value: Some("baz".into()),
+      }],
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+      configure(
+        None,
+        vec![Setting::Harness {
+          value: Some("qux".parse().unwrap()),
+        }],
+      )
+      .await
+      .unwrap_err()
+      .to_string(),
+      "harness `qux` not found",
+    );
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let Response::RunQueued { run } = orchestrator
+      .execute(
+        None,
+        Command::Send {
+          attachments: Vec::new(),
+          harness: None,
+          interrupt: false,
+          text: "foo".parse().unwrap(),
+          thread,
+        },
+      )
+      .await
+      .unwrap()
+    else {
+      unreachable!()
+    };
+
+    let state = fixture
+      .wait(|state| {
+        matches!(state.runs()[&run].state, RunState::Completed { .. })
+      })
+      .await;
+
+    assert_eq!(state.threads()[&thread].harness, Some(bar.clone()));
+
+    assert_eq!(
+      state.threads()[&thread].config,
+      [("foo".into(), "baz".into())].into(),
+    );
+
+    assert_eq!(
+      state.sessions()[&state.runs()[&run].session.unwrap()].options[0].current,
+      "baz",
+    );
+
+    let chosen = orchestrator
+      .create_thread(CommandId::generate(), project, "bar", None)
+      .await
+      .unwrap();
+
+    orchestrator
+      .configure(chosen, "foo".into(), "foo".into())
+      .await
+      .unwrap();
+
+    let Response::SessionStarted { session } = orchestrator
+      .execute(
+        None,
+        Command::StartSession {
+          harness: None,
+          thread: chosen,
+        },
+      )
+      .await
+      .unwrap()
+    else {
+      unreachable!()
+    };
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(state.sessions()[&session].harness, bar);
+
+    assert_eq!(state.sessions()[&session].options[0].current, "foo");
+
+    assert_eq!(
+      state.threads()[&chosen].config,
+      [("foo".into(), "foo".into())].into(),
+    );
+  }
+
+  #[tokio::test]
   async fn delegate_wakes_parent() {
     let fixture = Fixture::default();
 
@@ -4997,6 +5229,19 @@ mod tests {
       .await
       .unwrap();
 
+    orchestrator
+      .configure_settings(
+        None,
+        [("foo", "default"), ("bar", "read-only")]
+          .map(|(harness, mode)| Setting::Config {
+            harness: harness.parse().unwrap(),
+            option: "mode".into(),
+            value: Some(mode.into()),
+          })
+          .into(),
+      )
+      .unwrap();
+
     let other = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
       .await
@@ -5022,25 +5267,42 @@ mod tests {
       .await
       .unwrap();
 
-    let children = ["foo", "bar"].map(|harness| {
-      let Response::Delegated { thread, .. } = orchestrator
-        .delegate(
-          CommandId::generate(),
-          Delegation {
-            harness: harness.parse().unwrap(),
-            parent,
-            prompt: "foo".into(),
-            title: "baz".into(),
-            workspace: Workspace::Shared,
-          },
-        )
-        .unwrap()
-      else {
-        unreachable!()
-      };
+    let agent = orchestrator
+      .create_thread(CommandId::generate(), project, "bar", None)
+      .await
+      .unwrap();
 
-      thread
-    });
+    orchestrator
+      .configure(agent, "mode".into(), "agent".into())
+      .await
+      .unwrap();
+
+    orchestrator
+      .start_session(agent, &"bar".parse().unwrap())
+      .await
+      .unwrap();
+
+    let children = [(parent, "foo"), (parent, "bar"), (agent, "bar")].map(
+      |(parent, harness)| {
+        let Response::Delegated { thread, .. } = orchestrator
+          .delegate(
+            CommandId::generate(),
+            Delegation {
+              harness: harness.parse().unwrap(),
+              parent,
+              prompt: "foo".into(),
+              title: "baz".into(),
+              workspace: Workspace::Shared,
+            },
+          )
+          .unwrap()
+        else {
+          unreachable!()
+        };
+
+        thread
+      },
+    );
 
     let state = tokio::time::timeout(
       Duration::from_secs(5),
@@ -5068,7 +5330,7 @@ mod tests {
           .current
           .clone()
       }),
-      ["plan", "read-only"],
+      ["plan", "read-only", "read-only"],
     );
   }
 

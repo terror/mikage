@@ -117,10 +117,36 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
       .px(space::SPACE_4)
   });
 
+  let every = s.model.settings().reprobe();
+
+  let intervals = [(1, "1 min"), (5, "5 min"), (15, "15 min"), (60, "1 hour")]
+    .map(|(minutes, label)| {
+      settings::choice(
+        theme,
+        format!("reprobe-{minutes}"),
+        label,
+        every == Duration::from_mins(minutes.into()),
+      )
+      .on_press(move |s: &mut State| {
+        s.configure_settings(
+          None,
+          vec![Setting::Reprobe {
+            minutes: NonZeroU32::new(minutes),
+          }],
+        );
+      })
+    });
+
   col()
     .w_full()
     .gap(space::SPACE_3)
     .child(header)
+    .child(settings::setting(
+      theme,
+      "Check every",
+      "How often the server re-checks each provider in the background.",
+      row().gap(space::SPACE_1).children(intervals),
+    ))
     .children(empty)
     .children(s.harnesses.iter().map(|info| card(s, theme, &info.name)))
 }

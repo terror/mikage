@@ -60,6 +60,16 @@ impl Client {
       .await
   }
 
+  pub async fn configure_settings(
+    &self,
+    project: Option<ProjectId>,
+    settings: Vec<Setting>,
+  ) -> Result {
+    self
+      .done(Command::ConfigureSettings { project, settings })
+      .await
+  }
+
   pub async fn connect(
     address: SocketAddr,
     token: &str,
@@ -406,7 +416,7 @@ impl Client {
   pub async fn send(
     &self,
     thread: ThreadId,
-    harness: HarnessName,
+    harness: Option<HarnessName>,
     text: &str,
     attachments: Vec<Attachment>,
     interrupt: bool,
@@ -440,7 +450,7 @@ impl Client {
   pub async fn start_session(
     &self,
     thread: ThreadId,
-    harness: HarnessName,
+    harness: Option<HarnessName>,
   ) -> Result<SessionId> {
     match self
       .execute(Command::StartSession { harness, thread })

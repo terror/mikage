@@ -240,7 +240,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `partial` **Effort / reasoning** (core). The "Reasoning" column titled with the model's short name lists the `thought_level` values with a check, or "No effort levels" (crates/mikage-ui/src/component/picker.rs; flow `app.picker`). Missing: ⇧⌘E to open the picker on effort, ⌃⇧, and ⌃⇧. to step, the "ultrathink" lock for Claude Code.
 - `partial` **Speed (fast mode)** (common). An ACP `speed` config option is normalized (crates/mikage-provider-acp/src/normalize.rs) and appears as a generic `setting-ID` row in the picker (crates/mikage-ui/src/component/picker.rs). Missing: the footer segmented control and the "Fast mode on" tooltip on the button.
 - `done` **Provider sub-options** (niche). Every config option outside model, thought_level and mode shows as a `setting-ID` submenu (crates/mikage-ui/src/component/picker.rs, crates/mikage-ui/src/component/picker.rs; flow `app.picker`).
-- `partial` **Remembered defaults** (common). The chosen harness stays for later heroes while the app runs (`State::harness`, crates/mikage-ui/src/state.rs), but hero choices are consumed by the first send (`mem::take(&mut self.config)`, crates/mikage-ui/src/state.rs) and nothing is persisted; no default-model setting or project override.
+- `partial` **Remembered defaults** (common). Settings → Threads and the picker's `Set as default` save a default harness and per-harness option defaults in the event log, for all projects or one (`settings.configure`, `app.picker`); hero choices stay for every thread the hero starts while the app runs. Missing: remembering the last choice without an explicit save.
 - `missing` **Usage-limit switch** (niche). Adapters report no usage limits.
 
 ### Permissions, workspace and host
@@ -458,7 +458,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Models
 
-- `partial` **Default models** (core). A new thread uses the agent's own current model (`ConfigOption.current` from the probe or session) unless the user picked one on the hero (`crates/mikage-ui/src/state.rs`, applied by `configure` on create, `app.composer.submit`). No per-driver default table or fallback order; the choice lives in memory only.
+- `partial` **Default models** (core). A new thread uses the saved default for its harness's `model` option, the project's override first (`settings.configure`, `harness.config`), else the agent's own current model (`ConfigOption.current`). No per-driver default table or fallback order.
 - `partial` **Model catalogs** (core). Models come at runtime from each agent's ACP config options or Pi's `get_available_models`, before the first session via the probe (`harness.probe`, `app.picker`). No current/legacy split, "New" badges, aliases or update-required models (the reference gets these from its bundled manifest).
 - `missing` **Models section in the instance card** (core). No favourites, hide, reorder, filter or count.
 - `missing` **Custom models** (common). Model values are the agent's closed ACP list; an unknown value fails with `` failed to set `OPTION` to `VALUE` `` (`harness.config`).
@@ -1028,7 +1028,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Per-row reset** (common). No row knows its default.
 - `missing` **Restore device defaults** (common). No reset for `settings.json`.
 - `missing` **Managed policy locks** (niche). No policy file or locked rows.
-- `partial` **Settings storage** (core). Device settings live in `settings.json` and composer drafts in `drafts.json` under `MIKAGE_CONFIG`, saved on change and restored at launch (`crates/mikage-ui/src/preferences.rs`, `crates/mikage-ui/src/state.rs`); harness configuration is a hand-edited `DIR/harnesses.toml` (`server.harness-config`). Missing: server settings shared by every client, project overrides, the list of project-scopable keys, and sync between app windows.
+- `partial` **Settings storage** (core). Defaults for new threads and the provider re-check interval are a `Settings` record in the event log, changed only by `settings-configured` and shared by every client, with overrides per project (`settings.configure`, `crates/mikage-protocol/src/settings.rs`). Device settings live in `settings.json` and composer drafts in `drafts.json` under `MIKAGE_CONFIG`, saved on change and restored at launch (`crates/mikage-ui/src/preferences.rs`, `crates/mikage-ui/src/state.rs`); harness configuration is a hand-edited `DIR/harnesses.toml` (`server.harness-config`). Missing: most of the reference's keys, and sync of device settings between app windows.
 
 ### General
 
@@ -1093,8 +1093,8 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Threads
 
 - `missing` **New project defaults** (common). Add project opens the native folder dialog at its default location (`app.project.open`); no start folder or clone layout.
-- `partial` **Default model and fallback** (core). Picker choices made on the hero apply to the next thread (`app.picker`), but they are not saved across launches, the default harness is hard-coded to `claude-code` (`crates/mikage-ui/src/lib.rs`), and there is no fallback model or project override.
-- `partial` **Default permissions** (core). Each thread can switch the agent's mode (`picker-mode`, `harness.config`) and approvals are answered per request (`approval.request`). Missing: a default mode for new threads and project overrides; the agent's own mode names stand in for Supervised / Auto-accept edits / Auto / Full access.
+- `partial` **Default model and fallback** (core). Settings → Threads sets the default harness and its model and option defaults, for all projects or overridden per project, and the picker's `Set as default` saves the hero's choice (`app.settings`, `app.picker`, `settings.configure`); the hero, CLI, automations and delegated tasks use them. Missing: a fallback model when the default is unavailable.
+- `partial` **Default permissions** (core). The agent's `mode` option takes a saved default like any other option, per project too (Settings → Threads, `settings.configure`), within the mode ceiling for delegated tasks (`task.delegate`); each thread can switch it (`picker-mode`, `harness.config`) and approvals are answered per request (`approval.request`). Missing: the agent's own mode names stand in for Supervised / Auto-accept edits / Auto / Full access.
 - `partial` **Default workspace** (core). Every user thread gets its own worktree (`thread.create`); only delegated tasks can share a checkout (`Workspace::Shared`, `crates/mikage-protocol/src/workspace.rs`). Missing: "Current checkout" for user threads and the setting.
 - `missing` **Snooze options** (common). No snooze.
 - `missing` **Usage limits** (common). Usage limits are not detected; a run that hits one just fails.
@@ -1106,7 +1106,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### Agents panes (brief)
 
-- `partial` **Providers** (core). Harnesses are configured in `DIR/harnesses.toml` (program, args, driver, env, exposure, instructions, label, enabled, versions; `server.harness-config`, `src/harness_config.rs`) and probed at startup, on Refresh and every five minutes with status, version, verdict, account, sign-in methods and model catalog (`harness.probe`); Settings → Providers lists them read-only with Refresh (`app.settings.providers`). Missing: adding or editing instances from the app, account sign-out, per-model enable and custom models, the health-check interval setting, and auto-update.
+- `partial` **Providers** (core). Harnesses are configured in `DIR/harnesses.toml` (program, args, driver, env, exposure, instructions, label, enabled, versions; `server.harness-config`, `src/harness_config.rs`) and probed at startup, on Refresh and at a re-check interval set in the pane (1, 5, 15 or 60 minutes) with status, version, verdict, account, sign-in methods and model catalog (`harness.probe`); Settings → Providers lists them read-only with Refresh (`app.settings.providers`). Missing: adding or editing instances from the app, account sign-out, per-model enable and custom models, and auto-update.
 - `missing` **Tools (MCP servers)** (common). mikage serves only its own tools over its MCP listener (`mcp.listener`, invariant 8); agents keep using MCP servers from their own config. No user-added MCP servers or "Found in your agents" import.
 - `missing` **Browser** (common). No in-app browser.
 - `missing` **Devices** (niche). No simulator or emulator support.

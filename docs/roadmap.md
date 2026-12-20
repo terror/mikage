@@ -188,7 +188,7 @@ Features:
 - [Provider list](parity.md#settings-providers-page) with refresh, and
   [Advanced provider settings](parity.md#settings-providers-page) (periodic reprobe): a read-only
   Providers pane over `State::harnesses()`. Done (`app.settings.providers`,
-  `probe` every five minutes recording only changes). Left: the interval as a
+  `probe` every five minutes recording only changes). The interval is a
   setting (milestone 4).
 - [Banner for a missing or signed-out provider](parity.md#authentication) and
   [System banners above the composer](parity.md#links-banners-and-settings) for it. Done
@@ -229,13 +229,19 @@ Features:
 
 - [Settings storage](parity.md#settings-shell): a settings record changed only by events,
   with environment values and overrides keyed by project, projected by both
-  server and app (invariants 1 and 3).
+  server and app (invariants 1 and 3). Done (`settings.configure`): the
+  default harness, per-harness option defaults and the provider re-check
+  interval.
 - [Settings dialog](parity.md#settings-shell): nav groups and empty panes for Threads, Chat,
-  Worktrees, Projects, Keybindings and Providers.
+  Worktrees, Projects, Keybindings and Providers. Threads and Providers are
+  done; left: nav groups and the other panes.
 - [Default model and fallback](parity.md#threads), [Default models](parity.md#models),
   [Default and fallback model for new threads](parity.md#defaults),
   [Remembered defaults](parity.md#model-provider-and-traits) and the default marker in
-  [Reasoning effort](parity.md#composer-model-picker).
+  [Reasoning effort](parity.md#composer-model-picker). Done: defaults in Settings → Threads
+  with project overrides and `Set as default` in the picker, used by the hero,
+  CLI, automations and delegated tasks; left: a fallback model and the
+  default marker.
 - [Permissions (runtime mode) menu](parity.md#composer-model-picker), [Permissions (runtime mode)](parity.md#permissions-workspace-and-host)
   and [Default permissions](parity.md#threads): four runtime modes mapped per harness,
   read from the capability matrix.

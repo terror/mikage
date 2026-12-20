@@ -19,7 +19,8 @@ pub(crate) struct Add {
   every: Option<NonZeroU32>,
   #[arg(
     long,
-    help = "Run with <HARNESS> [default: the thread's harness or claude-code]"
+    help = "Run with <HARNESS> [default: the thread's harness, else the \
+            default harness]"
   )]
   harness: Option<HarnessName>,
   #[arg(long, help = "Print JSON")]
@@ -39,8 +40,6 @@ pub(crate) struct Add {
 }
 
 impl Add {
-  const HARNESS: &str = "claude-code";
-
   const TITLE: usize = 60;
 
   pub(crate) async fn run(self, remote: Remote) -> Result {
@@ -75,10 +74,10 @@ impl Add {
       )
     };
 
-    let harness = match self.harness.or(locked) {
-      Some(harness) => harness,
-      None => Self::HARNESS.parse().unwrap(),
-    };
+    let harness = self
+      .harness
+      .or(locked)
+      .unwrap_or_else(|| remote.state.settings().harness(Some(project)));
 
     let title = self.title.unwrap_or_else(|| {
       self

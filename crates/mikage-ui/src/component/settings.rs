@@ -74,7 +74,12 @@ fn appearance(s: &State, theme: &Theme) -> El {
     )
 }
 
-fn choice(theme: &Theme, key: String, label: &'static str, chosen: bool) -> El {
+pub(crate) fn choice(
+  theme: &Theme,
+  key: String,
+  label: &'static str,
+  chosen: bool,
+) -> El {
   let p = theme.palette;
 
   el()
@@ -206,10 +211,10 @@ fn preview(dark: bool) -> El {
     )
 }
 
-fn setting(
+pub(crate) fn setting(
   theme: &Theme,
-  title: &'static str,
-  description: &'static str,
+  title: &str,
+  description: &str,
   control: El,
 ) -> El {
   let p = theme.palette;
@@ -229,9 +234,9 @@ fn setting(
         .shrink()
         .min_w(0.0)
         .gap(space::SPACE_1)
-        .child(text(title).font(NAV_ITEM).color(p.ink))
+        .child(text(title.to_owned()).font(NAV_ITEM).color(p.ink))
         .child(
-          text(description)
+          text(description.to_owned())
             .font(typography::CAPTION)
             .color(p.ink_secondary),
         ),
@@ -321,6 +326,7 @@ pub(crate) fn settings(
     Pane::Automations => automations::automations(s, theme),
     Pane::General => general(s, theme),
     Pane::Providers => providers::providers(s, theme),
+    Pane::Threads => threads::threads(s, theme),
   };
 
   let card = row()

@@ -41,7 +41,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   let (options, config) = s.options();
 
   let below =
-    picker::mode(theme, "mode", (s.active(), options, config)).map(|mode| {
+    picker::mode(theme, "mode", (s.active(), options, &config)).map(|mode| {
       row()
         .w_full()
         .pt(space::SPACE_1)

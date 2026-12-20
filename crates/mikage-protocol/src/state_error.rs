@@ -110,6 +110,13 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display(
+    "the re-check interval cannot be set for project `{project}`"
+  ))]
+  ReprobeScoped {
+    backtrace: Option<Backtrace>,
+    project: ProjectId,
+  },
   #[snafu(display("run `{id}` already exists"))]
   RunExists {
     backtrace: Option<Backtrace>,

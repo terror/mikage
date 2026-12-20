@@ -59,6 +59,10 @@ pub(crate) enum Request {
     prompt: Prompt,
     thread: ThreadId,
   },
+  Settings {
+    project: Option<ProjectId>,
+    settings: Vec<Setting>,
+  },
   SignIn {
     harness: HarnessName,
     method: String,

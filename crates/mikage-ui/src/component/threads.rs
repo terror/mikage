@@ -1,0 +1,205 @@
+use super::*;
+
+const RESET: &str = "reset";
+
+fn origin(
+  project: Option<ProjectId>,
+  overridden: bool,
+  global: &str,
+) -> String {
+  match (project, overridden) {
+    (None, _) => global.into(),
+    (Some(_), true) => "Overridden for this project.".into(),
+    (Some(_), false) => "Inherited from All projects.".into(),
+  }
+}
+
+fn reset(project: Option<ProjectId>, overridden: bool) -> Option<&'static str> {
+  match (project, overridden) {
+    (_, false) => None,
+    (None, true) => Some("Use the built-in default"),
+    (Some(_), true) => Some("Use All projects"),
+  }
+}
+
+fn select(
+  theme: &Theme,
+  key: &str,
+  label: &str,
+  reset: Option<&'static str>,
+  items: Vec<(String, String, bool)>,
+  pick: impl Fn(&mut State, Option<String>) + Clone + 'static,
+) -> El {
+  let p = theme.palette;
+
+  let menu = items.into_iter().fold(
+    reset.map_or_else(PopupMenu::new, |title| {
+      PopupMenu::new()
+        .item(PopupItem::new(RESET, title))
+        .separator()
+    }),
+    |menu, (id, title, checked)| {
+      menu.item(PopupItem::new(id, title).checked(checked))
+    },
+  );
+
+  let anchor = key.to_owned();
+
+  inspector::menu_button(theme, key, label, p.ink, p.fill_hover).on_press(
+    move |_: &mut State, tx: &mut Tx| {
+      let pick = pick.clone();
+
+      tx.popup_menu(menu.clone(), &anchor, move |s: &mut State, picked, _| {
+        match picked {
+          Some(RESET) => pick(s, None),
+          Some(picked) => pick(s, Some(picked.to_owned())),
+          None => {}
+        }
+      });
+    },
+  )
+}
+
+pub(crate) fn threads(s: &State, theme: &Theme) -> El {
+  let p = theme.palette;
+
+  let project = s.settings_project;
+
+  let settings = s.model.settings();
+
+  let layer = settings.layer(project);
+
+  let harness = settings.harness(project);
+
+  let projects = s
+    .projects()
+    .into_iter()
+    .filter_map(|id| Some((id, s.model.projects().get(&id)?.name.clone())));
+
+  let scope = select(
+    theme,
+    "threads-scope",
+    project
+      .and_then(|id| s.model.projects().get(&id))
+      .map_or("All projects", |project| project.name.as_str()),
+    None,
+    [(RESET.into(), "All projects".into(), project.is_none())]
+      .into_iter()
+      .chain(
+        projects.map(|(id, name)| (id.to_string(), name, Some(id) == project)),
+      )
+      .collect(),
+    |s: &mut State, picked| {
+      s.settings_project = picked.and_then(|id| id.parse().ok());
+    },
+  );
+
+  let overridden = layer.is_some_and(|layer| layer.harness.is_some());
+
+  let harnesses = select(
+    theme,
+    "default-harness",
+    &s.label(&harness),
+    reset(project, overridden),
+    s.listed()
+      .into_iter()
+      .map(|name| (name.to_string(), s.label(name), *name == harness))
+      .collect(),
+    move |s: &mut State, picked| {
+      s.configure_settings(
+        project,
+        vec![Setting::Harness {
+          value: picked.and_then(|name| name.parse().ok()),
+        }],
+      );
+    },
+  );
+
+  let config = settings.config(project, &harness);
+
+  let saved = layer.and_then(|layer| layer.config.get(&harness));
+
+  let options = s.catalog(&harness).iter().map(|option| {
+    let current = config.get(&option.id).unwrap_or(&option.current);
+
+    let label = option
+      .values
+      .iter()
+      .find(|value| value.value == *current)
+      .map_or_else(|| current.clone(), |value| value.name.clone());
+
+    let overridden = saved.is_some_and(|saved| saved.contains_key(&option.id));
+
+    let global = if config.contains_key(&option.id) {
+      "Saved for new threads."
+    } else {
+      "The agent's own default."
+    };
+
+    let harness = harness.clone();
+
+    let id = option.id.clone();
+
+    settings::setting(
+      theme,
+      &option.name,
+      &origin(project, overridden, global),
+      select(
+        theme,
+        &format!("default-option-{}", option.id),
+        &label,
+        reset(project, overridden),
+        option
+          .values
+          .iter()
+          .map(|value| {
+            (
+              value.value.clone(),
+              value.name.clone(),
+              value.value == *current,
+            )
+          })
+          .collect(),
+        move |s: &mut State, picked| {
+          s.configure_settings(
+            project,
+            vec![Setting::Config {
+              harness: harness.clone(),
+              option: id.clone(),
+              value: picked,
+            }],
+          );
+        },
+      ),
+    )
+  });
+
+  let empty = s.catalog(&harness).is_empty().then(|| {
+    text(format!(
+      "{} lists its models once it has been checked.",
+      s.label(&harness),
+    ))
+    .font(typography::UI)
+    .color(p.ink_tertiary)
+    .px(space::SPACE_4)
+  });
+
+  col()
+    .w_full()
+    .gap(space::SPACE_3)
+    .child(settings::heading(theme, Pane::Threads.setting()))
+    .child(settings::setting(
+      theme,
+      "Applies to",
+      "Set defaults for all projects, or override them for one.",
+      scope,
+    ))
+    .child(settings::setting(
+      theme,
+      "Harness",
+      &origin(project, overridden, "New threads start with this harness."),
+      harnesses,
+    ))
+    .children(options)
+    .children(empty)
+}

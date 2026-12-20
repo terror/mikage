@@ -5,7 +5,7 @@ use {
     ApprovalId, ApprovalResponse, Attachment, AutomationId, AutomationSpec,
     ClientMessage, Command, CommandId, DiffOptions, FileDiff, HEARTBEAT,
     HarnessInfo, HarnessName, Hello, Notification, ProjectId, PromptTextError,
-    Response, RunId, ServerMessage, SessionId, Skew, ThreadId,
+    Response, RunId, ServerMessage, SessionId, Setting, Skew, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

@@ -2,8 +2,8 @@ use super::*;
 
 #[derive(Parser)]
 pub(crate) struct Run {
-  #[arg(long, default_value = "claude-code", help = "Run with <HARNESS>")]
-  harness: HarnessName,
+  #[arg(long, help = "Run with <HARNESS> instead of the default harness")]
+  harness: Option<HarnessName>,
   #[arg(help = "Send <PROMPT> to the agent")]
   prompt: String,
   #[arg(long, help = "Create thread in <REPOSITORY>")]

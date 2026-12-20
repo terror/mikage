@@ -238,7 +238,7 @@ Behaviour:
   `{"type":"response","id":N,"response":{...}}`; failure answers
   `{"type":"error","id":N,"message":"..."}` with the error's display text.
 - Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
-  `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
+  `configure-settings`, `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
   `message`, `open-project`, `pin-thread`, `prompt`, `rename-thread`, `resolve`,
   `send`, `start-session`, `unpin-thread` and `view-thread`. Each is described
   under its flow.
@@ -554,7 +554,8 @@ Behaviour:
   ID}` with `--json`. Exactly one schedule flag is required; `--at` takes an
   RFC 3339 timestamp with an offset. Without `--thread` each run gets a new
   thread in the project at `--repository` (default: the current directory).
-  The harness defaults to the thread's harness, else `claude-code`; the title
+  The harness defaults to the thread's harness, else the default harness
+  (`settings.configure`); the title
   to the prompt's first line, cut to 60 characters.
 - `list [--json]` prints one line per automation in id order: `ID  STATUS
   NEXT  SCHEDULE  TITLE`, where STATUS is `active` or `paused`, NEXT is the
@@ -630,8 +631,8 @@ PATH]... [--steer] THREAD PROMPT`
 
 Behaviour:
 
-- Queues PROMPT as a run in THREAD with harness NAME (default `claude-code`;
-  `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
+- Queues PROMPT as a run in THREAD with harness NAME (default: the thread's
+  harness, else the default harness, `settings.configure`; `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
   at once; use `cli.thread-watch` to follow the run.
 - Each `--attach PATH` (absolute) attaches that file to the run (`run.send`).
 - `--steer` steers the thread's running run with PROMPT, which runs next
@@ -777,7 +778,8 @@ Coverage:
 Behaviour:
 
 - Opens the project, creates a thread titled PROMPT, waits for its worktree,
-  starts a session with NAME (default `claude-code`), sends PROMPT, and streams
+  starts a session with NAME (default: the default harness,
+  `settings.configure`), sends PROMPT, and streams
   assistant text to stdout. Each tool call prints `→ TITLE` on a new line.
 - When the session asks for approval it prints the title and numbered options,
   then `choice (blank to decline):` (or `answer (blank to decline):` for a
@@ -1366,8 +1368,9 @@ Behaviour:
   or disabled harness fails with `` harness `NAME` not found `` or `` harness
   `NAME` is disabled ``. The app sends it from Refresh in Settings and in the
   composer notice.
-- Every five minutes after startup `serve` probes every enabled harness again
-  in the background, without `checking`, and records an outcome only when it
+- Every re-check interval (five minutes unless `settings.configure` sets
+  another; a new interval applies at once) `serve` probes every enabled
+  harness again in the background, without `checking`, and records an outcome only when it
   differs from the harness's current probe, so an unchanged harness adds
   nothing to the log.
 
@@ -1526,6 +1529,9 @@ Behaviour:
   (`config`), then, if the thread has a live session, applies it and records the
   session's new options. A value the agent rejects fails with `` failed to set
   `OPTION` to `VALUE` `` after the thread choice is recorded.
+- When a thread's first session starts, the saved defaults for its harness
+  (`settings.configure`) are recorded as the thread's choices for every option
+  it has none for.
 - When a later session starts, each recorded choice that differs from the
   session's current value is applied again. A `mode` choice the session does
   not offer is replaced by its mode ceiling (`task.delegate`).
@@ -1548,6 +1554,39 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::modes`
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 - `crates/mikage-protocol/src/state.rs::apply`
+
+**`settings.configure`** Save defaults for new threads.
+
+Behaviour:
+
+- `configure-settings {project?, settings}` records one `settings-configured
+  {project?, setting}` per setting. A setting is `{"key":"harness","value":
+  NAME?}` (the default harness), `{"key":"config","harness":NAME,"option":ID,
+  "value":VALUE?}` (a default for one option of that harness) or
+  `{"key":"reprobe","minutes":N?}` (`harness.probe`'s re-check interval).
+  Without `project` it sets the value for all projects; with one, an override
+  for that project. A missing value clears it.
+- A value resolves from the project's override, else all projects, else the
+  built-in default: `claude-code`, the agent's own current value, five
+  minutes. A harness's option defaults merge the same way, option by option.
+- New threads use them: the hero (`app.picker`), `send` and `start-session`
+  without a harness on a thread that has none (`cli.thread-send`, `cli.run`),
+  `cli.automation`, and the first session of every thread, delegated children
+  included (`harness.config`, `task.delegate`).
+- Errors: `` harness `NAME` not found ``, `` project `ID` not found `` and
+  `` the re-check interval cannot be set for project `ID` ``.
+
+Verify: `--scene threads`; in the app, Settings → Threads, pick `codex`; `t send $THREAD foo` on a new thread
+starts a `codex` session (`t show --json`).
+
+Coverage:
+
+- `crates/mikage-protocol/src/state.rs::settings` (resolution and clearing)
+- `crates/mikage-protocol/src/state.rs::errors`
+- `crates/mikage-orchestration/src/orchestrator.rs::defaults` (a new thread
+  takes the saved harness and options; an unknown harness)
+- `crates/mikage-ui/src/view.rs::defaults`
+- `crates/mikage-ui/src/state.rs::options`
 
 **`harness.commands`** Publish the agent's slash commands.
 
@@ -1749,6 +1788,9 @@ Behaviour:
   `build`, `bypassPermissions`. Other values are unranked. Pi's `auto`
   never asks but ranks with the others named `auto`. A parent without a running
   session (a `delegate` sent by a client) sets no ceiling.
+- Defaults: the child takes the saved defaults like any new thread
+  (`harness.config`), but a saved default `mode` replaces the ceiling only
+  when it ranks at or below it.
 
 Verify: a fake agent that calls the `delegate_task` MCP tool; `t list` shows the
 child and `t list --json` shows its `parent`.
@@ -1759,7 +1801,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_limits`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_mode` (a `plan`
   parent's child gets `plan` on the same harness, `read-only` on one without
-  `plan`)
+  `plan`; a saved default mode applies only within the ceiling)
 - `crates/mikage-protocol/src/config_option.rs::ceiling`
 - `crates/mikage-orchestration/src/orchestrator.rs::wait_task` (waiting for
   a task acknowledges it, so it never wakes the parent)
@@ -2774,17 +2816,23 @@ Behaviour:
 - Choosing a model in another harness switches the harness and clears earlier
   choices. In a thread whose harness is locked, other rails are disabled with
   the tip `Start a new thread to switch harnesses`.
-- In a thread, choices send `configure` (`harness.config`); on the hero they are
-  kept and applied to the next thread.
+- In a thread, choices send `configure` (`harness.config`). On the hero the
+  harness starts as the project's default harness with its saved defaults
+  (`settings.configure`); choices are kept and applied to every thread the
+  hero starts until the app quits or a default is saved.
+- On the hero, when the chosen harness or a choice differs from the saved
+  defaults for all projects, the footer shows a quiet `picker-default` (`Set
+  as default`). It saves the harness and choices for all projects
+  (`configure-settings`) and clears the hero's own choices.
 - Up, Down and Enter choose from the filtered list; Escape or `picker-scrim`
   closes it.
 
-Verify: `--scene picker`; UI script clicking `model-picker` then a `model-...`
+Verify: `--scene picker`, `--scene defaults` (Set as default); UI script clicking `model-picker` then a `model-...`
 row; `t list --json` shows `config`.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::picker`
+- `crates/mikage-ui/src/view.rs::picker` (Set as default)
 - `crates/mikage-ui/src/state.rs::catalog`
 - `crates/mikage-ui/src/state.rs::options`
 - `crates/mikage-ui/src/component/picker.rs::shorten`
@@ -2867,7 +2915,7 @@ Behaviour:
 - `settings` in the sidebar footer, ⌘, and the palette's Settings rows open
   `settings-dialog`, 40 in from each window edge over `settings-scrim`: a nav
   (`settings-general`, `settings-appearance`, `settings-providers`,
-  `settings-automations`) beside `settings-header`
+  `settings-threads`, `settings-automations`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
@@ -2877,6 +2925,13 @@ Behaviour:
   (`app.composer.submit`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
   `appearance-dark` with previews; System follows macOS.
+- Threads (`New threads`): `threads-scope` picks All projects or one project;
+  `default-harness` picks the default harness and `default-option-ID` a
+  default for each of its options (from the picker's catalog), each sending
+  `configure-settings` for that scope (`settings.configure`). Under a project
+  each row reads `Overridden for this project.` or `Inherited from All
+  projects.`, and an overridden menu starts with `Use All projects` (`Use the
+  built-in default` for All projects), which clears it.
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
   them at launch: the color scheme, the editor (by name), the send shortcut,
@@ -2886,7 +2941,7 @@ Behaviour:
   settings `PATH` `` and is replaced on the next change. Scenes and the web demo
   keep settings in memory.
 
-Verify: `--scene settings`; UI script: drag `sidebar-resize` 64 right, tap
+Verify: `--scene settings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, tap
 `settings`, tap `settings-appearance`, tap `appearance-light`, ⌘B;
 `settings.json` reads `"appearance": "light"`, `"sidebar": "hidden"` and
 `"sidebar-width": 320.0`, and the next launch opens light without the sidebar.
@@ -2895,6 +2950,8 @@ Coverage:
 
 - `tests/ui.rs::settings`
 - `crates/mikage-ui/src/view.rs::settings`
+- `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
+  reset, Check every)
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::persist`
@@ -2919,6 +2976,9 @@ Behaviour:
   (`harness.probe`). Harnesses are configured in `harnesses.toml`
   (`server.harness-config`), not here; a signed-out card offers its sign-in
   methods (`harness.sign-in`).
+- `Check every` picks the background re-check interval (`reprobe-1`,
+  `reprobe-5`, `reprobe-15`, `reprobe-60` minutes; `harness.probe`) with
+  `configure-settings` (`settings.configure`).
 
 Verify: `--scene providers` (every status); in the app, Refresh turns each card
 to `Checking provider status` and back.

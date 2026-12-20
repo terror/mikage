@@ -243,7 +243,11 @@ impl Stage {
 
     self.outbox.send(Message::Select(Selection::Thread(thread)));
 
-    for (option, value) in config {
+    let mut defaults = self.model.settings().config(Some(project), &harness);
+
+    defaults.extend(config);
+
+    for (option, value) in defaults {
       self.emit(
         Event::ThreadConfigured {
           id: thread,
@@ -460,6 +464,11 @@ impl Stage {
         let promoted = active.and_then(|run| self.cancel(run, now));
 
         return promoted.or(started);
+      }
+      Request::Settings { project, settings } => {
+        for setting in settings {
+          self.emit(Event::SettingsConfigured { project, setting }, now);
+        }
       }
       Request::SignIn { harness, .. } => {
         if let Some(probe) = self.model.harnesses().get(&harness).cloned() {
@@ -804,7 +813,7 @@ mod tests {
 
     let (run, _) = stage
       .handle(Request::Send {
-        harness: HARNESS.parse().unwrap(),
+        harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
         interrupt: false,
         prompt: Prompt {
           attachments: Vec::new(),
@@ -859,7 +868,7 @@ mod tests {
 
     let send = |stage: &mut Stage, interrupt: bool| {
       stage.handle(Request::Send {
-        harness: HARNESS.parse().unwrap(),
+        harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
         interrupt,
         prompt: Prompt {
           attachments: Vec::new(),

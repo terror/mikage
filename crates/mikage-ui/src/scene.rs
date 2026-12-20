@@ -69,6 +69,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("attachments", |s| detached(s, attachments)),
   ("automations", |s| detached(s, automations)),
   ("commit", |s| detached(s, commit)),
+  ("defaults", |s| detached(s, defaults)),
   ("demo", |s| detached(s, demo)),
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
@@ -90,6 +91,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("terminal", |s| detached(s, terminal)),
   ("terminal-split", |s| detached(s, terminal_split)),
   ("thinking", |s| detached(s, thinking)),
+  ("threads", |s| detached(s, threads)),
   ("tools", |s| detached(s, tools)),
 ];
 
@@ -191,6 +193,12 @@ pub(crate) fn commit(s: &mut State) {
   s.compose_commit(false);
 }
 
+pub(crate) fn defaults(s: &mut State) {
+  picker(s);
+  s.harness = Some("codex".parse().unwrap());
+  s.config.insert("model".into(), "gpt-6.2-sol".into());
+}
+
 pub(crate) fn demo(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.main));
@@ -274,7 +282,7 @@ pub(crate) fn signed_out(s: &mut State) {
 
   probe(
     s,
-    HARNESS,
+    mikage_protocol::Settings::HARNESS,
     ProbeStatus::Unauthenticated,
     Some("0.31.4"),
     None,
@@ -702,6 +710,45 @@ pub(crate) fn providers(s: &mut State) {
 pub(crate) fn settings(s: &mut State) {
   demo(s);
   s.settings = Some(Pane::Appearance);
+}
+
+pub(crate) fn threads(s: &mut State) {
+  picker(s);
+
+  s.picker = false;
+
+  let project = s.projects()[0];
+
+  for (project, setting) in [
+    (
+      None,
+      Setting::Harness {
+        value: Some("codex".parse().unwrap()),
+      },
+    ),
+    (
+      None,
+      Setting::Config {
+        harness: "codex".parse().unwrap(),
+        option: "model".into(),
+        value: Some("gpt-6.2-sol".into()),
+      },
+    ),
+    (
+      Some(project),
+      Setting::Config {
+        harness: "codex".parse().unwrap(),
+        option: "effort".into(),
+        value: Some("max".into()),
+      },
+    ),
+  ] {
+    apply(s, &Event::SettingsConfigured { project, setting });
+  }
+
+  s.settings_project = Some(project);
+
+  s.settings = Some(Pane::Threads);
 }
 
 pub(crate) fn thinking(s: &mut State) {
@@ -1335,7 +1382,7 @@ fn thread(
     s,
     &Event::SessionStarted {
       capabilities: Capabilities::default(),
-      harness: HARNESS.parse().unwrap(),
+      harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
       id: session,
       native: None,
       thread,

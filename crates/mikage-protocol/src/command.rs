@@ -23,6 +23,11 @@ pub enum Command {
     thread: ThreadId,
     value: String,
   },
+  ConfigureSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<ProjectId>,
+    settings: Vec<Setting>,
+  },
   CreateAutomation {
     spec: AutomationSpec,
   },
@@ -103,7 +108,8 @@ pub enum Command {
   Send {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
-    harness: HarnessName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    harness: Option<HarnessName>,
     interrupt: bool,
     text: PromptText,
     thread: ThreadId,
@@ -113,7 +119,8 @@ pub enum Command {
     method: String,
   },
   StartSession {
-    harness: HarnessName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    harness: Option<HarnessName>,
     thread: ThreadId,
   },
   Stop {

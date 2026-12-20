@@ -654,26 +654,76 @@ mod tests {
 
     state.picker = false;
 
+    let requests = state::tests::recorded(&mut state);
+
     let mut runtime = runtime(state);
 
     press(&mut runtime, "model-picker");
+
+    assert_eq!(runtime.find("picker-default"), None);
+
+    assert_ne!(runtime.find("picker-mode"), None);
 
     press(&mut runtime, "rail-codex");
 
     press(&mut runtime, "model-codex-gpt-6.2-sol");
 
-    assert_eq!(runtime.state.harness, "codex".parse().unwrap());
+    assert_eq!(runtime.state.harness, Some("codex".parse().unwrap()));
 
     assert_eq!(
       runtime.state.config,
       BTreeMap::from([("model".into(), "gpt-6.2-sol".into())]),
     );
 
+    press(&mut runtime, "picker-default");
+
+    let settings = vec![
+      Setting::Harness {
+        value: Some("codex".parse().unwrap()),
+      },
+      Setting::Config {
+        harness: "codex".parse().unwrap(),
+        option: "model".into(),
+        value: Some("gpt-6.2-sol".into()),
+      },
+    ];
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Settings {
+        project: None,
+        settings: settings.clone(),
+      }],
+    );
+
+    assert_eq!(runtime.state.harness, None);
+
+    assert_eq!(runtime.state.config, BTreeMap::new());
+
+    for setting in settings {
+      runtime
+        .state
+        .model
+        .apply(&Event::SettingsConfigured {
+          project: None,
+          setting,
+        })
+        .unwrap();
+    }
+
+    runtime.invalidate();
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.active(), "codex".parse().unwrap());
+
+    assert_eq!(runtime.find("picker-default"), None);
+
     runtime.state.search = TextEdit::new("sonnet");
 
     assert!(key(&mut runtime.state, Key::Enter, false, false));
 
-    assert_eq!(runtime.state.harness, "claude-code".parse().unwrap());
+    assert_eq!(runtime.state.harness, Some("claude-code".parse().unwrap()));
 
     assert_eq!(
       runtime.state.config,
@@ -1038,6 +1088,7 @@ mod tests {
         Entry::Setting(Pane::General),
         Entry::Setting(Pane::Appearance),
         Entry::Setting(Pane::Providers),
+        Entry::Setting(Pane::Threads),
         Entry::Setting(Pane::Automations),
       ],
     );
@@ -1095,6 +1146,141 @@ mod tests {
     press(&mut runtime, "settings-close");
 
     assert_eq!(runtime.state.settings, None);
+  }
+
+  #[test]
+  fn defaults() {
+    let mut state = State::new();
+
+    scene::picker(&mut state);
+
+    state.picker = false;
+
+    state.settings = Some(Pane::Threads);
+
+    let project = state.projects()[0];
+
+    let requests = state::tests::recorded(&mut state);
+
+    let mut runtime = runtime(state);
+
+    let pick = |runtime: &mut Runtime<State>, key: &str, id: &str| {
+      press(runtime, key);
+
+      let titles = runtime
+        .popup_menu()
+        .unwrap()
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry {
+          PopupEntry::Item(item) => Some(item.title().to_owned()),
+          _ => None,
+        })
+        .collect::<Vec<String>>();
+
+      runtime.resolve_popup(Some(id)).unwrap();
+
+      runtime.frame(1.0 / 60.0);
+
+      titles
+    };
+
+    let settle = |runtime: &mut Runtime<State>| {
+      let Some(Request::Settings { project, settings }) =
+        requests.lock().unwrap().pop()
+      else {
+        panic!("no settings request");
+      };
+
+      for setting in settings.clone() {
+        runtime
+          .state
+          .model
+          .apply(&Event::SettingsConfigured { project, setting })
+          .unwrap();
+      }
+
+      runtime.invalidate();
+
+      runtime.frame(1.0 / 60.0);
+
+      (project, settings)
+    };
+
+    pick(&mut runtime, "default-harness", "codex");
+
+    assert_eq!(
+      settle(&mut runtime),
+      (
+        None,
+        vec![Setting::Harness {
+          value: Some("codex".parse().unwrap()),
+        }],
+      ),
+    );
+
+    pick(&mut runtime, "default-option-model", "gpt-6.2-sol");
+
+    assert_eq!(
+      settle(&mut runtime),
+      (
+        None,
+        vec![Setting::Config {
+          harness: "codex".parse().unwrap(),
+          option: "model".into(),
+          value: Some("gpt-6.2-sol".into()),
+        }],
+      ),
+    );
+
+    pick(&mut runtime, "threads-scope", &project.to_string());
+
+    assert_eq!(runtime.state.settings_project, Some(project));
+
+    pick(&mut runtime, "default-harness", "claude-code");
+
+    assert_eq!(
+      settle(&mut runtime),
+      (
+        Some(project),
+        vec![Setting::Harness {
+          value: Some("claude-code".parse().unwrap()),
+        }],
+      ),
+    );
+
+    assert_eq!(
+      pick(&mut runtime, "default-harness", "reset")[0],
+      "Use All projects",
+    );
+
+    assert_eq!(
+      settle(&mut runtime),
+      (Some(project), vec![Setting::Harness { value: None }]),
+    );
+
+    assert_eq!(
+      runtime.state.model.settings().harness(Some(project)),
+      "codex".parse().unwrap(),
+    );
+
+    press(&mut runtime, "settings-providers");
+
+    runtime.state.harness = Some("claude-code".parse().unwrap());
+
+    press(&mut runtime, "reprobe-15");
+
+    assert_eq!(runtime.state.harness, Some("claude-code".parse().unwrap()));
+
+    assert_eq!(
+      settle(&mut runtime),
+      (
+        None,
+        vec![Setting::Reprobe {
+          minutes: NonZeroU32::new(15),
+        }],
+      ),
+    );
   }
 
   #[test]
@@ -1225,7 +1411,7 @@ mod tests {
       true,
       |s| {
         vec![Request::Send {
-          harness: s.harness.clone(),
+          harness: s.active(),
           interrupt: true,
           prompt: Prompt {
             attachments: Vec::new(),
@@ -1263,7 +1449,7 @@ mod tests {
       false,
       |s| {
         vec![Request::Send {
-          harness: s.harness.clone(),
+          harness: s.active(),
           interrupt: false,
           prompt: Prompt {
             attachments: stopped(s).1.attachments.clone(),
@@ -1307,7 +1493,7 @@ mod tests {
 
       let expected = sent
         .map(|interrupt| Request::Send {
-          harness: state.harness.clone(),
+          harness: state.active(),
           interrupt,
           prompt: Prompt {
             attachments: Vec::new(),

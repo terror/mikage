@@ -42,7 +42,7 @@ pub(crate) struct State {
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
-  pub(crate) harness: HarnessName,
+  pub(crate) harness: Option<HarnessName>,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) inspector: Visibility,
   pub(crate) inspector_width: f32,
@@ -67,6 +67,7 @@ pub(crate) struct State {
   pub(crate) send_key: SendKey,
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) settings: Option<Pane>,
+  pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
   pub(crate) sidebar: Visibility,
   pub(crate) sidebar_width: f32,
@@ -96,8 +97,6 @@ impl State {
   const OLDER: &str = "The mikage server is an older build than this app. \
                        Restart it to connect.";
 
-  const UNCONFIGURED: &BTreeMap<String, String> = &BTreeMap::new();
-
   pub(crate) fn activate_terminal(&mut self, id: u32) {
     if let Some(drawer) = self.drawer_mut() {
       drawer.activate(id);
@@ -105,7 +104,11 @@ impl State {
   }
 
   pub(crate) fn active(&self) -> HarnessName {
-    self.locked().unwrap_or(&self.harness).clone()
+    self
+      .locked()
+      .or(self.harness.as_ref())
+      .cloned()
+      .unwrap_or_else(|| self.model.settings().harness(self.project()))
   }
 
   pub(crate) fn active_at(&self, thread: ThreadId) -> i64 {
@@ -235,11 +238,9 @@ impl State {
   }
 
   pub(crate) fn automation_harness(&self) -> HarnessName {
-    self
-      .automation
-      .harness
-      .clone()
-      .unwrap_or_else(|| self.harness.clone())
+    self.automation.harness.clone().unwrap_or_else(|| {
+      self.model.settings().harness(self.automation_project())
+    })
   }
 
   pub(crate) fn automation_project(&self) -> Option<ProjectId> {
@@ -289,7 +290,7 @@ impl State {
 
   pub(crate) fn browsing(
     &self,
-  ) -> (HarnessName, &[ConfigOption], &BTreeMap<String, String>) {
+  ) -> (HarnessName, &[ConfigOption], BTreeMap<String, String>) {
     let tab = self.tab();
 
     if tab == self.active() {
@@ -297,9 +298,9 @@ impl State {
       return (tab, options, config);
     }
 
-    let options = self.catalog(&tab);
+    let config = self.model.settings().config(self.project(), &tab);
 
-    (tab, options, Self::UNCONFIGURED)
+    (tab.clone(), self.catalog(&tab), config)
   }
 
   pub(crate) fn cancel_rename(&mut self) {
@@ -367,8 +368,8 @@ impl State {
     option: String,
     value: String,
   ) {
-    if self.locked().is_none() && self.harness != harness {
-      self.harness = harness;
+    if self.locked().is_none() && self.active() != harness {
+      self.harness = Some(harness);
       self.config.clear();
     }
 
@@ -543,6 +544,21 @@ impl State {
       thread,
       value,
     });
+  }
+
+  pub(crate) fn configure_settings(
+    &mut self,
+    project: Option<ProjectId>,
+    settings: Vec<Setting>,
+  ) {
+    let defaults = settings
+      .iter()
+      .any(|setting| !matches!(setting, Setting::Reprobe { .. }));
+
+    if self.request(Request::Settings { project, settings }) && defaults {
+      self.harness = None;
+      self.config.clear();
+    }
   }
 
   pub(crate) fn copied(&self, key: &str, now: i64) -> bool {
@@ -1034,7 +1050,7 @@ impl State {
       inspector_width: inspector::WIDTH,
       link: Link::Pending,
       mode: Mode::Live,
-      harness: HARNESS.parse().unwrap(),
+      harness: None,
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
       page: None,
@@ -1056,6 +1072,7 @@ impl State {
       send_key: SendKey::Enter,
       sender,
       settings: None,
+      settings_project: None,
       sidebar: Visibility::Shown,
       sidebar_width: sidebar::WIDTH,
       slash: Highlight::default(),
@@ -1125,7 +1142,7 @@ impl State {
     Some(id)
   }
 
-  pub(crate) fn options(&self) -> (&[ConfigOption], &BTreeMap<String, String>) {
+  pub(crate) fn options(&self) -> (&[ConfigOption], BTreeMap<String, String>) {
     let thread = self
       .thread()
       .and_then(|thread| Some((thread, self.model.threads().get(&thread)?)));
@@ -1144,7 +1161,14 @@ impl State {
       None => self.catalog(&self.active()),
     };
 
-    let config = thread.map_or(&self.config, |(_, thread)| &thread.config);
+    let config = if let Some((_, thread)) = thread {
+      thread.config.clone()
+    } else {
+      let mut config =
+        self.model.settings().config(self.project(), &self.active());
+      config.extend(self.config.clone());
+      config
+    };
 
     (options, config)
   }
@@ -1753,6 +1777,11 @@ impl State {
       .map(|(id, _)| *id)
   }
 
+  pub(crate) fn save_defaults(&mut self) {
+    let unsaved = self.unsaved();
+    self.configure_settings(None, unsaved);
+  }
+
   pub(crate) fn scope(&self) -> Option<(ProjectId, Option<ThreadId>)> {
     Some((self.project()?, self.thread()))
   }
@@ -1826,7 +1855,7 @@ impl State {
       return false;
     }
 
-    let harness = self.harness.clone();
+    let harness = self.active();
 
     match self.selection {
       Selection::None | Selection::Project(_) => {
@@ -1834,7 +1863,7 @@ impl State {
           return false;
         };
 
-        let config = mem::take(&mut self.config);
+        let config = self.config.clone();
 
         let base = self.base.take();
 
@@ -2061,6 +2090,36 @@ impl State {
         None
       }
     }
+  }
+
+  pub(crate) fn unsaved(&self) -> Vec<Setting> {
+    if self.thread().is_some() {
+      return Vec::new();
+    }
+
+    let settings = self.model.settings();
+
+    let harness = self.active();
+
+    let saved = settings.config(None, &harness);
+
+    (settings.harness(None) != harness)
+      .then(|| Setting::Harness {
+        value: Some(harness.clone()),
+      })
+      .into_iter()
+      .chain(
+        self
+          .config
+          .iter()
+          .filter(|(option, value)| saved.get(*option) != Some(*value))
+          .map(|(option, value)| Setting::Config {
+            harness: harness.clone(),
+            option: option.clone(),
+            value: Some(value.clone()),
+          }),
+      )
+      .collect()
   }
 
   fn unsent(&mut self, thread: Option<ThreadId>, prompt: Prompt, error: &str) {
@@ -2333,7 +2392,7 @@ pub(crate) mod tests {
       [
         Request::Schedule(AutomationSpec {
           destination: Destination::NewThread,
-          harness: state.harness.clone(),
+          harness: state.active(),
           project: state.project().unwrap(),
           prompt: "foo\nbar".into(),
           schedule: Schedule::Interval {
@@ -3352,7 +3411,7 @@ pub(crate) mod tests {
     state.dequeue(queued[0].0);
 
     let send = |text: &str, interrupt: bool| Request::Send {
-      harness: state.harness.clone(),
+      harness: state.active(),
       interrupt,
       prompt: Prompt {
         attachments: Vec::new(),
@@ -3400,7 +3459,7 @@ pub(crate) mod tests {
       *requests.lock().unwrap(),
       [
         vec![Request::Send {
-          harness: state.harness.clone(),
+          harness: state.active(),
           interrupt: false,
           prompt: Prompt {
             attachments: Vec::new(),
@@ -3464,7 +3523,7 @@ pub(crate) mod tests {
       },
       Event::SessionStarted {
         capabilities: Capabilities::default(),
-        harness: state.harness.clone(),
+        harness: state.active(),
         id: session,
         native: None,
         thread: child,
@@ -3557,11 +3616,7 @@ pub(crate) mod tests {
 
     assert_eq!(
       state.browsing(),
-      (
-        harness.clone(),
-        [option("foo")].as_slice(),
-        &BTreeMap::new()
-      ),
+      (harness.clone(), [option("foo")].as_slice(), BTreeMap::new()),
     );
 
     let project = ProjectId::generate();
@@ -3636,7 +3691,7 @@ pub(crate) mod tests {
       },
       Event::SessionStarted {
         capabilities: Capabilities::default(),
-        harness: state.harness.clone(),
+        harness: state.active(),
         id: session,
         native: None,
         thread,
@@ -3653,7 +3708,57 @@ pub(crate) mod tests {
 
     assert_eq!(
       state.options(),
-      ([option].as_slice(), &[("bar".into(), "qux".into())].into()),
+      (
+        [option.clone()].as_slice(),
+        [("bar".into(), "qux".into())].into()
+      ),
+    );
+
+    let harness = state.active();
+
+    for (project, option, value) in [
+      (None, "bar", "saved"),
+      (Some(project), "baz", "own"),
+      (None, "qux", "kept"),
+    ] {
+      state
+        .model
+        .apply(&Event::SettingsConfigured {
+          project,
+          setting: Setting::Config {
+            harness: harness.clone(),
+            option: option.into(),
+            value: Some(value.into()),
+          },
+        })
+        .unwrap();
+    }
+
+    state.selection = Selection::Project(project);
+
+    state.configure("baz".into(), "picked".into());
+
+    state.configure("qux".into(), "kept".into());
+
+    assert_eq!(
+      state.options().1,
+      [
+        ("bar".into(), "qux".into()),
+        ("baz".into(), "picked".into()),
+        ("qux".into(), "kept".into()),
+      ]
+      .into(),
+    );
+
+    assert_eq!(
+      state.unsaved(),
+      [("bar", "qux"), ("baz", "picked")].map(|(option, value)| {
+        Setting::Config {
+          harness: harness.clone(),
+          option: option.into(),
+          value: Some(value.into()),
+        }
+      }),
     );
   }
 }

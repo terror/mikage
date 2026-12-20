@@ -61,7 +61,7 @@ use {
     ConfigValue, CronError, Destination, DiffOptions, DiffScope, Event,
     FileChange, FileDiff, HarnessInfo, HarnessName, Item, Notification, Origin,
     PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId, PromptText, Record,
-    Run, RunId, RunState, Schedule, SessionId, SessionState, Skew,
+    Run, RunId, RunState, Schedule, SessionId, SessionState, Setting, Skew,
     SlashCommand, StopReason, Support, Tail, Task, TaskId, TaskState, Thread,
     ThreadId, ThreadState, Timestamp, TimestampError, ToolCallStatus,
     ToolContent, ToolDetail, ToolKind, Transcript, Update, WorktreeState,
@@ -187,8 +187,6 @@ type Result<T = (), E = Error> = std::result::Result<T, E>;
 
 #[cfg(not(target_arch = "wasm32"))]
 const ADDRESS: &str = "127.0.0.1:7271";
-
-const HARNESS: &str = "claude-code";
 
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 

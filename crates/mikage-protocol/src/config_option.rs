@@ -45,6 +45,13 @@ impl ConfigOption {
       _ => None,
     }
   }
+
+  pub fn within(mode: &str, ceiling: &str) -> bool {
+    matches!(
+      (Self::rank(mode), Self::rank(ceiling)),
+      (Some(mode), Some(ceiling)) if mode <= ceiling,
+    )
+  }
 }
 
 #[cfg(test)]
@@ -99,5 +106,19 @@ mod tests {
     );
     case("mode", &["foo", "bar"], "plan", None);
     case("model", &["foo"], "bar", Some("bar"));
+  }
+
+  #[test]
+  fn within() {
+    #[track_caller]
+    fn case(mode: &str, ceiling: &str, expected: bool) {
+      assert_eq!(ConfigOption::within(mode, ceiling), expected);
+    }
+
+    case("plan", "default", true);
+    case("default", "read-only", true);
+    case("bypassPermissions", "acceptEdits", false);
+    case("foo", "bypassPermissions", false);
+    case("plan", "foo", false);
   }
 }
