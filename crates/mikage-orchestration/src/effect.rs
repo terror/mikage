@@ -60,3 +60,29 @@ impl Effect {
     }
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn retryable() {
+    #[track_caller]
+    fn case(effect: Effect, expected: bool) {
+      assert_eq!(effect.retryable(), expected);
+    }
+
+    let thread = ThreadId::generate();
+
+    case(Effect::AddWorktree { base: None, thread }, true);
+
+    case(
+      Effect::Commit {
+        message: "foo".into(),
+        push: false,
+        thread,
+      },
+      false,
+    );
+  }
+}

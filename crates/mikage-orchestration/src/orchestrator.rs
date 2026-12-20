@@ -276,10 +276,6 @@ impl Orchestrator {
         push,
         thread,
       }],
-      receipt: Some(Receipt {
-        command,
-        response: serde_json::to_string(&Response::Done).unwrap(),
-      }),
       ..Commit::default()
     })
   }
@@ -2829,11 +2825,34 @@ mod tests {
       format!("thread `{local}` has no remote to push to"),
     );
 
+    let changes = |thread, additions| async move {
+      orchestrator.diff(thread).await.unwrap();
+
+      let Thread {
+        changes,
+        uncommitted,
+        ..
+      } = orchestrator.thread(thread).unwrap();
+
+      assert_eq!(
+        changes,
+        [FileChange {
+          additions,
+          deletions: 0,
+          path: "foo".into(),
+        }],
+      );
+
+      uncommitted
+    };
+
     std::fs::write(worktree.join("foo"), "bar\n").unwrap();
 
-    orchestrator.diff(local).await.unwrap();
+    assert!(changes(local, 1).await);
 
-    assert!(orchestrator.thread(local).unwrap().uncommitted);
+    std::fs::write(worktree.join("foo"), "bar\nbaz\n").unwrap();
+
+    assert!(changes(local, 2).await);
 
     assert_eq!(
       commit(local, Some(" baz "), false).await.unwrap(),
@@ -2863,12 +2882,18 @@ mod tests {
       }),
     );
 
+    git(&worktree, &["rm", "-q", "--cached", "foo"]);
+
+    assert!(changes(local, 2).await);
+
     git(
       repository.parent().unwrap(),
       &["init", "-q", "--bare", "remote"],
     );
 
-    git(repository, &["remote", "add", "origin", remote.as_str()]);
+    for name in ["backup", "origin"] {
+      git(repository, &["remote", "add", name, remote.as_str()]);
+    }
 
     let pushed = orchestrator
       .create_thread(CommandId::generate(), project, "qux", None)
@@ -2883,7 +2908,7 @@ mod tests {
 
     assert_eq!(origin.as_deref(), Some("origin"));
 
-    std::fs::write(worktree.join("foo"), "bar\n").unwrap();
+    std::fs::write(worktree.join("bar"), "bar\n").unwrap();
 
     commit(pushed, None, true).await.unwrap();
 
@@ -2913,9 +2938,18 @@ mod tests {
       &["remote", "set-url", "origin", nowhere.as_str()],
     );
 
-    std::fs::write(worktree.join("foo"), "baz\n").unwrap();
+    std::fs::write(worktree.join("bar"), "baz\n").unwrap();
 
     orchestrator.diff(pushed).await.unwrap();
+
+    assert_eq!(
+      orchestrator.thread(local).unwrap().changes,
+      [FileChange {
+        additions: 2,
+        deletions: 0,
+        path: "foo".into(),
+      }],
+    );
 
     commit(pushed, None, true).await.unwrap();
 
