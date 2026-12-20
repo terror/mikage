@@ -1979,6 +1979,11 @@ impl Orchestrator {
       return Ok(id);
     }
 
+    ensure! {
+      Repository::head(root).await.is_ok(),
+      error::RepositoryEmpty { path: root },
+    }
+
     let id = ProjectId::generate();
 
     self.append(Event::ProjectCreated {
@@ -3936,6 +3941,31 @@ mod tests {
         .unwrap_err()
         .to_string(),
       format!("thread `{thread}` not found"),
+    );
+
+    let empty = repository.with_file_name("empty");
+
+    std::fs::create_dir(&empty).unwrap();
+
+    assert!(
+      std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&empty)
+        .status()
+        .unwrap()
+        .success()
+    );
+
+    assert_eq!(
+      orchestrator
+        .open_project(&empty)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!(
+        "git repository `{empty}` has no commits: commit once before opening \
+         it"
+      ),
     );
 
     let thread = orchestrator

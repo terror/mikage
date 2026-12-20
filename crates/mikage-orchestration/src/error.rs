@@ -204,6 +204,13 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
+  #[snafu(display(
+    "git repository `{path}` has no commits: commit once before opening it"
+  ))]
+  RepositoryEmpty {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
   #[snafu(display("failed to open git repository: {source}"))]
   RepositoryOpen {
     backtrace: Option<Backtrace>,

@@ -998,7 +998,9 @@ Behaviour:
 - Opening the same repository again, from any directory inside it, returns the
   existing project and records nothing.
 - A path outside git fails with `failed to open git repository: Could not find
-  a git repository in "ROOT" or in any of its parents`.
+  a git repository in "ROOT" or in any of its parents`, and a repository
+  with no commits, which cannot hold worktrees or checkpoints, with `` git
+  repository `ROOT` has no commits: commit once before opening it ``.
 
 Verify: `t new --repository $REPO/sub foo` twice; `t list --json` shows one
 `project` id for both threads.
@@ -1008,6 +1010,7 @@ Coverage:
 - `tests/thread.rs::lifecycle` (opened from the current directory)
 - `crates/mikage-orchestration/src/orchestrator.rs::subscribe` (second open
   returns the same id)
+- `crates/mikage-orchestration/src/orchestrator.rs::errors` (no commits)
 - `crates/mikage-orchestration/src/repository.rs::discover`
 - `crates/mikage-orchestration/src/repository.rs::discover_error`
 
