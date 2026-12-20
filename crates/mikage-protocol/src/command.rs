@@ -97,6 +97,7 @@ pub enum Command {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
     harness: HarnessName,
+    interrupt: bool,
     text: String,
     thread: ThreadId,
   },

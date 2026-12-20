@@ -542,6 +542,10 @@ impl State {
       .is_some_and(|(copied, at)| copied == key && now - at < Self::COPIED)
   }
 
+  pub(crate) fn dequeue(&mut self, run: RunId) {
+    self.request(Request::Cancel(run));
+  }
+
   pub(crate) fn detach(&mut self, attachment: &Attachment) {
     self.attachments.retain(|candidate| candidate != attachment);
   }
@@ -1198,6 +1202,16 @@ impl State {
       .map(|(id, _)| id)
   }
 
+  pub(crate) fn queued(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
+    self
+      .model
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.thread == thread && run.state == RunState::Queued)
+      .map(|(id, run)| (*id, run))
+      .collect()
+  }
+
   pub(crate) fn quote(&mut self, text: &str) {
     let quote = text
       .trim()
@@ -1481,7 +1495,7 @@ impl State {
       return;
     }
 
-    self.send(prompt);
+    self.send(prompt, false);
   }
 
   pub(crate) fn rewind(&mut self, files: bool, tx: &mut Tx) {
@@ -1551,7 +1565,7 @@ impl State {
     self.view();
   }
 
-  pub(crate) fn send(&mut self, prompt: Prompt) -> bool {
+  pub(crate) fn send(&mut self, prompt: Prompt, interrupt: bool) -> bool {
     let harness = self.harness.clone();
 
     match self.selection {
@@ -1575,6 +1589,7 @@ impl State {
       Selection::Now => false,
       Selection::Thread(thread) => self.request(Request::Send {
         harness,
+        interrupt,
         prompt,
         thread,
       }),
@@ -1623,7 +1638,7 @@ impl State {
       .is_some_and(|at| now - at < STOP_TIMEOUT)
   }
 
-  pub(crate) fn submit(&mut self) {
+  pub(crate) fn submit(&mut self, interrupt: bool) {
     let text = self.composer.text.trim().to_owned();
 
     if text.is_empty() {
@@ -1636,16 +1651,12 @@ impl State {
       return;
     }
 
-    if let Some(thread) = self.thread()
-      && self.running(thread).is_some()
-    {
-      return;
-    }
-
-    if self.send(Prompt {
+    let prompt = Prompt {
       attachments: self.attachments.clone(),
       text,
-    }) {
+    };
+
+    if self.send(prompt, interrupt) {
       self.attachments.clear();
       self.composer = TextEdit::default();
       self.files.clear();
@@ -1824,7 +1835,7 @@ fn matching<'a>(files: &'a [String], query: &str) -> Vec<&'a str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
   use {
     super::*,
     indoc::indoc,
@@ -1855,7 +1866,7 @@ mod tests {
     }
   }
 
-  fn recorded(state: &mut State) -> Arc<Mutex<Vec<Request>>> {
+  pub(crate) fn recorded(state: &mut State) -> Arc<Mutex<Vec<Request>>> {
     let requests = Arc::new(Mutex::new(Vec::new()));
 
     state.connection = Some(Arc::new(Recorder(requests.clone())));
@@ -2493,7 +2504,7 @@ mod tests {
 
     assert_eq!(state.approval(), Some(question));
 
-    state.submit();
+    state.submit(false);
 
     assert_eq!(state.composer.text, "");
 
@@ -2739,11 +2750,60 @@ mod tests {
 
     state.composer = TextEdit::new("foo");
 
-    state.submit();
+    state.submit(false);
 
     assert_eq!(state.composer.text, "foo");
 
     assert_eq!(state.error.as_deref(), Some(OFFLINE));
+
+    let mut state = State::new();
+
+    scene::queued(&mut state);
+
+    let requests = recorded(&mut state);
+
+    let thread = state.thread().unwrap();
+
+    let queued = state
+      .queued(thread)
+      .into_iter()
+      .map(|(run, data)| (run, data.prompt.clone()))
+      .collect::<Vec<(RunId, String)>>();
+
+    for (text, interrupt) in [("foo", false), ("bar", true)] {
+      state.composer = TextEdit::new(text);
+      state.submit(interrupt);
+      assert_eq!(state.composer.text, "");
+    }
+
+    state.dequeue(queued[0].0);
+
+    let send = |text: &str, interrupt: bool| Request::Send {
+      harness: state.harness.clone(),
+      interrupt,
+      prompt: Prompt {
+        attachments: Vec::new(),
+        text: text.into(),
+      },
+      thread,
+    };
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        send("foo", false),
+        send("bar", true),
+        Request::Cancel(queued[0].0)
+      ],
+    );
+
+    assert_eq!(
+      queued
+        .into_iter()
+        .map(|(_, prompt)| prompt)
+        .collect::<Vec<String>>(),
+      ["Also cover the empty log.", "Then write up the numbers."],
+    );
   }
 
   #[test]

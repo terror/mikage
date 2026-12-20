@@ -310,7 +310,9 @@ mod tests {
           "bar".parse().unwrap(),
           "foo".into(),
           Vec::new(),
+          false,
         )
+        .await
         .unwrap();
     }
 

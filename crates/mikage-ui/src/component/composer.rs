@@ -53,6 +53,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
   col()
     .w_full()
     .children(menu(s, theme))
+    .children(thread.and_then(|thread| queued(s, theme, thread)))
     .child(card.child(face))
     .children(below)
 }
@@ -197,7 +198,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .color(p.ink)
     .w_full()
     .on_edit(|s: &mut State| &mut s.composer)
-    .on_submit(|s: &mut State, _| s.submit());
+    .on_submit(|s: &mut State, _| s.submit(false));
 
   let state = if s.offline() {
     SendState::Empty
@@ -231,6 +232,15 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .children((!cfg!(target_arch = "wasm32")).then(|| attach(theme)))
         .children(branch(s, theme))
         .child(el().key("toolbar-spacer").grow(1.0))
+        .children(running.map(|_| {
+          text("Enter to queue · ⌘Enter to steer")
+            .key("follow-up")
+            .font(typography::CAPTION)
+            .color(p.ink_tertiary)
+            .truncate_fade()
+            .shrink()
+            .min_w(0.0)
+        }))
         .child(picker::picker(s, theme))
         .child(send(theme, state, running).key("send")),
     )
@@ -417,6 +427,76 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
+fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
+  let p = theme.palette;
+
+  let queued = s.queued(thread);
+
+  if queued.is_empty() {
+    return None;
+  }
+
+  let rows = queued.into_iter().map(|(run, data)| {
+    let prompt = data.prompt.lines().next().unwrap_or_default().to_owned();
+
+    row()
+      .key(format!("queued-{run}"))
+      .w_full()
+      .h(28.0)
+      .pl(space::SPACE_2)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(
+        canvas(Shape::new().view_box(14.0, 14.0).stroke_svg(
+          &status_glyph::circle(7.0, 7.0, 4.5),
+          1.0,
+          LineCap::Round,
+          p.ink_tertiary,
+        ))
+        .size(14.0, 14.0),
+      )
+      .child(
+        text("Queued")
+          .font(typography::CAPTION)
+          .color(p.ink_secondary),
+      )
+      .child(
+        text(prompt)
+          .font(typography::UI)
+          .color(p.ink)
+          .truncate_fade()
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .help(data.prompt.clone()),
+      )
+      .child(
+        el()
+          .key(format!("queued-{run}/remove"))
+          .size(24.0, 24.0)
+          .center()
+          .radius(radius::MD)
+          .hover_fill(p.fill_hover)
+          .press_fill(p.fill_press)
+          .hover_motion(Anim::INSTANT, Anim::INSTANT)
+          .label("Remove queued message")
+          .help("Remove")
+          .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
+          .on_press(move |s: &mut State| s.dequeue(run)),
+      )
+  });
+
+  Some(
+    col()
+      .key("queued")
+      .w_full()
+      .px(space::SPACE_3)
+      .mb(space::SPACE_2)
+      .gap(space::SPACE_0_5)
+      .children(rows),
+  )
+}
+
 fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
   let p = theme.palette;
 
@@ -431,16 +511,20 @@ fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
     .hover_motion(Anim::INSTANT, Anim::INSTANT);
 
   match (state, running) {
-    (SendState::Busy, _) => button
-      .key("send")
-      .fill(p.primary)
-      .opacity(0.4)
-      .help("Wait for the run to finish, or stop it")
-      .child(arrow(p.on_primary)),
     (SendState::Empty, _) => button
       .key("send")
       .fill(p.keycap)
       .child(arrow(p.ink_disabled)),
+    (SendState::Queue, _) => button
+      .key("send")
+      .fill(p.primary)
+      .hover_fill(p.primary_hover)
+      .press_fill(p.primary_press)
+      .press_scale(motion::PRESS)
+      .label("Queue")
+      .help("Queue  ↩ · Steer  ⌘↩")
+      .child(arrow(p.on_primary))
+      .on_press(|s: &mut State| s.submit(false)),
     (SendState::Send, _) => button
       .key("send")
       .fill(p.primary)
@@ -450,7 +534,7 @@ fn send(theme: &Theme, state: SendState, running: Option<RunId>) -> El {
       .label("Send")
       .help("Send  ↩")
       .child(arrow(p.on_primary))
-      .on_press(|s: &mut State| s.submit()),
+      .on_press(|s: &mut State| s.submit(false)),
     (SendState::Stop, Some(run)) => button
       .key("stop")
       .fill(p.primary)

@@ -52,6 +52,7 @@ pub(crate) enum Request {
   Scratch,
   Send {
     harness: HarnessName,
+    interrupt: bool,
     prompt: Prompt,
     thread: ThreadId,
   },

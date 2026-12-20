@@ -74,7 +74,7 @@ pub(crate) fn approval(
         .variant(ButtonVariant::Primary)
         .keys(&["↩"])
         .build(theme)
-        .on_press(|s: &mut State| s.submit()),
+        .on_press(|s: &mut State| s.submit(false)),
     );
   }
 
@@ -160,7 +160,7 @@ fn answer(s: &State, theme: &Theme) -> El {
     .color(p.ink)
     .w_full()
     .on_edit(|s: &mut State| &mut s.composer)
-    .on_submit(|s: &mut State, _| s.submit());
+    .on_submit(|s: &mut State, _| s.submit(false));
 
   el()
     .w_full()

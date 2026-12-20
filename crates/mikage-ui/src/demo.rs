@@ -12,9 +12,9 @@ impl Demo {
     let demo = self.clone();
 
     rune::task::spawn_after("demo", Duration::from_millis(delay), move || {
-      let next = demo.0.lock().unwrap().step(run);
+      let next = demo.0.lock().unwrap().advance(run);
 
-      if let Some(delay) = next {
+      if let Some((run, delay)) = next {
         demo.schedule(run, delay);
       }
     })

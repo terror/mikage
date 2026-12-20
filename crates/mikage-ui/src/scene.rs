@@ -37,6 +37,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("palette", |s| detached(s, palette)),
   ("picker", |s| detached(s, picker)),
   ("question", |s| detached(s, question)),
+  ("queued", |s| detached(s, queued)),
   ("readme", |s| detached(s, readme)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
@@ -344,6 +345,27 @@ pub(crate) fn question(s: &mut State) {
       title: "Which port should the reconnect test listen on?".into(),
     },
   );
+}
+
+pub(crate) fn queued(s: &mut State) {
+  let demo = populate(s);
+
+  for prompt in ["Also cover the empty log.", "Then write up the numbers."] {
+    apply(
+      s,
+      &Event::RunQueued {
+        attachments: Vec::new(),
+        id: RunId::generate(),
+        origin: Origin::User,
+        prompt: prompt.into(),
+        thread: demo.bench,
+      },
+    );
+  }
+
+  s.select(Selection::Thread(demo.bench));
+
+  s.composer = TextEdit::new("Skip the warmup pass.");
 }
 
 pub(crate) fn readme(s: &mut State) {

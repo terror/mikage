@@ -75,7 +75,7 @@ impl Socket {
         }
 
         client
-          .send(thread, harness, &prompt.text, prompt.attachments)
+          .send(thread, harness, &prompt.text, prompt.attachments, false)
           .await?;
       }
       Request::Diff(thread, options) => {
@@ -115,11 +115,12 @@ impl Socket {
       }
       Request::Send {
         harness,
+        interrupt,
         prompt,
         thread,
       } => {
         client
-          .send(thread, harness, &prompt.text, prompt.attachments)
+          .send(thread, harness, &prompt.text, prompt.attachments, interrupt)
           .await?;
       }
       Request::View { run, thread } => client.view_thread(thread, run).await?,

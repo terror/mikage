@@ -1,7 +1,7 @@
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum SendState {
-  Busy,
   Empty,
+  Queue,
   Send,
   Stop,
   Stopping,
@@ -11,7 +11,7 @@ impl SendState {
   pub(crate) fn new(draft: bool, running: bool, stopping: bool) -> Self {
     match (draft, running, stopping) {
       (_, true, true) => Self::Stopping,
-      (true, true, false) => Self::Busy,
+      (true, true, false) => Self::Queue,
       (false, true, false) => Self::Stop,
       (true, false, _) => Self::Send,
       (false, false, _) => Self::Empty,
@@ -33,7 +33,7 @@ mod tests {
     case(false, false, false, SendState::Empty);
     case(true, false, false, SendState::Send);
     case(false, true, false, SendState::Stop);
-    case(true, true, false, SendState::Busy);
+    case(true, true, false, SendState::Queue);
     case(false, true, true, SendState::Stopping);
   }
 }

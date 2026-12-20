@@ -77,6 +77,17 @@ impl Orchestrator {
       .or_else(|_| self.append(Event::TaskAcknowledged { id }))
   }
 
+  fn active(&self, thread: ThreadId) -> Option<RunId> {
+    self
+      .0
+      .state
+      .borrow()
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+      .map(|(id, _)| *id)
+  }
+
   fn admit(&self, spec: &AutomationSpec) -> Result {
     self.harness(&spec.harness)?;
 
@@ -752,10 +763,13 @@ impl Orchestrator {
       Command::Send {
         attachments,
         harness,
+        interrupt,
         text,
         thread,
       } => Ok(Response::RunQueued {
-        run: self.send(command, thread, harness, text, attachments)?,
+        run: self
+          .send(command, thread, harness, text, attachments, interrupt)
+          .await?,
       }),
       Command::ViewThread { run, thread } => {
         self.view_thread(run, thread)?;
@@ -1239,14 +1253,7 @@ impl Orchestrator {
       .harness
       .context(error::ThreadNoHarness { id: thread })?;
 
-    let active = self
-      .0
-      .state
-      .borrow()
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-      .map(|(id, _)| *id);
+    let active = self.active(thread);
 
     let run = self.queue(
       command,
@@ -1790,13 +1797,14 @@ impl Orchestrator {
     }
   }
 
-  pub fn send(
+  pub async fn send(
     &self,
     command: CommandId,
     thread: ThreadId,
     harness: HarnessName,
     text: String,
     attachments: Vec<Attachment>,
+    interrupt: bool,
   ) -> Result<RunId> {
     for attachment in &attachments {
       ensure! {
@@ -1805,7 +1813,16 @@ impl Orchestrator {
       }
     }
 
-    self.queue(command, thread, harness, text, attachments, Origin::User)
+    let active = self.active(thread);
+
+    let run =
+      self.queue(command, thread, harness, text, attachments, Origin::User)?;
+
+    if interrupt && let Some(active) = active {
+      self.cancel(active).await?;
+    }
+
+    Ok(run)
   }
 
   pub fn serve_tools(&self, tools: Arc<dyn ToolServer>) {
@@ -3038,6 +3055,7 @@ mod tests {
         Command::Send {
           attachments: Vec::new(),
           harness: "foo".parse().unwrap(),
+          interrupt: false,
           text: "foo".into(),
           thread,
         },
@@ -3300,7 +3318,9 @@ mod tests {
         harness.parse().unwrap(),
         prompt.into(),
         Vec::new(),
+        false,
       )
+      .await
       .unwrap();
 
     fixture
@@ -3341,15 +3361,14 @@ mod tests {
     let (thread, first) = delegation(&fixture, "foo", "baz").await;
 
     let send = |text: &str| {
-      orchestrator
-        .send(
-          CommandId::generate(),
-          thread,
-          "foo".parse().unwrap(),
-          text.into(),
-          Vec::new(),
-        )
-        .unwrap()
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
     };
 
     let finished = |run: RunId| {
@@ -3361,7 +3380,7 @@ mod tests {
       })
     };
 
-    let second = send("tool");
+    let second = send("tool").await.unwrap();
 
     finished(second).await;
 
@@ -3429,7 +3448,7 @@ mod tests {
       format!("run `{second}` is already rewound"),
     );
 
-    let third = send("echo");
+    let third = send("echo").await.unwrap();
 
     let state = finished(third).await;
 
@@ -3643,7 +3662,9 @@ mod tests {
         "foo".parse().unwrap(),
         "tool".into(),
         Vec::new(),
+        false,
       )
+      .await
       .unwrap();
 
     let state = fixture
@@ -4357,17 +4378,18 @@ mod tests {
         "bar".parse().unwrap(),
         "link".into(),
         vec![attachment.clone()],
+        false,
       )
     };
 
     assert_eq!(
-      send().unwrap_err().to_string(),
+      send().await.unwrap_err().to_string(),
       format!("attachment `{path}` is not a file"),
     );
 
     std::fs::write(&path, "qux").unwrap();
 
-    let run = send().unwrap();
+    let run = send().await.unwrap();
 
     let state = fixture
       .wait(|state| {
@@ -4412,21 +4434,20 @@ mod tests {
       .await
       .unwrap();
 
-    let send = |text: &str| {
-      orchestrator
-        .send(
-          CommandId::generate(),
-          thread,
-          "foo".parse().unwrap(),
-          text.into(),
-          Vec::new(),
-        )
-        .unwrap()
+    let send = |text: &str, interrupt: bool| {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        interrupt,
+      )
     };
 
-    let first = send("wait");
+    let first = send("wait", false).await.unwrap();
 
-    let second = send("bar");
+    let second = send("bar", false).await.unwrap();
 
     fixture
       .wait(|state| state.runs()[&first].state == RunState::Running)
@@ -4439,20 +4460,26 @@ mod tests {
 
     orchestrator.cancel(second).await.unwrap();
 
-    orchestrator.cancel(first).await.unwrap();
+    let third = send("baz", true).await.unwrap();
 
     let state = fixture
-      .wait(|state| state.runs()[&first].state != RunState::Running)
+      .wait(|state| {
+        matches!(state.runs()[&third].state, RunState::Completed { .. })
+      })
       .await;
 
     assert_eq!(
-      state.runs()[&first].state,
-      RunState::Completed {
-        stop_reason: StopReason::Cancelled,
-      },
+      [first, second, third].map(|run| state.runs()[&run].state.clone()),
+      [
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
+        },
+        RunState::Cancelled,
+        RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
+      ],
     );
-
-    assert_eq!(state.runs()[&second].state, RunState::Cancelled);
   }
 
   #[test]
@@ -4564,7 +4591,9 @@ mod tests {
           "bar".parse().unwrap(),
           "baz".into(),
           Vec::new(),
+          false,
         )
+        .await
         .unwrap_err()
         .to_string(),
       format!("thread `{thread}` uses harness `foo`"),
@@ -4973,7 +5002,9 @@ mod tests {
         "foo".parse().unwrap(),
         "wait".into(),
         Vec::new(),
+        false,
       )
+      .await
       .unwrap();
 
     let state = fixture
@@ -5376,7 +5407,9 @@ mod tests {
         "foo".parse().unwrap(),
         "wait".into(),
         Vec::new(),
+        false,
       )
+      .await
       .unwrap();
 
     fixture

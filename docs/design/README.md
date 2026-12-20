@@ -409,7 +409,12 @@ column on each side so the editor's text lines up with the prose. Bottom to top:
 1. **Composer** (always). Its one surface shows the editor, or the approval while one is
    pending (9.11).
 2. **Status strip**, attached to the composer's top edge as one surface while a run is live.
-3. **Jump to latest**, a 32 circle centred 12 above the stack when the transcript is scrolled
+3. **Queued list**, the thread's queued prompts oldest first, 8 above the composer and inset
+   12: rows 28 tall with a hollow `ink.tertiary` ring, "Queued" in `caption`
+   `ink.secondary`, the prompt's first line in `ui` `ink` (`truncate_fade`) and a 24 ×
+   remove button. No surface and no colour. While a run is live the composer footer reads
+   "Enter to queue · ⌘Enter to steer" in `caption` `ink.tertiary`.
+4. **Jump to latest**, a 32 circle centred 12 above the stack when the transcript is scrolled
    more than 96 from the bottom.
 
 Banners never go inside the composer. Toasts never sit on the composer.
@@ -720,7 +725,7 @@ old words hand off to the new (`motion.handoff`).
 | Send | idle, draft | `primary` | 14 up arrow, `on-primary`, stroke 1.75 | hover `primary.hover` and scale 1.04; press 0.97 |
 | Stop | running, no draft | `primary` | 10 rounded square (radius 2.5), `on-primary` | tooltip "Stop  esc"; sends `Command::Cancel` |
 | Stopping | cancel sent, run still running | `primary` at 40% | square | disabled up to 10s, then back to Stop; a 500ms guard stops a double click |
-| Busy with draft | running, draft | `primary` at 40% | up arrow | tooltip "Wait for the run to finish, or stop it" until queueing exists **[protocol]** |
+| Queue | running, draft | `primary` | 14 up arrow, `on-primary` | label "Queue", tooltip "Queue  ↩ · Steer  ⌘↩"; queues the prompt |
 
 Glyph changes hand off (`motion.handoff`), the new glyph growing from 0.9 on `motion.snap`;
 the two never overlap.
@@ -1084,6 +1089,7 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 | Focus composer | ⌘L, or any printable key when nothing has focus |
 | Harness picker | ⌘J |
 | Send / newline | ↩ / ⇧↩ |
+| Queue / steer while running | ↩ / ⌘↩ |
 | Stop run | esc (composer empty or unfocused), ⌘. |
 | Allow once / always allow / reject | ↩ (approval focused) / ⌘↩ / ⌘⌫ |
 | Open from Now | o |
@@ -1159,7 +1165,6 @@ rest:
 | Worktree branch name and diff summary | worktree chip, diff chip, edit counts, the inspector |
 | Thread rename and reopen | inline rename, the closed-thread composer |
 | Available harnesses from the server | the harness picker list |
-| Queued prompt | sending while a run is busy |
 | Reject with feedback | typing into the composer to reject with a note |
 
 ## 16. Rust mapping
@@ -1382,7 +1387,7 @@ an order that matters is a method, never a derived `Ord`.
 | `ComposerMode` | `Docked`, `Hero` |
 | `Meta` | `Age(String)`, `Elapsed(LiveText)`, `Waited(LiveText)` |
 | `Placement` | `Composer`, `Now`: where an approval face is drawn |
-| `SendState` | `Busy`, `Empty`, `Send`, `Stop`, `Stopping` |
+| `SendState` | `Empty`, `Queue`, `Send`, `Stop`, `Stopping` |
 | `Status` | `Failed`, `Idle`, `NeedsYou`, `Stopped`, `Unknown`, `Unread`, `Working`; `of_thread`, `rank` (section 8's priority), `word` |
 | `ThreadRow` | `id`, `meta`, `selected`, `status`, `title` |
 | `WorkKind` | `Edit`, `Fetch`, `Other`, `Read`, `Run`, `Search`; `infer(title)` |

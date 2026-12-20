@@ -286,6 +286,14 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     (Key::Backspace, true) => {
       !typing && s.respond(ApprovalOptionKind::RejectOnce)
     }
+    (Key::Enter, true)
+      if typing
+        && tx.focus_within("composer")
+        && s.thread().and_then(|thread| s.running(thread)).is_some() =>
+    {
+      s.submit(true);
+      true
+    }
     (Key::Enter, true) => !typing && s.respond(ApprovalOptionKind::AllowAlways),
     (Key::Enter, false) => {
       let focused = s
@@ -1119,6 +1127,76 @@ mod tests {
     assert!(key(&mut state, Key::Command('a'), true, true));
 
     assert_eq!(state.selection, waiting);
+  }
+
+  #[test]
+  fn queue() {
+    #[track_caller]
+    fn case(
+      target: fn(&State) -> String,
+      steer: bool,
+      expected: fn(&State) -> Vec<Request>,
+    ) {
+      let mut state = State::new();
+
+      scene::queued(&mut state);
+
+      let requests = state::tests::recorded(&mut state);
+
+      let target = target(&state);
+
+      let expected = expected(&state);
+
+      let mut runtime = runtime(state);
+
+      runtime.hooks.on_key_capture = Some(super::key);
+
+      press(&mut runtime, &target);
+
+      runtime.frame(1.0 / 60.0);
+
+      if steer {
+        runtime.key(KeyEvent {
+          key: Key::Enter,
+          mods: Mods {
+            cmd: true,
+            ..Mods::default()
+          },
+        });
+
+        runtime.frame(1.0 / 60.0);
+      }
+
+      assert_eq!(*requests.lock().unwrap(), expected);
+    }
+
+    fn first(s: &State) -> RunId {
+      s.queued(s.thread().unwrap())[0].0
+    }
+
+    case(
+      |_| "composer".into(),
+      true,
+      |s| {
+        vec![Request::Send {
+          harness: s.harness.clone(),
+          interrupt: true,
+          prompt: Prompt {
+            attachments: Vec::new(),
+            text: "Skip the warmup pass.".into(),
+          },
+          thread: s.thread().unwrap(),
+        }]
+      },
+    );
+
+    case(|_| "model-picker".into(), true, |_| Vec::new());
+
+    case(
+      |s| format!("queued-{}/remove", first(s)),
+      false,
+      |s| vec![Request::Cancel(first(s))],
+    );
   }
 
   #[test]

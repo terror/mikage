@@ -14,6 +14,25 @@ pub(crate) struct Stage {
 }
 
 impl Stage {
+  fn active(&self, thread: ThreadId) -> Option<RunId> {
+    self
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+      .map(|(id, _)| *id)
+  }
+
+  pub(crate) fn advance(&mut self, run: RunId) -> Option<(RunId, u64)> {
+    if let Some(delay) = self.step(run) {
+      return Some((run, delay));
+    }
+
+    let thread = self.model.runs().get(&run)?.thread;
+
+    self.promote(thread, unix_ms())
+  }
+
   fn automate(
     &mut self,
     action: AutomationAction,
@@ -74,13 +93,19 @@ impl Stage {
     None
   }
 
-  fn cancel(&mut self, run: RunId, now: i64) {
+  fn cancel(&mut self, run: RunId, now: i64) -> Option<(RunId, u64)> {
     self.scripts.remove(&run);
 
-    let Some(session) = self.model.runs().get(&run).and_then(|run| run.session)
-    else {
-      return;
-    };
+    let data = self.model.runs().get(&run)?;
+
+    let thread = data.thread;
+
+    if data.state == RunState::Queued {
+      self.emit(Event::RunCancelled { id: run }, now);
+      return None;
+    }
+
+    let session = data.session?;
 
     let pending = self
       .model
@@ -109,6 +134,8 @@ impl Stage {
       },
       now,
     );
+
+    self.promote(thread, now)
   }
 
   pub(crate) fn change(&mut self, run: RunId, diffs: Vec<FileDiff>, now: i64) {
@@ -273,7 +300,7 @@ impl Stage {
           Some(script::BRANCHES[0].into()),
         ));
       }
-      Request::Cancel(run) => self.cancel(run, now),
+      Request::Cancel(run) => return self.cancel(run, now),
       Request::Close { sessions, thread } => {
         for id in sessions {
           self.emit(Event::SessionEnded { id }, now);
@@ -378,9 +405,19 @@ impl Stage {
       }
       Request::Send {
         harness,
+        interrupt,
         prompt,
         thread,
-      } => return self.start(thread, harness, prompt, now),
+      } => {
+        let promoted = interrupt
+          .then(|| self.active(thread))
+          .flatten()
+          .and_then(|run| self.cancel(run, now));
+
+        let started = self.start(thread, harness, prompt, now);
+
+        return promoted.or(started);
+      }
       Request::View { run, thread } => {
         self.emit(Event::ThreadViewed { run, thread }, now);
       }
@@ -402,6 +439,43 @@ impl Stage {
 
   pub(crate) fn next(&self, run: RunId) -> Option<u64> {
     self.scripts.get(&run)?.front().map(|(delay, _)| *delay)
+  }
+
+  fn promote(&mut self, thread: ThreadId, now: i64) -> Option<(RunId, u64)> {
+    if self.active(thread).is_some() {
+      return None;
+    }
+
+    let (run, prompt) = self
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread && run.state == RunState::Queued)
+      .map(|(id, run)| (*id, run.prompt.clone()))?;
+
+    let session = self
+      .model
+      .sessions()
+      .iter()
+      .find(|(_, session)| {
+        session.thread == thread && session.state == SessionState::Running
+      })
+      .map(|(id, _)| *id)?;
+
+    if !self.emit(
+      Event::RunStarted {
+        id: run,
+        prompt,
+        session,
+      },
+      now,
+    ) {
+      return None;
+    }
+
+    self.streams.insert(run, Transcript::default());
+
+    Some((run, self.next(run)?))
   }
 
   fn resolve(
@@ -512,7 +586,7 @@ impl Stage {
     let script =
       script::turn(&self.model.projects().get(&project)?.name, &text);
 
-    let session = self.session(thread, harness, now)?;
+    self.session(thread, harness, now)?;
 
     let run = RunId::generate();
 
@@ -521,30 +595,19 @@ impl Stage {
         attachments,
         id: run,
         origin: Origin::User,
-        prompt: text.clone(),
+        prompt: text,
         thread,
       },
       now,
     );
 
-    if !queued
-      || !self.emit(
-        Event::RunStarted {
-          id: run,
-          prompt: text,
-          session,
-        },
-        now,
-      )
-    {
+    if !queued {
       return None;
     }
 
-    self.streams.insert(run, Transcript::default());
-
     self.scripts.insert(run, script);
 
-    Some((run, self.next(run)?))
+    self.promote(thread, now)
   }
 
   pub(crate) fn step(&mut self, run: RunId) -> Option<u64> {
@@ -655,6 +718,7 @@ mod tests {
     let (run, _) = stage
       .handle(Request::Send {
         harness: HARNESS.parse().unwrap(),
+        interrupt: false,
         prompt: Prompt {
           attachments: Vec::new(),
           text: "foo".into(),
@@ -704,6 +768,62 @@ mod tests {
         commit: script::COMMIT.into(),
         pushed: true,
       }),
+    );
+
+    let send = |stage: &mut Stage, interrupt: bool| {
+      stage.handle(Request::Send {
+        harness: HARNESS.parse().unwrap(),
+        interrupt,
+        prompt: Prompt {
+          attachments: Vec::new(),
+          text: "foo".into(),
+        },
+        thread,
+      })
+    };
+
+    let (first, _) = send(&mut stage, false).unwrap();
+
+    assert_eq!(send(&mut stage, false), None);
+
+    assert_eq!(send(&mut stage, false), None);
+
+    let waiting = |stage: &Stage| {
+      stage
+        .model
+        .runs()
+        .iter()
+        .filter(|(_, run)| {
+          run.thread == thread && run.state == RunState::Queued
+        })
+        .map(|(id, _)| *id)
+        .collect::<Vec<RunId>>()
+    };
+
+    let queued = waiting(&stage);
+
+    assert_eq!(stage.handle(Request::Cancel(queued[0])), None);
+
+    let (steered, _) = send(&mut stage, true).unwrap();
+
+    assert_eq!(waiting(&stage).len(), 1);
+
+    assert_eq!(
+      (
+        steered,
+        [first, queued[0], queued[1]]
+          .map(|run| stage.model.runs()[&run].state.clone())
+      ),
+      (
+        queued[1],
+        [
+          RunState::Completed {
+            stop_reason: StopReason::Cancelled,
+          },
+          RunState::Cancelled,
+          RunState::Running,
+        ],
+      ),
     );
 
     let mut mirror = State::new();

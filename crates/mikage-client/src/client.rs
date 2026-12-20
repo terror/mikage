@@ -393,11 +393,13 @@ impl Client {
     harness: HarnessName,
     text: &str,
     attachments: Vec<Attachment>,
+    interrupt: bool,
   ) -> Result<RunId> {
     match self
       .execute(Command::Send {
         attachments,
         harness,
+        interrupt,
         text: text.into(),
         thread,
       })

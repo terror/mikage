@@ -577,7 +577,7 @@ Coverage:
 - `--json`: none
 
 **`cli.thread-send`** `mikage thread send [--harness NAME] [--json] [--attach
-PATH]... THREAD PROMPT`
+PATH]... [--steer] THREAD PROMPT`
 
 Behaviour:
 
@@ -585,6 +585,7 @@ Behaviour:
   `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
   at once; use `cli.thread-watch` to follow the run.
 - Each `--attach PATH` (absolute) attaches that file to the run (`run.send`).
+- `--steer` stops the thread's running run so PROMPT runs next (`run.steer`).
 - Errors: ``error: thread `ID` not found`` (local), ``error: server error:
   harness `NAME` not found``, `` error: server error: thread `ID` uses harness
   `OTHER` ``, ``error: server error: thread `ID` is closed``.
@@ -993,8 +994,9 @@ Runs and streaming
 
 Behaviour:
 
-- `send {thread, harness, text, attachments}` records a `queued` run (origin
-  `user`) and answers `run-queued`. `attachments` (optional) are absolute
+- `send {thread, harness, text, attachments, interrupt}` records a `queued` run
+  (origin `user`) and answers `run-queued`. With `interrupt` the thread's
+  running run is cancelled (`run.steer`). `attachments` (optional) are absolute
   paths on the server's machine, each checked to be a file (``attachment `PATH`
   is not a file``) and kept on the run; the harness reads them when the turn
   starts (`harness.acp`, `harness.pi`), and a file it cannot read then fails
@@ -1032,6 +1034,27 @@ per turn; `t show --json` shows the second `queued` while the first is
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-ui/src/state.rs::submit` (the app sends while a run is
+  running, `app.composer.queue`)
+
+**`run.steer`** Replace the running run with a new prompt.
+
+Behaviour: `send` with `interrupt` (and `message` with `interrupt`,
+`task.message`) queues the prompt, then cancels the thread's running run as
+`run.cancel` does: its pending approvals are declined and it completes with
+stop reason `cancelled`. The new run starts when the runs queued before it
+have ended, so with none queued it runs next. A thread with no running run just
+queues the prompt. ACP has no way to add to a running turn, so steering is
+cancel and resend.
+
+Verify: `t send $THREAD wait`, then `t send --steer $THREAD foo`; `t show`
+lists the first run `[Cancelled]` and the second answered.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator.rs::message`
+- `crates/mikage-ui/src/state.rs::submit` (⌘Enter sends with `interrupt`)
 
 **`run.prompt`** Start a turn in an explicit session.
 
@@ -2277,14 +2300,16 @@ Behaviour:
   Shift+Enter or Option+Enter inserts a newline. The field is two lines tall
   and grows with its text to nine, then scrolls.
 - If the thread has a pending question, the text answers it.
-- If the selected thread has a running run, nothing is sent and the draft stays.
+- If the selected thread has a running run, Enter queues the prompt and ⌘Enter
+  steers with it (`app.composer.queue`).
 - On the hero it creates a thread titled with the prompt on the chosen base
   branch, selects it, applies the model choices made in the picker
   (`configure`), then sends the prompt with the chosen harness. In a thread it
   sends to that thread. The composer's attachments go with the prompt
   (`app.composer.attach`). The composer, its attachments and the cached file
   list are cleared.
-- `send` reflects the state: send, empty, busy, stop or stopping.
+- `send` reflects the state: send, empty, queue (running with a draft), stop or
+  stopping.
 
 Verify: UI script: focus `composer`, type `foo`, Enter; `t list` shows a thread
 titled `foo` with a run.
@@ -2297,6 +2322,28 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::submit` (offline path only)
 - `crates/mikage-ui/src/component/send_state.rs::new`
 - `crates/mikage-ui/src/view.rs::palette` (`Create` fills the composer)
+
+**`app.composer.queue`** Queue or steer while a run is running.
+
+Behaviour:
+
+- While the selected thread runs, the footer reads `Enter to queue · ⌘Enter to
+  steer` (`follow-up`). Enter, or `send` in its queue state, sends the
+  prompt (`run.queue`); ⌘Enter in `composer` sends it with `interrupt`
+  (`run.steer`). Either clears the composer.
+- The thread's queued runs are listed above the composer, oldest first
+  (`queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
+  first line. `queued-RUN/remove` cancels that run (`run.cancel`).
+- The browser demo queues the same way: a queued run starts when the one
+  before it ends or is stopped.
+
+Verify: `--scene queued`; or UI script: send `wait`, type `foo`, Enter,
+read `queued`, tap `queued-RUN/remove`; `t show` lists the run
+`[Cancelled]`.
+
+Coverage:
+
+- `crates/mikage-ui/src/state.rs::submit`
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 

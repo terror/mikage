@@ -18,6 +18,8 @@ pub(crate) struct Send {
   json: bool,
   #[arg(index = 2, help = "Send <PROMPT> to the agent")]
   prompt: String,
+  #[arg(long, help = "Stop the running run so <PROMPT> runs next")]
+  steer: bool,
   #[arg(index = 1)]
   thread: ThreadId,
 }
@@ -28,7 +30,13 @@ impl Send {
 
     let run = remote
       .client
-      .send(self.thread, self.harness, &self.prompt, self.attachments)
+      .send(
+        self.thread,
+        self.harness,
+        &self.prompt,
+        self.attachments,
+        self.steer,
+      )
       .await?;
 
     if self.json {
