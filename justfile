@@ -75,3 +75,11 @@ test:
 [group: 'dev']
 watch +COMMAND='test':
   cargo watch --clear --exec "{{COMMAND}}"
+
+[group: 'dev']
+web-demo:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  manifest=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "rune") | .manifest_path')
+  rune=$(dirname "$(dirname "$(dirname "$manifest")")")
+  RUSTC=$(rustup which rustc) "$rune/scripts/web-build.sh" mikage-web --size --out www/public/demo

@@ -356,7 +356,9 @@ impl Client {
 #[cfg(test)]
 mod tests {
   use {
-    super::*, mikage_protocol::Event, tokio::net::TcpListener,
+    super::*,
+    mikage_protocol::{Event, Record},
+    tokio::net::TcpListener,
     tungstenite::handshake::server,
   };
 

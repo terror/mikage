@@ -666,6 +666,21 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
   stage.scripts.insert(
     working,
     [
+      thought(
+        "Sorting alone makes rows jump. Reorder can animate the move if \
+         every row keeps its key across frames.",
+      ),
+      tool(ToolKind::Search, "rg \"fn rank\" crates/mikage-ui", None),
+      tool(
+        ToolKind::Read,
+        "Read crates/mikage-ui/src/component/status.rs",
+        None,
+      ),
+      edit(
+        "crates/mikage-ui/src/component/status.rs",
+        Some("      Self::Working => 1,\n      Self::NeedsYou => 2,"),
+        "      Self::NeedsYou => 0,\n      Self::Working => 1,",
+      ),
       plan(&[
         ("Key rows by thread", PlanStatus::Completed),
         ("Sort rows by status", PlanStatus::Completed),
@@ -751,11 +766,7 @@ fn thread(
       pending: false,
       project,
       title: title.into(),
-      worktree: format!(
-        "~/.mikage/worktrees/{}",
-        title.to_lowercase().replace(' ', "-")
-      )
-      .into(),
+      worktree: worktree(title),
     },
     at,
   );
@@ -825,9 +836,9 @@ fn tool(kind: ToolKind, title: &str, output: Option<&str>) -> Vec<(u64, Beat)> {
   ]
 }
 
-pub(crate) fn turn(project: &str, turn: usize) -> VecDeque<(u64, Beat)> {
-  let beats = match (project, turn % 2) {
-    ("mikage", 0) => [
+pub(crate) fn turn(project: &str, prompt: &str) -> VecDeque<(u64, Beat)> {
+  let beats = match (project, prompt.trim_end().ends_with('?')) {
+    ("mikage", false) => [
       thought("Let me find where this is handled before I change anything."),
       tool(
         ToolKind::Search,
@@ -841,7 +852,7 @@ pub(crate) fn turn(project: &str, turn: usize) -> VecDeque<(u64, Beat)> {
         ("Run the UI tests", PlanStatus::Pending),
       ]),
       thought(
-        " Key handling already goes through one match, so the new case \
+        "Key handling already goes through one match, so the new case \
          belongs there rather than in a separate listener.",
       ),
       edit(
@@ -874,7 +885,7 @@ pub(crate) fn turn(project: &str, turn: usize) -> VecDeque<(u64, Beat)> {
       ),
     ]
     .concat(),
-    ("mikage", _) => [
+    ("mikage", true) => [
       thought(
         "This is about how events flow from the server into the UI state.",
       ),
@@ -919,4 +930,12 @@ pub(crate) fn turn(project: &str, turn: usize) -> VecDeque<(u64, Beat)> {
 
 fn view(stage: &mut Stage, thread: ThreadId, run: RunId, at: i64) {
   stage.emit(Event::ThreadViewed { run, thread }, at);
+}
+
+pub(crate) fn worktree(title: &str) -> Utf8PathBuf {
+  format!(
+    "~/.mikage/worktrees/{}",
+    title.to_lowercase().replace(' ', "-")
+  )
+  .into()
 }

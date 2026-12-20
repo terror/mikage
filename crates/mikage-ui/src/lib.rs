@@ -54,7 +54,6 @@ use {
   std::{
     cmp::Reverse,
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
-    env,
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
     mem,
@@ -70,6 +69,7 @@ use {
   snafu::{OptionExt, ResultExt, Snafu},
   std::{
     backtrace::Backtrace,
+    env,
     fs::File,
     io,
     net::{AddrParseError, SocketAddr},

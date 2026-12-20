@@ -13,14 +13,16 @@ workspace = true
 [dependencies]
 camino.workspace = true
 dirs.workspace = true
-mikage-client.workspace = true
 mikage-protocol.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", version = "0.0.1" }
-snafu.workspace = true
-tokio.workspace = true
 
 [dev-dependencies]
 indoc = "2.0.9"
 serde_json.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+mikage-client.workspace = true
+snafu.workspace = true
+tokio.workspace = true

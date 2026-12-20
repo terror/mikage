@@ -2,9 +2,11 @@ use super::*;
 
 pub(crate) enum Message {
   Branches(ProjectId, Vec<String>, Option<String>),
+  #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   CancelFailed(RunId),
   Connected(Arc<dyn Remote>),
   Diff(ThreadId, Vec<FileDiff>),
+  #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Disconnected,
   Error(String),
   Files((ProjectId, Option<ThreadId>), Vec<String>),

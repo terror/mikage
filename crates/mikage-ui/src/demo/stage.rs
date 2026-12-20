@@ -11,7 +11,6 @@ pub(crate) struct Stage {
   pub(crate) scripts: HashMap<RunId, VecDeque<(u64, Beat)>>,
   pub(crate) sequence: u64,
   pub(crate) streams: HashMap<RunId, Transcript>,
-  pub(crate) turns: usize,
 }
 
 impl Stage {
@@ -96,8 +95,8 @@ impl Stage {
         parent: None,
         pending: true,
         project,
+        worktree: script::worktree(&title),
         title,
-        worktree: format!("~/.mikage/worktrees/{thread}").into(),
       },
       now,
     );
@@ -230,7 +229,6 @@ impl Stage {
       scripts: HashMap::new(),
       sequence: 0,
       streams: HashMap::new(),
-      turns: 0,
     }
   }
 
@@ -339,6 +337,11 @@ impl Stage {
     text: String,
     now: i64,
   ) -> Option<(RunId, u64)> {
+    let project = self.model.threads().get(&thread)?.project;
+
+    let script =
+      script::turn(&self.model.projects().get(&project)?.name, &text);
+
     let session = self.session(thread, harness, now)?;
 
     let run = RunId::generate();
@@ -365,14 +368,6 @@ impl Stage {
     {
       return None;
     }
-
-    let project = self.model.threads().get(&thread)?.project;
-
-    let name = &self.model.projects().get(&project)?.name;
-
-    let script = script::turn(name, self.turns);
-
-    self.turns += 1;
 
     self.streams.insert(run, Transcript::default());
 
@@ -520,14 +515,14 @@ mod tests {
       },
     );
 
-    let mut state = State::new();
+    let mut mirror = State::new();
 
     for message in receiver.try_iter() {
-      state.receive(message, 0);
+      mirror.receive(message, 0);
     }
 
-    assert_eq!(state.error, None);
+    assert_eq!(mirror.error, None);
 
-    assert_eq!(state.model, stage.model);
+    assert_eq!(mirror.model, stage.model);
   }
 }
