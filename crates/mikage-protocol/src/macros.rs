@@ -20,6 +20,14 @@ macro_rules! id {
         Self(Uuid::now_v7())
       }
 
+      pub fn generate_at(unix_ms: u64) -> Self {
+        Self(Uuid::new_v7(uuid::Timestamp::from_unix(
+          uuid::NoContext,
+          unix_ms / 1000,
+          u32::try_from(unix_ms % 1000).unwrap() * 1_000_000,
+        )))
+      }
+
       #[must_use]
       pub fn unix_ms(&self) -> Option<i64> {
         let (seconds, nanos) = self.0.get_timestamp()?.to_unix();
