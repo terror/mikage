@@ -1806,10 +1806,17 @@ Behaviour:
   `Hit the turn limit`, `Ended` and `The model declined`. Failed runs show
   `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
   `run-ID/copy`. Cancelled and queued runs show `run-ID/note`.
+- Hovering a user bubble reveals `run-ID/actions`: the time it was sent
+  (`stamp`, the full date on hover), `run-ID/edit` and `run-ID/copy-prompt`.
+  `Edit as new message` puts the prompt in the composer for a new run; runs
+  cannot be rewound. Hovering a finished run's last message reveals
+  `run-ID/meta` with `run-ID/copy-reply` and the time it finished. A copy
+  button shows a check for a second.
 - `task-ID` rows open the child thread.
 
 Verify: `--scene demo`; UI script against a fake agent that streams a tool call
-and a message, reading `run-ID/...` keys from the tree.
+and a message, reading `run-ID/...` keys from the tree; move the pointer over a
+bubble and click `run-ID/copy-prompt`.
 
 Coverage:
 
@@ -1823,6 +1830,10 @@ Coverage:
 - `crates/mikage-ui/src/component/elapsed.rs::prose`
 - `crates/mikage-ui/src/state.rs::replayed_timing`
 - `crates/mikage-ui/src/state.rs::toggle`
+- `crates/mikage-ui/src/state.rs::copied`
+- `crates/mikage-ui/src/state.rs::edit`
+- `crates/mikage-ui/src/component/stamp.rs::display`
+- `crates/mikage-ui/src/component/stamp.rs::long`
 
 **`app.details`** Show thread details.
 

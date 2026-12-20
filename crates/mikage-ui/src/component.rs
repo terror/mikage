@@ -26,6 +26,7 @@ pub(crate) mod plan;
 pub(crate) mod send_state;
 pub(crate) mod shimmer;
 pub(crate) mod sidebar;
+pub(crate) mod stamp;
 pub(crate) mod status;
 pub(crate) mod status_glyph;
 pub(crate) mod step;

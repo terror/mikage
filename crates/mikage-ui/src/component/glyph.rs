@@ -54,6 +54,12 @@ pub(crate) static COMPOSE: Icon = Icon {
   body: r#"<path d="M13 9V12.5C13 13.05 12.55 13.5 12 13.5H3.5C2.95 13.5 2.5 13.05 2.5 12.5V4C2.5 3.45 2.95 3 3.5 3H7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 2L14 4.5L8.5 10H6V7.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static COPY: Icon = Icon {
+  name: "mikage-copy",
+  view: 16.0,
+  body: r#"<rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10.5C2.45 10.5 2 10.05 2 9.5V3C2 2.45 2.45 2 3 2H9.5C10.05 2 10.5 2.45 10.5 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static CROSS: Icon = Icon {
   name: "mikage-cross",
   view: 16.0,

@@ -35,7 +35,8 @@ Thread
 | Surface | Reference | mikage | Status |
 | --- | --- | --- | --- |
 | Column | 644 transcript, 652 composer card (`#0e0e0e`, radius 16, 1px `#1a1a1a` edge) | Same | match |
-| User message | Right-aligned bubble, radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75; hover shows time, edit-from-here and copy | Bubble matches; no hover actions | partial |
+| User message | Right-aligned bubble, radius 16, padding 12, fill `#1e1e1e`, 14px on 22.75; 4 below it, hover fades in the time (12/16 gray, full date in a tooltip), edit-from-here (reverts to the turn's checkpoint and puts the prompt back in the composer) and copy: 24px ghost buttons, radius 8, 12px icons; copy shows a check for 1s | Same; edit puts the prompt in the composer for a new run, since runs cannot be rewound | partial |
+| Assistant message | 6 below a turn's last message, hover fades in copy, fork, reply and the time | Copy and the time | partial |
 | Run fold | `Worked for 16s >` (14px gray) over a hairline; expands to thoughts and grouped tool rows; no run footer | Same | match |
 | Tool groups | 24-tall 14px rows: `Ran 2 commands` with terminal icon; reads and edits group the same way | 24-tall 14px rows grouped per kind | match |
 | Prose | 14px on 22.75 at 90% of `#f5f5f5`; inline code 11.9px on 10% white, radius 4; file names render as teal (`rgb(13,154,180)`) 14/500 links with a language icon | Markdown at 14/22 | partial |

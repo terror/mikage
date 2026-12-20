@@ -15,6 +15,7 @@ pub(crate) struct State {
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Arc<dyn Remote>>,
+  pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: usize,
   pub(crate) details: Visibility,
   pub(crate) diff: DiffPanel,
@@ -54,6 +55,8 @@ pub(crate) struct State {
 }
 
 impl State {
+  pub(crate) const COPIED: i64 = 1_000;
+
   pub(crate) fn active(&self) -> HarnessName {
     self.locked().unwrap_or(&self.harness).clone()
   }
@@ -349,6 +352,17 @@ impl State {
     });
   }
 
+  pub(crate) fn copied(&self, key: &str, now: i64) -> bool {
+    self
+      .copied
+      .as_ref()
+      .is_some_and(|(copied, at)| copied == key && now - at < Self::COPIED)
+  }
+
+  pub(crate) fn edit(&mut self, prompt: &str) {
+    self.composer = TextEdit::new(prompt);
+  }
+
   pub(crate) fn entries(&self) -> Vec<Entry> {
     let query = self.query.text.trim();
 
@@ -572,6 +586,7 @@ impl State {
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
+      copied: None,
       cursor: 0,
       details: Visibility::Shown,
       diff: DiffPanel::default(),
@@ -1298,6 +1313,32 @@ mod tests {
     assert_eq!(state.composer.text, "see @bar/foo.rs ");
 
     assert!(!state.complete(0));
+  }
+
+  #[test]
+  fn copied() {
+    let mut state = State::new();
+
+    assert!(!state.copied("foo", 0));
+
+    state.copied = Some(("foo".into(), 1_000));
+
+    assert!(state.copied("foo", 1_999));
+
+    assert!(!state.copied("foo", 2_000));
+
+    assert!(!state.copied("bar", 1_000));
+  }
+
+  #[test]
+  fn edit() {
+    let mut state = State::new();
+
+    state.composer = TextEdit::new("foo");
+
+    state.edit("bar");
+
+    assert_eq!(state.composer.text, "bar");
   }
 
   #[test]

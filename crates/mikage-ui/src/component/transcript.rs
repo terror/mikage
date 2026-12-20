@@ -1,5 +1,27 @@
 use super::*;
 
+fn action(
+  theme: &Theme,
+  key: String,
+  glyph: &'static Icon,
+  color: Color,
+  help: &str,
+) -> El {
+  let p = theme.palette;
+
+  el()
+    .key(key)
+    .size(24.0, 24.0)
+    .center()
+    .radius(radius::MD)
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(help.to_owned())
+    .help(help.to_owned())
+    .child(icon(glyph, 12.0).color(color))
+}
+
 pub(crate) fn answer(
   theme: &Theme,
   key: String,
@@ -49,10 +71,25 @@ pub(crate) fn answer(
     .w_full()
 }
 
-fn bubble(theme: &Theme, prompt: &str) -> El {
+fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   let p = theme.palette;
 
-  row().w_full().justify_end().child(
+  let edit = action(
+    theme,
+    format!("run-{run}/edit"),
+    &glyph::PENCIL,
+    p.ink_secondary,
+    "Edit as new message",
+  )
+  .on_press({
+    let prompt = prompt.to_owned();
+    move |s: &mut State, tx: &mut Tx| {
+      s.edit(&prompt);
+      tx.focus("composer", false);
+    }
+  });
+
+  let bubble = row().w_full().justify_end().child(
     el()
       .max_w_frac(0.8)
       .min_w(40.0)
@@ -69,6 +106,51 @@ fn bubble(theme: &Theme, prompt: &str) -> El {
           .w_full()
           .selectable(true),
       ),
+  );
+
+  col()
+    .w_full()
+    .gap(space::SPACE_1)
+    .items_end()
+    .hover_group()
+    .child(bubble)
+    .child(
+      row()
+        .key(format!("run-{run}/actions"))
+        .h(24.0)
+        .pr(space::SPACE_1)
+        .gap(space::SPACE_2)
+        .center_y()
+        .group_opacity(0.0, 1.0)
+        .children(run.unix_ms().map(|at| stamp(theme, at, now)))
+        .child(row().gap(2.0).child(edit).child(copy(
+          s,
+          theme,
+          format!("run-{run}/copy-prompt"),
+          prompt,
+          now,
+        ))),
+    )
+}
+
+fn copy(s: &State, theme: &Theme, key: String, text: &str, now: i64) -> El {
+  let p = theme.palette;
+
+  let (glyph, color, help) = if s.copied(&key, now) {
+    (&glyph::CHECK, p.ink, "Copied")
+  } else {
+    (&glyph::COPY, p.ink_secondary, "Copy message")
+  };
+
+  let text = text.to_owned();
+
+  action(theme, key.clone(), glyph, color, help).on_press(
+    move |s: &mut State, tx: &mut Tx| {
+      let now = unix_ms();
+      tx.copy(text.clone());
+      tx.wake_at_unix(now + State::COPIED);
+      s.copied = Some((key.clone(), now));
+    },
   )
 }
 
@@ -211,6 +293,19 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     RunState::Completed { stop_reason } if stop_reason != StopReason::Cancelled
   ) && work > 0;
 
+  let last = items
+    .iter()
+    .rposition(|item| matches!(item, Item::Message { .. }))
+    .filter(|_| !running);
+
+  let framed = |index: usize, text: &str, answer: El| {
+    if Some(index) == last {
+      reply(s, theme, id, answer, text, now)
+    } else {
+      answer
+    }
+  };
+
   let row_first = folds
     || !matches!(
       items.first(),
@@ -277,11 +372,10 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     for (index, item) in items.iter().enumerate() {
       match item {
         Item::Message { text } => {
-          answers = answers.child(answer(
-            theme,
-            format!("run-{id}/message-{index}"),
+          answers = answers.child(framed(
+            index,
             text,
-            false,
+            answer(theme, format!("run-{id}/message-{index}"), text, false),
           ));
         }
         Item::Plan { entries } => {
@@ -315,11 +409,15 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
     for (index, item) in items.iter().enumerate() {
       let shown = match item {
-        Item::Message { text } => answer(
-          theme,
-          format!("run-{id}/message-{index}"),
+        Item::Message { text } => framed(
+          index,
           text,
-          running && index + 1 == items.len(),
+          answer(
+            theme,
+            format!("run-{id}/message-{index}"),
+            text,
+            running && index + 1 == items.len(),
+          ),
         ),
         Item::Plan { entries } => {
           plan::plan(theme, format!("run-{id}/plan-{index}"), entries)
@@ -382,15 +480,15 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   }
 
   let head = match run.origin {
-    Origin::Agent { thread } => sent(s, theme, thread, &run.prompt),
+    Origin::Agent { thread } => sent(s, theme, thread, id, &run.prompt, now),
     Origin::Task { task } => match s.model.tasks().get(&task) {
       Some(task) if task.parent == run.thread => {
         task::result(s, theme, id, task)
       }
-      Some(task) => sent(s, theme, task.parent, &run.prompt),
-      None => bubble(theme, &run.prompt),
+      Some(task) => sent(s, theme, task.parent, id, &run.prompt, now),
+      None => bubble(s, theme, id, &run.prompt, now),
     },
-    Origin::User => bubble(theme, &run.prompt),
+    Origin::User => bubble(s, theme, id, &run.prompt, now),
   };
 
   col()
@@ -400,7 +498,14 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     .child(body)
 }
 
-fn sent(s: &State, theme: &Theme, from: ThreadId, prompt: &str) -> El {
+fn sent(
+  s: &State,
+  theme: &Theme,
+  from: ThreadId,
+  run: RunId,
+  prompt: &str,
+  now: i64,
+) -> El {
   col()
     .w_full()
     .gap(space::SPACE_1_5)
@@ -416,7 +521,44 @@ fn sent(s: &State, theme: &Theme, from: ThreadId, prompt: &str) -> El {
       .font(typography::CAPTION)
       .color(theme.palette.ink_tertiary),
     )
-    .child(bubble(theme, prompt))
+    .child(bubble(s, theme, run, prompt, now))
+}
+
+fn reply(
+  s: &State,
+  theme: &Theme,
+  id: RunId,
+  answer: El,
+  text: &str,
+  now: i64,
+) -> El {
+  let at = s
+    .timings
+    .get(&id)
+    .and_then(|timing| timing.ended)
+    .or_else(|| id.unix_ms());
+
+  col().w_full().hover_group().child(answer).child(
+    row()
+      .key(format!("run-{id}/meta"))
+      .h(24.0)
+      .mt(space::SPACE_1_5)
+      .gap(space::SPACE_2)
+      .center_y()
+      .group_opacity(0.0, 1.0)
+      .child(copy(s, theme, format!("run-{id}/copy-reply"), text, now))
+      .children(at.map(|at| stamp(theme, at, now))),
+  )
+}
+
+fn stamp(theme: &Theme, at: i64, now: i64) -> El {
+  let stamp = Stamp::new(at, now);
+
+  text(stamp.to_string())
+    .key("stamp")
+    .font(typography::CAPTION)
+    .color(theme.palette.ink_secondary)
+    .help(stamp.long())
 }
 
 pub(crate) fn transcript(

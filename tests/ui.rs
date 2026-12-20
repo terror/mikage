@@ -94,5 +94,16 @@ fn transcript() {
 
   assert_eq!(tree.texts("crumb"), ["R", "repository", "/", "foo"]);
 
-  assert_eq!(tree.texts("transcript"), ["baz", "bar"]);
+  let stamps = tree.texts("stamp");
+
+  assert_eq!(stamps.len(), 2);
+
+  assert_eq!(
+    tree
+      .texts("transcript")
+      .into_iter()
+      .filter(|text| !stamps.contains(text))
+      .collect::<Vec<String>>(),
+    ["baz", "bar"],
+  );
 }
