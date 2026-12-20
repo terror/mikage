@@ -297,7 +297,12 @@ fn title() {
 fn lifecycle() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  fs::create_dir(server.repository.join("bar")).unwrap();
+
+  let thread = server
+    .thread(&["new", "--repository", "bar", "foo"])
+    .trim()
+    .to_owned();
 
   assert_eq!(
     server.thread(&["list"]),

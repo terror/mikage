@@ -565,10 +565,10 @@ TITLE`
 
 Behaviour:
 
-- Opens the project containing `--repository` (default the current directory;
-  `project.open`), creates a thread titled TITLE (`thread.create`), and prints
-  the thread id, or `{"thread":"ID"}` with `--json`. It returns before the
-  worktree is ready.
+- Opens the project containing `--repository` (default the current directory,
+  which a relative path is also resolved against; `project.open`), creates a
+  thread titled TITLE (`thread.create`), and prints the thread id, or
+  `{"thread":"ID"}` with `--json`. It returns before the worktree is ready.
 - A directory outside git fails with `error: server error: failed to open git
   repository: Could not find a git repository in "DIR" or in any of its
   parents`.
@@ -584,8 +584,8 @@ t new --repository $REPO --base nope foo   # exits 1
 
 Coverage:
 
-- `tests/thread.rs::lifecycle` (from the current directory; `--base`, `--json`
-  and errors have none)
+- `tests/thread.rs::lifecycle` (from a relative `--repository`; `--base`,
+  `--json` and errors have none)
 
 **`cli.automation`** `mikage automation [--server ADDRESS] SUBCOMMAND`
 
@@ -1007,7 +1007,7 @@ Verify: `t new --repository $REPO/sub foo` twice; `t list --json` shows one
 
 Coverage:
 
-- `tests/thread.rs::lifecycle` (opened from the current directory)
+- `tests/thread.rs::lifecycle` (opened from a relative subdirectory)
 - `crates/mikage-orchestration/src/orchestrator.rs::subscribe` (second open
   returns the same id)
 - `crates/mikage-orchestration/src/orchestrator.rs::errors` (no commits)

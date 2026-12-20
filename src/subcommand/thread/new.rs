@@ -14,7 +14,7 @@ pub(crate) struct New {
 
 impl New {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    let repository = self.repository.map_or_else(current_dir, Ok)?;
+    let repository = repository(self.repository)?;
 
     let project = remote.client.open_project(&repository).await?;
 

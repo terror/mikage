@@ -49,7 +49,7 @@ impl Add {
     } else if self.no_project {
       (remote.client.open_scratch().await?, None)
     } else {
-      let repository = self.repository.map_or_else(current_dir, Ok)?;
+      let repository = repository(self.repository)?;
 
       (remote.client.open_project(&repository).await?, None)
     };

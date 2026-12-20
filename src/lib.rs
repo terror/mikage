@@ -3,7 +3,7 @@ use {
     arguments::Arguments,
     drivers::Drivers,
     error::Error,
-    functions::{current_dir, json},
+    functions::{json, repository},
     harness_config::HarnessConfig,
     harness_override::HarnessOverride,
     remote::Remote,

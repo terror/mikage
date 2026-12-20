@@ -153,7 +153,7 @@ impl Run {
   }
 
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let repository = self.repository.map_or_else(current_dir, Ok)?;
+    let repository = repository(self.repository)?;
 
     let (client, notifications) = self.server.client(data).await?;
 
