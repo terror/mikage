@@ -91,10 +91,13 @@ mod tests {
   fn ord() {
     #[track_caller]
     fn case(a: &str, b: &str, expected: Ordering) {
-      assert_eq!(
-        a.parse::<Version>().unwrap().cmp(&b.parse().unwrap()),
-        expected,
-      );
+      let a = a.parse::<Version>().unwrap();
+
+      let b = b.parse::<Version>().unwrap();
+
+      assert_eq!(a.partial_cmp(&b), Some(expected));
+
+      assert_eq!(a == b, expected.is_eq());
     }
 
     case("1.2", "1.2.0", Ordering::Equal);

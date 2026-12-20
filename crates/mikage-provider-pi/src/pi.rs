@@ -433,8 +433,39 @@ mod tests {
     );
 
     assert_eq!(
-      Pi::default().probe(&fake("")).await.status,
-      ProbeStatus::Unauthenticated
+      Pi::default().probe(&fake("")).await,
+      Probe {
+        account: None,
+        auth: vec![AuthMethod {
+          description: Some("Run `pi` and sign in with /login".into()),
+          id: "login".into(),
+          kind: AuthKind::Terminal,
+          name: "Log in".into(),
+        }],
+        message: None,
+        options: Vec::new(),
+        status: ProbeStatus::Unauthenticated,
+        support: None,
+        version: None,
+      },
+    );
+
+    assert_eq!(
+      Pi::default()
+        .probe(&Harness {
+          args: vec!["-c".into(), "read -r _".into()],
+          ..fake("foo")
+        })
+        .await,
+      Probe {
+        account: None,
+        auth: Vec::new(),
+        message: Some("connection closed before `get_state` response".into()),
+        options: Vec::new(),
+        status: ProbeStatus::Error,
+        support: None,
+        version: None,
+      },
     );
 
     assert_eq!(

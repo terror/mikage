@@ -2522,6 +2522,40 @@ pub(crate) mod tests {
   }
 
   #[test]
+  fn listed() {
+    let mut state = State::new();
+
+    state.harnesses = ["foo", "bar"]
+      .map(|name| HarnessInfo {
+        label: name.to_uppercase(),
+        name: name.parse().unwrap(),
+      })
+      .into();
+
+    state
+      .model
+      .apply(&Event::HarnessProbed {
+        harness: "foo".parse().unwrap(),
+        probe: Probe {
+          account: None,
+          auth: Vec::new(),
+          message: None,
+          options: Vec::new(),
+          status: ProbeStatus::Disabled,
+          support: None,
+          version: None,
+        },
+      })
+      .unwrap();
+
+    assert_eq!(state.listed(), [&"bar".parse::<HarnessName>().unwrap()]);
+
+    assert_eq!(state.label(&"bar".parse().unwrap()), "BAR");
+
+    assert_eq!(state.label(&"baz".parse().unwrap()), "baz");
+  }
+
+  #[test]
   fn locate() {
     #[track_caller]
     fn case(state: &State, url: &str, expected: Option<&str>) {

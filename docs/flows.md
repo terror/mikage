@@ -1312,7 +1312,8 @@ Harnesses and models
 Behaviour: `harnesses` answers each configured harness's name and label in
 configuration order (built-ins and `harnesses.toml` entries, sorted by name),
 disabled ones included. The app fetches it once per connection for the model
-picker rail, which shows the labels.
+picker rail, which shows the labels and hides a `disabled` harness unless the
+thread is locked to it.
 
 Verify: protocol `harnesses`; with the e2e setup the answer names
 `antigravity`, `claude-code`, `codex`, `cursor`, `fx`, `kiro`,
@@ -1321,6 +1322,7 @@ Verify: protocol `harnesses`; with the e2e setup the answer names
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::harnesses`
+- `crates/mikage-ui/src/state.rs::listed`
 
 **`harness.probe`** Check each harness at startup.
 

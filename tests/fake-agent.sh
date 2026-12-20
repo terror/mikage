@@ -147,7 +147,7 @@ while IFS= read -r line; do
   case $method in
     auth/status)
       if [ -e "$FAKE_AGENT_AUTH" ]; then
-        reply "$id" '{"state":"authenticated","accounts":[{"label":"foo","active":true}]}'
+        reply "$id" '{"state":"authenticated","accounts":[{"label":"bar"},{"label":"foo","active":true}]}'
       else
         reply "$id" '{"state":"unauthenticated"}'
       fi
