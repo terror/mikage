@@ -719,6 +719,8 @@ fn tool(theme: &Theme, run: RunId, call: &Call) -> El {
 
   row()
     .key(format!("run-{run}/tool-{}", call.index))
+    .matched(format!("run-{run}/tool-{}", call.index))
+    .matched_crop()
     .w_full()
     .h(ROW)
     .gap(space::SPACE_1_5)

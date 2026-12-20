@@ -148,6 +148,8 @@ pub(crate) fn asked(
 
   let row = row()
     .key(format!("approval-{id}/asked"))
+    .matched(format!("approval-{id}/asked"))
+    .matched_crop()
     .w_full()
     .h(work::ROW)
     .gap(space::SPACE_2)
