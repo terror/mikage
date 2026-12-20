@@ -1,0 +1,533 @@
+use super::*;
+
+const PAUSE: u64 = 600;
+
+const TITLE: usize = 60;
+
+pub(crate) struct Stage {
+  pub(crate) diffs: HashMap<ThreadId, Vec<FileDiff>>,
+  pub(crate) model: mikage_protocol::State,
+  pub(crate) outbox: Outbox,
+  pub(crate) scripts: HashMap<RunId, VecDeque<(u64, Beat)>>,
+  pub(crate) sequence: u64,
+  pub(crate) streams: HashMap<RunId, Transcript>,
+  pub(crate) turns: usize,
+}
+
+impl Stage {
+  fn cancel(&mut self, run: RunId, now: i64) {
+    self.scripts.remove(&run);
+
+    let Some(session) = self.model.runs().get(&run).and_then(|run| run.session)
+    else {
+      return;
+    };
+
+    let pending = self
+      .model
+      .pending_approvals()
+      .filter(|(_, approval)| approval.session == session)
+      .map(|(id, _)| *id)
+      .collect::<Vec<ApprovalId>>();
+
+    for id in pending {
+      self.emit(
+        Event::ApprovalExpired {
+          id,
+          reason: "run cancelled".into(),
+        },
+        now,
+      );
+    }
+
+    let transcript = self.streams.remove(&run).unwrap_or_default();
+
+    self.emit(
+      Event::RunCompleted {
+        id: run,
+        stop_reason: StopReason::Cancelled,
+        transcript,
+      },
+      now,
+    );
+  }
+
+  pub(crate) fn change(&mut self, run: RunId, diffs: Vec<FileDiff>, now: i64) {
+    let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
+      return;
+    };
+
+    let current = self.diffs.entry(thread).or_default();
+
+    for diff in diffs {
+      match current.iter_mut().find(|current| current.path == diff.path) {
+        Some(current) => *current = diff,
+        None => current.push(diff),
+      }
+    }
+
+    let files = current.iter().map(FileDiff::change).collect();
+
+    self.emit(Event::WorktreeChanged { files, thread }, now);
+  }
+
+  fn create(
+    &mut self,
+    base: Option<String>,
+    config: BTreeMap<String, String>,
+    harness: HarnessName,
+    project: ProjectId,
+    text: String,
+    now: i64,
+  ) -> Option<(RunId, u64)> {
+    let thread = ThreadId::generate();
+
+    let title = text
+      .lines()
+      .next()
+      .unwrap_or_default()
+      .chars()
+      .take(TITLE)
+      .collect::<String>();
+
+    let created = self.emit(
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: true,
+        project,
+        title,
+        worktree: format!("~/.mikage/worktrees/{thread}").into(),
+      },
+      now,
+    );
+
+    if !created {
+      return None;
+    }
+
+    self.outbox.send(Message::Select(Selection::Thread(thread)));
+
+    for (option, value) in config {
+      self.emit(
+        Event::ThreadConfigured {
+          id: thread,
+          option,
+          value,
+        },
+        now,
+      );
+    }
+
+    self.emit(
+      Event::WorktreeAdded {
+        base: Some(base.unwrap_or_else(|| "main".into())),
+        thread,
+      },
+      now,
+    );
+
+    self.start(thread, harness, text, now)
+  }
+
+  pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
+    if let Err(error) = self.model.apply(&event) {
+      self.outbox.send(Message::Error(error.to_string()));
+      return false;
+    }
+
+    self.sequence += 1;
+
+    self
+      .outbox
+      .send(Message::Notification(Notification::Event(Record {
+        at: Some(Timestamp::from(at)),
+        event,
+        sequence: self.sequence,
+      })));
+
+    true
+  }
+
+  pub(crate) fn handle(&mut self, request: Request) -> Option<(RunId, u64)> {
+    let now = unix_ms();
+
+    match request {
+      Request::Branches(project) => {
+        self.outbox.send(Message::Branches(
+          project,
+          script::BRANCHES.map(String::from).to_vec(),
+          Some(script::BRANCHES[0].into()),
+        ));
+      }
+      Request::Cancel(run) => self.cancel(run, now),
+      Request::Close { sessions, thread } => {
+        for id in sessions {
+          self.emit(Event::SessionEnded { id }, now);
+        }
+
+        self.emit(Event::ThreadClosed { id: thread }, now);
+      }
+      Request::Configure {
+        option,
+        thread,
+        value,
+      } => {
+        self.emit(
+          Event::ThreadConfigured {
+            id: thread,
+            option,
+            value,
+          },
+          now,
+        );
+      }
+      Request::Create {
+        base,
+        config,
+        harness,
+        project,
+        text,
+      } => return self.create(base, config, harness, project, text, now),
+      Request::Diff(thread) => {
+        let diffs = self.diffs.get(&thread).cloned().unwrap_or_default();
+        self.outbox.send(Message::Diff(thread, diffs));
+      }
+      Request::Files(project, thread) => {
+        let files = script::FILES.map(String::from).to_vec();
+        self.outbox.send(Message::Files((project, thread), files));
+      }
+      Request::Open(root) => {
+        let id = ProjectId::generate();
+
+        let name = root.file_name().unwrap_or(root.as_str()).to_owned();
+
+        if self.emit(Event::ProjectCreated { id, name, root }, now) {
+          self.outbox.send(Message::Select(Selection::Project(id)));
+        }
+      }
+      Request::Resolve { approval, response } => {
+        return self.resolve(approval, response, now);
+      }
+      Request::Send {
+        harness,
+        text,
+        thread,
+      } => return self.start(thread, harness, text, now),
+      Request::View { run, thread } => {
+        self.emit(Event::ThreadViewed { run, thread }, now);
+      }
+    }
+
+    None
+  }
+
+  pub(crate) fn new(outbox: Outbox) -> Self {
+    Self {
+      diffs: HashMap::new(),
+      model: mikage_protocol::State::default(),
+      outbox,
+      scripts: HashMap::new(),
+      sequence: 0,
+      streams: HashMap::new(),
+      turns: 0,
+    }
+  }
+
+  pub(crate) fn next(&self, run: RunId) -> Option<u64> {
+    self.scripts.get(&run)?.front().map(|(delay, _)| *delay)
+  }
+
+  fn resolve(
+    &mut self,
+    approval: ApprovalId,
+    response: ApprovalResponse,
+    now: i64,
+  ) -> Option<(RunId, u64)> {
+    let session = self.model.approvals().get(&approval)?.session;
+
+    let declined = match &response {
+      ApprovalResponse::Answered { .. } => false,
+      ApprovalResponse::Declined => true,
+      ApprovalResponse::Selected { option } => option == script::REJECT,
+    };
+
+    if !self.emit(
+      Event::ApprovalResolved {
+        id: approval,
+        response,
+      },
+      now,
+    ) {
+      return None;
+    }
+
+    let run = self.running(session)?;
+
+    if declined {
+      self.scripts.insert(run, script::declined());
+    }
+
+    Some((run, PAUSE))
+  }
+
+  fn running(&self, session: SessionId) -> Option<RunId> {
+    self
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| {
+        run.session == Some(session) && run.state == RunState::Running
+      })
+      .map(|(id, _)| *id)
+  }
+
+  fn session(
+    &mut self,
+    thread: ThreadId,
+    harness: HarnessName,
+    now: i64,
+  ) -> Option<SessionId> {
+    let running = self
+      .model
+      .sessions()
+      .iter()
+      .find(|(_, session)| {
+        session.thread == thread && session.state == SessionState::Running
+      })
+      .map(|(id, _)| *id);
+
+    if running.is_some() {
+      return running;
+    }
+
+    let id = SessionId::generate();
+
+    let options = script::options(&harness);
+
+    let started = self.emit(
+      Event::SessionStarted {
+        harness,
+        id,
+        native: None,
+        thread,
+      },
+      now,
+    );
+
+    if !started {
+      return None;
+    }
+
+    self.emit(Event::SessionConfigured { id, options }, now);
+
+    self.emit(
+      Event::SessionCommands {
+        commands: script::commands(),
+        id,
+      },
+      now,
+    );
+
+    Some(id)
+  }
+
+  fn start(
+    &mut self,
+    thread: ThreadId,
+    harness: HarnessName,
+    text: String,
+    now: i64,
+  ) -> Option<(RunId, u64)> {
+    let session = self.session(thread, harness, now)?;
+
+    let run = RunId::generate();
+
+    let queued = self.emit(
+      Event::RunQueued {
+        id: run,
+        origin: Origin::User,
+        prompt: text.clone(),
+        thread,
+      },
+      now,
+    );
+
+    if !queued
+      || !self.emit(
+        Event::RunStarted {
+          id: run,
+          prompt: text,
+          session,
+        },
+        now,
+      )
+    {
+      return None;
+    }
+
+    let project = self.model.threads().get(&thread)?.project;
+
+    let name = &self.model.projects().get(&project)?.name;
+
+    let script = script::turn(name, self.turns);
+
+    self.turns += 1;
+
+    self.streams.insert(run, Transcript::default());
+
+    self.scripts.insert(run, script);
+
+    Some((run, self.next(run)?))
+  }
+
+  pub(crate) fn step(&mut self, run: RunId) -> Option<u64> {
+    let (_, beat) = self.scripts.get_mut(&run)?.pop_front()?;
+
+    let now = unix_ms();
+
+    match beat {
+      Beat::Ask(title) => {
+        let session = self.model.runs().get(&run)?.session?;
+
+        self.emit(
+          Event::ApprovalRequested {
+            id: ApprovalId::generate(),
+            input: false,
+            options: script::approvals(),
+            session,
+            title,
+          },
+          now,
+        );
+
+        return None;
+      }
+      Beat::Change(diffs) => self.change(run, diffs, now),
+      Beat::Complete => {
+        self.scripts.remove(&run);
+
+        let transcript = self.streams.remove(&run).unwrap_or_default();
+
+        self.emit(
+          Event::RunCompleted {
+            id: run,
+            stop_reason: StopReason::EndTurn,
+            transcript,
+          },
+          now,
+        );
+
+        return None;
+      }
+      Beat::Update(event) => self.update(run, event),
+    }
+
+    self.next(run)
+  }
+
+  pub(crate) fn tail(&mut self, run: RunId, events: Vec<AgentEvent>) {
+    let Some(session) = self.model.runs().get(&run).and_then(|run| run.session)
+    else {
+      return;
+    };
+
+    let transcript = self.streams.entry(run).or_default();
+
+    for event in events {
+      transcript.push(event);
+    }
+
+    let transcript = transcript.clone();
+
+    self
+      .outbox
+      .send(Message::Notification(Notification::Tail(Tail {
+        run,
+        session,
+        transcript,
+      })));
+  }
+
+  fn update(&mut self, run: RunId, event: AgentEvent) {
+    let Some(session) = self.model.runs().get(&run).and_then(|run| run.session)
+    else {
+      return;
+    };
+
+    self.streams.entry(run).or_default().push(event.clone());
+
+    self
+      .outbox
+      .send(Message::Notification(Notification::Update(Update {
+        event,
+        run,
+        session,
+      })));
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn script() {
+    let (sender, receiver) = mpsc::channel();
+
+    let mut stage = Stage::new(Outbox {
+      sender,
+      waker: None,
+    });
+
+    let (thread, live) = script::seed(&mut stage, 1_800_000_000_000);
+
+    for run in live {
+      while stage.step(run).is_some() {}
+    }
+
+    let (run, _) = stage
+      .handle(Request::Send {
+        harness: HARNESS.parse().unwrap(),
+        text: "foo".into(),
+        thread,
+      })
+      .unwrap();
+
+    while stage.step(run).is_some() {}
+
+    let session = stage.model.runs()[&run].session;
+
+    let (approval, _) = stage
+      .model
+      .pending_approvals()
+      .find(|(_, approval)| Some(approval.session) == session)
+      .unwrap();
+
+    stage.handle(Request::Resolve {
+      approval: *approval,
+      response: ApprovalResponse::Selected {
+        option: "allow".into(),
+      },
+    });
+
+    while stage.step(run).is_some() {}
+
+    assert_eq!(
+      stage.model.runs()[&run].state,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+    );
+
+    let mut state = State::new();
+
+    for message in receiver.try_iter() {
+      state.receive(message, 0);
+    }
+
+    assert_eq!(state.error, None);
+
+    assert_eq!(state.model, stage.model);
+  }
+}

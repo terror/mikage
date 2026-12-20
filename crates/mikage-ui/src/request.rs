@@ -1,0 +1,39 @@
+use super::*;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Request {
+  Branches(ProjectId),
+  Cancel(RunId),
+  Close {
+    sessions: Vec<SessionId>,
+    thread: ThreadId,
+  },
+  Configure {
+    option: String,
+    thread: ThreadId,
+    value: String,
+  },
+  Create {
+    base: Option<String>,
+    config: BTreeMap<String, String>,
+    harness: HarnessName,
+    project: ProjectId,
+    text: String,
+  },
+  Diff(ThreadId),
+  Files(ProjectId, Option<ThreadId>),
+  Open(Utf8PathBuf),
+  Resolve {
+    approval: ApprovalId,
+    response: ApprovalResponse,
+  },
+  Send {
+    harness: HarnessName,
+    text: String,
+    thread: ThreadId,
+  },
+  View {
+    run: RunId,
+    thread: ThreadId,
+  },
+}

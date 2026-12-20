@@ -1,0 +1,103 @@
+use super::*;
+
+pub(crate) struct Socket {
+  pub(crate) client: Client,
+  pub(crate) handle: Handle,
+}
+
+impl Socket {
+  async fn perform(
+    client: Client,
+    request: Request,
+    outbox: &Outbox,
+  ) -> Result<(), mikage_client::Error> {
+    match request {
+      Request::Branches(project) => {
+        let (branches, current) = client.branches(project).await?;
+        outbox.send(Message::Branches(project, branches, current));
+      }
+      Request::Cancel(run) => {
+        let result = client.cancel(run).await;
+
+        if result.is_err() {
+          outbox.send(Message::CancelFailed(run));
+        }
+
+        result?;
+      }
+      Request::Close { sessions, thread } => {
+        for session in sessions {
+          client.end_session(session).await?;
+        }
+
+        client.close_thread(thread).await?;
+      }
+      Request::Configure {
+        option,
+        thread,
+        value,
+      } => client.configure(thread, option, value).await?,
+      Request::Create {
+        base,
+        config,
+        harness,
+        project,
+        text,
+      } => {
+        let thread = client
+          .create_thread(project, &text, base.as_deref())
+          .await?;
+
+        outbox.send(Message::Select(Selection::Thread(thread)));
+
+        for (option, value) in config {
+          client.configure(thread, option, value).await?;
+        }
+
+        client.send(thread, harness, &text).await?;
+      }
+      Request::Diff(thread) => {
+        outbox.send(Message::Diff(thread, client.diff(thread).await?));
+      }
+      Request::Files(project, thread) => {
+        let files = client.files(project, thread).await?;
+        outbox.send(Message::Files((project, thread), files));
+      }
+      Request::Open(root) => {
+        let project = client.open_project(&root).await?;
+        outbox.send(Message::Select(Selection::Project(project)));
+      }
+      Request::Resolve { approval, response } => {
+        client.resolve(approval, response).await?;
+      }
+      Request::Send {
+        harness,
+        text,
+        thread,
+      } => {
+        client.send(thread, harness, &text).await?;
+      }
+      Request::View { run, thread } => client.view_thread(thread, run).await?,
+    }
+
+    Ok(())
+  }
+}
+
+impl Remote for Socket {
+  fn address(&self) -> String {
+    Backend::address()
+  }
+
+  fn request(&self, request: Request, outbox: Outbox) {
+    let client = self.client.clone();
+
+    self.handle.spawn(async move {
+      if let Err(error) = Self::perform(client, request, &outbox).await {
+        outbox.sender.send(Message::Error(error.to_string())).ok();
+      }
+
+      outbox.wake();
+    });
+  }
+}

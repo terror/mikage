@@ -1,0 +1,922 @@
+use super::*;
+
+pub(crate) const BRANCHES: [&str; 3] = ["main", "split-view", "release-0.1"];
+
+pub(crate) const FILES: [&str; 12] = [
+  "Cargo.toml",
+  "README.md",
+  "crates/mikage-server/src/server.rs",
+  "crates/mikage-server/tests/reconnect.rs",
+  "crates/mikage-ui/src/component/sidebar.rs",
+  "crates/mikage-ui/src/error.rs",
+  "crates/mikage-ui/src/state.rs",
+  "crates/mikage-ui/src/view.rs",
+  "src/layouts/Base.astro",
+  "src/pages/og/[slug].png.ts",
+  "src/styles/global.css",
+  "justfile",
+];
+
+pub(crate) const REJECT: &str = "reject";
+
+const CHUNK: usize = 3;
+
+const HOUR: i64 = 60 * MINUTE;
+
+const MINUTE: i64 = 60 * SECOND;
+
+const PACE: u64 = 45;
+
+const SECOND: i64 = 1000;
+
+const SIDEBAR_NEW: &str = "\
+let mut rows = threads(s, project);
+
+rows.sort_by_key(|row| (row.status.rank(), Reverse(row.id)));
+
+Reorder::new(rows)
+  .key(|row| row.id)
+  .spring(motion::GLIDE)";
+
+const SIDEBAR_OLD: &str = "\
+let rows = threads(s, project);
+
+Reorder::new(rows)
+  .key(|row| row.id)";
+
+const SPLIT_NEW: &str = "\
+SplitView::new(main)
+  .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))
+  .min(220.0)
+  .max(420.0)
+  .build(&k)";
+
+const SPLIT_OLD: &str = "\
+row()
+  .child(sidebar(s, &k).w(WIDTH))
+  .child(main)";
+
+pub(crate) fn approvals() -> Vec<ApprovalOption> {
+  vec![
+    ApprovalOption {
+      id: "allow".into(),
+      kind: ApprovalOptionKind::AllowOnce,
+      name: "Allow once".into(),
+    },
+    ApprovalOption {
+      id: "always".into(),
+      kind: ApprovalOptionKind::AllowAlways,
+      name: "Always allow".into(),
+    },
+    ApprovalOption {
+      id: REJECT.into(),
+      kind: ApprovalOptionKind::RejectOnce,
+      name: "Reject".into(),
+    },
+  ]
+}
+
+fn at(unix_ms: i64) -> u64 {
+  u64::try_from(unix_ms).unwrap_or_default()
+}
+
+fn chunks(text: &str, event: fn(String) -> AgentEvent) -> Vec<(u64, Beat)> {
+  text
+    .split_inclusive(' ')
+    .collect::<Vec<&str>>()
+    .chunks(CHUNK)
+    .map(|words| (PACE, Beat::Update(event(words.concat()))))
+    .collect()
+}
+
+pub(crate) fn commands() -> Vec<SlashCommand> {
+  [
+    ("review", "Review the current branch for bugs"),
+    ("init", "Write an AGENTS.md for this repository"),
+    (
+      "release-notes",
+      "Draft release notes from the commits since the last tag",
+    ),
+    ("compact", "Summarize the conversation to free up context"),
+  ]
+  .into_iter()
+  .map(|(name, description)| SlashCommand {
+    description: description.into(),
+    hint: None,
+    name: name.into(),
+  })
+  .collect()
+}
+
+fn config(
+  (id, category, name): (&str, &str, &str),
+  current: &str,
+  values: &[(&str, &str)],
+) -> ConfigOption {
+  ConfigOption {
+    category: Some(category.into()),
+    current: current.into(),
+    id: id.into(),
+    name: name.into(),
+    values: values
+      .iter()
+      .map(|(value, name)| ConfigValue {
+        name: (*name).into(),
+        value: (*value).into(),
+      })
+      .collect(),
+  }
+}
+
+pub(crate) fn declined() -> VecDeque<(u64, Beat)> {
+  message(
+    "Okay, I left the tests alone. The change is in place, so run \
+     them when you're ready.",
+  )
+  .into_iter()
+  .chain([(300, Beat::Complete)])
+  .collect()
+}
+
+fn diff(path: &str, old: Option<&str>, new: &str) -> FileDiff {
+  let before = old.unwrap_or_default().lines().collect::<Vec<&str>>();
+
+  let after = new.lines().collect::<Vec<&str>>();
+
+  let prefix = before
+    .iter()
+    .zip(&after)
+    .take_while(|(before, after)| before == after)
+    .count();
+
+  let suffix = before[prefix..]
+    .iter()
+    .rev()
+    .zip(after[prefix..].iter().rev())
+    .take_while(|(before, after)| before == after)
+    .count();
+
+  let removed = &before[prefix..before.len() - suffix];
+
+  let added = &after[prefix..after.len() - suffix];
+
+  let header = if old.is_some() {
+    format!("--- a/{path}\n+++ b/{path}\n")
+  } else {
+    format!("new file mode 100644\n--- /dev/null\n+++ b/{path}\n")
+  };
+
+  let lines = before[..prefix]
+    .iter()
+    .map(|line| format!(" {line}"))
+    .chain(removed.iter().map(|line| format!("-{line}")))
+    .chain(added.iter().map(|line| format!("+{line}")))
+    .chain(
+      before[before.len() - suffix..]
+        .iter()
+        .map(|line| format!(" {line}")),
+    )
+    .collect::<Vec<String>>()
+    .join("\n");
+
+  FileDiff {
+    additions: u64::try_from(added.len()).unwrap_or_default(),
+    deletions: u64::try_from(removed.len()).unwrap_or_default(),
+    patch: format!(
+      "diff --git a/{path} b/{path}\n{header}@@ -{},{} +1,{} @@\n{lines}\n",
+      usize::from(!before.is_empty()),
+      before.len(),
+      after.len(),
+    ),
+    path: path.into(),
+  }
+}
+
+fn edit(path: &str, old: Option<&str>, new: &str) -> Vec<(u64, Beat)> {
+  let detail = ToolDetail {
+    content: vec![ToolContent::Diff {
+      new: new.into(),
+      old: old.map(String::from),
+      path: path.into(),
+    }],
+    kind: ToolKind::Edit,
+    locations: vec![path.into()],
+    ..ToolDetail::default()
+  };
+
+  vec![
+    (
+      400,
+      Beat::Update(AgentEvent::ToolCall {
+        detail,
+        id: format!("edit {path}"),
+        status: ToolCallStatus::InProgress,
+        title: format!("Edit {path}"),
+      }),
+    ),
+    (
+      700,
+      Beat::Update(AgentEvent::ToolCallUpdate {
+        detail: ToolDetail::default(),
+        id: format!("edit {path}"),
+        status: Some(ToolCallStatus::Completed),
+        title: None,
+      }),
+    ),
+    (200, Beat::Change(vec![diff(path, old, new)])),
+  ]
+}
+
+fn finish(
+  stage: &mut Stage,
+  session: SessionId,
+  prompt: &str,
+  beats: Vec<(u64, Beat)>,
+  (started, ended): (i64, i64),
+) -> RunId {
+  let id = start(stage, session, prompt, started);
+
+  for (_, beat) in beats {
+    match beat {
+      Beat::Change(diffs) => stage.change(id, diffs, ended),
+      Beat::Update(event) => {
+        stage.streams.entry(id).or_default().push(event);
+      }
+      Beat::Ask(_) | Beat::Complete => {}
+    }
+  }
+
+  let transcript = stage.streams.remove(&id).unwrap_or_default();
+
+  stage.emit(
+    Event::RunCompleted {
+      id,
+      stop_reason: StopReason::EndTurn,
+      transcript,
+    },
+    ended,
+  );
+
+  id
+}
+
+fn message(text: &str) -> Vec<(u64, Beat)> {
+  chunks(text, |text| AgentEvent::MessageChunk { text })
+}
+
+pub(crate) fn options(harness: &HarnessName) -> Vec<ConfigOption> {
+  let models = match harness.to_string().as_str() {
+    "codex" => [
+      ("gpt-6.3-astra", "GPT-6.3-Astra"),
+      ("gpt-6.2-sol", "GPT-6.2-Sol"),
+      ("gpt-6.1-terra", "GPT-6.1 Terra"),
+    ],
+    _ => [
+      ("opus", "Claude Opus 5.5"),
+      ("sonnet", "Claude Sonnet 5.5"),
+      ("haiku", "Claude Haiku 5.5"),
+    ],
+  };
+
+  vec![
+    config(("model", "model", "Model"), models[0].0, &models),
+    config(
+      ("effort", "thought_level", "Reasoning"),
+      "high",
+      &[
+        ("low", "Low"),
+        ("medium", "Medium"),
+        ("high", "High"),
+        ("max", "Max"),
+      ],
+    ),
+    config(
+      ("mode", "mode", "Mode"),
+      "default",
+      &[
+        ("default", "Always ask"),
+        ("acceptEdits", "Accept edits"),
+        ("bypassPermissions", "Full access"),
+      ],
+    ),
+  ]
+}
+
+fn plan(entries: &[(&str, PlanStatus)]) -> Vec<(u64, Beat)> {
+  vec![(
+    300,
+    Beat::Update(AgentEvent::Plan {
+      entries: entries
+        .iter()
+        .map(|(content, status)| PlanEntry {
+          content: (*content).into(),
+          status: *status,
+        })
+        .collect(),
+    }),
+  )]
+}
+
+fn project(stage: &mut Stage, name: &str, at: i64) -> ProjectId {
+  let id = ProjectId::generate_at(self::at(at));
+
+  stage.emit(
+    Event::ProjectCreated {
+      id,
+      name: name.into(),
+      root: format!("~/src/{name}").into(),
+    },
+    at,
+  );
+
+  id
+}
+
+pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
+  let harnesses = ["claude-code", "codex", "pi"]
+    .map(|harness| harness.parse::<HarnessName>().unwrap());
+
+  for harness in &harnesses {
+    stage.emit(
+      Event::HarnessProbed {
+        harness: harness.clone(),
+        probe: Probe {
+          auth: Vec::new(),
+          message: None,
+          status: ProbeStatus::Ready,
+          version: Some("1.0.0".into()),
+        },
+      },
+      now,
+    );
+  }
+
+  stage.outbox.send(Message::Harnesses(harnesses.to_vec()));
+
+  let site = project(stage, "site", now - 30 * 24 * HOUR);
+
+  let mikage = project(stage, "mikage", now - 29 * 24 * HOUR);
+
+  let (blog, blog_session) = thread(
+    stage,
+    site,
+    "Migrate blog to markdown",
+    &harnesses[0],
+    now - 26 * HOUR,
+  );
+
+  let blog_run = finish(
+    stage,
+    blog_session,
+    "Move the blog posts from HTML to markdown and keep the URLs.",
+    [
+      thought("There are 41 posts, most with inline styles."),
+      tool(ToolKind::Read, "Read src/pages/blog/index.html", None),
+      edit(
+        "src/content/blog/hello.md",
+        None,
+        "---\ntitle: Hello\ndate: 2025-03-02\n---\n\nFirst post.",
+      ),
+      message(
+        "Moved all 41 posts to `src/content/blog` with front matter. \
+         Old URLs redirect to the new ones.",
+      ),
+    ]
+    .concat(),
+    (now - 26 * HOUR + MINUTE, now - 25 * HOUR),
+  );
+
+  view(stage, blog, blog_run, now);
+
+  stage.emit(Event::SessionEnded { id: blog_session }, now);
+
+  stage.emit(Event::ThreadClosed { id: blog }, now);
+
+  let (tidy, tidy_session) = thread(
+    stage,
+    mikage,
+    "Tidy error types",
+    &harnesses[0],
+    now - 3 * HOUR - 10 * MINUTE,
+  );
+
+  let tidy_run = finish(
+    stage,
+    tidy_session,
+    "Collapse the error variants that only wrap io::Error.",
+    [
+      thought("Three variants only wrap io::Error and differ by message."),
+      tool(ToolKind::Read, "Read crates/mikage-ui/src/error.rs", None),
+      edit(
+        "crates/mikage-ui/src/error.rs",
+        Some(
+          "  ConfigRead { path: Utf8PathBuf, source: io::Error },\n  \
+           LogOpen { path: Utf8PathBuf, source: io::Error },\n  \
+           TokenRead { path: Utf8PathBuf, source: io::Error },",
+        ),
+        "  Io { path: Utf8PathBuf, source: io::Error },",
+      ),
+      tool(
+        ToolKind::Execute,
+        "Run cargo clippy --workspace",
+        Some("Finished `dev` profile in 4.21s"),
+      ),
+      message(
+        "Merged the three variants into one `Io` variant with a path \
+         context. Clippy is clean.",
+      ),
+    ]
+    .concat(),
+    (now - 3 * HOUR - 5 * MINUTE, now - 3 * HOUR - MINUTE),
+  );
+
+  view(stage, tidy, tidy_run, now);
+
+  let (og, og_session) = thread(
+    stage,
+    site,
+    "Fix og images on Safari",
+    &harnesses[1],
+    now - 2 * HOUR - 20 * MINUTE,
+  );
+
+  let og_run = finish(
+    stage,
+    og_session,
+    "The og images render blank on Safari. Fix them.",
+    [
+      thought(
+        "Safari ignores og images without explicit dimensions and a \
+         content type.",
+      ),
+      tool(ToolKind::Read, "Read src/pages/og/[slug].png.ts", None),
+      edit(
+        "src/layouts/Base.astro",
+        Some("<meta property=\"og:image\" content={image} />"),
+        "<meta property=\"og:image\" content={image} />\n\
+         <meta property=\"og:image:type\" content=\"image/png\" />\n\
+         <meta property=\"og:image:width\" content=\"1200\" />\n\
+         <meta property=\"og:image:height\" content=\"630\" />",
+      ),
+      tool(
+        ToolKind::Execute,
+        "Run npm run build",
+        Some("24 page(s) built in 1.92s"),
+      ),
+      message(
+        "Added the image type and size to the og tags. Safari renders \
+         the previews now.",
+      ),
+    ]
+    .concat(),
+    (now - 2 * HOUR - 15 * MINUTE, now - 2 * HOUR - 8 * MINUTE),
+  );
+
+  view(stage, og, og_run, now);
+
+  let (sidebar, sidebar_session) = thread(
+    stage,
+    mikage,
+    "Port sidebar to SplitView",
+    &harnesses[0],
+    now - 40 * MINUTE,
+  );
+
+  let sidebar_run = finish(
+    stage,
+    sidebar_session,
+    "Port the sidebar to SplitView and draw thread status with our own \
+     glyphs.",
+    [
+      thought(
+        "The sidebar is a hand-rolled row. SplitView gives resizing and \
+         peeking for free.",
+      ),
+      tool(
+        ToolKind::Read,
+        "Read crates/rune-kit-core/src/shell/split_view.rs",
+        None,
+      ),
+      tool(ToolKind::Read, "Read crates/mikage-ui/src/view.rs", None),
+      tool(ToolKind::Search, "rg RowStatus", None),
+      edit("crates/mikage-ui/src/view.rs", Some(SPLIT_OLD), SPLIT_NEW),
+      tool(
+        ToolKind::Execute,
+        "Run cargo test -p mikage-ui",
+        Some("test result: ok. 64 passed; 0 failed"),
+      ),
+      message(
+        "Done. The sidebar is a `SplitView` now, and rows draw their \
+         status through `RowStatus::Other`, so the glyphs match the rest \
+         of the app.\n\n```rust\nSplitView::new(main)\n  \
+         .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))\n  \
+         .build(&k)\n```\n\nThe pane springs open and keeps its width \
+         between launches.",
+      ),
+    ]
+    .concat(),
+    (now - 38 * MINUTE, now - 31 * MINUTE),
+  );
+
+  view(stage, sidebar, sidebar_run, now);
+
+  let (_, notes_session) = thread(
+    stage,
+    mikage,
+    "Write release notes",
+    &harnesses[0],
+    now - 55 * MINUTE + 30 * SECOND,
+  );
+
+  finish(
+    stage,
+    notes_session,
+    "Write release notes for 0.1.",
+    [
+      tool(
+        ToolKind::Execute,
+        "Run git log --oneline v0.0.9..HEAD",
+        Some("1c30c36 Move docs into docs/\n330a80f End sessions first"),
+      ),
+      edit(
+        "NOTES.md",
+        None,
+        "# 0.1\n\n## mikage-ui\n\n- Threads sort by status\n- Command \
+         palette with icons\n\n## mikage-server\n\n- Sessions end before \
+         a thread settles",
+      ),
+      message(
+        "Drafted `NOTES.md` with 12 changes grouped by crate. The \
+         breaking change to the event log is called out at the top.",
+      ),
+    ]
+    .concat(),
+    (now - 52 * MINUTE, now - 47 * MINUTE),
+  );
+
+  let (_, reconnect_session) = thread(
+    stage,
+    mikage,
+    "Fix flaky reconnect test",
+    &harnesses[0],
+    now - 9 * MINUTE,
+  );
+
+  let reconnect = start(
+    stage,
+    reconnect_session,
+    "The reconnect test is flaky on CI. Make it deterministic.",
+    now - 6 * MINUTE,
+  );
+
+  replay(
+    stage,
+    reconnect,
+    [
+      thought(
+        "The test sleeps 100ms and hopes the listener is bound. Waiting on \
+         the bound address removes the race.",
+      ),
+      tool(
+        ToolKind::Read,
+        "Read crates/mikage-server/tests/reconnect.rs",
+        None,
+      ),
+      edit(
+        "crates/mikage-server/tests/reconnect.rs",
+        Some(
+          "let server = spawn(address);\n\
+           tokio::time::sleep(Duration::from_millis(100)).await;",
+        ),
+        "let server = spawn(\"127.0.0.1:0\");\nlet address = \
+         server.bound().await;",
+      ),
+    ]
+    .concat(),
+    now - 2 * MINUTE,
+  );
+
+  stage.emit(
+    Event::ApprovalRequested {
+      id: ApprovalId::generate(),
+      input: false,
+      options: approvals(),
+      session: reconnect_session,
+      title: "Run cargo test -p mikage-server --test reconnect".into(),
+    },
+    now - 34 * SECOND,
+  );
+
+  stage.scripts.insert(
+    reconnect,
+    [
+      tool(
+        ToolKind::Execute,
+        "Run cargo test -p mikage-server --test reconnect",
+        Some("test reconnect ... ok\n\ntest result: ok. 1 passed; 0 failed"),
+      ),
+      message(
+        "Fixed. The test binds port 0 and waits for the bound address \
+         instead of sleeping, so it can't race the accept loop. It passed \
+         50 runs in a row.",
+      ),
+      vec![(300, Beat::Complete)],
+    ]
+    .concat()
+    .into(),
+  );
+
+  let working = start(
+    stage,
+    sidebar_session,
+    "Now make rows re-sort when a thread starts waiting, with a spring.",
+    now - 2 * MINUTE - 12 * SECOND,
+  );
+
+  replay(
+    stage,
+    working,
+    [
+      thought("Rows need a stable key per thread so Reorder can track them."),
+      plan(&[
+        ("Key rows by thread", PlanStatus::Completed),
+        ("Sort rows by status", PlanStatus::InProgress),
+        ("Run the UI tests", PlanStatus::Pending),
+      ]),
+      tool(
+        ToolKind::Read,
+        "Read crates/mikage-ui/src/component/sidebar.rs",
+        None,
+      ),
+      tool(ToolKind::Search, "rg Reorder", None),
+      edit(
+        "crates/mikage-ui/src/component/sidebar.rs",
+        Some(SIDEBAR_OLD),
+        SIDEBAR_NEW,
+      ),
+      message(
+        "Rows now sort by status first, so a thread that starts waiting \
+         floats to the top of its project. Running the UI tests next.",
+      ),
+    ]
+    .concat(),
+    now,
+  );
+
+  stage.scripts.insert(
+    working,
+    [
+      plan(&[
+        ("Key rows by thread", PlanStatus::Completed),
+        ("Sort rows by status", PlanStatus::Completed),
+        ("Run the UI tests", PlanStatus::InProgress),
+      ]),
+      tool(
+        ToolKind::Execute,
+        "Run cargo test -p mikage-ui",
+        Some("test result: ok. 66 passed; 0 failed"),
+      ),
+      plan(&[
+        ("Key rows by thread", PlanStatus::Completed),
+        ("Sort rows by status", PlanStatus::Completed),
+        ("Run the UI tests", PlanStatus::Completed),
+      ]),
+      message(
+        "\n\nThe tests pass. Rows glide to their new place on \
+         `motion::GLIDE` when a thread starts waiting, and keep their \
+         position while you hover so nothing jumps under the pointer.",
+      ),
+      vec![(300, Beat::Complete)],
+    ]
+    .concat()
+    .into(),
+  );
+
+  (sidebar, vec![working])
+}
+
+fn replay(stage: &mut Stage, run: RunId, beats: Vec<(u64, Beat)>, at: i64) {
+  let mut events = Vec::new();
+
+  for (_, beat) in beats {
+    match beat {
+      Beat::Change(diffs) => stage.change(run, diffs, at),
+      Beat::Update(event) => events.push(event),
+      Beat::Ask(_) | Beat::Complete => {}
+    }
+  }
+
+  stage.tail(run, events);
+}
+
+fn start(
+  stage: &mut Stage,
+  session: SessionId,
+  prompt: &str,
+  at: i64,
+) -> RunId {
+  let id = RunId::generate_at(self::at(at));
+
+  stage.emit(
+    Event::RunStarted {
+      id,
+      prompt: prompt.into(),
+      session,
+    },
+    at,
+  );
+
+  id
+}
+
+fn thought(text: &str) -> Vec<(u64, Beat)> {
+  chunks(text, |text| AgentEvent::ThoughtChunk { text })
+}
+
+fn thread(
+  stage: &mut Stage,
+  project: ProjectId,
+  title: &str,
+  harness: &HarnessName,
+  at: i64,
+) -> (ThreadId, SessionId) {
+  let thread = ThreadId::generate_at(self::at(at));
+
+  let session = SessionId::generate_at(self::at(at));
+
+  stage.emit(
+    Event::ThreadCreated {
+      id: thread,
+      parent: None,
+      pending: false,
+      project,
+      title: title.into(),
+      worktree: format!(
+        "~/.mikage/worktrees/{}",
+        title.to_lowercase().replace(' ', "-")
+      )
+      .into(),
+    },
+    at,
+  );
+
+  stage.emit(
+    Event::SessionStarted {
+      harness: harness.clone(),
+      id: session,
+      native: None,
+      thread,
+    },
+    at,
+  );
+
+  stage.emit(
+    Event::SessionConfigured {
+      id: session,
+      options: options(harness),
+    },
+    at,
+  );
+
+  stage.emit(
+    Event::SessionCommands {
+      commands: commands(),
+      id: session,
+    },
+    at,
+  );
+
+  (thread, session)
+}
+
+fn tool(kind: ToolKind, title: &str, output: Option<&str>) -> Vec<(u64, Beat)> {
+  let detail = ToolDetail {
+    content: output
+      .map(|text| ToolContent::Text { text: text.into() })
+      .into_iter()
+      .collect(),
+    ..ToolDetail::default()
+  };
+
+  let wait = if kind == ToolKind::Execute { 2200 } else { 600 };
+
+  vec![
+    (
+      400,
+      Beat::Update(AgentEvent::ToolCall {
+        detail: ToolDetail {
+          kind,
+          ..ToolDetail::default()
+        },
+        id: title.into(),
+        status: ToolCallStatus::InProgress,
+        title: title.into(),
+      }),
+    ),
+    (
+      wait,
+      Beat::Update(AgentEvent::ToolCallUpdate {
+        detail,
+        id: title.into(),
+        status: Some(ToolCallStatus::Completed),
+        title: None,
+      }),
+    ),
+  ]
+}
+
+pub(crate) fn turn(project: &str, turn: usize) -> VecDeque<(u64, Beat)> {
+  let beats = match (project, turn % 2) {
+    ("mikage", 0) => [
+      thought("Let me find where this is handled before I change anything."),
+      tool(
+        ToolKind::Search,
+        "rg -n \"fn key\" crates/mikage-ui/src",
+        None,
+      ),
+      tool(ToolKind::Read, "Read crates/mikage-ui/src/view.rs", None),
+      plan(&[
+        ("Find the handler", PlanStatus::Completed),
+        ("Make the change", PlanStatus::InProgress),
+        ("Run the UI tests", PlanStatus::Pending),
+      ]),
+      thought(
+        " Key handling already goes through one match, so the new case \
+         belongs there rather than in a separate listener.",
+      ),
+      edit(
+        "crates/mikage-ui/src/view.rs",
+        Some("    Key::Command('k') => s.toggle_palette(tx),"),
+        "    Key::Command('k') => s.toggle_palette(tx),\n    \
+         Key::Command('b') => s.toggle_sidebar(),",
+      ),
+      plan(&[
+        ("Find the handler", PlanStatus::Completed),
+        ("Make the change", PlanStatus::Completed),
+        ("Run the UI tests", PlanStatus::InProgress),
+      ]),
+      vec![(400, Beat::Ask("Run cargo test -p mikage-ui".into()))],
+      tool(
+        ToolKind::Execute,
+        "Run cargo test -p mikage-ui",
+        Some("test result: ok. 64 passed; 0 failed"),
+      ),
+      plan(&[
+        ("Find the handler", PlanStatus::Completed),
+        ("Make the change", PlanStatus::Completed),
+        ("Run the UI tests", PlanStatus::Completed),
+      ]),
+      message(
+        "Done. The change lives in `view.rs` next to the existing key \
+         handling, so it goes through the same path as every other \
+         shortcut.\n\n- Added the new case to `key`\n- Left focus \
+         handling as it was\n\nThe UI tests pass.",
+      ),
+    ]
+    .concat(),
+    ("mikage", _) => [
+      thought(
+        "This is about how events flow from the server into the UI state.",
+      ),
+      tool(ToolKind::Read, "Read crates/mikage-ui/src/state.rs", None),
+      tool(ToolKind::Search, "rg \"fn receive\" crates/mikage-ui", None),
+      message(
+        "Every change arrives as an event. `State::receive` applies it \
+         to the model, and the view reads from the model on the next \
+         frame:\n\n```rust\nMessage::Notification(Notification::Event(\
+         record)) => {\n  self.record(&record, now);\n  \
+         self.model.apply(&record.event)?;\n}\n```\n\nStreaming text \
+         goes through `Notification::Update` instead, so a long turn \
+         never rewrites the log.",
+      ),
+    ]
+    .concat(),
+    _ => [
+      thought("Let me check how the layout loads styles first."),
+      tool(ToolKind::Read, "Read src/layouts/Base.astro", None),
+      edit(
+        "src/styles/global.css",
+        Some(":root {\n  --ink: #111;\n  --paper: #fff;\n}"),
+        ":root {\n  --ink: #111;\n  --paper: #fff;\n}\n\n@media \
+         (prefers-color-scheme: dark) {\n  :root {\n    --ink: #eee;\n    \
+         --paper: #111;\n  }\n}",
+      ),
+      tool(
+        ToolKind::Execute,
+        "Run npm run build",
+        Some("24 page(s) built in 1.88s"),
+      ),
+      message(
+        "Done. The styles read from two custom properties now, so the \
+         change is one media query in `global.css`. The build passes.",
+      ),
+    ]
+    .concat(),
+  };
+
+  beats.into_iter().chain([(300, Beat::Complete)]).collect()
+}
+
+fn view(stage: &mut Stage, thread: ThreadId, run: RunId, at: i64) {
+  stage.emit(Event::ThreadViewed { run, thread }, at);
+}

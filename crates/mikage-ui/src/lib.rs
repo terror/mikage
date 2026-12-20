@@ -2,7 +2,6 @@ use {
   self::{
     action::Action,
     alert::Alert,
-    backend::Backend,
     completion::Completion,
     component::{
       activity::Activity, banner, button::Button, button_size::ButtonSize,
@@ -11,14 +10,16 @@ use {
       send_state::SendState, sidebar, status::Status, step::Step, transcript,
       work_kind::WorkKind,
     },
-    connection::Connection,
+    demo::{Demo, beat::Beat, stage::Stage},
     editor::Editor,
     entry::Entry,
-    error::Error,
     highlight::Highlight,
     lane::Lane,
     message::Message,
     mode::Mode,
+    outbox::Outbox,
+    remote::Remote,
+    request::Request,
     selection::Selection,
     state::State,
     theme::{
@@ -30,15 +31,14 @@ use {
     window_focus::WindowFocus,
   },
   camino::{Utf8Path, Utf8PathBuf},
-  mikage_client::Client,
   mikage_protocol::{
-    Approval, ApprovalId, ApprovalOption, ApprovalOptionKind, ApprovalResponse,
-    ConfigOption, ConfigValue, Event, FileChange, FileDiff, HarnessName, Item,
-    Notification, Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, ProjectId,
-    Record, Run, RunId, RunState, SessionId, SessionState, SlashCommand,
-    StopReason, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
-    WorktreeState,
+    AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
+    ApprovalResponse, ConfigOption, ConfigValue, Event, FileChange, FileDiff,
+    HarnessName, Item, Notification, Origin, PlanEntry, PlanStatus, Probe,
+    ProbeStatus, ProjectId, Record, Run, RunId, RunState, SessionId,
+    SessionState, SlashCommand, StopReason, Tail, Task, TaskId, TaskState,
+    Thread, ThreadId, ThreadState, Timestamp, ToolCallStatus, ToolContent,
+    ToolDetail, ToolKind, Transcript, Update, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cx, Cycle, Easing, El, Family,
@@ -51,42 +51,58 @@ use {
     Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
     syntax::{Syntax, SyntaxTheme},
   },
-  snafu::{OptionExt, ResultExt, Snafu},
   std::{
-    backtrace::Backtrace,
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     env,
     f32::consts::{FRAC_PI_2, PI},
     fmt::{self, Display, Formatter},
+    mem,
+    sync::{Arc, Mutex, OnceLock, mpsc},
+    time::Duration,
+  },
+};
+
+#[cfg(not(target_arch = "wasm32"))]
+use {
+  self::{backend::Backend, error::Error, socket::Socket},
+  mikage_client::Client,
+  snafu::{OptionExt, ResultExt, Snafu},
+  std::{
+    backtrace::Backtrace,
     fs::File,
-    io, mem,
+    io,
     net::{AddrParseError, SocketAddr},
     os::unix::process::CommandExt,
     path::PathBuf,
     process::{self, Stdio},
-    sync::{OnceLock, mpsc},
-    time::{Duration, SystemTime, UNIX_EPOCH},
   },
   tokio::runtime::Handle,
 };
 
 mod action;
 mod alert;
+#[cfg(not(target_arch = "wasm32"))]
 mod backend;
 mod completion;
 mod component;
-mod connection;
+mod demo;
 mod editor;
 mod entry;
+#[cfg(not(target_arch = "wasm32"))]
 mod error;
 mod highlight;
 mod lane;
 mod logo;
 mod message;
 mod mode;
+mod outbox;
+mod remote;
+mod request;
 mod scene;
 mod selection;
+#[cfg(not(target_arch = "wasm32"))]
+mod socket;
 mod state;
 mod theme;
 mod timing;
@@ -94,10 +110,13 @@ mod view;
 mod visibility;
 mod window_focus;
 
+#[cfg(not(target_arch = "wasm32"))]
 type Attached = (Client, tokio::sync::mpsc::UnboundedReceiver<Notification>);
 
+#[cfg(not(target_arch = "wasm32"))]
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 
+#[cfg(not(target_arch = "wasm32"))]
 const ADDRESS: &str = "127.0.0.1:7271";
 
 const HARNESS: &str = "claude-code";
@@ -140,8 +159,8 @@ pub fn run() {
 }
 
 fn unix_ms() -> i64 {
-  SystemTime::now()
-    .duration_since(UNIX_EPOCH)
+  rune::time::SystemTime::now()
+    .duration_since(rune::time::UNIX_EPOCH)
     .ok()
     .and_then(|duration| i64::try_from(duration.as_millis()).ok())
     .unwrap_or_default()

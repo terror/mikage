@@ -3,7 +3,7 @@ use super::*;
 pub(crate) enum Message {
   Branches(ProjectId, Vec<String>, Option<String>),
   CancelFailed(RunId),
-  Connected(Connection),
+  Connected(Arc<dyn Remote>),
   Diff(ThreadId, Vec<FileDiff>),
   Disconnected,
   Error(String),

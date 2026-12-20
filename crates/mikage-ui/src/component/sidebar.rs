@@ -234,7 +234,7 @@ fn footer(s: &State, theme: &Theme) -> El {
         .gap(space::SPACE_2)
         .center_y()
         .label(word)
-        .help(format!("{word} · {}", Backend::address()))
+        .help(format!("{word} · {}", s.address()))
         .child(el().size(14.0, 14.0).center().child(dot))
         .child(text(word).font(typography::CAPTION).color(p.ink_tertiary)),
     )

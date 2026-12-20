@@ -1,8 +1,7 @@
 use super::*;
 
 pub(crate) struct Backend {
-  pub(crate) sender: mpsc::Sender<Message>,
-  pub(crate) waker: Waker,
+  pub(crate) outbox: Outbox,
 }
 
 impl Backend {
@@ -82,10 +81,10 @@ impl Backend {
       self.send(Message::Notification(notification));
     }
 
-    self.send(Message::Connected(Connection {
+    self.send(Message::Connected(Arc::new(Socket {
       client,
       handle: Handle::current(),
-    }));
+    })));
 
     while let Some(notification) = notifications.recv().await {
       self.send(Message::Notification(notification));
@@ -115,8 +114,7 @@ impl Backend {
   }
 
   fn send(&self, message: Message) {
-    self.sender.send(message).ok();
-    (self.waker)();
+    self.outbox.send(message);
   }
 
   fn spawn(address: SocketAddr, data: &Utf8Path) -> Result {

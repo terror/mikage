@@ -14,7 +14,7 @@ pub(crate) struct State {
   pub(crate) choice: Highlight,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
-  pub(crate) connection: Option<Connection>,
+  pub(crate) connection: Option<Arc<dyn Remote>>,
   pub(crate) cursor: usize,
   pub(crate) details: Visibility,
   pub(crate) diff: Option<(ThreadId, Vec<FileDiff>)>,
@@ -68,6 +68,18 @@ impl State {
       .chain(thread.unix_ms())
       .max()
       .unwrap_or_default()
+  }
+
+  pub(crate) fn address(&self) -> String {
+    if let Some(connection) = &self.connection {
+      return connection.address();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    return Backend::address();
+
+    #[cfg(target_arch = "wasm32")]
+    return String::new();
   }
 
   pub(crate) fn advance(&mut self, forward: bool) {
@@ -175,17 +187,7 @@ impl State {
       return;
     }
 
-    let sent = self.spawn(move |client, sender| async move {
-      let result = client.cancel(run).await;
-
-      if result.is_err() {
-        sender.send(Message::CancelFailed(run)).ok();
-      }
-
-      result
-    });
-
-    if sent {
+    if self.request(Request::Cancel(run)) {
       self.stopping.insert(run, now);
     }
   }
@@ -254,14 +256,7 @@ impl State {
       .map(|(id, _)| *id)
       .collect::<Vec<SessionId>>();
 
-    self.spawn(move |client, _| async move {
-      for session in sessions {
-        client.end_session(session).await?;
-      }
-
-      client.close_thread(thread).await?;
-      Ok(())
-    });
+    self.request(Request::Close { sessions, thread });
   }
 
   pub(crate) fn complete(&mut self, index: usize) -> bool {
@@ -347,9 +342,10 @@ impl State {
       return;
     };
 
-    self.spawn(move |client, _| async move {
-      client.configure(thread, option, value).await?;
-      Ok(())
+    self.request(Request::Configure {
+      option,
+      thread,
+      value,
     });
   }
 
@@ -463,23 +459,13 @@ impl State {
   fn list_branches(&mut self, project: ProjectId) {
     self.branches.insert(project, (Vec::new(), None));
 
-    self.spawn(move |client, sender| async move {
-      let (branches, current) = client.branches(project).await?;
-      sender
-        .send(Message::Branches(project, branches, current))
-        .ok();
-      Ok(())
-    });
+    self.request(Request::Branches(project));
   }
 
   fn list_files(&mut self, scope: (ProjectId, Option<ThreadId>)) {
     self.files.insert(scope, None);
 
-    self.spawn(move |client, sender| async move {
-      let files = client.files(scope.0, scope.1).await?;
-      sender.send(Message::Files(scope, files)).ok();
-      Ok(())
-    });
+    self.request(Request::Files(scope.0, scope.1));
   }
 
   pub(crate) fn locked(&self) -> Option<&HarnessName> {
@@ -652,15 +638,7 @@ impl State {
   }
 
   pub(crate) fn open_root(&mut self, root: Utf8PathBuf) {
-    self.spawn(move |client, sender| async move {
-      let project = client.open_project(&root).await?;
-
-      sender
-        .send(Message::Select(Selection::Project(project)))
-        .ok();
-
-      Ok(())
-    });
+    self.request(Request::Open(root));
   }
 
   pub(crate) fn options(&self) -> (&[ConfigOption], &BTreeMap<String, String>) {
@@ -685,6 +663,13 @@ impl State {
     let config = thread.map_or(&self.config, |(_, thread)| &thread.config);
 
     (options, config)
+  }
+
+  fn outbox(&self) -> Outbox {
+    Outbox {
+      sender: self.sender.clone(),
+      waker: self.waker.clone(),
+    }
   }
 
   pub(crate) fn pending(
@@ -915,12 +900,20 @@ impl State {
       return;
     };
 
-    self.spawn(move |client, sender| async move {
-      sender
-        .send(Message::Diff(thread, client.diff(thread).await?))
-        .ok();
-      Ok(())
-    });
+    self.request(Request::Diff(thread));
+  }
+
+  fn request(&mut self, request: Request) -> bool {
+    let Some(connection) = &self.connection else {
+      if !self.offline {
+        self.error = Some(OFFLINE.into());
+      }
+      return false;
+    };
+
+    connection.request(request, self.outbox());
+
+    true
   }
 
   pub(crate) fn resolve(
@@ -928,10 +921,7 @@ impl State {
     approval: ApprovalId,
     response: ApprovalResponse,
   ) {
-    self.spawn(move |client, _| async move {
-      client.resolve(approval, response).await?;
-      Ok(())
-    });
+    self.request(Request::Resolve { approval, response });
   }
 
   pub(crate) fn respond(&mut self, kind: ApprovalOptionKind) -> bool {
@@ -1012,69 +1002,41 @@ impl State {
 
         let base = self.base.take();
 
-        self.spawn(move |client, sender| async move {
-          let thread = client
-            .create_thread(project, &text, base.as_deref())
-            .await?;
-          sender.send(Message::Select(Selection::Thread(thread))).ok();
-          for (option, value) in config {
-            client.configure(thread, option, value).await?;
-          }
-          client.send(thread, harness, &text).await?;
-          Ok(())
+        self.request(Request::Create {
+          base,
+          config,
+          harness,
+          project,
+          text,
         })
       }
       Selection::Now => false,
-      Selection::Thread(thread) => self.spawn(move |client, _| async move {
-        client.send(thread, harness, &text).await?;
-        Ok(())
+      Selection::Thread(thread) => self.request(Request::Send {
+        harness,
+        text,
+        thread,
       }),
     }
   }
 
   pub(crate) fn setup(&mut self, waker: Waker) {
-    self.waker = Some(waker.clone());
+    self.waker = Some(waker);
 
     if self.mode == Mode::Scene {
       return;
     }
 
-    Backend {
-      sender: self.sender.clone(),
-      waker,
+    let outbox = self.outbox();
+
+    #[cfg(target_arch = "wasm32")]
+    Demo::start(outbox);
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if env::var_os("MIKAGE_DEMO").is_some() {
+      Demo::start(outbox);
+    } else {
+      Backend { outbox }.start();
     }
-    .start();
-  }
-
-  fn spawn<F, Fut>(&mut self, f: F) -> bool
-  where
-    F: FnOnce(Client, mpsc::Sender<Message>) -> Fut,
-    Fut: Future<Output = Result<(), mikage_client::Error>> + Send + 'static,
-  {
-    let Some(connection) = &self.connection else {
-      if !self.offline {
-        self.error = Some(OFFLINE.into());
-      }
-      return false;
-    };
-
-    let sender = self.sender.clone();
-
-    let waker = self.waker.clone();
-
-    let future = f(connection.client.clone(), sender.clone());
-
-    connection.handle.spawn(async move {
-      if let Err(error) = future.await {
-        sender.send(Message::Error(error.to_string())).ok();
-      }
-
-      if let Some(waker) = waker {
-        waker();
-      }
-    });
-
-    true
   }
 
   pub(crate) fn stopping(&self, run: RunId, now: i64) -> bool {
@@ -1191,9 +1153,7 @@ impl State {
 
     self.viewing = Some(run);
 
-    self.spawn(move |client, _| async move {
-      client.view_thread(thread, run).await
-    });
+    self.request(Request::View { run, thread });
   }
 
   pub(crate) fn waiting(&self) -> Vec<ThreadId> {
