@@ -1,17 +1,8 @@
 import { forwardRef, useEffect, useState } from 'react';
 
-import { Keys, Label } from './label';
-
 type Source = 'app' | 'video' | 'none';
 
 const BASE = import.meta.env.BASE_URL;
-
-const HINTS: [string[], string][] = [
-  [['⌘', 'K'], 'Palette'],
-  [['⌘', '1–9'], 'Threads'],
-  [['↵'], 'Send'],
-  [['esc'], 'Stop'],
-];
 
 export const Demo = forwardRef<
   HTMLIFrameElement,
@@ -39,18 +30,6 @@ export const Demo = forwardRef<
   return (
     <section id='demo' className='mx-auto max-w-6xl scroll-mt-20 px-6'>
       <div className='border-line bg-panel overflow-hidden rounded-xl border'>
-        <div className='border-line flex items-center justify-between border-b px-5 py-3'>
-          <div className='flex items-center gap-2.5'>
-            <span className='bg-cheek size-2 animate-pulse rounded-full' />
-            <Label>Live demo</Label>
-          </div>
-          <Label>
-            {source === 'video'
-              ? 'Recorded from the real app'
-              : 'The real app, compiled to WebAssembly'}
-          </Label>
-        </div>
-
         <div className='relative aspect-[16/10] w-full bg-black'>
           {source === 'app' && started && (
             <iframe
@@ -86,15 +65,6 @@ export const Demo = forwardRef<
               className='absolute inset-0 size-full object-cover'
             />
           )}
-        </div>
-
-        <div className='border-line text-ink-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t px-5 py-3 font-mono text-[12px]'>
-          {HINTS.map(([keys, label]) => (
-            <span key={label} className='flex items-center gap-2'>
-              <Keys keys={keys} />
-              {label}
-            </span>
-          ))}
         </div>
       </div>
     </section>
