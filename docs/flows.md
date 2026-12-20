@@ -948,7 +948,8 @@ Coverage:
 
 Behaviour:
 
-- Opens the project, creates a thread titled PROMPT, waits for its worktree,
+- Opens the project, creates a thread titled with PROMPT's first line, cut to
+  60 characters, waits for its worktree,
   starts a session with NAME (default: the default harness,
   `settings.configure`), sends PROMPT, and streams
   assistant text to stdout. Each tool call prints `→ TITLE` on a new line.
