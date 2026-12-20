@@ -112,18 +112,11 @@ fn formats() {
     .unwrap()
     .commit(
       Timestamp::from(0),
-      Commit {
-        enqueue: effects
-          .iter()
-          .map(|effect| Enqueue {
-            command: CommandId::generate(),
-            effect: serde_json::to_string(effect).unwrap(),
-            thread: Some(effect.thread()),
-          })
-          .collect(),
-        events,
-        ..Commit::default()
-      },
+      effects
+        .iter()
+        .fold(Commit::new().events(events), |commit, effect| {
+          commit.enqueue(CommandId::generate(), effect.thread(), effect)
+        }),
     )
     .unwrap();
 
@@ -189,7 +182,7 @@ fn migrations() {
       )
     });
 
-    assert!(Utf8PathBuf::from(format!("{path}.v{old}")).exists());
+    assert!(Store::backup_path(&path, old).exists());
 
     for event in events(&path) {
       serde_json::from_str::<Event>(&event).unwrap();
@@ -738,8 +731,9 @@ fn transcript() -> Transcript {
 }
 
 fn version(path: &Utf8Path) -> i64 {
-  Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-    .unwrap()
-    .pragma_query_value(None, "user_version", |row| row.get(0))
-    .unwrap()
+  Store::schema_version(
+    &Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+      .unwrap(),
+  )
+  .unwrap()
 }

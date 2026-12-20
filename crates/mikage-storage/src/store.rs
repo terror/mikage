@@ -3,10 +3,13 @@ use super::*;
 pub struct Store {
   _lock: File,
   connection: Connection,
+  path: Utf8PathBuf,
   state: State,
 }
 
 impl Store {
+  const LANE: &str = "default";
+
   const SCHEMA: &str = "
     CREATE TABLE events (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,17 +57,7 @@ impl Store {
   ";
 
   pub fn append(&mut self, at: Timestamp, event: Event) -> Result<Record> {
-    Ok(
-      self
-        .commit(
-          at,
-          Commit {
-            events: vec![event],
-            ..Commit::default()
-          },
-        )?
-        .remove(0),
-    )
+    Ok(self.commit(at, Commit::new().event(event))?.remove(0))
   }
 
   pub fn attempts(&self, command: CommandId) -> Result<Vec<u32>> {
@@ -73,11 +66,17 @@ impl Store {
       .prepare(
         "SELECT attempts FROM outbox WHERE command_id = ?1 ORDER BY rowid",
       )
-      .context(error::Outbox)?
-      .query_map([command.to_string()], |row| row.get(0))
-      .context(error::Outbox)?
-      .collect::<rusqlite::Result<Vec<u32>>>()
-      .context(error::Outbox)
+      .and_then(|mut statement| {
+        statement
+          .query_map([command.to_string()], |row| row.get(0))?
+          .collect::<rusqlite::Result<Vec<u32>>>()
+      })
+      .context(error::Outbox { path: &self.path })
+  }
+
+  #[must_use]
+  pub fn backup_path(path: &Utf8Path, version: i64) -> Utf8PathBuf {
+    format!("{path}.v{version}").into()
   }
 
   pub fn claim(&mut self, now: Timestamp) -> Result<Option<Claim>> {
@@ -85,15 +84,15 @@ impl Store {
       .connection
       .query_row(
         "
-          UPDATE outbox SET status = 'running', updated_at = ?1
+          UPDATE outbox SET status = ?3, updated_at = ?1
           WHERE id = (
             SELECT id FROM outbox AS head
-            WHERE status = 'pending'
+            WHERE status = ?2
               AND available_at <= ?1
               AND NOT EXISTS (
                 SELECT 1 FROM outbox AS earlier
                 WHERE earlier.thread_id IS head.thread_id
-                  AND earlier.status IN ('pending', 'running')
+                  AND earlier.status IN (?2, ?3)
                   AND earlier.rowid < head.rowid
               )
             ORDER BY rowid
@@ -101,7 +100,7 @@ impl Store {
           )
           RETURNING id, effect, attempts
         ",
-        [i64::from(now)],
+        (i64::from(now), OutboxStatus::Pending, OutboxStatus::Running),
         |row| {
           Ok(Claim {
             attempts: row.get(2)?,
@@ -111,7 +110,7 @@ impl Store {
         },
       )
       .optional()
-      .context(error::Outbox)
+      .context(error::Outbox { path: &self.path })
   }
 
   pub fn commit(
@@ -125,8 +124,12 @@ impl Store {
       state.apply(event)?;
     }
 
-    let transaction =
-      self.connection.transaction().context(error::Transaction)?;
+    let path = &self.path;
+
+    let transaction = self
+      .connection
+      .transaction()
+      .context(error::Transaction { path })?;
 
     let mut records = Vec::new();
 
@@ -137,7 +140,7 @@ impl Store {
           (i64::from(at), serde_json::to_string(&event).unwrap()),
           |row| row.get::<_, u64>(0),
         )
-        .context(error::EventInsert)?;
+        .context(error::EventInsert { path })?;
 
       records.push(Record {
         at: Some(at),
@@ -154,18 +157,19 @@ impl Store {
               id, command_id, thread_id, lane, effect, status, available_at,
               created_at, updated_at
             ) VALUES (
-              lower(hex(randomblob(16))), ?1, ?2, 'default', ?3, 'pending',
-              ?4, ?4, ?4
+              lower(hex(randomblob(16))), ?1, ?2, ?3, ?4, ?5, ?6, ?6, ?6
             )
           ",
           (
             enqueue.command.to_string(),
             enqueue.thread.map(|thread| thread.to_string()),
+            Self::LANE,
             enqueue.effect,
+            OutboxStatus::Pending,
             i64::from(at),
           ),
         )
-        .context(error::Outbox)?;
+        .context(error::Outbox { path })?;
     }
 
     if let Some(receipt) = commit.receipt {
@@ -183,32 +187,36 @@ impl Store {
             i64::from(at),
           ),
         )
-        .context(error::Receipt)?;
+        .context(error::Receipt {
+          command: receipt.command,
+        })?;
     }
 
     if let Some(settle) = commit.settle {
-      Self::settle(&transaction, at, settle)?;
+      Self::settle(&transaction, path, at, settle)?;
     }
 
-    transaction.commit().context(error::Transaction)?;
+    transaction.commit().context(error::Transaction { path })?;
 
     self.state = state;
 
     Ok(records)
   }
 
-  fn create(connection: &mut Connection) -> Result {
-    let transaction = connection.transaction().context(error::SchemaCreate)?;
+  fn create(connection: &mut Connection, path: &Utf8Path) -> Result {
+    let transaction = connection
+      .transaction()
+      .context(error::SchemaCreate { path })?;
 
     transaction
       .execute_batch(Self::SCHEMA)
-      .context(error::SchemaCreate)?;
+      .context(error::SchemaCreate { path })?;
 
     transaction
       .pragma_update(None, "user_version", Self::version())
-      .context(error::SchemaCreate)?;
+      .context(error::SchemaCreate { path })?;
 
-    transaction.commit().context(error::SchemaCreate)
+    transaction.commit().context(error::SchemaCreate { path })
   }
 
   fn lock(path: &Utf8Path) -> Result<File> {
@@ -235,26 +243,30 @@ impl Store {
     path: &Utf8Path,
     version: i64,
   ) -> Result {
-    let backup = camino::Utf8PathBuf::from(format!("{path}.v{version}"));
+    let backup = Self::backup_path(path, version);
 
     connection
       .execute("VACUUM INTO ?1", [backup.as_str()])
       .context(error::MigrateBackup { path: backup })?;
 
-    let transaction = connection.transaction().context(error::Migrate)?;
+    let transaction = connection
+      .transaction()
+      .context(error::Migrate { path, version })?;
 
     for migration in migrations::MIGRATIONS
       .iter()
       .skip(usize::try_from(version - migrations::OLDEST).unwrap_or_default())
     {
-      migration.run(&transaction)?;
+      migration.run(&transaction, path, version)?;
     }
 
     transaction
       .pragma_update(None, "user_version", Self::version())
-      .context(error::Migrate)?;
+      .context(error::Migrate { path, version })?;
 
-    transaction.commit().context(error::Migrate)
+    transaction
+      .commit()
+      .context(error::Migrate { path, version })
   }
 
   pub fn open(path: &Utf8Path) -> Result<Self> {
@@ -263,9 +275,8 @@ impl Store {
     let mut connection =
       Connection::open(path).context(error::DatabaseOpen { path })?;
 
-    let version = connection
-      .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
-      .context(error::SchemaVersionQuery)?;
+    let version = Self::schema_version(&connection)
+      .context(error::SchemaVersionQuery { path })?;
 
     ensure! {
       version == 0 || (migrations::OLDEST..=Self::version()).contains(&version),
@@ -278,23 +289,23 @@ impl Store {
     }
 
     if version == 0 {
-      Self::create(&mut connection)?;
+      Self::create(&mut connection, path)?;
     } else if version < Self::version() {
       Self::migrate(&mut connection, path, version)?;
     }
 
     connection
       .execute(
-        "UPDATE outbox SET status = 'pending' WHERE status = 'running'",
-        [],
+        "UPDATE outbox SET status = ?1 WHERE status = ?2",
+        (OutboxStatus::Pending, OutboxStatus::Running),
       )
-      .context(error::Outbox)?;
+      .context(error::Outbox { path })?;
 
     let mut state = State::default();
 
     for Record {
       sequence, event, ..
-    } in Self::query(&connection, 0)?
+    } in Self::query(&connection, path, 0)?
     {
       state
         .apply(&event)
@@ -304,16 +315,21 @@ impl Store {
     Ok(Self {
       _lock: lock,
       connection,
+      path: path.into(),
       state,
     })
   }
 
-  fn query(connection: &Connection, after: u64) -> Result<Vec<Record>> {
+  fn query(
+    connection: &Connection,
+    path: &Utf8Path,
+    after: u64,
+  ) -> Result<Vec<Record>> {
     let mut statement = connection
       .prepare(
         "SELECT sequence, at, event FROM events WHERE sequence > ?1 ORDER BY sequence",
       )
-      .context(error::EventQuery)?;
+      .context(error::EventQuery { path })?;
 
     let rows = statement
       .query_map([after], |row| {
@@ -323,12 +339,12 @@ impl Store {
           row.get::<_, String>(2)?,
         ))
       })
-      .context(error::EventQuery)?;
+      .context(error::EventQuery { path })?;
 
     let mut records = Vec::new();
 
     for row in rows {
-      let (sequence, at, json) = row.context(error::EventQuery)?;
+      let (sequence, at, json) = row.context(error::EventQuery { path })?;
 
       let event = serde_json::from_str::<Event>(&json)
         .context(error::EventDeserialize { sequence })?;
@@ -352,16 +368,16 @@ impl Store {
         |row| row.get(0),
       )
       .optional()
-      .context(error::Receipt)
+      .context(error::Receipt { command })
   }
 
   pub fn records(&self, after: u64) -> Result<Vec<Record>> {
-    Self::query(&self.connection, after)
+    Self::query(&self.connection, &self.path, after)
   }
 
   pub fn retry(
     &mut self,
-    id: &str,
+    id: &EffectId,
     error: &str,
     available: Timestamp,
   ) -> Result {
@@ -370,25 +386,30 @@ impl Store {
       .execute(
         "
           UPDATE outbox
-          SET status = 'pending', attempts = attempts + 1, last_error = ?2,
+          SET status = ?4, attempts = attempts + 1, last_error = ?2,
             available_at = ?3, updated_at = ?3
           WHERE id = ?1
         ",
-        (id, error, i64::from(available)),
+        (id, error, i64::from(available), OutboxStatus::Pending),
       )
-      .context(error::Outbox)?;
+      .context(error::Outbox { path: &self.path })?;
 
     Ok(())
   }
 
+  pub fn schema_version(connection: &Connection) -> rusqlite::Result<i64> {
+    connection.pragma_query_value(None, "user_version", |row| row.get(0))
+  }
+
   fn settle(
     transaction: &Transaction,
+    path: &Utf8Path,
     at: Timestamp,
     settle: Settle,
   ) -> Result {
     let (id, status, error) = match settle {
-      Settle::Done { id } => (id, "done", None),
-      Settle::Failed { error, id } => (id, "failed", Some(error)),
+      Settle::Done { id } => (id, OutboxStatus::Done, None),
+      Settle::Failed { error, id } => (id, OutboxStatus::Failed, Some(error)),
     };
 
     transaction
@@ -399,7 +420,7 @@ impl Store {
         ",
         (id, status, error, i64::from(at)),
       )
-      .context(error::Outbox)?;
+      .context(error::Outbox { path })?;
 
     Ok(())
   }
@@ -417,10 +438,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-  use {
-    super::*, camino::Utf8PathBuf, mikage_protocol::ProjectId,
-    tempfile::TempDir,
-  };
+  use {super::*, mikage_protocol::ProjectId, tempfile::TempDir};
 
   fn tempdir() -> (TempDir, Utf8PathBuf) {
     let dir = TempDir::new().unwrap();
@@ -468,13 +486,13 @@ mod tests {
   fn migrate() {
     let (_dir, path) = tempdir();
 
-    let backup = |version: i64| Utf8PathBuf::from(format!("{path}.v{version}"));
+    assert_eq!(Store::backup_path(Utf8Path::new("foo"), 1), "foo.v1");
 
     Store::open(&path).unwrap();
 
     Store::open(&path).unwrap();
 
-    assert!(!backup(Store::version()).exists());
+    assert!(!Store::backup_path(&path, Store::version()).exists());
 
     Connection::open(&path)
       .unwrap()
@@ -483,13 +501,10 @@ mod tests {
 
     Store::open(&path).unwrap();
 
-    assert!(backup(migrations::OLDEST).exists());
+    assert!(Store::backup_path(&path, migrations::OLDEST).exists());
 
     assert_eq!(
-      Connection::open(&path)
-        .unwrap()
-        .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
-        .unwrap(),
+      Store::schema_version(&Connection::open(&path).unwrap()).unwrap(),
       Store::version(),
     );
   }
@@ -504,31 +519,23 @@ mod tests {
 
     let foo = ThreadId::generate();
 
-    let enqueue = |effect: &str, thread| Enqueue {
-      command,
-      effect: effect.into(),
-      thread: Some(thread),
-    };
-
     store
       .commit(
         Timestamp::from(1),
-        Commit {
-          enqueue: vec![
-            enqueue("foo", foo),
-            enqueue("bar", foo),
-            enqueue("baz", ThreadId::generate()),
-          ],
-          ..Commit::default()
-        },
+        Commit::new()
+          .enqueue(command, foo, &"foo")
+          .enqueue(command, foo, &"bar")
+          .enqueue(command, ThreadId::generate(), &"baz"),
       )
       .unwrap();
 
     let claim = |store: &mut Store, now| {
-      store
-        .claim(Timestamp::from(now))
-        .unwrap()
-        .map(|claim| (claim.effect, claim.attempts))
+      store.claim(Timestamp::from(now)).unwrap().map(|claim| {
+        (
+          serde_json::from_str::<String>(&claim.effect).unwrap(),
+          claim.attempts,
+        )
+      })
     };
 
     assert_eq!(claim(&mut store, 1), Some(("foo".into(), 0)));
@@ -543,7 +550,10 @@ mod tests {
 
     let id = store.claim(Timestamp::from(1)).unwrap();
 
-    assert_eq!(id.as_ref().map(|claim| claim.effect.as_str()), Some("foo"));
+    assert_eq!(
+      id.as_ref().map(|claim| claim.effect.as_str()),
+      Some(r#""foo""#),
+    );
 
     let id = id.unwrap().id;
 
@@ -560,10 +570,7 @@ mod tests {
     store
       .commit(
         Timestamp::from(6),
-        Commit {
-          settle: Some(Settle::Done { id }),
-          ..Commit::default()
-        },
+        Commit::new().settle(Settle::Done { id }),
       )
       .unwrap();
 
@@ -583,17 +590,14 @@ mod tests {
     store
       .commit(
         Timestamp::from(1),
-        Commit {
-          receipt: Some(Receipt {
-            command,
-            response: "foo".into(),
-          }),
-          ..Commit::default()
-        },
+        Commit::new().receipt(command, &Response::Done),
       )
       .unwrap();
 
-    assert_eq!(store.receipt(command).unwrap(), Some("foo".into()));
+    assert_eq!(
+      store.receipt(command).unwrap(),
+      Some(r#"{"type":"done"}"#.into()),
+    );
   }
 
   #[test]
@@ -636,7 +640,7 @@ mod tests {
 
     assert_eq!(reopened.records(1).unwrap(), []);
 
-    assert!(!Utf8PathBuf::from(format!("{path}.v5")).exists());
+    assert!(!Store::backup_path(&path, 5).exists());
   }
 
   #[test]

@@ -1,5 +1,7 @@
+use super::*;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Settle {
-  Done { id: String },
-  Failed { error: String, id: String },
+  Done { id: EffectId },
+  Failed { error: String, id: EffectId },
 }

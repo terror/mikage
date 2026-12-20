@@ -12,6 +12,8 @@ pub(crate) enum Migration {
 impl Migration {
   fn rewrite(
     transaction: &Transaction,
+    path: &Utf8Path,
+    version: i64,
     table: &'static str,
     column: &str,
     rewrite: fn(&mut Value),
@@ -27,7 +29,7 @@ impl Migration {
           })?
           .collect::<rusqlite::Result<Vec<(i64, String)>>>()
       })
-      .context(error::Migrate)?;
+      .context(error::Migrate { path, version })?;
 
     for (rowid, json) in rows {
       let mut value = serde_json::from_str::<Value>(&json)
@@ -40,22 +42,29 @@ impl Migration {
           &format!("UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"),
           (value.to_string(), rowid),
         )
-        .context(error::Migrate)?;
+        .context(error::Migrate { path, version })?;
     }
 
     Ok(())
   }
 
-  pub(crate) fn run(&self, transaction: &Transaction) -> Result {
+  pub(crate) fn run(
+    &self,
+    transaction: &Transaction,
+    path: &Utf8Path,
+    version: i64,
+  ) -> Result {
     match self {
       Self::Additive => Ok(()),
       Self::Effects(rewrite) => {
-        Self::rewrite(transaction, "outbox", "effect", *rewrite)
+        Self::rewrite(transaction, path, version, "outbox", "effect", *rewrite)
       }
       Self::Events(rewrite) => {
-        Self::rewrite(transaction, "events", "event", *rewrite)
+        Self::rewrite(transaction, path, version, "events", "event", *rewrite)
       }
-      Self::Sql(sql) => transaction.execute_batch(sql).context(error::Migrate),
+      Self::Sql(sql) => transaction
+        .execute_batch(sql)
+        .context(error::Migrate { path, version }),
     }
   }
 }

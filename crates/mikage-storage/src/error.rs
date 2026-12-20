@@ -6,7 +6,7 @@ pub enum Error {
   #[snafu(display("failed to open database at `{path}`"))]
   DatabaseOpen {
     backtrace: Option<Backtrace>,
-    path: camino::Utf8PathBuf,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
   #[snafu(display(
@@ -18,14 +18,16 @@ pub enum Error {
     sequence: u64,
     source: serde_json::Error,
   },
-  #[snafu(display("failed to insert event"))]
+  #[snafu(display("failed to insert event into `{path}`"))]
   EventInsert {
     backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
-  #[snafu(display("failed to query events"))]
+  #[snafu(display("failed to query events in `{path}`"))]
   EventQuery {
     backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
   #[snafu(display("failed to replay event {sequence}"))]
@@ -37,23 +39,27 @@ pub enum Error {
   #[snafu(display("failed to lock `{path}`"))]
   Lock {
     backtrace: Option<Backtrace>,
-    path: camino::Utf8PathBuf,
+    path: Utf8PathBuf,
     source: std::io::Error,
   },
   #[snafu(display("another mikage server is using `{path}`"))]
   Locked {
     backtrace: Option<Backtrace>,
-    path: camino::Utf8PathBuf,
+    path: Utf8PathBuf,
   },
-  #[snafu(display("failed to migrate database"))]
+  #[snafu(display(
+    "failed to migrate `{path}` from schema version `{version}`"
+  ))]
   Migrate {
     backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
+    version: i64,
   },
   #[snafu(display("failed to back up database to `{path}` before migrating"))]
   MigrateBackup {
     backtrace: Option<Backtrace>,
-    path: camino::Utf8PathBuf,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
   #[snafu(display(
@@ -65,19 +71,22 @@ pub enum Error {
     source: serde_json::Error,
     table: &'static str,
   },
-  #[snafu(display("failed to update effect outbox"))]
+  #[snafu(display("failed to update effect outbox in `{path}`"))]
   Outbox {
     backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
-  #[snafu(display("failed to access command receipts"))]
+  #[snafu(display("failed to access receipt for command `{command}`"))]
   Receipt {
     backtrace: Option<Backtrace>,
+    command: CommandId,
     source: rusqlite::Error,
   },
-  #[snafu(display("failed to create database schema"))]
+  #[snafu(display("failed to create database schema in `{path}`"))]
   SchemaCreate {
     backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
   #[snafu(display(
@@ -89,11 +98,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     expected: i64,
     oldest: i64,
-    path: camino::Utf8PathBuf,
+    path: Utf8PathBuf,
   },
-  #[snafu(display("failed to query database schema version"))]
+  #[snafu(display("failed to query schema version of `{path}`"))]
   SchemaVersionQuery {
     backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
   #[snafu(transparent)]
@@ -101,9 +111,10 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: StateError,
   },
-  #[snafu(display("failed to commit transaction"))]
+  #[snafu(display("failed to commit transaction to `{path}`"))]
   Transaction {
     backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
     source: rusqlite::Error,
   },
 }
