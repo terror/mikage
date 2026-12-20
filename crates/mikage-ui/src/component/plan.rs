@@ -63,7 +63,7 @@ pub(crate) fn plan(
     theme,
     col()
       .w_full()
-      .py(space::SPACE_1)
+      .py(Block::INSET)
       .gap(space::SPACE_1)
       .children(entries.iter().map(|entry| {
         row()

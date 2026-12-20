@@ -229,7 +229,7 @@ pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
                   .radius(radius::LG)
                   .border(1.0, p.line)
               } else {
-                approval::approval(s, theme, id, approval)
+                approval::approval(s, theme, id, approval).mt(space::SPACE_2)
               }
             });
 

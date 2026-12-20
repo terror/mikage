@@ -287,7 +287,6 @@ fn failed(
   col()
     .key(format!("run-{run}/failed"))
     .w_full()
-    .mt(space::SPACE_2)
     .px(space::SPACE_4)
     .py(space::SPACE_3)
     .gap(space::SPACE_2_5)
@@ -345,7 +344,7 @@ fn flow(
   items: &[(usize, &Item)],
   layout: Layout,
   now: i64,
-) -> Vec<El> {
+) -> Vec<(Block, El)> {
   let Layout {
     folds,
     last,
@@ -357,9 +356,7 @@ fn flow(
 
   let mut asked = asked(s, theme, id).into_iter().peekable();
 
-  let mut els = Vec::new();
-
-  let mut previous = None;
+  let mut blocks = Vec::new();
 
   for part in Part::split(items, Step::live(items, running)) {
     let start = match &part {
@@ -367,21 +364,11 @@ fn flow(
       Part::Steps { first, .. } => *first,
     };
 
-    let message = matches!(part, Part::Message { .. });
-
-    let gap = match previous {
-      None => 0.0,
-      Some(false) if !message => 0.0,
-      Some(_) => space::SPACE_5 - work::ROW_AIR,
-    };
-
-    previous = Some(message);
-
     while let Some((_, row)) = asked.next_if(|(index, _)| *index <= start) {
-      els.push(row.mt(space::SPACE_1));
+      blocks.push((Block::Row, row));
     }
 
-    let el = match part {
+    blocks.push(match part {
       Part::Message { index, text } => {
         let answer = answer(
           s,
@@ -393,28 +380,30 @@ fn flow(
         );
 
         if Some(index) == last {
-          reply(s, theme, id, answer, text, now)
+          (Block::Prose, reply(s, theme, id, answer, text, now))
         } else {
-          answer
+          (Block::Prose, answer)
         }
       }
-      Part::Plan { entries, index } => {
-        plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries)
-      }
-      Part::Steps { first, steps } => if folds {
-        work::group(s, theme, id, first, &steps, now)
-      } else {
-        work::steps(s, theme, id, &steps, now)
-      }
-      .key(format!("run-{id}/steps-{first}")),
-    };
-
-    els.push(el.mt(gap));
+      Part::Plan { entries, index } => (
+        Block::Row,
+        plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
+      ),
+      Part::Steps { first, steps } => (
+        Block::Row,
+        if folds {
+          work::group(s, theme, id, first, &steps, now)
+        } else {
+          work::steps(s, theme, id, &steps, now)
+        }
+        .key(format!("run-{id}/steps-{first}")),
+      ),
+    });
   }
 
-  els.extend(asked.map(|(_, row)| row.mt(space::SPACE_1)));
+  blocks.extend(asked.map(|(_, row)| (Block::Row, row)));
 
-  els
+  blocks
 }
 
 fn follow(s: &mut State, url: &str, tx: &mut Tx) {
@@ -442,8 +431,7 @@ fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
     StopReason::Cancelled => {
       return Some(
         row()
-          .h(28.0)
-          .mt(space::SPACE_2)
+          .h(work::ROW)
           .gap(space::SPACE_2)
           .center_y()
           .child(
@@ -606,7 +594,7 @@ fn markdown(
 }
 
 fn note(theme: &Theme, label: &str) -> El {
-  row().h(22.0).mt(space::SPACE_2).center_y().child(
+  row().h(work::ROW).center_y().child(
     text(label.to_owned())
       .font(typography::CAPTION)
       .color(theme.palette.ink_tertiary),
@@ -627,19 +615,9 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
 
   let elapsed = s.timings.get(&id).map(|timing| timing.elapsed(now));
 
-  let row_first =
-    folds || running || !matches!(items.first(), Some(Item::Message { .. }));
-
-  let mut body = col()
-    .w_full()
-    .pt(if row_first {
-      space::SPACE_8 - work::ROW_AIR
-    } else {
-      space::SPACE_8
-    })
-    .motion(motion::SETTLE);
-
   let indexed = layout.indexed();
+
+  let mut blocks = Vec::new();
 
   if folds {
     let inside = layout.inside();
@@ -653,98 +631,74 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       |elapsed| format!("Worked for {}", elapsed.prose()),
     );
 
-    body = body.child(work::disclosure(s, theme, key, None, label));
+    blocks.push((Block::Row, work::disclosure(s, theme, key, None, label)));
 
     if open {
-      body = body.children(flow(s, theme, id, &inside, layout, now));
+      blocks.extend(flow(s, theme, id, &inside, layout, now));
     }
 
-    body = body.child(
-      hairline(p.line)
-        .key(format!("run-{id}/rule"))
-        .mt(space::SPACE_1),
-    );
+    blocks.push((Block::Rule, hairline(p.line).key(format!("run-{id}/rule"))));
 
-    let kept = Step::plan(&inside, None)
-      .into_iter()
-      .filter(Step::kept)
-      .collect::<Vec<Step>>();
+    if !open {
+      let kept = Step::plan(&inside, None)
+        .into_iter()
+        .filter(Step::kept)
+        .collect::<Vec<Step>>();
 
-    let asked = if open {
-      Vec::new()
-    } else {
-      asked(s, theme, id)
-    };
+      if !kept.is_empty() {
+        blocks.push((
+          Block::Row,
+          work::steps(s, theme, id, &kept, now).key(format!("run-{id}/kept")),
+        ));
+      }
 
-    let shown = !open && (!kept.is_empty() || !asked.is_empty());
-
-    if !open && !kept.is_empty() {
-      body = body.child(
-        work::steps(s, theme, id, &kept, now)
-          .key(format!("run-{id}/kept"))
-          .mt(space::SPACE_2),
+      blocks.extend(
+        asked(s, theme, id)
+          .into_iter()
+          .map(|(_, row)| (Block::Row, row)),
       );
     }
 
-    body = body.children(
-      asked
-        .into_iter()
-        .map(|(_, row)| row.mt(space::SPACE_2 - work::ROW_AIR)),
-    );
-
-    let answers = indexed.iter().filter_map(|(index, item)| match item {
-      Item::Message { text } if Some(*index) == last => Some(reply(
-        s,
-        theme,
-        id,
-        answer(
+    blocks.extend(indexed.iter().filter_map(|(index, item)| match item {
+      Item::Message { text } if Some(*index) == last => Some((
+        Block::Prose,
+        reply(
           s,
           theme,
-          format!("run-{id}/message-{index}"),
+          id,
+          answer(
+            s,
+            theme,
+            format!("run-{id}/message-{index}"),
+            text,
+            false,
+            now,
+          ),
           text,
-          false,
           now,
         ),
-        text,
-        now,
       )),
-      Item::Plan { entries } => Some(plan::plan(
-        s,
-        theme,
-        format!("run-{id}/plan-{index}"),
-        entries,
+      Item::Plan { entries } => Some((
+        Block::Row,
+        plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
       )),
       Item::Message { .. } | Item::Thought { .. } | Item::ToolCall { .. } => {
         None
       }
-    });
-
-    body = body.child(
-      col()
-        .key(format!("run-{id}/answers"))
-        .w_full()
-        .pt(if shown {
-          space::SPACE_5 - work::ROW_AIR
-        } else {
-          space::SPACE_5
-        })
-        .gap(space::SPACE_3)
-        .children(answers),
-    );
+    }));
   } else {
     if running {
-      body = body.child(working(s, theme, id, elapsed, now)).child(
-        hairline(p.line)
-          .key(format!("run-{id}/rule"))
-          .mt(space::SPACE_1),
-      );
+      blocks.push((Block::Row, working(s, theme, id, elapsed, now)));
+
+      blocks
+        .push((Block::Rule, hairline(p.line).key(format!("run-{id}/rule"))));
 
       if items.is_empty() {
-        body = body.child(
+        blocks.push((
+          Block::Row,
           row()
             .key(format!("run-{id}/thinking"))
             .h(work::ROW)
-            .mt(space::SPACE_2)
             .center_y()
             .child(shimmer::shimmer(
               theme,
@@ -752,50 +706,54 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
               "Thinking",
               typography::BODY,
             )),
-        );
+        ));
       }
     }
 
-    body = body.children(
-      flow(s, theme, id, &indexed, layout, now)
-        .into_iter()
-        .enumerate()
-        .map(|(n, el)| {
-          if running && n == 0 {
-            el.mt(space::SPACE_2)
-          } else {
-            el
-          }
-        }),
-    );
+    blocks.extend(flow(s, theme, id, &indexed, layout, now));
 
-    body = body.children(
+    blocks.extend(
       s.model
         .pending_approvals()
         .find(|(_, approval)| {
           approval.run == Some(id) && !State::asks(approval)
         })
-        .map(|(approval, data)| approval::approval(s, theme, *approval, data)),
+        .map(|(approval, data)| {
+          (Block::Card, approval::approval(s, theme, *approval, data))
+        }),
     );
   }
 
-  body = body.children(task::tasks(s, theme, id));
+  blocks.extend(
+    task::tasks(s, theme, id)
+      .into_iter()
+      .map(|task| (Block::Row, task)),
+  );
 
   match &run.state {
     RunState::Completed { .. } => {
-      body = body.children(
+      blocks.extend(
         footer(theme, id, run)
-          .map(|footer| footer.key(format!("run-{id}/footer"))),
+          .map(|footer| (Block::Row, footer.key(format!("run-{id}/footer")))),
       );
     }
     RunState::Failed { message } => {
-      body = body.child(failed(theme, id, message, elapsed));
+      blocks.push((Block::Card, failed(theme, id, message, elapsed)));
     }
     RunState::Cancelled => {
-      body = body.child(note(theme, "Cancelled").key(format!("run-{id}/note")));
+      blocks.push((
+        Block::Row,
+        note(theme, "Cancelled").key(format!("run-{id}/note")),
+      ));
     }
     RunState::Queued | RunState::Running => {}
   }
+
+  let body = col()
+    .w_full()
+    .pt(Block::TURN)
+    .motion(motion::SETTLE)
+    .children(Block::stack(blocks));
 
   let head = match run.origin {
     Origin::Agent { thread } => {
@@ -1076,7 +1034,7 @@ pub(crate) fn transcript(
     .pt(space::SPACE_10)
     .pb(space::SPACE_12)
     .items_center()
-    .child(col().w_full().max_w(COLUMN).gap(space::SPACE_8).children(
+    .child(col().w_full().max_w(COLUMN).gap(Block::TURN).children(
       runs(s, thread).map(|(id, data)| run(s, theme, *id, data, now)),
     ))
     .scroll(ScrollSpec::stick_bottom())

@@ -286,15 +286,15 @@ A 4pt grid with half steps for optical fixes.
 | Token | pt | Typical use |
 |---|---|---|
 | `space-0.5` | 2 | glyph to text nudges |
-| `space-1` | 4 | inside chips and keycaps, between 28 rows |
+| `space-1` | 4 | inside chips and keycaps, above the run's rule, inset of expanded content on the rail |
 | `space-1.5` | 6 | icon to label gap, gap above hover actions |
-| `space-2` | 8 | row horizontal padding, button gaps, sidebar list inset |
+| `space-2` | 8 | row horizontal padding, button gaps, sidebar list inset, below the run's rule |
 | `space-2.5` | 10 | card inner gap, bubble vertical padding |
-| `space-3` | 12 | blocks inside one answer |
-| `space-4` | 16 | rhythm S: text to text between rows of activity; card padding, composer bottom inset |
-| `space-5` | 20 | rhythm M: the agent's words beside its activity; hero headline to composer |
+| `space-3` | 12 | blocks inside one answer; prose or a card beside anything else in a run |
+| `space-4` | 16 | card padding, composer bottom inset |
+| `space-5` | 20 | hero headline to composer |
 | `space-6` | 24 | minimum column gutter |
-| `space-8` | 32 | rhythm L: around each prompt, between runs |
+| `space-8` | 32 | below each prompt, between runs |
 | `space-10` | 40 | transcript top padding, bottom fade height |
 | `space-12` | 48 | room between the last run and the composer |
 | `space-20` | 80 | hero offsets on tall windows |
@@ -385,25 +385,46 @@ composer stack .............. 16 (space-4) above the window bottom, 652 (the col
 
 ### 7.3 Rhythm of one run
 
-Three gaps, measured between what the eye sees (a line of text, a card's edge), never between
-row boxes:
+A run is a stack of parts, each of one kind, and one function (`Block::gap`) decides the
+space between two neighbours from their kinds alone, the same in a live run, a folded one
+and an open fold. Gaps are box to box; a row is 24 with its `body` line centred in it.
 
-- **S 16:** two of the same kind, such as rows of activity (28 rows 4 apart).
-- **M 20:** the agent's words beside its activity.
-- **L 32:** around everything you did (each prompt), and between runs.
+| Kind | What |
+|---|---|
+| Row | "Working for" and "Worked for", Thinking, a thought, tool, edit, summary or group, a plan ("Tasks 2/3"), "Input requested" or an answered question, a task, "Run interrupted", a stop note |
+| Rule | the 1pt `line` under the run's header |
+| Prose | an assistant message, with its hover actions 6 below it |
+| Card | the approval card, the failed block |
+
+| Above, below | Gap |
+|---|---|
+| row, row | 0: rows are one flush 24 list, whatever their kind |
+| anything, rule | 4 (`space-1`) |
+| rule, anything | 8 (`space-2`) |
+| any other pair: prose or a card beside anything | 12 (`space-3`), as between paragraphs |
+| prompt, first part; run, run | 32 (`space-8`, `Block::TURN`) |
 
 ```
-user bubble (right aligned)
-  32  L
-work rows or work summary ("Worked for 41s · 9 steps ›"), rows 16 text to text (S)
-  20  M
-assistant answer (blocks 12 apart)
-  8   space-2
-run footer (always on the latest run, hover-revealed on older runs)
-  32  L
+user bubble (right aligned), hover actions 4 below
+  32
+Worked for 2m 19s ›
+  4
+rule
+  8
+Edit sidebar.rs  +7 −4
+Edit status.rs   +2 −2      rows flush, 24 each
+Tasks 3/3 ›
+  12
+assistant answer (blocks 12 apart), hover actions 6 below
+  32
+next user bubble
 ```
 
-A row brings its own room above it, so a row that arrives never makes the settled row above
+What opens under a row on the rail (a tool's well, a diff, a thought's text, plan steps, an
+edit's file list) sits `Block::INSET` (4) from the row above and the row below; rows that
+open onto the rail (a summary's calls, a group's steps) stay flush.
+
+A part brings its own room above it, so a part that arrives never makes the settled part above
 it grow after the fact.
 
 ### 7.4 The composer stack
@@ -644,7 +665,7 @@ Consecutive non-message items of a run (`Item::Thought`, `Item::ToolCall`) form 
 a message item ends it. Summary comes before detail: a finished step is one line that says what
 happened, closed by default, and its detail opens under it.
 
-**Work row.** 28 tall, 4 apart (16 text to text), `ui` `ink.secondary`.
+**Work row.** 24 tall (`work::ROW`), flush with the rows around it (7.3), `body` `ink.secondary`.
 
 | Part | Spec |
 |---|---|
@@ -702,7 +723,7 @@ then a quiet `Show all N lines` / `Show less`. A finished command with no output
 palette **[ok]** (feature `ansi-log`) would add colour.
 
 **Work summary (fold).** When the run ends, the group folds (`motion.settle`, rows below on
-`motion.reflow`) into one 28 row above the answer: "Worked for 41s · 9 steps ›" in `ui`
+`motion.reflow`) into one 24 row above the answer: "Worked for 41s · 9 steps ›" in `ui`
 `ink.secondary`, chevron rotating 90° on open, and a 1pt `line` rule under it. Open, it
 shows the text written between steps and, for each stretch of steps between two messages, one
 group row: an icon lane (the kind's glyph when every call is one kind, else the wrench), a
@@ -719,7 +740,7 @@ stay so you can see where it stopped. Built from `Collapsible::new(..).ghost().a
 
 ### 9.7 Run footer
 
-22 tall, 8 under the answer, `caption` `ink.tertiary`, items joined by " · ", numbers in
+A 24 row, 12 under the answer (7.3), `caption` `ink.tertiary`, items joined by " · ", numbers in
 `mono-sm`: harness ("claude-code"), duration ("1m 42s"), steps ("9 steps"), and a stop reason
 only when it is not a normal end. Right-aligned on hover: Copy answer and Retry as 24 icon
 buttons. Always visible on the latest run; hover-revealed on older runs.
@@ -906,7 +927,7 @@ top corners `radius-xl`, overlapping the card by 17):
 - The composer stays: its placeholder reads "Choose an option above", or "Type your answer"
   for a text question, which the composer answers; a primary sm "Submit" sits left of the
   send button, which stays Stop while the run works.
-- In the transcript the run shows a 28 row with a speech-bubble glyph: "Input requested"
+- In the transcript the run shows a 24 work row with a speech-bubble glyph: "Input requested"
   while it waits; answered, the question in `ink.secondary` and the answer in `ink` on one
   row, placed after the items the run had when it asked, and above the reply when the run
   folds.

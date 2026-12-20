@@ -73,7 +73,6 @@ pub(crate) fn approval(
   col()
     .key(format!("approval-{id}"))
     .w_full()
-    .mt(space::SPACE_2)
     .px(space::SPACE_4)
     .py(space::SPACE_3)
     .gap(space::SPACE_2_5)
@@ -150,7 +149,7 @@ pub(crate) fn asked(
   let row = row()
     .key(format!("approval-{id}/asked"))
     .w_full()
-    .h(28.0)
+    .h(work::ROW)
     .gap(space::SPACE_2)
     .center_y()
     .child(icon(&glyph::MESSAGE, 14.0).color(p.ink_tertiary));

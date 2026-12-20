@@ -21,7 +21,7 @@ fn line(s: &State, theme: &Theme, key: String, task: &Task) -> El {
 
   row()
     .key(key)
-    .h(28.0)
+    .h(work::ROW)
     .gap(space::SPACE_1_5)
     .center_y()
     .radius(radius::SM)

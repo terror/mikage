@@ -6,8 +6,6 @@ const LINES: usize = 12;
 
 pub(crate) const ROW: f32 = 24.0;
 
-pub(crate) const ROW_AIR: f32 = (ROW - typography::BODY.line_height) / 2.0;
-
 const WELL: f32 = 280.0;
 
 fn call(s: &State, theme: &Theme, run: RunId, call: &Call, now: i64) -> El {
@@ -62,7 +60,7 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call, now: i64) -> El {
               false,
               now,
             )
-            .py(space::SPACE_1),
+            .py(Block::INSET),
           )
         }
         None => detail(s, theme, &key, call),
@@ -123,7 +121,7 @@ fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
   let well = col()
     .key(format!("{key}/detail"))
     .w_full()
-    .my(space::SPACE_1)
+    .my(Block::INSET)
     .px(space::SPACE_3)
     .py(space::SPACE_2_5)
     .gap(space::SPACE_2)
@@ -292,8 +290,7 @@ fn files(s: &State, theme: &Theme, run: RunId, call: &Call) -> Option<El> {
     col()
       .key(format!("run-{run}/change-{}/files", call.index))
       .w_full()
-      .pt(space::SPACE_1)
-      .gap(space::SPACE_1)
+      .pt(Block::INSET)
       .children(files.into_iter().map(|file| {
         row()
           .w_full()
@@ -542,7 +539,6 @@ pub(crate) fn step(
           theme,
           col()
             .w_full()
-            .gap(space::SPACE_1)
             .children(calls.iter().map(|item| call(s, theme, run, item, now))),
         ));
       }
@@ -565,7 +561,6 @@ pub(crate) fn steps(
 ) -> El {
   col()
     .w_full()
-    .gap(space::SPACE_1)
     .children(steps.iter().map(|item| step(s, theme, run, item, now)))
 }
 
@@ -684,7 +679,7 @@ fn thought(
         .w_full()
         .selectable(true)
         .text_highlights(s.marks(theme, &key, content, &(0..content.len())))
-        .py(space::SPACE_1),
+        .py(Block::INSET),
     ));
   }
 
