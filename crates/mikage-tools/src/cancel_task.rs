@@ -57,8 +57,19 @@ impl TypedTool for CancelTask {
 
     self.0.cancel_task(task).await?;
 
+    let status = self
+      .0
+      .state()
+      .borrow()
+      .tasks()
+      .get(&task)
+      .context(tool_error::TaskNotOwned { task })?
+      .state
+      .name()
+      .into();
+
     Ok(Output {
-      status: self.0.state().borrow().tasks()[&task].state.name().into(),
+      status,
       task_id: task.to_string(),
     })
   }

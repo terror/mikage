@@ -6,6 +6,8 @@ pub struct Server {
 }
 
 impl Server {
+  const ACCEPT_DELAY: Duration = Duration::from_millis(100);
+
   pub async fn bind(
     orchestrator: Orchestrator,
     address: SocketAddr,
@@ -35,9 +37,18 @@ impl Server {
 
   pub async fn run(self) -> Result {
     loop {
-      let (stream, address) = tokio::select! {
-        accepted = self.listener.accept() => accepted.context(error::Accept)?,
+      let accepted = tokio::select! {
+        accepted = self.listener.accept() => accepted,
         () = self.peer.shutdown.notified() => return Ok(()),
+      };
+
+      let (stream, address) = match accepted {
+        Ok(accepted) => accepted,
+        Err(error) => {
+          eprintln!("error: failed to accept connection: {error}");
+          tokio::time::sleep(Self::ACCEPT_DELAY).await;
+          continue;
+        }
       };
 
       let peer = self.peer.clone();

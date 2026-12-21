@@ -3,11 +3,6 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub enum Error {
-  #[snafu(display("failed to accept connection"))]
-  Accept {
-    backtrace: Option<Backtrace>,
-    source: io::Error,
-  },
   #[snafu(display("failed to bind `{address}`"))]
   Bind {
     address: SocketAddr,

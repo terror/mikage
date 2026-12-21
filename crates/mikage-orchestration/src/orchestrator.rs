@@ -603,9 +603,12 @@ impl Orchestrator {
 
       tokio::time::timeout(
         self.0.timing.stop,
-        self
-          .state()
-          .wait_for(|state| state.runs()[&run].state != RunState::Running),
+        self.state().wait_for(|state| {
+          state
+            .runs()
+            .get(&run)
+            .is_none_or(|run| run.state != RunState::Running)
+        }),
       )
       .await
       .ok();

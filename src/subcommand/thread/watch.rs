@@ -31,8 +31,8 @@ impl Watch {
       match remote.subscription.next().await {
         Feed::Connected(_)
         | Feed::Disconnected
-        | Feed::Mismatch(_)
         | Feed::Notification(Notification::Tail(_)) => {}
+        Feed::Mismatch(_) => return error::ConnectionClosed.fail(),
         Feed::Notification(Notification::Event(record)) => {
           remote.state.apply(&record.event)?;
 
