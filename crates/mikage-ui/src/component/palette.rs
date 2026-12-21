@@ -493,6 +493,7 @@ pub(crate) fn palette(
   Some(
     el()
       .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+      .modal_trap()
       .child(
         el()
           .key("palette-scrim")
