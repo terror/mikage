@@ -8,17 +8,14 @@ LICENSE, without any additional terms or conditions.
 Releasing
 =========
 
-`just publish` publishes the crates and pushes the version tag. The tag starts
-the release workflow, which builds every target, attests the archives and
-creates the release. Tags that are not `X.Y.Z`, like the one `just
-test-release-workflow` pushes, make a draft prerelease instead.
+`just publish` checks the changelog, does a dry run and pushes the version tag.
+The tag starts the release workflow, which builds every target, attests the
+archives, creates the release and publishes the crates to crates.io with
+trusted publishing. Tags that are not `X.Y.Z`, like the one `just
+test-release-workflow` pushes, make a draft prerelease and publish no crates.
 
-Trusted publishing cannot create crates, so 0.1.0 is published by
-`bin/publish`. After that, configure trusted publishing for each crate on
-crates.io, add a `crates` job to the release workflow that runs
-`rust-lang/crates-io-auth-action` and `cargo publish --workspace --locked`,
-and cut `bin/publish` down to checking the changelog, a dry run and pushing
-the tag.
+A new crate must be published once by hand, then given a trusted publisher on
+crates.io for `terror/mikage` and `release.yaml`.
 
 Signing
 -------

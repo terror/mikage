@@ -10,73 +10,11 @@ rm -rf "$release"
 gh repo clone terror/mikage "$release"
 cd "$release"
 
-metadata=$(cargo metadata --format-version 1 --no-deps)
-
-version=$(jq -r '.packages[] | select(.name == "mikage") | .version' <<< "$metadata")
+version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
 
 grep --quiet "^## \[$version\]" CHANGELOG.md
 
-crates=$(
-  jq -r '
-    [.packages[] | select(.publish != [])] as $packages
-    | ($packages | map(.name)) as $names
-    | [
-        $packages[]
-        | .name as $name
-        | {
-            name: $name,
-            dependencies: [.dependencies[].name | select(IN($names[]) and . != $name)] | unique
-          }
-      ]
-    | def order:
-        if length == 0 then
-          empty
-        else
-          (map(select(.dependencies == [])) | first // error("dependency cycle")).name as $next
-          | $next, (map(select(.name != $next) | .dependencies -= [$next]) | order)
-        end;
-      order
-  ' <<< "$metadata"
-)
-
 cargo publish --workspace --dry-run --locked
-
-published() {
-  local status
-  status=$(
-    curl \
-      --output /dev/null \
-      --silent \
-      --user-agent mikage-release \
-      --write-out '%{http_code}' \
-      "https://crates.io/api/v1/crates/$1/$version"
-  )
-  case $status in
-    200) return 0 ;;
-    404) return 1 ;;
-    *) echo "crates.io returned $status for $1 $version" >&2; exit 1 ;;
-  esac
-}
-
-log=$(mktemp)
-
-for crate in $crates; do
-  if published "$crate"; then
-    echo "$crate $version is already on crates.io"
-    continue
-  fi
-
-  args=(--package "$crate" --locked)
-
-  until cargo publish "${args[@]}" 2>&1 | tee "$log"; do
-    if ! grep --quiet 'status 429' "$log"; then
-      exit 1
-    fi
-    args=(--package "$crate" --locked --no-verify)
-    echo "Waiting a minute for the crates.io rate limit to publish $crate $version..."
-    sleep 60
-  done
-done
 
 git tag -a "$version" -m "Release $version"
 git push origin "$version"
