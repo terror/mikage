@@ -2050,8 +2050,8 @@ Behaviour:
 - When a later session starts, each recorded choice that differs from the
   session's current value is applied again. A `mode` choice the session does
   not offer is replaced by its mode ceiling (`task.delegate`).
-- Pi reports `model` (values `provider/model`), `thinking` and `mode` (`auto` or
-  `manual`, see `harness.pi`).
+- Pi reports `model` (values `provider/model`), `thinking` and `mode`
+  (`full-access` or `manual`, see `harness.pi`).
 - An ACP agent that reports session modes but no config options gets one
   option `mode` (category `mode`, named `Mode`) listing its modes; choosing a
   value sends `session/set_mode`, and `current_mode_update` notifications
@@ -2179,7 +2179,7 @@ Behaviour:
   the dialog as cancelled.
 - Mode `manual` makes the extension ask before each tool call except `find`,
   `grep`, `ls`, `read` and mikage's own tools; a rejected call is blocked with
-  `The user declined this tool call`. Mode `auto` never asks.
+  `The user declined this tool call`. Mode `full-access` never asks.
 - A run's image attachments go in the `prompt` command's `images`; other files
   are appended to the message as `@PATH` lines, for the agent to read.
 - A steer goes to the running turn as Pi's `steer` command, with attachments as
@@ -2375,9 +2375,9 @@ Behaviour:
 
   Ranks, most restrictive first: `plan`; `default`, `manual`, `read-only`;
   `acceptEdits`, `workspace-write`; `agent`, `auto`; `agent-full-access`,
-  `build`, `bypassPermissions`. Other values are unranked. Pi's `auto`
-  never asks but ranks with the others named `auto`. A parent without a running
-  session (a `delegate` sent by a client) sets no ceiling.
+  `build`, `bypassPermissions`, `full-access`. Other values are unranked. A
+  parent without a running session (a `delegate` sent by a client) sets no
+  ceiling.
 - Defaults: the child takes the saved defaults like any new thread
   (`harness.config`), but a saved default `mode` replaces the ceiling only
   when it ranks at or below it.

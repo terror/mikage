@@ -88,10 +88,9 @@ Features:
   the build and version, so a build mismatch shows a notice naming which side
   to update instead of a silent refusal.
 - [Tool access by mode](parity.md#mcp-tools-exposed-to-agents): a child delegated over MCP runs with at
-  most its parent session's permission mode (done, 1616b10). Left: automations
-  an agent creates with `create_automation` carry no ceiling, so a plan-mode
-  session can schedule runs at its harness's default mode; and pi's `auto`,
-  which never asks, ranks with Claude Code's `auto`, which does.
+  most its parent session's permission mode (done, 1616b10), and so do
+  automations an agent creates (done, b24eb26); pi's never-asking mode is
+  `full-access`, ranked with `bypassPermissions`.
 - [Keep worktrees with local changes](parity.md#worktrees-and-workspace-modes): settling (`thread.close`) checks
   `git status` first and keeps a dirty worktree instead of
   `git worktree remove --force`. This is the first rule of

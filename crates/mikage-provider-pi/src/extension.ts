@@ -21,7 +21,7 @@ export default function (pi: any) {
     });
   }
 
-  let mode = "auto";
+  let mode = "full-access";
 
   pi.registerCommand("mikage-mode", {
     description: "Set whether mikage asks before tools run",
