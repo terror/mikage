@@ -6,7 +6,6 @@ use {
     alert::Alert,
     appearance::Appearance,
     area::Area,
-    automation_action::AutomationAction,
     automation_draft::AutomationDraft,
     automation_filter::AutomationFilter,
     automation_instructions::AutomationInstructions,
@@ -106,14 +105,14 @@ use {
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, ApprovalState, Attachment, AuthKind, AuthMethod,
     Automation, AutomationId, AutomationSpec, Capabilities, CleanupEntry,
-    CleanupId, CleanupOutcome, CommitPhase, CommitState, ConfigOption,
+    CleanupId, CleanupOutcome, Command, CommitPhase, CommitState, ConfigOption,
     ConfigValue, ContextWindow, Cost, DiffOptions, DiffScope, Event,
     FileChange, FileDiff, HarnessInfo, HarnessName, Item, Keep, Notification,
     Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, Project, ProjectId,
     PromptText, PullRequest, Quota, QuotaMeter, QuotaPool, QuotaState, Record,
-    Run, RunId, RunState, Schedule, SessionId, SessionState, SettingKey,
-    SettingValue, Skew, SlashCommand, StopReason, Support, Tail, Task, TaskId,
-    TaskState, Thread, ThreadId, ThreadState, Timestamp, Tokens,
+    Response, Run, RunId, RunState, Schedule, SessionId, SessionState,
+    SettingKey, SettingValue, Skew, SlashCommand, StopReason, Support, Tail,
+    Task, TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp, Tokens,
     ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Update,
     Usage, UsageTotal, WorktreeState,
   },
@@ -159,7 +158,7 @@ use {
     preferences::Preferences, socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
-  mikage_protocol::{Command, Hello},
+  mikage_protocol::Hello,
   serde::de::DeserializeOwned,
   serde_json::Map,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
@@ -182,7 +181,6 @@ mod add_step;
 mod alert;
 mod appearance;
 mod area;
-mod automation_action;
 mod automation_draft;
 mod automation_filter;
 mod automation_instructions;

@@ -333,7 +333,7 @@ impl State {
       return;
     };
 
-    if self.request(Request::Archive {
+    if self.run(Command::ArchiveThread {
       archived: !archived,
       thread,
     }) && !archived
@@ -419,14 +419,6 @@ impl State {
       .count();
 
     u32::try_from(count).unwrap_or(u32::MAX)
-  }
-
-  pub(crate) fn automate(
-    &mut self,
-    automation: AutomationId,
-    action: AutomationAction,
-  ) {
-    self.request(Request::Automate { action, automation });
   }
 
   pub(crate) fn automation_project(&mut self, project: Option<ProjectId>) {
@@ -625,7 +617,7 @@ impl State {
   }
 
   pub(crate) fn cleanup(&mut self) {
-    self.request(Request::Cleanup);
+    self.run(Command::Cleanup);
   }
 
   pub(crate) fn clear_terminal(&mut self, id: u32) {
@@ -635,7 +627,7 @@ impl State {
   }
 
   pub(crate) fn close(&mut self, thread: ThreadId) {
-    self.request(Request::Close(thread));
+    self.run(Command::CloseThread { thread });
   }
 
   pub(crate) fn close_find(&mut self) {
@@ -658,7 +650,7 @@ impl State {
 
     self.popover = None;
 
-    self.request(Request::Commit {
+    self.run(Command::Commit {
       message,
       push,
       thread,
@@ -686,7 +678,7 @@ impl State {
       return;
     }
 
-    self.request(Request::Rename { thread, title });
+    self.run(Command::RenameThread { thread, title });
   }
 
   pub(crate) fn compare(&mut self, options: DiffOptions) {
@@ -785,7 +777,7 @@ impl State {
       return;
     };
 
-    self.request(Request::Configure {
+    self.run(Command::Configure {
       option,
       thread,
       value,
@@ -800,7 +792,7 @@ impl State {
       matches!(change.key, SettingKey::Harness | SettingKey::Option { .. })
     });
 
-    if self.request(Request::Settings(changes)) && defaults {
+    if self.run(Command::ConfigureSettings { changes }) && defaults {
       let (harness, config) = self.choices_mut();
       *harness = None;
       config.clear();
@@ -817,13 +809,16 @@ impl State {
         }
       }
       Confirm::DeleteThread(thread) => {
-        self.request(Request::Delete(thread));
+        self.run(Command::DeleteThread { thread });
       }
       Confirm::Provider { action, harness } => {
         self.confirm_provider(action, &harness);
       }
       Confirm::RemoveProject(project) => {
-        self.request(Request::Remove(project));
+        self.run(Command::RemoveProject {
+          force: true,
+          project,
+        });
       }
     }
   }
@@ -918,7 +913,7 @@ impl State {
   }
 
   pub(crate) fn dequeue(&mut self, run: RunId) {
-    self.request(Request::Cancel(run));
+    self.run(Command::Cancel { run });
   }
 
   pub(crate) fn detach(&mut self, attachment: &Attachment) {
@@ -1306,12 +1301,12 @@ impl State {
     if let Some(session) =
       self.model.runs().get(&run).and_then(|run| run.session)
     {
-      self.request(Request::EndSession(session));
+      self.run(Command::EndSession { session });
     }
   }
 
   pub(crate) fn fork(&mut self, thread: ThreadId, run: Option<RunId>) {
-    self.request(Request::Fork { run, thread });
+    self.run(Command::ForkThread { run, thread });
   }
 
   pub(crate) fn hero(&self) -> Option<ProjectId> {
@@ -1446,13 +1441,16 @@ impl State {
   fn list_branches(&mut self, project: ProjectId) {
     self.branches.insert(project, (Vec::new(), None));
 
-    self.request(Request::Branches(project));
+    self.run(Command::Branches { project });
   }
 
   fn list_files(&mut self, scope: (ProjectId, Option<ThreadId>)) {
     self.files.insert(scope, None);
 
-    self.request(Request::Files(scope.0, scope.1));
+    self.run(Command::Files {
+      project: scope.0,
+      thread: scope.1,
+    });
   }
 
   pub(crate) fn list_harnesses(&mut self) {
@@ -1752,7 +1750,7 @@ impl State {
     match home {
       Some(thread) => self.select(Selection::Thread(thread)),
       None => {
-        self.request(Request::OpenAutomation(id));
+        self.run(Command::OpenAutomation { automation: id });
       }
     }
   }
@@ -1796,7 +1794,7 @@ impl State {
   }
 
   pub(crate) fn open_root(&mut self, root: Utf8PathBuf) {
-    self.request(Request::Open(root));
+    self.run(Command::OpenProject { root });
   }
 
   pub(crate) fn open_terminal(&mut self, split: Option<Split>) -> Option<u32> {
@@ -1979,7 +1977,7 @@ impl State {
       return;
     };
 
-    if self.request(Request::Pin {
+    if self.run(Command::PinThread {
       pinned: !pinned,
       thread,
     }) && pinned
@@ -2002,7 +2000,13 @@ impl State {
         tx.animated();
       }
 
-      let hero = matches!(message, Message::Select(Selection::Project(_)));
+      let hero = matches!(
+        message,
+        Message::Reply {
+          result: Ok(Response::ProjectOpened { .. }),
+          ..
+        } | Message::Select(Selection::Project(_)),
+      );
 
       self.receive(message, now);
 
@@ -2096,7 +2100,7 @@ impl State {
   }
 
   pub(crate) fn probe(&mut self, harness: Option<HarnessName>) {
-    self.request(Request::Probe(harness));
+    self.run(Command::Probe { harness });
   }
 
   pub(crate) fn project(&self) -> Option<ProjectId> {
@@ -2162,7 +2166,7 @@ impl State {
 
     self.popover = None;
 
-    self.request(Request::Pr {
+    self.run(Command::OpenPullRequest {
       message: None,
       thread,
     });
@@ -2199,15 +2203,6 @@ impl State {
 
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
     match message {
-      Message::Branches(project, branches, current) => {
-        self.branches.insert(project, (branches, current));
-      }
-      Message::Files(scope, files) => {
-        self.files.insert(scope, Some(files));
-      }
-      Message::CancelFailed(run) => {
-        self.stopping.remove(&run);
-      }
       Message::Connected(connection) => {
         self.boot = None;
         self.connection = Some(connection);
@@ -2233,13 +2228,6 @@ impl State {
         if self.inspector == Visibility::Shown {
           self.refresh();
         }
-      }
-      Message::Diff(thread, options, files) => {
-        self.diff.load(
-          thread,
-          &options,
-          files.as_deref().map_err(String::as_str),
-        );
       }
       Message::Disconnected => {
         self.boot = None;
@@ -2326,6 +2314,7 @@ impl State {
           .or_default()
           .push(update.event);
       }
+      Message::Reply { command, result } => self.reply(command, result),
       Message::Select(selection) => self.select(selection),
       Message::Starting => self.boot = Some(Boot::Starting),
       Message::Unsent {
@@ -2418,7 +2407,10 @@ impl State {
           ..self.diff.options.clone()
         };
 
-        if self.request(Request::Diff(thread, options.clone())) {
+        if self.run(Command::Diff {
+          options: options.clone(),
+          thread,
+        }) {
           self.diff.request(thread, options);
         } else {
           self.diff.options = options;
@@ -2503,7 +2495,64 @@ impl State {
   }
 
   pub(crate) fn reopen(&mut self, thread: ThreadId) {
-    self.request(Request::Reopen(thread));
+    self.run(Command::ReopenThread { thread });
+  }
+
+  fn reply(&mut self, command: Command, result: Result<Response, String>) {
+    match (command, result) {
+      (
+        Command::Branches { project },
+        Ok(Response::Branches { branches, current }),
+      ) => {
+        self.branches.insert(project, (branches, current));
+      }
+      (Command::Cancel { run } | Command::Stop { run }, Err(error)) => {
+        self.stopping.remove(&run);
+        self.error = Some(error);
+      }
+      (Command::Diff { options, thread }, Ok(Response::Diff { files })) => {
+        self.diff.load(thread, &options, Ok(&files));
+      }
+      (Command::Diff { options, thread }, Err(error)) => {
+        self.diff.load(thread, &options, Err(&error));
+      }
+      (Command::Files { project, thread }, Ok(Response::Files { files })) => {
+        self.files.insert((project, thread), Some(files));
+      }
+      (Command::Files { project, thread }, Err(error)) => {
+        self.files.insert((project, thread), Some(Vec::new()));
+        self.error = Some(error);
+      }
+      (
+        Command::Send {
+          attachments,
+          text,
+          thread,
+          ..
+        },
+        Err(error),
+      ) => {
+        let prompt = Prompt {
+          attachments,
+          text: text.to_string(),
+        };
+
+        self.unsent(Some(thread), prompt, &error);
+      }
+      (_, Err(error)) => self.error = Some(error),
+      (
+        _,
+        Ok(
+          Response::AutomationOpened { thread }
+          | Response::AutomationTriggered { thread, .. }
+          | Response::ThreadCreated { thread },
+        ),
+      ) => self.select(Selection::Thread(thread)),
+      (_, Ok(Response::ProjectOpened { project })) => {
+        self.select(Selection::Project(project));
+      }
+      (_, Ok(_)) => {}
+    }
   }
 
   fn request(&mut self, request: Request) -> bool {
@@ -2556,7 +2605,7 @@ impl State {
     approval: ApprovalId,
     response: ApprovalResponse,
   ) {
-    self.request(Request::Resolve { approval, response });
+    self.run(Command::Resolve { approval, response });
   }
 
   pub(crate) fn respond(&mut self, kind: ApprovalOptionKind) -> bool {
@@ -2602,7 +2651,7 @@ impl State {
   }
 
   pub(crate) fn resume(&mut self, thread: ThreadId) {
-    self.request(Request::Resume(thread));
+    self.run(Command::Resume { thread });
   }
 
   pub(crate) fn retry(&mut self, run: RunId) {
@@ -2650,7 +2699,7 @@ impl State {
       return;
     };
 
-    if self.request(Request::Rewind { files, run }) {
+    if self.run(Command::Rewind { files, run }) {
       self.prefill(&prompt);
       tx.focus("composer", false);
     }
@@ -2733,6 +2782,10 @@ impl State {
         .chain(shown.into_iter().map(thread))
       }))
       .collect()
+  }
+
+  pub(crate) fn run(&mut self, command: Command) -> bool {
+    self.request(Request::Command(command))
   }
 
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
@@ -2886,10 +2939,13 @@ impl State {
   }
 
   pub(crate) fn send(&mut self, prompt: Prompt, interrupt: bool) -> bool {
-    if let Err(error) = prompt.text.parse::<PromptText>() {
-      self.error = Some(Self::unsent_notice(&error));
-      return false;
-    }
+    let text = match prompt.text.parse::<PromptText>() {
+      Ok(text) => text,
+      Err(error) => {
+        self.error = Some(Self::unsent_notice(&error));
+        return false;
+      }
+    };
 
     let harness = self.active();
 
@@ -2912,10 +2968,11 @@ impl State {
         })
       }
       Selection::Automations | Selection::Inbox => false,
-      Selection::Thread(thread) => self.request(Request::Send {
-        harness,
+      Selection::Thread(thread) => self.run(Command::Send {
+        attachments: prompt.attachments,
+        harness: Some(harness),
         interrupt,
-        prompt,
+        text,
         thread,
       }),
     }
@@ -3035,7 +3092,7 @@ impl State {
   }
 
   pub(crate) fn sign_in(&mut self, harness: HarnessName, method: String) {
-    self.request(Request::SignIn { harness, method });
+    self.run(Command::SignIn { harness, method });
   }
 
   pub(crate) fn snooze(&mut self, thread: ThreadId, until: Option<Timestamp>) {
@@ -3048,7 +3105,7 @@ impl State {
       return;
     };
 
-    if self.request(Request::Snooze { thread, until }) && until.is_some() {
+    if self.run(Command::SnoozeThread { thread, until }) && until.is_some() {
       self.undo = Some((Undo::Snoozed { previous, thread }, unix_ms()));
     }
   }
@@ -3106,7 +3163,7 @@ impl State {
       return;
     }
 
-    if self.request(Request::Stop(run)) {
+    if self.run(Command::Stop { run }) {
       self.stopping.insert(run, now);
     }
   }
@@ -3407,7 +3464,7 @@ impl State {
 
     self.undo = None;
 
-    self.request(undo.request())
+    self.run(undo.command())
   }
 
   pub(crate) fn undoing(&self, now: i64) -> Option<Undo> {
@@ -3528,7 +3585,7 @@ impl State {
 
     self.viewing = Some(run);
 
-    self.request(Request::View { run, thread });
+    self.run(Command::ViewThread { run, thread });
   }
 
   pub(crate) fn waiting(&self) -> Vec<ThreadId> {
@@ -3754,14 +3811,14 @@ pub(crate) mod tests {
     state.diff.expanded.insert("bar".into());
 
     let turn = |run| {
-      Request::Diff(
-        thread,
-        DiffOptions {
+      Request::Command(Command::Diff {
+        options: DiffOptions {
           base: None,
           ignore_whitespace: true,
           scope: DiffScope::Turn { run },
         },
-      )
+        thread,
+      })
     };
 
     state.open_diff(Scope::Latest, None);
@@ -3894,21 +3951,24 @@ pub(crate) mod tests {
         .lock()
         .unwrap()
         .iter()
-        .filter(|request| matches!(request, Request::Diff(..)))
+        .filter(|request| matches!(
+          request,
+          Request::Command(Command::Diff { .. })
+        ))
         .cloned()
         .collect::<Vec<Request>>(),
       [
         turn(runs[1]),
         turn(runs[1]),
         turn(runs[0]),
-        Request::Diff(
-          thread,
-          DiffOptions {
+        Request::Command(Command::Diff {
+          options: DiffOptions {
             base: None,
             ignore_whitespace: true,
             scope: DiffScope::Changes,
           },
-        ),
+          thread
+        }),
         turn(runs[1]),
         turn(run),
         turn(runs[0]),
@@ -4042,7 +4102,10 @@ pub(crate) mod tests {
 
     let (project, thread) = state.scope().unwrap();
 
-    assert_eq!(*requests.lock().unwrap(), [Request::Files(project, thread)]);
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Command(Command::Files { project, thread })]
+    );
   }
 
   #[test]
@@ -4066,7 +4129,10 @@ pub(crate) mod tests {
       title: "baz".into(),
     };
 
-    state.automate(automation, AutomationAction::Pause);
+    state.run(Command::PauseAutomation {
+      automation,
+      paused: true,
+    });
 
     let main = state.thread().unwrap();
 
@@ -4134,10 +4200,10 @@ pub(crate) mod tests {
     assert_eq!(
       *requests.lock().unwrap(),
       [
-        Request::Automate {
-          action: AutomationAction::Pause,
+        Request::Command(Command::PauseAutomation {
           automation,
-        },
+          paused: true,
+        }),
         Request::Create {
           base: None,
           config: [
@@ -4164,7 +4230,7 @@ pub(crate) mod tests {
           },
         },
         Request::Scratch { select: false },
-        Request::OpenAutomation(automation),
+        Request::Command(Command::OpenAutomation { automation }),
       ],
     );
   }
@@ -4218,7 +4284,10 @@ pub(crate) mod tests {
 
     state.poll(0.0, &mut Tx::default());
 
-    assert_eq!(*requests.lock().unwrap(), [Request::Branches(project)]);
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Command(Command::Branches { project })]
+    );
   }
 
   #[test]
@@ -4244,7 +4313,10 @@ pub(crate) mod tests {
 
     assert_eq!(state.diff.options, options);
 
-    assert_eq!(*requests.lock().unwrap(), [Request::Diff(thread, options)]);
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Command(Command::Diff { options, thread })]
+    );
   }
 
   #[test]
@@ -4409,18 +4481,18 @@ pub(crate) mod tests {
     assert_eq!(
       *requests.lock().unwrap(),
       [
-        Request::Archive {
+        Request::Command(Command::ArchiveThread {
           archived: true,
           thread: first,
-        },
-        Request::Archive {
+        }),
+        Request::Command(Command::ArchiveThread {
           archived: false,
           thread: first,
-        },
-        Request::Snooze {
+        }),
+        Request::Command(Command::SnoozeThread {
           thread: first,
           until: Some(Timestamp::from(1)),
-        },
+        }),
       ],
     );
 
@@ -4481,13 +4553,25 @@ pub(crate) mod tests {
 
     let attachment = "/foo".parse::<Attachment>().unwrap();
 
-    let unsent = |text: &str, thread: Option<ThreadId>| Message::Unsent {
-      error: "bar".into(),
-      prompt: Prompt {
-        attachments: vec![attachment.clone()],
-        text: text.into(),
+    let unsent = |text: &str, thread: Option<ThreadId>| match thread {
+      Some(thread) => Message::Reply {
+        command: Command::Send {
+          attachments: vec![attachment.clone()],
+          harness: None,
+          interrupt: false,
+          text: text.parse().unwrap(),
+          thread,
+        },
+        result: Err("bar".into()),
       },
-      thread,
+      None => Message::Unsent {
+        error: "bar".into(),
+        prompt: Prompt {
+          attachments: vec![attachment.clone()],
+          text: text.into(),
+        },
+        thread: None,
+      },
     };
 
     state.receive(unsent("foo", Some(main)), 0);
@@ -4570,7 +4654,7 @@ pub(crate) mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Rewind { files: true, run }],
+      [Request::Command(Command::Rewind { files: true, run })],
     );
   }
 
@@ -4714,7 +4798,9 @@ pub(crate) mod tests {
 
     assert_eq!(
       std::mem::take(&mut *requests.lock().unwrap()),
-      [Request::Settings(added.clone())],
+      [Request::Command(Command::ConfigureSettings {
+        changes: added.clone(),
+      })],
     );
 
     for change in added
@@ -4749,22 +4835,30 @@ pub(crate) mod tests {
     assert_eq!(
       *requests.lock().unwrap(),
       [
-        Request::Settings(vec![change(
-          "harness.foo.enabled",
-          Some(SettingValue::Bool(true)),
-        )]),
-        Request::Settings(vec![change("harness.bar.enabled", None)]),
-        Request::Settings(vec![
-          change("harness.bar.base", None),
-          change("harness.bar.enabled", None),
-          change("harness.bar.label", None),
-        ]),
-        Request::Settings(vec![
-          change("harness.bar.base", None),
-          change("harness.bar.enabled", None),
-          change("harness.bar.label", None),
-          change("harness.bar.option.model", None),
-        ]),
+        Request::Command(Command::ConfigureSettings {
+          changes: vec![change(
+            "harness.foo.enabled",
+            Some(SettingValue::Bool(true)),
+          )]
+        }),
+        Request::Command(Command::ConfigureSettings {
+          changes: vec![change("harness.bar.enabled", None)],
+        }),
+        Request::Command(Command::ConfigureSettings {
+          changes: vec![
+            change("harness.bar.base", None),
+            change("harness.bar.enabled", None),
+            change("harness.bar.label", None),
+          ]
+        }),
+        Request::Command(Command::ConfigureSettings {
+          changes: vec![
+            change("harness.bar.base", None),
+            change("harness.bar.enabled", None),
+            change("harness.bar.label", None),
+            change("harness.bar.option.model", None),
+          ]
+        }),
       ],
     );
   }
@@ -4976,11 +5070,11 @@ pub(crate) mod tests {
     assert_eq!(
       *requests.lock().unwrap(),
       [
-        Request::View {
+        Request::Command(Command::ViewThread {
           run: runs[0],
           thread,
-        },
-        Request::Diff(thread, options),
+        }),
+        Request::Command(Command::Diff { options, thread }),
       ],
     );
 
@@ -4994,10 +5088,10 @@ pub(crate) mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::View {
+      [Request::Command(Command::ViewThread {
         run: runs[0],
         thread,
-      }],
+      })],
     );
   }
 
@@ -5243,14 +5337,14 @@ pub(crate) mod tests {
     assert_eq!(
       *requests.lock().unwrap(),
       [
-        Request::Pin {
+        Request::Command(Command::PinThread {
           pinned: true,
           thread,
-        },
-        Request::Pin {
+        }),
+        Request::Command(Command::PinThread {
           pinned: false,
           thread,
-        },
+        }),
       ],
     );
   }
@@ -5273,12 +5367,12 @@ pub(crate) mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Resolve {
+      [Request::Command(Command::Resolve {
         approval: question,
         response: ApprovalResponse::Selected {
           option: "7272".into(),
         },
-      }],
+      })],
     );
 
     let mut state = State::new();
@@ -5297,10 +5391,10 @@ pub(crate) mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Resolve {
+      [Request::Command(Command::Resolve {
         approval: question,
         response: ApprovalResponse::Answered { text: "foo".into() },
-      }],
+      })],
     );
 
     let mut state = State::new();
@@ -5371,10 +5465,10 @@ pub(crate) mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Rename {
+      [Request::Command(Command::RenameThread {
         thread,
         title: "foo".into(),
-      }],
+      })],
     );
   }
 
@@ -5492,7 +5586,13 @@ pub(crate) mod tests {
 
     assert!(state.ignored(run, STOP_TIMEOUT));
 
-    state.receive(Message::CancelFailed(run), 0);
+    state.receive(
+      Message::Reply {
+        command: Command::Stop { run },
+        result: Err("foo".into()),
+      },
+      0,
+    );
 
     assert_eq!(state.stopping, HashMap::new());
 
@@ -5598,14 +5698,14 @@ pub(crate) mod tests {
 
     state.dequeue(queued[0].0);
 
-    let send = |text: &str, interrupt: bool| Request::Send {
-      harness: state.active(),
-      interrupt,
-      prompt: Prompt {
+    let send = |text: &str, interrupt: bool| {
+      Request::Command(Command::Send {
         attachments: Vec::new(),
-        text: text.into(),
-      },
-      thread,
+        harness: Some(state.active()),
+        interrupt,
+        text: text.parse().unwrap(),
+        thread,
+      })
     };
 
     assert_eq!(
@@ -5614,7 +5714,7 @@ pub(crate) mod tests {
         send("foo", false),
         send("bar", true),
         send("baz", false),
-        Request::Cancel(queued[0].0)
+        Request::Command(Command::Cancel { run: queued[0].0 })
       ],
     );
 
@@ -5641,9 +5741,11 @@ pub(crate) mod tests {
         .model
         .pending(thread)
         .filter(|_| !interrupt)
-        .map(|(approval, _)| Request::Resolve {
-          approval,
-          response: ApprovalResponse::Declined,
+        .map(|(approval, _)| {
+          Request::Command(Command::Resolve {
+            approval,
+            response: ApprovalResponse::Declined,
+          })
         })
         .collect::<Vec<Request>>();
 
@@ -5654,15 +5756,13 @@ pub(crate) mod tests {
       assert_eq!(
         *requests.lock().unwrap(),
         [
-          vec![Request::Send {
-            harness: state.active(),
+          vec![Request::Command(Command::Send {
+            attachments: Vec::new(),
+            harness: Some(state.active()),
             interrupt,
-            prompt: Prompt {
-              attachments: Vec::new(),
-              text: "Also check the listener backlog".into(),
-            },
+            text: "Also check the listener backlog".parse().unwrap(),
             thread,
-          }],
+          })],
           declined,
         ]
         .concat(),

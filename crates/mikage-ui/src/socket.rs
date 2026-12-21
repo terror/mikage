@@ -54,80 +54,13 @@ impl Socket {
     outbox: &Outbox,
   ) -> Result<(), mikage_client::Error> {
     match request {
-      Request::Automate { action, automation } => match action {
-        AutomationAction::Delete => {
-          client.run(Command::DeleteAutomation { automation }).await?;
-        }
-        AutomationAction::Pause => {
-          client
-            .run(Command::PauseAutomation {
-              automation,
-              paused: true,
-            })
-            .await?;
-        }
-        AutomationAction::Resume => {
-          client
-            .run(Command::PauseAutomation {
-              automation,
-              paused: false,
-            })
-            .await?;
-        }
-        AutomationAction::Run => {
-          let (thread, _) = client.run_automation(automation).await?;
-          outbox.send(Message::Select(Selection::Thread(thread)));
-        }
-      },
-      Request::Branches(project) => {
-        let (branches, current) = client.branches(project).await?;
-        outbox.send(Message::Branches(project, branches, current));
-      }
-      Request::Archive { archived, thread } => {
-        client
-          .run(Command::ArchiveThread { archived, thread })
-          .await?;
-      }
-      Request::Cancel(run) => {
-        let result = client.run(Command::Cancel { run }).await;
+      Request::Command(command) => {
+        let result = client
+          .execute(command.clone())
+          .await
+          .map_err(|error| error.to_string());
 
-        if result.is_err() {
-          outbox.send(Message::CancelFailed(run));
-        }
-
-        result?;
-      }
-      Request::Cleanup => {
-        client.cleanup().await?;
-      }
-      Request::Close(thread) => {
-        client.run(Command::CloseThread { thread }).await?;
-      }
-      Request::Commit {
-        message,
-        push,
-        thread,
-      } => {
-        client
-          .run(Command::Commit {
-            message,
-            push,
-            thread,
-          })
-          .await?;
-      }
-      Request::Configure {
-        option,
-        thread,
-        value,
-      } => {
-        client
-          .run(Command::Configure {
-            option,
-            thread,
-            value,
-          })
-          .await?;
+        outbox.send(Message::Reply { command, result });
       }
       Request::Create {
         base,
@@ -147,119 +80,12 @@ impl Socket {
           });
         }
       }
-      Request::Delete(thread) => {
-        client.run(Command::DeleteThread { thread }).await?;
-      }
-      Request::Diff(thread, options) => {
-        let files = client
-          .diff(thread, options.clone())
-          .await
-          .map_err(|error| error.to_string());
-        outbox.send(Message::Diff(thread, options, files));
-      }
-      Request::EndSession(session) => {
-        client.run(Command::EndSession { session }).await?;
-      }
-      Request::Files(project, thread) => {
-        let files = client.files(project, thread).await;
-        outbox.send(Message::Files(
-          (project, thread),
-          files.as_ref().cloned().unwrap_or_default(),
-        ));
-        files?;
-      }
-      Request::Fork { run, thread } => {
-        let fork = client.fork_thread(thread, run).await?;
-        outbox.send(Message::Select(Selection::Thread(fork)));
-      }
-      Request::Open(root) => {
-        let project = client.open_project(&root).await?;
-        outbox.send(Message::Select(Selection::Project(project)));
-      }
-      Request::OpenAutomation(automation) => {
-        let thread = client.open_automation(automation).await?;
-        outbox.send(Message::Select(Selection::Thread(thread)));
-      }
-      Request::Pin { pinned, thread } => {
-        client.run(Command::PinThread { pinned, thread }).await?;
-      }
-      Request::Rename { thread, title } => {
-        client.run(Command::RenameThread { thread, title }).await?;
-      }
-      Request::Reopen(thread) => {
-        client.run(Command::ReopenThread { thread }).await?;
-      }
-      Request::Resolve { approval, response } => {
-        client.run(Command::Resolve { approval, response }).await?;
-      }
-      Request::Pr { message, thread } => {
-        client
-          .run(Command::OpenPullRequest { message, thread })
-          .await?;
-      }
-      Request::Probe(harness) => client.run(Command::Probe { harness }).await?,
-      Request::Remove(project) => {
-        client
-          .run(Command::RemoveProject {
-            force: true,
-            project,
-          })
-          .await?;
-      }
-      Request::Resume(thread) => client.run(Command::Resume { thread }).await?,
-      Request::Rewind { files, run } => {
-        client.run(Command::Rewind { files, run }).await?;
-      }
       Request::Scratch { select } => {
         let project = client.open_scratch().await?;
 
         if select {
           outbox.send(Message::Select(Selection::Project(project)));
         }
-      }
-      Request::Send {
-        harness,
-        interrupt,
-        prompt,
-        thread,
-      } => {
-        if let Err(error) = client
-          .send(
-            thread,
-            Some(harness),
-            &prompt.text,
-            prompt.attachments.clone(),
-            interrupt,
-          )
-          .await
-        {
-          outbox.send(Message::Unsent {
-            error: error.to_string(),
-            prompt,
-            thread: Some(thread),
-          });
-        }
-      }
-      Request::Settings(changes) => {
-        client.run(Command::ConfigureSettings { changes }).await?;
-      }
-      Request::SignIn { harness, method } => {
-        client.run(Command::SignIn { harness, method }).await?;
-      }
-      Request::Snooze { thread, until } => {
-        client.run(Command::SnoozeThread { thread, until }).await?;
-      }
-      Request::Stop(run) => {
-        let result = client.run(Command::Stop { run }).await;
-
-        if result.is_err() {
-          outbox.send(Message::CancelFailed(run));
-        }
-
-        result?;
-      }
-      Request::View { run, thread } => {
-        client.run(Command::ViewThread { run, thread }).await?;
       }
     }
 
