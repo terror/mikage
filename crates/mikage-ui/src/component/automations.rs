@@ -162,11 +162,9 @@ fn entry(
   .collect::<Vec<String>>()
   .join(" · ");
 
-  let (toggle, verb) = if automation.paused {
-    (AutomationAction::Resume, "Resume")
-  } else {
-    (AutomationAction::Pause, "Pause")
-  };
+  let paused = automation.paused;
+
+  let verb = if paused { "Resume" } else { "Pause" };
 
   let anchor = format!("automation-{id}/menu");
 
@@ -188,9 +186,18 @@ fn entry(
   .on_press(move |_: &mut State, tx: &mut Tx| {
     tx.popup_menu(menu.clone(), &anchor, move |s: &mut State, picked, _| {
       match picked {
-        Some("delete") => s.automate(id, AutomationAction::Delete),
-        Some("run") => s.automate(id, AutomationAction::Run),
-        Some("toggle") => s.automate(id, toggle),
+        Some("delete") => {
+          s.run(Command::DeleteAutomation { automation: id });
+        }
+        Some("run") => {
+          s.run(Command::RunAutomation { automation: id });
+        }
+        Some("toggle") => {
+          s.run(Command::PauseAutomation {
+            automation: id,
+            paused: !paused,
+          });
+        }
         _ => {}
       }
     });

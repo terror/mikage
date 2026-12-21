@@ -833,7 +833,13 @@ mod tests {
 
     press(&mut runtime, "remove-confirm");
 
-    assert_eq!(*requests.lock().unwrap(), [Request::Remove(site)]);
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Command(Command::RemoveProject {
+        force: true,
+        project: site,
+      })]
+    );
 
     let model = &runtime.state.model;
 
@@ -1071,11 +1077,11 @@ mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Configure {
+      [Request::Command(Command::Configure {
         option: "mode".into(),
         thread,
         value: "bypassPermissions".into(),
-      }],
+      })],
     );
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
@@ -1182,7 +1188,9 @@ mod tests {
 
     assert_eq!(
       std::mem::take(&mut *requests.lock().unwrap()),
-      [Request::Settings(vec![favorite.clone()])],
+      [Request::Command(Command::ConfigureSettings {
+        changes: vec![favorite.clone()],
+      })],
     );
 
     runtime.state.model.apply(&favorite.into()).unwrap();
@@ -1233,7 +1241,9 @@ mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Settings(changes.clone())],
+      [Request::Command(Command::ConfigureSettings {
+        changes: changes.clone(),
+      })],
     );
 
     assert_eq!(runtime.state.harness, None);
@@ -2087,7 +2097,8 @@ mod tests {
     };
 
     let settle = |runtime: &mut Runtime<State>| {
-      let Some(Request::Settings(changes)) = requests.lock().unwrap().pop()
+      let Some(Request::Command(Command::ConfigureSettings { changes })) =
+        requests.lock().unwrap().pop()
       else {
         panic!("no settings request");
       };
@@ -2365,6 +2376,42 @@ mod tests {
   }
 
   #[test]
+  fn open_project() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let project = *state.model.projects().keys().next().unwrap();
+
+    state
+      .sender
+      .send(Message::Reply {
+        command: Command::OpenProject {
+          root: "/foo".into(),
+        },
+        result: Ok(Response::ProjectOpened { project }),
+      })
+      .unwrap();
+
+    let mut runtime = runtime(state);
+
+    runtime.update(|s, tx| {
+      s.poll(0.0, tx);
+    });
+
+    runtime.frame(1.0 / 60.0);
+
+    runtime.key(KeyEvent {
+      key: Key::Text("foo".into()),
+      mods: Mods::default(),
+    });
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.composer.text, "foo");
+  }
+
+  #[test]
   fn slash() {
     #[track_caller]
     fn case(completion: Key) {
@@ -2467,15 +2514,13 @@ mod tests {
       |_| "composer".into(),
       true,
       |s| {
-        vec![Request::Send {
-          harness: s.active(),
+        vec![Request::Command(Command::Send {
+          attachments: Vec::new(),
+          harness: Some(s.active()),
           interrupt: true,
-          prompt: Prompt {
-            attachments: Vec::new(),
-            text: "Skip the warmup pass.".into(),
-          },
+          text: "Skip the warmup pass.".parse().unwrap(),
           thread: s.thread().unwrap(),
-        }]
+        })]
       },
     );
 
@@ -2490,14 +2535,18 @@ mod tests {
       scene::queued,
       |s| format!("queued-{}/remove", first(s)),
       false,
-      |s| vec![Request::Cancel(first(s))],
+      |s| vec![Request::Command(Command::Cancel { run: first(s) })],
     );
 
     case(
       scene::paused,
       |_| "resume".into(),
       false,
-      |s| vec![Request::Resume(s.thread().unwrap())],
+      |s| {
+        vec![Request::Command(Command::Resume {
+          thread: s.thread().unwrap(),
+        })]
+      },
     );
 
     case(
@@ -2505,15 +2554,13 @@ mod tests {
       |s| format!("run-{}/retry", stopped(s).0),
       false,
       |s| {
-        vec![Request::Send {
-          harness: s.active(),
+        vec![Request::Command(Command::Send {
+          attachments: stopped(s).1.attachments.clone(),
+          harness: Some(s.active()),
           interrupt: false,
-          prompt: Prompt {
-            attachments: stopped(s).1.attachments.clone(),
-            text: stopped(s).1.prompt.clone(),
-          },
+          text: stopped(s).1.prompt.parse().unwrap(),
           thread: s.thread().unwrap(),
-        }]
+        })]
       },
     );
 
@@ -2523,7 +2570,9 @@ mod tests {
       false,
       |s| {
         let run = s.running(s.thread().unwrap()).unwrap();
-        vec![Request::EndSession(s.model.runs()[&run].session.unwrap())]
+        vec![Request::Command(Command::EndSession {
+          session: s.model.runs()[&run].session.unwrap(),
+        })]
       },
     );
   }
@@ -2552,14 +2601,14 @@ mod tests {
       let requests = state::tests::recorded(&mut state);
 
       let expected = sent
-        .map(|interrupt| Request::Send {
-          harness: state.active(),
-          interrupt,
-          prompt: Prompt {
+        .map(|interrupt| {
+          Request::Command(Command::Send {
             attachments: Vec::new(),
-            text: "foo".into(),
-          },
-          thread: state.thread().unwrap(),
+            harness: Some(state.active()),
+            interrupt,
+            text: "foo".parse().unwrap(),
+            thread: state.thread().unwrap(),
+          })
         })
         .into_iter()
         .collect::<Vec<Request>>();
@@ -2838,10 +2887,10 @@ mod tests {
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Fork {
+      [Request::Command(Command::ForkThread {
         run: Some(runs[0]),
         thread,
-      }],
+      })],
     );
   }
 
@@ -3007,7 +3056,10 @@ mod tests {
 
     runtime.resolve_popup(Some("unsettle")).unwrap();
 
-    assert_eq!(*requests.lock().unwrap(), vec![Request::Reopen(thread); 3]);
+    assert_eq!(
+      *requests.lock().unwrap(),
+      vec![Request::Command(Command::ReopenThread { thread }); 3]
+    );
   }
 
   #[test]

@@ -13,28 +13,28 @@ pub(crate) enum Undo {
 impl Undo {
   pub(crate) const DURATION: i64 = 5_000;
 
+  pub(crate) fn command(self) -> Command {
+    match self {
+      Self::Archived(thread) => Command::ArchiveThread {
+        archived: false,
+        thread,
+      },
+      Self::Snoozed { previous, thread } => Command::SnoozeThread {
+        thread,
+        until: previous,
+      },
+      Self::Unpinned(thread) => Command::PinThread {
+        pinned: true,
+        thread,
+      },
+    }
+  }
+
   pub(crate) fn notice(self) -> &'static str {
     match self {
       Self::Archived(_) => "Archived,",
       Self::Snoozed { .. } => "Snoozed,",
       Self::Unpinned(_) => "Unpinned,",
-    }
-  }
-
-  pub(crate) fn request(self) -> Request {
-    match self {
-      Self::Archived(thread) => Request::Archive {
-        archived: false,
-        thread,
-      },
-      Self::Snoozed { previous, thread } => Request::Snooze {
-        thread,
-        until: previous,
-      },
-      Self::Unpinned(thread) => Request::Pin {
-        pinned: true,
-        thread,
-      },
     }
   }
 }

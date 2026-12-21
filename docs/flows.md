@@ -3548,8 +3548,8 @@ Behaviour:
   `open-folder` (⌘O), which opens a folder dialog.
 - ⌘O and the `Add project` palette action open the same native folder
   dialog. Choosing a folder opens the project
-  (`project.open`) and selects it. A dialog that cannot open shows its error in
-  the banner.
+  (`project.open`), selects it and focuses its composer. A dialog that cannot
+  open shows its error in the banner.
 - `start-scratch` on the empty screen, `or start without a project` under the
   hero, ⌥⌘N and the `New thread without a project` palette action open the
   scratch project (`project.scratch`) and select it, focusing its composer
@@ -3567,6 +3567,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::hero_project_menu`
 - `crates/mikage-ui/src/view.rs::new_scratch_thread` (focus after the
   scratch project is created)
+- `crates/mikage-ui/src/view.rs::open_project` (focus)
 - `tests/ui.rs::attach` covers the same dialog plumbing for files; the folder
   dialog has none
 

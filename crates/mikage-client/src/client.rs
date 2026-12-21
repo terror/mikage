@@ -9,18 +9,6 @@ pub struct Client {
 }
 
 impl Client {
-  pub async fn branches(
-    &self,
-    project: ProjectId,
-  ) -> Result<(Vec<String>, Option<String>)> {
-    self
-      .call(
-        Command::Branches { project },
-        pick!(Response::Branches { branches, current } => (branches, current)),
-      )
-      .await
-  }
-
   async fn call<T>(
     &self,
     command: Command,
@@ -128,19 +116,6 @@ impl Client {
       .await
   }
 
-  pub async fn diff(
-    &self,
-    thread: ThreadId,
-    options: DiffOptions,
-  ) -> Result<Vec<FileDiff>> {
-    self
-      .call(
-        Command::Diff { options, thread },
-        pick!(Response::Diff { files } => files),
-      )
-      .await
-  }
-
   async fn drive<S: AsyncRead + AsyncWrite + Unpin>(
     websocket: WebSocketStream<S>,
     mut outgoing: mpsc::UnboundedReceiver<ClientMessage>,
@@ -210,17 +185,8 @@ impl Client {
     pending.close();
   }
 
-  pub async fn files(
-    &self,
-    project: ProjectId,
-    thread: Option<ThreadId>,
-  ) -> Result<Vec<String>> {
-    self
-      .call(
-        Command::Files { project, thread },
-        pick!(Response::Files { files } => files),
-      )
-      .await
+  pub async fn execute(&self, command: Command) -> Result<Response> {
+    self.call(command, Ok).await
   }
 
   pub async fn fork_thread(
@@ -248,18 +214,6 @@ impl Client {
   #[must_use]
   pub fn hello(&self) -> &Hello {
     &self.hello
-  }
-
-  pub async fn open_automation(
-    &self,
-    automation: AutomationId,
-  ) -> Result<ThreadId> {
-    self
-      .call(
-        Command::OpenAutomation { automation },
-        pick!(Response::AutomationOpened { thread } => thread),
-      )
-      .await
   }
 
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
