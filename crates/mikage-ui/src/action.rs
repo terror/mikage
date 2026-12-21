@@ -136,9 +136,7 @@ impl Action {
           thread.pinned || thread.state == ThreadState::Open
         })
       }),
-      Self::OpenEditor => {
-        s.thread().is_some() && s.editors.get(s.editor).is_some()
-      }
+      Self::OpenEditor => s.thread().is_some() && s.editor().is_some(),
       Self::Retry => s.failed().is_some(),
       Self::Review => s.projects().into_iter().any(|project| {
         s.threads(project)
@@ -326,7 +324,7 @@ impl Action {
           || self.title().into(),
           |project| format!("New thread in {}", project.name),
         ),
-      Self::OpenEditor => s.editors.get(s.editor).map_or_else(
+      Self::OpenEditor => s.editor().map_or_else(
         || self.title().into(),
         |editor| format!("Open in {}", editor.name),
       ),
@@ -460,7 +458,7 @@ impl Action {
         }
       }
       Self::OpenEditor => {
-        if let Some(editor) = s.editors.get(s.editor).copied()
+        if let Some(editor) = s.editor()
           && let Some(thread) =
             s.thread().and_then(|thread| s.model.threads().get(&thread))
         {
@@ -492,7 +490,7 @@ impl Action {
       Self::ToggleDetails => s.details = s.details.toggle(),
       Self::ToggleGrouping => s.grouping = s.grouping.toggle(),
       Self::ToggleInspector => s.inspect(),
-      Self::ToggleSidebar => s.sidebar = s.sidebar.toggle(),
+      Self::ToggleSidebar => s.toggle_sidebar(),
       Self::ToggleTerminal => {
         if let Some(id) = s.toggle_terminal() {
           tx.focus_when_shown(format!("terminal-{id}"), false);

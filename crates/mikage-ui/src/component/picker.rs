@@ -59,7 +59,7 @@ fn footer(s: &State, theme: &Theme) -> El {
     .build(theme)
     .on_press(|s: &mut State| {
       s.picker = false;
-      s.add_provider();
+      s.settings = Some(Pane::Providers);
     });
 
   col().w_full().child(hairline(theme.palette.line)).child(
@@ -545,7 +545,7 @@ fn rail(s: &State, theme: &Theme) -> El {
     .child(icon(&glyph::PLUS, 16.0).color(p.ink_secondary))
     .on_press(|s: &mut State| {
       s.picker = false;
-      s.settings = Some(Pane::Providers);
+      s.add_provider();
     });
 
   col()

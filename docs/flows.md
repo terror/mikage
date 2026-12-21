@@ -4847,7 +4847,8 @@ phase (`Generating commit message…`, `Committing…`, `Pushing…`,
 action in progress.`. `details-commit-options` (`Git action options`)
 offers `Commit…` and, with a remote, `Commit & push…` and, without a pull
 request, `Create PR`; the first two open `commit-message` (`Leave empty to
-auto-generate`), which commits on Enter and closes on Escape. A thread's pull
+auto-generate`), which commits on Enter and closes on Escape or when another
+thread is selected. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
 A failed commit shows its message under the row (`details-commit-failure`).
 Below, once its harness has reported limits (`run.quota`), `details-limits`
@@ -4958,7 +4959,8 @@ lists groups (`Single`, `Side by side` or `Stacked`) and `terminal-tab-N` rows
 whose icon closes them. A shell that exits closes its terminal; closing the last
 hides the drawer. Closing a terminal whose shell runs a foreground job asks
 `close-terminal-dialog` (`Close terminal “Terminal N”?`, Cancel or Confirm;
-Escape cancels); an idle shell closes at once.
+Escape cancels); an idle shell closes at once. Deleting a thread ends its
+shells.
 
 The wheel and trackpad scroll through at least the last 1,000 lines, holding the
 view while output arrives; in full-screen programs they send arrow keys. Output

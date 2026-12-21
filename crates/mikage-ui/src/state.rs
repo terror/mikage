@@ -47,7 +47,7 @@ pub(crate) struct State {
   pub(crate) drafts_unsaved: Option<(Drafts, i64)>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) drop_ring: Visibility,
-  pub(crate) editor: usize,
+  pub(crate) editor: Option<String>,
   pub(crate) editors: Vec<Editor>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
@@ -915,10 +915,14 @@ impl State {
     }
 
     self.drafts.remove(&Some(thread));
+    self.drawers.remove(&thread);
 
     if self.selection != Selection::Thread(thread) {
       return;
     }
+
+    self.attachments.clear();
+    self.composer = TextEdit::default();
 
     let next = self
       .roots(Shelf::Active)
@@ -1049,6 +1053,15 @@ impl State {
     }
 
     self.instance.get_or_insert_default()
+  }
+
+  pub(crate) fn editor(&self) -> Option<Editor> {
+    self
+      .editors
+      .iter()
+      .find(|editor| self.editor.as_deref() == Some(editor.name))
+      .or(self.editors.first())
+      .copied()
   }
 
   fn end_terminal(&mut self, id: u32) -> Option<u32> {
@@ -1298,7 +1311,7 @@ impl State {
       return;
     };
 
-    match self.editors.get(self.editor) {
+    match self.editor() {
       Some(editor) => editor.open(&path),
       None => {
         tx.reveal_path(&path).ok();
@@ -1703,7 +1716,7 @@ impl State {
       drafts_unsaved: None,
       drawers: HashMap::new(),
       drop_ring: Visibility::Hidden,
-      editor: 0,
+      editor: None,
       editors: Editor::installed(),
       error: None,
       expanded: HashSet::new(),
@@ -2062,6 +2075,15 @@ impl State {
       changed |= drawer.pump();
     }
 
+    if let Some(id) = self.closing
+      && self
+        .drawer()
+        .and_then(|drawer| drawer.terminal(id))
+        .is_none()
+    {
+      self.closing = None;
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     self.persist();
 
@@ -2281,6 +2303,7 @@ impl State {
         self.boot = None;
         self.connection = None;
         self.link = Link::Offline;
+        self.viewing = None;
         self.error = Some(Self::LOST.into());
       }
       Message::Error(error) => self.error = Some(error),
@@ -2494,6 +2517,10 @@ impl State {
 
     if self.automation_draft.project == Some(project) {
       self.automation_draft.project = None;
+    }
+
+    if self.settings_project == Some(project) {
+      self.settings_project = None;
     }
 
     self.collapsed_projects.remove(&project);
@@ -2843,6 +2870,10 @@ impl State {
 
   pub(crate) fn select(&mut self, selection: Selection) {
     self.base = None;
+    self.closing = None;
+    self.commit_message = TextEdit::default();
+    self.commit_push = None;
+    self.rewinding = None;
     self.sheet = Visibility::Hidden;
     self.find = None;
     self.cursor = 0;
@@ -4454,7 +4485,19 @@ pub(crate) mod tests {
 
     state.select(Selection::Thread(second));
 
+    state.closing = Some(1);
+
+    state.commit_message = TextEdit::new("foo");
+
+    state.commit_push = Some(true);
+
+    state.composer = TextEdit::new("foo");
+
     state.deleting = Some(second);
+
+    state.drawers.insert(second, Drawer::default());
+
+    state.rewinding = Some(RunId::generate());
 
     delete(&mut state, second);
 
@@ -4462,6 +4505,17 @@ pub(crate) mod tests {
       (state.deleting, state.selection),
       (None, Selection::Thread(first)),
     );
+
+    assert_eq!(
+      (state.closing, state.commit_push, state.rewinding),
+      (None, None, None),
+    );
+
+    assert_eq!(state.commit_message.text, "");
+
+    assert!(!state.drafts.contains_key(&Some(second)));
+
+    assert!(state.drawers.is_empty());
 
     delete(&mut state, first);
 
@@ -4974,6 +5028,22 @@ pub(crate) mod tests {
         Request::Diff(thread, options),
       ],
     );
+
+    requests.lock().unwrap().clear();
+
+    state.inspector = Visibility::Hidden;
+
+    state.receive(Message::Disconnected, 0);
+
+    state.receive(Message::Connected(Arc::new(Recorder(requests.clone()))), 0);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::View {
+        run: runs[0],
+        thread,
+      }],
+    );
   }
 
   #[test]
@@ -5009,7 +5079,7 @@ pub(crate) mod tests {
 
     saved.appearance = Appearance::Light;
 
-    saved.editor = 1;
+    saved.editor = Some("Bar".into());
 
     saved.send_key = SendKey::CommandEnter;
 
@@ -5071,6 +5141,14 @@ pub(crate) mod tests {
     );
 
     assert_eq!(restored.diff.state.mode(), DiffMode::Split);
+
+    assert_eq!(restored.editor().unwrap().name, "Bar");
+
+    restored.editors.pop();
+
+    assert_eq!(restored.editor().unwrap().name, "Foo");
+
+    assert_eq!(Preferences::of(&restored).editor, Some("Bar".into()));
 
     std::fs::write(&path, "foo").unwrap();
 

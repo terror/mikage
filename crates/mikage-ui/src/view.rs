@@ -859,6 +859,8 @@ mod tests {
       .chain([Event::ProjectRemoved { id: site }])
       .collect::<Vec<Event>>();
 
+    runtime.state.settings_project = Some(site);
+
     for event in threads {
       runtime.state.receive(
         Message::Notification(Notification::Event(Record {
@@ -871,8 +873,12 @@ mod tests {
     }
 
     assert_eq!(
-      (runtime.state.project_scope, runtime.state.error.clone()),
-      (None, None),
+      (
+        runtime.state.project_scope,
+        runtime.state.settings_project,
+        runtime.state.error.clone(),
+      ),
+      (None, None, None),
     );
   }
 
@@ -1086,6 +1092,32 @@ mod tests {
     let mut runtime = runtime(state);
 
     press(&mut runtime, "model-picker");
+
+    press(&mut runtime, "picker-manage");
+
+    assert_eq!(runtime.state.settings, Some(Pane::Providers));
+
+    runtime.state.settings = None;
+
+    runtime.state.picker = true;
+
+    runtime.invalidate();
+
+    runtime.frame(1.0 / 60.0);
+
+    press(&mut runtime, "picker-add-provider");
+
+    assert!(runtime.state.adding.is_some());
+
+    runtime.state.adding = None;
+
+    runtime.state.settings = None;
+
+    runtime.state.picker = true;
+
+    runtime.invalidate();
+
+    runtime.frame(1.0 / 60.0);
 
     assert_eq!(runtime.find("picker-default"), None);
 
@@ -1965,7 +1997,7 @@ mod tests {
 
     press(&mut runtime, "editor-1");
 
-    assert_eq!(runtime.state.editor, 1);
+    assert_eq!(runtime.state.editor.as_deref(), Some("Bar"));
 
     press(&mut runtime, "grouping-flat");
 
@@ -2610,6 +2642,10 @@ mod tests {
       (Visibility::Hidden, Selection::Thread(thread)),
     );
 
+    Action::ToggleSidebar.perform(&mut runtime.state, &mut Tx::default());
+
+    assert_eq!(runtime.state.sheet, Visibility::Shown);
+
     assert_eq!(runtime.state.sidebar, Visibility::Shown);
   }
 
@@ -2726,6 +2762,12 @@ mod tests {
         (None, expected),
       );
     }
+
+    runtime.state.closing = Some(1);
+
+    runtime.state.poll(0.0, &mut Tx::default());
+
+    assert_eq!(runtime.state.closing, None);
   }
 
   #[test]

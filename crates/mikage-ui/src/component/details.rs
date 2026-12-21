@@ -240,13 +240,10 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
     }
   });
 
-  let editor = s.editors.get(s.editor).copied().map(|editor| {
-    let menu = s.editors.iter().enumerate().fold(
-      PopupMenu::new(),
-      |menu, (index, editor)| {
-        menu.item(PopupItem::new(index.to_string(), editor.name))
-      },
-    );
+  let editor = s.editor().map(|editor| {
+    let menu = s.editors.iter().fold(PopupMenu::new(), |menu, editor| {
+      menu.item(PopupItem::new(editor.name, editor.name))
+    });
 
     row()
       .w_full()
@@ -290,10 +287,8 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
               menu.clone(),
               "details-editors",
               |s: &mut State, picked, _| {
-                if let Some(index) =
-                  picked.and_then(|picked| picked.to_string().parse().ok())
-                {
-                  s.editor = index;
+                if let Some(editor) = picked {
+                  s.editor = Some(editor.to_string());
                 }
               },
             );
