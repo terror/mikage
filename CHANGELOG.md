@@ -29,6 +29,7 @@ Changelog
 - See working and waiting threads in the sidebar and the inbox, with desktop
   notifications
 - Pin, rename, archive, snooze and delete threads, with undo
+- Scope the sidebar to a project, and remove projects
 - Find threads, projects and actions from the command palette, and text in a
   thread with ⌘F
 - Schedule prompts with automations, each run in its own thread
