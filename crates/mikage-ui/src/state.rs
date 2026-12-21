@@ -23,7 +23,6 @@ pub(crate) struct State {
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
-  pub(crate) choice: Highlight,
   pub(crate) cleanup_days: Option<TextEdit>,
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) commit_message: TextEdit,
@@ -62,8 +61,7 @@ pub(crate) struct State {
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
   pub(crate) narrow: bool,
-  pub(crate) page: Option<Page>,
-  pub(crate) palette: Visibility,
+  pub(crate) palette: Option<CommandPalette>,
   pub(crate) permissions: Visibility,
   pub(crate) pick: Highlight,
   pub(crate) picker: bool,
@@ -71,10 +69,9 @@ pub(crate) struct State {
   pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) project_scope: Option<ProjectId>,
   pub(crate) provider: Option<HarnessName>,
-  pub(crate) query: TextEdit,
   pub(crate) rail: Rail,
   pub(crate) receiver: mpsc::Receiver<Message>,
-  pub(crate) renaming: Option<(ThreadId, Place)>,
+  pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) search: TextEdit,
@@ -94,7 +91,6 @@ pub(crate) struct State {
   pub(crate) terminal: Option<u32>,
   pub(crate) thumbnails: Thumbnails,
   pub(crate) timings: HashMap<RunId, Timing>,
-  pub(crate) title: TextEdit,
   pub(crate) undo: Option<(Undo, i64)>,
   pub(crate) usage: Option<UsageView>,
   pub(crate) viewing: Option<RunId>,
@@ -577,7 +573,7 @@ impl State {
   }
 
   pub(crate) fn choose(&mut self, entry: Entry, tx: &mut Tx) {
-    self.close_palette();
+    let palette = self.palette.take();
 
     match entry {
       Entry::Action(action) => {
@@ -585,10 +581,11 @@ impl State {
       }
       Entry::Appearance(appearance) => self.appearance = appearance,
       Entry::Create => {
-        if let Some(project) = self.project() {
-          let query = self.query.text.trim().to_owned();
+        if let Some(project) = self.project()
+          && let Some(palette) = palette
+        {
           self.select(Selection::Project(project));
-          self.prefill(&query);
+          self.prefill(palette.query.text.trim());
           tx.focus_when_shown("composer", false);
         }
       }
@@ -612,8 +609,6 @@ impl State {
         tx.focus_when_shown("composer", false);
       }
     }
-
-    self.query = TextEdit::default();
   }
 
   pub(crate) fn choose_attachments(tx: &mut Tx) {
@@ -655,11 +650,6 @@ impl State {
     self.find = None;
   }
 
-  pub(crate) fn close_palette(&mut self) {
-    self.page = None;
-    self.palette = Visibility::Hidden;
-  }
-
   pub(crate) fn close_terminal(&mut self, id: u32) -> Option<u32> {
     if self.terminal_mut(id)?.busy() {
       self.dialog = Some(Dialog::Confirm(Confirm::CloseTerminal(id)));
@@ -684,11 +674,11 @@ impl State {
   }
 
   pub(crate) fn commit_rename(&mut self) {
-    let Some((thread, _)) = self.renaming.take() else {
+    let Some(Rename { thread, title, .. }) = self.renaming.take() else {
       return;
     };
 
-    let title = self.title.text.trim().to_owned();
+    let title = title.text.trim().to_owned();
 
     if title.is_empty() {
       self.error = Some(UNTITLED.into());
@@ -1068,7 +1058,11 @@ impl State {
   }
 
   pub(crate) fn entries(&self) -> Vec<Entry> {
-    let query = self.query.text.trim();
+    let Some(palette) = &self.palette else {
+      return Vec::new();
+    };
+
+    let query = palette.query.text.trim();
 
     let matches = |text: &str| {
       query.is_empty()
@@ -1077,7 +1071,7 @@ impl State {
           .is_empty()
     };
 
-    match self.page {
+    match palette.page {
       Some(Page::Appearance) => {
         return Appearance::ALL
           .into_iter()
@@ -1661,7 +1655,6 @@ impl State {
       branches: HashMap::new(),
       builtins: Vec::new(),
       checked: None,
-      choice: Highlight::default(),
       cleanup_days: None,
       collapsed_projects: BTreeSet::new(),
       commit_message: TextEdit::default(),
@@ -1700,8 +1693,7 @@ impl State {
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
       narrow: false,
-      page: None,
-      palette: Visibility::Hidden,
+      palette: None,
       permissions: Visibility::Hidden,
       pick: Highlight::default(),
       picker: false,
@@ -1709,7 +1701,6 @@ impl State {
       preferences: None,
       project_scope: None,
       provider: None,
-      query: TextEdit::default(),
       rail: Rail::Active,
       receiver,
       renaming: None,
@@ -1732,7 +1723,6 @@ impl State {
       terminal: None,
       thumbnails: Thumbnails::default(),
       timings: HashMap::new(),
-      title: TextEdit::default(),
       undo: None,
       usage: None,
       viewing: None,
@@ -1806,10 +1796,10 @@ impl State {
   }
 
   pub(crate) fn open_palette(&mut self, page: Option<Page>, tx: &mut Tx) {
-    self.choice = Highlight::default();
-    self.page = page;
-    self.palette = Visibility::Shown;
-    self.query = TextEdit::default();
+    self.palette = Some(CommandPalette {
+      page,
+      ..CommandPalette::default()
+    });
 
     tx.focus_when_shown("palette-input", false);
   }
@@ -2482,13 +2472,29 @@ impl State {
 
     let len = title.len();
 
-    self.title = TextEdit::new(title);
+    let mut title = TextEdit::new(title);
 
-    self.title.set_selection(0, len);
+    title.set_selection(0, len);
 
-    self.renaming = Some((thread, place));
+    self.renaming = Some(Rename {
+      place,
+      thread,
+      title,
+    });
 
     tx.focus_when_shown("rename", true);
+  }
+
+  pub(crate) fn renaming(
+    &self,
+    thread: ThreadId,
+    place: Place,
+  ) -> Option<&TextEdit> {
+    self
+      .renaming
+      .as_ref()
+      .filter(|rename| rename.thread == thread && rename.place == place)
+      .map(|rename| &rename.title)
   }
 
   pub(crate) fn reopen(&mut self, thread: ThreadId) {
@@ -5337,27 +5343,31 @@ pub(crate) mod tests {
     state.rename(thread, Place::Sidebar, &mut tx);
 
     assert_eq!(
-      (state.renaming, state.title.selected()),
-      (Some((thread, Place::Sidebar)), "Port sidebar to SplitView"),
+      state
+        .renaming(thread, Place::Sidebar)
+        .map(TextEdit::selected),
+      Some("Port sidebar to SplitView"),
     );
 
     state.commit_rename();
 
     state.rename(thread, Place::Header, &mut tx);
 
-    state.title = TextEdit::new(" foo ");
+    state.renaming.as_mut().unwrap().title = TextEdit::new(" foo ");
 
     state.commit_rename();
 
     state.rename(thread, Place::Header, &mut tx);
 
-    state.title = TextEdit::new(" ");
+    state.renaming.as_mut().unwrap().title = TextEdit::new(" ");
 
     state.commit_rename();
 
+    assert!(state.renaming.is_none());
+
     assert_eq!(
-      (state.renaming, state.error.as_deref()),
-      (None, Some("Thread title cannot be empty.")),
+      state.error.as_deref(),
+      Some("Thread title cannot be empty."),
     );
 
     assert_eq!(

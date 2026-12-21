@@ -160,10 +160,10 @@ pub(crate) fn pick(
   }
 }
 
-pub(crate) fn title(s: &State, theme: &Theme, style: TextStyle) -> El {
+pub(crate) fn title(theme: &Theme, title: &TextEdit, style: TextStyle) -> El {
   let p = theme.palette;
 
-  text_input(&s.title, style)
+  text_input(title, style)
     .key("rename")
     .label("Thread title")
     .color(p.ink)
@@ -172,7 +172,9 @@ pub(crate) fn title(s: &State, theme: &Theme, style: TextStyle) -> El {
     .radius(radius::XS)
     .fill(p.bg_page)
     .border(1.0, p.ink)
-    .on_edit(|s: &mut State| &mut s.title)
+    .on_edit_opt(|s: &mut State| {
+      s.renaming.as_mut().map(|rename| &mut rename.title)
+    })
     .on_focus_change(|s: &mut State, focused, _: &mut Tx| {
       if !focused {
         s.commit_rename();

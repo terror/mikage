@@ -15,6 +15,7 @@ use {
     breakdown::Breakdown,
     bucket::Bucket,
     cell::Cell,
+    command_palette::CommandPalette,
     completion::Completion,
     component::{
       activity::Activity, automations, banner, block::Block, button::Button,
@@ -66,6 +67,7 @@ use {
     rail::Rail,
     region::Region,
     remote::Remote,
+    rename::Rename,
     report::Report,
     request::Request,
     row::Row,
@@ -188,6 +190,7 @@ mod boot;
 mod breakdown;
 mod bucket;
 mod cell;
+mod command_palette;
 mod completion;
 mod component;
 #[cfg(not(target_arch = "wasm32"))]
@@ -239,6 +242,7 @@ mod pty;
 mod rail;
 mod region;
 mod remote;
+mod rename;
 mod report;
 mod request;
 mod row;

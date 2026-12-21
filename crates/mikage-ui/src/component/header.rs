@@ -117,8 +117,8 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
   if let Some(id) = thread
     && let Some(thread) = s.model.threads().get(&id)
   {
-    crumb = if s.renaming == Some((id, Place::Header)) {
-      crumb.child(thread_menu::title(s, theme, CRUMB).grow(1.0))
+    crumb = if let Some(title) = s.renaming(id, Place::Header) {
+      crumb.child(thread_menu::title(theme, title, CRUMB).grow(1.0))
     } else {
       crumb.child(
         row()

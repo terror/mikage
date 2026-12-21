@@ -12,7 +12,7 @@ const VISIBLE: usize = 9;
 
 const WIDTH: f32 = 576.0;
 
-fn footer(s: &State, theme: &Theme) -> El {
+fn footer(theme: &Theme, page: Option<Page>) -> El {
   let p = theme.palette;
 
   let hint = |keys: &[&str], label: &str| {
@@ -36,15 +36,15 @@ fn footer(s: &State, theme: &Theme) -> El {
     .center_y()
     .child(hint(&["↑", "↓"], "Navigate"))
     .child(hint(&["Enter"], "Select"))
-    .children(s.page.map(|_| hint(&["Backspace"], "Back")))
+    .children(page.map(|_| hint(&["Backspace"], "Back")))
     .child(hint(
       &["Esc"],
-      if s.page.is_some() { "Back" } else { "Close" },
+      if page.is_some() { "Back" } else { "Close" },
     ))
 }
 
-fn group(s: &State, entry: Entry) -> &'static str {
-  if let Some(page) = s.page {
+fn group(page: Option<Page>, entry: Entry) -> &'static str {
+  if let Some(page) = page {
     return page.name();
   }
 
@@ -59,9 +59,9 @@ fn group(s: &State, entry: Entry) -> &'static str {
   }
 }
 
-fn row_height(s: &State, entry: Entry) -> f32 {
+fn row_height(page: Option<Page>, entry: Entry) -> f32 {
   match entry {
-    Entry::Project(_) if s.page == Some(Page::Projects) => 46.0,
+    Entry::Project(_) if page == Some(Page::Projects) => 46.0,
     Entry::Thread(..) => 46.0,
     Entry::Action(_)
     | Entry::Appearance(_)
@@ -77,6 +77,7 @@ fn row_height(s: &State, entry: Entry) -> f32 {
 fn item(
   s: &State,
   theme: &Theme,
+  palette: &CommandPalette,
   entry: Entry,
   index: usize,
   chosen: bool,
@@ -106,13 +107,13 @@ fn item(
     ),
     Entry::Create => (
       Some(icon(&glyph::COMPOSE, 16.0).color(p.ink_secondary)),
-      format!("New thread \"{}\"", s.query.text.trim()),
+      format!("New thread \"{}\"", palette.query.text.trim()),
       None,
       None,
       None,
       vec!["Enter".to_owned()],
     ),
-    Entry::Project(id) if s.page == Some(Page::Projects) => {
+    Entry::Project(id) if palette.page == Some(Page::Projects) => {
       let project = &s.model.projects()[&id];
 
       let root = project.root.to_string();
@@ -274,7 +275,7 @@ fn item(
   row()
     .key(format!("palette-{index}"))
     .w_full()
-    .h(row_height(s, entry))
+    .h(row_height(palette.page, entry))
     .px(space::SPACE_2)
     .gap(space::SPACE_2_5)
     .center_y()
@@ -336,17 +337,15 @@ pub(crate) fn palette(
   width: f32,
   height: f32,
 ) -> Option<El> {
-  if s.palette == Visibility::Hidden {
-    return None;
-  }
+  let palette = s.palette.as_ref()?;
 
   let p = theme.palette;
 
   let entries = s.entries();
 
-  let choice = s
+  let choice = palette
     .choice
-    .get(&s.query.text)
+    .get(&palette.query.text)
     .min(entries.len().saturating_sub(1));
 
   let top = (height * 0.25)
@@ -356,7 +355,7 @@ pub(crate) fn palette(
 
   let max_h = MAX_HEIGHT.min(height * 0.9 - top).max(200.0);
 
-  let query = s.query.text.trim();
+  let query = palette.query.text.trim();
 
   let missing =
     (entries.is_empty() || entries == [Entry::Create]) && !query.is_empty();
@@ -374,9 +373,9 @@ pub(crate) fn palette(
     let mut count = 0;
 
     for entry in entries.iter().skip(start).take(VISIBLE) {
-      let heading = group(s, *entry);
+      let heading = group(palette.page, *entry);
 
-      let need = row_height(s, *entry)
+      let need = row_height(palette.page, *entry)
         + if previous == Some(heading) {
           0.0
         } else {
@@ -403,11 +402,11 @@ pub(crate) fn palette(
 
   let count = fits(start);
 
-  let field = text_input(&s.query, typography::BODY)
+  let field = text_input(&palette.query, typography::BODY)
     .key("palette-input")
     .label("Search")
     .placeholder(
-      if s.page.is_some() {
+      if palette.page.is_some() {
         "Search..."
       } else {
         "Search commands, projects, and threads..."
@@ -416,14 +415,16 @@ pub(crate) fn palette(
     )
     .color(p.ink)
     .w_full()
-    .on_edit(|s: &mut State| &mut s.query);
+    .on_edit_opt(|s: &mut State| {
+      s.palette.as_mut().map(|palette| &mut palette.query)
+    });
 
   let mut list = col().w_full().px(space::SPACE_2).pb(space::SPACE_2);
 
   let mut previous = None;
 
   for (index, entry) in entries.iter().enumerate().skip(start).take(count) {
-    let heading = group(s, *entry);
+    let heading = group(palette.page, *entry);
 
     if previous != Some(heading) {
       list = list.child(
@@ -438,7 +439,7 @@ pub(crate) fn palette(
       previous = Some(heading);
     }
 
-    list = list.child(item(s, theme, *entry, index, index == choice));
+    list = list.child(item(s, theme, palette, *entry, index, index == choice));
   }
 
   let empty = missing.then(|| {
@@ -472,7 +473,7 @@ pub(crate) fn palette(
         .px(space::SPACE_4)
         .gap(space::SPACE_2_5)
         .center_y()
-        .child(match s.page {
+        .child(match palette.page {
           Some(_) => el()
             .key("palette-back")
             .size(16.0, 16.0)
@@ -487,7 +488,7 @@ pub(crate) fn palette(
     .children(empty)
     .child(list)
     .child(hairline(p.line))
-    .child(footer(s, theme));
+    .child(footer(theme, palette.page));
 
   Some(
     el()
@@ -497,7 +498,7 @@ pub(crate) fn palette(
           .key("palette-scrim")
           .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
           .fill(p.scrim)
-          .on_press(|s: &mut State| s.close_palette()),
+          .on_press(|s: &mut State| s.palette = None),
       )
       .child(card),
   )
