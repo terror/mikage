@@ -232,7 +232,9 @@ Behaviour:
   build fingerprint (`server.serve`), the server's process id and its package
   version. `Client::connect` waits for it within the handshake timeout and
   fails with `` expected hello from `ADDRESS` `` if anything else comes
-  first.
+  first. When nothing accepts the connection it fails with `` failed to
+  connect to `ADDRESS`: is `mikage serve` running? ``, followed by the
+  OS error once.
 
 Verify: connect with no header and expect 401; connect with the token and read
 the `hello`. In e2e, `t list` succeeding proves the CLI read the same token.
@@ -246,6 +248,7 @@ Coverage:
 - `crates/mikage-server/src/token.rs::load_or_generate`
 - `crates/mikage-client/src/client.rs::client` (sends the bearer header and
   reads the `hello`)
+- `crates/mikage-client/src/client.rs::unreachable`
 
 **`server.commands`** Run commands over the WebSocket.
 

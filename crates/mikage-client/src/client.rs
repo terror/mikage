@@ -100,9 +100,13 @@ impl Client {
     let timeout = HEARTBEAT * 2;
 
     let (websocket, hello) = tokio::time::timeout(timeout, async {
-      let (mut websocket, _) = tokio_tungstenite::connect_async(request)
-        .await
-        .context(error::Connect { address })?;
+      let (mut websocket, _) =
+        match tokio_tungstenite::connect_async(request).await {
+          Err(tungstenite::Error::Io(source)) => {
+            return Err(source).context(error::Unreachable { address });
+          }
+          result => result.context(error::Connect { address })?,
+        };
 
       let hello = Self::read_hello(address, &mut websocket).await?;
 
@@ -712,5 +716,22 @@ mod tests {
     );
 
     assert_eq!(notifications.recv().await, None);
+  }
+
+  #[tokio::test]
+  async fn unreachable() {
+    let address = std::net::TcpListener::bind("127.0.0.1:0")
+      .unwrap()
+      .local_addr()
+      .unwrap();
+
+    assert_eq!(
+      Client::connect(address, "foo")
+        .await
+        .err()
+        .unwrap()
+        .to_string(),
+      format!("failed to connect to `{address}`: is `mikage serve` running?"),
+    );
   }
 }

@@ -47,4 +47,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     response: Response,
   },
+  #[snafu(display(
+    "failed to connect to `{address}`: is `mikage serve` running?"
+  ))]
+  Unreachable {
+    address: SocketAddr,
+    backtrace: Option<Backtrace>,
+    source: io::Error,
+  },
 }
