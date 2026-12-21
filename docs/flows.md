@@ -283,6 +283,8 @@ Behaviour:
   under its flow.
 - A message that does not parse closes the connection; the server logs `error:
   connection from ADDRESS: failed to deserialize client message`.
+- A connection that cannot be accepted, such as when the process is out of file
+  descriptors, is logged and the server keeps running; so does the MCP listener.
 
 Verify: covered through the CLI flows; the raw protocol is exercised by the unit
 test below.
@@ -801,7 +803,8 @@ Behaviour:
   event (events are not filtered by thread), and the thread's updates.
 - When the server restarts or drops it, it reconnects (`server.subscribe`) and
   prints the events after the last one it saw, such as the run failing with
-  `server restarted`.
+  `server restarted`. A server of another build ends it with `connection
+  closed`.
 
 Verify: `t send $THREAD foo; t watch $THREAD` prints the fake agent's answer and
 exits.

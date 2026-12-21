@@ -6,6 +6,8 @@ pub struct Listener {
 }
 
 impl Listener {
+  const ACCEPT_DELAY: Duration = Duration::from_millis(100);
+
   pub async fn bind(
     address: SocketAddr,
     credentials: Arc<Credentials>,
@@ -29,7 +31,16 @@ impl Listener {
     );
 
     let task = tokio::spawn(async move {
-      while let Ok((stream, _)) = listener.accept().await {
+      loop {
+        let stream = match listener.accept().await {
+          Ok((stream, _)) => stream,
+          Err(error) => {
+            eprintln!("error: failed to accept MCP connection: {error}");
+            tokio::time::sleep(Self::ACCEPT_DELAY).await;
+            continue;
+          }
+        };
+
         let service = service.clone();
 
         let credentials = credentials.clone();

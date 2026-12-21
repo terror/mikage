@@ -116,7 +116,15 @@ impl TypedTool for DelegateTask {
         )
         .await?;
 
-    let state = self.0.state().borrow().tasks()[&task].state.clone();
+    let state = self
+      .0
+      .state()
+      .borrow()
+      .tasks()
+      .get(&task)
+      .context(tool_error::TaskNotOwned { task })?
+      .state
+      .clone();
 
     let result = match &state {
       TaskState::Completed { result } => Some(result.clone()),
