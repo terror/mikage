@@ -614,13 +614,7 @@ pub(crate) fn fork(s: &mut State) {
 
   let source = s.thread().unwrap();
 
-  let forked = *s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == source)
-    .unwrap()
-    .0;
+  let forked = s.model.runs_of(source).next().unwrap().0;
 
   let (fork, session) = thread(
     s,
@@ -737,13 +731,7 @@ pub(crate) fn multiline(s: &mut State) {
     },
   );
 
-  let run = s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-    .map(|(id, _)| *id)
-    .unwrap();
+  let run = s.model.running(thread).map(|(id, _)| id).unwrap();
 
   let command = |status: ToolCallStatus, command: &str, output: &str| {
     tool_call(
@@ -1135,13 +1123,7 @@ pub(crate) fn reading(s: &mut State) {
 
   s.select(Selection::Thread(thread));
 
-  let run = *s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == thread)
-    .unwrap()
-    .0;
+  let run = s.model.runs_of(thread).next().unwrap().0;
 
   s.expanded.insert(format!("run-{run}/plan-0"));
 }
@@ -1151,13 +1133,7 @@ pub(crate) fn readme(s: &mut State) {
 
   let thread = s.thread().unwrap();
 
-  let run = s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-    .map(|(id, _)| *id)
-    .unwrap();
+  let run = s.model.running(thread).map(|(id, _)| id).unwrap();
 
   let items = vec![
     thought("Rows need a stable key per thread so Reorder can track them."),
@@ -1260,12 +1236,7 @@ pub(crate) fn rewind(s: &mut State) {
 
   s.select(Selection::Thread(demo.failed));
 
-  s.rewinding = s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == demo.failed)
-    .map(|(id, _)| *id);
+  s.rewinding = s.model.runs_of(demo.failed).next().map(|(id, _)| id);
 }
 
 fn probe(
@@ -2127,7 +2098,7 @@ pub(crate) fn tasks(s: &mut State) {
     Some(7 * MINUTE + 40 * SECOND),
   );
 
-  let last = |s: &State, thread: ThreadId| s.last_run(thread).unwrap().0;
+  let last = |s: &State, thread: ThreadId| s.model.last_run(thread).unwrap().0;
 
   let parent_run = last(s, parent);
 
@@ -2857,13 +2828,7 @@ fn populate(s: &mut State) -> Demo {
     .into(),
   );
 
-  let profile_run = s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == profile)
-    .map(|(id, _)| *id)
-    .unwrap();
+  let profile_run = s.model.runs_of(profile).next().map(|(id, _)| id).unwrap();
 
   let task = TaskId::generate();
 
@@ -3046,14 +3011,7 @@ fn run(
 }
 
 fn running(s: &State, session: SessionId) -> RunId {
-  s.model
-    .runs()
-    .iter()
-    .find(|(_, run)| {
-      run.session == Some(session) && run.state == RunState::Running
-    })
-    .map(|(id, _)| *id)
-    .unwrap()
+  s.model.session_run(session).map(|(id, _)| id).unwrap()
 }
 
 fn thought(text: &str) -> Item {
@@ -3154,13 +3112,7 @@ pub(crate) fn tools(s: &mut State) {
 
   let thread = s.thread().unwrap();
 
-  let run = s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-    .map(|(id, _)| *id)
-    .unwrap();
+  let run = s.model.running(thread).map(|(id, _)| id).unwrap();
 
   s.streams.insert(
     run,
@@ -3321,13 +3273,7 @@ pub(crate) fn usage_details(s: &mut State) {
 
   let thread = s.thread().unwrap();
 
-  let run = s
-    .model
-    .runs()
-    .iter()
-    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-    .map(|(id, _)| *id)
-    .unwrap();
+  let run = s.model.running(thread).map(|(id, _)| id).unwrap();
 
   apply(
     s,
@@ -3448,10 +3394,9 @@ pub(crate) fn worklog(s: &mut State) {
 
   let run = s
     .model
-    .runs()
-    .iter()
-    .rfind(|(_, run)| run.thread == thread)
-    .map(|(id, _)| *id)
+    .runs_of(thread)
+    .next_back()
+    .map(|(id, _)| id)
     .unwrap();
 
   s.expanded.insert(format!("run-{run}/fold"));

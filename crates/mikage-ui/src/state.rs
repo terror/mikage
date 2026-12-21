@@ -156,15 +156,7 @@ impl State {
   }
 
   pub(crate) fn active_at(&self, thread: ThreadId) -> i64 {
-    self
-      .model
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.thread == thread)
-      .filter_map(|(id, _)| id.unix_ms())
-      .chain(thread.unix_ms())
-      .max()
-      .unwrap_or_default()
+    self.model.active_at(thread).unwrap_or_default()
   }
 
   pub(crate) fn add_back(&mut self) {
@@ -1020,12 +1012,7 @@ impl State {
       return;
     };
 
-    let busy = self.model.runs().values().any(|other| {
-      other.thread == thread
-        && matches!(other.state, RunState::Queued | RunState::Running)
-    });
-
-    if busy {
+    if self.model.active(thread) {
       self.error = Some(REWIND_BUSY.into());
       return;
     }
@@ -1202,7 +1189,7 @@ impl State {
   pub(crate) fn failed(&self) -> Option<RunId> {
     self
       .thread()
-      .and_then(|thread| self.last_run(thread))
+      .and_then(|thread| self.model.last_run(thread))
       .filter(|(_, run)| matches!(run.state, RunState::Failed { .. }))
       .map(|(id, _)| id)
   }
@@ -1331,17 +1318,6 @@ impl State {
     self.request(Request::Fork { run, thread });
   }
 
-  pub(crate) fn forkable(&self, thread: ThreadId) -> Option<RunId> {
-    self
-      .model
-      .runs()
-      .iter()
-      .rfind(|(_, run)| {
-        run.thread == thread && !run.rewound && !run.state.is_active()
-      })
-      .map(|(id, _)| *id)
-  }
-
   pub(crate) fn hero(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::None => self.projects().first().copied(),
@@ -1403,12 +1379,7 @@ impl State {
   }
 
   pub(crate) fn idle(&self, thread: ThreadId) -> bool {
-    self.model.threads().contains_key(&thread)
-      && !self
-        .model
-        .runs()
-        .values()
-        .any(|run| run.thread == thread && run.state.is_active())
+    self.model.threads().contains_key(&thread) && !self.model.active(thread)
   }
 
   pub(crate) fn ignored(&self, run: RunId, now: i64) -> bool {
@@ -1439,15 +1410,6 @@ impl State {
       .iter()
       .find(|info| info.name == *harness)
       .map_or_else(|| harness.to_string(), |info| info.label.clone())
-  }
-
-  pub(crate) fn last_run(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
-    self
-      .model
-      .runs()
-      .iter()
-      .rfind(|(_, run)| run.thread == thread && !run.rewound)
-      .map(|(id, run)| (*id, run))
   }
 
   fn launch(&mut self, thread: ThreadId, id: u32) -> Option<Terminal> {
@@ -1599,10 +1561,9 @@ impl State {
 
     let runs = self
       .model
-      .runs()
-      .values()
-      .filter(|run| run.thread == thread && !run.rewound)
-      .flat_map(|run| {
+      .runs_of(thread)
+      .filter(|(_, run)| !run.rewound)
+      .flat_map(|(_, run)| {
         let answer = run
           .transcript
           .items()
@@ -2496,13 +2457,8 @@ impl State {
 
   pub(crate) fn removable(&self, project: ProjectId) -> bool {
     self.model.projects().contains_key(&project)
-      && !self.model.runs().values().any(|run| {
-        run.state == RunState::Running
-          && self
-            .model
-            .threads()
-            .get(&run.thread)
-            .is_some_and(|thread| thread.project == project)
+      && !self.model.threads().iter().any(|(id, thread)| {
+        thread.project == project && self.model.running(*id).is_some()
       })
   }
 
@@ -2725,7 +2681,7 @@ impl State {
     if section == Shelf::Snoozed {
       roots.sort_by_key(|thread| threads[thread].snoozed);
     } else {
-      roots.sort_by_key(|thread| {
+      roots.sort_by_cached_key(|thread| {
         (
           Reverse(threads[thread].pinned),
           Reverse(self.active_at(*thread)),
@@ -2787,12 +2743,7 @@ impl State {
   }
 
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
-    self
-      .model
-      .runs()
-      .iter()
-      .find(|(_, run)| run.state == RunState::Running && run.thread == thread)
-      .map(|(id, _)| *id)
+    self.model.running(thread).map(|(id, _)| id)
   }
 
   pub(crate) fn save_defaults(&mut self) {
@@ -3453,12 +3404,9 @@ impl State {
   pub(crate) fn turns(&self, thread: ThreadId) -> Vec<RunId> {
     self
       .model
-      .runs()
-      .iter()
-      .filter(|(_, run)| {
-        run.thread == thread && !run.rewound && run.end.is_some()
-      })
-      .map(|(id, _)| *id)
+      .runs_of(thread)
+      .filter(|(_, run)| !run.rewound && run.end.is_some())
+      .map(|(id, _)| id)
       .collect()
   }
 
@@ -4580,10 +4528,8 @@ pub(crate) mod tests {
 
     let runs = state
       .model
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.thread == thread)
-      .map(|(id, run)| (*id, run.prompt.clone(), run.state.clone()))
+      .runs_of(thread)
+      .map(|(id, run)| (id, run.prompt.clone(), run.state.clone()))
       .collect::<Vec<(RunId, String, RunState)>>();
 
     let (run, prompt, _) = runs[0].clone();
@@ -5492,14 +5438,11 @@ pub(crate) mod tests {
 
     let (completed, _) = state
       .model
-      .runs()
-      .iter()
-      .find(|(_, run)| {
-        matches!(run.state, RunState::Completed { .. }) && run.thread == thread
-      })
+      .runs_of(thread)
+      .find(|(_, run)| matches!(run.state, RunState::Completed { .. }))
       .unwrap();
 
-    state.retry(*completed);
+    state.retry(completed);
 
     assert_eq!(state.error, None);
 
@@ -5507,7 +5450,7 @@ pub(crate) mod tests {
 
     scene::failed(&mut state);
 
-    let (failed, _) = state.last_run(state.thread().unwrap()).unwrap();
+    let (failed, _) = state.model.last_run(state.thread().unwrap()).unwrap();
 
     state.retry(failed);
 

@@ -78,13 +78,7 @@ impl ListThreads {
         Filter::Open => !thread.archived && thread.state == ThreadState::Open,
       })
       .map(|(id, thread)| {
-        let runs = state
-          .runs()
-          .values()
-          .filter(|run| run.thread == *id)
-          .collect::<Vec<_>>();
-
-        let last_message = runs.iter().rev().find_map(|run| {
+        let last_message = state.runs_of(*id).rev().find_map(|(_, run)| {
           run
             .transcript
             .items()

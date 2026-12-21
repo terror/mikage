@@ -5,9 +5,9 @@ use {
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Change, Command, CommandId,
     ConfigOption, CronError, Exposure, HarnessName, Item, Kind, ProjectId,
-    PromptText, Response, Risk, Run, RunId, RunState, Schedule, Scope,
-    ScopeKind, SessionId, SettingKey, SettingKeyError, SettingValue, State,
-    TaskId, TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
+    PromptText, Response, Risk, RunId, RunState, Schedule, Scope, ScopeKind,
+    SessionId, SettingKey, SettingKeyError, SettingValue, State, TaskId,
+    TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,

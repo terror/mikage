@@ -41,7 +41,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
     first.push(
       PopupItem::new("fork", "Fork from last response")
-        .enabled(s.forkable(id).is_some()),
+        .enabled(s.model.forkable(id).is_some()),
     );
   }
 

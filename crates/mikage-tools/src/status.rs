@@ -19,19 +19,14 @@ impl Status {
       return Self::Closed;
     }
 
-    let runs = state
-      .runs()
-      .values()
-      .filter(|run| run.thread == thread)
-      .collect::<Vec<&Run>>();
-
-    if runs.iter().any(|run| run.state.is_active()) {
+    if state.active(thread) {
       return Self::Working;
     }
 
-    if runs
-      .last()
-      .is_some_and(|run| matches!(run.state, RunState::Failed { .. }))
+    if state
+      .runs_of(thread)
+      .next_back()
+      .is_some_and(|(_, run)| matches!(run.state, RunState::Failed { .. }))
     {
       return Self::Failed;
     }

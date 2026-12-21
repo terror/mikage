@@ -26,6 +26,15 @@ impl State {
     self.runs_of(thread).any(|(_, run)| run.state.is_active())
   }
 
+  #[must_use]
+  pub fn active_at(&self, thread: ThreadId) -> Option<i64> {
+    self
+      .runs_of(thread)
+      .filter_map(|(id, _)| id.unix_ms())
+      .chain(thread.unix_ms())
+      .max()
+  }
+
   fn adding_worktree(
     &mut self,
     id: ThreadId,
@@ -653,6 +662,14 @@ impl State {
     Ok(())
   }
 
+  #[must_use]
+  pub fn forkable(&self, thread: ThreadId) -> Option<RunId> {
+    self
+      .runs_of(thread)
+      .rfind(|(_, run)| !run.rewound && !run.state.is_active())
+      .map(|(id, _)| id)
+  }
+
   fn harness_probed(&mut self, harness: &HarnessName, probe: &Probe) {
     self.harnesses.insert(harness.clone(), probe.clone());
   }
@@ -699,6 +716,11 @@ impl State {
     }
 
     Ok(())
+  }
+
+  #[must_use]
+  pub fn last_run(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
+    self.runs_of(thread).rfind(|(_, run)| !run.rewound)
   }
 
   fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
@@ -1125,7 +1147,8 @@ impl State {
     Ok(())
   }
 
-  fn session_run(&self, session: SessionId) -> Option<(RunId, &Run)> {
+  #[must_use]
+  pub fn session_run(&self, session: SessionId) -> Option<(RunId, &Run)> {
     self
       .runs_of(self.sessions.get(&session)?.thread)
       .find(|(_, run)| {

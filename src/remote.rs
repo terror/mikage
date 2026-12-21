@@ -102,10 +102,9 @@ impl Remote {
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
     self
       .state
-      .runs()
-      .iter()
-      .find(|(_, run)| run.state.is_active() && run.thread == thread)
-      .map(|(id, _)| *id)
+      .runs_of(thread)
+      .find(|(_, run)| run.state.is_active())
+      .map(|(id, _)| id)
   }
 
   pub(crate) fn thread(&self, id: ThreadId) -> Result<&Thread> {

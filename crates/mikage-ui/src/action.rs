@@ -125,9 +125,10 @@ impl Action {
         .thread()
         .and_then(|thread| s.model.threads().get(&thread))
         .is_some_and(|thread| thread.branch.is_some()),
-      Self::ForkThread => {
-        s.thread().and_then(|thread| s.forkable(thread)).is_some()
-      }
+      Self::ForkThread => s
+        .thread()
+        .and_then(|thread| s.model.forkable(thread))
+        .is_some(),
       Self::NewThread => s.project().is_some(),
       Self::RemoveProject => Self::removal(s).is_some(),
       Self::ScopeSidebar => !s.model.projects().is_empty(),

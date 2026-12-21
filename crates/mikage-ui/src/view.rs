@@ -3051,13 +3051,7 @@ mod tests {
 
     let folded = run(&state, "Port the sidebar");
 
-    let running = state
-      .model
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-      .map(|(id, _)| *id)
-      .unwrap();
+    let running = state.model.running(thread).map(|(id, _)| id).unwrap();
 
     let call = |kind: ToolKind, input: &str, output: &str| Item::ToolCall {
       detail: ToolDetail {
@@ -3267,13 +3261,7 @@ mod tests {
 
     let thread = state.thread().unwrap();
 
-    let run = state
-      .model
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-      .map(|(id, _)| *id)
-      .unwrap();
+    let run = state.model.running(thread).map(|(id, _)| id).unwrap();
 
     let call =
       |kind: ToolKind, status: ToolCallStatus, input: &str, output: &str| {
@@ -3480,13 +3468,7 @@ mod tests {
 
     let thread = state.thread().unwrap();
 
-    let run = *state
-      .model
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread)
-      .unwrap()
-      .0;
+    let run = state.model.runs_of(thread).next().unwrap().0;
 
     (state, run)
   }

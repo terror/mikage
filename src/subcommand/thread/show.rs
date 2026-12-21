@@ -29,10 +29,8 @@ impl Show {
 
     let runs = remote
       .state
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.thread == self.thread)
-      .map(|(id, run)| ShownRun { id: *id, run })
+      .runs_of(self.thread)
+      .map(|(id, run)| ShownRun { id, run })
       .collect::<Vec<ShownRun>>();
 
     if self.json {
