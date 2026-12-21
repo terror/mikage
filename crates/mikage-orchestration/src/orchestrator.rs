@@ -305,7 +305,7 @@ impl Orchestrator {
 
     let session = run.session.context(error::RunNotRunning { id })?;
 
-    self.decline(session).await?;
+    self.decline(session).await;
 
     self.session(session)?.interrupt(id).ok();
 
@@ -1052,7 +1052,7 @@ impl Orchestrator {
     Ok(id)
   }
 
-  async fn decline(&self, session: SessionId) -> Result {
+  async fn decline(&self, session: SessionId) {
     let approvals = self
       .0
       .state
@@ -1063,10 +1063,11 @@ impl Orchestrator {
       .collect::<Vec<ApprovalId>>();
 
     for approval in approvals {
-      self.resolve(approval, ApprovalResponse::Declined).await?;
+      self
+        .resolve(approval, ApprovalResponse::Declined)
+        .await
+        .ok();
     }
-
-    Ok(())
   }
 
   fn defaults(&self, thread: ThreadId, harness: &HarnessName) -> Result {
@@ -1302,6 +1303,24 @@ impl Orchestrator {
         .collect(),
       ..Commit::default()
     })
+  }
+
+  async fn deliver(
+    &self,
+    command: CommandId,
+    thread: ThreadId,
+    harness: HarnessName,
+    prompt: Prompt,
+  ) -> Result<RunId> {
+    let active = prompt.steer.then(|| self.active(thread)).flatten();
+
+    let run = self.queue(command, thread, harness, prompt)?;
+
+    if let Some(active) = active {
+      self.steer(active, run).await;
+    }
+
+    Ok(run)
   }
 
   fn depth(state: &State, thread: ThreadId) -> usize {
@@ -2449,25 +2468,19 @@ impl Orchestrator {
       .harness
       .context(error::ThreadNoHarness { id: thread })?;
 
-    let active = self.active(thread);
-
-    let run = self.queue(
-      command,
-      thread,
-      harness,
-      Prompt {
-        attachments: Vec::new(),
-        origin: Origin::Agent { thread: from },
-        steer: interrupt,
-        text,
-      },
-    )?;
-
-    if interrupt && let Some(active) = active {
-      self.steer(active, run).await?;
-    }
-
-    Ok(run)
+    self
+      .deliver(
+        command,
+        thread,
+        harness,
+        Prompt {
+          attachments: Vec::new(),
+          origin: Origin::Agent { thread: from },
+          steer: interrupt,
+          text,
+        },
+      )
+      .await
   }
 
   pub fn open(
@@ -3646,25 +3659,19 @@ impl Orchestrator {
       }
     }
 
-    let active = self.active(thread);
-
-    let run = self.queue(
-      command,
-      thread,
-      harness,
-      Prompt {
-        attachments,
-        origin: Origin::User,
-        steer: interrupt,
-        text,
-      },
-    )?;
-
-    if interrupt && let Some(active) = active {
-      self.steer(active, run).await?;
-    }
-
-    Ok(run)
+    self
+      .deliver(
+        command,
+        thread,
+        harness,
+        Prompt {
+          attachments,
+          origin: Origin::User,
+          steer: interrupt,
+          text,
+        },
+      )
+      .await
   }
 
   pub fn serve_tools(&self, tools: Arc<dyn ToolServer>) {
@@ -4107,12 +4114,12 @@ impl Orchestrator {
     self.0.state.subscribe()
   }
 
-  async fn steer(&self, active: RunId, run: RunId) -> Result {
+  async fn steer(&self, active: RunId, run: RunId) {
     let (session, turn) = {
       let state = self.0.state.borrow();
 
       let Some(queued) = state.runs().get(&run) else {
-        return Ok(());
+        return;
       };
 
       (
@@ -4131,14 +4138,13 @@ impl Orchestrator {
       .filter(|live| live.capabilities().contains(Capability::Steer));
 
     let (Some(session), Some(live)) = (session, live) else {
-      return self.cancel(active).await;
+      self.cancel(active).await.ok();
+      return;
     };
 
-    self.decline(session).await?;
+    self.decline(session).await;
 
     live.steer(active, turn).ok();
-
-    Ok(())
   }
 
   pub async fn stop(&self, id: RunId) -> Result {
