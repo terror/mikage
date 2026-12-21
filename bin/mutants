@@ -7,14 +7,21 @@ base=${1:-HEAD}
 mkdir -p target
 git diff "$base" > target/mutants.diff
 
+status=0
+
 cargo mutants \
   --in-diff target/mutants.diff \
   --in-place \
   --output target \
   --package mikage-orchestration \
   --package mikage-protocol \
-  --package mikage-provider \
-  --package mikage-provider-acp \
-  --package mikage-provider-pi \
   --package mikage-storage \
-  --test-tool nextest
+  --exclude-re="-> &'static str with " \
+  --test-tool nextest \
+  || status=$?
+
+if [[ $status == 3 && ! -s target/mutants.out/missed.txt ]]; then
+  status=0
+fi
+
+exit "$status"

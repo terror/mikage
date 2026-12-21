@@ -95,7 +95,7 @@ Scale rigour to risk:
 | UI behaviour or a UI flow | Update its `docs/flows.md` entry in the same commit; `just ci` and `just e2e` once at the end; `cargo check -p mikage-web --target wasm32-unknown-unknown` |
 | A flow's behaviour (server side) | Update its `docs/flows.md` entry in the same commit; add or change the test it cites; `just e2e` if client, server or protocol changed |
 | Renaming or removing a test | Update every `docs/flows.md` citation of it in the same commit |
-| `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just ci` and `just e2e`. Mutants run per batch, not per change: `just mutants BASE` on the core packages, and CI on every push to master; fix or justify survivors in a follow-up |
+| `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just ci` and `just e2e`. Mutants run per batch, not per change: `just mutants BASE` (orchestration, protocol and storage; timeouts count as caught), and CI on every push to master, not on pull requests; fix or justify survivors in a follow-up |
 | A stored type (`Event` and what it contains, `Effect`, the redb tables) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.jsonl`, add a migration to `mikage-storage/src/migrations.rs` and run `just bless` |
 | A new crate or dependency edge | Update Layers; ask first |
 

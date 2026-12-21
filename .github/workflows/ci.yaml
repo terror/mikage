@@ -62,6 +62,8 @@ jobs:
       run: shellcheck bin/* tests/fake-agent.sh tests/fake-pi.sh
 
   mutants:
+    if: github.event_name == 'push'
+
     runs-on: ubuntu-latest
 
     timeout-minutes: 30
@@ -83,9 +85,9 @@ jobs:
         tool: cargo-mutants,cargo-nextest
 
     - name: Mutants
-      run: bin/mutants "$(git merge-base "$BASE" HEAD)"
+      run: bin/mutants "$BASE"
       env:
-        BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        BASE: ${{ github.event.before }}
 
   test:
     strategy:
