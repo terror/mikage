@@ -159,7 +159,29 @@ impl Settings {
         (SettingKey::Secret { variable, .. }, _) => {
           harness.secrets.insert(variable.clone());
         }
-        _ => {}
+        (
+          SettingKey::Args { .. }
+          | SettingKey::Base { .. }
+          | SettingKey::Cleanup
+          | SettingKey::DeleteInactive
+          | SettingKey::DeleteMerged
+          | SettingKey::DeleteUnchanged
+          | SettingKey::Enabled { .. }
+          | SettingKey::Env { .. }
+          | SettingKey::Favorites { .. }
+          | SettingKey::Harness
+          | SettingKey::Hidden { .. }
+          | SettingKey::Keep
+          | SettingKey::Label { .. }
+          | SettingKey::Option { .. }
+          | SettingKey::Program { .. }
+          | SettingKey::Reprobe
+          | SettingKey::Summaries
+          | SettingKey::TextHarness
+          | SettingKey::TextModel { .. }
+          | SettingKey::Titles,
+          _,
+        ) => {}
       }
     }
 
