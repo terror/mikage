@@ -7,7 +7,7 @@ use {
     secrets::Secrets, sessions::Sessions, setup::Setup, snapshot::Snapshot,
     step_group::StepGroup, stream::Stream, streams::Streams,
     summarizing::Summarizing, summary_prompt::SummaryPrompt,
-    title_prompt::TitlePrompt, verdict::Verdict,
+    title_prompt::TitlePrompt, verdict::Verdict, worktrees::Worktrees,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -96,5 +96,6 @@ mod title_prompt;
 mod tool_server;
 mod verdict;
 mod worktree;
+mod worktrees;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

@@ -22,13 +22,11 @@ struct Inner {
   timing: Timing,
   tools: OnceLock<Arc<dyn ToolServer>>,
   waiting: Mutex<Vec<TaskId>>,
-  worktrees: tokio::sync::Mutex<()>,
+  worktrees: Worktrees,
 }
 
 impl Orchestrator {
   const ANSWER: usize = 8000;
-
-  const CHECKPOINTS: &str = "refs/mikage/checkpoints";
 
   const DATABASE: &str = "mikage.redb";
 
@@ -54,8 +52,6 @@ impl Orchestrator {
   const TITLE_TIMEOUT: Duration = Duration::from_secs(30);
 
   const WAITING: &str = "the previous run is still queued";
-
-  const WORKTREES: &str = "worktrees";
 
   const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -106,31 +102,16 @@ impl Orchestrator {
 
     let repository = Repository::open(&root).await?;
 
-    let worktrees = self.0.worktrees.lock().await;
+    let parent = match thread.parent {
+      Some(parent) => Some(self.thread(parent)?.worktree),
+      None => None,
+    };
 
-    repository.clear_worktree(&thread.worktree).await?;
-
-    let fresh = !thread.worktree.exists();
-
-    if fresh {
-      let base = match (base, thread.parent) {
-        (Some(base), _) => Some(base.to_owned()),
-        (None, Some(parent)) => {
-          Some(Repository::head(&self.thread(parent)?.worktree).await?)
-        }
-        (None, None) => None,
-      };
-
-      repository
-        .add_worktree(
-          &thread.worktree,
-          &format!("mikage/{id}"),
-          base.as_deref(),
-        )
-        .await?;
-    }
-
-    drop(worktrees);
+    let fresh = self
+      .0
+      .worktrees
+      .add(&repository, id, &thread.worktree, base, parent.as_deref())
+      .await?;
 
     if let Some(checkpoint) = checkpoint {
       Repository::restore(&thread.worktree, checkpoint).await?;
@@ -352,9 +333,10 @@ impl Orchestrator {
   }
 
   async fn checkpoint(&self, thread: ThreadId, run: RunId) -> Result {
-    let checkpoint = Repository::checkpoint(
+    let checkpoint = Worktrees::checkpoint(
       &self.thread(thread)?.worktree,
-      &format!("{}/{thread}/{run}", Self::CHECKPOINTS),
+      thread,
+      &run.to_string(),
     )
     .await?;
 
@@ -378,11 +360,8 @@ impl Orchestrator {
 
     let worktree = self.thread(thread)?.worktree;
 
-    let end = Repository::checkpoint(
-      &worktree,
-      &format!("{}/{thread}/{run}-end", Self::CHECKPOINTS),
-    )
-    .await?;
+    let end =
+      Worktrees::checkpoint(&worktree, thread, &format!("{run}-end")).await?;
 
     let files = Repository::changes(&worktree, &start, &end).await?;
 
@@ -420,14 +399,12 @@ impl Orchestrator {
 
         let size = path.as_std_path().to_owned();
 
-        let bytes = tokio::task::spawn_blocking(move || Self::size(&size))
+        let bytes = tokio::task::spawn_blocking(move || Worktrees::size(&size))
           .await
           .unwrap_or_default();
 
         if path.exists() {
-          let _worktrees = self.0.worktrees.lock().await;
-
-          repository.remove_worktree(path).await?;
+          self.0.worktrees.remove(&repository, path).await?;
         }
 
         if let Some(branch) = branch {
@@ -435,9 +412,7 @@ impl Orchestrator {
         }
 
         if found.is_none() {
-          repository
-            .delete_refs(&format!("{}/{thread}", Self::CHECKPOINTS))
-            .await?;
+          Worktrees::forget(&repository, thread).await?;
         }
 
         CleanupOutcome::Removed { bytes }
@@ -500,7 +475,8 @@ impl Orchestrator {
     }
 
     if global {
-      candidates.extend(self.orphans());
+      candidates
+        .extend(self.0.worktrees.orphans(self.0.state.borrow().threads()));
     }
 
     let mut entries = Vec::new();
@@ -1132,7 +1108,7 @@ impl Orchestrator {
     let isolated = workspace == Workspace::Worktree;
 
     let worktree = if isolated {
-      self.0.data.join(Self::WORKTREES).join(thread.to_string())
+      self.0.worktrees.path(thread)
     } else {
       worktree
     };
@@ -1629,12 +1605,13 @@ impl Orchestrator {
       return self.clean_worktree(*cleanup, id, path).await;
     }
 
+    if let Effect::DeleteWorktree { root, worktree, .. } = effect {
+      self.0.worktrees.delete(id, root, worktree).await?;
+      return Ok(Vec::new());
+    }
+
     let Ok(thread) = self.thread(id) else {
-      return if let Effect::DeleteWorktree { root, worktree, .. } = effect {
-        self.remove_worktree(id, root, worktree).await
-      } else {
-        Ok(Vec::new())
-      };
+      return Ok(Vec::new());
     };
 
     match effect {
@@ -1645,7 +1622,9 @@ impl Orchestrator {
           .add_worktree(id, &thread, base.as_deref(), checkpoint.as_deref())
           .await
       }
-      Effect::CleanWorktree { .. } => Ok(Vec::new()),
+      Effect::CleanWorktree { .. } | Effect::DeleteWorktree { .. } => {
+        Ok(Vec::new())
+      }
       Effect::CloseThread { .. } => {
         self.idle(id).await;
 
@@ -1665,17 +1644,12 @@ impl Orchestrator {
           .commit_worktree(id, &thread, message.as_deref(), *pr, *push)
           .await
       }
-      Effect::DeleteWorktree { root, worktree, .. } => {
-        self.remove_worktree(id, root, worktree).await
-      }
       Effect::RemoveWorktree { .. } => {
-        self
-          .remove_worktree(
-            id,
-            &self.project(thread.project)?.root,
-            &thread.worktree,
-          )
-          .await
+        let root = self.project(thread.project)?.root;
+
+        self.0.worktrees.delete(id, &root, &thread.worktree).await?;
+
+        Ok(Vec::new())
       }
       Effect::Rewind { checkpoint, .. } => {
         if let Some(session) = self.live(id) {
@@ -2149,7 +2123,7 @@ impl Orchestrator {
           pending: true,
           project: source.project,
           title: format!("{} fork", source.title),
-          worktree: self.0.data.join(Self::WORKTREES).join(id.to_string()),
+          worktree: self.0.worktrees.path(id),
         },
         Event::ThreadForked { id, run },
       ],
@@ -2357,7 +2331,7 @@ impl Orchestrator {
       timing,
       tools: OnceLock::new(),
       waiting: Mutex::default(),
-      worktrees: tokio::sync::Mutex::default(),
+      worktrees: Worktrees::new(data),
     }));
 
     tokio::spawn(orchestrator.clone().work());
@@ -2446,23 +2420,6 @@ impl Orchestrator {
     self.append(Event::ScratchCreated { id, root })?;
 
     Ok(id)
-  }
-
-  fn orphans(&self) -> Vec<(ThreadId, Utf8PathBuf)> {
-    let state = self.0.state.borrow();
-
-    std::fs::read_dir(self.0.data.join(Self::WORKTREES))
-      .into_iter()
-      .flatten()
-      .flatten()
-      .filter_map(|entry| {
-        let path = Utf8PathBuf::try_from(entry.path()).ok()?;
-
-        let thread = path.file_name()?.parse::<ThreadId>().ok()?;
-
-        (!state.threads().contains_key(&thread)).then_some((thread, path))
-      })
-      .collect()
   }
 
   pub fn pause_automation(&self, id: AutomationId) -> Result {
@@ -3102,42 +3059,6 @@ impl Orchestrator {
     })
   }
 
-  async fn remove_worktree(
-    &self,
-    id: ThreadId,
-    root: &Utf8Path,
-    worktree: &Utf8Path,
-  ) -> Result<Vec<Event>> {
-    let repository = Repository::open(root).await?;
-
-    if worktree.exists() {
-      let unsaved = if Repository::dirty(worktree).await? {
-        Some("uncommitted changes")
-      } else {
-        Repository::stranded(worktree).await?
-      };
-
-      if let Some(unsaved) = unsaved {
-        eprintln!(
-          "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
-        );
-        return Ok(Vec::new());
-      }
-
-      let _worktrees = self.0.worktrees.lock().await;
-
-      repository.remove_worktree(worktree).await?;
-    } else {
-      repository.clear_worktree(worktree).await?;
-    }
-
-    repository
-      .delete_refs(&format!("{}/{id}", Self::CHECKPOINTS))
-      .await?;
-
-    Ok(Vec::new())
-  }
-
   pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
     self.append(Event::ThreadRenamed {
       id,
@@ -3612,23 +3533,6 @@ impl Orchestrator {
     });
 
     Ok(())
-  }
-
-  fn size(path: &std::path::Path) -> u64 {
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
-      return 0;
-    };
-
-    if !metadata.is_dir() {
-      return metadata.len();
-    }
-
-    std::fs::read_dir(path)
-      .into_iter()
-      .flatten()
-      .flatten()
-      .map(|entry| Self::size(&entry.path()))
-      .sum()
   }
 
   fn skip(
@@ -4347,7 +4251,7 @@ impl Orchestrator {
           pending: true,
           project,
           title: title.into(),
-          worktree: self.0.data.join(Self::WORKTREES).join(id.to_string()),
+          worktree: self.0.worktrees.path(id),
         }],
         ..Commit::default()
       },
