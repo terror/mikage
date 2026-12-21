@@ -5,11 +5,11 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     return PopupMenu::new();
   };
 
-  let (pin, settle, rename) = match (place, thread.pinned) {
-    (Place::Header, false) => ("Pin thread", "Settle thread", "Rename thread"),
-    (Place::Header, true) => ("Unpin thread", "Settle thread", "Rename thread"),
-    (Place::Sidebar, false) => ("Pin", "Settle", "Rename…"),
-    (Place::Sidebar, true) => ("Unpin", "Settle", "Rename…"),
+  let (pin, rename) = match (place, thread.pinned) {
+    (Place::Header, false) => ("Pin thread", "Rename thread"),
+    (Place::Header, true) => ("Unpin thread", "Rename thread"),
+    (Place::Sidebar, false) => ("Pin", "Rename…"),
+    (Place::Sidebar, true) => ("Unpin", "Rename…"),
   };
 
   let (snooze, wake, archive, delete) = match (place, thread.archived) {
@@ -47,6 +47,13 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
   let open = thread.state == ThreadState::Open;
 
+  let settle = match (place, open) {
+    (Place::Header, false) => ("unsettle", "Un-settle thread"),
+    (Place::Header, true) => ("settle", "Settle thread"),
+    (Place::Sidebar, false) => ("unsettle", "Un-settle"),
+    (Place::Sidebar, true) => ("settle", "Settle"),
+  };
+
   if open {
     first
       .push(PopupItem::new("pin", pin).key_equivalent(shortcut("mod+shift+p")));
@@ -60,18 +67,12 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     (true, None) => menu.submenu(snooze, triage::snooze_menu(unix_ms())),
   };
 
-  let menu = if open {
-    menu
-      .item(
-        PopupItem::new("settle", settle)
-          .key_equivalent(shortcut("mod+shift+s")),
-      )
-      .separator()
-  } else if place == Place::Header {
-    menu.separator()
-  } else {
-    menu
-  };
+  let menu = menu
+    .item(
+      PopupItem::new(settle.0, settle.1)
+        .key_equivalent(shortcut("mod+shift+s")),
+    )
+    .separator();
 
   let copy = PopupMenu::new().item(PopupItem::new("thread-id", "Thread ID"));
 
@@ -147,6 +148,7 @@ pub(crate) fn pick(
     "rename" => s.rename(id, place, tx),
     "settle" => s.close(id),
     "thread-id" => tx.copy(id.to_string()),
+    "unsettle" => s.reopen(id),
     "wake" => s.snooze(id, None),
     picked => {
       if let Some(until) = triage::snooze(picked) {

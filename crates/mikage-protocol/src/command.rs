@@ -112,6 +112,9 @@ pub enum Command {
     thread: ThreadId,
     title: String,
   },
+  ReopenThread {
+    thread: ThreadId,
+  },
   Resolve {
     approval: ApprovalId,
     response: ApprovalResponse,

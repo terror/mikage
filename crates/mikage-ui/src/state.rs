@@ -2512,6 +2512,10 @@ impl State {
     tx.focus_when_shown("rename", true);
   }
 
+  pub(crate) fn reopen(&mut self, thread: ThreadId) {
+    self.request(Request::Reopen(thread));
+  }
+
   fn request(&mut self, request: Request) -> bool {
     let Some(connection) = &self.connection else {
       if !self.offline() {

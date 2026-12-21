@@ -325,6 +325,13 @@ fn lifecycle() {
     server.thread(&["list"]),
     format!("{thread}  closed   foo\n")
   );
+
+  server.thread(&["reopen", &thread]);
+
+  assert_eq!(
+    server.thread(&["list"]),
+    format!("{thread}  idle     foo\n")
+  );
 }
 
 #[test]

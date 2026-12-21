@@ -410,6 +410,10 @@ impl Client {
     self.done(Command::RenameThread { thread, title }).await
   }
 
+  pub async fn reopen_thread(&self, thread: ThreadId) -> Result {
+    self.done(Command::ReopenThread { thread }).await
+  }
+
   async fn request<T>(
     &self,
     message: impl FnOnce(u64) -> ClientMessage,

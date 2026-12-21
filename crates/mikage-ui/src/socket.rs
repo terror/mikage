@@ -153,6 +153,7 @@ impl Socket {
       Request::Rename { thread, title } => {
         client.rename_thread(thread, title).await?;
       }
+      Request::Reopen(thread) => client.reopen_thread(thread).await?,
       Request::Resolve { approval, response } => {
         client.resolve(approval, response).await?;
       }

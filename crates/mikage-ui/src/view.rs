@@ -2764,6 +2764,61 @@ mod tests {
   }
 
   #[test]
+  fn unsettle() {
+    let mut state = State::new();
+
+    scene::settled(&mut state);
+
+    let requests = state::tests::recorded(&mut state);
+
+    let (thread, _) = state.recent(Shelf::Settled)[0];
+
+    state.select(Selection::Thread(thread));
+
+    assert!(key(&mut state, Key::Command('s'), true, true));
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, &format!("unsettle-{thread}"));
+
+    let (x, y) = runtime.find(&format!("thread-{thread}")).unwrap();
+
+    runtime.secondary_down(x, y);
+
+    runtime.secondary_up(x, y);
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(
+      runtime
+        .popup_menu()
+        .unwrap()
+        .entries()
+        .iter()
+        .map(|entry| match entry {
+          PopupEntry::Item(item) => item.title().to_owned(),
+          PopupEntry::Submenu { title, .. } => title.clone(),
+          _ => "-".into(),
+        })
+        .collect::<Vec<String>>(),
+      [
+        "Un-settle",
+        "-",
+        "Rename…",
+        "-",
+        "Copy other",
+        "-",
+        "Archive",
+        "Delete…",
+      ],
+    );
+
+    runtime.resolve_popup(Some("unsettle")).unwrap();
+
+    assert_eq!(*requests.lock().unwrap(), vec![Request::Reopen(thread); 3]);
+  }
+
+  #[test]
   fn fold() {
     let mut state = State::new();
 

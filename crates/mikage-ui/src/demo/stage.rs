@@ -472,6 +472,7 @@ impl Stage {
       Request::Probe(harness) => self.probe(harness.as_ref(), now),
       Request::Remove(project) => self.remove(project, now),
       Request::Rename { thread, title } => self.rename(thread, title, now),
+      Request::Reopen(thread) => self.reopen(thread, now),
       Request::Resolve { approval, response } => {
         return self.resolve(approval, response, now);
       }

@@ -13,6 +13,7 @@ mod new;
 mod pin;
 mod pr;
 mod rename;
+mod reopen;
 mod rewind;
 mod send;
 mod show;
@@ -68,6 +69,8 @@ enum Action {
   Pr(pr::Pr),
   #[command(about = "Rename <THREAD> to <TITLE>")]
   Rename(rename::Rename),
+  #[command(about = "Reopen <THREAD> and restore its worktree")]
+  Reopen(reopen::Reopen),
   #[command(about = "Rewind <THREAD> to before <RUN> and print <RUN>'s prompt")]
   Rewind(rewind::Rewind),
   #[command(about = "Send a prompt to <THREAD>")]
@@ -104,6 +107,7 @@ impl Threads {
       Action::Pin(pin) => pin.run(remote).await,
       Action::Pr(pr) => pr.run(remote).await,
       Action::Rename(rename) => rename.run(remote).await,
+      Action::Reopen(reopen) => reopen.run(remote).await,
       Action::Rewind(rewind) => rewind.run(remote).await,
       Action::Send(send) => send.run(remote).await,
       Action::Show(show) => show.run(remote).await,
