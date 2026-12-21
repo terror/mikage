@@ -575,10 +575,10 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Custom worktree layout (worktreeLayout create/remove)** (niche). Not supported.
 - `missing` **Layout command approval dialog** (niche). Not supported.
 - `missing` **Project Worktree layout settings** (niche). Not supported.
-- `partial` **Worktree cleanup rules (Settings → Worktrees → Cleanup)** (common). Delete merged, inactive (days) and unchanged worktrees, with Inherit/Off/Custom per project, as server settings (`worktree.cleanup`). Missing: the Settings → Worktrees page, "Delete worktrees with deleted threads" and "Delete settled worktrees" (deleting or settling a thread already removes its worktree).
+- `partial` **Worktree cleanup rules (Settings → Worktrees → Cleanup)** (common). Delete merged, inactive (days) and unchanged worktrees, with Inherit/Off/Custom per project, on Settings → Worktrees (`app.settings.worktrees`, `worktree.cleanup`). Missing: "Delete worktrees with deleted threads" and "Delete settled worktrees" (deleting or settling a thread already removes its worktree).
 - `done` **Keep worktrees with local changes** (common). Settling keeps a worktree with uncommitted changes (`worktree.remove`); cleanup follows `worktree.keep`: uncommitted changes, edited tracked files or any local files except `node_modules` (`worktree.cleanup`).
 - `partial` **Cleanup engine behavior** (common). Cleanup runs at startup, hourly and on demand through the effect outbox, never touching shared worktrees, threads with a running session or pending work, or worktrees with local changes (`worktree.cleanup`). Different: orphan worktrees under `DATA/worktrees` are removed, not only listed. Missing: runs on settings changes and on deletes, the 60 s settle grace and the 200-entry cap.
-- `partial` **Delete now / Last run** (common). `cleanup` and `mikage cleanup` (`cli.cleanup`) run it and report `N removed, N kept[, N failed]` and the bytes recovered; the last run is in the log. Missing: the button and Last run section in the app.
+- `done` **Delete now / Last run** (common). Settings → Worktrees → Cleanup now (`app.settings.worktrees`), `cleanup` and `mikage cleanup` (`cli.cleanup`) run it and report `N removed, N kept[, N failed]` and the bytes recovered. Different: the button is on the Worktrees page, and Last run reports worktrees only.
 - `partial` **Deleting a thread that owns a worktree** (core). Deleting a thread queues removing its worktree, keeping it when an open thread shares it or it has uncommitted changes, and keeping the branch (orchestrator.rs `delete_thread`, `thread.delete`). Missing: the "Delete the worktree too?" confirm, keeping the worktree by choice.
 - `done` **Archiving a thread with a worktree** (common). Archiving keeps the worktree and sessions as they are (`thread.archive`).
 - `missing` **Missing worktree recreation and "Workspace folder missing"** (common). A missing worktree is only re-added when its `AddWorktree` effect runs again (orchestrator.rs); nothing checks before a turn starts, so a send to a thread whose folder vanished starts the agent in a missing directory, and `diff` returns no files (orchestrator.rs). No "Workspace folder missing" warning.
@@ -1136,7 +1136,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `partial` **Start new worktrees from remote** (common). A thread can start from any branch, tag or commit, including remote branches offered by the branch picker (`thread.create`, `app.composer.branch`). Missing: fetching and defaulting to the base branch's tracked remote, and the switch.
 - `missing` **Worktree submodules** (niche). `git worktree add` does not populate submodules.
 - `partial` **Worktree branch naming** (common). Every branch is `mikage/THREAD` (`crates/mikage-orchestration/src/orchestrator.rs`). Missing: a custom prefix, semantic names from the first message, and custom instructions.
-- `partial` **Worktree cleanup rules** (core). Settling a thread removes its worktree unless another open thread shares it or it has uncommitted changes, keeping the branch (`thread.close`, `worktree.remove`). Merged, inactive and unchanged rules with project overrides and a keep setting run hourly and on demand (`worktree.cleanup`). Missing: the settings page, the deleted-threads and settled-after-N-days rules.
+- `partial` **Worktree cleanup rules** (core). Settling a thread removes its worktree unless another open thread shares it or it has uncommitted changes, keeping the branch (`thread.close`, `worktree.remove`). Merged, inactive and unchanged rules with project overrides and a keep setting run hourly and on demand (`worktree.cleanup`), set on Settings → Worktrees (`app.settings.worktrees`). Missing: the deleted-threads and settled-after-N-days rules.
 - `missing` **Fast worktree checkout** (niche). Plain `git worktree add`.
 
 ### Scheduled tasks
@@ -1177,7 +1177,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Background activity** (niche). Probes run once at startup and after a non-ready session; no power policy.
 - `missing` **Keep awake while agents work** (common). Nothing holds a sleep assertion.
 - `missing` **Artifacts and logs retention** (niche). Session logs in `DIR/logs` are never deleted (`server.logs`).
-- `partial` **Cleanup now** (niche). Worktree cleanup has `mikage cleanup` (`cli.cleanup`); storage (logs) has none.
+- `partial` **Cleanup now** (niche). Worktree cleanup has Delete now (`app.settings.worktrees`) and `mikage cleanup` (`cli.cleanup`); storage (logs) has none.
 - `partial` **Diagnostics** (common). Per-session agent stderr in `DIR/logs/SESSION.log` and server stderr in `DIR/serve.log` (`server.logs`); failures appear in the banner (`app.errors`). Missing: a Diagnostics page with resource monitor, process table, live logs, recent failures and trace export.
 
 ### Labs

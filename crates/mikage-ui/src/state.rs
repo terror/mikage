@@ -25,6 +25,7 @@ pub(crate) struct State {
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
+  pub(crate) cleanup_days: Option<TextEdit>,
   pub(crate) closing: Option<u32>,
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) commit_message: TextEdit,
@@ -636,6 +637,10 @@ impl State {
     }
 
     self.configure(option, value);
+  }
+
+  pub(crate) fn cleanup(&mut self) {
+    self.request(Request::Cleanup);
   }
 
   pub(crate) fn clear_terminal(&mut self, id: u32) {
@@ -1676,6 +1681,7 @@ impl State {
       builtins: Vec::new(),
       checked: None,
       choice: Highlight::default(),
+      cleanup_days: None,
       closing: None,
       collapsed_projects: BTreeSet::new(),
       commit_message: TextEdit::default(),

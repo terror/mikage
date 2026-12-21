@@ -305,3 +305,21 @@ fn transcript() {
 
   assert_eq!(tree.transcript(), ["baz", "bar"]);
 }
+
+#[test]
+#[ignore = "drives the desktop app; run with `just e2e`"]
+fn worktrees() {
+  let server = Server::new();
+
+  let tree = server.ui(
+    &UiScript::new()
+      .tap("settings")
+      .tap("settings-worktrees")
+      .tap("worktree.delete-unchanged")
+      .tap("cleanup-now")
+      .hover("cleanup-summary")
+      .wait(5),
+  );
+
+  assert_eq!(tree.texts("cleanup-summary"), ["0 removed, 0 kept"]);
+}

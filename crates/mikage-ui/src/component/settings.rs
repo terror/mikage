@@ -350,6 +350,7 @@ pub(crate) fn settings(
   theme: &Theme,
   width: f32,
   height: f32,
+  now: i64,
 ) -> Option<El> {
   let pane = s.settings?;
 
@@ -438,6 +439,7 @@ pub(crate) fn settings(
     Pane::Keybindings => keybindings(theme),
     Pane::Providers => providers::providers(s, theme),
     Pane::Threads => threads::threads(s, theme),
+    Pane::Worktrees => worktrees::worktrees(s, theme, now),
   };
 
   let (inset, corner) = if narrow {

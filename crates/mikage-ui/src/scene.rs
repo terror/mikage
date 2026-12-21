@@ -180,6 +180,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("usage-empty", |s| detached(s, usage_empty)),
   ("usage-limits", |s| detached(s, usage_limits)),
   ("worklog", |s| detached(s, worklog)),
+  ("worktrees", |s| detached(s, worktrees)),
 ];
 
 const SECOND: i64 = 1000;
@@ -3456,4 +3457,63 @@ pub(crate) fn worklog(s: &mut State) {
   s.expanded.insert(format!("run-{run}/fold"));
 
   s.expanded.insert(format!("run-{run}/group-0"));
+}
+
+pub(crate) fn worktrees(s: &mut State) {
+  demo(s);
+
+  for (key, value) in [
+    (SettingKey::DeleteMerged, SettingValue::Bool(true)),
+    (SettingKey::DeleteInactive, SettingValue::Integer(14)),
+  ] {
+    apply(
+      s,
+      &Event::SettingChanged {
+        key,
+        scope: mikage_protocol::Scope::Global,
+        value: Some(value),
+      },
+    );
+  }
+
+  let id = CleanupId::generate();
+
+  let threads = [
+    ThreadId::generate(),
+    ThreadId::generate(),
+    ThreadId::generate(),
+  ];
+
+  apply(
+    s,
+    &Event::CleanupStarted {
+      entries: Vec::new(),
+      id,
+      threads: threads.to_vec(),
+    },
+  );
+
+  for (thread, outcome) in threads.into_iter().zip([
+    CleanupOutcome::Removed {
+      bytes: 1_840_000_000,
+    },
+    CleanupOutcome::Removed { bytes: 412_000_000 },
+    CleanupOutcome::Kept {
+      reason: "has local changes".into(),
+    },
+  ]) {
+    apply(
+      s,
+      &Event::WorktreeCleaned {
+        cleanup: id,
+        entry: CleanupEntry {
+          outcome,
+          path: format!("/worktrees/{thread}").into(),
+          thread,
+        },
+      },
+    );
+  }
+
+  s.settings = Some(Pane::Worktrees);
 }

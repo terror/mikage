@@ -4218,7 +4218,8 @@ Behaviour:
   `settings-dialog` over `settings-scrim`, 40 in from the top and bottom
   and at most 1280 wide, centred with at least 40 on each side: a nav
   (`settings-general`, `settings-appearance`, `settings-keybindings`,
-  `settings-providers`, `settings-threads`, `settings-archive`) beside `settings-header`
+  `settings-providers`, `settings-threads`, `settings-worktrees`,
+  `settings-archive`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
@@ -4361,6 +4362,37 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::providers` (adding, the id check, the
   switch, reset and remove)
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
+
+**`app.settings.worktrees`** Choose worktree cleanup rules and run cleanup.
+
+Behaviour:
+
+- `settings-worktrees` (`Worktrees`) opens `Cleanup`: `worktrees-scope` picks
+  All projects or one project, each change sending `configure-settings` for
+  that scope (`settings.configure`, `worktree.cleanup`). Under a project,
+  `worktree-cleanup` (`Automatic worktree cleanup`) picks Inherit (clears
+  `worktree.cleanup`), Off or Custom; the rules show for All projects and for
+  Custom.
+- The rules: switches `worktree.delete-merged` and `worktree.delete-unchanged`;
+  `delete-inactive` reads `Off` until switched on, which starts at 8 days, and
+  then `delete-inactive-days` takes 1 to 3650, saved on Return or when it loses
+  focus (anything else is dropped); `worktree-keep` picks Uncommitted changes,
+  Edited tracked files or Any local files, its description under the title.
+- `Cleanup now`: `cleanup-now` (`Delete now`) sends `cleanup` (`cli.cleanup`)
+  and reads `Deleting…` while it runs. With no rule on for any project it is
+  dimmed, does nothing and reads `Turn on a cleanup rule to use this.`
+  `Last run` reads `Last run WHEN. SIZE recovered.` with `cleanup-summary`
+  (`N removed, N kept[, N failed]`), or `Cleanup hasn't run yet.`
+- The demo removes every settled or archived thread's worktree.
+
+Verify: `--scene worktrees`; UI script: tap `settings`, `settings-worktrees`,
+`worktree.delete-unchanged`, `cleanup-now`; `cleanup-summary` reads `0
+removed, 0 kept`.
+
+Coverage:
+
+- `tests/ui.rs::worktrees`
+- `crates/mikage-protocol/src/state/tests.rs::rules`
 
 **`app.usage`** See the usage harnesses report.
 

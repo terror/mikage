@@ -8,15 +8,17 @@ pub(crate) enum Pane {
   Keybindings,
   Providers,
   Threads,
+  Worktrees,
 }
 
 impl Pane {
-  pub(crate) const ALL: [Self; 6] = [
+  pub(crate) const ALL: [Self; 7] = [
     Self::General,
     Self::Appearance,
     Self::Keybindings,
     Self::Providers,
     Self::Threads,
+    Self::Worktrees,
     Self::Archive,
   ];
 
@@ -28,6 +30,7 @@ impl Pane {
       Self::Keybindings => &component::glyph::KEYBOARD,
       Self::Providers => &component::glyph::TERMINAL_SQUARE,
       Self::Threads => &component::glyph::COMPOSE,
+      Self::Worktrees => &component::glyph::BRANCH,
     }
   }
 
@@ -39,6 +42,7 @@ impl Pane {
       Self::Keybindings => "Keybindings",
       Self::Providers => "Providers",
       Self::Threads => "Threads",
+      Self::Worktrees => "Worktrees",
     }
   }
 
@@ -50,6 +54,7 @@ impl Pane {
       Self::Keybindings => "Keyboard shortcuts",
       Self::Providers => "Coding agents",
       Self::Threads => "New threads",
+      Self::Worktrees => "Cleanup",
     }
   }
 }
