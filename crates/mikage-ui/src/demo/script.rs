@@ -662,8 +662,12 @@ pub(crate) fn pull_request() -> PullRequest {
 }
 
 pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
-  let harnesses = ["claude-code", "codex", "pi"]
-    .map(|harness| harness.parse::<HarnessName>().unwrap());
+  let builtins = builtins();
+
+  let harnesses = builtins
+    .iter()
+    .map(|harness| harness.name.clone())
+    .collect::<Vec<HarnessName>>();
 
   for harness in &harnesses {
     stage.emit(
@@ -683,18 +687,7 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
     );
   }
 
-  stage.outbox.send(Message::Harnesses(
-    harnesses
-      .iter()
-      .zip(["Claude", "Codex", "Pi"])
-      .map(|(name, label)| HarnessInfo {
-        builtin: true,
-        label: label.into(),
-        program: name.to_string(),
-        ..HarnessInfo::local(name.clone())
-      })
-      .collect(),
-  ));
+  stage.outbox.send(Message::Harnesses(builtins));
 
   let site = project(stage, "site", now - 30 * 24 * HOUR);
 
@@ -1402,4 +1395,15 @@ pub(crate) fn worktree(title: &str) -> Utf8PathBuf {
     title.to_lowercase().replace(' ', "-")
   )
   .into()
+}
+
+pub(crate) fn builtins() -> Vec<HarnessInfo> {
+  [("claude-code", "Claude"), ("codex", "Codex"), ("pi", "Pi")]
+    .map(|(name, label)| HarnessInfo {
+      builtin: true,
+      label: label.into(),
+      program: name.into(),
+      ..HarnessInfo::local(name.parse().unwrap())
+    })
+    .into()
 }
