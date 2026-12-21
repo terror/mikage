@@ -7,7 +7,7 @@
   <key>CFBundleDisplayName</key>
   <string>mikage</string>
   <key>CFBundleExecutable</key>
-  <string>mikage-ui</string>
+  <string>mikage-desktop</string>
   <key>CFBundleIconFile</key>
   <string>Mikage</string>
   <key>CFBundleIdentifier</key>

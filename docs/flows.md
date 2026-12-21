@@ -51,11 +51,11 @@ Verification layers
    drives it with the `mikage` CLI. It sets `MIKAGE_HARNESSES` to a
    `harnesses.toml` that points every built-in harness, and its `text`
    command, at the fake agent.
-3. **UI script**: the desktop app run headlessly, `mikage-ui --realtime --script
+3. **UI script**: the desktop app run headlessly, `mikage-desktop --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
    `--tree` output with `Tree::texts(KEY)`. These tests are `#[ignore]`d because
-   they are slow; run them locally with `just e2e`, which builds `mikage-ui`
+   they are slow; run them locally with `just e2e`, which builds `mikage-desktop`
    first. They do not run in CI.
 
 ### Fake agent
@@ -146,14 +146,14 @@ error: MESSAGE`.
 The app connects to `MIKAGE_ADDRESS` (default `127.0.0.1:7271`) using the token
 in `MIKAGE_DATA` (default the platform data directory joined with `mikage`). It
 keeps a server whose `hello` build matches the modification time of the
-`mikage` binary next to `mikage-ui`. A server of another build that the app
+`mikage` binary next to `mikage-desktop`. A server of another build that the app
 started itself is shut down and replaced by
 `mikage --data $MIKAGE_DATA serve --address $MIKAGE_ADDRESS`; one started by
 hand is left running behind a notice (see `app.connect`). Start the server from
 the same `target` directory, or let the app start it:
 
 ```sh
-MIKAGE_DATA=$DATA MIKAGE_ADDRESS=$ADDR target/debug/mikage-ui \
+MIKAGE_DATA=$DATA MIKAGE_ADDRESS=$ADDR target/debug/mikage-desktop \
   --realtime --script flow.json --tree flow.tree.json --video flow.mp4
 ```
 
@@ -3113,7 +3113,7 @@ Coverage:
 Desktop app
 -----------
 
-The desktop app, `mikage-ui`, is a client of the same protocol. Its surfaces
+The desktop app, `mikage-desktop`, is a client of the same protocol. Its surfaces
 follow the [design system](design/README.md) and are compared with the
 reference app in [parity.md](parity.md); the entries below list the behaviour
 it guarantees. Element keys are given in backticks; `ID` stands for a thread, run
@@ -3126,7 +3126,7 @@ Behaviour:
 
 - The app reads `MIKAGE_DATA/token` and connects to `MIKAGE_ADDRESS`. If a
   server answers and its `hello` build (`server.auth`) matches the fingerprint
-  of the `mikage` binary next to `mikage-ui` (or that binary is missing), the
+  of the `mikage` binary next to `mikage-desktop` (or that binary is missing), the
   app uses it.
 - If the build differs and the app started that server (its `hello` pid is the
   one in `DATA/serve.pid`, which the app writes whenever it starts a server),
@@ -3170,7 +3170,7 @@ mikage…`, and the final dump shows `hero`; `--scene loading` shows the
 status line. Against a
 `$DATA/mikage.redb` written by a newer mikage, the banner names the schema
 version within a second and the footer shows `Not connected`. Start
-`serve` by hand, `touch` the `mikage` binary next to `mikage-ui` and open the
+`serve` by hand, `touch` the `mikage` binary next to `mikage-desktop` and open the
 app: the banner shows the older-build notice and the server keeps running.
 
 Coverage:
@@ -3357,7 +3357,7 @@ Behaviour:
 - Touch input is Rune's: a tap is a click, a pan scrolls with momentum, and a
   tap on the composer focuses it and raises the on-screen keyboard.
 
-Verify: `mikage-ui --scene demo --size 393x852` and `--scene sheet` show
+Verify: `mikage-desktop --scene demo --size 393x852` and `--scene sheet` show
 the phone layout; on the site, open the demo in a phone-sized browser.
 
 Coverage:

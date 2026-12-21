@@ -1,0 +1,23 @@
+[package]
+name = "mikage-desktop"
+authors.workspace = true
+description = "The mikage desktop app"
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "mikage-desktop"
+path = "src/main.rs"
+test = false
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+mikage-ui.workspace = true

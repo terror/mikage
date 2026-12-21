@@ -22,7 +22,8 @@ Map
 | `crates/mikage-prompts` | Every prompt mikage sends to a model or agent, as minijinja templates. |
 | `crates/mikage-mcp`, `crates/mikage-tools` | The MCP listener with per-session tokens, and the tools agents call. |
 | `crates/mikage-server`, `crates/mikage-client` | The WebSocket transport: bearer token, build handshake, subscribe from a sequence. |
-| `crates/mikage-ui` | The Rune desktop app. Every server call goes through `State::request` and a `Remote`: `socket.rs` (the WebSocket client) natively, or `demo/` (a scripted in-memory server, also on `MIKAGE_DEMO=1`). |
+| `crates/mikage-ui` | The Rune app, shared by the desktop and web builds. Every server call goes through `State::request` and a `Remote`: `socket.rs` (the WebSocket client) natively, or `demo/` (a scripted in-memory server, also on `MIKAGE_DEMO=1`). |
+| `crates/mikage-desktop` | The desktop build of the app: the `mikage-desktop` binary and its `Info.plist`. |
 | `crates/mikage-web` | The browser build of the app against the demo `Remote`, built by `just web-demo` into `www/public/demo`. |
 | `crates/mikage-changelog` | Links `(#N)` pull request references in `CHANGELOG.md` to the pull request and its author. Standalone, unpublished, no mikage dependencies. |
 | `src/` | The `mikage` binary and composition root: `Drivers`, `Tools`, subcommands. The built-in harnesses are in `harnesses.toml`. |
@@ -41,7 +42,7 @@ protocol, provider <- provider-acp, provider-pi
 protocol, provider, storage, prompts <- orchestration
 protocol, orchestration <- server
 protocol, orchestration, prompts, mcp <- tools
-protocol, prompts, client <- ui <- web
+protocol, prompts, client <- ui <- desktop, web
 ```
 
 The root binary wires everything. Orchestration's `fixture` feature adds

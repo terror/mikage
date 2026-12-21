@@ -54,13 +54,13 @@ jobs:
 
     - name: Smoke Test
       if: ${{ runner.os == 'Linux' }}
-      run: docker run --rm --volume "$PWD/dist:/dist:ro" ubuntu:20.04 sh -c 'cd /dist/*/ && ./mikage --version && ./mikage-ui --version'
+      run: docker run --rm --volume "$PWD/dist:/dist:ro" ubuntu:20.04 sh -c 'cd /dist/*/ && ./mikage --version && ./mikage-desktop --version'
 
     - name: Smoke Test
       if: ${{ runner.os == 'macOS' }}
       run: |
         dist/dmg/Mikage.app/Contents/MacOS/mikage --version
-        dist/dmg/Mikage.app/Contents/MacOS/mikage-ui --version
+        dist/dmg/Mikage.app/Contents/MacOS/mikage-desktop --version
         codesign --verify --strict dist/dmg/Mikage.app
 
     - uses: actions/upload-artifact@v7.0.2
