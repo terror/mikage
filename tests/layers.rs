@@ -85,6 +85,7 @@ fn layers() {
       "client -> orchestration (dev, fixture)",
       "client -> protocol",
       "client -> server (dev)",
+      "desktop -> ui",
       "mcp -> protocol",
       "mikage -> client",
       "mikage -> mcp",

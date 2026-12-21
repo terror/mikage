@@ -2371,6 +2371,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mikage-desktop"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "mikage-ui",
+]
+
+[[package]]
 name = "mikage-mcp"
 version = "0.1.0"
 dependencies = [

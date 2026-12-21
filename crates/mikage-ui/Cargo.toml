@@ -1,7 +1,7 @@
 [package]
 name = "mikage-ui"
 authors.workspace = true
-description = "The mikage desktop app"
+description = "The mikage app's interface, shared by the desktop and web builds"
 edition.workspace = true
 homepage.workspace = true
 license.workspace = true
@@ -9,11 +9,6 @@ publish = false
 repository.workspace = true
 rust-version.workspace = true
 version.workspace = true
-
-[[bin]]
-name = "mikage-ui"
-path = "src/main.rs"
-test = false
 
 [lints]
 workspace = true

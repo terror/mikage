@@ -16,7 +16,7 @@ echo "Building mikage..."
 
 case $TARGET in
   *-apple-darwin)
-    MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw crates/mikage-ui/assets/Info.plist)
+    MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw crates/mikage-desktop/assets/Info.plist)
     export MACOSX_DEPLOYMENT_TARGET
     BUILD=(build --target "$TARGET")
     ;;
@@ -26,7 +26,7 @@ case $TARGET in
 esac
 
 RUSTFLAGS="--deny warnings" \
-  cargo "${BUILD[@]}" --bins --locked --package mikage --package mikage-ui --profile dist
+  cargo "${BUILD[@]}" --bins --locked --package mikage --package mikage-desktop --profile dist
 
 BINARIES=target/$TARGET/dist
 
@@ -52,11 +52,11 @@ case $TARGET in
 
     mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-    cp "$BINARIES/mikage" "$BINARIES/mikage-ui" "$APP/Contents/MacOS"
+    cp "$BINARIES/mikage" "$BINARIES/mikage-desktop" "$APP/Contents/MacOS"
 
     CRATE_VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
 
-    cp crates/mikage-ui/assets/Info.plist "$APP/Contents"
+    cp crates/mikage-desktop/assets/Info.plist "$APP/Contents"
     plutil -replace CFBundleShortVersionString -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
 
@@ -73,7 +73,7 @@ case $TARGET in
     diskutil image create from --format UDZO --volumeName Mikage "$DIST/dmg" "$DIST/$ARCHIVE.dmg"
     ;;
   *-linux-gnu)
-    cp "$BINARIES/mikage" "$BINARIES/mikage-ui" "$DIST/$ARCHIVE"
+    cp "$BINARIES/mikage" "$BINARIES/mikage-desktop" "$DIST/$ARCHIVE"
     ;;
 esac
 

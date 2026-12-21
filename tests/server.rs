@@ -57,9 +57,9 @@ impl Server {
 
   pub(crate) fn launch(&self, script: &UiScript) -> (Child, PathBuf) {
     let ui =
-      Path::new(env!("CARGO_BIN_EXE_mikage")).with_file_name("mikage-ui");
+      Path::new(env!("CARGO_BIN_EXE_mikage")).with_file_name("mikage-desktop");
 
-    assert!(ui.exists(), "build mikage-ui first with `just e2e`");
+    assert!(ui.exists(), "build mikage-desktop first with `just e2e`");
 
     let path = self.log.with_file_name("script.json");
 

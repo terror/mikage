@@ -1345,7 +1345,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 ### Packaging, install, updates and background service
 
 - `missing` **CLI install scripts and npx** (core). No releases: CI builds and tests only (.github/workflows/ci.yaml); users build from source.
-- `missing` **Desktop installers** (core). No app bundle, DMG or packages; `just app` runs `target/debug/mikage-ui` with `mikage` beside it in `target/debug/mikage.app`.
+- `missing` **Desktop installers** (core). No app bundle, DMG or packages; `just app` runs `target/debug/mikage-desktop` with `mikage` beside it in `target/debug/mikage.app`.
 - `missing` **Background service** (core). The server runs only as the app's child process or by hand (`app.connect`, `server.serve`). The app already attaches to a same-build server, so a service fits without UI changes.
 - `missing` **OOM protection (Linux)** (niche). None.
 - `missing` **Self-update** (core). None. The app replacing a server of another build that it started, and naming which side to update otherwise (`app.connect`), handles local version skew only.

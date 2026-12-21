@@ -5,8 +5,8 @@ set -euo pipefail
 usage='usage: screenshot live [OUT] [SIZE] [SCALE] | readme [OUT] [THEME]'
 
 snap() {
-  cargo build --quiet --package mikage-ui
-  MIKAGE_CONFIG=$tmp target/debug/mikage-ui --at 1 "$@" > /dev/null 2>&1
+  cargo build --quiet --package mikage-desktop
+  MIKAGE_CONFIG=$tmp target/debug/mikage-desktop --at 1 "$@" > /dev/null 2>&1
 }
 
 live() {

@@ -42,7 +42,7 @@ pub(crate) enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
-  #[snafu(display("failed to locate the mikage-ui executable"))]
+  #[snafu(display("failed to locate the mikage-desktop executable"))]
   CurrentExe {
     backtrace: Option<Backtrace>,
     source: io::Error,
