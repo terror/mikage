@@ -13,6 +13,8 @@ pub enum ToolError {
   ModeAboveSession { ceiling: String, mode: String },
   #[snafu(transparent)]
   Orchestrator { source: mikage_orchestration::Error },
+  #[snafu(display("setting `{key}` needs a person's approval"))]
+  SettingApproval { key: SettingKey },
   #[snafu(display("setting `{key}` must be {kind}, not `{value}`"))]
   SettingInvalid {
     key: SettingKey,

@@ -108,7 +108,7 @@ Three surfaces, one path
   sources; `configure {changes, reason}` returns `applied` or
   `{approval: ID}`. Today `list_settings` and `configure_settings`
   (flows `mcp.list_settings`, `mcp.configure_settings`) refuse `Owner`
-  keys and apply `Ask` keys directly until C5. The schema stays out of the instructions to keep tool
+  keys, and refuse `Ask` keys until C5. The schema stays out of the instructions to keep tool
   definitions small. An agent's default scope is its thread's project.
 
 Safety

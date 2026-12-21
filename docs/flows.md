@@ -2896,12 +2896,18 @@ Behaviour: `changes`, each `{key, scope?, value?}`, sent as one
 `project` for a key that allows it, else `global`. A missing or null
 `value` clears the key. A key whose risk is `owner` (`secret` keys) fails
 with `` setting `KEY` can be changed only by a person ``, so an agent cannot
-read or plant credentials; a value of the wrong JSON type fails with
-`` setting `KEY` must be KIND, not `VALUE` ``. `ask` keys are applied
-directly until approvals for settings exist (configuration C5).
+read or plant credentials. A key whose risk is `ask` (a harness's `program`, `base`,
+`args`, `env.VARIABLE` and `enabled`) fails with
+`` setting `KEY` needs a person's approval `` until approvals for settings
+exist (configuration C5), so an agent cannot point a harness at another
+program. A value of the wrong JSON type fails with
+`` setting `KEY` must be KIND, not `VALUE` ``. Nothing is applied unless every
+change is allowed.
 
-Verify: ask an agent to add a harness `foo` running `sh`; Settings → Providers
-lists `foo` and probes it.
+Verify: ask an agent to turn off generated titles; Settings → Threads shows
+them off for the project. Ask it to add a harness `foo` running `sh`; the call
+fails with `` setting `harness.foo.program` needs a person's approval `` and
+Settings → Providers does not list `foo`.
 
 Coverage:
 
