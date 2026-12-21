@@ -832,6 +832,18 @@ Coverage:
 - `tests/thread.rs::lifecycle` (closes a thread with a live session; worktree
   removal is not asserted)
 
+**`cli.thread-reopen`** `mikage thread reopen THREAD`
+
+Behaviour: reopens a closed thread (`thread.reopen`). Afterwards `t list` shows
+it as `idle` and its worktree is restored from the `mikage/THREAD` branch. An
+open thread exits 1 with ``thread `ID` is open``.
+
+Verify: `t close $THREAD && t reopen $THREAD && t list` shows `ID  idle     foo`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle`
+
 **`cli.thread-commit`** `mikage thread commit [--message MESSAGE] [--push]
 THREAD`
 
@@ -1163,7 +1175,7 @@ Behaviour:
   cancelling anything queued since in the same commit. Closed threads accept
   no new sessions, configuration or tasks (``thread `ID` is closed``).
 - Sending to a closed thread (`run.send`, or an agent's message) reopens it
-  in the same commit: the thread is `open` again and its worktree pending
+  (`thread.reopen`) in the same commit as the run: the thread is `open` again and its worktree pending
   while it is restored from the kept `mikage/THREAD` branch (`worktree.add`),
   before the run starts.
 - The state rejects closing a thread with a running session (``thread `ID` has
@@ -1189,6 +1201,26 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::reopen`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is closed`, `has running
   sessions`)
+
+**`thread.reopen`** Reopen (un-settle) a closed thread.
+
+Behaviour:
+
+- `reopen-thread {thread}` marks the thread `open` and queues restoring its
+  worktree from the kept `mikage/THREAD` branch (`worktree.add`) in one
+  commit; the worktree is pending until it is ready, with the branch's
+  committed contents.
+- Reopening an open thread fails with ``thread `ID` is open`` and commits
+  nothing; an unknown thread fails with ``thread `ID` not found``.
+
+Verify: `cli.thread-reopen`; `test -e $DATA/worktrees/$THREAD`.
+
+Coverage:
+
+- `tests/thread.rs::lifecycle`
+- `crates/mikage-orchestration/src/orchestrator.rs::reopen_thread` (worktree
+  restored with a committed file, `is open`)
+- `crates/mikage-protocol/src/state/tests.rs::errors` (`is open`)
 
 **`thread.rename`** Rename a thread.
 
@@ -3400,13 +3432,25 @@ tooltip read `Settle thread (keeps uncommitted changes)`. Sending from a
 settled thread's composer reopens it (`thread.close`) and moves it back out
 of the shelf.
 
+Un-settling: hovering a row on the `Settled N` shelf reveals `unsettle-ID`, an
+undo icon button with the tooltip `Un-settle thread`, in place of the row's
+time; it, the row menu's `Un-settle` (`app.thread-menu`), and ⇧⌘S and the
+`Un-settle thread` action on a settled thread send `reopen-thread`, like
+`cli.thread-reopen`. The thread moves back out of the shelf and its worktree
+is restored (`thread.reopen`). ⇧⌘S toggles, as the menus offer Settle or
+Un-settle in one slot.
+
 Verify: UI script: send a prompt, wait for the answer, hover the row, click
-`settle-ID`; `mikage thread list` shows the thread `closed`.
+`settle-ID`; `mikage thread list` shows the thread `closed`. Then open the
+`settled` shelf, hover the row and click `unsettle-ID`; `mikage thread list`
+shows it `idle`. Scene: `mikage-desktop --scene settled`.
 
 Coverage:
 
 - `tests/ui.rs::settle` (a thread with a live session)
 - `crates/mikage-ui/src/state.rs::rows` (a settled child or parent)
+- `crates/mikage-ui/src/view.rs::unsettle` (⇧⌘S, `unsettle-ID` and the row
+  menu send `reopen-thread`)
 
 **`app.sidebar.triage`** Snooze, archive and delete threads, with undo.
 
@@ -3534,23 +3578,25 @@ Coverage:
 
 **`app.thread-menu`** Act on a thread from its menu.
 
-Behaviour: secondary-clicking a row opens `Pin` / `Unpin` (⇧⌘P) and `Settle`
-(⇧⌘S) for open threads, then `Rename…`, then `Copy other` with `Thread ID`,
+Behaviour: secondary-clicking a row opens `Pin` / `Unpin` (⇧⌘P) for open
+threads, `Settle` (⇧⌘S) for open threads or `Un-settle` (⇧⌘S,
+`app.sidebar.settle`) for settled ones, then `Rename…`, then `Copy other` with `Thread ID`,
 `Branch` (when the thread has one) and `Path`. Clicking the breadcrumb title
 (`crumb-title`, which shows a chevron on hover) opens the same menu worded `Pin
-thread`, `Settle thread` and `Rename thread`, led by `Find in thread`
+thread`, `Settle thread` or `Un-settle thread` and `Rename thread`, led by `Find in thread`
 (`app.find`), `New thread on BRANCH`, which opens the project's hero with
 the thread's branch as the base branch (`branch` in the composer), and `Fork
 from last response` (`app.fork`), disabled until a run has finished.
 
 Verify: UI script: secondary-click `thread-ID` or tap `crumb-title`, then
-`menu-pick` an id (`find`, `branch-off`, `fork`, `pin`, `settle`, `rename`,
+`menu-pick` an id (`find`, `branch-off`, `fork`, `pin`, `settle`, `unsettle`, `rename`,
 `thread-id`, `branch` or `path`).
 
 Coverage:
 
 - `tests/ui.rs::rename_and_pin` (`pin`)
 - `crates/mikage-ui/src/view.rs::thread_menu` (`find`, `branch-off`)
+- `crates/mikage-ui/src/view.rs::unsettle` (`unsettle`)
 
 **`app.hero`** Start a thread in a project.
 
@@ -3947,7 +3993,7 @@ Behaviour:
   ⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
   thread` (⌘F, `app.find`), `Fork from last response` (`app.fork`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
-  `Settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
+  `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open automations`, `Change appearance` (⌥⇧⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup

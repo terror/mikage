@@ -1304,6 +1304,10 @@ impl Orchestrator {
         self.rename_thread(thread, &title)?;
         Ok(Response::Done)
       }
+      Command::ReopenThread { thread } => {
+        self.reopen_thread(command, thread)?;
+        Ok(Response::Done)
+      }
       Command::Resolve { approval, response } => {
         self.resolve(approval, response).await?;
         Ok(Response::Done)
@@ -2903,12 +2907,20 @@ impl Orchestrator {
     })
   }
 
-  fn reopened(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
-    let Thread { base, state, .. } = self.thread(thread)?;
+  pub fn reopen_thread(&self, command: CommandId, id: ThreadId) -> Result {
+    self.commit(self.reopening(command, id)?)
+  }
 
-    if state == ThreadState::Open {
+  fn reopened(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
+    if self.thread(thread)?.state == ThreadState::Open {
       return Ok(Commit::default());
     }
+
+    self.reopening(command, thread)
+  }
+
+  fn reopening(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
+    let Thread { base, .. } = self.thread(thread)?;
 
     Ok(Commit {
       enqueue: vec![Self::enqueue(
@@ -5709,6 +5721,82 @@ mod tests {
     assert_eq!(
       Repository::branch(&reopened.worktree).await.unwrap(),
       Some(format!("mikage/{thread}")),
+    );
+  }
+
+  #[tokio::test]
+  async fn reopen_thread() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let worktree = fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await
+      .threads()[&thread]
+      .worktree
+      .clone();
+
+    assert_eq!(
+      orchestrator
+        .reopen_thread(CommandId::generate(), thread)
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{thread}` is open"),
+    );
+
+    std::fs::write(worktree.join("foo"), "bar").unwrap();
+
+    for args in [&["add", "foo"][..], &["commit", "-q", "-m", "foo"]] {
+      assert!(
+        std::process::Command::new("git")
+          .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
+          .args(["-c", "commit.gpgsign=false"])
+          .args(args)
+          .current_dir(&worktree)
+          .status()
+          .unwrap()
+          .success()
+      );
+    }
+
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .await
+      .unwrap();
+
+    fixture.wait(|_| !worktree.exists()).await;
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), thread)
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await;
+
+    assert_eq!(state.threads()[&thread].state, ThreadState::Open);
+
+    assert_eq!(
+      std::fs::read_to_string(worktree.join("foo")).unwrap(),
+      "bar"
     );
   }
 

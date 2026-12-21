@@ -158,7 +158,7 @@ fn compact_row(
       .child(if open {
         swap(trailing, actions(theme, id, thread))
       } else {
-        trailing
+        swap(trailing, unsettle(theme, id))
       }),
     id,
   )
@@ -1045,7 +1045,7 @@ pub(crate) fn thread_row(
           .child(if open {
             swap(meta, actions(theme, id, thread))
           } else {
-            meta
+            swap(meta, unsettle(theme, id))
           }),
       )
       .child(title.w_full())
@@ -1079,4 +1079,15 @@ pub(crate) fn thread_row(
       ),
     id,
   )
+}
+
+fn unsettle(theme: &Theme, id: ThreadId) -> El {
+  action(
+    theme,
+    format!("unsettle-{id}"),
+    (&glyph::UNDO, 14.0),
+    "Un-settle thread",
+  )
+  .group_opacity(0.0, 1.0)
+  .on_press(move |s: &mut State| s.reopen(id))
 }

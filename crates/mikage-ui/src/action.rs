@@ -107,12 +107,9 @@ impl Action {
           .into_iter()
           .any(|(_, status)| status == Status::NeedsYou)
       }),
-      Self::SettleThread => s.thread().is_some_and(|thread| {
-        s.model
-          .threads()
-          .get(&thread)
-          .is_some_and(|thread| thread.state != ThreadState::Closed)
-      }),
+      Self::SettleThread => s
+        .thread()
+        .is_some_and(|thread| s.model.threads().contains_key(&thread)),
       Self::ArchiveThread | Self::DeleteThread => {
         s.thread().is_some_and(|thread| s.idle(thread))
       }
@@ -327,7 +324,13 @@ impl Action {
       Self::Retry => "Retry failed run".into(),
       Self::Review => "Go to what needs you".into(),
       Self::ScopeSidebar => "Scope sidebar to a project".into(),
-      Self::SettleThread => "Settle thread".into(),
+      Self::SettleThread => {
+        if Self::settled(s).is_some() {
+          "Un-settle thread".into()
+        } else {
+          "Settle thread".into()
+        }
+      }
       Self::SnoozeThread => "Snooze thread".into(),
       Self::ToggleDetails => "Toggle thread details".into(),
       Self::ToggleGrouping => match s.grouping {
@@ -442,7 +445,9 @@ impl Action {
       }
       Self::Review => return s.attend(),
       Self::SettleThread => {
-        if let Some(thread) = s.thread() {
+        if let Some(thread) = Self::settled(s) {
+          s.reopen(thread);
+        } else if let Some(thread) = s.thread() {
           s.close(thread);
         }
       }
@@ -472,6 +477,15 @@ impl Action {
         s.project().filter(|project| s.removable(*project))
       }
     }
+  }
+
+  fn settled(s: &State) -> Option<ThreadId> {
+    s.thread().filter(|thread| {
+      s.model
+        .threads()
+        .get(thread)
+        .is_some_and(|thread| thread.state == ThreadState::Closed)
+    })
   }
 }
 

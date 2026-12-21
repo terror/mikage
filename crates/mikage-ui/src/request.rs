@@ -54,6 +54,7 @@ pub(crate) enum Request {
     thread: ThreadId,
     title: String,
   },
+  Reopen(ThreadId),
   Resolve {
     approval: ApprovalId,
     response: ApprovalResponse,

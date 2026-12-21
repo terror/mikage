@@ -152,6 +152,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("remove-confirm", |s| detached(s, remove_confirm)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
+  ("settled", |s| detached(s, settled)),
   ("sheet", |s| detached(s, sheet)),
   ("sidebar", |s| detached(s, sidebar)),
   ("sidebar-flat", |s| detached(s, sidebar_flat)),
@@ -1428,6 +1429,38 @@ pub(crate) fn providers(s: &mut State) {
 pub(crate) fn settings(s: &mut State) {
   demo(s);
   s.settings = Some(Pane::Appearance);
+}
+
+pub(crate) fn settled(s: &mut State) {
+  sidebar(s);
+
+  for title in ["Tidy error types", "Migrate blog to markdown"] {
+    let id = s
+      .model
+      .threads()
+      .iter()
+      .find(|(_, thread)| thread.title == title)
+      .map(|(id, _)| *id)
+      .unwrap();
+
+    let sessions = s
+      .model
+      .sessions()
+      .iter()
+      .filter(|(_, session)| {
+        session.thread == id && session.state == SessionState::Running
+      })
+      .map(|(session, _)| *session)
+      .collect::<Vec<SessionId>>();
+
+    for session in sessions {
+      apply(s, &Event::SessionEnded { id: session });
+    }
+
+    apply(s, &Event::ThreadClosed { id });
+  }
+
+  s.settled = Visibility::Shown;
 }
 
 pub(crate) fn sheet(s: &mut State) {
