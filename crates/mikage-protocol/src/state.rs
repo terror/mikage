@@ -1,18 +1,7 @@
 use super::*;
 
-mod approvals;
-mod automations;
-mod harnesses;
-mod lookup;
-mod projects;
-mod runs;
-mod sessions;
-mod settings;
-mod tasks;
 #[cfg(test)]
 mod tests;
-mod threads;
-mod worktrees;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
@@ -28,6 +17,20 @@ pub struct State {
 }
 
 impl State {
+  fn adding_worktree(
+    &mut self,
+    id: ThreadId,
+  ) -> Result<&mut Thread, StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.worktree_state.pending(),
+      state_error::WorktreeNotAdding { id },
+    }
+
+    Ok(thread)
+  }
+
   pub fn apply(&mut self, event: &Event) -> Result<(), StateError> {
     match event {
       Event::ApprovalExpired { id, reason } => {
@@ -236,8 +239,240 @@ impl State {
     }
   }
 
+  fn approval_expired(
+    &mut self,
+    id: ApprovalId,
+    reason: &str,
+  ) -> Result<(), StateError> {
+    self.pending_approval(id)?.state = ApprovalState::Expired {
+      reason: reason.into(),
+    };
+
+    Ok(())
+  }
+
+  fn approval_requested(
+    &mut self,
+    detail: &ToolDetail,
+    id: ApprovalId,
+    input: bool,
+    options: &[ApprovalOption],
+    session: SessionId,
+    title: &str,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.approvals.contains_key(&id),
+      state_error::ApprovalExists { id },
+    }
+
+    let thread = self.running_session(session)?.thread;
+
+    self.thread(thread)?.snoozed = None;
+
+    let (run, index) =
+      self.session_run(session).map_or((None, 0), |(id, run)| {
+        (Some(id), run.transcript.items().len())
+      });
+
+    self.approvals.insert(
+      id,
+      Approval {
+        detail: detail.clone(),
+        index,
+        input,
+        options: options.to_vec(),
+        run,
+        session,
+        state: ApprovalState::Pending,
+        title: title.into(),
+      },
+    );
+
+    Ok(())
+  }
+
+  fn approval_resolved(
+    &mut self,
+    id: ApprovalId,
+    response: &ApprovalResponse,
+  ) -> Result<(), StateError> {
+    let approval = self.pending_approval(id)?;
+
+    match response {
+      ApprovalResponse::Answered { .. } => ensure! {
+        approval.input,
+        state_error::ApprovalInput { id },
+      },
+      ApprovalResponse::Declined => {}
+      ApprovalResponse::Selected { option } => ensure! {
+        approval.options.iter().any(|candidate| candidate.id == *option),
+        state_error::ApprovalOptionNotFound { id, option },
+      },
+    }
+
+    approval.state = ApprovalState::Resolved {
+      response: response.clone(),
+    };
+
+    Ok(())
+  }
+
   pub fn approvals(&self) -> &BTreeMap<ApprovalId, Approval> {
     &self.approvals
+  }
+
+  fn automation(
+    &mut self,
+    id: AutomationId,
+  ) -> Result<&mut Automation, StateError> {
+    self
+      .automations
+      .get_mut(&id)
+      .context(state_error::AutomationNotFound { id })
+  }
+
+  fn automation_created(
+    &mut self,
+    id: AutomationId,
+    next: Option<Timestamp>,
+    spec: &AutomationSpec,
+    thread: Option<ThreadId>,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.automations.contains_key(&id),
+      state_error::AutomationExists { id },
+    }
+
+    self.check_automation(id, spec)?;
+
+    if let Some(thread) = thread {
+      self.check_automation_thread(spec.project, thread)?;
+    }
+
+    self.automations.insert(
+      id,
+      Automation {
+        next,
+        paused: false,
+        runs: Vec::new(),
+        skipped: None,
+        spec: spec.clone(),
+        thread,
+      },
+    );
+
+    Ok(())
+  }
+
+  fn automation_deleted(&mut self, id: AutomationId) -> Result<(), StateError> {
+    self
+      .automations
+      .remove(&id)
+      .context(state_error::AutomationNotFound { id })?;
+
+    Ok(())
+  }
+
+  fn automation_paused(&mut self, id: AutomationId) -> Result<(), StateError> {
+    let automation = self.automation(id)?;
+
+    ensure! {
+      !automation.paused,
+      state_error::AutomationPaused { id },
+    }
+
+    automation.next = None;
+
+    automation.paused = true;
+
+    Ok(())
+  }
+
+  fn automation_resumed(
+    &mut self,
+    id: AutomationId,
+    next: Option<Timestamp>,
+  ) -> Result<(), StateError> {
+    let automation = self.automation(id)?;
+
+    ensure! {
+      automation.paused,
+      state_error::AutomationNotPaused { id },
+    }
+
+    automation.next = next;
+
+    automation.paused = false;
+
+    Ok(())
+  }
+
+  fn automation_skipped(
+    &mut self,
+    id: AutomationId,
+    next: Option<Timestamp>,
+    reason: &str,
+  ) -> Result<(), StateError> {
+    let automation = self.automation(id)?;
+
+    automation.next = next;
+
+    automation.skipped = Some(reason.into());
+
+    Ok(())
+  }
+
+  fn automation_threaded(
+    &mut self,
+    id: AutomationId,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let project = self.automation(id)?.spec.project;
+
+    self.check_automation_thread(project, thread)?;
+
+    self.automation(id)?.thread = Some(thread);
+
+    Ok(())
+  }
+
+  fn automation_triggered(
+    &mut self,
+    id: AutomationId,
+    next: Option<Timestamp>,
+    run: RunId,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    self.thread_run(thread, run)?;
+
+    let automation = self.automation(id)?;
+
+    automation.next = next;
+
+    automation.runs.push(run);
+
+    automation.skipped = None;
+
+    Ok(())
+  }
+
+  fn automation_updated(
+    &mut self,
+    id: AutomationId,
+    next: Option<Timestamp>,
+    spec: &AutomationSpec,
+  ) -> Result<(), StateError> {
+    self.automation(id)?;
+
+    self.check_automation(id, spec)?;
+
+    let automation = self.automation(id)?;
+
+    automation.next = next;
+
+    automation.spec = spec.clone();
+
+    Ok(())
   }
 
   pub fn automations(&self) -> &BTreeMap<AutomationId, Automation> {
@@ -264,6 +499,73 @@ impl State {
     Ok(())
   }
 
+  fn check_automation(
+    &self,
+    id: AutomationId,
+    spec: &AutomationSpec,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !spec.title.trim().is_empty(),
+      state_error::AutomationTitleEmpty { id },
+    }
+
+    ensure! {
+      !spec.prompt.trim().is_empty(),
+      state_error::AutomationPromptEmpty { id },
+    }
+
+    ensure! {
+      self.projects.contains_key(&spec.project),
+      state_error::ProjectNotFound { id: spec.project },
+    }
+
+    Ok(())
+  }
+
+  fn check_automation_thread(
+    &self,
+    project: ProjectId,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let candidate = self
+      .threads
+      .get(&thread)
+      .context(state_error::ThreadNotFound { id: thread })?;
+
+    ensure! {
+      candidate.state == ThreadState::Open,
+      state_error::ThreadClosed { id: thread },
+    }
+
+    ensure! {
+      candidate.project == project,
+      state_error::ThreadProject { project, thread },
+    }
+
+    Ok(())
+  }
+
+  fn committed(&mut self, worktree: &Utf8Path) {
+    for thread in self
+      .threads
+      .values_mut()
+      .filter(|thread| thread.worktree == *worktree)
+    {
+      thread.uncommitted = false;
+    }
+  }
+
+  fn committing(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      matches!(thread.commit, Some(CommitState::Committing { .. })),
+      state_error::CommitNotPending { id },
+    }
+
+    Ok(thread)
+  }
+
   #[must_use]
   pub fn conversation(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
     self
@@ -283,8 +585,106 @@ impl State {
       .collect()
   }
 
+  fn create_project(
+    &mut self,
+    id: ProjectId,
+    project: Project,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.projects.contains_key(&id),
+      state_error::ProjectExists { id },
+    }
+
+    ensure! {
+      !self.projects.values().any(|other| other.root == project.root),
+      state_error::ProjectRootExists { root: project.root },
+    }
+
+    self.projects.insert(id, project);
+
+    Ok(())
+  }
+
+  fn harness_probed(&mut self, harness: &HarnessName, probe: &Probe) {
+    self.harnesses.insert(harness.clone(), probe.clone());
+  }
+
   pub fn harnesses(&self) -> &BTreeMap<HarnessName, Probe> {
     &self.harnesses
+  }
+
+  fn idle_session(
+    &mut self,
+    id: SessionId,
+  ) -> Result<&mut Session, StateError> {
+    ensure! {
+      self.session_run(id).is_none(),
+      state_error::SessionBusy { id },
+    }
+
+    self.running_session(id)
+  }
+
+  fn idle_thread(&self, id: ThreadId) -> Result<(), StateError> {
+    ensure! {
+      self.threads.contains_key(&id),
+      state_error::ThreadNotFound { id },
+    }
+
+    ensure! {
+      !self
+        .runs
+        .values()
+        .any(|run| run.thread == id && run.state.is_active()),
+      state_error::ThreadRunning { id },
+    }
+
+    Ok(())
+  }
+
+  fn item_updated(
+    &mut self,
+    index: usize,
+    item: &Item,
+    run: RunId,
+  ) -> Result<(), StateError> {
+    ensure! {
+      self.running_run(run)?.transcript.set(index, item.clone()),
+      state_error::ItemIndex { index, run },
+    }
+
+    Ok(())
+  }
+
+  fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.state == ThreadState::Open,
+      state_error::ThreadClosed { id },
+    }
+
+    Ok(thread)
+  }
+
+  fn pending_approval(
+    &mut self,
+    id: ApprovalId,
+  ) -> Result<&mut Approval, StateError> {
+    let approval = self
+      .approvals
+      .get_mut(&id)
+      .context(state_error::ApprovalNotFound { id })?;
+
+    match approval.state {
+      ApprovalState::Expired { .. } => {
+        state_error::ApprovalExpired { id }.fail()
+      }
+      ApprovalState::Pending => Ok(approval),
+      ApprovalState::Resolved { .. } => {
+        state_error::ApprovalResolved { id }.fail()
+      }
+    }
   }
 
   pub fn pending_approvals(
@@ -296,8 +696,56 @@ impl State {
       .filter(|(_, approval)| approval.state == ApprovalState::Pending)
   }
 
+  fn project_created(
+    &mut self,
+    id: ProjectId,
+    name: &str,
+    root: &Utf8Path,
+  ) -> Result<(), StateError> {
+    self.create_project(
+      id,
+      Project {
+        name: name.into(),
+        root: root.into(),
+        scratch: false,
+      },
+    )
+  }
+
+  fn project_removed(&mut self, id: ProjectId) -> Result<(), StateError> {
+    ensure! {
+      self.projects.contains_key(&id),
+      state_error::ProjectNotFound { id },
+    }
+
+    ensure! {
+      !self.threads.values().any(|thread| thread.project == id)
+        && !self
+          .automations
+          .values()
+          .any(|automation| automation.spec.project == id),
+      state_error::ProjectNotEmpty { id },
+    }
+
+    self.projects.remove(&id);
+
+    self.settings.remove(Scope::Project(id));
+
+    Ok(())
+  }
+
   pub fn projects(&self) -> &BTreeMap<ProjectId, Project> {
     &self.projects
+  }
+
+  fn pull_request_opened(
+    &mut self,
+    pull_request: &PullRequest,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    self.thread(thread)?.pull_request = Some(pull_request.clone());
+
+    Ok(())
   }
 
   #[must_use]
@@ -314,6 +762,226 @@ impl State {
     queue
   }
 
+  fn queue_paused(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.open_thread(id)?;
+
+    ensure! {
+      !thread.paused,
+      state_error::QueuePaused { id },
+    }
+
+    thread.paused = true;
+
+    Ok(())
+  }
+
+  fn queue_resumed(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.open_thread(id)?;
+
+    ensure! {
+      thread.paused,
+      state_error::QueueNotPaused { id },
+    }
+
+    thread.paused = false;
+
+    Ok(())
+  }
+
+  fn queued_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
+    let run = self.run(id)?;
+
+    ensure! {
+      run.state == RunState::Queued,
+      state_error::RunNotQueued { id },
+    }
+
+    Ok(run)
+  }
+
+  fn run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
+    self
+      .runs
+      .get_mut(&id)
+      .context(state_error::RunNotFound { id })
+  }
+
+  fn run_cancelled(&mut self, id: RunId) -> Result<(), StateError> {
+    self.queued_run(id)?.state = RunState::Cancelled;
+
+    Ok(())
+  }
+
+  fn run_checkpointed(
+    &mut self,
+    checkpoint: &str,
+    id: RunId,
+  ) -> Result<(), StateError> {
+    self.queued_run(id)?.checkpoint = Some(checkpoint.into());
+
+    Ok(())
+  }
+
+  fn run_completed(
+    &mut self,
+    id: RunId,
+    stop_reason: StopReason,
+    transcript: &Transcript,
+  ) -> Result<(), StateError> {
+    let run = self.running_run(id)?;
+
+    if !transcript.is_empty() {
+      run.transcript.clone_from(transcript);
+    }
+
+    run.state = RunState::Completed { stop_reason };
+
+    Ok(())
+  }
+
+  fn run_diffed(
+    &mut self,
+    checkpoint: &str,
+    files: &[FileChange],
+    id: RunId,
+  ) -> Result<(), StateError> {
+    let run = self.running_run(id)?;
+
+    ensure! {
+      run.checkpoint.is_some(),
+      state_error::RunNoCheckpoint { id },
+    }
+
+    ensure! {
+      run.end.is_none(),
+      state_error::RunDiffed { id },
+    }
+
+    run.end = Some(checkpoint.into());
+
+    files.clone_into(&mut run.changes);
+
+    Ok(())
+  }
+
+  fn run_failed(
+    &mut self,
+    id: RunId,
+    message: &str,
+    transcript: &Transcript,
+  ) -> Result<(), StateError> {
+    let run = self.run(id)?;
+
+    ensure! {
+      run.state.is_active(),
+      state_error::RunFinished { id },
+    }
+
+    if !transcript.is_empty() {
+      run.transcript.clone_from(transcript);
+    }
+
+    run.state = RunState::Failed {
+      message: message.into(),
+    };
+
+    Ok(())
+  }
+
+  fn run_queued(
+    &mut self,
+    attachments: &[Attachment],
+    id: RunId,
+    origin: Origin,
+    prompt: &str,
+    steer: bool,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.runs.contains_key(&id),
+      state_error::RunExists { id },
+    }
+
+    self.open_thread(thread)?;
+
+    self.runs.insert(
+      id,
+      Run {
+        attachments: attachments.to_vec(),
+        origin,
+        steer,
+        ..Run::queued(thread, prompt.into())
+      },
+    );
+
+    Ok(())
+  }
+
+  fn run_started(
+    &mut self,
+    id: RunId,
+    prompt: &str,
+    session: SessionId,
+  ) -> Result<(), StateError> {
+    let thread = self.idle_session(session)?.thread;
+
+    match self.runs.get(&id) {
+      Some(run) => {
+        ensure! {
+          run.state == RunState::Queued,
+          state_error::RunExists { id },
+        }
+
+        ensure! {
+          run.thread == thread,
+          state_error::SessionThread {
+            session,
+            thread: run.thread,
+          },
+        }
+      }
+      None => {
+        self.runs.insert(id, Run::queued(thread, prompt.into()));
+      }
+    }
+
+    let run = self.runs.get_mut(&id).unwrap();
+
+    run.session = Some(session);
+
+    run.state = RunState::Running;
+
+    Ok(())
+  }
+
+  fn running_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
+    let run = self.run(id)?;
+
+    ensure! {
+      run.state == RunState::Running,
+      state_error::RunFinished { id },
+    }
+
+    Ok(run)
+  }
+
+  fn running_session(
+    &mut self,
+    id: SessionId,
+  ) -> Result<&mut Session, StateError> {
+    let session = self
+      .sessions
+      .get_mut(&id)
+      .context(state_error::SessionNotFound { id })?;
+
+    ensure! {
+      session.state == SessionState::Running,
+      state_error::SessionEnded { id },
+    }
+
+    Ok(session)
+  }
+
   pub fn runs(&self) -> &BTreeMap<RunId, Run> {
     &self.runs
   }
@@ -327,16 +995,622 @@ impl State {
       .map(|(id, _)| *id)
   }
 
+  fn scratch_created(
+    &mut self,
+    id: ProjectId,
+    root: &Utf8Path,
+  ) -> Result<(), StateError> {
+    if let Some(existing) = self.scratch() {
+      return state_error::ScratchExists { id: existing }.fail();
+    }
+
+    self.create_project(
+      id,
+      Project {
+        name: Project::SCRATCH.into(),
+        root: root.into(),
+        scratch: true,
+      },
+    )
+  }
+
+  fn session_commands(
+    &mut self,
+    commands: &[SlashCommand],
+    id: SessionId,
+  ) -> Result<(), StateError> {
+    commands.clone_into(&mut self.running_session(id)?.commands);
+
+    Ok(())
+  }
+
+  fn session_configured(
+    &mut self,
+    id: SessionId,
+    options: &[ConfigOption],
+  ) -> Result<(), StateError> {
+    options.clone_into(&mut self.running_session(id)?.options);
+
+    Ok(())
+  }
+
+  fn session_ended(&mut self, id: SessionId) -> Result<(), StateError> {
+    self.idle_session(id)?.state = SessionState::Ended;
+
+    Ok(())
+  }
+
+  fn session_run(&self, session: SessionId) -> Option<(RunId, &Run)> {
+    self
+      .runs
+      .iter()
+      .find(|(_, run)| {
+        run.session == Some(session) && run.state == RunState::Running
+      })
+      .map(|(id, run)| (*id, run))
+  }
+
+  fn session_started(
+    &mut self,
+    capabilities: &Capabilities,
+    harness: &HarnessName,
+    id: SessionId,
+    native: Option<&str>,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.sessions.contains_key(&id),
+      state_error::SessionExists { id },
+    }
+
+    self
+      .open_thread(thread)?
+      .harness
+      .get_or_insert_with(|| harness.clone());
+
+    self.sessions.insert(
+      id,
+      Session {
+        capabilities: capabilities.clone(),
+        commands: Vec::new(),
+        harness: harness.clone(),
+        native: native.map(Into::into),
+        options: Vec::new(),
+        state: SessionState::Running,
+        thread,
+      },
+    );
+
+    Ok(())
+  }
+
   pub fn sessions(&self) -> &BTreeMap<SessionId, Session> {
     &self.sessions
+  }
+
+  fn setting_changed(
+    &mut self,
+    key: &SettingKey,
+    scope: Scope,
+    value: Option<&SettingValue>,
+  ) -> Result<(), StateError> {
+    if let Scope::Project(project) = scope {
+      ensure! {
+        self.projects.contains_key(&project),
+        state_error::ProjectNotFound { id: project },
+      }
+    }
+
+    self.settings.change(scope, key, value)?;
+
+    Ok(())
   }
 
   pub fn settings(&self) -> &Settings {
     &self.settings
   }
 
+  fn steps_summarized(
+    &mut self,
+    first: usize,
+    id: RunId,
+    summary: &str,
+  ) -> Result<(), StateError> {
+    let run = self.run(id)?;
+
+    ensure! {
+      !summary.trim().is_empty() && summary.chars().count() <= Run::SUMMARY_LEN,
+      state_error::SummaryLength {
+        max: Run::SUMMARY_LEN,
+        run: id,
+      },
+    }
+
+    ensure! {
+      run.closed().iter().any(|group| group.start == first),
+      state_error::StepsOpen { first, run: id },
+    }
+
+    run.summaries.insert(first, summary.into());
+
+    Ok(())
+  }
+
+  fn task(&mut self, id: TaskId) -> Result<&mut Task, StateError> {
+    self
+      .tasks
+      .get_mut(&id)
+      .context(state_error::TaskNotFound { id })
+  }
+
+  fn task_acknowledged(&mut self, id: TaskId) -> Result<(), StateError> {
+    self.task(id)?.acknowledged = true;
+
+    Ok(())
+  }
+
+  fn task_created(
+    &mut self,
+    child: ThreadId,
+    id: TaskId,
+    parent: ThreadId,
+    parent_run: Option<RunId>,
+    run: RunId,
+    title: &str,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.tasks.contains_key(&id),
+      state_error::TaskExists { id },
+    }
+
+    self.open_thread(parent)?;
+
+    self.open_thread(child)?;
+
+    self.thread_run(child, run)?;
+
+    self.tasks.insert(
+      id,
+      Task {
+        acknowledged: false,
+        child,
+        parent,
+        parent_run,
+        run,
+        state: TaskState::Running,
+        title: title.into(),
+        wake: None,
+      },
+    );
+
+    Ok(())
+  }
+
+  fn task_ended(
+    &mut self,
+    id: TaskId,
+    state: &TaskState,
+    wake: Option<RunId>,
+  ) -> Result<(), StateError> {
+    ensure! {
+      *state != TaskState::Running,
+      state_error::TaskRunning { id },
+    }
+
+    let task = self.task(id)?;
+
+    ensure! {
+      task.state == TaskState::Running,
+      state_error::TaskFinished { id },
+    }
+
+    task.state = state.clone();
+
+    task.wake = wake;
+
+    Ok(())
+  }
+
   pub fn tasks(&self) -> &BTreeMap<TaskId, Task> {
     &self.tasks
+  }
+
+  fn thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+    self
+      .threads
+      .get_mut(&id)
+      .context(state_error::ThreadNotFound { id })
+  }
+
+  fn thread_archived(&mut self, id: ThreadId) -> Result<(), StateError> {
+    self.idle_thread(id)?;
+
+    let thread = self.thread(id)?;
+
+    ensure! {
+      !thread.archived,
+      state_error::ThreadArchived { id },
+    }
+
+    thread.archived = true;
+
+    Ok(())
+  }
+
+  fn thread_closed(&mut self, id: ThreadId) -> Result<(), StateError> {
+    ensure! {
+      !self.sessions.values().any(|session| {
+        session.thread == id && session.state == SessionState::Running
+      }),
+      state_error::ThreadSessionsRunning { id },
+    }
+
+    let thread = self.open_thread(id)?;
+
+    thread.pinned = false;
+
+    thread.snoozed = None;
+
+    thread.state = ThreadState::Closed;
+
+    Ok(())
+  }
+
+  fn thread_configured(
+    &mut self,
+    id: ThreadId,
+    option: &str,
+    value: &str,
+  ) -> Result<(), StateError> {
+    self
+      .open_thread(id)?
+      .config
+      .insert(option.into(), value.into());
+
+    Ok(())
+  }
+
+  fn thread_created(
+    &mut self,
+    id: ThreadId,
+    parent: Option<ThreadId>,
+    pending: bool,
+    project: ProjectId,
+    title: &str,
+    worktree: &Utf8Path,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.threads.contains_key(&id),
+      state_error::ThreadExists { id },
+    }
+
+    ensure! {
+      self.projects.contains_key(&project),
+      state_error::ProjectNotFound { id: project },
+    }
+
+    if let Some(parent) = parent {
+      self.open_thread(parent)?;
+    }
+
+    self.threads.insert(
+      id,
+      Thread {
+        archived: false,
+        base: None,
+        branch: None,
+        changes: Vec::new(),
+        commit: None,
+        config: BTreeMap::new(),
+        fork: None,
+        harness: None,
+        parent,
+        paused: false,
+        pinned: false,
+        project,
+        pull_request: None,
+        remote: None,
+        renamed: false,
+        snoozed: None,
+        state: ThreadState::Open,
+        title: title.into(),
+        uncommitted: false,
+        viewed: None,
+        worktree: worktree.into(),
+        worktree_state: if pending {
+          WorktreeState::Adding
+        } else {
+          WorktreeState::Ready
+        },
+      },
+    );
+
+    Ok(())
+  }
+
+  fn thread_deleted(&mut self, id: ThreadId) -> Result<(), StateError> {
+    ensure! {
+      !self.sessions.values().any(|session| {
+        session.thread == id && session.state == SessionState::Running
+      }),
+      state_error::ThreadSessionsRunning { id },
+    }
+
+    self.idle_thread(id)?;
+
+    self.threads.remove(&id);
+
+    self.runs.retain(|_, run| run.thread != id);
+
+    self.sessions.retain(|_, session| session.thread != id);
+
+    let sessions = &self.sessions;
+
+    self
+      .approvals
+      .retain(|_, approval| sessions.contains_key(&approval.session));
+
+    self
+      .tasks
+      .retain(|_, task| task.parent != id && task.child != id);
+
+    let runs = &self.runs;
+
+    for thread in self.threads.values_mut() {
+      if thread.parent == Some(id) {
+        thread.parent = None;
+      }
+
+      if thread.fork.as_ref().is_some_and(|fork| fork.thread == id) {
+        thread.fork = None;
+      }
+
+      if let Some(fork) = &mut thread.fork {
+        fork.runs.retain(|run| runs.contains_key(run));
+      }
+    }
+
+    let runs = &self.runs;
+
+    for automation in self.automations.values_mut() {
+      automation.runs.retain(|run| runs.contains_key(run));
+
+      if automation.thread == Some(id) {
+        automation.thread = None;
+      }
+    }
+
+    Ok(())
+  }
+
+  fn thread_forked(
+    &mut self,
+    id: ThreadId,
+    run: RunId,
+  ) -> Result<(), StateError> {
+    let target = self.run(run)?;
+
+    ensure! {
+      !target.state.is_active(),
+      state_error::RunActive { id: run },
+    }
+
+    ensure! {
+      !target.rewound,
+      state_error::RunRewound { id: run },
+    }
+
+    let source = target.thread;
+
+    ensure! {
+      self.open_thread(id)?.fork.is_none()
+        && !self.runs.values().any(|run| run.thread == id),
+      state_error::ThreadNotEmpty { id },
+    }
+
+    let mut runs = self
+      .conversation(source)
+      .into_iter()
+      .map(|(id, _)| id)
+      .collect::<Vec<RunId>>();
+
+    runs.truncate(runs.iter().position(|id| *id == run).unwrap() + 1);
+
+    let Thread {
+      config, harness, ..
+    } = self.threads[&source].clone();
+
+    let thread = self.thread(id)?;
+
+    thread.config = config;
+
+    thread.fork = Some(Fork {
+      runs,
+      thread: source,
+    });
+
+    thread.harness = harness;
+
+    Ok(())
+  }
+
+  fn thread_pinned(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.open_thread(id)?;
+
+    ensure! {
+      !thread.pinned,
+      state_error::ThreadPinned { id },
+    }
+
+    thread.pinned = true;
+
+    Ok(())
+  }
+
+  fn thread_renamed(
+    &mut self,
+    id: ThreadId,
+    title: &str,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !title.trim().is_empty(),
+      state_error::ThreadTitleEmpty { id },
+    }
+
+    let thread = self.thread(id)?;
+
+    thread.renamed = true;
+
+    thread.title = title.into();
+
+    Ok(())
+  }
+
+  fn thread_reopened(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.state == ThreadState::Closed,
+      state_error::ThreadOpen { id },
+    }
+
+    thread.state = ThreadState::Open;
+
+    thread.worktree_state = WorktreeState::Adding;
+
+    Ok(())
+  }
+
+  fn thread_rewound(
+    &mut self,
+    run: RunId,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    self.open_thread(thread)?;
+
+    ensure! {
+      !self.thread_run(thread, run)?.rewound,
+      state_error::RunRewound { id: run },
+    }
+
+    ensure! {
+      !self
+        .runs
+        .values()
+        .any(|candidate| candidate.thread == thread && candidate.state.is_active()),
+      state_error::ThreadRunning { id: thread },
+    }
+
+    for (_, candidate) in self.runs.range_mut(run..) {
+      if candidate.thread == thread {
+        candidate.rewound = true;
+      }
+    }
+
+    for session in self.sessions.values_mut() {
+      if session.thread == thread {
+        session.native = None;
+      }
+    }
+
+    Ok(())
+  }
+
+  fn thread_run(
+    &self,
+    thread: ThreadId,
+    run: RunId,
+  ) -> Result<&Run, StateError> {
+    self
+      .runs
+      .get(&run)
+      .filter(|candidate| candidate.thread == thread)
+      .context(state_error::RunNotFound { id: run })
+  }
+
+  fn thread_snoozed(
+    &mut self,
+    id: ThreadId,
+    until: Timestamp,
+  ) -> Result<(), StateError> {
+    self.open_thread(id)?.snoozed = Some(until);
+
+    Ok(())
+  }
+
+  fn thread_titled(
+    &mut self,
+    id: ThreadId,
+    title: &str,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !title.trim().is_empty(),
+      state_error::ThreadTitleEmpty { id },
+    }
+
+    let thread = self.thread(id)?;
+
+    ensure! {
+      !thread.renamed,
+      state_error::ThreadRenamed { id },
+    }
+
+    thread.title = title.into();
+
+    Ok(())
+  }
+
+  fn thread_unarchived(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.archived,
+      state_error::ThreadNotArchived { id },
+    }
+
+    thread.archived = false;
+
+    Ok(())
+  }
+
+  fn thread_unpinned(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.pinned,
+      state_error::ThreadNotPinned { id },
+    }
+
+    thread.pinned = false;
+
+    Ok(())
+  }
+
+  fn thread_viewed(
+    &mut self,
+    run: RunId,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    self.thread_run(thread, run)?;
+
+    let thread = self.thread(thread)?;
+
+    thread.viewed = thread.viewed.max(Some(run));
+
+    Ok(())
+  }
+
+  fn thread_woke(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.snoozed.is_some(),
+      state_error::ThreadNotSnoozed { id },
+    }
+
+    thread.snoozed = None;
+
+    Ok(())
   }
 
   pub fn threads(&self) -> &BTreeMap<ThreadId, Thread> {
@@ -352,5 +1626,139 @@ impl State {
       .rfind(|(_, run)| run.thread == id && !run.state.is_active())
       .map(|(run, _)| *run)
       .filter(|run| viewed < Some(*run))
+  }
+
+  fn worktree_added(
+    &mut self,
+    base: Option<&str>,
+    branch: Option<&str>,
+    remote: Option<&str>,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let thread = self.adding_worktree(thread)?;
+    thread.base = base.map(Into::into);
+    thread.branch = branch.map(Into::into);
+    thread.remote = remote.map(Into::into);
+    thread.worktree_state = WorktreeState::Ready;
+
+    Ok(())
+  }
+
+  fn worktree_changed(
+    &mut self,
+    files: &[FileChange],
+    thread: ThreadId,
+    uncommitted: bool,
+  ) -> Result<(), StateError> {
+    let thread = self.open_thread(thread)?;
+    files.clone_into(&mut thread.changes);
+    thread.uncommitted = uncommitted;
+
+    Ok(())
+  }
+
+  fn worktree_commit_failed(
+    &mut self,
+    commit: Option<&str>,
+    message: &str,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let thread = self.committing(thread)?;
+
+    thread.commit = Some(CommitState::Failed {
+      message: message.into(),
+    });
+
+    if commit.is_some() {
+      let worktree = thread.worktree.clone();
+      self.committed(&worktree);
+    }
+
+    Ok(())
+  }
+
+  fn worktree_commit_phase(
+    &mut self,
+    phase: CommitPhase,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    if let Some(CommitState::Committing { phase: current, .. }) =
+      &mut self.committing(thread)?.commit
+    {
+      *current = phase;
+    }
+
+    Ok(())
+  }
+
+  fn worktree_committed(
+    &mut self,
+    commit: &str,
+    pushed: bool,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let thread = self.committing(thread)?;
+
+    thread.commit = Some(CommitState::Committed {
+      commit: commit.into(),
+      pushed,
+    });
+
+    let worktree = thread.worktree.clone();
+
+    self.committed(&worktree);
+
+    Ok(())
+  }
+
+  fn worktree_committing(
+    &mut self,
+    pr: bool,
+    push: bool,
+    id: ThreadId,
+  ) -> Result<(), StateError> {
+    let thread = self.open_thread(id)?;
+
+    ensure! {
+      thread.worktree_state == WorktreeState::Ready,
+      state_error::WorktreeNotReady { id },
+    }
+
+    ensure! {
+      !matches!(thread.commit, Some(CommitState::Committing { .. })),
+      state_error::CommitPending { id },
+    }
+
+    thread.commit = Some(CommitState::Committing {
+      phase: CommitPhase::Committing,
+      pr,
+      push,
+    });
+
+    Ok(())
+  }
+
+  fn worktree_failed(
+    &mut self,
+    message: &str,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    self.adding_worktree(thread)?.worktree_state = WorktreeState::Failed {
+      message: message.into(),
+    };
+
+    Ok(())
+  }
+
+  fn worktree_setup(
+    &mut self,
+    command: &str,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    self.adding_worktree(thread)?.worktree_state = WorktreeState::Setup {
+      command: command.into(),
+    };
+
+    Ok(())
   }
 }

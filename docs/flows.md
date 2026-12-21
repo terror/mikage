@@ -1769,9 +1769,9 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::steps_summarized`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`has no finished group
   of steps`, `must have 1 to 60 characters`)
-- `crates/mikage-orchestration/src/orchestrator/summaries.rs::queue_summaries`,
+- `crates/mikage-orchestration/src/orchestrator.rs::queue_summaries`,
   `summarize`
-- `crates/mikage-orchestration/src/orchestrator/summaries.rs::summarizable`
+- `crates/mikage-orchestration/src/orchestrator.rs::summarizable`
 - `crates/mikage-orchestration/src/summarizing.rs::enqueue`, `request`
 - `crates/mikage-orchestration/src/effect.rs::lane`
 - `crates/mikage-orchestration/src/step_group.rs::action`, `new`
@@ -3008,7 +3008,7 @@ line and `- baz` (the fake agent's generated message).
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
-- `crates/mikage-orchestration/src/orchestrator/commits.rs::commit_message`
+- `crates/mikage-orchestration/src/orchestrator.rs::commit_message`
 - `crates/mikage-orchestration/src/commit_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::commit_message`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
@@ -3052,7 +3052,7 @@ prints the pull request's URL and the app's details show `#N TITLE`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator/commits.rs::pull_request`
+- `crates/mikage-orchestration/src/orchestrator.rs::pull_request`
 - `crates/mikage-orchestration/src/github.rs::host`
 - `crates/mikage-orchestration/src/pull_request_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::pull_request`
@@ -4542,13 +4542,13 @@ Coverage:
 - `crates/mikage-ui/src/terminal.rs::clear`
 - `crates/mikage-ui/src/terminal.rs::resize`
 - `crates/mikage-ui/src/terminal.rs::spawn`
-- `crates/mikage-ui/src/terminal/encode.rs::encode`
-- `crates/mikage-ui/src/terminal/encode.rs::scroll`
-- `crates/mikage-ui/src/terminal/link.rs::link_at`
-- `crates/mikage-ui/src/terminal/render.rs::render`
-- `crates/mikage-ui/src/terminal/selection.rs::point_at`
-- `crates/mikage-ui/src/terminal/selection.rs::select`
-- `crates/mikage-ui/src/terminal/selection.rs::selected`
+- `crates/mikage-ui/src/terminal.rs::encode`
+- `crates/mikage-ui/src/terminal.rs::scroll`
+- `crates/mikage-ui/src/terminal.rs::link_at`
+- `crates/mikage-ui/src/terminal.rs::render`
+- `crates/mikage-ui/src/terminal.rs::point_at`
+- `crates/mikage-ui/src/terminal.rs::select`
+- `crates/mikage-ui/src/terminal.rs::selected`
 - `crates/mikage-ui/src/view.rs::terminal`
 - `crates/mikage-ui/src/view.rs::terminal_close`
 - `crates/mikage-ui/src/view.rs::terminal_jump`
