@@ -547,7 +547,7 @@ impl Action {
       Self::NewScratchThread => "New thread without a project",
       Self::NewThread => "New thread",
       Self::NewThreadIn => "New thread in...",
-      Self::OpenAutomations => "Open automations",
+      Self::OpenAutomations => "Open scheduled tasks",
       Self::OpenEditor => "Open in editor",
       Self::OpenFolder => "Add project",
       Self::OpenUsage => "Open usage",

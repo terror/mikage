@@ -46,7 +46,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
             .w_full()
             .gap(space::SPACE_1)
             .pb(space::SPACE_2)
-            .child(settings::heading(theme, "Automations"))
+            .child(settings::heading(theme, "Scheduled"))
             .child(
               text("Ask an agent to run work on a schedule. Open one to change it.")
                 .font(DESCRIPTION)
@@ -370,7 +370,7 @@ fn scheduled(s: &State, theme: &Theme, now: i64) -> El {
         .pl(space::SPACE_4)
         .center_y()
         .child(
-          text("Scheduled")
+          text("Tasks")
             .font(typography::UI_STRONG)
             .color(p.ink_secondary)
             .grow(1.0),

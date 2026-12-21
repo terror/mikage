@@ -506,7 +506,7 @@ Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow
  52  ● ● ●  (o_o) mikage        ⌕ ▤    title bar: logo, name, search ⌘K, hide sidebar ⌘B
  32  ✎ New thread                      new thread ⌘N
  32  ⊡ Inbox                     2     count = needs you; ⌘0
- 32  ◷ Automations                     scheduled prompts
+ 32  ◷ Scheduled                       scheduled prompts
  16
  36  ▣ Fix flaky reconn…    ◉ 0:34    pinned row: chip, title, status and time
   8
@@ -558,14 +558,14 @@ bar (`Search  ⌘K`). A trigger for the command palette (9.20), not a live filte
 added with ⌘O, the palette or the hero's project menu, not from the sidebar.
 
 **Nav rows.** Three rows under the title bar, fixed above the list: **New thread**,
-**Inbox**, **Automations**. Each is 32 tall, `radius-sm`, padding 0×8: a 16 glyph (compose,
+**Inbox**, **Scheduled**. Each is 32 tall, `radius-sm`, padding 0×8: a 16 glyph (compose,
 inbox tray, clock) in `ink.secondary`, 8, then the label in `ui` `ink`. Selected: `fill.selected`,
 glyph and label in `ink.strong`, label in `ui-strong`. New thread opens the current project's
 hero (9.22, 10.2), or a thread without a project when there is none, and is selected while the
 hero shows. Inbox opens the Inbox view (9.19) and carries, on the right, a count pill when
 anything needs you: 18 tall, `radius-full`, padding 0×6, `blush` on `blush.wash`; with nothing
 waiting but something working, the working count in `mono-sm` `ink.tertiary` instead.
-Automations opens the automations view in the main pane, in a 720 column: "Automations" in
+Scheduled opens the automations view in the main pane, in a 720 column: "Scheduled" in
 the settings heading over one line in `ink.secondary`, "Ask an agent to run work on a
 schedule. Open one to change it.", then the hero's composer (9.22) at the column's width, with
 its own draft: placeholder "Describe what should run and when…", attach, the model picker chip
@@ -574,9 +574,9 @@ folder chip in place of "New worktree" (a dashed folder for "No project", last i
 after a separator), then the permission chip. It shows no branch chip, since an automation has
 no base branch, and no slash menu. Sending starts a thread whose agent sets the automation up
 with its tools. Under the composer, 24 below, one list with no border: with no automations,
-"Recommended" in `ui-strong` `ink.secondary` over the templates; with automations, the
-automations instead. Every row is the same: padding 12×16, `radius-lg`, a 16 glyph, 16, then
-the title in 14/500 `ink` over a `ui` `ink.secondary` line, and a trailing slot; rows are
+"Recommended" in `ui-strong` `ink.secondary` over the templates; with automations, "Tasks"
+over the automations instead. Every row is the same: padding 12×16, `radius-lg`, a 16 glyph,
+16, then the title in 14/500 `ink` over a `ui` `ink.secondary` line, and a trailing slot; rows are
 divided by `line` hairlines inset 16 from each side. Hover fills `fill.hover`. A template's
 glyph is its own (commit, wrench, refresh), its line is its request and its trailing slot a 16
 plus in `ink.tertiary`; pressing it fills the composer. An automation's glyph is the clock,
@@ -1654,7 +1654,7 @@ Three layers decide how a screen looks. A higher layer wins.
 | Date | Where | Decision |
 | --- | --- | --- |
 | 2026-12-20 | Automations | Automations are created and changed only through agents: describing one starts a thread that sets it up, and opening one goes to its thread or a new one to say what to change. There is no task form. The list and templates follow agent-first automations: template rows under "Recommended", then one quiet row per automation with its schedule and next run, Pause, Resume, Run now and Delete behind "…". |
-| 2026-12-20 | Sidebar | New thread, Inbox and Automations rows at the top; search is a magnifier beside the collapse button. |
+| 2026-12-20 | Sidebar | New thread, Inbox and Scheduled rows at the top; search is a magnifier beside the collapse button. |
 | 2026-12-20 | Sidebar | Unsettled threads are grouped by project by default; a setting shows one flat list. Settled threads stay on the Settled shelf. |
 | 2026-12-20 | Icons | No square placeholder glyphs: tool groups use the wrench, and threads without a project use a dashed folder. |
 | 2026-12-20 | Inbox | The attention view (formerly Now) is the Inbox. |

@@ -77,22 +77,22 @@ fn confirm(
       let (title, deleted) = match threads {
         0 => (
           format!("Remove project \u{201c}{name}\u{201d}?"),
-          "Its automations are deleted.",
+          "Its scheduled tasks are deleted.",
         ),
         1 => (
           format!(
             "Remove project \u{201c}{name}\u{201d} and delete its 1 thread?"
           ),
-          "That thread, its worktree and the project's automations are \
-           deleted.",
+          "That thread, its worktree and the project's scheduled tasks \
+           are deleted.",
         ),
         _ => (
           format!(
             "Remove project \u{201c}{name}\u{201d} and delete its {threads} \
              threads?"
           ),
-          "Those threads, their worktrees and the project's automations are \
-           deleted.",
+          "Those threads, their worktrees and the project's scheduled tasks \
+           are deleted.",
         ),
       };
 

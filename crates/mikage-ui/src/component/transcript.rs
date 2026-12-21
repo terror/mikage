@@ -815,7 +815,9 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       s.model
         .automations()
         .get(&automation)
-        .map_or("an automation", |automation| automation.spec.title.as_str()),
+        .map_or("a scheduled task", |automation| {
+          automation.spec.title.as_str()
+        }),
       id,
       &run.prompt,
       now,

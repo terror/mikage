@@ -402,7 +402,7 @@ pub(crate) fn automation_setup(s: &mut State) {
         message(
           "Done. “Summarise yesterday's commits” runs on weekdays at 9:00 AM \
            server time and posts in this thread. Tell me here to change it; \
-           pause or delete it from Automations.",
+           pause or delete it from Scheduled.",
         ),
       ],
     )),
