@@ -11,7 +11,7 @@ pub struct Arguments {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ChangeArgument {
   #[schemars(description = "A setting key from list_settings, such as \
-                            harness.NAME.enabled or harness.NAME.program.")]
+                            text.titles or harness.NAME.label.")]
   key: String,
   #[schemars(description = "global, or project for this thread's project. \
                             Defaults to project when the key allows it.")]
@@ -39,10 +39,9 @@ pub struct ConfigureSettings(pub Orchestrator);
 impl TypedTool for ConfigureSettings {
   const DESCRIPTION: &'static str = "Change mikage's settings the way the \
     app's Settings do, such as the default harness or whether titles are \
-    generated. Add a harness by setting harness.NAME.program (a local ACP \
-    command) or harness.NAME.base (a copy of a built-in harness), turn one \
-    on or off with harness.NAME.enabled, and set its label, args and env; \
-    serve re-checks it at once. Secret values can only be set by a person.";
+    generated. Settings that need a person's approval, such as a harness's \
+    program, base, args, env or whether it is enabled, and secret values \
+    can only be set by a person.";
 
   const NAME: &'static str = "configure_settings";
 
@@ -69,10 +68,11 @@ impl TypedTool for ConfigureSettings {
 
         let definition = key.definition();
 
-        ensure!(
-          definition.risk != Risk::Owner,
-          tool_error::SettingOwner { key },
-        );
+        match definition.risk {
+          Risk::Ask => return tool_error::SettingApproval { key }.fail(),
+          Risk::Free => {}
+          Risk::Owner => return tool_error::SettingOwner { key }.fail(),
+        }
 
         let project = definition.scopes.contains(&ScopeKind::Project);
 
@@ -119,7 +119,7 @@ impl TypedTool for ConfigureSettings {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_orchestration::Fixture, mikage_protocol::ProbeStatus};
+  use {super::*, mikage_orchestration::Fixture};
 
   #[tokio::test]
   async fn configure() {
@@ -129,35 +129,20 @@ mod tests {
 
     let tool = ConfigureSettings(fixture.orchestrator.clone());
 
-    let baz = "baz".parse::<HarnessName>().unwrap();
-
     assert_eq!(
       call(
         &tool,
         caller.clone(),
         serde_json::json!({"changes": [
-          {"key": "harness.baz.program", "value": "sh"},
-          {"key": "harness.baz.args", "value": ["-c", Fixture::AGENT]},
           {"key": "text.titles", "value": false},
         ]}),
       )
       .await
       .unwrap(),
-      serde_json::json!({"applied": [
-        "harness.baz.program",
-        "harness.baz.args",
-        "text.titles",
-      ]}),
+      serde_json::json!({"applied": ["text.titles"]}),
     );
 
-    let state = fixture
-      .wait(|state| {
-        state
-          .harnesses()
-          .get(&baz)
-          .is_some_and(|probe| probe.status == ProbeStatus::Ready)
-      })
-      .await;
+    let state = fixture.orchestrator.state().borrow().clone();
 
     assert!(!state.settings().titles(Some(caller.project)));
 
@@ -172,9 +157,15 @@ mod tests {
       ),
       (
         serde_json::json!({"changes": [
-          {"key": "harness.baz.enabled", "value": {"foo": "bar"}},
+          {"key": "harness.baz.program", "value": "sh"},
         ]}),
-        "setting `harness.baz.enabled` must be true or false, not \
+        "setting `harness.baz.program` needs a person's approval",
+      ),
+      (
+        serde_json::json!({"changes": [
+          {"key": "text.titles", "value": {"foo": "bar"}},
+        ]}),
+        "setting `text.titles` must be true or false, not \
          `{\"foo\":\"bar\"}`",
       ),
       (
