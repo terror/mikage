@@ -177,8 +177,7 @@ Rules
 -----
 
 - Never name the reference app, or people or projects whose style mikage
-  follows, in code, commits, PRs or docs. `bin/forbid` checks a word list kept
-  outside the repo.
+  follows, in code, commits, PRs or docs.
 - Never edit `Cargo.toml` dependencies by hand; use `cargo add`.
 - Kill only processes you started, by the PID you captured.
 - Tests bind port 0 and use temporary data directories; never touch the real
