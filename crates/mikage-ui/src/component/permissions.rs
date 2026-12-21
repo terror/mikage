@@ -115,7 +115,7 @@ pub(crate) fn permissions(
 
   let (options, config) = s.options();
 
-  let option = options.iter().find(|option| option.is_mode())?;
+  let option = Category::Mode.find(options)?;
 
   let value = config.get(&option.id).unwrap_or(&option.current);
 

@@ -17,11 +17,9 @@ const TOP: f32 = 44.0;
 fn chosen<'a>(
   options: &'a [ConfigOption],
   config: &'a BTreeMap<String, String>,
-  category: &str,
+  category: &Category,
 ) -> Option<&'a str> {
-  let option = options
-    .iter()
-    .find(|option| option.category.as_deref() == Some(category))?;
+  let option = category.find(options)?;
 
   let value = config.get(&option.id).unwrap_or(&option.current);
 
@@ -84,7 +82,7 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   let config = &config;
 
-  let model = chosen(options, config, "model").map(short);
+  let model = chosen(options, config, &Category::Model).map(short);
 
   let header = row()
     .w_full()
@@ -106,11 +104,10 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
         .shrink()
     }));
 
-  let level = options
-    .iter()
-    .find(|option| option.category.as_deref() == Some("thought_level"));
+  let level = Category::ThoughtLevel.find(options);
 
-  let current = level.and_then(|_| chosen(options, config, "thought_level"));
+  let current =
+    level.and_then(|_| chosen(options, config, &Category::ThoughtLevel));
 
   let rows = level.into_iter().flat_map(|option| {
     let harness = &harness;
@@ -162,8 +159,13 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
     .iter()
     .filter(|option| {
       !matches!(
-        option.category.as_deref(),
-        Some("model" | "thought_level" | "mode" | "speed")
+        option.category,
+        Some(
+          Category::Mode
+            | Category::Model
+            | Category::Speed
+            | Category::ThoughtLevel
+        )
       )
     })
     .map(|option| {
@@ -220,9 +222,8 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   let config = &config;
 
-  let current = options
-    .iter()
-    .find(|option| option.category.as_deref() == Some("model"))
+  let current = Category::Model
+    .find(options)
     .map(|option| config.get(&option.id).unwrap_or(&option.current));
 
   let field = text_input(&picker.search, typography::BODY)
@@ -381,11 +382,9 @@ pub(crate) fn mode(
 ) -> Option<El> {
   let p = theme.palette;
 
-  let option = options
-    .iter()
-    .find(|option| option.category.as_deref() == Some("mode"))?;
+  let option = Category::Mode.find(options)?;
 
-  let label = chosen(options, config, "mode")?.to_owned();
+  let label = chosen(options, config, &Category::Mode)?.to_owned();
 
   let menu = option.values.iter().fold(PopupMenu::new(), |menu, value| {
     menu.item(PopupItem::new(value.value.clone(), value.name.clone()))
@@ -437,8 +436,8 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   let config = &config;
 
   let label = match (
-    chosen(options, config, "model"),
-    chosen(options, config, "thought_level"),
+    chosen(options, config, &Category::Model),
+    chosen(options, config, &Category::ThoughtLevel),
   ) {
     (Some(model), Some(level)) => format!("{} {level}", short(model)),
     (Some(model), None) => short(model),
@@ -812,9 +811,7 @@ fn speed(
 ) -> Option<El> {
   let p = theme.palette;
 
-  let option = options
-    .iter()
-    .find(|option| option.category.as_deref() == Some("speed"))?;
+  let option = Category::Speed.find(options)?;
 
   let current = config.get(&option.id).unwrap_or(&option.current);
 

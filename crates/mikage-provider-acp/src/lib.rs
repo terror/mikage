@@ -10,7 +10,7 @@ use {
   camino::{FromPathBufError, Utf8Path, Utf8PathBuf},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability,
+    ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability, Category,
     ConfigOption, ConfigValue, ContextWindow, Cost, ErrorChain, PlanEntry,
     PlanStatus, Probe, ProbeStatus, Quota, QuotaMeter, QuotaPool, QuotaState,
     RunId, SlashCommand, StopReason, Timestamp, Tokens, ToolCallStatus,

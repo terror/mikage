@@ -835,7 +835,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     let option = |current: &str| ConfigOption {
-      category: Some("mode".into()),
+      category: Some(Category::Mode),
       current: current.into(),
       id: "mode".into(),
       name: "Mode".into(),

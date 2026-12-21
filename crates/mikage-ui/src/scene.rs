@@ -932,10 +932,10 @@ pub(crate) fn picker(s: &mut State) {
       &Event::SessionConfigured {
         id,
         options: vec![
-          config("model", "model", "Model", models[0].0, models),
+          config("model", Category::Model, "Model", models[0].0, models),
           config(
             "effort",
-            "thought_level",
+            Category::ThoughtLevel,
             "Reasoning",
             "high",
             &[
@@ -947,7 +947,7 @@ pub(crate) fn picker(s: &mut State) {
           ),
           config(
             "mode",
-            "mode",
+            Category::Mode,
             "Mode",
             "default",
             &[
@@ -958,7 +958,7 @@ pub(crate) fn picker(s: &mut State) {
           ),
           config(
             "speed",
-            "speed",
+            Category::Speed,
             "Speed",
             "standard",
             &[("standard", "Standard"), ("fast", "Fast")],
@@ -1780,7 +1780,7 @@ fn stress_thread(s: &mut State) -> SessionId {
       id: session,
       options: vec![config(
         "model",
-        "model",
+        Category::Model,
         "Model",
         "long",
         &[
@@ -2439,13 +2439,13 @@ pub(crate) fn terminal_split(s: &mut State) {
 
 fn config(
   id: &str,
-  category: &str,
+  category: Category,
   name: &str,
   current: &str,
   values: &[(&str, &str)],
 ) -> ConfigOption {
   ConfigOption {
-    category: Some(category.into()),
+    category: Some(category),
     current: current.into(),
     id: id.into(),
     name: name.into(),

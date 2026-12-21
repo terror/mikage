@@ -71,7 +71,7 @@ impl Throwaway<'_> {
       options
         .into_iter()
         .find(|option| {
-          option.category.as_deref() == Some("model")
+          option.category == Some(Category::Model)
             && option.values.iter().any(|value| value.value == model)
         })
         .map(|option| (option.id, model.to_owned()))

@@ -372,10 +372,8 @@ where
 fn models(s: &State, theme: &Theme, harness: &HarnessName) -> El {
   let p = theme.palette;
 
-  let values = s
-    .catalog(harness)
-    .iter()
-    .find(|option| option.category.as_deref() == Some("model"))
+  let values = Category::Model
+    .find(s.catalog(harness))
     .map_or_else(Vec::new, |option| option.values.clone());
 
   let count = match values.len() {

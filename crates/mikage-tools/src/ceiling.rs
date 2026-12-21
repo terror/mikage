@@ -26,12 +26,8 @@ impl Ceiling {
   }
 
   pub(crate) fn of(state: &State, session: SessionId) -> Option<Self> {
-    state
-      .sessions()
-      .get(&session)?
-      .options
-      .iter()
-      .find(|option| option.is_mode())
+    Category::Mode
+      .find(&state.sessions().get(&session)?.options)
       .map(|option| Self {
         mode: option.current.clone(),
         option: option.id.clone(),

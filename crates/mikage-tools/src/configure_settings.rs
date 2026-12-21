@@ -61,7 +61,9 @@ impl ConfigureSettings {
       .filter(|candidate| candidate.id == *option)
       .peekable();
 
-    if options.peek().is_some() && options.all(|option| !option.is_mode()) {
+    if options.peek().is_some()
+      && options.all(|option| option.category != Some(Category::Mode))
+    {
       Risk::Free
     } else {
       Risk::Ask
