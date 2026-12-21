@@ -4298,13 +4298,12 @@ Behaviour:
   `Open link` and `Copy link`. Hovering a code block shows its language
   and `…/code-N/copy` (`Copy code`). Tables span the column.
 - A delegated task is one row, `task-ID` under the run that delegated it and
-  `run-ID/task` above the result of a task run: the child's harness mark in a
-  ring that turns while it works, is blush while it waits for you, red when
-  it failed and a quiet line once it ended; the title; `Done`, `Failed`,
-  `Cancelled`, `Waiting for you` or, while working, the child's newest tool
-  call; and how long it ran, ticking while it works. The row opens the child
-  thread, and a finished task's result follows it as an answer, flush with
-  the row.
+  `run-ID/task` above the result of a task run: its status glyph (a check when
+  done), the title, the child's newest tool call while it works, else `Needs
+  approval`, `Needs input`, `Done`, `Stopped` or `Failed`, and how long it
+  ran, ticking while it works. The row (`Open subagent`) opens the child
+  thread on click or Return, and a finished task's result or failure message
+  hangs on the rail under it.
 
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
 `--scene tasks` (a task in every state on claude-code and codex),

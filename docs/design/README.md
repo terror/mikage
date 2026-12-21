@@ -715,17 +715,17 @@ change in place on `motion.reflow` instead of the row remounting. Edits and fail
 join: "Edited ui.rs  +12 −3" is always its own row, and so is a failed call. Open: the rows
 on the rail.
 
-**Task row.** A task the run delegated is one work row that opens the child thread. In place
-of the icon lane, a 20 `radius-full` disc in `surface.raised` holds the child's harness mark
-at 12 in its own colours, inside a ring that tells the task's state: a turning `ink` arc while
-it works (`motion.spin`; static under Reduce Motion), `blush` while it waits for you, `danger`
-when it failed, and a 1pt `line.strong` circle once it is done or cancelled. Then the title in
-`ink.secondary`, " · ", and the state word in `ink.tertiary` ("Done", "Cancelled", "Waiting for
-you", "Failed" in `danger`) or, while it works, the child's newest tool call; the title
-truncates first and the word never does. The run's duration sits at the right in `mono-sm`
-`ink.tertiary`, ticking while it works. A finished task's result follows its row 12 below as
-a plain answer, flush with the disc: the row already says whose words they are, so a rail
-would only add a line and an indent.
+**Task row.** A task the run delegated is a work row that opens the child thread ("Open
+subagent"; Return when focused). Its lane holds the §8 glyph for the task's state: the turning
+arc while it works, the blush ringed dot while it waits for you, the `danger` cross when it
+failed, the `ink.tertiary` dash when it was stopped, and, unique to task rows, a 12 check in
+`ink.tertiary` when it is done, so every state draws a glyph and the title always starts 22
+in. Then the title in `ink.secondary`, " · ", and the state in `ink.tertiary`: the child's newest
+tool call while it works (else "Working"), "Needs approval" or "Needs input", "Done", "Stopped",
+or "Failed" in `danger`. The title truncates first and the word never does. The run's duration
+sits at the right in `mono-sm` `ink.tertiary`, ticking while it works. A finished task's result
+or failure message hangs on the rail under its row, `Block::INSET` above and below, always open,
+so the child's words line up with its title and never read as the parent's answer.
 
 **Rail.** Whatever opens under a row (a thought, a summary's rows, tool detail) hangs 22 in,
 beside a 1pt `line` rail at x = 7 under the row's icon: 50% at rest, full on hover, and a
