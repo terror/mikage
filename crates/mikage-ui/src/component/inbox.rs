@@ -97,19 +97,9 @@ fn item(
     }
     Status::Working | Status::Unknown => (
       run
-        .and_then(|(id, run)| {
-          s.streams
-            .get(&id)
-            .unwrap_or(&run.transcript)
-            .items()
-            .iter()
-            .rev()
-            .find_map(|item| match item {
-              Item::ToolCall { title, .. } => Some(title.clone()),
-              _ => None,
-            })
-        })
-        .unwrap_or_else(|| "Thinking".into()),
+        .and_then(|(id, _)| s.action(id))
+        .unwrap_or("Thinking")
+        .to_owned(),
       run
         .and_then(|(id, _)| s.timings.get(&id))
         .map(|timing| timing.elapsed(now).clock()),

@@ -4297,9 +4297,17 @@ Behaviour:
   globe, or the GitHub mark, open in the browser, and right-click offers
   `Open link` and `Copy link`. Hovering a code block shows its language
   and `…/code-N/copy` (`Copy code`). Tables span the column.
-- `task-ID` rows open the child thread.
+- A delegated task is one row, `task-ID` under the run that delegated it and
+  `run-ID/task` above the result of a task run: the child's harness mark in a
+  ring that turns while it works, is blush while it waits for you, red when
+  it failed and a quiet line once it ended; the title; `Done`, `Failed`,
+  `Cancelled`, `Waiting for you` or, while working, the child's newest tool
+  call; and how long it ran, ticking while it works. The row opens the child
+  thread, and a finished task's result follows it as an answer, flush with
+  the row.
 
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
+`--scene tasks` (a task in every state on claude-code and codex),
 `--scene tools` (an expanded failed command and a running one), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
 pressing Home shows `scroll-end`; UI script against a fake agent that streams a tool call

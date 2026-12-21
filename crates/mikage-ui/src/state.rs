@@ -121,6 +121,22 @@ impl State {
 
   const SHOWN: usize = 4;
 
+  pub(crate) fn action(&self, run: RunId) -> Option<&str> {
+    let data = self.model.runs().get(&run)?;
+
+    self
+      .streams
+      .get(&run)
+      .unwrap_or(&data.transcript)
+      .items()
+      .iter()
+      .rev()
+      .find_map(|item| match item {
+        Item::ToolCall { title, .. } => Some(title.as_str()),
+        Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => None,
+      })
+  }
+
   pub(crate) fn activate_terminal(&mut self, id: u32) {
     if let Some(drawer) = self.drawer_mut() {
       drawer.activate(id);
