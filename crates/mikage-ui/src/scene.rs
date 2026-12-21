@@ -523,7 +523,7 @@ pub(crate) fn automations_empty(s: &mut State) {
 pub(crate) fn automations_picker(s: &mut State) {
   automations(s);
 
-  s.picker = true;
+  s.popover = Some(Popover::Picker(Picker::default()));
 }
 
 pub(crate) fn commit(s: &mut State) {
@@ -886,7 +886,7 @@ pub(crate) fn paused(s: &mut State) {
 
 pub(crate) fn permissions(s: &mut State) {
   hero(s);
-  s.permissions = Visibility::Shown;
+  s.popover = Some(Popover::Permissions);
 }
 
 pub(crate) fn picker(s: &mut State) {
@@ -971,7 +971,7 @@ pub(crate) fn picker(s: &mut State) {
 
   s.select(Selection::Project(demo.project));
 
-  s.picker = true;
+  s.popover = Some(Popover::Picker(Picker::default()));
 }
 
 pub(crate) fn picker_setup(s: &mut State) {
@@ -979,7 +979,10 @@ pub(crate) fn picker_setup(s: &mut State) {
 
   probes(s);
 
-  s.rail = Rail::Harness("codex".parse().unwrap());
+  s.popover = Some(Popover::Picker(Picker {
+    rail: Rail::Harness("codex".parse().unwrap()),
+    ..Picker::default()
+  }));
 }
 
 pub(crate) fn pull_request(s: &mut State) {
@@ -1582,7 +1585,7 @@ pub(crate) fn sidebar_settled(s: &mut State) {
 pub(crate) fn threads(s: &mut State) {
   picker(s);
 
-  s.picker = false;
+  s.popover = None;
 
   let project = s.projects()[0];
 

@@ -59,8 +59,10 @@ use {
     page::Page,
     pane::Pane,
     period::Period,
+    picker::Picker,
     place::Place,
     point::Point,
+    popover::Popover,
     prompt::Prompt,
     provider_action::ProviderAction,
     pty::Pty,
@@ -232,8 +234,10 @@ mod outbox;
 mod page;
 mod pane;
 mod period;
+mod picker;
 mod place;
 mod point;
+mod popover;
 #[cfg(not(target_arch = "wasm32"))]
 mod preferences;
 mod prompt;

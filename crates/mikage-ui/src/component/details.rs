@@ -130,7 +130,12 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
       );
     });
 
-  let field = s.commit_push.map(|_| {
+  let message = match &s.popover {
+    Some(Popover::Commit { message, .. }) => Some(message),
+    Some(Popover::Permissions | Popover::Picker(_)) | None => None,
+  };
+
+  let field = message.map(|message| {
     row()
       .w_full()
       .h(32.0)
@@ -140,7 +145,7 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
       .fill(p.fill_hover)
       .focus_within_ring(0.5, -0.5, p.focus)
       .child(
-        text_input(&s.commit_message, typography::UI)
+        text_input(message, typography::UI)
           .key("commit-message")
           .label("Commit message")
           .placeholder("Leave empty to auto-generate", p.ink_tertiary)
@@ -148,7 +153,10 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
           .grow(1.0)
           .shrink()
           .min_w(0.0)
-          .on_edit(|s: &mut State| &mut s.commit_message)
+          .on_edit_opt(|s: &mut State| match &mut s.popover {
+            Some(Popover::Commit { message, .. }) => Some(message),
+            Some(Popover::Permissions | Popover::Picker(_)) | None => None,
+          })
           .on_submit(|s: &mut State, _| s.submit_commit()),
       )
   });

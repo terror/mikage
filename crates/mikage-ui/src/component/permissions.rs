@@ -132,6 +132,8 @@ pub(crate) fn permissions(
     |permission| permission.name().to_owned(),
   );
 
+  let open = matches!(s.popover, Some(Popover::Permissions));
+
   let trigger = row()
     .key("permissions")
     .h(28.0)
@@ -139,7 +141,7 @@ pub(crate) fn permissions(
     .gap(space::SPACE_1_5)
     .center_y()
     .radius(radius::MD)
-    .fill(if s.permissions == Visibility::Shown {
+    .fill(if open {
       p.fill_hover
     } else {
       Color::TRANSPARENT
@@ -159,18 +161,20 @@ pub(crate) fn permissions(
         .truncate_fade()
         .max_w(160.0),
     )
-    .on_press(|s: &mut State| s.permissions = s.permissions.toggle());
+    .on_press(move |s: &mut State| {
+      s.popover = (!open).then_some(Popover::Permissions);
+    });
 
   let container = el().child(trigger);
 
-  if s.permissions == Visibility::Hidden {
+  if !open {
     return Some(container);
   }
 
   let scrim = el()
     .key("permissions-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .on_press(|s: &mut State| s.permissions = Visibility::Hidden);
+    .on_press(|s: &mut State| s.popover = None);
 
   Some(
     container
