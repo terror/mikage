@@ -1294,10 +1294,10 @@ impl State {
       Task {
         acknowledged: false,
         child,
+        outcome: None,
         parent,
         parent_run,
         run,
-        state: TaskState::Running,
         title: title.into(),
         wake: None,
       },
@@ -1309,22 +1309,17 @@ impl State {
   fn task_ended(
     &mut self,
     id: TaskId,
-    state: &TaskState,
+    outcome: &TaskOutcome,
     wake: Option<RunId>,
   ) -> Result<(), StateError> {
-    ensure! {
-      *state != TaskState::Running,
-      state_error::TaskRunning { id },
-    }
-
     let task = self.task(id)?;
 
     ensure! {
-      task.state == TaskState::Running,
+      task.outcome.is_none(),
       state_error::TaskFinished { id },
     }
 
-    task.state = state.clone();
+    task.outcome = Some(outcome.clone());
 
     task.wake = wake;
 

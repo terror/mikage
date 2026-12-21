@@ -116,27 +116,25 @@ impl TypedTool for DelegateTask {
         )
         .await?;
 
-    let state = self
+    let delegated = self
       .0
       .state()
       .borrow()
       .tasks()
       .get(&task)
       .context(tool_error::TaskNotOwned { task })?
-      .state
       .clone();
-
-    let result = match &state {
-      TaskState::Completed { result } => Some(result.clone()),
-      TaskState::Failed { message } => Some(message.clone()),
-      TaskState::Cancelled | TaskState::Running => None,
-    };
 
     Ok(Output {
       next: (!finished).then(|| Self::NEXT.into()),
-      result: finished.then_some(result).flatten(),
+      result: delegated
+        .outcome
+        .as_ref()
+        .and_then(TaskOutcome::text)
+        .filter(|_| finished)
+        .map(str::to_owned),
       run_id: run.to_string(),
-      status: state.name().into(),
+      status: delegated.status().into(),
       task_id: task.to_string(),
       thread_id: thread.to_string(),
       timed_out: arguments.wait && !finished,

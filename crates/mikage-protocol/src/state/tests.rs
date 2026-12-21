@@ -1341,7 +1341,7 @@ fn task() {
     },
     Event::TaskEnded {
       id: task,
-      state: TaskState::Completed {
+      state: TaskOutcome::Completed {
         result: "bar".into(),
       },
       wake: Some(wake),
@@ -1358,37 +1358,28 @@ fn task() {
     Task {
       acknowledged: true,
       child,
+      outcome: Some(TaskOutcome::Completed {
+        result: "bar".into(),
+      }),
       parent: ids.thread,
       parent_run: None,
       run: ids.run,
-      state: TaskState::Completed {
-        result: "bar".into(),
-      },
       title: "foo".into(),
       wake: Some(wake),
     },
   );
 
-  for (state_, expected) in [
-    (TaskState::Cancelled, format!("task `{task}` already ended")),
-    (
-      TaskState::Running,
-      format!("task `{task}` cannot end as running"),
-    ),
-  ] {
-    assert_eq!(
-      state
-        .clone()
-        .apply(&Event::TaskEnded {
-          id: task,
-          state: state_,
-          wake: None,
-        })
-        .unwrap_err()
-        .to_string(),
-      expected,
-    );
-  }
+  assert_eq!(
+    state
+      .apply(&Event::TaskEnded {
+        id: task,
+        state: TaskOutcome::Cancelled,
+        wake: None,
+      })
+      .unwrap_err()
+      .to_string(),
+    format!("task `{task}` already ended"),
+  );
 }
 
 #[test]

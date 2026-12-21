@@ -7,7 +7,7 @@ use {
     ConfigOption, CronError, Exposure, HarnessName, Item, Kind, ProjectId,
     PromptText, Response, Risk, RunId, RunState, Schedule, Scope, ScopeKind,
     SessionId, SettingKey, SettingKeyError, SettingValue, State, TaskId,
-    TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
+    TaskOutcome, ThreadId, ThreadState, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,

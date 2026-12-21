@@ -56,8 +56,8 @@ pub use self::{
   setting_value::SettingValue, settings::Settings, skew::Skew,
   slash_command::SlashCommand, state::State, state_error::StateError,
   stop_reason::StopReason, support::Support, tail::Tail, task::Task,
-  task_id::TaskId, task_state::TaskState, thread::Thread, thread_id::ThreadId,
-  thread_state::ThreadState, timestamp::Timestamp,
+  task_id::TaskId, task_outcome::TaskOutcome, thread::Thread,
+  thread_id::ThreadId, thread_state::ThreadState, timestamp::Timestamp,
   timestamp_error::TimestampError, tokens::Tokens,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
@@ -165,7 +165,7 @@ mod support;
 mod tail;
 mod task;
 mod task_id;
-mod task_state;
+mod task_outcome;
 mod thread;
 mod thread_id;
 mod thread_state;

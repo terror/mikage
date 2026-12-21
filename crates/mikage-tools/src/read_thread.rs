@@ -126,7 +126,7 @@ impl ReadThread {
       .filter(|(_, task)| {
         task.child == thread
           && task.parent == caller.thread
-          && task.state != TaskState::Running
+          && task.outcome.is_some()
           && !task.acknowledged
       })
       .map(|(id, _)| *id)
@@ -259,7 +259,7 @@ mod tests {
       },
       Event::TaskEnded {
         id: task,
-        state: TaskState::Completed {
+        state: TaskOutcome::Completed {
           result: "quxquux".into(),
         },
         wake: None,

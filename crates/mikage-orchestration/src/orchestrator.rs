@@ -303,7 +303,7 @@ impl Orchestrator {
 
       tasks
         .into_iter()
-        .filter(|task| state.tasks()[task].state == TaskState::Running)
+        .filter(|task| state.tasks()[task].outcome.is_none())
         .map(|task| (task, state.tasks()[&task].child))
         .collect::<Vec<(TaskId, ThreadId)>>()
     };
@@ -311,7 +311,7 @@ impl Orchestrator {
     for (task, child) in tasks {
       self.record(&Event::TaskEnded {
         id: task,
-        state: TaskState::Cancelled,
+        state: TaskOutcome::Cancelled,
         wake: None,
       });
 
@@ -1067,9 +1067,7 @@ impl Orchestrator {
       let running = state
         .tasks()
         .values()
-        .filter(|task| {
-          task.parent == parent && task.state == TaskState::Running
-        })
+        .filter(|task| task.parent == parent && task.outcome.is_none())
         .count();
 
       let mode = state
@@ -1881,7 +1879,7 @@ impl Orchestrator {
       state
         .tasks()
         .iter()
-        .filter(|(_, task)| task.state == TaskState::Running)
+        .filter(|(_, task)| task.outcome.is_none())
         .filter_map(|(id, task)| {
           let (_, run) = state.task_run(task)?;
 
@@ -1889,11 +1887,11 @@ impl Orchestrator {
             RunState::Cancelled
             | RunState::Completed {
               stop_reason: StopReason::Cancelled,
-            } => TaskState::Cancelled,
-            RunState::Completed { .. } => TaskState::Completed {
+            } => TaskOutcome::Cancelled,
+            RunState::Completed { .. } => TaskOutcome::Completed {
               result: Self::answer(run),
             },
-            RunState::Failed { message } => TaskState::Failed {
+            RunState::Failed { message } => TaskOutcome::Failed {
               message: message.clone(),
             },
             RunState::Queued | RunState::Running => return None,
@@ -3110,18 +3108,13 @@ impl Orchestrator {
     (live, replayed)
   }
 
-  fn report(id: TaskId, task: &Task, state: &TaskState) -> String {
-    let body = match state {
-      TaskState::Cancelled | TaskState::Running => "",
-      TaskState::Completed { result } => result,
-      TaskState::Failed { message } => message,
-    };
-
+  fn report(id: TaskId, task: &Task, outcome: &TaskOutcome) -> String {
     format!(
-      "<task_result task=\"{id}\" thread=\"{}\" title=\"{}\" status=\"{}\">\n{body}\n</task_result>",
+      "<task_result task=\"{id}\" thread=\"{}\" title=\"{}\" status=\"{}\">\n{}\n</task_result>",
       task.child,
       task.title,
-      state.name(),
+      outcome.name(),
+      outcome.text().unwrap_or_default(),
     )
   }
 
@@ -4477,7 +4470,7 @@ impl Orchestrator {
         state
           .tasks()
           .get(&id)
-          .is_none_or(|task| task.state != TaskState::Running)
+          .is_none_or(|task| task.outcome.is_some())
       }),
     )
     .await
@@ -4497,8 +4490,8 @@ impl Orchestrator {
         .tasks()
         .get(&id)
         .context(error::TaskNotFound { id })?
-        .state
-        != TaskState::Running
+        .outcome
+        .is_some()
     };
 
     if finished {
@@ -8630,10 +8623,10 @@ mod tests {
     assert_eq!(task_.parent_run, None);
 
     assert_eq!(
-      task_.state,
-      TaskState::Completed {
+      task_.outcome,
+      Some(TaskOutcome::Completed {
         result: "bar".into(),
-      },
+      }),
     );
 
     let wake = &state.runs()[&task_.wake.unwrap()];
@@ -8706,17 +8699,17 @@ mod tests {
       .wait(|state| {
         [steered, stopped]
           .iter()
-          .all(|task| state.tasks()[task].state != TaskState::Running)
+          .all(|task| state.tasks()[task].outcome.is_some())
       })
       .await;
 
     assert_eq!(
-      [steered, stopped].map(|task| state.tasks()[&task].state.clone()),
+      [steered, stopped].map(|task| state.tasks()[&task].outcome.clone()),
       [
-        TaskState::Completed {
+        Some(TaskOutcome::Completed {
           result: "bar".into(),
-        },
-        TaskState::Cancelled,
+        }),
+        Some(TaskOutcome::Cancelled),
       ],
     );
   }
@@ -9024,7 +9017,7 @@ mod tests {
     assert_eq!(state.tasks()[&task].parent_run, Some(busy));
 
     for (task, run) in [(task, run), (grandtask, grandrun)] {
-      assert_eq!(state.tasks()[&task].state, TaskState::Cancelled);
+      assert_eq!(state.tasks()[&task].outcome, Some(TaskOutcome::Cancelled));
 
       assert_eq!(state.tasks()[&task].wake, None);
 

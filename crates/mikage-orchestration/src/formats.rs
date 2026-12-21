@@ -568,11 +568,11 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   events.extend(
     [
-      TaskState::Cancelled,
-      TaskState::Completed {
+      TaskOutcome::Cancelled,
+      TaskOutcome::Completed {
         result: "foo".into(),
       },
-      TaskState::Failed {
+      TaskOutcome::Failed {
         message: "foo".into(),
       },
     ]

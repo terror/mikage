@@ -20,7 +20,7 @@ use {
     HarnessName, Item, Keep, Origin, Probe, ProbeStatus, Project, ProjectId,
     PromptText, PullRequest, Record, Response, Run, RunId, RunState, Schedule,
     SessionId, SessionState, SettingKey, SettingValue, Settings, State,
-    StateError, StopReason, Tail, Task, TaskId, TaskState, Thread, ThreadId,
+    StateError, StopReason, Tail, Task, TaskId, TaskOutcome, Thread, ThreadId,
     ThreadState, Timestamp, ToolContent, ToolDetail, ToolKind, Transcript,
     Update, Workspace, WorktreeState,
   },

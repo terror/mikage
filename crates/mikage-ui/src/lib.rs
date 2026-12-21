@@ -112,9 +112,9 @@ use {
     PromptText, PullRequest, Quota, QuotaMeter, QuotaPool, QuotaState, Record,
     Response, Run, RunId, RunState, Schedule, SessionId, SessionState,
     SettingKey, SettingValue, Skew, SlashCommand, StopReason, Support, Tail,
-    Task, TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp, Tokens,
-    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Update,
-    Usage, UsageTotal, WorktreeState,
+    Task, TaskId, TaskOutcome, Thread, ThreadId, ThreadState, Timestamp,
+    Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
+    Update, Usage, UsageTotal, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
