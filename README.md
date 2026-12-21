@@ -18,6 +18,32 @@ cargo install mikage
 This installs the `mikage` CLI and server. The desktop app comes with the
 pre-built binaries.
 
+Otherwise, see below for the complete package list:
+
+#### Cross-platform
+
+<table>
+  <thead>
+    <tr>
+      <th>Package Manager</th>
+      <th>Package</th>
+      <th>Command</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href=https://www.rust-lang.org>Cargo</a></td>
+      <td><a href=https://crates.io/crates/mikage>mikage</a></td>
+      <td><code>cargo install mikage</code></td>
+    </tr>
+    <tr>
+      <td><a href=https://brew.sh>Homebrew</a></td>
+      <td><a href=https://github.com/terror/homebrew-tap>terror/tap/mikage</a></td>
+      <td><code>brew install terror/tap/mikage</code></td>
+    </tr>
+  </tbody>
+</table>
+
 ### Pre-built binaries
 
 Pre-built binaries for Linux and MacOS, including the desktop app, can be found
