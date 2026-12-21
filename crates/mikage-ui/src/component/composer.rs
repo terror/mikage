@@ -10,6 +10,8 @@ const QUEUE: f32 = 104.0;
 
 const SHELF: usize = 4;
 
+const THUMBNAIL: f32 = 64.0;
+
 pub(crate) const WIDTH: f32 = 652.0;
 
 pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
@@ -173,19 +175,40 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let staged = s.staged();
 
-  let attachments = (!staged.is_empty()).then(|| {
+  let mut images = Vec::new();
+
+  let mut files = Vec::new();
+
+  for (index, attachment) in staged.iter().enumerate() {
+    match s.thumbnails.get(attachment) {
+      Some(image) => images.push(thumbnail(theme, index, attachment, &image)),
+      None => files.push((index, attachment)),
+    }
+  }
+
+  let images = (!images.is_empty()).then(|| {
+    row()
+      .key("thumbnails")
+      .w_full()
+      .flex_wrap()
+      .gap(space::SPACE_2)
+      .mb(space::SPACE_3)
+      .children(images)
+  });
+
+  let attachments = (!files.is_empty()).then(|| {
+    let shelved = files.len() > SHELF;
+
     let list = col()
       .key("attachments")
       .w_full()
       .gap(space::SPACE_1)
       .mb(space::SPACE_3)
-      .children(staged.iter().enumerate().map(|(index, attachment)| {
+      .children(files.into_iter().map(|(index, attachment)| {
         let directory = attachment
           .path()
           .parent()
           .map_or_default(ToString::to_string);
-
-        let removed = attachment.clone();
 
         row()
           .key(format!("attachment-{index}"))
@@ -211,23 +234,10 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
               .shrink()
               .min_w(0.0),
           )
-          .child(
-            el()
-              .key(format!("attachment-{index}/remove"))
-              .size(24.0, 24.0)
-              .center()
-              .radius(radius::MD)
-              .hover_fill(p.fill_hover)
-              .press_fill(p.fill_press)
-              .hover_motion(Anim::INSTANT, Anim::INSTANT)
-              .label(format!("Remove {}", attachment.name()))
-              .help("Remove")
-              .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
-              .on_press(move |s: &mut State| s.detach(&removed)),
-          )
+          .child(remove(theme, index, attachment))
       }));
 
-    if staged.len() > SHELF {
+    if shelved {
       list
         .h(ATTACHED)
         .scroll(ScrollSpec::default())
@@ -277,6 +287,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .pt(space::SPACE_4)
         .px(space::SPACE_4)
         .pb(space::SPACE_2)
+        .children(images)
         .children(attachments)
         .child(auto_grow(field, 2, 9))
         .on_press(|s: &mut State, tx: &mut Tx| tx.focus(s.field(), false)),
@@ -749,6 +760,25 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   )
 }
 
+fn remove(theme: &Theme, index: usize, attachment: &Attachment) -> El {
+  let p = theme.palette;
+
+  let removed = attachment.clone();
+
+  el()
+    .key(format!("attachment-{index}/remove"))
+    .size(24.0, 24.0)
+    .center()
+    .radius(radius::MD)
+    .hover_fill(p.fill_hover)
+    .press_fill(p.fill_press)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(format!("Remove {}", attachment.name()))
+    .help("Remove")
+    .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
+    .on_press(move |s: &mut State| s.detach(&removed))
+}
+
 fn send(
   theme: &Theme,
   state: SendState,
@@ -831,6 +861,33 @@ fn submit(s: &mut State, tx: &mut Tx) {
   s.submit(false);
 
   tx.scroll_to_bottom("transcript");
+}
+
+fn thumbnail(
+  theme: &Theme,
+  index: usize,
+  attachment: &Attachment,
+  image: &Image,
+) -> El {
+  let p = theme.palette;
+
+  el()
+    .key(format!("attachment-{index}"))
+    .size(THUMBNAIL, THUMBNAIL)
+    .radius(radius::LG)
+    .clip_rounded(radius::LG)
+    .fill(p.surface_soft)
+    .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    .help(attachment.to_string())
+    .hover_group()
+    .child(
+      remove(theme, index, attachment)
+        .size(20.0, 20.0)
+        .radius(radius::FULL)
+        .fill(p.surface_float)
+        .group_opacity(0.0, 1.0)
+        .pin(None, Some(space::SPACE_1), Some(space::SPACE_1), None),
+    )
 }
 
 pub(crate) fn unavailable(

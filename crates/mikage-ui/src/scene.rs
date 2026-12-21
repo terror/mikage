@@ -324,18 +324,49 @@ fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
 pub(crate) fn attachments(s: &mut State) {
   demo(s);
 
-  s.attach(
-    [
-      "/src/mikage/docs/design/tokens.json",
-      "/src/mikage/www/public/hero.png",
-    ]
-    .into_iter()
-    .map(|path| path.parse().unwrap()),
-  );
+  let project = s.project().unwrap();
 
-  s.composer = TextEdit::new(
-    "Match the hero to these tokens.\nKeep the spacing from the screenshot.",
-  );
+  let (thread, session) =
+    thread(s, ThreadId::generate(), project, "Match the hero", None);
+
+  let attachments = [
+    concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icon.png"),
+    "/src/mikage/docs/design/tokens.json",
+  ]
+  .map(|path| path.parse::<Attachment>().unwrap());
+
+  let id = id_at(unix_ms() - MINUTE);
+
+  let prompt = "Match the hero to these tokens.";
+
+  for event in [
+    Event::RunQueued {
+      attachments: attachments.to_vec(),
+      id,
+      origin: Origin::User,
+      prompt: prompt.into(),
+      steer: false,
+      thread,
+    },
+    Event::RunStarted {
+      id,
+      prompt: prompt.into(),
+      session,
+    },
+    Event::RunCompleted {
+      id,
+      stop_reason: StopReason::EndTurn,
+      transcript: vec![message("Matched the spacing and colours.")].into(),
+    },
+  ] {
+    apply(s, &event);
+  }
+
+  s.select(Selection::Thread(thread));
+
+  s.attach(attachments);
+
+  s.composer = TextEdit::new("Keep the spacing from the screenshot.");
 }
 
 pub(crate) fn automation_setup(s: &mut State) {

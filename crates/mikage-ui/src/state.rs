@@ -95,6 +95,7 @@ pub(crate) struct State {
   pub(crate) stopping: HashMap<RunId, i64>,
   pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) terminal: Option<u32>,
+  pub(crate) thumbnails: Thumbnails,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) title: TextEdit,
   pub(crate) undo: Option<(Undo, i64)>,
@@ -1744,6 +1745,7 @@ impl State {
       stopping: HashMap::new(),
       streams: HashMap::new(),
       terminal: None,
+      thumbnails: Thumbnails::default(),
       timings: HashMap::new(),
       title: TextEdit::default(),
       undo: None,
@@ -2974,6 +2976,8 @@ impl State {
   }
 
   pub(crate) fn setup(&mut self, waker: Waker) {
+    self.thumbnails = Thumbnails::new(waker.clone());
+
     self.waker = Some(waker);
 
     if self.mode == Mode::Scene {

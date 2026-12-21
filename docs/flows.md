@@ -3826,11 +3826,14 @@ Coverage:
 Behaviour: `attach` (a paperclip at the bottom left of the card) opens the
 system's file picker, which allows several files; files dropped on the card
 (`composer-card`, whose ring turns `focus` while they are over it) are
-attached the same way. Each chosen file is listed
-above the text (`attachment-N`: icon, name, directory, and a remove button
-`attachment-N/remove`); a file already attached is not added twice. Sending
-passes them as `send` attachments (`run.send`), and the user's message shows
-them as chips (`run-ID/attachments`). Attachments are paths on this machine,
+attached the same way. Each chosen image (`.png`, `.jpg`, `.jpeg`, `.gif`,
+`.webp`) is shown above the text as a thumbnail (`attachment-N`, in
+`thumbnails`) whose remove button `attachment-N/remove` appears on hover; every
+other file, and an image that cannot be decoded, is listed (`attachment-N`:
+icon, name, directory, and a remove button `attachment-N/remove`); a file
+already attached is not added twice. Sending passes them as `send` attachments
+(`run.send`), and the user's message shows images as thumbnails and other files
+as chips (`run-ID/attachments`). Attachments are paths on this machine,
 read by the server when the turn starts. A picker that cannot open shows its
 error in the banner. The browser demo has no file picker, so it shows no
 `attach` button and takes no drops.
