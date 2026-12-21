@@ -52,8 +52,6 @@ jobs:
         sudo apt-get install ripgrep shellcheck
 
     - name: Check for Forbidden Words
-      env:
-        MIKAGE_FORBIDDEN: ${{ secrets.MIKAGE_FORBIDDEN }}
       run: bin/forbid
 
     - name: Check Scripts

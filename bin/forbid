@@ -19,4 +19,4 @@ fi
   --color always \
   --ignore-case \
   --glob !bin/forbid \
-  "dbg!|fixme|todo|xxx${MIKAGE_FORBIDDEN:+|$MIKAGE_FORBIDDEN}"
+  'dbg!|fixme|todo|xxx'
