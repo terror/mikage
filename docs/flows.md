@@ -494,7 +494,8 @@ Behaviour:
   `` harness `NAME` is not built in ``.
 - A `secret` key's value goes to `DIR/secrets.json` (mode 0600), never the
   log: the change is recorded as `true` and the harness gets the variable
-  from the file when it starts. Clearing the key removes it from the file. A
+  from the file when it starts. Clearing the key removes it from the file. The
+  file changes only when the log accepts the whole change. A
   secret whose value is not text fails with `` setting `KEY` takes the
   secret as text ``.
 - Changes apply at once: each harness whose configuration changed is probed
@@ -526,7 +527,7 @@ Coverage:
 - `src/harness_config.rs::legacy`
 - `crates/mikage-orchestration/src/orchestrator.rs::configure_harnesses`
   (a copy with a label and a secret, the secrets file, turning off, removing,
-  errors)
+  errors, a rejected change leaving the file alone)
 - `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
 - `crates/mikage-orchestration/src/secrets.rs::save`
 - `crates/mikage-protocol/src/state/tests.rs::harnesses`

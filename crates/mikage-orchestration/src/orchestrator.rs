@@ -521,6 +521,12 @@ impl Orchestrator {
     }
 
     if !secrets.is_empty() {
+      let mut state = self.0.state.borrow().clone();
+
+      for event in &events {
+        state.apply(event)?;
+      }
+
       let mut stored = self.0.secrets.lock().unwrap();
 
       for (harness, variable, value) in secrets {
@@ -4200,6 +4206,24 @@ mod tests {
         expected,
       );
     }
+
+    let project = ProjectId::generate();
+
+    assert_eq!(
+      orchestrator
+        .configure_settings(vec![Change {
+          scope: Scope::Project(project),
+          ..change("harness.baz.secret.QUX", Some("quux"))
+        }])
+        .unwrap_err()
+        .to_string(),
+      format!("project `{project}` not found"),
+    );
+
+    assert_eq!(
+      std::fs::read_to_string(fixture.data.join("secrets.json")).unwrap(),
+      "{}",
+    );
   }
 
   #[tokio::test]
