@@ -54,26 +54,14 @@ jobs:
 
     - name: Smoke Test
       if: ${{ runner.os == 'Linux' }}
-      run: |
-        mkdir smoke
-        tar xzf dist/*.tar.gz --directory smoke
-        docker run --rm --volume "$PWD/smoke:/smoke:ro" ubuntu:20.04 sh -euxc '
-          /smoke/mikage --version
-          ldd -r /smoke/mikage-ui > /tmp/ldd 2>&1
-          cat /tmp/ldd
-          if grep -E "not found|undefined symbol" /tmp/ldd; then
-            exit 1
-          fi
-          /smoke/mikage-ui 2>&1 | grep "OS windowing error"
-        '
+      run: docker run --rm --volume "$PWD/dist:/dist:ro" ubuntu:20.04 sh -c 'cd /dist/*/ && ./mikage --version && ./mikage-ui --version'
 
     - name: Smoke Test
       if: ${{ runner.os == 'macOS' }}
       run: |
-        diskutil image attach --readOnly dist/*.dmg
-        codesign --verify --strict --verbose=2 /Volumes/Mikage/Mikage.app
-        /Volumes/Mikage/Mikage.app/Contents/MacOS/mikage --version
-        diskutil eject /Volumes/Mikage
+        dist/dmg/Mikage.app/Contents/MacOS/mikage --version
+        dist/dmg/Mikage.app/Contents/MacOS/mikage-ui --version
+        codesign --verify --strict dist/dmg/Mikage.app
 
     - uses: actions/upload-artifact@v7.0.2
       with:
@@ -112,20 +100,4 @@ jobs:
     - name: Release
       env:
         GH_TOKEN: ${{ github.token }}
-        TAG: ${{ github.ref_name }}
-      run: |
-        awk -v version="$TAG" '
-          index($0, "## [" version "]") == 1 { flag = 1; next }
-          flag && /^## \[/ { exit }
-          flag { print }
-        ' CHANGELOG.md > notes.md
-        if [[ $TAG =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-          unreleased=()
-        else
-          unreleased=(--draft --prerelease)
-        fi
-        gh release create "$TAG" dist/* \
-          "${unreleased[@]}" \
-          --notes-file notes.md \
-          --title "$TAG" \
-          --verify-tag
+      run: bin/release

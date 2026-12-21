@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+set -euxo pipefail
+
+VERSION=$GITHUB_REF_NAME
+
+NOTES=$(
+  awk -v version="$VERSION" '
+    index($0, "## [" version "]") == 1 { flag = 1; next }
+    flag && /^## \[/ { exit }
+    flag { print }
+  ' CHANGELOG.md
+)
+
+if [[ $VERSION =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+  UNRELEASED=()
+else
+  UNRELEASED=(--draft --prerelease)
+fi
+
+gh release create "$VERSION" dist/* \
+  "${UNRELEASED[@]}" \
+  --notes "$NOTES" \
+  --title "$VERSION" \
+  --verify-tag

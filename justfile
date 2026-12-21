@@ -80,10 +80,8 @@ test:
 
 [group: 'test']
 test-release-workflow:
-  -git tag -d test-release
-  -git push origin :test-release
-  git tag test-release
-  git push origin test-release
+  git tag --force test-release
+  git push --force origin test-release
 
 [group: 'release']
 update-changelog:

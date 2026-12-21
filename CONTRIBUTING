@@ -41,5 +41,4 @@ pass `fromJSON(steps.certs.outputs.identities)[0].hash` and the API key to
     xcrun notarytool submit "$DMG" --key "$KEY" --key-id "$KEY_ID" --issuer "$ISSUER" --wait
     xcrun stapler staple "$DMG"
 
-Then check `spctl --assess --type execute` on the mounted app in the smoke
-test.
+Then check `spctl --assess --type execute` on the app in the smoke test.
