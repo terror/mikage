@@ -1,6 +1,6 @@
 use super::*;
 
-const RESET: &str = "reset";
+pub(crate) const RESET: &str = "reset";
 
 fn origin(
   project: Option<ProjectId>,
@@ -22,7 +22,34 @@ fn reset(project: Option<ProjectId>, overridden: bool) -> Option<&'static str> {
   }
 }
 
-fn select(
+pub(crate) fn scope(s: &State, theme: &Theme, key: &str) -> El {
+  let project = s.settings_project;
+
+  let projects = s
+    .projects()
+    .into_iter()
+    .filter_map(|id| Some((id, s.model.projects().get(&id)?.name.clone())));
+
+  select(
+    theme,
+    key,
+    project
+      .and_then(|id| s.model.projects().get(&id))
+      .map_or("All projects", |project| project.name.as_str()),
+    None,
+    [(RESET.into(), "All projects".into(), project.is_none())]
+      .into_iter()
+      .chain(
+        projects.map(|(id, name)| (id.to_string(), name, Some(id) == project)),
+      )
+      .collect(),
+    |s: &mut State, picked| {
+      s.settings_project = picked.and_then(|id| id.parse().ok());
+    },
+  )
+}
+
+pub(crate) fn select(
   theme: &Theme,
   key: &str,
   label: &str,
@@ -71,28 +98,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
 
   let harness = settings.harness(project);
 
-  let projects = s
-    .projects()
-    .into_iter()
-    .filter_map(|id| Some((id, s.model.projects().get(&id)?.name.clone())));
-
-  let scope = select(
-    theme,
-    "threads-scope",
-    project
-      .and_then(|id| s.model.projects().get(&id))
-      .map_or("All projects", |project| project.name.as_str()),
-    None,
-    [(RESET.into(), "All projects".into(), project.is_none())]
-      .into_iter()
-      .chain(
-        projects.map(|(id, name)| (id.to_string(), name, Some(id) == project)),
-      )
-      .collect(),
-    |s: &mut State, picked| {
-      s.settings_project = picked.and_then(|id| id.parse().ok());
-    },
-  );
+  let scope = scope(s, theme, "threads-scope");
 
   let overridden = settings.get(layer, &SettingKey::Harness).is_some();
 

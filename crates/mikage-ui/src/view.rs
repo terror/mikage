@@ -504,6 +504,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       theme,
       cx.window_width(),
       cx.window_height(),
+      cx.unix_ms(),
     ))
     .children(usage::usage(
       s,
@@ -1840,6 +1841,7 @@ mod tests {
         Entry::Setting(Pane::Keybindings),
         Entry::Setting(Pane::Providers),
         Entry::Setting(Pane::Threads),
+        Entry::Setting(Pane::Worktrees),
         Entry::Setting(Pane::Archive),
       ],
     );

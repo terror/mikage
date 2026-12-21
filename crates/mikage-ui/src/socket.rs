@@ -85,6 +85,9 @@ impl Socket {
 
         result?;
       }
+      Request::Cleanup => {
+        client.cleanup().await?;
+      }
       Request::Close(thread) => client.close_thread(thread).await?,
       Request::Commit {
         message,

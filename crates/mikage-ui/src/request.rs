@@ -12,6 +12,7 @@ pub(crate) enum Request {
   },
   Branches(ProjectId),
   Cancel(RunId),
+  Cleanup,
   Close(ThreadId),
   Commit {
     message: Option<String>,

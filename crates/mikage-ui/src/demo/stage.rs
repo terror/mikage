@@ -177,6 +177,44 @@ impl Stage {
     );
   }
 
+  fn cleanup(&mut self, now: i64) {
+    let threads = self
+      .model
+      .threads()
+      .iter()
+      .filter(|(_, thread)| {
+        (thread.archived || thread.state == ThreadState::Closed)
+          && thread.worktree_state == WorktreeState::Ready
+      })
+      .map(|(id, thread)| (*id, thread.worktree.clone()))
+      .collect::<Vec<(ThreadId, Utf8PathBuf)>>();
+
+    let id = CleanupId::generate();
+
+    self.emit(
+      Event::CleanupStarted {
+        entries: Vec::new(),
+        id,
+        threads: threads.iter().map(|(thread, _)| *thread).collect(),
+      },
+      now,
+    );
+
+    for (thread, path) in threads {
+      self.emit(
+        Event::WorktreeCleaned {
+          cleanup: id,
+          entry: CleanupEntry {
+            outcome: CleanupOutcome::Removed { bytes: 412_000_000 },
+            path,
+            thread,
+          },
+        },
+        now,
+      );
+    }
+  }
+
   fn close(&mut self, thread: ThreadId, now: i64) {
     let queued = self
       .model
@@ -436,6 +474,7 @@ impl Stage {
       }
       Request::Branches(project) => self.branches(project),
       Request::Cancel(run) => return self.cancel(run, now),
+      Request::Cleanup => self.cleanup(now),
       Request::Close(thread) => self.close(thread, now),
       Request::Commit {
         message,
