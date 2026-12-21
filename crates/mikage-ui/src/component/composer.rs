@@ -150,8 +150,8 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   let (edit, label, verb, key) = if automating {
     (
       &s.automation_draft.prompt,
-      "Describe an automation",
-      "Set up automation",
+      "Describe a scheduled task",
+      "Set up scheduled task",
       "automation-submit",
     )
   } else {

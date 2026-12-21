@@ -1122,7 +1122,7 @@ pub(crate) fn setup(request: &str) -> VecDeque<(u64, Beat)> {
     )],
     message(&format!(
       "Done. “{title}” is scheduled: {words}, server time. Each run posts in \
-       this thread. Pause, change or delete it from Automations."
+       this thread. Pause, change or delete it from Scheduled."
     )),
   ]
   .concat()

@@ -18,8 +18,8 @@ impl AutomationFilter {
         "Describe what should run above and an agent will set it up.",
       ),
       Self::Paused => (
-        "No paused automations",
-        "An automation you pause waits here until you resume it.",
+        "No paused tasks",
+        "A task you pause waits here until you resume it.",
       ),
     }
   }

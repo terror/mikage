@@ -111,7 +111,7 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
 
   if s.selection == Selection::Automations {
     crumb =
-      crumb.child(text("Automations").font(typography::UI_STRONG).color(p.ink));
+      crumb.child(text("Scheduled").font(typography::UI_STRONG).color(p.ink));
   }
 
   if let Some(id) = thread

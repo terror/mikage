@@ -390,7 +390,7 @@ fn nav(s: &State, theme: &Theme) -> El {
     .child(
       nav_row(
         theme,
-        ("automations", &glyph::CLOCK, "Automations", "Automations"),
+        ("automations", &glyph::CLOCK, "Scheduled", "Scheduled"),
         s.selection == Selection::Automations,
         None,
       )

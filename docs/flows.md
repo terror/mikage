@@ -3609,7 +3609,7 @@ Behaviour:
   idle.
 - Above the list sit three nav rows: `new-thread` (`New thread`, `app.hero`),
   `inbox` (`Inbox`, `app.inbox`), showing the count of waiting threads, or
-  else of working ones, and `automations` (`Automations`, `app.automations`).
+  else of working ones, and `automations` (`Scheduled`, `app.automations`).
   The selected view's row is highlighted. `search`, beside `hide-sidebar` in
   the title bar, opens the palette (`app.palette`).
   At the foot of the list, `snoozed` (`Snoozed N`) and `settled`
@@ -4264,7 +4264,7 @@ Behaviour:
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
-  settings), `Add project` (⌘O), `Open automations`, `Change appearance` (⌥⇧⌘A), `Toggle thread
+  settings), `Add project` (⌘O), `Open scheduled tasks`, `Change appearance` (⌥⇧⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
 - `New thread in...`, `Copy other` and `Change appearance` end in a chevron and
@@ -4534,14 +4534,14 @@ talking to an agent.
 
 Behaviour:
 
-- The sidebar's `automations` row and the `Open automations` palette action
-  open `automations` in the main pane under the header `Automations`: a
-  heading `Automations` over `Ask an agent to run work on a schedule. Open
+- The sidebar's `automations` row and the `Open scheduled tasks` palette action
+  open `automations` in the main pane under the header `Scheduled`: a
+  heading `Scheduled` over `Ask an agent to run work on a schedule. Open
   one to change it.`, then the hero's composer (`composer-card`) with a
   draft of its own: `automation-request` (placeholder `Describe what should
   run and when…`), `attach` (`app.composer.attach`), `model-picker`
   (`app.picker`, choosing for this box only) and `automation-submit` (`Set
-  up automation`); under the card the project it sets up in
+  up scheduled task`); under the card the project it sets up in
   (`automation-request-project`) and `permissions`
   (`app.composer.permissions`). There is no branch chip and no slash menu.
 - `automation-request-project` is a folder chip naming the project (default:
@@ -4568,7 +4568,7 @@ Behaviour:
   failures`) and `Update dependencies` (`Every Monday, update dependencies
   and open a PR`). Pressing one puts its request in the box and focuses it;
   nothing is sent.
-- With automations, the templates give way to `Scheduled` with three pills
+- With automations, the templates give way to `Tasks` with three pills
   on its right, `automation-filter-active`, `automation-filter-paused` and
   `automation-filter-all` (`Active`, `Paused`, `All`; `Active` until
   another is pressed, for as long as the app runs), then one row per
@@ -4583,7 +4583,7 @@ Behaviour:
   muted and leads with `Paused`. When the filter keeps none,
   `automations-none` reads `Nothing on the clock` over `Describe what should
   run above and an agent will set it up.`, or for `Paused` `No paused
-  automations` over `An automation you pause waits here until you resume
+  tasks` over `A task you pause waits here until you resume
   it.`
 - Pressing a row opens the automation's thread, where its runs and the
   conversation that set it up are, and focuses the composer: changing the
