@@ -57,7 +57,7 @@ Invariants
 | 6 | Approvals expire when their turn or session ends. | `orchestrator.rs::expire`, `State::check` after every commit in debug builds |
 | 7 | A thread is locked to one harness; a session runs one run at a time; runs queue per thread. | `StateError::SessionBusy`, `State::check`, `orchestrator.rs::harness_locked`, `queue` |
 | 8 | Harnesses own their tool loop. mikage adds tools only over MCP, with a token per session, revoked when it ends. | `mikage-tools`, `credentials.rs` tests |
-| 9 | A subscriber replays from a sequence, then follows. One that falls 1024 behind is disconnected; `Subscription` resubscribes after its last applied sequence, so clients see each sequence once, in order. | `server.rs::rpc`, `subscription.rs::lag`, `subscription.rs::gap` |
+| 9 | A subscriber replays from a sequence, then follows. One that falls 1024 behind is disconnected; `Subscription` resubscribes after its last applied sequence, so clients see each sequence once, in order. | `server.rs::rpc`, `server.rs::lag`, `subscription.rs::lag`, `subscription.rs::gap` |
 
 Commands
 --------
