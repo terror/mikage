@@ -1024,6 +1024,73 @@ impl Repository {
       .context(error::RepositoryRead { path })
   }
 
+  pub(crate) async fn stranded(
+    path: &Utf8Path,
+  ) -> Result<Option<&'static str>> {
+    let commits = Self::git(
+      path,
+      &[
+        "rev-list",
+        "--max-count=1",
+        "HEAD",
+        "--not",
+        "--branches",
+        "--remotes",
+        "--tags",
+      ],
+    )
+    .await?;
+
+    if !commits.is_empty() {
+      return Ok(Some("commits on no branch"));
+    }
+
+    let mut submodules = Self::submodules(path).await?;
+
+    while let Some(submodule) = submodules.pop() {
+      let commits = Self::git(
+        &submodule,
+        &[
+          "rev-list",
+          "--max-count=1",
+          "HEAD",
+          "--branches",
+          "--not",
+          "--remotes",
+        ],
+      )
+      .await?;
+
+      if !commits.is_empty() {
+        return Ok(Some("unpushed submodule commits"));
+      }
+
+      submodules.extend(Self::submodules(&submodule).await?);
+    }
+
+    Ok(None)
+  }
+
+  async fn submodules(path: &Utf8Path) -> Result<Vec<Utf8PathBuf>> {
+    Self::blocking(path, |repository, path| {
+      let index = repository
+        .index_or_empty()
+        .context(error::RepositoryRead { path })?;
+
+      Ok(
+        index
+          .entries()
+          .iter()
+          .filter(|entry| entry.mode == gix::index::entry::Mode::COMMIT)
+          .filter_map(|entry| str::from_utf8(entry.path(&index)).ok())
+          .map(|submodule| path.join(submodule))
+          .filter(|submodule| submodule.join(".git").exists())
+          .collect(),
+      )
+    })
+    .await
+  }
+
   pub(crate) async fn summary(
     path: &Utf8Path,
     base: &str,
@@ -1639,6 +1706,77 @@ mod tests {
       std::fs::read(fixture.path.join(".git/index")).unwrap(),
       index,
     );
+  }
+
+  #[tokio::test]
+  async fn stranded() {
+    let fixture = Fixture::repository();
+
+    let other = Fixture::repository();
+
+    for (key, value) in [
+      ("user.name", "foo"),
+      ("user.email", "foo@bar"),
+      ("commit.gpgsign", "false"),
+    ] {
+      fixture.git(&["config", key, value]);
+    }
+
+    let stranded = || async {
+      assert!(!Repository::dirty(&fixture.path).await.unwrap());
+      Repository::stranded(&fixture.path).await.unwrap()
+    };
+
+    let commit = || fixture.git(&["commit", "-qm", "foo", "--allow-empty"]);
+
+    commit();
+
+    assert_eq!(stranded().await, None);
+
+    fixture.git(&["switch", "-q", "--detach"]);
+
+    assert_eq!(stranded().await, None);
+
+    commit();
+
+    assert_eq!(stranded().await, Some("commits on no branch"));
+
+    fixture.git(&["switch", "-qc", "foo"]);
+
+    fixture.git(&[
+      "-c",
+      "protocol.file.allow=always",
+      "submodule",
+      "--quiet",
+      "add",
+      other.path.as_str(),
+      "bar",
+    ]);
+
+    commit();
+
+    assert_eq!(stranded().await, None);
+
+    fixture.git(&[
+      "-C",
+      "bar",
+      "-c",
+      "user.name=foo",
+      "-c",
+      "user.email=foo@bar",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "foo",
+      "--allow-empty",
+    ]);
+
+    fixture.git(&["add", "bar"]);
+
+    commit();
+
+    assert_eq!(stranded().await, Some("unpushed submodule commits"));
   }
 
   #[tokio::test]
