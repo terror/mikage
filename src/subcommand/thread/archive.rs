@@ -12,6 +12,7 @@ impl Archive {
     remote
       .client
       .run(Command::ArchiveThread {
+        archived: true,
         thread: self.thread,
       })
       .await?;

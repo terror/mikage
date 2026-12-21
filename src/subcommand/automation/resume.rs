@@ -9,8 +9,9 @@ impl Resume {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote
       .client
-      .run(Command::ResumeAutomation {
+      .run(Command::PauseAutomation {
         automation: self.automation,
+        paused: false,
       })
       .await?;
 

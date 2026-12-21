@@ -25,7 +25,7 @@ impl Snooze {
       .client
       .run(Command::SnoozeThread {
         thread: self.thread,
-        until,
+        until: Some(until),
       })
       .await?;
 

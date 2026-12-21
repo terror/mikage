@@ -4,6 +4,7 @@ use super::*;
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Command {
   ArchiveThread {
+    archived: bool,
     thread: ThreadId,
   },
   Branches {
@@ -92,8 +93,10 @@ pub enum Command {
   OpenScratch,
   PauseAutomation {
     automation: AutomationId,
+    paused: bool,
   },
   PinThread {
+    pinned: bool,
     thread: ThreadId,
   },
   Probe {
@@ -123,9 +126,6 @@ pub enum Command {
   Resume {
     thread: ThreadId,
   },
-  ResumeAutomation {
-    automation: AutomationId,
-  },
   Rewind {
     files: bool,
     run: RunId,
@@ -148,7 +148,8 @@ pub enum Command {
   },
   SnoozeThread {
     thread: ThreadId,
-    until: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    until: Option<Timestamp>,
   },
   StartSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -158,21 +159,12 @@ pub enum Command {
   Stop {
     run: RunId,
   },
-  UnarchiveThread {
-    thread: ThreadId,
-  },
-  UnpinThread {
-    thread: ThreadId,
-  },
   UpdateAutomation {
     automation: AutomationId,
     spec: AutomationSpec,
   },
   ViewThread {
     run: RunId,
-    thread: ThreadId,
-  },
-  WakeThread {
     thread: ThreadId,
   },
 }

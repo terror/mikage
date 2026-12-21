@@ -11,8 +11,9 @@ impl Wake {
 
     remote
       .client
-      .run(Command::WakeThread {
+      .run(Command::SnoozeThread {
         thread: self.thread,
+        until: None,
       })
       .await?;
 

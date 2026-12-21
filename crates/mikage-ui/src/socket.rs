@@ -59,10 +59,20 @@ impl Socket {
           client.run(Command::DeleteAutomation { automation }).await?;
         }
         AutomationAction::Pause => {
-          client.run(Command::PauseAutomation { automation }).await?;
+          client
+            .run(Command::PauseAutomation {
+              automation,
+              paused: true,
+            })
+            .await?;
         }
         AutomationAction::Resume => {
-          client.run(Command::ResumeAutomation { automation }).await?;
+          client
+            .run(Command::PauseAutomation {
+              automation,
+              paused: false,
+            })
+            .await?;
         }
         AutomationAction::Run => {
           let (thread, _) = client.run_automation(automation).await?;
@@ -74,11 +84,9 @@ impl Socket {
         outbox.send(Message::Branches(project, branches, current));
       }
       Request::Archive { archived, thread } => {
-        if archived {
-          client.run(Command::ArchiveThread { thread }).await?;
-        } else {
-          client.run(Command::UnarchiveThread { thread }).await?;
-        }
+        client
+          .run(Command::ArchiveThread { archived, thread })
+          .await?;
       }
       Request::Cancel(run) => {
         let result = client.run(Command::Cancel { run }).await;
@@ -173,11 +181,7 @@ impl Socket {
         outbox.send(Message::Select(Selection::Thread(thread)));
       }
       Request::Pin { pinned, thread } => {
-        if pinned {
-          client.run(Command::PinThread { thread }).await?;
-        } else {
-          client.run(Command::UnpinThread { thread }).await?;
-        }
+        client.run(Command::PinThread { pinned, thread }).await?;
       }
       Request::Rename { thread, title } => {
         client.run(Command::RenameThread { thread, title }).await?;
@@ -242,12 +246,9 @@ impl Socket {
       Request::SignIn { harness, method } => {
         client.run(Command::SignIn { harness, method }).await?;
       }
-      Request::Snooze { thread, until } => match until {
-        Some(until) => {
-          client.run(Command::SnoozeThread { thread, until }).await?;
-        }
-        None => client.run(Command::WakeThread { thread }).await?,
-      },
+      Request::Snooze { thread, until } => {
+        client.run(Command::SnoozeThread { thread, until }).await?;
+      }
       Request::Stop(run) => {
         let result = client.run(Command::Stop { run }).await;
 
