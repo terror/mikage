@@ -1440,7 +1440,9 @@ impl State {
           .model
           .threads()
           .iter()
-          .filter(|(_, child)| child.parent == Some(thread) && !child.archived)
+          .filter(|(_, child)| {
+            child.parent == Some(thread) && self.nested(child)
+          })
           .flat_map(|(child, _)| self.lineage(*child)),
       )
       .collect()
@@ -1627,6 +1629,13 @@ impl State {
     }
 
     self.shown(models)
+  }
+
+  fn nested(&self, thread: &Thread) -> bool {
+    thread
+      .parent
+      .and_then(|parent| self.model.threads().get(&parent))
+      .is_some_and(|parent| Shelf::of(parent) == Shelf::of(thread))
   }
 
   pub(crate) fn new() -> Self {
@@ -2649,9 +2658,7 @@ impl State {
           && self
             .scoped()
             .is_none_or(|project| thread.project == project)
-          && thread
-            .parent
-            .is_none_or(|parent| !threads.contains_key(&parent))
+          && !self.nested(thread)
       })
       .map(|(id, _)| *id)
       .collect::<Vec<ThreadId>>();
@@ -3176,11 +3183,7 @@ impl State {
     let mut roots = threads
       .iter()
       .filter(|(_, thread)| {
-        thread.project == project
-          && !thread.archived
-          && thread
-            .parent
-            .is_none_or(|parent| !threads.contains_key(&parent))
+        thread.project == project && !thread.archived && !self.nested(thread)
       })
       .map(|(id, _)| (*id, Status::of_thread(self, *id)))
       .collect::<Vec<(ThreadId, Status)>>();
@@ -5757,6 +5760,77 @@ pub(crate) mod tests {
     state.scope_sidebar(Some(site));
 
     case(&state, &["Fix og images", "Migrate blog to markdown"]);
+
+    let (foo, bar) = (ThreadId::generate_at(0), ThreadId::generate_at(0));
+
+    for (id, parent, title) in [(foo, None, "foo"), (bar, Some(foo), "bar")] {
+      state
+        .model
+        .apply(&Event::ThreadCreated {
+          id,
+          parent,
+          pending: false,
+          project: site,
+          title: title.into(),
+          worktree: "/foo".into(),
+        })
+        .unwrap();
+    }
+
+    let shelf = |state: &State, shelf| {
+      state
+        .recent(shelf)
+        .into_iter()
+        .map(|(thread, _)| state.model.threads()[&thread].title.clone())
+        .collect::<Vec<String>>()
+    };
+
+    state.model.apply(&Event::ThreadClosed { id: bar }).unwrap();
+
+    case(
+      &state,
+      &["Fix og images", "Migrate blog to markdown", "foo"],
+    );
+
+    assert_eq!(shelf(&state, Shelf::Settled), ["bar"]);
+
+    state
+      .model
+      .apply(&Event::ThreadReopened { id: bar })
+      .unwrap();
+
+    state.model.apply(&Event::ThreadClosed { id: foo }).unwrap();
+
+    state.grouping = Grouping::Project;
+
+    state.fold(site);
+
+    case(
+      &state,
+      &[
+        "Fix og images",
+        "site false []",
+        "Migrate blog to markdown",
+        "bar",
+      ],
+    );
+
+    assert_eq!(shelf(&state, Shelf::Settled), ["foo"]);
+
+    state
+      .model
+      .apply(&Event::ThreadReopened { id: foo })
+      .unwrap();
+
+    state
+      .model
+      .apply(&Event::ThreadSnoozed {
+        id: bar,
+        until: Timestamp::from(1),
+      })
+      .unwrap();
+
+    assert_eq!(shelf(&state, Shelf::Snoozed), ["bar"]);
   }
 
   #[test]

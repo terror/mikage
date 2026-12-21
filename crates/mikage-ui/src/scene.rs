@@ -156,6 +156,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("sidebar", |s| detached(s, sidebar)),
   ("sidebar-flat", |s| detached(s, sidebar_flat)),
   ("sidebar-scoped", |s| detached(s, sidebar_scoped)),
+  ("sidebar-settled", |s| detached(s, sidebar_settled)),
   ("signed-out", |s| detached(s, signed_out)),
   ("slash", |s| detached(s, slash)),
   ("stress", |s| detached(s, stress)),
@@ -1485,6 +1486,41 @@ pub(crate) fn sidebar_scoped(s: &mut State) {
   sidebar(s);
   s.project_scope = named(s, "site");
   s.collapsed_projects.clear();
+}
+
+pub(crate) fn sidebar_settled(s: &mut State) {
+  demo(s);
+
+  let (tidy, project) = s
+    .model
+    .threads()
+    .iter()
+    .find(|(_, thread)| thread.title == "Tidy error types")
+    .map(|(id, thread)| (*id, thread.project))
+    .unwrap();
+
+  let (open, settled) = (ThreadId::generate(), ThreadId::generate());
+
+  for (id, title) in [
+    (open, "Audit snafu contexts"),
+    (settled, "Rename error variants"),
+  ] {
+    apply(
+      s,
+      &Event::ThreadCreated {
+        id,
+        parent: Some(tidy),
+        pending: false,
+        project,
+        title: title.into(),
+        worktree: "/data/worktrees/tidy-error-types".into(),
+      },
+    );
+  }
+
+  apply(s, &Event::ThreadClosed { id: settled });
+
+  s.settled = Visibility::Shown;
 }
 
 pub(crate) fn threads(s: &mut State) {
