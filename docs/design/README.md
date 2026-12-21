@@ -593,7 +593,7 @@ in its project with "Change the automation “TITLE” " in the composer. There 
 | Line 1 | project chip, then the time in `caption` `ink.secondary`: live clock while working (time waited, in `ink.strong`, when it needs you), else relative age; a 12 pin after the chip when pinned, which unpins on click |
 | Line 2 | title, 14/500 `ink` (`ink.strong` when selected), truncated with an ellipsis; double-click renames inline |
 | Line 3 | the status word from section 8: `Waiting for you`, `Working`, `Failed`, `New answer`, `Stopped`, `Offline`; idle threads show their harness, or `New` before the first session |
-| Hover | `fill.hover`; the time fades out and a quiet `Settle` button takes its place |
+| Hover | `fill.hover`; the time fades out and two 20 icon buttons take its place: a 12 clock (`Snooze thread`) and a 14 check (`Settle thread`), labelled by their tooltips |
 | Selected | `fill.selected`; no accent bar |
 | Secondary click | the thread menu (pin, settle, rename, copy other: thread ID, branch, path) |
 
@@ -604,7 +604,7 @@ open). Each opens in place under its header, with no second heading: snoozed thr
 soonest to wake first, settled threads most recent first, as one-line rows with the project
 chip in the 16 slot, title 14/400 `ink.tertiary`, grouped or flat. A snoozed row's trailing
 slot is a 12 clock and the time left (`45m`, `3h`, `∞`), both `ink.tertiary`, and no
-status glyph; hover swaps it for wake and `Settle`. Hidden when empty.
+status glyph; hover swaps it for the wake and settle icon buttons. Hidden when empty.
 
 **Footer.** 44 tall. Left: a 32 settings icon button. For 5 seconds after a snooze,
 archive or unpin, the undo notice sits right-aligned before the connection, arriving on

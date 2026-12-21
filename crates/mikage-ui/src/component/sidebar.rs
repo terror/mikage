@@ -548,77 +548,72 @@ fn project_row(
   )
 }
 
-fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
+fn action(
+  theme: &Theme,
+  key: String,
+  (glyph, size): (&'static Icon, f32),
+  help: &str,
+) -> El {
   let p = theme.palette;
 
+  el()
+    .key(key)
+    .size(20.0, 20.0)
+    .center()
+    .radius(radius::SM)
+    .hover_fill(p.fill_hover)
+    .hover_motion(Anim::INSTANT, Anim::INSTANT)
+    .label(help)
+    .help(help)
+    .child(icon(glyph, size).color(p.ink_secondary))
+}
+
+fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
   let anchor = format!("snooze-{id}");
 
   let snooze = if thread.snoozed.is_some() {
-    el()
-      .key(format!("wake-{id}"))
-      .size(20.0, 20.0)
-      .center()
-      .radius(radius::SM)
-      .hover_fill(p.fill_hover)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
-      .label("Wake thread now")
-      .help("Wake thread now")
-      .child(icon(&glyph::SUN, 12.0).color(p.ink_secondary))
-      .on_press(move |s: &mut State| s.snooze(id, None))
+    action(
+      theme,
+      format!("wake-{id}"),
+      (&glyph::SUN, 12.0),
+      "Wake thread now",
+    )
+    .on_press(move |s: &mut State| s.snooze(id, None))
   } else {
-    el()
-      .key(anchor.clone())
-      .size(20.0, 20.0)
-      .center()
-      .radius(radius::SM)
-      .hover_fill(p.fill_hover)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
-      .label("Snooze thread")
-      .help("Snooze thread")
-      .child(icon(&glyph::CLOCK, 12.0).color(p.ink_secondary))
-      .on_press(move |_: &mut State, tx: &mut Tx| {
-        tx.popup_menu(
-          triage::snooze_menu(unix_ms()),
-          &anchor,
-          move |s: &mut State, picked, _| {
-            if let Some(until) = picked.and_then(triage::snooze) {
-              s.snooze(id, Some(until));
-            }
-          },
-        );
-      })
+    action(
+      theme,
+      anchor.clone(),
+      (&glyph::CLOCK, 12.0),
+      "Snooze thread",
+    )
+    .on_press(move |_: &mut State, tx: &mut Tx| {
+      tx.popup_menu(
+        triage::snooze_menu(unix_ms()),
+        &anchor,
+        move |s: &mut State, picked, _| {
+          if let Some(until) = picked.and_then(triage::snooze) {
+            s.snooze(id, Some(until));
+          }
+        },
+      );
+    })
   };
 
-  row()
-    .h(20.0)
-    .gap(space::SPACE_0_5)
-    .center_y()
-    .group_opacity(0.0, 1.0)
-    .child(snooze)
-    .child(settle(theme, id, thread.uncommitted))
-}
-
-fn settle(theme: &Theme, id: ThreadId, uncommitted: bool) -> El {
-  let p = theme.palette;
-
-  let help = if uncommitted {
+  let settle = if thread.uncommitted {
     "Settle thread (keeps uncommitted changes)"
   } else {
     "Settle thread"
   };
 
   row()
-    .key(format!("settle-{id}"))
     .h(20.0)
-    .px(space::SPACE_1_5)
     .center_y()
-    .radius(radius::SM)
-    .hover_fill(p.fill_hover)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
-    .label(help)
-    .help(help)
-    .child(text("Settle").font(META).color(p.ink_secondary))
-    .on_press(move |s: &mut State| s.close(id))
+    .group_opacity(0.0, 1.0)
+    .child(snooze)
+    .child(
+      action(theme, format!("settle-{id}"), (&glyph::CHECK, 14.0), settle)
+        .on_press(move |s: &mut State| s.close(id)),
+    )
 }
 
 fn scope(s: &State, theme: &Theme) -> El {
