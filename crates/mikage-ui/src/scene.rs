@@ -283,7 +283,7 @@ pub(crate) fn approval(s: &mut State) {
 
 pub(crate) fn archive(s: &mut State) {
   triage(s);
-  s.settings = Some(Pane::Archive);
+  s.modal = Some(Modal::Settings(Pane::Archive));
 }
 
 fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
@@ -706,7 +706,7 @@ pub(crate) fn inspector(s: &mut State) {
 
 pub(crate) fn keybindings(s: &mut State) {
   demo(s);
-  s.settings = Some(Pane::Keybindings);
+  s.modal = Some(Modal::Settings(Pane::Keybindings));
 }
 
 pub(crate) fn launcher(s: &mut State) {
@@ -1448,12 +1448,12 @@ pub(crate) fn providers(s: &mut State) {
 
   s.list_harnesses();
 
-  s.settings = Some(Pane::Providers);
+  s.modal = Some(Modal::Settings(Pane::Providers));
 }
 
 pub(crate) fn settings(s: &mut State) {
   demo(s);
-  s.settings = Some(Pane::Appearance);
+  s.modal = Some(Modal::Settings(Pane::Appearance));
 }
 
 pub(crate) fn settled(s: &mut State) {
@@ -1611,7 +1611,7 @@ pub(crate) fn threads(s: &mut State) {
 
   s.settings_project = Some(project);
 
-  s.settings = Some(Pane::Threads);
+  s.modal = Some(Modal::Settings(Pane::Threads));
 }
 
 pub(crate) fn stress(s: &mut State) {
@@ -3274,16 +3274,16 @@ pub(crate) fn usage(s: &mut State) {
 
   s.select(Selection::Thread(demo.main));
 
-  s.usage = Some(UsageView {
+  s.modal = Some(Modal::Usage(UsageView {
     limits: Visibility::Hidden,
     ..UsageView::default()
-  });
+  }));
 }
 
 pub(crate) fn usage_details(s: &mut State) {
   usage(s);
 
-  s.usage = None;
+  s.modal = None;
 
   s.details = Visibility::Shown;
 
@@ -3310,16 +3310,16 @@ pub(crate) fn usage_details(s: &mut State) {
 pub(crate) fn usage_empty(s: &mut State) {
   demo(s);
 
-  s.usage = Some(UsageView {
+  s.modal = Some(Modal::Usage(UsageView {
     limits: Visibility::Hidden,
     ..UsageView::default()
-  });
+  }));
 }
 
 pub(crate) fn usage_limits(s: &mut State) {
   usage(s);
 
-  s.usage = Some(UsageView::default());
+  s.modal = Some(Modal::Usage(UsageView::default()));
 }
 
 pub(crate) fn summary(s: &mut State) {
@@ -3476,5 +3476,5 @@ pub(crate) fn worktrees(s: &mut State) {
     );
   }
 
-  s.settings = Some(Pane::Worktrees);
+  s.modal = Some(Modal::Settings(Pane::Worktrees));
 }

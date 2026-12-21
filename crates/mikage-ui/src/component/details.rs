@@ -514,7 +514,9 @@ fn usage(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
         .radius(radius::MD)
         .hover_fill(p.fill_hover)
         .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .on_press(|s: &mut State| s.usage = Some(UsageView::default()))
+        .on_press(|s: &mut State| {
+          s.modal = Some(Modal::Usage(UsageView::default()));
+        })
         .child(
           row()
             .gap(space::SPACE_2)

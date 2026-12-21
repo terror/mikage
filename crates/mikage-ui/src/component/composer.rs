@@ -516,7 +516,9 @@ fn notice(s: &State, theme: &Theme) -> Option<El> {
           .size(ButtonSize::Sm)
           .variant(ButtonVariant::Ghost)
           .build(theme)
-          .on_press(|s: &mut State| s.settings = Some(Pane::Providers)),
+          .on_press(|s: &mut State| {
+            s.modal = Some(Modal::Settings(Pane::Providers));
+          }),
       ),
   )
 }

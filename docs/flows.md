@@ -4309,7 +4309,7 @@ Behaviour:
   `settings-providers`, `settings-threads`, `settings-worktrees`,
   `settings-archive`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
-  scrim close it.
+  scrim close it; opening Usage replaces it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
   that thread details and the `Open in` action use. `Send shortcut`, under
   Composer, picks the key that sends a prompt: `send-key-0` (Enter; ⇧Enter
@@ -4487,7 +4487,7 @@ Coverage:
 Behaviour:
 - `usage` (`Usage  ⌘U`) in the sidebar footer, ⌘U and `Open usage` in the
   palette open `usage-dialog` over the app; `usage-close`, the scrim and
-  Escape close it.
+  Escape close it, and opening Settings replaces it.
 - The header reads `Usage / All providers`. `usage-providers` opens a menu of
   every harness with recorded usage (`usage-provider-HARNESS`, checked while
   shown), and the label becomes the one harness left or `N providers`; Escape

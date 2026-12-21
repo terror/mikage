@@ -472,7 +472,7 @@ impl Action {
       }
       Self::OpenAutomations => s.select(Selection::Automations),
       Self::OpenFolder => State::browse(tx),
-      Self::OpenUsage => s.usage = Some(UsageView::default()),
+      Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
       Self::PinThread => {
         if let Some(thread) = s.thread() {
           s.pin(thread);

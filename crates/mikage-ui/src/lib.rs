@@ -53,6 +53,7 @@ use {
     link::Link,
     message::Message,
     metric::Metric,
+    modal::Modal,
     mode::Mode,
     model_usage::ModelUsage,
     outbox::Outbox,
@@ -228,6 +229,7 @@ mod link;
 mod logo;
 mod message;
 mod metric;
+mod modal;
 mod mode;
 mod model_usage;
 mod outbox;

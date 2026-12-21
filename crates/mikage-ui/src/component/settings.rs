@@ -354,7 +354,9 @@ pub(crate) fn settings(
   height: f32,
   now: i64,
 ) -> Option<El> {
-  let pane = s.settings?;
+  let Some(Modal::Settings(pane)) = s.modal else {
+    return None;
+  };
 
   let p = theme.palette;
 
@@ -408,7 +410,7 @@ pub(crate) fn settings(
           })
         }))
         .label(item.name())
-        .on_press(move |s: &mut State| s.settings = Some(item))
+        .on_press(move |s: &mut State| s.modal = Some(Modal::Settings(item)))
     }));
 
   let header = row()
@@ -431,7 +433,7 @@ pub(crate) fn settings(
         "Close",
       )
       .radius(radius::MD)
-      .on_press(|s: &mut State| s.settings = None),
+      .on_press(|s: &mut State| s.modal = None),
     );
 
   let content = match pane {
@@ -504,7 +506,7 @@ pub(crate) fn settings(
           .key("settings-scrim")
           .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
           .fill(p.scrim)
-          .on_press(|s: &mut State| s.settings = None),
+          .on_press(|s: &mut State| s.modal = None),
       )
       .child(card),
   )
