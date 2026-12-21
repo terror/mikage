@@ -135,6 +135,10 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         .justify_end()
         .gap(space::SPACE_1_5)
         .children(attachments.iter().map(|attachment| {
+          if let Some(image) = s.thumbnails.get(attachment) {
+            return picture(theme, attachment, &image);
+          }
+
           row()
             .h(28.0)
             .px(space::SPACE_2_5)
@@ -627,6 +631,21 @@ fn own(s: &State, run: RunId) -> bool {
     .runs()
     .get(&run)
     .is_some_and(|run| s.thread() == Some(run.thread))
+}
+
+fn picture(theme: &Theme, attachment: &Attachment, image: &Image) -> El {
+  let width = image.intrinsic_size().map_or(PICTURE, |[width, height]| {
+    (PICTURE * width / height).clamp(PICTURE / 2.0, PICTURE * 2.0)
+  });
+
+  el()
+    .size(width, PICTURE)
+    .radius(radius::LG)
+    .clip_rounded(radius::LG)
+    .fill(theme.palette.surface_soft)
+    .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    .label(attachment.name().to_owned())
+    .help(attachment.to_string())
 }
 
 fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
@@ -1133,6 +1152,8 @@ pub(crate) const COLUMN: f32 = 644.0;
 const LINE: usize = 64;
 
 const LONG: usize = 16;
+
+const PICTURE: f32 = 160.0;
 
 const SHOWN: usize = 7;
 

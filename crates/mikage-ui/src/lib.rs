@@ -83,6 +83,7 @@ use {
       Theme, elevate::Elevate, motion, palette::Palette, radius, shadow, space,
       swatch::Swatch, syntax, typography,
     },
+    thumbnails::Thumbnails,
     timing::Timing,
     undo::Undo,
     usage_view::UsageView,
@@ -111,13 +112,13 @@ use {
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
     Edge, El, Family, FileDialogFilesResult, FileDialogOptions,
-    FileDialogResult, FillRule, GrowthSpec, Icon, Key, KeyEvent, LineCap,
-    LinkPaint, Live, LocalTime, LoopSpec, Mods, Phase, PointerEvent,
-    PointerPress, PopupAnchor, PopupItem, PopupMenu, ScrollPos, ScrollSpec,
-    SecretInput, Shadow, Shape, Shortcut, Side, Span, TextDecoration, TextEdit,
-    TextHighlight, TextStyle, Transition, Tx, Waker, WheelEvent, auto_grow,
-    canvas, col, el, hairline, icon, rich, row, secret_input,
-    taskbar::AppBadge, text, text_input,
+    FileDialogResult, FillRule, GrowthSpec, Icon, Image, ImageCache, Key,
+    KeyEvent, LineCap, LinkPaint, Live, LocalTime, LoopSpec, Mods, Phase,
+    PointerEvent, PointerPress, PopupAnchor, PopupItem, PopupMenu, ScrollPos,
+    ScrollSpec, SecretInput, Shadow, Shape, Shortcut, Side, Span, SurfaceFit,
+    TextDecoration, TextEdit, TextHighlight, TextStyle, Transition, Tx, Waker,
+    WheelEvent, auto_grow, canvas, col, el, hairline, icon, rich, row,
+    secret_input, taskbar::AppBadge, text, text_input,
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
@@ -129,6 +130,7 @@ use {
   serde::{Deserialize, Serialize},
   serde_json::{Value, json},
   std::{
+    cell::RefCell,
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     f32::consts::FRAC_PI_2,
@@ -251,6 +253,7 @@ mod state;
 mod terminal;
 mod terminal_link;
 mod theme;
+mod thumbnails;
 mod timing;
 mod undo;
 mod usage_view;
