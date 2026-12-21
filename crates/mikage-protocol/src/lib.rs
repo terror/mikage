@@ -27,34 +27,36 @@ pub use self::{
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   attachment::Attachment, attachment_error::AttachmentError,
   auth_kind::AuthKind, auth_method::AuthMethod, automation::Automation,
-  automation_id::AutomationId, automation_spec::AutomationSpec,
+  automation_id::AutomationId, automation_spec::AutomationSpec, bytes::Bytes,
   capabilities::Capabilities, capability::Capability, change::Change,
-  client_message::ClientMessage, command::Command, command_id::CommandId,
-  commit_phase::CommitPhase, commit_state::CommitState,
-  config_option::ConfigOption, config_value::ConfigValue,
-  context_window::ContextWindow, cost::Cost, cron::Cron, cron_error::CronError,
-  definition::Definition, diff_options::DiffOptions, diff_scope::DiffScope,
-  error_chain::ErrorChain, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, fork::Fork,
-  harness_info::HarnessInfo, harness_name::HarnessName,
-  harness_name_error::HarnessNameError, hello::Hello, item::Item, kind::Kind,
-  notification::Notification, origin::Origin, pane::Pane,
-  plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
-  probe_status::ProbeStatus, project::Project, project_id::ProjectId,
-  prompt_text::PromptText, prompt_text_error::PromptTextError,
-  pull_request::PullRequest, quota::Quota, quota_entry::QuotaEntry,
-  quota_meter::QuotaMeter, quota_pool::QuotaPool, quota_state::QuotaState,
-  record::Record, resolved::Resolved, response::Response, risk::Risk, run::Run,
-  run_id::RunId, run_state::RunState, schedule::Schedule, scope::Scope,
-  scope::ScopeKind, scope_error::ScopeError, server_message::ServerMessage,
-  session::Session, session_id::SessionId, session_state::SessionState,
-  setting_key::SettingKey, setting_key::SettingKind,
-  setting_key_error::SettingKeyError, setting_value::SettingValue,
-  settings::Settings, skew::Skew, slash_command::SlashCommand, state::State,
-  state_error::StateError, stop_reason::StopReason, support::Support,
-  tail::Tail, task::Task, task_id::TaskId, task_state::TaskState,
-  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
-  timestamp::Timestamp, timestamp_error::TimestampError, tokens::Tokens,
+  cleanup::Cleanup, cleanup_entry::CleanupEntry, cleanup_id::CleanupId,
+  cleanup_outcome::CleanupOutcome, client_message::ClientMessage,
+  command::Command, command_id::CommandId, commit_phase::CommitPhase,
+  commit_state::CommitState, config_option::ConfigOption,
+  config_value::ConfigValue, context_window::ContextWindow, cost::Cost,
+  cron::Cron, cron_error::CronError, definition::Definition,
+  diff_options::DiffOptions, diff_scope::DiffScope, error_chain::ErrorChain,
+  event::Event, exposure::Exposure, file_change::FileChange,
+  file_diff::FileDiff, fork::Fork, harness_info::HarnessInfo,
+  harness_name::HarnessName, harness_name_error::HarnessNameError,
+  hello::Hello, item::Item, keep::Keep, kind::Kind, notification::Notification,
+  origin::Origin, pane::Pane, plan_entry::PlanEntry, plan_status::PlanStatus,
+  probe::Probe, probe_status::ProbeStatus, project::Project,
+  project_id::ProjectId, prompt_text::PromptText,
+  prompt_text_error::PromptTextError, pull_request::PullRequest, quota::Quota,
+  quota_entry::QuotaEntry, quota_meter::QuotaMeter, quota_pool::QuotaPool,
+  quota_state::QuotaState, record::Record, resolved::Resolved,
+  response::Response, risk::Risk, rules::Rules, run::Run, run_id::RunId,
+  run_state::RunState, schedule::Schedule, scope::Scope, scope::ScopeKind,
+  scope_error::ScopeError, server_message::ServerMessage, session::Session,
+  session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
+  setting_key::SettingKind, setting_key_error::SettingKeyError,
+  setting_value::SettingValue, settings::Settings, skew::Skew,
+  slash_command::SlashCommand, state::State, state_error::StateError,
+  stop_reason::StopReason, support::Support, tail::Tail, task::Task,
+  task_id::TaskId, task_state::TaskState, thread::Thread, thread_id::ThreadId,
+  thread_state::ThreadState, timestamp::Timestamp,
+  timestamp_error::TimestampError, tokens::Tokens,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
   update::Update, usage::Usage, usage_entry::UsageEntry,
@@ -78,9 +80,14 @@ mod auth_method;
 mod automation;
 mod automation_id;
 mod automation_spec;
+mod bytes;
 mod capabilities;
 mod capability;
 mod change;
+mod cleanup;
+mod cleanup_entry;
+mod cleanup_id;
+mod cleanup_outcome;
 mod client_message;
 mod command;
 mod command_id;
@@ -106,6 +113,7 @@ mod harness_name;
 mod harness_name_error;
 mod hello;
 mod item;
+mod keep;
 mod kind;
 mod notification;
 mod origin;
@@ -128,6 +136,7 @@ mod record;
 mod resolved;
 mod response;
 mod risk;
+mod rules;
 mod run;
 mod run_id;
 mod run_state;

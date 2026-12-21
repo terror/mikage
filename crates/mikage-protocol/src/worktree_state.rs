@@ -6,6 +6,7 @@ pub enum WorktreeState {
   Adding,
   Failed { message: String },
   Ready,
+  Removed,
   Setup { command: String },
 }
 

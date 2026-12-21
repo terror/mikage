@@ -653,6 +653,23 @@ Coverage:
 - `tests/automation.rs::automation` (`--no-project` runs in a thread
   without a project)
 
+**`cli.cleanup`** `mikage cleanup [--server ADDRESS]`
+
+Behaviour: runs worktree cleanup now (`worktree.cleanup`), waits for every
+removal it queued and prints `N removed, N kept` (with `, N failed` when any
+failed) and then `SIZE recovered`, for example `1 removed, 0 kept` and `139 B
+recovered`. A cleanup that is already running is waited for instead of starting
+another. With no rule on, it exits 1 with `no worktree cleanup rule is on: turn
+one on in Settings → Worktrees`.
+
+Verify: `mikage config set worktree.delete-unchanged true`, archive a thread
+that has no session, then `mikage cleanup` prints `1 removed, 0 kept` and the
+thread's worktree is gone.
+
+Coverage:
+
+- `tests/thread.rs::cleanup`
+
 **`cli.config`** `mikage config [--server ADDRESS] SUBCOMMAND`
 
 Behaviour:
@@ -2168,7 +2185,8 @@ Behaviour:
   interval, in minutes), the harness configuration keys
   (`server.harness-config`) and `harness.NAME.favorites` and
   `harness.NAME.hidden`, the model picker's favourite and hidden models
-  (`app.picker`). `scope` is `global` (all projects) or
+  (`app.picker`), and the worktree cleanup rules (`worktree.cleanup`).
+  `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
 - A value resolves from the project's override, else all projects, else the
   key's default: `claude-code`, the agent's own current value, five
@@ -3058,6 +3076,10 @@ Behaviour:
   PATH` failed: STDERR ``.
 - Sends to a thread whose worktree failed fail with ``worktree for thread `ID`
   failed: MESSAGE``.
+- Sending to an open thread whose worktree cleanup removed (`worktree_state`
+  `removed`, `worktree.cleanup`) queues the worktree's restore from the
+  `mikage/THREAD` branch, or from its base when the branch was deleted, before
+  the run, as reopening does (`thread.reopen`).
 - Submodules are left uninitialized, since cloning them can need the network
   and credentials; a project that needs them initializes them in setup
   (`worktree.setup`), for example `setup = ["git submodule update --init"]`.
@@ -3070,6 +3092,8 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::base`
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
+  (a send restores a cleaned worktree)
 - the failed-worktree send path: none
 
 **`worktree.setup`** Run project setup in new worktrees.
@@ -3112,6 +3136,64 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+
+**`worktree.cleanup`** Remove worktrees by rule.
+
+Behaviour:
+
+- Settings (`settings.configure`), all off by default:
+  `worktree.delete-merged` removes a worktree and deletes its `mikage/THREAD`
+  branch once merging the branch into the default branch would change nothing
+  (its commits, or their squashed equivalent, are in it); an open thread's
+  branch counts only when it has commits beyond the thread's base.
+  `worktree.delete-inactive` (1 to 3650 days) removes the worktree of a thread
+  whose newest run, or its creation, is older than that. `worktree.delete-unchanged`
+  removes the worktree of a settled or archived thread with no commits beyond
+  the default branch. The last two keep the branch and the history.
+  `worktree.keep` decides which local changes keep a worktree: `uncommitted`
+  (the default: edits and untracked files), `tracked` (edited tracked files
+  only) or `any` (also ignored files, except under `node_modules`). A project
+  sets `worktree.cleanup` to `off` (never) or `custom` (its own values of
+  these keys, each one it leaves unset at its default); unset, it inherits the
+  rules for all projects.
+- The default branch is the remote's `HEAD` (`refs/remotes/REMOTE/HEAD`), else
+  the project checkout's `HEAD`.
+- Never removed: a worktree another thread shares, one still being added, and
+  one whose thread has a running session or a queued or running run (kept with
+  `thread is running or has pending work`). A worktree with local changes is
+  kept with `has local changes`.
+- When a rule is on for all projects, a folder under `DATA/worktrees` named
+  after a thread the log does not have, that is a linked git worktree, is
+  removed too (unless it has local changes), with its checkpoint refs; its
+  branch is kept.
+- `cleanup` (`cli.cleanup`, the app's Delete now) and a sweep when `serve`
+  starts and every hour plan the run: they record `cleanup-started {id,
+  entries, threads}` with the worktrees they keep and those they will remove,
+  and queue one `clean-worktree {cleanup, path, thread}` effect per removal on
+  the thread's lane, so it runs in order with the thread's other worktree
+  effects and is retried like them (`server.effects`). Each effect checks the
+  rules again, removes the worktree (`git worktree remove --force`), deletes a
+  merged branch and records `worktree-cleaned {cleanup, entry}` with
+  `removed {bytes}`, `kept {reason}` or `failed {message}`. A removed thread's
+  `worktree_state` is `removed` until it is restored (`worktree.add`). A sweep
+  that removes nothing records nothing; a cleanup still running is reused.
+- State rejects a second `cleanup-started` while one is running (``cleanup `ID`
+  is still running``) and results for another cleanup or thread (``cleanup
+  `ID` not found``, ``cleanup `ID` is not waiting on thread `THREAD```).
+
+Verify: `cli.cleanup`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (each rule,
+  each keep setting, open threads, a queued run)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
+  left by threads the log does not have)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
+  (the periodic sweep, with an injected interval)
+- `crates/mikage-protocol/src/state/tests.rs::cleanup`
+- `crates/mikage-protocol/src/state/tests.rs::rules` (inherit, off and custom)
+- `tests/thread.rs::cleanup`
 
 **`worktree.commit`** Commit, and optionally push, a thread's changes.
 

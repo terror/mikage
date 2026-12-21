@@ -27,6 +27,51 @@ impl SettingKind {
         risk: Risk::Ask,
         scopes: &[ScopeKind::Global],
       },
+      Self::Cleanup => &Definition {
+        default: None,
+        description: "Whether this project's worktrees are cleaned up with \
+          the rules for all projects, never, or with its own rules. Unset, \
+          the rules for all projects apply.",
+        key: "worktree.cleanup",
+        kind: Kind::Cleanup,
+        label: "Automatic worktree cleanup",
+        pane: Pane::Worktrees,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Project],
+      },
+      Self::DeleteInactive => &Definition {
+        default: None,
+        description: "Remove worktrees after their threads have been \
+          inactive for this many days. Branches and thread history are kept.",
+        key: "worktree.delete-inactive",
+        kind: Kind::Days,
+        label: "Delete inactive worktrees",
+        pane: Pane::Worktrees,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
+      Self::DeleteMerged => &Definition {
+        default: Some("false"),
+        description: "Remove worktrees and their branches once the branch's \
+          commits are included in the default branch.",
+        key: "worktree.delete-merged",
+        kind: Kind::Bool,
+        label: "Delete merged worktrees",
+        pane: Pane::Worktrees,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
+      Self::DeleteUnchanged => &Definition {
+        default: Some("false"),
+        description: "Remove worktrees with no commits beyond the default \
+          branch. This applies only to settled or archived threads.",
+        key: "worktree.delete-unchanged",
+        kind: Kind::Bool,
+        label: "Delete unchanged worktrees",
+        pane: Pane::Worktrees,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
+      },
       Self::Enabled => &Definition {
         default: None,
         description: "Whether the harness is probed and offered for new \
@@ -81,6 +126,18 @@ impl SettingKind {
         pane: Pane::Providers,
         risk: Risk::Free,
         scopes: &[ScopeKind::Global],
+      },
+      Self::Keep => &Definition {
+        default: Some("uncommitted"),
+        description: "Which local changes keep a worktree from being \
+          removed: uncommitted changes, edited tracked files, or any local \
+          files except node_modules.",
+        key: "worktree.keep",
+        kind: Kind::Keep,
+        label: "Keep worktrees with local changes",
+        pane: Pane::Worktrees,
+        risk: Risk::Ask,
+        scopes: &[ScopeKind::Global, ScopeKind::Project],
       },
       Self::Label => &Definition {
         default: None,

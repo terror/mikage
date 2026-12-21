@@ -765,6 +765,66 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     }),
   );
 
+  events.extend(
+    [
+      (
+        Scope::Project(project),
+        SettingKey::Cleanup,
+        "custom".into(),
+      ),
+      (
+        Scope::Global,
+        SettingKey::DeleteInactive,
+        SettingValue::Integer(8),
+      ),
+      (
+        Scope::Global,
+        SettingKey::DeleteMerged,
+        SettingValue::Bool(true),
+      ),
+      (
+        Scope::Global,
+        SettingKey::DeleteUnchanged,
+        SettingValue::Bool(true),
+      ),
+      (Scope::Global, SettingKey::Keep, "any".into()),
+    ]
+    .map(|(scope, key, value)| Event::SettingChanged {
+      key,
+      scope,
+      value: Some(value),
+    }),
+  );
+
+  events.extend([
+    Event::CleanupStarted {
+      entries: [
+        CleanupOutcome::Failed {
+          message: "foo".into(),
+        },
+        CleanupOutcome::Kept {
+          reason: "bar".into(),
+        },
+      ]
+      .map(|outcome| CleanupEntry {
+        outcome,
+        path: "/foo".into(),
+        thread,
+      })
+      .into(),
+      id: id(1),
+      threads: vec![thread],
+    },
+    Event::WorktreeCleaned {
+      cleanup: id(1),
+      entry: CleanupEntry {
+        outcome: CleanupOutcome::Removed { bytes: 1 },
+        path: "/foo".into(),
+        thread,
+      },
+    },
+  ]);
+
   let effects = vec![
     Effect::AddWorktree {
       base: Some("foo".into()),
@@ -774,6 +834,11 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     Effect::AddWorktree {
       base: Some("foo".into()),
       checkpoint: Some("bar".into()),
+      thread,
+    },
+    Effect::CleanWorktree {
+      cleanup: id(1),
+      path: "/foo".into(),
       thread,
     },
     Effect::CloseThread { thread },

@@ -7,6 +7,7 @@ mod tests;
 pub struct State {
   approvals: BTreeMap<ApprovalId, Approval>,
   automations: BTreeMap<AutomationId, Automation>,
+  cleanup: Option<Cleanup>,
   contexts: BTreeMap<ThreadId, ContextWindow>,
   harnesses: BTreeMap<HarnessName, Probe>,
   projects: BTreeMap<ProjectId, Project>,
@@ -27,7 +28,8 @@ impl State {
     let thread = self.thread(id)?;
 
     ensure! {
-      thread.worktree_state.pending(),
+      thread.worktree_state.pending()
+        || thread.worktree_state == WorktreeState::Removed,
       state_error::WorktreeNotAdding { id },
     }
 
@@ -78,6 +80,11 @@ impl State {
       Event::AutomationUpdated { id, next, spec } => {
         self.automation_updated(*id, *next, spec)
       }
+      Event::CleanupStarted {
+        entries,
+        id,
+        threads,
+      } => self.cleanup_started(entries, *id, threads),
       Event::HarnessProbed { harness, probe } => {
         self.harness_probed(harness, probe);
         Ok(())
@@ -218,6 +225,9 @@ impl State {
         remote.as_deref(),
         *thread,
       ),
+      Event::WorktreeCleaned { cleanup, entry } => {
+        self.worktree_cleaned(*cleanup, entry)
+      }
       Event::WorktreeChanged {
         files,
         thread,
@@ -550,6 +560,32 @@ impl State {
       candidate.project == project,
       state_error::ThreadProject { project, thread },
     }
+
+    Ok(())
+  }
+
+  #[must_use]
+  pub fn cleanup(&self) -> Option<&Cleanup> {
+    self.cleanup.as_ref()
+  }
+
+  fn cleanup_started(
+    &mut self,
+    entries: &[CleanupEntry],
+    id: CleanupId,
+    threads: &[ThreadId],
+  ) -> Result<(), StateError> {
+    if let Some(running) =
+      self.cleanup.as_ref().filter(|cleanup| !cleanup.done())
+    {
+      return state_error::CleanupRunning { id: running.id }.fail();
+    }
+
+    self.cleanup = Some(Cleanup {
+      entries: entries.to_vec(),
+      id,
+      pending: threads.iter().copied().collect(),
+    });
 
     Ok(())
   }
@@ -1753,6 +1789,33 @@ impl State {
     let thread = self.open_thread(thread)?;
     files.clone_into(&mut thread.changes);
     thread.uncommitted = uncommitted;
+
+    Ok(())
+  }
+
+  fn worktree_cleaned(
+    &mut self,
+    id: CleanupId,
+    entry: &CleanupEntry,
+  ) -> Result<(), StateError> {
+    let cleanup = self
+      .cleanup
+      .as_mut()
+      .filter(|cleanup| cleanup.id == id)
+      .context(state_error::CleanupNotFound { id })?;
+
+    ensure! {
+      cleanup.pending.remove(&entry.thread),
+      state_error::CleanupNotPending { id, thread: entry.thread },
+    }
+
+    cleanup.entries.push(entry.clone());
+
+    if let CleanupOutcome::Removed { .. } = entry.outcome
+      && let Some(thread) = self.threads.get_mut(&entry.thread)
+    {
+      thread.worktree_state = WorktreeState::Removed;
+    }
 
     Ok(())
   }

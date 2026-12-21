@@ -5,6 +5,7 @@ pub struct Orchestrator(Arc<Inner>);
 
 struct Inner {
   builtins: Vec<Harness>,
+  cleaning: tokio::sync::Mutex<()>,
   data: Utf8PathBuf,
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
@@ -340,6 +341,171 @@ impl Orchestrator {
       files,
       id: run,
     })
+  }
+
+  pub async fn clean(&self, command: CommandId) -> Result<CleanupId> {
+    self
+      .cleanup(command, true)
+      .await?
+      .context(error::CleanupOff)
+  }
+
+  async fn clean_worktree(
+    &self,
+    cleanup: CleanupId,
+    thread: ThreadId,
+    path: &Utf8Path,
+  ) -> Result<Vec<Event>> {
+    let outcome = match self.evaluate(thread, path).await? {
+      Verdict::Keep { reason } => CleanupOutcome::Kept { reason },
+      Verdict::Remove { branch } => {
+        let found = self.thread(thread).ok();
+
+        let repository = match &found {
+          Some(found) => {
+            Repository::discover(&self.project(found.project)?.root).await?
+          }
+          None => Repository::linked(path).await?,
+        };
+
+        let size = path.as_std_path().to_owned();
+
+        let bytes = tokio::task::spawn_blocking(move || Self::size(&size))
+          .await
+          .unwrap_or_default();
+
+        if path.exists() {
+          let _worktrees = self.0.worktrees.lock().await;
+
+          repository.remove_worktree(path).await?;
+        }
+
+        if let Some(branch) = branch {
+          repository.delete_branch(&branch).await?;
+        }
+
+        if found.is_none() {
+          repository
+            .delete_refs(&format!("{}/{thread}", Self::CHECKPOINTS))
+            .await?;
+        }
+
+        CleanupOutcome::Removed { bytes }
+      }
+      Verdict::Skip => CleanupOutcome::Kept {
+        reason: "no rules apply".into(),
+      },
+    };
+
+    Ok(vec![Event::WorktreeCleaned {
+      cleanup,
+      entry: CleanupEntry {
+        outcome,
+        path: path.into(),
+        thread,
+      },
+    }])
+  }
+
+  async fn cleanup(
+    &self,
+    command: CommandId,
+    manual: bool,
+  ) -> Result<Option<CleanupId>> {
+    let _cleaning = self.0.cleaning.lock().await;
+
+    let (running, global, any, mut candidates) = {
+      let state = self.0.state.borrow();
+
+      let settings = state.settings();
+
+      let global = settings.rules(None).is_some();
+
+      (
+        state
+          .cleanup()
+          .filter(|cleanup| !cleanup.done())
+          .map(|cleanup| cleanup.id),
+        global,
+        global
+          || state
+            .projects()
+            .keys()
+            .any(|project| settings.rules(Some(*project)).is_some()),
+        state
+          .threads()
+          .iter()
+          .filter(|(_, thread)| settings.rules(Some(thread.project)).is_some())
+          .map(|(id, thread)| (*id, thread.worktree.clone()))
+          .collect::<Vec<(ThreadId, Utf8PathBuf)>>(),
+      )
+    };
+
+    if running.is_some() {
+      return Ok(running);
+    }
+
+    if !any {
+      return Ok(None);
+    }
+
+    if global {
+      candidates.extend(self.orphans());
+    }
+
+    let mut entries = Vec::new();
+
+    let mut threads = Vec::new();
+
+    for (thread, path) in candidates {
+      let outcome = match self.evaluate(thread, &path).await {
+        Ok(Verdict::Keep { reason }) => CleanupOutcome::Kept { reason },
+        Ok(Verdict::Remove { .. }) => {
+          threads.push((thread, path));
+          continue;
+        }
+        Ok(Verdict::Skip) => continue,
+        Err(error) => CleanupOutcome::Failed {
+          message: ErrorChain(&error).to_string(),
+        },
+      };
+
+      entries.push(CleanupEntry {
+        outcome,
+        path,
+        thread,
+      });
+    }
+
+    if threads.is_empty() && !manual {
+      return Ok(None);
+    }
+
+    let id = CleanupId::generate();
+
+    self.commit(Commit {
+      enqueue: threads
+        .iter()
+        .map(|(thread, path)| {
+          Self::enqueue(
+            command,
+            &Effect::CleanWorktree {
+              cleanup: id,
+              path: path.clone(),
+              thread: *thread,
+            },
+          )
+        })
+        .collect(),
+      events: vec![Event::CleanupStarted {
+        entries,
+        id,
+        threads: threads.into_iter().map(|(thread, _)| thread).collect(),
+      }],
+      ..Commit::default()
+    })?;
+
+    Ok(Some(id))
   }
 
   pub async fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
@@ -1176,6 +1342,9 @@ impl Orchestrator {
         self.cancel(run).await?;
         Ok(Response::Done)
       }
+      Command::Cleanup => Ok(Response::CleanupStarted {
+        cleanup: self.clean(command).await?,
+      }),
       Command::CloseThread { thread } => {
         self.close_thread(command, thread).await?;
         Ok(Response::Done)
@@ -1408,6 +1577,10 @@ impl Orchestrator {
   async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
     let id = effect.thread();
 
+    if let Effect::CleanWorktree { cleanup, path, .. } = effect {
+      return self.clean_worktree(*cleanup, id, path).await;
+    }
+
     let Ok(thread) = self.thread(id) else {
       return if let Effect::DeleteWorktree { root, worktree, .. } = effect {
         self.remove_worktree(id, root, worktree).await
@@ -1483,6 +1656,7 @@ impl Orchestrator {
 
         Ok(events)
       }
+      Effect::CleanWorktree { .. } => Ok(Vec::new()),
       Effect::CloseThread { .. } => {
         self.idle(id).await;
 
@@ -1560,6 +1734,126 @@ impl Orchestrator {
       effect: serde_json::to_string(effect).unwrap(),
       thread: effect.lane(),
     }
+  }
+
+  async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
+    let (rules, thread, busy, shared, activity) = {
+      let state = self.0.state.borrow();
+
+      let thread = state.threads().get(&id).cloned();
+
+      let runs = state
+        .runs()
+        .iter()
+        .filter(|(_, run)| run.thread == id)
+        .collect::<Vec<(&RunId, &Run)>>();
+
+      (
+        state
+          .settings()
+          .rules(thread.as_ref().map(|thread| thread.project)),
+        thread,
+        runs.iter().any(|(_, run)| run.state.is_active())
+          || state.sessions().values().any(|session| {
+            session.thread == id && session.state == SessionState::Running
+          }),
+        state
+          .threads()
+          .iter()
+          .any(|(other, found)| *other != id && found.worktree == path),
+        runs
+          .iter()
+          .filter_map(|(run, _)| run.unix_ms())
+          .chain(id.unix_ms())
+          .max()
+          .map(Timestamp::from),
+      )
+    };
+
+    let Some(rules) = rules else {
+      return Ok(Verdict::Skip);
+    };
+
+    let local = || async {
+      Ok::<bool, Error>(
+        path.exists() && Repository::local(path, rules.keep).await?,
+      )
+    };
+
+    let Some(thread) = thread else {
+      if !path.join(".git").is_file() {
+        return Ok(Verdict::Skip);
+      }
+
+      return Ok(if local().await? {
+        Verdict::Keep {
+          reason: "has local changes".into(),
+        }
+      } else {
+        Verdict::Remove { branch: None }
+      });
+    };
+
+    if shared || thread.worktree_state.pending() {
+      return Ok(Verdict::Skip);
+    }
+
+    let exists = path.exists();
+
+    let repository =
+      Repository::discover(&self.project(thread.project)?.root).await?;
+
+    let default = repository.default_branch().await?;
+
+    let branch = thread.branch;
+
+    let merged = match &branch {
+      Some(branch) if rules.merged => {
+        repository.merged(&default, branch).await?
+          && (thread.state == ThreadState::Closed
+            || thread.archived
+            || thread.base.as_deref()
+              != Some(repository.resolve(branch).await?.as_str()))
+      }
+      _ => false,
+    };
+
+    let inactive = exists
+      && rules
+        .inactive
+        .zip(activity)
+        .is_some_and(|(days, activity)| {
+          Timestamp::now().saturating_duration_since(activity)
+            >= Duration::from_hours(days * 24)
+        });
+
+    let unchanged = exists
+      && rules.unchanged
+      && (thread.state == ThreadState::Closed || thread.archived)
+      && repository
+        .ahead(&default, &Repository::head(path).await?)
+        .await?
+        == 0;
+
+    if !merged && !inactive && !unchanged {
+      return Ok(Verdict::Skip);
+    }
+
+    if busy {
+      return Ok(Verdict::Keep {
+        reason: "thread is running or has pending work".into(),
+      });
+    }
+
+    if local().await? {
+      return Ok(Verdict::Keep {
+        reason: "has local changes".into(),
+      });
+    }
+
+    Ok(Verdict::Remove {
+      branch: branch.filter(|_| merged),
+    })
   }
 
   pub async fn execute(
@@ -2162,6 +2456,7 @@ impl Orchestrator {
 
     let orchestrator = Self(Arc::new(Inner {
       builtins,
+      cleaning: tokio::sync::Mutex::default(),
       data: data.into(),
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
@@ -2186,6 +2481,8 @@ impl Orchestrator {
     tokio::spawn(orchestrator.clone().react());
 
     tokio::spawn(orchestrator.clone().schedule());
+
+    tokio::spawn(orchestrator.clone().sweep());
 
     Ok(orchestrator)
   }
@@ -2266,6 +2563,23 @@ impl Orchestrator {
     self.append(Event::ScratchCreated { id, root })?;
 
     Ok(id)
+  }
+
+  fn orphans(&self) -> Vec<(ThreadId, Utf8PathBuf)> {
+    let state = self.0.state.borrow();
+
+    std::fs::read_dir(self.0.data.join(Self::WORKTREES))
+      .into_iter()
+      .flatten()
+      .flatten()
+      .filter_map(|entry| {
+        let path = Utf8PathBuf::try_from(entry.path()).ok()?;
+
+        let thread = path.file_name()?.parse::<ThreadId>().ok()?;
+
+        (!state.threads().contains_key(&thread)).then_some((thread, path))
+      })
+      .collect()
   }
 
   pub fn pause_automation(&self, id: AutomationId) -> Result {
@@ -2929,11 +3243,27 @@ impl Orchestrator {
   }
 
   fn reopened(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
-    if self.thread(thread)?.state == ThreadState::Open {
+    let found = self.thread(thread)?;
+
+    if found.state == ThreadState::Closed {
+      return self.reopening(command, thread);
+    }
+
+    if found.worktree_state != WorktreeState::Removed {
       return Ok(Commit::default());
     }
 
-    self.reopening(command, thread)
+    Ok(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::AddWorktree {
+          base: found.base,
+          checkpoint: None,
+          thread,
+        },
+      )],
+      ..Commit::default()
+    })
   }
 
   fn reopening(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
@@ -3340,6 +3670,23 @@ impl Orchestrator {
     });
 
     Ok(())
+  }
+
+  fn size(path: &std::path::Path) -> u64 {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+      return 0;
+    };
+
+    if !metadata.is_dir() {
+      return metadata.len();
+    }
+
+    std::fs::read_dir(path)
+      .into_iter()
+      .flatten()
+      .flatten()
+      .map(|entry| Self::size(&entry.path()))
+      .sum()
   }
 
   fn skip(
@@ -4095,6 +4442,23 @@ impl Orchestrator {
     }
   }
 
+  async fn sweep(self) {
+    let mut interval = tokio::time::interval(self.0.timing.cleanup);
+
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    loop {
+      interval.tick().await;
+
+      if let Err(error) = self.cleanup(CommandId::generate(), false).await {
+        eprintln!(
+          "error: failed to clean up worktrees: {}",
+          ErrorChain(&error)
+        );
+      }
+    }
+  }
+
   fn thread(&self, id: ThreadId) -> Result<Thread> {
     self
       .0
@@ -4469,10 +4833,10 @@ mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
-      Capabilities, CommitState, ConfigOption, ConfigValue, ContextWindow,
-      Cost, Exposure, Fork, Quota, QuotaMeter, QuotaPool, Run, Scope,
-      SettingValue, SlashCommand, StopReason, Support, ThreadState, Tokens,
-      ToolCallStatus, ToolDetail, ToolKind, Usage,
+      Capabilities, Cleanup, CommitState, ConfigOption, ConfigValue,
+      ContextWindow, Cost, Exposure, Fork, Quota, QuotaMeter, QuotaPool, Run,
+      Scope, SettingValue, SlashCommand, StopReason, Support, ThreadState,
+      Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -6167,6 +6531,555 @@ mod tests {
     orchestrator.effect(&effect).await.unwrap();
 
     assert!(!worktree.exists());
+  }
+
+  async fn cleaned(
+    fixture: &Fixture,
+    settings: &[(SettingKey, &str)],
+  ) -> Cleanup {
+    for (key, value) in settings {
+      fixture
+        .orchestrator
+        .append(Event::SettingChanged {
+          key: key.clone(),
+          scope: Scope::Global,
+          value: Some(key.value(value)),
+        })
+        .unwrap();
+    }
+
+    let id = fixture
+      .orchestrator
+      .clean(CommandId::generate())
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state
+          .cleanup()
+          .is_some_and(|cleanup| cleanup.id == id && cleanup.done())
+      })
+      .await
+      .cleanup()
+      .unwrap()
+      .clone()
+  }
+
+  #[tokio::test]
+  async fn cleanup_orphans() {
+    let fixture = Fixture::default();
+
+    let [clean, edited] =
+      [ThreadId::generate(), ThreadId::generate()].map(|thread| {
+        let path = fixture.data.join("worktrees").join(thread.to_string());
+
+        git(
+          &fixture.repository,
+          &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            &format!("mikage/{thread}"),
+            path.as_str(),
+          ],
+        );
+
+        (thread, path)
+      });
+
+    std::fs::write(edited.1.join("foo"), "bar").unwrap();
+
+    let bytes = std::fs::metadata(clean.1.join(".git")).unwrap().len();
+
+    let id = CleanupId::generate();
+
+    assert_eq!(
+      fixture
+        .orchestrator
+        .effect(&Effect::CleanWorktree {
+          cleanup: id,
+          path: clean.1.clone(),
+          thread: clean.0,
+        })
+        .await
+        .unwrap(),
+      [Event::WorktreeCleaned {
+        cleanup: id,
+        entry: CleanupEntry {
+          outcome: CleanupOutcome::Kept {
+            reason: "no rules apply".into(),
+          },
+          path: clean.1.clone(),
+          thread: clean.0,
+        },
+      }],
+    );
+
+    let cleanup =
+      cleaned(&fixture, &[(SettingKey::DeleteMerged, "true")]).await;
+
+    assert_eq!(
+      cleanup.entries,
+      [
+        CleanupEntry {
+          outcome: CleanupOutcome::Kept {
+            reason: "has local changes".into(),
+          },
+          path: edited.1.clone(),
+          thread: edited.0,
+        },
+        CleanupEntry {
+          outcome: CleanupOutcome::Removed { bytes },
+          path: clean.1.clone(),
+          thread: clean.0,
+        },
+      ],
+    );
+
+    assert!(!clean.1.exists());
+
+    assert!(edited.1.join("foo").exists());
+
+    git(
+      &fixture.repository,
+      &["rev-parse", "--verify", &format!("mikage/{}", clean.0)],
+    );
+  }
+
+  #[tokio::test]
+  async fn cleanup_rules() {
+    type Case<'a> = (
+      &'a [(SettingKey, &'a str)],
+      &'a dyn Fn(ThreadId, &Utf8Path),
+      Option<&'a str>,
+      bool,
+      bool,
+    );
+
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    std::fs::write(
+      fixture.repository.join(".git/info/exclude"),
+      "foo\nnode_modules\n",
+    )
+    .unwrap();
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let session = |thread| {
+      orchestrator
+        .append(Event::SessionStarted {
+          capabilities: Capabilities::default(),
+          harness: "foo".parse().unwrap(),
+          id: SessionId::generate(),
+          native: None,
+          thread,
+        })
+        .unwrap();
+    };
+
+    let closed = |thread| {
+      orchestrator
+        .append(Event::ThreadClosed { id: thread })
+        .unwrap();
+    };
+
+    let committed = |worktree: &Utf8Path| {
+      std::fs::write(worktree.join("bar"), worktree.as_str()).unwrap();
+
+      git(worktree, &["add", "bar"]);
+
+      git(
+        worktree,
+        &[
+          "-c",
+          "user.name=foo",
+          "-c",
+          "user.email=foo@bar",
+          "-c",
+          "commit.gpgsign=false",
+          "commit",
+          "--quiet",
+          "-m",
+          "foo",
+        ],
+      );
+    };
+
+    let cases: [Case; 15] = [
+      (
+        &[(SettingKey::DeleteMerged, "true")],
+        &|thread, _| closed(thread),
+        Some("removed"),
+        false,
+        false,
+      ),
+      (
+        &[(SettingKey::DeleteMerged, "true")],
+        &|_, _| {},
+        None,
+        true,
+        true,
+      ),
+      (
+        &[(SettingKey::DeleteMerged, "true")],
+        &|thread, worktree| {
+          committed(worktree);
+
+          git(
+            &fixture.repository,
+            &["merge", "--quiet", "--ff-only", &format!("mikage/{thread}")],
+          );
+        },
+        Some("removed"),
+        false,
+        false,
+      ),
+      (
+        &[(SettingKey::DeleteMerged, "true")],
+        &|_, worktree| committed(worktree),
+        None,
+        true,
+        true,
+      ),
+      (
+        &[
+          (SettingKey::DeleteMerged, "false"),
+          (SettingKey::DeleteUnchanged, "true"),
+        ],
+        &|thread, _| {
+          orchestrator
+            .append(Event::ThreadArchived { id: thread })
+            .unwrap();
+        },
+        Some("removed"),
+        false,
+        true,
+      ),
+      (&[], &|_, _| {}, None, true, true),
+      (
+        &[
+          (SettingKey::DeleteMerged, "true"),
+          (SettingKey::DeleteUnchanged, "false"),
+        ],
+        &|thread, worktree| {
+          std::fs::write(worktree.join("qux"), "baz").unwrap();
+          closed(thread);
+        },
+        Some("has local changes"),
+        true,
+        true,
+      ),
+      (
+        &[(SettingKey::Keep, "tracked")],
+        &|thread, worktree| {
+          std::fs::write(worktree.join("qux"), "baz").unwrap();
+          closed(thread);
+        },
+        Some("removed"),
+        false,
+        false,
+      ),
+      (
+        &[(SettingKey::Keep, "any")],
+        &|thread, worktree| {
+          std::fs::write(worktree.join("foo"), "bar").unwrap();
+          closed(thread);
+        },
+        Some("has local changes"),
+        true,
+        true,
+      ),
+      (
+        &[],
+        &|thread, worktree| {
+          std::fs::create_dir(worktree.join("node_modules")).unwrap();
+          std::fs::write(worktree.join("node_modules/foo"), "bar").unwrap();
+          closed(thread);
+        },
+        Some("removed"),
+        false,
+        false,
+      ),
+      (
+        &[],
+        &|thread, _| {
+          orchestrator.append(Event::QueuePaused { thread }).unwrap();
+          orchestrator
+            .append(Event::RunQueued {
+              attachments: Vec::new(),
+              id: RunId::generate(),
+              origin: Origin::User,
+              prompt: "foo".into(),
+              steer: false,
+              thread,
+            })
+            .unwrap();
+          closed(thread);
+        },
+        Some("thread is running or has pending work"),
+        true,
+        true,
+      ),
+      (
+        &[],
+        &|thread, _| {
+          session(thread);
+
+          orchestrator
+            .append(Event::ThreadArchived { id: thread })
+            .unwrap();
+        },
+        Some("thread is running or has pending work"),
+        true,
+        true,
+      ),
+      (
+        &[],
+        &|thread, worktree| {
+          git(
+            worktree,
+            &["switch", "--quiet", "-c", &format!("foo/{thread}")],
+          );
+          git(
+            &fixture.repository,
+            &["branch", "--quiet", "-D", &format!("mikage/{thread}")],
+          );
+          closed(thread);
+        },
+        None,
+        true,
+        false,
+      ),
+      (
+        &[
+          (SettingKey::DeleteMerged, "false"),
+          (SettingKey::DeleteUnchanged, "true"),
+        ],
+        &|thread, worktree| {
+          committed(worktree);
+          closed(thread);
+        },
+        None,
+        true,
+        true,
+      ),
+      (
+        &[(SettingKey::DeleteMerged, "true")],
+        &|thread, worktree| {
+          orchestrator
+            .append(Event::ThreadCreated {
+              id: ThreadId::generate(),
+              parent: None,
+              pending: false,
+              project,
+              title: "foo".into(),
+              worktree: worktree.to_owned(),
+            })
+            .unwrap();
+          closed(thread);
+        },
+        None,
+        true,
+        true,
+      ),
+    ];
+
+    let busy = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    session(busy);
+
+    for (index, (settings, prepare, outcome, worktree, branch)) in
+      cases.into_iter().enumerate()
+    {
+      let thread = orchestrator
+        .create_thread(CommandId::generate(), project, "foo", None)
+        .await
+        .unwrap();
+
+      let path = fixture
+        .wait(|state| {
+          state.threads()[&thread].worktree_state == WorktreeState::Ready
+        })
+        .await
+        .threads()[&thread]
+        .worktree
+        .clone();
+
+      prepare(thread, &path);
+
+      let cleanup = cleaned(&fixture, settings).await;
+
+      assert_eq!(
+        (
+          cleanup
+            .entries
+            .iter()
+            .filter(|entry| entry.thread == thread)
+            .map(|entry| match &entry.outcome {
+              CleanupOutcome::Failed { message } => message.as_str(),
+              CleanupOutcome::Kept { reason } => reason.as_str(),
+              CleanupOutcome::Removed { .. } => "removed",
+            })
+            .next(),
+          path.exists(),
+          std::process::Command::new("git")
+            .arg("-C")
+            .arg(&fixture.repository)
+            .args([
+              "rev-parse",
+              "--verify",
+              "--quiet",
+              &format!("mikage/{thread}")
+            ])
+            .output()
+            .unwrap()
+            .status
+            .success(),
+        ),
+        (outcome, worktree, branch),
+        "case {index}",
+      );
+
+      if path.exists() {
+        git(
+          &fixture.repository,
+          &["worktree", "remove", "--force", path.as_str()],
+        );
+      }
+
+      let sessions = fixture
+        .wait(|_| true)
+        .await
+        .sessions()
+        .iter()
+        .filter(|(_, session)| {
+          session.thread == thread && session.state == SessionState::Running
+        })
+        .map(|(id, _)| *id)
+        .collect::<Vec<SessionId>>();
+
+      for id in sessions {
+        orchestrator.append(Event::SessionEnded { id }).unwrap();
+      }
+
+      orchestrator
+        .delete_thread(CommandId::generate(), thread)
+        .await
+        .unwrap();
+    }
+  }
+
+  #[tokio::test]
+  async fn cleanup_sweeps_inactive() {
+    let fixture = Fixture::new(Timing {
+      cleanup: Duration::from_millis(10),
+      ..Timing::default()
+    });
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let recent = ThreadId::generate_at(
+      ThreadId::generate().unix_ms().unwrap().unsigned_abs() - 30 * 3_600_000,
+    );
+
+    let [thread, recent] = [ThreadId::generate_at(0), recent].map(|thread| {
+      orchestrator
+        .commit(Commit {
+          enqueue: vec![Orchestrator::enqueue(
+            CommandId::generate(),
+            &Effect::AddWorktree {
+              base: None,
+              checkpoint: None,
+              thread,
+            },
+          )],
+          events: vec![Event::ThreadCreated {
+            id: thread,
+            parent: None,
+            pending: true,
+            project,
+            title: "foo".into(),
+            worktree: fixture.data.join("worktrees").join(thread.to_string()),
+          }],
+          ..Commit::default()
+        })
+        .unwrap();
+
+      thread
+    });
+
+    fixture
+      .wait(|state| {
+        [thread, recent].iter().all(|thread| {
+          state.threads()[thread].worktree_state == WorktreeState::Ready
+        })
+      })
+      .await;
+
+    orchestrator
+      .append(Event::SettingChanged {
+        key: SettingKey::DeleteInactive,
+        scope: Scope::Global,
+        value: Some(SettingValue::Integer(2)),
+      })
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Removed
+          && state.cleanup().is_some_and(Cleanup::done)
+      })
+      .await;
+
+    assert_eq!(
+      state.threads()[&recent].worktree_state,
+      WorktreeState::Ready,
+    );
+
+    let worktree = state.threads()[&thread].worktree.clone();
+
+    assert!(!worktree.exists());
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "foo".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        matches!(state.runs()[&run].state, RunState::Completed { .. })
+      })
+      .await;
+
+    assert_eq!(
+      state.threads()[&thread].worktree_state,
+      WorktreeState::Ready,
+    );
+
+    assert!(worktree.exists());
   }
 
   async fn delegation(

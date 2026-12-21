@@ -294,6 +294,61 @@ fn title() {
 }
 
 #[test]
+fn cleanup() {
+  fn size(path: &Path) -> u64 {
+    let metadata = fs::symlink_metadata(path).unwrap();
+
+    if !metadata.is_dir() {
+      return metadata.len();
+    }
+
+    fs::read_dir(path)
+      .unwrap()
+      .map(|entry| size(&entry.unwrap().path()))
+      .sum()
+  }
+
+  let server = Server::new();
+
+  server
+    .cli("cleanup")
+    .stderr(
+      "error: server error: no worktree cleanup rule is on: turn one on in \
+       Settings → Worktrees\n",
+    )
+    .failure();
+
+  let thread = server.new_thread("foo");
+
+  let worktree = server.worktree(&thread);
+
+  server.poll(|| {
+    if worktree.join(".git").exists() {
+      Ok(())
+    } else {
+      Err(format!("{} does not exist", worktree.display()))
+    }
+  });
+
+  server.thread(&["archive", &thread]);
+
+  server
+    .cli("config")
+    .args(["set", "worktree.delete-unchanged", "true"])
+    .success();
+
+  server
+    .cli("cleanup")
+    .stdout(format!(
+      "1 removed, 0 kept\n{} recovered\n",
+      mikage_protocol::Bytes(size(&worktree)),
+    ))
+    .success();
+
+  assert!(!worktree.exists());
+}
+
+#[test]
 fn lifecycle() {
   let server = Server::new();
 

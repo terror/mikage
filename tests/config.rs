@@ -24,7 +24,10 @@ fn config() {
 
   config(&["list"])
     .stdout(indoc! {"
+      worktree.delete-merged\tfalse\tdefault
+      worktree.delete-unchanged\tfalse\tdefault
       thread.harness\tcodex\tglobal
+      worktree.keep\tuncommitted\tdefault
       harness.codex.option.model\tfoo\tglobal
       harness.reprobe\t10\tglobal
       text.summaries\ttrue\tdefault
@@ -90,11 +93,16 @@ fn config() {
     .stdout(indoc! {"
       harness.{harness}.args\tlist\t-\tglobal\task\tThe arguments the harness's program starts with, as a JSON array. Unset, the built-in arguments apply.
       harness.{harness}.base\tharness\t-\tglobal\task\tThe built-in harness an added one copies: its driver, program, arguments and environment. Unset, an added harness is a local ACP command.
+      worktree.cleanup\tcleanup\t-\tproject\task\tWhether this project's worktrees are cleaned up with the rules for all projects, never, or with its own rules. Unset, the rules for all projects apply.
+      worktree.delete-inactive\tdays\t-\tglobal,project\task\tRemove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.
+      worktree.delete-merged\tbool\tfalse\tglobal,project\task\tRemove worktrees and their branches once the branch's commits are included in the default branch.
+      worktree.delete-unchanged\tbool\tfalse\tglobal,project\task\tRemove worktrees with no commits beyond the default branch. This applies only to settled or archived threads.
       harness.{harness}.enabled\tbool\t-\tglobal\task\tWhether the harness is probed and offered for new work. Unset, built-in harnesses follow their default and added ones are on.
       harness.{harness}.env.{variable}\tvariable\t-\tglobal\task\tAn environment variable the harness starts with. Unset, the built-in value applies, if any.
       harness.{harness}.favorites\tlist\t-\tglobal\tfree\tModels starred in the picker, as a JSON array of model values.
       thread.harness\tharness\tclaude-code\tglobal,project\tfree\tThe harness new threads start with.
       harness.{harness}.hidden\tlist\t-\tglobal\tfree\tModels left out of the picker, as a JSON array of model values.
+      worktree.keep\tkeep\tuncommitted\tglobal,project\task\tWhich local changes keep a worktree from being removed: uncommitted changes, edited tracked files, or any local files except node_modules.
       harness.{harness}.label\ttext\t-\tglobal\tfree\tThe name the app shows for the harness.
       harness.{harness}.option.{option}\ttext\t-\tglobal,project\tfree\tThe value new threads give one of the harness's options. Unset, the agent's own default applies.
       harness.{harness}.program\ttext\t-\tglobal\task\tThe executable the harness runs, a name on PATH or a path. Unset, the built-in program applies.

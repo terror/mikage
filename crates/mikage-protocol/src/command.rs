@@ -12,6 +12,7 @@ pub enum Command {
   Cancel {
     run: RunId,
   },
+  Cleanup,
   CloseThread {
     thread: ThreadId,
   },

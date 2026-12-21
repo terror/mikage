@@ -5,21 +5,22 @@ use {
     prompt::Prompt, pull_request_prompt::PullRequestPrompt,
     repository::Repository, secrets::Secrets, setup::Setup, snapshot::Snapshot,
     step_group::StepGroup, stream::Stream, summarizing::Summarizing,
-    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt,
+    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
   mikage_prompts::Template,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind, Automation,
-    AutomationId, AutomationSpec, Capability, Change, Command, CommandId,
-    CommitPhase, ConfigOption, DiffOptions, DiffScope, ErrorChain, Event,
-    Exposure, FileChange, FileDiff, HarnessInfo, HarnessName, Item, Origin,
-    Probe, ProbeStatus, Project, ProjectId, PromptText, PullRequest, Record,
-    Response, Run, RunId, RunState, Schedule, SessionId, SessionState,
-    SettingKey, SettingValue, State, StateError, Tail, Task, TaskId, TaskState,
-    Thread, ThreadId, ThreadState, Timestamp, ToolContent, ToolDetail,
-    ToolKind, Transcript, Update, Workspace, WorktreeState,
+    AutomationId, AutomationSpec, Capability, Change, CleanupEntry, CleanupId,
+    CleanupOutcome, Command, CommandId, CommitPhase, ConfigOption, DiffOptions,
+    DiffScope, ErrorChain, Event, Exposure, FileChange, FileDiff, HarnessInfo,
+    HarnessName, Item, Keep, Origin, Probe, ProbeStatus, Project, ProjectId,
+    PromptText, PullRequest, Record, Response, Run, RunId, RunState, Schedule,
+    SessionId, SessionState, SettingKey, SettingValue, State, StateError, Tail,
+    Task, TaskId, TaskState, Thread, ThreadId, ThreadState, Timestamp,
+    ToolContent, ToolDetail, ToolKind, Transcript, Update, Workspace,
+    WorktreeState,
   },
   mikage_provider::{
     Driver, DriverKind, Generation, Harness, Instructions, Mcp, OpenSession,
@@ -88,6 +89,7 @@ mod summary_prompt;
 mod timing;
 mod title_prompt;
 mod tool_server;
+mod verdict;
 mod worktree;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
