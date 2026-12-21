@@ -2,33 +2,21 @@
 
 set -euxo pipefail
 
-ROOT_DIR="$(pwd)"
-TMP_DIR="$ROOT_DIR/tmp/release"
+release=$PWD/tmp/release
 
-cleanup() {
-  if [[ -d "$TMP_DIR" ]]; then
-    rm -rf "$TMP_DIR"
-  fi
-}
+trap 'rm -rf "$release"' EXIT
 
-trap cleanup EXIT
+rm -rf "$release"
+gh repo clone terror/mikage "$release"
+cd "$release"
 
-rm -rf "$TMP_DIR"
-mkdir -p "$ROOT_DIR/tmp"
+version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
 
-gh repo clone https://github.com/terror/mikage "$TMP_DIR"
-
-cd "$TMP_DIR"
-
-VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
-
-grep --quiet "^## \[$VERSION\]" CHANGELOG.md
+grep --quiet "^## \[$version\]" CHANGELOG.md
 
 cargo publish --workspace --dry-run
 
-git tag -a "$VERSION" -m "Release $VERSION"
-git push origin "$VERSION"
+git tag -a "$version" -m "Release $version"
+git push origin "$version"
 
 cargo publish --workspace
-
-cd "$ROOT_DIR"

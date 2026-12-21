@@ -9,8 +9,6 @@ ARCHIVE=mikage-$VERSION-$TARGET
 
 echo "Packaging mikage $VERSION for $TARGET..."
 
-test -f Cargo.lock || cargo generate-lockfile
-
 echo "Installing rust toolchain for $TARGET..."
 rustup target add "$TARGET"
 
@@ -73,10 +71,10 @@ case $TARGET in
 
     iconutil --convert icns --output "$APP/Contents/Resources/Mikage.icns" "$ICONSET"
 
-    if [[ $IDENTITY == - ]]; then
-      SIGN=(codesign --force --options runtime --sign -)
-    else
-      SIGN=(codesign --force --options runtime --sign "$IDENTITY" --timestamp)
+    SIGN=(codesign --force --options runtime --sign "$IDENTITY")
+
+    if [[ $IDENTITY != - ]]; then
+      SIGN+=(--timestamp)
     fi
 
     "${SIGN[@]}" "$APP/Contents/MacOS/mikage"

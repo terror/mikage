@@ -11,18 +11,7 @@ alias t := test
 
 [group: 'dev']
 app *args:
-  #!/usr/bin/env bash
-  set -euo pipefail
-  cargo build -p mikage -p mikage-ui
-  if [[ $(uname) != Darwin ]]; then
-    exec target/debug/mikage-ui {{ args }}
-  fi
-  contents=target/debug/mikage.app/Contents
-  mkdir -p "$contents/MacOS"
-  ln -f target/debug/mikage target/debug/mikage-ui "$contents/MacOS"
-  cp crates/mikage-ui/assets/Info.plist "$contents"
-  plutil -replace CFBundleIdentifier -string io.github.terror.mikage.dev "$contents/Info.plist"
-  exec "$contents/MacOS/mikage-ui" {{ args }}
+  bin/app {{ args }}
 
 [group: 'test']
 e2e:
@@ -63,34 +52,23 @@ fmt-check:
 
 [group: 'check']
 forbid:
-  ./bin/forbid
+  bin/forbid
 
 [group: 'test']
 mutants base='HEAD':
-  git diff {{ base }} > target/mutants.diff
-  cargo mutants \
-    --in-diff target/mutants.diff \
-    --in-place \
-    --output target \
-    --package mikage-orchestration \
-    --package mikage-protocol \
-    --package mikage-provider \
-    --package mikage-provider-acp \
-    --package mikage-provider-pi \
-    --package mikage-storage \
-    --test-tool nextest
+  bin/mutants {{ base }}
 
 [group: 'dev']
-live-shot:
-  ./bin/live-shot
+live-shot *args:
+  bin/screenshot live {{ args }}
 
 [group: 'release']
 publish:
-  ./bin/publish
+  bin/publish
 
 [group: 'dev']
-readme-shot:
-  ./bin/readme-shot
+readme-shot *args:
+  bin/screenshot readme {{ args }}
 
 [group: 'dev']
 run *args:
@@ -109,12 +87,7 @@ test-release-workflow:
 
 [group: 'release']
 update-changelog version:
-  #!/usr/bin/env bash
-  set -euo pipefail
-  release="## [{{ version }}](https://github.com/terror/mikage/releases/tag/{{ version }}) - $(date +%F)"
-  commits=$(git log --pretty='format:- %s' "$(git describe --tags --abbrev=0)..HEAD")
-  releases=$(tail -n +4 CHANGELOG.md)
-  printf 'Changelog\n=========\n\n%s\n\n%s\n\n%s\n' "$release" "$commits" "$releases" > CHANGELOG.md
+  bin/update-changelog {{ version }}
 
 [group: 'dev']
 watch +COMMAND='test':
@@ -122,9 +95,4 @@ watch +COMMAND='test':
 
 [group: 'dev']
 web-demo:
-  #!/usr/bin/env bash
-  set -euo pipefail
-  manifest=$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "rune") | .manifest_path')
-  rune=$(dirname "$(dirname "$(dirname "$manifest")")")
-  RUSTC=$(rustup which rustc) "$rune/scripts/web-build.sh" mikage-web --size --out www/public/demo
-  ./bin/demo-loading
+  bin/web-demo

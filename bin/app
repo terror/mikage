@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+cargo build --package mikage --package mikage-ui
+
+if [[ $(uname) != Darwin ]]; then
+  exec target/debug/mikage-ui "$@"
+fi
+
+contents=target/debug/mikage.app/Contents
+
+mkdir -p "$contents/MacOS"
+ln -f target/debug/mikage target/debug/mikage-ui "$contents/MacOS"
+cp crates/mikage-ui/assets/Info.plist "$contents"
+plutil -replace CFBundleIdentifier -string io.github.terror.mikage.dev "$contents/Info.plist"
+
+exec "$contents/MacOS/mikage-ui" "$@"

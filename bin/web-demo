@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+out=www/public/demo
+page=$out/index.html
+
+replace() {
+  if [[ $html != *"$1"* ]]; then
+    echo "error: $page has no \`$1\`; rune's generated page changed" >&2
+    exit 1
+  fi
+  html=${html/"$1"/"$2"}
+}
+
+manifest=$(
+  cargo metadata --format-version 1 \
+    | jq -r '.packages[] | select(.name == "rune") | .manifest_path'
+)
+
+rune=${manifest%/crates/*}
+
+RUSTC=$(rustup which rustc) "$rune/scripts/web-build.sh" mikage-web --size --out "$out"
+
+html=$(< "$page")
+
+replace \
+  '#status{font:16px system-ui;padding:24px}' \
+  'html,body{background:#000}#status{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;font:14px system-ui;color:#a3a3a3;text-align:center}.spinner{box-sizing:border-box;width:24px;height:24px;border-radius:50%;border:2px solid #f5f5f526;border-top-color:#f5f5f5d9;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media (prefers-color-scheme:light){html,body{background:#fff}#status{color:#6b6b6b}.spinner{border-color:#0000001f;border-top-color:#000000cc}}@media (prefers-reduced-motion:reduce){.spinner{animation:none}}'
+
+replace \
+  '<main id="status" aria-live="polite">Loading…</main>' \
+  '<main id="status" aria-live="polite" aria-label="Loading"><div class="spinner"></div></main>'
+
+replace '<title>Rune</title>' '<title>mikage</title>'
+
+printf '%s\n' "$html" > "$page"

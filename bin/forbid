@@ -1,10 +1,8 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 set -euo pipefail
 
 which rg
-
-patterns='dbg!|fixme|todo|xxx'
 
 if rg \
   --line-number \
@@ -13,16 +11,12 @@ if rg \
   --glob '*.rs' \
   '\.(append|commit)(\((?:[^()]++|(?2))*\))\s*\.ok\(\)' \
   crates src tests; then
-  echo 'event-log writes must not be dropped with .ok(); use Orchestrator::record'
+  echo 'event-log writes must not be dropped with .ok(); use Orchestrator::record' >&2
   exit 1
-fi
-
-if [[ -n ${MIKAGE_FORBIDDEN:-} ]]; then
-  patterns="$patterns|$MIKAGE_FORBIDDEN"
 fi
 
 ! rg \
   --color always \
   --ignore-case \
   --glob !bin/forbid \
-  "$patterns"
+  "dbg!|fixme|todo|xxx${MIKAGE_FORBIDDEN:+|$MIKAGE_FORBIDDEN}"

@@ -30,16 +30,6 @@ jobs:
         tool: cargo-mutants,cargo-nextest
 
     - name: Mutants
-      run: |
-        git diff "$BASE...HEAD" > mutants.diff
-        cargo mutants \
-          --in-diff mutants.diff \
-          --package mikage-orchestration \
-          --package mikage-protocol \
-          --package mikage-provider \
-          --package mikage-provider-acp \
-          --package mikage-provider-pi \
-          --package mikage-storage \
-          --test-tool nextest
+      run: bin/mutants "$(git merge-base "$BASE" HEAD)"
       env:
         BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}

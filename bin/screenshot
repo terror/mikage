@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+usage='usage: screenshot live [OUT] [SIZE] [SCALE] | readme [OUT] [THEME]'
+
+snap() {
+  cargo build --quiet --package mikage-ui
+  MIKAGE_CONFIG=$tmp target/debug/mikage-ui --at 1 "$@" > /dev/null 2>&1
+}
+
+live() {
+  local out=${1:-www/public/media/live.png}
+  MIKAGE_DEMO=1 snap --size "${2:-1440x900}" --scale "${3:-1}" --theme dark --snap "$out"
+  echo "$out"
+}
+
+readme() {
+  local out=${1:-www/public/media/readme.png}
+  local theme=${2:-dark}
+  local scale=2
+  local width=$((1440 * scale))
+  local height=$((960 * scale))
+  local radius=$((16 * scale))
+  local rim
+
+  if ! command -v magick > /dev/null; then
+    echo 'error: screenshot readme needs ImageMagick (brew install imagemagick)' >&2
+    exit 1
+  fi
+
+  if [[ $theme == dark ]]; then
+    rim='rgba(255,255,255,0.16)'
+  else
+    rim='rgba(0,0,0,0.12)'
+  fi
+
+  snap --scene readme --size 1440x960 --scale "$scale" --theme "$theme" --snap "$tmp/window.png"
+
+  magick \
+    "$tmp/window.png" \
+    \( -size "${width}x${height}" xc:none -fill white \
+      -draw "roundrectangle 0,0,$((width - 1)),$((height - 1)),$radius,$radius" \) \
+    -alpha off -compose CopyOpacity -composite -compose Over \
+    -stroke 'rgba(0,0,0,0.1)' -strokewidth 1 \
+    -draw "$(light 27 '#ff5f57')$(light 50 '#febc2e')$(light 73 '#28c840')" \
+    -fill none -stroke "$rim" -strokewidth 1 \
+    -draw "roundrectangle 0.5,0.5,$((width - 1)).5,$((height - 1)).5,$radius,$radius" \
+    \( +clone -background black -shadow 45x1+0+0 \) \
+    \( -clone 0 -background black -shadow 55x40+0+44 \) \
+    -reverse \
+    -background none -layers merge +repage \
+    -strip \
+    -define png:compression-level=9 \
+    "$out"
+
+  echo "$out"
+}
+
+light() {
+  local x=$(($1 * scale))
+  local y=$((26 * scale))
+  printf 'fill %s circle %d,%d %d,%d ' "$2" "$x" "$y" "$((x + 7 * scale))" "$y"
+}
+
+command=${1:-}
+
+case $command in
+  live | readme)
+    shift
+    ;;
+  *)
+    echo "$usage" >&2
+    exit 1
+    ;;
+esac
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+"$command" "$@"

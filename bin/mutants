@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+base=${1:-HEAD}
+
+mkdir -p target
+git diff "$base" > target/mutants.diff
+
+cargo mutants \
+  --in-diff target/mutants.diff \
+  --in-place \
+  --output target \
+  --package mikage-orchestration \
+  --package mikage-protocol \
+  --package mikage-provider \
+  --package mikage-provider-acp \
+  --package mikage-provider-pi \
+  --package mikage-storage \
+  --test-tool nextest
