@@ -106,9 +106,14 @@ workspace = true
 [profile.dev.package."*"]
 opt-level = 1
 
-[profile.release]
+[profile.dist]
 codegen-units = 1
-lto = true
+inherits = "release"
+lto = "fat"
+strip = true
+
+[profile.release]
+lto = "thin"
 
 [dev-dependencies]
 indoc = "2.0.9"

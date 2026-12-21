@@ -25,9 +25,9 @@ case $TARGET in
 esac
 
 RUSTFLAGS="--deny warnings" \
-  cargo "${BUILD[@]}" --bins --locked --package mikage --package mikage-ui --release
+  cargo "${BUILD[@]}" --bins --locked --package mikage --package mikage-ui --profile dist
 
-RELEASE=target/$TARGET/release
+BINARIES=target/$TARGET/dist
 
 echo "Copying release files..."
 
@@ -53,7 +53,7 @@ case $TARGET in
 
     mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
 
-    cp "$RELEASE/mikage" "$RELEASE/mikage-ui" "$APP/Contents/MacOS"
+    cp "$BINARIES/mikage" "$BINARIES/mikage-ui" "$APP/Contents/MacOS"
 
     CRATE_VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "mikage") | .version')
 
@@ -100,7 +100,7 @@ case $TARGET in
     fi
     ;;
   *-linux-gnu)
-    cp "$RELEASE/mikage" "$RELEASE/mikage-ui" "$DIST/$ARCHIVE"
+    cp "$BINARIES/mikage" "$BINARIES/mikage-ui" "$DIST/$ARCHIVE"
     ;;
 esac
 
