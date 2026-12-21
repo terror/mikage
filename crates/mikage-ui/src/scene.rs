@@ -329,11 +329,9 @@ pub(crate) fn attachments(s: &mut State) {
   let (thread, session) =
     thread(s, ThreadId::generate(), project, "Match the hero", None);
 
-  let attachments = [
-    concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icon.png"),
-    "/src/mikage/docs/design/tokens.json",
-  ]
-  .map(|path| path.parse::<Attachment>().unwrap());
+  let attachment = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icon.png")
+    .parse::<Attachment>()
+    .unwrap();
 
   let id = id_at(unix_ms() - MINUTE);
 
@@ -341,7 +339,7 @@ pub(crate) fn attachments(s: &mut State) {
 
   for event in [
     Event::RunQueued {
-      attachments: attachments[..1].to_vec(),
+      attachments: vec![attachment.clone()],
       id,
       origin: Origin::User,
       prompt: prompt.into(),
@@ -364,7 +362,7 @@ pub(crate) fn attachments(s: &mut State) {
 
   s.select(Selection::Thread(thread));
 
-  s.attach(attachments);
+  s.attach([attachment]);
 
   s.composer = TextEdit::new("Keep the spacing from the screenshot.");
 }
