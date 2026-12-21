@@ -6648,259 +6648,30 @@ mod tests {
     );
   }
 
-  #[tokio::test]
-  async fn cleanup_rules() {
-    type Case<'a> = (
-      &'a [(SettingKey, &'a str)],
-      &'a dyn Fn(ThreadId, &Utf8Path),
-      Option<&'a str>,
-      bool,
-      bool,
-    );
+  type CleanupCase<'a> = (
+    &'a [(SettingKey, &'a str)],
+    &'a dyn Fn(ThreadId, &Utf8Path),
+    Option<&'a str>,
+    bool,
+    bool,
+  );
 
-    let fixture = Fixture::default();
-
+  async fn cleanup_cases(
+    fixture: &Fixture,
+    project: ProjectId,
+    cases: &[CleanupCase<'_>],
+  ) {
     let orchestrator = &fixture.orchestrator;
-
-    std::fs::write(
-      fixture.repository.join(".git/info/exclude"),
-      "foo\nnode_modules\n",
-    )
-    .unwrap();
-
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let session = |thread| {
-      orchestrator
-        .append(Event::SessionStarted {
-          capabilities: Capabilities::default(),
-          harness: "foo".parse().unwrap(),
-          id: SessionId::generate(),
-          native: None,
-          thread,
-        })
-        .unwrap();
-    };
-
-    let closed = |thread| {
-      orchestrator
-        .append(Event::ThreadClosed { id: thread })
-        .unwrap();
-    };
-
-    let committed = |worktree: &Utf8Path| {
-      std::fs::write(worktree.join("bar"), worktree.as_str()).unwrap();
-
-      git(worktree, &["add", "bar"]);
-
-      git(
-        worktree,
-        &[
-          "-c",
-          "user.name=foo",
-          "-c",
-          "user.email=foo@bar",
-          "-c",
-          "commit.gpgsign=false",
-          "commit",
-          "--quiet",
-          "-m",
-          "foo",
-        ],
-      );
-    };
-
-    let cases: [Case; 15] = [
-      (
-        &[(SettingKey::DeleteMerged, "true")],
-        &|thread, _| closed(thread),
-        Some("removed"),
-        false,
-        false,
-      ),
-      (
-        &[(SettingKey::DeleteMerged, "true")],
-        &|_, _| {},
-        None,
-        true,
-        true,
-      ),
-      (
-        &[(SettingKey::DeleteMerged, "true")],
-        &|thread, worktree| {
-          committed(worktree);
-
-          git(
-            &fixture.repository,
-            &["merge", "--quiet", "--ff-only", &format!("mikage/{thread}")],
-          );
-        },
-        Some("removed"),
-        false,
-        false,
-      ),
-      (
-        &[(SettingKey::DeleteMerged, "true")],
-        &|_, worktree| committed(worktree),
-        None,
-        true,
-        true,
-      ),
-      (
-        &[
-          (SettingKey::DeleteMerged, "false"),
-          (SettingKey::DeleteUnchanged, "true"),
-        ],
-        &|thread, _| {
-          orchestrator
-            .append(Event::ThreadArchived { id: thread })
-            .unwrap();
-        },
-        Some("removed"),
-        false,
-        true,
-      ),
-      (&[], &|_, _| {}, None, true, true),
-      (
-        &[
-          (SettingKey::DeleteMerged, "true"),
-          (SettingKey::DeleteUnchanged, "false"),
-        ],
-        &|thread, worktree| {
-          std::fs::write(worktree.join("qux"), "baz").unwrap();
-          closed(thread);
-        },
-        Some("has local changes"),
-        true,
-        true,
-      ),
-      (
-        &[(SettingKey::Keep, "tracked")],
-        &|thread, worktree| {
-          std::fs::write(worktree.join("qux"), "baz").unwrap();
-          closed(thread);
-        },
-        Some("removed"),
-        false,
-        false,
-      ),
-      (
-        &[(SettingKey::Keep, "any")],
-        &|thread, worktree| {
-          std::fs::write(worktree.join("foo"), "bar").unwrap();
-          closed(thread);
-        },
-        Some("has local changes"),
-        true,
-        true,
-      ),
-      (
-        &[],
-        &|thread, worktree| {
-          std::fs::create_dir(worktree.join("node_modules")).unwrap();
-          std::fs::write(worktree.join("node_modules/foo"), "bar").unwrap();
-          closed(thread);
-        },
-        Some("removed"),
-        false,
-        false,
-      ),
-      (
-        &[],
-        &|thread, _| {
-          orchestrator.append(Event::QueuePaused { thread }).unwrap();
-          orchestrator
-            .append(Event::RunQueued {
-              attachments: Vec::new(),
-              id: RunId::generate(),
-              origin: Origin::User,
-              prompt: "foo".into(),
-              steer: false,
-              thread,
-            })
-            .unwrap();
-          closed(thread);
-        },
-        Some("thread is running or has pending work"),
-        true,
-        true,
-      ),
-      (
-        &[],
-        &|thread, _| {
-          session(thread);
-
-          orchestrator
-            .append(Event::ThreadArchived { id: thread })
-            .unwrap();
-        },
-        Some("thread is running or has pending work"),
-        true,
-        true,
-      ),
-      (
-        &[],
-        &|thread, worktree| {
-          git(
-            worktree,
-            &["switch", "--quiet", "-c", &format!("foo/{thread}")],
-          );
-          git(
-            &fixture.repository,
-            &["branch", "--quiet", "-D", &format!("mikage/{thread}")],
-          );
-          closed(thread);
-        },
-        None,
-        true,
-        false,
-      ),
-      (
-        &[
-          (SettingKey::DeleteMerged, "false"),
-          (SettingKey::DeleteUnchanged, "true"),
-        ],
-        &|thread, worktree| {
-          committed(worktree);
-          closed(thread);
-        },
-        None,
-        true,
-        true,
-      ),
-      (
-        &[(SettingKey::DeleteMerged, "true")],
-        &|thread, worktree| {
-          orchestrator
-            .append(Event::ThreadCreated {
-              id: ThreadId::generate(),
-              parent: None,
-              pending: false,
-              project,
-              title: "foo".into(),
-              worktree: worktree.to_owned(),
-            })
-            .unwrap();
-          closed(thread);
-        },
-        None,
-        true,
-        true,
-      ),
-    ];
 
     let busy = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
       .await
       .unwrap();
 
-    session(busy);
+    started(orchestrator, busy);
 
     for (index, (settings, prepare, outcome, worktree, branch)) in
-      cases.into_iter().enumerate()
+      cases.iter().enumerate()
     {
       let thread = orchestrator
         .create_thread(CommandId::generate(), project, "foo", None)
@@ -6918,7 +6689,7 @@ mod tests {
 
       prepare(thread, &path);
 
-      let cleanup = cleaned(&fixture, settings).await;
+      let cleanup = cleaned(fixture, settings).await;
 
       assert_eq!(
         (
@@ -6947,7 +6718,7 @@ mod tests {
             .status
             .success(),
         ),
-        (outcome, worktree, branch),
+        (*outcome, *worktree, *branch),
         "case {index}",
       );
 
@@ -6978,6 +6749,268 @@ mod tests {
         .await
         .unwrap();
     }
+  }
+
+  #[tokio::test]
+  async fn cleanup_keeps() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    std::fs::write(
+      fixture.repository.join(".git/info/exclude"),
+      "foo\nnode_modules\n",
+    )
+    .unwrap();
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    cleanup_cases(
+      &fixture,
+      project,
+      &[
+        (
+          &[
+            (SettingKey::DeleteMerged, "true"),
+            (SettingKey::DeleteUnchanged, "false"),
+          ],
+          &|thread, worktree| {
+            std::fs::write(worktree.join("qux"), "baz").unwrap();
+            closed(orchestrator, thread);
+          },
+          Some("has local changes"),
+          true,
+          true,
+        ),
+        (
+          &[(SettingKey::Keep, "tracked")],
+          &|thread, worktree| {
+            std::fs::write(worktree.join("qux"), "baz").unwrap();
+            closed(orchestrator, thread);
+          },
+          Some("removed"),
+          false,
+          false,
+        ),
+        (
+          &[(SettingKey::Keep, "any")],
+          &|thread, worktree| {
+            std::fs::write(worktree.join("foo"), "bar").unwrap();
+            closed(orchestrator, thread);
+          },
+          Some("has local changes"),
+          true,
+          true,
+        ),
+        (
+          &[],
+          &|thread, worktree| {
+            std::fs::create_dir(worktree.join("node_modules")).unwrap();
+            std::fs::write(worktree.join("node_modules/foo"), "bar").unwrap();
+            closed(orchestrator, thread);
+          },
+          Some("removed"),
+          false,
+          false,
+        ),
+        (
+          &[],
+          &|thread, _| {
+            orchestrator.append(Event::QueuePaused { thread }).unwrap();
+            orchestrator
+              .append(Event::RunQueued {
+                attachments: Vec::new(),
+                id: RunId::generate(),
+                origin: Origin::User,
+                prompt: "foo".into(),
+                steer: false,
+                thread,
+              })
+              .unwrap();
+            closed(orchestrator, thread);
+          },
+          Some("thread is running or has pending work"),
+          true,
+          true,
+        ),
+        (
+          &[],
+          &|thread, _| {
+            started(orchestrator, thread);
+
+            orchestrator
+              .append(Event::ThreadArchived { id: thread })
+              .unwrap();
+          },
+          Some("thread is running or has pending work"),
+          true,
+          true,
+        ),
+        (
+          &[],
+          &|thread, worktree| {
+            git(
+              worktree,
+              &["switch", "--quiet", "-c", &format!("foo/{thread}")],
+            );
+            git(
+              &fixture.repository,
+              &["branch", "--quiet", "-D", &format!("mikage/{thread}")],
+            );
+            closed(orchestrator, thread);
+          },
+          None,
+          true,
+          false,
+        ),
+        (
+          &[
+            (SettingKey::DeleteMerged, "false"),
+            (SettingKey::DeleteUnchanged, "true"),
+          ],
+          &|thread, worktree| {
+            committed(worktree);
+            closed(orchestrator, thread);
+          },
+          None,
+          true,
+          true,
+        ),
+        (
+          &[(SettingKey::DeleteMerged, "true")],
+          &|thread, worktree| {
+            orchestrator
+              .append(Event::ThreadCreated {
+                id: ThreadId::generate(),
+                parent: None,
+                pending: false,
+                project,
+                title: "foo".into(),
+                worktree: worktree.to_owned(),
+              })
+              .unwrap();
+            closed(orchestrator, thread);
+          },
+          None,
+          true,
+          true,
+        ),
+      ],
+    )
+    .await;
+  }
+
+  #[tokio::test]
+  async fn cleanup_rules() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    cleanup_cases(
+      &fixture,
+      project,
+      &[
+        (
+          &[(SettingKey::DeleteMerged, "true")],
+          &|thread, _| closed(orchestrator, thread),
+          Some("removed"),
+          false,
+          false,
+        ),
+        (
+          &[(SettingKey::DeleteMerged, "true")],
+          &|_, _| {},
+          None,
+          true,
+          true,
+        ),
+        (
+          &[(SettingKey::DeleteMerged, "true")],
+          &|thread, worktree| {
+            committed(worktree);
+
+            git(
+              &fixture.repository,
+              &["merge", "--quiet", "--ff-only", &format!("mikage/{thread}")],
+            );
+          },
+          Some("removed"),
+          false,
+          false,
+        ),
+        (
+          &[(SettingKey::DeleteMerged, "true")],
+          &|_, worktree| committed(worktree),
+          None,
+          true,
+          true,
+        ),
+        (
+          &[
+            (SettingKey::DeleteMerged, "false"),
+            (SettingKey::DeleteUnchanged, "true"),
+          ],
+          &|thread, _| {
+            orchestrator
+              .append(Event::ThreadArchived { id: thread })
+              .unwrap();
+          },
+          Some("removed"),
+          false,
+          true,
+        ),
+        (&[], &|_, _| {}, None, true, true),
+      ],
+    )
+    .await;
+  }
+
+  fn closed(orchestrator: &Orchestrator, thread: ThreadId) {
+    orchestrator
+      .append(Event::ThreadClosed { id: thread })
+      .unwrap();
+  }
+
+  fn committed(worktree: &Utf8Path) {
+    std::fs::write(worktree.join("bar"), worktree.as_str()).unwrap();
+
+    git(worktree, &["add", "bar"]);
+
+    git(
+      worktree,
+      &[
+        "-c",
+        "user.name=foo",
+        "-c",
+        "user.email=foo@bar",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "-m",
+        "foo",
+      ],
+    );
+  }
+
+  fn started(orchestrator: &Orchestrator, thread: ThreadId) {
+    orchestrator
+      .append(Event::SessionStarted {
+        capabilities: Capabilities::default(),
+        harness: "foo".parse().unwrap(),
+        id: SessionId::generate(),
+        native: None,
+        thread,
+      })
+      .unwrap();
   }
 
   #[tokio::test]

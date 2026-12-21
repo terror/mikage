@@ -323,10 +323,15 @@ fn cleanup() {
   let worktree = server.worktree(&thread);
 
   server.poll(|| {
-    if worktree.join(".git").exists() {
+    let list = server.thread(&["list", "--json"]);
+
+    let state =
+      serde_json::from_str::<Value>(&list).unwrap()[0]["worktree_state"].take();
+
+    if state == json!({ "type": "ready" }) {
       Ok(())
     } else {
-      Err(format!("{} does not exist", worktree.display()))
+      Err(state.to_string())
     }
   });
 
