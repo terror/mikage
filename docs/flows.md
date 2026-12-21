@@ -270,7 +270,8 @@ Coverage:
 Behaviour:
 
 - A client sends `{"type":"command","id":N,"command":{...},"request":ID?}`.
-  Commands on one connection run concurrently. Success answers
+  Commands on one connection run concurrently, and each runs to its end even
+  if the connection drops. Success answers
   `{"type":"response","id":N,"response":{...}}`; failure answers
   `{"type":"error","id":N,"message":"..."}` with the error's display text
   followed by each underlying cause, separated by `: `, for example
@@ -288,6 +289,8 @@ test below.
 
 Coverage:
 
+- `crates/mikage-server/src/server.rs::disconnect` (a command outlives its
+  connection)
 - `crates/mikage-server/src/server.rs::rpc`
 - `crates/mikage-protocol/src/client_message.rs::serialization`
 - `crates/mikage-protocol/src/server_message.rs::serialization`

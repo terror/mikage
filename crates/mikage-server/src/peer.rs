@@ -42,23 +42,6 @@ impl Peer {
     }
   }
 
-  async fn execute(
-    orchestrator: Orchestrator,
-    request: Option<CommandId>,
-    command: Command,
-    id: u64,
-    sender: mpsc::Sender<ServerMessage>,
-  ) -> Result {
-    let message = match orchestrator.execute(request, command).await {
-      Ok(response) => ServerMessage::Response { id, response },
-      Err(error) => Self::error(id, &error),
-    };
-
-    sender.send(message).await.ok();
-
-    Ok(())
-  }
-
   async fn forward(
     orchestrator: Orchestrator,
     after: u64,
@@ -154,13 +137,13 @@ impl Peer {
               id,
               request,
             } => {
-              tasks.spawn(Self::execute(
-                self.orchestrator.clone(),
-                request,
-                command,
-                id,
-                sender.clone(),
-              ));
+              let orchestrator = self.orchestrator.clone();
+
+              let command = tokio::spawn(async move {
+                orchestrator.execute(request, command).await
+              });
+
+              tasks.spawn(Self::reply(command, id, sender.clone()));
             }
             ClientMessage::Shutdown { id } => {
               sender
@@ -184,6 +167,25 @@ impl Peer {
         }
       }
     }
+  }
+
+  async fn reply(
+    command: JoinHandle<Result<Response, mikage_orchestration::Error>>,
+    id: u64,
+    sender: mpsc::Sender<ServerMessage>,
+  ) -> Result {
+    let message = match command.await {
+      Ok(Ok(response)) => ServerMessage::Response { id, response },
+      Ok(Err(error)) => Self::error(id, &error),
+      Err(error) => ServerMessage::Error {
+        id,
+        message: format!("command did not finish: {error}"),
+      },
+    };
+
+    sender.send(message).await.ok();
+
+    Ok(())
   }
 
   pub(crate) async fn serve(
