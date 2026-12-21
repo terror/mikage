@@ -3,7 +3,8 @@
 set -euo pipefail
 
 version=${1:?usage: update-changelog VERSION}
-commits=$(git log --pretty='format:- %s' "$(git describe --tags --abbrev=0)..HEAD")
+base=$(git describe --tags --abbrev=0 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n 1)
+commits=$(git log --pretty='format:- %s' "$base..HEAD")
 releases=$(tail -n +4 CHANGELOG.md)
 
 cat > CHANGELOG.md <<EOF
