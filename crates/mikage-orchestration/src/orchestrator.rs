@@ -1053,7 +1053,7 @@ impl Orchestrator {
       .borrow()
       .pending_approvals()
       .filter(|(_, approval)| approval.session == session)
-      .map(|(approval, _)| *approval)
+      .map(|(approval, _)| approval)
       .collect::<Vec<ApprovalId>>();
 
     for approval in approvals {
@@ -1924,7 +1924,7 @@ impl Orchestrator {
       .borrow()
       .pending_approvals()
       .filter(|(_, approval)| approval.session == session)
-      .map(|(id, _)| *id)
+      .map(|(id, _)| id)
       .collect::<Vec<ApprovalId>>();
 
     for id in approvals {
@@ -3051,7 +3051,7 @@ impl Orchestrator {
       state
         .pending_approvals()
         .map(|(id, _)| Event::ApprovalExpired {
-          id: *id,
+          id,
           reason: "server restarted".into(),
         });
 
@@ -4991,7 +4991,7 @@ mod tests {
 
     let (_, run) = delegation(&fixture, "foo", "ask").await;
 
-    let approval = *fixture
+    let approval = fixture
       .wait(|state| state.pending_approvals().count() > 0)
       .await
       .pending_approvals()
@@ -6009,7 +6009,7 @@ mod tests {
 
     let run = orchestrator.prompt(session, "ask").unwrap();
 
-    let approval = *fixture
+    let approval = fixture
       .wait(|state| state.pending_approvals().count() > 0)
       .await
       .pending_approvals()

@@ -1903,24 +1903,7 @@ impl State {
     &self,
     thread: ThreadId,
   ) -> Option<(ApprovalId, &Approval)> {
-    self.pending_all(thread).next()
-  }
-
-  fn pending_all(
-    &self,
-    thread: ThreadId,
-  ) -> impl Iterator<Item = (ApprovalId, &Approval)> {
-    self
-      .model
-      .pending_approvals()
-      .filter(move |(_, approval)| {
-        self
-          .model
-          .sessions()
-          .get(&approval.session)
-          .is_some_and(|session| session.thread == thread)
-      })
-      .map(|(id, approval)| (*id, approval))
+    self.model.pending(thread).next()
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -3162,7 +3145,8 @@ impl State {
 
     let declined = self.thread().filter(|_| !steer).map_or_default(|thread| {
       self
-        .pending_all(thread)
+        .model
+        .pending(thread)
         .map(|(id, _)| id)
         .collect::<Vec<ApprovalId>>()
     });
@@ -3245,7 +3229,7 @@ impl State {
         self
           .model
           .pending_approvals()
-          .filter_map(|(id, _)| self.asked.get(id).copied()),
+          .filter_map(|(id, _)| self.asked.get(&id).copied()),
       )
       .map(|start| now + 1000 - (now - start).rem_euclid(1000))
       .min()
@@ -5625,7 +5609,8 @@ pub(crate) mod tests {
       let thread = state.thread().unwrap();
 
       let declined = state
-        .pending_all(thread)
+        .model
+        .pending(thread)
         .filter(|_| !interrupt)
         .map(|(approval, _)| Request::Resolve {
           approval,

@@ -5,7 +5,7 @@ mod tests;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
-  approvals: BTreeMap<ApprovalId, Approval>,
+  approvals: Approvals,
   automations: BTreeMap<AutomationId, Automation>,
   cleanup: Option<Cleanup>,
   contexts: BTreeMap<ThreadId, ContextWindow>,
@@ -277,9 +277,14 @@ impl State {
     id: ApprovalId,
     reason: &str,
   ) -> Result<(), StateError> {
-    self.pending_approval(id)?.state = ApprovalState::Expired {
-      reason: reason.into(),
-    };
+    self.pending_approval(id)?;
+
+    self.approvals.settle(
+      id,
+      ApprovalState::Expired {
+        reason: reason.into(),
+      },
+    );
 
     Ok(())
   }
@@ -294,7 +299,7 @@ impl State {
     title: &str,
   ) -> Result<(), StateError> {
     ensure! {
-      !self.approvals.contains_key(&id),
+      !self.approvals().contains_key(&id),
       state_error::ApprovalExists { id },
     }
 
@@ -343,15 +348,18 @@ impl State {
       },
     }
 
-    approval.state = ApprovalState::Resolved {
-      response: response.clone(),
-    };
+    self.approvals.settle(
+      id,
+      ApprovalState::Resolved {
+        response: response.clone(),
+      },
+    );
 
     Ok(())
   }
 
   pub fn approvals(&self) -> &BTreeMap<ApprovalId, Approval> {
-    &self.approvals
+    self.approvals.all()
   }
 
   fn automation(
@@ -516,7 +524,7 @@ impl State {
     for (id, approval) in self.pending_approvals() {
       ensure! {
         self.session_run(approval.session).is_some(),
-        state_error::ApprovalOrphaned { id: *id },
+        state_error::ApprovalOrphaned { id },
       }
     }
 
@@ -734,13 +742,22 @@ impl State {
     Ok(thread)
   }
 
-  fn pending_approval(
-    &mut self,
-    id: ApprovalId,
-  ) -> Result<&mut Approval, StateError> {
+  pub fn pending(
+    &self,
+    thread: ThreadId,
+  ) -> impl Iterator<Item = (ApprovalId, &Approval)> {
+    self.pending_approvals().filter(move |(_, approval)| {
+      self
+        .sessions
+        .get(&approval.session)
+        .is_some_and(|session| session.thread == thread)
+    })
+  }
+
+  fn pending_approval(&self, id: ApprovalId) -> Result<&Approval, StateError> {
     let approval = self
-      .approvals
-      .get_mut(&id)
+      .approvals()
+      .get(&id)
       .context(state_error::ApprovalNotFound { id })?;
 
     match approval.state {
@@ -756,11 +773,8 @@ impl State {
 
   pub fn pending_approvals(
     &self,
-  ) -> impl Iterator<Item = (&ApprovalId, &Approval)> {
-    self
-      .approvals
-      .iter()
-      .filter(|(_, approval)| approval.state == ApprovalState::Pending)
+  ) -> impl Iterator<Item = (ApprovalId, &Approval)> {
+    self.approvals.pending()
   }
 
   fn project_created(
@@ -1464,7 +1478,7 @@ impl State {
 
     self
       .approvals
-      .retain(|_, approval| sessions.contains_key(&approval.session));
+      .retain(|approval| sessions.contains_key(&approval.session));
 
     self
       .tasks

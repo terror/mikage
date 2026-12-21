@@ -1,5 +1,18 @@
 use super::*;
 
+impl FromIterator<(ApprovalId, Approval)> for Approvals {
+  fn from_iter<T: IntoIterator<Item = (ApprovalId, Approval)>>(
+    approvals: T,
+  ) -> Self {
+    approvals
+      .into_iter()
+      .fold(Self::default(), |mut all, (id, approval)| {
+        all.insert(id, approval);
+        all
+      })
+  }
+}
+
 impl FromIterator<(RunId, Run)> for Runs {
   fn from_iter<T: IntoIterator<Item = (RunId, Run)>>(runs: T) -> Self {
     runs
@@ -299,7 +312,7 @@ fn apply() {
   assert_eq!(
     state
       .pending_approvals()
-      .map(|(id, _)| *id)
+      .map(|(id, _)| id)
       .collect::<Vec<_>>(),
     [ids.approval],
   );
@@ -362,7 +375,8 @@ fn apply() {
           title: "baz".into(),
         },
       )]
-      .into(),
+      .into_iter()
+      .collect(),
       automations: BTreeMap::new(),
       cleanup: None,
       contexts: BTreeMap::new(),
@@ -865,7 +879,7 @@ fn delete() {
 
   let expected = {
     let mut expected = state.clone();
-    expected.approvals.clear();
+    expected.approvals = Approvals::default();
     expected.runs = state
       .runs()
       .iter()

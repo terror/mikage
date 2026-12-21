@@ -768,7 +768,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
           approval.run == Some(id) && !State::asks(approval)
         })
         .map(|(approval, data)| {
-          (Block::Card, approval::approval(s, theme, *approval, data))
+          (Block::Card, approval::approval(s, theme, approval, data))
         }),
     );
   }
