@@ -7,6 +7,7 @@ versions = { broken = "<1.5.1" }
 
 [claude-code]
 args = ["-y", "@agentclientprotocol/claude-agent-acp"]
+env = { CLAUDE_CODE_EXECUTABLE = "claude" }
 instructions = "server"
 label = "Claude"
 program = "npx"
