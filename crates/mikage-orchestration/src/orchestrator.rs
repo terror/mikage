@@ -6612,88 +6612,6 @@ mod tests {
           true,
           true,
         ),
-        (
-          &[],
-          &|thread, _| {
-            orchestrator.append(Event::QueuePaused { thread }).unwrap();
-            orchestrator
-              .append(Event::RunQueued {
-                attachments: Vec::new(),
-                id: RunId::generate(),
-                origin: Origin::User,
-                prompt: "foo".into(),
-                steer: false,
-                thread,
-              })
-              .unwrap();
-            closed(orchestrator, thread);
-          },
-          Some("thread is running or has pending work"),
-          true,
-          true,
-        ),
-        (
-          &[],
-          &|thread, _| {
-            started(orchestrator, thread);
-
-            orchestrator
-              .append(Event::ThreadArchived { id: thread })
-              .unwrap();
-          },
-          Some("thread is running or has pending work"),
-          true,
-          true,
-        ),
-        (
-          &[],
-          &|thread, worktree| {
-            git(
-              worktree,
-              &["switch", "--quiet", "-c", &format!("foo/{thread}")],
-            );
-            git(
-              &fixture.repository,
-              &["branch", "--quiet", "-D", &format!("mikage/{thread}")],
-            );
-            closed(orchestrator, thread);
-          },
-          None,
-          true,
-          false,
-        ),
-        (
-          &[
-            (SettingKey::DeleteMerged, "false"),
-            (SettingKey::DeleteUnchanged, "true"),
-          ],
-          &|thread, worktree| {
-            committed(worktree);
-            closed(orchestrator, thread);
-          },
-          None,
-          true,
-          true,
-        ),
-        (
-          &[(SettingKey::DeleteMerged, "true")],
-          &|thread, worktree| {
-            orchestrator
-              .append(Event::ThreadCreated {
-                id: ThreadId::generate(),
-                parent: None,
-                pending: false,
-                project,
-                title: "foo".into(),
-                worktree: worktree.to_owned(),
-              })
-              .unwrap();
-            closed(orchestrator, thread);
-          },
-          None,
-          true,
-          true,
-        ),
       ],
     )
     .await;
@@ -6820,6 +6738,112 @@ mod tests {
           true,
         ),
         (&[], &|_, _| {}, None, true, true),
+      ],
+    )
+    .await;
+  }
+
+  #[tokio::test]
+  async fn cleanup_skips() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    cleanup_cases(
+      &fixture,
+      project,
+      &[
+        (
+          &[
+            (SettingKey::DeleteMerged, "true"),
+            (SettingKey::DeleteUnchanged, "false"),
+            (SettingKey::Keep, "any"),
+          ],
+          &|thread, _| {
+            orchestrator.append(Event::QueuePaused { thread }).unwrap();
+            orchestrator
+              .append(Event::RunQueued {
+                attachments: Vec::new(),
+                id: RunId::generate(),
+                origin: Origin::User,
+                prompt: "foo".into(),
+                steer: false,
+                thread,
+              })
+              .unwrap();
+            closed(orchestrator, thread);
+          },
+          Some("thread is running or has pending work"),
+          true,
+          true,
+        ),
+        (
+          &[],
+          &|thread, _| {
+            started(orchestrator, thread);
+
+            orchestrator
+              .append(Event::ThreadArchived { id: thread })
+              .unwrap();
+          },
+          Some("thread is running or has pending work"),
+          true,
+          true,
+        ),
+        (
+          &[],
+          &|thread, worktree| {
+            git(
+              worktree,
+              &["switch", "--quiet", "-c", &format!("foo/{thread}")],
+            );
+            git(
+              &fixture.repository,
+              &["branch", "--quiet", "-D", &format!("mikage/{thread}")],
+            );
+            closed(orchestrator, thread);
+          },
+          None,
+          true,
+          false,
+        ),
+        (
+          &[
+            (SettingKey::DeleteMerged, "false"),
+            (SettingKey::DeleteUnchanged, "true"),
+          ],
+          &|thread, worktree| {
+            committed(worktree);
+            closed(orchestrator, thread);
+          },
+          None,
+          true,
+          true,
+        ),
+        (
+          &[(SettingKey::DeleteMerged, "true")],
+          &|thread, worktree| {
+            orchestrator
+              .append(Event::ThreadCreated {
+                id: ThreadId::generate(),
+                parent: None,
+                pending: false,
+                project,
+                title: "foo".into(),
+                worktree: worktree.to_owned(),
+              })
+              .unwrap();
+            closed(orchestrator, thread);
+          },
+          None,
+          true,
+          true,
+        ),
       ],
     )
     .await;

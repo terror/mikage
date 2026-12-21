@@ -3159,6 +3159,8 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (an
   automation restores a cleaned worktree)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_skips` (a queued
+  run, a running session, another branch, a shared worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
   (a send restores a cleaned worktree)
 - the failed-worktree send path: none
@@ -3260,7 +3262,7 @@ Verify: `cli.cleanup`.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (each keep
-  setting, commits on no branch, a queued run, a running session, a shared worktree)
+  setting, commits on no branch)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (each rule,
   open threads)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
