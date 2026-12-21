@@ -37,7 +37,7 @@ use {
     io::{self, Write},
     ops::Range,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process,
     string::FromUtf8Error,
     sync::{Arc, Mutex, OnceLock},

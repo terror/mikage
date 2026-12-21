@@ -111,6 +111,12 @@ impl Orchestrator {
   ) -> Result<Vec<Event>> {
     let root = self.project(thread.project)?.root;
 
+    let repository = Repository::discover(&root).await?;
+
+    let worktrees = self.0.worktrees.lock().await;
+
+    repository.clear_worktree(&thread.worktree).await?;
+
     let fresh = !thread.worktree.exists();
 
     if fresh {
@@ -122,10 +128,6 @@ impl Orchestrator {
         (None, None) => None,
       };
 
-      let repository = Repository::discover(&root).await?;
-
-      let worktrees = self.0.worktrees.lock().await;
-
       repository
         .add_worktree(
           &thread.worktree,
@@ -133,15 +135,20 @@ impl Orchestrator {
           base.as_deref(),
         )
         .await?;
-
-      drop(worktrees);
-
-      if let Some(checkpoint) = checkpoint {
-        Repository::restore(&thread.worktree, checkpoint).await?;
-      }
     }
 
-    if (fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. }))
+    drop(worktrees);
+
+    if let Some(checkpoint) = checkpoint {
+      Repository::restore(&thread.worktree, checkpoint).await?;
+    }
+
+    let unprepared = match thread.worktree_state {
+      WorktreeState::Setup { .. } => true,
+      _ => thread.base.is_none() && thread.worktree.ends_with(id.to_string()),
+    };
+
+    if (fresh || unprepared)
       && let Err(error) = self.setup(id, &thread.worktree, &root).await
     {
       return Ok(vec![Event::WorktreeFailed {
@@ -153,9 +160,9 @@ impl Orchestrator {
     let head = Repository::head(&thread.worktree).await?;
 
     let mut events = vec![Event::WorktreeAdded {
-      base: Some(head.clone()),
+      base: Some(base.map_or_else(|| head.clone(), Into::into)),
       branch: Repository::branch(&thread.worktree).await?,
-      remote: Repository::discover(&root).await?.remote().await?,
+      remote: repository.remote().await?,
       thread: id,
     }];
 
@@ -3235,6 +3242,8 @@ impl Orchestrator {
       let _worktrees = self.0.worktrees.lock().await;
 
       repository.remove_worktree(worktree).await?;
+    } else {
+      repository.clear_worktree(worktree).await?;
     }
 
     repository
@@ -5562,6 +5571,23 @@ mod tests {
       )
       .unwrap();
 
+    committed(&fixture.repository);
+
+    git(
+      &fixture.repository,
+      &["worktree", "add", "--no-checkout", worktree.as_str()],
+    );
+
+    git(
+      &fixture.repository,
+      &[
+        "worktree",
+        "lock",
+        "--reason=initializing",
+        worktree.as_str(),
+      ],
+    );
+
     let state = tokio::time::timeout(
       Duration::from_secs(5),
       Orchestrator::open(
@@ -5581,7 +5607,7 @@ mod tests {
     .unwrap()
     .clone();
 
-    assert!(worktree.join(".git").is_file());
+    assert!(worktree.join("bar").is_file());
 
     assert_eq!(state.runs()[&run].state, RunState::Queued);
   }
@@ -6218,13 +6244,12 @@ mod tests {
       .await
       .unwrap();
 
-    let worktree = fixture
+    let Thread { base, worktree, .. } = fixture
       .wait(|state| {
         state.threads()[&thread].worktree_state == WorktreeState::Ready
       })
       .await
       .threads()[&thread]
-      .worktree
       .clone();
 
     assert_eq!(
@@ -6268,6 +6293,8 @@ mod tests {
       .await;
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Open);
+
+    assert_eq!(state.threads()[&thread].base, base);
 
     assert_eq!(
       std::fs::read_to_string(worktree.join("foo")).unwrap(),

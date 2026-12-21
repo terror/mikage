@@ -304,6 +304,49 @@ impl Repository {
     .await
   }
 
+  pub(crate) async fn clear_worktree(&self, path: &Utf8Path) -> Result {
+    let target = path.to_owned();
+
+    let stale = Self::blocking(&self.root, move |repository, root| {
+      let resolve = |path: &Path| {
+        path
+          .parent()
+          .and_then(|parent| std::fs::canonicalize(parent).ok())
+          .zip(path.file_name())
+          .map_or_else(|| path.into(), |(parent, name)| parent.join(name))
+      };
+
+      let path = resolve(target.as_std_path());
+
+      Ok(
+        repository
+          .worktrees()
+          .context(error::RepositoryRead { path: root })?
+          .into_iter()
+          .filter(|worktree| {
+            worktree.base().is_ok_and(|base| resolve(&base) == path)
+          })
+          .any(|worktree| {
+            !path.exists()
+              || worktree
+                .lock_reason()
+                .is_some_and(|reason| reason == "initializing")
+          }),
+      )
+    })
+    .await?;
+
+    if stale {
+      Self::git(
+        &self.root,
+        &["worktree", "remove", "--force", "--force", path.as_str()],
+      )
+      .await?;
+    }
+
+    Ok(())
+  }
+
   pub(crate) async fn commit(path: &Utf8Path, message: &str) -> Result<String> {
     ensure! {
       Self::dirty(path).await?,
@@ -1524,6 +1567,18 @@ mod tests {
     assert!(!path.exists());
 
     repository.add_worktree(&path, "bar", None).await.unwrap();
+
+    std::fs::remove_dir_all(&path).unwrap();
+
+    repository.clear_worktree(&path).await.unwrap();
+
+    repository.add_worktree(&path, "bar", None).await.unwrap();
+
+    fixture.git(&["worktree", "lock", "foo"]);
+
+    repository.clear_worktree(&path).await.unwrap();
+
+    assert!(path.exists());
 
     assert_eq!(
       fixture.git(&["-C", "foo", "branch", "--show-current"]),
