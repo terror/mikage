@@ -114,6 +114,9 @@ toml.workspace = true
 [lints]
 workspace = true
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 1
 
