@@ -3050,7 +3050,9 @@ read or plant credentials. A key whose risk is `ask` (a harness's `program`, `ba
 `args`, `env.VARIABLE` and `enabled`) fails with
 `` setting `KEY` needs a person's approval `` until approvals for settings
 exist (configuration C5), so an agent cannot point a harness at another
-program. A value of the wrong JSON type fails with
+program. So does `harness.NAME.option.OPTION` when the option is the harness's
+permission mode, or is one no session or probe of the harness has listed, so an
+agent cannot raise the mode of threads started later. A value of the wrong JSON type fails with
 `` setting `KEY` must be KIND, not `VALUE` ``. Nothing is applied unless every
 change is allowed.
 
