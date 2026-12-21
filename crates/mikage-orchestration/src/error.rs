@@ -249,6 +249,11 @@ pub enum Error {
     #[snafu(source(from(gix::Error, GitError::from)))]
     source: GitError,
   },
+  #[snafu(display("failed to rewind the files: {message}"))]
+  Rewind {
+    backtrace: Option<Backtrace>,
+    message: String,
+  },
   #[snafu(display("repository root is not valid UTF-8"))]
   RootUtf8 {
     backtrace: Option<Backtrace>,

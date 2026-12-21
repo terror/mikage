@@ -1437,6 +1437,11 @@ Behaviour:
 - `rewind {run, files}` marks RUN and every later run of its thread
   `rewound`. Rewound runs stay in the log but are hidden from `t show`, the
   app's transcript, `read_thread` and the handoff (`run.handoff`).
+- The runs are marked first. An effect in the thread's lane (`server.effects`)
+  then ends the session and restores the files, so a prompt sent meanwhile waits
+  for it. The command answers when the effect is done; if the files cannot be
+  restored after its retries, it fails with `failed to rewind the files: ERROR`
+  and the runs stay rewound.
 - It ends the thread's live session and clears `native` on the thread's
   sessions, so the next prompt opens a fresh session instead of resuming one
   whose context still holds the rewound turns. ACP and Pi offer no way to cut an
@@ -1461,6 +1466,8 @@ Coverage:
 - `tests/ui.rs::rewind`
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind` (files restored,
   session ended, handoff without rewound turns, no checkpoint, already rewound)
+- `crates/mikage-orchestration/src/orchestrator.rs::rewind_race` (a prompt sent
+  during a rewind; files that cannot be restored)
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
 - `crates/mikage-orchestration/src/repository.rs::checkpoint` (restore)
 - `crates/mikage-protocol/src/state/tests.rs::rewind`
