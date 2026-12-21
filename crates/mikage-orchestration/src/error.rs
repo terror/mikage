@@ -169,6 +169,8 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ProjectId,
   },
+  #[snafu(display("prompt is empty"))]
+  PromptEmpty { backtrace: Option<Backtrace> },
   #[snafu(transparent)]
   Provider {
     backtrace: Option<Backtrace>,

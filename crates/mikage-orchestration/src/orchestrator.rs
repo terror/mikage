@@ -2167,6 +2167,11 @@ impl Orchestrator {
   }
 
   pub fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
+    ensure! {
+      !text.trim().is_empty(),
+      error::PromptEmpty,
+    }
+
     let run = RunId::generate();
 
     self.start(session, run, text, Vec::new())?;
@@ -2816,6 +2821,11 @@ impl Orchestrator {
     attachments: Vec<Attachment>,
     interrupt: bool,
   ) -> Result<RunId> {
+    ensure! {
+      !text.trim().is_empty() || !attachments.is_empty(),
+      error::PromptEmpty,
+    }
+
     for attachment in &attachments {
       ensure! {
         attachment.path().is_file(),
@@ -4003,6 +4013,27 @@ mod tests {
     assert_eq!(
       orchestrator.prompt(session, "foo").unwrap_err().to_string(),
       format!("session `{session}` is not live"),
+    );
+
+    assert_eq!(
+      orchestrator.prompt(session, " ").unwrap_err().to_string(),
+      "prompt is empty",
+    );
+
+    assert_eq!(
+      orchestrator
+        .send(
+          CommandId::generate(),
+          ThreadId::generate(),
+          "foo".parse().unwrap(),
+          " ".into(),
+          Vec::new(),
+          false,
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+      "prompt is empty",
     );
 
     let thread = ThreadId::generate();

@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn errors() {
+  #[track_caller]
+  fn case(server: &Server, args: &[&str], expected: &str) {
+    server.cli("run").args(args).stderr(expected).failure();
+  }
+
+  let server = Server::new();
+
+  case(
+    &server,
+    &["--harness", "nope", "foo"],
+    "error: server error: harness `nope` not found\n",
+  );
+
+  case(&server, &[" "], "error: server error: prompt is empty\n");
+
+  assert_eq!(server.thread(&["list"]), "");
+}
+
+#[test]
 fn interrupt() {
   let server = Server::new();
 

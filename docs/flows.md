@@ -962,6 +962,9 @@ Behaviour:
   elsewhere stops waiting for its answer.
 - When the run ends it ends the session and prints `STOP_REASON: WORKTREE` (for
   example `EndTurn: DIR/worktrees/ID`), `failed: MESSAGE` or `cancelled`.
+- When the session cannot start or the prompt is refused (``error: server
+  error: harness `NAME` not found``, ``error: server error: prompt is empty``),
+  it deletes the thread it created and exits 1.
 
 Verify:
 
@@ -973,6 +976,7 @@ Coverage:
 
 - `tests/run.rs::run` (a turn with no approvals)
 - `tests/run.rs::interrupt` (Ctrl-C at the approval prompt)
+- `tests/run.rs::errors` (no thread left behind)
 - `src/subcommand/run.rs::response` (parsing the answer typed at the approval
   prompt)
 - `src/subcommand/run.rs::report` (the line printed when the run ends)
@@ -1428,8 +1432,9 @@ Behaviour:
   finish: the thread's live session is reused, or a new one is started with
   HARNESS (`harness.session`).
 - Fails with ``harness `NAME` not found``, `` thread `ID` uses harness `OTHER`
-  `` (`harness.lock`) or ``thread `ID` not found``. On a closed thread it
-  reopens the thread first (`thread.close`).
+  `` (`harness.lock`), ``thread `ID` not found`` or, when TEXT is blank and
+  there are no attachments, `prompt is empty`. On a closed thread it reopens
+  the thread first (`thread.close`).
 - TEXT is at most 120,000 characters (`PromptText`). `mikage-client` refuses a
   longer one with `prompt is N characters; the limit is 120000` before sending;
   the server cannot read such a `send` and closes the connection.
@@ -1514,8 +1519,8 @@ Coverage:
 
 Behaviour: `prompt {session, text}` starts a run in a live session at once and
 answers `run-started`. It fails with ``session `ID` is not live`` for an unknown
-or ended session and with ``session `ID` has a running run`` when the session is
-busy. `cli.run` uses this path.
+or ended session, with ``session `ID` has a running run`` when the session is
+busy, and with `prompt is empty` when TEXT is blank. `cli.run` uses this path.
 
 Verify: `cli.run`.
 

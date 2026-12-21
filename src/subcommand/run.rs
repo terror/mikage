@@ -167,11 +167,24 @@ impl Run {
       .create_thread(project, &PromptText::title(&self.prompt), None)
       .await?;
 
-    let session = client.start_session(thread, self.harness).await?;
+    let started = async {
+      let session = client.start_session(thread, self.harness).await?;
 
-    client.subscribe(None).await?;
+      client.subscribe(None).await?;
 
-    let run = client.prompt(session, &self.prompt).await?;
+      let run = client.prompt(session, &self.prompt).await?;
+
+      Ok::<_, Error>((session, run))
+    }
+    .await;
+
+    let (session, run) = match started {
+      Ok(started) => started,
+      Err(error) => {
+        client.delete_thread(thread).await.ok();
+        return Err(error);
+      }
+    };
 
     let state = Self::follow(&client, notifications, session, run).await?;
 
