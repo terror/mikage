@@ -438,7 +438,11 @@ impl Orchestrator {
       panic!("commit broke an invariant: {error}");
     }
 
-    self.0.state.send_replace(store.state().clone());
+    self.0.state.send_modify(|state| {
+      for record in &records {
+        state.apply(&record.event).unwrap();
+      }
+    });
 
     for record in records {
       self.0.notices.send(Notice::Event(record)).ok();
@@ -2959,7 +2963,15 @@ impl Orchestrator {
       replayed.apply(&record.event).unwrap();
     }
 
-    (store.state().clone(), replayed)
+    let live = self.0.state.borrow().clone();
+
+    assert_eq!(
+      store.state(),
+      &live,
+      "the published state diverged from the store"
+    );
+
+    (live, replayed)
   }
 
   fn report(id: TaskId, task: &Task, state: &TaskState) -> String {

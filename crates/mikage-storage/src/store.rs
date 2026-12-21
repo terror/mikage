@@ -65,63 +65,18 @@ impl Store {
     at: Timestamp,
     commit: Commit,
   ) -> Result<Vec<Record>> {
-    let mut state = self.state.clone();
+    if let Some((first, rest)) = commit.events.split_first() {
+      self.state.apply(first)?;
 
-    for event in &commit.events {
-      state.apply(event)?;
-    }
-
-    let transaction = self.database.begin_write()?;
-
-    let mut records = Vec::new();
-
-    {
-      let mut events = transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
-
-      let first = events
-        .last()?
-        .map_or(1, |(sequence, _)| sequence.value() + 1);
-
-      for (sequence, event) in (first..).zip(commit.events) {
-        events.insert(
-          sequence,
-          (
-            i64::from(at),
-            serde_json::to_string(&event).unwrap().as_str(),
-          ),
-        )?;
-
-        records.push(Record {
-          at: Some(at),
-          event,
-          sequence,
-        });
+      for event in rest {
+        if let Err(error) = self.state.apply(event) {
+          self.reload();
+          return Err(error.into());
+        }
       }
     }
 
-    if !commit.enqueue.is_empty() {
-      Self::enqueue(&transaction, at, commit.enqueue)?;
-    }
-
-    if let Some(receipt) = commit.receipt {
-      let mut receipts = transaction.open_table(COMMAND_ID_TO_RESPONSE)?;
-
-      let command = receipt.command.to_string();
-
-      if receipts.get(command.as_str())?.is_none() {
-        receipts.insert(command.as_str(), receipt.response.as_str())?;
-      }
-    }
-
-    if let Some(settle) = commit.settle {
-      Self::settle(&transaction, settle)?;
-    }
-
-    transaction.commit()?;
-
-    self.state = state;
-
-    Ok(records)
+    self.write(at, commit).inspect_err(|_| self.reload())
   }
 
   fn enqueue(
@@ -239,16 +194,7 @@ impl Store {
 
     transaction.commit()?;
 
-    let mut state = State::default();
-
-    for Record {
-      sequence, event, ..
-    } in Self::query(&database, 0)?
-    {
-      state
-        .apply(&event)
-        .context(error::EventReplay { sequence })?;
-    }
+    let state = Self::replay(&database)?;
 
     Ok(Self { database, state })
   }
@@ -319,6 +265,26 @@ impl Store {
     Ok(())
   }
 
+  fn reload(&mut self) {
+    self.state = Self::replay(&self.database)
+      .expect("failed to reload state after a failed commit");
+  }
+
+  fn replay(database: &Database) -> Result<State> {
+    let mut state = State::default();
+
+    for Record {
+      sequence, event, ..
+    } in Self::query(database, 0)?
+    {
+      state
+        .apply(&event)
+        .context(error::EventReplay { sequence })?;
+    }
+
+    Ok(state)
+  }
+
   pub fn retry(
     &mut self,
     id: &EffectId,
@@ -374,6 +340,58 @@ impl Store {
   pub fn state(&self) -> &State {
     &self.state
   }
+
+  fn write(&self, at: Timestamp, commit: Commit) -> Result<Vec<Record>> {
+    let transaction = self.database.begin_write()?;
+
+    let mut records = Vec::new();
+
+    {
+      let mut events = transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
+
+      let first = events
+        .last()?
+        .map_or(1, |(sequence, _)| sequence.value() + 1);
+
+      for (sequence, event) in (first..).zip(commit.events) {
+        events.insert(
+          sequence,
+          (
+            i64::from(at),
+            serde_json::to_string(&event).unwrap().as_str(),
+          ),
+        )?;
+
+        records.push(Record {
+          at: Some(at),
+          event,
+          sequence,
+        });
+      }
+    }
+
+    if !commit.enqueue.is_empty() {
+      Self::enqueue(&transaction, at, commit.enqueue)?;
+    }
+
+    if let Some(receipt) = commit.receipt {
+      let mut receipts = transaction.open_table(COMMAND_ID_TO_RESPONSE)?;
+
+      let command = receipt.command.to_string();
+
+      if receipts.get(command.as_str())?.is_none() {
+        receipts.insert(command.as_str(), receipt.response.as_str())?;
+      }
+    }
+
+    if let Some(settle) = commit.settle {
+      Self::settle(&transaction, settle)?;
+    }
+
+    transaction.commit()?;
+
+    Ok(records)
+  }
 }
 
 #[cfg(test)]
@@ -394,14 +412,28 @@ mod tests {
 
     let id = ThreadId::generate();
 
+    let mut store = Store::open(&path).unwrap();
+
     assert_eq!(
-      Store::open(&path)
-        .unwrap()
-        .append(Timestamp::from(1), Event::ThreadClosed { id })
+      store
+        .commit(
+          Timestamp::from(1),
+          Commit::new()
+            .event(Event::ProjectCreated {
+              id: ProjectId::generate(),
+              name: "foo".into(),
+              root: "/foo".into(),
+            })
+            .event(Event::ThreadClosed { id }),
+        )
         .unwrap_err()
         .to_string(),
       format!("thread `{id}` not found"),
     );
+
+    assert_eq!(store.state(), &State::default());
+
+    drop(store);
 
     assert_eq!(Store::open(&path).unwrap().state(), &State::default());
   }
