@@ -2896,6 +2896,9 @@ Behaviour:
   PATH` failed: STDERR ``.
 - Sends to a thread whose worktree failed fail with ``worktree for thread `ID`
   failed: MESSAGE``.
+- Submodules are left uninitialized, since cloning them can need the network
+  and credentials; a project that needs them initializes them in setup
+  (`worktree.setup`), for example `setup = ["git submodule update --init"]`.
 
 Verify: create a thread in a repository where branch `mikage/ID` cannot be
 created (for example a bare clone), then `t list --json` shows
