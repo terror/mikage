@@ -5332,8 +5332,6 @@ mod tests {
       .wait(|state| state.runs()[&run].state != RunState::Running)
       .await;
 
-    orchestrator.append(Event::QueuePaused { thread }).unwrap();
-
     orchestrator
       .send(
         CommandId::generate(),
@@ -5345,6 +5343,8 @@ mod tests {
       )
       .await
       .unwrap();
+
+    orchestrator.append(Event::QueuePaused { thread }).unwrap();
 
     let shared = ThreadId::generate();
 
