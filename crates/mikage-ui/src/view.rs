@@ -266,7 +266,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 
   if event.key == Key::Enter
-    && s.send_key.steers(mods)
+    && s.send_key.alternates(mods)
     && tx.text_focused()
     && tx.focus_within("composer")
     && s.thread().and_then(|thread| s.running(thread)).is_some()
@@ -2248,6 +2248,8 @@ mod tests {
 
       scene(&mut state);
 
+      state.follow_up = FollowUp::Queue;
+
       let requests = state::tests::recorded(&mut state);
 
       let target = target(&state);
@@ -2373,6 +2375,7 @@ mod tests {
     #[track_caller]
     fn case(
       send_key: SendKey,
+      follow_up: FollowUp,
       scene: fn(&mut State),
       mods: Mods,
       composer: &str,
@@ -2385,6 +2388,8 @@ mod tests {
       state.composer = TextEdit::default();
 
       state.send_key = send_key;
+
+      state.follow_up = follow_up;
 
       let requests = state::tests::recorded(&mut state);
 
@@ -2427,6 +2432,16 @@ mod tests {
 
     case(
       SendKey::Enter,
+      FollowUp::Steer,
+      scene::queued,
+      Mods::default(),
+      "",
+      Some(true),
+    );
+
+    case(
+      SendKey::Enter,
+      FollowUp::Queue,
       scene::queued,
       Mods::default(),
       "",
@@ -2435,20 +2450,29 @@ mod tests {
 
     case(
       SendKey::CommandEnter,
+      FollowUp::Steer,
       scene::hero,
       Mods::default(),
       "foo\n",
       None,
     );
 
-    case(SendKey::CommandEnter, scene::queued, cmd, "", Some(false));
+    case(
+      SendKey::CommandEnter,
+      FollowUp::Steer,
+      scene::queued,
+      cmd,
+      "",
+      Some(true),
+    );
 
     case(
       SendKey::CommandEnter,
+      FollowUp::Steer,
       scene::queued,
       Mods { shift: true, ..cmd },
       "",
-      Some(true),
+      Some(false),
     );
   }
 

@@ -10,21 +10,21 @@ pub(crate) enum SendKey {
 impl SendKey {
   pub(crate) const ALL: [Self; 2] = [Self::Enter, Self::CommandEnter];
 
-  pub(crate) fn send(self) -> &'static str {
-    match self {
-      Self::CommandEnter => "⌘Enter",
-      Self::Enter => "Enter",
-    }
-  }
-
-  pub(crate) fn steer(self) -> &'static str {
+  pub(crate) fn alternate(self) -> &'static str {
     match self {
       Self::CommandEnter => "⇧⌘Enter",
       Self::Enter => "⌘Enter",
     }
   }
 
-  pub(crate) fn steers(self, mods: Mods) -> bool {
+  pub(crate) fn alternates(self, mods: Mods) -> bool {
     mods.cmd && !mods.alt && mods.shift == (self == Self::CommandEnter)
+  }
+
+  pub(crate) fn send(self) -> &'static str {
+    match self {
+      Self::CommandEnter => "⌘Enter",
+      Self::Enter => "Enter",
+    }
   }
 }

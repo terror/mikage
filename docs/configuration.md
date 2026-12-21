@@ -23,7 +23,7 @@ readable before the log opens stays in a file or a flag.
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |
 | Theme and colours | fixed palette from `tokens.json` | log: `theme.light`, `theme.dark` and `theme.MODE.TOKEN` colour overrides | C10 |
-| `send-key`, diff `split`, `wrap`, `ignore-whitespace`, `scope` | app `settings.json` | log, global | C3 |
+| `send-key`, `follow-up`, diff `split`, `wrap`, `ignore-whitespace`, `scope` | app `settings.json` | log, global | C3 |
 | `editor` | app `settings.json` | log, **device** scope | C3 |
 | Keybindings | none yet | log, `keybindings` (command id to chord) | C6 |
 | Harnesses | log, `harness.NAME.*` over the built-ins; secret env values in `DATA/secrets.json` (0600) | log, global | C7, done |

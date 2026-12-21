@@ -32,6 +32,7 @@ use {
     entry::Entry,
     example::Example,
     find::Find,
+    follow_up::FollowUp,
     grid::Grid,
     group::Group,
     grouping::Grouping,
@@ -185,6 +186,7 @@ mod entry;
 mod error;
 mod example;
 mod find;
+mod follow_up;
 mod grid;
 mod group;
 mod grouping;
