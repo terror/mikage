@@ -337,11 +337,11 @@ pub(crate) fn attachments(s: &mut State) {
 
   let id = id_at(unix_ms() - MINUTE);
 
-  let prompt = "Match the hero to these tokens.";
+  let prompt = "Match the hero to this.";
 
   for event in [
     Event::RunQueued {
-      attachments: attachments.to_vec(),
+      attachments: attachments[..1].to_vec(),
       id,
       origin: Origin::User,
       prompt: prompt.into(),
