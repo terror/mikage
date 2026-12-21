@@ -2529,6 +2529,8 @@ Behaviour:
   </task_result>
   ```
 
+- A wait that times out just as the task ends returns the result, so the parent
+  gets each result exactly once.
 - The wake runs like any queued run, after the parent's current turn.
 
 Verify: as `task.delegate`, with a fake child that answers `bar`; `t show
