@@ -55,13 +55,20 @@ impl TypedTool for CreateAutomation {
       .title
       .unwrap_or_else(|| PromptText::title(&arguments.prompt));
 
+    let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session);
+
+    let config = match ceiling {
+      Some(ceiling) => ceiling.apply(arguments.options)?,
+      None => arguments.options,
+    };
+
     let response = self
       .0
       .execute(
         command::<Self>(&caller, arguments.request_id),
         Command::CreateAutomation {
           spec: AutomationSpec {
-            config: arguments.options,
+            config,
             harness: arguments.harness.unwrap_or(caller.harness),
             project: caller.project,
             prompt: arguments.prompt,
@@ -91,6 +98,81 @@ impl TypedTool for CreateAutomation {
 #[cfg(test)]
 mod tests {
   use {super::*, mikage_orchestration::Fixture};
+
+  #[tokio::test]
+  async fn ceiling() {
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"plan","name":"Plan"},{"id":"bypassPermissions","name":"Bypass"}]}"#,
+      )],
+    )]);
+
+    let orchestrator = &fixture.orchestrator;
+
+    let caller = parent(&fixture).await;
+
+    orchestrator
+      .configure(caller.thread, "mode".into(), "plan".into())
+      .await
+      .unwrap();
+
+    let caller = Caller {
+      session: orchestrator
+        .start_session(caller.thread, &caller.harness)
+        .await
+        .unwrap(),
+      ..caller
+    };
+
+    let bypass = "mode `bypassPermissions` is above this session's mode `plan`";
+
+    assert_eq!(
+      call(
+        &CreateAutomation(orchestrator.clone()),
+        caller.clone(),
+        serde_json::json!({
+          "options": {"mode": "bypassPermissions"},
+          "prompt": "bar",
+          "schedule": {"type": "interval", "minutes": 5},
+        }),
+      )
+      .await
+      .unwrap_err(),
+      bypass,
+    );
+
+    let created = call(
+      &CreateAutomation(orchestrator.clone()),
+      caller.clone(),
+      serde_json::json!({
+        "prompt": "bar",
+        "schedule": {"type": "interval", "minutes": 5},
+      }),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(created["options"], serde_json::json!({"mode": "plan"}));
+
+    let tool = UpdateAutomation(orchestrator.clone());
+
+    let update =
+      |arguments: serde_json::Value| call(&tool, caller.clone(), arguments);
+
+    assert_eq!(
+      update(serde_json::json!({"options": {"mode": "bypassPermissions"}}))
+        .await
+        .unwrap_err(),
+      bypass,
+    );
+
+    assert_eq!(
+      update(serde_json::json!({"options": {}})).await.unwrap()["options"],
+      serde_json::json!({"mode": "plan"}),
+    );
+  }
 
   #[tokio::test]
   async fn create() {

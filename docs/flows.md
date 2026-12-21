@@ -2815,7 +2815,10 @@ EXPR}`, `{"type": "interval", "minutes": N}` or `{"type": "once", "at":
 RFC3339}`), `title` (default: the prompt's first line, cut to 60
 characters), `harness` (default: the caller's), `options` (harness options
 for a thread the automation starts after the caller's is closed; default:
-none, so the settings apply) and `request_id`. Runs `automation.create` in
+none, so the settings apply) and `request_id`. When the caller's session has
+a mode option, the options are capped at that mode: a missing mode becomes
+the caller's, and one ranked above it fails with ``mode `MODE` is above this
+session's mode `CEILING` ``. Runs `automation.create` in
 the caller's project with the caller's thread as the automation's, and returns
 `automation_id`, `title`, `prompt`, `harness`, `options`, `schedule` (as
 `cli.automation` lists it), `next_run` (RFC 3339 UTC or null), `paused` and
@@ -2827,6 +2830,7 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 
 Coverage:
 
+- `crates/mikage-tools/src/create_automation.rs::ceiling`
 - `crates/mikage-tools/src/create_automation.rs::create`
 - `crates/mikage-tools/src/lib.rs::registry`
 
@@ -2848,8 +2852,9 @@ Behaviour: `automation_id` (default: the one automation whose thread is the
 caller's; with none or several it fails with ``N automations run in this
 thread: pass automation_id``), then any of `title`, `prompt`, `schedule`,
 `harness`, `options` (replaces them) and `paused`; fields left out keep
-their value. Runs `update-automation` (`automation.create`),
-then `pause-automation` or `resume-automation` when `paused` changes, and
+their value. When the spec changes, it is capped at the caller's mode as in
+`mcp.create_automation` and runs `update-automation` (`automation.create`);
+then `pause-automation` or `resume-automation` runs when `paused` changes, and
 returns the fields `mcp.create_automation` returns. An id that is unknown or
 belongs to another project fails with ``automation \`ID\` not found``; other
 errors are the `automation.create` and `automation.manage` messages. A thread
@@ -2862,6 +2867,7 @@ change.
 
 Coverage:
 
+- `crates/mikage-tools/src/create_automation.rs::ceiling`
 - `crates/mikage-tools/src/update_automation.rs::update`
 - `crates/mikage-tools/src/lib.rs::registry`
 

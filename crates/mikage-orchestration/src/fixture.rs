@@ -120,6 +120,10 @@ impl Fixture {
     .unwrap()
     .clone()
   }
+
+  pub fn with_harnesses(harnesses: Vec<Harness>) -> Self {
+    Self::open(Acp::default(), harnesses, Timing::default())
+  }
 }
 
 impl Default for Fixture {

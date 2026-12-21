@@ -84,7 +84,7 @@ impl TypedTool for UpdateAutomation {
     let (id, automation) =
       Self::find(&self.0.state().borrow(), &caller, arguments.automation_id)?;
 
-    let current = automation.spec;
+    let current = automation.spec.clone();
 
     let spec = AutomationSpec {
       config: arguments.options.unwrap_or(current.config),
@@ -98,16 +98,28 @@ impl TypedTool for UpdateAutomation {
       title: arguments.title.unwrap_or(current.title),
     };
 
-    self
-      .0
-      .execute(
-        None,
-        Command::UpdateAutomation {
-          automation: id,
-          spec,
+    if spec != automation.spec {
+      let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session);
+
+      let spec = match ceiling {
+        Some(ceiling) => AutomationSpec {
+          config: ceiling.apply(spec.config)?,
+          ..spec
         },
-      )
-      .await?;
+        None => spec,
+      };
+
+      self
+        .0
+        .execute(
+          None,
+          Command::UpdateAutomation {
+            automation: id,
+            spec,
+          },
+        )
+        .await?;
+    }
 
     let toggle = match arguments.paused {
       Some(true) if !automation.paused => {
