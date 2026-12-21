@@ -675,7 +675,8 @@ impl Orchestrator {
 
     let mut store = self.0.store.lock().unwrap();
 
-    let records = store.commit(Timestamp::now(), commit)?;
+    let records =
+      store.commit(Timestamp::now(), commit, &self.0.state.borrow())?;
 
     #[cfg(debug_assertions)]
     if let Err(error) = store.state().check() {
@@ -2116,21 +2117,25 @@ impl Orchestrator {
   }
 
   fn flush(&self, run: RunId) {
-    let events = {
+    let (dirty, events) = {
       let mut streams = self.0.streams.lock().unwrap();
 
       let Some(stream) = streams.get_mut(&run) else {
         return;
       };
 
-      std::mem::take(&mut stream.dirty)
-        .into_iter()
+      let dirty = std::mem::take(&mut stream.dirty);
+
+      let events = dirty
+        .iter()
         .map(|index| Event::ItemUpdated {
-          index,
-          item: stream.transcript.items()[index].clone(),
+          index: *index,
+          item: stream.transcript.items()[*index].clone(),
           run,
         })
-        .collect::<Vec<Event>>()
+        .collect::<Vec<Event>>();
+
+      (dirty, events)
     };
 
     if events.is_empty() {
@@ -2144,6 +2149,10 @@ impl Orchestrator {
       Ok(()) => self.queue_summaries(run),
       Err(error) => {
         eprintln!("error: failed to flush run `{run}`: {}", ErrorChain(&error));
+
+        if let Some(stream) = self.0.streams.lock().unwrap().get_mut(&run) {
+          stream.dirty.extend(dirty);
+        }
       }
     }
   }
@@ -3060,7 +3069,7 @@ impl Orchestrator {
   }
 
   fn recover(store: &mut Store) -> Result {
-    let state = store.state();
+    let state = store.state().clone();
 
     let runs = state
       .runs()
@@ -3086,14 +3095,9 @@ impl Orchestrator {
       .filter(|(_, session)| session.state == SessionState::Running)
       .map(|(id, _)| Event::SessionEnded { id: *id });
 
-    let events = approvals
-      .chain(runs)
-      .chain(sessions)
-      .collect::<Vec<Event>>();
+    let events = approvals.chain(runs).chain(sessions);
 
-    for event in events {
-      store.append(Timestamp::now(), event)?;
-    }
+    store.commit(Timestamp::now(), Commit::new().events(events), &state)?;
 
     Ok(())
   }
@@ -3710,7 +3714,12 @@ impl Orchestrator {
         settle: Some(settle.clone()),
         ..Commit::default()
       })
-      .or_else(|_| {
+      .or_else(|error| {
+        eprintln!(
+          "error: failed to record an effect's outcome: {}",
+          ErrorChain(&error)
+        );
+
         self.commit(Commit {
           settle: Some(settle),
           ..Commit::default()
@@ -5526,7 +5535,13 @@ mod tests {
         title: "foo".into(),
       },
     ] {
-      store.append(Timestamp::from(1), event).unwrap();
+      store
+        .commit(
+          Timestamp::from(1),
+          Commit::new().event(event),
+          &State::default(),
+        )
+        .unwrap();
     }
 
     drop(store);
@@ -5621,6 +5636,7 @@ mod tests {
           ],
           ..Commit::default()
         },
+        &State::default(),
       )
       .unwrap();
 
@@ -11762,6 +11778,52 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn flush_keeps_items() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let run = RunId::generate();
+
+    let mut events = completed(ProjectId::generate(), run, "");
+
+    events.pop();
+
+    let started = events.pop().unwrap();
+
+    let Event::RunStarted { session, .. } = started else {
+      panic!("expected a started run");
+    };
+
+    for event in events {
+      orchestrator.append(event).unwrap();
+    }
+
+    let transcript =
+      Transcript::from(vec![Item::Message { text: "foo".into() }]);
+
+    orchestrator.0.streams.lock().unwrap().insert(
+      run,
+      Stream {
+        dirty: [0].into(),
+        session,
+        transcript: transcript.clone(),
+      },
+    );
+
+    orchestrator.flush(run);
+
+    orchestrator.append(started).unwrap();
+
+    orchestrator.flush(run);
+
+    assert_eq!(
+      orchestrator.state().borrow().runs()[&run].transcript,
+      transcript,
+    );
+  }
+
+  #[tokio::test]
   async fn queue_summaries() {
     let dir = TempDir::new().unwrap();
 
@@ -11777,6 +11839,7 @@ mod tests {
           events: completed(ProjectId::generate(), run, "cccm"),
           ..Commit::default()
         },
+        &State::default(),
       )
       .unwrap();
 

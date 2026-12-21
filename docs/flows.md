@@ -430,8 +430,9 @@ Coverage:
 
 Behaviour:
 
-- Every event is applied to a copy of the state before it is written; an event
-  that does not apply is not stored and the command fails with the state error,
+- Every event is applied to the state before it is written; when one does not
+  apply, or the write fails, none of its commit's events are stored, the state
+  is restored to what the log holds, and the command fails with the error,
   for example ``thread `ID` is closed`` or ``session `ID` has a running run``.
 - A new database gets the current schema version, the number of migrations in
   `migrations::MIGRATIONS`. An older database is migrated forward on open: each
@@ -1672,6 +1673,8 @@ Verify: `t watch --json $THREAD` during a run shows `update` lines with
 
 Coverage:
 
+- `crates/mikage-orchestration/src/orchestrator.rs::flush_keeps_items` (a write
+  that fails is tried again)
 - `tests/ui.rs::transcript` (the app shows the streamed answer)
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::stream_flushes_new_items`
