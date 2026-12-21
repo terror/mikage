@@ -4,8 +4,9 @@ use {
     github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn, live::Live,
     prompt::Prompt, pull_request_prompt::PullRequestPrompt,
     repository::Repository, secrets::Secrets, setup::Setup, snapshot::Snapshot,
-    step_group::StepGroup, stream::Stream, summarizing::Summarizing,
-    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
+    step_group::StepGroup, stream::Stream, streams::Streams,
+    summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    title_prompt::TitlePrompt, verdict::Verdict,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -83,6 +84,7 @@ mod setup;
 mod snapshot;
 mod step_group;
 mod stream;
+mod streams;
 mod subscription;
 mod summarizing;
 mod summary_prompt;

@@ -18,7 +18,7 @@ struct Inner {
   secrets: Mutex<Secrets>,
   state: watch::Sender<State>,
   store: Mutex<Store>,
-  streams: Mutex<HashMap<RunId, Stream>>,
+  streams: Streams,
   summarizing: Mutex<HashMap<RunId, Summarizing>>,
   timing: Timing,
   tools: OnceLock<Arc<dyn ToolServer>>,
@@ -1764,6 +1764,21 @@ impl Orchestrator {
     self.append(Event::SessionEnded { id })
   }
 
+  async fn end_turn(&self, session: SessionId, run: RunId) {
+    self.expire(session, "turn ended");
+
+    self.flush(run);
+
+    self.0.streams.finish(run);
+
+    if let Err(error) = self.checkpoint_end(run).await {
+      eprintln!(
+        "error: failed to checkpoint the end of run `{run}`: {}",
+        ErrorChain(&error)
+      );
+    }
+  }
+
   fn enqueue(command: CommandId, effect: &Effect) -> Enqueue {
     Enqueue {
       command,
@@ -2097,43 +2112,19 @@ impl Orchestrator {
   }
 
   fn flush(&self, run: RunId) {
-    let (dirty, events) = {
-      let mut streams = self.0.streams.lock().unwrap();
+    let flushed = self.0.streams.flush(run, |events| {
+      self.commit(Commit {
+        events,
+        ..Commit::default()
+      })
+    });
 
-      let Some(stream) = streams.get_mut(&run) else {
-        return;
-      };
-
-      let dirty = std::mem::take(&mut stream.dirty);
-
-      let events = dirty
-        .iter()
-        .map(|index| Event::ItemUpdated {
-          index: *index,
-          item: stream.transcript.items()[*index].clone(),
-          run,
-        })
-        .collect::<Vec<Event>>();
-
-      (dirty, events)
-    };
-
-    if events.is_empty() {
-      return;
-    }
-
-    match self.commit(Commit {
-      events,
-      ..Commit::default()
-    }) {
-      Ok(()) => self.queue_summaries(run),
+    match flushed {
       Err(error) => {
         eprintln!("error: failed to flush run `{run}`: {}", ErrorChain(&error));
-
-        if let Some(stream) = self.0.streams.lock().unwrap().get_mut(&run) {
-          stream.dirty.extend(dirty);
-        }
       }
+      Ok(false) => {}
+      Ok(true) => self.queue_summaries(run),
     }
   }
 
@@ -2472,6 +2463,8 @@ impl Orchestrator {
 
     let (state, _) = watch::channel(store.state().clone());
 
+    let (notices, _) = broadcast::channel(Self::NOTICE_CAPACITY);
+
     let orchestrator = Self(Arc::new(Inner {
       builtins,
       cleaning: tokio::sync::Mutex::default(),
@@ -2480,14 +2473,14 @@ impl Orchestrator {
       driver: Box::new(driver),
       gh: Mutex::new("gh".into()),
       live: Mutex::default(),
-      notices: broadcast::channel(Self::NOTICE_CAPACITY).0,
+      notices: notices.clone(),
       notify: Notify::new(),
       rewinding: Mutex::default(),
       schedule: Notify::new(),
       secrets: Mutex::new(secrets),
       state,
       store: Mutex::new(store),
-      streams: Mutex::default(),
+      streams: Streams::new(notices),
       summarizing: Mutex::default(),
       timing,
       tools: OnceLock::new(),
@@ -4155,58 +4148,13 @@ impl Orchestrator {
       return;
     };
 
-    let started = {
-      let mut streams = self.0.streams.lock().unwrap();
-
-      let stream = streams.entry(run).or_insert_with(|| Stream {
-        dirty: BTreeSet::new(),
-        session,
-        transcript: Transcript::default(),
-      });
-
-      let length = stream.transcript.items().len();
-
-      let index = stream.transcript.push(event.clone());
-
-      self
-        .0
-        .notices
-        .send(Notice::Update(Update {
-          event,
-          run,
-          session,
-        }))
-        .ok();
-
-      if let Some(index) = index {
-        stream.dirty.insert(index);
-      }
-
-      stream.transcript.items().len() > length
-    };
-
-    if started {
+    if self.0.streams.push(run, session, event) {
       self.flush(run);
     }
   }
 
   pub fn subscribe(&self, after: u64) -> Result<Subscription> {
-    let streams = self.0.streams.lock().unwrap();
-
-    let store = self.0.store.lock().unwrap();
-
-    Ok(Subscription {
-      notices: self.0.notices.subscribe(),
-      records: store.records(after)?,
-      tails: streams
-        .iter()
-        .map(|(run, stream)| Tail {
-          run: *run,
-          session: stream.session,
-          transcript: stream.transcript.clone(),
-        })
-        .collect(),
-    })
+    self.0.streams.subscribe(&self.0.store, after)
   }
 
   fn summarizable(state: &State, id: RunId) -> Vec<Range<usize>> {
@@ -4346,17 +4294,7 @@ impl Orchestrator {
       let event = tokio::select! {
         event = events.recv() => event,
         _ = flush.tick() => {
-          let runs = self
-            .0
-            .streams
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(_, stream)| stream.session == id)
-            .map(|(run, _)| *run)
-            .collect::<Vec<RunId>>();
-
-          for run in runs {
+          for run in self.0.streams.of(id) {
             self.flush(run);
           }
 
@@ -4431,34 +4369,12 @@ impl Orchestrator {
           }
         }
         ProviderEvent::TurnEnded { outcome, run } => {
-          self.expire(id, "turn ended");
-
-          self.flush(run);
-
-          self.0.streams.lock().unwrap().remove(&run);
-
-          if let Err(error) = self.checkpoint_end(run).await {
-            eprintln!(
-              "error: failed to checkpoint the end of run `{run}`: {}",
-              ErrorChain(&error)
-            );
-          }
+          self.end_turn(id, run).await;
 
           self.record(&Self::finished(run, outcome));
         }
         ProviderEvent::TurnSteered { next, outcome, run } => {
-          self.expire(id, "turn ended");
-
-          self.flush(run);
-
-          self.0.streams.lock().unwrap().remove(&run);
-
-          if let Err(error) = self.checkpoint_end(run).await {
-            eprintln!(
-              "error: failed to checkpoint the end of run `{run}`: {}",
-              ErrorChain(&error)
-            );
-          }
+          self.end_turn(id, run).await;
 
           let finished = Self::finished(run, outcome);
 
@@ -11756,13 +11672,10 @@ mod tests {
     let transcript =
       Transcript::from(vec![Item::Message { text: "foo".into() }]);
 
-    orchestrator.0.streams.lock().unwrap().insert(
+    orchestrator.0.streams.push(
       run,
-      Stream {
-        dirty: [0].into(),
-        session,
-        transcript: transcript.clone(),
-      },
+      session,
+      AgentEvent::MessageChunk { text: "foo".into() },
     );
 
     orchestrator.flush(run);
