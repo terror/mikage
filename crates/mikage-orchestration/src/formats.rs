@@ -93,6 +93,11 @@ fn formats() {
         .iter()
         .map(|effect| serde_json::to_string(effect).unwrap()),
     )
+    .chain(
+      responses()
+        .iter()
+        .map(|response| Receipt::new(id(1), response).response),
+    )
     .collect::<Vec<String>>();
 
   let fixture = fixtures().join(format!("v{}.jsonl", Store::SCHEMA_VERSION));
@@ -131,6 +136,25 @@ where
   T::Err: Debug,
 {
   format!("00000000-0000-0000-0000-{n:012}").parse().unwrap()
+}
+
+fn responses() -> Vec<Response> {
+  vec![
+    Response::AutomationCreated { automation: id(1) },
+    Response::AutomationOpened { thread: id(1) },
+    Response::AutomationTriggered {
+      run: id(1),
+      thread: id(2),
+    },
+    Response::Delegated {
+      run: id(1),
+      task: id(2),
+      thread: id(3),
+    },
+    Response::Done,
+    Response::RunQueued { run: id(1) },
+    Response::ThreadCreated { thread: id(1) },
+  ]
 }
 
 fn samples() -> (Vec<Event>, Vec<Effect>) {

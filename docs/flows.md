@@ -1801,7 +1801,7 @@ Coverage:
 
 Behaviour: when a queued run's turn starts, after its session is ready and
 before the prompt is sent, the server writes the worktree's tracked and
-untracked files (not ignored ones) to a tree through a scratch index, commits it
+untracked files (not ignored ones) to a tree in the object database, commits it
 on top of `HEAD` and points `refs/mikage/checkpoints/THREAD/RUN` at it. The
 branch, index and files the agent sees are untouched. The run records the
 commit as `checkpoint` (`run-checkpointed`). A failed snapshot is logged and

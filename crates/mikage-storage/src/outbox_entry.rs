@@ -44,3 +44,41 @@ impl redb::Value for OutboxEntry {
     TypeName::new("mikage::OutboxEntry")
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn format() {
+    #[track_caller]
+    fn case(status: OutboxStatus, expected: &str) {
+      assert_eq!(
+        serde_json::to_value(OutboxEntry {
+          attempts: 1,
+          available: Timestamp::from(2),
+          command: "00000000-0000-0000-0000-000000000003".parse().unwrap(),
+          effect: "foo".into(),
+          error: Some("bar".into()),
+          status,
+          thread: Some("00000000-0000-0000-0000-000000000004".parse().unwrap()),
+        })
+        .unwrap(),
+        serde_json::json!({
+          "attempts": 1,
+          "available": 2,
+          "command": "00000000-0000-0000-0000-000000000003",
+          "effect": "foo",
+          "error": "bar",
+          "status": expected,
+          "thread": "00000000-0000-0000-0000-000000000004",
+        }),
+      );
+    }
+
+    case(OutboxStatus::Done, "done");
+    case(OutboxStatus::Failed, "failed");
+    case(OutboxStatus::Pending, "pending");
+    case(OutboxStatus::Running, "running");
+  }
+}

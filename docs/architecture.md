@@ -49,8 +49,9 @@ a retry answers the same response instead of acting twice.
 Work outside the database (adding a worktree, starting a turn, committing) is
 an `Effect` written to the outbox in the same transaction. A worker runs
 effects first in, first out per thread, records their outcome as events, and
-retries only effects that are safe to retry. Because effects are durable, work
-queued before a crash still runs after a restart.
+retries only failed effects that are safe to retry. Because effects are durable,
+work queued before a crash still runs after a restart, and an effect that was
+running when the server stopped runs again.
 
 Threads, runs and sessions
 --------------------------
