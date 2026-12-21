@@ -13,8 +13,9 @@ use {
     pi_cost::PiCost, pi_mode::PiMode, pi_session::PiSession,
     pi_stop_reason::PiStopReason, pi_tool::PiTool, pi_usage::PiUsage,
     prompt::Prompt, pump::Pump, record::Record, response::Response, role::Role,
-    rpc::Rpc, set_model::SetModel, set_thinking_level::SetThinkingLevel,
-    spawn::Spawn, state::State, steer::Steer, thinking_levels::ThinkingLevels,
+    rpc::Rpc, sending::Sending, set_model::SetModel,
+    set_thinking_level::SetThinkingLevel, spawn::Spawn, state::State,
+    steer::Steer, steer_state::SteerState, thinking_levels::ThinkingLevels,
     tool_result::ToolResult, update::Update,
   },
   camino::Utf8PathBuf,
@@ -40,7 +41,7 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap, VecDeque},
     fs::File,
-    io,
+    io, mem,
     path::Path,
     pin::Pin,
     process::Stdio,
@@ -100,13 +101,17 @@ mod record;
 mod response;
 mod role;
 mod rpc;
+mod sending;
 mod set_model;
 mod set_thinking_level;
 mod spawn;
 mod state;
 mod steer;
+mod steer_state;
 mod thinking_levels;
 mod tool_result;
 mod update;
+
+type Accepting = Pin<Box<dyn Future<Output = Result<Option<Accepted>>> + Send>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

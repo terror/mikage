@@ -2320,7 +2320,11 @@ Behaviour:
 - A steer goes to the running turn as Pi's `steer` command, with attachments as
   for `prompt`. Pi's `queue_update` events show when it is read: the steered
   run takes over the turn from then on (`run.steer`). A steer Pi answers
-  `handled` or rejects stays queued as an ordinary turn.
+  `handled` or rejects stays queued as an ordinary turn. While Pi decides, for
+  example because an extension asks something first, its dialogs and Stop still
+  work.
+- An error Pi recovers from by retrying does not fail the run: the last message
+  of the turn decides how it ends.
 
 Verify: `tests/fake-pi.sh` speaks Pi RPC for the provider and orchestrator
 tests.
@@ -2330,6 +2334,9 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog, a
   steer)
 - `crates/mikage-orchestration/src/orchestrator.rs::steer`
+- `crates/mikage-provider-pi/src/pi.rs::steer_asks` (a dialog, and a stop,
+  before Pi accepts a steer)
+- `crates/mikage-provider-pi/src/pi.rs::stop_reason` (a retry that succeeds)
 - `crates/mikage-provider-pi/src/prompt.rs::new`
 - manual mode: none
 

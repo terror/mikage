@@ -28,9 +28,14 @@ impl Pi {
   }
 
   fn config_value(value: String) -> ConfigValue {
-    let mut name = value.clone();
+    let mut characters = value.chars();
 
-    name[..1].make_ascii_uppercase();
+    let name = characters
+      .next()
+      .map(|first| first.to_ascii_uppercase())
+      .into_iter()
+      .chain(characters)
+      .collect();
 
     ConfigValue { name, value }
   }
@@ -199,6 +204,8 @@ impl Pi {
 
     rpc.request(Prompt::new(prompt, Vec::new())).await?;
 
+    let mut failure = None;
+
     loop {
       match records.recv().await.context(error::ConnectionClosed {
         command: Prompt::NAME,
@@ -209,17 +216,19 @@ impl Pi {
             Message {
               error,
               role: Role::Assistant,
-              stop_reason: Some(PiStopReason::Error),
+              stop_reason,
               ..
             },
         } => {
-          return error::ModelFailed {
-            message: error.unwrap_or_default(),
-          }
-          .fail();
+          failure = (stop_reason == Some(PiStopReason::Error))
+            .then(|| error.unwrap_or_default());
         }
         _ => {}
       }
+    }
+
+    if let Some(message) = failure {
+      return error::ModelFailed { message }.fail();
     }
 
     Ok(
@@ -459,6 +468,24 @@ mod tests {
     mikage_provider::conformance(&Pi, open(&dir, "foo")).await;
   }
 
+  #[test]
+  fn config_value() {
+    #[track_caller]
+    fn case(value: &str, name: &str) {
+      assert_eq!(
+        Pi::config_value(value.into()),
+        ConfigValue {
+          name: name.into(),
+          value: value.into(),
+        },
+      );
+    }
+
+    case("", "");
+    case("foo", "Foo");
+    case("éa", "éa");
+  }
+
   #[tokio::test]
   async fn generate() {
     async fn case(
@@ -491,6 +518,8 @@ mod tests {
       Err("failed to generate text with `foo`: model failed: bar"),
     )
     .await;
+
+    case(None, "retry", Ok("")).await;
 
     case(
       Some("baz"),
@@ -630,6 +659,85 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn steer_asks() {
+    async fn steer(opened: &mut Opened, run: RunId, next: RunId) -> ApprovalId {
+      opened
+        .session
+        .start_turn(TurnInput::new(run, "wait"))
+        .unwrap();
+
+      opened.events.recv().await.unwrap();
+
+      opened
+        .session
+        .steer(run, TurnInput::new(next, "ask"))
+        .unwrap();
+
+      let ProviderEvent::RequestOpened { request, .. } =
+        opened.events.recv().await.unwrap()
+      else {
+        panic!("expected a request");
+      };
+
+      request
+    }
+
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    let (run, next) = (RunId::generate(), RunId::generate());
+
+    let request = steer(&mut opened, run, next).await;
+
+    opened
+      .session
+      .respond(
+        request,
+        ApprovalResponse::Selected {
+          option: "allow".into(),
+        },
+      )
+      .await
+      .unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::TurnSteered {
+        next,
+        outcome: TurnOutcome::ended(),
+        run,
+      },
+    );
+
+    opened.events.recv().await.unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::ended(),
+        run: next,
+      },
+    );
+
+    let run = RunId::generate();
+
+    steer(&mut opened, run, RunId::generate()).await;
+
+    opened.session.close().await;
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::session_ended(),
+        run,
+      },
+    );
+  }
+
+  #[tokio::test]
   async fn stop_reason() {
     async fn case(opened: &mut Opened, text: &str, outcome: TurnOutcome) {
       let run = RunId::generate();
@@ -668,6 +776,8 @@ mod tests {
       },
     )
     .await;
+
+    case(&mut opened, "retry", TurnOutcome::ended()).await;
   }
 
   #[tokio::test]

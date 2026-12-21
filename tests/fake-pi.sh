@@ -2,6 +2,7 @@
 
 set -eu
 
+asked=
 last=
 model=${MODEL-foo}
 session=foo
@@ -32,6 +33,12 @@ settled() {
   printf '{"type":"agent_settled","aborted":%s}\n' "$1"
 }
 
+steered() {
+  queue '"foo"'
+  reply "$1" '{"disposition":"queued"}'
+  queue
+}
+
 while IFS= read -r line; do
   id=$(printf '%s\n' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
   case "$line" in
@@ -57,7 +64,14 @@ while IFS= read -r line; do
       ;;
     *'"type":"abort"'*) settled true; reply "$id" null ;;
     *'"type":"clear_queue"'*) queue; reply "$id" '{"steering":[],"followUp":[]}' ;;
-    *'"type":"extension_ui_response"'*) settled false ;;
+    *'"type":"extension_ui_response"'*)
+      if [ -n "$asked" ]; then
+        steered "$asked"
+        asked=
+        chunk bar
+      fi
+      settled false
+      ;;
     *'"type":"prompt"'*)
       reply "$id" '{"disposition":"started"}'
       case "$line" in
@@ -67,6 +81,11 @@ while IFS= read -r line; do
           ;;
         *'"message":"error"'*)
           printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"bar"}}\n'
+          settled false
+          ;;
+        *'"message":"retry"'*)
+          printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"bar"}}\n'
+          printf '{"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}\n'
           settled false
           ;;
         *'"message":"length"'*)
@@ -84,12 +103,13 @@ while IFS= read -r line; do
       esac
       ;;
     *'"type":"steer"'*)
-      queue '"foo"'
-      reply "$id" '{"disposition":"queued"}'
-      queue
       case "$line" in
-        *'"message":"wait"'*) chunk wait ;;
-        *) chunk bar; settled false ;;
+        *'"message":"ask"'*)
+          asked=$id
+          printf '{"type":"extension_ui_request","id":"bar","method":"confirm","title":"baz"}\n'
+          ;;
+        *'"message":"wait"'*) steered "$id"; chunk wait ;;
+        *) steered "$id"; chunk bar; settled false ;;
       esac
       ;;
   esac
