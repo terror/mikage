@@ -14,18 +14,32 @@ impl Token {
       Err(error) if error.kind() == io::ErrorKind::NotFound => {
         let token = Uuid::new_v4().simple().to_string();
 
+        let temporary =
+          data.join(format!("{}.{}", Self::FILE, Uuid::new_v4().simple()));
+
         std::fs::create_dir_all(data)
           .and_then(|()| {
             std::fs::OpenOptions::new()
               .create_new(true)
               .mode(0o600)
               .write(true)
-              .open(&path)
+              .open(&temporary)
           })
           .and_then(|mut file| file.write_all(token.as_bytes()))
-          .context(error::TokenWrite { path })?;
+          .context(error::TokenWrite { path: &temporary })?;
 
-        Ok(Self(token))
+        let linked = std::fs::hard_link(&temporary, &path);
+
+        std::fs::remove_file(&temporary)
+          .context(error::TokenWrite { path: &temporary })?;
+
+        match linked {
+          Ok(()) => Ok(Self(token)),
+          Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            Self::load_or_generate(data)
+          }
+          Err(source) => Err(source).context(error::TokenWrite { path }),
+        }
       }
       Err(source) => Err(source).context(error::TokenRead { path }),
     }
@@ -62,5 +76,13 @@ mod tests {
     );
 
     assert_eq!(Token::load_or_generate(&data).unwrap(), token);
+
+    assert_eq!(
+      std::fs::read_dir(&data)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect::<Vec<_>>(),
+      ["token"],
+    );
   }
 }
