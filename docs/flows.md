@@ -3165,7 +3165,9 @@ Behaviour: closing a thread runs `git worktree remove --force PATH` unless an
 open thread shares the path, then deletes the thread's checkpoint refs
 (`run.checkpoint`). A worktree with uncommitted changes (modified tracked
 files or untracked, non-ignored ones) is kept with its checkpoint refs, and
-`serve.log` says so. A missing path is a no-op.
+`serve.log` says so. So is one with commits that would be lost: commits on no
+branch, remote branch or tag (a detached `HEAD`), or commits in a checked-out
+submodule that are on none of its remotes. A missing path is a no-op.
 
 Verify: `cli.thread-close`; with an untracked file in the worktree, the
 worktree stays and `serve.log` has a `keeping worktree` line.
@@ -3174,6 +3176,9 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
+- `crates/mikage-orchestration/src/orchestrator.rs::delete_worktree` (commits on
+  no branch)
+- `crates/mikage-orchestration/src/repository.rs::stranded`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
 
 **`worktree.cleanup`** Remove worktrees by rule.
@@ -3200,7 +3205,9 @@ Behaviour:
 - Never removed: a worktree another thread shares, one still being added, and
   one whose thread has a running session or a queued or running run (kept with
   `thread is running or has pending work`). A worktree with local changes is
-  kept with `has local changes`.
+  kept with `has local changes`, and one with commits that would be lost
+  (`worktree.remove`) with `has commits on no branch` or `has unpushed
+  submodule commits`.
 - When a rule is on for all projects, a folder under `DATA/worktrees` named
   after a thread the log does not have, that is a linked git worktree, is
   removed too (unless it has local changes), with its checkpoint refs; its
@@ -3225,7 +3232,7 @@ Verify: `cli.cleanup`.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (each keep
-  setting, a queued run, a running session, a shared worktree)
+  setting, commits on no branch, a queued run, a running session, a shared worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (each rule,
   open threads)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees

@@ -1825,9 +1825,15 @@ impl Orchestrator {
     };
 
     let local = || async {
-      Ok::<bool, Error>(
-        path.exists() && Repository::local(path, rules.keep).await?,
-      )
+      if !path.exists() {
+        return Ok::<Option<&str>, Error>(None);
+      }
+
+      if Repository::local(path, rules.keep).await? {
+        return Ok(Some("local changes"));
+      }
+
+      Repository::stranded(path).await
     };
 
     let Some(thread) = thread else {
@@ -1835,12 +1841,11 @@ impl Orchestrator {
         return Ok(Verdict::Skip);
       }
 
-      return Ok(if local().await? {
-        Verdict::Keep {
-          reason: "has local changes".into(),
-        }
-      } else {
-        Verdict::Remove { branch: None }
+      return Ok(match local().await? {
+        Some(local) => Verdict::Keep {
+          reason: format!("has {local}"),
+        },
+        None => Verdict::Remove { branch: None },
       });
     };
 
@@ -1895,9 +1900,9 @@ impl Orchestrator {
       });
     }
 
-    if local().await? {
+    if let Some(local) = local().await? {
       return Ok(Verdict::Keep {
-        reason: "has local changes".into(),
+        reason: format!("has {local}"),
       });
     }
 
@@ -3272,10 +3277,15 @@ impl Orchestrator {
     let repository = Repository::open(root).await?;
 
     if worktree.exists() {
-      if Repository::dirty(worktree).await? {
+      let unsaved = if Repository::dirty(worktree).await? {
+        Some("uncommitted changes")
+      } else {
+        Repository::stranded(worktree).await?
+      };
+
+      if let Some(unsaved) = unsaved {
         eprintln!(
-          "keeping worktree `{worktree}` of thread `{id}`: it has \
-           uncommitted changes",
+          "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
         );
         return Ok(Vec::new());
       }
@@ -6643,6 +6653,16 @@ mod tests {
 
     std::fs::remove_file(worktree.join("foo")).unwrap();
 
+    git(&worktree, &["switch", "--quiet", "--detach"]);
+
+    committed(&worktree);
+
+    orchestrator.effect(&effect).await.unwrap();
+
+    assert!(worktree.exists());
+
+    git(&worktree, &["switch", "--quiet", "-c", "foo"]);
+
     orchestrator
       .append(Event::ThreadDeleted { id: thread })
       .unwrap();
@@ -6944,6 +6964,17 @@ mod tests {
           Some("removed"),
           false,
           false,
+        ),
+        (
+          &[],
+          &|thread, worktree| {
+            git(worktree, &["switch", "--quiet", "--detach"]);
+            committed(worktree);
+            closed(orchestrator, thread);
+          },
+          Some("has commits on no branch"),
+          true,
+          true,
         ),
         (
           &[],
