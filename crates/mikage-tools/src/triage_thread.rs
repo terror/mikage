@@ -5,6 +5,7 @@ use super::*;
 enum Action {
   Archive,
   Delete,
+  Settle,
   Snooze,
   Unarchive,
   Wake,
@@ -44,8 +45,9 @@ pub struct TriageThread(pub Orchestrator);
 impl TypedTool for TriageThread {
   const DESCRIPTION: &'static str = "Triage a thread in this project the way \
     the app's sidebar does: archive it (hidden from the sidebar), unarchive \
-    it, snooze it until a time or until woken, wake it, or delete it with its \
-    history and worktree.";
+    it, settle it (close it and remove its worktree; this thread settles \
+    once the current turn ends), snooze it until a time or until woken, wake \
+    it, or delete it with its history and worktree.";
 
   const NAME: &'static str = "triage_thread";
 
@@ -91,12 +93,19 @@ impl TypedTool for TriageThread {
     let command = match arguments.action {
       Action::Archive => Command::ArchiveThread { thread },
       Action::Delete => Command::DeleteThread { thread },
+      Action::Settle => Command::CloseThread { thread },
       Action::Snooze => Command::SnoozeThread { thread, until },
       Action::Unarchive => Command::UnarchiveThread { thread },
       Action::Wake => Command::WakeThread { thread },
     };
 
-    self.0.execute(None, command).await?;
+    if arguments.action == Action::Settle && thread == caller.thread {
+      self
+        .0
+        .close_thread_after_turn(CommandId::generate(), thread)?;
+    } else {
+      self.0.execute(None, command).await?;
+    }
 
     Ok(Output {
       action: arguments.action,
@@ -179,7 +188,7 @@ mod tests {
       Some(Timestamp::INDEFINITE),
     );
 
-    for action in ["wake", "archive", "unarchive", "delete"] {
+    for action in ["wake", "archive", "unarchive", "settle", "delete"] {
       assert_eq!(
         call(
           &tool,
@@ -199,5 +208,51 @@ mod tests {
         .threads()
         .contains_key(&thread)
     );
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        caller.thread,
+        "foo".parse().unwrap(),
+        "wait".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&run].state == RunState::Running)
+      .await;
+
+    assert_eq!(
+      call(
+        &tool,
+        caller.clone(),
+        serde_json::json!({
+          "action": "settle",
+          "thread_id": caller.thread.to_string(),
+        }),
+      )
+      .await
+      .unwrap(),
+      serde_json::json!({
+        "action": "settle",
+        "thread_id": caller.thread.to_string(),
+      }),
+    );
+
+    assert_eq!(
+      orchestrator.state().borrow().threads()[&caller.thread].state,
+      ThreadState::Open,
+    );
+
+    orchestrator.cancel(run).await.unwrap();
+
+    fixture
+      .wait(|state| {
+        state.threads()[&caller.thread].state == ThreadState::Closed
+      })
+      .await;
   }
 }

@@ -128,6 +128,7 @@
 {"type":"setting-changed","key":"harness.foo.secret.BAR","scope":"global","value":true}
 {"type":"add-worktree","base":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","base":"foo","checkpoint":"bar","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"close-thread","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","pr":true,"push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"delete-worktree","root":"/foo","thread":"00000000-0000-0000-0000-000000000001","worktree":"/bar"}

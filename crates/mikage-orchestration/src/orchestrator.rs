@@ -397,6 +397,22 @@ impl Orchestrator {
     })
   }
 
+  pub fn close_thread_after_turn(
+    &self,
+    command: CommandId,
+    id: ThreadId,
+  ) -> Result {
+    self.thread(id)?;
+
+    self.commit(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::CloseThread { thread: id },
+      )],
+      ..Commit::default()
+    })
+  }
+
   fn commit(&self, commit: Commit) -> Result {
     let enqueued = !commit.enqueue.is_empty();
 
@@ -1446,6 +1462,18 @@ impl Orchestrator {
 
         Ok(events)
       }
+      Effect::CloseThread { .. } => {
+        self.idle(id).await;
+
+        if self
+          .thread(id)
+          .is_ok_and(|thread| thread.state == ThreadState::Open)
+        {
+          self.close_thread(CommandId::generate(), id).await?;
+        }
+
+        Ok(Vec::new())
+      }
       Effect::Commit {
         message, pr, push, ..
       } => {
@@ -1939,6 +1967,21 @@ impl Orchestrator {
           && thread.project == automation.spec.project
       })
     })
+  }
+
+  async fn idle(&self, thread: ThreadId) {
+    self
+      .0
+      .state
+      .subscribe()
+      .wait_for(|state| {
+        state
+          .runs()
+          .values()
+          .all(|run| run.thread != thread || run.state != RunState::Running)
+      })
+      .await
+      .ok();
   }
 
   async fn inspect(&self, harness: &Harness) -> Probe {
@@ -3502,18 +3545,7 @@ impl Orchestrator {
     thread: ThreadId,
     harness: &HarnessName,
   ) -> Vec<Event> {
-    self
-      .0
-      .state
-      .subscribe()
-      .wait_for(|state| {
-        state
-          .runs()
-          .values()
-          .all(|run| run.thread != thread || run.state != RunState::Running)
-      })
-      .await
-      .ok();
+    self.idle(thread).await;
 
     let first = {
       let state = self.0.state.borrow();
@@ -4566,6 +4598,57 @@ mod tests {
         .to_string(),
       "harness `baz` not found",
     );
+  }
+
+  #[tokio::test]
+  async fn close_after_turn() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "wait".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&run].state == RunState::Running)
+      .await;
+
+    orchestrator
+      .close_thread_after_turn(CommandId::generate(), thread)
+      .unwrap();
+
+    assert_eq!(
+      orchestrator.state().borrow().threads()[&thread].state,
+      ThreadState::Open,
+    );
+
+    orchestrator.cancel(run).await.unwrap();
+
+    fixture
+      .wait(|state| state.threads()[&thread].state == ThreadState::Closed)
+      .await;
   }
 
   #[tokio::test]

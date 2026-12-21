@@ -24,7 +24,7 @@ mod tests {
        self-contained work to other agents (delegate_task), check on threads \
        (list_threads, read_thread), message the thread that started you or \
        threads you started (send_message), cancel tasks you started \
-       (cancel_task), archive, snooze, wake or delete threads \
+       (cancel_task), archive, settle, snooze, wake or delete threads \
        (triage_thread), list projects or remove one (list_projects, \
        remove_project), fork a thread from one of its responses \
        (fork_thread), commit this thread's changes or open a pull request for \
