@@ -1,12 +1,6 @@
 use super::*;
 
-const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
-
-const DIALOG: f32 = 448.0;
-
 const NAV_ITEM: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
-const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
 
 pub(crate) fn archive(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
@@ -142,10 +136,10 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
 
   let thread = s.model.threads().get(&id)?;
 
-  Some(dialog(
+  Some(dialog::confirm(
     theme,
-    width,
     "delete",
+    [dialog::CONFIRM, width],
     (
       &format!(
         "Delete thread \u{201c}{}\u{201d}?",
@@ -155,7 +149,7 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
       "Confirm",
     ),
     |s| s.deleting = None,
-    State::confirm_delete,
+    |s, _| s.confirm_delete(),
   ))
 }
 
@@ -195,10 +189,10 @@ pub(crate) fn confirm_remove(
     ),
   };
 
-  Some(dialog(
+  Some(dialog::confirm(
     theme,
-    width,
     "remove",
+    [dialog::CONFIRM, width],
     (
       &title,
       &format!(
@@ -210,86 +204,8 @@ pub(crate) fn confirm_remove(
       "Remove",
     ),
     |s| s.removing = None,
-    State::confirm_remove,
+    |s, _| s.confirm_remove(),
   ))
-}
-
-fn dialog(
-  theme: &Theme,
-  width: f32,
-  key: &str,
-  (title, body, action): (&str, &str, &str),
-  cancel: fn(&mut State),
-  confirm: fn(&mut State),
-) -> El {
-  let p = theme.palette;
-
-  let card = el()
-    .key(format!("{key}-dialog"))
-    .w(DIALOG.min(width - space::SPACE_8))
-    .radius(radius::XL)
-    .fill(p.surface_float)
-    .elevate(&shadow::overlay(theme.dark))
-    .child(
-      col()
-        .w_full()
-        .clip_rounded(radius::XL)
-        .child(
-          col()
-            .w_full()
-            .px(space::SPACE_6)
-            .py(space::SPACE_6)
-            .gap(space::SPACE_2)
-            .child(
-              text(title.to_owned())
-                .font(TITLE)
-                .color(p.ink)
-                .wrap_anywhere()
-                .w_full(),
-            )
-            .child(
-              text(body.to_owned())
-                .font(BODY)
-                .color(p.ink_secondary)
-                .wrap()
-                .w_full(),
-            ),
-        )
-        .child(hairline(p.line))
-        .child(
-          row()
-            .w_full()
-            .px(space::SPACE_6)
-            .py(space::SPACE_4)
-            .gap(space::SPACE_2)
-            .justify_end()
-            .fill(p.ink.alpha(0.022))
-            .child(
-              Button::new(format!("{key}-cancel"), "Cancel")
-                .variant(ButtonVariant::Outline)
-                .build(theme)
-                .on_press(move |s: &mut State| cancel(s)),
-            )
-            .child(
-              Button::new(format!("{key}-confirm"), action)
-                .variant(ButtonVariant::Danger)
-                .build(theme)
-                .on_press(move |s: &mut State| confirm(s)),
-            ),
-        ),
-    );
-
-  el()
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .center()
-    .child(
-      el()
-        .key(format!("{key}-scrim"))
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(p.scrim)
-        .on_press(move |s: &mut State| cancel(s)),
-    )
-    .child(card)
 }
 
 pub(crate) fn snooze(picked: &str) -> Option<Timestamp> {

@@ -311,8 +311,6 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
 pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
   let (harness, action) = s.confirming.as_ref()?;
 
-  let p = theme.palette;
-
   let label = s.label(harness);
 
   let (title, description, button) = match action {
@@ -330,74 +328,14 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
     ),
   };
 
-  let card = el()
-    .key("instance-confirm")
-    .w(480.0_f32.min(width - space::SPACE_8))
-    .radius(radius::XL)
-    .fill(p.surface_float)
-    .elevate(&shadow::overlay(theme.dark))
-    .child(
-      col()
-        .w_full()
-        .clip_rounded(radius::XL)
-        .child(
-          col()
-            .w_full()
-            .px(space::SPACE_6)
-            .py(space::SPACE_6)
-            .gap(space::SPACE_2)
-            .child(
-              text(title)
-                .font(TextStyle::new(20.0, 600.0).lh(27.5))
-                .color(p.ink)
-                .wrap()
-                .w_full(),
-            )
-            .child(
-              text(description)
-                .font(TextStyle::new(14.0, 400.0).lh(20.0))
-                .color(p.ink_secondary)
-                .wrap()
-                .w_full(),
-            ),
-        )
-        .child(hairline(p.line))
-        .child(
-          row()
-            .w_full()
-            .px(space::SPACE_6)
-            .py(space::SPACE_4)
-            .gap(space::SPACE_2)
-            .justify_end()
-            .fill(p.ink.alpha(0.022))
-            .child(
-              Button::new("instance-confirm-cancel", "Cancel")
-                .variant(ButtonVariant::Outline)
-                .build(theme)
-                .on_press(|s: &mut State| s.confirming = None),
-            )
-            .child(
-              Button::new("instance-confirm-ok", button)
-                .variant(ButtonVariant::Danger)
-                .build(theme)
-                .on_press(|s: &mut State| s.confirm_provider()),
-            ),
-        ),
-    );
-
-  Some(
-    el()
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-      .center()
-      .child(
-        el()
-          .key("instance-confirm-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(p.scrim)
-          .on_press(|s: &mut State| s.confirming = None),
-      )
-      .child(card),
-  )
+  Some(dialog::confirm(
+    theme,
+    "instance",
+    [480.0, width],
+    (&title, description, button),
+    |s| s.confirming = None,
+    |s, _| s.confirm_provider(),
+  ))
 }
 
 pub(crate) fn fields<L>(

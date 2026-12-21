@@ -17,6 +17,7 @@ pub(crate) mod composer;
 pub(crate) mod count;
 pub(crate) mod detail;
 pub(crate) mod details;
+pub(crate) mod dialog;
 pub(crate) mod elapsed;
 pub(crate) mod empty_state;
 pub(crate) mod finder;

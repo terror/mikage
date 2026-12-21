@@ -1,10 +1,6 @@
 use super::*;
 
-const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
-
 const LOCAL: &str = "local";
-
-const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
 
 const WIDTH: f32 = 640.0;
 
@@ -137,85 +133,51 @@ pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
     "Next"
   };
 
-  let footer = row()
+  let cancel = Button::new("add-provider-cancel", "Cancel")
+    .variant(ButtonVariant::Quiet)
+    .build(theme)
+    .on_press(|s: &mut State| s.adding = None);
+
+  let back = (adding.step != AddStep::Provider).then(|| {
+    Button::new("add-provider-back", "Back")
+      .variant(ButtonVariant::Outline)
+      .build(theme)
+      .on_press(|s: &mut State| s.add_back())
+  });
+
+  let next = Button::new("add-provider-next", next)
+    .variant(ButtonVariant::Primary)
+    .build(theme)
+    .on_press(|s: &mut State| s.add_next());
+
+  let heading = col()
     .w_full()
-    .px(space::SPACE_6)
-    .py(space::SPACE_4)
-    .gap(space::SPACE_2)
-    .justify_end()
-    .fill(p.ink.alpha(0.022))
+    .gap(space::SPACE_1)
+    .child(text("Add provider").font(dialog::TITLE).color(p.ink))
     .child(
-      Button::new("add-provider-cancel", "Cancel")
-        .variant(ButtonVariant::Quiet)
-        .build(theme)
-        .on_press(|s: &mut State| s.adding = None),
-    )
-    .children((adding.step != AddStep::Provider).then(|| {
-      Button::new("add-provider-back", "Back")
-        .variant(ButtonVariant::Outline)
-        .build(theme)
-        .on_press(|s: &mut State| s.add_back())
-    }))
-    .child(
-      Button::new("add-provider-next", next)
-        .variant(ButtonVariant::Primary)
-        .build(theme)
-        .on_press(|s: &mut State| s.add_next()),
-    );
-
-  let card = el()
-    .key("add-provider-dialog")
-    .w(WIDTH.min(width - space::SPACE_8))
-    .radius(radius::XL)
-    .fill(p.surface_float)
-    .elevate(&shadow::overlay(theme.dark))
-    .child(
-      col()
-        .w_full()
-        .clip_rounded(radius::XL)
-        .child(
-          col()
-            .w_full()
-            .px(space::SPACE_6)
-            .py(space::SPACE_6)
-            .gap(space::SPACE_4)
-            .child(
-              col()
-                .w_full()
-                .gap(space::SPACE_1)
-                .child(text("Add provider").font(TITLE).color(p.ink))
-                .child(
-                  text(
-                    "Run another agent on this server: a copy of a built-in \
-                     harness with its own settings, or any local ACP command.",
-                  )
-                  .font(BODY)
-                  .color(p.ink_secondary)
-                  .wrap()
-                  .w_full(),
-                ),
-            )
-            .child(strip)
-            .child(body)
-            .children(error),
-        )
-        .child(hairline(p.line))
-        .child(footer),
-    );
-
-  Some(
-    el()
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-      .center()
-      .child(
-        el()
-          .key("add-provider-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(p.scrim)
-          .on_press(|s: &mut State| s.adding = None),
+      text(
+        "Run another agent on this server: a copy of a built-in harness with \
+         its own settings, or any local ACP command.",
       )
-      .child(card),
-  )
+      .font(dialog::BODY)
+      .color(p.ink_secondary)
+      .wrap()
+      .w_full(),
+    );
+
+  Some(dialog::dialog(
+    theme,
+    "add-provider",
+    [WIDTH, width],
+    |s| s.adding = None,
+    col()
+      .gap(space::SPACE_4)
+      .child(heading)
+      .child(strip)
+      .child(body)
+      .children(error),
+    [cancel].into_iter().chain(back).chain([next]),
+  ))
 }
 
 fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
