@@ -21,6 +21,8 @@ use {
   uuid::Uuid,
 };
 
+use self::runs::Runs;
+
 pub use self::{
   agent_event::AgentEvent, approval::Approval, approval_id::ApprovalId,
   approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
@@ -140,6 +142,7 @@ mod rules;
 mod run;
 mod run_id;
 mod run_state;
+mod runs;
 mod schedule;
 mod scope;
 mod scope_error;
