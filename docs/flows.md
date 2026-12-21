@@ -1253,7 +1253,8 @@ Behaviour:
 - `reopen-thread {thread}` marks the thread `open` and queues restoring its
   worktree from the kept `mikage/THREAD` branch (`worktree.add`) in one
   commit; the worktree is pending until it is ready, with the branch's
-  committed contents.
+  committed contents. It keeps its base, so the diff still shows the thread's
+  committed work.
 - Reopening an open thread fails with ``thread `ID` is open`` and commits
   nothing; an unknown thread fails with ``thread `ID` not found``.
 
@@ -1263,7 +1264,7 @@ Coverage:
 
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::reopen_thread` (worktree
-  restored with a committed file, `is open`)
+  restored with a committed file and the same base, `is open`)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is open`)
 
 **`thread.rename`** Rename a thread.
@@ -3084,6 +3085,8 @@ Behaviour:
 - See `thread.create` for the path, branch and base. The `worktree_state` moves
   from `adding` to `setup` (per command) to `ready`, or to `failed` with a
   message.
+- A checkout that was cut off, for example by a crash, is thrown away and made
+  again, and a worktree whose directory was deleted by hand can be added again.
 - Git failures are retried (`server.effects`); after the last attempt the state
   is `failed` with the error text, for example `` `git worktree add -b mikage/ID
   PATH` failed: STDERR ``.
@@ -3104,6 +3107,10 @@ created (for example a bare clone), then `t list --json` shows
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::base`
+- `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
+  (a checkout that was cut off)
+- `crates/mikage-orchestration/src/repository.rs::worktree` (a deleted
+  directory; a locked worktree is left alone)
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (an
   automation restores a cleaned worktree)
