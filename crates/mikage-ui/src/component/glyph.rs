@@ -186,6 +186,12 @@ pub(crate) static INBOX: Icon = Icon {
   body: r#"<path d="M14.5 8.5H11L10 10.5H6L5 8.5H1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.7 3.3L1.5 8.5V12.5C1.5 13.05 1.95 13.5 2.5 13.5H13.5C14.05 13.5 14.5 13.05 14.5 12.5V8.5L12.3 3.3C12.13 2.9 11.75 2.5 11.2 2.5H4.8C4.25 2.5 3.87 2.9 3.7 3.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static KEYBOARD: Icon = Icon {
+  name: "mikage-keyboard",
+  view: 24.0,
+  body: r#"<rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 8H6.01M10 8H10.01M14 8H14.01M18 8H18.01M8 12H8.01M12 12H12.01M16 12H16.01M7 16H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static LOCK: Icon = Icon {
   name: "mikage-lock",
   view: 24.0,

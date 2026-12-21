@@ -5,6 +5,7 @@ use {
     add_step::AddStep,
     alert::Alert,
     appearance::Appearance,
+    area::Area,
     automation_action::AutomationAction,
     automation_draft::AutomationDraft,
     automation_filter::AutomationFilter,
@@ -159,6 +160,7 @@ mod add_provider;
 mod add_step;
 mod alert;
 mod appearance;
+mod area;
 mod automation_action;
 mod automation_draft;
 mod automation_filter;

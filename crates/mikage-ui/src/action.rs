@@ -66,6 +66,40 @@ impl Action {
   pub(crate) const COPY_OTHER: [Self; 3] =
     [Self::CopyThreadId, Self::CopyBranch, Self::CopyPath];
 
+  pub(crate) fn area(self) -> Area {
+    match self {
+      Self::ChangeAppearance | Self::OpenAutomations | Self::OpenFolder => {
+        Area::General
+      }
+      Self::FindInThread
+      | Self::Review
+      | Self::ScopeSidebar
+      | Self::ToggleDetails
+      | Self::ToggleGrouping
+      | Self::ToggleInspector
+      | Self::ToggleSidebar
+      | Self::ToggleTerminal => Area::Navigation,
+      Self::ArchiveThread
+      | Self::CopyBranch
+      | Self::CopyOther
+      | Self::CopyPath
+      | Self::CopyThread
+      | Self::CopyThreadId
+      | Self::DeleteThread
+      | Self::ForkThread
+      | Self::NewScratchThread
+      | Self::NewThread
+      | Self::NewThreadIn
+      | Self::OpenEditor
+      | Self::PinThread
+      | Self::RemoveProject
+      | Self::Retry
+      | Self::SettleThread
+      | Self::SnoozeThread
+      | Self::WakeThread => Area::Threads,
+    }
+  }
+
   pub(crate) fn available(self, s: &State) -> bool {
     match self {
       Self::ChangeAppearance
@@ -269,78 +303,71 @@ impl Action {
 
   pub(crate) fn name(self, s: &State) -> String {
     match self {
-      Self::ArchiveThread => {
+      Self::ArchiveThread
         if s
           .thread()
           .and_then(|thread| s.model.threads().get(&thread))
-          .is_some_and(|thread| thread.archived)
-        {
-          "Unarchive thread".into()
-        } else {
-          "Archive thread".into()
-        }
+          .is_some_and(|thread| thread.archived) =>
+      {
+        "Unarchive thread".into()
       }
-      Self::ChangeAppearance => "Change appearance".into(),
-      Self::CopyBranch => "Branch".into(),
-      Self::CopyOther => "Copy other".into(),
-      Self::CopyPath => "Path".into(),
-      Self::CopyThread => "Copy thread".into(),
-      Self::CopyThreadId => "Thread ID".into(),
-      Self::DeleteThread => "Delete thread".into(),
-      Self::FindInThread => "Find in thread".into(),
-      Self::ForkThread => "Fork from last response".into(),
-      Self::NewScratchThread => "New thread without a project".into(),
       Self::NewThread => s
         .project()
         .and_then(|project| s.model.projects().get(&project))
         .map_or_else(
-          || "New thread".into(),
+          || self.title().into(),
           |project| format!("New thread in {}", project.name),
         ),
-      Self::NewThreadIn => "New thread in...".into(),
-      Self::OpenAutomations => "Open automations".into(),
       Self::OpenEditor => s.editors.get(s.editor).map_or_else(
-        || "Open in editor".into(),
+        || self.title().into(),
         |editor| format!("Open in {}", editor.name),
       ),
-      Self::OpenFolder => "Add project".into(),
-      Self::PinThread => {
+      Self::PinThread
         if s
           .thread()
           .and_then(|thread| s.model.threads().get(&thread))
-          .is_some_and(|thread| thread.pinned)
-        {
-          "Unpin thread".into()
-        } else {
-          "Pin thread".into()
-        }
+          .is_some_and(|thread| thread.pinned) =>
+      {
+        "Unpin thread".into()
       }
       Self::RemoveProject => Self::removal(s)
         .and_then(|project| s.model.projects().get(&project))
         .map_or_else(
-          || "Remove project".into(),
+          || self.title().into(),
           |project| format!("Remove project {}", project.name),
         ),
-      Self::Retry => "Retry failed run".into(),
-      Self::Review => "Go to what needs you".into(),
-      Self::ScopeSidebar => "Scope sidebar to a project".into(),
-      Self::SettleThread => {
-        if Self::settled(s).is_some() {
-          "Un-settle thread".into()
-        } else {
-          "Settle thread".into()
-        }
+      Self::SettleThread if Self::settled(s).is_some() => {
+        "Un-settle thread".into()
       }
-      Self::SnoozeThread => "Snooze thread".into(),
-      Self::ToggleDetails => "Toggle thread details".into(),
       Self::ToggleGrouping => match s.grouping {
         Grouping::Flat => "Group sidebar threads by project".into(),
         Grouping::Project => "Ungroup sidebar threads".into(),
       },
-      Self::ToggleInspector => "Toggle diff panel".into(),
-      Self::ToggleSidebar => "Toggle sidebar".into(),
-      Self::ToggleTerminal => "Toggle terminal".into(),
-      Self::WakeThread => "Wake thread".into(),
+      Self::ArchiveThread
+      | Self::ChangeAppearance
+      | Self::CopyBranch
+      | Self::CopyOther
+      | Self::CopyPath
+      | Self::CopyThread
+      | Self::CopyThreadId
+      | Self::DeleteThread
+      | Self::FindInThread
+      | Self::ForkThread
+      | Self::NewScratchThread
+      | Self::NewThreadIn
+      | Self::OpenAutomations
+      | Self::OpenFolder
+      | Self::PinThread
+      | Self::Retry
+      | Self::Review
+      | Self::ScopeSidebar
+      | Self::SettleThread
+      | Self::SnoozeThread
+      | Self::ToggleDetails
+      | Self::ToggleInspector
+      | Self::ToggleSidebar
+      | Self::ToggleTerminal
+      | Self::WakeThread => self.title().into(),
     }
   }
 
@@ -486,6 +513,40 @@ impl Action {
         .get(thread)
         .is_some_and(|thread| thread.state == ThreadState::Closed)
     })
+  }
+
+  pub(crate) fn title(self) -> &'static str {
+    match self {
+      Self::ArchiveThread => "Archive thread",
+      Self::ChangeAppearance => "Change appearance",
+      Self::CopyBranch => "Branch",
+      Self::CopyOther => "Copy other",
+      Self::CopyPath => "Path",
+      Self::CopyThread => "Copy thread",
+      Self::CopyThreadId => "Thread ID",
+      Self::DeleteThread => "Delete thread",
+      Self::FindInThread => "Find in thread",
+      Self::ForkThread => "Fork from last response",
+      Self::NewScratchThread => "New thread without a project",
+      Self::NewThread => "New thread",
+      Self::NewThreadIn => "New thread in...",
+      Self::OpenAutomations => "Open automations",
+      Self::OpenEditor => "Open in editor",
+      Self::OpenFolder => "Add project",
+      Self::PinThread => "Pin thread",
+      Self::RemoveProject => "Remove project",
+      Self::Retry => "Retry failed run",
+      Self::Review => "Go to what needs you",
+      Self::ScopeSidebar => "Scope sidebar to a project",
+      Self::SettleThread => "Settle thread",
+      Self::SnoozeThread => "Snooze thread",
+      Self::ToggleDetails => "Toggle thread details",
+      Self::ToggleGrouping => "Toggle sidebar grouping",
+      Self::ToggleInspector => "Toggle diff panel",
+      Self::ToggleSidebar => "Toggle sidebar",
+      Self::ToggleTerminal => "Toggle terminal",
+      Self::WakeThread => "Wake thread",
+    }
   }
 }
 

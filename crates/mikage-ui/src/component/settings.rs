@@ -198,6 +198,45 @@ pub(crate) fn group(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {
     }))
 }
 
+fn keybindings(theme: &Theme) -> El {
+  let p = theme.palette;
+
+  col().w_full().gap(space::SPACE_3).children(
+    Area::ALL.into_iter().enumerate().flat_map(|(index, area)| {
+      let rows = Action::ALL
+        .into_iter()
+        .filter(|action| action.area() == area && !action.keys().is_empty())
+        .map(|action| {
+          row()
+            .w_full()
+            .px(space::SPACE_4)
+            .py(space::SPACE_3)
+            .gap(space::SPACE_4)
+            .center_y()
+            .label(action.title())
+            .child(
+              text(action.title())
+                .font(NAV_ITEM)
+                .color(p.ink)
+                .grow(1.0)
+                .wrap(),
+            )
+            .child(keycap::keycap(theme, action.keys()))
+        });
+
+      [
+        heading(theme, area.name()).pt(if index == 0 {
+          0.0
+        } else {
+          space::SPACE_4
+        }),
+        group(theme, rows)
+          .key(format!("keybindings-{}", area.name().to_lowercase())),
+      ]
+    }),
+  )
+}
+
 pub(crate) fn heading(theme: &Theme, title: &str) -> El {
   text(title.to_owned())
     .font(HEADING)
@@ -377,6 +416,7 @@ pub(crate) fn settings(
     Pane::Appearance => appearance(s, theme),
     Pane::Archive => triage::archive(s, theme),
     Pane::General => general(s, theme),
+    Pane::Keybindings => keybindings(theme),
     Pane::Providers => providers::providers(s, theme),
     Pane::Threads => threads::threads(s, theme),
   };
