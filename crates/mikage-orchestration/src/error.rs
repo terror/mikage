@@ -388,6 +388,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("`{command}` did not finish within {timeout:?}"))]
+  Timeout {
+    backtrace: Option<Backtrace>,
+    command: String,
+    timeout: Duration,
+  },
   #[snafu(display("reply `{reply}` has no usable title"))]
   TitleInvalid {
     backtrace: Option<Backtrace>,

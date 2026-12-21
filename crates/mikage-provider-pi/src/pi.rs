@@ -101,7 +101,6 @@ impl Pi {
         .args(&harness.args)
         .arg("--version")
         .envs(&harness.env)
-        .kill_on_drop(true)
         .output_shared(),
     )
     .await

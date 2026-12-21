@@ -801,6 +801,7 @@ impl Orchestrator {
 
     let github = GitHub {
       program: &program,
+      timeout: self.0.timing.network,
       worktree,
     };
 
@@ -845,7 +846,7 @@ impl Orchestrator {
 
       self.phase(id, CommitPhase::Pushing)?;
 
-      Repository::push(worktree, &remote).await?;
+      Repository::push(worktree, &remote, self.0.timing.network).await?;
 
       if pr {
         self.pull_request(id, thread, &github).await.map(Some)
@@ -870,7 +871,7 @@ impl Orchestrator {
         .collect(),
       Err(error) => vec![Event::WorktreeCommitFailed {
         commit: Some(commit),
-        message: error.to_string(),
+        message: ErrorChain(&error).to_string(),
         thread: id,
       }],
     })
@@ -2677,13 +2678,17 @@ impl Orchestrator {
           .retry(&claim.id, &error, Timestamp::now() + delay)
           .map_err(Error::from)
       }
-      (Err(error), None) => self.settle(
-        effect.map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
-        Settle::Failed {
-          error,
-          id: claim.id,
-        },
-      ),
+      (Err(error), None) => {
+        eprintln!("error: effect `{}` failed: {error}", claim.effect);
+
+        self.settle(
+          effect.map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
+          Settle::Failed {
+            error,
+            id: claim.id,
+          },
+        )
+      }
     };
 
     if let Err(error) = result {
@@ -11429,6 +11434,67 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn network_timeout() {
+    let fixture = Fixture::new(Timing {
+      network: Duration::from_millis(100),
+      ..Timing::default()
+    });
+
+    fixture.orchestrator.use_gh(
+      Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fake-gh.sh"),
+    );
+
+    let repository = &fixture.repository;
+
+    git(
+      repository,
+      &["remote", "add", "origin", "https://github.com/foo/bar"],
+    );
+
+    for (key, value) in [
+      ("remote.origin.pushurl", "ssh://foo/bar"),
+      ("ssh.variant", "simple"),
+      (
+        "core.sshCommand",
+        "while kill -0 $PPID 2>/dev/null; do sleep 0.1; done; :",
+      ),
+    ] {
+      git(repository, &["config", key, value]);
+    }
+
+    std::fs::write(repository.join(".git/gh-hang"), "").unwrap();
+
+    let (id, thread) = open(&fixture, "foo").await;
+
+    std::fs::write(thread.worktree.join("foo"), "bar\n").unwrap();
+
+    for (command, expected) in [
+      (
+        Command::OpenPullRequest {
+          message: None,
+          thread: id,
+        },
+        "`gh auth status` did not finish within 100ms",
+      ),
+      (
+        Command::Commit {
+          message: Some("foo".into()),
+          push: true,
+          thread: id,
+        },
+        "`git push` did not finish within 100ms",
+      ),
+    ] {
+      assert_eq!(
+        settled(&fixture, id, command).await.commit,
+        Some(CommitState::Failed {
+          message: expected.into(),
+        }),
+      );
+    }
+  }
+
+  #[tokio::test]
   async fn pull_request() {
     let fixture = Fixture::default();
 
@@ -11546,6 +11612,21 @@ mod tests {
         CommitPhase::Pushing,
       ],
     );
+
+    let offline = repository.join(".git/gh-offline");
+
+    std::fs::write(&offline, "").unwrap();
+
+    assert_eq!(
+      settled(&fixture, id, open_pull_request(id)).await.commit,
+      Some(CommitState::Failed {
+        message: "`gh pr view --json number,state,title,url` failed: error \
+                  connecting to api.github.com"
+          .into(),
+      }),
+    );
+
+    std::fs::remove_file(offline).unwrap();
 
     for (url, gh, expected) in [
       (
