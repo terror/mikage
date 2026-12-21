@@ -129,7 +129,10 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
         .variant(ButtonVariant::Outline)
         .build(theme)
         .on_press(move |s: &mut State| {
-          s.confirming = Some((harness.clone(), ProviderAction::Reset));
+          s.dialog = Some(Dialog::Confirm(Confirm::Provider {
+            action: ProviderAction::Reset,
+            harness: harness.clone(),
+          }));
         })
     })
   } else {
@@ -141,7 +144,10 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
         .variant(ButtonVariant::Danger)
         .build(theme)
         .on_press(move |s: &mut State| {
-          s.confirming = Some((harness.clone(), ProviderAction::Remove));
+          s.dialog = Some(Dialog::Confirm(Confirm::Provider {
+            action: ProviderAction::Remove,
+            harness: harness.clone(),
+          }));
         }),
     )
   };
@@ -306,36 +312,6 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
     ))
     .children(save)
     .child(models(s, theme, &harness))
-}
-
-pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
-  let (harness, action) = s.confirming.as_ref()?;
-
-  let label = s.label(harness);
-
-  let (title, description, button) = match action {
-    ProviderAction::Remove => (
-      format!("Remove the {label} provider?"),
-      "Its saved settings, including its binary path, arguments and \
-       variables, are removed. Threads that used it keep their history.",
-      "Remove",
-    ),
-    ProviderAction::Reset => (
-      format!("Reset the {label} provider to its defaults?"),
-      "Its label, binary path, arguments, variables and model preferences \
-       return to the built-in ones.",
-      "Reset",
-    ),
-  };
-
-  Some(dialog::confirm(
-    theme,
-    "instance",
-    [480.0, width],
-    (&title, description, button),
-    |s| s.confirming = None,
-    |s, _| s.confirm_provider(),
-  ))
 }
 
 pub(crate) fn fields<L>(

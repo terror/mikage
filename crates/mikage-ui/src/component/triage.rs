@@ -127,85 +127,10 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
         "Delete",
       )
       .radius(radius::MD)
-      .on_press(move |s: &mut State| s.deleting = Some(id)),
+      .on_press(move |s: &mut State| {
+        s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(id)));
+      }),
     )
-}
-
-pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
-  let id = s.deleting?;
-
-  let thread = s.model.threads().get(&id)?;
-
-  Some(dialog::confirm(
-    theme,
-    "delete",
-    [dialog::CONFIRM, width],
-    (
-      &format!(
-        "Delete thread \u{201c}{}\u{201d}?",
-        line::flatten(&thread.title)
-      ),
-      "This permanently clears conversation history for this thread.",
-      "Confirm",
-    ),
-    |s| s.deleting = None,
-    |s, _| s.confirm_delete(),
-  ))
-}
-
-pub(crate) fn confirm_remove(
-  s: &State,
-  theme: &Theme,
-  width: f32,
-) -> Option<El> {
-  let id = s.removing?;
-
-  let project = s.model.projects().get(&id)?;
-
-  let threads = s
-    .model
-    .threads()
-    .values()
-    .filter(|thread| thread.project == id)
-    .count();
-
-  let name = &project.name;
-
-  let (title, deleted) = match threads {
-    0 => (
-      format!("Remove project \u{201c}{name}\u{201d}?"),
-      "Its automations are deleted.",
-    ),
-    1 => (
-      format!("Remove project \u{201c}{name}\u{201d} and delete its 1 thread?"),
-      "That thread, its worktree and the project's automations are deleted.",
-    ),
-    _ => (
-      format!(
-        "Remove project \u{201c}{name}\u{201d} and delete its {threads} threads?"
-      ),
-      "Those threads, their worktrees and the project's automations are \
-       deleted.",
-    ),
-  };
-
-  Some(dialog::confirm(
-    theme,
-    "remove",
-    [dialog::CONFIRM, width],
-    (
-      &title,
-      &format!(
-        "Path: {}. {deleted} Worktrees with uncommitted changes are kept, and \
-         the files in the project folder stay on disk. This action cannot be \
-         undone.",
-        project.root,
-      ),
-      "Remove",
-    ),
-    |s| s.removing = None,
-    |s, _| s.confirm_remove(),
-  ))
 }
 
 pub(crate) fn snooze(picked: &str) -> Option<Timestamp> {

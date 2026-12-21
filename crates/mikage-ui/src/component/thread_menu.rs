@@ -143,7 +143,9 @@ pub(crate) fn pick(
       }
     }
     "archive" => s.archive(id),
-    "delete" => s.deleting = Some(id),
+    "delete" => {
+      s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(id)));
+    }
     "pin" => s.pin(id),
     "rename" => s.rename(id, place, tx),
     "settle" => s.close(id),

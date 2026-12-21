@@ -6,42 +6,165 @@ pub(crate) const CONFIRM: f32 = 448.0;
 
 pub(crate) const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
 
-pub(crate) fn cancel(theme: &Theme, key: &str, cancel: fn(&mut State)) -> El {
+pub(crate) fn cancel(theme: &Theme, key: &str) -> El {
   Button::new(format!("{key}-cancel"), "Cancel")
     .variant(ButtonVariant::Outline)
     .build(theme)
-    .on_press(move |s: &mut State| cancel(s))
+    .on_press(|s: &mut State| s.dialog = None)
 }
 
-pub(crate) fn confirm(
+fn confirm(
+  s: &State,
   theme: &Theme,
-  key: &str,
-  width: [f32; 2],
-  (title, body, action): (&str, &str, &str),
-  cancel: fn(&mut State),
-  confirm: fn(&mut State, &mut Tx),
-) -> El {
-  dialog(
+  window: f32,
+  confirm: &Confirm,
+) -> Option<El> {
+  let (key, width, title, body, action) = match confirm {
+    Confirm::CloseTerminal(id) => {
+      s.drawer()?.terminal(*id)?;
+
+      (
+        "close-terminal",
+        CONFIRM,
+        format!("Close terminal \u{201c}Terminal {id}\u{201d}?"),
+        "This stops the running process and clears its history.".to_owned(),
+        "Confirm",
+      )
+    }
+    Confirm::DeleteThread(id) => (
+      "delete",
+      CONFIRM,
+      format!(
+        "Delete thread \u{201c}{}\u{201d}?",
+        line::flatten(&s.model.threads().get(id)?.title)
+      ),
+      "This permanently clears conversation history for this thread."
+        .to_owned(),
+      "Confirm",
+    ),
+    Confirm::Provider { action, harness } => {
+      let label = s.label(harness);
+
+      let (title, body, action) = match action {
+        ProviderAction::Remove => (
+          format!("Remove the {label} provider?"),
+          "Its saved settings, including its binary path, arguments and \
+           variables, are removed. Threads that used it keep their history.",
+          "Remove",
+        ),
+        ProviderAction::Reset => (
+          format!("Reset the {label} provider to its defaults?"),
+          "Its label, binary path, arguments, variables and model \
+           preferences return to the built-in ones.",
+          "Reset",
+        ),
+      };
+
+      ("instance", 480.0, title, body.to_owned(), action)
+    }
+    Confirm::RemoveProject(id) => {
+      let project = s.model.projects().get(id)?;
+
+      let threads = s
+        .model
+        .threads()
+        .values()
+        .filter(|thread| thread.project == *id)
+        .count();
+
+      let name = &project.name;
+
+      let (title, deleted) = match threads {
+        0 => (
+          format!("Remove project \u{201c}{name}\u{201d}?"),
+          "Its automations are deleted.",
+        ),
+        1 => (
+          format!(
+            "Remove project \u{201c}{name}\u{201d} and delete its 1 thread?"
+          ),
+          "That thread, its worktree and the project's automations are \
+           deleted.",
+        ),
+        _ => (
+          format!(
+            "Remove project \u{201c}{name}\u{201d} and delete its {threads} \
+             threads?"
+          ),
+          "Those threads, their worktrees and the project's automations are \
+           deleted.",
+        ),
+      };
+
+      (
+        "remove",
+        CONFIRM,
+        title,
+        format!(
+          "Path: {}. {deleted} Worktrees with uncommitted changes are kept, \
+           and the files in the project folder stay on disk. This action \
+           cannot be undone.",
+          project.root,
+        ),
+        "Remove",
+      )
+    }
+  };
+
+  let confirm = confirm.clone();
+
+  Some(shell(
     theme,
     key,
-    width,
-    cancel,
-    heading(theme, title, body),
+    [width, window],
+    heading(theme, &title, &body),
     [
-      self::cancel(theme, key, cancel),
+      cancel(theme, key),
       Button::new(format!("{key}-confirm"), action)
         .variant(ButtonVariant::Danger)
         .build(theme)
-        .on_press(move |s: &mut State, tx: &mut Tx| confirm(s, tx)),
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+          s.confirm(confirm.clone(), tx);
+        }),
     ],
-  )
+  ))
 }
 
-pub(crate) fn dialog(
+pub(crate) fn dialog(s: &State, theme: &Theme, window: f32) -> Option<El> {
+  match s.dialog.as_ref()? {
+    Dialog::AddProvider(adding) => {
+      Some(adding::adding(s, theme, window, adding))
+    }
+    Dialog::Confirm(confirm) => self::confirm(s, theme, window, confirm),
+    Dialog::Rewind(run) => rewind::rewind(s, theme, window, *run),
+  }
+}
+
+pub(crate) fn heading(theme: &Theme, title: &str, body: &str) -> El {
+  let p = theme.palette;
+
+  col()
+    .gap(space::SPACE_2)
+    .child(
+      text(title.to_owned())
+        .font(TITLE)
+        .color(p.ink)
+        .wrap_anywhere()
+        .w_full(),
+    )
+    .child(
+      text(body.to_owned())
+        .font(BODY)
+        .color(p.ink_secondary)
+        .wrap()
+        .w_full(),
+    )
+}
+
+pub(crate) fn shell(
   theme: &Theme,
   key: &str,
   [width, window]: [f32; 2],
-  cancel: fn(&mut State),
   content: El,
   buttons: impl IntoIterator<Item = El>,
 ) -> El {
@@ -79,28 +202,7 @@ pub(crate) fn dialog(
         .key(format!("{key}-scrim"))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(p.scrim)
-        .on_press(move |s: &mut State| cancel(s)),
+        .on_press(|s: &mut State| s.dialog = None),
     )
     .child(card)
-}
-
-pub(crate) fn heading(theme: &Theme, title: &str, body: &str) -> El {
-  let p = theme.palette;
-
-  col()
-    .gap(space::SPACE_2)
-    .child(
-      text(title.to_owned())
-        .font(TITLE)
-        .color(p.ink)
-        .wrap_anywhere()
-        .w_full(),
-    )
-    .child(
-      text(body.to_owned())
-        .font(BODY)
-        .color(p.ink_secondary)
-        .wrap()
-        .w_full(),
-    )
 }

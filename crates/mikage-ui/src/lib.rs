@@ -17,16 +17,18 @@ use {
     cell::Cell,
     completion::Completion,
     component::{
-      activity::Activity, adding, automations, banner, block::Block,
-      button::Button, button_size::ButtonSize, button_variant::ButtonVariant,
-      call::Call, change::Change, composer, count::Count, detail::Detail,
-      details, elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
+      activity::Activity, automations, banner, block::Block, button::Button,
+      button_size::ButtonSize, button_variant::ButtonVariant, call::Call,
+      change::Change, composer, count::Count, detail::Detail, details,
+      elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
       layout::Layout, loading, palette, part::Part, permission::Permission,
-      provider, rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
-      status::Status, step::Step, tally::Tally, terminals, transcript, triage,
-      usage, work_kind::WorkKind,
+      send_state::SendState, settings, sidebar, stamp::Stamp, status::Status,
+      step::Step, tally::Tally, terminals, transcript, usage,
+      work_kind::WorkKind,
     },
+    confirm::Confirm,
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
+    dialog::Dialog,
     diff_panel::DiffPanel,
     divider::Divider,
     draft::Draft,
@@ -190,7 +192,9 @@ mod completion;
 mod component;
 #[cfg(not(target_arch = "wasm32"))]
 mod config_file;
+mod confirm;
 mod demo;
+mod dialog;
 mod diff_panel;
 mod divider;
 mod draft;

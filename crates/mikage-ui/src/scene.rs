@@ -560,7 +560,9 @@ pub(crate) fn defaults(s: &mut State) {
 
 pub(crate) fn delete_confirm(s: &mut State) {
   demo(s);
-  s.deleting = s.thread();
+  s.dialog = s
+    .thread()
+    .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
 }
 
 pub(crate) fn demo(s: &mut State) {
@@ -1228,7 +1230,8 @@ pub(crate) fn readme(s: &mut State) {
 
 pub(crate) fn remove_confirm(s: &mut State) {
   demo(s);
-  s.removing = named(s, "site");
+  s.dialog = named(s, "site")
+    .map(|project| Dialog::Confirm(Confirm::RemoveProject(project)));
 }
 
 pub(crate) fn rewind(s: &mut State) {
@@ -1236,7 +1239,11 @@ pub(crate) fn rewind(s: &mut State) {
 
   s.select(Selection::Thread(demo.failed));
 
-  s.rewinding = s.model.runs_of(demo.failed).next().map(|(id, _)| id);
+  s.dialog = s
+    .model
+    .runs_of(demo.failed)
+    .next()
+    .map(|(id, _)| Dialog::Rewind(id));
 }
 
 fn probe(
@@ -2328,7 +2335,9 @@ pub(crate) fn terminal(s: &mut State) {
 pub(crate) fn terminal_close(s: &mut State) {
   terminal(s);
 
-  s.closing = s.drawer().map(|drawer| drawer.active);
+  s.dialog = s
+    .drawer()
+    .map(|drawer| Dialog::Confirm(Confirm::CloseTerminal(drawer.active)));
 }
 
 pub(crate) fn terminal_scrollback(s: &mut State) {

@@ -97,24 +97,6 @@ fn covered(s: &State) -> bool {
     || (s.narrow && s.sheet == Visibility::Shown)
 }
 
-fn dialog(s: &State) -> bool {
-  s.adding.is_some()
-    || s.closing.is_some()
-    || s.confirming.is_some()
-    || s.deleting.is_some()
-    || s.removing.is_some()
-    || s.rewinding.is_some()
-}
-
-fn dismiss(s: &mut State) -> bool {
-  s.removing.take().is_some()
-    || s.deleting.take().is_some()
-    || s.closing.take().is_some()
-    || s.confirming.take().is_some()
-    || s.adding.take().is_some()
-    || s.rewinding.take().is_some()
-}
-
 fn divider(
   theme: &Theme,
   key: &str,
@@ -233,8 +215,8 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   let mods = event.mods;
 
-  if dialog(s) {
-    return event.key == Key::Escape && dismiss(s);
+  if s.dialog.is_some() {
+    return event.key == Key::Escape && s.dialog.take().is_some();
   }
 
   if s.palette == Visibility::Shown && !mods.alt && !mods.shift {
@@ -526,12 +508,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       cx.window_width(),
       cx.window_height(),
     ))
-    .children(rewind::rewind(s, theme, cx.window_width()))
-    .children(adding::adding(s, theme, cx.window_width()))
-    .children(provider::confirm(s, theme, cx.window_width()))
-    .children(terminals::confirm(s, theme, cx.window_width()))
-    .children(triage::confirm(s, theme, cx.window_width()))
-    .children(triage::confirm_remove(s, theme, cx.window_width()))
+    .children(component::dialog::dialog(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
     .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
 }
@@ -715,6 +692,7 @@ mod tests {
   use {
     super::*,
     rune::{Env, Mods, PopupEntry, Runtime},
+    std::assert_matches,
   };
 
   #[test]
@@ -978,20 +956,8 @@ mod tests {
     }
 
     case(
-      |state| state.closing = Some(0),
-      |state| state.closing.is_none() && state.settings.is_some(),
-    );
-    case(
-      |state| state.deleting = state.thread(),
-      |state| state.deleting.is_none() && state.settings.is_some(),
-    );
-    case(
-      |state| state.removing = state.project(),
-      |state| state.removing.is_none() && state.settings.is_some(),
-    );
-    case(
-      |state| state.rewinding = Some(RunId::generate()),
-      |state| state.rewinding.is_none() && state.settings.is_some(),
+      |state| state.dialog = Some(Dialog::Rewind(RunId::generate())),
+      |state| state.dialog.is_none() && state.settings.is_some(),
     );
     case(
       |state| state.usage = Some(UsageView::default()),
@@ -1107,9 +1073,9 @@ mod tests {
 
     press(&mut runtime, "picker-add-provider");
 
-    assert!(runtime.state.adding.is_some());
+    assert_matches!(runtime.state.dialog, Some(Dialog::AddProvider(_)));
 
-    runtime.state.adding = None;
+    runtime.state.dialog = None;
 
     runtime.state.settings = None;
 
@@ -2740,34 +2706,34 @@ mod tests {
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
-    assert_eq!(runtime.state.closing, None);
+    assert!(runtime.state.dialog.is_none());
 
     runtime.frame(1.0 / 60.0);
+
+    let ask = |s: &mut State| {
+      s.dialog = Some(Dialog::Confirm(Confirm::CloseTerminal(1)));
+    };
 
     for (button, expected) in [
       ("close-terminal-cancel", Some(vec![1])),
       ("close-terminal-confirm", None),
     ] {
-      runtime.update(|s, _| s.closing = Some(1));
+      runtime.update(|s, _| ask(s));
 
       runtime.frame(1.0 / 60.0);
 
       press(&mut runtime, button);
 
-      assert_eq!(
-        (
-          runtime.state.closing,
-          runtime.state.drawer().map(Drawer::ids)
-        ),
-        (None, expected),
-      );
+      assert!(runtime.state.dialog.is_none());
+
+      assert_eq!(runtime.state.drawer().map(Drawer::ids), expected);
     }
 
-    runtime.state.closing = Some(1);
+    ask(&mut runtime.state);
 
     runtime.state.poll(0.0, &mut Tx::default());
 
-    assert_eq!(runtime.state.closing, None);
+    assert!(runtime.state.dialog.is_none());
   }
 
   #[test]
