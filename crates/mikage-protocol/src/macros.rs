@@ -1,5 +1,8 @@
 macro_rules! id {
   ($name:ident) => {
+    id!($name {});
+  };
+  ($name:ident { $($methods:tt)* }) => {
     #[derive(
       Clone,
       Copy,
@@ -16,6 +19,8 @@ macro_rules! id {
     pub struct $name(Uuid);
 
     impl $name {
+      $($methods)*
+
       pub fn generate() -> Self {
         Self(Uuid::now_v7())
       }

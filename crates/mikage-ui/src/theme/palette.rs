@@ -8,6 +8,13 @@ macro_rules! palette {
     }
 
     impl Palette {
+      pub(crate) fn get(dark: bool) -> &'static Self {
+        static DARK: OnceLock<Palette> = OnceLock::new();
+        static LIGHT: OnceLock<Palette> = OnceLock::new();
+
+        (if dark { &DARK } else { &LIGHT }).get_or_init(|| Self::new(dark))
+      }
+
       fn new(dark: bool) -> Self {
         Self {
           $($field: $swatch.resolve(dark),)*
@@ -56,13 +63,4 @@ palette! {
   surface_raised: color::SURFACE_RAISED,
   surface_recessed: color::SURFACE_RECESSED,
   surface_soft: color::SURFACE_SOFT,
-}
-
-impl Palette {
-  pub(crate) fn get(dark: bool) -> &'static Self {
-    static DARK: OnceLock<Palette> = OnceLock::new();
-    static LIGHT: OnceLock<Palette> = OnceLock::new();
-
-    (if dark { &DARK } else { &LIGHT }).get_or_init(|| Self::new(dark))
-  }
 }
