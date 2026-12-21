@@ -1,7 +1,8 @@
 use {
   self::{
-    acp_session::AcpSession, envelope::Envelope, one_shot::OneShot,
-    pending::Pending, pump::Pump, throwaway::Throwaway, writer::Writer,
+    acp_session::AcpSession, damaged::Damaged, envelope::Envelope,
+    one_shot::OneShot, pending::Pending, pump::Pump, throwaway::Throwaway,
+    writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -20,14 +21,17 @@ use {
     Mcp, OpenSession, Opened, ProcessGroup, ProviderEvent, Session, SpawnExt,
     TextCommand, TurnInput, TurnOutcome, Worker, command_line,
   },
-  serde::{Deserialize, Serialize, de::DeserializeOwned},
+  serde::{
+    Deserialize, Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+  },
   serde_json::Value,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     fs::{self, File},
-    io,
+    io, mem,
     pin::Pin,
     process::{ExitStatus, Stdio},
     string::FromUtf8Error,
@@ -61,6 +65,7 @@ mod agent;
 mod answer;
 mod client;
 mod connection;
+mod damaged;
 mod envelope;
 mod error;
 mod inbox;

@@ -63,7 +63,8 @@ Verification layers
 `tests/fake-agent.sh` is the one fake ACP agent every layer uses: `Fixture`
 and the ACP adapter tests run it with `sh -c`, and the e2e and UI layers point
 harnesses at it. It answers `initialize`, `session/new` (reporting a `select`
-option `foo` with values `foo` and `baz`), `session/load`,
+option `foo` with values `foo` and `baz`), `session/load` (replaying a message
+`history` and the slash command `foo`),
 `session/set_config_option` and `session/cancel`, and logs each method it
 receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `FAKE_AGENT_ERROR` makes `session/new` fail with that error, and
@@ -85,6 +86,7 @@ word of the prompt picks what it does:
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
 | `hang` | starts `sleep 60` in the background, message `hang PID CHILD` with both process ids, then waits for the child without reading its input |
 | `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
+| `late` | message `late`, then on `session/cancel` asks permission `bar`; ends `cancelled` once declined |
 | `expire` | permission `bar`, then `end_turn` without waiting |
 | `tool` | writes `bar` to `foo` in its working directory, reports an edit tool call with the diff, `end_turn` |
 | `steps` | three finished read tool calls (`Read foo`, `Read bar`, `Read baz`), message `foo`, one more (`Read qux`), `end_turn` |
@@ -2283,6 +2285,15 @@ Behaviour:
   and `.webp` files go as base64 `image` blocks when the agent advertises
   `promptCapabilities.image`; every other file, and images otherwise, go as
   `resource_link` blocks (`file://PATH`), which every ACP agent accepts.
+- Stopping a run answers the agent's open permission requests, and any it sends
+  before the turn ends, with `cancelled`.
+- A line that does not parse is logged and skipped. If it answers a request,
+  that request fails with `Parse error`, so a turn never waits for a reply that
+  was lost.
+- An agent that answers a prompt and exits at once still completes the turn.
+- Loading a session skips the history the agent replays but keeps the slash
+  commands it reports. A session that cannot be loaded is logged, and a new one
+  starts in its place.
 
 Verify: a fake agent that logs its `session/new` and first `session/prompt`
 lines.
@@ -2293,7 +2304,11 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::instructions`
 - `crates/mikage-provider-acp/src/acp.rs::connect`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-acp/src/acp.rs::interrupt`
+- `crates/mikage-provider-acp/src/acp.rs::resume`
+- `crates/mikage-provider-acp/src/acp_session.rs::answer_then_exit`
 - `crates/mikage-provider-acp/src/acp_session.rs::block`
+- `crates/mikage-provider-acp/src/client.rs::bad_line`
 - `tests/thread.rs::attach` (the fake agent's `link` scenario echoes the
   `resource_link` URI)
 - `crates/mikage-provider-acp/src/client.rs::unknown_request`

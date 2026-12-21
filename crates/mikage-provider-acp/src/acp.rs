@@ -268,19 +268,32 @@ impl Acp {
       .collect::<Vec<v1::McpServer>>();
 
     let loaded = match request.resume {
-      Some(resume) if capabilities.contains(Capability::LoadSession) => agent
-        .client
-        .request(
-          v1::LoadSessionRequest::new(resume.clone(), request.cwd.clone())
-            .mcp_servers(servers.clone()),
-        )
-        .await
-        .ok()
-        .map(|response| (resume, response.config_options, response.modes)),
+      Some(resume) if capabilities.contains(Capability::LoadSession) => {
+        match agent
+          .client
+          .request(
+            v1::LoadSessionRequest::new(resume.clone(), request.cwd.clone())
+              .mcp_servers(servers.clone()),
+          )
+          .await
+        {
+          Ok(response) => {
+            Some((resume, response.config_options, response.modes))
+          }
+          Err(error) => {
+            eprintln!(
+              "error: failed to load session `{resume}`: {}",
+              ErrorChain(&error),
+            );
+
+            None
+          }
+        }
+      }
       _ => None,
     };
 
-    agent.inbox.drain();
+    agent.inbox.skip_history();
 
     let resumed = loaded.is_some();
 
@@ -513,21 +526,28 @@ mod tests {
     fake("FAKE_AGENT_INITIALIZE", result)
   }
 
+  fn open(dir: &TempDir, harness: Harness) -> OpenSession {
+    OpenSession {
+      cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
+      harness,
+      log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+      mcp: None,
+      resume: None,
+    }
+  }
+
   #[tokio::test]
   async fn conformance() {
     let dir = TempDir::new().unwrap();
 
     mikage_provider::conformance(
       &Acp,
-      OpenSession {
-        cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
-        harness: initialize(
+      open(
+        &dir,
+        initialize(
           r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
         ),
-        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
-        mcp: None,
-        resume: None,
-      },
+      ),
     )
     .await;
   }
@@ -757,6 +777,60 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn interrupt() {
+    let dir = TempDir::new().unwrap();
+
+    let Opened {
+      mut events,
+      session,
+      ..
+    } = Acp
+      .open(open(&dir, initialize(r#"{"protocolVersion":1}"#)))
+      .await
+      .unwrap();
+
+    let run = RunId::generate();
+
+    session.start_turn(TurnInput::new(run, "ask")).unwrap();
+
+    events.recv().await.unwrap();
+
+    let ProviderEvent::RequestOpened { request, .. } =
+      events.recv().await.unwrap()
+    else {
+      panic!("expected a request");
+    };
+
+    session.interrupt(run).unwrap();
+
+    let ended = |run| ProviderEvent::TurnEnded {
+      outcome: TurnOutcome::cancelled(),
+      run,
+    };
+
+    assert_eq!(events.recv().await.unwrap(), ended(run));
+
+    assert_eq!(
+      session
+        .respond(request, ApprovalResponse::Declined)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("request `{request}` is not open"),
+    );
+
+    let run = RunId::generate();
+
+    session.start_turn(TurnInput::new(run, "late")).unwrap();
+
+    events.recv().await.unwrap();
+
+    session.interrupt(run).unwrap();
+
+    assert_eq!(events.recv().await.unwrap(), ended(run));
+  }
+
+  #[tokio::test]
   async fn modes() {
     let dir = TempDir::new().unwrap();
 
@@ -783,16 +857,10 @@ mod tests {
       session,
       ..
     } = Acp
-      .open(OpenSession {
-        cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
-        harness: fake(
+      .open(open(&dir, fake(
           "FAKE_AGENT_MODES",
           r#"{"currentModeId":"foo","availableModes":[{"id":"foo","name":"Foo"},{"id":"baz","name":"Baz"}]}"#,
-        ),
-        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
-        mcp: None,
-        resume: None,
-      })
+        )))
       .await
       .unwrap();
 
@@ -1002,6 +1070,35 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn resume() {
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Acp
+      .open(OpenSession {
+        resume: Some("foo".into()),
+        ..open(
+          &dir,
+          initialize(
+            r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
+          ),
+        )
+      })
+      .await
+      .unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::Commands {
+        commands: vec![SlashCommand {
+          description: "bar".into(),
+          hint: None,
+          name: "foo".into(),
+        }],
+      },
+    );
+  }
+
+  #[tokio::test]
   async fn usage() {
     let dir = TempDir::new().unwrap();
 
@@ -1010,13 +1107,7 @@ mod tests {
       session,
       ..
     } = Acp
-      .open(OpenSession {
-        cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
-        harness: fake("FAKE_AGENT_CATEGORY", ""),
-        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
-        mcp: None,
-        resume: None,
-      })
+      .open(open(&dir, fake("FAKE_AGENT_CATEGORY", "")))
       .await
       .unwrap();
 

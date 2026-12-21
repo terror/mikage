@@ -72,6 +72,22 @@ impl Pump {
     self.end_turn(run, outcome);
   }
 
+  async fn closed(&mut self) {
+    if self.pending.is_none() {
+      return;
+    }
+
+    let result = tokio::select! {
+      biased;
+      result = Self::answer(&mut self.pending) => result,
+      () = std::future::ready(()) => return,
+    };
+
+    if !matches!(result, Err(Error::ConnectionClosed { .. })) {
+      self.answered(result);
+    }
+  }
+
   fn end_turn(&self, run: RunId, outcome: TurnOutcome) {
     self
       .events
@@ -90,22 +106,44 @@ impl Pump {
   }
 
   fn interrupt(&mut self, run: RunId) {
-    if self
+    self.interrupted = Some(run);
+
+    if !self.interrupting() {
+      return;
+    }
+
+    let permissions = mem::take(&mut *self.permissions.lock().unwrap());
+
+    let client = self.agent.client.clone();
+
+    let notification = v1::CancelNotification::new(self.acp.clone());
+
+    tokio::spawn(async move {
+      for permission in permissions.into_values() {
+        permission
+          .respond(v1::RequestPermissionOutcome::Cancelled)
+          .await
+          .ok();
+      }
+
+      client.notify(notification).await
+    });
+  }
+
+  fn interrupting(&self) -> bool {
+    self
       .pending
       .as_ref()
-      .is_some_and(|(current, _)| *current == run)
-    {
-      let client = self.agent.client.clone();
-
-      let notification = v1::CancelNotification::new(self.acp.clone());
-
-      tokio::spawn(async move { client.notify(notification).await });
-    } else {
-      self.interrupted = Some(run);
-    }
+      .is_some_and(|(run, _)| self.interrupted == Some(*run))
   }
 
   fn permission(&self, permission: Permission) {
+    if self.interrupting() {
+      tokio::spawn(permission.respond(v1::RequestPermissionOutcome::Cancelled));
+
+      return;
+    }
+
     let request = ApprovalId::generate();
 
     let fields = permission.request.tool_call.fields.clone();
@@ -149,7 +187,10 @@ impl Pump {
               .ok();
           }
           Some(Incoming::Update(notification)) => self.update(notification),
-          None => break,
+          None => {
+            self.closed().await;
+            break;
+          }
         },
         result = Self::answer(&mut self.pending),
           if self.pending.is_some() => self.answered(result),
