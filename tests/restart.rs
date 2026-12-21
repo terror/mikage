@@ -133,6 +133,7 @@ fn watch() {
         &["at", "sequence"],
       )
     })
+    .filter(|event| event["event"]["type"] != "harness-probed")
     .collect::<Vec<Value>>();
 
   assert!(watch.wait().unwrap().success());

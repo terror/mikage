@@ -24,8 +24,7 @@ impl Status {
     }
 
     if state
-      .runs_of(thread)
-      .next_back()
+      .last_run(thread)
       .is_some_and(|(_, run)| matches!(run.state, RunState::Failed { .. }))
     {
       return Self::Failed;
