@@ -74,6 +74,11 @@ while IFS= read -r line; do
           settled false
           ;;
         *'"message":"model"'*) chunk "$model"; settled false ;;
+        *'"message":"usage"'*)
+          chunk bar
+          printf '{"type":"message_end","message":{"role":"assistant","model":"%s","stopReason":"stop","usage":{"input":2,"output":4,"cacheRead":8,"cacheWrite":16,"reasoning":1,"totalTokens":30,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0.5}}}}\n' "$model"
+          settled false
+          ;;
         *'"message":"wait"'*) chunk wait ;;
         *) chunk bar; settled false ;;
       esac

@@ -1000,4 +1000,70 @@ mod tests {
       "unsupported protocol version `0`",
     );
   }
+
+  #[tokio::test]
+  async fn usage() {
+    let dir = TempDir::new().unwrap();
+
+    let Opened {
+      mut events,
+      session,
+      ..
+    } = Acp
+      .open(OpenSession {
+        cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
+        harness: fake("FAKE_AGENT_CATEGORY", ""),
+        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+        mcp: None,
+        resume: None,
+      })
+      .await
+      .unwrap();
+
+    for (text, cost) in [
+      ("usage 0.5", Some(0.5)),
+      ("usage 0.75", Some(0.25)),
+      ("usage 0.5", Some(0.5)),
+      ("usage", None),
+    ] {
+      let run = RunId::generate();
+
+      session.start_turn(TurnInput::new(run, text)).unwrap();
+
+      let mut used = Vec::new();
+
+      loop {
+        match events.recv().await.unwrap() {
+          ProviderEvent::TurnEnded { .. } => break,
+          ProviderEvent::Used { run, usage } => used.push((run, usage)),
+          _ => {}
+        }
+      }
+
+      assert_eq!(
+        used,
+        [(
+          run,
+          Usage {
+            context: Some(ContextWindow {
+              size: 200_000,
+              used: 53_000,
+            }),
+            cost: cost.map(|amount| Cost {
+              amount,
+              currency: "USD".into(),
+            }),
+            model: Some("foo".into()),
+            tokens: Tokens {
+              cache_read: 8,
+              cache_write: 16,
+              input: 2,
+              output: 4,
+              reasoning: 0,
+            },
+          },
+        )],
+      );
+    }
+  }
 }

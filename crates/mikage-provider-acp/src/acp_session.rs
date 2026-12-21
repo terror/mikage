@@ -44,7 +44,10 @@ impl AcpSession {
       Pump {
         acp: acp.clone(),
         agent,
+        billed: None,
+        context: None,
         controls,
+        cost: None,
         events,
         images,
         instructions,

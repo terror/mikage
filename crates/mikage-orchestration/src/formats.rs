@@ -2,8 +2,9 @@ use {
   super::*,
   mikage_protocol::{
     ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, ConfigOption,
-    ConfigValue, PlanEntry, PlanStatus, Scope, SettingValue, SlashCommand,
-    StopReason, Support, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
+    ConfigValue, ContextWindow, Cost, PlanEntry, PlanStatus, Scope,
+    SettingValue, SlashCommand, StopReason, Support, Tokens, ToolCallStatus,
+    ToolContent, ToolDetail, ToolKind, Usage,
   },
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
 };
@@ -458,6 +459,30 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
   );
 
   events.extend([
+    Event::UsageRecorded {
+      at: Timestamp::from(1),
+      run: id(9),
+      usage: Usage {
+        context: Some(ContextWindow { size: 2, used: 1 }),
+        cost: Some(Cost {
+          amount: 0.5,
+          currency: "USD".into(),
+        }),
+        model: Some("foo".into()),
+        tokens: Tokens {
+          cache_read: 1,
+          cache_write: 2,
+          input: 3,
+          output: 4,
+          reasoning: 5,
+        },
+      },
+    },
+    Event::UsageRecorded {
+      at: Timestamp::from(2),
+      run: id(9),
+      usage: Usage::default(),
+    },
     Event::ThreadViewed { run: id(9), thread },
     Event::ThreadRewound { run: id(9), thread },
     Event::ThreadForked {

@@ -81,7 +81,7 @@ field() {
 
 finish() {
   if [ -n "$prompt" ]; then
-    reply "$prompt" "{\"stopReason\":\"$1\"}"
+    reply "$prompt" "{\"stopReason\":\"$1\"${2-}}"
     prompt=
   fi
 }
@@ -182,6 +182,14 @@ start() {
       update "{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"foo\",\"title\":\"Write foo\",\"kind\":\"edit\",\"status\":\"in_progress\",\"locations\":[{\"path\":\"$cwd/foo\"}],\"content\":[{\"type\":\"diff\",\"path\":\"$cwd/foo\",\"oldText\":null,\"newText\":\"bar\\n\"}]}"
       update '{"sessionUpdate":"tool_call_update","toolCallId":"foo","status":"completed"}'
       finish end_turn
+      ;;
+    usage)
+      update '{"sessionUpdate":"usage_update","used":53000,"size":200000}'
+      if [ -n "$argument" ]; then
+        update "{\"sessionUpdate\":\"usage_update\",\"used\":53000,\"size\":200000,\"cost\":{\"amount\":$argument,\"currency\":\"USD\"}}"
+      fi
+      chunk bar
+      finish end_turn ',"usage":{"inputTokens":2,"outputTokens":4,"cachedReadTokens":8,"cachedWriteTokens":16,"totalTokens":30},"_meta":{"quota":{"model_usage":[{"model":"foo","token_count":{"totalTokens":30}}]}}'
       ;;
     wait)
       chunk wait

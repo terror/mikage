@@ -10,20 +10,20 @@ use {
     get_commands::GetCommands, get_last_assistant_text::GetLastAssistantText,
     get_state::GetState, image::Image, last_assistant_text::LastAssistantText,
     message::Message, model::Model, models::Models, pi_command::PiCommand,
-    pi_mode::PiMode, pi_session::PiSession, pi_stop_reason::PiStopReason,
-    pi_tool::PiTool, prompt::Prompt, pump::Pump, record::Record,
-    response::Response, role::Role, rpc::Rpc, set_model::SetModel,
-    set_thinking_level::SetThinkingLevel, spawn::Spawn, state::State,
-    steer::Steer, thinking_levels::ThinkingLevels, tool_result::ToolResult,
-    update::Update,
+    pi_cost::PiCost, pi_mode::PiMode, pi_session::PiSession,
+    pi_stop_reason::PiStopReason, pi_tool::PiTool, pi_usage::PiUsage,
+    prompt::Prompt, pump::Pump, record::Record, response::Response, role::Role,
+    rpc::Rpc, set_model::SetModel, set_thinking_level::SetThinkingLevel,
+    spawn::Spawn, state::State, steer::Steer, thinking_levels::ThinkingLevels,
+    tool_result::ToolResult, update::Update,
   },
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability,
-    ConfigOption, ConfigValue, ErrorChain, Probe, ProbeStatus, RunId,
-    SlashCommand, StopReason, ToolCallStatus, ToolContent, ToolDetail,
-    ToolKind,
+    ConfigOption, ConfigValue, Cost, ErrorChain, Probe, ProbeStatus, RunId,
+    SlashCommand, StopReason, Tokens, ToolCallStatus, ToolContent, ToolDetail,
+    ToolKind, Usage,
   },
   mikage_provider::{
     BoxFuture, Controls, Driver, Generation, Harness, OpenSession, Opened,
@@ -88,10 +88,12 @@ mod models;
 mod normalize;
 mod pi;
 mod pi_command;
+mod pi_cost;
 mod pi_mode;
 mod pi_session;
 mod pi_stop_reason;
 mod pi_tool;
+mod pi_usage;
 mod prompt;
 mod pump;
 mod record;

@@ -27,4 +27,8 @@ pub enum ProviderEvent {
     outcome: TurnOutcome,
     run: RunId,
   },
+  Used {
+    run: RunId,
+    usage: Usage,
+  },
 }

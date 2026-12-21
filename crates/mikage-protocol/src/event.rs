@@ -247,6 +247,11 @@ pub enum Event {
   ThreadWoke {
     id: ThreadId,
   },
+  UsageRecorded {
+    at: Timestamp,
+    run: RunId,
+    usage: Usage,
+  },
   WorktreeAdded {
     base: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

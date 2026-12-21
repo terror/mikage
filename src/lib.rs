@@ -23,7 +23,7 @@ use {
     Item, Notification, Probe, Project, ProjectId, PromptText, Record,
     Resolved, Run, RunId, RunState, Schedule, Scope, ServerMessage, SessionId,
     SettingKey, SettingValue, State, StateError, Tail, Thread, ThreadId,
-    ThreadState, Timestamp, Update,
+    ThreadState, Timestamp, Update, UsageTotal,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,

@@ -521,7 +521,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Manual and automatic compaction** (common). `/compact` works where the agent advertises it as an ACP command (claude-code; `--scene slash`); auto-compaction is the agent's own. No compaction timeline item with tokens before and after, no Claude threshold setting.
 - `missing` **Idle compaction (Claude)** (common). None.
 - `missing` **Background compaction (Labs)** (niche). None.
-- `missing` **Context window meter** (common). ACP `usage_update` and other unhandled session updates are dropped (`crates/mikage-provider-acp/src/normalize.rs`, `_ => None`).
+- `missing` **Context window meter** (common). Each ACP turn's last `usage_update` is recorded with the run's usage (`run.usage`), but nothing shows it.
 
 ### Usage and rate limits
 

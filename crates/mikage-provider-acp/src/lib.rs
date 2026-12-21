@@ -10,9 +10,9 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability,
-    ConfigOption, ConfigValue, ErrorChain, PlanEntry, PlanStatus, Probe,
-    ProbeStatus, RunId, SlashCommand, StopReason, ToolCallStatus, ToolContent,
-    ToolDetail, ToolKind,
+    ConfigOption, ConfigValue, ContextWindow, Cost, ErrorChain, PlanEntry,
+    PlanStatus, Probe, ProbeStatus, RunId, SlashCommand, StopReason, Tokens,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
     BoxFuture, Content, Controls, Driver, Generation, Harness, Instructions,
@@ -46,9 +46,10 @@ use {
 
 pub use {
   self::{
-    acp::Acp, agent::Agent, client::Client, connection::Connection,
-    error::Error, inbox::Inbox, incoming::Incoming, method::Method,
-    normalize::Normalize, notification::Notification, permission::Permission,
+    acp::Acp, agent::Agent, answer::Answer, client::Client,
+    connection::Connection, error::Error, inbox::Inbox, incoming::Incoming,
+    method::Method, normalize::Normalize, notification::Notification,
+    permission::Permission,
   },
   agent_client_protocol_schema::{ProtocolVersion, v1},
 };
@@ -56,6 +57,7 @@ pub use {
 mod acp;
 mod acp_session;
 mod agent;
+mod answer;
 mod client;
 mod connection;
 mod envelope;
@@ -76,7 +78,6 @@ type Modes = Arc<Mutex<Option<v1::SessionModeState>>>;
 
 type Permissions = Arc<Mutex<HashMap<ApprovalId, Permission>>>;
 
-type PromptFuture =
-  Pin<Box<dyn Future<Output = Result<v1::PromptResponse, Error>> + Send>>;
+type PromptFuture = Pin<Box<dyn Future<Output = Result<Answer, Error>> + Send>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

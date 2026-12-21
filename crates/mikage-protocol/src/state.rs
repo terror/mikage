@@ -14,6 +14,7 @@ pub struct State {
   settings: Settings,
   tasks: BTreeMap<TaskId, Task>,
   threads: BTreeMap<ThreadId, Thread>,
+  usage: Vec<UsageEntry>,
 }
 
 impl State {
@@ -198,6 +199,9 @@ impl State {
       Event::ThreadUnpinned { id } => self.thread_unpinned(*id),
       Event::ThreadViewed { run, thread } => self.thread_viewed(*run, *thread),
       Event::ThreadWoke { id } => self.thread_woke(*id),
+      Event::UsageRecorded { at, run, usage } => {
+        self.usage_recorded(*at, *run, usage)
+      }
       Event::WorktreeAdded {
         base,
         branch,
@@ -1626,6 +1630,56 @@ impl State {
       .rfind(|(_, run)| run.thread == id && !run.state.is_active())
       .map(|(run, _)| *run)
       .filter(|run| viewed < Some(*run))
+  }
+
+  pub fn usage(&self) -> &[UsageEntry] {
+    &self.usage
+  }
+
+  pub fn usage_between(
+    &self,
+    start: Timestamp,
+    end: Timestamp,
+  ) -> &[UsageEntry] {
+    let first = self.usage.partition_point(|entry| entry.at < start);
+
+    let last = self.usage.partition_point(|entry| entry.at < end);
+
+    &self.usage[first..last.max(first)]
+  }
+
+  fn usage_recorded(
+    &mut self,
+    at: Timestamp,
+    run: RunId,
+    usage: &Usage,
+  ) -> Result<(), StateError> {
+    let session = self
+      .running_run(run)?
+      .session
+      .context(state_error::RunFinished { id: run })?;
+
+    let harness = self
+      .sessions
+      .get(&session)
+      .context(state_error::SessionNotFound { id: session })?
+      .harness
+      .clone();
+
+    let index = self.usage.partition_point(|entry| entry.at <= at);
+
+    self.usage.insert(
+      index,
+      UsageEntry {
+        at,
+        harness,
+        run,
+        session,
+        usage: usage.clone(),
+      },
+    );
+
+    Ok(())
   }
 
   fn worktree_added(
