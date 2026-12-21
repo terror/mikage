@@ -21,7 +21,7 @@ struct Inner {
   summarizing: Mutex<HashMap<RunId, Summarizing>>,
   timing: Timing,
   tools: OnceLock<Arc<dyn ToolServer>>,
-  waiting: Mutex<HashSet<TaskId>>,
+  waiting: Mutex<Vec<TaskId>>,
   worktrees: tokio::sync::Mutex<()>,
 }
 
@@ -1917,6 +1917,8 @@ impl Orchestrator {
   }
 
   fn finish_tasks(&self) {
+    let waiting = self.0.waiting.lock().unwrap();
+
     let finished = {
       let state = self.0.state.borrow();
 
@@ -1938,7 +1940,7 @@ impl Orchestrator {
             RunState::Queued | RunState::Running => return None,
           };
 
-          let waited = self.0.waiting.lock().unwrap().contains(id);
+          let waited = waiting.contains(id);
 
           let harness = state
             .threads()
@@ -4772,7 +4774,7 @@ impl Orchestrator {
   }
 
   pub async fn wait_task(&self, id: TaskId, timeout: Duration) -> Result<bool> {
-    self.0.waiting.lock().unwrap().insert(id);
+    self.0.waiting.lock().unwrap().push(id);
 
     tokio::time::timeout(
       timeout,
@@ -4786,17 +4788,23 @@ impl Orchestrator {
     .await
     .ok();
 
-    self.0.waiting.lock().unwrap().remove(&id);
+    let finished = {
+      let mut waiting = self.0.waiting.lock().unwrap();
 
-    let finished = self
-      .0
-      .state
-      .borrow()
-      .tasks()
-      .get(&id)
-      .context(error::TaskNotFound { id })?
-      .state
-      != TaskState::Running;
+      if let Some(index) = waiting.iter().position(|waiting| *waiting == id) {
+        waiting.swap_remove(index);
+      }
+
+      self
+        .0
+        .state
+        .borrow()
+        .tasks()
+        .get(&id)
+        .context(error::TaskNotFound { id })?
+        .state
+        != TaskState::Running
+    };
 
     if finished {
       self.acknowledge(id)?;
@@ -10429,12 +10437,14 @@ mod tests {
 
     let (done, _, _) = delegate(orchestrator, parent, "foo").unwrap();
 
-    assert!(
-      orchestrator
-        .wait_task(done, Duration::from_secs(5))
-        .await
-        .unwrap()
+    let (finished, expired) = tokio::join!(
+      orchestrator.wait_task(done, Duration::from_secs(5)),
+      orchestrator.wait_task(done, Duration::ZERO),
     );
+
+    assert!(finished.unwrap());
+
+    assert!(!expired.unwrap());
 
     let task = orchestrator.state().borrow().tasks()[&done].clone();
 
