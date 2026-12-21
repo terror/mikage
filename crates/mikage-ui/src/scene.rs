@@ -797,12 +797,16 @@ pub(crate) fn inbox(s: &mut State) {
 
 pub(crate) fn palette(s: &mut State) {
   demo(s);
-  s.palette = Visibility::Shown;
+  s.palette = Some(CommandPalette::default());
 }
 
 pub(crate) fn palette_projects(s: &mut State) {
-  palette(s);
-  s.page = Some(Page::Projects);
+  demo(s);
+
+  s.palette = Some(CommandPalette {
+    page: Some(Page::Projects),
+    ..CommandPalette::default()
+  });
 }
 
 pub(crate) fn signed_out(s: &mut State) {

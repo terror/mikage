@@ -90,7 +90,7 @@ fn body(
 
 fn covered(s: &State) -> bool {
   s.commit_push.is_some()
-    || s.palette == Visibility::Shown
+    || s.palette.is_some()
     || s.permissions == Visibility::Shown
     || s.settings.is_some()
     || s.usage.is_some()
@@ -173,31 +173,40 @@ fn escape(s: &mut State, now: i64) -> bool {
 fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   let entries = s.entries();
 
+  let Some(palette) = &mut s.palette else {
+    return false;
+  };
+
   match (&event.key, event.mods.cmd) {
-    (Key::Backspace, false) if s.page.is_some() && s.query.text.is_empty() => {
+    (Key::Backspace, false)
+      if palette.page.is_some() && palette.query.text.is_empty() =>
+    {
       s.open_palette(None, tx);
       true
     }
     (Key::Command('k'), true) => {
-      s.close_palette();
+      s.palette = None;
       true
     }
     (Key::Down, false) => {
-      s.choice.step(&s.query.text, entries.len(), true);
+      palette
+        .choice
+        .step(&palette.query.text, entries.len(), true);
       true
     }
     (Key::Escape, false) => {
-      if s.page.is_some() {
+      if palette.page.is_some() {
         s.open_palette(None, tx);
       } else {
-        s.close_palette();
+        s.palette = None;
       }
       true
     }
     (Key::Enter, false) => {
       if let Some(entry) = entries.get(
-        s.choice
-          .get(&s.query.text)
+        palette
+          .choice
+          .get(&palette.query.text)
           .min(entries.len().saturating_sub(1)),
       ) {
         s.choose(*entry, tx);
@@ -205,7 +214,9 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       true
     }
     (Key::Up, false) => {
-      s.choice.step(&s.query.text, entries.len(), false);
+      palette
+        .choice
+        .step(&palette.query.text, entries.len(), false);
       true
     }
     _ => false,
@@ -219,7 +230,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return event.key == Key::Escape && s.dialog.take().is_some();
   }
 
-  if s.palette == Visibility::Shown && !mods.alt && !mods.shift {
+  if s.palette.is_some() && !mods.alt && !mods.shift {
     return palette(s, event, tx);
   }
 
@@ -1715,7 +1726,7 @@ mod tests {
 
     press(&mut runtime, "search");
 
-    assert_eq!(runtime.state.palette, Visibility::Shown);
+    assert_eq!(page(&runtime.state), None);
   }
 
   #[test]
@@ -1732,15 +1743,15 @@ mod tests {
 
     assert!(key(&mut state, Key::Command('k'), true, false));
 
-    assert_eq!(state.palette, Visibility::Shown);
+    assert_eq!(page(&state), None);
 
-    state.query = TextEdit::new("og images");
+    search(&mut state, "og images");
 
     assert!(key(&mut state, Key::Down, false, false));
 
     assert!(key(&mut state, Key::Enter, false, false));
 
-    assert_eq!(state.palette, Visibility::Hidden);
+    assert!(state.palette.is_none());
 
     assert_eq!(title(&state), "Fix og images");
 
@@ -1750,7 +1761,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Command('k'), true, false));
 
-    state.query = TextEdit::new("zzz");
+    search(&mut state, "zzz");
 
     assert_eq!(state.entries(), [Entry::Create]);
 
@@ -1775,7 +1786,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Escape, false, false));
 
-    assert_eq!(state.palette, Visibility::Hidden);
+    assert!(state.palette.is_none());
   }
 
   #[test]
@@ -1812,6 +1823,14 @@ mod tests {
     assert_eq!(runtime.state.commit_message.text, "");
   }
 
+  fn page(state: &State) -> Option<Page> {
+    state.palette.as_ref().unwrap().page
+  }
+
+  fn search(state: &mut State, query: &str) {
+    state.palette.as_mut().unwrap().query = TextEdit::new(query);
+  }
+
   #[test]
   fn palette_pages() {
     let mut state = State::new();
@@ -1832,7 +1851,7 @@ mod tests {
       &mut Tx::default(),
     ));
 
-    assert_eq!(state.page, Some(Page::Appearance));
+    assert_eq!(page(&state), Some(Page::Appearance));
 
     assert_eq!(
       state.entries(),
@@ -1845,9 +1864,9 @@ mod tests {
 
     assert!(key(&mut state, Key::Escape, false, false));
 
-    assert_eq!((state.palette, state.page), (Visibility::Shown, None));
+    assert_eq!(page(&state), None);
 
-    state.query = TextEdit::new("appearance");
+    search(&mut state, "appearance");
 
     assert!(key(&mut state, Key::Enter, false, false));
 
@@ -1857,20 +1876,17 @@ mod tests {
 
     assert_eq!(state.appearance, Appearance::Light);
 
-    assert_eq!((state.palette, state.page), (Visibility::Hidden, None));
+    assert!(state.palette.is_none());
 
     assert!(key(&mut state, Key::Command('k'), true, false));
 
-    state.query = TextEdit::new("copy other");
+    search(&mut state, "copy other");
 
     assert_eq!(state.entries(), [Entry::Action(Action::CopyOther)]);
 
     assert!(key(&mut state, Key::Enter, false, false));
 
-    assert_eq!(
-      (state.palette, state.page),
-      (Visibility::Shown, Some(Page::CopyOther))
-    );
+    assert_eq!(page(&state), Some(Page::CopyOther));
 
     assert_eq!(
       state.entries(),
@@ -1883,13 +1899,13 @@ mod tests {
 
     assert!(key(&mut state, Key::Backspace, false, false));
 
-    assert_eq!(state.page, None);
+    assert_eq!(page(&state), None);
 
-    state.query = TextEdit::new("new thread in...");
+    search(&mut state, "new thread in...");
 
     assert!(key(&mut state, Key::Enter, false, false));
 
-    assert_eq!(state.page, Some(Page::Projects));
+    assert_eq!(page(&state), Some(Page::Projects));
 
     assert_eq!(
       state
@@ -1906,7 +1922,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Escape, false, false));
 
-    state.query = TextEdit::new("settings");
+    search(&mut state, "settings");
 
     assert_eq!(
       state.entries(),
@@ -1921,7 +1937,7 @@ mod tests {
       ],
     );
 
-    state.query = TextEdit::new("color scheme");
+    search(&mut state, "color scheme");
 
     assert_eq!(state.entries(), [Entry::Setting(Pane::Appearance)]);
 
@@ -2832,11 +2848,11 @@ mod tests {
 
     runtime.frame(1.0 / 60.0);
 
-    assert_eq!(runtime.state.renaming, Some((thread, Place::Sidebar)));
+    assert!(runtime.state.renaming(thread, Place::Sidebar).is_some());
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
-    assert_eq!(runtime.state.renaming, None);
+    assert!(runtime.state.renaming.is_none());
 
     press(&mut runtime, "crumb-title");
 
@@ -2861,11 +2877,11 @@ mod tests {
 
     runtime.resolve_popup(Some("rename")).unwrap();
 
-    assert_eq!(runtime.state.renaming, Some((thread, Place::Header)));
+    assert!(runtime.state.renaming(thread, Place::Header).is_some());
 
     assert!(key(&mut runtime.state, Key::Enter, false, false));
 
-    assert_eq!(runtime.state.renaming, None);
+    assert!(runtime.state.renaming.is_none());
 
     press(&mut runtime, "crumb-title");
 

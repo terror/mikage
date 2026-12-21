@@ -81,8 +81,8 @@ fn compact_row(
     (ROW, p.ink_secondary)
   };
 
-  let title = if s.renaming == Some((id, Place::Sidebar)) {
-    thread_menu::title(s, theme, font)
+  let title = if let Some(title) = s.renaming(id, Place::Sidebar) {
+    thread_menu::title(theme, title, font)
   } else {
     text(line::flatten(&thread.title))
       .key(format!("thread-{id}/title/{}", thread.title))
@@ -1001,8 +1001,8 @@ pub(crate) fn thread_row(
       .on_press(move |s: &mut State| s.pin(id))
   });
 
-  let title = if s.renaming == Some((id, Place::Sidebar)) {
-    thread_menu::title(s, theme, TITLE)
+  let title = if let Some(title) = s.renaming(id, Place::Sidebar) {
+    thread_menu::title(theme, title, TITLE)
   } else {
     text(line::flatten(&thread.title))
       .key(format!("{prefix}-{id}/title/{}", thread.title))
