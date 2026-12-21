@@ -1,9 +1,7 @@
 use super::*;
 
 #[derive(Default)]
-pub struct Pi {
-  group: Option<Arc<ProcessGroup>>,
-}
+pub struct Pi;
 
 impl Pi {
   const EXTENSION: &'static str = include_str!("extension.ts");
@@ -78,11 +76,6 @@ impl Pi {
     model.into_iter().chain([thinking, mode]).collect()
   }
 
-  #[must_use]
-  pub fn new(group: Arc<ProcessGroup>) -> Self {
-    Self { group: Some(group) }
-  }
-
   pub(crate) async fn options(
     rpc: &Rpc,
     mode: PiMode,
@@ -124,7 +117,6 @@ impl Pi {
         args: Vec::new(),
         cwd: &std::env::temp_dir(),
         env: BTreeMap::new(),
-        group: self.group.as_deref(),
         harness: &harness,
         stderr: Stdio::null(),
       })?;
@@ -271,7 +263,6 @@ impl Pi {
         .mcp
         .as_ref()
         .map_or_default(mikage_provider::Mcp::env),
-      group: self.group.as_deref(),
       harness: &request.harness,
       stderr: log.into(),
     })?;
@@ -320,7 +311,6 @@ impl Pi {
       args: Self::TEXT.map(Into::into).into(),
       cwd: dir.path(),
       env: BTreeMap::new(),
-      group: self.group.as_deref(),
       harness,
       stderr: Stdio::null(),
     })?;
@@ -441,7 +431,7 @@ mod tests {
   async fn commands() {
     let dir = TempDir::new().unwrap();
 
-    let mut opened = Pi::default().open(open(&dir, "foo")).await.unwrap();
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
 
     assert_eq!(
       opened.events.recv().await.unwrap(),
@@ -466,7 +456,7 @@ mod tests {
   async fn conformance() {
     let dir = TempDir::new().unwrap();
 
-    mikage_provider::conformance(&Pi::default(), open(&dir, "foo")).await;
+    mikage_provider::conformance(&Pi, open(&dir, "foo")).await;
   }
 
   #[tokio::test]
@@ -477,17 +467,16 @@ mod tests {
       expected: Result<&str, &str>,
     ) {
       assert_eq!(
-        Pi::default()
-          .generate(
-            &fake("foo"),
-            Generation {
-              model: model.map(Into::into),
-              prompt: prompt.into(),
-              timeout: Duration::from_mins(1),
-            },
-          )
-          .await
-          .map_err(|error| ErrorChain(&error).to_string()),
+        Pi.generate(
+          &fake("foo"),
+          Generation {
+            model: model.map(Into::into),
+            prompt: prompt.into(),
+            timeout: Duration::from_mins(1),
+          },
+        )
+        .await
+        .map_err(|error| ErrorChain(&error).to_string()),
         expected.map(str::to_owned).map_err(str::to_owned),
       );
     }
@@ -518,12 +507,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     assert_eq!(
-      Pi::default()
-        .open(open(&dir, ""))
-        .await
-        .err()
-        .unwrap()
-        .to_string(),
+      Pi.open(open(&dir, "")).await.err().unwrap().to_string(),
       "`foo` is not signed in",
     );
   }
@@ -553,7 +537,7 @@ mod tests {
     }
 
     assert_eq!(
-      Pi::default().probe(&fake("foo")).await,
+      Pi.probe(&fake("foo")).await,
       Probe {
         account: None,
         auth: Vec::new(),
@@ -588,7 +572,7 @@ mod tests {
     );
 
     assert_eq!(
-      Pi::default().probe(&fake("")).await,
+      Pi.probe(&fake("")).await,
       Probe {
         account: None,
         auth: vec![AuthMethod {
@@ -608,12 +592,11 @@ mod tests {
     );
 
     assert_eq!(
-      Pi::default()
-        .probe(&Harness {
-          args: vec!["-c".into(), "read -r _".into()],
-          ..fake("foo")
-        })
-        .await,
+      Pi.probe(&Harness {
+        args: vec!["-c".into(), "read -r _".into()],
+        ..fake("foo")
+      })
+      .await,
       Probe {
         account: None,
         auth: Vec::new(),
@@ -626,12 +609,11 @@ mod tests {
     );
 
     assert_eq!(
-      Pi::default()
-        .probe(&Harness {
-          program: "/foo".into(),
-          ..fake("foo")
-        })
-        .await,
+      Pi.probe(&Harness {
+        program: "/foo".into(),
+        ..fake("foo")
+      })
+      .await,
       Probe {
         account: None,
         auth: Vec::new(),
@@ -665,7 +647,7 @@ mod tests {
 
     let dir = TempDir::new().unwrap();
 
-    let mut opened = Pi::default().open(open(&dir, "foo")).await.unwrap();
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
 
     opened.events.recv().await.unwrap();
 

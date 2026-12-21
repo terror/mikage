@@ -354,6 +354,19 @@ impl Orchestrator {
       })?;
     }
 
+    if let Some(run) = self.active(id) {
+      self.cancel(run).await?;
+
+      tokio::time::timeout(
+        self.0.timing.stop,
+        self
+          .state()
+          .wait_for(|state| state.runs()[&run].state != RunState::Running),
+      )
+      .await
+      .ok();
+    }
+
     loop {
       let sessions = self.running_sessions(id);
 
@@ -4996,7 +5009,7 @@ mod tests {
 
     let state = Orchestrator::open(
       data,
-      mikage_provider_acp::Acp::default(),
+      mikage_provider_acp::Acp,
       Vec::new(),
       Timing::default(),
     )
@@ -5091,7 +5104,7 @@ mod tests {
       Duration::from_secs(5),
       Orchestrator::open(
         data,
-        mikage_provider_acp::Acp::default(),
+        mikage_provider_acp::Acp,
         Vec::new(),
         Timing::default(),
       )
@@ -5130,7 +5143,7 @@ mod tests {
     );
 
     let fixture = Fixture::open(
-      Acp::default(),
+      Acp,
       vec![Harness {
         args: vec![
           "-c".into(),
@@ -5830,12 +5843,12 @@ mod tests {
       )
     };
 
-    let first = send("stuck").await.unwrap();
+    let first = send("wait").await.unwrap();
 
     let second = send("bar").await.unwrap();
 
     fixture
-      .wait(|state| state.runs()[&first].state == RunState::Running)
+      .wait(|state| !state.runs()[&first].transcript.items().is_empty())
       .await;
 
     orchestrator
@@ -5848,14 +5861,92 @@ mod tests {
     assert_eq!(
       [first, second].map(|run| state.runs()[&run].state.clone()),
       [
-        RunState::Failed {
-          message: "session ended".into(),
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
         },
         RunState::Cancelled,
       ],
     );
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+  }
+
+  #[tokio::test]
+  async fn settle_kills_harness() {
+    let fixture = Fixture::new(Timing {
+      stop: Duration::ZERO,
+      ..Timing::default()
+    });
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "hang".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
+      .await;
+
+    let Item::Message { text } = &state.runs()[&run].transcript.items()[0]
+    else {
+      panic!();
+    };
+
+    let pids = text.strip_prefix("hang ").unwrap().split(' ');
+
+    let running = || {
+      pids
+        .clone()
+        .filter(|pid| {
+          let output = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", pid])
+            .output()
+            .unwrap();
+
+          let stat = String::from_utf8(output.stdout).unwrap();
+
+          !stat.trim().is_empty() && !stat.trim().starts_with('Z')
+        })
+        .count()
+    };
+
+    assert_eq!(running(), 2);
+
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .await
+      .unwrap();
+
+    assert_eq!(running(), 0);
+
+    assert_eq!(
+      orchestrator.state().borrow().runs()[&run].state,
+      RunState::Failed {
+        message: "session ended".into(),
+      },
+    );
   }
 
   #[tokio::test]
@@ -6480,7 +6571,7 @@ mod tests {
   #[tokio::test]
   async fn probe_config() {
     let fixture = Fixture::open(
-      Acp::default(),
+      Acp,
       vec![
         Harness {
           enabled: false,
@@ -6557,7 +6648,7 @@ mod tests {
     let path = dir.path().join("foo");
 
     let fixture = Fixture::open(
-      Acp::default(),
+      Acp,
       vec![Fixture::harness(
         "foo",
         &[("FAKE_AGENT_AUTH", path.to_str().unwrap())],
@@ -6645,7 +6736,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     let fixture = Fixture::open(
-      Acp::default(),
+      Acp,
       vec![
         Fixture::harness(
           "foo",
@@ -6760,7 +6851,7 @@ mod tests {
   #[tokio::test]
   async fn open_failure() {
     let fixture = Fixture::open(
-      Acp::default(),
+      Acp,
       vec![Fixture::harness(
         "foo",
         &[("FAKE_AGENT_ERROR", r#"{"code":-32603,"message":"bar"}"#)],
@@ -8307,7 +8398,7 @@ mod tests {
   #[tokio::test]
   async fn steer() {
     let fixture = Fixture::open(
-      Pi::default(),
+      Pi,
       vec![Harness {
         args: vec![
           "-c".into(),
@@ -8889,7 +8980,7 @@ mod tests {
 
     let orchestrator = Orchestrator::open(
       Utf8Path::from_path(dir.path()).unwrap(),
-      mikage_provider_acp::Acp::default(),
+      mikage_provider_acp::Acp,
       vec![Fixture::harness(
         "foo",
         &[(
@@ -10105,7 +10196,7 @@ mod tests {
 
     let orchestrator = Orchestrator::open(
       data,
-      Acp::default(),
+      Acp,
       vec![Fixture::harness("foo", &[])],
       Timing::default(),
     )

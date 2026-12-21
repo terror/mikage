@@ -391,11 +391,11 @@ Behaviour:
 - Effects (`worktree.add`, `worktree.remove`, turn starts) that were in flight
   go back to pending and run again, so a thread created just before a crash
   still gets its worktree.
-- `serve` starts every harness process (ACP agents and pi) in one process
-  group, held open by a watchdog `sh` that reads a pipe from `serve`. When
-  `serve` exits for any reason, `SIGKILL` included, the pipe closes and the
-  watchdog kills the group, so no harness, or process a harness started
-  without leaving its group, outlives the server.
+- `serve` starts every harness process (ACP agents, pi and text commands) in
+  its own process group, held open by a watchdog `sh` that reads a pipe from
+  `serve`. When `serve` exits for any reason, `SIGKILL` included, the pipe
+  closes and the watchdog kills the group, so no harness, or process a
+  harness started without leaving its group, outlives the server.
 
 Verify: `t send $THREAD ask`, kill `serve` while the approval waits, restart
 it, then `t show THREAD` ends with `[failed: server restarted]` and no
@@ -821,8 +821,8 @@ Coverage:
 
 **`cli.thread-close`** `mikage thread close THREAD`
 
-Behaviour: closes the thread (`thread.close`), which cancels its queued runs and
-ends its running sessions. Afterwards `t list` shows it as `closed` and its worktree is
+Behaviour: closes the thread (`thread.close`), which cancels its queued runs,
+stops its running run and ends its running sessions. Afterwards `t list` shows it as `closed` and its worktree is
 removed unless another open thread shares it or it has uncommitted changes.
 
 Verify: `t close $THREAD && t list`.
@@ -1169,10 +1169,13 @@ Coverage:
 
 Behaviour:
 
-- `close-thread {thread}` cancels the thread's queued runs, ends its running
-  sessions (`harness.session-end`; a running run fails with `session ended`),
-  ending any a turn start opens meanwhile, then marks the thread `closed`,
-  cancelling anything queued since in the same commit. Closed threads accept
+- `close-thread {thread}` cancels the thread's queued runs, then stops its
+  running run like `run.cancel` and waits up to 10 seconds for it to end
+  (`[Cancelled]`). It then ends its running sessions (`harness.session-end`; a
+  run that ignored the stop fails with `session ended`), ending any a turn
+  start opens meanwhile, then marks the thread `closed`, cancelling anything
+  queued since in the same commit. The worktree is removed only after every
+  harness process of the thread is gone. Closed threads accept
   no new sessions, configuration or tasks (``thread `ID` is closed``).
 - Sending to a closed thread (`run.send`, or an agent's message) reopens it
   (`thread.reopen`) in the same commit as the run: the thread is `open` again and its worktree pending
@@ -1192,7 +1195,9 @@ Coverage:
 - `tests/ui.rs::settle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (worktree removed)
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_cancels_queue` (a
-  running run fails, a queued one is cancelled)
+  running run is stopped, a queued one is cancelled)
+- `crates/mikage-orchestration/src/orchestrator.rs::settle_kills_harness` (a
+  run that ignores the stop fails, and the harness and its child are gone)
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
   (shared worktree kept)
@@ -1997,7 +2002,8 @@ Coverage:
 **`harness.session-end`** End an agent session.
 
 Behaviour: `end-session {session}` stops the agent, waits for its event loop to
-finish, expires the session's pending approvals with reason `session ended`,
+finish and kills the agent's process group, so nothing the agent started keeps
+running (unless it left the group), expires the session's pending approvals with reason `session ended`,
 revokes its MCP credentials and records `session-ended`. An unknown or already
 ended session fails with ``session `ID` is not live``. A turn still running
 fails with `session ended`. An agent that exits on its own ends its session the
@@ -2200,8 +2206,8 @@ Behaviour:
   and returns the reply's text, trimmed. Thread titles (`thread.title`) and
   step summaries (`run.summaries`) call it.
 - It runs in a fresh, empty temporary directory, removed afterwards, so no
-  project instructions or files are in reach, and its processes join
-  `serve`'s process group.
+  project instructions or files are in reach, and its processes run in a
+  process group of their own (`server.recover`).
 - A harness with a `text` table (`program`, `args`, `model`) runs that
   command once: the prompt on stdin, the reply on stdout, or in the file
   named by an `{output}` argument. `{model}` becomes the requested model, or
@@ -3424,10 +3430,11 @@ Behaviour: hovering a row reveals `settle-ID`, a check icon button with the
 tooltip `Settle thread`, after the snooze clock, in place of the row's time
 and status, in a slot as wide as the wider of the two, so the title truncates
 before it at rest and on hover; it, ⇧⌘S and the
-`Settle thread` action send `close-thread`, like `cli.thread-close`. The thread moves to the
-`Settled N` shelf on its own: a settled child leaves its open parent, and a
-settled parent's open children stay in the list, under their project
-(`app.sidebar`). On a thread with uncommitted changes the button's label and
+`Settle thread` action send `close-thread`, like `cli.thread-close`, without
+asking, even while the thread works: the server stops the run first. The
+thread moves to the `Settled N` shelf on its own: a settled child leaves its
+open parent, and a settled parent's open children stay in the list, under
+their project (`app.sidebar`). On a thread with uncommitted changes the button's label and
 tooltip read `Settle thread (keeps uncommitted changes)`. Sending from a
 settled thread's composer reopens it (`thread.close`) and moves it back out
 of the shelf.

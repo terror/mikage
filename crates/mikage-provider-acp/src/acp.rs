@@ -1,9 +1,7 @@
 use super::*;
 
 #[derive(Default)]
-pub struct Acp {
-  group: Option<Arc<ProcessGroup>>,
-}
+pub struct Acp;
 
 impl Acp {
   const MCP: &'static str = "mikage";
@@ -83,13 +81,8 @@ impl Acp {
     harness: &Harness,
     stderr: impl Into<Stdio>,
   ) -> Result<Connection> {
-    let agent = Agent::spawn(
-      &harness.program,
-      &harness.args,
-      &harness.env,
-      stderr,
-      self.group.as_deref(),
-    )?;
+    let agent =
+      Agent::spawn(&harness.program, &harness.args, &harness.env, stderr)?;
 
     let response = agent
       .client
@@ -223,11 +216,6 @@ impl Acp {
     )
   }
 
-  #[must_use]
-  pub fn new(group: Arc<ProcessGroup>) -> Self {
-    Self { group: Some(group) }
-  }
-
   async fn ready(&self, harness: Harness) -> Probe {
     let (status, message) =
       match tokio::time::timeout(Self::PROBE_TIMEOUT, self.inspect(&harness))
@@ -357,7 +345,6 @@ impl Acp {
       let reply = OneShot {
         command,
         env: &harness.env,
-        group: self.group.as_deref(),
         model: model.as_deref(),
         prompt: &prompt,
         root: &root,
@@ -531,7 +518,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     mikage_provider::conformance(
-      &Acp::default(),
+      &Acp,
       OpenSession {
         cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
         harness: initialize(
@@ -547,7 +534,7 @@ mod tests {
 
   #[tokio::test]
   async fn connect() {
-    let connection = Acp::default()
+    let connection = Acp
       .connect(
       &initialize(
         r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
@@ -574,7 +561,7 @@ mod tests {
       expected: Result<&str, &str>,
     ) {
       assert_eq!(
-        Acp::default()
+        Acp
           .generate(
             &harness,
             Generation {
@@ -696,7 +683,7 @@ mod tests {
   #[tokio::test(start_paused = true)]
   async fn generate_timeout() {
     assert_eq!(
-      Acp::default()
+      Acp
         .generate(
           &Harness {
             text: Some(TextCommand {
@@ -728,7 +715,7 @@ mod tests {
         mut events,
         session,
         ..
-      } = Acp::default()
+      } = Acp
         .open(OpenSession {
           cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
           harness: Harness {
@@ -795,7 +782,7 @@ mod tests {
       options,
       session,
       ..
-    } = Acp::default()
+    } = Acp
       .open(OpenSession {
         cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
         harness: fake(
@@ -835,7 +822,7 @@ mod tests {
   async fn open_unauthenticated() {
     let dir = TempDir::new().unwrap();
 
-    let error = Acp::default()
+    let error = Acp
       .open(OpenSession {
         cwd: "/".into(),
         harness: fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
@@ -870,7 +857,7 @@ mod tests {
     }
 
     assert_eq!(
-      Acp::default()
+      Acp
         .probe(&initialize(
           r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"},{"type":"terminal","id":"qux","name":"Qux","args":["--login"],"env":{"FOO":"bar baz"}}]}"#,
         ))
@@ -916,7 +903,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp::default()
+      Acp
         .probe(&fake(
           "FAKE_AGENT_ERROR",
           r#"{"code":-32000,"message":"foo"}"#
@@ -926,7 +913,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp::default()
+      Acp
         .probe(&fake(
           "FAKE_AGENT_ERROR",
           r#"{"code":-32603,"message":"foo"}"#
@@ -940,9 +927,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp::default()
-        .probe(&initialize(r#"{"protocolVersion":0}"#))
-        .await,
+      Acp.probe(&initialize(r#"{"protocolVersion":0}"#)).await,
       probe(
         ProbeStatus::Error,
         Some("unsupported protocol version `0`"),
@@ -951,7 +936,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp::default()
+      Acp
         .probe(&Harness {
           program: "/foo".into(),
           ..initialize("{}")
@@ -975,7 +960,7 @@ mod tests {
 
     let harness = fake("FAKE_AGENT_AUTH", path.to_str().unwrap());
 
-    let probe = Acp::default().probe(&harness).await;
+    let probe = Acp.probe(&harness).await;
 
     assert_eq!(
       (probe.account, probe.status),
@@ -984,7 +969,7 @@ mod tests {
 
     std::fs::write(&path, "").unwrap();
 
-    let probe = Acp::default().probe(&harness).await;
+    let probe = Acp.probe(&harness).await;
 
     assert_eq!(
       (probe.account, probe.status),
@@ -996,7 +981,7 @@ mod tests {
   async fn open_error() {
     let dir = TempDir::new().unwrap();
 
-    let error = Acp::default()
+    let error = Acp
       .open(OpenSession {
         cwd: "/".into(),
         harness: initialize(r#"{"protocolVersion":0}"#),

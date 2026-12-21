@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Default)]
 pub(crate) struct Drivers {
   acp: Acp,
   pi: Pi,
@@ -10,13 +11,6 @@ impl Drivers {
     match kind {
       DriverKind::Acp => &self.acp,
       DriverKind::Pi => &self.pi,
-    }
-  }
-
-  pub(crate) fn new(group: &Arc<ProcessGroup>) -> Self {
-    Self {
-      acp: Acp::new(group.clone()),
-      pi: Pi::new(group.clone()),
     }
   }
 }

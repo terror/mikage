@@ -94,11 +94,6 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_orchestration::Error,
   },
-  #[snafu(display("failed to start harness process group"))]
-  ProcessGroup {
-    backtrace: Option<Backtrace>,
-    source: io::Error,
-  },
   #[snafu(display("project `{id}` not found"))]
   ProjectNotFound {
     backtrace: Option<Backtrace>,

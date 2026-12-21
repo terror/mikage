@@ -19,11 +19,9 @@ pub(crate) struct Serve {
 
 impl Serve {
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
-    let group = Arc::new(ProcessGroup::new().context(error::ProcessGroup)?);
-
     let orchestrator = Orchestrator::open(
       data,
-      Drivers::new(&group),
+      Drivers::default(),
       HarnessConfig::load(data)?,
       Timing::default(),
     )?;
