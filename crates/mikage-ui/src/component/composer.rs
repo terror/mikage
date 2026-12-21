@@ -39,8 +39,8 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 
   col()
     .w_full()
-    .children(docked)
     .children(thread.and_then(|thread| queued(s, theme, thread)))
+    .children(docked)
     .child(card.child(face))
     .children(thread.is_none().then(|| options(s, theme)))
 }
