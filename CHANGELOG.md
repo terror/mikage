@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/terror/mikage/releases/tag/0.2.0) - 2026-12-21
+
+### Misc
+
+- Split the desktop binary into mikage-desktop ([#10](https://github.com/terror/mikage/pull/10) by [terror](https://github.com/terror))
+- Add a prior art section to the README ([#9](https://github.com/terror/mikage/pull/9) by [terror](https://github.com/terror))
+- Install Zig for Linux builds ([#8](https://github.com/terror/mikage/pull/8) by [terror](https://github.com/terror))
+- Merge each type's inherent impl blocks into one ([#7](https://github.com/terror/mikage/pull/7) by [terror](https://github.com/terror))
+- Add a package table to the installation section ([#6](https://github.com/terror/mikage/pull/6) by [terror](https://github.com/terror))
+- Run CI checks as workflow steps and drop MIKAGE_FORBIDDEN ([#5](https://github.com/terror/mikage/pull/5) by [terror](https://github.com/terror))
+- Publish crates from the release workflow with trusted publishing ([2f5ce52](https://github.com/terror/mikage/commit/2f5ce52d7f88d94b5f7209ea69c34fbb4ba8b2bd) by [terror](https://github.com/terror))
+- Build release archives with fat LTO again ([2dc70ec](https://github.com/terror/mikage/commit/2dc70ec82532ff12088f2a191fa794437af0c196) by [terror](https://github.com/terror))
+- Pause the queue after sending in delete_thread so the sent run cannot start ([8765548](https://github.com/terror/mikage/commit/87655486854ffd1eda3db2986030509866db965f) by [terror](https://github.com/terror))
+- Smoke test release binaries with --version ([e28f341](https://github.com/terror/mikage/commit/e28f341ef274fb6ce28a94446dc4546e8d0352ff) by [terror](https://github.com/terror))
+- Bump actions/upload-pages-artifact from 4.0.0 to 5.0.0 ([#3](https://github.com/terror/mikage/pull/3) by [app/dependabot](https://github.com/app/dependabot))
+
 ## [0.1.0](https://github.com/terror/mikage/releases/tag/0.1.0) - 2026-12-21
 
 ### Added
