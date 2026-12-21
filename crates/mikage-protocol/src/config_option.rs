@@ -18,6 +18,7 @@ impl ConfigOption {
     ("build", 4),
     ("bypassPermissions", 4),
     ("default", 1),
+    ("full-access", 4),
     ("manual", 1),
     ("plan", 0),
     ("read-only", 1),
@@ -115,6 +116,12 @@ mod tests {
       Some("plan"),
     );
     case("mode", &["foo", "bar"], "plan", None);
+    case(
+      "mode",
+      &["full-access", "manual"],
+      "bypassPermissions",
+      Some("full-access"),
+    );
     case("model", &["foo"], "bar", Some("bar"));
   }
 

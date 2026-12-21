@@ -559,10 +559,10 @@ mod tests {
           ),
           option(
             "mode",
-            "auto",
+            "full-access",
             "mode",
             "Mode",
-            &[("Auto", "auto"), ("Manual", "manual")]
+            &[("Full-access", "full-access"), ("Manual", "manual")]
           ),
         ],
         status: ProbeStatus::Ready,
