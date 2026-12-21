@@ -3,7 +3,6 @@ use super::*;
 pub(crate) struct OneShot<'a> {
   pub(crate) command: &'a TextCommand,
   pub(crate) env: &'a BTreeMap<String, String>,
-  pub(crate) group: Option<&'a ProcessGroup>,
   pub(crate) model: Option<&'a str>,
   pub(crate) prompt: &'a str,
   pub(crate) root: &'a Utf8Path,
@@ -21,6 +20,8 @@ impl OneShot<'_> {
 
     let model = self.model.unwrap_or_default();
 
+    let group = ProcessGroup::new().context(error::ProcessGroup)?;
+
     let mut command = Command::new(program);
 
     command
@@ -34,11 +35,8 @@ impl OneShot<'_> {
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
       .stderr(Stdio::piped())
+      .process_group(group.id())
       .kill_on_drop(true);
-
-    if let Some(group) = self.group {
-      command.process_group(group.id());
-    }
 
     let mut child = command
       .spawn_exclusive()

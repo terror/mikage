@@ -7,10 +7,10 @@ pub trait SpawnExt {
     &mut self,
   ) -> impl Future<Output = io::Result<Output>> + Send;
 
-  fn spawn_exclusive(&mut self) -> io::Result<tokio::process::Child>;
+  fn spawn_exclusive(&mut self) -> io::Result<Child>;
 }
 
-impl SpawnExt for tokio::process::Command {
+impl SpawnExt for Command {
   async fn output_shared(&mut self) -> io::Result<Output> {
     let child = {
       let _guard = SPAWN.read().unwrap_or_else(PoisonError::into_inner);
@@ -25,7 +25,7 @@ impl SpawnExt for tokio::process::Command {
     child.wait_with_output().await
   }
 
-  fn spawn_exclusive(&mut self) -> io::Result<tokio::process::Child> {
+  fn spawn_exclusive(&mut self) -> io::Result<Child> {
     let _guard = SPAWN.write().unwrap_or_else(PoisonError::into_inner);
 
     self.spawn()

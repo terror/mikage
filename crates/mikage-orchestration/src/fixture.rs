@@ -40,7 +40,7 @@ impl Fixture {
 
   pub fn new(timing: Timing) -> Self {
     Self::open(
-      Acp::default(),
+      Acp,
       vec![
         Self::harness("foo", &[]),
         Self::harness("bar", &[]),
@@ -122,7 +122,7 @@ impl Fixture {
   }
 
   pub fn with_harnesses(harnesses: Vec<Harness>) -> Self {
-    Self::open(Acp::default(), harnesses, Timing::default())
+    Self::open(Acp, harnesses, Timing::default())
   }
 }
 

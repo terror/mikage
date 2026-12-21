@@ -7,7 +7,12 @@ pub struct ProcessGroup {
 impl ProcessGroup {
   #[must_use]
   pub fn id(&self) -> i32 {
-    i32::try_from(self.anchor.id()).unwrap()
+    i32::try_from(self.anchor.id().unwrap()).unwrap()
+  }
+
+  pub async fn kill(&mut self) -> io::Result<()> {
+    self.anchor.wait().await?;
+    Ok(())
   }
 
   pub fn new() -> io::Result<Self> {
@@ -18,7 +23,7 @@ impl ProcessGroup {
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn()?,
+        .spawn_exclusive()?,
     })
   }
 }
@@ -27,8 +32,8 @@ impl ProcessGroup {
 mod tests {
   use {super::*, std::os::unix::process::ExitStatusExt};
 
-  #[test]
-  fn drop() {
+  #[tokio::test]
+  async fn drop() {
     let group = ProcessGroup::new().unwrap();
 
     let mut member = Command::new("sleep")
@@ -39,6 +44,22 @@ mod tests {
 
     std::mem::drop(group);
 
-    assert_eq!(member.wait().unwrap().signal(), Some(9));
+    assert_eq!(member.wait().await.unwrap().signal(), Some(9));
+  }
+
+  #[tokio::test]
+  async fn kill() {
+    let mut group = ProcessGroup::new().unwrap();
+
+    let mut member = Command::new("cat")
+      .process_group(group.id())
+      .stdin(Stdio::piped())
+      .stdout(Stdio::null())
+      .spawn()
+      .unwrap();
+
+    group.kill().await.unwrap();
+
+    assert_eq!(member.wait().await.unwrap().signal(), Some(9));
   }
 }
