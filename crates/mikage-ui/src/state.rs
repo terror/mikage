@@ -56,6 +56,7 @@ pub(crate) struct State {
   pub(crate) instance: Option<Instance>,
   pub(crate) launched: i64,
   pub(crate) link: Link,
+  pub(crate) modal: Option<Modal>,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
   pub(crate) narrow: bool,
@@ -72,7 +73,6 @@ pub(crate) struct State {
   pub(crate) selection: Selection,
   pub(crate) send_key: SendKey,
   pub(crate) sender: mpsc::Sender<Message>,
-  pub(crate) settings: Option<Pane>,
   pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
   pub(crate) sheet: Visibility,
@@ -86,7 +86,6 @@ pub(crate) struct State {
   pub(crate) thumbnails: Thumbnails,
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) undo: Option<(Undo, i64)>,
-  pub(crate) usage: Option<UsageView>,
   pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
   pub(crate) window: WindowFocus,
@@ -268,7 +267,7 @@ impl State {
   }
 
   pub(crate) fn add_provider(&mut self) {
-    self.settings = Some(Pane::Providers);
+    self.modal = Some(Modal::Settings(Pane::Providers));
 
     self.dialog = Some(Dialog::AddProvider(AddProvider {
       base: self
@@ -591,7 +590,7 @@ impl State {
         tx.focus_when_shown("composer", false);
       }
       Entry::Scope(project) => self.scope_sidebar(project),
-      Entry::Setting(pane) => self.settings = Some(pane),
+      Entry::Setting(pane) => self.modal = Some(Modal::Settings(pane)),
       Entry::Snooze(until) => {
         if let Some(thread) = self.thread() {
           self.snooze(thread, Some(until));
@@ -1685,6 +1684,7 @@ impl State {
       instance: None,
       launched: 0,
       link: Link::Pending,
+      modal: None,
       mode: Mode::Live,
       harness: None,
       harnesses: Vec::new(),
@@ -1704,7 +1704,6 @@ impl State {
       selection: Selection::None,
       send_key: SendKey::Enter,
       sender,
-      settings: None,
       settings_project: None,
       sheet: Visibility::Hidden,
       sidebar: Visibility::Shown,
@@ -1717,7 +1716,6 @@ impl State {
       thumbnails: Thumbnails::default(),
       timings: HashMap::new(),
       undo: None,
-      usage: None,
       viewing: None,
       waker: None,
       window: WindowFocus::Focused,
@@ -3502,6 +3500,13 @@ impl State {
     self.attachments = attachments;
 
     self.composer = text;
+  }
+
+  pub(crate) fn usage_mut(&mut self) -> Option<&mut UsageView> {
+    match &mut self.modal {
+      Some(Modal::Usage(view)) => Some(view),
+      Some(Modal::Settings(_)) | None => None,
+    }
   }
 
   fn view(&mut self) {

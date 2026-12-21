@@ -88,14 +88,67 @@ fn body(
   }
 }
 
+fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  let Key::Command(command) = event.key else {
+    return false;
+  };
+
+  let mods = event.mods;
+
+  if mods.alt && !mods.cmd {
+    return false;
+  }
+
+  match (command, mods.alt, mods.shift) {
+    ('a', true, true) => Action::ChangeAppearance.perform(s, tx),
+    ('n', true, false) => Action::NewScratchThread.perform(s, tx),
+    ('g', false, shift) if mods.cmd && s.find.is_some() => {
+      s.seek(!shift, tx);
+      true
+    }
+    ('a', false, true) => s.attend(),
+    ('c', false, true) => Action::CopyThread.perform(s, tx),
+    ('p', false, true) => Action::PinThread.perform(s, tx),
+    ('s', false, true) => Action::SettleThread.perform(s, tx),
+    (',', false, false) => {
+      s.modal = Some(Modal::Settings(Pane::General));
+      true
+    }
+    ('0', false, false) => {
+      s.select(Selection::Inbox);
+      true
+    }
+    ('1'..='9', false, false) => s
+      .numbered(command.to_digit(10).unwrap() as usize - 1)
+      .is_some_and(|thread| {
+        s.select(Selection::Thread(thread));
+        true
+      }),
+    ('b', false, false) => {
+      s.toggle_sidebar();
+      true
+    }
+    ('d', false, false) => Action::ToggleInspector.perform(s, tx),
+    ('f', false, false) => Action::FindInThread.perform(s, tx),
+    ('j', false, false) => Action::ToggleTerminal.perform(s, tx),
+    ('k', false, false) => {
+      s.open_palette(None, tx);
+      true
+    }
+    ('n', false, _) => Action::NewThread.perform(s, tx),
+    ('o', false, false) => Action::OpenFolder.perform(s, tx),
+    ('r', false, false) => Action::Retry.perform(s, tx),
+    ('u', false, false) => Action::OpenUsage.perform(s, tx),
+    ('z', false, false) if !tx.text_focused() => s.undo(unix_ms()),
+    _ => false,
+  }
+}
+
 fn covered(s: &State) -> bool {
   matches!(
     s.popover,
     Some(Popover::Commit { .. } | Popover::Permissions)
-  ) || s.palette.is_some()
-    || s.settings.is_some()
-    || s.usage.is_some()
-    || (s.narrow && s.sheet == Visibility::Shown)
+  ) || (s.narrow && s.sheet == Visibility::Shown)
 }
 
 fn divider(
@@ -214,15 +267,31 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-  let mods = event.mods;
-
   if s.dialog.is_some() {
     return event.key == Key::Escape && s.dialog.take().is_some();
   }
 
-  if s.palette.is_some() && !mods.alt && !mods.shift {
-    return palette(s, event, tx);
+  if s.palette.is_some() {
+    return if event.mods.alt || event.mods.shift {
+      chord(s, event, tx)
+    } else {
+      palette(s, event, tx)
+    };
   }
+
+  match s.modal {
+    Some(Modal::Settings(_)) if event.key == Key::Escape => {
+      s.modal = None;
+      true
+    }
+    Some(Modal::Settings(_)) => chord(s, event, tx),
+    Some(Modal::Usage(_)) => usage::key(s, event, tx) || chord(s, event, tx),
+    None => shell(s, event, tx),
+  }
+}
+
+fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  let mods = event.mods;
 
   if s.renaming.is_some() {
     match event.key {
@@ -236,15 +305,6 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       }
       _ => {}
     }
-  }
-
-  if usage::key(s, event, tx) {
-    return true;
-  }
-
-  if s.settings.is_some() && event.key == Key::Escape {
-    s.settings = None;
-    return true;
   }
 
   if covered(s) && !matches!(event.key, Key::Command(_) | Key::Escape) {
@@ -267,12 +327,6 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
-  if mods.cmd && !mods.alt && event.key == Key::Command('g') && s.find.is_some()
-  {
-    s.seek(!mods.shift, tx);
-    return true;
-  }
-
   if mods.alt
     && !mods.cmd
     && s.picker().is_none()
@@ -289,24 +343,12 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
-  if mods.alt {
-    return mods.cmd
-      && match (&event.key, mods.shift) {
-        (Key::Command('a'), true) => Action::ChangeAppearance.perform(s, tx),
-        (Key::Command('n'), false) => Action::NewScratchThread.perform(s, tx),
-        _ => false,
-      };
+  if matches!(event.key, Key::Command(_)) {
+    return chord(s, event, tx);
   }
 
-  if mods.shift {
-    return match &event.key {
-      Key::Command('a') => s.attend(),
-      Key::Command('c') => Action::CopyThread.perform(s, tx),
-      Key::Command('n') => Action::NewThread.perform(s, tx),
-      Key::Command('p') => Action::PinThread.perform(s, tx),
-      Key::Command('s') => Action::SettleThread.perform(s, tx),
-      _ => false,
-    };
+  if mods.alt || mods.shift {
+    return false;
   }
 
   let typing = tx.text_focused();
@@ -431,39 +473,6 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         _ => false,
       }
     }
-    (Key::Command(c), _) => match c {
-      ',' => {
-        s.settings = Some(Pane::General);
-        true
-      }
-      '0' => {
-        s.select(Selection::Inbox);
-        true
-      }
-      '1'..='9' => s
-        .numbered(c.to_digit(10).unwrap() as usize - 1)
-        .is_some_and(|thread| {
-          s.select(Selection::Thread(thread));
-          true
-        }),
-      'b' => {
-        s.toggle_sidebar();
-        true
-      }
-      'j' => Action::ToggleTerminal.perform(s, tx),
-      'd' => Action::ToggleInspector.perform(s, tx),
-      'f' => Action::FindInThread.perform(s, tx),
-      'k' => {
-        s.open_palette(None, tx);
-        true
-      }
-      'n' => Action::NewThread.perform(s, tx),
-      'o' => Action::OpenFolder.perform(s, tx),
-      'r' => Action::Retry.perform(s, tx),
-      'u' => Action::OpenUsage.perform(s, tx),
-      'z' if !typing => s.undo(unix_ms()),
-      _ => false,
-    },
     _ => false,
   }
 }
@@ -948,7 +957,7 @@ mod tests {
 
       scene::approval(&mut state);
 
-      state.settings = Some(Pane::General);
+      state.modal = Some(Modal::Settings(Pane::General));
 
       open(&mut state);
 
@@ -973,24 +982,24 @@ mod tests {
 
     case(
       |state| state.dialog = Some(Dialog::Rewind(RunId::generate())),
-      |state| state.dialog.is_none() && state.settings.is_some(),
+      |state| state.dialog.is_none() && state.modal.is_some(),
     );
     case(
-      |state| state.usage = Some(UsageView::default()),
-      |state| state.usage.is_none() && state.settings.is_some(),
+      |state| state.modal = Some(Modal::Usage(UsageView::default())),
+      |state| state.modal.is_none(),
     );
-    case(|_| {}, |state| state.settings.is_none());
+    case(|_| {}, |state| state.modal.is_none());
     case(
       |state| {
         state.popover = Some(Popover::Permissions);
-        state.settings = None;
+        state.modal = None;
       },
       |state| state.popover.is_none(),
     );
     case(
       |state| {
         state.narrow = true;
-        state.settings = None;
+        state.modal = None;
         state.sheet = Visibility::Shown;
       },
       |state| state.sheet == Visibility::Hidden,
@@ -1077,9 +1086,9 @@ mod tests {
 
     press(&mut runtime, "picker-manage");
 
-    assert_eq!(runtime.state.settings, Some(Pane::Providers));
+    assert_eq!(runtime.state.modal, Some(Modal::Settings(Pane::Providers)));
 
-    runtime.state.settings = None;
+    runtime.state.modal = None;
 
     runtime.state.popover = Some(Popover::Picker(Picker::default()));
 
@@ -1093,7 +1102,7 @@ mod tests {
 
     runtime.state.dialog = None;
 
-    runtime.state.settings = None;
+    runtime.state.modal = None;
 
     runtime.state.popover = Some(Popover::Picker(Picker::default()));
 
@@ -1944,11 +1953,11 @@ mod tests {
 
     assert!(key(&mut state, Key::Enter, false, false));
 
-    assert_eq!(state.settings, Some(Pane::Appearance));
+    assert_eq!(state.modal, Some(Modal::Settings(Pane::Appearance)));
 
     assert!(key(&mut state, Key::Escape, false, false));
 
-    assert_eq!(state.settings, None);
+    assert_eq!(state.modal, None);
   }
 
   #[test]
@@ -1959,7 +1968,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Command(','), true, false));
 
-    assert_eq!(state.settings, Some(Pane::General));
+    assert_eq!(state.modal, Some(Modal::Settings(Pane::General)));
 
     state.editors = vec![
       Editor {
@@ -1972,7 +1981,7 @@ mod tests {
       },
     ];
 
-    state.settings = None;
+    state.modal = None;
 
     let mut runtime = runtime(state);
 
@@ -1994,7 +2003,7 @@ mod tests {
 
     press(&mut runtime, "settings-close");
 
-    assert_eq!(runtime.state.settings, None);
+    assert_eq!(runtime.state.modal, None);
   }
 
   #[test]
@@ -2005,7 +2014,7 @@ mod tests {
 
     state.popover = None;
 
-    state.settings = Some(Pane::Threads);
+    state.modal = Some(Modal::Settings(Pane::Threads));
 
     let project = state.projects()[0];
 
@@ -3518,11 +3527,11 @@ mod tests {
 
     scene::usage(&mut state);
 
-    state.usage = None;
+    state.modal = None;
 
     assert!(key(&mut state, Key::Command('u'), true, false));
 
-    assert_eq!(state.usage, Some(UsageView::default()));
+    assert_eq!(state.modal, Some(Modal::Usage(UsageView::default())));
 
     assert!(!key(&mut state, Key::Command('1'), true, true));
 
@@ -3532,22 +3541,22 @@ mod tests {
 
     assert!(key(&mut state, Key::Text("l".into()), false, false));
 
-    state.usage.as_mut().unwrap().filter = Visibility::Shown;
+    state.usage_mut().unwrap().filter = Visibility::Shown;
 
     assert!(key(&mut state, Key::Escape, false, false));
 
     assert_eq!(
-      state.usage,
-      Some(UsageView {
+      state.modal,
+      Some(Modal::Usage(UsageView {
         metric: Metric::Tokens,
         period: Period::Day,
         ..UsageView::default()
-      }),
+      })),
     );
 
     assert!(key(&mut state, Key::Escape, false, false));
 
-    assert_eq!(state.usage, None);
+    assert_eq!(state.modal, None);
 
     let mut runtime = runtime(state);
 
@@ -3558,18 +3567,18 @@ mod tests {
     press(&mut runtime, "usage-provider-codex");
 
     assert_eq!(
-      runtime.state.usage,
-      Some(UsageView {
+      runtime.state.modal,
+      Some(Modal::Usage(UsageView {
         filter: Visibility::Shown,
         hidden: ["codex".parse().unwrap()].into(),
         ..UsageView::default()
-      }),
+      })),
     );
 
     press(&mut runtime, "usage-providers-scrim");
 
     press(&mut runtime, "usage-close");
 
-    assert_eq!(runtime.state.usage, None);
+    assert_eq!(runtime.state.modal, None);
   }
 }

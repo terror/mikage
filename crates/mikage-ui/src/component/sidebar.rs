@@ -251,7 +251,9 @@ fn footer(s: &State, theme: &Theme) -> El {
         )
         .size(32.0, 32.0)
         .radius(radius::MD)
-        .on_press(|s: &mut State| s.settings = Some(Pane::General)),
+        .on_press(|s: &mut State| {
+          s.modal = Some(Modal::Settings(Pane::General));
+        }),
       )
       .child(
         icon_button::icon_button(
@@ -263,7 +265,9 @@ fn footer(s: &State, theme: &Theme) -> El {
         )
         .size(32.0, 32.0)
         .radius(radius::MD)
-        .on_press(|s: &mut State| s.usage = Some(UsageView::default())),
+        .on_press(|s: &mut State| {
+          s.modal = Some(Modal::Usage(UsageView::default()));
+        }),
       )
       .child(el().grow(1.0))
       .children(triage::undo(s, theme, unix_ms()))

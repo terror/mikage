@@ -164,7 +164,7 @@ fn breakdown(
       None,
     )
     .on_press(move |s: &mut State| {
-      if let Some(view) = &mut s.usage {
+      if let Some(view) = s.usage_mut() {
         view.breakdown = breakdown;
       }
     })
@@ -256,7 +256,7 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
       Some(period.keys()),
     )
     .on_press(move |s: &mut State| {
-      if let Some(view) = &mut s.usage {
+      if let Some(view) = s.usage_mut() {
         view.period = period;
       }
     })
@@ -271,7 +271,7 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
       Some(metric.keys()),
     )
     .on_press(move |s: &mut State| {
-      if let Some(view) = &mut s.usage {
+      if let Some(view) = s.usage_mut() {
         view.metric = metric;
         view.limits = Visibility::Hidden;
       }
@@ -286,7 +286,7 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
     Some(&["l"]),
   )
   .on_press(|s: &mut State| {
-    if let Some(view) = &mut s.usage {
+    if let Some(view) = s.usage_mut() {
       view.limits = Visibility::Shown;
     }
   });
@@ -316,7 +316,7 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
         "Close",
       )
       .radius(radius::MD)
-      .on_press(|s: &mut State| s.usage = None),
+      .on_press(|s: &mut State| s.modal = None),
     )
 }
 
@@ -411,7 +411,7 @@ fn harnesses(
 }
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
-  let Some(view) = &mut s.usage else {
+  let Some(view) = s.usage_mut() else {
     return false;
   };
 
@@ -419,7 +419,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
     if view.filter == Visibility::Shown {
       view.filter = Visibility::Hidden;
     } else {
-      s.usage = None;
+      s.modal = None;
     }
     return true;
   }
@@ -764,7 +764,7 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
     .child(text(label).font(TITLE).color(p.ink))
     .child(icon(&glyph::CHEVRON_DOWN, 14.0).color(p.ink_tertiary))
     .on_press(|s: &mut State| {
-      if let Some(view) = &mut s.usage {
+      if let Some(view) = s.usage_mut() {
         view.filter = view.filter.toggle();
       }
     });
@@ -794,7 +794,7 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
       .child(text(label).font(typography::UI).color(p.ink).grow(1.0))
       .children(chosen.then(|| icon(&glyph::CHECK, 14.0).color(p.ink)))
       .on_press(move |s: &mut State| {
-        if let Some(view) = &mut s.usage
+        if let Some(view) = s.usage_mut()
           && !view.hidden.remove(&harness)
         {
           view.hidden.insert(harness.clone());
@@ -818,7 +818,7 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
     .key("usage-providers-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
     .on_press(|s: &mut State| {
-      if let Some(view) = &mut s.usage {
+      if let Some(view) = s.usage_mut() {
         view.filter = Visibility::Hidden;
       }
     });
@@ -1134,7 +1134,9 @@ pub(crate) fn usage(
   width: f32,
   height: f32,
 ) -> Option<El> {
-  let view = s.usage.as_ref()?;
+  let Some(Modal::Usage(view)) = &s.modal else {
+    return None;
+  };
 
   let p = theme.palette;
 
@@ -1206,7 +1208,7 @@ pub(crate) fn usage(
           .key("usage-scrim")
           .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
           .fill(p.scrim)
-          .on_press(|s: &mut State| s.usage = None),
+          .on_press(|s: &mut State| s.modal = None),
       )
       .child(card),
   )
