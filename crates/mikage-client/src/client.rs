@@ -31,14 +31,7 @@ impl Client {
     pick: impl FnOnce(Response) -> Result<T, Response>,
   ) -> Result<T> {
     self
-      .request(
-        |id| ClientMessage::Command {
-          command,
-          id,
-          request: Some(CommandId::generate()),
-        },
-        pick,
-      )
+      .request(|id| ClientMessage::Command { command, id }, pick)
       .await
   }
 
@@ -608,7 +601,6 @@ mod tests {
           .expect(&ClientMessage::Command {
             command: Command::CloseThread { thread },
             id: 0,
-            request: None,
           })
           .await;
 

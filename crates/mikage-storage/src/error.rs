@@ -20,6 +20,11 @@ pub enum Error {
     path: Utf8PathBuf,
     source: DatabaseError,
   },
+  #[snafu(display("command `{command}` has already run"))]
+  Duplicate {
+    backtrace: Option<Backtrace>,
+    command: CommandId,
+  },
   #[snafu(display(
     "failed to deserialize event {sequence}, written by another version of \
     mikage: remove the database to start over"
