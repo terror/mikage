@@ -49,7 +49,7 @@ impl Run {
               state.apply(&record.event)?;
 
               if pending.as_ref().is_some_and(|(id, _, _)| {
-                state.pending_approvals().all(|(other, _)| other != id)
+                state.pending_approvals().all(|(other, _)| other != *id)
               }) {
                 pending = None;
               }

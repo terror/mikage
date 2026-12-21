@@ -10,11 +10,7 @@ pub(crate) struct Remote {
 
 impl Remote {
   pub(crate) fn approval(&self, thread: ThreadId) -> Option<ApprovalId> {
-    self
-      .state
-      .pending_approvals()
-      .find(|(_, approval)| self.owns(thread, approval.session))
-      .map(|(id, _)| *id)
+    self.state.pending(thread).next().map(|(id, _)| id)
   }
 
   pub(crate) fn automation(&self, id: AutomationId) -> Result<&Automation> {

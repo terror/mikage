@@ -21,7 +21,7 @@ use {
   uuid::Uuid,
 };
 
-use self::runs::Runs;
+use self::{approvals::Approvals, runs::Runs};
 
 pub use self::{
   agent_event::AgentEvent, approval::Approval, approval_id::ApprovalId,
@@ -75,6 +75,7 @@ mod approval_option;
 mod approval_option_kind;
 mod approval_response;
 mod approval_state;
+mod approvals;
 mod attachment;
 mod attachment_error;
 mod auth_kind;

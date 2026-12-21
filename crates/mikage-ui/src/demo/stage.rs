@@ -373,7 +373,7 @@ impl Stage {
       .model
       .pending_approvals()
       .filter(|(_, approval)| approval.session == session)
-      .map(|(id, _)| *id)
+      .map(|(id, _)| id)
       .collect::<Vec<ApprovalId>>();
 
     for id in pending {
@@ -1400,7 +1400,7 @@ mod tests {
       .unwrap();
 
     stage.handle(Request::Resolve {
-      approval: *approval,
+      approval,
       response: ApprovalResponse::Selected {
         option: "allow".into(),
       },

@@ -2858,7 +2858,7 @@ fn populate(s: &mut State) -> Demo {
   let asked = s
     .model
     .pending_approvals()
-    .map(|(id, _)| *id)
+    .map(|(id, _)| id)
     .collect::<Vec<ApprovalId>>();
 
   s.asked

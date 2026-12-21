@@ -12,7 +12,7 @@ pub(crate) fn approval(
     .model
     .pending_approvals()
     .filter(|(_, other)| other.session == approval.session)
-    .map(|(other, _)| *other)
+    .map(|(other, _)| other)
     .collect::<Vec<ApprovalId>>();
 
   let count = (pending.len() > 1).then(|| {
