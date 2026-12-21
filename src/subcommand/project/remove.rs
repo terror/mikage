@@ -16,7 +16,13 @@ impl Remove {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     let project = remote.project(&self.project)?;
 
-    remote.client.remove_project(project, self.force).await?;
+    remote
+      .client
+      .run(Command::RemoveProject {
+        force: self.force,
+        project,
+      })
+      .await?;
 
     Ok(())
   }

@@ -17,7 +17,10 @@ impl Pr {
 
     remote
       .client
-      .open_pull_request(self.thread, self.message)
+      .run(Command::OpenPullRequest {
+        message: self.message,
+        thread: self.thread,
+      })
       .await?;
 
     if let Some(pull_request) =

@@ -9,7 +9,12 @@ impl Unarchive {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
-    remote.client.unarchive_thread(self.thread).await?;
+    remote
+      .client
+      .run(Command::UnarchiveThread {
+        thread: self.thread,
+      })
+      .await?;
 
     Ok(())
   }

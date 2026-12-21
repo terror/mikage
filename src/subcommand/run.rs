@@ -32,14 +32,17 @@ impl Run {
         result = &mut interrupt => {
           result.context(error::Signal)?;
           interrupt.set(tokio::signal::ctrl_c());
-          client.cancel(run).await?;
+          client.run(Command::Cancel { run }).await?;
         }
         line = stdin.next_line(), if pending.is_some() => {
           let answer = line.context(error::Stdin)?.unwrap_or_default();
 
           if let Some((id, input, options)) = pending.take() {
             client
-              .resolve(id, Self::response(input, &options, &answer))
+              .run(Command::Resolve {
+                approval: id,
+                response: Self::response(input, &options, &answer),
+              })
               .await?;
           }
         }
@@ -184,14 +187,14 @@ impl Run {
     let (session, run) = match started {
       Ok(started) => started,
       Err(error) => {
-        client.delete_thread(thread).await.ok();
+        client.run(Command::DeleteThread { thread }).await.ok();
         return Err(error);
       }
     };
 
     let state = Self::follow(&client, notifications, session, run).await?;
 
-    client.end_session(session).await?;
+    client.run(Command::EndSession { session }).await?;
 
     println!(
       "\n{}",

@@ -15,11 +15,13 @@ impl Set {
     Ok(
       remote
         .client
-        .configure_settings(vec![Change {
-          value: Some(self.key.value(&self.value)),
-          key: self.key,
-          scope: self.scope,
-        }])
+        .run(Command::ConfigureSettings {
+          changes: vec![Change {
+            value: Some(self.key.value(&self.value)),
+            key: self.key,
+            scope: self.scope,
+          }],
+        })
         .await?,
     )
   }

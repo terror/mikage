@@ -9,10 +9,6 @@ pub struct Client {
 }
 
 impl Client {
-  pub async fn archive_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::ArchiveThread { thread }).await
-  }
-
   pub async fn branches(
     &self,
     project: ProjectId,
@@ -35,10 +31,6 @@ impl Client {
       .await
   }
 
-  pub async fn cancel(&self, run: RunId) -> Result {
-    self.done(Command::Cancel { run }).await
-  }
-
   pub async fn cleanup(&self) -> Result<CleanupId> {
     self
       .call(
@@ -46,44 +38,6 @@ impl Client {
         pick!(Response::CleanupStarted { cleanup } => cleanup),
       )
       .await
-  }
-
-  pub async fn close_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::CloseThread { thread }).await
-  }
-
-  pub async fn commit(
-    &self,
-    thread: ThreadId,
-    message: Option<String>,
-    push: bool,
-  ) -> Result {
-    self
-      .done(Command::Commit {
-        message,
-        push,
-        thread,
-      })
-      .await
-  }
-
-  pub async fn configure(
-    &self,
-    thread: ThreadId,
-    option: String,
-    value: String,
-  ) -> Result {
-    self
-      .done(Command::Configure {
-        option,
-        thread,
-        value,
-      })
-      .await
-  }
-
-  pub async fn configure_settings(&self, changes: Vec<Change>) -> Result {
-    self.done(Command::ConfigureSettings { changes }).await
   }
 
   pub async fn connect(
@@ -174,14 +128,6 @@ impl Client {
       .await
   }
 
-  pub async fn delete_automation(&self, automation: AutomationId) -> Result {
-    self.done(Command::DeleteAutomation { automation }).await
-  }
-
-  pub async fn delete_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::DeleteThread { thread }).await
-  }
-
   pub async fn diff(
     &self,
     thread: ThreadId,
@@ -193,10 +139,6 @@ impl Client {
         pick!(Response::Diff { files } => files),
       )
       .await
-  }
-
-  async fn done(&self, command: Command) -> Result {
-    self.call(command, pick!(Response::Done => ())).await
   }
 
   async fn drive<S: AsyncRead + AsyncWrite + Unpin>(
@@ -268,14 +210,6 @@ impl Client {
     pending.close();
   }
 
-  pub async fn end_session(&self, session: SessionId) -> Result {
-    self.done(Command::EndSession { session }).await
-  }
-
-  pub async fn execute(&self, command: Command) -> Result<Response> {
-    self.call(command, Ok).await
-  }
-
   pub async fn files(
     &self,
     project: ProjectId,
@@ -337,16 +271,6 @@ impl Client {
       .await
   }
 
-  pub async fn open_pull_request(
-    &self,
-    thread: ThreadId,
-    message: Option<String>,
-  ) -> Result {
-    self
-      .done(Command::OpenPullRequest { message, thread })
-      .await
-  }
-
   pub async fn open_scratch(&self) -> Result<ProjectId> {
     self
       .call(
@@ -354,18 +278,6 @@ impl Client {
         pick!(Response::ProjectOpened { project } => project),
       )
       .await
-  }
-
-  pub async fn pause_automation(&self, automation: AutomationId) -> Result {
-    self.done(Command::PauseAutomation { automation }).await
-  }
-
-  pub async fn pin_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::PinThread { thread }).await
-  }
-
-  pub async fn probe(&self, harness: Option<HarnessName>) -> Result {
-    self.done(Command::Probe { harness }).await
   }
 
   pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
@@ -400,22 +312,6 @@ impl Client {
     error::ConnectionClosed.fail()
   }
 
-  pub async fn remove_project(
-    &self,
-    project: ProjectId,
-    force: bool,
-  ) -> Result {
-    self.done(Command::RemoveProject { force, project }).await
-  }
-
-  pub async fn rename_thread(&self, thread: ThreadId, title: String) -> Result {
-    self.done(Command::RenameThread { thread, title }).await
-  }
-
-  pub async fn reopen_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::ReopenThread { thread }).await
-  }
-
   async fn request<T>(
     &self,
     message: impl FnOnce(u64) -> ClientMessage,
@@ -441,24 +337,8 @@ impl Client {
       .map_err(|response| error::UnexpectedResponse { response }.build())
   }
 
-  pub async fn resolve(
-    &self,
-    approval: ApprovalId,
-    response: ApprovalResponse,
-  ) -> Result {
-    self.done(Command::Resolve { approval, response }).await
-  }
-
-  pub async fn resume(&self, thread: ThreadId) -> Result {
-    self.done(Command::Resume { thread }).await
-  }
-
-  pub async fn resume_automation(&self, automation: AutomationId) -> Result {
-    self.done(Command::ResumeAutomation { automation }).await
-  }
-
-  pub async fn rewind(&self, run: RunId, files: bool) -> Result {
-    self.done(Command::Rewind { files, run }).await
+  pub async fn run(&self, command: Command) -> Result {
+    self.call(command, pick!(Response::Done => ())).await
   }
 
   pub async fn run_automation(
@@ -504,18 +384,6 @@ impl Client {
       .await
   }
 
-  pub async fn sign_in(&self, harness: HarnessName, method: String) -> Result {
-    self.done(Command::SignIn { harness, method }).await
-  }
-
-  pub async fn snooze_thread(
-    &self,
-    thread: ThreadId,
-    until: Timestamp,
-  ) -> Result {
-    self.done(Command::SnoozeThread { thread, until }).await
-  }
-
   pub async fn start_session(
     &self,
     thread: ThreadId,
@@ -529,10 +397,6 @@ impl Client {
       .await
   }
 
-  pub async fn stop(&self, run: RunId) -> Result {
-    self.done(Command::Stop { run }).await
-  }
-
   pub async fn subscribe(&self, after: Option<u64>) -> Result {
     self
       .request(
@@ -540,32 +404,6 @@ impl Client {
         pick!(Response::Done => ()),
       )
       .await
-  }
-
-  pub async fn unarchive_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::UnarchiveThread { thread }).await
-  }
-
-  pub async fn unpin_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::UnpinThread { thread }).await
-  }
-
-  pub async fn update_automation(
-    &self,
-    automation: AutomationId,
-    spec: AutomationSpec,
-  ) -> Result {
-    self
-      .done(Command::UpdateAutomation { automation, spec })
-      .await
-  }
-
-  pub async fn view_thread(&self, thread: ThreadId, run: RunId) -> Result {
-    self.done(Command::ViewThread { run, thread }).await
-  }
-
-  pub async fn wake_thread(&self, thread: ThreadId) -> Result {
-    self.done(Command::WakeThread { thread }).await
   }
 }
 
@@ -641,7 +479,11 @@ mod tests {
     );
 
     assert_eq!(
-      client.close_thread(thread).await.unwrap_err().to_string(),
+      client
+        .run(Command::CloseThread { thread })
+        .await
+        .unwrap_err()
+        .to_string(),
       "server error: bar",
     );
 
@@ -657,7 +499,11 @@ mod tests {
     assert_eq!(notifications.recv().await, None);
 
     assert_eq!(
-      client.close_thread(thread).await.unwrap_err().to_string(),
+      client
+        .run(Command::CloseThread { thread })
+        .await
+        .unwrap_err()
+        .to_string(),
       "connection closed",
     );
   }

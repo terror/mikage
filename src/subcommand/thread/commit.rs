@@ -15,7 +15,11 @@ impl Commit {
 
     remote
       .client
-      .commit(self.thread, self.message, self.push)
+      .run(Command::Commit {
+        message: self.message,
+        push: self.push,
+        thread: self.thread,
+      })
       .await?;
 
     if let Some(CommitState::Committed { commit, .. }) =

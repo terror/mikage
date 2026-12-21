@@ -9,7 +9,12 @@ impl Pin {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
-    remote.client.pin_thread(self.thread).await?;
+    remote
+      .client
+      .run(Command::PinThread {
+        thread: self.thread,
+      })
+      .await?;
 
     Ok(())
   }

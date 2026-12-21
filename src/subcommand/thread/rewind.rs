@@ -26,7 +26,13 @@ impl Rewind {
       .prompt
       .clone();
 
-    remote.client.rewind(self.run, self.files).await?;
+    remote
+      .client
+      .run(Command::Rewind {
+        files: self.files,
+        run: self.run,
+      })
+      .await?;
 
     println!("{prompt}");
 

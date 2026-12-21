@@ -18,7 +18,7 @@ use {
   mikage_orchestration::{Orchestrator, Timing, ToolServer},
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
-    AttachmentError, Automation, AutomationId, AutomationSpec, Change,
+    AttachmentError, Automation, AutomationId, AutomationSpec, Change, Command,
     CommitState, Cron, Definition, Event, Exposure, HEARTBEAT, HarnessName,
     Item, Notification, Probe, Project, ProjectId, PromptText, Record,
     Resolved, Run, RunId, RunState, Schedule, Scope, ServerMessage, SessionId,

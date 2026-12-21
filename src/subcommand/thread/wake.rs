@@ -9,7 +9,12 @@ impl Wake {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
-    remote.client.wake_thread(self.thread).await?;
+    remote
+      .client
+      .run(Command::WakeThread {
+        thread: self.thread,
+      })
+      .await?;
 
     Ok(())
   }

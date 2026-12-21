@@ -11,7 +11,9 @@ impl Import {
     Ok(
       remote
         .client
-        .configure_settings(HarnessConfig::import(&self.path)?)
+        .run(Command::ConfigureSettings {
+          changes: HarnessConfig::import(&self.path)?,
+        })
         .await?,
     )
   }

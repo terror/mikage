@@ -9,7 +9,12 @@ impl Unpin {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
-    remote.client.unpin_thread(self.thread).await?;
+    remote
+      .client
+      .run(Command::UnpinThread {
+        thread: self.thread,
+      })
+      .await?;
 
     Ok(())
   }

@@ -7,7 +7,12 @@ pub(crate) struct Remove {
 
 impl Remove {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.client.delete_automation(self.automation).await?;
+    remote
+      .client
+      .run(Command::DeleteAutomation {
+        automation: self.automation,
+      })
+      .await?;
 
     Ok(())
   }

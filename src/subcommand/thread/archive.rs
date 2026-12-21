@@ -9,7 +9,12 @@ impl Archive {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
-    remote.client.archive_thread(self.thread).await?;
+    remote
+      .client
+      .run(Command::ArchiveThread {
+        thread: self.thread,
+      })
+      .await?;
 
     Ok(())
   }
