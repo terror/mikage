@@ -12,6 +12,7 @@ impl Pin {
     remote
       .client
       .run(Command::PinThread {
+        pinned: true,
         thread: self.thread,
       })
       .await?;

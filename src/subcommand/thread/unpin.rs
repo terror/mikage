@@ -11,7 +11,8 @@ impl Unpin {
 
     remote
       .client
-      .run(Command::UnpinThread {
+      .run(Command::PinThread {
+        pinned: false,
         thread: self.thread,
       })
       .await?;

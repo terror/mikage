@@ -121,18 +121,19 @@ impl TypedTool for UpdateAutomation {
         .await?;
     }
 
-    let toggle = match arguments.paused {
-      Some(true) if !automation.paused => {
-        Some(Command::PauseAutomation { automation: id })
-      }
-      Some(false) if automation.paused => {
-        Some(Command::ResumeAutomation { automation: id })
-      }
-      _ => None,
-    };
-
-    if let Some(command) = toggle {
-      self.0.execute(None, command).await?;
+    if let Some(paused) = arguments.paused
+      && paused != automation.paused
+    {
+      self
+        .0
+        .execute(
+          None,
+          Command::PauseAutomation {
+            automation: id,
+            paused,
+          },
+        )
+        .await?;
     }
 
     let state = self.0.state().borrow().clone();

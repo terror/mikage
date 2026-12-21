@@ -11,6 +11,7 @@ impl Pause {
       .client
       .run(Command::PauseAutomation {
         automation: self.automation,
+        paused: true,
       })
       .await?;
 

@@ -281,7 +281,7 @@ Behaviour:
 - Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
   `configure-settings`, `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
   `message`, `open-project`, `pin-thread`, `prompt`, `rename-thread`, `resolve`,
-  `send`, `start-session`, `unpin-thread` and `view-thread`. Each is described
+  `send`, `start-session` and `view-thread`. Each is described
   under its flow.
 - A message that does not parse closes the connection; the server logs `error:
   connection from ADDRESS: failed to deserialize client message`.
@@ -1348,8 +1348,7 @@ Coverage:
 
 Behaviour:
 
-- `pin-thread {thread}` marks an open thread `pinned`; `unpin-thread {thread}`
-  clears it. Closing a thread (`thread.close`) unpins it.
+- `pin-thread {pinned, thread}` sets or clears an open thread's `pinned` mark. Closing a thread (`thread.close`) unpins it.
 - Pinning a closed thread fails with ``thread `ID` is closed``, pinning twice
   with ``thread `ID` is already pinned`` and unpinning a thread that is not
   pinned with ``thread `ID` is not pinned``.
@@ -1367,8 +1366,8 @@ Coverage:
 
 Behaviour:
 
-- `archive-thread {thread}` marks an open or closed thread `archived`;
-  `unarchive-thread {thread}` clears it. Archiving keeps the thread's
+- `archive-thread {archived, thread}` sets or clears the `archived` mark of an
+  open or closed thread. Archiving keeps the thread's
   worktree, sessions, pin and snooze.
 - Archiving a thread with a queued or running run fails with ``thread `ID`
   has a running run``, archiving twice with ``thread `ID` is already
@@ -1389,7 +1388,7 @@ Behaviour:
 
 - `snooze-thread {thread, until}` sets an open thread's `snoozed` time;
   snoozing again replaces it. `9999-12-31T23:59:59Z` is indefinite.
-  `wake-thread {thread}` clears it.
+  Without `until` it clears the time and wakes the thread.
 - `serve` wakes each thread whose time has come from the same timer as
   automations (`automation.schedule`), committing `thread-woke`; a new
   snooze resets the timer. A failed wake logs `` error: failed to wake thread
@@ -2742,9 +2741,9 @@ Coverage:
 
 **`automation.manage`** Pause, resume and delete automations.
 
-Behaviour: `pause-automation` records `automation-paused` and clears the next
+Behaviour: `pause-automation {paused: true}` records `automation-paused` and clears the next
 run; a paused automation never runs on schedule. Pausing twice fails with
-```automation `ID` is already paused``. `resume-automation` records
+```automation `ID` is already paused``. `{paused: false}` records
 `automation-resumed` with the next run after now, or fails with `schedule has
 no run in the future`; resuming one that is not paused fails with
 ```automation `ID` is not paused``. `delete-automation` records
@@ -3059,7 +3058,7 @@ thread: pass automation_id``), then any of `title`, `prompt`, `schedule`,
 `harness`, `options` (replaces them) and `paused`; fields left out keep
 their value. When the spec changes, it is capped at the caller's mode as in
 `mcp.create_automation` and runs `update-automation` (`automation.create`);
-then `pause-automation` or `resume-automation` runs when `paused` changes, and
+then `pause-automation` runs when `paused` changes, and
 returns the fields `mcp.create_automation` returns. An id that is unknown or
 belongs to another project fails with ``automation \`ID\` not found``; other
 errors are the `automation.create` and `automation.manage` messages. A thread
@@ -3800,7 +3799,7 @@ Coverage:
 **`app.sidebar.pin`** Pin a thread to the top of the sidebar.
 
 Behaviour: ⇧⌘P, the `Pin thread` / `Unpin thread` action and the thread menu
-(`app.thread-menu`) send `pin-thread` or `unpin-thread` (`thread.pin`). A pinned
+(`app.thread-menu`) send `pin-thread` (`thread.pin`). A pinned
 row sorts first. Grouped, hovering it turns its project chip into a crossed-out
 pin (`unpin-ID`); flat, it shows a pin (`unpin-ID`) after its project chip,
 which turns crossed-out on hover. Clicking `unpin-ID` unpins.

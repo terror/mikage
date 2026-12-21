@@ -1358,8 +1358,8 @@ impl Orchestrator {
     request: Command,
   ) -> Result<Response> {
     match request {
-      Command::ArchiveThread { thread } => {
-        self.archive_thread(thread, true)?;
+      Command::ArchiveThread { archived, thread } => {
+        self.archive_thread(thread, archived)?;
         Ok(Response::Done)
       }
       Command::Cancel { run } => {
@@ -1491,12 +1491,12 @@ impl Orchestrator {
       Command::OpenScratch => Ok(Response::ProjectOpened {
         project: self.open_scratch().await?,
       }),
-      Command::PauseAutomation { automation } => {
-        self.pause_automation(automation)?;
+      Command::PauseAutomation { automation, paused } => {
+        self.pause_automation(automation, paused)?;
         Ok(Response::Done)
       }
-      Command::PinThread { thread } => {
-        self.pin_thread(thread, true)?;
+      Command::PinThread { pinned, thread } => {
+        self.pin_thread(thread, pinned)?;
         Ok(Response::Done)
       }
       Command::Probe { harness } => {
@@ -1524,10 +1524,6 @@ impl Orchestrator {
       }
       Command::Resume { thread } => {
         self.resume(command, thread)?;
-        Ok(Response::Done)
-      }
-      Command::ResumeAutomation { automation } => {
-        self.resume_automation(automation)?;
         Ok(Response::Done)
       }
       Command::Rewind { files, run } => {
@@ -1579,20 +1575,8 @@ impl Orchestrator {
         self.stop(run).await?;
         Ok(Response::Done)
       }
-      Command::UnarchiveThread { thread } => {
-        self.archive_thread(thread, false)?;
-        Ok(Response::Done)
-      }
-      Command::UnpinThread { thread } => {
-        self.pin_thread(thread, false)?;
-        Ok(Response::Done)
-      }
       Command::UpdateAutomation { automation, spec } => {
         self.update_automation(automation, spec)?;
-        Ok(Response::Done)
-      }
-      Command::WakeThread { thread } => {
-        self.append(Event::ThreadWoke { id: thread })?;
         Ok(Response::Done)
       }
     }
@@ -2422,8 +2406,18 @@ impl Orchestrator {
     Ok(id)
   }
 
-  pub fn pause_automation(&self, id: AutomationId) -> Result {
-    self.append(Event::AutomationPaused { id })
+  pub fn pause_automation(&self, id: AutomationId, paused: bool) -> Result {
+    if paused {
+      return self.append(Event::AutomationPaused { id });
+    }
+
+    let next = Self::upcoming(&self.automation(id)?.spec.schedule)?;
+
+    self.append(Event::AutomationResumed { id, next })?;
+
+    self.0.schedule.notify_one();
+
+    Ok(())
   }
 
   async fn perform(self, claim: Claim) {
@@ -3235,16 +3229,6 @@ impl Orchestrator {
     self.commit(self.resumed(command, thread)?)
   }
 
-  pub fn resume_automation(&self, id: AutomationId) -> Result {
-    let next = Self::upcoming(&self.automation(id)?.spec.schedule)?;
-
-    self.append(Event::AutomationResumed { id, next })?;
-
-    self.0.schedule.notify_one();
-
-    Ok(())
-  }
-
   fn resumed(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
     let harness = self.thread(thread)?.harness;
 
@@ -3544,7 +3528,15 @@ impl Orchestrator {
     self.append(Event::AutomationSkipped { id, next, reason })
   }
 
-  pub fn snooze_thread(&self, id: ThreadId, until: Timestamp) -> Result {
+  pub fn snooze_thread(
+    &self,
+    id: ThreadId,
+    until: Option<Timestamp>,
+  ) -> Result {
+    let Some(until) = until else {
+      return self.append(Event::ThreadWoke { id });
+    };
+
     self.append(Event::ThreadSnoozed { id, until })?;
 
     self.0.schedule.notify_one();
@@ -10561,7 +10553,7 @@ mod tests {
 
     let until = Timestamp::now() + Duration::from_hours(1);
 
-    orchestrator.snooze_thread(thread, until).unwrap();
+    orchestrator.snooze_thread(thread, Some(until)).unwrap();
 
     orchestrator.tick(until - Duration::from_millis(1));
 
@@ -10712,7 +10704,7 @@ mod tests {
 
     assert!(state.automations()[&id].next.is_some());
 
-    orchestrator.pause_automation(id).unwrap();
+    orchestrator.pause_automation(id, true).unwrap();
 
     let (_, third) = orchestrator
       .run_automation(CommandId::generate(), id)
@@ -10775,7 +10767,7 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .resume_automation(missing)
+        .pause_automation(missing, false)
         .unwrap_err()
         .to_string(),
       format!("automation `{missing}` not found"),
@@ -10869,10 +10861,13 @@ mod tests {
 
     assert_ne!(automation().next, fired.next);
 
-    orchestrator.pause_automation(id).unwrap();
+    orchestrator.pause_automation(id, true).unwrap();
 
     assert_eq!(
-      orchestrator.pause_automation(id).unwrap_err().to_string(),
+      orchestrator
+        .pause_automation(id, true)
+        .unwrap_err()
+        .to_string(),
       format!("automation `{id}` is already paused"),
     );
 
@@ -10886,7 +10881,7 @@ mod tests {
 
     assert_eq!(automation().next, None);
 
-    orchestrator.resume_automation(id).unwrap();
+    orchestrator.pause_automation(id, false).unwrap();
 
     assert!(automation().next.is_some());
 

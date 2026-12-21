@@ -11,7 +11,8 @@ impl Unarchive {
 
     remote
       .client
-      .run(Command::UnarchiveThread {
+      .run(Command::ArchiveThread {
+        archived: false,
         thread: self.thread,
       })
       .await?;

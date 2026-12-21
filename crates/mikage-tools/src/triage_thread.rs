@@ -91,12 +91,24 @@ impl TypedTool for TriageThread {
     };
 
     let command = match arguments.action {
-      Action::Archive => Command::ArchiveThread { thread },
+      Action::Archive => Command::ArchiveThread {
+        archived: true,
+        thread,
+      },
       Action::Delete => Command::DeleteThread { thread },
       Action::Settle => Command::CloseThread { thread },
-      Action::Snooze => Command::SnoozeThread { thread, until },
-      Action::Unarchive => Command::UnarchiveThread { thread },
-      Action::Wake => Command::WakeThread { thread },
+      Action::Snooze => Command::SnoozeThread {
+        thread,
+        until: Some(until),
+      },
+      Action::Unarchive => Command::ArchiveThread {
+        archived: false,
+        thread,
+      },
+      Action::Wake => Command::SnoozeThread {
+        thread,
+        until: None,
+      },
     };
 
     if arguments.action == Action::Settle && thread == caller.thread {
