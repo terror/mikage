@@ -3076,10 +3076,10 @@ Behaviour:
   PATH` failed: STDERR ``.
 - Sends to a thread whose worktree failed fail with ``worktree for thread `ID`
   failed: MESSAGE``.
-- Sending to an open thread whose worktree cleanup removed (`worktree_state`
-  `removed`, `worktree.cleanup`) queues the worktree's restore from the
-  `mikage/THREAD` branch, or from its base when the branch was deleted, before
-  the run, as reopening does (`thread.reopen`).
+- A run in an open thread whose worktree cleanup removed (`worktree_state`
+  `removed`, `worktree.cleanup`), whether from a person, an agent, an automation
+  or a finished task, first restores the worktree from the `mikage/THREAD`
+  branch, or from its base when the branch was deleted.
 - Submodules are left uninitialized, since cloning them can need the network
   and credentials; a project that needs them initializes them in setup
   (`worktree.setup`), for example `setup = ["git submodule update --init"]`.
@@ -3092,6 +3092,8 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::base`
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (an
+  automation restores a cleaned worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
   (a send restores a cleaned worktree)
 - the failed-worktree send path: none

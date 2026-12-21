@@ -102,6 +102,76 @@ impl Orchestrator {
       .map(|(id, _)| *id)
   }
 
+  async fn add_worktree(
+    &self,
+    id: ThreadId,
+    thread: &Thread,
+    base: Option<&str>,
+    checkpoint: Option<&str>,
+  ) -> Result<Vec<Event>> {
+    let root = self.project(thread.project)?.root;
+
+    let fresh = !thread.worktree.exists();
+
+    if fresh {
+      let base = match (base, thread.parent) {
+        (Some(base), _) => Some(base.to_owned()),
+        (None, Some(parent)) => {
+          Some(Repository::head(&self.thread(parent)?.worktree).await?)
+        }
+        (None, None) => None,
+      };
+
+      let repository = Repository::discover(&root).await?;
+
+      let worktrees = self.0.worktrees.lock().await;
+
+      repository
+        .add_worktree(
+          &thread.worktree,
+          &format!("mikage/{id}"),
+          base.as_deref(),
+        )
+        .await?;
+
+      drop(worktrees);
+
+      if let Some(checkpoint) = checkpoint {
+        Repository::restore(&thread.worktree, checkpoint).await?;
+      }
+    }
+
+    if (fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. }))
+      && let Err(error) = self.setup(id, &thread.worktree, &root).await
+    {
+      return Ok(vec![Event::WorktreeFailed {
+        message: ErrorChain(&error).to_string(),
+        thread: id,
+      }]);
+    }
+
+    let head = Repository::head(&thread.worktree).await?;
+
+    let mut events = vec![Event::WorktreeAdded {
+      base: Some(head.clone()),
+      branch: Repository::branch(&thread.worktree).await?,
+      remote: Repository::discover(&root).await?.remote().await?,
+      thread: id,
+    }];
+
+    if checkpoint.is_some() {
+      let snapshot = Repository::snapshot(&thread.worktree, &head).await?;
+
+      events.push(Event::WorktreeChanged {
+        files: snapshot.changes,
+        thread: id,
+        uncommitted: snapshot.dirty,
+      });
+    }
+
+    Ok(events)
+  }
+
   fn admit(&self, spec: &AutomationSpec, thread: Option<ThreadId>) -> Result {
     self.harness(&spec.harness)?;
 
@@ -1593,68 +1663,9 @@ impl Orchestrator {
       Effect::AddWorktree {
         base, checkpoint, ..
       } => {
-        let root = self.project(thread.project)?.root;
-
-        let fresh = !thread.worktree.exists();
-
-        if fresh {
-          let base = match (base, thread.parent) {
-            (Some(base), _) => Some(base.clone()),
-            (None, Some(parent)) => {
-              Some(Repository::head(&self.thread(parent)?.worktree).await?)
-            }
-            (None, None) => None,
-          };
-
-          let repository = Repository::discover(&root).await?;
-
-          let worktrees = self.0.worktrees.lock().await;
-
-          repository
-            .add_worktree(
-              &thread.worktree,
-              &format!("mikage/{id}"),
-              base.as_deref(),
-            )
-            .await?;
-
-          drop(worktrees);
-
-          if let Some(checkpoint) = checkpoint {
-            Repository::restore(&thread.worktree, checkpoint).await?;
-          }
-        }
-
-        if (fresh
-          || matches!(thread.worktree_state, WorktreeState::Setup { .. }))
-          && let Err(error) = self.setup(id, &thread.worktree, &root).await
-        {
-          return Ok(vec![Event::WorktreeFailed {
-            message: ErrorChain(&error).to_string(),
-            thread: id,
-          }]);
-        }
-
-        let head = Repository::head(&thread.worktree).await?;
-
-        let mut events = vec![Event::WorktreeAdded {
-          base: Some(head.clone()),
-          branch: Repository::branch(&thread.worktree).await?,
-          remote: Repository::discover(&root).await?.remote().await?,
-          thread: id,
-        }];
-
-        if checkpoint.is_some() {
-          let snapshot = Repository::snapshot(&thread.worktree, &head).await?;
-
-          events.push(Event::WorktreeChanged {
-            files: snapshot.changes,
-            thread: id,
-            uncommitted: snapshot.dirty,
-          });
-        }
-
-        Ok(events)
+        self
+          .add_worktree(id, &thread, base.as_deref(), checkpoint.as_deref())
+          .await
       }
       Effect::CleanWorktree { .. } => Ok(Vec::new()),
       Effect::CloseThread { .. } => {
@@ -3243,27 +3254,11 @@ impl Orchestrator {
   }
 
   fn reopened(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
-    let found = self.thread(thread)?;
-
-    if found.state == ThreadState::Closed {
-      return self.reopening(command, thread);
-    }
-
-    if found.worktree_state != WorktreeState::Removed {
+    if self.thread(thread)?.state == ThreadState::Open {
       return Ok(Commit::default());
     }
 
-    Ok(Commit {
-      enqueue: vec![Self::enqueue(
-        command,
-        &Effect::AddWorktree {
-          base: found.base,
-          checkpoint: None,
-          thread,
-        },
-      )],
-      ..Commit::default()
-    })
+    self.reopening(command, thread)
   }
 
   fn reopening(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
@@ -3781,6 +3776,19 @@ impl Orchestrator {
       })
       .await
       .ok();
+
+    let current = self.thread(thread)?;
+
+    if current.worktree_state == WorktreeState::Removed {
+      let events = self
+        .add_worktree(thread, &current, current.base.as_deref(), None)
+        .await?;
+
+      self.commit(Commit {
+        events,
+        ..Commit::default()
+      })?;
+    }
 
     let Thread {
       harness: locked,
@@ -6901,6 +6909,62 @@ mod tests {
       ],
     )
     .await;
+  }
+
+  #[tokio::test]
+  async fn cleanup_restores() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let automation = orchestrator
+      .create_automation(
+        CommandId::generate(),
+        spec(project, every(1)),
+        Some(thread),
+      )
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await;
+
+    orchestrator.archive_thread(thread, true).unwrap();
+
+    cleaned(&fixture, &[(SettingKey::DeleteUnchanged, "true")]).await;
+
+    let worktree = orchestrator.thread(thread).unwrap().worktree;
+
+    assert!(!worktree.exists());
+
+    let (_, run) = orchestrator
+      .run_automation(CommandId::generate(), automation)
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await;
+
+    assert_eq!(
+      state.threads()[&thread].worktree_state,
+      WorktreeState::Ready,
+    );
+
+    assert!(state.runs()[&run].checkpoint.is_some());
+
+    assert!(worktree.exists());
   }
 
   #[tokio::test]
