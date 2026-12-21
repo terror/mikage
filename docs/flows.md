@@ -2868,15 +2868,15 @@ Behaviour: arguments `scope` (`project`, default, or `children` of the caller),
 `state` (`open`, default, `closed`, `archived` or `any`) and `limit` (1 to 100, default 25).
 Lists newest first, each with `thread_id`, `title`, `status` (`working`, `idle`,
 `failed` or `closed`), `harness`, and when present `parent_thread_id`, `task_id`
-and `last_message` (cut to 500 characters). Other projects' threads are never
-listed.
+and `last_message` (cut to 500 characters). Rewound runs count for neither
+`status` nor `last_message`. Other projects' threads are never listed.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t show --json` on the affected threads.
 
 Coverage:
 
-- `crates/mikage-tools/src/list_threads.rs::list`
+- `crates/mikage-tools/src/list_threads.rs::list`, `rewound`
 
 **`mcp.triage_thread`** Tool: archive, settle, snooze, wake or delete a
 thread.

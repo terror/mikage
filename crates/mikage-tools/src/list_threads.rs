@@ -78,19 +78,17 @@ impl ListThreads {
         Filter::Open => !thread.archived && thread.state == ThreadState::Open,
       })
       .map(|(id, thread)| {
-        let last_message = state.runs_of(*id).rev().find_map(|(_, run)| {
-          run
-            .transcript
-            .items()
-            .iter()
-            .rev()
-            .find_map(|item| match item {
-              Item::Message { text } => {
-                Some(text.chars().take(Self::LAST_MESSAGE).collect())
-              }
-              _ => None,
-            })
-        });
+        let last_message = state
+          .runs_of(*id)
+          .rev()
+          .filter(|(_, run)| !run.rewound)
+          .flat_map(|(_, run)| run.transcript.items().iter().rev())
+          .find_map(|item| match item {
+            Item::Message { text } => {
+              Some(text.chars().take(Self::LAST_MESSAGE).collect())
+            }
+            _ => None,
+          });
 
         let task = state
           .tasks()
@@ -147,7 +145,9 @@ impl TypedTool for ListThreads {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Event, ProjectId},
+    mikage_protocol::{
+      Capabilities, Event, ProjectId, RunId, SessionId, StopReason,
+    },
   };
 
   #[test]
@@ -249,5 +249,91 @@ mod tests {
     );
     case(&state, &caller, Scope::Project, Filter::Archived, &["quux"]);
     case(&state, &caller, Scope::Children, Filter::Any, &["qux"]);
+  }
+
+  #[test]
+  fn rewound() {
+    let (project, thread, session) = (
+      ProjectId::generate(),
+      ThreadId::generate(),
+      SessionId::generate(),
+    );
+
+    let [kept, failed] = [RunId::generate(), RunId::generate()];
+
+    let message = |text: &str| vec![Item::Message { text: text.into() }].into();
+
+    let mut state = State::default();
+
+    for event in [
+      Event::ProjectCreated {
+        id: project,
+        name: "foo".into(),
+        root: "/foo".into(),
+      },
+      Event::ThreadCreated {
+        id: thread,
+        parent: None,
+        pending: false,
+        project,
+        title: "foo".into(),
+        worktree: "/foo".into(),
+      },
+      Event::SessionStarted {
+        capabilities: Capabilities::default(),
+        harness: "foo".parse().unwrap(),
+        id: session,
+        native: None,
+        thread,
+      },
+      Event::RunStarted {
+        id: kept,
+        prompt: "foo".into(),
+        session,
+      },
+      Event::RunCompleted {
+        id: kept,
+        stop_reason: StopReason::EndTurn,
+        transcript: message("bar"),
+      },
+      Event::RunStarted {
+        id: failed,
+        prompt: "foo".into(),
+        session,
+      },
+      Event::RunFailed {
+        id: failed,
+        message: "foo".into(),
+        transcript: message("baz"),
+      },
+      Event::ThreadRewound {
+        run: failed,
+        thread,
+      },
+    ] {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(
+      ListThreads::list(
+        &state,
+        &caller(project, thread),
+        &Arguments {
+          limit: 25,
+          scope: Scope::Project,
+          state: Filter::Open,
+        },
+      )
+      .threads,
+      [Summary {
+        harness: Some("foo".into()),
+        last_message: Some("bar".into()),
+        parent_thread_id: None,
+        status: Status::Idle,
+        task_id: None,
+        thread_id: thread.to_string(),
+        title: "foo".into(),
+      }],
+    );
   }
 }
