@@ -4144,7 +4144,10 @@ Behaviour:
   session` (the allow-always option) and the remaining options by name.
 - Enter approves (when nothing is focused or the card is), ⌘Enter allows
   always, ⌘Backspace declines; these do nothing while typing in a field, or
-  when the approval has no option of that kind. Shift+Enter is not handled.
+  when the approval has no option of that kind, or while a dialog, menu,
+  Settings, Usage, the palette or the sidebar sheet is open. Shift+Enter is not
+  handled. While a dialog is open only Escape is handled, and it closes that
+  dialog, not what is under it.
 - The composer stays; sending text declines the thread's approvals and queues
   the text (`app.composer.submit`). Questions dock above the composer
   instead (`approval.question`).
@@ -4156,6 +4159,7 @@ press Enter, then `t show` shows the run continuing.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::approve`
+- `crates/mikage-ui/src/view.rs::layers` (keys under dialogs, menus and pages)
 - `crates/mikage-ui/src/view.rs::shortcuts` (⇧⌘A)
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (the run the
   card sits under)

@@ -88,6 +88,33 @@ fn body(
   }
 }
 
+fn covered(s: &State) -> bool {
+  s.commit_push.is_some()
+    || s.palette == Visibility::Shown
+    || s.permissions == Visibility::Shown
+    || s.settings.is_some()
+    || s.usage.is_some()
+    || (s.narrow && s.sheet == Visibility::Shown)
+}
+
+fn dialog(s: &State) -> bool {
+  s.adding.is_some()
+    || s.closing.is_some()
+    || s.confirming.is_some()
+    || s.deleting.is_some()
+    || s.removing.is_some()
+    || s.rewinding.is_some()
+}
+
+fn dismiss(s: &mut State) -> bool {
+  s.removing.take().is_some()
+    || s.deleting.take().is_some()
+    || s.closing.take().is_some()
+    || s.confirming.take().is_some()
+    || s.adding.take().is_some()
+    || s.rewinding.take().is_some()
+}
+
 fn divider(
   theme: &Theme,
   key: &str,
@@ -206,6 +233,10 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   let mods = event.mods;
 
+  if dialog(s) {
+    return event.key == Key::Escape && dismiss(s);
+  }
+
   if s.palette == Visibility::Shown && !mods.alt && !mods.shift {
     return palette(s, event, tx);
   }
@@ -224,13 +255,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
   }
 
-  if s.confirming.is_some() && event.key == Key::Escape {
-    s.confirming = None;
-    return true;
-  }
-
-  if s.adding.is_some() && event.key == Key::Escape {
-    s.adding = None;
+  if usage::key(s, event, tx) {
     return true;
   }
 
@@ -239,28 +264,8 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
-  if usage::key(s, event, tx) {
-    return true;
-  }
-
-  if s.rewinding.is_some() && event.key == Key::Escape {
-    s.rewinding = None;
-    return true;
-  }
-
-  if s.closing.is_some() && event.key == Key::Escape {
-    s.closing = None;
-    return true;
-  }
-
-  if s.deleting.is_some() && event.key == Key::Escape {
-    s.deleting = None;
-    return true;
-  }
-
-  if s.removing.is_some() && event.key == Key::Escape {
-    s.removing = None;
-    return true;
+  if covered(s) && !matches!(event.key, Key::Command(_) | Key::Escape) {
+    return false;
   }
 
   if tx.focus_within("terminal-drawer")
@@ -287,6 +292,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   if mods.alt
     && !mods.cmd
+    && !s.picker
     && let Some(index) = tx
       .key_base()
       .or_else(|| match &event.key {
@@ -385,9 +391,11 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   match (&event.key, mods.cmd) {
     (Key::Backspace, true) => {
-      !typing && s.respond(ApprovalOptionKind::RejectOnce)
+      !typing && !s.picker && s.respond(ApprovalOptionKind::RejectOnce)
     }
-    (Key::Enter, true) => !typing && s.respond(ApprovalOptionKind::AllowAlways),
+    (Key::Enter, true) => {
+      !typing && !s.picker && s.respond(ApprovalOptionKind::AllowAlways)
+    }
     (Key::Enter, false) => {
       let focused = s
         .approval()
@@ -930,6 +938,75 @@ mod tests {
     case(Key::Enter, false, false, true);
     case(Key::Enter, false, true, false);
     case(Key::Enter, true, false, true);
+  }
+
+  #[test]
+  fn layers() {
+    #[track_caller]
+    fn case(open: fn(&mut State), closed: fn(&State) -> bool) {
+      let mut state = State::new();
+
+      scene::approval(&mut state);
+
+      state.settings = Some(Pane::General);
+
+      open(&mut state);
+
+      for (pressed, cmd) in [
+        (Key::Backspace, true),
+        (Key::Enter, false),
+        (Key::Enter, true),
+      ] {
+        key(&mut state, pressed, cmd, false);
+
+        assert_eq!(state.error, None);
+      }
+
+      assert!(!closed(&state));
+
+      assert!(key(&mut state, Key::Escape, false, false));
+
+      assert!(closed(&state));
+
+      assert_eq!(state.error, None);
+    }
+
+    case(
+      |state| state.closing = Some(0),
+      |state| state.closing.is_none() && state.settings.is_some(),
+    );
+    case(
+      |state| state.deleting = state.thread(),
+      |state| state.deleting.is_none() && state.settings.is_some(),
+    );
+    case(
+      |state| state.removing = state.project(),
+      |state| state.removing.is_none() && state.settings.is_some(),
+    );
+    case(
+      |state| state.rewinding = Some(RunId::generate()),
+      |state| state.rewinding.is_none() && state.settings.is_some(),
+    );
+    case(
+      |state| state.usage = Some(UsageView::default()),
+      |state| state.usage.is_none() && state.settings.is_some(),
+    );
+    case(|_| {}, |state| state.settings.is_none());
+    case(
+      |state| {
+        state.permissions = Visibility::Shown;
+        state.settings = None;
+      },
+      |state| state.permissions == Visibility::Hidden,
+    );
+    case(
+      |state| {
+        state.narrow = true;
+        state.settings = None;
+        state.sheet = Visibility::Shown;
+      },
+      |state| state.sheet == Visibility::Hidden,
+    );
   }
 
   #[test]
