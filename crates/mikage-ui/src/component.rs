@@ -54,5 +54,6 @@ pub(crate) mod thread_menu;
 pub(crate) mod threads;
 pub(crate) mod transcript;
 pub(crate) mod triage;
+pub(crate) mod usage;
 pub(crate) mod work;
 pub(crate) mod work_kind;

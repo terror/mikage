@@ -175,6 +175,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("tools", |s| detached(s, tools)),
   ("triage", |s| detached(s, triage)),
   ("turn", |s| detached(s, turn)),
+  ("usage", |s| detached(s, usage)),
+  ("usage-empty", |s| detached(s, usage_empty)),
   ("worklog", |s| detached(s, worklog)),
 ];
 
@@ -3261,6 +3263,23 @@ pub(crate) fn turn(s: &mut State) {
   let thread = s.thread().unwrap();
 
   s.diff.pick(thread, Scope::Latest);
+}
+
+pub(crate) fn usage(s: &mut State) {
+  let demo = populate(s);
+
+  for event in demo::script::history(demo.project, unix_ms()) {
+    apply(s, &event);
+  }
+
+  s.select(Selection::Thread(demo.main));
+
+  s.usage = Some(UsageView::default());
+}
+
+pub(crate) fn usage_empty(s: &mut State) {
+  demo(s);
+  s.usage = Some(UsageView::default());
 }
 
 pub(crate) fn summary(s: &mut State) {

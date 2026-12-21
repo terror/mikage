@@ -253,6 +253,18 @@ fn footer(s: &State, theme: &Theme) -> El {
         .radius(radius::MD)
         .on_press(|s: &mut State| s.settings = Some(Pane::General)),
       )
+      .child(
+        icon_button::icon_button(
+          theme,
+          "usage",
+          &glyph::CHART,
+          28.0,
+          "Usage  ⌘U",
+        )
+        .size(32.0, 32.0)
+        .radius(radius::MD)
+        .on_press(|s: &mut State| s.usage = Some(UsageView::default())),
+      )
       .child(el().grow(1.0))
       .children(triage::undo(s, theme, unix_ms()))
       .child(
