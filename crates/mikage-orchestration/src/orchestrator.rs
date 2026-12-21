@@ -10,12 +10,12 @@ struct Inner {
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
   gh: Mutex<Utf8PathBuf>,
-  live: Mutex<HashMap<SessionId, Live>>,
   notices: broadcast::Sender<Notice>,
   notify: Notify,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
   schedule: Notify,
   secrets: Mutex<Secrets>,
+  sessions: Sessions,
   state: watch::Sender<State>,
   store: Mutex<Store>,
   streams: Streams,
@@ -1749,10 +1749,8 @@ impl Orchestrator {
   pub async fn end_session(&self, id: SessionId) -> Result {
     let live = self
       .0
-      .live
-      .lock()
-      .unwrap()
-      .remove(&id)
+      .sessions
+      .remove(id)
       .context(error::SessionNotLive { id })?;
 
     live.session.close().await;
@@ -2386,20 +2384,10 @@ impl Orchestrator {
   }
 
   fn live(&self, thread: ThreadId) -> Option<SessionId> {
-    let live = self.0.live.lock().unwrap();
-
     self
-      .0
-      .state
-      .borrow()
-      .sessions()
-      .iter()
-      .find(|(id, session)| {
-        session.thread == thread
-          && session.state == SessionState::Running
-          && live.contains_key(id)
-      })
-      .map(|(id, _)| *id)
+      .running_sessions(thread)
+      .into_iter()
+      .find(|id| self.0.sessions.contains(*id))
   }
 
   fn lock(&self, thread: ThreadId, harness: &HarnessName) -> Result {
@@ -2472,12 +2460,12 @@ impl Orchestrator {
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
       gh: Mutex::new("gh".into()),
-      live: Mutex::default(),
       notices: notices.clone(),
       notify: Notify::new(),
       rewinding: Mutex::default(),
       schedule: Notify::new(),
       secrets: Mutex::new(secrets),
+      sessions: Sessions::default(),
       state,
       store: Mutex::new(store),
       streams: Streams::new(notices),
@@ -3647,11 +3635,8 @@ impl Orchestrator {
   fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
     self
       .0
-      .live
-      .lock()
-      .unwrap()
-      .get(&id)
-      .map(|live| live.session.clone())
+      .sessions
+      .get(id)
       .context(error::SessionNotLive { id })
   }
 
@@ -3788,13 +3773,7 @@ impl Orchestrator {
   ) -> Result {
     let live = self.session(session)?;
 
-    let handoff = self
-      .0
-      .live
-      .lock()
-      .unwrap()
-      .get_mut(&session)
-      .and_then(|live| live.handoff.take());
+    let handoff = self.0.sessions.take_handoff(session);
 
     self.append(Event::RunStarted {
       id: run,
@@ -3965,16 +3944,11 @@ impl Orchestrator {
 
     let session = Arc::<dyn Session>::from(session);
 
-    let supervisor =
-      tokio::spawn(self.clone().supervise(id, events, session.clone()));
-
-    self.0.live.lock().unwrap().insert(
+    self.0.sessions.start(
       id,
-      Live {
-        handoff: if resumed { None } else { history },
-        session: session.clone(),
-        supervisor,
-      },
+      if resumed { None } else { history },
+      session.clone(),
+      self.clone().supervise(id, events, session),
     );
 
     if !options.is_empty() {
@@ -4427,9 +4401,7 @@ impl Orchestrator {
 
     self.revoke(id);
 
-    let crashed = self.0.live.lock().unwrap().remove(&id).is_some();
-
-    if crashed {
+    if self.0.sessions.remove(id).is_some() {
       self.expire(id, "session ended");
 
       self.record(&Event::SessionEnded { id });

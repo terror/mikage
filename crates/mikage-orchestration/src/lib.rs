@@ -3,9 +3,9 @@ use {
     commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
     github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn, live::Live,
     prompt::Prompt, pull_request_prompt::PullRequestPrompt,
-    repository::Repository, secrets::Secrets, setup::Setup, snapshot::Snapshot,
-    step_group::StepGroup, stream::Stream, streams::Streams,
-    summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    repository::Repository, secrets::Secrets, sessions::Sessions, setup::Setup,
+    snapshot::Snapshot, step_group::StepGroup, stream::Stream,
+    streams::Streams, summarizing::Summarizing, summary_prompt::SummaryPrompt,
     title_prompt::TitlePrompt, verdict::Verdict,
   },
   camino::{Utf8Path, Utf8PathBuf},
@@ -80,6 +80,7 @@ mod pull_request_prompt;
 mod reply;
 mod repository;
 mod secrets;
+mod sessions;
 mod setup;
 mod snapshot;
 mod step_group;
