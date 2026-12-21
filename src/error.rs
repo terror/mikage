@@ -65,13 +65,6 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: camino::FromPathBufError,
   },
-  #[snafu(display("failed to determine data directory"))]
-  DataDir { backtrace: Option<Backtrace> },
-  #[snafu(display("data directory is not valid UTF-8"))]
-  DataDirUtf8 {
-    backtrace: Option<Backtrace>,
-    source: camino::FromPathBufError,
-  },
   #[snafu(display("failed to fingerprint `{path}`"))]
   Fingerprint {
     backtrace: Option<Backtrace>,

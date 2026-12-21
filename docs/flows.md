@@ -190,13 +190,14 @@ Server and storage
 
 Behaviour:
 
-- `mikage serve` opens the data directory (`--data DIR`, default the platform
-  data directory joined with `mikage`), creates `DIR/logs`, opens
+- `mikage serve` opens the data directory (`--data DIR`, else `MIKAGE_DATA`,
+  else the platform data directory joined with `mikage`), creates `DIR/logs`, opens
   `DIR/mikage.redb`, loads harnesses (`server.harness-config`), starts probing
   every harness (`harness.probe`), binds the MCP listener (`mcp.listener`) and
   the WebSocket server, then prints to stderr `listening on ws://ADDRESS` and
   `serving MCP on http://127.0.0.1:PORT/mcp`.
-- `--address` defaults to `127.0.0.1:7271`; `--mcp-address` defaults to
+- `--address` falls back to `MIKAGE_ADDRESS`, then `127.0.0.1:7271`;
+  `--mcp-address` defaults to
   `127.0.0.1:0` (any free port). A taken address fails with `` error: failed to
   bind `ADDRESS` ``.
 - The server holds a lock on `DIR/mikage.redb` while it runs, so a second
@@ -223,10 +224,15 @@ Coverage:
 
 Behaviour:
 
-- On first use the server or CLI creates `DIR/token`, and `DIR` if it is
-  missing: 32 lowercase hex characters, mode `0600`. Later runs reuse it, trimming whitespace.
-  It is written to a temporary file and linked into place, so a server and a
-  CLI starting together agree on one token and never read a partial one.
+- On first start the server creates `DIR/token`, and `DIR` if it is missing:
+  32 lowercase hex characters, mode `0600`. Later runs reuse it, trimming
+  whitespace. It is written to a temporary file and linked into place, so a
+  client never reads a partial one.
+- Clients only read the token. The CLI and the app find the server and the
+  token the same way (`mikage-client`): a flag, then `MIKAGE_ADDRESS` and
+  `MIKAGE_DATA`, then the defaults above. A CLI client command run before any
+  server fails with `` error: failed to read server token `DIR/token`: is
+  `mikage serve` running? `` and creates nothing.
 - The handshake must carry `Authorization: Bearer TOKEN`; otherwise it is
   rejected with HTTP 401.
 - After an accepted handshake the server's first message is
@@ -243,7 +249,9 @@ the `hello`. In e2e, `t list` succeeding proves the CLI read the same token.
 
 Coverage:
 
-- `tests/thread.rs::lifecycle` (the CLI reads the token the server wrote)
+- `tests/thread.rs::lifecycle` (the CLI, given only `MIKAGE_ADDRESS` and
+  `MIKAGE_DATA`, reads the token the server wrote)
+- `tests/thread.rs::token` (a client with no token fails and writes none)
 - `crates/mikage-server/src/server.rs::unauthorized`
 - `crates/mikage-server/src/server.rs::shutdown` (asserts the `hello`, as every
   server test's connection does)
@@ -571,8 +579,9 @@ Command line
 These entries cover what the `mikage` CLI adds on top of the protocol: argument
 handling, output formats and local errors. Thread and run commands read state by
 subscribing and replaying the whole event log, so `THREAD` ids are checked
-locally before anything is sent. `--server` (default `127.0.0.1:7271`) is
-accepted anywhere after `thread`.
+locally before anything is sent. `--server` (else `MIKAGE_ADDRESS`, else
+`127.0.0.1:7271`) is accepted anywhere after `thread`, and `--data` falls
+back to `MIKAGE_DATA`.
 
 **`cli.thread-new`** `mikage thread new [--repository DIR] [--base REV] [--json]
 TITLE`

@@ -146,7 +146,7 @@ use {
     ffi::{OsStr, OsString},
     fs::File,
     io,
-    net::{AddrParseError, SocketAddr},
+    net::SocketAddr,
     os::unix::{ffi::OsStringExt, process::CommandExt},
     path::PathBuf,
     process::{self, Stdio},
@@ -242,9 +242,6 @@ type Attached = (Client, tokio::sync::mpsc::UnboundedReceiver<Notification>);
 
 #[cfg(not(target_arch = "wasm32"))]
 type Result<T = (), E = Error> = std::result::Result<T, E>;
-
-#[cfg(not(target_arch = "wasm32"))]
-const ADDRESS: &str = "127.0.0.1:7271";
 
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 

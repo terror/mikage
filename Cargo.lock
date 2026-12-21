@@ -2320,7 +2320,6 @@ version = "0.1.0"
 dependencies = [
  "camino",
  "clap",
- "dirs 7.0.0",
  "indoc",
  "mikage-client",
  "mikage-mcp",
@@ -2344,6 +2343,7 @@ name = "mikage-client"
 version = "0.1.0"
 dependencies = [
  "camino",
+ "dirs 7.0.0",
  "futures-util",
  "mikage-orchestration",
  "mikage-protocol",

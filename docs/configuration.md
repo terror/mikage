@@ -30,8 +30,13 @@ readable before the log opens stays in a file or a flag.
 | Model favourites and hidden models | log | `harness.NAME.favorites`, `harness.NAME.hidden` (global) | done |
 | `.mikage.toml` setup commands | repo file | stays a repo file, read as a layer below the project | later |
 | Sidebar and inspector widths and visibility, sidebar project scope (`project-scope`), per-thread diff scopes, drafts | app config dir | stay on the device | none |
-| `serve --address`, `--mcp-address`, `--data`, `DATA/token` | flags and files | stay flags; read-only startup keys in the schema | later |
+| `--data` (`MIKAGE_DATA`), `serve --address` and `--server` (`MIKAGE_ADDRESS`), `--mcp-address`, `DATA/token` | flags with environment fallbacks, and files | stay flags; read-only startup keys in the schema | later |
 | `MIKAGE_*` environment variables | env | stay env: process plumbing and test seams | none |
+
+The CLI and the app find the server the same way, through `mikage-client`: a
+flag, then `MIKAGE_ADDRESS` or `MIKAGE_DATA`, then `127.0.0.1:7271` or the
+platform data directory joined with `mikage`. Only `mikage serve` creates
+`DATA/token`; clients read it and fail when it is missing.
 
 The registry
 ------------

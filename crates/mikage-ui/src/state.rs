@@ -293,7 +293,8 @@ impl State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    return Backend::address();
+    return mikage_client::address()
+      .map_or_default(|address| address.to_string());
 
     #[cfg(target_arch = "wasm32")]
     return String::new();

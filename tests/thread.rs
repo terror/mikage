@@ -304,10 +304,16 @@ fn lifecycle() {
     .trim()
     .to_owned();
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  idle     foo\n")
-  );
+  let mut command = Command::new(env!("CARGO_BIN_EXE_mikage"));
+
+  command
+    .env("MIKAGE_ADDRESS", &server.address)
+    .env("MIKAGE_DATA", &server.data)
+    .args(["thread", "list"]);
+
+  Cli::new(command)
+    .stdout(format!("{thread}  idle     foo\n"))
+    .success();
 
   server.thread(&["send", &thread, "baz"]);
 
@@ -319,4 +325,25 @@ fn lifecycle() {
     server.thread(&["list"]),
     format!("{thread}  closed   foo\n")
   );
+}
+
+#[test]
+fn token() {
+  let dir = TempDir::new().unwrap();
+
+  let data = dir.path().join("foo");
+
+  let mut command = Command::new(env!("CARGO_BIN_EXE_mikage"));
+
+  command.arg("--data").arg(&data).args(["thread", "list"]);
+
+  Cli::new(command)
+    .stderr(format!(
+      "error: failed to read server token `{}/token`: is `mikage serve` \
+       running?\n       └─ No such file or directory (os error 2)\n",
+      data.display(),
+    ))
+    .failure();
+
+  assert!(!data.exists());
 }

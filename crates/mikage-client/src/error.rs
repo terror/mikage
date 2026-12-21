@@ -3,6 +3,12 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub enum Error {
+  #[snafu(display("invalid server address `{address}`"))]
+  Address {
+    address: String,
+    backtrace: Option<Backtrace>,
+    source: AddrParseError,
+  },
   #[snafu(display("failed to connect to `{address}`"))]
   Connect {
     address: SocketAddr,
@@ -16,6 +22,13 @@ pub enum Error {
   },
   #[snafu(display("connection closed"))]
   ConnectionClosed { backtrace: Option<Backtrace> },
+  #[snafu(display("failed to determine data directory"))]
+  DataDir { backtrace: Option<Backtrace> },
+  #[snafu(display("data directory is not valid UTF-8"))]
+  DataDirUtf8 {
+    backtrace: Option<Backtrace>,
+    source: camino::FromPathBufError,
+  },
   #[snafu(display("expected hello from `{address}`"))]
   Hello {
     address: SocketAddr,
@@ -42,6 +55,20 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: InvalidHeaderValue,
   },
+  #[snafu(display(
+    "failed to read server token `{path}`: is `mikage serve` running?"
+  ))]
+  TokenMissing {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to read server token `{path}`"))]
+  TokenRead {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("unexpected response `{response:?}`"))]
   UnexpectedResponse {
     backtrace: Option<Backtrace>,
@@ -54,5 +81,11 @@ pub enum Error {
     address: SocketAddr,
     backtrace: Option<Backtrace>,
     source: io::Error,
+  },
+  #[snafu(display("`{name}` is not valid UTF-8"))]
+  Variable {
+    backtrace: Option<Backtrace>,
+    name: &'static str,
+    source: env::VarError,
   },
 }

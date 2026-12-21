@@ -17,22 +17,14 @@ impl Backend {
 
   const SHUTDOWN: Duration = Duration::from_secs(5);
 
-  const TOKEN: &str = "token";
-
-  pub(crate) fn address() -> String {
-    env::var("MIKAGE_ADDRESS").unwrap_or_else(|_| ADDRESS.into())
-  }
-
   async fn attach(address: SocketAddr, data: &Utf8Path) -> Result<Attached> {
-    Ok(Client::connect(address, &Self::token(data)?).await?)
+    Ok(Client::connect(address, &mikage_client::token(data)?).await?)
   }
 
   async fn connect(&self) -> Result {
-    let address = Self::address()
-      .parse::<SocketAddr>()
-      .context(error::Address)?;
+    let address = mikage_client::address()?;
 
-    let data = Self::data()?;
+    let data = mikage_client::data_dir()?;
 
     let current = Self::program()
       .ok()
@@ -73,7 +65,7 @@ impl Backend {
     }
 
     let mut subscription =
-      Subscription::new(address, &Self::token(&data)?, current);
+      Subscription::new(address, &mikage_client::token(&data)?, current);
 
     loop {
       match subscription.next().await {
@@ -84,6 +76,7 @@ impl Backend {
           }
 
           self.send(Message::Connected(Arc::new(Socket {
+            address,
             client,
             handle: Handle::current(),
           })));
@@ -95,16 +88,6 @@ impl Backend {
         }
       }
     }
-  }
-
-  fn data() -> Result<Utf8PathBuf> {
-    if let Ok(data) = env::var("MIKAGE_DATA") {
-      return Ok(data.into());
-    }
-
-    Utf8PathBuf::try_from(dirs::data_dir().context(error::DataDir)?)
-      .context(error::DataDirUtf8)
-      .map(|data| data.join("mikage"))
   }
 
   fn failure(log: &str) -> String {
@@ -233,17 +216,6 @@ impl Backend {
         self.send(Message::Failed(error.to_string()));
       }
     });
-  }
-
-  fn token(data: &Utf8Path) -> Result<String> {
-    let path = data.join(Self::TOKEN);
-
-    Ok(
-      std::fs::read_to_string(&path)
-        .context(error::TokenRead { path })?
-        .trim()
-        .into(),
-    )
   }
 
   async fn wait(

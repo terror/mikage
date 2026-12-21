@@ -1,5 +1,5 @@
 use {
-  camino::Utf8Path,
+  camino::{Utf8Path, Utf8PathBuf},
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
     ApprovalId, ApprovalResponse, Attachment, AutomationId, AutomationSpec,
@@ -13,8 +13,8 @@ use {
     backtrace::Backtrace,
     cmp,
     collections::HashMap,
-    io,
-    net::SocketAddr,
+    env, io,
+    net::{AddrParseError, SocketAddr},
     path::Path,
     sync::{
       Arc, Mutex,
@@ -40,8 +40,9 @@ use {
 };
 
 pub use self::{
-  client::Client, error::Error, feed::Feed, fingerprint::fingerprint,
-  subscription::Subscription,
+  address::address, client::Client, data_dir::data_dir, error::Error,
+  feed::Feed, fingerprint::fingerprint, subscription::Subscription,
+  token::token,
 };
 
 use self::{pending::Pending, status::Status};
@@ -55,7 +56,9 @@ macro_rules! pick {
   };
 }
 
+mod address;
 mod client;
+mod data_dir;
 mod error;
 #[cfg(test)]
 mod fake_server;
@@ -64,5 +67,12 @@ mod fingerprint;
 mod pending;
 mod status;
 mod subscription;
+mod token;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
+
+pub const ADDRESS: &str = "127.0.0.1:7271";
+
+pub const ADDRESS_ENV: &str = "MIKAGE_ADDRESS";
+
+pub const DATA_ENV: &str = "MIKAGE_DATA";

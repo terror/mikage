@@ -5,7 +5,7 @@ pub(crate) struct Server {
   _port: File,
   pub(crate) address: String,
   child: Child,
-  data: PathBuf,
+  pub(crate) data: PathBuf,
   log: PathBuf,
   pub(crate) repository: PathBuf,
 }

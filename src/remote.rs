@@ -29,7 +29,7 @@ impl Remote {
     server: SocketAddr,
     data: &Utf8Path,
   ) -> Result<Self> {
-    let token = Token::load_or_generate(data)?.to_string();
+    let token = mikage_client::token(data)?;
 
     let mut subscription = Subscription::new(server, &token, None);
 

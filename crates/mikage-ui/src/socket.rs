@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Socket {
+  pub(crate) address: SocketAddr,
   pub(crate) client: Client,
   pub(crate) handle: Handle,
 }
@@ -222,7 +223,7 @@ impl Socket {
 
 impl Remote for Socket {
   fn address(&self) -> String {
-    Backend::address()
+    self.address.to_string()
   }
 
   fn request(&self, request: Request, outbox: Outbox) {

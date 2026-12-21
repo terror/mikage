@@ -13,7 +13,7 @@ use {
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::{Args, Parser},
-  mikage_client::{Client, Feed, Subscription},
+  mikage_client::{ADDRESS, ADDRESS_ENV, Client, DATA_ENV, Feed, Subscription},
   mikage_mcp::{Caller, Credentials, Listener},
   mikage_orchestration::{Orchestrator, Timing, ToolServer},
   mikage_protocol::{
@@ -63,8 +63,6 @@ mod text_override;
 mod tools;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
-
-const ADDRESS: &str = "127.0.0.1:7271";
 
 const MCP_ADDRESS: &str = "127.0.0.1:0";
 

@@ -123,7 +123,7 @@ The data directory
 | Path | Holds |
 | --- | --- |
 | `mikage.redb` | The event log, receipts and outbox, locked by the running server so only one server uses the directory |
-| `token` | The bearer token clients present |
+| `token` | The bearer token clients present, written only by the server |
 | `secrets.json` | Secret harness variables, mode 0600, kept out of the log |
 | `serve.log` | The server's own log |
 | `logs/` | One stderr log per harness session |

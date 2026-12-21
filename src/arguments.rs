@@ -3,7 +3,7 @@ use super::*;
 #[derive(Parser)]
 #[command(version)]
 pub(crate) struct Arguments {
-  #[arg(long, help = "Store state in <DATA>")]
+  #[arg(long, env = DATA_ENV, help = "Store state in <DATA>")]
   data: Option<Utf8PathBuf>,
   #[command(subcommand)]
   subcommand: Subcommand,
@@ -15,9 +15,7 @@ impl Arguments {
       return Ok(data.clone());
     }
 
-    Utf8PathBuf::try_from(dirs::data_dir().context(error::DataDir)?)
-      .context(error::DataDirUtf8)
-      .map(|data| data.join("mikage"))
+    Ok(mikage_client::data_dir()?)
   }
 
   pub(crate) fn run(self) -> Result {

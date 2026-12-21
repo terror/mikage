@@ -3,11 +3,6 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
-  #[snafu(display("invalid server address"))]
-  Address {
-    backtrace: Option<Backtrace>,
-    source: AddrParseError,
-  },
   #[snafu(transparent)]
   Client {
     backtrace: Option<Backtrace>,
@@ -52,18 +47,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: io::Error,
   },
-  #[snafu(display("failed to determine data directory"))]
-  DataDir { backtrace: Option<Backtrace> },
   #[snafu(display("failed to create data directory `{path}`"))]
   DataDirCreate {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
     source: io::Error,
-  },
-  #[snafu(display("data directory is not valid UTF-8"))]
-  DataDirUtf8 {
-    backtrace: Option<Backtrace>,
-    source: camino::FromPathBufError,
   },
   #[snafu(display("failed to start a shell in `{cwd}`: no such directory"))]
   PtyDirectory {
@@ -131,11 +119,5 @@ pub(crate) enum Error {
   ServerStart {
     backtrace: Option<Backtrace>,
     log: Utf8PathBuf,
-  },
-  #[snafu(display("failed to read server token `{path}`"))]
-  TokenRead {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: io::Error,
   },
 }

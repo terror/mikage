@@ -5,6 +5,7 @@ pub(crate) struct ServerArguments {
   #[arg(
     long,
     default_value = ADDRESS,
+    env = ADDRESS_ENV,
     global = true,
     help = "Connect to server at <SERVER>"
   )]
@@ -16,9 +17,7 @@ impl ServerArguments {
     &self,
     data: &Utf8Path,
   ) -> Result<(Client, UnboundedReceiver<Notification>)> {
-    let token = Token::load_or_generate(data)?;
-
-    Ok(Client::connect(self.server, &token.to_string()).await?)
+    Ok(Client::connect(self.server, &mikage_client::token(data)?).await?)
   }
 
   pub(crate) async fn connect(&self, data: &Utf8Path) -> Result<Remote> {

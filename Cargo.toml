@@ -95,8 +95,7 @@ wildcard_imports = "allow"
 
 [dependencies]
 camino.workspace = true
-clap.workspace = true
-dirs.workspace = true
+clap = { workspace = true, features = ["env"] }
 mikage-client.workspace = true
 mikage-mcp.workspace = true
 mikage-orchestration.workspace = true
