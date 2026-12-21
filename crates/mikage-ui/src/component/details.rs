@@ -385,6 +385,39 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
     .children(branch)
     .children(commit)
     .child(changes)
+    .children(usage(s, theme, thread))
+}
+
+fn divider(theme: &Theme) -> El {
+  el()
+    .w_full()
+    .py(space::SPACE_2)
+    .px(space::SPACE_1)
+    .child(hairline(theme.palette.line))
+}
+
+fn meter(theme: &Theme, key: String, label: String, value: String) -> El {
+  let p = theme.palette;
+
+  row()
+    .key(key)
+    .w_full()
+    .gap(space::SPACE_2)
+    .center_y()
+    .child(
+      text(label)
+        .font(typography::UI)
+        .color(p.ink_secondary)
+        .truncate_fade()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0),
+    )
+    .child(
+      text(value)
+        .font(typography::UI_STRONG.features("'tnum' 1"))
+        .color(p.ink),
+    )
 }
 
 fn phase_label(phase: CommitPhase) -> &'static str {
@@ -395,4 +428,111 @@ fn phase_label(phase: CommitPhase) -> &'static str {
     CommitPhase::Opening => "Creating pull request…",
     CommitPhase::Pushing => "Pushing…",
   }
+}
+
+fn usage(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
+  let p = theme.palette;
+
+  let now = unix_ms();
+
+  let context = s
+    .thread()
+    .and_then(|id| s.model.context(id))
+    .map(|context| {
+      #[expect(clippy::cast_precision_loss)]
+      let used = context.used as f64 / context.size.max(1) as f64 * 100.0;
+
+      col()
+        .key("details-context")
+        .w_full()
+        .px(space::SPACE_2_5)
+        .py(space::SPACE_1)
+        .help(format!(
+          "Context: {}% used\n{} of {} tokens",
+          limits::whole(used),
+          usage::compact(context.used),
+          usage::compact(context.size),
+        ))
+        .child(meter(
+          theme,
+          "details-context-value".into(),
+          "Context".into(),
+          format!(
+            "{} / {}",
+            usage::compact(context.used),
+            usage::compact(context.size),
+          ),
+        ))
+        .child(limits::bar(
+          theme,
+          used,
+          None,
+          if used >= 90.0 { p.danger } else { p.ink },
+          3.0,
+        ))
+    });
+
+  let quota = thread
+    .harness
+    .as_ref()
+    .and_then(|harness| Some((harness, s.model.quotas().get(harness)?)))
+    .map(|(harness, entry)| {
+      let meters = entry
+        .quota
+        .pools
+        .iter()
+        .flat_map(|pool| &pool.meters)
+        .filter(|meter| meter.used.is_some())
+        .map(|quota| {
+          let limit = Limit::new(quota, now);
+
+          let label = limits::label(quota);
+
+          col()
+            .w_full()
+            .help(limits::help(&label, limit, quota))
+            .child(meter(
+              theme,
+              format!("details-limit-{}", quota.id),
+              label,
+              limit.left.map_or_else(String::new, |left| {
+                format!("{}% left", limits::whole(left))
+              }),
+            ))
+            .child(limits::gauge(theme, limit, 3.0))
+        });
+
+      col()
+        .key("details-limits")
+        .w_full()
+        .px(space::SPACE_2_5)
+        .py(space::SPACE_1_5)
+        .gap(space::SPACE_1_5)
+        .radius(radius::MD)
+        .hover_fill(p.fill_hover)
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .on_press(|s: &mut State| s.usage = Some(UsageView::default()))
+        .child(
+          row()
+            .gap(space::SPACE_2)
+            .center_y()
+            .child(brand::mark(theme, harness, 14.0))
+            .child(
+              text(s.label(harness))
+                .font(typography::UI_STRONG)
+                .color(p.ink.alpha(0.8)),
+            ),
+        )
+        .children(meters)
+    });
+
+  if context.is_none() && quota.is_none() {
+    return Vec::new();
+  }
+
+  [divider(theme)]
+    .into_iter()
+    .chain(quota)
+    .chain(context)
+    .collect()
 }

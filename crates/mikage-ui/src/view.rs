@@ -3414,9 +3414,13 @@ mod tests {
 
     assert_eq!(state.usage, Some(UsageView::default()));
 
+    assert!(!key(&mut state, Key::Command('1'), true, true));
+
     assert!(key(&mut state, Key::Text("t".into()), false, false));
 
     assert!(key(&mut state, Key::Command('1'), true, true));
+
+    assert!(key(&mut state, Key::Text("l".into()), false, false));
 
     state.usage.as_mut().unwrap().filter = Visibility::Shown;
 

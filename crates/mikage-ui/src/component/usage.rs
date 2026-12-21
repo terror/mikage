@@ -22,7 +22,7 @@ const NUMBERS: TextStyle = typography::UI.features("'tnum' 1");
 
 const OVERVIEW: f32 = 288.0;
 
-const SECTION: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
+pub(crate) const SECTION: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
 const STRONG_NUMBERS: TextStyle = typography::UI_STRONG.features("'tnum' 1");
 
@@ -267,14 +267,28 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
       theme,
       format!("usage-metric-{}", metric.key()),
       metric.name(),
-      view.metric == metric,
+      view.metric == metric && view.limits == Visibility::Hidden,
       Some(metric.keys()),
     )
     .on_press(move |s: &mut State| {
       if let Some(view) = &mut s.usage {
         view.metric = metric;
+        view.limits = Visibility::Hidden;
       }
     })
+  });
+
+  let limits = segment(
+    theme,
+    "usage-metric-limits".into(),
+    "Limits",
+    view.limits == Visibility::Shown,
+    Some(&["l"]),
+  )
+  .on_press(|s: &mut State| {
+    if let Some(view) = &mut s.usage {
+      view.limits = Visibility::Shown;
+    }
   });
 
   row()
@@ -289,8 +303,10 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
     .child(text("/").font(TITLE).color(p.ink_tertiary))
     .child(providers(s, view, theme))
     .child(el().grow(1.0))
-    .child(segmented(theme, periods))
-    .child(segmented(theme, metrics))
+    .children(
+      (view.limits == Visibility::Hidden).then(|| segmented(theme, periods)),
+    )
+    .child(segmented(theme, metrics.into_iter().chain([limits])))
     .child(
       icon_button::icon_button(
         theme,
@@ -427,7 +443,9 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
     _ => None,
   };
 
-  if let Some(period) = period {
+  if let Some(period) = period
+    && view.limits == Visibility::Hidden
+  {
     view.period = period;
     return true;
   }
@@ -440,6 +458,11 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
     return false;
   };
 
+  if text == "l" {
+    view.limits = Visibility::Shown;
+    return true;
+  }
+
   let Some(metric) = Metric::ALL
     .into_iter()
     .find(|metric| metric.keys() == [text.as_str()])
@@ -448,6 +471,8 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
   };
 
   view.metric = metric;
+
+  view.limits = Visibility::Hidden;
 
   true
 }
@@ -846,7 +871,7 @@ fn segment(
   }
 }
 
-fn segmented<const N: usize>(theme: &Theme, segments: [El; N]) -> El {
+fn segmented(theme: &Theme, segments: impl IntoIterator<Item = El>) -> El {
   row()
     .padding(2.0)
     .gap(space::SPACE_0_5)
@@ -871,7 +896,7 @@ fn sessions(count: usize) -> String {
   }
 }
 
-fn thousands(amount: f64) -> String {
+pub(crate) fn thousands(amount: f64) -> String {
   let fixed = format!("{amount:.2}");
 
   let (whole, cents) = fixed.split_once('.').unwrap_or((&fixed, "00"));
@@ -1119,20 +1144,23 @@ pub(crate) fn usage(
 
   let offset = LocalTime::at(now).offset;
 
-  let report = Report::new(&s.model, view, now, offset);
+  let content = col().w_full().max_w(CONTENT).gap(space::SPACE_8);
 
-  let content = col()
-    .w_full()
-    .max_w(CONTENT)
-    .gap(space::SPACE_8)
-    .child(overview(s, &report, view, theme, offset))
-    .child(totals(&report, theme))
-    .children(
-      (view.metric == Metric::Tokens)
-        .then(|| types(&report, theme))
-        .flatten(),
-    )
-    .child(breakdown(s, &report, view, theme, offset));
+  let content = if view.limits == Visibility::Shown {
+    content.child(limits::limits(s, view, theme))
+  } else {
+    let report = Report::new(&s.model, view, now, offset);
+
+    content
+      .child(overview(s, &report, view, theme, offset))
+      .child(totals(&report, theme))
+      .children(
+        (view.metric == Metric::Tokens)
+          .then(|| types(&report, theme))
+          .flatten(),
+      )
+      .child(breakdown(s, &report, view, theme, offset))
+  };
 
   let (inset, corner) = if narrow {
     (0.0, 0.0)

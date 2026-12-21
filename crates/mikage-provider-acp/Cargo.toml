@@ -15,7 +15,7 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-agent-client-protocol-schema.workspace = true
+agent-client-protocol-schema = { workspace = true, features = ["unstable_quota"] }
 camino.workspace = true
 mikage-protocol.workspace = true
 mikage-provider.workspace = true

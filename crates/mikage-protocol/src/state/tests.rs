@@ -353,6 +353,7 @@ fn apply() {
       )]
       .into(),
       automations: BTreeMap::new(),
+      contexts: BTreeMap::new(),
       harnesses: BTreeMap::new(),
       projects: [(
         ids.project,
@@ -363,6 +364,7 @@ fn apply() {
         },
       )]
       .into(),
+      quotas: BTreeMap::new(),
       runs: [(
         ids.run,
         Run {
@@ -1477,6 +1479,68 @@ fn unread() {
 }
 
 #[test]
+fn quota() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  let quota = |used: f64| Quota {
+    pools: vec![QuotaPool {
+      description: None,
+      id: "foo".into(),
+      label: None,
+      meters: vec![QuotaMeter {
+        id: "bar".into(),
+        label: None,
+        remaining: None,
+        resets: None,
+        unit: None,
+        used: Some(used),
+        window: None,
+      }],
+      state: None,
+    }],
+  };
+
+  for event in ids.session([
+    Event::QuotaUpdated {
+      at: Timestamp::from(1),
+      quota: quota(1.0),
+      session: ids.session,
+    },
+    Event::QuotaUpdated {
+      at: Timestamp::from(2),
+      quota: quota(2.0),
+      session: ids.session,
+    },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.quotas(),
+    &BTreeMap::from([(
+      "bar".parse().unwrap(),
+      QuotaEntry {
+        at: Timestamp::from(2),
+        quota: quota(2.0),
+      },
+    )]),
+  );
+
+  let session = SessionId::generate();
+
+  assert_rejected(
+    &[Event::QuotaUpdated {
+      at: Timestamp::from(1),
+      quota: quota(1.0),
+      session,
+    }],
+    &format!("session `{session}` not found"),
+  );
+}
+
+#[test]
 fn usage() {
   let ids = Ids::new();
 
@@ -1484,12 +1548,25 @@ fn usage() {
 
   for event in ids.session([
     ids.run_started(),
+    Event::UsageRecorded {
+      at: Timestamp::from(0),
+      run: ids.run,
+      usage: Usage {
+        context: Some(ContextWindow { size: 4, used: 2 }),
+        ..Usage::default()
+      },
+    },
     ids.usage_recorded(3),
     ids.usage_recorded(1),
     ids.usage_recorded(2),
   ]) {
     state.apply(&event).unwrap();
   }
+
+  assert_eq!(
+    state.context(ids.thread),
+    Some(ContextWindow { size: 4, used: 2 })
+  );
 
   let entry = |at: i64| UsageEntry {
     at: Timestamp::from(at),
@@ -1507,12 +1584,24 @@ fn usage() {
     },
   };
 
-  assert_eq!(state.usage(), [entry(1), entry(2), entry(3)]);
+  assert_eq!(state.usage()[1..], [entry(1), entry(2), entry(3)]);
 
   assert_eq!(
     state.usage_between(Timestamp::from(2), Timestamp::from(3)),
     [entry(2)],
   );
+
+  for event in [
+    ids.run_completed(),
+    ids.session_ended(),
+    Event::ThreadDeleted { id: ids.thread },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.context(ids.thread), None);
+
+  assert_eq!(state.usage().len(), 4);
 
   assert_rejected(
     &ids.session([

@@ -3,7 +3,7 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
-    Capabilities, ConfigOption, Exposure, HarnessName, Probe, RunId,
+    Capabilities, ConfigOption, Exposure, HarnessName, Probe, Quota, RunId,
     SlashCommand, StopReason, Support, ToolDetail, Usage,
   },
   serde::Deserialize,

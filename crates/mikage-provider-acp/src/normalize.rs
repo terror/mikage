@@ -17,6 +17,36 @@ fn kind(kind: Option<v1::ToolKind>, input: Option<&Value>) -> ToolKind {
   }
 }
 
+fn window(window: &str) -> Option<u64> {
+  let (date, time) = window
+    .strip_prefix('P')?
+    .split_once('T')
+    .unwrap_or((window.strip_prefix('P')?, ""));
+
+  let mut seconds = 0u64;
+
+  for (part, units) in [
+    (date, &[('W', 7 * 24 * 60 * 60), ('D', 24 * 60 * 60)][..]),
+    (time, &[('H', 60 * 60), ('M', 60), ('S', 1)][..]),
+  ] {
+    let mut rest = part;
+
+    for (unit, size) in units {
+      if let Some((count, tail)) = rest.split_once(*unit) {
+        seconds = seconds
+          .checked_add(count.parse::<u64>().ok()?.checked_mul(*size)?)?;
+        rest = tail;
+      }
+    }
+
+    if !rest.is_empty() {
+      return None;
+    }
+  }
+
+  Some(seconds)
+}
+
 impl Normalize<Option<AgentEvent>> for v1::SessionUpdate {
   fn normalize(self) -> Option<AgentEvent> {
     match self {
@@ -105,6 +135,43 @@ impl Normalize<ConfigOption> for v1::SessionModeState {
         .map(|mode| ConfigValue {
           name: mode.name,
           value: mode.id.0.to_string(),
+        })
+        .collect(),
+    }
+  }
+}
+
+impl Normalize<Quota> for v1::QuotaStatusUpdateNotification {
+  fn normalize(self) -> Quota {
+    Quota {
+      pools: self
+        .pools
+        .into_iter()
+        .map(|pool| QuotaPool {
+          description: pool.description,
+          id: pool.pool_id.to_string(),
+          label: pool.label,
+          meters: pool
+            .meters
+            .into_iter()
+            .map(|meter| QuotaMeter {
+              id: meter.meter_id.to_string(),
+              label: meter.label,
+              remaining: meter.remaining,
+              resets: meter
+                .resets_at
+                .and_then(|resets| resets.parse::<Timestamp>().ok()),
+              unit: meter.unit,
+              used: meter.used_percent,
+              window: meter.window.as_deref().and_then(window),
+            })
+            .collect(),
+          state: pool.state.and_then(|state| match state {
+            v1::QuotaPoolState::Available => Some(QuotaState::Available),
+            v1::QuotaPoolState::Exhausted => Some(QuotaState::Exhausted),
+            v1::QuotaPoolState::Unavailable => Some(QuotaState::Unavailable),
+            _ => None,
+          }),
         })
         .collect(),
     }
@@ -263,7 +330,7 @@ impl Normalize<ToolKind> for v1::ToolKind {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {super::*, serde_json::json};
 
   #[test]
   fn commands() {
@@ -302,6 +369,108 @@ mod tests {
         input: Some(r#"{"command":"bar"}"#.into()),
         kind: ToolKind::Execute,
         locations: vec!["/baz".into()],
+      },
+    );
+  }
+
+  #[test]
+  fn quota() {
+    assert_eq!(
+      serde_json::from_value::<v1::QuotaStatusUpdateNotification>(json!({
+        "pools": [
+          {
+            "poolId": "foo",
+            "label": "Foo",
+            "state": "available",
+            "meters": [
+              {
+                "meterId": "bar",
+                "label": "Bar",
+                "usedPercent": 12.5,
+                "window": "PT5H",
+                "resetsAt": "2026-12-25T19:00:00.000Z",
+              },
+              {
+                "meterId": "baz",
+                "unit": "credits",
+                "remaining": 3.5,
+                "window": "P1W2DT3M4S",
+                "resetsAt": "qux",
+              },
+              { "meterId": 1 },
+            ],
+          },
+          {
+            "poolId": "qux",
+            "description": "Quux",
+            "state": "unavailable",
+            "meters": [],
+          },
+          { "poolId": "waldo", "state": "exhausted", "meters": [] },
+          { "poolId": "corge", "state": "grault", "meters": [{ "meterId": "garply", "window": "P1Y" }] },
+          { "label": "waldo" },
+        ],
+      }))
+      .unwrap()
+      .normalize(),
+      Quota {
+        pools: vec![
+          QuotaPool {
+            description: None,
+            id: "foo".into(),
+            label: Some("Foo".into()),
+            meters: vec![
+              QuotaMeter {
+                id: "bar".into(),
+                label: Some("Bar".into()),
+                remaining: None,
+                resets: Some(Timestamp::from(1_798_225_200_000)),
+                unit: None,
+                used: Some(12.5),
+                window: Some(5 * 60 * 60),
+              },
+              QuotaMeter {
+                id: "baz".into(),
+                label: None,
+                remaining: Some(3.5),
+                resets: None,
+                unit: Some("credits".into()),
+                used: None,
+                window: Some(9 * 24 * 60 * 60 + 3 * 60 + 4),
+              },
+            ],
+            state: Some(QuotaState::Available),
+          },
+          QuotaPool {
+            description: Some("Quux".into()),
+            id: "qux".into(),
+            label: None,
+            meters: Vec::new(),
+            state: Some(QuotaState::Unavailable),
+          },
+          QuotaPool {
+            description: None,
+            id: "waldo".into(),
+            label: None,
+            meters: Vec::new(),
+            state: Some(QuotaState::Exhausted),
+          },
+          QuotaPool {
+            description: None,
+            id: "corge".into(),
+            label: None,
+            meters: vec![QuotaMeter {
+              id: "garply".into(),
+              label: None,
+              remaining: None,
+              resets: None,
+              unit: None,
+              used: None,
+              window: None,
+            }],
+            state: None,
+          },
+        ],
       },
     );
   }

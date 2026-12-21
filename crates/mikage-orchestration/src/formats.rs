@@ -2,9 +2,9 @@ use {
   super::*,
   mikage_protocol::{
     ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, ConfigOption,
-    ConfigValue, ContextWindow, Cost, PlanEntry, PlanStatus, Scope,
-    SettingValue, SlashCommand, StopReason, Support, Tokens, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind, Usage,
+    ConfigValue, ContextWindow, Cost, PlanEntry, PlanStatus, Quota, QuotaMeter,
+    QuotaPool, QuotaState, Scope, SettingValue, SlashCommand, StopReason,
+    Support, Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
 };
@@ -482,6 +482,40 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       at: Timestamp::from(2),
       run: id(9),
       usage: Usage::default(),
+    },
+    Event::QuotaUpdated {
+      at: Timestamp::from(1),
+      quota: Quota {
+        pools: [
+          Some(QuotaState::Available),
+          Some(QuotaState::Exhausted),
+          Some(QuotaState::Unavailable),
+          None,
+        ]
+        .into_iter()
+        .map(|state| QuotaPool {
+          description: Some("foo".into()),
+          id: "bar".into(),
+          label: Some("baz".into()),
+          meters: vec![QuotaMeter {
+            id: "qux".into(),
+            label: Some("quux".into()),
+            remaining: Some(1.5),
+            resets: Some(Timestamp::from(2)),
+            unit: Some("corge".into()),
+            used: Some(2.5),
+            window: Some(3),
+          }],
+          state,
+        })
+        .collect(),
+      },
+      session,
+    },
+    Event::QuotaUpdated {
+      at: Timestamp::from(2),
+      quota: Quota::default(),
+      session,
     },
     Event::ThreadViewed { run: id(9), thread },
     Event::ThreadRewound { run: id(9), thread },

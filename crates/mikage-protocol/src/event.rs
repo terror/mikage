@@ -93,6 +93,11 @@ pub enum Event {
   QueueResumed {
     thread: ThreadId,
   },
+  QuotaUpdated {
+    at: Timestamp,
+    quota: Quota,
+    session: SessionId,
+  },
   RunCancelled {
     id: RunId,
   },

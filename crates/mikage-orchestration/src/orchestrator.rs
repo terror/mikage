@@ -3961,6 +3961,26 @@ impl Orchestrator {
           self.record(&Event::SessionConfigured { id, options });
         }
         ProviderEvent::ItemDelta { event } => self.stream(id, event),
+        ProviderEvent::Quota { quota } => {
+          let changed = {
+            let state = self.0.state.borrow();
+
+            state.sessions().get(&id).is_none_or(|session| {
+              state
+                .quotas()
+                .get(&session.harness)
+                .is_none_or(|entry| entry.quota != quota)
+            })
+          };
+
+          if changed {
+            self.record(&Event::QuotaUpdated {
+              at: Timestamp::now(),
+              quota,
+              session: id,
+            });
+          }
+        }
         ProviderEvent::RequestOpened {
           detail,
           input,
@@ -4450,9 +4470,9 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       Capabilities, CommitState, ConfigOption, ConfigValue, ContextWindow,
-      Cost, Exposure, Fork, Run, Scope, SettingValue, SlashCommand, StopReason,
-      Support, ThreadState, Tokens, ToolCallStatus, ToolDetail, ToolKind,
-      Usage,
+      Cost, Exposure, Fork, Quota, QuotaMeter, QuotaPool, Run, Scope,
+      SettingValue, SlashCommand, StopReason, Support, ThreadState, Tokens,
+      ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -8909,6 +8929,59 @@ mod tests {
           },
         },
       )],
+    );
+  }
+
+  #[tokio::test]
+  async fn quota() {
+    let fixture = Fixture::default();
+
+    let (_, run) = delegation(&fixture, "foo", "quota").await;
+
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
+
+    let quota = |used: f64| Quota {
+      pools: vec![QuotaPool {
+        description: None,
+        id: "foo".into(),
+        label: Some("Foo".into()),
+        meters: vec![QuotaMeter {
+          id: "bar".into(),
+          label: Some("Bar".into()),
+          remaining: None,
+          resets: Some(Timestamp::from(1_798_225_200_000)),
+          unit: None,
+          used: Some(used),
+          window: Some(5 * 60 * 60),
+        }],
+        state: None,
+      }],
+    };
+
+    assert_eq!(
+      state
+        .quotas()
+        .iter()
+        .map(|(harness, entry)| (harness.to_string(), entry.quota.clone()))
+        .collect::<Vec<(String, Quota)>>(),
+      [("foo".into(), quota(2.0))],
+    );
+
+    assert_eq!(
+      fixture
+        .orchestrator
+        .subscribe(0)
+        .unwrap()
+        .records
+        .into_iter()
+        .filter_map(|record| match record.event {
+          Event::QuotaUpdated { quota, .. } => Some(quota),
+          _ => None,
+        })
+        .collect::<Vec<Quota>>(),
+      [quota(1.0), quota(2.0)],
     );
   }
 
