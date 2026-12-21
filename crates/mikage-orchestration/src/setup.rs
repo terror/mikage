@@ -40,7 +40,6 @@ impl Setup {
       .current_dir(worktree)
       .env("MIKAGE_ROOT", root)
       .env("MIKAGE_WORKTREE", worktree)
-      .kill_on_drop(true)
       .output_shared()
       .await
       .context(error::SetupSpawn { command })?;

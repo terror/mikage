@@ -5,6 +5,7 @@ pub struct Timing {
   pub backoff: Duration,
   pub cleanup: Duration,
   pub flush: Duration,
+  pub network: Duration,
   pub poll: Duration,
   pub stop: Duration,
 }
@@ -23,6 +24,7 @@ impl Default for Timing {
       backoff: Duration::from_millis(100),
       cleanup: Duration::from_hours(1),
       flush: Duration::from_secs(2),
+      network: Duration::from_mins(10),
       poll: Duration::from_secs(1),
       stop: Duration::from_secs(10),
     }

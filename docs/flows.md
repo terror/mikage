@@ -477,6 +477,7 @@ Behaviour:
   worktree failed with the error text and its causes (`worktree.add`).
 - A turn start is not retried: its run fails with the error text, for example ``
   `auth` is not signed in `` or ``worktree for thread `ID` failed: MESSAGE``.
+- An effect's final failure is also logged to standard error.
 
 Verify: send two prompts to one thread; the second stays `queued` until the
 first ends (`run.queue`).
@@ -3255,7 +3256,8 @@ Behaviour:
   the message. It then runs `git commit --quiet --message MESSAGE` (phase
   `committing`) in the worktree with the user's git configuration and, with
   `push`, `git push --quiet --set-upstream REMOTE HEAD` (phase `pushing`)
-  with terminal prompts disabled. Each phase is recorded as
+  with terminal prompts disabled. A push that takes more than 10 minutes is
+  stopped and fails with `` `git push` did not finish within 600s ``. Each phase is recorded as
   `worktree-commit-phase`. It records `worktree-committed {commit, pushed}`
   and clears `uncommitted` on every thread sharing the worktree; the thread's
   `commit` becomes `committed`.
@@ -3272,6 +3274,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
 - `crates/mikage-orchestration/src/orchestrator.rs::commit_message`
+- `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`
 - `crates/mikage-orchestration/src/commit_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::commit_message`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
@@ -3308,7 +3311,9 @@ Behaviour:
   `pull-request-opened {pull_request: {number, title, url}}` on the thread,
   before `worktree-committed`.
 - A failed `gh` command fails the commit with ```gh COMMAND` failed:
-  STDERR``.
+  STDERR``, and one that takes more than 10 minutes is stopped and fails it
+  with `` `gh COMMAND` did not finish within 600s ``. Only `gh pr view`
+  answering `no pull requests found` counts as having none.
 
 Verify: with `gh` authenticated and an `origin` on GitHub, `t pr $THREAD`
 prints the pull request's URL and the app's details show `#N TITLE`.
@@ -3316,6 +3321,7 @@ prints the pull request's URL and the app's details show `#N TITLE`.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::pull_request`
+- `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`
 - `crates/mikage-orchestration/src/github.rs::host`
 - `crates/mikage-orchestration/src/pull_request_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::pull_request`
@@ -3339,6 +3345,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
+- `crates/mikage-orchestration/src/repository.rs::diff_submodule`
 - `crates/mikage-protocol/src/state/tests.rs::worktree_changed`
 
 **`diff.files`** Fetch the full diff.

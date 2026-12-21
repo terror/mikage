@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct GitHub<'a> {
   pub(crate) program: &'a Utf8Path,
+  pub(crate) timeout: Duration,
   pub(crate) worktree: &'a Utf8Path,
 }
 
@@ -69,9 +70,14 @@ impl GitHub<'_> {
       url: String,
     }
 
-    let Ok(output) = self.run(&["pr", "view", "--json", Self::FIELDS]).await
-    else {
-      return Ok(None);
+    let output = match self.run(&["pr", "view", "--json", Self::FIELDS]).await {
+      Ok(output) => output,
+      Err(Error::GitHubStatus { stderr, .. })
+        if stderr.starts_with("no pull requests found") =>
+      {
+        return Ok(None);
+      }
+      Err(error) => return Err(error),
     };
 
     let view = serde_json::from_str::<View>(&output)
@@ -102,15 +108,24 @@ impl GitHub<'_> {
   async fn run(&self, args: &[&str]) -> Result<String> {
     let command = args.join(" ");
 
-    let output = match tokio::process::Command::new(self.program)
-      .args(args)
-      .current_dir(self.worktree)
-      .env("GH_PROMPT_DISABLED", "1")
-      .env("GH_NO_UPDATE_NOTIFIER", "1")
-      .env("NO_COLOR", "1")
-      .output_shared()
-      .await
-    {
+    let output = tokio::time::timeout(
+      self.timeout,
+      tokio::process::Command::new(self.program)
+        .args(args)
+        .current_dir(self.worktree)
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .env("NO_COLOR", "1")
+        .output_shared(),
+    )
+    .await
+    .ok()
+    .context(error::Timeout {
+      command: format!("gh {}", args[..2].join(" ")),
+      timeout: self.timeout,
+    })?;
+
+    let output = match output {
       Ok(output) => output,
       Err(error) if error.kind() == io::ErrorKind::NotFound => {
         return error::GitHubMissing.fail();

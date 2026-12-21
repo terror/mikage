@@ -16,6 +16,7 @@ impl SpawnExt for Command {
       let _guard = SPAWN.read().unwrap_or_else(PoisonError::into_inner);
 
       self
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

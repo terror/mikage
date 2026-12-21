@@ -22,8 +22,13 @@ pub(crate) struct Repository {
 }
 
 impl Repository {
-  const DIFF: [&str; 4] =
-    ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
+  const DIFF: [&str; 5] = [
+    "diff",
+    "--no-renames",
+    "--no-color",
+    "--no-ext-diff",
+    "--submodule=short",
+  ];
 
   const DIFF_BYTES: usize = 8 << 20;
 
@@ -888,9 +893,21 @@ impl Repository {
       .context(error::RepositoryRead { path })
   }
 
-  pub(crate) async fn push(path: &Utf8Path, remote: &str) -> Result {
-    Self::git(path, &["push", "--quiet", "--set-upstream", remote, "HEAD"])
-      .await?;
+  pub(crate) async fn push(
+    path: &Utf8Path,
+    remote: &str,
+    timeout: Duration,
+  ) -> Result {
+    tokio::time::timeout(
+      timeout,
+      Self::git(path, &["push", "--quiet", "--set-upstream", remote, "HEAD"]),
+    )
+    .await
+    .ok()
+    .context(error::Timeout {
+      command: "git push",
+      timeout,
+    })??;
 
     Ok(())
   }
@@ -1559,6 +1576,45 @@ mod tests {
     );
 
     assert_eq!(fixture.git(&["diff", "--cached", "--name-only"]), "");
+  }
+
+  #[tokio::test]
+  async fn diff_submodule() {
+    let fixture = Fixture::repository();
+
+    fixture.git(&["config", "diff.submodule", "log"]);
+
+    let head = fixture.git(&["rev-parse", "HEAD"]);
+
+    let submodule = format!("160000,{},bar", head.trim_end());
+
+    fixture.git(&["update-index", "--add", "--cacheinfo", &submodule]);
+
+    std::fs::write(fixture.path.join("foo"), "bar\n").unwrap();
+
+    fixture.git(&["add", "foo"]);
+
+    let tree = fixture.git(&["write-tree"]);
+
+    let files = Repository::compare(
+      &fixture.path,
+      head.trim_end(),
+      tree.trim_end(),
+      false,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+      files
+        .iter()
+        .map(|file| (file.path.as_str(), file.patch.lines().next().unwrap()))
+        .collect::<Vec<(&str, &str)>>(),
+      [
+        ("bar", "diff --git a/bar b/bar"),
+        ("foo", "diff --git a/foo b/foo"),
+      ],
+    );
   }
 
   #[tokio::test]
