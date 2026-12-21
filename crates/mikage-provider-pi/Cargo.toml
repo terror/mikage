@@ -21,7 +21,7 @@ mikage-provider.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
-strum = { version = "0.28.0", features = ["derive"] }
+strum.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 

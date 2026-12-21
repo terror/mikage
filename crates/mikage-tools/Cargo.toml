@@ -16,7 +16,7 @@ mikage-mcp.workspace = true
 mikage-orchestration.workspace = true
 mikage-prompts.workspace = true
 mikage-protocol.workspace = true
-rmcp = { version = "3.16.0", default-features = false, features = ["server", "schemars"] }
+rmcp.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true

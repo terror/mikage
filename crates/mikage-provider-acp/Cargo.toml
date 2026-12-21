@@ -27,4 +27,3 @@ tokio.workspace = true
 
 [dev-dependencies]
 mikage-provider = { workspace = true, features = ["conformance"] }
-tokio = { workspace = true, features = ["test-util"] }

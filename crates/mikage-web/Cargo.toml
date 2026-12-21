@@ -18,5 +18,5 @@ test = false
 workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-mikage-ui = { version = "0.1.0", path = "../mikage-ui" }
+mikage-ui.workspace = true
 wasm-bindgen = "0.2"

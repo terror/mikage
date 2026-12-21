@@ -19,7 +19,7 @@ fixture = ["dep:mikage-provider-acp", "dep:tempfile"]
 
 [dependencies]
 camino.workspace = true
-chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
+chrono = { workspace = true, features = ["clock"] }
 gix = { version = "0.91.0", default-features = false, features = ["revision", "sha1", "status"] }
 mikage-prompts.workspace = true
 mikage-protocol.workspace = true
@@ -29,13 +29,13 @@ mikage-storage.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 snafu.workspace = true
-strum = { version = "0.28.0", features = ["derive"] }
+strum.workspace = true
 tempfile = { workspace = true, optional = true }
 tokio.workspace = true
-toml = "1.2.3"
+toml.workspace = true
 
 [dev-dependencies]
-indoc = "2.0.9"
+indoc.workspace = true
 mikage-provider-acp.workspace = true
 mikage-provider-pi.workspace = true
 tempfile.workspace = true
