@@ -31,6 +31,22 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     .elevate(&shadow::float(theme.dark))
     .motion(motion::REFLOW);
 
+  if !cfg!(target_arch = "wasm32") {
+    card = card
+      .on_drop_files(|s: &mut State, files, _| s.attach_paths(files))
+      .on_drop_hover(|s: &mut State, over, _| {
+        s.drop_ring = if over {
+          Visibility::Shown
+        } else {
+          Visibility::Hidden
+        };
+      });
+  }
+
+  if s.drop_ring == Visibility::Shown {
+    card = card.border(2.0, p.focus);
+  }
+
   if let Some(strip) = strip {
     card = card.child(strip).child(hairline(p.line));
   }
