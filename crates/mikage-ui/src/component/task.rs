@@ -23,8 +23,10 @@ fn line(s: &State, theme: &Theme, key: String, task: &Task, now: i64) -> El {
 
   let child = task.child;
 
+  let run = s.model.task_run(task).map_or(task.run, |(run, _)| run);
+
   let state = if status == Status::Working {
-    text(line::flatten(s.action(task.run).unwrap_or(word)))
+    text(line::flatten(s.action(run).unwrap_or(word)))
       .font(typography::BODY)
       .color(p.ink_tertiary)
       .truncate_fade()
@@ -41,7 +43,7 @@ fn line(s: &State, theme: &Theme, key: String, task: &Task, now: i64) -> El {
       .nowrap()
   };
 
-  let elapsed = s.timings.get(&task.run).map(|timing| timing.elapsed(now));
+  let elapsed = s.timings.get(&run).map(|timing| timing.elapsed(now));
 
   row()
     .key(key)

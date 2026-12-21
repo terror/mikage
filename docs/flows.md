@@ -2519,7 +2519,9 @@ Behaviour:
 
 - When a task's run ends the task ends as `completed` (the result is the run's
   last assistant message, cut to 8000 characters), `failed` (with the run's
-  message) or `cancelled`.
+  message) or `cancelled` (the run was stopped or withdrawn).
+- A child that is steered or interrupted with a new prompt is still working on
+  its task: the task follows the newest such prompt and reports its result.
 - If the parent thread is open, has a harness, has not acknowledged the task and
   is not blocked in `delegate_task` with `wait`, a wake run is queued in the
   parent with origin `task` and the prompt:
@@ -2540,6 +2542,7 @@ $PARENT` then has a run whose prompt is the `task_result` block.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
+- `crates/mikage-orchestration/src/orchestrator.rs::delegate_follows_steer`
 
 **`task.acknowledge`** Skip the wake when the parent already read the result.
 
