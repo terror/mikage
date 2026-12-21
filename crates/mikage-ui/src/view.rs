@@ -239,6 +239,10 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return true;
   }
 
+  if usage::key(s, event, tx) {
+    return true;
+  }
+
   if s.rewinding.is_some() && event.key == Key::Escape {
     s.rewinding = None;
     return true;
@@ -450,6 +454,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       'n' => Action::NewThread.perform(s, tx),
       'o' => Action::OpenFolder.perform(s, tx),
       'r' => Action::Retry.perform(s, tx),
+      'u' => Action::OpenUsage.perform(s, tx),
       'z' if !typing => s.undo(unix_ms()),
       _ => false,
     },
@@ -495,6 +500,12 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     })
     .child(shell)
     .children(settings::settings(
+      s,
+      theme,
+      cx.window_width(),
+      cx.window_height(),
+    ))
+    .children(usage::usage(
       s,
       theme,
       cx.window_width(),
@@ -3389,5 +3400,62 @@ mod tests {
     runtime.update(|_, tx| tx.focus("find", true));
 
     assert_eq!(typed(&mut runtime, Key::Home), (max, false));
+  }
+
+  #[test]
+  fn usage() {
+    let mut state = State::new();
+
+    scene::usage(&mut state);
+
+    state.usage = None;
+
+    assert!(key(&mut state, Key::Command('u'), true, false));
+
+    assert_eq!(state.usage, Some(UsageView::default()));
+
+    assert!(key(&mut state, Key::Text("t".into()), false, false));
+
+    assert!(key(&mut state, Key::Command('1'), true, true));
+
+    state.usage.as_mut().unwrap().filter = Visibility::Shown;
+
+    assert!(key(&mut state, Key::Escape, false, false));
+
+    assert_eq!(
+      state.usage,
+      Some(UsageView {
+        metric: Metric::Tokens,
+        period: Period::Day,
+        ..UsageView::default()
+      }),
+    );
+
+    assert!(key(&mut state, Key::Escape, false, false));
+
+    assert_eq!(state.usage, None);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "usage");
+
+    press(&mut runtime, "usage-providers");
+
+    press(&mut runtime, "usage-provider-codex");
+
+    assert_eq!(
+      runtime.state.usage,
+      Some(UsageView {
+        filter: Visibility::Shown,
+        hidden: ["codex".parse().unwrap()].into(),
+        ..UsageView::default()
+      }),
+    );
+
+    press(&mut runtime, "usage-providers-scrim");
+
+    press(&mut runtime, "usage-close");
+
+    assert_eq!(runtime.state.usage, None);
   }
 }

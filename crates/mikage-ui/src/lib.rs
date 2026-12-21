@@ -12,6 +12,8 @@ use {
     automation_instructions::AutomationInstructions,
     automation_setup::AutomationSetup,
     boot::Boot,
+    breakdown::Breakdown,
+    bucket::Bucket,
     cell::Cell,
     completion::Completion,
     component::{
@@ -22,7 +24,7 @@ use {
       layout::Layout, loading, palette, part::Part, permission::Permission,
       provider, rewind, send_state::SendState, settings, sidebar, stamp::Stamp,
       status::Status, step::Step, tally::Tally, terminals, transcript, triage,
-      work_kind::WorkKind,
+      usage, work_kind::WorkKind,
     },
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
     diff_panel::DiffPanel,
@@ -36,6 +38,7 @@ use {
     grid::Grid,
     group::Group,
     grouping::Grouping,
+    harness_usage::HarnessUsage,
     highlight::Highlight,
     hit::Hit,
     hyperlink::Hyperlink,
@@ -44,10 +47,13 @@ use {
     lane::Lane,
     link::Link,
     message::Message,
+    metric::Metric,
     mode::Mode,
+    model_usage::ModelUsage,
     outbox::Outbox,
     page::Page,
     pane::Pane,
+    period::Period,
     place::Place,
     point::Point,
     prompt::Prompt,
@@ -56,6 +62,7 @@ use {
     rail::Rail,
     region::Region,
     remote::Remote,
+    report::Report,
     request::Request,
     row::Row,
     scope::Scope,
@@ -76,6 +83,7 @@ use {
     },
     timing::Timing,
     undo::Undo,
+    usage_view::UsageView,
     variable::Variable,
     visibility::Visibility,
     vt::Vt,
@@ -88,14 +96,14 @@ use {
     AgentEvent, Approval, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, ApprovalState, Attachment, AuthKind, AuthMethod,
     Automation, AutomationId, AutomationSpec, Capabilities, CommitPhase,
-    CommitState, ConfigOption, ConfigValue, DiffOptions, DiffScope, Event,
-    FileChange, FileDiff, HarnessInfo, HarnessName, Item, Notification, Origin,
-    PlanEntry, PlanStatus, Probe, ProbeStatus, Project, ProjectId, PromptText,
-    PullRequest, Record, Run, RunId, RunState, Schedule, SessionId,
-    SessionState, SettingKey, SettingValue, Skew, SlashCommand, StopReason,
-    Support, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
-    Timestamp, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript,
-    Update, WorktreeState,
+    CommitState, ConfigOption, ConfigValue, ContextWindow, Cost, DiffOptions,
+    DiffScope, Event, FileChange, FileDiff, HarnessInfo, HarnessName, Item,
+    Notification, Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, Project,
+    ProjectId, PromptText, PullRequest, Record, Run, RunId, RunState, Schedule,
+    SessionId, SessionState, SettingKey, SettingValue, Skew, SlashCommand,
+    StopReason, Support, Tail, Task, TaskId, TaskState, Thread, ThreadId,
+    ThreadState, Timestamp, Tokens, ToolCallStatus, ToolContent, ToolDetail,
+    ToolKind, Transcript, Update, Usage, UsageTotal, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -169,6 +177,8 @@ mod automation_setup;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
 mod boot;
+mod breakdown;
+mod bucket;
 mod cell;
 mod completion;
 mod component;
@@ -190,6 +200,7 @@ mod find;
 mod grid;
 mod group;
 mod grouping;
+mod harness_usage;
 mod highlight;
 mod hit;
 mod hyperlink;
@@ -199,10 +210,13 @@ mod lane;
 mod link;
 mod logo;
 mod message;
+mod metric;
 mod mode;
+mod model_usage;
 mod outbox;
 mod page;
 mod pane;
+mod period;
 mod place;
 mod point;
 #[cfg(not(target_arch = "wasm32"))]
@@ -213,6 +227,7 @@ mod pty;
 mod rail;
 mod region;
 mod remote;
+mod report;
 mod request;
 mod row;
 mod scene;
@@ -233,6 +248,7 @@ mod terminal_link;
 mod theme;
 mod timing;
 mod undo;
+mod usage_view;
 mod variable;
 mod view;
 mod visibility;

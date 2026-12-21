@@ -4241,6 +4241,41 @@ Coverage:
   switch, reset and remove)
 - `crates/mikage-orchestration/src/orchestrator.rs::refresh`
 
+**`app.usage`** See the usage harnesses report.
+
+Behaviour:
+- `usage` (`Usage  ⌘U`) in the sidebar footer, ⌘U and `Open usage` in the
+  palette open `usage-dialog` over the app; `usage-close`, the scrim and
+  Escape close it.
+- The header reads `Usage / All providers`. `usage-providers` opens a menu of
+  every harness with recorded usage (`usage-provider-HARNESS`, checked while
+  shown), and the label becomes the one harness left or `N providers`; Escape
+  closes the menu first. Periods `Past 24h` (⇧⌘1), `7 days` (⇧⌘2), `30 days`
+  (⌥⌘3, the default) and `90 days` (⌥⌘4) end now and bucket by local hour or
+  day; metrics are `Cost` (C, the default) and `Tokens` (T).
+- The overview shows the period's total (cost per currency, or processed
+  tokens), `N sessions` and the tokens without a reported cost, then a row
+  per harness ranked by the metric with its sessions, value and share, or
+  `Unavailable` and `Cost unavailable · N tokens` when it reports no cost.
+  Beside it a chart (`Daily cost`, `Hourly cost`, `Daily processed tokens` or
+  `Hourly processed tokens`) stacks each bucket by harness.
+- `Totals` lists processed tokens, cached input, uncached input and output;
+  on Tokens, `Tokens by type` splits them.
+- `Breakdown` ranks models (`Model`) with cost (`Unpriced` without one),
+  share and tokens, or lists each day (`Day`, `Hour` for Past 24h) by
+  harness with the total and tokens. With nothing recorded it reads `No
+  activity in this window.`
+- Every number is what a harness reported (`run.usage`); mikage prices
+  nothing. Usage of deleted threads still counts.
+
+Verify: `--scene usage`, `--scene usage-empty`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::usage`
+- `crates/mikage-ui/src/report.rs::new`
+- `crates/mikage-ui/src/component/usage.rs::formatting`
+
 **`app.automations`** Describe, see and run automations; change them by
 talking to an agent.
 

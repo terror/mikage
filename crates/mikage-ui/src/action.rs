@@ -18,6 +18,7 @@ pub(crate) enum Action {
   OpenAutomations,
   OpenEditor,
   OpenFolder,
+  OpenUsage,
   PinThread,
   RemoveProject,
   Retry,
@@ -34,7 +35,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 26] = [
+  pub(crate) const ALL: [Self; 27] = [
     Self::NewThread,
     Self::NewThreadIn,
     Self::NewScratchThread,
@@ -54,6 +55,7 @@ impl Action {
     Self::OpenEditor,
     Self::OpenFolder,
     Self::OpenAutomations,
+    Self::OpenUsage,
     Self::ChangeAppearance,
     Self::ToggleDetails,
     Self::ToggleInspector,
@@ -68,9 +70,10 @@ impl Action {
 
   pub(crate) fn area(self) -> Area {
     match self {
-      Self::ChangeAppearance | Self::OpenAutomations | Self::OpenFolder => {
-        Area::General
-      }
+      Self::ChangeAppearance
+      | Self::OpenAutomations
+      | Self::OpenFolder
+      | Self::OpenUsage => Area::General,
       Self::FindInThread
       | Self::Review
       | Self::ScopeSidebar
@@ -107,6 +110,7 @@ impl Action {
       | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenFolder
+      | Self::OpenUsage
       | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
       Self::CopyOther
@@ -183,6 +187,7 @@ impl Action {
       | Self::OpenAutomations
       | Self::OpenEditor
       | Self::OpenFolder
+      | Self::OpenUsage
       | Self::PinThread
       | Self::RemoveProject
       | Self::Retry
@@ -220,6 +225,7 @@ impl Action {
       | Self::OpenAutomations
       | Self::OpenEditor
       | Self::OpenFolder
+      | Self::OpenUsage
       | Self::PinThread
       | Self::RemoveProject
       | Self::Retry
@@ -245,6 +251,7 @@ impl Action {
       Self::CopyPath | Self::OpenFolder => &component::glyph::FOLDER,
       Self::CopyThread => &component::glyph::FILE,
       Self::CopyThreadId => &component::glyph::HASH,
+      Self::OpenUsage => &component::glyph::CHART,
       Self::DeleteThread | Self::RemoveProject => &component::glyph::TRASH,
       Self::FindInThread => &component::glyph::SEARCH,
       Self::ForkThread => &component::glyph::FORK,
@@ -291,6 +298,7 @@ impl Action {
       Self::NewScratchThread => &["⌥", "⌘", "N"],
       Self::NewThread => &["⇧", "⌘", "N"],
       Self::OpenFolder => &["⌘", "O"],
+      Self::OpenUsage => &["⌘", "U"],
       Self::PinThread => &["⇧", "⌘", "P"],
       Self::Retry => &["⌘", "R"],
       Self::Review => &["⇧", "⌘", "A"],
@@ -357,6 +365,7 @@ impl Action {
       | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenFolder
+      | Self::OpenUsage
       | Self::PinThread
       | Self::Retry
       | Self::Review
@@ -391,6 +400,7 @@ impl Action {
       | Self::OpenAutomations
       | Self::OpenEditor
       | Self::OpenFolder
+      | Self::OpenUsage
       | Self::PinThread
       | Self::RemoveProject
       | Self::Retry
@@ -459,6 +469,7 @@ impl Action {
       }
       Self::OpenAutomations => s.select(Selection::Automations),
       Self::OpenFolder => State::browse(tx),
+      Self::OpenUsage => s.usage = Some(UsageView::default()),
       Self::PinThread => {
         if let Some(thread) = s.thread() {
           s.pin(thread);
@@ -533,6 +544,7 @@ impl Action {
       Self::OpenAutomations => "Open automations",
       Self::OpenEditor => "Open in editor",
       Self::OpenFolder => "Add project",
+      Self::OpenUsage => "Open usage",
       Self::PinThread => "Pin thread",
       Self::RemoveProject => "Remove project",
       Self::Retry => "Retry failed run",
