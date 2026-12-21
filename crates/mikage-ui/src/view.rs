@@ -1007,6 +1007,49 @@ mod tests {
   }
 
   #[test]
+  fn focus() {
+    #[track_caller]
+    fn case(open: fn(&mut State)) {
+      let mut state = State::new();
+
+      scene::demo(&mut state);
+
+      let mut runtime = runtime(state);
+
+      runtime.hooks.on_key_capture = Some(super::key);
+
+      press(&mut runtime, "composer");
+
+      runtime.update(|s, _| open(s));
+
+      runtime.frame(1.0);
+
+      let mut typed = |key: Key| {
+        runtime.key(KeyEvent {
+          key,
+          mods: Mods::default(),
+        });
+
+        runtime.frame(1.0);
+
+        runtime.state.composer.text.clone()
+      };
+
+      assert_eq!(typed(Key::Text("foo".into())), "");
+      assert_eq!(typed(Key::Escape), "");
+      assert_eq!(typed(Key::Text("bar".into())), "bar");
+    }
+
+    case(|s| s.modal = Some(Modal::Settings(Pane::General)));
+    case(|s| s.modal = Some(Modal::Usage(UsageView::default())));
+    case(|s| {
+      s.dialog = s
+        .thread()
+        .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
+    });
+  }
+
+  #[test]
   fn permissions() {
     let mut state = State::new();
 

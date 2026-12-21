@@ -195,6 +195,7 @@ pub(crate) fn shell(
     );
 
   el()
+    .modal_trap()
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
     .center()
     .child(
