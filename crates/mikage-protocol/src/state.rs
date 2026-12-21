@@ -185,6 +185,7 @@ impl State {
       Event::ThreadForked { id, run } => self.thread_forked(*id, *run),
       Event::ThreadPinned { id } => self.thread_pinned(*id),
       Event::ThreadRenamed { id, title } => self.thread_renamed(*id, title),
+      Event::ThreadReopened { id } => self.thread_reopened(*id),
       Event::ThreadRewound { run, thread } => {
         self.thread_rewound(*run, *thread)
       }

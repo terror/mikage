@@ -2179,6 +2179,8 @@ impl Orchestrator {
 
     self.lock(thread, &harness)?;
 
+    let reopened = self.reopened(command, thread)?;
+
     let resumed = if prompt.origin.is_user() && self.thread(thread)?.paused {
       self.resumed(command, thread)?
     } else {
@@ -2201,12 +2203,12 @@ impl Orchestrator {
     });
 
     self.commit(Commit {
-      enqueue: [resumed.enqueue, queued.enqueue]
+      enqueue: [reopened.enqueue, resumed.enqueue, queued.enqueue]
         .into_iter()
         .flatten()
         .chain(title)
         .collect(),
-      events: [resumed.events, queued.events].concat(),
+      events: [reopened.events, resumed.events, queued.events].concat(),
       ..Commit::default()
     })?;
 
@@ -2550,6 +2552,27 @@ impl Orchestrator {
     self.append(Event::ThreadRenamed {
       id,
       title: title.trim().into(),
+    })
+  }
+
+  fn reopened(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
+    let Thread { base, state, .. } = self.thread(thread)?;
+
+    if state == ThreadState::Open {
+      return Ok(Commit::default());
+    }
+
+    Ok(Commit {
+      enqueue: vec![Self::enqueue(
+        command,
+        &Effect::AddWorktree {
+          base,
+          checkpoint: None,
+          thread,
+        },
+      )],
+      events: vec![Event::ThreadReopened { id: thread }],
+      ..Commit::default()
     })
   }
 
@@ -4877,6 +4900,66 @@ mod tests {
     orchestrator.effect(&effect).await.unwrap();
 
     assert!(!worktree.exists());
+  }
+
+  #[tokio::test]
+  async fn reopen() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state.threads()[&thread].worktree_state == WorktreeState::Ready
+      })
+      .await;
+
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .unwrap();
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "bar".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        matches!(state.runs()[&run].state, RunState::Completed { .. })
+      })
+      .await;
+
+    let reopened = &state.threads()[&thread];
+
+    assert_eq!(
+      (reopened.state, &reopened.worktree_state),
+      (ThreadState::Open, &WorktreeState::Ready),
+    );
+
+    assert_eq!(
+      Repository::branch(&reopened.worktree).await.unwrap(),
+      Some(format!("mikage/{thread}")),
+    );
   }
 
   #[tokio::test]

@@ -219,6 +219,9 @@ pub enum Event {
     id: ThreadId,
     title: String,
   },
+  ThreadReopened {
+    id: ThreadId,
+  },
   ThreadRewound {
     run: RunId,
     thread: ThreadId,

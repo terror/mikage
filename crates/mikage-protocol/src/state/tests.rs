@@ -722,6 +722,27 @@ fn pin() {
 }
 
 #[test]
+fn reopen() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.thread([
+    ids.thread_closed(),
+    Event::ThreadReopened { id: ids.thread },
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  let thread = &state.threads()[&ids.thread];
+
+  assert_eq!(
+    (thread.state, &thread.worktree_state),
+    (ThreadState::Open, &WorktreeState::Adding),
+  );
+}
+
+#[test]
 fn delete() {
   let ids = Ids::new();
 
@@ -2005,6 +2026,11 @@ fn errors() {
   assert_rejected(
     &ids.thread([ids.thread_closed(), ids.thread_closed()]),
     &format!("thread `{thread}` is closed"),
+  );
+
+  assert_rejected(
+    &ids.thread([Event::ThreadReopened { id: thread }]),
+    &format!("thread `{thread}` is open"),
   );
 
   assert_rejected(

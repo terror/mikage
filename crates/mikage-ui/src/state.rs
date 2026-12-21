@@ -562,8 +562,9 @@ impl State {
       Entry::Appearance(appearance) => self.appearance = appearance,
       Entry::Create => {
         if let Some(project) = self.project() {
+          let query = self.query.text.trim().to_owned();
           self.select(Selection::Project(project));
-          self.composer = TextEdit::new(self.query.text.trim());
+          self.prefill(&query);
           tx.focus_when_shown("composer", false);
         }
       }
@@ -2012,7 +2013,14 @@ impl State {
         tx.animated();
       }
 
+      let hero = matches!(message, Message::Select(Selection::Project(_)));
+
       self.receive(message, now);
+
+      if hero {
+        tx.focus_when_shown("composer", false);
+      }
+
       changed = true;
     }
 
@@ -2039,6 +2047,10 @@ impl State {
       && !self.branches.contains_key(&project)
     {
       self.list_branches(project);
+    }
+
+    if self.mention().is_none() {
+      self.files.clear();
     }
 
     if self.connection.is_some()
@@ -2073,6 +2085,16 @@ impl State {
     }
 
     changed
+  }
+
+  fn prefill(&mut self, text: &str) {
+    let draft = self.composer.text.trim();
+
+    self.composer = TextEdit::new(if draft.is_empty() {
+      text.to_owned()
+    } else {
+      format!("{text}\n\n{draft}")
+    });
   }
 
   pub(crate) fn probe(&mut self, harness: Option<HarnessName>) {
@@ -2202,13 +2224,17 @@ impl State {
           .scopes
           .retain(|thread, _| self.model.threads().contains_key(thread));
 
-        if let Some(Self::LOST | Self::NEWER | Self::OLDER) =
+        if let Some(Self::LOST | Self::NEWER | Self::OLDER | OFFLINE) =
           self.error.as_deref()
         {
           self.error = None;
         }
 
         self.view();
+
+        if self.inspector == Visibility::Shown {
+          self.refresh();
+        }
       }
       Message::Diff(thread, options, files) => {
         self.diff.load(
@@ -2611,7 +2637,7 @@ impl State {
     };
 
     if self.request(Request::Rewind { files, run }) {
-      self.composer = TextEdit::new(prompt);
+      self.prefill(&prompt);
       tx.focus("composer", false);
     }
   }
@@ -3114,7 +3140,6 @@ impl State {
 
     self.attachments.clear();
     self.composer = TextEdit::default();
-    self.files.clear();
   }
 
   pub(crate) fn submit_commit(&mut self) {
@@ -3575,7 +3600,10 @@ pub(crate) mod tests {
     }
   }
 
-  fn turned(state: &mut State, turns: &[&[&str]]) -> (ThreadId, Vec<RunId>) {
+  pub(crate) fn turned(
+    state: &mut State,
+    turns: &[&[&str]],
+  ) -> (ThreadId, Vec<RunId>) {
     let project = ProjectId::generate();
 
     let thread = ThreadId::generate();
@@ -3973,6 +4001,18 @@ pub(crate) mod tests {
     assert_eq!(state.composer.text, "see @bar/foo.rs ");
 
     assert!(!state.complete(0));
+
+    let requests = recorded(&mut state);
+
+    state.poll(0.0, &mut Tx::default());
+
+    state.composer = TextEdit::new("@");
+
+    state.poll(0.0, &mut Tx::default());
+
+    let (project, thread) = state.scope().unwrap();
+
+    assert_eq!(*requests.lock().unwrap(), [Request::Files(project, thread)]);
   }
 
   #[test]
@@ -4478,7 +4518,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.rewinding, None);
 
-    assert_eq!(state.composer.text, prompt);
+    assert_eq!(state.composer.text, format!("{prompt}\n\nfoo"));
 
     assert_eq!(
       *requests.lock().unwrap(),
@@ -4753,6 +4793,16 @@ pub(crate) mod tests {
   fn receive() {
     let mut state = State::new();
 
+    state.boot = Some(Boot::Connecting);
+
+    state.stop(RunId::generate(), 0);
+
+    assert_eq!(state.error.as_deref(), Some(OFFLINE));
+
+    state.receive(Message::Connected(Arc::new(Foo)), 0);
+
+    assert_eq!(state.error, None);
+
     let session = SessionId::generate();
 
     let thread = ThreadId::generate();
@@ -4861,14 +4911,21 @@ pub(crate) mod tests {
 
     let requests = Arc::new(Mutex::new(Vec::new()));
 
+    state.inspector = Visibility::Shown;
+
+    let options = state.diff.options.clone();
+
     state.receive(Message::Connected(Arc::new(Recorder(requests.clone()))), 0);
 
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::View {
-        run: runs[0],
-        thread,
-      }],
+      [
+        Request::View {
+          run: runs[0],
+          thread,
+        },
+        Request::Diff(thread, options),
+      ],
     );
   }
 

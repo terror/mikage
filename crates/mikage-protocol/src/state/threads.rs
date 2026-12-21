@@ -289,6 +289,24 @@ impl State {
     Ok(())
   }
 
+  pub(super) fn thread_reopened(
+    &mut self,
+    id: ThreadId,
+  ) -> Result<(), StateError> {
+    let thread = self.thread(id)?;
+
+    ensure! {
+      thread.state == ThreadState::Closed,
+      state_error::ThreadOpen { id },
+    }
+
+    thread.state = ThreadState::Open;
+
+    thread.worktree_state = WorktreeState::Adding;
+
+    Ok(())
+  }
+
   pub(super) fn thread_rewound(
     &mut self,
     run: RunId,

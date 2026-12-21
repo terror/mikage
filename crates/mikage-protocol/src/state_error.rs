@@ -280,6 +280,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` is open"))]
+  ThreadOpen {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` is already pinned"))]
   ThreadPinned {
     backtrace: Option<Backtrace>,

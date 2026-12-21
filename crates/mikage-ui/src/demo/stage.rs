@@ -648,6 +648,31 @@ impl Stage {
     self.emit(Event::ThreadRenamed { id: thread, title }, now);
   }
 
+  fn reopen(&mut self, thread: ThreadId, now: i64) {
+    let Some(Thread {
+      base,
+      branch,
+      remote,
+      state: ThreadState::Closed,
+      ..
+    }) = self.model.threads().get(&thread).cloned()
+    else {
+      return;
+    };
+
+    if self.emit(Event::ThreadReopened { id: thread }, now) {
+      self.emit(
+        Event::WorktreeAdded {
+          base,
+          branch,
+          remote,
+          thread,
+        },
+        now,
+      );
+    }
+  }
+
   fn resolve(
     &mut self,
     approval: ApprovalId,
@@ -774,6 +799,8 @@ impl Stage {
     now: i64,
   ) -> Option<Wake> {
     let active = interrupt.then(|| self.active(thread)).flatten();
+
+    self.reopen(thread, now);
 
     let started = self.start(thread, harness, prompt, interrupt, now);
 

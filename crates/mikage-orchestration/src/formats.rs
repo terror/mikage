@@ -590,6 +590,8 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     Event::ThreadWoke { id: thread },
     Event::SessionEnded { id: session },
     Event::ThreadClosed { id: thread },
+    Event::ThreadReopened { id: thread },
+    Event::ThreadClosed { id: thread },
     Event::ThreadArchived { id: thread },
     Event::ThreadUnarchived { id: thread },
     Event::ThreadDeleted { id: thread },

@@ -115,7 +115,7 @@ use {
     syntax::{Syntax, SyntaxTheme},
   },
   serde::{Deserialize, Serialize},
-  serde_json::{Map, Value, json},
+  serde_json::{Value, json},
   std::{
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
@@ -138,6 +138,7 @@ use {
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::Hello,
   serde::de::DeserializeOwned,
+  serde_json::Map,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,

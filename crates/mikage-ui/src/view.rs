@@ -1667,6 +1667,14 @@ mod tests {
 
     assert_eq!(state.entries(), [Entry::Create]);
 
+    state.drafts.insert(
+      None,
+      Draft {
+        attachments: Vec::new(),
+        text: TextEdit::new("foo"),
+      },
+    );
+
     assert!(key(&mut state, Key::Enter, false, false));
 
     assert_eq!(
@@ -1674,7 +1682,7 @@ mod tests {
       Selection::Project(state.project().unwrap())
     );
 
-    assert_eq!(state.composer.text, "zzz");
+    assert_eq!(state.composer.text, "zzz\n\nfoo");
 
     assert!(key(&mut state, Key::Command('k'), true, false));
 
@@ -2147,6 +2155,58 @@ mod tests {
   }
 
   #[test]
+  fn new_scratch_thread() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let requests = state::tests::recorded(&mut state);
+
+    let mut runtime = runtime(state);
+
+    runtime.hooks.on_key_capture = Some(super::key);
+
+    runtime.key(KeyEvent {
+      key: Key::Command('n'),
+      mods: Mods {
+        alt: true,
+        cmd: true,
+        ..Mods::default()
+      },
+    });
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Scratch { select: true }],
+    );
+
+    let project = *runtime.state.model.projects().keys().next().unwrap();
+
+    runtime
+      .state
+      .sender
+      .send(Message::Select(Selection::Project(project)))
+      .unwrap();
+
+    runtime.update(|s, tx| {
+      s.poll(0.0, tx);
+    });
+
+    runtime.frame(1.0 / 60.0);
+
+    runtime.key(KeyEvent {
+      key: Key::Text("foo".into()),
+      mods: Mods::default(),
+    });
+
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(runtime.state.composer.text, "foo");
+  }
+
+  #[test]
   fn slash() {
     #[track_caller]
     fn case(completion: Key) {
@@ -2570,6 +2630,27 @@ mod tests {
     runtime.frame(0.0);
 
     assert!(runtime.find("terminal-jump-1").is_none());
+  }
+
+  #[test]
+  fn fork() {
+    let mut state = State::new();
+
+    let (thread, runs) = state::tests::turned(&mut state, &[&[]]);
+
+    let requests = state::tests::recorded(&mut state);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, &format!("run-{}/fork", runs[0]));
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Fork {
+        run: Some(runs[0]),
+        thread,
+      }],
+    );
   }
 
   #[test]

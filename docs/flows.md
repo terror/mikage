@@ -1128,7 +1128,11 @@ Coverage:
 Behaviour:
 
 - `close-thread {thread}` marks the thread `closed`. Closed threads accept no
-  new runs, sessions, configuration or tasks (``thread `ID` is closed``).
+  new sessions, configuration or tasks (``thread `ID` is closed``).
+- Sending to a closed thread (`run.send`, or an agent's message) reopens it
+  in the same commit: the thread is `open` again and its worktree pending
+  while it is restored from the kept `mikage/THREAD` branch (`worktree.add`),
+  before the run starts.
 - It fails with ``thread `ID` has running sessions`` while any session of the
   thread is running; end them first (`harness.session-end`). `cli.thread-close`
   and `app.sidebar.settle` do this.
@@ -1146,6 +1150,9 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
   (shared worktree kept)
+- `crates/mikage-orchestration/src/orchestrator.rs::reopen` (send reopens and
+  restores the worktree)
+- `crates/mikage-protocol/src/state/tests.rs::reopen`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is closed`, `has running
   sessions`)
 
@@ -1418,7 +1425,8 @@ Behaviour:
   finish: the thread's live session is reused, or a new one is started with
   HARNESS (`harness.session`).
 - Fails with ``harness `NAME` not found``, `` thread `ID` uses harness `OTHER`
-  `` (`harness.lock`), ``thread `ID` not found`` or ``thread `ID` is closed``.
+  `` (`harness.lock`) or ``thread `ID` not found``. On a closed thread it
+  reopens the thread first (`thread.close`).
 - TEXT is at most 120,000 characters (`PromptText`). `mikage-client` refuses a
   longer one with `prompt is N characters; the limit is 120000` before sending;
   the server cannot read such a `send` and closes the connection.
@@ -3087,7 +3095,7 @@ Behaviour:
   ms, 100 times. If the server it started exits, the banner shows
   `mikage server stopped: ` and the last `error:` in `DATA/serve.log` at once
   (for a database too old to migrate, `` database `PATH` has schema version
-  `N`, but this mikage reads `4` to `5`: remove it to start over ``). Other failures show `` mikage
+  `N`, but this mikage reads `4` to `6`: remove it to start over ``). Other failures show `` mikage
   server did not start, see `DATA/serve.log` ``, or ``an older mikage server on
   `ADDRESS` would not stop; quit it and reopen mikage`` when only a different
   build answered. After any of these the footer shows `Not connected`.
@@ -3141,8 +3149,10 @@ Behaviour:
 - The app keeps reconnecting to the same address (`server.subscribe`); it does
   not start a server. A server of another build shows the build notice
   instead (`app.connect`). Once a server of the same build answers it resumes
-  after the last event it applied, fetches harnesses, shows `Connected` and
-  clears the lost-connection banner.
+  after the last event it applied, fetches harnesses, refetches the open
+  inspector's diff, shows `Connected` and clears the lost-connection banner,
+  and the `Not connected to the mikage server.` one an action left while the
+  app was still connecting.
 
 Verify: UI script that kills `serve` mid-run, then types into `composer` and
 presses Enter; restart `serve` on the same address and `t send` a prompt; the
@@ -3153,7 +3163,9 @@ Coverage:
 - `tests/ui.rs::reconnect`
 - `crates/mikage-client/src/client.rs::heartbeat` (a silent connection drops)
 
-- `crates/mikage-ui/src/state.rs::receive`
+- `crates/mikage-ui/src/state.rs::receive` (a `Not connected` banner from
+  while connecting is cleared)
+- `crates/mikage-ui/src/state.rs::unread` (the inspector is refetched)
 - `crates/mikage-ui/src/state.rs::submit`
 - `crates/mikage-ui/src/state.rs::question` (offline error)
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
@@ -3184,8 +3196,9 @@ Behaviour:
   the banner.
 - `start-scratch` on the empty screen, `or start without a project` under the
   hero, ⌥⌘N and the `New thread without a project` palette action open the
-  scratch project (`project.scratch`) and select it. Its hero reads `What should
-  we work on?` over a `No project` chip.
+  scratch project (`project.scratch`) and select it, focusing its composer
+  even when the server creates the project a moment later. Its hero reads
+  `What should we work on?` over a `No project` chip.
 - The hero's project name, or the chip, is `hero-project`: a menu of every
   project (the current one checked), `No project` and `Add project…`. Choosing
   one selects it; the composer's draft stays.
@@ -3196,6 +3209,8 @@ with a folder and the tree shows the hero `What should we build in NAME?`.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::hero_project_menu`
+- `crates/mikage-ui/src/view.rs::new_scratch_thread` (focus after the
+  scratch project is created)
 - `tests/ui.rs::attach` covers the same dialog plumbing for files; the folder
   dialog has none
 
@@ -3306,7 +3321,9 @@ truncates before it at rest and on hover; it, ⇧⌘S and the
 `Settle thread` action send `end-session` for each of the thread's running
 sessions, then `close-thread`, like `cli.thread-close`. The thread moves to the
 `Settled N` shelf. On a thread with uncommitted changes the button's label and
-tooltip read `Settle thread (keeps uncommitted changes)`.
+tooltip read `Settle thread (keeps uncommitted changes)`. Sending from a
+settled thread's composer reopens it (`thread.close`) and moves it back out
+of the shelf.
 
 Verify: UI script: send a prompt, wait for the answer, hover the row, click
 `settle-ID`; `mikage thread list` shows the thread `closed`.
@@ -3667,7 +3684,8 @@ Behaviour:
   matching the text up to the first space (`slash-menu`, rows `slash-N`); with
   none, `No matching command.`
 - Typing `@` starts a file mention: the app fetches `project.files` for the
-  thread (or project) once and lists up to 50 matches, showing `Searching
+  thread (or project) once per mention, so files added since the last one
+  are listed, and lists up to 50 matches, showing `Searching
   workspace files...` until they arrive and `No matching files.` when none
   match. A failed fetch, such as in a settled thread whose worktree is gone,
   lists none and shows its error in the banner.
@@ -3679,7 +3697,7 @@ Verify: `--scene slash`; or UI script: type `@`, wait, Tab; read `composer`.
 
 Coverage:
 
-- `crates/mikage-ui/src/state.rs::completions`
+- `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again)
 - `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
 
 **`app.composer.strip`** Show harness problems and worktree setup.
@@ -3869,7 +3887,7 @@ Behaviour:
   their name, their pane or `Settings`, open the settings dialog at that pane.
 - A query that matches nothing reads `Nothing called "QUERY".`; when a project
   is selected it also offers `New thread "QUERY"`, which opens the project's
-  hero with QUERY in the composer.
+  hero with QUERY in the composer, above any draft already there.
 - Up, Down and Enter choose; Escape, ⌘K or `palette-scrim` close it.
 
 Verify: `--scene palette`, `--scene palette-projects`; UI script: ⌘K, type,
@@ -3878,7 +3896,8 @@ Enter; ⌘K, type `copy other`, Enter.
 Coverage:
 
 - `tests/ui.rs::palette`
-- `crates/mikage-ui/src/view.rs::palette`
+- `crates/mikage-ui/src/view.rs::palette` (`New thread "QUERY"` keeps the
+  draft)
 - `crates/mikage-ui/src/view.rs::palette_pages`
 - `crates/mikage-ui/src/action.rs::available`
 - `crates/mikage-ui/src/action.rs::clip`
@@ -4195,7 +4214,9 @@ Behaviour:
   (`stamp`, the full date on hover), `run-ID/edit` (`Edit from here`,
   `app.rewind`) and `run-ID/copy-prompt`. Rewound runs are hidden. Hovering a finished run's last message reveals
   `run-ID/meta` with `run-ID/copy-reply`, `run-ID/reply`, `run-ID/fork`
-  (`app.fork`) and the time it finished. A fork's inherited runs offer neither
+  (`app.fork`) and the time it finished; a finished run with only tool calls
+  shows `run-ID/meta` with just `run-ID/fork` and the time under its work.
+  A fork's inherited runs offer neither
   `run-ID/edit` nor `run-ID/fork`. `Reply to this response` quotes the message into the composer as a
   Markdown blockquote above the draft and focuses it. A copy button shows a
   check for a second.
@@ -4285,7 +4306,8 @@ from here?`) over a scrim. `rewind-cancel`, the scrim and Escape close it.
 `rewind-keep` (`Revert and keep changes`) rewinds the thread to before the
 run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
 when the run has a checkpoint) also restores the worktree; either puts the
-run's prompt in the composer and focuses it. While the thread has a queued or
+run's prompt in the composer, above any draft already there, and focuses
+it. While the thread has a queued or
 running run, the button shows `Interrupt the current turn before reverting
 checkpoints.` in the banner instead.
 
@@ -4296,7 +4318,7 @@ transcript shows only `baz` and `bar`, and `foo` is gone.
 Coverage:
 
 - `tests/ui.rs::rewind`
-- `crates/mikage-ui/src/state.rs::edit`
+- `crates/mikage-ui/src/state.rs::edit` (the draft is kept)
 
 **`app.fork`** Fork from a response.
 
@@ -4315,7 +4337,9 @@ Verify: `--scene fork`, `--scene fork-source`; UI script: send `tool`, tap
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::thread_menu` (the menu item)
-- the button and lineage rows: none (scenes only)
+- `crates/mikage-ui/src/view.rs::fork` (the button on a run with only tool
+  calls)
+- the lineage rows: none (scenes only)
 
 **`app.details`** Show thread details.
 

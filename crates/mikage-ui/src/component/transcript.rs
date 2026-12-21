@@ -705,6 +705,17 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         None
       }
     }));
+
+    if last.is_none() {
+      blocks.push((
+        Block::Row,
+        col()
+          .key(format!("run-{id}/answer"))
+          .w_full()
+          .hover_group()
+          .child(meta(s, theme, id, None, now)),
+      ));
+    }
   } else {
     if running {
       blocks.push((Block::Row, working(s, theme, id, elapsed, now)));
@@ -904,12 +915,11 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
   });
 }
 
-fn reply(
+fn meta(
   s: &State,
   theme: &Theme,
   id: RunId,
-  answer: El,
-  text: &str,
+  text: Option<&str>,
   now: i64,
 ) -> El {
   let at = s
@@ -925,58 +935,69 @@ fn reply(
     .filter(|run| own(s, id) && !run.state.is_active())
     .map(|run| run.thread);
 
+  row()
+    .key(format!("run-{id}/meta"))
+    .h(24.0)
+    .mt(space::SPACE_1_5)
+    .gap(space::SPACE_2)
+    .center_y()
+    .group_opacity(0.0, 1.0)
+    .child(
+      row()
+        .gap(2.0)
+        .children(text.map(|text| {
+          copy(
+            theme,
+            format!("run-{id}/copy-reply"),
+            text,
+            s.copied(&format!("run-{id}/copy-reply"), now),
+            "Copy message",
+          )
+        }))
+        .children(text.map(|text| {
+          action(
+            theme,
+            format!("run-{id}/reply"),
+            &glyph::REPLY,
+            theme.palette.ink_secondary,
+            "Reply to this response",
+          )
+          .on_press({
+            let text = text.to_owned();
+            move |s: &mut State, tx: &mut Tx| {
+              s.quote(&text);
+              tx.focus("composer", false);
+            }
+          })
+        }))
+        .children(forkable.map(|thread| {
+          action(
+            theme,
+            format!("run-{id}/fork"),
+            &glyph::FORK,
+            theme.palette.ink_secondary,
+            "Fork from this response",
+          )
+          .on_press(move |s: &mut State| s.fork(thread, Some(id)))
+        })),
+    )
+    .children(at.map(|at| stamp(theme, at, now)))
+}
+
+fn reply(
+  s: &State,
+  theme: &Theme,
+  id: RunId,
+  answer: El,
+  text: &str,
+  now: i64,
+) -> El {
   col()
     .key(format!("run-{id}/answer"))
     .w_full()
     .hover_group()
     .child(answer)
-    .child(
-      row()
-        .key(format!("run-{id}/meta"))
-        .h(24.0)
-        .mt(space::SPACE_1_5)
-        .gap(space::SPACE_2)
-        .center_y()
-        .group_opacity(0.0, 1.0)
-        .child(
-          row()
-            .gap(2.0)
-            .child(copy(
-              theme,
-              format!("run-{id}/copy-reply"),
-              text,
-              s.copied(&format!("run-{id}/copy-reply"), now),
-              "Copy message",
-            ))
-            .child(
-              action(
-                theme,
-                format!("run-{id}/reply"),
-                &glyph::REPLY,
-                theme.palette.ink_secondary,
-                "Reply to this response",
-              )
-              .on_press({
-                let text = text.to_owned();
-                move |s: &mut State, tx: &mut Tx| {
-                  s.quote(&text);
-                  tx.focus("composer", false);
-                }
-              }),
-            )
-            .children(forkable.map(|thread| {
-              action(
-                theme,
-                format!("run-{id}/fork"),
-                &glyph::FORK,
-                theme.palette.ink_secondary,
-                "Fork from this response",
-              )
-              .on_press(move |s: &mut State| s.fork(thread, Some(id)))
-            })),
-        )
-        .children(at.map(|at| stamp(theme, at, now))),
-    )
+    .child(meta(s, theme, id, Some(text), now))
 }
 
 fn stamp(theme: &Theme, at: i64, now: i64) -> El {
