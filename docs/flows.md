@@ -2892,7 +2892,8 @@ Behaviour:
 - A failing command stops setup and marks the worktree `failed` with ``setup
   command `COMMAND` failed with exit status: N`` followed by the last 20 lines
   of its output. Setup failures are not retried.
-- A malformed file fails with `` failed to parse `PATH/.mikage.toml` ``.
+- A malformed file fails with `` failed to parse `PATH/.mikage.toml`: ``
+  followed by the parser's message.
 
 Verify: commit a `.mikage.toml` with `setup = ["echo foo > bar"]`; after
 `cli.thread-new` the worktree has `bar`. With `setup = ["exit 3"]` the state is
@@ -2902,7 +2903,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/setup.rs::load`
 - `crates/mikage-orchestration/src/setup.rs::run`
-- `crates/mikage-orchestration/src/orchestrator.rs::base`
+- `crates/mikage-orchestration/src/orchestrator.rs::base` (malformed file)
 
 **`worktree.remove`** Remove a closed thread's checkout.
 

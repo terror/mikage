@@ -1261,7 +1261,7 @@ impl Orchestrator {
           && let Err(error) = self.setup(id, &thread.worktree, &root).await
         {
           return Ok(vec![Event::WorktreeFailed {
-            message: error.to_string(),
+            message: mikage_provider::ErrorChain(&error).to_string(),
             thread: id,
           }]);
         }
@@ -4446,6 +4446,7 @@ mod tests {
     for (branch, setup) in [
       ("foo", r#"setup = ["echo $MIKAGE_ROOT > bar"]"#),
       ("baz", r#"setup = ["exit 3"]"#),
+      ("corge", "grault = 1"),
     ] {
       git(&["checkout", "-q", "-b", branch]);
       std::fs::write(repository.join(".mikage.toml"), setup).unwrap();
@@ -4492,6 +4493,21 @@ mod tests {
       thread.worktree_state,
       WorktreeState::Failed {
         message: "setup command `exit 3` failed with exit status: 3\n".into(),
+      },
+    );
+
+    let thread = settled(create(Some("corge")).await.unwrap()).await;
+
+    assert_eq!(
+      thread.worktree_state,
+      WorktreeState::Failed {
+        message: formatdoc! {"
+          failed to parse `{}/.mikage.toml`: TOML parse error at line 1, column 1
+            |
+          1 | grault = 1
+            | ^^^^^^
+          unknown field `grault`, expected `setup`
+        ", thread.worktree},
       },
     );
 
