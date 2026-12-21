@@ -63,10 +63,24 @@ fn item(
     .get(&data.project)
     .map_or_else(String::new, |project| project.name.clone());
 
-  let caption = match &data.harness {
-    Some(harness) => format!("{project} · {}", s.label(harness)),
-    None => project,
-  };
+  let caption = row()
+    .w(CAPTION)
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .children(data.harness.as_ref().map(|harness| {
+      el()
+        .key(format!("inbox-harness-{thread}"))
+        .help(s.label(harness))
+        .child(brand::mark(theme, harness, 12.0))
+    }))
+    .child(
+      text(project)
+        .font(typography::CAPTION)
+        .color(p.ink_tertiary)
+        .truncate_fade()
+        .shrink()
+        .min_w(0.0),
+    );
 
   let run = s.last_run(thread);
 
@@ -151,13 +165,7 @@ fn item(
         .shrink()
         .min_w(0.0),
     )
-    .child(
-      text(caption)
-        .font(typography::CAPTION)
-        .color(p.ink_tertiary)
-        .truncate_fade()
-        .w(CAPTION),
-    )
+    .child(caption)
     .child(el().w(STEP).clip_x().child(step.truncate_fade()))
     .child(
       row().w(TIME).justify_end().children(time.map(|time| {
