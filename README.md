@@ -48,3 +48,7 @@ Otherwise, see below for the complete package list:
 
 Pre-built binaries for Linux and MacOS, including the desktop app, can be found
 on [the releases page](https://github.com/terror/mikage/releases).
+
+## Prior Art
+
+This project was inspired by tools like [t3code](https://github.com/pingdotgg/t3code) and [pi](https://github.com/earendil-works/pi).
