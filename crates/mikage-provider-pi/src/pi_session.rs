@@ -27,13 +27,13 @@ impl PiSession {
         current: None,
         dialogs: dialogs.clone(),
         events,
-        failure: None,
         interrupted: None,
+        last: TurnOutcome::ended(),
         records,
         rpc: rpc.clone(),
+        sending: None,
         steering: VecDeque::new(),
         steers: steered,
-        stop_reason: StopReason::EndTurn,
       }
       .run()
     });

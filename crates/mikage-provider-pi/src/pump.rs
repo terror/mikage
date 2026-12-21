@@ -1,27 +1,25 @@
 use super::*;
 
-type Accepting = Pin<Box<dyn Future<Output = Result<Option<Accepted>>> + Send>>;
-
 pub(crate) struct Pump {
   pub(crate) accepting: Option<Accepting>,
   pub(crate) controls: Controls,
   pub(crate) current: Option<RunId>,
   pub(crate) dialogs: Dialogs,
   pub(crate) events: mpsc::UnboundedSender<ProviderEvent>,
-  pub(crate) failure: Option<String>,
   pub(crate) interrupted: Option<RunId>,
+  pub(crate) last: TurnOutcome,
   pub(crate) records: mpsc::UnboundedReceiver<Record>,
   pub(crate) rpc: Arc<Rpc>,
+  pub(crate) sending: Option<Sending>,
   pub(crate) steering: VecDeque<RunId>,
   pub(crate) steers: mpsc::UnboundedReceiver<(RunId, TurnInput)>,
-  pub(crate) stop_reason: StopReason,
 }
 
 impl Pump {
   async fn accept(
-    accepting: &mut Option<Accepting>,
+    accepting: Option<&mut Accepting>,
   ) -> Result<Option<Accepted>> {
-    accepting.as_mut().unwrap().as_mut().await
+    accepting.unwrap().await
   }
 
   fn accepted(&mut self, accepted: Result<Option<Accepted>>) {
@@ -30,9 +28,7 @@ impl Pump {
     let outcome = match accepted {
       Ok(Some(Accepted {
         disposition: Disposition::Handled,
-      })) => TurnOutcome::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
+      })) => TurnOutcome::ended(),
       Ok(_) => return,
       Err(error) => TurnOutcome::Failed {
         message: error.to_string(),
@@ -125,16 +121,18 @@ impl Pump {
   }
 
   fn interrupt(&mut self, run: RunId) {
-    let steered = self.steering.contains(&run);
+    let steered = self.steering.contains(&run)
+      || self
+        .sending
+        .as_ref()
+        .is_some_and(|sending| sending.state == SteerState::Sent(run));
 
     if self.current != Some(run) && !steered {
       self.interrupted = Some(run);
       return;
     }
 
-    let clear = !self.steering.is_empty();
-
-    self.steering.clear();
+    let clear = self.withdraw();
 
     let rpc = self.rpc.clone();
 
@@ -169,13 +167,15 @@ impl Pump {
         .ok();
     }
 
-    match message.stop_reason {
-      Some(PiStopReason::Error) => {
-        self.failure = Some(message.error.unwrap_or_default());
-      }
-      Some(PiStopReason::Length) => self.stop_reason = StopReason::MaxTokens,
-      _ => self.stop_reason = StopReason::EndTurn,
-    }
+    self.last = match message.stop_reason {
+      Some(PiStopReason::Error) => TurnOutcome::Failed {
+        message: message.error.unwrap_or_default(),
+      },
+      Some(PiStopReason::Length) => TurnOutcome::Completed {
+        stop_reason: StopReason::MaxTokens,
+      },
+      _ => TurnOutcome::ended(),
+    };
   }
 
   fn message_update(&self, update: Update) {
@@ -190,24 +190,23 @@ impl Pump {
     self.item(event);
   }
 
-  fn outcome(&mut self, aborted: bool) -> TurnOutcome {
-    match (aborted, self.failure.take()) {
-      (true, _) => TurnOutcome::cancelled(),
-      (false, Some(message)) => TurnOutcome::Failed { message },
-      (false, None) => TurnOutcome::Completed {
-        stop_reason: self.stop_reason,
-      },
-    }
-  }
-
   fn queue_update(&mut self, queued: &[String]) {
+    if queued.len() > self.steering.len()
+      && let Some(sending) = &mut self.sending
+      && let SteerState::Sent(run) = sending.state
+    {
+      sending.state = SteerState::Queued;
+
+      self.steering.push_back(run);
+    }
+
     while self.steering.len() > queued.len() {
       let (Some(run), Some(next)) = (self.current, self.steering.pop_front())
       else {
         break;
       };
 
-      let outcome = self.outcome(false);
+      let outcome = mem::replace(&mut self.last, TurnOutcome::ended());
 
       self
         .events
@@ -215,8 +214,6 @@ impl Pump {
         .ok();
 
       self.current = Some(next);
-
-      self.stop_reason = StopReason::EndTurn;
     }
   }
 
@@ -255,8 +252,11 @@ impl Pump {
           Some(record) => self.record(record).await,
           None => break,
         },
-        accepted = Self::accept(&mut self.accepting),
+        accepted = Self::accept(self.accepting.as_mut()),
           if self.accepting.is_some() => self.accepted(accepted),
+        accepted = Self::accept(
+          self.sending.as_mut().map(|sending| &mut sending.accepting),
+        ), if self.sending.is_some() => self.steered(accepted).await,
         Some(run) = self.controls.interrupts.recv() => self.interrupt(run),
         turn = self.controls.turns.recv(), if self.current.is_none() => {
           let Some(turn) = turn else {
@@ -265,7 +265,8 @@ impl Pump {
 
           self.turn(turn);
         }
-        Some((run, turn)) = self.steers.recv() => self.steer(run, turn).await,
+        Some((run, turn)) = self.steers.recv(),
+          if self.sending.is_none() => self.steer(run, turn),
         _ = &mut self.controls.stop => break,
       }
     }
@@ -278,18 +279,20 @@ impl Pump {
       return;
     };
 
-    if !self.steering.is_empty() {
-      self.steering.clear();
-
+    if self.withdraw() {
       self.rpc.send(ClearQueue).await.ok();
     }
 
-    let outcome = self.outcome(aborted);
+    let outcome = if aborted {
+      TurnOutcome::cancelled()
+    } else {
+      self.last.clone()
+    };
 
     self.end_turn(run, outcome);
   }
 
-  async fn steer(&mut self, run: RunId, turn: TurnInput) {
+  fn steer(&mut self, run: RunId, turn: TurnInput) {
     if self.current != Some(run) {
       return;
     }
@@ -300,18 +303,40 @@ impl Pump {
       return;
     };
 
-    let accepted = self
-      .rpc
-      .request(Steer(Prompt::new(turn.text, attachments)))
-      .await;
+    let steer = Steer(Prompt::new(turn.text, attachments));
 
-    if matches!(
+    let rpc = self.rpc.clone();
+
+    self.sending = Some(Sending {
+      accepting: Box::pin(async move { rpc.request(steer).await }),
+      state: SteerState::Sent(turn.run),
+    });
+  }
+
+  async fn steered(&mut self, accepted: Result<Option<Accepted>>) {
+    while let Ok(record) = self.records.try_recv() {
+      self.record(record).await;
+    }
+
+    let Some(Sending { state, .. }) = self.sending.take() else {
+      return;
+    };
+
+    if !matches!(
       accepted,
       Ok(Some(Accepted {
         disposition: Disposition::Queued,
       })),
     ) {
-      self.steering.push_back(turn.run);
+      return;
+    }
+
+    match state {
+      SteerState::Queued => {}
+      SteerState::Sent(run) => self.steering.push_back(run),
+      SteerState::Withdrawn => {
+        self.rpc.send(ClearQueue).await.ok();
+      }
     }
   }
 
@@ -351,12 +376,24 @@ impl Pump {
 
     self.current = Some(run);
 
-    self.failure = None;
-
-    self.stop_reason = StopReason::EndTurn;
+    self.last = TurnOutcome::ended();
 
     let rpc = self.rpc.clone();
 
     self.accepting = Some(Box::pin(async move { rpc.request(prompt).await }));
+  }
+
+  fn withdraw(&mut self) -> bool {
+    if let Some(sending) = &mut self.sending
+      && matches!(sending.state, SteerState::Sent(_))
+    {
+      sending.state = SteerState::Withdrawn;
+    }
+
+    let queued = !self.steering.is_empty();
+
+    self.steering.clear();
+
+    queued
   }
 }

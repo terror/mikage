@@ -13,6 +13,12 @@ impl TurnOutcome {
     }
   }
 
+  pub fn ended() -> Self {
+    Self::Completed {
+      stop_reason: StopReason::EndTurn,
+    }
+  }
+
   pub fn session_ended() -> Self {
     Self::Failed {
       message: "session ended".into(),
