@@ -121,7 +121,9 @@ debug = "line-tables-only"
 opt-level = 1
 
 [profile.dist]
+codegen-units = 1
 inherits = "release"
+lto = "fat"
 strip = true
 
 [profile.release]
