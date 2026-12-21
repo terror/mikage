@@ -1610,6 +1610,8 @@ Behaviour:
 - Otherwise the running run is cancelled as `run.cancel` does: its pending
   approvals are declined and it completes with stop reason `cancelled`. ACP
   has no way to add to a running turn, so steering is cancel and resend.
+- Once the prompt is queued the command succeeds, even if the running run ends
+  before it can be steered or cancelled.
 
 Verify: `t send $THREAD wait`, `t send $THREAD bar`, then `t send --steer
 $THREAD wait`; `t show --json` lists the first run cancelled, the steered run
@@ -3849,7 +3851,8 @@ Behaviour:
   message (`app.composer.queue`).
 - If the thread has a pending approval that is not a question, sending the
   text also declines every pending approval of the thread, so the agent stops
-  waiting and the text runs next; the placeholder reads `Send feedback to
+  waiting and the text runs next (when the text steers, the server declines
+  them, `run.steer`); the placeholder reads `Send feedback to
   decline this request` (`app.approval`).
 - Sending to a paused thread resumes its queue (`run.resume`).
 - On the hero it creates a thread titled with the prompt's first line, cut to

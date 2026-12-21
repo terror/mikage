@@ -3172,11 +3172,13 @@ impl State {
       self.follow_up
     };
 
-    if !self.send(prompt, running && follow_up == FollowUp::Steer) {
+    let steer = running && follow_up == FollowUp::Steer;
+
+    if !self.send(prompt, steer) {
       return;
     }
 
-    let declined = self.thread().map_or_default(|thread| {
+    let declined = self.thread().filter(|_| !steer).map_or_default(|thread| {
       self
         .pending_all(thread)
         .map(|(id, _)| id)
@@ -5590,42 +5592,47 @@ pub(crate) mod tests {
       ["Also cover the empty log.", "Then write up the numbers."],
     );
 
-    let mut state = State::new();
+    for interrupt in [false, true] {
+      let mut state = State::new();
 
-    scene::approval(&mut state);
+      scene::approval(&mut state);
 
-    state.composer = TextEdit::new("Also check the listener backlog");
+      state.composer = TextEdit::new("Also check the listener backlog");
 
-    let requests = recorded(&mut state);
+      let requests = recorded(&mut state);
 
-    let thread = state.thread().unwrap();
+      let thread = state.thread().unwrap();
 
-    let declined = state
-      .pending_all(thread)
-      .map(|(approval, _)| Request::Resolve {
-        approval,
-        response: ApprovalResponse::Declined,
-      })
-      .collect::<Vec<Request>>();
+      let declined = state
+        .pending_all(thread)
+        .filter(|_| !interrupt)
+        .map(|(approval, _)| Request::Resolve {
+          approval,
+          response: ApprovalResponse::Declined,
+        })
+        .collect::<Vec<Request>>();
 
-    state.submit(false);
+      assert_eq!(declined.is_empty(), interrupt);
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        vec![Request::Send {
-          harness: state.active(),
-          interrupt: true,
-          prompt: Prompt {
-            attachments: Vec::new(),
-            text: "Also check the listener backlog".into(),
-          },
-          thread,
-        }],
-        declined,
-      ]
-      .concat(),
-    );
+      state.submit(!interrupt);
+
+      assert_eq!(
+        *requests.lock().unwrap(),
+        [
+          vec![Request::Send {
+            harness: state.active(),
+            interrupt,
+            prompt: Prompt {
+              attachments: Vec::new(),
+              text: "Also check the listener backlog".into(),
+            },
+            thread,
+          }],
+          declined,
+        ]
+        .concat(),
+      );
+    }
   }
 
   #[test]
