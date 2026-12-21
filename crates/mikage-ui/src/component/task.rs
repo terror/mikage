@@ -1,5 +1,9 @@
 use super::*;
 
+const LOGO: f32 = 12.0;
+
+const MARK: f32 = 20.0;
+
 fn label(s: &State, task: &Task) -> (Status, &'static str) {
   match task.state {
     TaskState::Cancelled => (Status::Stopped, "Cancelled"),
@@ -12,36 +16,89 @@ fn label(s: &State, task: &Task) -> (Status, &'static str) {
   }
 }
 
-fn line(s: &State, theme: &Theme, key: String, task: &Task) -> El {
+fn line(s: &State, theme: &Theme, key: String, task: &Task, now: i64) -> El {
   let p = theme.palette;
 
   let (status, word) = label(s, task);
 
   let child = task.child;
 
+  let state = if status == Status::Working {
+    text(line::flatten(s.action(task.run).unwrap_or(word)))
+      .font(typography::BODY)
+      .color(p.ink_tertiary)
+      .truncate_fade()
+      .shrink()
+      .min_w(0.0)
+  } else {
+    text(word)
+      .font(typography::BODY)
+      .color(if status == Status::Failed {
+        p.danger
+      } else {
+        p.ink_tertiary
+      })
+      .nowrap()
+  };
+
+  let elapsed = s.timings.get(&task.run).map(|timing| timing.elapsed(now));
+
   row()
     .key(key)
     .h(work::ROW)
-    .gap(space::SPACE_1_5)
+    .gap(space::SPACE_2)
     .center_y()
     .radius(radius::SM)
     .hover_fill(p.fill_hover)
     .help("Open the task's thread")
+    .child(mark(s, theme, child, status))
     .child(
-      el()
-        .size(16.0, 16.0)
-        .center()
-        .child(status_glyph::status_glyph(theme, status)),
-    )
-    .child(
-      text(format!("{} · {word}", line::flatten(&task.title)))
-        .font(typography::UI)
-        .color(p.ink_secondary)
-        .truncate_fade()
+      row()
         .shrink()
-        .min_w(0.0),
+        .min_w(0.0)
+        .child(
+          text(line::flatten(&task.title))
+            .font(typography::BODY)
+            .color(p.ink_secondary)
+            .truncate_fade()
+            .shrink()
+            .min_w(0.0),
+        )
+        .child(
+          text(" · ")
+            .font(typography::BODY)
+            .color(p.ink_tertiary)
+            .nowrap(),
+        )
+        .child(state),
     )
+    .child(el().grow(1.0))
+    .children(elapsed.map(|elapsed| {
+      text(elapsed.prose())
+        .font(typography::MONO_SM)
+        .color(p.ink_tertiary)
+    }))
     .on_press(move |s: &mut State| s.select(Selection::Thread(child)))
+}
+
+fn mark(s: &State, theme: &Theme, thread: ThreadId, status: Status) -> El {
+  let harness = s
+    .model
+    .threads()
+    .get(&thread)
+    .and_then(|thread| thread.harness.as_ref());
+
+  el()
+    .size(MARK, MARK)
+    .center()
+    .radius(radius::FULL)
+    .fill(theme.palette.surface_raised)
+    .children(
+      harness.map(|harness| {
+        brand::mark(theme, harness, LOGO).help(s.label(harness))
+      }),
+    )
+    .child(ring(theme, status).absolute(0.0, 0.0))
 }
 
 pub(crate) fn body(task: &Task) -> &str {
@@ -63,8 +120,8 @@ pub(crate) fn result(
 
   col()
     .w_full()
-    .gap(space::SPACE_2)
-    .child(line(s, theme, format!("run-{run}/task"), task))
+    .gap(space::SPACE_3)
+    .child(line(s, theme, format!("run-{run}/task"), task, now))
     .children((!body.is_empty()).then(|| {
       transcript::answer(
         s,
@@ -77,12 +134,59 @@ pub(crate) fn result(
     }))
 }
 
-pub(crate) fn tasks(s: &State, theme: &Theme, run: RunId) -> Vec<El> {
+fn ring(theme: &Theme, status: Status) -> El {
+  let p = theme.palette;
+
+  let middle = MARK / 2.0;
+
+  let shape = Shape::new().view_box(MARK, MARK);
+
+  let shape = match status {
+    Status::Failed => shape.stroke_svg(
+      &status_glyph::circle(middle, middle, middle - 0.75),
+      1.5,
+      LineCap::Round,
+      p.danger,
+    ),
+    Status::NeedsYou => shape.stroke_svg(
+      &status_glyph::circle(middle, middle, middle - 0.75),
+      1.5,
+      LineCap::Round,
+      p.blush,
+    ),
+    Status::Working => shape.stroke_svg(
+      &format!(
+        "M{middle} 0.75A{radius} {radius} 0 1 1 0.75 {middle}",
+        radius = middle - 0.75,
+      ),
+      1.5,
+      LineCap::Round,
+      p.ink,
+    ),
+    Status::Idle | Status::Stopped | Status::Unknown | Status::Unread => shape
+      .stroke_svg(
+        &status_glyph::circle(middle, middle, middle - 0.5),
+        1.0,
+        LineCap::Round,
+        p.line_strong,
+      ),
+  };
+
+  let ring = canvas(shape).size(MARK, MARK);
+
+  if status == Status::Working && !theme.reduced_motion {
+    ring.looping(LoopSpec::rotation(motion::SPIN_PERIOD))
+  } else {
+    ring
+  }
+}
+
+pub(crate) fn tasks(s: &State, theme: &Theme, run: RunId, now: i64) -> Vec<El> {
   s.model
     .tasks()
     .iter()
     .filter(|(_, task)| task.parent_run == Some(run))
-    .map(|(id, task)| line(s, theme, format!("task-{id}"), task))
+    .map(|(id, task)| line(s, theme, format!("task-{id}"), task, now))
     .collect()
 }
 

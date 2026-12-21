@@ -755,7 +755,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   }
 
   blocks.extend(
-    task::tasks(s, theme, id)
+    task::tasks(s, theme, id, now)
       .into_iter()
       .map(|task| (Block::Row, task)),
   );

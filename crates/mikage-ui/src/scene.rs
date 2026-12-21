@@ -161,6 +161,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("stress", |s| detached(s, stress)),
   ("stress-approval", |s| detached(s, stress_approval)),
   ("summary", |s| detached(s, summary)),
+  ("tasks", |s| detached(s, tasks)),
   ("terminal", |s| detached(s, terminal)),
   ("terminal-close", |s| detached(s, terminal_close)),
   ("terminal-scrollback", |s| detached(s, terminal_scrollback)),
@@ -1986,6 +1987,230 @@ pub(crate) fn thinking(s: &mut State) {
   s.select(Selection::Thread(demo.bench));
 }
 
+pub(crate) fn tasks(s: &mut State) {
+  let demo = populate(s);
+
+  let now = unix_ms();
+
+  let (parent, session) = thread(
+    s,
+    ThreadId::generate_at((now - 8 * MINUTE).unsigned_abs()),
+    demo.project,
+    "Speed up replay",
+    None,
+  );
+
+  run(
+    s,
+    now,
+    session,
+    "Split the replay work across agents, one per bottleneck.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![message(
+        "Started five tasks, one per bottleneck. I'll pick up each result \
+         as it lands.",
+      )],
+    )),
+    8 * MINUTE,
+    Some(7 * MINUTE + 40 * SECOND),
+  );
+
+  let last = |s: &State, thread: ThreadId| s.last_run(thread).unwrap().0;
+
+  let parent_run = last(s, parent);
+
+  let completed =
+    |stop_reason, items| Some((RunState::Completed { stop_reason }, items));
+
+  let failed = |message: &str, items| {
+    Some((
+      RunState::Failed {
+        message: message.into(),
+      },
+      items,
+    ))
+  };
+
+  let children = [
+    (
+      "Profile replay allocations",
+      "claude-code",
+      None,
+      None,
+      7 * MINUTE + 30 * SECOND,
+      None,
+    ),
+    (
+      "Benchmark the redb flush",
+      "codex",
+      None,
+      None,
+      7 * MINUTE + 20 * SECOND,
+      None,
+    ),
+    (
+      "Drop the state clone per commit",
+      "claude-code",
+      completed(
+        StopReason::EndTurn,
+        vec![message(
+          "`Store::commit` now applies each event to the live state in \
+           place and only clones on rollback. Replaying 10k events drops \
+           from 412 ms to 96 ms.",
+        )],
+      ),
+      Some(TaskState::Completed {
+        result: "`Store::commit` now applies each event to the live state \
+                 in place and only clones on rollback. Replaying 10k events \
+                 drops from 412 ms to 96 ms."
+          .into(),
+      }),
+      7 * MINUTE + 10 * SECOND,
+      Some(3 * MINUTE),
+    ),
+    (
+      "Port the fixtures to v3",
+      "codex",
+      failed("3 fixtures no longer parse", Vec::new()),
+      Some(TaskState::Failed {
+        message: "3 fixtures no longer parse".into(),
+      }),
+      7 * MINUTE,
+      Some(5 * MINUTE + 48 * SECOND),
+    ),
+    (
+      "Rewrite the snapshot format",
+      "codex",
+      completed(StopReason::Cancelled, Vec::new()),
+      Some(TaskState::Cancelled),
+      6 * MINUTE + 50 * SECOND,
+      Some(6 * MINUTE + 9 * SECOND),
+    ),
+  ];
+
+  let mut ids = Vec::new();
+
+  for (title, harness, end, state, started, ended) in children {
+    let (child, session) = thread_on(
+      s,
+      ThreadId::generate(),
+      demo.project,
+      title,
+      Some(parent),
+      harness.parse().unwrap(),
+    );
+
+    run(s, now, session, title, end, started, ended);
+
+    let id = TaskId::generate();
+
+    apply(
+      s,
+      &Event::TaskCreated {
+        child,
+        id,
+        parent,
+        parent_run: Some(parent_run),
+        run: last(s, child),
+        title: title.into(),
+      },
+    );
+
+    if let Some(state) = state {
+      apply(
+        s,
+        &Event::TaskEnded {
+          id,
+          state,
+          wake: None,
+        },
+      );
+    }
+
+    ids.push((id, child, session));
+  }
+
+  let (_, working, _) = ids[0];
+
+  s.streams.insert(
+    last(s, working),
+    vec![
+      thought("Replay spends most of its time in allocation."),
+      tool(
+        ToolCallStatus::Completed,
+        "Read crates/mikage-storage/src/store.rs",
+      ),
+      tool(ToolCallStatus::InProgress, "Run cargo bench --bench replay"),
+    ]
+    .into(),
+  );
+
+  let (_, _, waiting) = ids[1];
+
+  apply(
+    s,
+    &Event::ApprovalRequested {
+      detail: ToolDetail::default(),
+      id: ApprovalId::generate(),
+      input: false,
+      options: Vec::new(),
+      session: waiting,
+      title: "Run cargo bench -p mikage-storage".into(),
+    },
+  );
+
+  let (done, _, _) = ids[2];
+
+  let wake = id_at(now - 3 * MINUTE);
+
+  apply(
+    s,
+    &Event::RunQueued {
+      attachments: Vec::new(),
+      id: wake,
+      origin: Origin::Task { task: done },
+      prompt: "Task finished.".into(),
+      steer: false,
+      thread: parent,
+    },
+  );
+
+  apply(
+    s,
+    &Event::RunStarted {
+      id: wake,
+      prompt: "Task finished.".into(),
+      session,
+    },
+  );
+
+  apply(
+    s,
+    &Event::RunCompleted {
+      id: wake,
+      stop_reason: StopReason::EndTurn,
+      transcript: vec![message(
+        "That removes the biggest cost. Waiting on the profile before \
+         touching the flush path.",
+      )]
+      .into(),
+    },
+  );
+
+  s.timings.insert(
+    wake,
+    Timing {
+      ended: Some(now - 2 * MINUTE - 40 * SECOND),
+      started: now - 3 * MINUTE,
+    },
+  );
+
+  s.select(Selection::Thread(parent));
+}
+
 pub(crate) fn terminal(s: &mut State) {
   demo(s);
 
@@ -2733,6 +2958,24 @@ fn thread(
   title: &str,
   parent: Option<ThreadId>,
 ) -> (ThreadId, SessionId) {
+  thread_on(
+    s,
+    thread,
+    project,
+    title,
+    parent,
+    HarnessName::default_harness(),
+  )
+}
+
+fn thread_on(
+  s: &mut State,
+  thread: ThreadId,
+  project: ProjectId,
+  title: &str,
+  parent: Option<ThreadId>,
+  harness: HarnessName,
+) -> (ThreadId, SessionId) {
   let session = SessionId::generate();
 
   apply(
@@ -2765,7 +3008,7 @@ fn thread(
     s,
     &Event::SessionStarted {
       capabilities: Capabilities::default(),
-      harness: HarnessName::default_harness(),
+      harness,
       id: session,
       native: None,
       thread,
