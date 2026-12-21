@@ -22,7 +22,32 @@ impl Client {
 
     tokio::spawn(client.clone().read(reader, sender));
 
-    (client, Inbox(receiver))
+    (client, Inbox::new(receiver))
+  }
+
+  async fn damaged(&self, line: &[u8]) {
+    let Ok(Damaged {
+      id: Some(id),
+      method,
+    }) = serde_json::from_slice(line)
+    else {
+      return;
+    };
+
+    match (method, id) {
+      (Some(_), id) => {
+        self
+          .writer
+          .send(Response::<(), _>::new(id, Err(v1::Error::parse_error())))
+          .await
+          .ok();
+      }
+      (None, RequestId::Number(id)) => self.pending.complete(
+        id,
+        Response::new(RequestId::Number(id), Err(v1::Error::parse_error())),
+      ),
+      (None, _) => {}
+    }
   }
 
   async fn dispatch(
@@ -111,11 +136,25 @@ impl Client {
     reader: impl AsyncRead + Unpin,
     inbox: mpsc::UnboundedSender<Incoming>,
   ) {
-    let mut lines = BufReader::new(reader).lines();
+    let mut reader = BufReader::new(reader);
 
-    while let Ok(Some(line)) = lines.next_line().await {
-      if let Ok(envelope) = serde_json::from_str::<Envelope>(&line) {
-        self.dispatch(envelope, &inbox).await;
+    let mut line = Vec::new();
+
+    loop {
+      line.clear();
+
+      match reader.read_until(b'\n', &mut line).await {
+        Ok(0) | Err(_) => break,
+        Ok(_) => {}
+      }
+
+      match serde_json::from_slice::<Envelope>(&line) {
+        Ok(envelope) => self.dispatch(envelope, &inbox).await,
+        Err(error) => {
+          eprintln!("error: failed to read line from agent: {error}");
+
+          self.damaged(&line).await;
+        }
       }
     }
 
@@ -209,6 +248,28 @@ mod tests {
         .request(v1::InitializeRequest::new(ProtocolVersion::V1))
         .await
     })
+  }
+
+  #[tokio::test]
+  async fn bad_line() {
+    let (client, _inbox, mut peer) = Peer::connect();
+
+    let response = initialize(&client);
+
+    peer.recv().await;
+
+    peer
+      .writer
+      .write_all(b"\xff\n{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":\"\xff\"}\n")
+      .await
+      .unwrap();
+
+    let error = response.await.unwrap().unwrap_err();
+
+    assert_eq!(
+      ErrorChain(&error).to_string(),
+      "agent returned error for `initialize`: Parse error",
+    );
   }
 
   #[tokio::test]

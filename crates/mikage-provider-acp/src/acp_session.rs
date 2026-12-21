@@ -173,7 +173,63 @@ impl Session for AcpSession {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, serde_json::json};
+  use {
+    super::*,
+    serde_json::json,
+    tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+  };
+
+  #[tokio::test]
+  async fn answer_then_exit() {
+    let mut agent =
+      Agent::spawn("sleep", &["60".into()], &BTreeMap::new(), Stdio::null())
+        .unwrap();
+
+    let (client, peer) = tokio::io::duplex(1024);
+
+    let (reader, writer) = tokio::io::split(client);
+
+    (agent.client, agent.inbox) = Client::connect(reader, writer);
+
+    let (events, mut receiver) = mpsc::unbounded_channel();
+
+    let session = AcpSession::spawn(
+      agent,
+      Capabilities::default(),
+      events,
+      v1::SessionId::new("foo"),
+      None,
+      None,
+    );
+
+    let run = RunId::generate();
+
+    session.start_turn(TurnInput::new(run, "bar")).unwrap();
+
+    let mut peer = BufReader::new(peer);
+
+    peer.read_line(&mut String::new()).await.unwrap();
+
+    peer
+      .get_mut()
+      .write_all(
+        b"{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"stopReason\":\"end_turn\"}}\n",
+      )
+      .await
+      .unwrap();
+
+    drop(peer);
+
+    assert_eq!(
+      receiver.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
+        run,
+      },
+    );
+  }
 
   #[test]
   fn block() {

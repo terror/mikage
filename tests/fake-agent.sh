@@ -50,6 +50,7 @@ fi
 current=foo
 cwd=
 initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}'
+late=
 if [ -n "${FAKE_AGENT_AUTH:-}" ]; then
   initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true},"auth":{"status":{}}},"authMethods":[{"id":"foo","name":"Foo","description":"bar"},{"type":"terminal","id":"baz","name":"Baz","args":["login"]}]}'
 fi
@@ -155,6 +156,10 @@ start() {
       chunk "hang $$ $!"
       wait
       ;;
+    late)
+      late=1
+      chunk late
+      ;;
     link)
       chunk "$(printf '%s\n' "$line" | grep -oE '"uri":"[^"]*"' | sed -E 's/^"uri":"(.*)"$/\1/' | paste -sd ' ' -)"
       finish end_turn
@@ -237,11 +242,17 @@ while IFS= read -r line; do
       reply "$id" "${FAKE_AGENT_INITIALIZE:-$initialize}"
       ;;
     session/cancel)
-      if [ -z "$stuck" ]; then
+      if [ -n "$late" ]; then
+        late=
+        permission
+      elif [ -z "$stuck" ]; then
         finish cancelled
       fi
       ;;
     session/load)
+      session=$(field sessionId)
+      chunk history
+      update '{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"foo","description":"bar"}]}'
       reply "$id" "{\"configOptions\":$(options foo)}"
       ;;
     session/new)

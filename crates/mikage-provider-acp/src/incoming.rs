@@ -6,3 +6,15 @@ pub enum Incoming {
   Quota(v1::QuotaStatusUpdateNotification),
   Update(v1::SessionNotification),
 }
+
+impl Incoming {
+  pub(crate) fn outlives_history(&self) -> bool {
+    match self {
+      Self::Permission(_) | Self::Quota(_) => true,
+      Self::Update(notification) => matches!(
+        notification.update,
+        v1::SessionUpdate::AvailableCommandsUpdate(_),
+      ),
+    }
+  }
+}
