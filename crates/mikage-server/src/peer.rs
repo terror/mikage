@@ -132,15 +132,11 @@ impl Peer {
           match serde_json::from_str::<ClientMessage>(&text)
             .context(error::ClientMessageDeserialize)?
           {
-            ClientMessage::Command {
-              command,
-              id,
-              request,
-            } => {
+            ClientMessage::Command { command, id } => {
               let orchestrator = self.orchestrator.clone();
 
               let command = tokio::spawn(async move {
-                orchestrator.execute(request, command).await
+                orchestrator.execute(None, command).await
               });
 
               tasks.spawn(Self::reply(command, id, sender.clone()));

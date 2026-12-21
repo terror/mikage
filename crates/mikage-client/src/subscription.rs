@@ -131,7 +131,9 @@ mod tests {
     super::*,
     crate::fake_server::FakeServer,
     mikage_orchestration::Fixture,
-    mikage_protocol::{Event, HEARTBEAT, Record, ThreadId, WorktreeState},
+    mikage_protocol::{
+      CommandId, Event, HEARTBEAT, Record, ThreadId, WorktreeState,
+    },
     mikage_server::{Server, Token},
   };
 

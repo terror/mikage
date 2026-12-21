@@ -43,10 +43,7 @@ impl Commit {
 
   #[must_use]
   pub fn receipt(mut self, command: CommandId, response: &Response) -> Self {
-    self.receipt = Some(Receipt {
-      command,
-      response: serde_json::to_string(response).unwrap(),
-    });
+    self.receipt = Some(Receipt::new(command, response));
     self
   }
 

@@ -745,6 +745,7 @@ impl Orchestrator {
         push,
         thread,
       }],
+      receipt: Some(Receipt::new(command, &Response::Done)),
       ..Commit::default()
     })
   }
@@ -1011,13 +1012,10 @@ impl Orchestrator {
         spec,
         thread,
       }],
-      receipt: Some(Receipt {
+      receipt: Some(Receipt::new(
         command,
-        response: serde_json::to_string(&Response::AutomationCreated {
-          automation: id,
-        })
-        .unwrap(),
-      }),
+        &Response::AutomationCreated { automation: id },
+      )),
       ..Commit::default()
     })?;
 
@@ -1042,11 +1040,10 @@ impl Orchestrator {
 
     let (id, mut commit) = self.thread_created(command, project, title, base);
 
-    commit.receipt = Some(Receipt {
+    commit.receipt = Some(Receipt::new(
       command,
-      response: serde_json::to_string(&Response::ThreadCreated { thread: id })
-        .unwrap(),
-    });
+      &Response::ThreadCreated { thread: id },
+    ));
 
     self.commit(commit)?;
 
@@ -1241,10 +1238,7 @@ impl Orchestrator {
         },
       ])
       .collect(),
-      receipt: Some(Receipt {
-        command,
-        response: serde_json::to_string(&response).unwrap(),
-      }),
+      receipt: Some(Receipt::new(command, &response)),
       ..Commit::default()
     })?;
 
@@ -1916,30 +1910,30 @@ impl Orchestrator {
     request: Option<CommandId>,
     command: Command,
   ) -> Result<Response> {
-    if let Some(request) = request {
-      let receipt = self.0.store.lock().unwrap().receipt(request)?;
+    let Some(request) = request else {
+      return self.dispatch(CommandId::generate(), command).await;
+    };
 
-      if let Some(response) = receipt {
-        return serde_json::from_str(&response)
-          .context(error::ReceiptDeserialize);
-      }
+    if let Some(response) = self.receipt(request)? {
+      return Ok(response);
     }
 
-    let id = request.unwrap_or_else(CommandId::generate);
+    let result = self.dispatch(request, command).await;
 
-    let response = self.dispatch(id, command).await?;
-
-    if request.is_some() {
-      self.commit(Commit {
-        receipt: Some(Receipt {
-          command: id,
-          response: serde_json::to_string(&response).unwrap(),
-        }),
-        ..Commit::default()
-      })?;
+    if matches!(
+      result,
+      Err(Error::Storage {
+        source: mikage_storage::Error::Duplicate { .. },
+        ..
+      })
+    ) && let Some(response) = self.receipt(request)?
+    {
+      return Ok(response);
     }
 
-    Ok(response)
+    debug_assert!(result.is_err() || self.receipt(request)?.is_some());
+
+    result
   }
 
   fn expire(&self, session: SessionId, reason: &str) {
@@ -2111,14 +2105,10 @@ impl Orchestrator {
       thread,
     });
 
-    commit.receipt = Some(Receipt {
+    commit.receipt = Some(Receipt::new(
       command,
-      response: serde_json::to_string(&Response::AutomationTriggered {
-        run,
-        thread,
-      })
-      .unwrap(),
-    });
+      &Response::AutomationTriggered { run, thread },
+    ));
 
     self.commit(commit)?;
 
@@ -2226,13 +2216,10 @@ impl Orchestrator {
         },
         Event::ThreadForked { id, run },
       ],
-      receipt: Some(Receipt {
+      receipt: Some(Receipt::new(
         command,
-        response: serde_json::to_string(&Response::ThreadCreated {
-          thread: id,
-        })
-        .unwrap(),
-      }),
+        &Response::ThreadCreated { thread: id },
+      )),
       ..Commit::default()
     })?;
 
@@ -2555,11 +2542,10 @@ impl Orchestrator {
 
     let (thread, mut commit) = self.adopt(command, id, &automation.spec);
 
-    commit.receipt = Some(Receipt {
+    commit.receipt = Some(Receipt::new(
       command,
-      response: serde_json::to_string(&Response::AutomationOpened { thread })
-        .unwrap(),
-    });
+      &Response::AutomationOpened { thread },
+    ));
 
     self.commit(commit)?;
 
@@ -2912,6 +2898,7 @@ impl Orchestrator {
         .chain(title)
         .collect(),
       events: [reopened.events, resumed.events, queued.events].concat(),
+      receipt: Some(Receipt::new(command, &Response::RunQueued { run })),
       ..Commit::default()
     })?;
 
@@ -3023,6 +3010,18 @@ impl Orchestrator {
         break;
       }
     }
+  }
+
+  fn receipt(&self, command: CommandId) -> Result<Option<Response>> {
+    self
+      .0
+      .store
+      .lock()
+      .unwrap()
+      .receipt(command)?
+      .map(|response| serde_json::from_str(&response))
+      .transpose()
+      .context(error::ReceiptDeserialize)
   }
 
   pub async fn recheck(&self) {
@@ -5974,9 +5973,26 @@ mod tests {
 
     assert_eq!(send().await.unwrap(), response);
 
+    let id = CommandId::generate();
+
+    let create = || {
+      orchestrator.execute(
+        Some(id),
+        Command::CreateThread {
+          base: Some("HEAD".into()),
+          project,
+          title: "foo".into(),
+        },
+      )
+    };
+
+    let (first, second) = tokio::join!(create(), create());
+
+    assert_eq!(first.unwrap(), second.unwrap());
+
     let state = orchestrator.state().borrow().clone();
 
-    assert_eq!(state.threads().len(), 2);
+    assert_eq!(state.threads().len(), 3);
 
     assert_eq!(state.runs().len(), 2);
   }

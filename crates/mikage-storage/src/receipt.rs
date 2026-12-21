@@ -5,3 +5,13 @@ pub struct Receipt {
   pub command: CommandId,
   pub response: String,
 }
+
+impl Receipt {
+  #[must_use]
+  pub fn new(command: CommandId, response: &Response) -> Self {
+    Self {
+      command,
+      response: serde_json::to_string(response).unwrap(),
+    }
+  }
+}

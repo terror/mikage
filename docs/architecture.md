@@ -41,9 +41,10 @@ dropped and resubscribes after the last sequence it applied.
 Commands, receipts and effects
 ------------------------------
 
-A client sends a `Command` with a `CommandId`. The orchestrator validates it,
-commits the resulting events and stores a receipt, so a retried command answers
-the same response instead of acting twice.
+A client or an agent's tool sends a `Command`. The orchestrator gives it a
+`CommandId`, validates it and commits the resulting events. A tool that may
+retry sends the same id each time: its receipt is committed with the events, so
+a retry answers the same response instead of acting twice.
 
 Work outside the database (adding a worktree, starting a turn, committing) is
 an `Effect` written to the outbox in the same transaction. A worker runs

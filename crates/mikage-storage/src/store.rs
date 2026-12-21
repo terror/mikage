@@ -66,6 +66,13 @@ impl Store {
     at: Timestamp,
     commit: Commit,
   ) -> Result<Vec<Record>> {
+    if let Some(Receipt { command, .. }) = commit.receipt {
+      ensure! {
+        self.receipt(command)?.is_none(),
+        error::Duplicate { command },
+      }
+    }
+
     if let Some((first, rest)) = commit.events.split_first() {
       self.state.apply(first)?;
 
@@ -376,13 +383,10 @@ impl Store {
     }
 
     if let Some(receipt) = commit.receipt {
-      let mut receipts = transaction.open_table(COMMAND_ID_TO_RESPONSE)?;
-
-      let command = receipt.command.to_string();
-
-      if receipts.get(command.as_str())?.is_none() {
-        receipts.insert(command.as_str(), receipt.response.as_str())?;
-      }
+      transaction.open_table(COMMAND_ID_TO_RESPONSE)?.insert(
+        receipt.command.to_string().as_str(),
+        receipt.response.as_str(),
+      )?;
     }
 
     if let Some(settle) = commit.settle {
@@ -622,6 +626,27 @@ mod tests {
       store.receipt(command).unwrap(),
       Some(r#"{"type":"done"}"#.into()),
     );
+
+    assert_eq!(
+      store
+        .commit(
+          Timestamp::from(2),
+          Commit::new()
+            .event(Event::ProjectCreated {
+              id: ProjectId::generate(),
+              name: "foo".into(),
+              root: "/foo".into(),
+            })
+            .receipt(command, &Response::Done),
+        )
+        .unwrap_err()
+        .to_string(),
+      format!("command `{command}` has already run"),
+    );
+
+    assert_eq!(store.state(), &State::default());
+
+    assert_eq!(store.records(0).unwrap(), []);
   }
 
   #[test]

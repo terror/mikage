@@ -58,22 +58,7 @@ impl FakeServer {
       return None;
     };
 
-    match serde_json::from_str(&text).unwrap() {
-      ClientMessage::Command {
-        command,
-        id,
-        request,
-      } => {
-        assert!(request.is_some());
-        Some(ClientMessage::Command {
-          command,
-          id,
-          request: None,
-        })
-      }
-      message @ (ClientMessage::Shutdown { .. }
-      | ClientMessage::Subscribe { .. }) => Some(message),
-    }
+    Some(serde_json::from_str(&text).unwrap())
   }
 
   pub(crate) async fn reply(&mut self, message: ServerMessage) {

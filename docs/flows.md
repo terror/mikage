@@ -269,7 +269,7 @@ Coverage:
 
 Behaviour:
 
-- A client sends `{"type":"command","id":N,"command":{...},"request":ID?}`.
+- A client sends `{"type":"command","id":N,"command":{...}}`.
   Commands on one connection run concurrently, and each runs to its end even
   if the connection drops. Success answers
   `{"type":"response","id":N,"response":{...}}`; failure answers
@@ -361,14 +361,15 @@ Coverage:
 
 Behaviour:
 
-- A command sent with a `request` id is executed once. Repeating it with the
-  same id returns the stored response without running it again. `create-thread`
-  and `delegate` store the receipt in the same transaction as their events.
-- The `mikage` client library sends a fresh request id with every command, so
-  CLI and app retries are new commands.
+- The tools that take a `request_id` (`commit_changes`, `create_automation`,
+  `create_pull_request`, `delegate_task`, `send_message`) turn it into a command
+  id, and such a command is executed once. Repeating it with the
+  same id, even while the first is still running, returns the stored response
+  without running it again: the receipt is stored in the same transaction as
+  the command's events, and a second commit with it is refused.
 
-Verify: send `create-thread` twice with the same `request` id; both responses
-name the same thread and `t list` shows one thread.
+Verify: call `delegate_task` twice with the same `request_id`; both results name
+the same task and `t list` shows one child thread.
 
 Coverage:
 
