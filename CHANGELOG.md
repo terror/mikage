@@ -1,5 +1,4 @@
-Changelog
-=========
+# Changelog
 
 ## [0.1.0](https://github.com/terror/mikage/releases/tag/0.1.0) - 2026-12-21
 
