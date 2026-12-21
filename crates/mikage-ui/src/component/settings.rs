@@ -148,6 +148,17 @@ fn general(s: &State, theme: &Theme) -> El {
     .on_press(move |s: &mut State| s.send_key = key)
   });
 
+  let follow_ups =
+    FollowUp::ALL.into_iter().enumerate().map(|(index, mode)| {
+      choice(
+        theme,
+        format!("follow-up-{index}"),
+        mode.name(),
+        mode == s.follow_up,
+      )
+      .on_press(move |s: &mut State| s.follow_up = mode)
+    });
+
   col()
     .w_full()
     .gap(space::SPACE_3)
@@ -164,12 +175,20 @@ fn general(s: &State, theme: &Theme) -> El {
     .child(heading(theme, "Composer").pt(space::SPACE_4))
     .child(group(
       theme,
-      [setting(
-        theme,
-        "Send shortcut",
-        "Choose whether Enter sends a prompt or starts a new line.",
-        row().gap(space::SPACE_1).children(keys),
-      )],
+      [
+        setting(
+          theme,
+          "Send shortcut",
+          "Choose whether Enter sends a prompt or starts a new line.",
+          row().gap(space::SPACE_1).children(keys),
+        ),
+        setting(
+          theme,
+          "Follow-up behavior",
+          "Steer the running agent or queue follow-ups for after it finishes. The alternate send shortcut does the opposite for one message.",
+          row().gap(space::SPACE_1).children(follow_ups),
+        ),
+      ],
     ))
     .child(heading(theme, "Sidebar").pt(space::SPACE_4))
     .child(group(

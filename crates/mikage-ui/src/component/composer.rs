@@ -301,7 +301,9 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
             p.ink_secondary,
           )
         }))
-        .child(send(theme, state, running, s.send_key, verb).key(key)),
+        .child(
+          send(theme, state, running, s.send_key, s.follow_up, verb).key(key),
+        ),
     )
 }
 
@@ -754,6 +756,7 @@ fn send(
   state: SendState,
   running: Option<RunId>,
   key: SendKey,
+  follow_up: FollowUp,
   verb: &str,
 ) -> El {
   let p = theme.palette;
@@ -775,17 +778,19 @@ fn send(
       .key("send")
       .fill(p.keycap)
       .child(arrow(p.ink_disabled)),
-    (SendState::Queue, _) => button
+    (SendState::Follow, _) => button
       .key("send")
       .fill(p.primary)
       .hover_fill(p.primary_hover)
       .press_fill(p.primary_press)
       .press_scale(motion::PRESS)
-      .label("Queue")
+      .label(format!("{} message", follow_up.name()))
       .help(format!(
-        "Queue  {} · Steer  {}",
+        "{}  {} · {}  {}",
+        follow_up.name(),
         glyph(key.send()),
-        glyph(key.steer()),
+        follow_up.opposite().name(),
+        glyph(key.alternate()),
       ))
       .child(arrow(p.on_primary))
       .on_press(submit),

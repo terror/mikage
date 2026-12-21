@@ -254,8 +254,8 @@ Features:
 - [Plan (interaction) mode](parity.md#composer-model-picker) after the runtime modes.
 - [Send shortcut](parity.md#chat), [Send shortcut](parity.md#prompt-editor) and
   [Follow-up behavior](parity.md#chat). The Enter or ⌘Enter setting is done, in
-  General until a Chat pane exists, with the steer key following it; left:
-  "⌘Enter for multiline prompts" and the Steer / Queue setting.
+  General until a Chat pane exists, with the alternate key following it, and so is
+  the Steer / Queue setting; left: "⌘Enter for multiline prompts".
 - [Per-thread and per-project drafts](parity.md#drafts-and-persistence) with their model, options and
   base, then [Draft persistence](parity.md#drafts-and-persistence) across quits. Persistence is
   done: text and attachments per thread and for the hero, in `drafts.json`

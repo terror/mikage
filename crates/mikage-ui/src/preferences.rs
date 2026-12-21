@@ -7,6 +7,7 @@ pub(crate) struct Preferences {
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) details: Visibility,
   pub(crate) editor: Option<String>,
+  pub(crate) follow_up: FollowUp,
   pub(crate) grouping: Grouping,
   pub(crate) ignore_whitespace: bool,
   pub(crate) inspector: Visibility,
@@ -34,6 +35,7 @@ impl Preferences {
       collapsed_projects,
       details,
       editor,
+      follow_up,
       grouping,
       ignore_whitespace,
       inspector,
@@ -62,6 +64,8 @@ impl Preferences {
     }) {
       state.editor = index;
     }
+
+    state.follow_up = follow_up;
 
     state.grouping = grouping;
 
@@ -101,6 +105,7 @@ impl Preferences {
         .editors
         .get(state.editor)
         .map(|editor| editor.name.to_owned()),
+      follow_up: state.follow_up,
       grouping: state.grouping,
       ignore_whitespace: state.diff.options.ignore_whitespace,
       inspector: state.inspector,
@@ -150,6 +155,7 @@ mod tests {
       .into(),
       details: Visibility::Hidden,
       editor: Some("Zed".into()),
+      follow_up: FollowUp::Queue,
       grouping: Grouping::Flat,
       ignore_whitespace: false,
       inspector: Visibility::Shown,
@@ -184,6 +190,7 @@ mod tests {
           ],
           "details": "hidden",
           "editor": "Zed",
+          "follow-up": "queue",
           "grouping": "flat",
           "ignore-whitespace": false,
           "inspector": "shown",

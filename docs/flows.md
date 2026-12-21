@@ -3723,9 +3723,10 @@ Behaviour:
   and grows with its text to nine, then scrolls.
 - If the thread has a pending text question, the text answers it, and
   `question-ID/submit` (`Submit`) beside `send` does the same.
-- If the selected thread has a running run, the send key queues the prompt
-  and ⌘Enter (⇧⌘Enter when the send key is ⌘Enter) steers with it
-  (`app.composer.queue`).
+- If the selected thread has a running run, the send key steers with the
+  prompt or queues it, as `Follow-up behavior` says (Steer by default), and
+  ⌘Enter (⇧⌘Enter when the send key is ⌘Enter) does the opposite for that one
+  message (`app.composer.queue`).
 - If the thread has a pending approval that is not a question, sending the
   text also declines every pending approval of the thread, so the agent stops
   waiting and the text runs next; the placeholder reads `Send feedback to
@@ -3745,7 +3746,7 @@ Behaviour:
   composer they came from: the thread's, or the hero's if no thread was
   created. A composer the user has typed into or attached to since keeps what
   it has.
-- `send` reflects the state: send, empty, queue (running with a draft), stop or
+- `send` reflects the state: send, empty, steer or queue (running with a draft), stop or
   stopping.
 
 Verify: UI script: focus `composer`, type `foo`, Enter; `t list` shows a thread
@@ -3768,11 +3769,13 @@ Coverage:
 
 Behaviour:
 
-- While the selected thread runs, `send` is the Queue button, whose tooltip
-  reads `Queue ↩ · Steer ⌘↩` (`Queue ⌘↩ · Steer ⇧⌘↩` when the send shortcut
-  is ⌘Enter). The send key, or `send` in its queue state, sends
-  the prompt (`run.queue`); the steer key in `composer` sends it with
-  `interrupt` (`run.steer`). Either clears the composer.
+- While the selected thread runs, `send` is labelled `Steer message` or
+  `Queue message` by `Follow-up behavior` (`app.settings`, Steer by default),
+  and its tooltip reads `Steer ↩ · Queue ⌘↩` (`Steer ⌘↩ · Queue ⇧⌘↩` when the
+  send shortcut is ⌘Enter; reversed when the setting is Queue). The send key,
+  or `send`, does what the setting says; the alternate key in `composer` does
+  the opposite for that message. Steering sends with `interrupt`
+  (`run.steer`), queueing without (`run.queue`). Either clears the composer.
 - The thread's queued runs are listed above the composer in the order they
   will run, steers first (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
   first line. `queued-RUN/remove` cancels that run (`run.cancel`).
@@ -3790,8 +3793,8 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::submit`
 - `crates/mikage-ui/src/view.rs::queue` (`remove` and `resume`)
-- `crates/mikage-ui/src/view.rs::send_key` (queue and steer with ⌘Enter as
-  the send key)
+- `crates/mikage-ui/src/view.rs::send_key` (steer and queue with each send
+  key and setting)
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
@@ -4137,7 +4140,10 @@ Behaviour:
   that thread details and the `Open in` action use. `Send shortcut`, under
   Composer, picks the key that sends a prompt: `send-key-0` (Enter; ⇧Enter
   is a newline, the default) or `send-key-1` (⌘Enter; Enter is a newline)
-  (`app.composer.submit`). `Group threads`, under Sidebar, picks
+  (`app.composer.submit`). `Follow-up behavior`, beside it, picks
+  `follow-up-0` (Steer, the default) or `follow-up-1` (Queue): what the send
+  key does with a prompt while a run is running (`app.composer.queue`).
+  `Group threads`, under Sidebar, picks
   `grouping-project` (By project, the default) or `grouping-flat` (None)
   (`app.sidebar`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
@@ -4155,7 +4161,7 @@ Behaviour:
   built-in default` for All projects), which clears it.
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
-  them at launch: the color scheme, the editor (by name), the send shortcut,
+  them at launch: the color scheme, the editor (by name), the send shortcut, the follow-up behavior,
   the sidebar grouping and its collapsed projects, whether the sidebar, thread
   details and diff panel are shown, the sidebar's
   and diff panel's widths (once a drag ends), and the diff panel's split, wrap

@@ -52,6 +52,7 @@ pub(crate) struct State {
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
+  pub(crate) follow_up: FollowUp,
   pub(crate) grouping: Grouping,
   pub(crate) harness: Option<HarnessName>,
   pub(crate) harnesses: Vec<HarnessInfo>,
@@ -1701,6 +1702,7 @@ impl State {
       expanded: HashSet::new(),
       files: HashMap::new(),
       find: None,
+      follow_up: FollowUp::Steer,
       grouping: Grouping::Project,
       inspector: Visibility::Hidden,
       inspector_width: inspector::WIDTH,
@@ -3129,7 +3131,7 @@ impl State {
       .is_some_and(|at| now - at < STOP_TIMEOUT)
   }
 
-  pub(crate) fn submit(&mut self, interrupt: bool) {
+  pub(crate) fn submit(&mut self, alternate: bool) {
     let text = self.composer.text.trim().to_owned();
 
     if text.is_empty() {
@@ -3149,7 +3151,18 @@ impl State {
       text,
     };
 
-    if !self.send(prompt, interrupt) {
+    let running = self
+      .thread()
+      .and_then(|thread| self.running(thread))
+      .is_some();
+
+    let follow_up = if alternate {
+      self.follow_up.opposite()
+    } else {
+      self.follow_up
+    };
+
+    if !self.send(prompt, running && follow_up == FollowUp::Steer) {
       return;
     }
 
@@ -4988,6 +5001,8 @@ pub(crate) mod tests {
 
     saved.send_key = SendKey::CommandEnter;
 
+    saved.follow_up = FollowUp::Queue;
+
     saved.grouping = Grouping::Flat;
 
     let project = ProjectId::generate();
@@ -5027,6 +5042,7 @@ pub(crate) mod tests {
         collapsed_projects: [project].into(),
         details: Visibility::Shown,
         editor: Some("Bar".into()),
+        follow_up: FollowUp::Queue,
         grouping: Grouping::Flat,
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
@@ -5523,9 +5539,14 @@ pub(crate) mod tests {
       ),
     );
 
-    for (text, interrupt) in [("foo", false), ("bar", true)] {
+    for (text, follow_up, alternate) in [
+      ("foo", FollowUp::Queue, false),
+      ("bar", FollowUp::Queue, true),
+      ("baz", FollowUp::Steer, true),
+    ] {
+      state.follow_up = follow_up;
       state.composer = TextEdit::new(text);
-      state.submit(interrupt);
+      state.submit(alternate);
       assert_eq!(state.composer.text, "");
     }
 
@@ -5546,6 +5567,7 @@ pub(crate) mod tests {
       [
         send("foo", false),
         send("bar", true),
+        send("baz", false),
         Request::Cancel(queued[0].0)
       ],
     );
@@ -5583,7 +5605,7 @@ pub(crate) mod tests {
       [
         vec![Request::Send {
           harness: state.active(),
-          interrupt: false,
+          interrupt: true,
           prompt: Prompt {
             attachments: Vec::new(),
             text: "Also check the listener backlog".into(),
