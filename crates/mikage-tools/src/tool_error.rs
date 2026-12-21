@@ -9,6 +9,8 @@ pub enum ToolError {
   Cron { source: CronError },
   #[snafu(display("minutes must be at least 1"))]
   IntervalZero,
+  #[snafu(display("mode `{mode}` is above this session's mode `{ceiling}`"))]
+  ModeAboveSession { ceiling: String, mode: String },
   #[snafu(transparent)]
   Orchestrator { source: mikage_orchestration::Error },
   #[snafu(display("setting `{key}` must be {kind}, not `{value}`"))]

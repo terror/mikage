@@ -4,10 +4,10 @@ use {
   mikage_prompts::Template,
   mikage_protocol::{
     Automation, AutomationId, AutomationSpec, Change, Command, CommandId,
-    CronError, Exposure, HarnessName, Item, Kind, ProjectId, PromptText,
-    Response, Risk, Run, RunId, RunState, Schedule, Scope, ScopeKind,
-    SettingKey, SettingKeyError, SettingValue, State, TaskId, TaskState,
-    ThreadId, ThreadState, Timestamp, TimestampError,
+    ConfigOption, CronError, Exposure, HarnessName, Item, Kind, ProjectId,
+    PromptText, Response, Risk, Run, RunId, RunState, Schedule, Scope,
+    ScopeKind, SessionId, SettingKey, SettingKeyError, SettingValue, State,
+    TaskId, TaskState, ThreadId, ThreadState, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,
@@ -39,14 +39,16 @@ pub use self::{
 };
 
 use self::{
-  instructions::Instructions, schedule_argument::ScheduleArgument,
-  status::Status, summary::Summary, workspace::Workspace,
+  ceiling::Ceiling, instructions::Instructions,
+  schedule_argument::ScheduleArgument, status::Status, summary::Summary,
+  workspace::Workspace,
 };
 
 #[cfg(test)]
 use self::testing::{call, caller, parent};
 
 mod cancel_task;
+mod ceiling;
 mod commit_changes;
 mod configure_settings;
 mod create_automation;
