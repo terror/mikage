@@ -3002,8 +3002,8 @@ Coverage:
 
 Behaviour: arguments `message` (for uncommitted changes; default: generated)
 and `request_id`. Runs `worktree.pull-request` on the caller's thread and
-returns `status` `queued` and `thread_id`; errors that `open-pull-request`
-reports at once (no remote, detached `HEAD`) are the tool's error.
+returns `status` `queued` and `thread_id`; errors that the
+command reports at once (no remote, detached `HEAD`) are the tool's error.
 
 Verify: as `mcp.commit_changes`, then `t list --json` shows the thread's
 `pull_request`.
@@ -3320,8 +3320,8 @@ Coverage:
 
 Behaviour:
 
-- `open-pull-request {thread, message?}` fails at once on a thread without a
-  remote with `Add an "origin" remote before creating a pull request.` and on
+- `commit {thread, message?, pr: true, push: true}` fails at once on a thread
+  without a remote with `Add an "origin" remote before creating a pull request.` and on
   a detached worktree with `Cannot create a pull request from detached
   HEAD.`; otherwise it records `worktree-committing {message, pr: true, push:
   true}` and queues the commit like `worktree.commit`.

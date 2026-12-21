@@ -17,7 +17,11 @@ impl Commit {
       .client
       .run(Command::Commit {
         message: self.message,
-        push: self.push,
+        publish: if self.push {
+          Publish::Push
+        } else {
+          Publish::Commit
+        },
         thread: self.thread,
       })
       .await?;

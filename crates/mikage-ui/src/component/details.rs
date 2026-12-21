@@ -39,16 +39,22 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
 
   let (label, press): (&str, Option<fn(&mut State)>) = match phase {
     Some(phase) => (phase_label(phase), None),
-    None if uncommitted && pr => {
-      ("Commit, push & PR", Some(State::pull_request))
-    }
-    None if uncommitted && push => {
-      ("Commit & push", Some(|s: &mut State| s.commit(None, true)))
-    }
-    None if uncommitted => {
-      ("Commit", Some(|s: &mut State| s.commit(None, false)))
-    }
-    None if pr && committed => ("Create PR", Some(State::pull_request)),
+    None if uncommitted && pr => (
+      "Commit, push & PR",
+      Some(|s: &mut State| s.commit(None, Publish::PullRequest)),
+    ),
+    None if uncommitted && push => (
+      "Commit & push",
+      Some(|s: &mut State| s.commit(None, Publish::Push)),
+    ),
+    None if uncommitted => (
+      "Commit",
+      Some(|s: &mut State| s.commit(None, Publish::Commit)),
+    ),
+    None if pr && committed => (
+      "Create PR",
+      Some(|s: &mut State| s.commit(None, Publish::PullRequest)),
+    ),
     None => ("Commit", None),
   };
 
@@ -113,17 +119,17 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
         menu.clone(),
         "details-commit-options",
         |s: &mut State, picked, tx: &mut Tx| {
-          let push = match picked.map(ToString::to_string).as_deref() {
-            Some("commit") => false,
-            Some("push") => true,
+          let publish = match picked.map(ToString::to_string).as_deref() {
+            Some("commit") => Publish::Commit,
+            Some("push") => Publish::Push,
             Some("pr") => {
-              s.pull_request();
+              s.commit(None, Publish::PullRequest);
               return;
             }
             _ => return,
           };
 
-          s.compose_commit(push);
+          s.compose_commit(publish);
 
           tx.focus_when_shown("commit-message", false);
         },

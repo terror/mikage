@@ -17,8 +17,9 @@ impl Pr {
 
     remote
       .client
-      .run(Command::OpenPullRequest {
+      .run(Command::Commit {
         message: self.message,
+        publish: Publish::PullRequest,
         thread: self.thread,
       })
       .await?;
