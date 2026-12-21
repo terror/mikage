@@ -4043,8 +4043,8 @@ Behaviour:
 - `settings` in the sidebar footer, ⌘, and the palette's Settings rows open
   `settings-dialog` over `settings-scrim`, 40 in from the top and bottom
   and at most 1280 wide, centred with at least 40 on each side: a nav
-  (`settings-general`, `settings-appearance`, `settings-providers`,
-  `settings-threads`, `settings-archive`) beside `settings-header`
+  (`settings-general`, `settings-appearance`, `settings-keybindings`,
+  `settings-providers`, `settings-threads`, `settings-archive`) beside `settings-header`
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
@@ -4056,6 +4056,10 @@ Behaviour:
   (`app.sidebar`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
   `appearance-dark` with previews; System follows macOS.
+- Keybindings: read-only. Every palette action with a shortcut, under
+  Navigation (`keybindings-navigation`), Threads (`keybindings-threads`) and
+  General (`keybindings-general`), each row its name and keycaps from
+  `Action::keys`, in palette order.
 - Threads (`New threads`): `threads-scope` picks All projects or one project;
   `default-harness` picks the default harness and `default-option-ID` a
   default for each of its options (from the picker's catalog), each sending
@@ -4075,7 +4079,7 @@ Behaviour:
   change. Scenes and the web demo
   keep settings in memory.
 
-Verify: `--scene settings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, tap
+Verify: `--scene settings`, `--scene keybindings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, tap
 `settings`, tap `settings-appearance`, tap `appearance-light`, ⌘B;
 `settings.json` reads `"appearance": "light"`, `"sidebar": "hidden"` and
 `"sidebar-width": 320.0`, and the next launch opens light without the sidebar.

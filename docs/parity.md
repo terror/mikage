@@ -144,7 +144,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. Missing: ⌘[ ⌘], F6, ⌘P, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T, ⌘W outside the terminal, ⌥⌘A theme.
 - `missing` **keybindings.json** (core). Shortcuts are hard-coded in view.rs:key and `Action::keys` (action.rs).
 - `missing` **When-clause variables** (common). No contexts. Ad-hoc checks in view.rs (`tx.focus_within("terminal-drawer")`, `typing`, `s.picker`) stand in for them.
-- `missing` **Keybindings settings page** (core). No Keybindings pane (pane.rs).
+- `partial` **Keybindings settings page** (core). Settings → Keybindings lists every palette action with a shortcut, grouped under Navigation, Threads and General, from `Action::keys` (settings.rs, `--scene keybindings`). Read-only, with no search and no When column; ⌘K, ⌘,, ⌘0, ⌘1–9, ⌘Z and Escape are bound in view.rs outside `Action` and are not listed.
 - `done` **Shortcut hints in UI** (common). Keycaps on palette rows (palette.rs, `Action::keys`), `key_equivalent` in menus (thread_menu.rs), keys in tooltips (`Settings  ⌘,`, `Hide sidebar  ⌘B`, `New thread  ⌘N`) and on buttons (`Open folder…  ⌘O`), per design §2 principle 8. They are static strings and will need to read the keymap once **keybindings.json** exists.
 
 ### Notifications and badges
@@ -1084,7 +1084,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 
 ### Keybindings
 
-- `missing` **Keybindings editor** (core). Shortcuts are hard-coded in the key handler (`crates/mikage-ui/src/view.rs`, `:285`); keycaps are shown next to actions but cannot be changed or listed.
+- `missing` **Keybindings editor** (core). Shortcuts are hard-coded in the key handler (`crates/mikage-ui/src/view.rs`, `:285`); Settings → Keybindings lists them but they cannot be changed.
 
 ### Voice
 

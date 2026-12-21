@@ -129,6 +129,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("hero", |s| detached(s, hero)),
   ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
+  ("keybindings", |s| detached(s, keybindings)),
   ("launcher", |s| detached(s, launcher)),
   ("loading", |s| detached(s, loading)),
   ("multiline", |s| detached(s, multiline)),
@@ -671,6 +672,11 @@ pub(crate) fn inspector(s: &mut State) {
   );
 
   s.diff.toggle(0);
+}
+
+pub(crate) fn keybindings(s: &mut State) {
+  demo(s);
+  s.settings = Some(Pane::Keybindings);
 }
 
 pub(crate) fn launcher(s: &mut State) {

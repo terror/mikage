@@ -239,8 +239,8 @@ Features:
   generated from the schema with a scope switcher, Reset and search; C8,
   history and undo.
 - [Settings dialog](parity.md#settings-shell): nav groups and empty panes for Threads, Chat,
-  Worktrees, Projects, Keybindings and Providers. Threads and Providers are
-  done; left: nav groups and the other panes.
+  Worktrees, Projects, Keybindings and Providers. Threads, Providers and a
+  read-only Keybindings are done; left: nav groups and the other panes.
 - [Default model and fallback](parity.md#threads), [Default models](parity.md#models),
   [Default and fallback model for new threads](parity.md#defaults),
   [Remembered defaults](parity.md#model-provider-and-traits) and the default marker in
@@ -590,7 +590,8 @@ Features:
 
 - [Default shortcut table](parity.md#keyboard-shortcuts-and-keybinding-config), then [keybindings.json](parity.md#keyboard-shortcuts-and-keybinding-config),
   then [Keybindings settings page](parity.md#keyboard-shortcuts-and-keybinding-config) and
-  [Keybindings editor](parity.md#keybindings).
+  [Keybindings editor](parity.md#keybindings). Done: a read-only Keybindings
+  page listing every palette action's shortcut.
 - [Panel keybindings (defaults)](parity.md#keybindings-and-usage) and [Focus areas (F6)](parity.md#keybindings-and-usage).
 - [History navigation](parity.md#window-chrome-and-layout), [Window title](parity.md#window-chrome-and-layout),
   [Status pill (header and title)](parity.md#thread-list-sidebar-inbox) and
