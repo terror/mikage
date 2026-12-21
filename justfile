@@ -86,8 +86,9 @@ test-release-workflow:
   git push origin test-release
 
 [group: 'release']
-update-changelog version:
-  cargo run --package mikage-changelog -- {{ version }}
+update-changelog:
+  echo >> CHANGELOG.md
+  git log --pretty='format:- %s' >> CHANGELOG.md
 
 [group: 'dev']
 watch +COMMAND='test':

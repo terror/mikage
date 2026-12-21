@@ -1,73 +1,46 @@
 use {
-  self::{
-    arguments::Arguments, commit::Commit, entry::Entry, error::Error,
-    kind::Kind, link::Link, section::Section,
-  },
-  clap::Parser,
-  snafu::{ResultExt, Snafu, ensure},
-  std::{
-    collections::BTreeMap,
-    fmt::{self, Display, Formatter},
-    fs, io,
-    process::{Command, ExitCode, ExitStatus, Stdio},
-    str::FromStr,
-    string::FromUtf8Error,
-  },
+  core::str,
+  regex::{Captures, Regex},
+  std::{fs, process::Command},
 };
 
-mod arguments;
-mod commit;
-mod entry;
-mod error;
-mod kind;
-mod link;
-mod section;
+const REPO: &str = "terror/mikage";
 
-const CHANGELOG: &str = "CHANGELOG.md";
+fn author(pr: u64) -> String {
+  eprintln!("#{pr}");
 
-const REPOSITORY: &str = "terror/mikage";
-
-type Result<T = (), E = Error> = std::result::Result<T, E>;
-
-fn command(program: &str, arguments: &[&str]) -> Result<String> {
-  let invocation = || format!("{program} {}", arguments.join(" "));
-
-  let output = Command::new(program)
-    .args(arguments)
-    .stderr(Stdio::inherit())
+  let output = Command::new("sh")
+    .args([
+      "-c",
+      &format!("gh pr view {pr} --json author | jq -r .author.login"),
+    ])
     .output()
-    .context(error::Spawn {
-      command: invocation(),
-    })?;
+    .unwrap();
 
-  ensure!(
+  assert!(
     output.status.success(),
-    error::Status {
-      command: invocation(),
-      status: output.status,
-    }
+    "{}",
+    String::from_utf8_lossy(&output.stderr)
   );
 
-  let stdout = String::from_utf8(output.stdout).context(error::Utf8 {
-    command: invocation(),
-  })?;
-
-  Ok(stdout.trim_end().into())
+  str::from_utf8(&output.stdout).unwrap().trim().to_owned()
 }
 
-fn main() -> ExitCode {
-  if let Err(error) = Arguments::parse().run() {
-    eprintln!("error: {error}");
+fn main() {
+  fs::write(
+    "CHANGELOG.md",
+    &*Regex::new(r"\(#(\d+)( by @[a-z]+)?\)")
+      .unwrap()
+      .replace_all(
+        &fs::read_to_string("CHANGELOG.md").unwrap(),
+        |captures: &Captures| {
+          let pr = captures[1].parse().unwrap();
 
-    let mut source = std::error::Error::source(&error);
+          let contributor = author(pr);
 
-    while let Some(error) = source {
-      eprintln!("       └─ {error}");
-      source = error.source();
-    }
-
-    return ExitCode::FAILURE;
-  }
-
-  ExitCode::SUCCESS
+          format!("([#{pr}](https://github.com/{REPO}/pull/{pr}) by [{contributor}](https://github.com/{contributor}))")
+        },
+      ),
+  )
+  .unwrap();
 }
