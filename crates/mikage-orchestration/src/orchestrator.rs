@@ -13,6 +13,7 @@ struct Inner {
   live: Mutex<HashMap<SessionId, Live>>,
   notices: broadcast::Sender<Notice>,
   notify: Notify,
+  rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
   schedule: Notify,
   secrets: Mutex<Secrets>,
   state: watch::Sender<State>,
@@ -1582,7 +1583,7 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::Rewind { files, run } => {
-        self.rewind(run, files).await?;
+        self.rewind(command, run, files).await?;
         Ok(Response::Done)
       }
       Command::RunAutomation { automation } => {
@@ -1703,6 +1704,19 @@ impl Orchestrator {
             &thread.worktree,
           )
           .await
+      }
+      Effect::Rewind { checkpoint, .. } => {
+        if let Some(session) = self.live(id) {
+          self.end_session(session).await?;
+        }
+
+        if let Some(checkpoint) = checkpoint {
+          Repository::restore(&thread.worktree, checkpoint).await?;
+
+          self.diff_worktree(id).await?;
+        }
+
+        Ok(Vec::new())
       }
       Effect::StartTurn { harness, .. } => {
         Ok(self.start_turn(id, harness).await)
@@ -2485,6 +2499,7 @@ impl Orchestrator {
       live: Mutex::default(),
       notices: broadcast::channel(Self::NOTICE_CAPACITY).0,
       notify: Notify::new(),
+      rewinding: Mutex::default(),
       schedule: Notify::new(),
       secrets: Mutex::new(secrets),
       state,
@@ -2623,6 +2638,13 @@ impl Orchestrator {
       .is_ok_and(Effect::retryable)
       .then(|| self.0.timing.backoff(claim.attempts))
       .flatten();
+
+    if (outcome.is_ok() || retry.is_none())
+      && let Some(sender) =
+        self.0.rewinding.lock().unwrap().remove(&claim.command)
+    {
+      sender.send(outcome.clone().map(|_| ())).ok();
+    }
 
     let result = match (outcome, retry) {
       (Ok(events), _) => self.settle(events, Settle::Done { id: claim.id }),
@@ -3472,8 +3494,13 @@ impl Orchestrator {
     }
   }
 
-  pub async fn rewind(&self, run: RunId, files: bool) -> Result {
-    let (thread, worktree, checkpoint) = {
+  pub async fn rewind(
+    &self,
+    command: CommandId,
+    run: RunId,
+    files: bool,
+  ) -> Result {
+    let (thread, checkpoint) = {
       let state = self.0.state.borrow();
 
       let target = state
@@ -3483,13 +3510,12 @@ impl Orchestrator {
 
       let thread = target.thread;
 
-      state.clone().apply(&Event::ThreadRewound { run, thread })?;
-
-      let worktree = state.threads()[&thread].worktree.clone();
+      let worktree = &state.threads()[&thread].worktree;
 
       let shared = state.runs().values().any(|other| {
-        other.state.is_active()
-          && state.threads()[&other.thread].worktree == worktree
+        other.thread != thread
+          && other.state.is_active()
+          && state.threads()[&other.thread].worktree == *worktree
       });
 
       ensure! {
@@ -3508,24 +3534,30 @@ impl Orchestrator {
         None
       };
 
-      (thread, worktree, checkpoint)
+      (thread, checkpoint)
     };
 
-    if let Some(session) = self.live(thread) {
-      self.end_session(session).await?;
+    let (sender, receiver) = oneshot::channel();
+
+    self.0.rewinding.lock().unwrap().insert(command, sender);
+
+    self
+      .commit(Commit {
+        enqueue: vec![Self::enqueue(
+          command,
+          &Effect::Rewind { checkpoint, thread },
+        )],
+        events: vec![Event::ThreadRewound { run, thread }],
+        ..Commit::default()
+      })
+      .inspect_err(|_| {
+        self.0.rewinding.lock().unwrap().remove(&command);
+      })?;
+
+    match receiver.await {
+      Ok(Err(message)) => error::Rewind { message }.fail(),
+      Ok(Ok(())) | Err(_) => Ok(()),
     }
-
-    if let Some(checkpoint) = &checkpoint {
-      Repository::restore(&worktree, checkpoint).await?;
-    }
-
-    self.append(Event::ThreadRewound { run, thread })?;
-
-    if checkpoint.is_some() {
-      self.diff_worktree(thread).await?;
-    }
-
-    Ok(())
   }
 
   pub fn run_automation(
@@ -7392,7 +7424,10 @@ mod tests {
       "bar\n",
     );
 
-    orchestrator.rewind(second, true).await.unwrap();
+    orchestrator
+      .rewind(CommandId::generate(), second, true)
+      .await
+      .unwrap();
 
     assert!(!worktree.join("foo").exists());
 
@@ -7418,7 +7453,7 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .rewind(second, true)
+        .rewind(CommandId::generate(), second, true)
         .await
         .unwrap_err()
         .to_string(),
@@ -7447,14 +7482,17 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .rewind(fourth, true)
+        .rewind(CommandId::generate(), fourth, true)
         .await
         .unwrap_err()
         .to_string(),
       format!("run `{fourth}` has no checkpoint"),
     );
 
-    orchestrator.rewind(fourth, false).await.unwrap();
+    orchestrator
+      .rewind(CommandId::generate(), fourth, false)
+      .await
+      .unwrap();
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
@@ -7462,6 +7500,63 @@ mod tests {
       .unwrap();
 
     fixture.wait(|_| references().is_empty()).await;
+  }
+
+  #[tokio::test]
+  async fn rewind_race() {
+    let fixture = Fixture::new(Timing {
+      backoff: Duration::from_millis(1),
+      ..Timing::default()
+    });
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, run) = delegation(&fixture, "foo", "tool").await;
+
+    fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await;
+
+    let worktree = orchestrator.thread(thread).unwrap().worktree;
+
+    assert!(worktree.join("foo").exists());
+
+    let (rewound, queued) = tokio::join!(
+      orchestrator.rewind(CommandId::generate(), run, true),
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "foo".into(),
+        Vec::new(),
+        false,
+      ),
+    );
+
+    rewound.unwrap();
+
+    let queued = queued.unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&queued].state.is_active())
+      .await;
+
+    assert!(!worktree.join("foo").exists());
+
+    std::fs::remove_dir_all(&worktree).unwrap();
+
+    assert_eq!(
+      orchestrator
+        .rewind(CommandId::generate(), queued, true)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!(
+        "failed to rewind the files: `git read-tree --reset -u {}` failed: \
+         fatal: cannot change to '{worktree}': No such file or directory",
+        state.runs()[&queued].checkpoint.as_ref().unwrap(),
+      ),
+    );
   }
 
   #[tokio::test]
@@ -7483,7 +7578,7 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .rewind(run, true)
+        .rewind(CommandId::generate(), run, true)
         .await
         .unwrap_err()
         .to_string(),

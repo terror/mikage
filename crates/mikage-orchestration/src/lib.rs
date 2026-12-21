@@ -45,7 +45,7 @@ use {
   },
   strum::VariantNames,
   tokio::{
-    sync::{Notify, broadcast, mpsc, watch},
+    sync::{Notify, broadcast, mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
   },
 };

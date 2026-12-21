@@ -860,6 +860,10 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       worktree: "/bar".into(),
     },
     Effect::RemoveWorktree { thread },
+    Effect::Rewind {
+      checkpoint: Some("foo".into()),
+      thread,
+    },
     Effect::StartTurn {
       harness: "foo".parse().unwrap(),
       run: id(1),

@@ -55,6 +55,7 @@ impl Store {
 
     Ok(Some(Claim {
       attempts: entry.attempts,
+      command: entry.command,
       effect: entry.effect,
       id: EffectId(id),
     }))

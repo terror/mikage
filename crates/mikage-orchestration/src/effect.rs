@@ -35,6 +35,11 @@ pub(crate) enum Effect {
   RemoveWorktree {
     thread: ThreadId,
   },
+  Rewind {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    checkpoint: Option<String>,
+    thread: ThreadId,
+  },
   StartTurn {
     harness: HarnessName,
     run: RunId,
@@ -80,6 +85,7 @@ impl Effect {
       Self::CloseThread { .. }
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
+      | Self::Rewind { .. }
       | Self::Summarize { .. }
       | Self::Title { .. } => Vec::new(),
       Self::StartTurn { run, .. } => vec![Event::RunFailed {
@@ -98,6 +104,7 @@ impl Effect {
       | Self::Commit { .. }
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
+      | Self::Rewind { .. }
       | Self::StartTurn { .. } => Some(self.thread()),
       Self::Summarize { .. } | Self::Title { .. } => None,
     }
@@ -108,7 +115,8 @@ impl Effect {
       Self::AddWorktree { .. }
       | Self::CleanWorktree { .. }
       | Self::DeleteWorktree { .. }
-      | Self::RemoveWorktree { .. } => true,
+      | Self::RemoveWorktree { .. }
+      | Self::Rewind { .. } => true,
       Self::CloseThread { .. }
       | Self::Commit { .. }
       | Self::StartTurn { .. }
@@ -125,6 +133,7 @@ impl Effect {
       | Self::Commit { thread, .. }
       | Self::DeleteWorktree { thread, .. }
       | Self::RemoveWorktree { thread }
+      | Self::Rewind { thread, .. }
       | Self::StartTurn { thread, .. }
       | Self::Summarize { thread, .. }
       | Self::Title { thread, .. } => *thread,
