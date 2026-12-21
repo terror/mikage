@@ -2678,14 +2678,19 @@ Coverage:
 
 - `crates/mikage-tools/src/list_threads.rs::list`
 
-**`mcp.triage_thread`** Tool: archive, snooze, wake or delete a thread.
+**`mcp.triage_thread`** Tool: archive, settle, snooze, wake or delete a
+thread.
 
 Behaviour: arguments `thread_id` (a thread in the caller's project, else
-`` no thread or task `ID` ``), `action` (`archive`, `unarchive`, `snooze`,
-`wake` or `delete`) and, for `snooze`, `minutes` or `until` (RFC 3339),
-else indefinitely. Runs `thread.archive`, `thread.snooze` or
-`thread.delete` and returns `action`, `thread_id` and, when snoozed,
-`snoozed_until`. Annotated as destructive. `list_threads` leaves archived
+`` no thread or task `ID` ``), `action` (`archive`, `unarchive`, `settle`,
+`snooze`, `wake` or `delete`) and, for `snooze`, `minutes` or `until`
+(RFC 3339), else indefinitely. Runs `thread.archive`, `thread.close`,
+`thread.snooze` or `thread.delete` and returns `action`, `thread_id` and,
+when snoozed, `snoozed_until`. Settling the caller's own thread cannot end
+the turn that asks for it, so it queues a `close-thread` effect on the
+thread's lane instead: once no run on the thread is running, it closes the
+thread if it is still open (`thread.close`). The effect is in the outbox, so
+it survives a restart. Annotated as destructive. `list_threads` leaves archived
 threads out of `open` and `closed`; `state` `archived` lists them.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given

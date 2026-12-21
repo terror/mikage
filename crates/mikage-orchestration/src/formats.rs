@@ -717,6 +717,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       checkpoint: Some("bar".into()),
       thread,
     },
+    Effect::CloseThread { thread },
     Effect::Commit {
       message: Some("foo".into()),
       pr: false,

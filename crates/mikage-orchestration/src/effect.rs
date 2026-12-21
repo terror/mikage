@@ -11,6 +11,9 @@ pub(crate) enum Effect {
     checkpoint: Option<String>,
     thread: ThreadId,
   },
+  CloseThread {
+    thread: ThreadId,
+  },
   Commit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     message: Option<String>,
@@ -55,7 +58,8 @@ impl Effect {
         message: message.into(),
         thread: *thread,
       }],
-      Self::DeleteWorktree { .. }
+      Self::CloseThread { .. }
+      | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
       | Self::Summarize { .. }
       | Self::Title { .. } => Vec::new(),
@@ -70,6 +74,7 @@ impl Effect {
   pub(crate) fn lane(&self) -> Option<ThreadId> {
     match self {
       Self::AddWorktree { .. }
+      | Self::CloseThread { .. }
       | Self::Commit { .. }
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
@@ -83,7 +88,8 @@ impl Effect {
       Self::AddWorktree { .. }
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. } => true,
-      Self::Commit { .. }
+      Self::CloseThread { .. }
+      | Self::Commit { .. }
       | Self::StartTurn { .. }
       | Self::Summarize { .. }
       | Self::Title { .. } => false,
@@ -93,6 +99,7 @@ impl Effect {
   pub(crate) fn thread(&self) -> ThreadId {
     match self {
       Self::AddWorktree { thread, .. }
+      | Self::CloseThread { thread }
       | Self::Commit { thread, .. }
       | Self::DeleteWorktree { thread, .. }
       | Self::RemoveWorktree { thread }
