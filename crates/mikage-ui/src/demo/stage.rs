@@ -17,12 +17,7 @@ pub(crate) struct Stage {
 
 impl Stage {
   fn active(&self, thread: ThreadId) -> Option<RunId> {
-    self
-      .model
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-      .map(|(id, _)| *id)
+    self.model.running(thread).map(|(id, _)| id)
   }
 
   pub(crate) fn advance(&mut self, run: RunId) -> Option<Wake> {
@@ -402,18 +397,7 @@ impl Stage {
       return;
     };
 
-    let Some(run) = run.or_else(|| {
-      self
-        .model
-        .runs()
-        .iter()
-        .rfind(|(_, candidate)| {
-          candidate.thread == thread
-            && !candidate.rewound
-            && !candidate.state.is_active()
-        })
-        .map(|(id, _)| *id)
-    }) else {
+    let Some(run) = run.or_else(|| self.model.forkable(thread)) else {
       return;
     };
 
@@ -796,13 +780,8 @@ impl Stage {
 
     let mut diffs = Vec::new();
 
-    for (id, _) in self
-      .model
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.thread == thread && !run.rewound)
-    {
-      Self::merge(&mut diffs, self.turns.get(id).cloned().unwrap_or_default());
+    for (id, _) in self.model.runs_of(thread).filter(|(_, run)| !run.rewound) {
+      Self::merge(&mut diffs, self.turns.get(&id).cloned().unwrap_or_default());
     }
 
     let changed = Event::WorktreeChanged {
@@ -817,14 +796,7 @@ impl Stage {
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
-    self
-      .model
-      .runs()
-      .iter()
-      .find(|(_, run)| {
-        run.session == Some(session) && run.state == RunState::Running
-      })
-      .map(|(id, _)| *id)
+    self.model.session_run(session).map(|(id, _)| id)
   }
 
   fn schedule_thread(
@@ -1058,7 +1030,7 @@ impl Stage {
 
     let untitled = self.model.threads().get(&thread)?.title
       == PromptText::title(&text)
-      && !self.model.runs().values().any(|run| run.thread == thread);
+      && self.model.runs_of(thread).next().is_none();
 
     let script = if let Some(request) = AutomationDraft::request(&text) {
       script::setup(request)
@@ -1389,13 +1361,7 @@ mod tests {
   fn rewind() {
     let (mut stage, _receiver, thread) = seeded();
 
-    let run = *stage
-      .model
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread)
-      .unwrap()
-      .0;
+    let run = stage.model.runs_of(thread).next().unwrap().0;
 
     assert_ne!(stage.model.threads()[&thread].changes, []);
 
@@ -1492,12 +1458,9 @@ mod tests {
     let waiting = |stage: &Stage| {
       stage
         .model
-        .runs()
-        .iter()
-        .filter(|(_, run)| {
-          run.thread == thread && run.state == RunState::Queued
-        })
-        .map(|(id, _)| *id)
+        .runs_of(thread)
+        .filter(|(_, run)| run.state == RunState::Queued)
+        .map(|(id, _)| id)
         .collect::<Vec<RunId>>()
     };
 

@@ -17,7 +17,7 @@ impl Status {
       return Self::NeedsYou;
     }
 
-    let Some((_, last)) = s.last_run(thread) else {
+    let Some((_, last)) = s.model.last_run(thread) else {
       return Self::Idle;
     };
 

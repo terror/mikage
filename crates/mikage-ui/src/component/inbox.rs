@@ -23,7 +23,8 @@ fn ago(elapsed: i64) -> String {
 }
 
 pub(crate) fn fresh(s: &State, thread: ThreadId, now: i64) -> bool {
-  s.last_run(thread)
+  s.model
+    .last_run(thread)
     .and_then(|(run, _)| s.timings.get(&run))
     .and_then(|timing| timing.ended)
     .is_none_or(|ended| now - ended < DAY)
@@ -82,7 +83,7 @@ fn item(
         .min_w(0.0),
     );
 
-  let run = s.last_run(thread);
+  let run = s.model.last_run(thread);
 
   let (step, time) = match status {
     Status::NeedsYou => {

@@ -93,14 +93,7 @@ impl Orchestrator {
   }
 
   fn active(&self, thread: ThreadId) -> Option<RunId> {
-    self
-      .0
-      .state
-      .borrow()
-      .runs()
-      .iter()
-      .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
-      .map(|(id, _)| *id)
+    self.0.state.borrow().running(thread).map(|(id, _)| id)
   }
 
   async fn add_worktree(
@@ -365,10 +358,9 @@ impl Orchestrator {
         .0
         .state
         .borrow()
-        .runs()
-        .iter()
-        .filter(|(_, run)| run.thread == child && run.state.is_active())
-        .map(|(id, _)| *id)
+        .runs_of(child)
+        .filter(|(_, run)| run.state.is_active())
+        .map(|(id, _)| id)
         .collect::<Vec<RunId>>();
 
       for run in runs {
@@ -1123,11 +1115,7 @@ impl Orchestrator {
     let (project, worktree, depth, running, parent_run, mode) = {
       let state = self.0.state.borrow();
 
-      let parent_run = state
-        .runs()
-        .iter()
-        .find(|(_, run)| run.thread == parent && run.state == RunState::Running)
-        .map(|(id, _)| *id);
+      let parent_run = state.running(parent).map(|(id, _)| id);
 
       let thread = state
         .threads()
@@ -1790,18 +1778,12 @@ impl Orchestrator {
 
       let thread = state.threads().get(&id).cloned();
 
-      let runs = state
-        .runs()
-        .iter()
-        .filter(|(_, run)| run.thread == id)
-        .collect::<Vec<(&RunId, &Run)>>();
-
       (
         state
           .settings()
           .rules(thread.as_ref().map(|thread| thread.project)),
         thread,
-        runs.iter().any(|(_, run)| run.state.is_active())
+        state.active(id)
           || state.sessions().values().any(|session| {
             session.thread == id && session.state == SessionState::Running
           }),
@@ -1809,12 +1791,7 @@ impl Orchestrator {
           .threads()
           .iter()
           .any(|(other, found)| *other != id && found.worktree == path),
-        runs
-          .iter()
-          .filter_map(|(run, _)| run.unix_ms())
-          .chain(id.unix_ms())
-          .max()
-          .map(Timestamp::from),
+        state.active_at(id).map(Timestamp::from),
       )
     };
 
@@ -2174,14 +2151,7 @@ impl Orchestrator {
       let run = match run {
         Some(run) => run,
         None => state
-          .runs()
-          .iter()
-          .rfind(|(_, candidate)| {
-            candidate.thread == thread
-              && !candidate.rewound
-              && !candidate.state.is_active()
-          })
-          .map(|(id, _)| *id)
+          .forkable(thread)
           .context(error::NothingToFork { id: thread })?,
       };
 
@@ -2348,12 +2318,7 @@ impl Orchestrator {
       .0
       .state
       .subscribe()
-      .wait_for(|state| {
-        state
-          .runs()
-          .values()
-          .all(|run| run.thread != thread || run.state != RunState::Running)
-      })
+      .wait_for(|state| state.running(thread).is_none())
       .await
       .ok();
   }
@@ -2814,10 +2779,8 @@ impl Orchestrator {
       .0
       .state
       .borrow()
-      .runs()
-      .values()
-      .filter(|run| run.thread == id)
-      .map(|run| format!("USER: {}", run.prompt))
+      .runs_of(id)
+      .map(|(_, run)| format!("USER: {}", run.prompt))
       .collect::<Vec<String>>()
       .join("\n\n")
   }
@@ -3546,10 +3509,8 @@ impl Orchestrator {
 
       let worktree = &state.threads()[&thread].worktree;
 
-      let shared = state.runs().values().any(|other| {
-        other.thread != thread
-          && other.state.is_active()
-          && state.threads()[&other.thread].worktree == *worktree
+      let shared = state.threads().iter().any(|(id, other)| {
+        *id != thread && other.worktree == *worktree && state.active(*id)
       });
 
       ensure! {
@@ -3603,16 +3564,7 @@ impl Orchestrator {
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
-    self
-      .0
-      .state
-      .borrow()
-      .runs()
-      .iter()
-      .find(|(_, run)| {
-        run.session == Some(session) && run.state == RunState::Running
-      })
-      .map(|(id, _)| *id)
+    self.0.state.borrow().session_run(session).map(|(id, _)| id)
   }
 
   fn running_sessions(&self, thread: ThreadId) -> Vec<SessionId> {
@@ -4797,7 +4749,7 @@ impl Orchestrator {
     state.threads().get(&id).is_some_and(|thread| {
       thread.title == PromptText::title(prompt)
         && state.settings().titles(Some(thread.project))
-    }) && !state.runs().values().any(|run| run.thread == id)
+    }) && state.runs_of(id).next().is_none()
   }
 
   fn upcoming(schedule: &Schedule) -> Result<Option<Timestamp>> {
@@ -4892,9 +4844,8 @@ impl Orchestrator {
       return false;
     };
 
-    self.0.state.borrow().runs().values().any(|run| {
-      run.thread == thread
-        && run.state == RunState::Queued
+    self.0.state.borrow().runs_of(thread).any(|(_, run)| {
+      run.state == RunState::Queued
         && run.origin == Origin::Automation { automation: id }
     })
   }
