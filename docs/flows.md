@@ -3283,6 +3283,10 @@ Behaviour:
 
 - Open root threads are ordered pinned first (`thread.pin`), then by most
   recent activity (`State::recent`), each followed by its children, indented.
+  Each thread is listed on its own shelf (open, snoozed or settled): a child
+  nests under its parent only when both are on the same shelf, and is
+  otherwise a root of its own shelf, so settling or snoozing a parent or a
+  child moves only that thread.
   By default (`State::rows`) pinned threads stay on top and the rest are
   grouped by project: a `project-ID` header (the project chip and name) per
   project, in the order of its most recent thread, with the scratch project's
@@ -3328,7 +3332,8 @@ Behaviour:
 
 Verify: UI script: create two threads, click `thread-ID`, read `crumb` in the
 tree. `--scene sidebar` and `--scene sidebar-flat` show the grouped and flat
-lists.
+lists; `--scene sidebar-settled` shows a parent with an open child in the list
+and a settled child on the `Settled` shelf.
 
 Coverage:
 
@@ -3344,7 +3349,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::nav`
 - `crates/mikage-ui/src/state.rs::pin` (pinned first)
 - `crates/mikage-ui/src/state.rs::rows` (groups, collapse, pinned on top, ⌘1
-  order, flat)
+  order, flat, each thread on its own shelf)
 - `crates/mikage-ui/src/view.rs::nav` (`project-ID`, `new-thread-ID`, the
   project menu)
 
@@ -3383,7 +3388,9 @@ tooltip `Settle thread`, after the snooze clock, in place of the row's time
 and status, in a slot as wide as the wider of the two, so the title truncates
 before it at rest and on hover; it, ⇧⌘S and the
 `Settle thread` action send `close-thread`, like `cli.thread-close`. The thread moves to the
-`Settled N` shelf. On a thread with uncommitted changes the button's label and
+`Settled N` shelf on its own: a settled child leaves its open parent, and a
+settled parent's open children stay in the list, under their project
+(`app.sidebar`). On a thread with uncommitted changes the button's label and
 tooltip read `Settle thread (keeps uncommitted changes)`. Sending from a
 settled thread's composer reopens it (`thread.close`) and moves it back out
 of the shelf.
@@ -3394,6 +3401,7 @@ Verify: UI script: send a prompt, wait for the answer, hover the row, click
 Coverage:
 
 - `tests/ui.rs::settle` (a thread with a live session)
+- `crates/mikage-ui/src/state.rs::rows` (a settled child or parent)
 
 **`app.sidebar.triage`** Snooze, archive and delete threads, with undo.
 
