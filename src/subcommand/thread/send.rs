@@ -3,11 +3,11 @@ use super::*;
 #[derive(Parser)]
 pub(crate) struct Send {
   #[arg(
-    help = "Attach the file at absolute <PATH>",
+    help = "Attach the file at <PATH>",
     long = "attach",
     value_name = "PATH"
   )]
-  attachments: Vec<Attachment>,
+  attachments: Vec<Utf8PathBuf>,
   #[arg(
     long,
     help = "Start a session with <HARNESS> if <THREAD> has none, instead of \
@@ -28,13 +28,19 @@ impl Send {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
+    let attachments = self
+      .attachments
+      .into_iter()
+      .map(|path| Ok(absolute(path)?.as_str().parse::<Attachment>()?))
+      .collect::<Result<Vec<Attachment>>>()?;
+
     let run = remote
       .client
       .send(
         self.thread,
         self.harness,
         &self.prompt,
-        self.attachments,
+        attachments,
         self.steer,
       )
       .await?;

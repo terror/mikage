@@ -724,7 +724,8 @@ Behaviour:
 - Queues PROMPT as a run in THREAD with harness NAME (default: the thread's
   harness, else the default harness, `settings.configure`; `run.send`) and prints the run id, or `{"run":"ID"}` with `--json`. It returns
   at once; use `cli.thread-watch` to follow the run.
-- Each `--attach PATH` (absolute) attaches that file to the run (`run.send`).
+- Each `--attach PATH` (a relative one from the current directory) attaches
+  that file to the run (`run.send`).
 - `--steer` steers the thread's running run with PROMPT, which runs next
   (`run.steer`).
 - Errors: ``error: thread `ID` not found`` and ``error: prompt is N
@@ -737,7 +738,7 @@ Verify: `RUN=$(t send $THREAD foo)`.
 Coverage:
 
 - `tests/thread.rs::lifecycle` (default harness; errors have none)
-- `tests/thread.rs::attach`
+- `tests/thread.rs::attach` (a relative path)
 
 **`cli.thread-watch`** `mikage thread watch [--json] THREAD`
 

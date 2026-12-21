@@ -3,6 +3,11 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
+  #[snafu(transparent)]
+  Attachment {
+    backtrace: Option<Backtrace>,
+    source: AttachmentError,
+  },
   #[snafu(display("automation `{id}` not found"))]
   AutomationNotFound {
     backtrace: Option<Backtrace>,

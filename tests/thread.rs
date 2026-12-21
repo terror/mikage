@@ -12,7 +12,7 @@ fn attach() {
 
   let attachment = attachment.to_str().unwrap();
 
-  server.thread(&["send", &thread, "link", "--attach", attachment]);
+  server.thread(&["send", &thread, "link", "--attach", "bar.rs"]);
 
   server.assert_show(
     &thread,
