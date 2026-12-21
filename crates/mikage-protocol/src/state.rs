@@ -260,9 +260,9 @@ impl State {
         pushed,
         thread,
       } => self.worktree_committed(commit, *pushed, *thread),
-      Event::WorktreeCommitting {
-        pr, push, thread, ..
-      } => self.worktree_committing(*pr, *push, *thread),
+      Event::WorktreeCommitting { thread, .. } => {
+        self.worktree_committing(*thread)
+      }
       Event::WorktreeFailed { message, thread } => {
         self.worktree_failed(message, *thread)
       }
@@ -1912,12 +1912,7 @@ impl State {
     Ok(())
   }
 
-  fn worktree_committing(
-    &mut self,
-    pr: bool,
-    push: bool,
-    id: ThreadId,
-  ) -> Result<(), StateError> {
+  fn worktree_committing(&mut self, id: ThreadId) -> Result<(), StateError> {
     let thread = self.open_thread(id)?;
 
     ensure! {
@@ -1932,8 +1927,6 @@ impl State {
 
     thread.commit = Some(CommitState::Committing {
       phase: CommitPhase::Committing,
-      pr,
-      push,
     });
 
     Ok(())

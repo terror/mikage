@@ -643,7 +643,7 @@ impl State {
     self.end_terminal(id)
   }
 
-  pub(crate) fn commit(&mut self, message: Option<String>, push: bool) {
+  pub(crate) fn commit(&mut self, message: Option<String>, publish: Publish) {
     let Some(thread) = self.thread() else {
       return;
     };
@@ -652,7 +652,7 @@ impl State {
 
     self.run(Command::Commit {
       message,
-      push,
+      publish,
       thread,
     });
   }
@@ -764,10 +764,10 @@ impl State {
     Some(completions.into_iter().map(Completion::Command).collect())
   }
 
-  pub(crate) fn compose_commit(&mut self, push: bool) {
+  pub(crate) fn compose_commit(&mut self, publish: Publish) {
     self.popover = Some(Popover::Commit {
       message: TextEdit::default(),
-      push,
+      publish,
     });
   }
 
@@ -2159,19 +2159,6 @@ impl State {
     projects
   }
 
-  pub(crate) fn pull_request(&mut self) {
-    let Some(thread) = self.thread() else {
-      return;
-    };
-
-    self.popover = None;
-
-    self.run(Command::OpenPullRequest {
-      message: None,
-      thread,
-    });
-  }
-
   pub(crate) fn question(&self) -> Option<(ApprovalId, &Approval)> {
     self
       .pending(self.attended()?)
@@ -3229,11 +3216,11 @@ impl State {
   }
 
   pub(crate) fn submit_commit(&mut self) {
-    let Some(Popover::Commit { message, push }) = &self.popover else {
+    let Some(Popover::Commit { message, publish }) = &self.popover else {
       return;
     };
 
-    self.commit(Some(message.text.clone()), *push);
+    self.commit(Some(message.text.clone()), *publish);
   }
 
   pub(crate) fn tab(&self, picker: &Picker) -> HarnessName {
@@ -4518,7 +4505,7 @@ pub(crate) mod tests {
       assert!(state.dialog.is_none());
     }
 
-    state.compose_commit(true);
+    state.compose_commit(Publish::Push);
 
     state.composer = TextEdit::new("foo");
 

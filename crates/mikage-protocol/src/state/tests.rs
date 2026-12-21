@@ -1924,8 +1924,7 @@ fn commit() {
 
   let committing = Event::WorktreeCommitting {
     message: None,
-    pr: true,
-    push: true,
+    publish: Publish::PullRequest,
     thread: ids.thread,
   };
 
@@ -1957,8 +1956,6 @@ fn commit() {
     state.threads()[&ids.thread].commit,
     Some(CommitState::Committing {
       phase: CommitPhase::Committing,
-      pr: true,
-      push: true,
     }),
   );
 
@@ -1973,8 +1970,6 @@ fn commit() {
     state.threads()[&ids.thread].commit,
     Some(CommitState::Committing {
       phase: CommitPhase::Opening,
-      pr: true,
-      push: true,
     }),
   );
 
@@ -2532,8 +2527,7 @@ fn errors() {
 
   let committing = Event::WorktreeCommitting {
     message: Some("foo".into()),
-    pr: false,
-    push: false,
+    publish: Publish::Commit,
     thread,
   };
 

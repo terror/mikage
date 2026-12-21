@@ -20,7 +20,7 @@ use {
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
     AttachmentError, Automation, AutomationId, AutomationSpec, Change, Command,
     CommitState, Cron, Definition, Event, Exposure, HEARTBEAT, HarnessName,
-    Item, Notification, Probe, Project, ProjectId, PromptText, Record,
+    Item, Notification, Probe, Project, ProjectId, PromptText, Publish, Record,
     Resolved, Run, RunId, RunState, Schedule, Scope, ServerMessage, SessionId,
     SettingKey, SettingValue, State, StateError, Tail, Thread, ThreadId,
     ThreadState, Timestamp, Update, UsageTotal,

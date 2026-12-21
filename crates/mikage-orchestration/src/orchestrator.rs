@@ -656,23 +656,22 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
     message: Option<&str>,
-    pr: bool,
-    push: bool,
+    publish: Publish,
   ) -> Result {
     let Thread { branch, remote, .. } = self.thread(thread)?;
 
     ensure! {
-      !pr || remote.is_some(),
+      publish != Publish::PullRequest || remote.is_some(),
       error::PullRequestNoRemote { id: thread },
     }
 
     ensure! {
-      !pr || branch.is_some(),
+      publish != Publish::PullRequest || branch.is_some(),
       error::PullRequestDetached { id: thread },
     }
 
     ensure! {
-      !push || remote.is_some(),
+      publish == Publish::Commit || remote.is_some(),
       error::NoRemote { id: thread },
     }
 
@@ -686,15 +685,13 @@ impl Orchestrator {
         command,
         &Effect::Commit {
           message: message.clone(),
-          pr,
-          push,
+          publish,
           thread,
         },
       )],
       events: vec![Event::WorktreeCommitting {
         message,
-        pr,
-        push,
+        publish,
         thread,
       }],
       receipt: Some(Receipt::new(command, &Response::Done)),
@@ -743,8 +740,7 @@ impl Orchestrator {
     id: ThreadId,
     thread: &Thread,
     message: Option<&str>,
-    pr: bool,
-    push: bool,
+    publish: Publish,
   ) -> Result<Vec<Event>> {
     let worktree = &thread.worktree;
 
@@ -758,7 +754,7 @@ impl Orchestrator {
       worktree,
     };
 
-    if pr {
+    if publish == Publish::PullRequest {
       let remote = remote
         .as_deref()
         .context(error::PullRequestNoRemote { id })?;
@@ -771,7 +767,7 @@ impl Orchestrator {
     let dirty = Repository::dirty(worktree).await?;
 
     ensure! {
-      dirty || pr,
+      dirty || publish == Publish::PullRequest,
       error::NothingToCommit { path: worktree },
     }
 
@@ -786,7 +782,7 @@ impl Orchestrator {
       Repository::head(worktree).await?
     };
 
-    if !push {
+    if publish == Publish::Commit {
       return Ok(vec![Event::WorktreeCommitted {
         commit,
         pushed: false,
@@ -801,7 +797,7 @@ impl Orchestrator {
 
       Repository::push(worktree, &remote, self.0.timing.network).await?;
 
-      if pr {
+      if publish == Publish::PullRequest {
         self.pull_request(id, thread, &github).await.map(Some)
       } else {
         Ok(None)
@@ -1373,16 +1369,10 @@ impl Orchestrator {
       }
       Command::Commit {
         message,
-        push,
+        publish,
         thread,
       } => {
-        self.commit_changes(
-          command,
-          thread,
-          message.as_deref(),
-          false,
-          push,
-        )?;
+        self.commit_changes(command, thread, message.as_deref(), publish)?;
         Ok(Response::Done)
       }
       Command::Configure {
@@ -1482,10 +1472,6 @@ impl Orchestrator {
       Command::OpenProject { root } => Ok(Response::ProjectOpened {
         project: self.open_project(&root).await?,
       }),
-      Command::OpenPullRequest { message, thread } => {
-        self.commit_changes(command, thread, message.as_deref(), true, true)?;
-        Ok(Response::Done)
-      }
       Command::OpenScratch => Ok(Response::ProjectOpened {
         project: self.open_scratch().await?,
       }),
@@ -1620,10 +1606,10 @@ impl Orchestrator {
         Ok(Vec::new())
       }
       Effect::Commit {
-        message, pr, push, ..
+        message, publish, ..
       } => {
         self
-          .commit_worktree(id, &thread, message.as_deref(), *pr, *push)
+          .commit_worktree(id, &thread, message.as_deref(), *publish)
           .await
       }
       Effect::RemoveWorktree { .. } => {
@@ -8248,12 +8234,12 @@ mod tests {
         .clone()
     };
 
-    let commit = |thread, message: Option<&str>, push| {
+    let commit = |thread, message: Option<&str>, publish| {
       orchestrator.execute(
         None,
         Command::Commit {
           message: message.map(str::to_owned),
-          push,
+          publish,
           thread,
         },
       )
@@ -8271,7 +8257,10 @@ mod tests {
     assert_eq!(branch, Some(format!("mikage/{local}")));
 
     assert_eq!(
-      commit(local, None, true).await.unwrap_err().to_string(),
+      commit(local, None, Publish::Push)
+        .await
+        .unwrap_err()
+        .to_string(),
       format!("thread `{local}` has no remote to push to"),
     );
 
@@ -8308,7 +8297,7 @@ mod tests {
     assert!(changes(local, 2).await);
 
     assert_eq!(
-      commit(local, Some(" baz "), false).await.unwrap(),
+      commit(local, Some(" baz "), Publish::Commit).await.unwrap(),
       Response::Done
     );
 
@@ -8326,7 +8315,7 @@ mod tests {
 
     assert_eq!(git(&worktree, &["log", "-1", "--format=%s"]), "baz");
 
-    commit(local, None, false).await.unwrap();
+    commit(local, None, Publish::Commit).await.unwrap();
 
     assert_eq!(
       committed(local).await.commit,
@@ -8363,7 +8352,7 @@ mod tests {
 
     std::fs::write(worktree.join("bar"), "bar\n").unwrap();
 
-    commit(pushed, None, true).await.unwrap();
+    commit(pushed, None, Publish::Push).await.unwrap();
 
     let thread = committed(pushed).await;
 
@@ -8407,7 +8396,7 @@ mod tests {
       }],
     );
 
-    commit(pushed, None, true).await.unwrap();
+    commit(pushed, None, Publish::Push).await.unwrap();
 
     let thread = committed(pushed).await;
 
@@ -11089,7 +11078,7 @@ mod tests {
         id,
         Command::Commit {
           message: None,
-          push: false,
+          publish: Publish::Commit,
           thread: id,
         },
       )
@@ -11154,8 +11143,9 @@ mod tests {
 
     for (command, expected) in [
       (
-        Command::OpenPullRequest {
+        Command::Commit {
           message: None,
+          publish: Publish::PullRequest,
           thread: id,
         },
         "`gh auth status` did not finish within 100ms",
@@ -11163,7 +11153,7 @@ mod tests {
       (
         Command::Commit {
           message: Some("foo".into()),
-          push: true,
+          publish: Publish::Push,
           thread: id,
         },
         "`git push` did not finish within 100ms",
@@ -11188,8 +11178,9 @@ mod tests {
 
     let (local, _) = open(&fixture, "foo").await;
 
-    let open_pull_request = |thread| Command::OpenPullRequest {
+    let open_pull_request = |thread| Command::Commit {
       message: None,
+      publish: Publish::PullRequest,
       thread,
     };
 

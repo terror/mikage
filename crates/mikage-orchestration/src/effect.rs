@@ -22,9 +22,8 @@ pub(crate) enum Effect {
   Commit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     message: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pr: bool,
-    push: bool,
+    #[serde(flatten)]
+    publish: Publish,
     thread: ThreadId,
   },
   DeleteWorktree {
@@ -182,8 +181,7 @@ mod tests {
     case(
       &Effect::Commit {
         message: Some("foo".into()),
-        pr: false,
-        push: false,
+        publish: Publish::Commit,
         thread,
       },
       false,

@@ -1873,13 +1873,13 @@ mod tests {
       Some("Not connected to the mikage server."),
     );
 
-    runtime.state.compose_commit(false);
+    runtime.state.compose_commit(Publish::Commit);
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
     assert!(runtime.state.popover.is_none());
 
-    runtime.state.compose_commit(true);
+    runtime.state.compose_commit(Publish::Push);
 
     runtime.state.submit_commit();
 

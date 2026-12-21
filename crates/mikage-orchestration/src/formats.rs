@@ -263,8 +263,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
     Event::WorktreeCommitting {
       message: Some("foo".into()),
-      pr: false,
-      push: true,
+      publish: Publish::Push,
       thread,
     },
     Event::WorktreeCommitted {
@@ -282,8 +281,7 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
     Event::WorktreeCommitting {
       message: None,
-      pr: true,
-      push: true,
+      publish: Publish::PullRequest,
       thread,
     },
     Event::WorktreeCommitPhase {
@@ -868,14 +866,12 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
     Effect::CloseThread { thread },
     Effect::Commit {
       message: Some("foo".into()),
-      pr: false,
-      push: true,
+      publish: Publish::Push,
       thread,
     },
     Effect::Commit {
       message: None,
-      pr: true,
-      push: true,
+      publish: Publish::PullRequest,
       thread,
     },
     Effect::DeleteWorktree {

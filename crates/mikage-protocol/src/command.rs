@@ -20,7 +20,8 @@ pub enum Command {
   Commit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     message: Option<String>,
-    push: bool,
+    #[serde(flatten)]
+    publish: Publish,
     thread: ThreadId,
   },
   Configure {
@@ -84,11 +85,6 @@ pub enum Command {
   },
   OpenProject {
     root: Utf8PathBuf,
-  },
-  OpenPullRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    message: Option<String>,
-    thread: ThreadId,
   },
   OpenScratch,
   PauseAutomation {

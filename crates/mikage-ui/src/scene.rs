@@ -528,7 +528,7 @@ pub(crate) fn automations_picker(s: &mut State) {
 
 pub(crate) fn commit(s: &mut State) {
   demo(s);
-  s.compose_commit(false);
+  s.compose_commit(Publish::Commit);
 }
 
 pub(crate) fn commit_generating(s: &mut State) {
@@ -539,8 +539,7 @@ pub(crate) fn commit_generating(s: &mut State) {
   for event in [
     Event::WorktreeCommitting {
       message: None,
-      pr: true,
-      push: true,
+      publish: Publish::PullRequest,
       thread,
     },
     Event::WorktreeCommitPhase {
@@ -993,8 +992,7 @@ pub(crate) fn pull_request(s: &mut State) {
   for event in [
     Event::WorktreeCommitting {
       message: None,
-      pr: true,
-      push: true,
+      publish: Publish::PullRequest,
       thread,
     },
     Event::PullRequestOpened {

@@ -156,16 +156,14 @@ impl Stage {
   fn commit(
     &mut self,
     message: Option<String>,
-    pr: bool,
-    push: bool,
+    publish: Publish,
     thread: ThreadId,
     now: i64,
   ) {
     let committing = self.emit(
       Event::WorktreeCommitting {
         message: message.filter(|message| !message.trim().is_empty()),
-        pr,
-        push,
+        publish,
         thread,
       },
       now,
@@ -178,13 +176,13 @@ impl Stage {
     self.emit(
       Event::WorktreeCommitted {
         commit: script::COMMIT.into(),
-        pushed: push,
+        pushed: publish != Publish::Commit,
         thread,
       },
       now,
     );
 
-    if pr {
+    if publish == Publish::PullRequest {
       self.emit(
         Event::PullRequestOpened {
           pull_request: script::pull_request(),
@@ -700,9 +698,9 @@ impl Stage {
       Command::CloseThread { thread } => self.close(thread, now),
       Command::Commit {
         message,
-        push,
+        publish,
         thread,
-      } => self.commit(message, false, push, thread, now),
+      } => self.commit(message, publish, thread, now),
       Command::Configure {
         option,
         thread,
@@ -747,9 +745,6 @@ impl Stage {
         if let Some(project) = self.open(root, now) {
           self.reply(command, Response::ProjectOpened { project });
         }
-      }
-      Command::OpenPullRequest { message, thread } => {
-        self.commit(message, true, true, thread, now);
       }
       Command::PauseAutomation { automation, paused } => {
         self.pause(automation, paused, now);
@@ -1473,7 +1468,7 @@ mod tests {
     assert_eq!(
       stage.handle(Request::Command(Command::Commit {
         message: None,
-        push: true,
+        publish: Publish::Push,
         thread,
       })),
       None,

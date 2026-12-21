@@ -298,9 +298,8 @@ pub enum Event {
   WorktreeCommitting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     message: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pr: bool,
-    push: bool,
+    #[serde(flatten)]
+    publish: Publish,
     thread: ThreadId,
   },
   WorktreeFailed {
