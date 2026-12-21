@@ -4054,6 +4054,13 @@ impl Orchestrator {
             self.record(&finished);
           }
         }
+        ProviderEvent::Used { run, usage } => {
+          self.record(&Event::UsageRecorded {
+            at: Timestamp::now(),
+            run,
+            usage,
+          });
+        }
       }
     }
 
@@ -4442,9 +4449,10 @@ mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
-      Capabilities, CommitState, ConfigOption, ConfigValue, Exposure, Fork,
-      Run, Scope, SettingValue, SlashCommand, StopReason, Support, ThreadState,
-      ToolCallStatus, ToolDetail, ToolKind,
+      Capabilities, CommitState, ConfigOption, ConfigValue, ContextWindow,
+      Cost, Exposure, Fork, Run, Scope, SettingValue, SlashCommand, StopReason,
+      Support, ThreadState, Tokens, ToolCallStatus, ToolDetail, ToolKind,
+      Usage,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -8856,6 +8864,51 @@ mod tests {
         hint: None,
         name: "foo".into(),
       }],
+    );
+  }
+
+  #[tokio::test]
+  async fn usage() {
+    let fixture = Fixture::default();
+
+    let (_, run) = delegation(&fixture, "foo", "usage 0.5").await;
+
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
+
+    assert_eq!(
+      state
+        .usage()
+        .iter()
+        .map(|entry| (
+          entry.harness.to_string(),
+          entry.run,
+          entry.usage.clone()
+        ))
+        .collect::<Vec<(String, RunId, Usage)>>(),
+      [(
+        "foo".into(),
+        run,
+        Usage {
+          context: Some(ContextWindow {
+            size: 200_000,
+            used: 53_000,
+          }),
+          cost: Some(Cost {
+            amount: 0.5,
+            currency: "USD".into(),
+          }),
+          model: Some("foo".into()),
+          tokens: Tokens {
+            cache_read: 8,
+            cache_write: 16,
+            input: 2,
+            output: 4,
+            reasoning: 0,
+          },
+        },
+      )],
     );
   }
 

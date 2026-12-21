@@ -39,7 +39,7 @@ impl Method for v1::NewSessionRequest {
 impl Method for v1::PromptRequest {
   const NAME: &'static str = AGENT_METHOD_NAMES.session_prompt;
 
-  type Response = v1::PromptResponse;
+  type Response = Answer;
 }
 
 impl Method for v1::SetSessionConfigOptionRequest {

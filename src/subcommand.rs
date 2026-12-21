@@ -8,6 +8,7 @@ mod run;
 mod serve;
 mod server_arguments;
 mod thread;
+mod usage;
 
 #[derive(Parser)]
 pub(crate) enum Subcommand {
@@ -25,6 +26,8 @@ pub(crate) enum Subcommand {
   Serve(serve::Serve),
   #[command(about = "Manage threads", name = "thread")]
   Thread(thread::Threads),
+  #[command(about = "Summarize harness-reported usage")]
+  Usage(usage::Usage),
 }
 
 impl Subcommand {
@@ -37,6 +40,7 @@ impl Subcommand {
       Self::Run(run) => run.run(data).await,
       Self::Serve(serve) => serve.run(data).await,
       Self::Thread(threads) => threads.run(data).await,
+      Self::Usage(usage) => usage.run(data).await,
     }
   }
 }

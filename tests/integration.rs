@@ -32,6 +32,7 @@ mod thread;
 mod tree;
 mod ui;
 mod ui_script;
+mod usage;
 
 fn scrub(mut value: Value, keys: &[&str]) -> Value {
   match &mut value {

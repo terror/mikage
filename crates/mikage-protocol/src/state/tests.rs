@@ -207,6 +207,22 @@ impl Ids {
       title: "bar".into(),
     }
   }
+
+  fn usage_recorded(&self, at: i64) -> Event {
+    Event::UsageRecorded {
+      at: Timestamp::from(at),
+      run: self.run,
+      usage: Usage {
+        context: None,
+        cost: None,
+        model: Some("foo".into()),
+        tokens: Tokens {
+          input: 1,
+          ..Tokens::default()
+        },
+      },
+    }
+  }
 }
 
 #[test]
@@ -415,6 +431,7 @@ fn apply() {
         },
       )]
       .into(),
+      usage: Vec::new(),
     },
   );
 }
@@ -1457,6 +1474,54 @@ fn unread() {
     .unwrap();
 
   assert_eq!(state.unread(ids.thread), None);
+}
+
+#[test]
+fn usage() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  for event in ids.session([
+    ids.run_started(),
+    ids.usage_recorded(3),
+    ids.usage_recorded(1),
+    ids.usage_recorded(2),
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  let entry = |at: i64| UsageEntry {
+    at: Timestamp::from(at),
+    harness: "bar".parse().unwrap(),
+    run: ids.run,
+    session: ids.session,
+    usage: Usage {
+      context: None,
+      cost: None,
+      model: Some("foo".into()),
+      tokens: Tokens {
+        input: 1,
+        ..Tokens::default()
+      },
+    },
+  };
+
+  assert_eq!(state.usage(), [entry(1), entry(2), entry(3)]);
+
+  assert_eq!(
+    state.usage_between(Timestamp::from(2), Timestamp::from(3)),
+    [entry(2)],
+  );
+
+  assert_rejected(
+    &ids.session([
+      ids.run_started(),
+      ids.run_completed(),
+      ids.usage_recorded(1),
+    ]),
+    &format!("run `{}` already finished", ids.run),
+  );
 }
 
 #[test]

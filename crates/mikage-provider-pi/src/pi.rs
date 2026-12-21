@@ -211,6 +211,7 @@ impl Pi {
               error,
               role: Role::Assistant,
               stop_reason: Some(PiStopReason::Error),
+              ..
             },
         } => {
           return error::ModelFailed {
@@ -668,5 +669,45 @@ mod tests {
       },
     )
     .await;
+  }
+
+  #[tokio::test]
+  async fn usage() {
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    let run = RunId::generate();
+
+    opened
+      .session
+      .start_turn(TurnInput::new(run, "usage"))
+      .unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::Used {
+        run,
+        usage: Usage {
+          context: None,
+          cost: Some(Cost {
+            amount: 0.5,
+            currency: "USD".into(),
+          }),
+          model: Some("foo".into()),
+          tokens: Tokens {
+            cache_read: 8,
+            cache_write: 16,
+            input: 2,
+            output: 4,
+            reasoning: 1,
+          },
+        },
+      },
+    );
   }
 }

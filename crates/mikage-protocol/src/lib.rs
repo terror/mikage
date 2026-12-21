@@ -11,7 +11,7 @@ use {
     collections::{BTreeMap, BTreeSet},
     fmt::{self, Display, Formatter},
     num::NonZeroU32,
-    ops::{Add, Range, Sub},
+    ops::{Add, AddAssign, Range, Sub},
     str::FromStr,
     time::{Duration, SystemTime, UNIX_EPOCH},
   },
@@ -31,10 +31,11 @@ pub use self::{
   capabilities::Capabilities, capability::Capability, change::Change,
   client_message::ClientMessage, command::Command, command_id::CommandId,
   commit_phase::CommitPhase, commit_state::CommitState,
-  config_option::ConfigOption, config_value::ConfigValue, cron::Cron,
-  cron_error::CronError, definition::Definition, diff_options::DiffOptions,
-  diff_scope::DiffScope, error_chain::ErrorChain, event::Event,
-  exposure::Exposure, file_change::FileChange, file_diff::FileDiff, fork::Fork,
+  config_option::ConfigOption, config_value::ConfigValue,
+  context_window::ContextWindow, cost::Cost, cron::Cron, cron_error::CronError,
+  definition::Definition, diff_options::DiffOptions, diff_scope::DiffScope,
+  error_chain::ErrorChain, event::Event, exposure::Exposure,
+  file_change::FileChange, file_diff::FileDiff, fork::Fork,
   harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, kind::Kind,
   notification::Notification, origin::Origin, pane::Pane,
@@ -52,10 +53,11 @@ pub use self::{
   stop_reason::StopReason, support::Support, tail::Tail, task::Task,
   task_id::TaskId, task_state::TaskState, thread::Thread, thread_id::ThreadId,
   thread_state::ThreadState, timestamp::Timestamp,
-  timestamp_error::TimestampError, tool_call_status::ToolCallStatus,
-  tool_content::ToolContent, tool_detail::ToolDetail, tool_kind::ToolKind,
-  transcript::Transcript, update::Update, workspace::Workspace,
-  worktree_state::WorktreeState,
+  timestamp_error::TimestampError, tokens::Tokens,
+  tool_call_status::ToolCallStatus, tool_content::ToolContent,
+  tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
+  update::Update, usage::Usage, usage_entry::UsageEntry,
+  usage_total::UsageTotal, workspace::Workspace, worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -85,6 +87,8 @@ mod commit_phase;
 mod commit_state;
 mod config_option;
 mod config_value;
+mod context_window;
+mod cost;
 mod cron;
 mod cron_error;
 mod definition;
@@ -148,12 +152,16 @@ mod thread_id;
 mod thread_state;
 mod timestamp;
 mod timestamp_error;
+mod tokens;
 mod tool_call_status;
 mod tool_content;
 mod tool_detail;
 mod tool_kind;
 mod transcript;
 mod update;
+mod usage;
+mod usage_entry;
+mod usage_total;
 mod workspace;
 mod worktree_state;
 

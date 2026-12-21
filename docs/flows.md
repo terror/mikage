@@ -98,6 +98,7 @@ word of the prompt picks what it does:
 | `crash` | message `bar`, then exits |
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
+| `usage [COST]` | reports context `53000` of `200000` and, with COST, a running session cost of COST USD, message `bar`, then `end_turn` with usage of 2 input, 4 output, 8 cache read and 16 cache write tokens (30 in all) for model `foo` |
 
 Run with the first argument `text`, it is a one-shot text command instead: it
 reads the prompt from stdin and prints `{"title":"Foo bar"}`, or
@@ -114,7 +115,10 @@ command lists, `set_model`, `abort` (settling aborted), `clear_queue` and
 `get_last_assistant_text` (the last text it streamed). A `prompt` of `ask`
 opens a `confirm` dialog; `error` and `length` end the assistant message
 with that stop reason (`error` with the message `bar`) and settle; `model`
-streams the current model id and settles; a `prompt` or `steer` of
+streams the current model id and settles; `usage` streams `bar`, ends the
+assistant message with the current model and usage of 2 input, 4 output,
+8 cache read, 16 cache write and 1 reasoning tokens costing 0.5, and
+settles; a `prompt` or `steer` of
 `wait` streams `wait` and holds, and anything else streams `bar` and settles. A `steer` is
 queued and read at once, with a `queue_update` for each.
 
@@ -1016,6 +1020,20 @@ Coverage:
   prompt)
 - `src/subcommand/run.rs::report` (the line printed when the run ends)
 
+**`cli.usage`** `mikage usage [--server ADDRESS] [--json]`
+
+Behaviour: prints one line per harness and model with all recorded usage
+(`run.usage`): `HARNESS  MODEL  TOKENS  COST`, the model `-` when unknown, the
+cost as `AMOUNT CURRENCY` per currency to two decimals, or `-` when the harness
+reported none. `--json` prints a list of `harness`, `model`, `cost` (a map from
+currency to amount), `tokens` by kind and `unpriced` (tokens with no reported
+cost).
+
+Verify: `mikage run 'usage 0.5'`, then `mikage usage` prints
+`claude-code  foo  30  0.50 USD`.
+
+Coverage: `tests/usage.rs::usage`
+
 **`cli.mcp-bridge`** `mikage mcp-bridge`
 
 Behaviour: serves the mikage MCP tools over stdin and stdout by proxying to
@@ -1815,6 +1833,44 @@ Coverage:
 - `crates/mikage-orchestration/src/summary_prompt.rs::render`
 - `crates/mikage-ui/src/component/part.rs::split`
 - `crates/mikage-ui/src/demo/stage.rs::script`
+
+**`run.usage`** Record the usage a harness reports for each run.
+
+Behaviour:
+
+- Usage is recorded only as the harness reports it; mikage prices nothing.
+  Each report is a `usage-recorded` event with the time, the run and its
+  usage: tokens by kind (uncached input, cache read, cache write, output, and
+  the reasoning part of output), the model when known, the cost and its
+  currency when reported, and the context window's used and total tokens.
+- ACP: the context comes from the last `usage_update` of the turn and the cost
+  from its `cost`, which agents report as the session's running total, so a
+  run's cost is the increase since the previous turn (the whole amount after a
+  restart or a change of currency). Tokens come from the prompt response's
+  `usage`, whose uncached input is `totalTokens` less output and cache tokens,
+  and the model from the response's `_meta.quota.model_usage` entry with the
+  most tokens. One report per turn, when anything was reported.
+- Pi: every assistant `message_end` is one report, with its model, tokens and
+  `cost.total` in US dollars; a cost of zero counts as unreported. Pi reports
+  no context window here.
+- `State::usage` keeps every report sorted by time, with the run's session
+  and harness, and keeps it when the thread is deleted; `State::usage_between`
+  returns a time window without a scan. A report for a run that is not running
+  is rejected.
+
+Verify: `mikage run 'usage 0.5'`, then `mikage usage` (`cli.usage`).
+
+Coverage:
+
+- `crates/mikage-protocol/src/state/tests.rs::usage`
+- `crates/mikage-protocol/src/usage_total.rs::add`
+- `crates/mikage-provider-acp/src/answer.rs::usage`
+- `crates/mikage-provider-acp/src/acp.rs::usage` (running cost, a reset, no
+  cost)
+- `crates/mikage-provider-pi/src/pi.rs::usage`
+- `crates/mikage-provider-pi/src/pi_usage.rs::usage` (a cost of zero)
+- `crates/mikage-orchestration/src/orchestrator.rs::usage`
+- `tests/usage.rs::usage`
 
 Harnesses and models
 --------------------

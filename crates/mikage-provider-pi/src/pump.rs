@@ -154,6 +154,21 @@ impl Pump {
   }
 
   fn message_end(&mut self, message: Message) {
+    if let (Some(run), Some(usage)) = (
+      self.current,
+      message
+        .usage
+        .and_then(|usage| serde_json::from_value::<PiUsage>(usage).ok()),
+    ) {
+      self
+        .events
+        .send(ProviderEvent::Used {
+          run,
+          usage: usage.usage(message.model),
+        })
+        .ok();
+    }
+
     match message.stop_reason {
       Some(PiStopReason::Error) => {
         self.failure = Some(message.error.unwrap_or_default());
