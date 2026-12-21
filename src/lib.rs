@@ -41,6 +41,7 @@ use {
     io::{self, Write},
     net::SocketAddr,
     num::NonZeroU32,
+    pin::pin,
     process::ExitCode,
     sync::Arc,
     time::Duration,

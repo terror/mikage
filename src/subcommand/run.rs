@@ -23,12 +23,15 @@ impl Run {
 
     let mut stdin = BufReader::new(tokio::io::stdin()).lines();
 
+    let mut interrupt = pin!(tokio::signal::ctrl_c());
+
     let mut pending = None::<(ApprovalId, bool, Vec<ApprovalOption>)>;
 
     loop {
       tokio::select! {
-        result = tokio::signal::ctrl_c() => {
+        result = &mut interrupt => {
           result.context(error::Signal)?;
+          interrupt.set(tokio::signal::ctrl_c());
           client.cancel(run).await?;
         }
         line = stdin.next_line(), if pending.is_some() => {
