@@ -8,10 +8,6 @@ pub struct Store {
 impl Store {
   pub const SCHEMA_VERSION: u64 = migrations::MIGRATIONS.len() as u64;
 
-  pub fn append(&mut self, at: Timestamp, event: Event) -> Result<Record> {
-    Ok(self.commit(at, Commit::new().event(event))?.remove(0))
-  }
-
   pub fn attempts(&self, command: CommandId) -> Result<Vec<u32>> {
     let transaction = self.database.begin_read()?;
 
@@ -65,6 +61,7 @@ impl Store {
     &mut self,
     at: Timestamp,
     commit: Commit,
+    durable: &State,
   ) -> Result<Vec<Record>> {
     if let Some(Receipt { command, .. }) = commit.receipt {
       ensure! {
@@ -73,18 +70,18 @@ impl Store {
       }
     }
 
-    if let Some((first, rest)) = commit.events.split_first() {
-      self.state.apply(first)?;
+    let result = commit
+      .events
+      .iter()
+      .try_for_each(|event| self.state.apply(event))
+      .map_err(Error::from)
+      .and_then(|()| self.write(at, commit));
 
-      for event in rest {
-        if let Err(error) = self.state.apply(event) {
-          self.reload();
-          return Err(error.into());
-        }
-      }
+    if result.is_err() {
+      self.state.clone_from(durable);
     }
 
-    self.write(at, commit).inspect_err(|_| self.reload())
+    result
   }
 
   fn enqueue(
@@ -273,11 +270,6 @@ impl Store {
     Ok(())
   }
 
-  fn reload(&mut self) {
-    self.state = Self::replay(&self.database)
-      .expect("failed to reload state after a failed commit");
-  }
-
   fn replay(database: &Database) -> Result<State> {
     let mut state = State::default();
 
@@ -430,6 +422,7 @@ mod tests {
               root: "/foo".into(),
             })
             .event(Event::ThreadClosed { id }),
+          &State::default()
         )
         .unwrap_err()
         .to_string(),
@@ -477,6 +470,7 @@ mod tests {
             root: "/foo".into(),
           })
           .enqueue(CommandId::generate(), ThreadId::generate(), &"foo"),
+        &State::default(),
       )
       .unwrap();
 
@@ -547,6 +541,7 @@ mod tests {
         Commit::new()
           .enqueue(command, foo, &"foo")
           .enqueue(command, foo, &"bar"),
+        &State::default(),
       )
       .unwrap();
 
@@ -554,6 +549,7 @@ mod tests {
       .commit(
         Timestamp::from(1),
         Commit::new().enqueue(command, ThreadId::generate(), &"baz"),
+        &State::default(),
       )
       .unwrap();
 
@@ -597,6 +593,7 @@ mod tests {
       .commit(
         Timestamp::from(6),
         Commit::new().settle(Settle::Done { id }),
+        &State::default(),
       )
       .unwrap();
 
@@ -619,6 +616,7 @@ mod tests {
       .commit(
         Timestamp::from(1),
         Commit::new().receipt(command, &Response::Done),
+        &State::default(),
       )
       .unwrap();
 
@@ -638,6 +636,7 @@ mod tests {
               root: "/foo".into(),
             })
             .receipt(command, &Response::Done),
+          &State::default(),
         )
         .unwrap_err()
         .to_string(),
@@ -663,7 +662,13 @@ mod tests {
       root: "/baz".into(),
     };
 
-    store.append(Timestamp::from(1), created.clone()).unwrap();
+    store
+      .commit(
+        Timestamp::from(1),
+        Commit::new().event(created.clone()),
+        &State::default(),
+      )
+      .unwrap();
 
     let second = Event::ProjectCreated {
       id: ProjectId::generate(),
@@ -671,7 +676,13 @@ mod tests {
       root: "/qux".into(),
     };
 
-    store.append(Timestamp::from(2), second.clone()).unwrap();
+    store
+      .commit(
+        Timestamp::from(2),
+        Commit::new().event(second.clone()),
+        &State::default(),
+      )
+      .unwrap();
 
     let state = store.state().clone();
 
