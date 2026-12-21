@@ -1934,10 +1934,13 @@ impl Orchestrator {
         .iter()
         .filter(|(_, task)| task.state == TaskState::Running)
         .filter_map(|(id, task)| {
-          let run = state.runs().get(&task.run)?;
+          let (_, run) = state.task_run(task)?;
 
           let ended = match &run.state {
-            RunState::Cancelled => TaskState::Cancelled,
+            RunState::Cancelled
+            | RunState::Completed {
+              stop_reason: StopReason::Cancelled,
+            } => TaskState::Cancelled,
             RunState::Completed { .. } => TaskState::Completed {
               result: Self::answer(run),
             },
@@ -4902,8 +4905,8 @@ mod tests {
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       Capabilities, Cleanup, CommitState, ConfigOption, ConfigValue,
       ContextWindow, Cost, Exposure, Fork, Quota, QuotaMeter, QuotaPool, Run,
-      Scope, SettingValue, SlashCommand, StopReason, Support, ThreadState,
-      Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
+      Scope, SettingValue, SlashCommand, Support, ThreadState, Tokens,
+      ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -8876,6 +8879,54 @@ mod tests {
     );
 
     assert!(state.threads()[&parent].worktree.exists());
+  }
+
+  #[tokio::test]
+  async fn delegate_follows_steer() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+
+    let running = async || {
+      let (task, child, run) = delegate(orchestrator, parent, "wait").unwrap();
+
+      fixture
+        .wait(|state| state.runs()[&run].state == RunState::Running)
+        .await;
+
+      (task, child, run)
+    };
+
+    let (steered, child, _) = running().await;
+
+    orchestrator
+      .message(CommandId::generate(), parent, child, "foo".into(), true)
+      .await
+      .unwrap();
+
+    let (stopped, _, run) = running().await;
+
+    orchestrator.stop(run).await.unwrap();
+
+    let state = fixture
+      .wait(|state| {
+        [steered, stopped]
+          .iter()
+          .all(|task| state.tasks()[task].state != TaskState::Running)
+      })
+      .await;
+
+    assert_eq!(
+      [steered, stopped].map(|task| state.tasks()[&task].state.clone()),
+      [
+        TaskState::Completed {
+          result: "bar".into(),
+        },
+        TaskState::Cancelled,
+      ],
+    );
   }
 
   #[tokio::test]

@@ -1288,6 +1288,20 @@ impl State {
     Ok(())
   }
 
+  #[must_use]
+  pub fn task_run(&self, task: &Task) -> Option<(RunId, &Run)> {
+    self
+      .runs
+      .range(task.run..)
+      .rfind(|(id, run)| {
+        **id == task.run
+          || (run.thread == task.child
+            && run.steer
+            && run.state != RunState::Cancelled)
+      })
+      .map(|(id, run)| (*id, run))
+  }
+
   pub fn tasks(&self) -> &BTreeMap<TaskId, Task> {
     &self.tasks
   }
