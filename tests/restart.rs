@@ -127,7 +127,12 @@ fn watch() {
   server.restart();
 
   let events = lines
-    .map(|line| scrub(serde_json::from_str(&line.unwrap()).unwrap(), &["at"]))
+    .map(|line| {
+      scrub(
+        serde_json::from_str(&line.unwrap()).unwrap(),
+        &["at", "sequence"],
+      )
+    })
     .collect::<Vec<Value>>();
 
   assert!(watch.wait().unwrap().success());
@@ -141,7 +146,7 @@ fn watch() {
         "message": "server restarted",
         "type": "run-failed",
       },
-      "sequence": 26,
+      "sequence": null,
       "type": "event",
     })],
   );

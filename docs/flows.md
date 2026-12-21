@@ -3185,8 +3185,10 @@ Verify: `cli.cleanup`.
 
 Coverage:
 
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (each keep
+  setting, a queued run, a running session, a shared worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (each rule,
-  each keep setting, open threads, a queued run)
+  open threads)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
   left by threads the log does not have)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
