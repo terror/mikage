@@ -89,9 +89,10 @@ fn body(
 }
 
 fn covered(s: &State) -> bool {
-  s.commit_push.is_some()
-    || s.palette.is_some()
-    || s.permissions == Visibility::Shown
+  matches!(
+    s.popover,
+    Some(Popover::Commit { .. } | Popover::Permissions)
+  ) || s.palette.is_some()
     || s.settings.is_some()
     || s.usage.is_some()
     || (s.narrow && s.sheet == Visibility::Shown)
@@ -128,23 +129,12 @@ fn divider(
 }
 
 fn escape(s: &mut State, now: i64) -> bool {
-  if s.picker {
-    s.picker = false;
-    return true;
-  }
-
   if s.narrow && s.sheet == Visibility::Shown {
     s.sheet = Visibility::Hidden;
     return true;
   }
 
-  if s.permissions == Visibility::Shown {
-    s.permissions = Visibility::Hidden;
-    return true;
-  }
-
-  if s.commit_push.is_some() {
-    s.commit_push = None;
+  if s.popover.take().is_some() {
     return true;
   }
 
@@ -285,7 +275,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   if mods.alt
     && !mods.cmd
-    && !s.picker
+    && s.picker().is_none()
     && let Some(index) = tx
       .key_base()
       .or_else(|| match &event.key {
@@ -321,20 +311,31 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let typing = tx.text_focused();
 
-  if s.picker && !mods.cmd {
-    let models = s.models();
+  if !mods.cmd
+    && let Some(picker) = s.picker()
+  {
+    let models = s.models(picker);
 
     let len = models.len();
 
     let chosen = models
-      .get(s.pick.get(&s.search.text).min(len.saturating_sub(1)))
+      .get(
+        picker
+          .pick
+          .get(&picker.search.text)
+          .min(len.saturating_sub(1)),
+      )
       .map(|(harness, option, value)| {
         ((*harness).clone(), option.id.clone(), value.value.clone())
       });
 
     match &event.key {
       Key::Down | Key::Up => {
-        s.pick.step(&s.search.text, len, event.key == Key::Down);
+        if let Some(picker) = s.picker_mut() {
+          picker
+            .pick
+            .step(&picker.search.text, len, event.key == Key::Down);
+        }
         return true;
       }
       Key::Enter => {
@@ -384,10 +385,14 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   match (&event.key, mods.cmd) {
     (Key::Backspace, true) => {
-      !typing && !s.picker && s.respond(ApprovalOptionKind::RejectOnce)
+      !typing
+        && s.picker().is_none()
+        && s.respond(ApprovalOptionKind::RejectOnce)
     }
     (Key::Enter, true) => {
-      !typing && !s.picker && s.respond(ApprovalOptionKind::AllowAlways)
+      !typing
+        && s.picker().is_none()
+        && s.respond(ApprovalOptionKind::AllowAlways)
     }
     (Key::Enter, false) => {
       let focused = s
@@ -977,10 +982,10 @@ mod tests {
     case(|_| {}, |state| state.settings.is_none());
     case(
       |state| {
-        state.permissions = Visibility::Shown;
+        state.popover = Some(Popover::Permissions);
         state.settings = None;
       },
-      |state| state.permissions == Visibility::Hidden,
+      |state| state.popover.is_none(),
     );
     case(
       |state| {
@@ -1023,7 +1028,7 @@ mod tests {
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
-    assert_eq!(runtime.state.permissions, Visibility::Hidden);
+    assert!(runtime.state.popover.is_none());
   }
 
   #[test]
@@ -1062,7 +1067,7 @@ mod tests {
 
     scene::picker(&mut state);
 
-    state.picker = false;
+    state.popover = None;
 
     let requests = state::tests::recorded(&mut state);
 
@@ -1076,7 +1081,7 @@ mod tests {
 
     runtime.state.settings = None;
 
-    runtime.state.picker = true;
+    runtime.state.popover = Some(Popover::Picker(Picker::default()));
 
     runtime.invalidate();
 
@@ -1090,7 +1095,7 @@ mod tests {
 
     runtime.state.settings = None;
 
-    runtime.state.picker = true;
+    runtime.state.popover = Some(Popover::Picker(Picker::default()));
 
     runtime.invalidate();
 
@@ -1102,7 +1107,7 @@ mod tests {
 
     assert_eq!(runtime.find("model-claude-code-sonnet-5"), None);
 
-    press(&mut runtime, State::MORE);
+    press(&mut runtime, Picker::MORE);
 
     assert_ne!(runtime.find("model-claude-code-sonnet-5"), None);
 
@@ -1137,7 +1142,7 @@ mod tests {
     assert_eq!(
       runtime
         .state
-        .models()
+        .models(runtime.state.picker().unwrap())
         .iter()
         .map(|(_, _, value)| value.value.as_str())
         .collect::<Vec<&str>>(),
@@ -1195,7 +1200,7 @@ mod tests {
 
     assert_eq!(runtime.find("picker-default"), None);
 
-    runtime.state.search = TextEdit::new("sonnet");
+    runtime.state.picker_mut().unwrap().search = TextEdit::new("sonnet");
 
     assert!(key(&mut runtime.state, Key::Enter, false, false));
 
@@ -1208,7 +1213,7 @@ mod tests {
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
-    assert!(!runtime.state.picker);
+    assert!(runtime.state.popover.is_none());
   }
 
   #[test]
@@ -1810,17 +1815,13 @@ mod tests {
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
-    assert_eq!(runtime.state.commit_push, None);
+    assert!(runtime.state.popover.is_none());
 
     runtime.state.compose_commit(true);
 
-    runtime.state.commit_message = TextEdit::new("foo");
-
     runtime.state.submit_commit();
 
-    assert_eq!(runtime.state.commit_push, None);
-
-    assert_eq!(runtime.state.commit_message.text, "");
+    assert!(runtime.state.popover.is_none());
   }
 
   fn page(state: &State) -> Option<Page> {
@@ -2002,7 +2003,7 @@ mod tests {
 
     scene::picker(&mut state);
 
-    state.picker = false;
+    state.popover = None;
 
     state.settings = Some(Pane::Threads);
 
@@ -2142,11 +2143,11 @@ mod tests {
 
     scene::demo(&mut state);
 
-    state.picker = true;
+    state.popover = Some(Popover::Picker(Picker::default()));
 
     assert!(key(&mut state, Key::Escape, false, false));
 
-    assert!(!state.picker);
+    assert!(state.popover.is_none());
 
     assert_eq!(state.error, None);
 

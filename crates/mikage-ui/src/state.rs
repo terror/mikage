@@ -25,8 +25,6 @@ pub(crate) struct State {
   pub(crate) checked: Option<i64>,
   pub(crate) cleanup_days: Option<TextEdit>,
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
-  pub(crate) commit_message: TextEdit,
-  pub(crate) commit_push: Option<bool>,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Option<Arc<dyn Remote>>,
@@ -62,19 +60,15 @@ pub(crate) struct State {
   pub(crate) model: mikage_protocol::State,
   pub(crate) narrow: bool,
   pub(crate) palette: Option<CommandPalette>,
-  pub(crate) permissions: Visibility,
-  pub(crate) pick: Highlight,
-  pub(crate) picker: bool,
+  pub(crate) popover: Option<Popover>,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) project_scope: Option<ProjectId>,
   pub(crate) provider: Option<HarnessName>,
-  pub(crate) rail: Rail,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
   pub(crate) scrolled: Live<f32>,
-  pub(crate) search: TextEdit,
   pub(crate) selection: Selection,
   pub(crate) send_key: SendKey,
   pub(crate) sender: mpsc::Sender<Message>,
@@ -105,8 +99,6 @@ impl State {
   const DEBOUNCE: i64 = 300;
 
   const LOST: &str = "Lost connection to the mikage server.";
-
-  pub(crate) const MORE: &str = "picker-more";
 
   const NEWER: &str = "The mikage server is a newer build than this app. \
                        Update the app to connect.";
@@ -507,8 +499,9 @@ impl State {
 
   pub(crate) fn browsing(
     &self,
+    picker: &Picker,
   ) -> (HarnessName, &[ConfigOption], BTreeMap<String, String>) {
-    let tab = self.tab();
+    let tab = self.tab(picker);
 
     if self.unready(&tab).is_some() {
       return (tab, &[], BTreeMap::new());
@@ -664,7 +657,7 @@ impl State {
       return;
     };
 
-    self.commit_push = None;
+    self.popover = None;
 
     self.request(Request::Commit {
       message,
@@ -781,8 +774,10 @@ impl State {
   }
 
   pub(crate) fn compose_commit(&mut self, push: bool) {
-    self.commit_push = Some(push);
-    self.commit_message = TextEdit::default();
+    self.popover = Some(Popover::Commit {
+      message: TextEdit::default(),
+      push,
+    });
   }
 
   pub(crate) fn configure(&mut self, option: String, value: String) {
@@ -1278,12 +1273,12 @@ impl State {
     }
   }
 
-  pub(crate) fn folds(&self) -> bool {
-    if !self.search.text.trim().is_empty() || self.rail == Rail::Favorites {
+  pub(crate) fn folds(&self, picker: &Picker) -> bool {
+    if !picker.search.text.trim().is_empty() || picker.rail == Rail::Favorites {
       return false;
     }
 
-    let models = self.listing();
+    let models = self.listing(picker);
 
     let len = models.len();
 
@@ -1489,14 +1484,17 @@ impl State {
     listed
   }
 
-  fn listing(&self) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
-    let query = self.search.text.trim();
+  fn listing(
+    &self,
+    picker: &Picker,
+  ) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
+    let query = picker.search.text.trim();
 
-    let tab = self.tab();
+    let tab = self.tab(picker);
 
     let fold = Fold::default();
 
-    let favorites = query.is_empty() && self.rail == Rail::Favorites;
+    let favorites = picker.favorites();
 
     let mut models = self
       .listed()
@@ -1621,10 +1619,11 @@ impl State {
 
   pub(crate) fn models(
     &self,
+    picker: &Picker,
   ) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
-    let models = self.listing();
+    let models = self.listing(picker);
 
-    if self.expanded.contains(Self::MORE) || !self.folds() {
+    if picker.more || !self.folds(picker) {
       return models;
     }
 
@@ -1657,8 +1656,6 @@ impl State {
       checked: None,
       cleanup_days: None,
       collapsed_projects: BTreeSet::new(),
-      commit_message: TextEdit::default(),
-      commit_push: None,
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: None,
@@ -1694,19 +1691,15 @@ impl State {
       model: mikage_protocol::State::default(),
       narrow: false,
       palette: None,
-      permissions: Visibility::Hidden,
-      pick: Highlight::default(),
-      picker: false,
+      popover: None,
       #[cfg(not(target_arch = "wasm32"))]
       preferences: None,
       project_scope: None,
       provider: None,
-      rail: Rail::Active,
       receiver,
       renaming: None,
       resizing: None,
       scrolled: Live::new(0.0),
-      search: TextEdit::default(),
       settled: Visibility::Hidden,
       selection: Selection::None,
       send_key: SendKey::Enter,
@@ -1964,6 +1957,20 @@ impl State {
     true
   }
 
+  pub(crate) fn picker(&self) -> Option<&Picker> {
+    match &self.popover {
+      Some(Popover::Picker(picker)) => Some(picker),
+      Some(Popover::Commit { .. } | Popover::Permissions) | None => None,
+    }
+  }
+
+  pub(crate) fn picker_mut(&mut self) -> Option<&mut Picker> {
+    match &mut self.popover {
+      Some(Popover::Picker(picker)) => Some(picker),
+      Some(Popover::Commit { .. } | Popover::Permissions) | None => None,
+    }
+  }
+
   pub(crate) fn pin(&mut self, thread: ThreadId) {
     let Some(pinned) = self
       .model
@@ -2155,7 +2162,7 @@ impl State {
       return;
     };
 
-    self.commit_push = None;
+    self.popover = None;
 
     self.request(Request::Pr {
       message: None,
@@ -2816,13 +2823,10 @@ impl State {
     }
 
     self.base = None;
-    self.commit_message = TextEdit::default();
-    self.commit_push = None;
     self.sheet = Visibility::Hidden;
     self.find = None;
     self.cursor = 0;
-    self.permissions = Visibility::Hidden;
-    self.picker = false;
+    self.popover = None;
 
     let draft = Draft {
       attachments: mem::take(&mut self.attachments),
@@ -3170,17 +3174,15 @@ impl State {
   }
 
   pub(crate) fn submit_commit(&mut self) {
-    let Some(push) = self.commit_push else {
+    let Some(Popover::Commit { message, push }) = &self.popover else {
       return;
     };
 
-    let message = mem::take(&mut self.commit_message).text.clone();
-
-    self.commit(Some(message), push);
+    self.commit(Some(message.text.clone()), *push);
   }
 
-  pub(crate) fn tab(&self) -> HarnessName {
-    match &self.rail {
+  pub(crate) fn tab(&self, picker: &Picker) -> HarnessName {
+    match &picker.rail {
       Rail::Harness(harness) => harness.clone(),
       Rail::Active | Rail::Favorites => self.active(),
     }
@@ -3305,17 +3307,13 @@ impl State {
   }
 
   pub(crate) fn toggle_picker(&mut self, tx: &mut Tx) {
-    if self.picker {
-      self.picker = false;
+    if self.picker().is_some() {
+      self.popover = None;
       tx.focus(self.field(), false);
       return;
     }
 
-    self.pick = Highlight::default();
-    self.picker = true;
-    self.search = TextEdit::default();
-    self.rail = Rail::Active;
-    self.expanded.remove(Self::MORE);
+    self.popover = Some(Popover::Picker(Picker::default()));
 
     tx.focus_when_shown("model-search", false);
   }
@@ -4443,9 +4441,7 @@ pub(crate) mod tests {
       assert!(state.dialog.is_none());
     }
 
-    state.commit_message = TextEdit::new("foo");
-
-    state.commit_push = Some(true);
+    state.compose_commit(true);
 
     state.composer = TextEdit::new("foo");
 
@@ -4459,9 +4455,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.selection, Selection::Thread(first));
 
-    assert_eq!(state.commit_push, None);
-
-    assert_eq!(state.commit_message.text, "");
+    assert!(state.popover.is_none());
 
     assert!(!state.drafts.contains_key(&Some(second)));
 
@@ -5979,10 +5973,13 @@ pub(crate) mod tests {
 
     state.config.insert("bar".into(), "baz".into());
 
-    state.rail = Rail::Harness(harness.clone());
+    let picker = Picker {
+      rail: Rail::Harness(harness.clone()),
+      ..Picker::default()
+    };
 
     assert_eq!(
-      state.browsing(),
+      state.browsing(&picker),
       (harness.clone(), [option("foo")].as_slice(), BTreeMap::new()),
     );
 
