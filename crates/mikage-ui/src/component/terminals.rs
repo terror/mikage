@@ -92,29 +92,6 @@ pub(crate) fn chord(event: &KeyEvent) -> bool {
     && matches!(event.key, Key::Command('c' | 'd' | 'n' | 'w'))
 }
 
-pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
-  let id = s.closing?;
-
-  s.drawer()?.terminal(id)?;
-
-  Some(dialog::confirm(
-    theme,
-    "close-terminal",
-    [dialog::CONFIRM, width],
-    (
-      &format!("Close terminal \u{201c}Terminal {id}\u{201d}?"),
-      "This stops the running process and clears its history.",
-      "Confirm",
-    ),
-    |s| s.closing = None,
-    |s, tx| {
-      if let Some(id) = s.confirm_close() {
-        focus(tx, id);
-      }
-    },
-  ))
-}
-
 pub(crate) fn drawer(
   s: &State,
   theme: &Theme,
@@ -211,7 +188,7 @@ pub(crate) fn drawer(
     .on_key(key)
 }
 
-fn focus(tx: &mut Tx, id: u32) {
+pub(crate) fn focus(tx: &mut Tx, id: u32) {
   tx.focus_when_shown(format!("terminal-{id}"), false);
 }
 

@@ -10,7 +10,6 @@ const STOP_TIMEOUT: i64 = 10_000;
 const UNTITLED: &str = "Thread title cannot be empty.";
 
 pub(crate) struct State {
-  pub(crate) adding: Option<AddProvider>,
   pub(crate) alerts: Vec<Alert>,
   pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
@@ -26,18 +25,16 @@ pub(crate) struct State {
   pub(crate) checked: Option<i64>,
   pub(crate) choice: Highlight,
   pub(crate) cleanup_days: Option<TextEdit>,
-  pub(crate) closing: Option<u32>,
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) commit_message: TextEdit,
   pub(crate) commit_push: Option<bool>,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
-  pub(crate) confirming: Option<(HarnessName, ProviderAction)>,
   pub(crate) connection: Option<Arc<dyn Remote>>,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: usize,
-  pub(crate) deleting: Option<ThreadId>,
   pub(crate) details: Visibility,
+  pub(crate) dialog: Option<Dialog>,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
   pub(crate) drafts: HashMap<Option<ThreadId>, Draft>,
@@ -77,10 +74,8 @@ pub(crate) struct State {
   pub(crate) query: TextEdit,
   pub(crate) rail: Rail,
   pub(crate) receiver: mpsc::Receiver<Message>,
-  pub(crate) removing: Option<ProjectId>,
   pub(crate) renaming: Option<(ThreadId, Place)>,
   pub(crate) resizing: Option<Divider>,
-  pub(crate) rewinding: Option<RunId>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) search: TextEdit,
   pub(crate) selection: Selection,
@@ -160,7 +155,7 @@ impl State {
   }
 
   pub(crate) fn add_back(&mut self) {
-    if let Some(adding) = &mut self.adding {
+    if let Some(Dialog::AddProvider(adding)) = &mut self.dialog {
       adding.instance.error = None;
 
       adding.step = match adding.step {
@@ -171,7 +166,7 @@ impl State {
   }
 
   pub(crate) fn add_next(&mut self) {
-    let Some(adding) = &self.adding else {
+    let Some(Dialog::AddProvider(adding)) = &self.dialog else {
       return;
     };
 
@@ -210,7 +205,7 @@ impl State {
 
         adding.step = AddStep::Identity;
 
-        self.adding = Some(adding);
+        self.dialog = Some(Dialog::AddProvider(adding));
       }
       AddStep::Identity => {
         let id = adding.id.text.trim().to_owned();
@@ -227,7 +222,7 @@ impl State {
           Ok(_) => None,
         };
 
-        if let Some(adding) = &mut self.adding {
+        if let Some(Dialog::AddProvider(adding)) = &mut self.dialog {
           adding.step = if error.is_some() {
             AddStep::Identity
           } else {
@@ -271,11 +266,11 @@ impl State {
           Ok(changes) => {
             self.provider = Some(template.name);
             self.instance = None;
-            self.adding = None;
+            self.dialog = None;
             self.configure_settings(changes);
           }
           Err(error) => {
-            if let Some(adding) = &mut self.adding {
+            if let Some(Dialog::AddProvider(adding)) = &mut self.dialog {
               adding.instance.error = Some(error);
             }
           }
@@ -287,7 +282,7 @@ impl State {
   pub(crate) fn add_provider(&mut self) {
     self.settings = Some(Pane::Providers);
 
-    self.adding = Some(AddProvider {
+    self.dialog = Some(Dialog::AddProvider(AddProvider {
       base: self
         .builtins
         .iter()
@@ -297,7 +292,18 @@ impl State {
         .or_else(|| self.builtins.first())
         .map(|info| info.name.clone()),
       ..AddProvider::default()
-    });
+    }));
+  }
+
+  pub(crate) fn adding_mut(&mut self) -> &mut AddProvider {
+    if !matches!(self.dialog, Some(Dialog::AddProvider(_))) {
+      self.dialog = Some(Dialog::AddProvider(AddProvider::default()));
+    }
+
+    match &mut self.dialog {
+      Some(Dialog::AddProvider(adding)) => adding,
+      _ => unreachable!("the dialog was just set"),
+    }
   }
 
   pub(crate) fn address(&self) -> String {
@@ -656,7 +662,7 @@ impl State {
 
   pub(crate) fn close_terminal(&mut self, id: u32) -> Option<u32> {
     if self.terminal_mut(id)?.busy() {
-      self.closing = Some(id);
+      self.dialog = Some(Dialog::Confirm(Confirm::CloseTerminal(id)));
       return None;
     }
 
@@ -817,22 +823,32 @@ impl State {
     }
   }
 
-  pub(crate) fn confirm_close(&mut self) -> Option<u32> {
-    let id = self.closing.take()?;
-    self.end_terminal(id)
-  }
+  pub(crate) fn confirm(&mut self, confirm: Confirm, tx: &mut Tx) {
+    self.dialog = None;
 
-  pub(crate) fn confirm_delete(&mut self) {
-    if let Some(thread) = self.deleting.take() {
-      self.request(Request::Delete(thread));
+    match confirm {
+      Confirm::CloseTerminal(id) => {
+        if let Some(id) = self.end_terminal(id) {
+          terminals::focus(tx, id);
+        }
+      }
+      Confirm::DeleteThread(thread) => {
+        self.request(Request::Delete(thread));
+      }
+      Confirm::Provider { action, harness } => {
+        self.confirm_provider(action, &harness);
+      }
+      Confirm::RemoveProject(project) => {
+        self.request(Request::Remove(project));
+      }
     }
   }
 
-  pub(crate) fn confirm_provider(&mut self) {
-    let Some((harness, action)) = self.confirming.take() else {
-      return;
-    };
-
+  fn confirm_provider(
+    &mut self,
+    action: ProviderAction,
+    harness: &HarnessName,
+  ) {
     let settings = self.model.settings();
 
     let scopes = match action {
@@ -853,7 +869,7 @@ impl State {
       .flat_map(|scope| {
         settings
           .values(scope)
-          .filter(|(key, _)| key.harness() == Some(&harness))
+          .filter(|(key, _)| key.harness() == Some(harness))
           .filter(|(key, _)| {
             action == ProviderAction::Remove
               || !matches!(key, SettingKey::Option { .. })
@@ -873,12 +889,6 @@ impl State {
     }
 
     self.configure_settings(changes);
-  }
-
-  pub(crate) fn confirm_remove(&mut self) {
-    if let Some(project) = self.removing.take() {
-      self.request(Request::Remove(project));
-    }
   }
 
   pub(crate) fn copied(&self, key: &str, now: i64) -> bool {
@@ -902,9 +912,7 @@ impl State {
   }
 
   fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
-    if self.deleting == Some(thread) {
-      self.deleting = None;
-    }
+    self.withdraw(&Confirm::DeleteThread(thread));
 
     self.drafts.remove(&Some(thread));
     self.drawers.remove(&thread);
@@ -1017,7 +1025,7 @@ impl State {
       return;
     }
 
-    self.rewinding = Some(run);
+    self.dialog = Some(Dialog::Rewind(run));
   }
 
   pub(crate) fn edit_instance(
@@ -1640,7 +1648,6 @@ impl State {
     let (sender, receiver) = mpsc::channel();
 
     Self {
-      adding: None,
       alerts: Vec::new(),
       appearance: Appearance::System,
       asked: HashMap::new(),
@@ -1656,17 +1663,15 @@ impl State {
       checked: None,
       choice: Highlight::default(),
       cleanup_days: None,
-      closing: None,
       collapsed_projects: BTreeSet::new(),
       commit_message: TextEdit::default(),
       commit_push: None,
       composer: TextEdit::default(),
       config: BTreeMap::new(),
-      confirming: None,
       connection: None,
       copied: None,
       cursor: 0,
-      deleting: None,
+      dialog: None,
       details: Visibility::Shown,
       diff: DiffPanel::default(),
       dismissed: None,
@@ -1707,10 +1712,8 @@ impl State {
       query: TextEdit::default(),
       rail: Rail::Active,
       receiver,
-      removing: None,
       renaming: None,
       resizing: None,
-      rewinding: None,
       scrolled: Live::new(0.0),
       search: TextEdit::default(),
       settled: Visibility::Hidden,
@@ -2019,13 +2022,13 @@ impl State {
       changed |= drawer.pump();
     }
 
-    if let Some(id) = self.closing
+    if let Some(Dialog::Confirm(Confirm::CloseTerminal(id))) = self.dialog
       && self
         .drawer()
         .and_then(|drawer| drawer.terminal(id))
         .is_none()
     {
-      self.closing = None;
+      self.dialog = None;
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -2446,9 +2449,7 @@ impl State {
   }
 
   fn removed(&mut self, project: ProjectId) {
-    if self.removing == Some(project) {
-      self.removing = None;
-    }
+    self.withdraw(&Confirm::RemoveProject(project));
 
     if self.project_scope == Some(project) {
       self.project_scope = None;
@@ -2629,10 +2630,8 @@ impl State {
     tx.scroll_center_unless_visible_in("transcript", Find::CURRENT);
   }
 
-  pub(crate) fn rewind(&mut self, files: bool, tx: &mut Tx) {
-    let Some(run) = self.rewinding.take() else {
-      return;
-    };
+  pub(crate) fn rewind(&mut self, run: RunId, files: bool, tx: &mut Tx) {
+    self.dialog = None;
 
     let Some(prompt) =
       self.model.runs().get(&run).map(|run| run.prompt.clone())
@@ -2803,11 +2802,16 @@ impl State {
   }
 
   pub(crate) fn select(&mut self, selection: Selection) {
+    if matches!(
+      self.dialog,
+      Some(Dialog::Confirm(Confirm::CloseTerminal(_)) | Dialog::Rewind(_))
+    ) {
+      self.dialog = None;
+    }
+
     self.base = None;
-    self.closing = None;
     self.commit_message = TextEdit::default();
     self.commit_push = None;
-    self.rewinding = None;
     self.sheet = Visibility::Hidden;
     self.find = None;
     self.cursor = 0;
@@ -3532,6 +3536,12 @@ impl State {
       .collect()
   }
 
+  fn withdraw(&mut self, confirm: &Confirm) {
+    if matches!(&self.dialog, Some(Dialog::Confirm(open)) if open == confirm) {
+      self.dialog = None;
+    }
+  }
+
   #[cfg(not(target_arch = "wasm32"))]
   fn write_drafts(&mut self, drafts: Drafts) {
     let Some((path, _)) = self.drafts_saved.take() else {
@@ -3585,6 +3595,7 @@ pub(crate) mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
     rune::{FileDialogError, FileDialogs},
+    std::assert_matches,
     tempfile::TempDir,
   };
 
@@ -4415,9 +4426,16 @@ pub(crate) mod tests {
       );
     };
 
-    state.select(Selection::Thread(second));
+    for dialog in [
+      Dialog::Confirm(Confirm::CloseTerminal(1)),
+      Dialog::Rewind(RunId::generate()),
+    ] {
+      state.dialog = Some(dialog);
 
-    state.closing = Some(1);
+      state.select(Selection::Thread(second));
+
+      assert!(state.dialog.is_none());
+    }
 
     state.commit_message = TextEdit::new("foo");
 
@@ -4425,23 +4443,17 @@ pub(crate) mod tests {
 
     state.composer = TextEdit::new("foo");
 
-    state.deleting = Some(second);
+    state.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(second)));
 
     state.drawers.insert(second, Drawer::default());
 
-    state.rewinding = Some(RunId::generate());
-
     delete(&mut state, second);
 
-    assert_eq!(
-      (state.deleting, state.selection),
-      (None, Selection::Thread(first)),
-    );
+    assert!(state.dialog.is_none());
 
-    assert_eq!(
-      (state.closing, state.commit_push, state.rewinding),
-      (None, None, None),
-    );
+    assert_eq!(state.selection, Selection::Thread(first));
+
+    assert_eq!(state.commit_push, None);
 
     assert_eq!(state.commit_message.text, "");
 
@@ -4524,7 +4536,7 @@ pub(crate) mod tests {
 
     state.edit(run);
 
-    assert_eq!(state.rewinding, None);
+    assert!(state.dialog.is_none());
 
     assert_eq!(state.error.take().as_deref(), Some(REWIND_BUSY));
 
@@ -4543,11 +4555,11 @@ pub(crate) mod tests {
 
     state.edit(run);
 
-    assert_eq!(state.rewinding, Some(run));
+    assert_matches!(state.dialog, Some(Dialog::Rewind(id)) if id == run);
 
-    state.rewind(true, &mut Tx::default());
+    state.rewind(run, true, &mut Tx::default());
 
-    assert_eq!(state.rewinding, None);
+    assert!(state.dialog.is_none());
 
     assert_eq!(state.composer.text, format!("{prompt}\n\nfoo"));
 
@@ -4663,7 +4675,7 @@ pub(crate) mod tests {
 
     state.add_next();
 
-    let adding = state.adding.as_mut().unwrap();
+    let adding = state.adding_mut();
 
     assert_eq!(
       (adding.id.text.as_str(), adding.instance.label.text.as_str()),
@@ -4674,7 +4686,7 @@ pub(crate) mod tests {
 
     state.add_next();
 
-    let adding = state.adding.as_mut().unwrap();
+    let adding = state.adding_mut();
 
     assert_eq!(
       (adding.step, adding.instance.error.as_deref()),
@@ -4693,7 +4705,7 @@ pub(crate) mod tests {
       change("harness.bar.enabled", Some(SettingValue::Bool(true))),
     ];
 
-    assert!(state.adding.is_none());
+    assert!(state.dialog.is_none());
 
     assert_eq!(
       std::mem::take(&mut *requests.lock().unwrap()),
@@ -4713,13 +4725,21 @@ pub(crate) mod tests {
 
     state.toggle_enabled(&"bar".parse().unwrap());
 
-    state.confirming = Some(("bar".parse().unwrap(), ProviderAction::Reset));
+    state.confirm(
+      Confirm::Provider {
+        action: ProviderAction::Reset,
+        harness: "bar".parse().unwrap(),
+      },
+      &mut Tx::default(),
+    );
 
-    state.confirm_provider();
-
-    state.confirming = Some(("bar".parse().unwrap(), ProviderAction::Remove));
-
-    state.confirm_provider();
+    state.confirm(
+      Confirm::Provider {
+        action: ProviderAction::Remove,
+        harness: "bar".parse().unwrap(),
+      },
+      &mut Tx::default(),
+    );
 
     assert_eq!(
       *requests.lock().unwrap(),

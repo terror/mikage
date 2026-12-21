@@ -4,9 +4,12 @@ const LOCAL: &str = "local";
 
 const WIDTH: f32 = 640.0;
 
-pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
-  let adding = s.adding.as_ref()?;
-
+pub(crate) fn adding(
+  s: &State,
+  theme: &Theme,
+  window: f32,
+  adding: &AddProvider,
+) -> El {
   let p = theme.palette;
 
   let steps = [
@@ -66,9 +69,7 @@ pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
         }))
     }));
 
-  let lens = provider::lens(|s: &mut State| {
-    &mut s.adding.get_or_insert_default().instance
-  });
+  let lens = provider::lens(|s: &mut State| &mut s.adding_mut().instance);
 
   let body = match adding.step {
     AddStep::Provider => providers(s, theme, adding),
@@ -85,9 +86,7 @@ pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
             "Label",
             &adding.instance.label,
             &adding.id.text,
-            |s: &mut State| {
-              &mut s.adding.get_or_insert_default().instance.label
-            },
+            |s: &mut State| &mut s.adding_mut().instance.label,
           ),
         ),
         provider::block(
@@ -101,7 +100,7 @@ pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
             "Instance ID",
             &adding.id,
             "e.g. my-agent",
-            |s: &mut State| &mut s.adding.get_or_insert_default().id,
+            |s: &mut State| &mut s.adding_mut().id,
           ),
         ),
       ],
@@ -136,7 +135,7 @@ pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
   let cancel = Button::new("add-provider-cancel", "Cancel")
     .variant(ButtonVariant::Quiet)
     .build(theme)
-    .on_press(|s: &mut State| s.adding = None);
+    .on_press(|s: &mut State| s.dialog = None);
 
   let back = (adding.step != AddStep::Provider).then(|| {
     Button::new("add-provider-back", "Back")
@@ -165,11 +164,10 @@ pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
       .w_full(),
     );
 
-  Some(dialog::dialog(
+  dialog::shell(
     theme,
     "add-provider",
-    [WIDTH, width],
-    |s| s.adding = None,
+    [WIDTH, window],
     col()
       .gap(space::SPACE_4)
       .child(heading)
@@ -177,7 +175,7 @@ pub(crate) fn adding(s: &State, theme: &Theme, width: f32) -> Option<El> {
       .child(body)
       .children(error),
     [cancel].into_iter().chain(back).chain([next]),
-  ))
+  )
 }
 
 fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
@@ -195,7 +193,7 @@ fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
         adding.base.as_ref() == Some(&name),
       )
       .on_press(move |s: &mut State| {
-        if let Some(adding) = &mut s.adding {
+        if let Some(Dialog::AddProvider(adding)) = &mut s.dialog {
           adding.base = Some(name.clone());
         }
       })
@@ -208,7 +206,7 @@ fn providers(s: &State, theme: &Theme, adding: &AddProvider) -> El {
       adding.base.is_none(),
     )
     .on_press(|s: &mut State| {
-      if let Some(adding) = &mut s.adding {
+      if let Some(Dialog::AddProvider(adding)) = &mut s.dialog {
         adding.base = None;
       }
     })])

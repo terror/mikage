@@ -461,7 +461,9 @@ fn project_menu(s: &State, id: ProjectId, press: PointerPress, tx: &mut Tx) {
           tx.copy(project.root.to_string());
         }
       }
-      Some("remove") => s.removing = Some(id),
+      Some("remove") => {
+        s.dialog = Some(Dialog::Confirm(Confirm::RemoveProject(id)));
+      }
       _ => {}
     },
   );

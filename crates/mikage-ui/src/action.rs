@@ -441,7 +441,11 @@ impl Action {
         };
         tx.copy(text);
       }
-      Self::DeleteThread => s.deleting = s.thread(),
+      Self::DeleteThread => {
+        s.dialog = s
+          .thread()
+          .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
+      }
       Self::FindInThread => s.open_find(tx),
       Self::ForkThread => {
         if let Some(thread) = s.thread() {
@@ -474,7 +478,10 @@ impl Action {
           s.pin(thread);
         }
       }
-      Self::RemoveProject => s.removing = Self::removal(s),
+      Self::RemoveProject => {
+        s.dialog = Self::removal(s)
+          .map(|project| Dialog::Confirm(Confirm::RemoveProject(project)));
+      }
       Self::Retry => {
         if let Some(run) = s.failed() {
           s.retry(run);
