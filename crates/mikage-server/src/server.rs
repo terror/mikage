@@ -56,8 +56,11 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{Event, HEARTBEAT, Hello, Record, WorktreeState},
-    tokio::{net::TcpStream, task::JoinHandle},
+    mikage_protocol::{
+      Command, CommandId, Event, HEARTBEAT, Hello, Record, ThreadState,
+      WorktreeState,
+    },
+    tokio::net::TcpStream,
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -144,6 +147,46 @@ mod tests {
       .await;
 
     running.await.unwrap().unwrap();
+  }
+
+  #[tokio::test]
+  async fn disconnect() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    orchestrator
+      .start_session(thread, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let (address, token, _) = server(&fixture).await;
+
+    let mut client = connect(address, &token).await;
+
+    client
+      .send(&ClientMessage::Command {
+        command: Command::CloseThread { thread },
+        id: 0,
+        request: None,
+      })
+      .await;
+
+    drop(client);
+
+    fixture
+      .wait(|state| state.threads()[&thread].state == ThreadState::Closed)
+      .await;
   }
 
   #[tokio::test(start_paused = true)]

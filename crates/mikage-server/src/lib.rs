@@ -7,8 +7,7 @@ use {
   },
   mikage_orchestration::{Notice, Orchestrator, Subscription},
   mikage_protocol::{
-    ClientMessage, Command, CommandId, ErrorChain, Hello, Response,
-    ServerMessage,
+    ClientMessage, ErrorChain, Hello, Response, ServerMessage,
   },
   snafu::{ResultExt, Snafu},
   std::{
@@ -27,7 +26,7 @@ use {
       Notify,
       mpsc::{self, error::TrySendError},
     },
-    task::JoinSet,
+    task::{JoinHandle, JoinSet},
   },
   tokio_tungstenite::{
     WebSocketStream,
