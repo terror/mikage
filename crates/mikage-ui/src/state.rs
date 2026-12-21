@@ -45,6 +45,7 @@ pub(crate) struct State {
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) drafts_unsaved: Option<(Drafts, i64)>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
+  pub(crate) drop_ring: Visibility,
   pub(crate) editor: usize,
   pub(crate) editors: Vec<Editor>,
   pub(crate) error: Option<String>,
@@ -358,13 +359,17 @@ impl State {
     }
   }
 
+  pub(crate) fn attach_paths(&mut self, paths: &[PathBuf]) {
+    self.attach(
+      paths
+        .iter()
+        .filter_map(|path| path.to_str()?.parse::<Attachment>().ok()),
+    );
+  }
+
   fn attached(&mut self, result: FileDialogFilesResult) {
     match result {
-      Ok(Some(paths)) => self.attach(
-        paths
-          .iter()
-          .filter_map(|path| path.to_str()?.parse::<Attachment>().ok()),
-      ),
+      Ok(Some(paths)) => self.attach_paths(&paths),
       Ok(None) => {}
       Err(error) => self.error = Some(error.to_string()),
     }
@@ -1663,6 +1668,7 @@ impl State {
       #[cfg(not(target_arch = "wasm32"))]
       drafts_unsaved: None,
       drawers: HashMap::new(),
+      drop_ring: Visibility::Hidden,
       editor: 0,
       editors: Editor::installed(),
       error: None,

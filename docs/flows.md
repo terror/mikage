@@ -3660,14 +3660,16 @@ Coverage:
 **`app.composer.attach`** Attach files to a prompt.
 
 Behaviour: `attach` (a paperclip at the bottom left of the card) opens the
-system's file picker, which allows several files. Each chosen file is listed
+system's file picker, which allows several files; files dropped on the card
+(`composer-card`, whose ring turns `focus` while they are over it) are
+attached the same way. Each chosen file is listed
 above the text (`attachment-N`: icon, name, directory, and a remove button
 `attachment-N/remove`); a file already attached is not added twice. Sending
 passes them as `send` attachments (`run.send`), and the user's message shows
 them as chips (`run-ID/attachments`). Attachments are paths on this machine,
 read by the server when the turn starts. A picker that cannot open shows its
 error in the banner. The browser demo has no file picker, so it shows no
-`attach` button.
+`attach` button and takes no drops.
 
 Verify: `--scene attachments`; or UI script: tap `attach`, answer the dialog
 with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
@@ -3675,7 +3677,8 @@ with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
 
 Coverage:
 
-- `tests/ui.rs::attach` (also Shift+Enter for a newline)
+- `tests/ui.rs::attach` (a picked and a dropped file, and Shift+Enter for a
+  newline)
 - `crates/mikage-ui/src/state.rs::attach`
 - `crates/mikage-ui/src/state.rs::attached` (picker errors)
 - `crates/mikage-ui/src/state.rs::native_file_dialogs` (the native picker is

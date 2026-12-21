@@ -13,12 +13,19 @@ fn attach() {
 
   let attachment = attachment.to_str().unwrap();
 
+  let dropped = server.repository.join("qux.rs");
+
+  fs::write(&dropped, "quux").unwrap();
+
+  let dropped = dropped.to_str().unwrap();
+
   server.ui(
     &UiScript::new()
       .tap(format!("thread-{thread}"))
       .wait(5)
       .tap("attach")
       .attach(attachment)
+      .drop_files("composer-card", dropped)
       .tap("composer")
       .text("link ")
       .shift("Enter")
@@ -30,7 +37,9 @@ fn attach() {
 
   server.assert_show(
     &thread,
-    &format!("> link \nqux\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n"),
+    &format!(
+      "> link \nqux\n+ {attachment}\n+ {dropped}\nfile://{attachment} file://{dropped}\n[EndTurn]\n"
+    ),
   );
 }
 

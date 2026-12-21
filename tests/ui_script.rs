@@ -51,6 +51,13 @@ impl UiScript {
     )
   }
 
+  pub(crate) fn drop_files(self, key: &str, path: &str) -> Self {
+    self.event(
+      Duration::ZERO,
+      json!({"drop_files": {"paths": [path], "key": key}}),
+    )
+  }
+
   pub(crate) fn duration(&self) -> Duration {
     self.clock + Self::TAIL
   }
