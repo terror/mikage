@@ -177,7 +177,8 @@ Rules
 -----
 
 - Never name the reference app, or people or projects whose style mikage
-  follows, in code, commits, PRs or docs.
+  follows, in code, commits, PRs or docs, except in the README's Prior Art
+  section.
 - Never edit `Cargo.toml` dependencies by hand; use `cargo add`.
 - Kill only processes you started, by the PID you captured.
 - Tests bind port 0 and use temporary data directories; never touch the real
