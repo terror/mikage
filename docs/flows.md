@@ -4803,6 +4803,7 @@ transcript shows only `baz` and `bar`, and `foo` is gone.
 Coverage:
 
 - `tests/ui.rs::rewind`
+- `crates/mikage-ui/src/demo/stage.rs::rewind` (the browser demo reverts files)
 - `crates/mikage-ui/src/state.rs::edit` (the draft is kept)
 
 **`app.fork`** Fork from a response.

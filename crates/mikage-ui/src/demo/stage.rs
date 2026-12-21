@@ -73,6 +73,7 @@ impl Stage {
             attachments: Vec::new(),
             text: automation.spec.prompt,
           },
+          Origin::Automation { automation: id },
           false,
           now,
         )?;
@@ -116,22 +117,7 @@ impl Stage {
 
     let session = data.session?;
 
-    let pending = self
-      .model
-      .pending_approvals()
-      .filter(|(_, approval)| approval.session == session)
-      .map(|(id, _)| *id)
-      .collect::<Vec<ApprovalId>>();
-
-    for id in pending {
-      self.emit(
-        Event::ApprovalExpired {
-          id,
-          reason: "run cancelled".into(),
-        },
-        now,
-      );
-    }
+    self.expire(session, "run cancelled", now);
 
     self.settle(run, now, |transcript| Event::RunCompleted {
       id: run,
@@ -147,23 +133,11 @@ impl Stage {
       return;
     };
 
-    let turn = self.turns.entry(run).or_default();
-
-    for diff in &diffs {
-      match turn.iter_mut().find(|current| current.path == diff.path) {
-        Some(current) => current.clone_from(diff),
-        None => turn.push(diff.clone()),
-      }
-    }
+    Self::merge(self.turns.entry(run).or_default(), diffs.clone());
 
     let current = self.diffs.entry(thread).or_default();
 
-    for diff in diffs {
-      match current.iter_mut().find(|current| current.path == diff.path) {
-        Some(current) => *current = diff,
-        None => current.push(diff),
-      }
-    }
+    Self::merge(current, diffs);
 
     let files = current.iter().map(FileDiff::change).collect();
 
@@ -215,7 +189,7 @@ impl Stage {
     }
   }
 
-  fn close(&mut self, thread: ThreadId, now: i64) {
+  fn clear(&mut self, thread: ThreadId, now: i64) {
     let queued = self
       .model
       .queue(thread)
@@ -225,6 +199,10 @@ impl Stage {
 
     for id in queued {
       self.emit(Event::RunCancelled { id }, now);
+    }
+
+    if let Some(run) = self.active(thread) {
+      self.cancel(run, now);
     }
 
     let sessions = self
@@ -240,6 +218,10 @@ impl Stage {
     for session in sessions {
       self.end(session, now);
     }
+  }
+
+  fn close(&mut self, thread: ThreadId, now: i64) {
+    self.clear(thread, now);
 
     self.emit(Event::ThreadClosed { id: thread }, now);
   }
@@ -318,23 +300,11 @@ impl Stage {
 
     self.outbox.send(Message::Select(Selection::Thread(thread)));
 
-    self.start(thread, harness, prompt, false, now)
+    self.start(thread, harness, prompt, Origin::User, false, now)
   }
 
   fn delete(&mut self, thread: ThreadId, now: i64) {
-    let sessions = self
-      .model
-      .sessions()
-      .iter()
-      .filter(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id)
-      .collect::<Vec<SessionId>>();
-
-    for id in sessions {
-      self.emit(Event::SessionEnded { id }, now);
-    }
+    self.clear(thread, now);
 
     self.emit(Event::ThreadDeleted { id: thread }, now);
   }
@@ -388,6 +358,8 @@ impl Stage {
   fn end(&mut self, session: SessionId, now: i64) -> Option<Wake> {
     let thread = self.model.sessions().get(&session)?.thread;
 
+    self.expire(session, "session ended", now);
+
     if let Some(run) = self.running(session) {
       self.settle(run, now, |transcript| Event::RunFailed {
         id: run,
@@ -399,6 +371,25 @@ impl Stage {
     self.emit(Event::SessionEnded { id: session }, now);
 
     self.promote(thread, now)
+  }
+
+  fn expire(&mut self, session: SessionId, reason: &str, now: i64) {
+    let pending = self
+      .model
+      .pending_approvals()
+      .filter(|(_, approval)| approval.session == session)
+      .map(|(id, _)| *id)
+      .collect::<Vec<ApprovalId>>();
+
+    for id in pending {
+      self.emit(
+        Event::ApprovalExpired {
+          id,
+          reason: reason.into(),
+        },
+        now,
+      );
+    }
   }
 
   fn files(&self, project: ProjectId, thread: Option<ThreadId>) {
@@ -516,7 +507,7 @@ impl Stage {
         return self.resolve(approval, response, now);
       }
       Request::Resume(thread) => return self.resume(thread, now),
-      Request::Rewind { run, .. } => self.rewind(run, now),
+      Request::Rewind { files, run } => self.rewind(files, run, now),
       Request::Scratch { select } => self.scratch(select, now),
       Request::Send {
         harness,
@@ -572,6 +563,15 @@ impl Stage {
     Some(thread)
   }
 
+  fn merge(current: &mut Vec<FileDiff>, diffs: Vec<FileDiff>) {
+    for diff in diffs {
+      match current.iter_mut().find(|current| current.path == diff.path) {
+        Some(current) => *current = diff,
+        None => current.push(diff),
+      }
+    }
+  }
+
   pub(crate) fn new(outbox: Outbox) -> Self {
     Self {
       diffs: HashMap::new(),
@@ -594,6 +594,18 @@ impl Stage {
   }
 
   fn open(&mut self, root: Utf8PathBuf, now: i64) {
+    let existing = self
+      .model
+      .projects()
+      .iter()
+      .find(|(_, project)| project.root == root)
+      .map(|(id, _)| *id);
+
+    if let Some(id) = existing {
+      self.outbox.send(Message::Select(Selection::Project(id)));
+      return;
+    }
+
     let id = ProjectId::generate();
 
     let name = root.file_name().unwrap_or(root.as_str()).to_owned();
@@ -773,10 +785,35 @@ impl Stage {
     self.promote(thread, now)
   }
 
-  fn rewind(&mut self, run: RunId, now: i64) {
-    if let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) {
-      self.emit(Event::ThreadRewound { run, thread }, now);
+  fn rewind(&mut self, files: bool, run: RunId, now: i64) {
+    let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
+      return;
+    };
+
+    if !self.emit(Event::ThreadRewound { run, thread }, now) || !files {
+      return;
     }
+
+    let mut diffs = Vec::new();
+
+    for (id, _) in self
+      .model
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.thread == thread && !run.rewound)
+    {
+      Self::merge(&mut diffs, self.turns.get(id).cloned().unwrap_or_default());
+    }
+
+    let changed = Event::WorktreeChanged {
+      files: diffs.iter().map(FileDiff::change).collect(),
+      thread,
+      uncommitted: !diffs.is_empty(),
+    };
+
+    self.diffs.insert(thread, diffs);
+
+    self.emit(changed, now);
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
@@ -863,7 +900,8 @@ impl Stage {
 
     self.reopen(thread, now);
 
-    let started = self.start(thread, harness, prompt, interrupt, now);
+    let started =
+      self.start(thread, harness, prompt, Origin::User, interrupt, now);
 
     let promoted = active.and_then(|run| self.cancel(run, now));
 
@@ -944,35 +982,22 @@ impl Stage {
       self.emit(change.into(), now);
     }
 
+    let configured = self.model.settings().harnesses(&script::builtins());
+
     for harness in harnesses {
-      let configured = self
-        .model
-        .settings()
-        .values(mikage_protocol::Scope::Global)
-        .any(|(key, _)| key.harness() == Some(&harness));
+      let enabled = configured
+        .iter()
+        .find(|info| info.name == harness)
+        .map(|info| info.enabled);
 
-      let enabled = self
-        .model
-        .settings()
-        .get(
-          mikage_protocol::Scope::Global,
-          &SettingKey::Enabled {
-            harness: harness.clone(),
-          },
-        )
-        .and_then(SettingValue::bool)
-        .unwrap_or(true);
-
-      let event = match (configured, enabled) {
-        (false, _) if !self.model.harnesses().contains_key(&harness) => {
-          continue;
-        }
-        (false, _) => Event::HarnessRemoved { harness },
-        (true, false) => Event::HarnessProbed {
+      let event = match enabled {
+        None if !self.model.harnesses().contains_key(&harness) => continue,
+        None => Event::HarnessRemoved { harness },
+        Some(false) => Event::HarnessProbed {
           harness,
           probe: Probe::new(ProbeStatus::Disabled),
         },
-        (true, true) => Event::HarnessProbed {
+        Some(true) => Event::HarnessProbed {
           probe: Probe {
             options: script::options(&harness),
             version: Some("1.0.0".into()),
@@ -1021,6 +1046,7 @@ impl Stage {
     thread: ThreadId,
     harness: HarnessName,
     prompt: Prompt,
+    origin: Origin,
     steer: bool,
     now: i64,
   ) -> Option<Wake> {
@@ -1056,7 +1082,7 @@ impl Stage {
       Event::RunQueued {
         attachments,
         id: run,
-        origin: Origin::User,
+        origin,
         prompt: text,
         steer,
         thread,
@@ -1271,8 +1297,7 @@ impl Stage {
 mod tests {
   use super::*;
 
-  #[test]
-  fn script() {
+  fn seeded() -> (Stage, mpsc::Receiver<Message>, ThreadId) {
     let (sender, receiver) = mpsc::channel();
 
     let mut stage = Stage::new(Outbox {
@@ -1285,6 +1310,105 @@ mod tests {
     for run in live {
       while stage.step(run).is_some() {}
     }
+
+    (stage, receiver, thread)
+  }
+
+  fn send(stage: &mut Stage, thread: ThreadId) -> Option<Wake> {
+    stage.handle(Request::Send {
+      harness: HarnessName::default_harness(),
+      interrupt: false,
+      prompt: Prompt {
+        attachments: Vec::new(),
+        text: "foo".into(),
+      },
+      thread,
+    })
+  }
+
+  #[test]
+  fn close() {
+    let (mut stage, _receiver, thread) = seeded();
+
+    let run = send(&mut stage, thread).unwrap().run;
+
+    while stage.step(run).is_some() {}
+
+    stage.handle(Request::Close(thread));
+
+    stage.model.check().unwrap();
+
+    assert_eq!(
+      stage.model.runs()[&run].state,
+      RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+    );
+  }
+
+  #[test]
+  fn harness_switch() {
+    let (mut stage, _receiver, _) = seeded();
+
+    let harness = "codex".parse::<HarnessName>().unwrap();
+
+    for (value, expected) in [
+      (Some(SettingValue::Bool(false)), ProbeStatus::Disabled),
+      (None, ProbeStatus::Ready),
+    ] {
+      stage.handle(Request::Settings(vec![mikage_protocol::Change {
+        key: SettingKey::Enabled {
+          harness: harness.clone(),
+        },
+        scope: mikage_protocol::Scope::Global,
+        value,
+      }]));
+
+      assert_eq!(stage.model.harnesses()[&harness].status, expected);
+    }
+  }
+
+  #[test]
+  fn remove() {
+    let (mut stage, _receiver, thread) = seeded();
+
+    let run = send(&mut stage, thread).unwrap().run;
+
+    send(&mut stage, thread);
+
+    stage.handle(Request::Stop(run));
+
+    let project = stage.model.threads()[&thread].project;
+
+    stage.handle(Request::Remove(project));
+
+    assert!(!stage.model.projects().contains_key(&project));
+  }
+
+  #[test]
+  fn rewind() {
+    let (mut stage, _receiver, thread) = seeded();
+
+    let run = *stage
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| run.thread == thread)
+      .unwrap()
+      .0;
+
+    assert_ne!(stage.model.threads()[&thread].changes, []);
+
+    stage.handle(Request::Rewind { files: true, run });
+
+    assert_eq!(stage.model.threads()[&thread].changes, []);
+
+    assert_eq!(stage.diffs[&thread], []);
+  }
+
+  #[test]
+  fn script() {
+    let (mut stage, receiver, thread) = seeded();
 
     let run = stage
       .handle(Request::Send {
@@ -1458,5 +1582,7 @@ mod tests {
     assert_eq!(mirror.error, None);
 
     assert_eq!(mirror.model, stage.model);
+
+    stage.model.check().unwrap();
   }
 }
