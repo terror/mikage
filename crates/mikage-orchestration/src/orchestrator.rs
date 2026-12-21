@@ -7522,32 +7522,24 @@ mod tests {
 
   #[tokio::test]
   async fn delegate_mode() {
-    let fixture = Fixture::default();
+    let fixture = Fixture::with_harnesses(vec![
+      Fixture::harness(
+        "foo",
+        &[(
+          "FAKE_AGENT_MODES",
+          r#"{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]}"#,
+        )],
+      ),
+      Fixture::harness(
+        "bar",
+        &[(
+          "FAKE_AGENT_MODES",
+          r#"{"currentModeId":"agent","availableModes":[{"id":"read-only","name":"Read-only"},{"id":"agent","name":"Agent"}]}"#,
+        )],
+      ),
+    ]);
 
-    let dir = TempDir::new().unwrap();
-
-    let orchestrator = Orchestrator::open(
-      Utf8Path::from_path(dir.path()).unwrap(),
-      mikage_provider_acp::Acp::default(),
-      vec![
-        Fixture::harness(
-          "foo",
-          &[(
-            "FAKE_AGENT_MODES",
-            r#"{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]}"#,
-          )],
-        ),
-        Fixture::harness(
-          "bar",
-          &[(
-            "FAKE_AGENT_MODES",
-            r#"{"currentModeId":"agent","availableModes":[{"id":"read-only","name":"Read-only"},{"id":"agent","name":"Agent"}]}"#,
-          )],
-        ),
-      ],
-      Timing::default(),
-    )
-    .unwrap();
+    let orchestrator = &fixture.orchestrator;
 
     let project = orchestrator
       .open_project(&fixture.repository)
@@ -7631,20 +7623,15 @@ mod tests {
       },
     );
 
-    let state = tokio::time::timeout(
-      Duration::from_secs(5),
-      orchestrator.state().wait_for(|state| {
+    let state = fixture
+      .wait(|state| {
         state
           .runs()
           .values()
           .filter(|run| children.contains(&run.thread))
           .all(|run| matches!(run.state, RunState::Completed { .. }))
-      }),
-    )
-    .await
-    .unwrap()
-    .unwrap()
-    .clone();
+      })
+      .await;
 
     assert_eq!(
       children.map(|child| {
