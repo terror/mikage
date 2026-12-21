@@ -64,8 +64,7 @@ impl TypedTool for CancelTask {
       .tasks()
       .get(&task)
       .context(tool_error::TaskNotOwned { task })?
-      .state
-      .name()
+      .status()
       .into();
 
     Ok(Output {

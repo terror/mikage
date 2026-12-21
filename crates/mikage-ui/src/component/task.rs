@@ -5,11 +5,11 @@ const LOGO: f32 = 12.0;
 const MARK: f32 = 20.0;
 
 fn label(s: &State, task: &Task) -> (Status, &'static str) {
-  match task.state {
-    TaskState::Cancelled => (Status::Stopped, "Cancelled"),
-    TaskState::Completed { .. } => (Status::Idle, "Done"),
-    TaskState::Failed { .. } => (Status::Failed, "Failed"),
-    TaskState::Running => match Status::of_thread(s, task.child) {
+  match task.outcome {
+    Some(TaskOutcome::Cancelled) => (Status::Stopped, "Cancelled"),
+    Some(TaskOutcome::Completed { .. }) => (Status::Idle, "Done"),
+    Some(TaskOutcome::Failed { .. }) => (Status::Failed, "Failed"),
+    None => match Status::of_thread(s, task.child) {
       Status::NeedsYou => (Status::NeedsYou, "Waiting for you"),
       _ => (Status::Working, "Working"),
     },
@@ -104,11 +104,11 @@ fn mark(s: &State, theme: &Theme, thread: ThreadId, status: Status) -> El {
 }
 
 pub(crate) fn body(task: &Task) -> &str {
-  match &task.state {
-    TaskState::Cancelled | TaskState::Running => "",
-    TaskState::Completed { result } => result,
-    TaskState::Failed { message } => message,
-  }
+  task
+    .outcome
+    .as_ref()
+    .and_then(TaskOutcome::text)
+    .unwrap_or_default()
 }
 
 pub(crate) fn result(
@@ -199,7 +199,7 @@ mod tests {
   #[test]
   fn label() {
     #[track_caller]
-    fn case(state: TaskState, expected: (Status, &str)) {
+    fn case(outcome: Option<TaskOutcome>, expected: (Status, &str)) {
       let s = State::new();
 
       assert_eq!(
@@ -208,10 +208,10 @@ mod tests {
           &Task {
             acknowledged: false,
             child: ThreadId::generate(),
+            outcome,
             parent: ThreadId::generate(),
             parent_run: None,
             run: RunId::generate(),
-            state,
             title: "foo".into(),
             wake: None,
           },
@@ -220,19 +220,19 @@ mod tests {
       );
     }
 
-    case(TaskState::Cancelled, (Status::Stopped, "Cancelled"));
+    case(Some(TaskOutcome::Cancelled), (Status::Stopped, "Cancelled"));
     case(
-      TaskState::Completed {
+      Some(TaskOutcome::Completed {
         result: "foo".into(),
-      },
+      }),
       (Status::Idle, "Done"),
     );
     case(
-      TaskState::Failed {
+      Some(TaskOutcome::Failed {
         message: "foo".into(),
-      },
+      }),
       (Status::Failed, "Failed"),
     );
-    case(TaskState::Running, (Status::Working, "Working"));
+    case(None, (Status::Working, "Working"));
   }
 }

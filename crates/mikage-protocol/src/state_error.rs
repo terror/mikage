@@ -246,11 +246,6 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: TaskId,
   },
-  #[snafu(display("task `{id}` cannot end as running"))]
-  TaskRunning {
-    backtrace: Option<Backtrace>,
-    id: TaskId,
-  },
   #[snafu(display("thread `{id}` is already archived"))]
   ThreadArchived {
     backtrace: Option<Backtrace>,

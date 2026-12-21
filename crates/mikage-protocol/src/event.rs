@@ -190,7 +190,7 @@ pub enum Event {
   },
   TaskEnded {
     id: TaskId,
-    state: TaskState,
+    state: TaskOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wake: Option<RunId>,
   },

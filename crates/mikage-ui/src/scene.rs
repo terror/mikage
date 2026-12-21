@@ -1955,7 +1955,7 @@ fn stress_thread(s: &mut State) -> SessionId {
         s,
         &Event::TaskEnded {
           id: task,
-          state: TaskState::Failed {
+          state: TaskOutcome::Failed {
             message: STRESS_TITLES[7].repeat(2),
           },
           wake: None,
@@ -2156,7 +2156,7 @@ pub(crate) fn tasks(s: &mut State) {
            from 412 ms to 96 ms.",
         )],
       ),
-      Some(TaskState::Completed {
+      Some(TaskOutcome::Completed {
         result: "`Store::commit` now applies each event to the live state \
                  in place and only clones on rollback. Replaying 10k events \
                  drops from 412 ms to 96 ms."
@@ -2169,7 +2169,7 @@ pub(crate) fn tasks(s: &mut State) {
       "Port the fixtures to v3",
       "codex",
       failed("3 fixtures no longer parse", Vec::new()),
-      Some(TaskState::Failed {
+      Some(TaskOutcome::Failed {
         message: "3 fixtures no longer parse".into(),
       }),
       7 * MINUTE,
@@ -2179,7 +2179,7 @@ pub(crate) fn tasks(s: &mut State) {
       "Rewrite the snapshot format",
       "codex",
       completed(StopReason::Cancelled, Vec::new()),
-      Some(TaskState::Cancelled),
+      Some(TaskOutcome::Cancelled),
       6 * MINUTE + 50 * SECOND,
       Some(6 * MINUTE + 9 * SECOND),
     ),
@@ -2864,7 +2864,7 @@ fn populate(s: &mut State) -> Demo {
     s,
     &Event::TaskEnded {
       id: task,
-      state: TaskState::Completed {
+      state: TaskOutcome::Completed {
         result: "Most allocations come from cloning transcripts.".into(),
       },
       wake: None,
