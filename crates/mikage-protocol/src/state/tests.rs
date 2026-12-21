@@ -1,5 +1,16 @@
 use super::*;
 
+impl FromIterator<(RunId, Run)> for Runs {
+  fn from_iter<T: IntoIterator<Item = (RunId, Run)>>(runs: T) -> Self {
+    runs
+      .into_iter()
+      .fold(Self::default(), |mut all, (id, run)| {
+        all.insert(id, run);
+        all
+      })
+  }
+}
+
 #[derive(Clone, Copy)]
 struct Ids {
   approval: ApprovalId,
@@ -386,7 +397,8 @@ fn apply() {
           transcript: vec![Item::Message { text: "bar".into() }].into(),
         },
       )]
-      .into(),
+      .into_iter()
+      .collect(),
       sessions: [(
         ids.session,
         Session {
@@ -854,7 +866,12 @@ fn delete() {
   let expected = {
     let mut expected = state.clone();
     expected.approvals.clear();
-    expected.runs.retain(|_, run| run.thread != ids.thread);
+    expected.runs = state
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.thread != ids.thread)
+      .map(|(id, run)| (*id, run.clone()))
+      .collect();
     expected.sessions.clear();
     expected.tasks.clear();
     expected.threads.remove(&ids.thread);

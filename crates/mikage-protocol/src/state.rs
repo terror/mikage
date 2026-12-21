@@ -12,7 +12,7 @@ pub struct State {
   harnesses: BTreeMap<HarnessName, Probe>,
   projects: BTreeMap<ProjectId, Project>,
   quotas: BTreeMap<HarnessName, QuotaEntry>,
-  runs: BTreeMap<RunId, Run>,
+  runs: Runs,
   sessions: BTreeMap<SessionId, Session>,
   settings: Settings,
   tasks: BTreeMap<TaskId, Task>,
@@ -21,6 +21,11 @@ pub struct State {
 }
 
 impl State {
+  #[must_use]
+  pub fn active(&self, thread: ThreadId) -> bool {
+    self.runs_of(thread).any(|(_, run)| run.state.is_active())
+  }
+
   fn adding_worktree(
     &mut self,
     id: ThreadId,
@@ -508,7 +513,7 @@ impl State {
 
     let mut threads = BTreeSet::new();
 
-    for run in self.runs.values() {
+    for run in self.runs.all().values() {
       ensure! {
         run.state != RunState::Running || threads.insert(run.thread),
         state_error::ThreadBusy { id: run.thread },
@@ -623,14 +628,8 @@ impl State {
       .and_then(|thread| thread.fork.as_ref())
       .into_iter()
       .flat_map(|fork| &fork.runs)
-      .filter_map(|id| Some((*id, self.runs.get(id)?)))
-      .chain(
-        self
-          .runs
-          .iter()
-          .filter(|(_, run)| run.thread == thread && !run.rewound)
-          .map(|(id, run)| (*id, run)),
-      )
+      .filter_map(|id| Some((*id, self.runs().get(id)?)))
+      .chain(self.runs_of(thread).filter(|(_, run)| !run.rewound))
       .collect()
   }
 
@@ -681,10 +680,7 @@ impl State {
     }
 
     ensure! {
-      !self
-        .runs
-        .values()
-        .any(|run| run.thread == id && run.state.is_active()),
+      !self.active(id),
       state_error::ThreadRunning { id },
     }
 
@@ -800,10 +796,8 @@ impl State {
   #[must_use]
   pub fn queue(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
     let mut queue = self
-      .runs
-      .iter()
-      .filter(|(_, run)| run.thread == thread && run.state == RunState::Queued)
-      .map(|(id, run)| (*id, run))
+      .runs_of(thread)
+      .filter(|(_, run)| run.state == RunState::Queued)
       .collect::<Vec<(RunId, &Run)>>();
 
     queue.sort_by_key(|(_, run)| !run.steer);
@@ -879,7 +873,7 @@ impl State {
   fn run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
     self
       .runs
-      .get_mut(&id)
+      .get_mut(id)
       .context(state_error::RunNotFound { id })
   }
 
@@ -975,7 +969,7 @@ impl State {
     thread: ThreadId,
   ) -> Result<(), StateError> {
     ensure! {
-      !self.runs.contains_key(&id),
+      !self.runs().contains_key(&id),
       state_error::RunExists { id },
     }
 
@@ -1002,7 +996,7 @@ impl State {
   ) -> Result<(), StateError> {
     let thread = self.idle_session(session)?.thread;
 
-    match self.runs.get(&id) {
+    match self.runs().get(&id) {
       Some(run) => {
         ensure! {
           run.state == RunState::Queued,
@@ -1022,13 +1016,20 @@ impl State {
       }
     }
 
-    let run = self.runs.get_mut(&id).unwrap();
+    let run = self.runs.get_mut(id).unwrap();
 
     run.session = Some(session);
 
     run.state = RunState::Running;
 
     Ok(())
+  }
+
+  #[must_use]
+  pub fn running(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
+    self
+      .runs_of(thread)
+      .find(|(_, run)| run.state == RunState::Running)
   }
 
   fn running_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
@@ -1060,7 +1061,14 @@ impl State {
   }
 
   pub fn runs(&self) -> &BTreeMap<RunId, Run> {
-    &self.runs
+    self.runs.all()
+  }
+
+  pub fn runs_of(
+    &self,
+    thread: ThreadId,
+  ) -> impl DoubleEndedIterator<Item = (RunId, &Run)> {
+    self.runs.of(thread)
   }
 
   #[must_use]
@@ -1119,12 +1127,10 @@ impl State {
 
   fn session_run(&self, session: SessionId) -> Option<(RunId, &Run)> {
     self
-      .runs
-      .iter()
+      .runs_of(self.sessions.get(&session)?.thread)
       .find(|(_, run)| {
         run.session == Some(session) && run.state == RunState::Running
       })
-      .map(|(id, run)| (*id, run))
   }
 
   fn session_started(
@@ -1290,16 +1296,10 @@ impl State {
 
   #[must_use]
   pub fn task_run(&self, task: &Task) -> Option<(RunId, &Run)> {
-    self
-      .runs
-      .range(task.run..)
-      .rfind(|(id, run)| {
-        **id == task.run
-          || (run.thread == task.child
-            && run.steer
-            && run.state != RunState::Cancelled)
-      })
-      .map(|(id, run)| (*id, run))
+    self.runs_of(task.child).rfind(|(id, run)| {
+      *id == task.run
+        || (*id > task.run && run.steer && run.state != RunState::Cancelled)
+    })
   }
 
   pub fn tasks(&self) -> &BTreeMap<TaskId, Task> {
@@ -1433,7 +1433,7 @@ impl State {
 
     self.contexts.remove(&id);
 
-    self.runs.retain(|_, run| run.thread != id);
+    self.runs.remove(id);
 
     self.sessions.retain(|_, session| session.thread != id);
 
@@ -1447,7 +1447,7 @@ impl State {
       .tasks
       .retain(|_, task| task.parent != id && task.child != id);
 
-    let runs = &self.runs;
+    let runs = self.runs.all();
 
     for thread in self.threads.values_mut() {
       if thread.parent == Some(id) {
@@ -1463,7 +1463,7 @@ impl State {
       }
     }
 
-    let runs = &self.runs;
+    let runs = self.runs.all();
 
     for automation in self.automations.values_mut() {
       automation.runs.retain(|run| runs.contains_key(run));
@@ -1497,7 +1497,7 @@ impl State {
 
     ensure! {
       self.open_thread(id)?.fork.is_none()
-        && !self.runs.values().any(|run| run.thread == id),
+        && self.runs_of(id).next().is_none(),
       state_error::ThreadNotEmpty { id },
     }
 
@@ -1587,18 +1587,11 @@ impl State {
     }
 
     ensure! {
-      !self
-        .runs
-        .values()
-        .any(|candidate| candidate.thread == thread && candidate.state.is_active()),
+      !self.active(thread),
       state_error::ThreadRunning { id: thread },
     }
 
-    for (_, candidate) in self.runs.range_mut(run..) {
-      if candidate.thread == thread {
-        candidate.rewound = true;
-      }
-    }
+    self.runs.rewind(thread, run);
 
     for session in self.sessions.values_mut() {
       if session.thread == thread {
@@ -1615,7 +1608,7 @@ impl State {
     run: RunId,
   ) -> Result<&Run, StateError> {
     self
-      .runs
+      .runs()
       .get(&run)
       .filter(|candidate| candidate.thread == thread)
       .context(state_error::RunNotFound { id: run })
@@ -1714,10 +1707,9 @@ impl State {
     let viewed = self.threads.get(&id)?.viewed;
 
     self
-      .runs
-      .iter()
-      .rfind(|(_, run)| run.thread == id && !run.state.is_active())
-      .map(|(run, _)| *run)
+      .runs_of(id)
+      .rfind(|(_, run)| !run.state.is_active())
+      .map(|(run, _)| run)
       .filter(|run| viewed < Some(*run))
   }
 
