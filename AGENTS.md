@@ -36,13 +36,18 @@ Layers
 
 ```
 protocol <- storage, provider, client, mcp
-provider <- provider-acp, provider-pi
-protocol, provider, storage <- orchestration <- server, tools
-protocol, client <- ui <- web
-prompts <- orchestration, tools, ui
+protocol, provider <- provider-acp, provider-pi
+protocol, provider, storage, prompts <- orchestration
+protocol, orchestration <- server
+protocol, orchestration, prompts, mcp <- tools
+protocol, prompts, client <- ui <- web
 ```
 
-The root binary wires everything. No other edge between crates is allowed.
+The root binary wires everything. Orchestration's `fixture` feature adds
+provider-acp for `Fixture`. Tests may also depend on orchestration with
+`fixture`, on server and on the adapters, and the adapters' tests use
+provider's `conformance`. No other edge between crates is allowed;
+`tests/layers.rs` lists every edge and fails on a new one.
 
 Invariants
 ----------

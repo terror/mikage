@@ -135,10 +135,13 @@ Layers
 
 ```
 protocol <- storage, provider, client, mcp
-provider <- provider-acp, provider-pi
-protocol, provider, storage <- orchestration <- server, tools
-protocol, client <- ui <- web
+protocol, provider <- provider-acp, provider-pi
+protocol, provider, storage, prompts <- orchestration
+protocol, orchestration <- server
+protocol, orchestration, prompts, mcp <- tools
+protocol, prompts, client <- ui <- web
 ```
 
-The root binary wires everything together; no other dependency between crates
-is allowed.
+The root binary wires everything together. Orchestration's `fixture` feature
+and the tests add the edges `tests/layers.rs` lists; no other dependency
+between crates is allowed.

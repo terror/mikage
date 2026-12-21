@@ -4,6 +4,7 @@ use {
   serde_json::{Value, json},
   server::Server,
   std::{
+    collections::BTreeSet,
     ffi::OsStr,
     fmt::{self, Display, Formatter},
     fs::{self, File},
@@ -22,6 +23,7 @@ mod approval;
 mod automation;
 mod cli;
 mod config;
+mod layers;
 mod mcp;
 mod restart;
 mod run;
