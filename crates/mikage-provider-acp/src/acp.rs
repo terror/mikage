@@ -1065,5 +1065,27 @@ mod tests {
         )],
       );
     }
+
+    session
+      .start_turn(TurnInput::new(RunId::generate(), "quota"))
+      .unwrap();
+
+    let mut used = Vec::new();
+
+    loop {
+      match events.recv().await.unwrap() {
+        ProviderEvent::TurnEnded { .. } => break,
+        ProviderEvent::Quota { quota } => used.extend(
+          quota
+            .pools
+            .iter()
+            .flat_map(|pool| &pool.meters)
+            .filter_map(|meter| meter.used),
+        ),
+        _ => {}
+      }
+    }
+
+    assert_eq!(used, [1.0, 1.0, 2.0]);
   }
 }

@@ -98,6 +98,7 @@ word of the prompt picks what it does:
 | `crash` | message `bar`, then exits |
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
+| `quota` | pushes the same `quota/status_update` twice (pool `foo`, meter `bar` 1% used of a five-hour window), then 2% used, then message `bar` and `end_turn` |
 | `usage [COST]` | reports context `53000` of `200000` and, with COST, a running session cost of COST USD, message `bar`, then `end_turn` with usage of 2 input, 4 output, 8 cache read and 16 cache write tokens (30 in all) for model `foo` |
 
 Run with the first argument `text`, it is a one-shot text command instead: it
@@ -1871,6 +1872,35 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi_usage.rs::usage` (a cost of zero)
 - `crates/mikage-orchestration/src/orchestrator.rs::usage`
 - `tests/usage.rs::usage`
+
+**`run.quota`** Record the usage limits a harness reports.
+
+Behaviour:
+
+- ACP agents with the `quota` capability push `quota/status_update` during a
+  session. The adapter turns each into mikage's own `Quota`: pools (id, label,
+  description, `available`, `exhausted` or `unavailable`) of meters (id,
+  label, percent used, remaining and unit, window length in seconds from its
+  ISO 8601 duration, reset time). Malformed pools and meters are skipped, an
+  unknown pool state or unreadable reset time is left out, and nothing of the
+  unstable schema reaches the log.
+- A snapshot that differs from the harness's last one is a `quota-updated`
+  event with the time, the quota and the session; an identical one is
+  dropped. `State::quotas` keeps the latest per harness; a report for an
+  unknown session is rejected.
+- The last context window a run reports (`run.usage`) is the thread's, from
+  `State::context`, until the thread is deleted.
+- Pi reports no limits.
+
+Verify: `mikage run quota` records one snapshot per change.
+
+Coverage:
+
+- `crates/mikage-protocol/src/state/tests.rs::quota`
+- `crates/mikage-protocol/src/state/tests.rs::usage` (the thread's context)
+- `crates/mikage-provider-acp/src/normalize.rs::quota`
+- `crates/mikage-provider-acp/src/acp.rs::usage` (pushed snapshots)
+- `crates/mikage-orchestration/src/orchestrator.rs::quota`
 
 Harnesses and models
 --------------------
@@ -4250,9 +4280,17 @@ Behaviour:
 - The header reads `Usage / All providers`. `usage-providers` opens a menu of
   every harness with recorded usage (`usage-provider-HARNESS`, checked while
   shown), and the label becomes the one harness left or `N providers`; Escape
-  closes the menu first. Periods `Past 24h` (⇧⌘1), `7 days` (⇧⌘2), `30 days`
-  (⌥⌘3, the default) and `90 days` (⌥⌘4) end now and bucket by local hour or
-  day; metrics are `Cost` (C, the default) and `Tokens` (T).
+  closes the menu first. The tabs are `Cost` (C), `Tokens` (T) and `Limits`
+  (L, the default). On Cost and Tokens, periods `Past 24h` (⇧⌘1), `7 days`
+  (⇧⌘2), `30 days` (⌥⌘3, the default) and `90 days` (⌥⌘4) end now and bucket
+  by local hour or day.
+- `Limits` (`usage-limits`) shows each harness's latest snapshot
+  (`run.quota`), `Updated AGO`, then each pool (its label and `Unavailable`
+  or `Exhausted`, and description) and meter (`usage-meter-ID`): its label,
+  `N% left` or the remaining amount and unit, a bar with a tick where even
+  spending would be (red at 10% left or less; help with the window left, pace
+  and reset time) and the time to reset. With none it reads `No harness has
+  reported its limits yet.`
 - The overview shows the period's total (cost per currency, or processed
   tokens), `N sessions` and the tokens without a reported cost, then a row
   per harness ranked by the metric with its sessions, value and share, or
@@ -4268,13 +4306,14 @@ Behaviour:
 - Every number is what a harness reported (`run.usage`); mikage prices
   nothing. Usage of deleted threads still counts.
 
-Verify: `--scene usage`, `--scene usage-empty`.
+Verify: `--scene usage`, `--scene usage-empty`, `--scene usage-limits`.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::usage`
 - `crates/mikage-ui/src/report.rs::new`
 - `crates/mikage-ui/src/component/usage.rs::formatting`
+- `crates/mikage-ui/src/limit.rs::new`
 
 **`app.automations`** Describe, see and run automations; change them by
 talking to an agent.
@@ -4600,11 +4639,18 @@ request, `Create PR`; the first two open `commit-message` (`Leave empty to
 auto-generate`), which commits on Enter and closes on Escape. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
 A failed commit shows its message under the row (`details-commit-failure`).
+Below, once its harness has reported limits (`run.quota`), `details-limits`
+shows the harness and each metered window (`details-limit-ID`, `N% left`)
+with a bar and a tick where even spending would be, and opens Usage on
+Limits; once a run has reported a context window, `details-context` reads
+`Context USED / SIZE` over a bar, red from 90% (help `Context: N% used`,
+`USED of SIZE tokens`).
 
 Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
 `inspector`. `--scene demo` shows the branch and `Commit, push & PR` rows,
-`--scene commit-generating` shows `Generating commit message…` and `--scene
-pull-request` shows `#128 Add a sidebar shortcut`; clicking `details-commit`
+`--scene commit-generating` shows `Generating commit message…`, `--scene
+pull-request` shows `#128 Add a sidebar shortcut` and `--scene usage-details`
+shows limits and context; clicking `details-commit`
 in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into `Committed` and
 shows the pull request.
 
@@ -4612,6 +4658,7 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::commit`
 - `crates/mikage-ui/src/demo/stage.rs::script`
+- `crates/mikage-ui/src/limit.rs::new`
 
 **`app.inspector`** Review the diff.
 

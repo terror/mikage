@@ -140,6 +140,14 @@ impl Pump {
         biased;
         incoming = self.agent.inbox.recv() => match incoming {
           Some(Incoming::Permission(permission)) => self.permission(permission),
+          Some(Incoming::Quota(notification)) => {
+            self
+              .events
+              .send(ProviderEvent::Quota {
+                quota: notification.normalize(),
+              })
+              .ok();
+          }
           Some(Incoming::Update(notification)) => self.update(notification),
           None => break,
         },

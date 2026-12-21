@@ -45,6 +45,7 @@ use {
     ink::Ink,
     instance::Instance,
     lane::Lane,
+    limit::Limit,
     link::Link,
     message::Message,
     metric::Metric,
@@ -99,11 +100,12 @@ use {
     CommitState, ConfigOption, ConfigValue, ContextWindow, Cost, DiffOptions,
     DiffScope, Event, FileChange, FileDiff, HarnessInfo, HarnessName, Item,
     Notification, Origin, PlanEntry, PlanStatus, Probe, ProbeStatus, Project,
-    ProjectId, PromptText, PullRequest, Record, Run, RunId, RunState, Schedule,
-    SessionId, SessionState, SettingKey, SettingValue, Skew, SlashCommand,
-    StopReason, Support, Tail, Task, TaskId, TaskState, Thread, ThreadId,
-    ThreadState, Timestamp, Tokens, ToolCallStatus, ToolContent, ToolDetail,
-    ToolKind, Transcript, Update, Usage, UsageTotal, WorktreeState,
+    ProjectId, PromptText, PullRequest, Quota, QuotaMeter, QuotaPool,
+    QuotaState, Record, Run, RunId, RunState, Schedule, SessionId,
+    SessionState, SettingKey, SettingValue, Skew, SlashCommand, StopReason,
+    Support, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
+    Timestamp, Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
+    Transcript, Update, Usage, UsageTotal, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
@@ -207,6 +209,7 @@ mod hyperlink;
 mod ink;
 mod instance;
 mod lane;
+mod limit;
 mod link;
 mod logo;
 mod message;

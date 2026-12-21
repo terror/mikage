@@ -11,6 +11,9 @@ pub enum ProviderEvent {
   ItemDelta {
     event: AgentEvent,
   },
+  Quota {
+    quota: Quota,
+  },
   RequestOpened {
     detail: ToolDetail,
     input: bool,

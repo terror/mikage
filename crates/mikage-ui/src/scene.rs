@@ -176,7 +176,9 @@ pub(crate) const SCENES: &[Scene] = &[
   ("triage", |s| detached(s, triage)),
   ("turn", |s| detached(s, turn)),
   ("usage", |s| detached(s, usage)),
+  ("usage-details", |s| detached(s, usage_details)),
   ("usage-empty", |s| detached(s, usage_empty)),
+  ("usage-limits", |s| detached(s, usage_limits)),
   ("worklog", |s| detached(s, worklog)),
 ];
 
@@ -3274,11 +3276,57 @@ pub(crate) fn usage(s: &mut State) {
 
   s.select(Selection::Thread(demo.main));
 
-  s.usage = Some(UsageView::default());
+  s.usage = Some(UsageView {
+    limits: Visibility::Hidden,
+    ..UsageView::default()
+  });
+}
+
+pub(crate) fn usage_details(s: &mut State) {
+  usage(s);
+
+  s.usage = None;
+
+  s.details = Visibility::Shown;
+
+  let thread = s.thread().unwrap();
+
+  let run = s
+    .model
+    .runs()
+    .iter()
+    .find(|(_, run)| run.thread == thread && run.state == RunState::Running)
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  apply(
+    s,
+    &Event::UsageRecorded {
+      at: Timestamp::from(unix_ms()),
+      run,
+      usage: Usage {
+        context: Some(ContextWindow {
+          size: 1_000_000,
+          used: 412_300,
+        }),
+        ..Usage::default()
+      },
+    },
+  );
 }
 
 pub(crate) fn usage_empty(s: &mut State) {
   demo(s);
+
+  s.usage = Some(UsageView {
+    limits: Visibility::Hidden,
+    ..UsageView::default()
+  });
+}
+
+pub(crate) fn usage_limits(s: &mut State) {
+  usage(s);
+
   s.usage = Some(UsageView::default());
 }
 

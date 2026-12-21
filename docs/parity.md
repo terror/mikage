@@ -214,7 +214,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **$ skills** (common). No skill discovery or `$` trigger.
 - `missing` **: skill expander** (niche). No skills.
 - `missing` **/model** (common). Typing `/model` sends it to the harness as text.
-- `missing` **/usage-limits** (niche). No usage data from adapters.
+- `missing` **/usage-limits** (niche). Codex's own `/usage-limits` passes through as a harness command; there is no panel above the composer, though limits are recorded (`run.quota`) and shown on the Usage page and in thread details.
 - `missing` **/goal** (niche). No standing-goal concept; a harness that advertises `/goal` gets it as plain prompt text.
 - `missing` **/side and /btw** (common). No side chats.
 - `missing` **/fork** (common). No built-in slash commands; the same fork is `Fork from last response` in the thread menu and palette (`app.fork`).
@@ -242,7 +242,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `partial` **Speed (fast mode)** (common). An ACP `speed` config option is normalized (crates/mikage-provider-acp/src/normalize.rs) and shows as the picker footer's segmented control (`speed-VALUE`, crates/mikage-ui/src/component/picker.rs). Missing: the "Fast mode on" tooltip on the button.
 - `done` **Provider sub-options** (niche). Every config option outside model, thought_level and mode shows as a `setting-ID` submenu (crates/mikage-ui/src/component/picker.rs, crates/mikage-ui/src/component/picker.rs; flow `app.picker`).
 - `partial` **Remembered defaults** (common). Settings → Threads and the picker's `Set as default` save a default harness and per-harness option defaults in the event log, for all projects or one (`settings.configure`, `app.picker`); hero choices stay for every thread the hero starts while the app runs. Missing: remembering the last choice without an explicit save.
-- `missing` **Usage-limit switch** (niche). Adapters report no usage limits.
+- `missing` **Usage-limit switch** (niche). Limits are recorded (`run.quota`), but nothing switches to a fallback model or resumes at reset.
 
 ### Permissions, workspace and host
 
@@ -521,7 +521,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Manual and automatic compaction** (common). `/compact` works where the agent advertises it as an ACP command (claude-code; `--scene slash`); auto-compaction is the agent's own. No compaction timeline item with tokens before and after, no Claude threshold setting.
 - `missing` **Idle compaction (Claude)** (common). None.
 - `missing` **Background compaction (Labs)** (niche). None.
-- `missing` **Context window meter** (common). Each ACP turn's last `usage_update` is recorded with the run's usage (`run.usage`), but nothing shows it.
+- `partial` **Context window meter** (common). Each ACP turn's last `usage_update` is the thread's context window (`run.usage`, `run.quota`), shown in thread details (`app.details`). Missing: a meter in the composer, the auto-compaction tick and Pi's context (it reports none per message).
 
 ### Usage and rate limits
 
@@ -839,8 +839,8 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Automations section** (common). no scheduled tasks (see [roadmap milestone 22](roadmap.md#22-scheduled-tasks-and-webhooks)).
 - `missing` **Lineage and Side chats sections** (common). child threads nest in the sidebar (crates/mikage-ui/src/state.rs `lineage`; flow `task.delegate`) but the card has no lineage section; no side chats.
 - `partial` **Agent tasks block** (niche). the agent's plan renders inline in the transcript ("Plan · 1 of 3 done", crates/mikage-ui/src/component/plan.rs), not in the card.
-- `missing` **Usage limits block** (common). no usage data in the protocol.
-- `missing` **Context window block** (common). no token counts in `Run` or events.
+- `partial` **Usage limits block** (common). Thread details show the thread's harness and each metered window, `N% left` with a bar and pace tick, and open Usage on Limits (`app.details`, `--scene usage-details`). Shown whenever limits exist, as details items have no visibility setting. Missing: collapsing, accounts, the trend icon, a warning tone at 20% (the palette has none) and the `% used` setting.
+- `partial` **Context window block** (common). `Context USED / SIZE` over a 3px bar, red from 90%, with a `Context: N% used` help (`app.details`). Shown once the thread has a snapshot. Missing: the compaction tick, the warning tone at 80% and the input and output lines in the help.
 - `missing` **Machine load block** (common). no host telemetry.
 - `missing` **Host pressure indicator and grading** (common). no host telemetry.
 - `missing` **Composer usage-limits banner** (niche). no usage data.
@@ -1012,7 +1012,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 
 - `partial` **Panel keybindings (defaults)** (core). ⌘B sidebar, ⌘D diff panel, ⌘J terminal, and ⌘D/⇧⌘D/⌘N/⌘W inside the terminal (view.rs, terminals.rs; test `view.rs::shortcuts`, `view.rs::terminal`). Missing: ⇧⌘B, ⌥⌘B, ⌥⌘E, ⌘T, ⌘W (panel), ⇧⌘T, ⌘P, ⇧⌘F, ⌘O (taken by Add project), F6, terminal cycling, and any rebinding with `when` clauses.
 - `missing` **Focus areas (F6)** (common). no focus-area cycling.
-- `partial` **Usage page** (common). ⌘U, the sidebar footer chart button and `Open usage` open a full-size dialog: `Usage / All providers ▾`, periods Past 24h, 7 days, 30 days and 90 days with their keys, Cost and Tokens (C, T), the total with a row per harness, a daily or hourly chart stacked by harness, totals by token kind and a Model or Day breakdown, `No activity in this window.` when empty (`app.usage`, `--scene usage`). Only harness-reported cost is shown: Codex reports none, so its rows read `Unavailable`, and there are no model prices, cache savings or `API estimate`. Missing: the Limits tab and `Refresh limits`, the environments crumb (one environment per app), the consent dialog and reading agents' own history system-wide, and custom model prices.
+- `partial` **Usage page** (common). ⌘U, the sidebar footer chart button and `Open usage` open a full-size dialog: `Usage / All providers ▾`, periods Past 24h, 7 days, 30 days and 90 days with their keys, Cost and Tokens (C, T), the total with a row per harness, a daily or hourly chart stacked by harness, totals by token kind and a Model or Day breakdown, `No activity in this window.` when empty (`app.usage`, `--scene usage`). Only harness-reported cost is shown: Codex reports none, so its rows read `Unavailable`, and there are no model prices, cache savings or `API estimate`. Limits (L, the default) shows each harness's latest pools and meters with `N% left`, a pace tick and the time to reset (`--scene usage-limits`). Missing: `Refresh limits` (limits arrive only as agents push them during a turn), reset credits, the environments crumb (one environment per app), the consent dialog and reading agents' own history system-wide, and custom model prices.
 - `missing` **Host pressure warning** (common). none.
 
 Settings
@@ -1098,7 +1098,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `partial` **Default permissions** (core). The agent's `mode` option takes a saved default like any other option, per project too (Settings → Threads, `settings.configure`), within the mode ceiling for delegated tasks (`task.delegate`); each thread can switch it (`picker-mode`, `harness.config`) and approvals are answered per request (`approval.request`). The composer's permission chip shows Supervised / Auto-accept edits / Auto / Full access (`app.composer.permissions`). Missing: Settings → Threads still lists the agent's own mode names.
 - `partial` **Default workspace** (core). Every user thread gets its own worktree (`thread.create`); only delegated tasks can share a checkout (`Workspace::Shared`, `crates/mikage-protocol/src/workspace.rs`). Missing: "Current checkout" for user threads and the setting.
 - `missing` **Snooze options** (common). The snooze presets are fixed (snooze_choice.rs); no settings for them.
-- `missing` **Usage limits** (common). Usage limits are not detected; a run that hits one just fails.
+- `missing` **Usage limits** (common). Reported limits are recorded and shown (`run.quota`), but there are no settings for them and a run that hits one just fails.
 - `missing` **Auto-settle** (core). Threads settle only by hand (`app.sidebar.settle`, `thread.close`).
 - `missing` **Text generation model** (common). Thread titles are the first prompt (`app.composer.submit`); no generated text.
 - `missing` **Suggest next prompt** (niche). No prompt suggestions.

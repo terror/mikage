@@ -68,10 +68,16 @@ impl Client {
         params,
         ..
       } => {
-        if method == CLIENT_METHOD_NAMES.session_update
-          && let Ok(notification) = serde_json::from_value(params)
-        {
-          inbox.send(Incoming::Update(notification)).ok();
+        let incoming = if method == CLIENT_METHOD_NAMES.session_update {
+          serde_json::from_value(params).ok().map(Incoming::Update)
+        } else if method == CLIENT_METHOD_NAMES.quota_status_update {
+          serde_json::from_value(params).ok().map(Incoming::Quota)
+        } else {
+          None
+        };
+
+        if let Some(incoming) = incoming {
+          inbox.send(incoming).ok();
         }
       }
       Envelope {

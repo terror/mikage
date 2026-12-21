@@ -183,6 +183,13 @@ start() {
       update '{"sessionUpdate":"tool_call_update","toolCallId":"foo","status":"completed"}'
       finish end_turn
       ;;
+    quota)
+      for used in 1 1 2; do
+        send "{\"jsonrpc\":\"2.0\",\"method\":\"quota/status_update\",\"params\":{\"pools\":[{\"poolId\":\"foo\",\"label\":\"Foo\",\"meters\":[{\"meterId\":\"bar\",\"label\":\"Bar\",\"usedPercent\":$used,\"window\":\"PT5H\",\"resetsAt\":\"2026-12-25T19:00:00.000Z\"}]}]}}"
+      done
+      chunk bar
+      finish end_turn
+      ;;
     usage)
       update '{"sessionUpdate":"usage_update","used":53000,"size":200000}'
       if [ -n "$argument" ]; then

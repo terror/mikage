@@ -42,18 +42,19 @@ pub use self::{
   plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
   probe_status::ProbeStatus, project::Project, project_id::ProjectId,
   prompt_text::PromptText, prompt_text_error::PromptTextError,
-  pull_request::PullRequest, record::Record, resolved::Resolved,
-  response::Response, risk::Risk, run::Run, run_id::RunId, run_state::RunState,
-  schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
-  server_message::ServerMessage, session::Session, session_id::SessionId,
-  session_state::SessionState, setting_key::SettingKey,
-  setting_key::SettingKind, setting_key_error::SettingKeyError,
-  setting_value::SettingValue, settings::Settings, skew::Skew,
-  slash_command::SlashCommand, state::State, state_error::StateError,
-  stop_reason::StopReason, support::Support, tail::Tail, task::Task,
-  task_id::TaskId, task_state::TaskState, thread::Thread, thread_id::ThreadId,
-  thread_state::ThreadState, timestamp::Timestamp,
-  timestamp_error::TimestampError, tokens::Tokens,
+  pull_request::PullRequest, quota::Quota, quota_entry::QuotaEntry,
+  quota_meter::QuotaMeter, quota_pool::QuotaPool, quota_state::QuotaState,
+  record::Record, resolved::Resolved, response::Response, risk::Risk, run::Run,
+  run_id::RunId, run_state::RunState, schedule::Schedule, scope::Scope,
+  scope::ScopeKind, scope_error::ScopeError, server_message::ServerMessage,
+  session::Session, session_id::SessionId, session_state::SessionState,
+  setting_key::SettingKey, setting_key::SettingKind,
+  setting_key_error::SettingKeyError, setting_value::SettingValue,
+  settings::Settings, skew::Skew, slash_command::SlashCommand, state::State,
+  state_error::StateError, stop_reason::StopReason, support::Support,
+  tail::Tail, task::Task, task_id::TaskId, task_state::TaskState,
+  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
+  timestamp::Timestamp, timestamp_error::TimestampError, tokens::Tokens,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
   update::Update, usage::Usage, usage_entry::UsageEntry,
@@ -118,6 +119,11 @@ mod project_id;
 mod prompt_text;
 mod prompt_text_error;
 mod pull_request;
+mod quota;
+mod quota_entry;
+mod quota_meter;
+mod quota_pool;
+mod quota_state;
 mod record;
 mod resolved;
 mod response;

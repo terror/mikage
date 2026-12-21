@@ -497,6 +497,81 @@ pub(crate) fn history(project: ProjectId, now: i64) -> Vec<Event> {
       }
     }
 
+    let meter =
+      |id: &str, label: &str, used: f64, window: u64, resets: i64| QuotaMeter {
+        id: id.into(),
+        label: Some(label.into()),
+        remaining: None,
+        resets: Some(Timestamp::from(now + resets)),
+        unit: None,
+        used: Some(used),
+        window: Some(window),
+      };
+
+    let pools = match index {
+      0 => vec![
+        QuotaPool {
+          description: None,
+          id: "plan".into(),
+          label: Some("Plan usage".into()),
+          meters: vec![
+            meter(
+              "session",
+              "Session",
+              34.0,
+              5 * 3_600,
+              3 * HOUR + 37 * MINUTE,
+            ),
+            meter("weekly", "Weekly limit", 61.0, 7 * 86_400, 85 * HOUR),
+          ],
+          state: Some(QuotaState::Available),
+        },
+        QuotaPool {
+          description: Some("Turned off for this account".into()),
+          id: "extra".into(),
+          label: Some("Extra usage".into()),
+          meters: Vec::new(),
+          state: Some(QuotaState::Unavailable),
+        },
+      ],
+      1 => vec![
+        QuotaPool {
+          description: None,
+          id: "codex".into(),
+          label: None,
+          meters: vec![
+            meter("primary", "5h limit", 92.0, 5 * 3_600, HOUR + 12 * MINUTE),
+            meter("secondary", "Weekly limit", 46.0, 7 * 86_400, 98 * HOUR),
+          ],
+          state: None,
+        },
+        QuotaPool {
+          description: None,
+          id: "credits".into(),
+          label: Some("Credits".into()),
+          meters: vec![QuotaMeter {
+            id: "balance".into(),
+            label: Some("Balance".into()),
+            remaining: Some(33_621.33),
+            resets: None,
+            unit: Some("credits".into()),
+            used: None,
+            window: None,
+          }],
+          state: Some(QuotaState::Available),
+        },
+      ],
+      _ => Vec::new(),
+    };
+
+    if !pools.is_empty() {
+      events.push(Event::QuotaUpdated {
+        at: Timestamp::from(now - 4 * MINUTE),
+        quota: Quota { pools },
+        session,
+      });
+    }
+
     events.extend([
       Event::SessionEnded { id: session },
       Event::ThreadDeleted { id: thread },

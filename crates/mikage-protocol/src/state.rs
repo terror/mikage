@@ -7,8 +7,10 @@ mod tests;
 pub struct State {
   approvals: BTreeMap<ApprovalId, Approval>,
   automations: BTreeMap<AutomationId, Automation>,
+  contexts: BTreeMap<ThreadId, ContextWindow>,
   harnesses: BTreeMap<HarnessName, Probe>,
   projects: BTreeMap<ProjectId, Project>,
+  quotas: BTreeMap<HarnessName, QuotaEntry>,
   runs: BTreeMap<RunId, Run>,
   sessions: BTreeMap<SessionId, Session>,
   settings: Settings,
@@ -199,6 +201,9 @@ impl State {
       Event::ThreadUnpinned { id } => self.thread_unpinned(*id),
       Event::ThreadViewed { run, thread } => self.thread_viewed(*run, *thread),
       Event::ThreadWoke { id } => self.thread_woke(*id),
+      Event::QuotaUpdated { at, quota, session } => {
+        self.quota_updated(*at, quota, *session)
+      }
       Event::UsageRecorded { at, run, usage } => {
         self.usage_recorded(*at, *run, usage)
       }
@@ -571,6 +576,10 @@ impl State {
   }
 
   #[must_use]
+  pub fn context(&self, thread: ThreadId) -> Option<ContextWindow> {
+    self.contexts.get(&thread).copied()
+  }
+
   pub fn conversation(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
     self
       .threads
@@ -801,6 +810,34 @@ impl State {
     }
 
     Ok(run)
+  }
+
+  fn quota_updated(
+    &mut self,
+    at: Timestamp,
+    quota: &Quota,
+    session: SessionId,
+  ) -> Result<(), StateError> {
+    let harness = self
+      .sessions
+      .get(&session)
+      .context(state_error::SessionNotFound { id: session })?
+      .harness
+      .clone();
+
+    self.quotas.insert(
+      harness,
+      QuotaEntry {
+        at,
+        quota: quota.clone(),
+      },
+    );
+
+    Ok(())
+  }
+
+  pub fn quotas(&self) -> &BTreeMap<HarnessName, QuotaEntry> {
+    &self.quotas
   }
 
   fn run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
@@ -1344,6 +1381,8 @@ impl State {
 
     self.threads.remove(&id);
 
+    self.contexts.remove(&id);
+
     self.runs.retain(|_, run| run.thread != id);
 
     self.sessions.retain(|_, session| session.thread != id);
@@ -1654,8 +1693,11 @@ impl State {
     run: RunId,
     usage: &Usage,
   ) -> Result<(), StateError> {
-    let session = self
-      .running_run(run)?
+    let running = self.running_run(run)?;
+
+    let thread = running.thread;
+
+    let session = running
       .session
       .context(state_error::RunFinished { id: run })?;
 
@@ -1665,6 +1707,10 @@ impl State {
       .context(state_error::SessionNotFound { id: session })?
       .harness
       .clone();
+
+    if let Some(context) = usage.context {
+      self.contexts.insert(thread, context);
+    }
 
     let index = self.usage.partition_point(|entry| entry.at <= at);
 
