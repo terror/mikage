@@ -1,11 +1,12 @@
 use {
   self::{
     commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
-    github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn, live::Live,
-    prompt::Prompt, pull_request_prompt::PullRequestPrompt,
-    repository::Repository, secrets::Secrets, sessions::Sessions, setup::Setup,
-    snapshot::Snapshot, step_group::StepGroup, stream::Stream,
-    streams::Streams, summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn,
+    harnesses::Harnesses, live::Live, prompt::Prompt,
+    pull_request_prompt::PullRequestPrompt, repository::Repository,
+    secrets::Secrets, sessions::Sessions, setup::Setup, snapshot::Snapshot,
+    step_group::StepGroup, stream::Stream, streams::Streams,
+    summarizing::Summarizing, summary_prompt::SummaryPrompt,
     title_prompt::TitlePrompt, verdict::Verdict,
   },
   camino::{Utf8Path, Utf8PathBuf},
@@ -18,10 +19,10 @@ use {
     DiffScope, ErrorChain, Event, Exposure, FileChange, FileDiff, HarnessInfo,
     HarnessName, Item, Keep, Origin, Probe, ProbeStatus, Project, ProjectId,
     PromptText, PullRequest, Record, Response, Run, RunId, RunState, Schedule,
-    SessionId, SessionState, SettingKey, SettingValue, State, StateError,
-    StopReason, Tail, Task, TaskId, TaskState, Thread, ThreadId, ThreadState,
-    Timestamp, ToolContent, ToolDetail, ToolKind, Transcript, Update,
-    Workspace, WorktreeState,
+    SessionId, SessionState, SettingKey, SettingValue, Settings, State,
+    StateError, StopReason, Tail, Task, TaskId, TaskState, Thread, ThreadId,
+    ThreadState, Timestamp, ToolContent, ToolDetail, ToolKind, Transcript,
+    Update, Workspace, WorktreeState,
   },
   mikage_provider::{
     Driver, DriverKind, Generation, Harness, Instructions, Mcp, OpenSession,
@@ -72,6 +73,7 @@ mod git_error;
 mod github;
 mod handoff;
 mod handoff_turn;
+mod harnesses;
 mod live;
 mod notice;
 mod orchestrator;

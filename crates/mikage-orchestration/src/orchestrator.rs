@@ -4,17 +4,16 @@ use super::*;
 pub struct Orchestrator(Arc<Inner>);
 
 struct Inner {
-  builtins: Vec<Harness>,
   cleaning: tokio::sync::Mutex<()>,
   data: Utf8PathBuf,
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
   gh: Mutex<Utf8PathBuf>,
+  harnesses: Harnesses,
   notices: broadcast::Sender<Notice>,
   notify: Notify,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
   schedule: Notify,
-  secrets: Mutex<Secrets>,
   sessions: Sessions,
   state: watch::Sender<State>,
   store: Mutex<Store>,
@@ -248,25 +247,6 @@ impl Orchestrator {
       .get(&id)
       .cloned()
       .context(error::AutomationNotFound { id })
-  }
-
-  fn builtins(&self) -> Vec<HarnessInfo> {
-    self
-      .0
-      .builtins
-      .iter()
-      .map(|harness| HarnessInfo {
-        args: harness.args.clone(),
-        base: None,
-        builtin: true,
-        enabled: harness.enabled,
-        env: harness.env.clone(),
-        label: harness.label.clone(),
-        name: harness.name.clone(),
-        program: harness.program.clone(),
-        secrets: BTreeSet::new(),
-      })
-      .collect()
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
@@ -898,14 +878,6 @@ impl Orchestrator {
   pub fn configure_settings(&self, changes: Vec<Change>) -> Result {
     let before = self.harnesses();
 
-    let builtin = |name: &str| {
-      self
-        .0
-        .builtins
-        .iter()
-        .any(|harness| harness.name.to_string() == name)
-    };
-
     let mut secrets = Vec::new();
 
     let mut events = Vec::new();
@@ -929,13 +901,13 @@ impl Orchestrator {
       match (&change.key, &change.value) {
         (SettingKey::Base { harness }, value) => {
           ensure! {
-            !builtin(&harness.to_string()),
+            !self.0.harnesses.builtin(&harness.to_string()),
             error::HarnessBuiltIn { name: harness.clone() },
           }
 
           if let Some(base) = value.as_ref().and_then(SettingValue::text) {
             ensure! {
-              builtin(base),
+              self.0.harnesses.builtin(base),
               error::HarnessNotBuiltIn { name: base },
             }
           }
@@ -970,13 +942,7 @@ impl Orchestrator {
         state.apply(event)?;
       }
 
-      let mut stored = self.0.secrets.lock().unwrap();
-
-      for (harness, variable, value) in secrets {
-        stored.set(&harness, &variable, value);
-      }
-
-      stored.save(&self.0.data)?;
+      self.0.harnesses.set_secrets(secrets)?;
     }
 
     self.commit(Commit {
@@ -1524,7 +1490,7 @@ impl Orchestrator {
         thread: self.fork_thread(command, thread, run).await?,
       }),
       Command::Harnesses => Ok(Response::Harnesses {
-        harnesses: self.builtins(),
+        harnesses: self.0.harnesses.builtins(),
       }),
       Command::Message {
         from,
@@ -2197,25 +2163,6 @@ impl Orchestrator {
     Ok(id)
   }
 
-  fn generator(&self, state: &State, thread: &Thread) -> Option<Harness> {
-    let name = state
-      .settings()
-      .text_harness(Some(thread.project))
-      .or_else(|| thread.harness.clone())
-      .unwrap_or_else(|| state.settings().harness(Some(thread.project)));
-
-    let harnesses =
-      self.instances(state.settings().harnesses(&self.builtins()));
-
-    let usable = harnesses.iter().filter(|harness| harness.enabled);
-
-    usable
-      .clone()
-      .find(|harness| harness.name == name)
-      .or_else(|| usable.clone().next())
-      .cloned()
-  }
-
   fn harness(&self, name: &HarnessName) -> Result<Harness> {
     let harness = self
       .harnesses()
@@ -2232,7 +2179,7 @@ impl Orchestrator {
   }
 
   pub fn harness_infos(&self) -> Vec<HarnessInfo> {
-    self.0.state.borrow().settings().harnesses(&self.builtins())
+    self.0.harnesses.infos(self.0.state.borrow().settings())
   }
 
   fn harness_of(
@@ -2254,7 +2201,7 @@ impl Orchestrator {
   }
 
   pub fn harnesses(&self) -> Vec<Harness> {
-    self.instances(self.harness_infos())
+    self.0.harnesses.all(self.0.state.borrow().settings())
   }
 
   fn history(state: &State, thread: ThreadId) -> Option<String> {
@@ -2321,68 +2268,6 @@ impl Orchestrator {
     }
   }
 
-  fn instance(&self, info: HarnessInfo, secrets: &Secrets) -> Harness {
-    let HarnessInfo {
-      args,
-      base,
-      builtin,
-      enabled,
-      mut env,
-      label,
-      name,
-      program,
-      secrets: variables,
-    } = info;
-
-    env.extend(variables.into_iter().filter_map(|variable| {
-      let value = secrets.get(&name, &variable)?.to_owned();
-      Some((variable, value))
-    }));
-
-    let template =
-      if builtin { Some(&name) } else { base.as_ref() }.and_then(|template| {
-        self
-          .0
-          .builtins
-          .iter()
-          .find(|harness| harness.name == *template)
-      });
-
-    match template {
-      Some(template) => Harness {
-        args,
-        enabled,
-        env,
-        label,
-        name,
-        program,
-        ..template.clone()
-      },
-      None => Harness {
-        args,
-        driver: DriverKind::Acp,
-        enabled,
-        env,
-        exposure: Exposure::Direct,
-        instructions: Instructions::Prompt,
-        label,
-        name,
-        program,
-        text: None,
-        versions: Versions::default(),
-      },
-    }
-  }
-
-  fn instances(&self, harnesses: Vec<HarnessInfo>) -> Vec<Harness> {
-    let secrets = self.0.secrets.lock().unwrap();
-
-    harnesses
-      .into_iter()
-      .map(|harness| self.instance(harness, &secrets))
-      .collect()
-  }
-
   fn live(&self, thread: ThreadId) -> Option<SessionId> {
     self
       .running_sessions(thread)
@@ -2443,7 +2328,7 @@ impl Orchestrator {
     std::fs::create_dir_all(&logs)
       .context(error::DataDirectory { path: &logs })?;
 
-    let secrets = Secrets::load(data)?;
+    let harnesses = Harnesses::load(data, builtins)?;
 
     let mut store = Store::open(&data.join(Self::DATABASE))?;
 
@@ -2454,17 +2339,16 @@ impl Orchestrator {
     let (notices, _) = broadcast::channel(Self::NOTICE_CAPACITY);
 
     let orchestrator = Self(Arc::new(Inner {
-      builtins,
       cleaning: tokio::sync::Mutex::default(),
       data: data.into(),
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
       gh: Mutex::new("gh".into()),
+      harnesses,
       notices: notices.clone(),
       notify: Notify::new(),
       rewinding: Mutex::default(),
       schedule: Notify::new(),
-      secrets: Mutex::new(secrets),
       sessions: Sessions::default(),
       state,
       store: Mutex::new(store),
@@ -4184,7 +4068,8 @@ impl Orchestrator {
         return Ok(Vec::new());
       };
 
-      let Some(harness) = self.generator(&state, thread) else {
+      let Some(harness) = self.0.harnesses.generator(state.settings(), thread)
+      else {
         return Ok(Vec::new());
       };
 
@@ -4779,7 +4664,9 @@ impl Orchestrator {
       let state = self.0.state.borrow();
 
       let harness = self
-        .generator(&state, thread)
+        .0
+        .harnesses
+        .generator(state.settings(), thread)
         .context(error::GeneratorMissing)?;
 
       let generation = Generation {
