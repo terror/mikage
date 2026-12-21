@@ -4411,8 +4411,8 @@ Behaviour:
 - `Models` lists the harness's models (`harness.probe`) with their count:
   `instance-star-VALUE` toggles a favourite (`app.picker`) and
   `instance-shown-VALUE` (`Show in picker`) toggles `harness.NAME.hidden`.
-- Reset and Remove ask first (`instance-confirm`, `instance-confirm-ok`,
-  `instance-confirm-cancel`, Escape or the scrim). Reset clears the
+- Reset and Remove ask first (`instance-dialog`, `instance-confirm`,
+  `instance-cancel`, Escape or the scrim). Reset clears the
   harness's global keys but its option defaults; Remove clears every key of
   the harness in every scope, secrets included, and the server drops it.
 - `providers-add` and the picker's `picker-add-provider` open

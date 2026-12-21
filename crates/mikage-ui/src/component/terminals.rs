@@ -2,10 +2,6 @@ use super::*;
 
 const ACTION: f32 = 21.0;
 
-const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
-
-const DIALOG: f32 = 448.0;
-
 const FONT: TextStyle = TextStyle::new(12.0, 400.0)
   .lh(Terminal::CELL_HEIGHT)
   .family(Family::SystemMono);
@@ -17,8 +13,6 @@ const LIST: f32 = 144.0;
 const PROBE: usize = 100;
 
 const ROW: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
-
-const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
 
 fn action(theme: &Theme, key: &str, glyph: &'static Icon, help: &str) -> El {
   let p = theme.palette;
@@ -103,78 +97,22 @@ pub(crate) fn confirm(s: &State, theme: &Theme, width: f32) -> Option<El> {
 
   s.drawer()?.terminal(id)?;
 
-  let p = theme.palette;
-
-  let card = el()
-    .key("close-terminal-dialog")
-    .w(DIALOG.min(width - space::SPACE_8))
-    .radius(radius::XL)
-    .fill(p.surface_float)
-    .elevate(&shadow::overlay(theme.dark))
-    .child(
-      col()
-        .w_full()
-        .clip_rounded(radius::XL)
-        .child(
-          col()
-            .w_full()
-            .px(space::SPACE_6)
-            .py(space::SPACE_6)
-            .gap(space::SPACE_2)
-            .child(
-              text(format!("Close terminal \u{201c}Terminal {id}\u{201d}?"))
-                .font(TITLE)
-                .color(p.ink),
-            )
-            .child(
-              text("This stops the running process and clears its history.")
-                .font(BODY)
-                .color(p.ink_secondary)
-                .wrap()
-                .w_full(),
-            ),
-        )
-        .child(hairline(p.line))
-        .child(
-          row()
-            .w_full()
-            .px(space::SPACE_6)
-            .py(space::SPACE_4)
-            .gap(space::SPACE_2)
-            .justify_end()
-            .fill(p.ink.alpha(0.022))
-            .child(
-              Button::new("close-terminal-cancel", "Cancel")
-                .variant(ButtonVariant::Outline)
-                .build(theme)
-                .on_press(|s: &mut State| s.closing = None),
-            )
-            .child(
-              Button::new("close-terminal-confirm", "Confirm")
-                .variant(ButtonVariant::Danger)
-                .build(theme)
-                .on_press(|s: &mut State, tx: &mut Tx| {
-                  if let Some(id) = s.confirm_close() {
-                    focus(tx, id);
-                  }
-                }),
-            ),
-        ),
-    );
-
-  Some(
-    el()
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-      .center()
-      .child(
-        el()
-          .key("close-terminal-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(p.scrim)
-          .on_press(|s: &mut State| s.closing = None),
-      )
-      .child(card),
-  )
+  Some(dialog::confirm(
+    theme,
+    "close-terminal",
+    [dialog::CONFIRM, width],
+    (
+      &format!("Close terminal \u{201c}Terminal {id}\u{201d}?"),
+      "This stops the running process and clears its history.",
+      "Confirm",
+    ),
+    |s| s.closing = None,
+    |s, tx| {
+      if let Some(id) = s.confirm_close() {
+        focus(tx, id);
+      }
+    },
+  ))
 }
 
 pub(crate) fn drawer(
