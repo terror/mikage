@@ -2,7 +2,7 @@
 name = "mikage-orchestration"
 authors.workspace = true
 categories.workspace = true
-description = "The mikage orchestrator: sessions, runs, approvals, tasks and worktrees"
+description = "Internal component crate of mikage, with no stable API: the orchestrator of sessions, runs, approvals, tasks and worktrees"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

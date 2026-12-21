@@ -2,7 +2,7 @@
 name = "mikage-tools"
 authors.workspace = true
 categories.workspace = true
-description = "Tools mikage offers agents over MCP"
+description = "Internal component crate of mikage, with no stable API: the tools offered to agents over MCP"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

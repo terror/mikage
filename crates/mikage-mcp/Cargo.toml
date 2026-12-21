@@ -2,7 +2,7 @@
 name = "mikage-mcp"
 authors.workspace = true
 categories.workspace = true
-description = "MCP listener with per-session tokens for mikage"
+description = "Internal component crate of mikage, with no stable API: the MCP listener with per-session tokens"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

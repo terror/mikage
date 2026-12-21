@@ -2,7 +2,7 @@
 name = "mikage-protocol"
 authors.workspace = true
 categories.workspace = true
-description = "Wire types, ids and the event log projection of mikage"
+description = "Internal component crate of mikage, with no stable API: wire types, ids and the event log projection"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

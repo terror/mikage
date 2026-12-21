@@ -2,7 +2,7 @@
 name = "mikage-storage"
 authors.workspace = true
 categories.workspace = true
-description = "redb event log, command receipts and effect outbox of mikage"
+description = "Internal component crate of mikage, with no stable API: the redb event log, command receipts and effect outbox"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

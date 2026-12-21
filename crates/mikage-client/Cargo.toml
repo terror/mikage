@@ -2,7 +2,7 @@
 name = "mikage-client"
 authors.workspace = true
 categories.workspace = true
-description = "WebSocket client for the mikage server"
+description = "Internal component crate of mikage, with no stable API: the WebSocket client"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

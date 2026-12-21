@@ -2,7 +2,7 @@
 name = "mikage-provider-pi"
 authors.workspace = true
 categories.workspace = true
-description = "mikage harness adapter for the pi RPC mode"
+description = "Internal component crate of mikage, with no stable API: the harness adapter for the pi RPC mode"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

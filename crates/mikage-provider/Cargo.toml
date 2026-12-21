@@ -2,7 +2,7 @@
 name = "mikage-provider"
 authors.workspace = true
 categories.workspace = true
-description = "The driver and session contract every mikage harness adapter meets"
+description = "Internal component crate of mikage, with no stable API: the driver and session contract every harness adapter meets"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true

@@ -2,7 +2,7 @@
 name = "mikage-prompts"
 authors.workspace = true
 categories.workspace = true
-description = "Every prompt mikage sends to a model or agent, as minijinja templates"
+description = "Internal component crate of mikage, with no stable API: every prompt sent to a model or agent, as minijinja templates"
 edition.workspace = true
 homepage.workspace = true
 keywords.workspace = true
