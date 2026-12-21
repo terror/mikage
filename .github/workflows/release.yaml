@@ -4,64 +4,19 @@ on:
   push:
     tags:
     - '*'
-  workflow_dispatch:
-    inputs:
-      tag:
-        required: true
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 defaults:
   run:
     shell: bash
 
-env:
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-
 jobs:
-  draft:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7.0.1
-      with:
-        ref: refs/tags/${{ env.RELEASE_TAG }}
-
-    - name: Extract Release Notes
-      run: |
-        awk -v version="$RELEASE_TAG" '
-          index($0, "## [" version "]") == 1 { flag = 1; next }
-          flag && /^## \[/ { exit }
-          flag { print }
-        ' CHANGELOG.md > RELEASE_NOTES.md
-
-    - name: Create Draft Release
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        if [[ $RELEASE_TAG =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
-          prerelease=false
-        else
-          prerelease=true
-        fi
-        gh release create "$RELEASE_TAG" \
-          --draft \
-          --notes-file RELEASE_NOTES.md \
-          --prerelease="$prerelease" \
-          --title "$RELEASE_TAG" \
-          --verify-tag
-
   package:
     strategy:
       fail-fast: false
       matrix:
-        target:
-        - aarch64-apple-darwin
-        - aarch64-unknown-linux-gnu
-        - x86_64-apple-darwin
-        - x86_64-unknown-linux-gnu
         include:
         - target: aarch64-apple-darwin
           os: macos-latest
@@ -74,21 +29,17 @@ jobs:
 
     runs-on: ${{ matrix.os }}
 
-    needs: draft
-
-    permissions:
-      attestations: write
-      contents: write
-      id-token: write
+    timeout-minutes: 45
 
     steps:
     - uses: actions/checkout@v7.0.1
       with:
-        ref: refs/tags/${{ env.RELEASE_TAG }}
+        persist-credentials: false
 
     - uses: mlugg/setup-zig@v2.2.1
       if: ${{ runner.os == 'Linux' }}
       with:
+        use-cache: false
         version: 0.17.1
 
     - uses: taiki-e/install-action@v2.91.5
@@ -134,9 +85,8 @@ jobs:
       env:
         APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-        REF: refs/tags/${{ env.RELEASE_TAG }}
         TARGET: ${{ matrix.target }}
-      run: ./bin/package
+      run: bin/package
 
     - name: Smoke Test
       if: ${{ runner.os == 'Linux' }}
@@ -169,43 +119,57 @@ jobs:
       env:
         MATRIX_TARGET: ${{ matrix.target }}
 
-    - uses: actions/attest-build-provenance@v4.2.2
+    - uses: actions/upload-artifact@v7.0.2
       with:
-        subject-path: |
+        name: ${{ matrix.target }}
+        if-no-files-found: error
+        path: |
           dist/*.dmg
           dist/*.tar.gz
 
-    - name: Upload Archives
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        shopt -s nullglob
-        gh release upload "$RELEASE_TAG" dist/*.dmg dist/*.tar.gz --clobber
-
-  publish:
-    runs-on: ubuntu-latest
-
+  release:
     needs: package
 
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
 
     steps:
-    - name: Download Archives
-      run: >-
-        gh release download
-        --pattern '*.dmg'
-        --pattern '*.tar.gz'
-        --dir release
-        "$RELEASE_TAG"
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
-    - name: Upload Checksums
+    - uses: actions/download-artifact@v8.0.2
+      with:
+        merge-multiple: true
+        path: dist
+
+    - uses: actions/attest-build-provenance@v4.2.2
+      with:
+        subject-path: dist/*
+
+    - name: Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
       run: |
-        cd release
-        shasum -a 256 ./* > ../SHA256SUMS
-        gh release upload "$RELEASE_TAG" ../SHA256SUMS --clobber
-
-    - name: Publish Release
-      if: ${{ env.RELEASE_TAG != 'test-release' }}
-      run: gh release edit "$RELEASE_TAG" --draft=false
+        awk -v version="$TAG" '
+          index($0, "## [" version "]") == 1 { flag = 1; next }
+          flag && /^## \[/ { exit }
+          flag { print }
+        ' CHANGELOG.md > notes.md
+        if [[ $TAG =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+          unreleased=()
+        else
+          unreleased=(--draft --prerelease)
+        fi
+        gh release create "$TAG" dist/* \
+          "${unreleased[@]}" \
+          --notes-file notes.md \
+          --title "$TAG" \
+          --verify-tag

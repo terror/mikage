@@ -2,7 +2,7 @@
 
 set -euxo pipefail
 
-VERSION=${REF#"refs/tags/"}
+VERSION=$GITHUB_REF_NAME
 DIST=$(pwd)/dist
 GLIBC=2.31
 ARCHIVE=mikage-$VERSION-$TARGET
