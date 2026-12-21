@@ -3358,6 +3358,62 @@ impl Orchestrator {
     Ok(())
   }
 
+  async fn restore_choices(
+    &self,
+    id: SessionId,
+    thread: ThreadId,
+    mut options: Vec<ConfigOption>,
+  ) -> Result {
+    let session = self.session(id)?;
+
+    let mut choices = self
+      .thread(thread)?
+      .config
+      .into_iter()
+      .collect::<Vec<(String, String)>>();
+
+    choices.sort_by_key(|(choice, _)| {
+      !options
+        .iter()
+        .any(|option| option.id == *choice && option.is_model())
+    });
+
+    for (choice, value) in choices {
+      let Some((mode, value)) = options
+        .iter()
+        .find(|option| option.id == choice)
+        .and_then(|option| {
+          option
+            .ceiling(&value)
+            .filter(|value| *value != option.current)
+            .map(|value| (option.is_mode(), value.to_owned()))
+        })
+      else {
+        continue;
+      };
+
+      match session.configure(choice, value).await {
+        Err(error) if mode => return Err(error.into()),
+        Err(error) => {
+          eprintln!(
+            "error: failed to restore a choice of thread `{thread}`: {}",
+            ErrorChain(&error)
+          );
+        }
+        Ok(configured) => {
+          self.append(Event::SessionConfigured {
+            id,
+            options: configured.clone(),
+          })?;
+
+          options = configured;
+        }
+      }
+    }
+
+    Ok(())
+  }
+
   pub fn resume(&self, command: CommandId, thread: ThreadId) -> Result {
     self.commit(self.resumed(command, thread)?)
   }
@@ -3910,23 +3966,9 @@ impl Orchestrator {
       self.defaults(thread, &harness.name)?;
     }
 
-    for (option, value) in self.thread(thread)?.config {
-      let Some(value) = options
-        .iter()
-        .find(|candidate| candidate.id == option)
-        .and_then(|candidate| {
-          candidate
-            .ceiling(&value)
-            .filter(|value| *value != candidate.current)
-        })
-        .map(str::to_owned)
-      else {
-        continue;
-      };
-
-      if let Ok(options) = session.configure(option, value).await {
-        self.append(Event::SessionConfigured { id, options })?;
-      }
+    if let Err(error) = self.restore_choices(id, thread, options).await {
+      self.end_session(id).await.ok();
+      return Err(error);
     }
 
     Ok(id)
@@ -8829,6 +8871,87 @@ mod tests {
         .unwrap_err()
         .to_string(),
       format!("thread `{parent}` already has 4 running tasks"),
+    );
+  }
+
+  #[tokio::test]
+  async fn defaults_rejected() {
+    let harness = |name, category| {
+      Fixture::harness(
+        name,
+        &[
+          ("FAKE_AGENT_CATEGORY", category),
+          ("FAKE_AGENT_REJECT", "baz"),
+        ],
+      )
+    };
+
+    let fixture = Fixture::with_harnesses(vec![
+      harness("foo", "bar"),
+      harness("bar", "mode"),
+    ]);
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let start = async |harness: &str, config: &[&str]| {
+      let thread = orchestrator
+        .create_thread(CommandId::generate(), project, "foo", None)
+        .await
+        .unwrap();
+
+      for option in config {
+        orchestrator
+          .configure(thread, (*option).into(), "baz".into())
+          .await
+          .unwrap();
+      }
+
+      orchestrator
+        .start_session(thread, &harness.parse().unwrap())
+        .await
+        .map(|session| {
+          orchestrator.state().borrow().sessions()[&session]
+            .options
+            .iter()
+            .map(|option| option.current.clone())
+            .collect::<Vec<String>>()
+        })
+        .map_err(|error| ErrorChain(&error).to_string())
+    };
+
+    assert_eq!(
+      start("foo", &["foo", "qux"]).await,
+      Ok(vec!["baz".into(), "baz".into()]),
+    );
+
+    assert_eq!(
+      start("foo", &["foo"]).await,
+      Ok(vec!["foo".into(), "foo".into()]),
+    );
+
+    assert_eq!(
+      start("bar", &["foo"]).await,
+      Err(
+        "failed to set `foo` to `baz`: agent returned error for \
+         `session/set_config_option`: foo"
+          .into(),
+      ),
+    );
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(
+      state
+        .sessions()
+        .values()
+        .filter(|session| session.state == SessionState::Running)
+        .count(),
+      2,
     );
   }
 
