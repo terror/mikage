@@ -2154,8 +2154,12 @@ Behaviour:
   (`settings.configure`) are recorded as the thread's choices for every option
   it has none for.
 - When a later session starts, each recorded choice that differs from the
-  session's current value is applied again. A `mode` choice the session does
-  not offer is replaced by its mode ceiling (`task.delegate`).
+  session's current value is applied again, the model first, since it can change
+  what the other options offer. A `mode` choice the session does not offer is
+  replaced by its mode ceiling (`task.delegate`). If the agent rejects the mode,
+  the session ends and the run fails with `` failed to set `OPTION` to
+  `VALUE` ``, so a run never has more access than was chosen; any other rejected
+  choice is logged and the session keeps the agent's value.
 - Pi reports `model` (values `provider/model`), `thinking` and `mode`
   (`full-access` or `manual`, see `harness.pi`).
 - An ACP agent that reports session modes but no config options gets one
@@ -2216,6 +2220,8 @@ Coverage:
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-protocol/src/setting_key.rs::from_str`
 - `crates/mikage-protocol/src/kind.rs::accepts`
+- `crates/mikage-orchestration/src/orchestrator.rs::defaults_rejected` (the
+  model is applied first; a rejected mode ends the session)
 - `crates/mikage-orchestration/src/orchestrator.rs::defaults` (a new thread
   takes the saved harness and options; an unknown harness)
 - `crates/mikage-ui/src/view.rs::defaults`

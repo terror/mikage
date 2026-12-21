@@ -53,6 +53,7 @@ initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":
 if [ -n "${FAKE_AGENT_AUTH:-}" ]; then
   initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true},"auth":{"status":{}}},"authMethods":[{"id":"foo","name":"Foo","description":"bar"},{"type":"terminal","id":"baz","name":"Baz","args":["login"]}]}'
 fi
+model=foo
 prompt=
 session="foo-$$"
 stuck=
@@ -87,7 +88,12 @@ finish() {
 }
 
 options() {
-  printf '[{"id":"foo","name":"bar",%s"type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "${FAKE_AGENT_CATEGORY:+"\"category\":\"$FAKE_AGENT_CATEGORY\","}" "$1"
+  if [ -n "${FAKE_AGENT_REJECT:-}" ]; then
+    printf '[{"id":"qux","name":"qux","category":"model","type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]},' "$model"
+  else
+    printf '['
+  fi
+  printf '{"id":"foo","name":"bar",%s"type":"select","currentValue":"%s","options":[{"value":"foo","name":"Foo"},{"value":"baz","name":"Baz"}]}]' "${FAKE_AGENT_CATEGORY:+"\"category\":\"$FAKE_AGENT_CATEGORY\","}" "$1"
 }
 
 permission() {
@@ -257,8 +263,16 @@ while IFS= read -r line; do
       start "$(field text)"
       ;;
     session/set_config_option)
-      current=$(field value)
-      reply "$id" "{\"configOptions\":$(options "$current")}"
+      value=$(field value)
+      if [ "$(field configId)" = qux ]; then
+        model=$value
+        reply "$id" "{\"configOptions\":$(options "$current")}"
+      elif [ "$value" = "${FAKE_AGENT_REJECT:-}" ] && [ "$model" != "$value" ]; then
+        send "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32602,\"message\":\"foo\"}}"
+      else
+        current=$value
+        reply "$id" "{\"configOptions\":$(options "$current")}"
+      fi
       ;;
     session/set_mode)
       reply "$id" '{}'

@@ -50,6 +50,10 @@ impl ConfigOption {
     self.category.as_deref() == Some("mode")
   }
 
+  pub fn is_model(&self) -> bool {
+    self.category.as_deref() == Some("model")
+  }
+
   pub fn rank(mode: &str) -> Option<u8> {
     Self::MODES
       .iter()
