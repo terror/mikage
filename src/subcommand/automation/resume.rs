@@ -7,7 +7,12 @@ pub(crate) struct Resume {
 
 impl Resume {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.client.resume_automation(self.automation).await?;
+    remote
+      .client
+      .run(Command::ResumeAutomation {
+        automation: self.automation,
+      })
+      .await?;
 
     Ok(())
   }

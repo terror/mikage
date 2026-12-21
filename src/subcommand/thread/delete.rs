@@ -9,7 +9,12 @@ impl Delete {
   pub(crate) async fn run(self, remote: Remote) -> Result {
     remote.thread(self.thread)?;
 
-    remote.client.delete_thread(self.thread).await?;
+    remote
+      .client
+      .run(Command::DeleteThread {
+        thread: self.thread,
+      })
+      .await?;
 
     Ok(())
   }

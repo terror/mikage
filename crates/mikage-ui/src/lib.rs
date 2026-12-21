@@ -159,7 +159,7 @@ use {
     preferences::Preferences, socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
-  mikage_protocol::Hello,
+  mikage_protocol::{Command, Hello},
   serde::de::DeserializeOwned,
   serde_json::Map,
   snafu::{OptionExt, ResultExt, Snafu, ensure},

@@ -21,16 +21,16 @@ impl Edit {
 
     remote
       .client
-      .update_automation(
-        self.automation,
-        AutomationSpec {
+      .run(Command::UpdateAutomation {
+        automation: self.automation,
+        spec: AutomationSpec {
           harness: self.harness.unwrap_or(spec.harness),
           prompt: self.prompt.unwrap_or(spec.prompt),
           schedule,
           title: self.title.unwrap_or(spec.title),
           ..spec
         },
-      )
+      })
       .await?;
 
     Ok(())

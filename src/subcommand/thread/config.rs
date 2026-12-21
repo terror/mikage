@@ -17,7 +17,16 @@ impl Config {
     remote.thread(self.thread)?;
 
     if let (Some(option), Some(value)) = (self.option, self.value) {
-      return Ok(remote.client.configure(self.thread, option, value).await?);
+      return Ok(
+        remote
+          .client
+          .run(Command::Configure {
+            option,
+            thread: self.thread,
+            value,
+          })
+          .await?,
+      );
     }
 
     let options = remote

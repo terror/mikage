@@ -18,7 +18,7 @@ impl Cancel {
         .context(error::ThreadIdle { id: self.thread })?,
     };
 
-    remote.client.cancel(run).await?;
+    remote.client.run(Command::Cancel { run }).await?;
 
     Ok(())
   }

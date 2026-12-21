@@ -2,11 +2,10 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
-    ApprovalId, ApprovalResponse, Attachment, AutomationId, AutomationSpec,
-    Change, CleanupId, ClientMessage, Command, DiffOptions, FileDiff,
-    HEARTBEAT, HarnessInfo, HarnessName, Hello, Notification, ProjectId,
-    PromptTextError, Response, RunId, ServerMessage, SessionId, Skew, ThreadId,
-    Timestamp,
+    Attachment, AutomationId, AutomationSpec, CleanupId, ClientMessage,
+    Command, DiffOptions, FileDiff, HEARTBEAT, HarnessInfo, HarnessName, Hello,
+    Notification, ProjectId, PromptTextError, Response, RunId, ServerMessage,
+    SessionId, Skew, ThreadId,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

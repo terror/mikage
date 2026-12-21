@@ -21,7 +21,13 @@ impl Snooze {
       (None, None) => Timestamp::INDEFINITE,
     };
 
-    remote.client.snooze_thread(self.thread, until).await?;
+    remote
+      .client
+      .run(Command::SnoozeThread {
+        thread: self.thread,
+        until,
+      })
+      .await?;
 
     Ok(())
   }

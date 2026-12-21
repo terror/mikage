@@ -7,7 +7,12 @@ pub(crate) struct Pause {
 
 impl Pause {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.client.pause_automation(self.automation).await?;
+    remote
+      .client
+      .run(Command::PauseAutomation {
+        automation: self.automation,
+      })
+      .await?;
 
     Ok(())
   }

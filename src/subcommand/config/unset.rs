@@ -13,11 +13,13 @@ impl Unset {
     Ok(
       remote
         .client
-        .configure_settings(vec![Change {
-          key: self.key,
-          scope: self.scope,
-          value: None,
-        }])
+        .run(Command::ConfigureSettings {
+          changes: vec![Change {
+            key: self.key,
+            scope: self.scope,
+            value: None,
+          }],
+        })
         .await?,
     )
   }

@@ -18,12 +18,12 @@ impl Approve {
 
     remote
       .client
-      .resolve(
+      .run(Command::Resolve {
         approval,
-        ApprovalResponse::Selected {
+        response: ApprovalResponse::Selected {
           option: self.option,
         },
-      )
+      })
       .await?;
 
     Ok(())
