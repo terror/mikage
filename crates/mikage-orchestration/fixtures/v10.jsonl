@@ -130,8 +130,16 @@
 {"type":"setting-changed","key":"harness.foo.label","scope":"global","value":"bar"}
 {"type":"setting-changed","key":"harness.foo.program","scope":"global","value":"bar"}
 {"type":"setting-changed","key":"harness.foo.secret.BAR","scope":"global","value":true}
+{"type":"setting-changed","key":"worktree.cleanup","scope":"project:00000000-0000-0000-0000-000000000001","value":"custom"}
+{"type":"setting-changed","key":"worktree.delete-inactive","scope":"global","value":8}
+{"type":"setting-changed","key":"worktree.delete-merged","scope":"global","value":true}
+{"type":"setting-changed","key":"worktree.delete-unchanged","scope":"global","value":true}
+{"type":"setting-changed","key":"worktree.keep","scope":"global","value":"any"}
+{"type":"cleanup-started","entries":[{"outcome":{"type":"failed","message":"foo"},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"},{"outcome":{"type":"kept","reason":"bar"},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}],"id":"00000000-0000-0000-0000-000000000001","threads":["00000000-0000-0000-0000-000000000001"]}
+{"type":"worktree-cleaned","cleanup":"00000000-0000-0000-0000-000000000001","entry":{"outcome":{"type":"removed","bytes":1},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}}
 {"type":"add-worktree","base":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","base":"foo","checkpoint":"bar","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"clean-worktree","cleanup":"00000000-0000-0000-0000-000000000001","path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"close-thread","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","pr":true,"push":true,"thread":"00000000-0000-0000-0000-000000000001"}

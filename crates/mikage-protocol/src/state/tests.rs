@@ -353,6 +353,7 @@ fn apply() {
       )]
       .into(),
       automations: BTreeMap::new(),
+      cleanup: None,
       contexts: BTreeMap::new(),
       harnesses: BTreeMap::new(),
       projects: [(
@@ -1821,6 +1822,77 @@ fn check() {
 }
 
 #[test]
+fn cleanup() {
+  let ids = Ids::new();
+
+  let cleanup = CleanupId::generate();
+
+  let started = |id| Event::CleanupStarted {
+    entries: Vec::new(),
+    id,
+    threads: vec![ids.thread],
+  };
+
+  let cleaned = |cleanup, thread| Event::WorktreeCleaned {
+    cleanup,
+    entry: CleanupEntry {
+      outcome: CleanupOutcome::Removed { bytes: 1 },
+      path: "/baz".into(),
+      thread,
+    },
+  };
+
+  let other = CleanupId::generate();
+
+  assert_rejected(
+    &ids.thread([started(cleanup), started(other)]),
+    &format!("cleanup `{cleanup}` is still running"),
+  );
+
+  assert_rejected(
+    &ids.thread([cleaned(other, ids.thread)]),
+    &format!("cleanup `{other}` not found"),
+  );
+
+  let thread = ThreadId::generate();
+
+  assert_rejected(
+    &ids.thread([started(cleanup), cleaned(cleanup, thread)]),
+    &format!("cleanup `{cleanup}` is not waiting on thread `{thread}`"),
+  );
+
+  let mut state = State::default();
+
+  for event in ids.thread([started(cleanup), cleaned(cleanup, ids.thread)]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.cleanup().unwrap().summary(), "1 removed, 0 kept",);
+
+  assert_eq!(
+    state.threads()[&ids.thread].worktree_state,
+    WorktreeState::Removed,
+  );
+
+  for event in [
+    started(other),
+    Event::WorktreeAdded {
+      base: None,
+      branch: None,
+      remote: None,
+      thread: ids.thread,
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(
+    state.threads()[&ids.thread].worktree_state,
+    WorktreeState::Ready,
+  );
+}
+
+#[test]
 fn commit() {
   let ids = Ids::new();
 
@@ -2703,6 +2775,12 @@ fn settings() {
 
   let (summaries, titles) = (SettingKey::Summaries, SettingKey::Titles);
 
+  let (merged, unchanged, keep) = (
+    SettingKey::DeleteMerged,
+    SettingKey::DeleteUnchanged,
+    SettingKey::Keep,
+  );
+
   let (foo_baz, foo_qux, bar_baz) = (
     option(&foo, "baz"),
     option(&foo, "qux"),
@@ -2750,6 +2828,9 @@ fn settings() {
       (&reprobe, "5", None),
       (&summaries, "true", None),
       (&titles, "true", None),
+      (&merged, "false", None),
+      (&unchanged, "false", None),
+      (&keep, "uncommitted", None),
     ]),
   );
 
@@ -2806,6 +2887,9 @@ fn settings() {
       (&reprobe, "2", Some(global)),
       (&summaries, "true", None),
       (&titles, "true", None),
+      (&merged, "false", None),
+      (&unchanged, "false", None),
+      (&keep, "uncommitted", None),
     ]),
   );
 
@@ -2826,6 +2910,9 @@ fn settings() {
       (&reprobe, "5", None),
       (&summaries, "true", None),
       (&titles, "true", None),
+      (&merged, "false", None),
+      (&unchanged, "false", None),
+      (&keep, "uncommitted", None),
     ]),
   );
 
@@ -2861,4 +2948,76 @@ fn settings() {
   );
 
   assert_eq!(settings.text_model(Some(ids.project), &bar), None);
+}
+
+#[test]
+fn rules() {
+  #[track_caller]
+  fn case(changes: &[(Scope, SettingKey, &str)], expected: Option<Rules>) {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    state.apply(&ids.project_created()).unwrap();
+
+    for (scope, key, value) in changes {
+      let scope = match scope {
+        Scope::Global => Scope::Global,
+        Scope::Project(_) => Scope::Project(ids.project),
+      };
+
+      state
+        .apply(&Event::SettingChanged {
+          key: key.clone(),
+          scope,
+          value: Some(key.value(value)),
+        })
+        .unwrap();
+    }
+
+    assert_eq!(state.settings().rules(Some(ids.project)), expected);
+  }
+
+  let project = Scope::Project(ProjectId::generate());
+
+  let rules = Rules {
+    inactive: None,
+    keep: Keep::Uncommitted,
+    merged: true,
+    unchanged: false,
+  };
+
+  case(&[], None);
+  case(
+    &[(Scope::Global, SettingKey::DeleteMerged, "true")],
+    Some(rules),
+  );
+  case(
+    &[
+      (Scope::Global, SettingKey::DeleteMerged, "true"),
+      (project, SettingKey::Cleanup, "off"),
+    ],
+    None,
+  );
+  case(
+    &[
+      (Scope::Global, SettingKey::DeleteMerged, "true"),
+      (project, SettingKey::DeleteMerged, "false"),
+    ],
+    Some(rules),
+  );
+  case(
+    &[
+      (Scope::Global, SettingKey::DeleteInactive, "8"),
+      (project, SettingKey::Cleanup, "custom"),
+      (project, SettingKey::DeleteMerged, "true"),
+      (project, SettingKey::Keep, "any"),
+    ],
+    Some(Rules {
+      inactive: None,
+      keep: Keep::Any,
+      merged: true,
+      unchanged: false,
+    }),
+  );
 }

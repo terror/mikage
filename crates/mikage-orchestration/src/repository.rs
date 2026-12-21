@@ -65,6 +65,16 @@ impl Repository {
     })
   }
 
+  pub(crate) async fn ahead(&self, base: &str, head: &str) -> Result<u64> {
+    let count = Self::git(
+      &self.root,
+      &["rev-list", "--count", &format!("{base}..{head}")],
+    )
+    .await?;
+
+    Ok(count.trim().parse().unwrap_or_default())
+  }
+
   fn blob(
     repository: &gix::Repository,
     path: &Utf8Path,
@@ -233,6 +243,7 @@ impl Repository {
 
     (patch, end < chunk.len())
   }
+
   pub(crate) async fn changes(
     path: &Utf8Path,
     from: &str,
@@ -443,6 +454,30 @@ impl Repository {
       .collect()
   }
 
+  pub(crate) async fn default_branch(&self) -> Result<String> {
+    if let Some(remote) = self.remote().await?
+      && let Ok(head) = Self::git(
+        &self.root,
+        &[
+          "symbolic-ref",
+          "--quiet",
+          &format!("refs/remotes/{remote}/HEAD"),
+        ],
+      )
+      .await
+    {
+      return Ok(head.trim().into());
+    }
+
+    Self::head(&self.root).await
+  }
+
+  pub(crate) async fn delete_branch(&self, branch: &str) -> Result {
+    Self::git(&self.root, &["branch", "--quiet", "-D", branch]).await?;
+
+    Ok(())
+  }
+
   pub(crate) async fn delete_refs(&self, prefix: &str) -> Result {
     let prefix = format!("{prefix}/");
 
@@ -635,6 +670,49 @@ impl Repository {
     }))
   }
 
+  pub(crate) async fn linked(path: &Utf8Path) -> Result<Self> {
+    let common = Self::git(
+      path,
+      &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .await?;
+
+    let common = Utf8PathBuf::from(common.trim());
+
+    Self::discover(common.parent().unwrap_or(&common)).await
+  }
+
+  pub(crate) async fn local(path: &Utf8Path, keep: Keep) -> Result<bool> {
+    let output = Self::output(
+      path,
+      &[
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--no-renames",
+        "--ignored",
+        "--untracked-files=normal",
+      ],
+    )
+    .await?;
+
+    Ok(
+      output
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| entry.split_at_checked(3))
+        .any(|(code, path)| match (keep, &code[..2]) {
+          (_, b"!!") => {
+            keep == Keep::Any
+              && !path
+                .split(|byte| *byte == b'/')
+                .any(|component| component == b"node_modules")
+          }
+          (Keep::Tracked, b"??") => false,
+          _ => true,
+        }),
+    )
+  }
+
   pub(crate) async fn merge_base(
     path: &Utf8Path,
     base: &str,
@@ -644,6 +722,21 @@ impl Repository {
       .ok()
       .map(|commit| commit.trim_end().to_owned())
       .context(error::MergeBaseNotFound { base })
+  }
+
+  pub(crate) async fn merged(&self, base: &str, branch: &str) -> Result<bool> {
+    let tree =
+      Self::git(&self.root, &["rev-parse", &format!("{base}^{{tree}}")])
+        .await?;
+
+    let Ok(merged) =
+      Self::git(&self.root, &["merge-tree", "--write-tree", base, branch])
+        .await
+    else {
+      return Ok(false);
+    };
+
+    Ok(merged.lines().next() == tree.lines().next())
   }
 
   async fn numstat(

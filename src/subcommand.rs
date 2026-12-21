@@ -1,6 +1,7 @@
 use {self::server_arguments::ServerArguments, super::*};
 
 mod automation;
+mod cleanup;
 mod config;
 mod mcp_bridge;
 mod project;
@@ -14,6 +15,11 @@ mod usage;
 pub(crate) enum Subcommand {
   #[command(about = "Manage automations", name = "automation")]
   Automation(automation::Automations),
+  #[command(
+    about = "Remove worktrees that the cleanup rules match and print what \
+             happened"
+  )]
+  Cleanup(cleanup::Cleanup),
   #[command(about = "Read and change settings", name = "config")]
   Config(config::Config),
   #[command(about = "Proxy the mikage MCP server over standard I/O")]
@@ -34,6 +40,7 @@ impl Subcommand {
   pub(crate) async fn run(self, data: &Utf8Path) -> Result {
     match self {
       Self::Automation(automations) => automations.run(data).await,
+      Self::Cleanup(cleanup) => cleanup.run(data).await,
       Self::Config(config) => config.run(data).await,
       Self::McpBridge(bridge) => bridge.run().await,
       Self::Project(projects) => projects.run(data).await,

@@ -6,4 +6,5 @@ use super::*;
 pub enum Pane {
   Providers,
   Threads,
+  Worktrees,
 }

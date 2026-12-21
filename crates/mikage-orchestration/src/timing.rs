@@ -3,6 +3,7 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
   pub backoff: Duration,
+  pub cleanup: Duration,
   pub flush: Duration,
   pub poll: Duration,
   pub stop: Duration,
@@ -20,6 +21,7 @@ impl Default for Timing {
   fn default() -> Self {
     Self {
       backoff: Duration::from_millis(100),
+      cleanup: Duration::from_hours(1),
       flush: Duration::from_secs(2),
       poll: Duration::from_secs(1),
       stop: Duration::from_secs(10),

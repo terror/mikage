@@ -20,6 +20,7 @@ readable before the log opens stays in a file or a flag.
 | Default harness, per-harness option defaults | log | `thread.harness`, `harness.NAME.option.ID` (global, project) | C1, done |
 | Probe re-check interval | log | `harness.reprobe` (global) | C1, done |
 | Text generation: harness, model, titles, summaries | log | `text.harness`, `harness.NAME.text-model`, `text.titles`, `text.summaries` (global, project) | done |
+| Worktree cleanup rules | log | `worktree.delete-merged`, `worktree.delete-inactive`, `worktree.delete-unchanged`, `worktree.keep` (global, project), `worktree.cleanup` (project) | done |
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |
 | Theme and colours | fixed palette from `tokens.json` | log: `theme.light`, `theme.dark` and `theme.MODE.TOKEN` colour overrides | C10 |

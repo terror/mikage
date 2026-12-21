@@ -63,6 +63,11 @@ pub enum Event {
     next: Option<Timestamp>,
     spec: AutomationSpec,
   },
+  CleanupStarted {
+    entries: Vec<CleanupEntry>,
+    id: CleanupId,
+    threads: Vec<ThreadId>,
+  },
   HarnessProbed {
     harness: HarnessName,
     probe: Probe,
@@ -270,6 +275,10 @@ pub enum Event {
     thread: ThreadId,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     uncommitted: bool,
+  },
+  WorktreeCleaned {
+    cleanup: CleanupId,
+    entry: CleanupEntry,
   },
   WorktreeCommitFailed {
     #[serde(default, skip_serializing_if = "Option::is_none")]

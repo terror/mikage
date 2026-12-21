@@ -11,6 +11,11 @@ pub(crate) enum Effect {
     checkpoint: Option<String>,
     thread: ThreadId,
   },
+  CleanWorktree {
+    cleanup: CleanupId,
+    path: Utf8PathBuf,
+    thread: ThreadId,
+  },
   CloseThread {
     thread: ThreadId,
   },
@@ -53,6 +58,20 @@ impl Effect {
         message: message.into(),
         thread: *thread,
       }],
+      Self::CleanWorktree {
+        cleanup,
+        path,
+        thread,
+      } => vec![Event::WorktreeCleaned {
+        cleanup: *cleanup,
+        entry: CleanupEntry {
+          outcome: CleanupOutcome::Failed {
+            message: message.into(),
+          },
+          path: path.clone(),
+          thread: *thread,
+        },
+      }],
       Self::Commit { thread, .. } => vec![Event::WorktreeCommitFailed {
         commit: None,
         message: message.into(),
@@ -74,6 +93,7 @@ impl Effect {
   pub(crate) fn lane(&self) -> Option<ThreadId> {
     match self {
       Self::AddWorktree { .. }
+      | Self::CleanWorktree { .. }
       | Self::CloseThread { .. }
       | Self::Commit { .. }
       | Self::DeleteWorktree { .. }
@@ -86,6 +106,7 @@ impl Effect {
   pub(crate) fn retryable(&self) -> bool {
     match self {
       Self::AddWorktree { .. }
+      | Self::CleanWorktree { .. }
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. } => true,
       Self::CloseThread { .. }
@@ -99,6 +120,7 @@ impl Effect {
   pub(crate) fn thread(&self) -> ThreadId {
     match self {
       Self::AddWorktree { thread, .. }
+      | Self::CleanWorktree { thread, .. }
       | Self::CloseThread { thread }
       | Self::Commit { thread, .. }
       | Self::DeleteWorktree { thread, .. }

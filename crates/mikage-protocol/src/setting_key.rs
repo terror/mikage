@@ -19,6 +19,10 @@ pub enum SettingKey {
   Base {
     harness: HarnessName,
   },
+  Cleanup,
+  DeleteInactive,
+  DeleteMerged,
+  DeleteUnchanged,
   Enabled {
     harness: HarnessName,
   },
@@ -33,6 +37,7 @@ pub enum SettingKey {
   Hidden {
     harness: HarnessName,
   },
+  Keep,
   Label {
     harness: HarnessName,
   },
@@ -78,7 +83,12 @@ impl SettingKey {
       | Self::Program { harness }
       | Self::Secret { harness, .. }
       | Self::TextModel { harness } => Some(harness),
-      Self::Harness
+      Self::Cleanup
+      | Self::DeleteInactive
+      | Self::DeleteMerged
+      | Self::DeleteUnchanged
+      | Self::Harness
+      | Self::Keep
       | Self::Reprobe
       | Self::Summaries
       | Self::TextHarness
@@ -130,7 +140,12 @@ impl SettingKey {
   #[must_use]
   pub(crate) fn unit(kind: SettingKind) -> Option<Self> {
     match kind {
+      SettingKind::Cleanup => Some(Self::Cleanup),
+      SettingKind::DeleteInactive => Some(Self::DeleteInactive),
+      SettingKind::DeleteMerged => Some(Self::DeleteMerged),
+      SettingKind::DeleteUnchanged => Some(Self::DeleteUnchanged),
       SettingKind::Harness => Some(Self::Harness),
+      SettingKind::Keep => Some(Self::Keep),
       SettingKind::Args
       | SettingKind::Base
       | SettingKind::Enabled
@@ -186,7 +201,12 @@ impl Display for SettingKey {
         write!(f, "harness.{harness}.secret.{variable}")
       }
       Self::TextModel { harness } => write!(f, "harness.{harness}.text-model"),
-      Self::Harness
+      Self::Cleanup
+      | Self::DeleteInactive
+      | Self::DeleteMerged
+      | Self::DeleteUnchanged
+      | Self::Harness
+      | Self::Keep
       | Self::Reprobe
       | Self::Summaries
       | Self::TextHarness
@@ -225,6 +245,14 @@ mod tests {
     let foo = || "foo".parse::<HarnessName>().unwrap();
 
     case("thread.harness", Some(SettingKey::Harness));
+    case("worktree.cleanup", Some(SettingKey::Cleanup));
+    case("worktree.delete-inactive", Some(SettingKey::DeleteInactive));
+    case("worktree.delete-merged", Some(SettingKey::DeleteMerged));
+    case(
+      "worktree.delete-unchanged",
+      Some(SettingKey::DeleteUnchanged),
+    );
+    case("worktree.keep", Some(SettingKey::Keep));
     case("harness.reprobe", Some(SettingKey::Reprobe));
     case(
       "harness.foo.option.bar.baz",

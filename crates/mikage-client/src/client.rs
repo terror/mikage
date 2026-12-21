@@ -46,6 +46,15 @@ impl Client {
     self.done(Command::Cancel { run }).await
   }
 
+  pub async fn cleanup(&self) -> Result<CleanupId> {
+    self
+      .call(
+        Command::Cleanup,
+        pick!(Response::CleanupStarted { cleanup } => cleanup),
+      )
+      .await
+  }
+
   pub async fn close_thread(&self, thread: ThreadId) -> Result {
     self.done(Command::CloseThread { thread }).await
   }

@@ -228,6 +228,25 @@ impl Settings {
   }
 
   #[must_use]
+  pub fn rules(&self, project: Option<ProjectId>) -> Option<Rules> {
+    let scope = match project {
+      Some(project) => match self
+        .get(Scope::Project(project), &SettingKey::Cleanup)
+        .and_then(SettingValue::text)
+      {
+        Some("off") => return None,
+        Some(_) => Scope::Project(project),
+        None => Scope::Global,
+      },
+      None => Scope::Global,
+    };
+
+    let rules = self.worktree_rules(scope);
+
+    rules.any().then_some(rules)
+  }
+
+  #[must_use]
   pub fn summaries(&self, project: Option<ProjectId>) -> bool {
     self.enabled(project, &SettingKey::Summaries)
   }
@@ -273,5 +292,34 @@ impl Settings {
     scope: Scope,
   ) -> impl Iterator<Item = (&SettingKey, &SettingValue)> {
     self.values.get(&scope).into_iter().flatten()
+  }
+
+  #[must_use]
+  pub fn worktree_rules(&self, scope: Scope) -> Rules {
+    let value = |key: SettingKey| {
+      self
+        .get(scope, &key)
+        .cloned()
+        .or_else(|| key.definition().default_value())
+    };
+
+    Rules {
+      inactive: value(SettingKey::DeleteInactive)
+        .as_ref()
+        .and_then(SettingValue::integer),
+      keep: value(SettingKey::Keep)
+        .as_ref()
+        .and_then(SettingValue::text)
+        .and_then(Keep::find)
+        .unwrap_or(Keep::Uncommitted),
+      merged: value(SettingKey::DeleteMerged)
+        .as_ref()
+        .and_then(SettingValue::bool)
+        .unwrap_or_default(),
+      unchanged: value(SettingKey::DeleteUnchanged)
+        .as_ref()
+        .and_then(SettingValue::bool)
+        .unwrap_or_default(),
+    }
   }
 }

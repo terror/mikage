@@ -952,7 +952,7 @@ fn worktree(s: &State, theme: &Theme) -> Option<El> {
       "Worktree setup failed".to_owned(),
       Some(message.clone()),
     ),
-    WorktreeState::Ready => return None,
+    WorktreeState::Ready | WorktreeState::Removed => return None,
     WorktreeState::Setup { command } => (
       Status::Working,
       "Setting up".to_owned(),

@@ -69,6 +69,22 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: AutomationId,
   },
+  #[snafu(display("cleanup `{id}` not found"))]
+  CleanupNotFound {
+    backtrace: Option<Backtrace>,
+    id: CleanupId,
+  },
+  #[snafu(display("cleanup `{id}` is not waiting on thread `{thread}`"))]
+  CleanupNotPending {
+    backtrace: Option<Backtrace>,
+    id: CleanupId,
+    thread: ThreadId,
+  },
+  #[snafu(display("cleanup `{id}` is still running"))]
+  CleanupRunning {
+    backtrace: Option<Backtrace>,
+    id: CleanupId,
+  },
   #[snafu(display("thread `{id}` has no commit in progress"))]
   CommitNotPending {
     backtrace: Option<Backtrace>,

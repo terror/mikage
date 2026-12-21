@@ -3,10 +3,10 @@ use {
   futures_util::{SinkExt, StreamExt},
   mikage_protocol::{
     ApprovalId, ApprovalResponse, Attachment, AutomationId, AutomationSpec,
-    Change, ClientMessage, Command, CommandId, DiffOptions, FileDiff,
-    HEARTBEAT, HarnessInfo, HarnessName, Hello, Notification, ProjectId,
-    PromptTextError, Response, RunId, ServerMessage, SessionId, Skew, ThreadId,
-    Timestamp,
+    Change, CleanupId, ClientMessage, Command, CommandId, DiffOptions,
+    FileDiff, HEARTBEAT, HarnessInfo, HarnessName, Hello, Notification,
+    ProjectId, PromptTextError, Response, RunId, ServerMessage, SessionId,
+    Skew, ThreadId, Timestamp,
   },
   snafu::{OptionExt, ResultExt, Snafu},
   std::{

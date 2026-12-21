@@ -17,6 +17,9 @@ pub enum Response {
     branches: Vec<String>,
     current: Option<String>,
   },
+  CleanupStarted {
+    cleanup: CleanupId,
+  },
   Delegated {
     run: RunId,
     task: TaskId,

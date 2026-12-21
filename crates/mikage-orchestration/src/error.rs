@@ -23,6 +23,10 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     base: String,
   },
+  #[snafu(display(
+    "no worktree cleanup rule is on: turn one on in Settings → Worktrees"
+  ))]
+  CleanupOff { backtrace: Option<Backtrace> },
   #[snafu(display("failed to create data directory `{path}`"))]
   DataDirectory {
     backtrace: Option<Backtrace>,

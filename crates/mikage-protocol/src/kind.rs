@@ -5,7 +5,10 @@ use super::*;
 #[strum(serialize_all = "kebab-case")]
 pub enum Kind {
   Bool,
+  Cleanup,
+  Days,
   Harness,
+  Keep,
   List,
   Minutes,
   Secret,
@@ -14,9 +17,18 @@ pub enum Kind {
 }
 
 impl Kind {
+  pub const DAYS: u64 = 3650;
+
   #[must_use]
   pub fn accepts(self, value: &SettingValue) -> bool {
     match (self, value) {
+      (Self::Cleanup, SettingValue::Text(text)) => {
+        matches!(text.as_str(), "custom" | "off")
+      }
+      (Self::Days, SettingValue::Integer(days)) => {
+        (1..=Self::DAYS).contains(days)
+      }
+      (Self::Keep, SettingValue::Text(text)) => Keep::find(text).is_some(),
       (Self::Harness, SettingValue::Text(text)) => {
         text.parse::<HarnessName>().is_ok()
       }
@@ -36,10 +48,15 @@ impl Kind {
   pub fn value(self, raw: &str) -> SettingValue {
     match self {
       Self::Bool => raw.parse().map_or_else(|_| raw.into(), SettingValue::Bool),
-      Self::Harness | Self::Secret | Self::Text | Self::Variable => raw.into(),
+      Self::Cleanup
+      | Self::Harness
+      | Self::Keep
+      | Self::Secret
+      | Self::Text
+      | Self::Variable => raw.into(),
       Self::List => serde_json::from_str::<Vec<String>>(raw)
         .map_or_else(|_| raw.into(), SettingValue::List),
-      Self::Minutes => raw
+      Self::Days | Self::Minutes => raw
         .parse()
         .map_or_else(|_| raw.into(), SettingValue::Integer),
     }
@@ -50,7 +67,10 @@ impl Display for Kind {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
     match self {
       Self::Bool => write!(f, "true or false"),
+      Self::Cleanup => write!(f, "`off` or `custom`"),
+      Self::Days => write!(f, "a whole number of days from 1 to 3650"),
       Self::Harness => write!(f, "a harness name"),
+      Self::Keep => write!(f, "`uncommitted`, `tracked` or `any`"),
       Self::List => write!(f, "a JSON array of strings"),
       Self::Minutes => write!(f, "a whole number of minutes from 1"),
       Self::Secret => write!(f, "a secret value, kept out of the event log"),
@@ -74,8 +94,19 @@ mod tests {
     case(Kind::Bool, "true", true);
     case(Kind::Bool, "false", true);
     case(Kind::Bool, "foo", false);
+    case(Kind::Cleanup, "custom", true);
+    case(Kind::Cleanup, "off", true);
+    case(Kind::Cleanup, "inherit", false);
+    case(Kind::Days, "1", true);
+    case(Kind::Days, "3650", true);
+    case(Kind::Days, "0", false);
+    case(Kind::Days, "3651", false);
     case(Kind::Harness, "foo", true);
     case(Kind::Harness, "Foo", false);
+    case(Kind::Keep, "any", true);
+    case(Kind::Keep, "tracked", true);
+    case(Kind::Keep, "uncommitted", true);
+    case(Kind::Keep, "foo", false);
     case(Kind::List, r#"["foo", ""]"#, true);
     case(Kind::List, "[]", true);
     case(Kind::List, "foo", false);
