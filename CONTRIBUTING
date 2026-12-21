@@ -4,3 +4,42 @@ Contributing
 Unless you explicitly state otherwise, any contribution intentionally
 submitted for inclusion in the work by you shall be licensed as in
 LICENSE, without any additional terms or conditions.
+
+Releasing
+=========
+
+`just publish` publishes the crates and pushes the version tag. The tag starts
+the release workflow, which builds every target, attests the archives and
+creates the release. Tags that are not `X.Y.Z`, like the one `just
+test-release-workflow` pushes, make a draft prerelease instead.
+
+Trusted publishing cannot create crates, so 0.1.0 is published by
+`bin/publish`. After that, configure trusted publishing for each crate on
+crates.io, add a `crates` job to the release workflow that runs
+`rust-lang/crates-io-auth-action` and `cargo publish --workspace --locked`,
+and cut `bin/publish` down to checking the changelog, a dry run and pushing
+the tag.
+
+Signing
+-------
+
+Mikage.app is signed ad hoc. To sign it with a Developer ID, add the
+certificate and an App Store Connect API key as secrets, import the
+certificate in the macOS package job:
+
+    - uses: apple-actions/import-codesign-certs@v7.2.0
+      id: certs
+      with:
+        p12-file-base64: ${{ secrets.APPLE_CERTIFICATE }}
+        p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+pass `fromJSON(steps.certs.outputs.identities)[0].hash` and the API key to
+`bin/package`, sign with `--sign "$IDENTITY" --timestamp` instead of
+`--sign -`, and notarize the disk image:
+
+    codesign --sign "$IDENTITY" --timestamp "$DMG"
+    xcrun notarytool submit "$DMG" --key "$KEY" --key-id "$KEY_ID" --issuer "$ISSUER" --wait
+    xcrun stapler staple "$DMG"
+
+Then check `spctl --assess --type execute` on the mounted app in the smoke
+test.
