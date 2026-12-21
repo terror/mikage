@@ -1078,6 +1078,9 @@ Behaviour:
   after the top-level directory.
 - Opening the same repository again, from any directory inside it, returns the
   existing project and records nothing.
+- After that mikage uses only that directory and its threads' worktrees. If one
+  is no longer a repository the command fails; it never falls back to a
+  repository further up.
 - A path outside git fails with `failed to open git repository: Could not find
   a git repository in "ROOT" or in any of its parents`, and a repository
   with no commits, which cannot hold worktrees or checkpoints, with `` git
@@ -1094,6 +1097,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::errors` (no commits)
 - `crates/mikage-orchestration/src/repository.rs::discover`
 - `crates/mikage-orchestration/src/repository.rs::discover_error`
+- `crates/mikage-orchestration/src/repository.rs::open` (no search upwards)
 
 **`project.scratch`** Start threads without a project.
 

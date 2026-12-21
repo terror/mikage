@@ -167,9 +167,15 @@ impl Repository {
   ) -> Result<T> {
     let path = path.to_owned();
 
-    tokio::task::spawn_blocking(move || f(&Self::open(&path)?, &path))
-      .await
-      .context(error::RepositoryTask)?
+    tokio::task::spawn_blocking(move || {
+      f(
+        &gix::open(path.as_std_path())
+          .context(error::RepositoryOpen { path: &path })?,
+        &path,
+      )
+    })
+    .await
+    .context(error::RepositoryTask)?
   }
 
   pub(crate) async fn branch(path: &Utf8Path) -> Result<Option<String>> {
@@ -565,19 +571,16 @@ impl Repository {
   }
 
   pub(crate) async fn discover(path: &Utf8Path) -> Result<Self> {
-    Self::blocking(path, |repository, path| {
-      let root = repository
-        .workdir()
-        .context(error::RepositoryBare { path })?;
+    let path = path.to_owned();
 
-      let root = std::fs::canonicalize(root)
-        .context(error::RepositoryRoot { path: root })?;
-
-      Ok(Self {
-        root: Utf8PathBuf::try_from(root).context(error::RootUtf8)?,
-      })
+    tokio::task::spawn_blocking(move || {
+      Self::top(
+        &gix::discover(&path).context(error::RepositoryOpen { path: &path })?,
+        &path,
+      )
     })
     .await
+    .context(error::RepositoryTask)?
   }
 
   pub(crate) async fn files(&self) -> Result<Vec<String>> {
@@ -653,7 +656,7 @@ impl Repository {
       .await?;
     }
 
-    Self::discover(root).await
+    Self::open(root).await
   }
 
   fn lines(
@@ -722,7 +725,7 @@ impl Repository {
 
     let common = Utf8PathBuf::from(common.trim());
 
-    Self::discover(common.parent().unwrap_or(&common)).await
+    Self::open(common.parent().unwrap_or(&common)).await
   }
 
   pub(crate) async fn local(path: &Utf8Path, keep: Keep) -> Result<bool> {
@@ -827,8 +830,8 @@ impl Repository {
       .collect()
   }
 
-  fn open(path: &Utf8Path) -> Result<gix::Repository> {
-    gix::discover(path).context(error::RepositoryOpen { path })
+  pub(crate) async fn open(path: &Utf8Path) -> Result<Self> {
+    Self::blocking(path, Self::top).await
   }
 
   async fn output(dir: &Utf8Path, args: &[&str]) -> Result<Vec<u8>> {
@@ -838,6 +841,7 @@ impl Repository {
       .arg("-C")
       .arg(dir)
       .args(args)
+      .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap_or(dir))
       .env("GIT_TERMINAL_PROMPT", "0")
       .output_shared()
       .await
@@ -1012,6 +1016,19 @@ impl Repository {
       Self::git(path, &["diff", "--stat", base, "HEAD"]).await?,
       Self::patch(path, &[base, "HEAD"]).await?,
     ))
+  }
+
+  fn top(repository: &gix::Repository, path: &Utf8Path) -> Result<Self> {
+    let root = repository
+      .workdir()
+      .context(error::RepositoryBare { path })?;
+
+    let root = std::fs::canonicalize(root)
+      .context(error::RepositoryRoot { path: root })?;
+
+    Ok(Self {
+      root: Utf8PathBuf::try_from(root).context(error::RootUtf8)?,
+    })
   }
 
   fn tree(
@@ -1363,6 +1380,35 @@ mod tests {
     assert_eq!(
       Repository::discover(&subdirectory).await.unwrap().root(),
       fixture.path,
+    );
+  }
+
+  #[tokio::test]
+  async fn open() {
+    let fixture = Fixture::repository();
+
+    let subdirectory = fixture.path.join("foo");
+
+    std::fs::create_dir(&subdirectory).unwrap();
+
+    std::fs::write(subdirectory.join("bar"), "").unwrap();
+
+    assert_eq!(
+      ErrorChain(&Repository::open(&subdirectory).await.unwrap_err())
+        .to_string(),
+      format!(
+        "failed to open git repository: \"{subdirectory}\" does not appear to \
+         be a git repository: Missing HEAD at \".git/HEAD\"",
+      ),
+    );
+
+    assert_eq!(
+      Repository::stage(&subdirectory)
+        .await
+        .unwrap_err()
+        .to_string(),
+      "`git add --all` failed: fatal: not a git repository (or any of the \
+       parent directories): .git",
     );
   }
 

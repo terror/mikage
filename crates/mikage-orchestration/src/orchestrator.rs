@@ -111,7 +111,7 @@ impl Orchestrator {
   ) -> Result<Vec<Event>> {
     let root = self.project(thread.project)?.root;
 
-    let repository = Repository::discover(&root).await?;
+    let repository = Repository::open(&root).await?;
 
     let worktrees = self.0.worktrees.lock().await;
 
@@ -440,7 +440,7 @@ impl Orchestrator {
 
         let repository = match &found {
           Some(found) => {
-            Repository::discover(&self.project(found.project)?.root).await?
+            Repository::open(&self.project(found.project)?.root).await?
           }
           None => Repository::linked(path).await?,
         };
@@ -794,7 +794,7 @@ impl Orchestrator {
   ) -> Result<Vec<Event>> {
     let worktree = &thread.worktree;
 
-    let remote = Repository::discover(worktree).await?.remote().await?;
+    let remote = Repository::open(worktree).await?.remote().await?;
 
     let program = self.0.gh.lock().unwrap().clone();
 
@@ -1034,9 +1034,7 @@ impl Orchestrator {
     let root = self.project(project)?.root;
 
     let base = match base {
-      Some(base) => {
-        Some(Repository::discover(&root).await?.resolve(base).await?)
-      }
+      Some(base) => Some(Repository::open(&root).await?.resolve(base).await?),
       None => None,
     };
 
@@ -1450,7 +1448,7 @@ impl Orchestrator {
       }
       Command::Branches { project } => {
         let (branches, current) =
-          Repository::discover(&self.project(project)?.root)
+          Repository::open(&self.project(project)?.root)
             .await?
             .branches()
             .await?;
@@ -1512,7 +1510,7 @@ impl Orchestrator {
         };
 
         Ok(Response::Files {
-          files: Repository::discover(&root).await?.files().await?,
+          files: Repository::open(&root).await?.files().await?,
         })
       }
       Command::ForkThread { run, thread } => Ok(Response::ThreadCreated {
@@ -1819,7 +1817,7 @@ impl Orchestrator {
     let exists = path.exists();
 
     let repository =
-      Repository::discover(&self.project(thread.project)?.root).await?;
+      Repository::open(&self.project(thread.project)?.root).await?;
 
     let default = repository.default_branch().await?;
 
@@ -2159,7 +2157,7 @@ impl Orchestrator {
 
     let base = match &checkpoint {
       Some(checkpoint) => {
-        Repository::discover(&self.project(source.project)?.root)
+        Repository::open(&self.project(source.project)?.root)
           .await?
           .resolve(&format!("{checkpoint}^"))
           .await?
@@ -3231,7 +3229,7 @@ impl Orchestrator {
     root: &Utf8Path,
     worktree: &Utf8Path,
   ) -> Result<Vec<Event>> {
-    let repository = Repository::discover(root).await?;
+    let repository = Repository::open(root).await?;
 
     if worktree.exists() {
       if Repository::dirty(worktree).await? {
@@ -10452,9 +10450,9 @@ mod tests {
       state.threads()[&thread].worktree_state,
       WorktreeState::Failed {
         message: format!(
-          "failed to open git repository: Failed to access a directory, or \
-           path is not a directory: \"{}\": No such file or directory (os \
-           error 2)",
+          "failed to open git repository: \"{0}\" does not appear to be a git \
+           repository: Could not retrieve metadata of \"{0}\": No such file \
+           or directory (os error 2)",
           fixture.repository,
         ),
       },
