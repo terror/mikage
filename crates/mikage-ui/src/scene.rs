@@ -655,12 +655,14 @@ pub(crate) fn inspector(s: &mut State) {
         deletions: 1,
         patch: "diff --git a/src/sidebar.rs b/src/sidebar.rs\n--- a/src/sidebar.rs\n+++ b/src/sidebar.rs\n@@ -40,7 +40,9 @@ pub fn sidebar(s: &State) -> El {\n   col()\n-    .w(WIDTH)\n+    .split(SplitView::new(\"sidebar\"))\n+    .min_w(MIN)\n+    .max_w(MAX)\n     .children(rows)\n".into(),
         path: "src/sidebar.rs".into(),
+        truncated: false,
       },
       FileDiff {
         additions: 4,
         deletions: 0,
         patch: "diff --git a/src/split_view.rs b/src/split_view.rs\nnew file mode 100644\n--- /dev/null\n+++ b/src/split_view.rs\n@@ -0,0 +1,4 @@\n+pub struct SplitView {\n+  key: &'static str,\n+  width: f32,\n+}\n".into(),
         path: "src/split_view.rs".into(),
+        truncated: false,
       },
     ],
   );
@@ -1190,12 +1192,14 @@ pub(crate) fn readme(s: &mut State) {
         deletions: 1,
         patch: SIDEBAR_PATCH.into(),
         path: "crates/mikage-ui/src/component/sidebar.rs".into(),
+        truncated: false,
       },
       FileDiff {
         additions: 5,
         deletions: 3,
         patch: VIEW_PATCH.into(),
         path: "crates/mikage-ui/src/view.rs".into(),
+        truncated: false,
       },
     ],
   );

@@ -58,7 +58,10 @@ impl Orchestrator {
       )],
       ..Commit::default()
     }) {
-      eprintln!("error: failed to queue summaries of run `{id}`: {error}");
+      eprintln!(
+        "error: failed to queue summaries of run `{id}`: {}",
+        ErrorChain(&error)
+      );
 
       self
         .0

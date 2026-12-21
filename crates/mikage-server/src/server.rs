@@ -44,7 +44,7 @@ impl Server {
 
       tokio::spawn(async move {
         if let Err(error) = peer.serve(stream).await {
-          eprintln!("error: connection from {address}: {error}");
+          eprintln!("error: connection from {address}: {}", ErrorChain(&error));
         }
       });
     }
@@ -57,7 +57,7 @@ mod tests {
     super::*,
     mikage_orchestration::Fixture,
     mikage_protocol::{Event, HEARTBEAT, Hello, Record, WorktreeState},
-    tokio::task::JoinHandle,
+    tokio::{net::TcpStream, task::JoinHandle},
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -160,6 +160,70 @@ mod tests {
         Message::Ping(Bytes::new()),
       );
     }
+  }
+
+  #[tokio::test]
+  async fn lag() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let session = orchestrator
+      .start_session(thread, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let token = Token::load_or_generate(&fixture.data).unwrap();
+
+    let mut request = "ws://foo".into_client_request().unwrap();
+
+    request.headers_mut().insert(
+      header::AUTHORIZATION,
+      format!("Bearer {token}").parse().unwrap(),
+    );
+
+    let (client, stream) = tokio::io::duplex(64);
+
+    let serving = tokio::spawn(
+      Peer {
+        build: "foo".into(),
+        heartbeat: HEARTBEAT,
+        orchestrator: orchestrator.clone(),
+        shutdown: Arc::new(Notify::new()),
+        token: Arc::new(token),
+      }
+      .serve(stream),
+    );
+
+    let mut client = tokio_tungstenite::client_async(request, client)
+      .await
+      .unwrap()
+      .0;
+
+    client
+      .send(Message::text(
+        serde_json::to_string(&ClientMessage::Subscribe { after: None, id: 0 })
+          .unwrap(),
+      ))
+      .await
+      .unwrap();
+
+    orchestrator.prompt(session, "flood 2000").unwrap();
+
+    assert_eq!(
+      serving.await.unwrap().unwrap_err().to_string(),
+      "client fell behind",
+    );
   }
 
   #[tokio::test]

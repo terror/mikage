@@ -281,6 +281,7 @@ fn diff(path: &str, old: Option<&str>, new: &str) -> FileDiff {
       after.len(),
     ),
     path: path.into(),
+    truncated: false,
   }
 }
 

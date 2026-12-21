@@ -259,7 +259,9 @@ Behaviour:
 - A client sends `{"type":"command","id":N,"command":{...},"request":ID?}`.
   Commands on one connection run concurrently. Success answers
   `{"type":"response","id":N,"response":{...}}`; failure answers
-  `{"type":"error","id":N,"message":"..."}` with the error's display text.
+  `{"type":"error","id":N,"message":"..."}` with the error's display text
+  followed by each underlying cause, separated by `: `, for example
+  ``failed to invoke `git status`: No such file or directory (os error 2)``.
 - Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
   `configure-settings`, `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
   `message`, `open-project`, `pin-thread`, `prompt`, `rename-thread`, `resolve`,
@@ -290,7 +292,10 @@ Behaviour:
   per agent stream delta, see `run.stream`) as they happen, in the order the
   server produced them, so a run's updates arrive before its `run-completed`.
 - A subscriber that falls more than 1024 events and updates behind is
-  disconnected.
+  disconnected, as is a connection whose socket stops reading: each
+  connection queues at most 1024 outgoing messages, and a live event or
+  update that finds the queue full drops the connection (the server logs
+  `error: connection from ADDRESS: client fell behind`).
 - The server sends every connection a WebSocket ping every 15 seconds. The
   `mikage-client` `Client` treats a connection that delivers no frame for 30
   seconds, or a handshake that takes longer (``timed out connecting to
@@ -323,6 +328,8 @@ Coverage:
 - `crates/mikage-client/src/subscription.rs::mismatch` (a reconnect to a newer
   build reports `Mismatch(Newer)`)
 - `crates/mikage-protocol/src/skew.rs::new` (fingerprints compare as numbers)
+- `crates/mikage-server/src/server.rs::lag` (a connection that never reads is
+  dropped)
 - `crates/mikage-server/src/server.rs::heartbeat` (pings every interval, paused
   time)
 - `crates/mikage-client/src/client.rs::heartbeat` (a ping keeps the connection;
@@ -451,7 +458,7 @@ Behaviour:
   not retried.
 - Worktree effects are retried up to 5 attempts, waiting 100 ms doubled per
   attempt; each retry runs as soon as its wait ends. A final failure marks the
-  worktree failed with the error text (`worktree.add`).
+  worktree failed with the error text and its causes (`worktree.add`).
 - A turn start is not retried: its run fails with the error text, for example ``
   `auth` is not signed in `` or ``worktree for thread `ID` failed: MESSAGE``.
 
@@ -463,7 +470,8 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::outbox`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
 - `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
-- `crates/mikage-orchestration/src/orchestrator.rs::retry` (counts the attempts)
+- `crates/mikage-orchestration/src/orchestrator.rs::retry` (counts the attempts;
+  the failure keeps the cause)
 - `crates/mikage-orchestration/src/timing.rs::backoff`
 - `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
 
@@ -804,8 +812,8 @@ Coverage:
 
 **`cli.thread-close`** `mikage thread close THREAD`
 
-Behaviour: ends every running session of the thread, then closes it
-(`thread.close`). Afterwards `t list` shows it as `closed` and its worktree is
+Behaviour: closes the thread (`thread.close`), which cancels its queued runs and
+ends its running sessions. Afterwards `t list` shows it as `closed` and its worktree is
 removed unless another open thread shares it or it has uncommitted changes.
 
 Verify: `t close $THREAD && t list`.
@@ -1140,15 +1148,17 @@ Coverage:
 
 Behaviour:
 
-- `close-thread {thread}` marks the thread `closed`. Closed threads accept no
-  new sessions, configuration or tasks (``thread `ID` is closed``).
+- `close-thread {thread}` cancels the thread's queued runs, ends its running
+  sessions (`harness.session-end`; a running run fails with `session ended`),
+  ending any a turn start opens meanwhile, then marks the thread `closed`,
+  cancelling anything queued since in the same commit. Closed threads accept
+  no new sessions, configuration or tasks (``thread `ID` is closed``).
 - Sending to a closed thread (`run.send`, or an agent's message) reopens it
   in the same commit: the thread is `open` again and its worktree pending
   while it is restored from the kept `mikage/THREAD` branch (`worktree.add`),
   before the run starts.
-- It fails with ``thread `ID` has running sessions`` while any session of the
-  thread is running; end them first (`harness.session-end`). `cli.thread-close`
-  and `app.sidebar.settle` do this.
+- The state rejects closing a thread with a running session (``thread `ID` has
+  running sessions``).
 - Unless another open thread shares the worktree, it queues its removal
   (`worktree.remove`), which keeps a worktree with uncommitted changes. The
   `mikage/THREAD` branch is kept.
@@ -1160,6 +1170,8 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `tests/ui.rs::settle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (worktree removed)
+- `crates/mikage-orchestration/src/orchestrator.rs::settle_cancels_queue` (a
+  running run fails, a queued one is cancelled)
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
   (shared worktree kept)
@@ -3060,8 +3072,8 @@ Coverage:
 **`diff.files`** Fetch the full diff.
 
 Behaviour: `diff {options, thread}` answers `diff {files}`, each with `path`,
-`additions`, `deletions` (both 0 for binary files) and its `git diff` `patch`,
-in git's order, and refreshes `diff.changes` (always from the default
+`additions`, `deletions` (both 0 for binary files), its `git diff` `patch` and
+`truncated`, in git's order, and refreshes `diff.changes` (always from the default
 comparison). `options` has `scope` (`changes`: against the thread's base as in
 `diff.changes`, or against the merge base of `base` and `HEAD` when `base` names
 a ref; `uncommitted`: against `HEAD`; `turn {run}`: what run `run` changed,
@@ -3073,6 +3085,11 @@ found``, ``run `RUN` is not in thread `THREAD``` or, without both
 checkpoints, ``run `RUN` has no turn diff``. A thread whose worktree no
 longer exists has no files.
 
+So the answer fits a WebSocket frame, a file's patch is cut at the last line
+that fits in 1 MiB, and once the encoded patches reach 8 MiB later files keep
+only their header lines; either way `truncated` is true and `additions` and
+`deletions` still count every change.
+
 Verify: protocol `diff`; the app's diff panel (`app.inspector`).
 
 Coverage:
@@ -3081,6 +3098,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::diff_options`
 - `crates/mikage-orchestration/src/orchestrator.rs::turn_diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
+- `crates/mikage-orchestration/src/repository.rs::cap` (per-file and whole
+  limits)
 
 Desktop app
 -----------
@@ -3341,8 +3360,7 @@ Coverage:
 Behaviour: hovering a row reveals `settle-ID` (`Settle`) in place of the row's
 time and status, in a slot as wide as the wider of the two, so the title
 truncates before it at rest and on hover; it, ⇧⌘S and the
-`Settle thread` action send `end-session` for each of the thread's running
-sessions, then `close-thread`, like `cli.thread-close`. The thread moves to the
+`Settle thread` action send `close-thread`, like `cli.thread-close`. The thread moves to the
 `Settled N` shelf. On a thread with uncommitted changes the button's label and
 tooltip read `Settle thread (keeps uncommitted changes)`. Sending from a
 settled thread's composer reopens it (`thread.close`) and moves it back out

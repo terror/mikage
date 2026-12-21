@@ -27,7 +27,8 @@ impl Orchestrator {
       Err(error) => {
         eprintln!(
           "error: failed to generate a commit message for thread `{id}`: \
-           {error}"
+           {}",
+          ErrorChain(&error)
         );
         thread.title.clone()
       }
@@ -181,7 +182,8 @@ impl Orchestrator {
       Err(error) => {
         eprintln!(
           "error: failed to generate a pull request for thread `{id}`: \
-           {error}"
+           {}",
+          ErrorChain(&error)
         );
         None
       }

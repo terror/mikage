@@ -1,11 +1,11 @@
 use {
   self::{
-    commit_prompt::CommitPrompt, effect::Effect, github::GitHub,
-    handoff::Handoff, handoff_turn::HandoffTurn, live::Live, prompt::Prompt,
-    pull_request_prompt::PullRequestPrompt, repository::Repository,
-    secrets::Secrets, setup::Setup, snapshot::Snapshot, step_group::StepGroup,
-    stream::Stream, summarizing::Summarizing, summary_prompt::SummaryPrompt,
-    title_prompt::TitlePrompt,
+    commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
+    github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn, live::Live,
+    prompt::Prompt, pull_request_prompt::PullRequestPrompt,
+    repository::Repository, secrets::Secrets, setup::Setup, snapshot::Snapshot,
+    step_group::StepGroup, stream::Stream, summarizing::Summarizing,
+    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -13,13 +13,13 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind, Automation,
     AutomationId, AutomationSpec, Capability, Change, Command, CommandId,
-    CommitPhase, ConfigOption, DiffOptions, DiffScope, Event, Exposure,
-    FileChange, FileDiff, HarnessInfo, HarnessName, Item, Origin, Probe,
-    ProbeStatus, Project, ProjectId, PromptText, PullRequest, Record, Response,
-    Run, RunId, RunState, Schedule, SessionId, SessionState, SettingKey,
-    SettingValue, State, StateError, Tail, Task, TaskId, TaskState, Thread,
-    ThreadId, ThreadState, Timestamp, ToolContent, ToolDetail, ToolKind,
-    Transcript, Update, Workspace, WorktreeState,
+    CommitPhase, ConfigOption, DiffOptions, DiffScope, ErrorChain, Event,
+    Exposure, FileChange, FileDiff, HarnessInfo, HarnessName, Item, Origin,
+    Probe, ProbeStatus, Project, ProjectId, PromptText, PullRequest, Record,
+    Response, Run, RunId, RunState, Schedule, SessionId, SessionState,
+    SettingKey, SettingValue, State, StateError, Tail, Task, TaskId, TaskState,
+    Thread, ThreadId, ThreadState, Timestamp, ToolContent, ToolDetail,
+    ToolKind, Transcript, Update, Workspace, WorktreeState,
   },
   mikage_provider::{
     Driver, DriverKind, Generation, Harness, Instructions, Mcp, OpenSession,
@@ -32,6 +32,7 @@ use {
   std::{
     backtrace::Backtrace,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    fmt::{self, Display, Formatter},
     io::{self, Write},
     ops::Range,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -65,6 +66,7 @@ mod error;
 mod fixture;
 #[cfg(test)]
 mod formats;
+mod git_error;
 mod github;
 mod handoff;
 mod handoff_turn;

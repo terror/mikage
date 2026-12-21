@@ -24,6 +24,8 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: tungstenite::Error,
   },
+  #[snafu(display("client fell behind"))]
+  Lagged { backtrace: Option<Backtrace> },
   #[snafu(display("failed to get local address"))]
   LocalAddress {
     backtrace: Option<Backtrace>,

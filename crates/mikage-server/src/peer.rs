@@ -10,6 +10,8 @@ pub(crate) struct Peer {
 }
 
 impl Peer {
+  const CAPACITY: usize = 1024;
+
   fn authorize(
     bearer: &str,
     request: &tungstenite::handshake::server::Request,
@@ -33,27 +35,36 @@ impl Peer {
     }
   }
 
+  fn error(id: u64, error: &mikage_orchestration::Error) -> ServerMessage {
+    ServerMessage::Error {
+      id,
+      message: ErrorChain(error).to_string(),
+    }
+  }
+
   async fn execute(
     orchestrator: Orchestrator,
     request: Option<CommandId>,
     command: Command,
     id: u64,
-    sender: mpsc::UnboundedSender<Outgoing>,
-  ) {
-    let outgoing = match orchestrator.execute(request, command).await {
-      Ok(response) => ServerMessage::Response { id, response }.into(),
-      Err(error) => Outgoing::error(id, &error),
+    sender: mpsc::Sender<ServerMessage>,
+  ) -> Result {
+    let message = match orchestrator.execute(request, command).await {
+      Ok(response) => ServerMessage::Response { id, response },
+      Err(error) => Self::error(id, &error),
     };
 
-    sender.send(outgoing).ok();
+    sender.send(message).await.ok();
+
+    Ok(())
   }
 
   async fn forward(
     orchestrator: Orchestrator,
     after: u64,
     id: u64,
-    sender: mpsc::UnboundedSender<Outgoing>,
-  ) {
+    sender: mpsc::Sender<ServerMessage>,
+  ) -> Result {
     let Subscription {
       mut notices,
       records,
@@ -61,8 +72,8 @@ impl Peer {
     } = match orchestrator.subscribe(after) {
       Ok(subscription) => subscription,
       Err(error) => {
-        sender.send(Outgoing::error(id, &error)).ok();
-        return;
+        sender.send(Self::error(id, &error)).await.ok();
+        return Ok(());
       }
     };
 
@@ -76,8 +87,8 @@ impl Peer {
       }]);
 
     for message in replay {
-      if sender.send(message.into()).is_err() {
-        return;
+      if sender.send(message).await.is_err() {
+        return Ok(());
       }
     }
 
@@ -85,28 +96,33 @@ impl Peer {
       let message = match notices.recv().await {
         Ok(Notice::Event(record)) => ServerMessage::Event(record),
         Ok(Notice::Update(update)) => ServerMessage::Update { update },
-        Err(_) => {
-          sender.send(Outgoing::Close).ok();
-          return;
-        }
+        Err(_) => return error::Lagged.fail(),
       };
 
-      if sender.send(message.into()).is_err() {
-        return;
+      match sender.try_send(message) {
+        Ok(()) => {}
+        Err(TrySendError::Closed(_)) => return Ok(()),
+        Err(TrySendError::Full(_)) => return error::Lagged.fail(),
       }
     }
   }
 
   async fn read(
     &self,
-    mut stream: SplitStream<WebSocketStream<TcpStream>>,
-    sender: mpsc::UnboundedSender<Outgoing>,
+    mut stream: SplitStream<
+      WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
+    >,
+    sender: mpsc::Sender<ServerMessage>,
   ) -> Result {
-    let mut tasks = JoinSet::new();
+    let mut tasks = JoinSet::<Result>::new();
 
     loop {
       tokio::select! {
-        Some(_) = tasks.join_next() => {}
+        Some(result) = tasks.join_next() => {
+          if let Ok(Err(error)) = result {
+            return Err(error);
+          }
+        }
         message = stream.next() => {
           let Some(message) = message else {
             return Ok(());
@@ -148,13 +164,10 @@ impl Peer {
             }
             ClientMessage::Shutdown { id } => {
               sender
-                .send(
-                  ServerMessage::Response {
-                    id,
-                    response: Response::Done,
-                  }
-                  .into(),
-                )
+                .try_send(ServerMessage::Response {
+                  id,
+                  response: Response::Done,
+                })
                 .ok();
 
               self.shutdown.notify_one();
@@ -173,7 +186,10 @@ impl Peer {
     }
   }
 
-  pub(crate) async fn serve(self, stream: TcpStream) -> Result {
+  pub(crate) async fn serve(
+    self,
+    stream: impl AsyncRead + AsyncWrite + Unpin,
+  ) -> Result {
     let bearer = format!("Bearer {}", self.token);
 
     let websocket =
@@ -185,17 +201,14 @@ impl Peer {
 
     let (sink, stream) = websocket.split();
 
-    let (sender, receiver) = mpsc::unbounded_channel();
+    let (sender, receiver) = mpsc::channel(Self::CAPACITY);
 
     sender
-      .send(
-        ServerMessage::Hello(Hello {
-          build: self.build.to_string(),
-          pid: std::process::id(),
-          version: env!("CARGO_PKG_VERSION").into(),
-        })
-        .into(),
-      )
+      .try_send(ServerMessage::Hello(Hello {
+        build: self.build.to_string(),
+        pid: std::process::id(),
+        version: env!("CARGO_PKG_VERSION").into(),
+      }))
       .ok();
 
     tokio::select! {
@@ -205,8 +218,11 @@ impl Peer {
   }
 
   async fn write(
-    mut sink: SplitSink<WebSocketStream<TcpStream>, Message>,
-    mut receiver: mpsc::UnboundedReceiver<Outgoing>,
+    mut sink: SplitSink<
+      WebSocketStream<impl AsyncRead + AsyncWrite + Unpin>,
+      Message,
+    >,
+    mut receiver: mpsc::Receiver<ServerMessage>,
     heartbeat: Duration,
   ) -> Result {
     let mut interval = tokio::time::interval(heartbeat);
@@ -216,7 +232,7 @@ impl Peer {
     loop {
       let message = tokio::select! {
         outgoing = receiver.recv() => {
-          let Some(Outgoing::Message(message)) = outgoing else {
+          let Some(message) = outgoing else {
             break;
           };
 

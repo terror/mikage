@@ -1,5 +1,5 @@
 use {
-  self::{outgoing::Outgoing, peer::Peer},
+  self::peer::Peer,
   camino::{Utf8Path, Utf8PathBuf},
   futures_util::{
     SinkExt, StreamExt,
@@ -7,7 +7,8 @@ use {
   },
   mikage_orchestration::{Notice, Orchestrator, Subscription},
   mikage_protocol::{
-    ClientMessage, Command, CommandId, Hello, Response, ServerMessage,
+    ClientMessage, Command, CommandId, ErrorChain, Hello, Response,
+    ServerMessage,
   },
   snafu::{ResultExt, Snafu},
   std::{
@@ -20,8 +21,12 @@ use {
     time::Duration,
   },
   tokio::{
-    net::{TcpListener, TcpStream},
-    sync::{Notify, mpsc},
+    io::{AsyncRead, AsyncWrite},
+    net::TcpListener,
+    sync::{
+      Notify,
+      mpsc::{self, error::TrySendError},
+    },
     task::JoinSet,
   },
   tokio_tungstenite::{
@@ -37,7 +42,6 @@ use {
 pub use self::{error::Error, server::Server, token::Token};
 
 mod error;
-mod outgoing;
 mod peer;
 mod server;
 mod token;

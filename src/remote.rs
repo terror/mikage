@@ -108,18 +108,6 @@ impl Remote {
       .map(|(id, _)| *id)
   }
 
-  pub(crate) fn sessions(&self, thread: ThreadId) -> Vec<SessionId> {
-    self
-      .state
-      .sessions()
-      .iter()
-      .filter(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id)
-      .collect()
-  }
-
   pub(crate) fn thread(&self, id: ThreadId) -> Result<&Thread> {
     self
       .state

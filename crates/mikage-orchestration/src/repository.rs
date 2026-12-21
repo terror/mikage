@@ -25,6 +25,10 @@ impl Repository {
   const DIFF: [&str; 4] =
     ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
 
+  const DIFF_BYTES: usize = 8 << 20;
+
+  const FILE_PATCH_BYTES: usize = 1 << 20;
+
   const PATCH_BYTES: usize = 64 * 1024;
 
   pub(crate) async fn add_worktree(
@@ -194,6 +198,41 @@ impl Repository {
     Ok((branches, Self::branch(&self.root).await?))
   }
 
+  fn cap(chunk: &[u8], budget: &mut usize) -> (String, bool) {
+    let header = chunk
+      .windows(3)
+      .position(|window| window == b"\n@@")
+      .map_or(chunk.len(), |index| index + 1);
+
+    let end = if chunk.len() <= Self::FILE_PATCH_BYTES {
+      chunk.len()
+    } else {
+      chunk[..Self::FILE_PATCH_BYTES]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |index| index + 1)
+        .max(header)
+    };
+
+    let text = |end: usize| {
+      let patch = String::from_utf8(chunk[..end].to_vec()).unwrap_or_default();
+      let size = serde_json::to_string(&patch).unwrap().len();
+      (patch, size)
+    };
+
+    let (patch, size) = text(end);
+
+    let (end, patch, size) = if size <= *budget {
+      (end, patch, size)
+    } else {
+      let (patch, size) = text(header);
+      (header, patch, size)
+    };
+
+    *budget = budget.saturating_sub(size);
+
+    (patch, end < chunk.len())
+  }
   pub(crate) async fn changes(
     path: &Utf8Path,
     from: &str,
@@ -297,17 +336,23 @@ impl Repository {
       }
     }
 
+    let mut budget = Self::DIFF_BYTES;
+
     Ok(
       changes
         .into_iter()
         .zip(chunks.into_iter().map(Some).chain(std::iter::repeat(None)))
-        .map(|(change, chunk)| FileDiff {
-          additions: change.additions,
-          deletions: change.deletions,
-          patch: chunk
-            .and_then(|chunk| String::from_utf8(chunk).ok())
-            .unwrap_or_default(),
-          path: change.path,
+        .map(|(change, chunk)| {
+          let (capped, truncated) =
+            Self::cap(chunk.as_deref().unwrap_or_default(), &mut budget);
+
+          FileDiff {
+            additions: change.additions,
+            deletions: change.deletions,
+            patch: capped,
+            path: change.path,
+            truncated,
+          }
         })
         .collect(),
     )
@@ -1190,14 +1235,47 @@ mod tests {
     let fixture = Fixture::new();
 
     assert_eq!(
-      Repository::discover(&fixture.path)
-        .await
-        .unwrap_err()
+      ErrorChain(&Repository::discover(&fixture.path).await.unwrap_err())
         .to_string(),
       format!(
         "failed to open git repository: Could not find a git repository in \"{}\" or in any of its parents",
         fixture.path,
       ),
+    );
+  }
+
+  #[test]
+  fn cap() {
+    #[track_caller]
+    fn case(chunk: &str, budget: usize, expected: &str, truncated: bool) {
+      let mut remaining = budget;
+
+      assert_eq!(
+        Repository::cap(chunk.as_bytes(), &mut remaining),
+        (expected.to_owned(), truncated),
+      );
+
+      assert_eq!(
+        remaining,
+        budget - serde_json::to_string(expected).unwrap().len(),
+      );
+    }
+
+    let line = format!("{}\n", "a".repeat(1023));
+
+    case("foo\n@@ bar\n", 15, "foo\n@@ bar\n", false);
+    case("foo\n@@ bar\n", 14, "foo\n", true);
+    case(
+      &format!("foo\n@@\n{}", line.repeat(1024)),
+      Repository::DIFF_BYTES,
+      &format!("foo\n@@\n{}", line.repeat(1023)),
+      true,
+    );
+    case(
+      &format!("foo\n@@ {}\n", "a".repeat(1 << 20)),
+      Repository::DIFF_BYTES,
+      "foo\n",
+      true,
     );
   }
 
@@ -1276,6 +1354,7 @@ mod tests {
           "}
           .into(),
           path: "bar".into(),
+          truncated: false,
         },
         FileDiff {
           additions: 1,
@@ -1292,6 +1371,7 @@ mod tests {
           "}
           .into(),
           path: "foo".into(),
+          truncated: false,
         },
       ],
     );

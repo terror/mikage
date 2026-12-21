@@ -12,10 +12,7 @@ pub(crate) enum Request {
   },
   Branches(ProjectId),
   Cancel(RunId),
-  Close {
-    sessions: Vec<SessionId>,
-    thread: ThreadId,
-  },
+  Close(ThreadId),
   Commit {
     message: Option<String>,
     push: bool,

@@ -167,6 +167,7 @@ mod tests {
         "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -0,0 +1 @@\n+bar\n"
       ),
       path: path.into(),
+      truncated: false,
     }
   }
 

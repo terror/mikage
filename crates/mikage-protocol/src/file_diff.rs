@@ -6,6 +6,7 @@ pub struct FileDiff {
   pub deletions: u64,
   pub patch: String,
   pub path: String,
+  pub truncated: bool,
 }
 
 impl FileDiff {

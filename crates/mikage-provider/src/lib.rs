@@ -12,7 +12,6 @@ use {
     backtrace::Backtrace,
     cmp::Ordering,
     collections::BTreeMap,
-    fmt::{self, Display, Formatter},
     fs, io,
     os::unix::process::CommandExt,
     pin::Pin,
@@ -33,13 +32,12 @@ pub use self::conformance::conformance;
 pub use self::{
   command_line::command_line, content::Content, controls::Controls,
   driver::Driver, driver_kind::DriverKind, error::Error,
-  error_chain::ErrorChain, generation::Generation, harness::Harness,
-  instructions::Instructions, mcp::Mcp, open_session::OpenSession,
-  opened::Opened, process_group::ProcessGroup, provider_event::ProviderEvent,
-  session::Session, spawn_ext::SpawnExt, text_command::TextCommand,
-  turn_input::TurnInput, turn_outcome::TurnOutcome, version::Version,
-  version_error::VersionError, version_range::VersionRange, versions::Versions,
-  worker::Worker,
+  generation::Generation, harness::Harness, instructions::Instructions,
+  mcp::Mcp, open_session::OpenSession, opened::Opened,
+  process_group::ProcessGroup, provider_event::ProviderEvent, session::Session,
+  spawn_ext::SpawnExt, text_command::TextCommand, turn_input::TurnInput,
+  turn_outcome::TurnOutcome, version::Version, version_error::VersionError,
+  version_range::VersionRange, versions::Versions, worker::Worker,
 };
 
 mod command_line;
@@ -50,7 +48,6 @@ mod controls;
 mod driver;
 mod driver_kind;
 pub mod error;
-mod error_chain;
 mod generation;
 mod harness;
 mod instructions;

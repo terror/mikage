@@ -33,8 +33,8 @@ pub use self::{
   commit_phase::CommitPhase, commit_state::CommitState,
   config_option::ConfigOption, config_value::ConfigValue, cron::Cron,
   cron_error::CronError, definition::Definition, diff_options::DiffOptions,
-  diff_scope::DiffScope, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, fork::Fork,
+  diff_scope::DiffScope, error_chain::ErrorChain, event::Event,
+  exposure::Exposure, file_change::FileChange, file_diff::FileDiff, fork::Fork,
   harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, kind::Kind,
   notification::Notification, origin::Origin, pane::Pane,
@@ -90,6 +90,7 @@ mod cron_error;
 mod definition;
 mod diff_options;
 mod diff_scope;
+mod error_chain;
 mod event;
 mod exposure;
 mod file_change;

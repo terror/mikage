@@ -230,6 +230,14 @@ impl Orchestrator {
     Ok(())
   }
 
+  fn cancel_queue(state: &State, thread: ThreadId) -> Vec<Event> {
+    state
+      .queue(thread)
+      .into_iter()
+      .map(|(run, _)| Event::RunCancelled { id: run })
+      .collect()
+  }
+
   pub async fn cancel_task(&self, id: TaskId) -> Result {
     let tasks = {
       let state = self.0.state.borrow();
@@ -331,14 +339,41 @@ impl Orchestrator {
     })
   }
 
-  pub fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
+  pub async fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
     let thread = self.thread(id)?;
 
-    let shared = self.0.state.borrow().threads().iter().any(|(other, open)| {
-      *other != id
-        && open.state == ThreadState::Open
-        && open.worktree == thread.worktree
-    });
+    let queued = Self::cancel_queue(&self.0.state.borrow(), id);
+
+    if !queued.is_empty() {
+      self.commit(Commit {
+        events: queued,
+        ..Commit::default()
+      })?;
+    }
+
+    loop {
+      let sessions = self.running_sessions(id);
+
+      if sessions.is_empty() {
+        break;
+      }
+
+      for session in sessions {
+        self.end_session(session).await?;
+      }
+    }
+
+    let (queued, shared) = {
+      let state = self.0.state.borrow();
+
+      let shared = state.threads().iter().any(|(other, open)| {
+        *other != id
+          && open.state == ThreadState::Open
+          && open.worktree == thread.worktree
+      });
+
+      (Self::cancel_queue(&state, id), shared)
+    };
 
     let enqueue = if shared {
       Vec::new()
@@ -351,7 +386,10 @@ impl Orchestrator {
 
     self.commit(Commit {
       enqueue,
-      events: vec![Event::ThreadClosed { id }],
+      events: queued
+        .into_iter()
+        .chain([Event::ThreadClosed { id }])
+        .collect(),
       ..Commit::default()
     })
   }
@@ -822,23 +860,12 @@ impl Orchestrator {
       error::ThreadRunning { id },
     }
 
-    let (sessions, queued, shared) = {
+    for session in self.running_sessions(id) {
+      self.end_session(session).await?;
+    }
+
+    let (queued, shared) = {
       let state = self.0.state.borrow();
-
-      let sessions = state
-        .sessions()
-        .iter()
-        .filter(|(_, session)| {
-          session.thread == id && session.state == SessionState::Running
-        })
-        .map(|(session, _)| *session)
-        .collect::<Vec<SessionId>>();
-
-      let queued = state
-        .queue(id)
-        .into_iter()
-        .map(|(run, _)| Event::RunCancelled { id: run })
-        .collect::<Vec<Event>>();
 
       let shared = state.threads().iter().any(|(other, open)| {
         *other != id
@@ -846,12 +873,8 @@ impl Orchestrator {
           && open.worktree == thread.worktree
       });
 
-      (sessions, queued, shared)
+      (Self::cancel_queue(&state, id), shared)
     };
-
-    for session in sessions {
-      self.end_session(session).await?;
-    }
 
     let enqueue = if shared {
       Vec::new()
@@ -991,7 +1014,7 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::CloseThread { thread } => {
-        self.close_thread(command, thread)?;
+        self.close_thread(command, thread).await?;
         Ok(Response::Done)
       }
       Command::Commit {
@@ -1267,7 +1290,7 @@ impl Orchestrator {
           && let Err(error) = self.setup(id, &thread.worktree, &root).await
         {
           return Ok(vec![Event::WorktreeFailed {
-            message: mikage_provider::ErrorChain(&error).to_string(),
+            message: ErrorChain(&error).to_string(),
             thread: id,
           }]);
         }
@@ -1317,12 +1340,18 @@ impl Orchestrator {
       }
       Effect::Summarize { run, .. } => {
         self.summarize(*run).await.inspect_err(|error| {
-          eprintln!("error: failed to summarize run `{run}`: {error}");
+          eprintln!(
+            "error: failed to summarize run `{run}`: {}",
+            ErrorChain(&error)
+          );
         })
       }
       Effect::Title { harness, run, .. } => {
         self.title(id, harness, *run).await.inspect_err(|error| {
-          eprintln!("error: failed to title thread `{id}`: {error}");
+          eprintln!(
+            "error: failed to title thread `{id}`: {}",
+            ErrorChain(&error)
+          );
         })
       }
     }
@@ -1478,7 +1507,10 @@ impl Orchestrator {
         events,
         ..Commit::default()
       }) {
-        eprintln!("error: failed to finish task `{id}`: {error}");
+        eprintln!(
+          "error: failed to finish task `{id}`: {}",
+          ErrorChain(&error)
+        );
       }
     }
   }
@@ -1587,7 +1619,9 @@ impl Orchestrator {
       ..Commit::default()
     }) {
       Ok(()) => self.queue_summaries(run),
-      Err(error) => eprintln!("error: failed to flush run `{run}`: {error}"),
+      Err(error) => {
+        eprintln!("error: failed to flush run `{run}`: {}", ErrorChain(&error));
+      }
     }
   }
 
@@ -2029,10 +2063,11 @@ impl Orchestrator {
     let effect = serde_json::from_str::<Effect>(&claim.effect);
 
     let outcome = match &effect {
-      Ok(effect) => {
-        self.effect(effect).await.map_err(|error| error.to_string())
-      }
-      Err(error) => Err(error.to_string()),
+      Ok(effect) => self
+        .effect(effect)
+        .await
+        .map_err(|error| ErrorChain(&error).to_string()),
+      Err(error) => Err(ErrorChain(error).to_string()),
     };
 
     let retry = effect
@@ -2069,7 +2104,7 @@ impl Orchestrator {
     };
 
     if let Err(error) = result {
-      eprintln!("error: failed to settle effect: {error}");
+      eprintln!("error: failed to settle effect: {}", ErrorChain(&error));
     }
 
     self.0.notify.notify_one();
@@ -2318,7 +2353,7 @@ impl Orchestrator {
 
   fn record(&self, event: &Event) {
     if let Err(error) = self.append(event.clone()) {
-      eprintln!("error: failed to record {event:?}: {error}");
+      eprintln!("error: failed to record {event:?}: {}", ErrorChain(&error));
     }
   }
 
@@ -2386,7 +2421,7 @@ impl Orchestrator {
 
       tokio::spawn(async move {
         if let Err(error) = orchestrator.diff_worktree(thread).await {
-          eprintln!("failed to diff thread `{thread}`: {error}");
+          eprintln!("failed to diff thread `{thread}`: {}", ErrorChain(&error));
         }
       });
     }
@@ -2782,6 +2817,20 @@ impl Orchestrator {
       .map(|(id, _)| *id)
   }
 
+  fn running_sessions(&self, thread: ThreadId) -> Vec<SessionId> {
+    self
+      .0
+      .state
+      .borrow()
+      .sessions()
+      .iter()
+      .filter(|(_, session)| {
+        session.thread == thread && session.state == SessionState::Running
+      })
+      .map(|(id, _)| *id)
+      .collect()
+  }
+
   async fn schedule(self) {
     loop {
       let now = Timestamp::now();
@@ -2940,7 +2989,7 @@ impl Orchestrator {
         match orchestrator.0.driver.sign_in(harness.clone(), method).await {
           Ok(()) => orchestrator.inspect(&harness).await,
           Err(error) => Probe {
-            message: Some(mikage_provider::ErrorChain(&error).to_string()),
+            message: Some(ErrorChain(&error).to_string()),
             ..previous
           },
         };
@@ -3250,7 +3299,10 @@ impl Orchestrator {
     let started = match session {
       Ok(session) => {
         if let Err(error) = self.checkpoint(thread, run).await {
-          eprintln!("error: failed to checkpoint run `{run}`: {error}");
+          eprintln!(
+            "error: failed to checkpoint run `{run}`: {}",
+            ErrorChain(&error)
+          );
         }
 
         self.start(session, run, &prompt, attachments)
@@ -3261,7 +3313,7 @@ impl Orchestrator {
     if let Err(error) = started {
       return vec![Event::RunFailed {
         id: run,
-        message: mikage_provider::ErrorChain(&error).to_string(),
+        message: ErrorChain(&error).to_string(),
         transcript: Transcript::default(),
       }];
     }
@@ -3270,7 +3322,12 @@ impl Orchestrator {
       .0
       .state
       .subscribe()
-      .wait_for(|state| state.runs()[&run].state != RunState::Running)
+      .wait_for(|state| {
+        state
+          .runs()
+          .get(&run)
+          .is_none_or(|run| run.state != RunState::Running)
+      })
       .await
       .ok();
 
@@ -3285,7 +3342,9 @@ impl Orchestrator {
     let (session, turn) = {
       let state = self.0.state.borrow();
 
-      let queued = &state.runs()[&run];
+      let Some(queued) = state.runs().get(&run) else {
+        return Ok(());
+      };
 
       (
         state.runs().get(&active).and_then(|active| active.session),
@@ -3482,7 +3541,8 @@ impl Orchestrator {
 
           if let Err(error) = self.checkpoint_end(run).await {
             eprintln!(
-              "error: failed to checkpoint the end of run `{run}`: {error}"
+              "error: failed to checkpoint the end of run `{run}`: {}",
+              ErrorChain(&error)
             );
           }
 
@@ -3497,7 +3557,8 @@ impl Orchestrator {
 
           if let Err(error) = self.checkpoint_end(run).await {
             eprintln!(
-              "error: failed to checkpoint the end of run `{run}`: {error}"
+              "error: failed to checkpoint the end of run `{run}`: {}",
+              ErrorChain(&error)
             );
           }
 
@@ -3518,7 +3579,10 @@ impl Orchestrator {
           };
 
           if let Err(error) = self.checkpoint(thread, next).await {
-            eprintln!("error: failed to checkpoint run `{next}`: {error}");
+            eprintln!(
+              "error: failed to checkpoint run `{next}`: {}",
+              ErrorChain(&error)
+            );
           }
 
           let started = self.commit(Commit {
@@ -3608,7 +3672,10 @@ impl Orchestrator {
 
     for id in woke {
       if let Err(error) = self.append(Event::ThreadWoke { id }) {
-        eprintln!("error: failed to wake thread `{id}`: {error}");
+        eprintln!(
+          "error: failed to wake thread `{id}`: {}",
+          ErrorChain(&error)
+        );
       }
     }
 
@@ -3649,7 +3716,10 @@ impl Orchestrator {
       };
 
       if let Err(error) = result {
-        eprintln!("error: failed to run automation `{id}`: {error}");
+        eprintln!(
+          "error: failed to run automation `{id}`: {}",
+          ErrorChain(&error)
+        );
       }
     }
   }
@@ -3882,7 +3952,7 @@ impl Orchestrator {
             .ok();
         }
         Err(error) => {
-          eprintln!("error: failed to claim effect: {error}");
+          eprintln!("error: failed to claim effect: {}", ErrorChain(&error));
           tokio::time::sleep(self.0.timing.poll).await;
         }
       }
@@ -4346,6 +4416,7 @@ mod tests {
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
+      .await
       .unwrap();
 
     let Notice::Event(record) = notices.recv().await.unwrap() else {
@@ -4968,6 +5039,7 @@ mod tests {
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
+      .await
       .unwrap();
 
     fixture.wait(|_| !worktree.exists()).await;
@@ -5117,6 +5189,7 @@ mod tests {
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
+      .await
       .unwrap();
 
     let run = orchestrator
@@ -5148,6 +5221,64 @@ mod tests {
       Repository::branch(&reopened.worktree).await.unwrap(),
       Some(format!("mikage/{thread}")),
     );
+  }
+
+  #[tokio::test]
+  async fn settle_cancels_queue() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    let send = |text: &str| {
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
+    };
+
+    let first = send("stuck").await.unwrap();
+
+    let second = send("bar").await.unwrap();
+
+    fixture
+      .wait(|state| state.runs()[&first].state == RunState::Running)
+      .await;
+
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .await
+      .unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(
+      [first, second].map(|run| state.runs()[&run].state.clone()),
+      [
+        RunState::Failed {
+          message: "session ended".into(),
+        },
+        RunState::Cancelled,
+      ],
+    );
+
+    assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
   }
 
   #[tokio::test]
@@ -5531,6 +5662,7 @@ mod tests {
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
+      .await
       .unwrap();
 
     fixture.wait(|_| references().is_empty()).await;
@@ -6146,6 +6278,7 @@ mod tests {
 
     orchestrator
       .close_thread(CommandId::generate(), others[1])
+      .await
       .unwrap();
 
     orchestrator
@@ -6421,6 +6554,7 @@ mod tests {
         "}
         .into(),
         path: "foo".into(),
+        truncated: false,
       }],
     );
 
@@ -6932,6 +7066,7 @@ mod tests {
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
+      .await
       .unwrap();
 
     assert_eq!(
@@ -7957,9 +8092,15 @@ mod tests {
         self.0.lock().unwrap().push(("issue", session));
 
         if let Some((orchestrator, thread)) = self.1.lock().unwrap().take() {
-          orchestrator
-            .close_thread(CommandId::generate(), thread)
-            .unwrap();
+          assert!(matches!(
+            std::pin::pin!(
+              orchestrator.close_thread(CommandId::generate(), thread)
+            )
+            .poll(&mut std::task::Context::from_waker(
+              std::task::Waker::noop()
+            )),
+            std::task::Poll::Ready(Ok(())),
+          ));
         }
 
         Mcp {
@@ -8300,7 +8441,8 @@ mod tests {
       WorktreeState::Failed {
         message: format!(
           "failed to open git repository: Failed to access a directory, or \
-           path is not a directory: \"{}\"",
+           path is not a directory: \"{}\": No such file or directory (os \
+           error 2)",
           fixture.repository,
         ),
       },
@@ -8694,6 +8836,7 @@ mod tests {
 
     orchestrator
       .close_thread(CommandId::generate(), home)
+      .await
       .unwrap();
 
     let thread = open();

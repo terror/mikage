@@ -22,8 +22,8 @@ use {
     CommitState, Cron, Definition, Event, Exposure, HEARTBEAT, HarnessName,
     Item, Notification, Probe, Project, ProjectId, PromptText, Record,
     Resolved, Run, RunId, RunState, Schedule, Scope, ServerMessage, SessionId,
-    SessionState, SettingKey, SettingValue, State, StateError, Tail, Thread,
-    ThreadId, ThreadState, Timestamp, Update,
+    SettingKey, SettingValue, State, StateError, Tail, Thread, ThreadId,
+    ThreadState, Timestamp, Update,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,

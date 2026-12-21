@@ -213,17 +213,19 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
-  #[snafu(display("failed to open git repository: {source}"))]
+  #[snafu(display("failed to open git repository"))]
   RepositoryOpen {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
-    source: gix::Error,
+    #[snafu(source(from(gix::Error, GitError::from)))]
+    source: GitError,
   },
-  #[snafu(display("failed to read git repository at `{path}`: {source}"))]
+  #[snafu(display("failed to read git repository at `{path}`"))]
   RepositoryRead {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
-    source: gix::Error,
+    #[snafu(source(from(gix::Error, GitError::from)))]
+    source: GitError,
   },
   #[snafu(display("failed to resolve repository root `{}`", path.display()))]
   RepositoryRoot {
@@ -236,11 +238,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: tokio::task::JoinError,
   },
-  #[snafu(display("failed to write to git repository at `{path}`: {source}"))]
+  #[snafu(display("failed to write to git repository at `{path}`"))]
   RepositoryWrite {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
-    source: gix::Error,
+    #[snafu(source(from(gix::Error, GitError::from)))]
+    source: GitError,
   },
   #[snafu(display("repository root is not valid UTF-8"))]
   RootUtf8 {

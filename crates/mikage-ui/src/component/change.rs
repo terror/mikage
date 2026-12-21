@@ -70,6 +70,7 @@ impl Change {
           "diff --git a/{path} b/{path}\n--- {source}\n+++ b/{path}\n{hunk}"
         ),
         path,
+        truncated: false,
       });
     }
 
@@ -191,6 +192,7 @@ mod tests {
             @@ -1,1 +1,1 @@\n-a\n+b\n"
             .into(),
           path: "bar".into(),
+          truncated: false,
         },
         FileDiff {
           additions: 1,
@@ -199,6 +201,7 @@ mod tests {
             @@ -0,0 +1,1 @@\n+foo\n"
             .into(),
           path: "/baz".into(),
+          truncated: false,
         },
       ],
     );

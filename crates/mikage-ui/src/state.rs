@@ -620,17 +620,7 @@ impl State {
   }
 
   pub(crate) fn close(&mut self, thread: ThreadId) {
-    let sessions = self
-      .model
-      .sessions()
-      .iter()
-      .filter(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id)
-      .collect::<Vec<SessionId>>();
-
-    self.request(Request::Close { sessions, thread });
+    self.request(Request::Close(thread));
   }
 
   pub(crate) fn close_find(&mut self) {

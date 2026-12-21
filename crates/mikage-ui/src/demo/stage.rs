@@ -177,9 +177,30 @@ impl Stage {
     );
   }
 
-  fn close(&mut self, sessions: Vec<SessionId>, thread: ThreadId, now: i64) {
-    for id in sessions {
-      self.emit(Event::SessionEnded { id }, now);
+  fn close(&mut self, thread: ThreadId, now: i64) {
+    let queued = self
+      .model
+      .queue(thread)
+      .into_iter()
+      .map(|(run, _)| run)
+      .collect::<Vec<RunId>>();
+
+    for id in queued {
+      self.emit(Event::RunCancelled { id }, now);
+    }
+
+    let sessions = self
+      .model
+      .sessions()
+      .iter()
+      .filter(|(_, session)| {
+        session.thread == thread && session.state == SessionState::Running
+      })
+      .map(|(id, _)| *id)
+      .collect::<Vec<SessionId>>();
+
+    for session in sessions {
+      self.end(session, now);
     }
 
     self.emit(Event::ThreadClosed { id: thread }, now);
@@ -415,7 +436,7 @@ impl Stage {
       }
       Request::Branches(project) => self.branches(project),
       Request::Cancel(run) => return self.cancel(run, now),
-      Request::Close { sessions, thread } => self.close(sessions, thread, now),
+      Request::Close(thread) => self.close(thread, now),
       Request::Commit {
         message,
         push,

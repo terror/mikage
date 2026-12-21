@@ -21,13 +21,14 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability,
-    ConfigOption, ConfigValue, Probe, ProbeStatus, RunId, SlashCommand,
-    StopReason, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
+    ConfigOption, ConfigValue, ErrorChain, Probe, ProbeStatus, RunId,
+    SlashCommand, StopReason, ToolCallStatus, ToolContent, ToolDetail,
+    ToolKind,
   },
   mikage_provider::{
-    BoxFuture, Controls, Driver, ErrorChain, Generation, Harness, OpenSession,
-    Opened, ProcessGroup, ProviderEvent, Session, SpawnExt, TurnInput,
-    TurnOutcome, Worker, command_line,
+    BoxFuture, Controls, Driver, Generation, Harness, OpenSession, Opened,
+    ProcessGroup, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome,
+    Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,

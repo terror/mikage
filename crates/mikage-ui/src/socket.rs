@@ -84,13 +84,7 @@ impl Socket {
 
         result?;
       }
-      Request::Close { sessions, thread } => {
-        for session in sessions {
-          client.end_session(session).await?;
-        }
-
-        client.close_thread(thread).await?;
-      }
+      Request::Close(thread) => client.close_thread(thread).await?,
       Request::Commit {
         message,
         push,

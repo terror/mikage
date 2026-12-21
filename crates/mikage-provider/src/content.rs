@@ -35,7 +35,7 @@ impl Content {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, tempfile::TempDir};
+  use {super::*, mikage_protocol::ErrorChain, tempfile::TempDir};
 
   #[test]
   fn read() {
