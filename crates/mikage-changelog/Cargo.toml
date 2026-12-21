@@ -1,0 +1,23 @@
+[package]
+name = "mikage-changelog"
+authors.workspace = true
+description = "Write a release's section of mikage's changelog from its commits and pull requests"
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "mikage-changelog"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+clap.workspace = true
+snafu.workspace = true

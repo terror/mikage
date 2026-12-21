@@ -24,6 +24,7 @@ Map
 | `crates/mikage-server`, `crates/mikage-client` | The WebSocket transport: bearer token, build handshake, subscribe from a sequence. |
 | `crates/mikage-ui` | The Rune desktop app. Every server call goes through `State::request` and a `Remote`: `socket.rs` (the WebSocket client) natively, or `demo/` (a scripted in-memory server, also on `MIKAGE_DEMO=1`). |
 | `crates/mikage-web` | The browser build of the app against the demo `Remote`, built by `just web-demo` into `www/public/demo`. |
+| `crates/mikage-changelog` | `just update-changelog VERSION`: a release's changelog section from its commits and pull requests. Standalone, unpublished, no mikage dependencies. |
 | `src/` | The `mikage` binary and composition root: `Drivers`, `Tools`, subcommands. The built-in harnesses are in `harnesses.toml`. |
 | `tests/` | End to end: real `mikage serve` and CLI against `fake-agent.sh`, the one fake ACP agent every layer uses (prompts pick scenarios; see `docs/flows.md`). `ui.rs` drives the app. |
 | `www/` | The site: Vite, React and Tailwind, deployed to GitHub Pages with the web demo. |

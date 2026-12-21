@@ -87,7 +87,7 @@ test-release-workflow:
 
 [group: 'release']
 update-changelog version:
-  bin/update-changelog {{ version }}
+  cargo run --package mikage-changelog -- {{ version }}
 
 [group: 'dev']
 watch +COMMAND='test':

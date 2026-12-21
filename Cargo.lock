@@ -2339,6 +2339,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mikage-changelog"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "snafu",
+]
+
+[[package]]
 name = "mikage-client"
 version = "0.1.0"
 dependencies = [
