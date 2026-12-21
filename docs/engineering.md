@@ -66,7 +66,7 @@ commit 389 inserted lines, 27 commits over 500) predictably has:
 | Crate | Lines | Role | Internal deps |
 | --- | --- | --- | --- |
 | `mikage-protocol` | 2,987 | Wire types, ids (`id!`), `Event`, `Command`, `State` projection | none |
-| `mikage-storage` | 765 | `Store`: SQLite event log, receipts, outbox, schema version | protocol |
+| `mikage-storage` | 765 | `Store`: redb event log, receipts, outbox, schema version | protocol |
 | `mikage-provider` | 478 | `Driver`, `Session`, `ProviderEvent`, `conformance` | protocol |
 | `mikage-provider-acp` | 1,914 | ACP client over stdio, `Normalize` | protocol, provider |
 | `mikage-provider-pi` | 1,376 | pi RPC mode and generated extension | protocol, provider |
