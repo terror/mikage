@@ -406,7 +406,7 @@ fn follow(s: &mut State, url: &str, tx: &mut Tx) {
     return;
   };
 
-  match s.editors.get(s.editor) {
+  match s.editor() {
     Some(editor) => editor.open(&path),
     None => {
       tx.reveal_path(&path).ok();
@@ -893,7 +893,7 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
     return;
   };
 
-  let editor = s.editors.get(s.editor).copied();
+  let editor = s.editor();
 
   let relative = s.relative(&path);
 

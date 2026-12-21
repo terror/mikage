@@ -112,14 +112,16 @@ pub(crate) fn choice(
 fn general(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let editors = s.editors.iter().enumerate().map(|(index, editor)| {
+  let chosen = s.editor();
+
+  let editors = s.editors.iter().enumerate().map(|(index, &editor)| {
     choice(
       theme,
       format!("editor-{index}"),
       editor.name,
-      index == s.editor,
+      Some(editor) == chosen,
     )
-    .on_press(move |s: &mut State| s.editor = index)
+    .on_press(move |s: &mut State| s.editor = Some(editor.name.into()))
   });
 
   let empty = s.editors.is_empty().then(|| {

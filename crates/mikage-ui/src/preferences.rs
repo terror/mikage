@@ -56,14 +56,7 @@ impl Preferences {
 
     state.details = details;
 
-    if let Some(index) = editor.and_then(|editor| {
-      state
-        .editors
-        .iter()
-        .position(|installed| installed.name == editor)
-    }) {
-      state.editor = index;
-    }
+    state.editor = editor;
 
     state.follow_up = follow_up;
 
@@ -101,10 +94,7 @@ impl Preferences {
       appearance: state.appearance,
       collapsed_projects: state.collapsed_projects.clone(),
       details: state.details,
-      editor: state
-        .editors
-        .get(state.editor)
-        .map(|editor| editor.name.to_owned()),
+      editor: state.editor.clone(),
       follow_up: state.follow_up,
       grouping: state.grouping,
       ignore_whitespace: state.diff.options.ignore_whitespace,
