@@ -4844,6 +4844,11 @@ pub(crate) mod tests {
       scene(&mut state);
 
       assert_eq!(state.mode, Mode::Scene, "{name}");
+
+      state
+        .model
+        .check()
+        .unwrap_or_else(|err| panic!("{name}: {err}"));
     }
   }
 
