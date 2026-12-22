@@ -60,7 +60,7 @@ impl TestApp {
     })
   }
 
-  fn frame(&mut self) -> &mut Self {
+  pub(crate) fn frame(&mut self) -> &mut Self {
     self.runtime.invalidate();
     self.runtime.frame(1.0 / 60.0);
     self
@@ -98,6 +98,13 @@ impl TestApp {
     );
 
     self
+  }
+
+  pub(crate) fn message(&mut self, message: Message) -> &mut Self {
+    self.update(|s, tx| {
+      s.sender.send(message).unwrap();
+      s.poll(0.0, tx);
+    })
   }
 
   #[track_caller]
@@ -223,6 +230,12 @@ impl TestApp {
     self.capture(key, mods, true)
   }
 
+  pub(crate) fn tap(&mut self, x: f32, y: f32) -> &mut Self {
+    self.runtime.pointer_down(x, y);
+    self.runtime.pointer_up(x, y);
+    self.frame()
+  }
+
   pub(crate) fn texts(&self, path: &str) -> Vec<String> {
     self
       .runtime
@@ -234,7 +247,11 @@ impl TestApp {
   }
 
   pub(crate) fn types(&mut self, key: Key, mods: Mods) -> &mut Self {
-    self.runtime.key(KeyEvent { key, mods });
+    let event = KeyEvent { key, mods };
+
+    self.runtime.key(event.clone());
+    self.runtime.key_up(event);
+
     self.frame()
   }
 
