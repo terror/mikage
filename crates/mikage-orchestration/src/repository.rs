@@ -358,7 +358,9 @@ impl Repository {
     Ok(())
   }
 
-  pub(crate) async fn commit(path: &Utf8Path, message: &str) -> Result<String> {
+  pub(crate) async fn commit(lease: &Lease, message: &str) -> Result<String> {
+    let path = lease.path();
+
     ensure! {
       Self::dirty(path).await?,
       error::NothingToCommit { path },
@@ -954,7 +956,9 @@ impl Repository {
     .context(error::BaseNotFound { base })
   }
 
-  pub(crate) async fn restore(path: &Utf8Path, checkpoint: &str) -> Result {
+  pub(crate) async fn restore(lease: &Lease, checkpoint: &str) -> Result {
+    let path = lease.path();
+
     Self::git(path, &["read-tree", "--reset", "-u", checkpoint]).await?;
 
     Self::git(path, &["clean", "--force", "-d", "--quiet"]).await?;
@@ -995,8 +999,8 @@ impl Repository {
     .await
   }
 
-  pub(crate) async fn stage(path: &Utf8Path) -> Result {
-    Self::git(path, &["add", "--all"]).await?;
+  pub(crate) async fn stage(lease: &Lease) -> Result {
+    Self::git(lease.path(), &["add", "--all"]).await?;
 
     Ok(())
   }
@@ -1396,9 +1400,12 @@ mod tests {
 
     std::fs::write(fixture.path.join("qux"), "f\n").unwrap();
 
-    Repository::restore(&fixture.path, &checkpoint)
-      .await
-      .unwrap();
+    Repository::restore(
+      &Worktrees::new(&fixture.path).lease(&fixture.path).unwrap(),
+      &checkpoint,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
       std::fs::read_to_string(fixture.path.join("foo")).unwrap(),
@@ -1489,10 +1496,12 @@ mod tests {
     );
 
     assert_eq!(
-      Repository::stage(&subdirectory)
-        .await
-        .unwrap_err()
-        .to_string(),
+      Repository::stage(
+        &Worktrees::new(&fixture.path).lease(&subdirectory).unwrap()
+      )
+      .await
+      .unwrap_err()
+      .to_string(),
       "`git add --all` failed: fatal: not a git repository (or any of the \
        parent directories): .git",
     );

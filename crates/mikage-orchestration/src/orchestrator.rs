@@ -130,7 +130,7 @@ impl Orchestrator {
       .await?;
 
     if let Some(checkpoint) = checkpoint {
-      Repository::restore(&thread.worktree, checkpoint).await?;
+      Repository::restore(&self.lease(id).await?, checkpoint).await?;
     }
 
     let unprepared = match thread.worktree_state {
@@ -672,10 +672,11 @@ impl Orchestrator {
     &self,
     id: ThreadId,
     thread: &Thread,
+    lease: &Lease,
   ) -> Result<String> {
     self.phase(id, CommitPhase::Generating)?;
 
-    Repository::stage(&thread.worktree).await?;
+    Repository::stage(lease).await?;
 
     let (files, patch) = Repository::staged(&thread.worktree).await?;
 
@@ -711,10 +712,7 @@ impl Orchestrator {
     message: Option<&str>,
     publish: Publish,
   ) -> Result<Vec<Event>> {
-    ensure! {
-      !self.0.state.borrow().worktree_busy(id),
-      error::WorktreeShared { id },
-    }
+    let lease = self.lease(id).await?;
 
     let worktree = &thread.worktree;
 
@@ -748,13 +746,15 @@ impl Orchestrator {
     let commit = if dirty {
       let message = match message {
         Some(message) => message.to_owned(),
-        None => self.commit_message(id, thread).await?,
+        None => self.commit_message(id, thread, &lease).await?,
       };
 
-      Repository::commit(worktree, &message).await?
+      Repository::commit(&lease, &message).await?
     } else {
       Repository::head(worktree).await?
     };
+
+    drop(lease);
 
     if publish == Publish::Commit {
       return Ok(vec![Event::WorktreeCommitted {
@@ -1613,7 +1613,7 @@ impl Orchestrator {
         if let Some(checkpoint) = checkpoint {
           self.ensure_worktree(id).await?;
 
-          Repository::restore(&thread.worktree, checkpoint).await?;
+          Repository::restore(&self.lease(id).await?, checkpoint).await?;
 
           self.diff_worktree(id).await?;
         }
@@ -2280,6 +2280,39 @@ impl Orchestrator {
     Probe {
       support: harness.versions.support(probe.version.as_deref()),
       ..probe
+    }
+  }
+
+  async fn lease(&self, id: ThreadId) -> Result<Lease> {
+    loop {
+      self.idle(id).await;
+
+      let (worktree, lease) = self.decide(|state| {
+        let worktree = &state
+          .threads()
+          .get(&id)
+          .context(error::ThreadNotFound { id })?
+          .worktree;
+
+        ensure! {
+          !state.worktree_busy(id),
+          error::WorktreeShared { id },
+        }
+
+        let lease = if state.running(id).is_some() {
+          None
+        } else {
+          self.0.worktrees.lease(worktree)
+        };
+
+        Ok(((worktree.clone(), lease), Commit::new()))
+      })?;
+
+      if let Some(lease) = lease {
+        return Ok(lease);
+      }
+
+      self.0.worktrees.released(&worktree).await;
     }
   }
 
@@ -3641,10 +3674,28 @@ impl Orchestrator {
   ) -> Result {
     let live = self.session(session)?;
 
-    self.append(Event::RunStarted {
-      id: run,
-      prompt: text.into(),
-      session,
+    self.decide(|state| {
+      let worktree = state
+        .sessions()
+        .get(&session)
+        .and_then(|session| state.threads().get(&session.thread))
+        .map(|thread| &thread.worktree);
+
+      if let Some(path) = worktree {
+        ensure! {
+          !self.0.worktrees.leased(path),
+          error::WorktreeLeased { path },
+        }
+      }
+
+      Ok((
+        (),
+        Commit::new().event(Event::RunStarted {
+          id: run,
+          prompt: text.into(),
+          session,
+        }),
+      ))
     })?;
 
     if live
@@ -3891,6 +3942,9 @@ impl Orchestrator {
             ..
           },
         ) => {}
+        Err(Error::WorktreeLeased { path, .. }) => {
+          self.0.worktrees.released(&path).await;
+        }
         Err(error) => {
           return vec![Event::RunFailed {
             id: run,
@@ -11041,6 +11095,70 @@ mod tests {
     assert!(task.acknowledged);
 
     assert_eq!(task.wake, None);
+  }
+
+  #[tokio::test]
+  async fn lease() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, _) = delegation(&fixture, "foo", "wake hold").await;
+
+    fixture.wait(|state| state.running(thread).is_none()).await;
+
+    orchestrator
+      .configure(thread, "foo".into(), "baz".into())
+      .await
+      .unwrap();
+
+    let (woken, _) = fixture
+      .wait(|state| state.running(thread).is_some())
+      .await
+      .running(thread)
+      .map(|(id, run)| (id, run.clone()))
+      .unwrap();
+
+    tokio::select! {
+      biased;
+      _ = orchestrator.lease(thread) => panic!("leased a running worktree"),
+      () = std::future::ready(()) => {}
+    }
+
+    orchestrator.cancel(woken).await.unwrap();
+
+    let lease = orchestrator.lease(thread).await.unwrap();
+
+    assert_eq!(
+      orchestrator
+        .start(
+          orchestrator.live(thread).unwrap(),
+          RunId::generate(),
+          "foo",
+          Vec::new(),
+        )
+        .unwrap_err()
+        .to_string(),
+      format!("worktree `{}` is being changed", lease.path()),
+    );
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "foo".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    drop(lease);
+
+    fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await;
   }
 
   #[tokio::test]

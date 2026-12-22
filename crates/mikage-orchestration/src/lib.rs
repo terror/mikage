@@ -2,7 +2,7 @@ use {
   self::{
     clone_path::ClonePath, commit_prompt::CommitPrompt, effect::Effect,
     git_error::GitError, github::GitHub, handoff::Handoff,
-    handoff_turn::HandoffTurn, harnesses::Harnesses, live::Live,
+    handoff_turn::HandoffTurn, harnesses::Harnesses, lease::Lease, live::Live,
     monitor::Monitor, project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
     secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
@@ -81,6 +81,7 @@ mod github;
 mod handoff;
 mod handoff_turn;
 mod harnesses;
+mod lease;
 mod live;
 mod monitor;
 mod notice;
