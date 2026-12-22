@@ -59,6 +59,12 @@ pub enum Error {
   },
   #[snafu(display("no enabled harness can generate text"))]
   GeneratorMissing { backtrace: Option<Backtrace> },
+  #[snafu(transparent)]
+  Git {
+    backtrace: Option<Backtrace>,
+    #[snafu(source(from(gix::Error, GitError::from)))]
+    source: GitError,
+  },
   #[snafu(display("failed to invoke `gh {command}`"))]
   GitHubInvoke {
     backtrace: Option<Backtrace>,
@@ -235,6 +241,13 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: serde_json::Error,
   },
+  #[snafu(display("failed to use git repository at `{path}`"))]
+  Repository {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    #[snafu(source(from(Error, Box::new)))]
+    source: Box<Error>,
+  },
   #[snafu(display("git repository at `{path}` has no worktree"))]
   RepositoryBare {
     backtrace: Option<Backtrace>,
@@ -254,13 +267,6 @@ pub enum Error {
     #[snafu(source(from(gix::Error, GitError::from)))]
     source: GitError,
   },
-  #[snafu(display("failed to read git repository at `{path}`"))]
-  RepositoryRead {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    #[snafu(source(from(gix::Error, GitError::from)))]
-    source: GitError,
-  },
   #[snafu(display("failed to resolve repository root `{}`", path.display()))]
   RepositoryRoot {
     backtrace: Option<Backtrace>,
@@ -271,13 +277,6 @@ pub enum Error {
   RepositoryTask {
     backtrace: Option<Backtrace>,
     source: tokio::task::JoinError,
-  },
-  #[snafu(display("failed to write to git repository at `{path}`"))]
-  RepositoryWrite {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    #[snafu(source(from(gix::Error, GitError::from)))]
-    source: GitError,
   },
   #[snafu(display("failed to rewind the files: {message}"))]
   Rewind {
