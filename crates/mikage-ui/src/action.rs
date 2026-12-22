@@ -18,6 +18,9 @@ pub(crate) enum Action {
   OpenAutomations,
   OpenEditor,
   OpenFolder,
+  OpenInbox,
+  OpenPalette,
+  OpenSettings,
   OpenUsage,
   PinThread,
   RemoveProject,
@@ -35,7 +38,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 27] = [
+  pub(crate) const ALL: [Self; 30] = [
     Self::NewThread,
     Self::NewThreadIn,
     Self::NewScratchThread,
@@ -54,8 +57,11 @@ impl Action {
     Self::CopyOther,
     Self::OpenEditor,
     Self::OpenFolder,
+    Self::OpenPalette,
+    Self::OpenInbox,
     Self::OpenAutomations,
     Self::OpenUsage,
+    Self::OpenSettings,
     Self::ChangeAppearance,
     Self::ToggleDetails,
     Self::ToggleInspector,
@@ -103,6 +109,11 @@ impl Action {
         s.editor()?.open(&s.model.threads().get(&thread?)?.worktree);
       }
       Self::OpenFolder => State::browse(tx),
+      Self::OpenInbox => s.select(Selection::Inbox),
+      Self::OpenPalette => s.open_palette(None, tx),
+      Self::OpenSettings => {
+        s.modal = Some(Modal::Settings(Pane::General));
+      }
       Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
       Self::PinThread => s.pin(thread?),
       Self::RemoveProject => {
@@ -151,6 +162,8 @@ impl Action {
       | Self::NewThreadIn
       | Self::OpenAutomations
       | Self::OpenFolder
+      | Self::OpenInbox
+      | Self::OpenSettings
       | Self::OpenUsage
       | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
@@ -168,6 +181,7 @@ impl Action {
       }
       Self::NewThread => s.project().is_some(),
       Self::OpenEditor => thread.is_some() && s.editor().is_some(),
+      Self::OpenPalette => s.palette.is_none(),
       Self::PinThread => data.is_some_and(Thread::is_open),
       Self::RemoveProject => Self::removal(s).is_some(),
       Self::Retry => s.failed().is_some(),
@@ -330,7 +344,7 @@ impl Action {
       .chords(const { &[Chord::command('n').alt()] }),
       Self::NewThread => {
         ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread")
-          .chords(const { &[Chord::command('n').shift(), Chord::command('n')] })
+          .chords(const { &[Chord::command('n'), Chord::command('n').shift()] })
       }
       Self::NewThreadIn => {
         ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread in...")
@@ -345,6 +359,18 @@ impl Action {
       Self::OpenFolder => {
         ActionSpec::new(Area::General, &glyph::FOLDER, "Add project")
           .chords(const { &[Chord::command('o')] })
+      }
+      Self::OpenInbox => {
+        ActionSpec::new(Area::Navigation, &glyph::INBOX, "Open inbox")
+          .chords(const { &[Chord::command('0')] })
+      }
+      Self::OpenPalette => {
+        ActionSpec::new(Area::General, &glyph::SEARCH, "Search")
+          .chords(const { &[Chord::command('k')] })
+      }
+      Self::OpenSettings => {
+        ActionSpec::new(Area::General, &glyph::SETTINGS, "Open settings")
+          .chords(const { &[Chord::command(',')] })
       }
       Self::OpenUsage => {
         ActionSpec::new(Area::General, &glyph::CHART, "Open usage")

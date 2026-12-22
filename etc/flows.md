@@ -4475,13 +4475,14 @@ Behaviour:
 - `palette` sits 576 wide with its top at 25% of the window (no lower than 90%
   of the window less 420, no higher than 10%) and is at most 420 tall; rows
   that do not fit scroll with the choice.
-- Actions are listed only when available: `New thread in PROJECT` (⇧⌘N, also
-  ⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
+- Actions are listed only when available: `New thread in PROJECT` (⌘N, also
+  ⇧⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
   thread` (⌘F, `app.find`), `Fork from last response` (`app.fork`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
-  settings), `Add project` (⌘O), `Open scheduled tasks`, `Change appearance` (⌥⇧⌘A), `Toggle thread
+  settings), `Add project` (⌘O), `Open inbox` (⌘0), `Open scheduled tasks`, `Open
+  usage` (⌘U), `Open settings` (⌘,), `Change appearance` (⌥⇧⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
 - `New thread in...`, `Copy other` and `Change appearance` end in a chevron and
@@ -4546,7 +4547,8 @@ Behaviour:
 - Keybindings: read-only. Every palette action with a shortcut, under
   Navigation (`keybindings-navigation`), Threads (`keybindings-threads`) and
   General (`keybindings-general`), each row its name and keycaps from
-  `Action::keys`, in palette order.
+  `Action::keys`, in palette order. `Search` (⌘K), which opens the palette,
+  is listed too.
 - Threads (`New threads`): `threads-scope` picks All projects or one project;
   `default-harness` picks the default harness and `default-option-ID` a
   default for each of its options (from the picker's catalog), each sending

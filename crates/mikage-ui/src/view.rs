@@ -63,11 +63,9 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let action = Action::of(chord);
 
-  let covered = s.modal.is_some()
-    && !matches!(chord.key, ',' | 'k')
-    && !action.is_some_and(|action| action.spec().area == Area::General);
-
-  if covered {
+  if s.modal.is_some()
+    && action.is_none_or(|action| action.spec().area != Area::General)
+  {
     return false;
   }
 
@@ -78,14 +76,6 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   let mods = event.mods;
 
   match (chord.key, mods.alt, mods.shift) {
-    (',', false, false) => {
-      s.modal = Some(Modal::Settings(Pane::General));
-      true
-    }
-    ('0', false, false) => {
-      s.select(Selection::Inbox);
-      true
-    }
     (digit @ '1'..='9', false, false) => s
       .numbered(digit.to_digit(10).unwrap() as usize - 1)
       .is_some_and(|thread| {
@@ -94,10 +84,6 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       }),
     ('g', false, shift) if mods.cmd && s.find.is_some() => {
       s.seek(!shift, tx);
-      true
-    }
-    ('k', false, false) => {
-      s.open_palette(None, tx);
       true
     }
     ('z', false, false) if !tx.text_focused() => s.undo(unix_ms()),
@@ -2111,6 +2097,7 @@ mod tests {
     assert_eq!(
       state.entries(),
       [
+        Entry::Action(Action::OpenSettings),
         Entry::Setting(Pane::General),
         Entry::Setting(Pane::Appearance),
         Entry::Setting(Pane::Keybindings),
