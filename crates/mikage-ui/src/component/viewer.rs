@@ -126,7 +126,6 @@ pub(crate) fn viewer(
         28.0,
         "Close",
       )
-      .radius(radius::MD)
       .on_press(State::close_viewer),
     );
 

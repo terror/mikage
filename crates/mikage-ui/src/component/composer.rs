@@ -64,19 +64,14 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 }
 
 fn attach(theme: &Theme) -> El {
-  let p = theme.palette;
-
-  el()
-    .key("attach")
-    .size(28.0, 28.0)
-    .center()
-    .radius(radius::MD)
-    .hover_fill(p.fill_hover)
-    .press_fill(p.fill_press)
-    .label("Attach files")
-    .help("Attach files")
-    .child(icon(&glyph::PAPERCLIP, 16.0).color(p.ink_secondary))
-    .on_press(|_: &mut State, tx: &mut Tx| State::choose_attachments(tx))
+  icon_button::tinted(
+    theme,
+    "attach",
+    (&glyph::PAPERCLIP, 16.0, theme.palette.ink_secondary),
+    28.0,
+    "Attach files",
+  )
+  .on_press(|_: &mut State, tx: &mut Tx| State::choose_attachments(tx))
 }
 
 fn branch(s: &State, theme: &Theme) -> Option<El> {
@@ -721,17 +716,15 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
           .help(data.prompt.clone()),
       )
       .child(
-        el()
-          .key(format!("queued-{run}/remove"))
-          .size(24.0, 24.0)
-          .center()
-          .radius(radius::MD)
-          .hover_fill(p.fill_hover)
-          .press_fill(p.fill_press)
-          .label("Remove queued message")
-          .help("Remove")
-          .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
-          .on_press(move |s: &mut State| s.dequeue(run)),
+        icon_button::tinted(
+          theme,
+          format!("queued-{run}/remove"),
+          (&glyph::CROSS, 12.0, p.ink_secondary),
+          24.0,
+          "Remove",
+        )
+        .label("Remove queued message")
+        .on_press(move |s: &mut State| s.dequeue(run)),
       )
   });
 
@@ -763,21 +756,17 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
 }
 
 fn remove(theme: &Theme, index: usize, attachment: &Attachment) -> El {
-  let p = theme.palette;
-
   let removed = attachment.clone();
 
-  el()
-    .key(format!("attachment-{index}/remove"))
-    .size(24.0, 24.0)
-    .center()
-    .radius(radius::MD)
-    .hover_fill(p.fill_hover)
-    .press_fill(p.fill_press)
-    .label(format!("Remove {}", attachment.name()))
-    .help("Remove")
-    .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
-    .on_press(move |s: &mut State| s.detach(&removed))
+  icon_button::tinted(
+    theme,
+    format!("attachment-{index}/remove"),
+    (&glyph::CROSS, 12.0, theme.palette.ink_secondary),
+    24.0,
+    "Remove",
+  )
+  .label(format!("Remove {}", attachment.name()))
+  .on_press(move |s: &mut State| s.detach(&removed))
 }
 
 fn send(

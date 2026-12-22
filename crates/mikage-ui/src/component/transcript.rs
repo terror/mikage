@@ -1,26 +1,5 @@
 use super::*;
 
-fn action(
-  theme: &Theme,
-  key: String,
-  glyph: &'static Icon,
-  color: Color,
-  help: &str,
-) -> El {
-  let p = theme.palette;
-
-  el()
-    .key(key)
-    .size(24.0, 24.0)
-    .center()
-    .radius(radius::MD)
-    .hover_fill(p.fill_hover)
-    .press_fill(p.fill_press)
-    .label(help.to_owned())
-    .help(help.to_owned())
-    .child(icon(glyph, 12.0).color(color))
-}
-
 pub(crate) fn answer(
   s: &State,
   theme: &Theme,
@@ -60,11 +39,11 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   let p = theme.palette;
 
   let edit = own(s, run).then(|| {
-    action(
+    icon_button::tinted(
       theme,
       format!("run-{run}/edit"),
-      &glyph::PENCIL,
-      p.ink_secondary,
+      (&glyph::PENCIL, 12.0, p.ink_secondary),
+      24.0,
       "Edit from here",
     )
     .on_press(move |s: &mut State| s.edit(run))
@@ -285,14 +264,13 @@ fn copy(
 
   let text = text.to_owned();
 
-  action(theme, key.clone(), glyph, color, help).on_press(
-    move |s: &mut State, tx: &mut Tx| {
+  icon_button::tinted(theme, key.clone(), (glyph, 12.0, color), 24.0, help)
+    .on_press(move |s: &mut State, tx: &mut Tx| {
       let now = unix_ms();
       tx.copy(text.clone());
       tx.wake_at_unix(now + State::COPIED);
       s.copied = Some((key.clone(), now));
-    },
-  )
+    })
 }
 
 fn failed(
@@ -1007,11 +985,11 @@ fn meta(
           )
         }))
         .children(text.map(|text| {
-          action(
+          icon_button::tinted(
             theme,
             format!("run-{id}/reply"),
-            &glyph::REPLY,
-            theme.palette.ink_secondary,
+            (&glyph::REPLY, 12.0, theme.palette.ink_secondary),
+            24.0,
             "Reply to this response",
           )
           .on_press({
@@ -1023,11 +1001,11 @@ fn meta(
           })
         }))
         .children(forkable.map(|thread| {
-          action(
+          icon_button::tinted(
             theme,
             format!("run-{id}/fork"),
-            &glyph::FORK,
-            theme.palette.ink_secondary,
+            (&glyph::FORK, 12.0, theme.palette.ink_secondary),
+            24.0,
             "Fork from this response",
           )
           .on_press(move |s: &mut State| s.fork(thread, Some(id)))

@@ -91,6 +91,7 @@ fn call(s: &State, theme: &Theme, run: RunId, call: &Call, now: i64) -> El {
             20.0,
             "Open diff",
           )
+          .radius(radius::SM)
           .group_opacity(0.0, 1.0)
           .on_press(move |s: &mut State| {
             s.open_diff(Scope::Tool { index, run }, None);

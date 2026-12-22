@@ -447,7 +447,6 @@ pub(crate) fn settings(
         28.0,
         "Close",
       )
-      .radius(radius::MD)
       .on_press(|s: &mut State| s.modal = None),
     );
 
