@@ -887,7 +887,21 @@ impl Stage {
 
     let promoted = active.and_then(|run| self.cancel(run, now));
 
-    promoted.or(started)
+    let pending = self
+      .model
+      .pending(thread)
+      .filter(|_| !interrupt)
+      .map(|(approval, _)| approval)
+      .collect::<Vec<ApprovalId>>();
+
+    let declined = pending
+      .into_iter()
+      .filter_map(|approval| {
+        self.resolve(approval, ApprovalResponse::Declined, now)
+      })
+      .last();
+
+    promoted.or(declined).or(started)
   }
 
   fn session(
