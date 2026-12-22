@@ -422,8 +422,10 @@ Behaviour:
 - `serve` starts every harness process (ACP agents, pi and text commands) in
   its own process group, held open by a watchdog `sh` that reads a pipe from
   `serve`. When `serve` exits for any reason, `SIGKILL` included, the pipe
-  closes and the watchdog kills the group, so no harness, or process a
-  harness started without leaving its group, outlives the server.
+  closes and the watchdog ends the group: `SIGTERM`, then `SIGKILL` once the
+  group is empty or a second has passed. That second lets Claude Code stop the
+  background commands it runs in groups of their own. Ending a session ends its
+  group the same way.
 
 Verify: `t send $THREAD ask`, kill `serve` while the approval waits, restart
 it, then `t show THREAD` ends with `[failed: server restarted]` and no
@@ -442,6 +444,8 @@ Coverage:
 - `crates/mikage-storage/src/store.rs::reopen`
 - `tests/restart.rs::orphans` (`SIGKILL` mid-run leaves no agent process)
 - `crates/mikage-provider/src/process.rs::group`
+- `crates/mikage-provider/src/process.rs::kill` (a process may clean up; one
+  that ignores `SIGTERM` is killed)
 - `crates/mikage-provider/src/process_group.rs::drop`
 
 **`storage.integrity`** Reject invalid events and other schemas.
