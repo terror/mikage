@@ -46,13 +46,8 @@ impl Repository {
   ) -> Result<Worktree> {
     let reference = format!("refs/heads/{branch}");
 
-    let exists = Self::blocking(&self.root, move |repository, path| {
-      Ok(
-        repository
-          .try_find_reference(reference.as_str())
-          .context(error::RepositoryRead { path })?
-          .is_some(),
-      )
+    let exists = Self::blocking(&self.root, move |repository, _| {
+      Ok(repository.try_find_reference(reference.as_str())?.is_some())
     })
     .await?;
 
@@ -108,12 +103,7 @@ impl Repository {
       result => result.context(error::WorktreeFile { path: &file })?,
     };
 
-    let write = |data: &[u8]| {
-      repository
-        .write_blob(data)
-        .map(gix::Id::detach)
-        .context(error::RepositoryWrite { path })
-    };
+    let write = |data: &[u8]| repository.write_blob(data).map(gix::Id::detach);
 
     if metadata.is_symlink() {
       let target = std::fs::read_link(&file)
@@ -121,11 +111,7 @@ impl Repository {
 
       return Ok(Some((
         EntryKind::Link,
-        write(
-          gix::path::into_bstr(target)
-            .context(error::RepositoryRead { path })?
-            .as_bytes(),
-        )?,
+        write(gix::path::into_bstr(target)?.as_bytes())?,
       )));
     }
 
@@ -133,11 +119,7 @@ impl Repository {
       return Ok(None);
     }
 
-    let executable = if repository
-      .filesystem_options()
-      .context(error::RepositoryRead { path })?
-      .executable_bit
-    {
+    let executable = if repository.filesystem_options()?.executable_bit {
       metadata.permissions().mode() & 0o100 != 0
     } else {
       previous
@@ -150,13 +132,7 @@ impl Repository {
     let mut data = Vec::new();
 
     pipeline
-      .convert_to_git(
-        reader,
-        &gix::path::from_bstr(entry.as_bstr())
-          .context(error::RepositoryRead { path })?,
-        index,
-      )
-      .context(error::RepositoryRead { path })?
+      .convert_to_git(reader, &gix::path::from_bstr(entry.as_bstr())?, index)?
       .read_to_end(&mut data)
       .context(error::WorktreeFile { path: &file })?;
 
@@ -177,22 +153,20 @@ impl Repository {
     let path = path.to_owned();
 
     tokio::task::spawn_blocking(move || {
-      f(
-        &gix::open(path.as_std_path())
-          .context(error::RepositoryOpen { path: &path })?,
-        &path,
-      )
+      let repository = gix::open(path.as_std_path())
+        .context(error::RepositoryOpen { path: &path })?;
+
+      f(&repository, &path).context(error::Repository { path })
     })
     .await
     .context(error::RepositoryTask)?
   }
 
   pub(crate) async fn branch(path: &Utf8Path) -> Result<Option<String>> {
-    Self::blocking(path, |repository, path| {
+    Self::blocking(path, |repository, _| {
       Ok(
         repository
-          .head_name()
-          .context(error::RepositoryRead { path })?
+          .head_name()?
           .map(|name| name.shorten().to_string()),
       )
     })
@@ -266,12 +240,11 @@ impl Repository {
   ) -> Result<Vec<FileChange>> {
     let (from, to) = (from.to_owned(), to.to_owned());
 
-    Self::blocking(path, move |repository, path| {
+    Self::blocking(path, move |repository, _| {
       Self::count(
         repository,
-        path,
-        &Self::peel(repository, path, &from)?,
-        &Self::peel(repository, path, &to)?,
+        &Self::peel(repository, &from)?,
+        &Self::peel(repository, &to)?,
       )
     })
     .await
@@ -286,10 +259,7 @@ impl Repository {
     Self::blocking(path, move |repository, path| {
       let (tree, _) = Self::tree(repository, path)?;
 
-      let parent = repository
-        .head_id()
-        .context(error::RepositoryRead { path })?
-        .detach();
+      let parent = repository.head_id()?.detach();
 
       let signature = gix::actor::Signature {
         email: "mikage@localhost".into(),
@@ -306,13 +276,15 @@ impl Repository {
           message: format!("{reference}\n").into(),
           parents: std::iter::once(parent).collect(),
           tree,
-        })
-        .context(error::RepositoryWrite { path })?
+        })?
         .detach();
 
-      repository
-        .reference(reference.as_str(), commit, PreviousValue::Any, "")
-        .context(error::RepositoryWrite { path })?;
+      repository.reference(
+        reference.as_str(),
+        commit,
+        PreviousValue::Any,
+        "",
+      )?;
 
       Ok(commit.to_string())
     })
@@ -322,7 +294,7 @@ impl Repository {
   pub(crate) async fn clear_worktree(&self, path: &Utf8Path) -> Result {
     let target = path.to_owned();
 
-    let stale = Self::blocking(&self.root, move |repository, root| {
+    let stale = Self::blocking(&self.root, move |repository, _| {
       let resolve = |path: &Path| {
         path
           .parent()
@@ -335,8 +307,7 @@ impl Repository {
 
       Ok(
         repository
-          .worktrees()
-          .context(error::RepositoryRead { path: root })?
+          .worktrees()?
           .into_iter()
           .filter(|worktree| {
             worktree.base().is_ok_and(|base| resolve(&base) == path)
@@ -433,19 +404,15 @@ impl Repository {
 
   fn count(
     repository: &gix::Repository,
-    path: &Utf8Path,
     from: &gix::Tree,
     to: &gix::Tree,
   ) -> Result<Vec<FileChange>> {
-    let mut cache = repository
-      .diff_resource_cache_for_tree_diff()
-      .context(error::RepositoryRead { path })?;
+    let mut cache = repository.diff_resource_cache_for_tree_diff()?;
 
     let mut changes = Vec::new();
 
     from
-      .changes()
-      .context(error::RepositoryRead { path })?
+      .changes()?
       .options(|options| {
         options.track_path().track_rewrites(None);
       })
@@ -490,22 +457,15 @@ impl Repository {
         changes.push((location.to_owned(), old, new));
 
         Ok(std::ops::ControlFlow::Continue(()))
-      })
-      .context(error::RepositoryRead { path })?;
+      })?;
 
     changes.sort_by(|(a, _, _), (b, _, _)| a.cmp(b));
 
     changes
       .into_iter()
       .map(|(location, old, new)| {
-        let (additions, deletions) = Self::lines(
-          repository,
-          path,
-          &mut cache,
-          location.as_bstr(),
-          old,
-          new,
-        )?;
+        let (additions, deletions) =
+          Self::lines(repository, &mut cache, location.as_bstr(), old, new)?;
 
         Ok(FileChange {
           additions,
@@ -543,14 +503,11 @@ impl Repository {
   pub(crate) async fn delete_refs(&self, prefix: &str) -> Result {
     let prefix = format!("{prefix}/");
 
-    Self::blocking(&self.root, move |repository, path| {
-      let references = repository
-        .references()
-        .context(error::RepositoryRead { path })?;
+    Self::blocking(&self.root, move |repository, _| {
+      let references = repository.references()?;
 
       let edits = references
-        .prefixed(prefix.as_bytes().as_bstr())
-        .context(error::RepositoryRead { path })?
+        .prefixed(prefix.as_bytes().as_bstr())?
         .map(|reference| {
           Ok(RefEdit {
             change: Change::Delete {
@@ -558,18 +515,12 @@ impl Repository {
               log: RefLog::AndReference,
             },
             deref: false,
-            name: reference
-              .map_err(gix::Error::from_error)
-              .context(error::RepositoryRead { path })?
-              .detach()
-              .name,
+            name: reference.map_err(gix::Error::from_error)?.detach().name,
           })
         })
         .collect::<Result<Vec<RefEdit>>>()?;
 
-      repository
-        .edit_references(edits)
-        .context(error::RepositoryWrite { path })?;
+      repository.edit_references(edits)?;
 
       Ok(())
     })
@@ -577,8 +528,8 @@ impl Repository {
   }
 
   pub(crate) async fn dirty(path: &Utf8Path) -> Result<bool> {
-    Self::blocking(path, |repository, path| {
-      Ok(!Self::status(repository, path)?.is_empty())
+    Self::blocking(path, |repository, _| {
+      Ok(!Self::status(repository)?.is_empty())
     })
     .await
   }
@@ -587,10 +538,10 @@ impl Repository {
     let path = path.to_owned();
 
     tokio::task::spawn_blocking(move || {
-      Self::top(
-        &gix::discover(&path).context(error::RepositoryOpen { path: &path })?,
-        &path,
-      )
+      let repository =
+        gix::discover(&path).context(error::RepositoryOpen { path: &path })?;
+
+      Self::top(&repository, &path).context(error::Repository { path })
     })
     .await
     .context(error::RepositoryTask)?
@@ -631,15 +582,8 @@ impl Repository {
   }
 
   pub(crate) async fn head(path: &Utf8Path) -> Result<String> {
-    Self::blocking(path, |repository, path| {
-      Ok(
-        repository
-          .head_id()
-          .context(error::RepositoryRead { path })?
-          .to_string(),
-      )
-    })
-    .await
+    Self::blocking(path, |repository, _| Ok(repository.head_id()?.to_string()))
+      .await
   }
 
   pub(crate) async fn init(root: &Utf8Path) -> Result<Self> {
@@ -674,7 +618,6 @@ impl Repository {
 
   fn lines(
     repository: &gix::Repository,
-    path: &Utf8Path,
     cache: &mut gix::diff::blob::Platform,
     location: &gix::bstr::BStr,
     old: Option<(gix::objs::tree::EntryMode, ObjectId)>,
@@ -685,11 +628,9 @@ impl Repository {
     };
 
     if old.is_some() && new.is_some() && commit(old) != commit(new) {
-      let (additions, _) =
-        Self::lines(repository, path, cache, location, None, new)?;
+      let (additions, _) = Self::lines(repository, cache, location, None, new)?;
 
-      let (_, deletions) =
-        Self::lines(repository, path, cache, location, old, None)?;
+      let (_, deletions) = Self::lines(repository, cache, location, old, None)?;
 
       return Ok((additions, deletions));
     }
@@ -712,15 +653,13 @@ impl Repository {
           resource,
           &repository.objects,
         )
-        .map_err(gix::Error::from)
-        .context(error::RepositoryRead { path })?;
+        .map_err(gix::Error::from)?;
     }
 
     let counts = gix::object::blob::diff::Platform {
       resource_cache: cache,
     }
-    .line_counts()
-    .context(error::RepositoryRead { path })?;
+    .line_counts()?;
 
     cache.clear_resource_cache_keep_allocation();
 
@@ -891,14 +830,12 @@ impl Repository {
 
   fn peel<'repository>(
     repository: &'repository gix::Repository,
-    path: &Utf8Path,
     revision: &str,
-  ) -> Result<gix::Tree<'repository>> {
+  ) -> gix::Result<gix::Tree<'repository>> {
     repository
       .rev_parse_single(revision)
       .and_then(|id| id.object())
       .and_then(gix::Object::peel_to_tree)
-      .context(error::RepositoryRead { path })
   }
 
   pub(crate) async fn push(
@@ -987,11 +924,8 @@ impl Repository {
 
       let changes = Self::count(
         repository,
-        path,
-        &Self::peel(repository, path, &base)?,
-        &repository
-          .find_tree(tree)
-          .context(error::RepositoryRead { path })?,
+        &Self::peel(repository, &base)?,
+        &repository.find_tree(tree)?,
       )?;
 
       Ok(Snapshot {
@@ -1020,18 +954,14 @@ impl Repository {
 
   fn status(
     repository: &gix::Repository,
-    path: &Utf8Path,
-  ) -> Result<Vec<gix::status::Item>> {
+  ) -> gix::Result<Vec<gix::status::Item>> {
     repository
-      .status(gix::progress::Discard)
-      .context(error::RepositoryRead { path })?
+      .status(gix::progress::Discard)?
       .untracked_files(UntrackedFiles::Files)
       .tree_index_track_renames(TrackRenames::Disabled)
       .index_worktree_rewrites(None)
-      .into_iter(Vec::new())
-      .context(error::RepositoryRead { path })?
+      .into_iter(Vec::new())?
       .collect::<gix::Result<Vec<gix::status::Item>>>()
-      .context(error::RepositoryRead { path })
   }
 
   pub(crate) async fn stranded(
@@ -1083,9 +1013,7 @@ impl Repository {
 
   async fn submodules(path: &Utf8Path) -> Result<Vec<Utf8PathBuf>> {
     Self::blocking(path, |repository, path| {
-      let index = repository
-        .index_or_empty()
-        .context(error::RepositoryRead { path })?;
+      let index = repository.index_or_empty()?;
 
       Ok(
         index
@@ -1129,11 +1057,9 @@ impl Repository {
     repository: &gix::Repository,
     path: &Utf8Path,
   ) -> Result<(ObjectId, bool)> {
-    let items = Self::status(repository, path)?;
+    let items = Self::status(repository)?;
 
-    let (mut pipeline, index) = repository
-      .filter_pipeline(None)
-      .context(error::RepositoryRead { path })?;
+    let (mut pipeline, index) = repository.filter_pipeline(None)?;
 
     let mut entries = BTreeMap::<BString, Option<(EntryKind, ObjectId)>>::new();
 
@@ -1233,36 +1159,21 @@ impl Repository {
       }
     }
 
-    let mut editor = repository
-      .edit_tree(
-        repository
-          .head_tree_id_or_empty()
-          .context(error::RepositoryRead { path })?,
-      )
-      .context(error::RepositoryRead { path })?;
+    let mut editor =
+      repository.edit_tree(repository.head_tree_id_or_empty()?)?;
 
     for (location, _) in entries.iter().filter(|(_, entry)| entry.is_none()) {
-      editor
-        .remove(location)
-        .context(error::RepositoryWrite { path })?;
+      editor.remove(location)?;
     }
 
     for (location, (kind, id)) in entries
       .iter()
       .filter_map(|(location, entry)| Some((location, (*entry)?)))
     {
-      editor
-        .upsert(location, kind, id)
-        .context(error::RepositoryWrite { path })?;
+      editor.upsert(location, kind, id)?;
     }
 
-    Ok((
-      editor
-        .write()
-        .context(error::RepositoryWrite { path })?
-        .detach(),
-      !items.is_empty(),
-    ))
+    Ok((editor.write()?.detach(), !items.is_empty()))
   }
 
   pub(crate) async fn unlock_worktree(&self, path: &Utf8Path) -> Result {
