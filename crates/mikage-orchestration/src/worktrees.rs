@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct Worktrees {
   changing: tokio::sync::Mutex<()>,
+  cleaning: tokio::sync::Mutex<()>,
   diffing: tokio::sync::Mutex<()>,
   leases: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   log: Arc<Log>,
@@ -87,6 +88,172 @@ impl Worktrees {
       files,
       id: run,
     })
+  }
+
+  pub(crate) async fn clean(&self, command: CommandId) -> Result<CleanupId> {
+    self
+      .cleanup(command, true)
+      .await?
+      .context(error::CleanupOff)
+  }
+
+  pub(crate) async fn clean_one(
+    &self,
+    cleanup: CleanupId,
+    thread: ThreadId,
+    path: &Utf8Path,
+  ) -> Result<Vec<Event>> {
+    let found = self.log.thread(thread).ok();
+
+    let gone = !path.exists()
+      && found
+        .as_ref()
+        .is_none_or(|thread| !thread.worktree_state.pending());
+
+    let outcome = match self.evaluate(thread, path).await? {
+      Verdict::Keep { .. } | Verdict::Skip if gone => {
+        CleanupOutcome::Removed { bytes: 0 }
+      }
+      Verdict::Keep { reason } => CleanupOutcome::Kept { reason },
+      Verdict::Remove { branch, keep } => {
+        let repository = match &found {
+          Some(found) => {
+            Repository::open(&self.log.project(found.project)?.root).await?
+          }
+          None => Repository::linked(path).await?,
+        };
+
+        let size = path.as_std_path().to_owned();
+
+        let bytes = tokio::task::spawn_blocking(move || Self::size(&size))
+          .await
+          .unwrap_or_default();
+
+        if let Some(unsaved) =
+          self.discard(&repository, thread, path, keep).await?
+        {
+          CleanupOutcome::Kept {
+            reason: format!("has {unsaved}"),
+          }
+        } else {
+          if let Some(branch) = branch {
+            repository.delete_branch(&branch).await?;
+          }
+
+          if found.is_none() {
+            Self::forget(&repository, thread).await?;
+          }
+
+          CleanupOutcome::Removed { bytes }
+        }
+      }
+      Verdict::Skip => CleanupOutcome::Kept {
+        reason: "no rules apply".into(),
+      },
+    };
+
+    Ok(vec![Event::WorktreeCleaned {
+      cleanup,
+      entry: CleanupEntry {
+        outcome,
+        path: path.into(),
+        thread,
+      },
+    }])
+  }
+
+  pub(crate) async fn cleanup(
+    &self,
+    command: CommandId,
+    manual: bool,
+  ) -> Result<Option<CleanupId>> {
+    let _cleaning = self.cleaning.lock().await;
+
+    let (running, global, any, mut candidates) = {
+      let state = self.log.read();
+
+      let settings = state.settings();
+
+      let global = settings.rules(None).is_some();
+
+      (
+        state
+          .cleanup()
+          .filter(|cleanup| !cleanup.done())
+          .map(|cleanup| cleanup.id),
+        global,
+        global
+          || state
+            .projects()
+            .keys()
+            .any(|project| settings.rules(Some(*project)).is_some()),
+        state
+          .threads()
+          .iter()
+          .filter(|(_, thread)| settings.rules(Some(thread.project)).is_some())
+          .map(|(id, thread)| (*id, thread.worktree.clone()))
+          .collect::<Vec<(ThreadId, Utf8PathBuf)>>(),
+      )
+    };
+
+    if running.is_some() {
+      return Ok(running);
+    }
+
+    if !any {
+      return Ok(None);
+    }
+
+    if global {
+      candidates.extend(self.orphans(self.log.read().threads()));
+    }
+
+    let mut entries = Vec::new();
+
+    let mut threads = Vec::new();
+
+    for (thread, path) in candidates {
+      let outcome = match self.evaluate(thread, &path).await {
+        Ok(Verdict::Keep { reason }) => CleanupOutcome::Kept { reason },
+        Ok(Verdict::Remove { .. }) => {
+          threads.push((thread, path));
+          continue;
+        }
+        Ok(Verdict::Skip) => continue,
+        Err(error) => CleanupOutcome::Failed {
+          message: ErrorChain(&error).to_string(),
+        },
+      };
+
+      entries.push(CleanupEntry {
+        outcome,
+        path,
+        thread,
+      });
+    }
+
+    if threads.is_empty() && !manual {
+      return Ok(None);
+    }
+
+    let id = CleanupId::generate();
+
+    let commit = Commit::new()
+      .effects(threads.iter().map(|(thread, path)| {
+        Effect::CleanWorktree {
+          cleanup: id,
+          path: path.clone(),
+          thread: *thread,
+        }
+        .enqueue(command)
+      }))
+      .event(Event::CleanupStarted {
+        entries,
+        id,
+        threads: threads.iter().map(|(thread, _)| *thread).collect(),
+      });
+
+    self.log.decide(|_| Ok((Some(id), commit)))
   }
 
   async fn delete(
@@ -207,6 +374,111 @@ impl Worktrees {
     Ok(thread)
   }
 
+  async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
+    let (rules, thread, busy, shared, activity) = {
+      let state = self.log.read();
+
+      let thread = state.threads().get(&id).cloned();
+
+      (
+        state
+          .settings()
+          .rules(thread.as_ref().map(|thread| thread.project)),
+        thread,
+        state.active(id) || state.live_sessions(id).next().is_some(),
+        state
+          .threads()
+          .iter()
+          .any(|(other, found)| *other != id && found.worktree == path),
+        state.active_at(id).map(Timestamp::from),
+      )
+    };
+
+    let Some(rules) = rules else {
+      return Ok(Verdict::Skip);
+    };
+
+    let Some(thread) = thread else {
+      if !path.join(".git").is_file() {
+        return Ok(Verdict::Skip);
+      }
+
+      return Ok(match Self::unsaved(path, rules.keep).await? {
+        Some(local) => Verdict::Keep {
+          reason: format!("has {local}"),
+        },
+        None => Verdict::Remove {
+          branch: None,
+          keep: rules.keep,
+        },
+      });
+    };
+
+    if shared || thread.worktree_state.pending() {
+      return Ok(Verdict::Skip);
+    }
+
+    let exists = path.exists();
+
+    let repository =
+      Repository::open(&self.log.project(thread.project)?.root).await?;
+
+    let default = repository.default_branch().await?;
+
+    let closed = !thread.is_open();
+
+    let branch = thread.branch;
+
+    let merged = match &branch {
+      Some(branch) if rules.merged => {
+        repository.merged(&default, branch).await?
+          && (closed
+            || thread.archived
+            || thread.base.as_deref()
+              != Some(repository.resolve(branch).await?.as_str()))
+      }
+      _ => false,
+    };
+
+    let inactive = exists
+      && rules
+        .inactive
+        .zip(activity)
+        .is_some_and(|(days, activity)| {
+          Timestamp::now().saturating_duration_since(activity)
+            >= Duration::from_hours(days * 24)
+        });
+
+    let unchanged = exists
+      && rules.unchanged
+      && (closed || thread.archived)
+      && repository
+        .ahead(&default, &Repository::head(path).await?)
+        .await?
+        == 0;
+
+    if !merged && !inactive && !unchanged {
+      return Ok(Verdict::Skip);
+    }
+
+    if busy {
+      return Ok(Verdict::Keep {
+        reason: "thread is running or has pending work".into(),
+      });
+    }
+
+    if let Some(local) = Self::unsaved(path, rules.keep).await? {
+      return Ok(Verdict::Keep {
+        reason: format!("has {local}"),
+      });
+    }
+
+    Ok(Verdict::Remove {
+      branch: branch.filter(|branch| merged && Self::owns(branch)),
+      keep: rules.keep,
+    })
+  }
+
   pub(crate) async fn forget(
     repository: &Repository,
     thread: ThreadId,
@@ -252,6 +524,7 @@ impl Worktrees {
   pub(crate) fn new(data: &Utf8Path, log: Arc<Log>) -> Self {
     Self {
       changing: tokio::sync::Mutex::default(),
+      cleaning: tokio::sync::Mutex::default(),
       diffing: tokio::sync::Mutex::default(),
       leases: Arc::default(),
       log,
@@ -259,7 +532,7 @@ impl Worktrees {
     }
   }
 
-  pub(crate) fn orphans(
+  fn orphans(
     &self,
     threads: &BTreeMap<ThreadId, Thread>,
   ) -> Vec<(ThreadId, Utf8PathBuf)> {
@@ -277,7 +550,7 @@ impl Worktrees {
       .collect()
   }
 
-  pub(crate) fn owns(branch: &str) -> bool {
+  fn owns(branch: &str) -> bool {
     branch.starts_with(Self::BRANCHES)
   }
 
@@ -509,7 +782,7 @@ impl Worktrees {
     })
   }
 
-  pub(crate) fn size(path: &Path) -> u64 {
+  fn size(path: &Path) -> u64 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
       return 0;
     };
@@ -547,7 +820,7 @@ impl Worktrees {
       .context(error::RunNoTurnDiff { id })
   }
 
-  pub(crate) async fn unsaved(
+  async fn unsaved(
     worktree: &Utf8Path,
     keep: Keep,
   ) -> Result<Option<&'static str>> {
