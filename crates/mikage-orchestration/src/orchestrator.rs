@@ -3646,16 +3646,7 @@ mod tests {
 
     let empty = repository.with_file_name("empty");
 
-    std::fs::create_dir(&empty).unwrap();
-
-    assert!(
-      std::process::Command::new("git")
-        .args(["init", "-q"])
-        .current_dir(&empty)
-        .status()
-        .unwrap()
-        .success()
-    );
+    Checkout::init(&empty);
 
     assert_eq!(
       orchestrator
@@ -3669,19 +3660,11 @@ mod tests {
       ),
     );
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator.open_project(repository).await.unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.start().await;
 
     assert_eq!(
       orchestrator
-        .start_session(thread, &"baz".parse().unwrap())
+        .start_session(thread.id, &"baz".parse().unwrap())
         .await
         .unwrap_err()
         .to_string(),
@@ -4662,21 +4645,9 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let repository = &fixture.repository;
+    let thread = fixture.start().await;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator.open_project(repository).await.unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
-
-    let worktree = orchestrator.state().borrow().threads()[&thread]
-      .worktree
-      .clone();
+    let worktree = thread.thread().worktree;
 
     assert_eq!(
       worktree,
@@ -4684,11 +4655,11 @@ mod tests {
         .0
         .data
         .join("worktrees")
-        .join(thread.to_string()),
+        .join(thread.id.to_string()),
     );
 
     let session = orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
+      .start_session(thread.id, &"foo".parse().unwrap())
       .await
       .unwrap();
 
@@ -4696,15 +4667,9 @@ mod tests {
 
     let mut notices = orchestrator.subscribe(0).unwrap().notices;
 
-    let run = fixture.prompt(session, "ask");
+    let run = fixture.run(fixture.prompt(session, "ask"));
 
-    let approval = fixture
-      .wait(|state| state.pending_approvals().count() > 0)
-      .await
-      .pending_approvals()
-      .next()
-      .unwrap()
-      .0;
+    let approval = run.asks().await;
 
     let transcript =
       Transcript::from(vec![Item::Message { text: "ask".into() }]);
@@ -4712,7 +4677,7 @@ mod tests {
     assert_eq!(
       orchestrator.subscribe(0).unwrap().tails,
       [Tail {
-        run,
+        run: run.id,
         session,
         transcript: transcript.clone(),
       }],
@@ -4738,19 +4703,12 @@ mod tests {
       update,
       Update {
         event: AgentEvent::MessageChunk { text: "ask".into() },
-        run,
+        run: run.id,
         session,
       },
     );
 
-    fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
-
-    assert_eq!(
-      orchestrator.state().borrow().runs()[&run].transcript,
-      transcript,
-    );
+    assert_eq!(run.completes().await.transcript, transcript);
 
     assert_eq!(orchestrator.subscribe(0).unwrap().tails, []);
 
@@ -4768,14 +4726,11 @@ mod tests {
       "initialize\nsession/new\nsession/prompt\nresponse\n",
     );
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    thread.close().await;
 
     fixture.wait(|_| !worktree.exists()).await;
 
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
     assert_eq!(
       state.approvals()[&approval],
@@ -4799,7 +4754,7 @@ mod tests {
             name: "Reject".into(),
           },
         ],
-        run: Some(run),
+        run: Some(run.id),
         session,
         state: ApprovalState::Resolved {
           response: ApprovalResponse::Selected {
@@ -4811,7 +4766,7 @@ mod tests {
     );
 
     assert_eq!(
-      state.runs()[&run],
+      run.run(),
       Run {
         attachments: Vec::new(),
         changes: Vec::new(),
@@ -4826,8 +4781,8 @@ mod tests {
         },
         steer: false,
         summaries: BTreeMap::new(),
-        thread,
-        transcript: vec![Item::Message { text: "ask".into() }].into(),
+        thread: thread.id,
+        transcript,
       },
     );
 
@@ -4840,7 +4795,7 @@ mod tests {
         .collect(),
     );
 
-    assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+    assert_eq!(thread.thread().state, ThreadState::Closed);
   }
 
   #[tokio::test]
@@ -7082,10 +7037,7 @@ mod tests {
       );
     }
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.create(project, "foo").await;
 
     let Response::RunQueued { run } = orchestrator
       .execute(
@@ -7095,7 +7047,7 @@ mod tests {
           harness: None,
           interrupt: false,
           text: "foo".parse().unwrap(),
-          thread,
+          thread: thread.id,
         },
       )
       .await
@@ -7104,47 +7056,44 @@ mod tests {
       unreachable!()
     };
 
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&run].state, RunState::Completed { .. })
-      })
-      .await;
+    let run = fixture.run(run);
 
-    assert_eq!(state.threads()[&thread].harness, Some(bar.clone()));
+    run.completes().await;
+
+    let state = fixture.state();
+
+    assert_eq!(state.threads()[&thread.id].harness, Some(bar.clone()));
 
     assert_eq!(
-      state.threads()[&thread].config,
+      state.threads()[&thread.id].config,
       [("foo".into(), "baz".into())].into(),
     );
 
-    assert_eq!(
-      state.sessions()[&state.runs()[&run].session.unwrap()].options[0].current,
-      "baz",
-    );
+    assert_eq!(state.sessions()[&run.session()].options[0].current, "baz",);
 
-    let chosen = orchestrator
-      .create_thread(CommandId::generate(), project, "bar", None)
-      .await
-      .unwrap();
+    let chosen = fixture.create(project, "bar").await;
 
     orchestrator
-      .configure(chosen, "foo".into(), "foo".into())
+      .configure(chosen.id, "foo".into(), "foo".into())
       .await
       .unwrap();
 
     let session = orchestrator
-      .start_session(chosen, &orchestrator.harness_of(chosen, None).unwrap())
+      .start_session(
+        chosen.id,
+        &orchestrator.harness_of(chosen.id, None).unwrap(),
+      )
       .await
       .unwrap();
 
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
     assert_eq!(state.sessions()[&session].harness, bar);
 
     assert_eq!(state.sessions()[&session].options[0].current, "foo");
 
     assert_eq!(
-      state.threads()[&chosen].config,
+      state.threads()[&chosen.id].config,
       [("foo".into(), "foo".into())].into(),
     );
   }
@@ -7439,43 +7388,34 @@ mod tests {
       )
       .unwrap();
 
-    let other = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
+    let other = fixture.create(project, "foo").await;
+
+    orchestrator
+      .start_session(other.id, &"foo".parse().unwrap())
+      .await
+      .unwrap();
+
+    let parent = fixture.create(project, "foo").await;
+
+    orchestrator
+      .configure(parent.id, "mode".into(), "plan".into())
       .await
       .unwrap();
 
     orchestrator
-      .start_session(other, &"foo".parse().unwrap())
+      .start_session(parent.id, &"foo".parse().unwrap())
       .await
       .unwrap();
 
-    let parent = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
+    let agent = fixture.create(project, "bar").await;
+
+    orchestrator
+      .configure(agent.id, "mode".into(), "agent".into())
       .await
       .unwrap();
 
     orchestrator
-      .configure(parent, "mode".into(), "plan".into())
-      .await
-      .unwrap();
-
-    orchestrator
-      .start_session(parent, &"foo".parse().unwrap())
-      .await
-      .unwrap();
-
-    let agent = orchestrator
-      .create_thread(CommandId::generate(), project, "bar", None)
-      .await
-      .unwrap();
-
-    orchestrator
-      .configure(agent, "mode".into(), "agent".into())
-      .await
-      .unwrap();
-
-    orchestrator
-      .start_session(agent, &"bar".parse().unwrap())
+      .start_session(agent.id, &"bar".parse().unwrap())
       .await
       .unwrap();
 
@@ -7486,7 +7426,7 @@ mod tests {
             CommandId::generate(),
             Delegation {
               harness: harness.parse().unwrap(),
-              parent,
+              parent: parent.id,
               prompt: "foo".into(),
               title: "baz".into(),
               workspace: Workspace::Shared,
@@ -9212,37 +9152,20 @@ mod tests {
 
     let scratch = orchestrator.open_scratch().await.unwrap();
 
-    let kept = orchestrator
-      .create_thread(CommandId::generate(), scratch, "baz", None)
-      .await
-      .unwrap();
+    let kept = fixture.create(scratch, "baz").await;
 
-    fixture
-      .wait(|state| {
-        state.threads()[&kept].worktree_state == WorktreeState::Ready
-      })
-      .await;
+    kept.checkout().await;
 
     let running = orchestrator
-      .start_session(kept, &"foo".parse().unwrap())
+      .start_session(kept.id, &"foo".parse().unwrap())
       .await
       .unwrap();
 
     let project = fixture.project().await;
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.create(project, "foo").await;
 
-    let worktree = fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await
-      .threads()[&thread]
-      .worktree
-      .clone();
+    let checkout = thread.checkout().await;
 
     let shared = ThreadId::generate();
 
@@ -9254,7 +9177,7 @@ mod tests {
         pending: false,
         project,
         title: "bar".into(),
-        worktree,
+        worktree: checkout.path().into(),
       })
       .unwrap();
 
@@ -9263,7 +9186,7 @@ mod tests {
       .unwrap();
 
     let session = orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
+      .start_session(thread.id, &"foo".parse().unwrap())
       .await
       .unwrap();
 
@@ -9272,11 +9195,9 @@ mod tests {
       .await
       .unwrap();
 
-    let run = fixture.prompt(session, "wait");
+    let run = fixture.run(fixture.prompt(session, "wait"));
 
-    fixture
-      .wait(|state| state.runs()[&run].state == RunState::Running)
-      .await;
+    run.starts().await;
 
     assert_eq!(
       orchestrator
@@ -9296,21 +9217,19 @@ mod tests {
         .await
         .unwrap_err()
         .to_string(),
-      format!("thread `{thread}` has a running run"),
+      format!("thread `{}` has a running run", thread.id),
     );
 
-    orchestrator.cancel(run).await.unwrap();
+    run.cancel().await;
 
-    fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    run.cancelled().await;
 
     orchestrator
       .log()
-      .append(Event::QueuePaused { thread })
+      .append(Event::QueuePaused { thread: thread.id })
       .unwrap();
 
-    fixture.send(thread, "foo").await;
+    thread.send("foo").await;
 
     let command = CommandId::generate();
 
@@ -9323,7 +9242,7 @@ mod tests {
 
     created.unwrap();
 
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
     assert_eq!(
       (
@@ -9342,7 +9261,7 @@ mod tests {
         vec![scratch],
         0,
         vec![(running, SessionState::Running)],
-        vec![kept],
+        vec![kept.id],
       ),
     );
 
@@ -9454,13 +9373,10 @@ mod tests {
       ..spec(project, every(1))
     };
 
-    let home = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let home = fixture.create(project, "foo").await;
 
     let id = orchestrator
-      .create_automation(command, configured.clone(), Some(home))
+      .create_automation(command, configured.clone(), Some(home.id))
       .unwrap();
 
     assert_eq!(
@@ -9469,7 +9385,7 @@ mod tests {
           Some(command),
           Command::CreateAutomation {
             spec: configured,
-            thread: Some(home),
+            thread: Some(home.id),
           },
         )
         .await
@@ -9483,16 +9399,13 @@ mod tests {
         .unwrap()
     };
 
-    assert_eq!(open(), home);
+    assert_eq!(open(), home.id);
 
-    orchestrator
-      .close_thread(CommandId::generate(), home)
-      .await
-      .unwrap();
+    home.close().await;
 
     let thread = open();
 
-    assert_ne!(thread, home);
+    assert_ne!(thread, home.id);
 
     assert_eq!(open(), thread);
 
@@ -9502,7 +9415,7 @@ mod tests {
 
     orchestrator.tick(due);
 
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
     let automation = &state.automations()[&id];
 
@@ -9532,18 +9445,16 @@ mod tests {
 
     assert_eq!(other, thread);
 
-    let state = fixture
-      .wait(|state| {
-        [run, second].iter().all(|run| {
-          matches!(state.runs()[run].state, RunState::Completed { .. })
-        })
-      })
-      .await;
+    fixture.run(run).completes().await;
+
+    let completed = fixture.run(second).completes().await;
+
+    let state = fixture.state();
 
     assert_eq!(state.automations()[&id].runs, [run, second]);
 
     assert_eq!(
-      state.runs()[&second].transcript.items(),
+      completed.transcript.items(),
       [Item::Message { text: "bar".into() }],
     );
 
@@ -9555,13 +9466,9 @@ mod tests {
       .run_automation(CommandId::generate(), id)
       .unwrap();
 
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&third].state, RunState::Completed { .. })
-      })
-      .await;
+    fixture.run(third).completes().await;
 
-    assert_eq!(state.automations()[&id].next(), None);
+    assert_eq!(fixture.state().automations()[&id].next(), None);
   }
 
   #[tokio::test]
@@ -9742,16 +9649,11 @@ mod tests {
 
     let project = fixture.project().await;
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.create(project, "foo").await;
 
-    let busy = fixture.send(thread, "wait").await;
+    let busy = thread.send("wait").await;
 
-    fixture
-      .wait(|state| state.runs()[&busy].state == RunState::Running)
-      .await;
+    busy.starts().await;
 
     assert_eq!(
       orchestrator
@@ -9761,18 +9663,18 @@ mod tests {
             harness: "bar".parse().unwrap(),
             ..spec(project, every(1))
           },
-          Some(thread),
+          Some(thread.id),
         )
         .unwrap_err()
         .to_string(),
-      format!("thread `{thread}` uses harness `foo`"),
+      format!("thread `{}` uses harness `foo`", thread.id),
     );
 
     let id = orchestrator
       .create_automation(
         CommandId::generate(),
         spec(project, every(1)),
-        Some(thread),
+        Some(thread.id),
       )
       .unwrap();
 
@@ -9800,23 +9702,21 @@ mod tests {
         state: AutomationState::Active {
           next: Some(later + Duration::from_mins(1))
         },
-        thread: Some(thread),
+        thread: Some(thread.id),
       },
     );
 
-    let state = orchestrator.state().borrow().clone();
+    let queued = fixture.run(queued);
 
-    assert_eq!(state.runs()[&queued].thread, thread);
+    assert_eq!(queued.run().thread, thread.id);
 
-    assert_eq!(state.runs()[&queued].state, RunState::Queued);
+    queued.is(&RunState::Queued);
 
-    orchestrator.cancel(queued).await.unwrap();
+    queued.cancel().await;
 
-    orchestrator.cancel(busy).await.unwrap();
+    busy.cancel().await;
 
-    fixture
-      .wait(|state| state.runs()[&busy].state != RunState::Running)
-      .await;
+    busy.cancelled().await;
 
     orchestrator.tick(later + Duration::from_mins(1));
 
@@ -9824,11 +9724,7 @@ mod tests {
       panic!("expected two runs");
     };
 
-    fixture
-      .wait(|state| {
-        matches!(state.runs()[&fired].state, RunState::Completed { .. })
-      })
-      .await;
+    fixture.run(fired).completes().await;
   }
 
   async fn open<'a>(
