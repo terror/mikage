@@ -16,14 +16,6 @@ impl Drivers {
 }
 
 impl Driver for Drivers {
-  fn generate(
-    &self,
-    harness: &Harness,
-    request: Generation,
-  ) -> BoxFuture<'_, mikage_provider::Result<String>> {
-    self.driver(harness.driver).generate(harness, request)
-  }
-
   fn open(
     &self,
     request: OpenSession,
@@ -41,5 +33,13 @@ impl Driver for Drivers {
     method: String,
   ) -> BoxFuture<'_, mikage_provider::Result> {
     self.driver(harness.driver).sign_in(harness, method)
+  }
+
+  fn text(
+    &self,
+    harness: &Harness,
+    request: Generation,
+  ) -> BoxFuture<'_, Result<String, BoxError>> {
+    self.driver(harness.driver).text(harness, request)
   }
 }

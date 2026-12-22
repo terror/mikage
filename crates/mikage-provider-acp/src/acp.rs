@@ -339,7 +339,7 @@ impl Acp {
     })
   }
 
-  async fn text(
+  async fn write(
     &self,
     harness: &Harness,
     Generation { model, prompt, .. }: Generation,
@@ -384,30 +384,6 @@ impl Acp {
 }
 
 impl Driver for Acp {
-  fn generate(
-    &self,
-    harness: &Harness,
-    request: Generation,
-  ) -> BoxFuture<'_, mikage_provider::Result<String>> {
-    let harness = harness.clone();
-
-    Box::pin(async move {
-      let timeout = request.timeout;
-
-      tokio::time::timeout(timeout, self.text(&harness, request))
-        .await
-        .ok()
-        .context(mikage_provider::error::GenerateTimeout {
-          harness: harness.name.clone(),
-          timeout,
-        })?
-        .boxed()
-        .context(mikage_provider::error::Generate {
-          harness: harness.name,
-        })
-    })
-  }
-
   fn open(
     &self,
     request: OpenSession,
@@ -448,6 +424,16 @@ impl Driver for Acp {
         method,
       })
     })
+  }
+
+  fn text(
+    &self,
+    harness: &Harness,
+    request: Generation,
+  ) -> BoxFuture<'_, Result<String, BoxError>> {
+    let harness = harness.clone();
+
+    Box::pin(async move { self.write(&harness, request).await.boxed() })
   }
 }
 
