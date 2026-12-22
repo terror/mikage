@@ -17,7 +17,7 @@ pub(crate) struct State {
   pub(crate) badge: u32,
   pub(crate) base: Slot<ProjectId, String>,
   pub(crate) behind: bool,
-  pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
+  pub(crate) branches: HashMap<ProjectId, Listing<Branches>>,
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
   pub(crate) choices: Choices,
@@ -1378,8 +1378,8 @@ impl State {
       .collect()
   }
 
-  fn list_branches(&mut self, project: ProjectId) {
-    self.branches.insert(project, (Vec::new(), None));
+  pub(crate) fn list_branches(&mut self, project: ProjectId) {
+    self.branches.insert(project, Listing::Loading);
 
     self.run(Command::Branches { project });
   }
@@ -2332,6 +2332,10 @@ impl State {
         self.undo = self.undo.filter(|(undo, _)| undo.thread() != thread);
         self.error = Some(error);
       }
+      Command::Branches { project } => {
+        self.branches.insert(project, Listing::Failed);
+        self.error = Some(error);
+      }
       Command::Cancel { run } | Command::Stop { run } => {
         self.stopping.remove(&run);
         self.error = Some(error);
@@ -2397,8 +2401,7 @@ impl State {
 
         self.unsent(DraftKey::Thread(thread), prompt, &error);
       }
-      Command::Branches { .. }
-      | Command::Cleanup
+      Command::Cleanup
       | Command::CloseThread { .. }
       | Command::Configure { .. }
       | Command::ConfigureSettings { .. }
@@ -2525,7 +2528,13 @@ impl State {
         Command::Branches { project },
         Response::Branches { branches, current },
       ) => {
-        self.branches.insert(project, (branches, current));
+        self.branches.insert(
+          project,
+          Listing::Ready(Branches {
+            current,
+            names: branches,
+          }),
+        );
       }
       (Command::Diff { options, thread }, Response::Diff { files }) => {
         self.diff.load(thread, &options, Ok(&files));
