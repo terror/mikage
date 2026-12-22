@@ -1,4 +1,4 @@
-use super::*;
+use {super::*, component::glyph};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
@@ -68,41 +68,6 @@ impl Action {
   pub(crate) const COPY_OTHER: [Self; 3] =
     [Self::CopyThreadId, Self::CopyBranch, Self::CopyPath];
 
-  pub(crate) fn area(self) -> Area {
-    match self {
-      Self::ChangeAppearance
-      | Self::OpenAutomations
-      | Self::OpenFolder
-      | Self::OpenUsage => Area::General,
-      Self::FindInThread
-      | Self::Review
-      | Self::ScopeSidebar
-      | Self::ToggleDetails
-      | Self::ToggleGrouping
-      | Self::ToggleInspector
-      | Self::ToggleSidebar
-      | Self::ToggleTerminal => Area::Navigation,
-      Self::ArchiveThread
-      | Self::CopyBranch
-      | Self::CopyOther
-      | Self::CopyPath
-      | Self::CopyThread
-      | Self::CopyThreadId
-      | Self::DeleteThread
-      | Self::ForkThread
-      | Self::NewScratchThread
-      | Self::NewThread
-      | Self::NewThreadIn
-      | Self::OpenEditor
-      | Self::PinThread
-      | Self::RemoveProject
-      | Self::Retry
-      | Self::SettleThread
-      | Self::SnoozeThread
-      | Self::WakeThread => Area::Threads,
-    }
-  }
-
   pub(crate) fn available(self, s: &State) -> bool {
     match self {
       Self::ChangeAppearance
@@ -160,43 +125,6 @@ impl Action {
           .get(&thread)
           .is_some_and(|thread| thread.snoozed().is_some())
       }),
-    }
-  }
-
-  pub(crate) fn chords(self) -> &'static [Chord] {
-    match self {
-      Self::ArchiveThread
-      | Self::CopyBranch
-      | Self::CopyOther
-      | Self::CopyPath
-      | Self::CopyThreadId
-      | Self::DeleteThread
-      | Self::ForkThread
-      | Self::NewThreadIn
-      | Self::OpenAutomations
-      | Self::OpenEditor
-      | Self::RemoveProject
-      | Self::ScopeSidebar
-      | Self::SnoozeThread
-      | Self::ToggleDetails
-      | Self::ToggleGrouping
-      | Self::WakeThread => &[],
-      Self::ChangeAppearance => const { &[Chord::command('a').alt().shift()] },
-      Self::CopyThread => const { &[Chord::command('c').shift()] },
-      Self::FindInThread => const { &[Chord::command('f')] },
-      Self::NewScratchThread => const { &[Chord::command('n').alt()] },
-      Self::NewThread => {
-        const { &[Chord::command('n').shift(), Chord::command('n')] }
-      }
-      Self::OpenFolder => const { &[Chord::command('o')] },
-      Self::OpenUsage => const { &[Chord::command('u')] },
-      Self::PinThread => const { &[Chord::command('p').shift()] },
-      Self::Retry => const { &[Chord::command('r')] },
-      Self::Review => const { &[Chord::command('a').shift()] },
-      Self::SettleThread => const { &[Chord::command('s').shift()] },
-      Self::ToggleInspector => const { &[Chord::command('d')] },
-      Self::ToggleSidebar => const { &[Chord::command('b')] },
-      Self::ToggleTerminal => const { &[Chord::command('j')] },
     }
   }
 
@@ -277,41 +205,10 @@ impl Action {
     }
   }
 
-  pub(crate) fn glyph(self) -> &'static Icon {
-    match self {
-      Self::ArchiveThread => &component::glyph::ARCHIVE,
-      Self::ChangeAppearance => &component::glyph::MONITOR,
-      Self::CopyBranch => &component::glyph::BRANCH,
-      Self::CopyOther => &component::glyph::COPY,
-      Self::CopyPath | Self::OpenFolder => &component::glyph::FOLDER,
-      Self::CopyThread => &component::glyph::FILE,
-      Self::CopyThreadId => &component::glyph::HASH,
-      Self::OpenUsage => &component::glyph::CHART,
-      Self::DeleteThread | Self::RemoveProject => &component::glyph::TRASH,
-      Self::FindInThread => &component::glyph::SEARCH,
-      Self::ForkThread => &component::glyph::FORK,
-      Self::NewScratchThread | Self::NewThread | Self::NewThreadIn => {
-        &component::glyph::COMPOSE
-      }
-      Self::OpenAutomations | Self::SnoozeThread => &component::glyph::CLOCK,
-      Self::OpenEditor => &component::glyph::PENCIL,
-      Self::PinThread => &component::glyph::PIN,
-      Self::ScopeSidebar => &component::glyph::FILTER,
-      Self::Retry => &component::glyph::ARROW_UP,
-      Self::Review => &component::glyph::EYE,
-      Self::SettleThread => &component::glyph::CHECK,
-      Self::ToggleDetails => &component::glyph::DETAILS,
-      Self::ToggleGrouping => &component::glyph::ROWS,
-      Self::ToggleInspector => &component::glyph::PANEL,
-      Self::ToggleSidebar => &component::glyph::SIDEBAR,
-      Self::ToggleTerminal => &component::glyph::PANEL_BOTTOM,
-      Self::WakeThread => &component::glyph::SUN,
-    }
-  }
-
   pub(crate) fn keys(self) -> Vec<String> {
     self
-      .chords()
+      .spec()
+      .chords
       .first()
       .map_or_else(Vec::new, |chord| chord.keys())
   }
@@ -330,11 +227,11 @@ impl Action {
         .project()
         .and_then(|project| s.model.projects().get(&project))
         .map_or_else(
-          || self.title().into(),
+          || self.spec().title.into(),
           |project| format!("New thread in {}", project.name),
         ),
       Self::OpenEditor => s.editor().map_or_else(
-        || self.title().into(),
+        || self.spec().title.into(),
         |editor| format!("Open in {}", editor.name),
       ),
       Self::PinThread
@@ -348,7 +245,7 @@ impl Action {
       Self::RemoveProject => Self::removal(s)
         .and_then(|project| s.model.projects().get(&project))
         .map_or_else(
-          || self.title().into(),
+          || self.spec().title.into(),
           |project| format!("Remove project {}", project.name),
         ),
       Self::SettleThread if Self::settled(s).is_some() => {
@@ -383,49 +280,14 @@ impl Action {
       | Self::ToggleInspector
       | Self::ToggleSidebar
       | Self::ToggleTerminal
-      | Self::WakeThread => self.title().into(),
+      | Self::WakeThread => self.spec().title.into(),
     }
   }
 
   pub(crate) fn of(chord: Chord) -> Option<Self> {
     Self::ALL
       .into_iter()
-      .find(|action| action.chords().contains(&chord))
-  }
-
-  pub(crate) fn page(self) -> Option<Page> {
-    match self {
-      Self::ChangeAppearance => Some(Page::Appearance),
-      Self::CopyOther => Some(Page::CopyOther),
-      Self::NewThreadIn => Some(Page::Projects),
-      Self::ScopeSidebar => Some(Page::Scope),
-      Self::SnoozeThread => Some(Page::Snooze),
-      Self::ArchiveThread
-      | Self::CopyBranch
-      | Self::CopyPath
-      | Self::CopyThread
-      | Self::CopyThreadId
-      | Self::DeleteThread
-      | Self::FindInThread
-      | Self::ForkThread
-      | Self::NewScratchThread
-      | Self::NewThread
-      | Self::OpenAutomations
-      | Self::OpenEditor
-      | Self::OpenFolder
-      | Self::OpenUsage
-      | Self::PinThread
-      | Self::RemoveProject
-      | Self::Retry
-      | Self::Review
-      | Self::SettleThread
-      | Self::ToggleDetails
-      | Self::ToggleGrouping
-      | Self::ToggleInspector
-      | Self::ToggleSidebar
-      | Self::ToggleTerminal
-      | Self::WakeThread => None,
-    }
+      .find(|action| action.spec().chords.contains(&chord))
   }
 
   pub(crate) fn perform(self, s: &mut State, tx: &mut Tx) -> bool {
@@ -444,7 +306,7 @@ impl Action {
       | Self::NewThreadIn
       | Self::ScopeSidebar
       | Self::SnoozeThread => {
-        s.open_palette(self.page(), tx);
+        s.open_palette(self.spec().page, tx);
       }
       Self::CopyBranch
       | Self::CopyPath
@@ -550,38 +412,125 @@ impl Action {
     })
   }
 
-  pub(crate) fn title(self) -> &'static str {
+  pub(crate) fn spec(self) -> ActionSpec {
     match self {
-      Self::ArchiveThread => "Archive thread",
-      Self::ChangeAppearance => "Change appearance",
-      Self::CopyBranch => "Branch",
-      Self::CopyOther => "Copy other",
-      Self::CopyPath => "Path",
-      Self::CopyThread => "Copy thread",
-      Self::CopyThreadId => "Thread ID",
-      Self::DeleteThread => "Delete thread",
-      Self::FindInThread => "Find in thread",
-      Self::ForkThread => "Fork from last response",
-      Self::NewScratchThread => "New thread without a project",
-      Self::NewThread => "New thread",
-      Self::NewThreadIn => "New thread in...",
-      Self::OpenAutomations => "Open scheduled tasks",
-      Self::OpenEditor => "Open in editor",
-      Self::OpenFolder => "Add project",
-      Self::OpenUsage => "Open usage",
-      Self::PinThread => "Pin thread",
-      Self::RemoveProject => "Remove project",
-      Self::Retry => "Retry failed run",
-      Self::Review => "Go to what needs you",
-      Self::ScopeSidebar => "Scope sidebar to a project",
-      Self::SettleThread => "Settle thread",
-      Self::SnoozeThread => "Snooze thread",
-      Self::ToggleDetails => "Toggle thread details",
-      Self::ToggleGrouping => "Toggle sidebar grouping",
-      Self::ToggleInspector => "Toggle diff panel",
-      Self::ToggleSidebar => "Toggle sidebar",
-      Self::ToggleTerminal => "Toggle terminal",
-      Self::WakeThread => "Wake thread",
+      Self::ArchiveThread => {
+        ActionSpec::new(Area::Threads, &glyph::ARCHIVE, "Archive thread")
+      }
+      Self::ChangeAppearance => {
+        ActionSpec::new(Area::General, &glyph::MONITOR, "Change appearance")
+          .chords(const { &[Chord::command('a').alt().shift()] })
+          .page(Page::Appearance)
+      }
+      Self::CopyBranch => {
+        ActionSpec::new(Area::Threads, &glyph::BRANCH, "Branch")
+      }
+      Self::CopyOther => {
+        ActionSpec::new(Area::Threads, &glyph::COPY, "Copy other")
+          .page(Page::CopyOther)
+      }
+      Self::CopyPath => ActionSpec::new(Area::Threads, &glyph::FOLDER, "Path"),
+      Self::CopyThread => {
+        ActionSpec::new(Area::Threads, &glyph::FILE, "Copy thread")
+          .chords(const { &[Chord::command('c').shift()] })
+      }
+      Self::CopyThreadId => {
+        ActionSpec::new(Area::Threads, &glyph::HASH, "Thread ID")
+      }
+      Self::DeleteThread => {
+        ActionSpec::new(Area::Threads, &glyph::TRASH, "Delete thread")
+      }
+      Self::FindInThread => {
+        ActionSpec::new(Area::Navigation, &glyph::SEARCH, "Find in thread")
+          .chords(const { &[Chord::command('f')] })
+      }
+      Self::ForkThread => {
+        ActionSpec::new(Area::Threads, &glyph::FORK, "Fork from last response")
+      }
+      Self::NewScratchThread => ActionSpec::new(
+        Area::Threads,
+        &glyph::COMPOSE,
+        "New thread without a project",
+      )
+      .chords(const { &[Chord::command('n').alt()] }),
+      Self::NewThread => {
+        ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread")
+          .chords(const { &[Chord::command('n').shift(), Chord::command('n')] })
+      }
+      Self::NewThreadIn => {
+        ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread in...")
+          .page(Page::Projects)
+      }
+      Self::OpenAutomations => {
+        ActionSpec::new(Area::General, &glyph::CLOCK, "Open scheduled tasks")
+      }
+      Self::OpenEditor => {
+        ActionSpec::new(Area::Threads, &glyph::PENCIL, "Open in editor")
+      }
+      Self::OpenFolder => {
+        ActionSpec::new(Area::General, &glyph::FOLDER, "Add project")
+          .chords(const { &[Chord::command('o')] })
+      }
+      Self::OpenUsage => {
+        ActionSpec::new(Area::General, &glyph::CHART, "Open usage")
+          .chords(const { &[Chord::command('u')] })
+      }
+      Self::PinThread => {
+        ActionSpec::new(Area::Threads, &glyph::PIN, "Pin thread")
+          .chords(const { &[Chord::command('p').shift()] })
+      }
+      Self::RemoveProject => {
+        ActionSpec::new(Area::Threads, &glyph::TRASH, "Remove project")
+      }
+      Self::Retry => {
+        ActionSpec::new(Area::Threads, &glyph::ARROW_UP, "Retry failed run")
+          .chords(const { &[Chord::command('r')] })
+      }
+      Self::Review => {
+        ActionSpec::new(Area::Navigation, &glyph::EYE, "Go to what needs you")
+          .chords(const { &[Chord::command('a').shift()] })
+      }
+      Self::ScopeSidebar => ActionSpec::new(
+        Area::Navigation,
+        &glyph::FILTER,
+        "Scope sidebar to a project",
+      )
+      .page(Page::Scope),
+      Self::SettleThread => {
+        ActionSpec::new(Area::Threads, &glyph::CHECK, "Settle thread")
+          .chords(const { &[Chord::command('s').shift()] })
+      }
+      Self::SnoozeThread => {
+        ActionSpec::new(Area::Threads, &glyph::CLOCK, "Snooze thread")
+          .page(Page::Snooze)
+      }
+      Self::ToggleDetails => ActionSpec::new(
+        Area::Navigation,
+        &glyph::DETAILS,
+        "Toggle thread details",
+      ),
+      Self::ToggleGrouping => ActionSpec::new(
+        Area::Navigation,
+        &glyph::ROWS,
+        "Toggle sidebar grouping",
+      ),
+      Self::ToggleInspector => {
+        ActionSpec::new(Area::Navigation, &glyph::PANEL, "Toggle diff panel")
+          .chords(const { &[Chord::command('d')] })
+      }
+      Self::ToggleSidebar => {
+        ActionSpec::new(Area::Navigation, &glyph::SIDEBAR, "Toggle sidebar")
+          .chords(const { &[Chord::command('b')] })
+      }
+      Self::ToggleTerminal => ActionSpec::new(
+        Area::Navigation,
+        &glyph::PANEL_BOTTOM,
+        "Toggle terminal",
+      )
+      .chords(const { &[Chord::command('j')] }),
+      Self::WakeThread => {
+        ActionSpec::new(Area::Threads, &glyph::SUN, "Wake thread")
+      }
     }
   }
 }
@@ -612,7 +561,7 @@ mod tests {
   #[test]
   fn chords() {
     for action in Action::ALL {
-      for chord in action.chords() {
+      for chord in action.spec().chords {
         assert_eq!(Action::of(*chord), Some(action));
       }
     }

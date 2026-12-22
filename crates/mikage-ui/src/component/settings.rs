@@ -228,25 +228,26 @@ fn keybindings(theme: &Theme) -> El {
     Area::ALL.into_iter().enumerate().flat_map(|(index, area)| {
       let rows = Action::ALL
         .into_iter()
-        .filter(|action| action.area() == area && !action.chords().is_empty())
-        .map(|action| {
+        .map(Action::spec)
+        .filter(|spec| spec.area == area && !spec.chords.is_empty())
+        .map(|spec| {
           row()
             .w_full()
             .px(space::SPACE_4)
             .py(space::SPACE_3)
             .gap(space::SPACE_4)
             .center_y()
-            .label(action.title())
+            .label(spec.title)
             .child(
-              text(action.title())
+              text(spec.title)
                 .font(NAV_ITEM)
                 .color(p.ink)
                 .grow(1.0)
                 .wrap(),
             )
             .children(
-              action
-                .chords()
+              spec
+                .chords
                 .iter()
                 .map(|chord| keycap::keycap(theme, &chord.keys())),
             )

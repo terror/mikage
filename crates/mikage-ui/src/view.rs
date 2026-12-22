@@ -65,7 +65,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let covered = s.modal.is_some()
     && !matches!(chord.key, ',' | 'k')
-    && !action.is_some_and(|action| action.area() == Area::General);
+    && !action.is_some_and(|action| action.spec().area == Area::General);
 
   if covered {
     return false;

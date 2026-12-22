@@ -86,7 +86,7 @@ fn item(
 
   let (leading, title, inline, detail, trailing, keys) = match entry {
     Entry::Action(action) => (
-      Some(icon(action.glyph(), 16.0).color(p.ink_secondary)),
+      Some(icon(action.spec().glyph, 16.0).color(p.ink_secondary)),
       action.name(s),
       action.detail(s),
       None,
@@ -256,7 +256,7 @@ fn item(
   let keys = keys.iter().map(String::as_str).collect::<Vec<&str>>();
 
   let chevron = match entry {
-    Entry::Action(action) => action.page(),
+    Entry::Action(action) => action.spec().page,
     Entry::Appearance(_)
     | Entry::Create
     | Entry::Project(_)
