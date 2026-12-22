@@ -275,6 +275,19 @@ impl Orchestrator {
       .collect()
   }
 
+  fn cancel_queued(&self, thread: ThreadId) -> Result {
+    let events = Self::cancel_queue(&self.0.state.borrow(), thread);
+
+    if events.is_empty() {
+      return Ok(());
+    }
+
+    self.commit(Commit {
+      events,
+      ..Commit::default()
+    })
+  }
+
   pub async fn cancel_task(&self, id: TaskId) -> Result {
     let tasks = {
       let state = self.0.state.borrow();
@@ -538,14 +551,7 @@ impl Orchestrator {
   pub async fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
     let thread = self.thread(id)?;
 
-    let queued = Self::cancel_queue(&self.0.state.borrow(), id);
-
-    if !queued.is_empty() {
-      self.commit(Commit {
-        events: queued,
-        ..Commit::default()
-      })?;
-    }
+    self.cancel_queued(id)?;
 
     if let Some(run) = self.active(id) {
       self.cancel(run).await?;
@@ -563,17 +569,7 @@ impl Orchestrator {
       .ok();
     }
 
-    loop {
-      let sessions = self.running_sessions(id);
-
-      if sessions.is_empty() {
-        break;
-      }
-
-      for session in sessions {
-        self.end_session(session).await?;
-      }
-    }
+    self.end_sessions(id).await?;
 
     let (queued, shared) = {
       let state = self.0.state.borrow();
@@ -1190,9 +1186,9 @@ impl Orchestrator {
       error::ThreadRunning { id },
     }
 
-    for session in self.running_sessions(id) {
-      self.end_session(session).await?;
-    }
+    self.cancel_queued(id)?;
+
+    self.end_sessions(id).await?;
 
     let (queued, shared) = {
       let state = self.0.state.borrow();
@@ -1662,6 +1658,20 @@ impl Orchestrator {
     self.expire(id, "session ended");
 
     self.append(Event::SessionEnded { id })
+  }
+
+  async fn end_sessions(&self, thread: ThreadId) -> Result {
+    loop {
+      let sessions = self.running_sessions(thread);
+
+      if sessions.is_empty() {
+        return Ok(());
+      }
+
+      for session in sessions {
+        self.end_session(session).await?;
+      }
+    }
   }
 
   async fn end_turn(&self, session: SessionId, run: RunId) {
@@ -2965,31 +2975,22 @@ impl Orchestrator {
       }
     }
 
-    let (sessions, queued) = {
+    for (thread, _) in &threads {
+      self.cancel_queued(*thread)?;
+    }
+
+    for (thread, _) in &threads {
+      self.end_sessions(*thread).await?;
+    }
+
+    let queued = {
       let state = self.0.state.borrow();
 
-      let sessions = state
-        .sessions()
+      threads
         .iter()
-        .filter(|(_, session)| {
-          session.state == SessionState::Running
-            && threads.iter().any(|(thread, _)| *thread == session.thread)
-        })
-        .map(|(session, _)| *session)
-        .collect::<Vec<SessionId>>();
-
-      let queued = threads
-        .iter()
-        .flat_map(|(thread, _)| state.queue(*thread))
-        .map(|(run, _)| Event::RunCancelled { id: run })
-        .collect::<Vec<Event>>();
-
-      (sessions, queued)
+        .flat_map(|(thread, _)| Self::cancel_queue(&state, *thread))
+        .collect::<Vec<Event>>()
     };
-
-    for session in sessions {
-      self.end_session(session).await?;
-    }
 
     let worktrees = threads
       .iter()
