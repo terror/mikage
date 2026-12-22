@@ -129,80 +129,25 @@ impl Action {
   }
 
   pub(crate) fn clip(self, s: &State) -> Option<String> {
-    let thread = s.thread()?;
+    let id = s.thread()?;
+
+    let thread = s.model.threads().get(&id);
 
     match self {
-      Self::CopyBranch => s.model.threads().get(&thread)?.branch.clone(),
-      Self::CopyPath => {
-        Some(s.model.threads().get(&thread)?.worktree.to_string())
-      }
-      Self::CopyThread => Some(s.markdown(thread)),
-      Self::CopyThreadId => Some(thread.to_string()),
-      Self::ArchiveThread
-      | Self::ChangeAppearance
-      | Self::CopyOther
-      | Self::DeleteThread
-      | Self::FindInThread
-      | Self::ForkThread
-      | Self::NewScratchThread
-      | Self::NewThread
-      | Self::NewThreadIn
-      | Self::OpenAutomations
-      | Self::OpenEditor
-      | Self::OpenFolder
-      | Self::OpenUsage
-      | Self::PinThread
-      | Self::RemoveProject
-      | Self::Retry
-      | Self::Review
-      | Self::ScopeSidebar
-      | Self::SettleThread
-      | Self::SnoozeThread
-      | Self::ToggleDetails
-      | Self::ToggleGrouping
-      | Self::ToggleInspector
-      | Self::ToggleSidebar
-      | Self::ToggleTerminal
-      | Self::WakeThread => None,
+      Self::CopyBranch => thread?.branch.clone(),
+      Self::CopyPath => Some(thread?.worktree.to_string()),
+      Self::CopyThread => Some(s.markdown(id)),
+      Self::CopyThreadId => Some(id.to_string()),
+      _ => None,
     }
   }
 
   pub(crate) fn detail(self, s: &State) -> Option<String> {
-    match self {
-      Self::CopyThread => s
-        .thread()
-        .and_then(|thread| s.model.threads().get(&thread))
-        .map(|thread| thread.title.clone()),
-      Self::ArchiveThread
-      | Self::ChangeAppearance
-      | Self::CopyBranch
-      | Self::CopyOther
-      | Self::CopyPath
-      | Self::CopyThreadId
-      | Self::DeleteThread
-      | Self::FindInThread
-      | Self::ForkThread
-      | Self::NewScratchThread
-      | Self::NewThread
-      | Self::NewThreadIn
-      | Self::OpenAutomations
-      | Self::OpenEditor
-      | Self::OpenFolder
-      | Self::OpenUsage
-      | Self::PinThread
-      | Self::RemoveProject
-      | Self::Retry
-      | Self::Review
-      | Self::ScopeSidebar
-      | Self::SettleThread
-      | Self::SnoozeThread
-      | Self::ToggleDetails
-      | Self::ToggleGrouping
-      | Self::ToggleInspector
-      | Self::ToggleSidebar
-      | Self::ToggleTerminal
-      | Self::WakeThread => None,
+    if self != Self::CopyThread {
+      return None;
     }
+
+    Some(s.model.threads().get(&s.thread()?)?.title.clone())
   }
 
   pub(crate) fn keys(self) -> Vec<String> {
@@ -214,74 +159,36 @@ impl Action {
   }
 
   pub(crate) fn name(self, s: &State) -> String {
-    match self {
-      Self::ArchiveThread
-        if s
-          .thread()
-          .and_then(|thread| s.model.threads().get(&thread))
-          .is_some_and(|thread| thread.archived) =>
-      {
-        "Unarchive thread".into()
+    let thread = s.thread().and_then(|thread| s.model.threads().get(&thread));
+
+    let name = match self {
+      Self::ArchiveThread if thread.is_some_and(|thread| thread.archived) => {
+        Some("Unarchive thread".into())
       }
       Self::NewThread => s
         .project()
         .and_then(|project| s.model.projects().get(&project))
-        .map_or_else(
-          || self.spec().title.into(),
-          |project| format!("New thread in {}", project.name),
-        ),
-      Self::OpenEditor => s.editor().map_or_else(
-        || self.spec().title.into(),
-        |editor| format!("Open in {}", editor.name),
-      ),
-      Self::PinThread
-        if s
-          .thread()
-          .and_then(|thread| s.model.threads().get(&thread))
-          .is_some_and(Thread::pinned) =>
-      {
-        "Unpin thread".into()
+        .map(|project| format!("New thread in {}", project.name)),
+      Self::OpenEditor => {
+        s.editor().map(|editor| format!("Open in {}", editor.name))
+      }
+      Self::PinThread if thread.is_some_and(Thread::pinned) => {
+        Some("Unpin thread".into())
       }
       Self::RemoveProject => Self::removal(s)
         .and_then(|project| s.model.projects().get(&project))
-        .map_or_else(
-          || self.spec().title.into(),
-          |project| format!("Remove project {}", project.name),
-        ),
+        .map(|project| format!("Remove project {}", project.name)),
       Self::SettleThread if Self::settled(s).is_some() => {
-        "Un-settle thread".into()
+        Some("Un-settle thread".into())
       }
-      Self::ToggleGrouping => match s.preferences.grouping {
+      Self::ToggleGrouping => Some(match s.preferences.grouping {
         Grouping::Flat => "Group sidebar threads by project".into(),
         Grouping::Project => "Ungroup sidebar threads".into(),
-      },
-      Self::ArchiveThread
-      | Self::ChangeAppearance
-      | Self::CopyBranch
-      | Self::CopyOther
-      | Self::CopyPath
-      | Self::CopyThread
-      | Self::CopyThreadId
-      | Self::DeleteThread
-      | Self::FindInThread
-      | Self::ForkThread
-      | Self::NewScratchThread
-      | Self::NewThreadIn
-      | Self::OpenAutomations
-      | Self::OpenFolder
-      | Self::OpenUsage
-      | Self::PinThread
-      | Self::Retry
-      | Self::Review
-      | Self::ScopeSidebar
-      | Self::SettleThread
-      | Self::SnoozeThread
-      | Self::ToggleDetails
-      | Self::ToggleInspector
-      | Self::ToggleSidebar
-      | Self::ToggleTerminal
-      | Self::WakeThread => self.spec().title.into(),
-    }
+      }),
+      _ => None,
+    };
+
+    name.unwrap_or_else(|| self.spec().title.into())
   }
 
   pub(crate) fn of(chord: Chord) -> Option<Self> {
