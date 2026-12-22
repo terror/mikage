@@ -335,6 +335,29 @@ impl Orchestrator {
     Ok(())
   }
 
+  fn checked(&self, harness: &Harness, probe: Probe) {
+    let recorded = self.log().commit(|state| {
+      let current = self.0.harnesses.all(state.settings()).contains(harness);
+
+      let changed = state.harnesses().get(&harness.name) != Some(&probe);
+
+      let event = (current && changed).then(|| Event::HarnessProbed {
+        harness: harness.name.clone(),
+        probe,
+      });
+
+      Ok(Commit::new().events(event))
+    });
+
+    if let Err(error) = recorded {
+      eprintln!(
+        "error: failed to record the check of harness `{}`: {}",
+        harness.name,
+        ErrorChain(&error)
+      );
+    }
+  }
+
   async fn checkpoint(&self, thread: ThreadId, run: RunId) -> Result {
     let checkpoint = Worktrees::checkpoint(
       &self.log().thread(thread)?.worktree,
@@ -2570,12 +2593,7 @@ impl Orchestrator {
     tokio::spawn(async move {
       let probe = orchestrator.inspect(&harness).await;
 
-      if orchestrator.harnesses().contains(&harness) {
-        orchestrator.log().record(&Event::HarnessProbed {
-          harness: harness.name,
-          probe,
-        });
-      }
+      orchestrator.checked(&harness, probe);
     });
   }
 
@@ -2803,15 +2821,7 @@ impl Orchestrator {
     }
 
     while let Some(Ok((harness, probe))) = probes.join_next().await {
-      let changed =
-        self.log().read().harnesses().get(&harness.name) != Some(&probe);
-
-      if changed && self.harnesses().contains(&harness) {
-        self.log().record(&Event::HarnessProbed {
-          harness: harness.name,
-          probe,
-        });
-      }
+      self.checked(&harness, probe);
     }
   }
 
@@ -3406,10 +3416,7 @@ impl Orchestrator {
           },
         };
 
-      orchestrator.log().record(&Event::HarnessProbed {
-        harness: harness.name,
-        probe,
-      });
+      orchestrator.checked(&harness, probe);
     });
 
     Ok(())
@@ -4885,6 +4892,8 @@ mod tests {
       Some((vec!["bar".to_owned()], "bob".to_owned())),
     );
 
+    let removed = orchestrator.harness(&baz).unwrap();
+
     orchestrator
       .configure_settings(vec![change("harness.baz.enabled", Some("false"))])
       .unwrap();
@@ -4908,9 +4917,9 @@ mod tests {
       )
       .unwrap();
 
-    fixture
-      .wait(|state| !state.harnesses().contains_key(&baz))
-      .await;
+    orchestrator.checked(&removed, Probe::new(ProbeStatus::Ready));
+
+    assert!(!orchestrator.state().borrow().harnesses().contains_key(&baz));
 
     assert_eq!(
       std::fs::read_to_string(fixture.data.join("secrets.json")).unwrap(),
