@@ -443,6 +443,7 @@ async fn interleavings() {
     .clone();
 
   orchestrator
+    .log()
     .append(Event::ThreadCreated {
       id: child,
       parent: Some(parent),

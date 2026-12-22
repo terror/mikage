@@ -2,7 +2,7 @@ use {
   self::{
     clone_path::ClonePath, commit_prompt::CommitPrompt, effect::Effect,
     git_error::GitError, github::GitHub, grant::Grant, handoff::Handoff,
-    handoff_turn::HandoffTurn, harnesses::Harnesses, lease::Lease,
+    handoff_turn::HandoffTurn, harnesses::Harnesses, lease::Lease, log::Log,
     monitor::Monitor, project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
     secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
@@ -86,6 +86,7 @@ mod harnesses;
 #[cfg(test)]
 mod interleavings;
 mod lease;
+mod log;
 mod monitor;
 mod notice;
 mod orchestrator;
