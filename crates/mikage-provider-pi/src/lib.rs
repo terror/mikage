@@ -41,7 +41,7 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap, VecDeque},
     fs::File,
-    io, mem,
+    future, io, mem,
     path::Path,
     pin::Pin,
     process::Stdio,
