@@ -286,7 +286,6 @@ fn item(
     } else {
       p.fill_hover
     })
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .children(
       leading.map(|leading| el().size(16.0, 16.0).center().child(leading)),
     )

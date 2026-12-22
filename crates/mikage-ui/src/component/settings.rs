@@ -44,7 +44,6 @@ fn appearance(s: &State, theme: &Theme) -> El {
         shadow::ring(p.line)
       })
       .hover_fill(p.fill_hover)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .label(appearance.name())
       .child(
         el()
@@ -99,7 +98,6 @@ pub(crate) fn choice(
     } else {
       p.fill_hover
     })
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .child(text(label).font(typography::UI).color(if chosen {
       p.ink
     } else {
@@ -407,7 +405,6 @@ pub(crate) fn settings(
         } else {
           p.fill_hover
         })
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
         .child(icon(item.glyph(), 16.0).color(if chosen {
           p.ink
         } else {

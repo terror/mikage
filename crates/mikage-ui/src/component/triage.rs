@@ -197,7 +197,6 @@ pub(crate) fn undo(s: &State, theme: &Theme, now: i64) -> Option<El> {
           .radius(radius::SM)
           .hover_fill(p.fill_hover)
           .press_fill(p.fill_press)
-          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .label("Undo")
           .child(icon(&glyph::UNDO, 14.0).color(p.ink_secondary))
           .child(

@@ -404,7 +404,6 @@ fn models(s: &State, theme: &Theme, harness: &HarnessName) -> El {
         .center()
         .radius(radius::XS)
         .hover_fill(p.fill_hover)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
         .label(label)
         .help(label)
         .child(

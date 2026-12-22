@@ -1235,7 +1235,7 @@ the one exception.
 | Token | Value | Rune | When |
 |---|---|---|---|
 | `motion.instant` | no animation | `Tx::instant()` | thread switch, keyboard selection, palette filtering, tab switch, sidebar toggle by key, scroll jumps |
-| `motion.hover` | instant in and out | `hover_motion(Anim::INSTANT, Anim::INSTANT)` | hover fills, hover-revealed actions |
+| `motion.hover` | instant in and out | `hover_motion_within(Anim::INSTANT, Anim::INSTANT)` on the root | hover fills, hover-revealed actions |
 | `motion.fade` | tween 150ms in, 110ms out | `motion::CSS_ENTER` / `CSS_EXIT` | header hairline, menu and toast exits, hero fade-out |
 | `motion.handoff` | out 90ms, then in 140ms | `Curve::tween(0.09, Easing::EXIT)`, then `Curve::tween(0.14, Easing::EASE_OUT).delay(0.09)` **[helper]** | one label or glyph replacing another in place: Thinking → Thought for 12s, Working → Stopping…, send ↔ stop, marker → receipt. The old is gone before the new appears |
 | `motion.press` | scale 0.97 down instantly, back on `SNAP` | `press_motion` | buttons, chips, send |

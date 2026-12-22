@@ -26,7 +26,6 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
           .mt(space::SPACE_2)
           .radius(radius::SM)
           .hover_fill(p.fill_hover)
-          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .label("Choose a project")
           .child(
             text(mikage_protocol::Project::SCRATCH)
@@ -67,7 +66,6 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
                 .key("hero-project")
                 .radius(radius::SM)
                 .hover_fill(p.fill_hover)
-                .hover_motion(Anim::INSTANT, Anim::INSTANT)
                 .label("Choose a project")
                 .help("Choose a project")
                 .child(
@@ -97,7 +95,6 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
         .mt(space::SPACE_2)
         .radius(radius::SM)
         .hover_fill(p.fill_hover)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
         .help(Action::NewScratchThread.help("New thread without a project"))
         .child(
           text("or start without a project")

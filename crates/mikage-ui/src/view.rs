@@ -461,6 +461,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     .pb(bottom)
     .pl(left)
     .fill(theme.palette.bg_page)
+    .hover_motion_within(Anim::INSTANT, Anim::INSTANT)
     .overlay_target("overlay")
     .on_layout(|s: &mut State, [_, _, width, _]: [f32; 4]| {
       s.narrow = width < sidebar::NARROW;

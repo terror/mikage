@@ -249,7 +249,6 @@ fn filters(s: &State, theme: &Theme) -> El {
           p.fill_hover
         })
         .press_fill(p.fill_press)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
         .label(filter.name())
         .child(text(filter.name()).font(font).color(ink))
         .on_press(move |s: &mut State| s.automation_filter = filter)
@@ -282,7 +281,6 @@ fn item(
     .radius(radius::LG)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .hover_group()
     .child(icon(glyph, 16.0).color(quiet))
     .child(
