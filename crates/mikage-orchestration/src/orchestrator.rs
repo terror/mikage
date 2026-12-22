@@ -4,7 +4,6 @@ use super::*;
 pub struct Orchestrator(Arc<Inner>);
 
 struct Inner {
-  cleaning: tokio::sync::Mutex<()>,
   data: Utf8PathBuf,
   failed: watch::Sender<Option<Failure>>,
   gh: Mutex<Utf8PathBuf>,
@@ -240,175 +239,6 @@ impl Orchestrator {
     }
 
     Ok(())
-  }
-
-  pub async fn clean(&self, command: CommandId) -> Result<CleanupId> {
-    self
-      .cleanup(command, true)
-      .await?
-      .context(error::CleanupOff)
-  }
-
-  async fn clean_worktree(
-    &self,
-    cleanup: CleanupId,
-    thread: ThreadId,
-    path: &Utf8Path,
-  ) -> Result<Vec<Event>> {
-    let found = self.log().thread(thread).ok();
-
-    let gone = !path.exists()
-      && found
-        .as_ref()
-        .is_none_or(|thread| !thread.worktree_state.pending());
-
-    let outcome = match self.evaluate(thread, path).await? {
-      Verdict::Keep { .. } | Verdict::Skip if gone => {
-        CleanupOutcome::Removed { bytes: 0 }
-      }
-      Verdict::Keep { reason } => CleanupOutcome::Kept { reason },
-      Verdict::Remove { branch, keep } => {
-        let repository = match &found {
-          Some(found) => {
-            Repository::open(&self.log().project(found.project)?.root).await?
-          }
-          None => Repository::linked(path).await?,
-        };
-
-        let size = path.as_std_path().to_owned();
-
-        let bytes = tokio::task::spawn_blocking(move || Worktrees::size(&size))
-          .await
-          .unwrap_or_default();
-
-        if let Some(unsaved) = self
-          .0
-          .worktrees
-          .discard(&repository, thread, path, keep)
-          .await?
-        {
-          CleanupOutcome::Kept {
-            reason: format!("has {unsaved}"),
-          }
-        } else {
-          if let Some(branch) = branch {
-            repository.delete_branch(&branch).await?;
-          }
-
-          if found.is_none() {
-            Worktrees::forget(&repository, thread).await?;
-          }
-
-          CleanupOutcome::Removed { bytes }
-        }
-      }
-      Verdict::Skip => CleanupOutcome::Kept {
-        reason: "no rules apply".into(),
-      },
-    };
-
-    Ok(vec![Event::WorktreeCleaned {
-      cleanup,
-      entry: CleanupEntry {
-        outcome,
-        path: path.into(),
-        thread,
-      },
-    }])
-  }
-
-  async fn cleanup(
-    &self,
-    command: CommandId,
-    manual: bool,
-  ) -> Result<Option<CleanupId>> {
-    let _cleaning = self.0.cleaning.lock().await;
-
-    let (running, global, any, mut candidates) = {
-      let state = self.log().read();
-
-      let settings = state.settings();
-
-      let global = settings.rules(None).is_some();
-
-      (
-        state
-          .cleanup()
-          .filter(|cleanup| !cleanup.done())
-          .map(|cleanup| cleanup.id),
-        global,
-        global
-          || state
-            .projects()
-            .keys()
-            .any(|project| settings.rules(Some(*project)).is_some()),
-        state
-          .threads()
-          .iter()
-          .filter(|(_, thread)| settings.rules(Some(thread.project)).is_some())
-          .map(|(id, thread)| (*id, thread.worktree.clone()))
-          .collect::<Vec<(ThreadId, Utf8PathBuf)>>(),
-      )
-    };
-
-    if running.is_some() {
-      return Ok(running);
-    }
-
-    if !any {
-      return Ok(None);
-    }
-
-    if global {
-      candidates.extend(self.0.worktrees.orphans(self.log().read().threads()));
-    }
-
-    let mut entries = Vec::new();
-
-    let mut threads = Vec::new();
-
-    for (thread, path) in candidates {
-      let outcome = match self.evaluate(thread, &path).await {
-        Ok(Verdict::Keep { reason }) => CleanupOutcome::Kept { reason },
-        Ok(Verdict::Remove { .. }) => {
-          threads.push((thread, path));
-          continue;
-        }
-        Ok(Verdict::Skip) => continue,
-        Err(error) => CleanupOutcome::Failed {
-          message: ErrorChain(&error).to_string(),
-        },
-      };
-
-      entries.push(CleanupEntry {
-        outcome,
-        path,
-        thread,
-      });
-    }
-
-    if threads.is_empty() && !manual {
-      return Ok(None);
-    }
-
-    let id = CleanupId::generate();
-
-    let commit = Commit::new()
-      .effects(threads.iter().map(|(thread, path)| {
-        Effect::CleanWorktree {
-          cleanup: id,
-          path: path.clone(),
-          thread: *thread,
-        }
-        .enqueue(command)
-      }))
-      .event(Event::CleanupStarted {
-        entries,
-        id,
-        threads: threads.iter().map(|(thread, _)| *thread).collect(),
-      });
-
-    self.log().decide(|_| Ok((Some(id), commit)))
   }
 
   pub async fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
@@ -950,7 +780,7 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::Cleanup => Ok(Response::CleanupStarted {
-        cleanup: self.clean(command).await?,
+        cleanup: self.0.worktrees.clean(command).await?,
       }),
       Command::CloseThread { thread } => {
         self.close_thread(command, thread).await?;
@@ -1163,7 +993,7 @@ impl Orchestrator {
     let id = effect.thread();
 
     if let Effect::CleanWorktree { cleanup, path, .. } = effect {
-      return self.clean_worktree(*cleanup, id, path).await;
+      return self.0.worktrees.clean_one(*cleanup, id, path).await;
     }
 
     if let Effect::DeleteWorktree { root, worktree, .. } = effect {
@@ -1341,111 +1171,6 @@ impl Orchestrator {
         ErrorChain(&error)
       );
     }
-  }
-
-  async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
-    let (rules, thread, busy, shared, activity) = {
-      let state = self.log().read();
-
-      let thread = state.threads().get(&id).cloned();
-
-      (
-        state
-          .settings()
-          .rules(thread.as_ref().map(|thread| thread.project)),
-        thread,
-        state.active(id) || state.live_sessions(id).next().is_some(),
-        state
-          .threads()
-          .iter()
-          .any(|(other, found)| *other != id && found.worktree == path),
-        state.active_at(id).map(Timestamp::from),
-      )
-    };
-
-    let Some(rules) = rules else {
-      return Ok(Verdict::Skip);
-    };
-
-    let Some(thread) = thread else {
-      if !path.join(".git").is_file() {
-        return Ok(Verdict::Skip);
-      }
-
-      return Ok(match Worktrees::unsaved(path, rules.keep).await? {
-        Some(local) => Verdict::Keep {
-          reason: format!("has {local}"),
-        },
-        None => Verdict::Remove {
-          branch: None,
-          keep: rules.keep,
-        },
-      });
-    };
-
-    if shared || thread.worktree_state.pending() {
-      return Ok(Verdict::Skip);
-    }
-
-    let exists = path.exists();
-
-    let repository =
-      Repository::open(&self.log().project(thread.project)?.root).await?;
-
-    let default = repository.default_branch().await?;
-
-    let closed = !thread.is_open();
-
-    let branch = thread.branch;
-
-    let merged = match &branch {
-      Some(branch) if rules.merged => {
-        repository.merged(&default, branch).await?
-          && (closed
-            || thread.archived
-            || thread.base.as_deref()
-              != Some(repository.resolve(branch).await?.as_str()))
-      }
-      _ => false,
-    };
-
-    let inactive = exists
-      && rules
-        .inactive
-        .zip(activity)
-        .is_some_and(|(days, activity)| {
-          Timestamp::now().saturating_duration_since(activity)
-            >= Duration::from_hours(days * 24)
-        });
-
-    let unchanged = exists
-      && rules.unchanged
-      && (closed || thread.archived)
-      && repository
-        .ahead(&default, &Repository::head(path).await?)
-        .await?
-        == 0;
-
-    if !merged && !inactive && !unchanged {
-      return Ok(Verdict::Skip);
-    }
-
-    if busy {
-      return Ok(Verdict::Keep {
-        reason: "thread is running or has pending work".into(),
-      });
-    }
-
-    if let Some(local) = Worktrees::unsaved(path, rules.keep).await? {
-      return Ok(Verdict::Keep {
-        reason: format!("has {local}"),
-      });
-    }
-
-    Ok(Verdict::Remove {
-      branch: branch.filter(|branch| merged && Worktrees::owns(branch)),
-      keep: rules.keep,
-    })
   }
 
   pub async fn execute(
@@ -1915,7 +1640,6 @@ impl Orchestrator {
     let harnesses = Harnesses::load(data, builtins, driver, log.clone())?;
 
     let orchestrator = Self(Arc::new(Inner {
-      cleaning: tokio::sync::Mutex::default(),
       data: data.into(),
       failed: watch::Sender::default(),
       gh: Mutex::new("gh".into()),
@@ -3422,7 +3146,9 @@ impl Orchestrator {
     loop {
       interval.tick().await;
 
-      if let Err(error) = self.cleanup(CommandId::generate(), false).await {
+      if let Err(error) =
+        self.0.worktrees.cleanup(CommandId::generate(), false).await
+      {
         eprintln!(
           "error: failed to clean up worktrees: {}",
           ErrorChain(&error)
@@ -5730,6 +5456,8 @@ mod tests {
 
     let id = fixture
       .orchestrator
+      .0
+      .worktrees
       .clean(CommandId::generate())
       .await
       .unwrap();
@@ -9935,7 +9663,12 @@ mod tests {
 
         orchestrator.archive_thread(thread, true).unwrap();
 
-        orchestrator.clean(CommandId::generate()).await.unwrap();
+        orchestrator
+          .0
+          .worktrees
+          .clean(CommandId::generate())
+          .await
+          .unwrap();
       },
       |state, _| state.cleanup().is_none_or(Cleanup::done),
       |_, _| {},
