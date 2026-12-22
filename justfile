@@ -36,7 +36,7 @@ check: fmt-check clippy forbid test
 [group: 'check']
 ci: check
   cargo update --locked --package mikage
-  shellcheck bin/* tests/fake-agent.sh tests/fake-pi.sh crates/mikage-provider/src/process_group.sh
+  shellcheck bin/* tests/*.sh crates/mikage-provider/src/process_group.sh
 
 [group: 'check']
 clippy:
