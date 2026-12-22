@@ -16,7 +16,10 @@ impl Pump {
   async fn accept(
     accepting: Option<&mut Accepting>,
   ) -> Result<Option<Accepted>> {
-    accepting.unwrap().await
+    match accepting {
+      Some(accepting) => accepting.await,
+      None => future::pending().await,
+    }
   }
 
   fn accepted(&mut self, accepted: Result<Option<Accepted>>) {
@@ -269,15 +272,10 @@ impl Pump {
             .current
             .as_mut()
             .and_then(|current| current.accepting.as_mut()),
-        ), if self
-          .current
-          .as_ref()
-          .is_some_and(|current| current.accepting.is_some()) => {
-          self.accepted(accepted);
-        }
+        ) => self.accepted(accepted),
         accepted = Self::accept(
           self.sending.as_mut().map(|sending| &mut sending.accepting),
-        ), if self.sending.is_some() => self.steered(accepted).await,
+        ) => self.steered(accepted).await,
         Some(run) = self.controls.interrupts.recv() => self.interrupt(run),
         turn = self.controls.turns.recv(), if self.current.is_none() => {
           let Some(turn) = turn else {
