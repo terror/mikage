@@ -3453,6 +3453,8 @@ Coverage:
   open threads, a branch mikage did not make)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
   left by threads the log does not have)
+- `crates/mikage-orchestration/src/repository.rs::linked` (the repository of an
+  orphan whose project is a submodule)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
   (the periodic sweep, with an injected interval)
 - `crates/mikage-protocol/src/state/tests.rs::cleanup`
