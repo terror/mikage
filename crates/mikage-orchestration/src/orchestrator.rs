@@ -3470,12 +3470,6 @@ impl Orchestrator {
     })
   }
 
-  fn revoke(&self, session: SessionId) {
-    if let Some(tools) = self.0.tools.get() {
-      tools.revoke(session);
-    }
-  }
-
   pub async fn rewind(
     &self,
     command: CommandId,
@@ -3915,31 +3909,25 @@ impl Orchestrator {
 
     let id = SessionId::generate();
 
+    let grant = self
+      .0
+      .tools
+      .get()
+      .map(|tools| Grant::issue(tools, project, thread, id, &harness));
+
     let open = self.0.driver.open(OpenSession {
       cwd: worktree,
       harness: harness.clone(),
       history,
       log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
-      mcp: self
-        .0
-        .tools
-        .get()
-        .map(|tools| tools.issue(project, thread, id, &harness)),
+      mcp: grant.as_ref().map(Grant::mcp),
       resume,
     });
 
     let opened = tokio::select! {
       opened = open => opened,
-      () = abandon => {
-        self.revoke(id);
-
-        return error::SessionAbandoned { thread }.fail();
-      }
+      () = abandon => return error::SessionAbandoned { thread }.fail(),
     };
-
-    if opened.is_err() {
-      self.revoke(id);
-    }
 
     if let Err(mikage_provider::Error::Unauthenticated { .. }) = &opened {
       self.unauthenticated(&harness.name)?;
@@ -3954,24 +3942,20 @@ impl Orchestrator {
 
     let session = Arc::<dyn Session>::from(session);
 
-    self
-      .0
-      .sessions
-      .start(
-        id,
-        session.clone(),
-        self.clone().supervise(id, events, session.clone()),
-        || {
-          self.append(Event::SessionStarted {
-            capabilities: session.capabilities().clone(),
-            harness: harness.name.clone(),
-            id,
-            native: Some(native),
-            thread,
-          })
-        },
-      )
-      .inspect_err(|_| self.revoke(id))?;
+    self.0.sessions.start(
+      id,
+      session.clone(),
+      self.clone().supervise(grant, id, events, session.clone()),
+      || {
+        self.append(Event::SessionStarted {
+          capabilities: session.capabilities().clone(),
+          harness: harness.name.clone(),
+          id,
+          native: Some(native),
+          thread,
+        })
+      },
+    )?;
 
     let stale = self
       .0
@@ -4303,6 +4287,7 @@ impl Orchestrator {
 
   async fn supervise(
     self,
+    grant: Option<Grant>,
     id: SessionId,
     mut events: mpsc::UnboundedReceiver<ProviderEvent>,
     session: Arc<dyn Session>,
@@ -4455,7 +4440,7 @@ impl Orchestrator {
       }
     }
 
-    self.revoke(id);
+    drop(grant);
 
     if self.0.sessions.remove(id).is_some()
       && let Err(error) = self.session_over(id)
