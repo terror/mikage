@@ -667,7 +667,7 @@ Features:
   setting, and Add to chat.
 - [Project actions control](parity.md#project-scripts-actions-and-dev-servers), [Add/Edit Action dialog](parity.md#project-scripts-actions-and-dev-servers),
   [Running a script](parity.md#project-scripts-actions-and-dev-servers) and [Project actions (scripts)](parity.md#projects-and-project-settings), read
-  from `.mikage.toml`.
+  from `mikage.toml`.
 - [Local server discovery](parity.md#project-scripts-actions-and-dev-servers) and [Servers list](parity.md#project-scripts-actions-and-dev-servers).
 
 Flows: change `app.terminal` and `worktree.setup`; add `terminal.open`
@@ -735,7 +735,7 @@ Features:
 - [Add project: sources](parity.md#projects), [Add project](parity.md#projects-and-project-settings),
   [New project (git init, README, first commit)](parity.md#projects-from-git-clone-new-project-and-publish) and
   [Add project from the hero](parity.md#new-thread-hero-and-project-chooser).
-- [<cli>.json project file](parity.md#projects-and-project-settings) and the rest of `.mikage.toml`.
+- [<cli>.json project file](parity.md#projects-and-project-settings) and the rest of `mikage.toml`.
 - [Welcome page](parity.md#empty-states-and-onboarding) and [First-run gate](parity.md#empty-states-and-onboarding).
 - [New thread entry](parity.md#new-thread-hero-and-project-chooser) (the Projects picker),
   [Three-column layout](parity.md#window-chrome-and-layout) (the project switcher) and
@@ -1039,7 +1039,7 @@ with it; the rest can be cleared at any time, most dangerous first.
    milestone 1.
 3. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup
    command should fail the next send with
-   ``worktree for thread `ID` failed: MESSAGE``; `.mikage.toml` setup has
+   ``worktree for thread `ID` failed: MESSAGE``; `mikage.toml` setup has
    no e2e test. With milestone 16.
 4. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]:
    these tools are tested against the orchestrator, not through an agent

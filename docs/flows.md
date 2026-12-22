@@ -3168,17 +3168,17 @@ Coverage:
 
 Behaviour:
 
-- If the new worktree contains `.mikage.toml` with `setup = ["COMMAND", ...]`,
+- If the new worktree contains `mikage.toml` with `setup = ["COMMAND", ...]`,
   each command runs in order with `sh -c` in the worktree, with stdin closed and
   `MIKAGE_ROOT` (the project root) and `MIKAGE_WORKTREE` set. Each records
   `worktree-setup {command}` first.
 - A failing command stops setup and marks the worktree `failed` with ``setup
   command `COMMAND` failed with exit status: N`` followed by the last 20 lines
   of its output. Setup failures are not retried.
-- A malformed file fails with `` failed to parse `PATH/.mikage.toml`: ``
+- A malformed file fails with `` failed to parse `PATH/mikage.toml`: ``
   followed by the parser's message.
 
-Verify: commit a `.mikage.toml` with `setup = ["echo foo > bar"]`; after
+Verify: commit a `mikage.toml` with `setup = ["echo foo > bar"]`; after
 `cli.thread-new` the worktree has `bar`. With `setup = ["exit 3"]` the state is
 `failed`.
 

@@ -5408,7 +5408,7 @@ mod tests {
       ("corge", "grault = 1"),
     ] {
       git(&["checkout", "-q", "-b", branch]);
-      std::fs::write(repository.join(".mikage.toml"), setup).unwrap();
+      std::fs::write(repository.join("mikage.toml"), setup).unwrap();
       git(&["add", "."]);
       git(&["commit", "-q", "-m", branch]);
       git(&["checkout", "-q", "-"]);
@@ -5461,7 +5461,7 @@ mod tests {
       thread.worktree_state,
       WorktreeState::Failed {
         message: formatdoc! {"
-          failed to parse `{}/.mikage.toml`: TOML parse error at line 1, column 1
+          failed to parse `{}/mikage.toml`: TOML parse error at line 1, column 1
             |
           1 | grault = 1
             | ^^^^^^
@@ -5474,7 +5474,7 @@ mod tests {
 
     assert_eq!(thread.worktree_state, WorktreeState::Ready);
 
-    assert!(!thread.worktree.join(".mikage.toml").exists());
+    assert!(!thread.worktree.join("mikage.toml").exists());
   }
 
   #[tokio::test]

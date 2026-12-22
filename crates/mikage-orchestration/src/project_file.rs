@@ -8,7 +8,7 @@ pub(crate) struct ProjectFile {
 }
 
 impl ProjectFile {
-  const PATH: &str = ".mikage.toml";
+  const PATH: &str = "mikage.toml";
 
   pub(crate) async fn load(worktree: &Utf8Path) -> Result<Self> {
     let path = worktree.join(Self::PATH);
@@ -39,7 +39,7 @@ mod tests {
       ProjectFile::default(),
     );
 
-    std::fs::write(path.join(".mikage.toml"), "setup = [\"foo\"]").unwrap();
+    std::fs::write(path.join("mikage.toml"), "setup = [\"foo\"]").unwrap();
 
     assert_eq!(
       ProjectFile::load(path).await.unwrap(),
@@ -48,11 +48,11 @@ mod tests {
       },
     );
 
-    std::fs::write(path.join(".mikage.toml"), "bar = 1").unwrap();
+    std::fs::write(path.join("mikage.toml"), "bar = 1").unwrap();
 
     assert_eq!(
       ProjectFile::load(path).await.unwrap_err().to_string(),
-      format!("failed to parse `{path}/.mikage.toml`"),
+      format!("failed to parse `{path}/mikage.toml`"),
     );
   }
 }
