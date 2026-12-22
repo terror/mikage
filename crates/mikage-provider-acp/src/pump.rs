@@ -116,13 +116,13 @@ impl Pump {
   }
 
   async fn finish(mut self) {
-    if let Some(run) = self.current() {
-      self.end_turn(run, TurnOutcome::session_ended());
-    }
-
     self.permissions.lock().unwrap().clear();
 
     self.agent.kill().await.ok();
+
+    if let Some(run) = self.current() {
+      self.end_turn(run, TurnOutcome::session_ended());
+    }
   }
 
   fn finished(&mut self, summary: String) {

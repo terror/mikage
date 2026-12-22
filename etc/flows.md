@@ -2207,8 +2207,8 @@ finish and kills the agent's process group, so nothing the agent started keeps
 running (unless it left the group), expires the session's pending approvals with reason `session ended`,
 revokes its MCP credentials and records `session-ended`. An unknown or already
 ended session fails with ``session `ID` is not live``. A turn still running
-fails with `session ended`. An agent that exits on its own ends its session the
-same way.
+fails with `session ended`, in the same commit. An agent that exits on its own
+ends its session the same way, and the next queued prompt starts a new one.
 
 Verify: `cli.run` ends its session; `cli.thread-close` ends all of a thread's
 sessions.
@@ -2219,7 +2219,9 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::tools` (credentials revoked)
-- `crates/mikage-orchestration/src/orchestrator.rs::crash` (the agent exits)
+- `crates/mikage-orchestration/src/orchestrator.rs::crash` (the agent exits, a
+  queued prompt runs in a new session)
+- `crates/mikage-orchestration/src/orchestrator.rs::session_over` (one commit)
 
 **`harness.lock`** Keep one harness per thread.
 

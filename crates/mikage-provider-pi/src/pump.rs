@@ -111,13 +111,13 @@ impl Pump {
   }
 
   async fn finish(self) {
-    if let Some(run) = self.current {
-      self.end_turn(run, TurnOutcome::session_ended());
-    }
-
     self.dialogs.lock().unwrap().clear();
 
     self.rpc.kill().await;
+
+    if let Some(run) = self.current {
+      self.end_turn(run, TurnOutcome::session_ended());
+    }
   }
 
   fn interrupt(&mut self, run: RunId) {

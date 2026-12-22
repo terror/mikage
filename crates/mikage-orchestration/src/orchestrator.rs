@@ -619,33 +619,7 @@ impl Orchestrator {
   }
 
   fn commit(&self, commit: Commit) -> Result {
-    let enqueued = !commit.enqueue.is_empty();
-
-    let mut store = self.0.store.lock().unwrap();
-
-    let records =
-      store.commit(Timestamp::now(), commit, &self.0.state.borrow())?;
-
-    #[cfg(debug_assertions)]
-    if let Err(error) = store.state().check() {
-      panic!("commit broke an invariant: {error}");
-    }
-
-    self.0.state.send_modify(|state| {
-      for record in &records {
-        state.apply(&record.event).unwrap();
-      }
-    });
-
-    for record in records {
-      self.0.notices.send(Notice::Event(record)).ok();
-    }
-
-    if enqueued {
-      self.0.notify.notify_one();
-    }
-
-    Ok(())
+    self.decide(|_| commit)
   }
 
   pub fn commit_changes(
@@ -979,6 +953,38 @@ impl Orchestrator {
     self.commit(commit)?;
 
     Ok(id)
+  }
+
+  fn decide(&self, build: impl FnOnce(&State) -> Commit) -> Result {
+    let mut store = self.0.store.lock().unwrap();
+
+    let commit = build(&self.0.state.borrow());
+
+    let enqueued = !commit.enqueue.is_empty();
+
+    let records =
+      store.commit(Timestamp::now(), commit, &self.0.state.borrow())?;
+
+    #[cfg(debug_assertions)]
+    if let Err(error) = store.state().check() {
+      panic!("commit broke an invariant: {error}");
+    }
+
+    self.0.state.send_modify(|state| {
+      for record in &records {
+        state.apply(&record.event).unwrap();
+      }
+    });
+
+    for record in records {
+      self.0.notices.send(Notice::Event(record)).ok();
+    }
+
+    if enqueued {
+      self.0.notify.notify_one();
+    }
+
+    Ok(())
   }
 
   async fn decline(&self, session: SessionId) {
@@ -1655,9 +1661,7 @@ impl Orchestrator {
 
     live.supervisor.await.ok();
 
-    self.expire(id, "session ended");
-
-    self.append(Event::SessionEnded { id })
+    self.session_over(id)
   }
 
   async fn end_sessions(&self, thread: ThreadId) -> Result {
@@ -1675,7 +1679,7 @@ impl Orchestrator {
   }
 
   async fn end_turn(&self, session: SessionId, run: RunId) {
-    self.expire(session, "turn ended");
+    self.expire(session);
 
     self.flush(run);
 
@@ -1842,7 +1846,7 @@ impl Orchestrator {
     result
   }
 
-  fn expire(&self, session: SessionId, reason: &str) {
+  fn expire(&self, session: SessionId) {
     let approvals = self
       .0
       .state
@@ -1855,7 +1859,7 @@ impl Orchestrator {
     for id in approvals {
       self.record(&Event::ApprovalExpired {
         id,
-        reason: reason.into(),
+        reason: "turn ended".into(),
       });
     }
   }
@@ -3398,6 +3402,25 @@ impl Orchestrator {
       .context(error::SessionNotLive { id })
   }
 
+  fn session_over(&self, id: SessionId) -> Result {
+    self.decide(|state| {
+      let approvals = state
+        .pending_approvals()
+        .filter(|(_, approval)| approval.session == id)
+        .map(|(approval, _)| Event::ApprovalExpired {
+          id: approval,
+          reason: "session ended".into(),
+        });
+
+      let run = state
+        .session_run(id)
+        .map(|(run, _)| Self::finished(run, TurnOutcome::session_ended()));
+
+      Commit::new()
+        .events(approvals.chain(run).chain([Event::SessionEnded { id }]))
+    })
+  }
+
   fn settle(&self, events: Vec<Event>, settle: Settle) -> Result {
     self
       .commit(Commit {
@@ -3791,10 +3814,13 @@ impl Orchestrator {
 
       match started {
         Ok(()) => break run,
-        Err(Error::State {
-          source: StateError::SessionBusy { .. },
-          ..
-        }) => {}
+        Err(
+          Error::SessionNotLive { .. }
+          | Error::State {
+            source: StateError::SessionBusy { .. },
+            ..
+          },
+        ) => {}
         Err(error) => {
           return vec![Event::RunFailed {
             id: run,
@@ -4175,10 +4201,13 @@ impl Orchestrator {
 
     self.revoke(id);
 
-    if self.0.sessions.remove(id).is_some() {
-      self.expire(id, "session ended");
-
-      self.record(&Event::SessionEnded { id });
+    if self.0.sessions.remove(id).is_some()
+      && let Err(error) = self.session_over(id)
+    {
+      eprintln!(
+        "error: failed to end session `{id}`: {}",
+        ErrorChain(&error)
+      );
     }
   }
 
@@ -5897,6 +5926,36 @@ mod tests {
     );
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+  }
+
+  #[tokio::test]
+  async fn session_over() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (_, run) = delegation(&fixture, "foo", "ask").await;
+
+    let state = fixture
+      .wait(|state| state.pending_approvals().next().is_some())
+      .await;
+
+    let session = state.runs()[&run].session.unwrap();
+
+    orchestrator.session_over(session).unwrap();
+
+    let state = orchestrator.state().borrow().clone();
+
+    assert_eq!(state.pending_approvals().count(), 0);
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Failed {
+        message: "session ended".into(),
+      },
+    );
+
+    assert_eq!(state.sessions()[&session].state, SessionState::Ended);
   }
 
   #[tokio::test]
@@ -10182,13 +10241,37 @@ mod tests {
 
     let (thread, run) = delegation(&fixture, "foo", "crash").await;
 
+    let queued = fixture
+      .orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "baz".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
     let state = fixture
       .wait(|state| {
-        state.sessions().values().any(|session| {
-          session.thread == thread && session.state == SessionState::Ended
-        })
+        !state.runs()[&run].state.is_active()
+          && !state.runs()[&queued].state.is_active()
       })
       .await;
+
+    assert_eq!(
+      state.runs()[&queued].state,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+    );
+
+    assert_eq!(
+      state.sessions()[&state.runs()[&run].session.unwrap()].state,
+      SessionState::Ended,
+    );
 
     assert_eq!(
       state.runs()[&run].state,
