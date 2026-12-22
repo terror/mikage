@@ -178,7 +178,15 @@ fn rewind() {
 
   assert_eq!(tree.transcript(), ["baz", "bar"]);
 
-  assert!(!server.worktree(&thread).join("foo").exists());
+  let file = server.worktree(&thread).join("foo");
+
+  server.poll(|| {
+    if file.exists() {
+      Err(format!("`{}` still exists", file.display()))
+    } else {
+      Ok(())
+    }
+  });
 }
 
 #[test]
