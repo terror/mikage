@@ -16,7 +16,6 @@ fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .child(icon(glyph, 16.0).color(p.ink_secondary))
     .child(label.grow(1.0).shrink().min_w(0.0))
 }
@@ -108,7 +107,6 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
     .corners([0.0, radius::MD, radius::MD, 0.0])
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label("Git action options")
     .help("Git action options")
     .child(
@@ -294,7 +292,6 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
           .corners([0.0, radius::MD, radius::MD, 0.0])
           .hover_fill(p.fill_hover)
           .press_fill(p.fill_press)
-          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .label("Choose editor")
           .help("Choose editor")
           .child(

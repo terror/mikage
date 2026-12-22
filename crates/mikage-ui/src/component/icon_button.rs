@@ -16,7 +16,6 @@ pub(crate) fn icon_button(
     .radius(radius::SM)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(help.to_owned())
     .help(help.to_owned())
     .child(icon(glyph, size - 12.0).color(p.ink_tertiary))

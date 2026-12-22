@@ -127,7 +127,6 @@ fn item(
     } else {
       p.fill_hover
     })
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .child(status_glyph::status_glyph(theme, status))
     .child(
       text(line::flatten(&data.title))

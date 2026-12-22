@@ -40,7 +40,6 @@ impl<'a> Button<'a> {
       .fill(fill)
       .hover_fill(hover)
       .press_fill(press)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .press_scale(motion::PRESS)
       .child(
         text(self.label.to_owned())

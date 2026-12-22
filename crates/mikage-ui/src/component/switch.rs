@@ -22,7 +22,6 @@ pub(crate) fn switch(theme: &Theme, key: String, on: bool, label: &str) -> El {
     .center_y()
     .radius(radius::FULL)
     .fill(if on { p.primary } else { p.fill_selected })
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(label.to_owned())
     .help(label.to_owned());
 

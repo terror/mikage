@@ -145,7 +145,6 @@ fn compact_row(
         p.fill_hover
       })
       .press_fill(p.fill_press)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .hover_group()
       .children(leading)
       .child(title.grow(1.0).shrink().min_w(0.0))
@@ -410,7 +409,6 @@ fn nav_row(
       p.fill_hover
     })
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(label)
     .help(help)
     .child(icon(glyph, 16.0).color(if selected {
@@ -507,7 +505,6 @@ fn project_row(
       .radius(radius::SM)
       .hover_fill(p.fill_hover)
       .press_fill(p.fill_press)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .hover_group()
       .label(name)
       .help(if collapsed {
@@ -534,7 +531,6 @@ fn project_row(
             .center()
             .radius(radius::SM)
             .hover_fill(p.fill_hover)
-            .hover_motion(Anim::INSTANT, Anim::INSTANT)
             .group_opacity(0.0, 1.0)
             .label(help.clone())
             .help(help)
@@ -565,7 +561,6 @@ fn action(
     .center()
     .radius(radius::SM)
     .hover_fill(p.fill_hover)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(help)
     .help(help)
     .child(icon(glyph, size).color(p.ink_secondary))
@@ -655,7 +650,6 @@ fn scope(s: &State, theme: &Theme) -> El {
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(help.clone())
     .help(help)
     .child(match project {
@@ -733,7 +727,6 @@ fn shelf(
     .center_y()
     .radius(radius::SM)
     .hover_fill(p.fill_hover)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .child(
       text(name.to_owned())
         .font(typography::LABEL)
@@ -1022,7 +1015,6 @@ pub(crate) fn thread_row(
         p.fill_hover
       })
       .press_fill(p.fill_press)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .hover_group()
       .child(
         row()

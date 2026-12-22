@@ -16,7 +16,6 @@ fn action(
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(help.to_owned())
     .help(help.to_owned())
     .child(icon(glyph, 12.0).color(color))

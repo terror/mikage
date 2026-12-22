@@ -24,7 +24,6 @@ fn menu(
       } else {
         Color::TRANSPARENT
       })
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .label(permission.name())
       .child(icon(permission.icon(), 14.0).color(if selected {
         p.ink
@@ -142,7 +141,6 @@ pub(crate) fn permissions(
     })
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(format!("Permissions: {label}"))
     .help(format!("Permissions: {label}"))
     .child(

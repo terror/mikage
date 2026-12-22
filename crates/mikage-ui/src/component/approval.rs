@@ -258,7 +258,6 @@ pub(crate) fn question(
     .center_y()
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(if collapsed {
       "Show the question and its options"
     } else {
@@ -319,7 +318,6 @@ pub(crate) fn question(
           .radius(radius::MD)
           .hover_fill(p.fill_hover)
           .press_fill(p.fill_press)
-          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .label(option.name.clone())
           .child(
             el()

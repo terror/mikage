@@ -21,7 +21,6 @@ fn action(theme: &Theme, key: &str, glyph: &'static Icon, help: &str) -> El {
     .center()
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(help.to_owned())
     .help(help.to_owned())
     .child(icon(glyph, 13.0).color(p.ink.alpha(0.9)))

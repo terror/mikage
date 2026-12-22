@@ -146,7 +146,6 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
         .radius(radius::XS)
         .hover_fill(p.fill_hover)
         .press_fill(p.fill_press)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
         .child(
           text(value.name.clone())
             .font(typography::BODY)
@@ -278,7 +277,6 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
           } else {
             p.fill_hover
           })
-          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .hover_group()
           .child(brand::mark(theme, &harness, 16.0))
           .child(
@@ -338,7 +336,6 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
       .radius(radius::XS)
       .hover_fill(p.fill_hover)
       .press_fill(p.fill_press)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .label(label)
       .child(text(label).font(typography::BODY).color(p.ink_secondary))
       .on_press(|s: &mut State| {
@@ -405,7 +402,6 @@ pub(crate) fn mode(
       .radius(radius::SM)
       .hover_fill(p.fill_hover)
       .press_fill(p.fill_press)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .label(option.name.clone())
       .help(option.name.clone())
       .child(text(label).font(typography::CAPTION).color(p.ink_tertiary))
@@ -447,7 +443,6 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
     })
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label("Model")
     .help(format!("{} · {label}", s.label(&harness)))
     .child(brand::mark(theme, &harness, 16.0))
@@ -663,7 +658,6 @@ fn setting(
     .radius(radius::XS)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .child(
       col()
         .grow(1.0)
@@ -813,7 +807,6 @@ fn speed(
             Color::TRANSPARENT
           })
           .hover_fill(p.fill_selected)
-          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .label(value.name.clone())
           .child(
             text(value.name.clone())
@@ -860,7 +853,6 @@ fn star(
     .center()
     .radius(radius::XS)
     .hover_fill(p.fill_hover)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(label)
     .help(label)
     .child(icon(glyph, 14.0).color(if favorite {
@@ -894,7 +886,6 @@ fn tile(theme: &Theme, key: &str, selected: bool) -> El {
     })
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .children(selected.then(|| {
       el().size(3.0, 20.0).radius(radius::FULL).fill(p.ink).pin(
         None,

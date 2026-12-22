@@ -764,7 +764,6 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
     })
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(label.clone())
     .child(text(label).font(typography::ROW_STRONG).color(p.ink))
     .child(icon(&glyph::CHEVRON_DOWN, 14.0).color(p.ink_tertiary))
@@ -793,7 +792,6 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
       .radius(radius::MD)
       .hover_fill(p.fill_hover)
       .press_fill(p.fill_press)
-      .hover_motion(Anim::INSTANT, Anim::INSTANT)
       .label(label.clone())
       .child(brand::mark(theme, &harness, 16.0))
       .child(text(label).font(typography::UI).color(p.ink).grow(1.0))
@@ -860,7 +858,6 @@ fn segment(
       p.fill_hover
     })
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(name)
     .child(text(name).font(typography::UI).color(if chosen {
       p.ink

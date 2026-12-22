@@ -388,7 +388,6 @@ fn launcher(theme: &Theme) -> El {
             .center_y()
             .radius(radius::MD)
             .hover_fill(p.fill_hover)
-            .hover_motion(Anim::INSTANT, Anim::INSTANT)
             .label(name)
             .child(icon(glyph, 16.0).color(p.ink_secondary))
             .child(text(name).font(typography::UI).color(p.ink).grow(1.0))
@@ -445,7 +444,6 @@ pub(crate) fn menu_button(
     .fill(fill)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(label.to_owned())
     .child(
       text(label.to_owned())
@@ -560,7 +558,6 @@ fn tool(
     .fill(if on { p.fill_hover } else { Color::TRANSPARENT })
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(help.to_owned())
     .help(help.to_owned())
     .child(icon(glyph, 14.0).color(if on { p.ink } else { p.ink_tertiary }))

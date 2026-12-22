@@ -73,7 +73,6 @@ fn attach(theme: &Theme) -> El {
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label("Attach files")
     .help("Attach files")
     .child(icon(&glyph::PAPERCLIP, 16.0).color(p.ink_secondary))
@@ -373,7 +372,6 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
         } else {
           p.fill_hover
         })
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
         .children(glyph)
         .child(
           text(name)
@@ -730,7 +728,6 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
           .radius(radius::MD)
           .hover_fill(p.fill_hover)
           .press_fill(p.fill_press)
-          .hover_motion(Anim::INSTANT, Anim::INSTANT)
           .label("Remove queued message")
           .help("Remove")
           .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
@@ -777,7 +774,6 @@ fn remove(theme: &Theme, index: usize, attachment: &Attachment) -> El {
     .radius(radius::MD)
     .hover_fill(p.fill_hover)
     .press_fill(p.fill_press)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(format!("Remove {}", attachment.name()))
     .help("Remove")
     .child(icon(&glyph::CROSS, 12.0).color(p.ink_secondary))
@@ -800,11 +796,7 @@ fn send(
 
   let square = || el().size(10.0, 10.0).radius(2.5).fill(p.on_primary);
 
-  let button = el()
-    .size(32.0, 32.0)
-    .center()
-    .radius(radius::FULL)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT);
+  let button = el().size(32.0, 32.0).center().radius(radius::FULL);
 
   match (state, running) {
     (SendState::Empty, _) => button

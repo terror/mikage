@@ -13,7 +13,6 @@ fn add(theme: &Theme) -> El {
     .gap(space::SPACE_3)
     .center_y()
     .hover_fill(p.fill_hover)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label("Add provider")
     .child(
       el()
@@ -86,7 +85,6 @@ fn card(s: &State, theme: &Theme, info: &HarnessInfo, selected: bool) -> El {
     } else {
       p.fill_hover
     })
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .on_press(move |s: &mut State| s.select_provider(select.clone()))
     .child(brand::mark(
       theme,

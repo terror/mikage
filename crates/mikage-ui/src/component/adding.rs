@@ -261,7 +261,6 @@ fn tile(
       shadow::ring(p.line)
     })
     .hover_fill(p.fill_hover)
-    .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(label.to_owned())
     .child(mark)
     .child(
