@@ -41,6 +41,7 @@ pub(crate) struct State {
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
+  pub(crate) frame: Frame,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) launched: i64,
@@ -48,7 +49,6 @@ pub(crate) struct State {
   pub(crate) modal: Option<Modal>,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
-  pub(crate) narrow: bool,
   pub(crate) palette: Option<CommandPalette>,
   pub(crate) popover: Option<Popover>,
   pub(crate) preferences: Preferences,
@@ -64,7 +64,6 @@ pub(crate) struct State {
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
-  pub(crate) sheet: Visibility,
   pub(crate) slash: Highlight,
   pub(crate) snoozed: Visibility,
   pub(crate) stopping: HashMap<RunId, i64>,
@@ -1218,7 +1217,7 @@ impl State {
       return Layer::Modal;
     }
 
-    if self.narrow && self.sheet == Visibility::Shown {
+    if self.frame.sheet() == Visibility::Shown {
       return Layer::Sheet;
     }
 
@@ -1232,7 +1231,7 @@ impl State {
 
     if self.thread().is_some()
       && self.preferences.inspector == Visibility::Shown
-      && (self.diff.maximized || self.narrow)
+      && (self.diff.maximized || self.frame.narrow())
     {
       return Layer::Inspector;
     }
@@ -1601,6 +1600,7 @@ impl State {
       expanded: HashSet::new(),
       files: HashMap::new(),
       find: None,
+      frame: Frame::Wide,
       instance: Slot::default(),
       launched: 0,
       machine: None,
@@ -1608,7 +1608,6 @@ impl State {
       mode: Mode::Live,
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
-      narrow: false,
       palette: None,
       popover: None,
       preferences: Preferences::default(),
@@ -1624,7 +1623,6 @@ impl State {
       selection: Selection::None,
       sender,
       settings_project: None,
-      sheet: Visibility::Hidden,
       slash: Highlight::default(),
       snoozed: Visibility::Hidden,
       stopping: HashMap::new(),
@@ -2778,7 +2776,7 @@ impl State {
   }
 
   fn sample(&mut self, now: i64) -> Option<Duration> {
-    if self.narrow
+    if self.frame.narrow()
       || self.preferences.details == Visibility::Hidden
       || self.thread().is_none()
       || self.connection.remote().is_none()
@@ -2879,7 +2877,7 @@ impl State {
 
   pub(crate) fn select(&mut self, selection: Selection) {
     self.base.clear();
-    self.sheet = Visibility::Hidden;
+    self.frame = self.frame.put_away();
     self.find = None;
     self.cursor = None;
     self.popover = None;
@@ -3355,10 +3353,11 @@ impl State {
   }
 
   pub(crate) fn toggle_sidebar(&mut self) {
-    if self.narrow {
-      self.sheet = self.sheet.toggle();
-    } else {
-      self.preferences.sidebar = self.preferences.sidebar.toggle();
+    match &mut self.frame {
+      Frame::Narrow { sheet } => *sheet = sheet.toggle(),
+      Frame::Wide => {
+        self.preferences.sidebar = self.preferences.sidebar.toggle();
+      }
     }
   }
 

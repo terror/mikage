@@ -1530,7 +1530,9 @@ pub(crate) fn settled(s: &mut State) {
 
 pub(crate) fn sheet(s: &mut State) {
   demo(s);
-  s.sheet = Visibility::Shown;
+  s.frame = Frame::Narrow {
+    sheet: Visibility::Shown,
+  };
 }
 
 pub(crate) fn sidebar(s: &mut State) {

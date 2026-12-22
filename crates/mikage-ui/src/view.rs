@@ -138,7 +138,7 @@ fn escape(s: &mut State, now: i64) -> bool {
       return true;
     }
     Layer::Sheet => {
-      s.sheet = Visibility::Hidden;
+      s.frame = s.frame.put_away();
       return true;
     }
   }
@@ -450,7 +450,7 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     .hover_motion_within(Anim::INSTANT, Anim::INSTANT)
     .overlay_target("overlay")
     .on_layout(|s: &mut State, [_, _, width, _]: [f32; 4]| {
-      s.narrow = width < sidebar::NARROW;
+      s.frame = s.frame.fit(width);
     })
     .child(shell)
     .children(settings::settings(
@@ -667,7 +667,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
         ]
       }))
       .children(
-        (s.sheet == Visibility::Shown)
+        (s.frame.sheet() == Visibility::Shown)
           .then(|| sidebar::sheet(s, &theme, now, window))
           .into_iter()
           .flatten(),
@@ -987,11 +987,12 @@ mod tests {
     );
     case(
       |state| {
-        state.narrow = true;
+        state.frame = Frame::Narrow {
+          sheet: Visibility::Shown,
+        };
         state.modal = None;
-        state.sheet = Visibility::Shown;
       },
-      |state| state.sheet == Visibility::Hidden,
+      |state| state.frame.sheet() == Visibility::Hidden,
     );
     case(
       |state| {
@@ -1004,7 +1005,7 @@ mod tests {
     case(
       |state| {
         state.modal = None;
-        state.narrow = true;
+        state.frame = state.frame.fit(0.0);
         state.preferences.inspector = Visibility::Shown;
       },
       |state| state.preferences.inspector == Visibility::Hidden,
@@ -3033,7 +3034,7 @@ mod tests {
 
     press(&mut runtime, "show-sidebar");
 
-    assert_eq!(runtime.state.sheet, Visibility::Shown);
+    assert_eq!(runtime.state.frame.sheet(), Visibility::Shown);
 
     runtime.pointer_down(388.0, 400.0);
 
@@ -3041,14 +3042,14 @@ mod tests {
 
     runtime.frame(1.0 / 60.0);
 
-    assert_eq!(runtime.state.sheet, Visibility::Hidden);
+    assert_eq!(runtime.state.frame.sheet(), Visibility::Hidden);
 
     press(&mut runtime, "show-sidebar");
 
     press(&mut runtime, &format!("thread-{thread}"));
 
     assert_eq!(
-      (runtime.state.sheet, runtime.state.selection),
+      (runtime.state.frame.sheet(), runtime.state.selection),
       (Visibility::Hidden, Selection::Thread(thread)),
     );
 
@@ -3058,9 +3059,44 @@ mod tests {
       &mut Tx::default(),
     );
 
-    assert_eq!(runtime.state.sheet, Visibility::Shown);
+    assert_eq!(runtime.state.frame.sheet(), Visibility::Shown);
 
     assert_eq!(runtime.state.preferences.sidebar, Visibility::Shown);
+  }
+
+  #[test]
+  fn sheet_closes_when_the_window_widens() {
+    let at = |state: State, width: f32| {
+      let mut runtime = Runtime::new(
+        state,
+        view,
+        (width, 852.0),
+        Env {
+          scale: 2.0,
+          system_dark: true,
+        },
+      );
+
+      runtime.frame(0.0);
+
+      runtime.frame(1.0 / 60.0);
+
+      runtime.state
+    };
+
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let mut state = at(state, 393.0);
+
+    state.toggle_sidebar();
+
+    assert_eq!(state.front(), Layer::Sheet);
+
+    let state = at(at(state, 1200.0), 393.0);
+
+    assert_eq!(state.front(), Layer::Page);
   }
 
   #[test]
