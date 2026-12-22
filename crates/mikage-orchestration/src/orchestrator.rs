@@ -119,7 +119,8 @@ impl Orchestrator {
       .await?;
 
     if let Some(checkpoint) = checkpoint {
-      Repository::restore(&self.lease(id).await?, checkpoint).await?;
+      Repository::restore(&self.0.worktrees.lease(id).await?, checkpoint)
+        .await?;
     }
 
     let unprepared =
@@ -410,8 +411,11 @@ impl Orchestrator {
           .await
           .unwrap_or_default();
 
-        if let Some(unsaved) =
-          self.discard(&repository, thread, path, keep).await?
+        if let Some(unsaved) = self
+          .0
+          .worktrees
+          .discard(&repository, thread, path, keep)
+          .await?
         {
           CleanupOutcome::Kept {
             reason: format!("has {unsaved}"),
@@ -562,7 +566,7 @@ impl Orchestrator {
       .end_threads(
         |_| vec![id],
         |state, _| {
-          let remove = (!Self::shared(state, id, &thread.worktree))
+          let remove = (!Worktrees::shared(state, id, &thread.worktree))
             .then(|| Effect::RemoveWorktree { thread: id }.enqueue(command));
 
           Commit::new()
@@ -678,7 +682,7 @@ impl Orchestrator {
     message: Option<&str>,
     publish: Publish,
   ) -> Result<Vec<Event>> {
-    let lease = self.lease(id).await?;
+    let lease = self.0.worktrees.lease(id).await?;
 
     let worktree = &thread.worktree;
 
@@ -1161,29 +1165,6 @@ impl Orchestrator {
     Ok(Some((worktree, base, snapshot)))
   }
 
-  async fn discard(
-    &self,
-    repository: &Repository,
-    thread: ThreadId,
-    worktree: &Utf8Path,
-    keep: Keep,
-  ) -> Result<Option<&'static str>> {
-    let lease = self.log().decide(|state| {
-      let lease = if Self::shared(state, thread, worktree) {
-        None
-      } else {
-        self.0.worktrees.lease(worktree)
-      };
-
-      Ok((lease, Commit::new()))
-    })?;
-
-    match lease {
-      Some(lease) => self.0.worktrees.discard(repository, &lease, keep).await,
-      None => Ok(Some("another open thread")),
-    }
-  }
-
   async fn dispatch(
     &self,
     command: CommandId,
@@ -1418,7 +1399,7 @@ impl Orchestrator {
     if let Effect::DeleteWorktree { root, worktree, .. } = effect {
       let repository = Repository::open(root).await?;
 
-      self.remove_worktree(&repository, id, worktree).await?;
+      self.0.worktrees.remove(&repository, id, worktree).await?;
 
       Worktrees::forget(&repository, id).await?;
 
@@ -1461,7 +1442,9 @@ impl Orchestrator {
           Repository::open(&self.log().project(thread.project)?.root).await?;
 
         self
-          .remove_worktree(&repository, id, &thread.worktree)
+          .0
+          .worktrees
+          .remove(&repository, id, &thread.worktree)
           .await?;
 
         Ok(Vec::new())
@@ -1474,7 +1457,8 @@ impl Orchestrator {
         if let Some(checkpoint) = checkpoint {
           self.ensure_worktree(id).await?;
 
-          Repository::restore(&self.lease(id).await?, checkpoint).await?;
+          Repository::restore(&self.0.worktrees.lease(id).await?, checkpoint)
+            .await?;
 
           self.diff_worktree(id).await?;
         }
@@ -2102,35 +2086,6 @@ impl Orchestrator {
     });
   }
 
-  async fn lease(&self, id: ThreadId) -> Result<Lease> {
-    loop {
-      self.idle(id).await;
-
-      let (worktree, lease) = self.log().decide(|state| {
-        let worktree = &state.thread(id)?.worktree;
-
-        ensure! {
-          !state.worktree_busy(id),
-          error::WorktreeShared { id },
-        }
-
-        let lease = if state.running(id).is_some() {
-          None
-        } else {
-          self.0.worktrees.lease(worktree)
-        };
-
-        Ok(((worktree.clone(), lease), Commit::new()))
-      })?;
-
-      if let Some(lease) = lease {
-        return Ok(lease);
-      }
-
-      self.0.worktrees.released(&worktree).await;
-    }
-  }
-
   fn live(&self, thread: ThreadId) -> Option<SessionId> {
     self
       .running_sessions(thread)
@@ -2223,12 +2178,12 @@ impl Orchestrator {
       monitor: Monitor::default(),
       rewinding: Mutex::default(),
       sessions: Sessions::default(),
-      streams: Streams::new(log),
+      streams: Streams::new(log.clone()),
       summaries: Summaries::default(),
       timing,
       tools: OnceLock::new(),
       waiting: Mutex::default(),
-      worktrees: Worktrees::new(data),
+      worktrees: Worktrees::new(data, log),
     }));
 
     orchestrator.keep(orchestrator.clone().work());
@@ -2690,24 +2645,6 @@ impl Orchestrator {
       .await
   }
 
-  async fn remove_worktree(
-    &self,
-    repository: &Repository,
-    id: ThreadId,
-    worktree: &Utf8Path,
-  ) -> Result {
-    if let Some(unsaved) = self
-      .discard(repository, id, worktree, Keep::Uncommitted)
-      .await?
-    {
-      eprintln!(
-        "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
-      );
-    }
-
-    Ok(())
-  }
-
   pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
     self.log().append(Event::ThreadRenamed {
       id,
@@ -3088,12 +3025,6 @@ impl Orchestrator {
     }
 
     Ok(())
-  }
-
-  fn shared(state: &State, thread: ThreadId, worktree: &Utf8Path) -> bool {
-    state.threads().iter().any(|(other, open)| {
-      *other != thread && open.is_open() && open.worktree == worktree
-    })
   }
 
   fn skipped(
@@ -10384,7 +10315,7 @@ mod tests {
 
     tokio::select! {
       biased;
-      _ = orchestrator.lease(thread) => panic!("leased a running worktree"),
+      _ = orchestrator.0.worktrees.lease(thread) => panic!("leased a running worktree"),
       () = std::future::ready(()) => {}
     }
 
@@ -10402,7 +10333,7 @@ mod tests {
 
     orchestrator.cancel(woken).await.unwrap();
 
-    let lease = orchestrator.lease(thread).await.unwrap();
+    let lease = orchestrator.0.worktrees.lease(thread).await.unwrap();
 
     assert_eq!(
       orchestrator

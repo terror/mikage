@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct Worktrees {
   changing: tokio::sync::Mutex<()>,
   leases: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
+  log: Arc<Log>,
   root: Utf8PathBuf,
 }
 
@@ -60,7 +61,7 @@ impl Worktrees {
     .await
   }
 
-  pub(crate) async fn discard(
+  async fn delete(
     &self,
     repository: &Repository,
     lease: &Lease,
@@ -93,6 +94,29 @@ impl Worktrees {
     Ok(unsaved)
   }
 
+  pub(crate) async fn discard(
+    &self,
+    repository: &Repository,
+    thread: ThreadId,
+    worktree: &Utf8Path,
+    keep: Keep,
+  ) -> Result<Option<&'static str>> {
+    let lease = self.log.decide(|state| {
+      let lease = if Self::shared(state, thread, worktree) {
+        None
+      } else {
+        self.take(worktree)
+      };
+
+      Ok((lease, Commit::new()))
+    })?;
+
+    match lease {
+      Some(lease) => self.delete(repository, &lease, keep).await,
+      None => Ok(Some("another open thread")),
+    }
+  }
+
   pub(crate) async fn forget(
     repository: &Repository,
     thread: ThreadId,
@@ -102,18 +126,44 @@ impl Worktrees {
       .await
   }
 
-  pub(crate) fn lease(&self, worktree: &Utf8Path) -> Option<Lease> {
-    Lease::new(&self.leases, worktree)
+  pub(crate) async fn lease(&self, id: ThreadId) -> Result<Lease> {
+    loop {
+      self.log.until(|state| state.running(id).is_none()).await;
+
+      let (worktree, lease) = self.log.decide(|state| {
+        let worktree = &state.thread(id)?.worktree;
+
+        ensure! {
+          !state.worktree_busy(id),
+          error::WorktreeShared { id },
+        }
+
+        let lease = if state.running(id).is_some() {
+          None
+        } else {
+          self.take(worktree)
+        };
+
+        Ok(((worktree.clone(), lease), Commit::new()))
+      })?;
+
+      if let Some(lease) = lease {
+        return Ok(lease);
+      }
+
+      self.released(&worktree).await;
+    }
   }
 
   pub(crate) fn leased(&self, worktree: &Utf8Path) -> bool {
     self.leases.borrow().contains(worktree)
   }
 
-  pub(crate) fn new(data: &Utf8Path) -> Self {
+  pub(crate) fn new(data: &Utf8Path, log: Arc<Log>) -> Self {
     Self {
       changing: tokio::sync::Mutex::default(),
       leases: Arc::default(),
+      log,
       root: data.join(Self::DIRECTORY),
     }
   }
@@ -153,6 +203,34 @@ impl Worktrees {
       .ok();
   }
 
+  pub(crate) async fn remove(
+    &self,
+    repository: &Repository,
+    id: ThreadId,
+    worktree: &Utf8Path,
+  ) -> Result {
+    if let Some(unsaved) = self
+      .discard(repository, id, worktree, Keep::Uncommitted)
+      .await?
+    {
+      eprintln!(
+        "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
+      );
+    }
+
+    Ok(())
+  }
+
+  pub(crate) fn shared(
+    state: &State,
+    thread: ThreadId,
+    worktree: &Utf8Path,
+  ) -> bool {
+    state.threads().iter().any(|(other, open)| {
+      *other != thread && open.is_open() && open.worktree == worktree
+    })
+  }
+
   pub(crate) fn size(path: &Path) -> u64 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
       return 0;
@@ -168,6 +246,10 @@ impl Worktrees {
       .flatten()
       .map(|entry| Self::size(&entry.path()))
       .sum()
+  }
+
+  fn take(&self, worktree: &Utf8Path) -> Option<Lease> {
+    Lease::new(&self.leases, worktree)
   }
 
   pub(crate) async fn unsaved(

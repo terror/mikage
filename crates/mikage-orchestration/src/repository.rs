@@ -1411,7 +1411,7 @@ mod tests {
     std::fs::write(fixture.path.join("qux"), "f\n").unwrap();
 
     Repository::restore(
-      &Worktrees::new(&fixture.path).lease(&fixture.path).unwrap(),
+      &Lease::new(&Arc::default(), &fixture.path).unwrap(),
       &checkpoint,
     )
     .await
@@ -1506,12 +1506,10 @@ mod tests {
     );
 
     assert_eq!(
-      Repository::stage(
-        &Worktrees::new(&fixture.path).lease(&subdirectory).unwrap()
-      )
-      .await
-      .unwrap_err()
-      .to_string(),
+      Repository::stage(&Lease::new(&Arc::default(), &subdirectory).unwrap())
+        .await
+        .unwrap_err()
+        .to_string(),
       "`git add --all` failed: fatal: not a git repository (or any of the \
        parent directories): .git",
     );
@@ -1597,7 +1595,7 @@ mod tests {
     std::fs::write(fixture.path.join("bar"), "baz").unwrap();
 
     Repository::commit(
-      &Worktrees::new(&fixture.path).lease(&fixture.path).unwrap(),
+      &Lease::new(&Arc::default(), &fixture.path).unwrap(),
       "qux",
     )
     .await
@@ -1908,7 +1906,7 @@ mod tests {
     repository.unlock_worktree(&path).await.unwrap();
 
     repository
-      .remove_worktree(&Worktrees::new(&path).lease(&path).unwrap())
+      .remove_worktree(&Lease::new(&Arc::default(), &path).unwrap())
       .await
       .unwrap();
 
