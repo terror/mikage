@@ -4354,22 +4354,18 @@ mod tests {
       )
       .unwrap();
 
-    committed(&fixture.repository);
+    let repository = Checkout::new(&fixture.repository);
 
-    git(
-      &fixture.repository,
-      &["worktree", "add", "--no-checkout", worktree.as_str()],
-    );
+    committed(&repository);
 
-    git(
-      &fixture.repository,
-      &[
-        "worktree",
-        "lock",
-        "--reason=initializing",
-        worktree.as_str(),
-      ],
-    );
+    repository.git(&["worktree", "add", "--no-checkout", worktree.as_str()]);
+
+    repository.git(&[
+      "worktree",
+      "lock",
+      "--reason=initializing",
+      worktree.as_str(),
+    ]);
 
     let orchestrator = Orchestrator::open(
       data,
@@ -5305,21 +5301,20 @@ mod tests {
   async fn cleanup_orphans() {
     let fixture = Fixture::default();
 
+    let repository = Checkout::new(&fixture.repository);
+
     let [clean, edited] =
       [ThreadId::generate(), ThreadId::generate()].map(|thread| {
         let path = fixture.data.join("worktrees").join(thread.to_string());
 
-        git(
-          &fixture.repository,
-          &[
-            "worktree",
-            "add",
-            "--quiet",
-            "-b",
-            &format!("mikage/{thread}"),
-            path.as_str(),
-          ],
-        );
+        repository.git(&[
+          "worktree",
+          "add",
+          "--quiet",
+          "-b",
+          &format!("mikage/{thread}"),
+          path.as_str(),
+        ]);
 
         (thread, path)
       });
@@ -5377,15 +5372,12 @@ mod tests {
 
     assert!(edited.1.join("foo").exists());
 
-    git(
-      &fixture.repository,
-      &["rev-parse", "--verify", &format!("mikage/{}", clean.0)],
-    );
+    repository.git(&["rev-parse", "--verify", &format!("mikage/{}", clean.0)]);
   }
 
   type CleanupCase<'a> = (
     &'a [(SettingKey, &'a str)],
-    &'a dyn Fn(ThreadId, &Utf8Path),
+    &'a dyn Fn(ThreadId, &Checkout),
     Option<&'a str>,
     bool,
     bool,
@@ -5398,33 +5390,27 @@ mod tests {
   ) {
     let orchestrator = &fixture.orchestrator;
 
-    let busy = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let repository = Checkout::new(&fixture.repository);
 
-    started(orchestrator, busy);
+    started(orchestrator, fixture.create(project, "foo").await.id);
 
     for (index, (settings, prepare, outcome, worktree, branch)) in
       cases.iter().enumerate()
     {
-      let thread = orchestrator
-        .create_thread(CommandId::generate(), project, "foo", None)
-        .await
-        .unwrap();
+      let thread = fixture.create(project, "foo").await;
 
-      let path = fixture
-        .wait(|state| {
-          state.threads()[&thread].worktree_state == WorktreeState::Ready
-        })
-        .await
-        .threads()[&thread]
-        .worktree
-        .clone();
+      let checkout = thread.checkout().await;
 
-      prepare(thread, &path);
+      let thread = thread.id;
+
+      prepare(thread, &checkout);
 
       let cleanup = cleaned(fixture, settings).await;
+
+      let branches =
+        repository.git(&["branch", "--list", &format!("mikage/{thread}")]);
+
+      let path = checkout.path();
 
       assert_eq!(
         (
@@ -5439,34 +5425,18 @@ mod tests {
             })
             .next(),
           path.exists(),
-          std::process::Command::new("git")
-            .arg("-C")
-            .arg(&fixture.repository)
-            .args([
-              "rev-parse",
-              "--verify",
-              "--quiet",
-              &format!("mikage/{thread}")
-            ])
-            .output()
-            .unwrap()
-            .status
-            .success(),
+          !branches.is_empty(),
         ),
         (*outcome, *worktree, *branch),
         "case {index}",
       );
 
       if path.exists() {
-        git(
-          &fixture.repository,
-          &["worktree", "remove", "--force", path.as_str()],
-        );
+        repository.git(&["worktree", "remove", "--force", path.as_str()]);
       }
 
       let sessions = fixture
-        .wait(|_| true)
-        .await
+        .state()
         .live_sessions(thread)
         .map(|(id, _)| id)
         .collect::<Vec<SessionId>>();
@@ -5491,11 +5461,8 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    std::fs::write(
-      fixture.repository.join(".git/info/exclude"),
-      "foo\nnode_modules\n",
-    )
-    .unwrap();
+    Checkout::new(&fixture.repository)
+      .write(".git/info/exclude", "foo\nnode_modules\n");
 
     let project = fixture.project().await;
 
@@ -5509,7 +5476,7 @@ mod tests {
             (SettingKey::DeleteUnchanged, "false"),
           ],
           &|thread, worktree| {
-            std::fs::write(worktree.join("qux"), "baz").unwrap();
+            worktree.write("qux", "baz");
             closed(orchestrator, thread);
           },
           Some("has local changes"),
@@ -5519,7 +5486,7 @@ mod tests {
         (
           &[(SettingKey::Keep, "tracked")],
           &|thread, worktree| {
-            std::fs::write(worktree.join("qux"), "baz").unwrap();
+            worktree.write("qux", "baz");
             closed(orchestrator, thread);
           },
           Some("removed"),
@@ -5529,7 +5496,7 @@ mod tests {
         (
           &[(SettingKey::Keep, "any")],
           &|thread, worktree| {
-            std::fs::write(worktree.join("foo"), "bar").unwrap();
+            worktree.write("foo", "bar");
             closed(orchestrator, thread);
           },
           Some("has local changes"),
@@ -5539,8 +5506,7 @@ mod tests {
         (
           &[],
           &|thread, worktree| {
-            std::fs::create_dir(worktree.join("node_modules")).unwrap();
-            std::fs::write(worktree.join("node_modules/foo"), "bar").unwrap();
+            worktree.write("node_modules/foo", "bar");
             closed(orchestrator, thread);
           },
           Some("removed"),
@@ -5550,7 +5516,7 @@ mod tests {
         (
           &[],
           &|thread, worktree| {
-            git(worktree, &["switch", "--quiet", "--detach"]);
+            worktree.git(&["switch", "--quiet", "--detach"]);
             committed(worktree);
             closed(orchestrator, thread);
           },
@@ -5571,30 +5537,23 @@ mod tests {
 
     let project = fixture.project().await;
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.create(project, "foo").await;
 
     let automation = orchestrator
       .create_automation(
         CommandId::generate(),
         spec(project, every(1)),
-        Some(thread),
+        Some(thread.id),
       )
       .unwrap();
 
-    fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await;
+    let checkout = thread.checkout().await;
 
-    orchestrator.archive_thread(thread, true).unwrap();
+    let worktree = checkout.path();
+
+    orchestrator.archive_thread(thread.id, true).unwrap();
 
     cleaned(&fixture, &[(SettingKey::DeleteUnchanged, "true")]).await;
-
-    let worktree = orchestrator.log().thread(thread).unwrap().worktree;
 
     assert!(!worktree.exists());
 
@@ -5602,23 +5561,15 @@ mod tests {
       .run_automation(CommandId::generate(), automation)
       .unwrap();
 
-    let state = fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
-      .await;
+    let run = fixture.run(run);
 
-    assert_eq!(
-      state.threads()[&thread].worktree_state,
-      WorktreeState::Ready,
-    );
+    assert!(run.completes().await.checkpoint.is_some());
 
-    assert!(state.runs()[&run].checkpoint.is_some());
+    assert_eq!(thread.thread().worktree_state, WorktreeState::Ready);
 
     assert!(worktree.exists());
 
-    orchestrator
-      .end_session(state.runs()[&run].session.unwrap())
-      .await
-      .unwrap();
+    orchestrator.end_session(run.session()).await.unwrap();
 
     cleaned(&fixture, &[]).await;
 
@@ -5630,8 +5581,8 @@ mod tests {
       orchestrator
         .effect(&Effect::CleanWorktree {
           cleanup,
-          path: worktree.clone(),
-          thread,
+          path: worktree.into(),
+          thread: thread.id,
         })
         .await
         .unwrap(),
@@ -5639,23 +5590,20 @@ mod tests {
         cleanup,
         entry: CleanupEntry {
           outcome: CleanupOutcome::Removed { bytes: 0 },
-          path: worktree.clone(),
-          thread,
+          path: worktree.into(),
+          thread: thread.id,
         },
       }],
     );
 
-    orchestrator.archive_thread(thread, false).unwrap();
+    orchestrator.archive_thread(thread.id, false).unwrap();
 
     orchestrator
-      .rewind(CommandId::generate(), run, true)
+      .rewind(CommandId::generate(), run.id, true)
       .await
       .unwrap();
 
-    assert_eq!(
-      orchestrator.log().thread(thread).unwrap().worktree_state,
-      WorktreeState::Ready,
-    );
+    assert_eq!(thread.thread().worktree_state, WorktreeState::Ready,);
 
     assert!(worktree.exists());
   }
@@ -5665,6 +5613,8 @@ mod tests {
     let fixture = Fixture::default();
 
     let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
 
     let project = fixture.project().await;
 
@@ -5691,10 +5641,12 @@ mod tests {
           &|thread, worktree| {
             committed(worktree);
 
-            git(
-              &fixture.repository,
-              &["merge", "--quiet", "--ff-only", &format!("mikage/{thread}")],
-            );
+            repository.git(&[
+              "merge",
+              "--quiet",
+              "--ff-only",
+              &format!("mikage/{thread}"),
+            ]);
           },
           Some("removed"),
           false,
@@ -5726,7 +5678,7 @@ mod tests {
         (
           &[(SettingKey::DeleteMerged, "true")],
           &|thread, worktree| {
-            git(worktree, &["switch", "--quiet", "-c", "foo"]);
+            worktree.git(&["switch", "--quiet", "-c", "foo"]);
 
             orchestrator
               .log()
@@ -5747,7 +5699,7 @@ mod tests {
     )
     .await;
 
-    git(&fixture.repository, &["rev-parse", "--verify", "foo"]);
+    repository.git(&["rev-parse", "--verify", "foo"]);
   }
 
   #[tokio::test]
@@ -5755,6 +5707,8 @@ mod tests {
     let fixture = Fixture::default();
 
     let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
 
     let project = fixture.project().await;
 
@@ -5807,14 +5761,18 @@ mod tests {
         (
           &[],
           &|thread, worktree| {
-            git(
-              worktree,
-              &["switch", "--quiet", "-c", &format!("foo/{thread}")],
-            );
-            git(
-              &fixture.repository,
-              &["branch", "--quiet", "-D", &format!("mikage/{thread}")],
-            );
+            worktree.git(&[
+              "switch",
+              "--quiet",
+              "-c",
+              &format!("foo/{thread}"),
+            ]);
+            repository.git(&[
+              "branch",
+              "--quiet",
+              "-D",
+              &format!("mikage/{thread}"),
+            ]);
             closed(orchestrator, thread);
           },
           None,
@@ -5845,7 +5803,7 @@ mod tests {
                 pending: false,
                 project,
                 title: "foo".into(),
-                worktree: worktree.to_owned(),
+                worktree: worktree.path().into(),
               })
               .unwrap();
             closed(orchestrator, thread);
@@ -5866,26 +5824,10 @@ mod tests {
       .unwrap();
   }
 
-  fn committed(worktree: &Utf8Path) {
-    std::fs::write(worktree.join("bar"), worktree.as_str()).unwrap();
-
-    git(worktree, &["add", "bar"]);
-
-    git(
-      worktree,
-      &[
-        "-c",
-        "user.name=foo",
-        "-c",
-        "user.email=foo@bar",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "--quiet",
-        "-m",
-        "foo",
-      ],
-    );
+  fn committed(checkout: &Checkout) {
+    checkout
+      .write("bar", checkout.path().as_str())
+      .commit("foo");
   }
 
   fn started(orchestrator: &Orchestrator, thread: ThreadId) {
@@ -5972,18 +5914,11 @@ mod tests {
 
     assert!(!worktree.exists());
 
-    let run = fixture.send(thread, "foo").await;
+    let thread = fixture.handle(thread);
 
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&run].state, RunState::Completed { .. })
-      })
-      .await;
+    thread.send("foo").await.completes().await;
 
-    assert_eq!(
-      state.threads()[&thread].worktree_state,
-      WorktreeState::Ready,
-    );
+    assert_eq!(thread.thread().worktree_state, WorktreeState::Ready);
 
     assert!(worktree.exists());
   }
@@ -6932,182 +6867,105 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let repository = &fixture.repository;
+    let repository = Checkout::new(&fixture.repository);
 
-    let remote = repository.with_file_name("remote");
+    let sibling = |name| fixture.repository.with_file_name(name);
 
-    let git = |dir: &Utf8Path, args: &[&str]| {
-      let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .unwrap();
-      assert!(output.status.success());
-      String::from_utf8(output.stdout)
-        .unwrap()
-        .trim_end()
-        .to_owned()
-    };
-
-    for (key, value) in [
-      ("user.name", "foo"),
-      ("user.email", "foo@bar"),
-      ("commit.gpgsign", "false"),
-    ] {
-      git(repository, &["config", key, value]);
-    }
-
-    let project = orchestrator.open_project(repository).await.unwrap();
-
-    let fixture = &fixture;
-
-    let ready = |thread| async move {
-      fixture
-        .wait(|state| !state.threads()[&thread].worktree_state.pending())
-        .await
-        .threads()[&thread]
-        .clone()
-    };
-
-    let committed = |thread| async move {
-      fixture
-        .wait(|state| {
-          !matches!(
-            state.threads()[&thread].commit,
-            Some(CommitState::Committing { .. })
-          )
-        })
-        .await
-        .threads()[&thread]
-        .clone()
-    };
-
-    let commit = |thread, message: Option<&str>, publish| {
-      orchestrator.execute(
-        None,
-        Command::Commit {
-          message: message.map(str::to_owned),
-          publish,
-          thread,
-        },
-      )
-    };
-
-    let local = orchestrator
-      .create_thread(CommandId::generate(), project, "bar", None)
-      .await
-      .unwrap();
-
-    let Thread {
-      branch, worktree, ..
-    } = ready(local).await;
-
-    assert_eq!(branch, Some(format!("mikage/{local}")));
-
-    assert_eq!(
-      commit(local, None, Publish::Push)
-        .await
-        .unwrap_err()
-        .to_string(),
-      format!("thread `{local}` has no remote to push to"),
-    );
-
-    let changes = |thread, additions| async move {
+    let diff = async |thread: ThreadHandle<'_>| {
       orchestrator
         .0
         .worktrees
-        .diff(thread, &DiffOptions::default())
+        .diff(thread.id, &DiffOptions::default())
         .await
         .unwrap();
-
-      let Thread {
-        changes,
-        uncommitted,
-        ..
-      } = orchestrator.log().thread(thread).unwrap();
-
-      assert_eq!(
-        changes,
-        [FileChange {
-          additions,
-          deletions: 0,
-          path: "foo".into(),
-        }],
-      );
-
-      uncommitted
     };
 
-    std::fs::write(worktree.join("foo"), "bar\n").unwrap();
+    let foo = |additions| {
+      [FileChange {
+        additions,
+        deletions: 0,
+        path: "foo".into(),
+      }]
+    };
 
-    assert!(changes(local, 1).await);
+    let (local, checkout) = open(&fixture, "bar").await;
 
-    std::fs::write(worktree.join("foo"), "bar\nbaz\n").unwrap();
-
-    assert!(changes(local, 2).await);
+    assert_eq!(local.thread().branch, Some(format!("mikage/{}", local.id)),);
 
     assert_eq!(
-      commit(local, Some(" baz "), Publish::Commit).await.unwrap(),
-      Response::Done
+      orchestrator
+        .execute(
+          None,
+          Command::Commit {
+            message: None,
+            publish: Publish::Push,
+            thread: local.id,
+          },
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("thread `{}` has no remote to push to", local.id),
     );
 
-    let thread = committed(local).await;
+    for (content, additions) in [("bar\n", 1), ("bar\nbaz\n", 2)] {
+      checkout.write("foo", content);
+
+      diff(local).await;
+
+      assert_eq!(local.thread().changes, foo(additions));
+
+      assert!(local.thread().uncommitted);
+    }
+
+    let thread = settled(&fixture, local, Some(" baz "), Publish::Commit).await;
 
     assert_eq!(
       thread.commit,
       Some(CommitState::Committed {
-        commit: git(&worktree, &["rev-parse", "HEAD"]),
+        commit: checkout.git(&["rev-parse", "HEAD"]),
         pushed: false,
       }),
     );
 
     assert!(!thread.uncommitted);
 
-    assert_eq!(git(&worktree, &["log", "-1", "--format=%s"]), "baz");
-
-    commit(local, None, Publish::Commit).await.unwrap();
+    assert_eq!(checkout.git(&["log", "-1", "--format=%s"]), "baz");
 
     assert_eq!(
-      committed(local).await.commit,
+      settled(&fixture, local, None, Publish::Commit).await.commit,
       Some(CommitState::Failed {
-        message: format!("no changes to commit in `{worktree}`"),
+        message: format!("no changes to commit in `{}`", checkout.path()),
       }),
     );
 
-    git(&worktree, &["rm", "-q", "--cached", "foo"]);
+    checkout.git(&["rm", "-q", "--cached", "foo"]);
 
-    assert!(changes(local, 2).await);
+    diff(local).await;
 
-    git(
-      repository.parent().unwrap(),
-      &["init", "-q", "--bare", "remote"],
-    );
+    assert_eq!(local.thread().changes, foo(2));
+
+    assert!(local.thread().uncommitted);
+
+    let remote = Checkout::new(&sibling("remote"));
+
+    repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
 
     for name in ["backup", "origin"] {
-      git(repository, &["remote", "add", name, remote.as_str()]);
+      repository.git(&["remote", "add", name, remote.path().as_str()]);
     }
 
-    let pushed = orchestrator
-      .create_thread(CommandId::generate(), project, "qux", None)
-      .await
-      .unwrap();
+    let (pushed, checkout) = open(&fixture, "qux").await;
 
-    let Thread {
-      remote: origin,
-      worktree,
-      ..
-    } = ready(pushed).await;
+    let branch = format!("mikage/{}", pushed.id);
 
-    assert_eq!(origin.as_deref(), Some("origin"));
+    assert_eq!(pushed.thread().remote.as_deref(), Some("origin"));
 
-    std::fs::write(worktree.join("bar"), "bar\n").unwrap();
+    checkout.write("bar", "bar\n");
 
-    commit(pushed, None, Publish::Push).await.unwrap();
+    let thread = settled(&fixture, pushed, None, Publish::Push).await;
 
-    let thread = committed(pushed).await;
-
-    let head = git(&worktree, &["rev-parse", "HEAD"]);
+    let head = checkout.git(&["rev-parse", "HEAD"]);
 
     assert_eq!(
       thread.commit,
@@ -7117,41 +6975,21 @@ mod tests {
       }),
     );
 
-    assert_eq!(
-      git(&remote, &["rev-parse", &format!("mikage/{pushed}")]),
-      head
-    );
+    assert_eq!(remote.git(&["rev-parse", &branch]), head);
 
-    assert_eq!(git(&worktree, &["log", "-1", "--format=%s"]), "Foo bar");
+    assert_eq!(checkout.git(&["log", "-1", "--format=%s"]), "Foo bar");
 
-    let nowhere = repository.with_file_name("nowhere");
+    let nowhere = sibling("nowhere");
 
-    git(
-      repository,
-      &["remote", "set-url", "origin", nowhere.as_str()],
-    );
+    repository.git(&["remote", "set-url", "origin", nowhere.as_str()]);
 
-    std::fs::write(worktree.join("bar"), "baz\n").unwrap();
+    checkout.write("bar", "baz\n");
 
-    orchestrator
-      .0
-      .worktrees
-      .diff(pushed, &DiffOptions::default())
-      .await
-      .unwrap();
+    diff(pushed).await;
 
-    assert_eq!(
-      orchestrator.log().thread(local).unwrap().changes,
-      [FileChange {
-        additions: 2,
-        deletions: 0,
-        path: "foo".into(),
-      }],
-    );
+    assert_eq!(local.thread().changes, foo(2));
 
-    commit(pushed, None, Publish::Push).await.unwrap();
-
-    let thread = committed(pushed).await;
+    let thread = settled(&fixture, pushed, None, Publish::Push).await;
 
     assert_eq!(
       thread.commit,
@@ -7168,27 +7006,21 @@ mod tests {
 
     assert!(!thread.uncommitted);
 
-    git(
-      repository,
-      &["remote", "set-url", "origin", remote.as_str()],
-    );
+    repository.git(&["remote", "set-url", "origin", remote.path().as_str()]);
 
-    commit(pushed, None, Publish::Push).await.unwrap();
+    let thread = settled(&fixture, pushed, None, Publish::Push).await;
 
-    let head = git(&worktree, &["rev-parse", "HEAD"]);
+    let head = checkout.git(&["rev-parse", "HEAD"]);
 
     assert_eq!(
-      committed(pushed).await.commit,
+      thread.commit,
       Some(CommitState::Committed {
         commit: head.clone(),
         pushed: true,
       }),
     );
 
-    assert_eq!(
-      git(&remote, &["rev-parse", &format!("mikage/{pushed}")]),
-      head,
-    );
+    assert_eq!(remote.git(&["rev-parse", &branch]), head);
   }
 
   #[tokio::test]
@@ -8984,27 +8816,11 @@ mod tests {
 
         let (data, repository) = (root.join("data"), root.join("repository"));
 
-        git(&root, &["init", "--quiet", "repository"]);
-
-        for (key, value) in [
-          ("user.name", "foo"),
-          ("user.email", "foo@bar"),
-          ("commit.gpgsign", "false"),
-        ] {
-          git(&repository, &["config", key, value]);
-        }
-
-        std::fs::write(repository.join(".git/info/exclude"), "baz").unwrap();
-
-        std::fs::write(
-          repository.join("mikage.toml"),
-          "setup = [\"touch baz\"]",
-        )
-        .unwrap();
-
-        git(&repository, &["add", "mikage.toml"]);
-
-        committed(&repository);
+        Checkout::init(&repository)
+          .identify()
+          .write(".git/info/exclude", "baz")
+          .write("mikage.toml", "setup = [\"touch baz\"]")
+          .commit("foo");
 
         let (thread, finished) = block_on(async {
           let orchestrator = open(&data);
@@ -9126,16 +8942,9 @@ mod tests {
   fn crash_commit() {
     crashing(
       |orchestrator, thread| async move {
-        std::fs::write(
-          orchestrator
-            .log()
-            .thread(thread)
-            .unwrap()
-            .worktree
-            .join("foo"),
-          "bar",
-        )
-        .unwrap();
+        let worktree = orchestrator.log().thread(thread).unwrap().worktree;
+
+        Checkout::new(&worktree).write("foo", "bar");
 
         orchestrator
           .commit_changes(
@@ -9157,11 +8966,13 @@ mod tests {
           commit, worktree, ..
         } = &state.threads()[&thread];
 
+        let checkout = Checkout::new(worktree);
+
         assert_eq!(
           *commit,
-          (git(worktree, &["log", "--format=%s"]) == "bar\nfoo").then(|| {
+          (checkout.git(&["log", "--format=%s"]) == "bar\nfoo").then(|| {
             CommitState::Committed {
-              commit: git(worktree, &["rev-parse", "HEAD"]),
+              commit: checkout.git(&["rev-parse", "HEAD"]),
               pushed: false,
             }
           }),
@@ -10020,47 +9831,15 @@ mod tests {
       .await;
   }
 
-  fn git(dir: &Utf8Path, args: &[&str]) -> String {
-    let output = std::process::Command::new("git")
-      .arg("-C")
-      .arg(dir)
-      .args(args)
-      .output()
-      .unwrap();
+  async fn open<'a>(
+    fixture: &'a Fixture,
+    title: &str,
+  ) -> (ThreadHandle<'a>, Checkout) {
+    Checkout::new(&fixture.repository).identify();
 
-    assert!(output.status.success(), "{output:?}");
+    let thread = fixture.create(fixture.project().await, title).await;
 
-    String::from_utf8(output.stdout)
-      .unwrap()
-      .trim_end()
-      .to_owned()
-  }
-
-  async fn open(fixture: &Fixture, title: &str) -> (ThreadId, Thread) {
-    for (key, value) in [
-      ("user.name", "foo"),
-      ("user.email", "foo@bar"),
-      ("commit.gpgsign", "false"),
-    ] {
-      git(&fixture.repository, &["config", key, value]);
-    }
-
-    let orchestrator = &fixture.orchestrator;
-
-    let project = fixture.project().await;
-
-    let id = orchestrator
-      .create_thread(CommandId::generate(), project, title, None)
-      .await
-      .unwrap();
-
-    let thread = fixture
-      .wait(|state| !state.threads()[&id].worktree_state.pending())
-      .await
-      .threads()[&id]
-      .clone();
-
-    (id, thread)
+    (thread, thread.checkout().await)
   }
 
   fn phases(fixture: &Fixture) -> Vec<CommitPhase> {
@@ -10079,53 +9858,51 @@ mod tests {
 
   async fn settled(
     fixture: &Fixture,
-    id: ThreadId,
-    command: Command,
+    thread: ThreadHandle<'_>,
+    message: Option<&str>,
+    publish: Publish,
   ) -> Thread {
-    fixture.orchestrator.execute(None, command).await.unwrap();
+    fixture
+      .orchestrator
+      .execute(
+        None,
+        Command::Commit {
+          message: message.map(str::to_owned),
+          publish,
+          thread: thread.id,
+        },
+      )
+      .await
+      .unwrap();
 
     fixture
       .wait(|state| {
         !matches!(
-          state.threads()[&id].commit,
+          state.threads()[&thread.id].commit,
           Some(CommitState::Committing { .. })
         )
       })
-      .await
-      .threads()[&id]
-      .clone()
+      .await;
+
+    thread.thread()
   }
 
   #[tokio::test]
   async fn commit_message() {
     let fixture = Fixture::default();
 
-    let (id, thread) = open(&fixture, "bar").await;
+    let (thread, checkout) = open(&fixture, "bar").await;
 
-    let commit = |path: &'static str, contents: &'static str| {
-      std::fs::write(thread.worktree.join(path), contents).unwrap();
+    for (path, content, expected) in [
+      ("foo", "fail\n", "bar"),
+      ("bar", "baz\n", "Foo bar\n\n- baz"),
+    ] {
+      checkout.write(path, content);
 
-      settled(
-        &fixture,
-        id,
-        Command::Commit {
-          message: None,
-          publish: Publish::Commit,
-          thread: id,
-        },
-      )
-    };
+      settled(&fixture, thread, None, Publish::Commit).await;
 
-    commit("foo", "fail\n").await;
-
-    assert_eq!(git(&thread.worktree, &["log", "-1", "--format=%B"]), "bar");
-
-    commit("bar", "baz\n").await;
-
-    assert_eq!(
-      git(&thread.worktree, &["log", "-1", "--format=%B"]),
-      "Foo bar\n\n- baz",
-    );
+      assert_eq!(checkout.git(&["log", "-1", "--format=%B"]), expected);
+    }
 
     assert_eq!(
       phases(&fixture),
@@ -10149,12 +9926,9 @@ mod tests {
       Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fake-gh.sh"),
     );
 
-    let repository = &fixture.repository;
+    let repository = Checkout::new(&fixture.repository);
 
-    git(
-      repository,
-      &["remote", "add", "origin", "https://github.com/foo/bar"],
-    );
+    repository.git(&["remote", "add", "origin", "https://github.com/foo/bar"]);
 
     for (key, value) in [
       ("remote.origin.pushurl", "ssh://foo/bar"),
@@ -10164,35 +9938,29 @@ mod tests {
         "while kill -0 $PPID 2>/dev/null; do sleep 0.1; done; :",
       ),
     ] {
-      git(repository, &["config", key, value]);
+      repository.git(&["config", key, value]);
     }
 
-    std::fs::write(repository.join(".git/gh-hang"), "").unwrap();
+    repository.write(".git/gh-hang", "");
 
-    let (id, thread) = open(&fixture, "foo").await;
+    let (thread, checkout) = open(&fixture, "foo").await;
 
-    std::fs::write(thread.worktree.join("foo"), "bar\n").unwrap();
+    checkout.write("foo", "bar\n");
 
-    for (command, expected) in [
+    for (message, publish, expected) in [
       (
-        Command::Commit {
-          message: None,
-          publish: Publish::PullRequest,
-          thread: id,
-        },
+        None,
+        Publish::PullRequest,
         "`gh auth status` did not finish within 100ms",
       ),
       (
-        Command::Commit {
-          message: Some("foo".into()),
-          publish: Publish::Push,
-          thread: id,
-        },
+        Some("foo"),
+        Publish::Push,
         "`git push` did not finish within 100ms",
       ),
     ] {
       assert_eq!(
-        settled(&fixture, id, command).await.commit,
+        settled(&fixture, thread, message, publish).await.commit,
         Some(CommitState::Failed {
           message: expected.into(),
         }),
@@ -10210,59 +9978,49 @@ mod tests {
 
     let (local, _) = open(&fixture, "foo").await;
 
-    let open_pull_request = |thread| Command::Commit {
-      message: None,
-      publish: Publish::PullRequest,
-      thread,
-    };
-
     assert_eq!(
       fixture
         .orchestrator
-        .execute(None, open_pull_request(local))
+        .execute(
+          None,
+          Command::Commit {
+            message: None,
+            publish: Publish::PullRequest,
+            thread: local.id,
+          },
+        )
         .await
         .unwrap_err()
         .to_string(),
       r#"Add an "origin" remote before creating a pull request."#,
     );
 
-    let repository = &fixture.repository;
+    let repository = Checkout::new(&fixture.repository);
 
-    let remote = repository.with_file_name("remote");
+    let remote = Checkout::new(&fixture.repository.with_file_name("remote"));
 
-    git(
-      repository.parent().unwrap(),
-      &["init", "-q", "--bare", "remote"],
-    );
+    repository.git(&["init", "-q", "--bare", remote.path().as_str()]);
 
-    git(
-      repository,
-      &["remote", "add", "origin", "https://github.com/foo/bar.git"],
-    );
+    repository.git(&[
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/foo/bar.git",
+    ]);
 
-    git(
-      repository,
-      &["config", "remote.origin.pushurl", remote.as_str()],
-    );
+    repository.git(&[
+      "config",
+      "remote.origin.pushurl",
+      remote.path().as_str(),
+    ]);
 
-    let (id, thread) = open(&fixture, "bar").await;
+    let (thread, checkout) = open(&fixture, "bar").await;
 
-    std::fs::write(thread.worktree.join("foo"), "bar\n").unwrap();
+    let publish = || settled(&fixture, thread, None, Publish::PullRequest);
 
-    fixture
-      .orchestrator
-      .execute(
-        None,
-        Command::Send {
-          attachments: Vec::new(),
-          harness: Some("foo".parse().unwrap()),
-          interrupt: false,
-          text: "baz".parse().unwrap(),
-          thread: id,
-        },
-      )
-      .await
-      .unwrap();
+    checkout.write("foo", "bar\n");
+
+    thread.send("baz").await;
 
     let pull_request = PullRequest {
       number: 1,
@@ -10271,29 +10029,31 @@ mod tests {
     };
 
     for _ in 0..2 {
-      let thread = settled(&fixture, id, open_pull_request(id)).await;
+      let published = publish().await;
 
-      assert_eq!(thread.pull_request, Some(pull_request.clone()));
+      assert_eq!(published.pull_request, Some(pull_request.clone()));
 
       assert_eq!(
-        thread.commit,
+        published.commit,
         Some(CommitState::Committed {
-          commit: git(&thread.worktree, &["rev-parse", "HEAD"]),
+          commit: checkout.git(&["rev-parse", "HEAD"]),
           pushed: true,
         }),
       );
     }
 
     assert_eq!(
-      git(
-        &remote,
-        &["log", "-1", "--format=%s", &format!("mikage/{id}")]
-      ),
+      remote.git(&[
+        "log",
+        "-1",
+        "--format=%s",
+        &format!("mikage/{}", thread.id)
+      ]),
       "Foo bar",
     );
 
     assert_eq!(
-      std::fs::read_to_string(repository.join(".git/gh.log")).unwrap(),
+      repository.read(".git/gh.log"),
       indoc::indoc! {"
         auth status --hostname github.com
         pr view --json number,state,title,url
@@ -10320,12 +10080,12 @@ mod tests {
       ],
     );
 
-    let offline = repository.join(".git/gh-offline");
+    let offline = repository.path().join(".git/gh-offline");
 
     std::fs::write(&offline, "").unwrap();
 
     assert_eq!(
-      settled(&fixture, id, open_pull_request(id)).await.commit,
+      publish().await.commit,
       Some(CommitState::Failed {
         message: "`gh pr view --json number,state,title,url` failed: error \
                   connecting to api.github.com"
@@ -10357,14 +10117,14 @@ mod tests {
          package manager (for example `brew install gh`).",
       ),
     ] {
-      git(repository, &["remote", "set-url", "origin", url]);
+      repository.git(&["remote", "set-url", "origin", url]);
 
       fixture
         .orchestrator
         .use_gh(Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join(gh));
 
       assert_eq!(
-        settled(&fixture, id, open_pull_request(id)).await.commit,
+        publish().await.commit,
         Some(CommitState::Failed {
           message: expected.into(),
         }),
