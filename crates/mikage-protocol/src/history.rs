@@ -24,7 +24,11 @@ impl History {
     let approval = ApprovalId::generate();
 
     Self { approval, ..self }.event(|history| Event::ApprovalRequested {
-      detail: ToolDetail::default(),
+      detail: ToolDetail {
+        input: Some("foo".into()),
+        kind: ToolKind::Execute,
+        ..ToolDetail::default()
+      },
       id: approval,
       input: false,
       options: vec![ApprovalOption {
@@ -86,29 +90,34 @@ impl History {
 
   #[track_caller]
   pub fn delegates(self, title: &str, prompt: &str) -> Self {
-    let (parent, run, task) =
-      (self.thread, RunId::generate(), TaskId::generate());
+    let (parent, task) = (self.thread, TaskId::generate());
 
     Self {
-      run,
       task,
       ..self.child(title)
     }
-    .event(|history| Event::RunQueued {
-      attachments: Vec::new(),
-      id: run,
-      origin: Origin::Task { task },
-      prompt: prompt.into(),
-      steer: false,
-      thread: history.thread,
-    })
+    .enqueues(Origin::Task { task }, prompt, false)
     .event(|history| Event::TaskCreated {
       child: history.thread,
       id: task,
       parent,
-      parent_run: None,
-      run,
+      parent_run: history.state.running(parent).map(|(id, _)| id),
+      run: history.run,
       title: title.into(),
+    })
+  }
+
+  #[track_caller]
+  pub fn enqueues(self, origin: Origin, prompt: &str, steer: bool) -> Self {
+    let run = RunId::generate();
+
+    Self { run, ..self }.event(|history| Event::RunQueued {
+      attachments: vec!["/foo".parse().unwrap()],
+      id: run,
+      origin,
+      prompt: prompt.into(),
+      steer,
+      thread: history.thread,
     })
   }
 
@@ -128,12 +137,25 @@ impl History {
   }
 
   #[track_caller]
+  pub fn events(mut self, events: impl IntoIterator<Item = Event>) -> Self {
+    for event in events {
+      self = self.event(|_| event);
+    }
+
+    self
+  }
+
+  #[track_caller]
   pub fn fails(self, message: &str, text: &str) -> Self {
     self.event(|history| Event::RunFailed {
       id: history.run,
       message: message.into(),
       transcript: vec![Item::Message { text: text.into() }].into(),
     })
+  }
+
+  pub fn on(self, thread: ThreadId) -> Self {
+    Self { thread, ..self }
   }
 
   #[track_caller]
@@ -149,25 +171,16 @@ impl History {
 
   #[track_caller]
   pub fn queues(self, prompt: &str) -> Self {
-    let run = RunId::generate();
-
-    Self { run, ..self }.event(|history| Event::RunQueued {
-      attachments: Vec::new(),
-      id: run,
-      origin: Origin::User,
-      prompt: prompt.into(),
-      steer: false,
-      thread: history.thread,
-    })
+    self.enqueues(Origin::User, prompt, false)
   }
 
   #[track_caller]
   pub fn rejects(
-    self,
+    &self,
     event: impl FnOnce(&Self) -> Event,
     expected: &str,
-  ) -> Self {
-    let event = event(&self);
+  ) -> &Self {
+    let event = event(self);
 
     let mut state = self.state.clone();
 
@@ -195,10 +208,10 @@ impl History {
     let session = SessionId::generate();
 
     Self { session, ..self }.event(|history| Event::SessionStarted {
-      capabilities: Capabilities::default(),
+      capabilities: [Capability::Steer].into_iter().collect(),
       harness: "foo".parse().unwrap(),
       id: session,
-      native: None,
+      native: Some("bar".into()),
       thread: history.thread,
     })
   }
@@ -227,6 +240,11 @@ impl History {
 
   pub fn state(&self) -> &State {
     &self.state
+  }
+
+  #[track_caller]
+  pub fn steers(self, prompt: &str) -> Self {
+    self.enqueues(Origin::User, prompt, true)
   }
 
   #[track_caller]
