@@ -29,7 +29,7 @@ readable before the log opens stays in a file or a flag.
 | Keybindings | none yet | log, `keybindings` (command id to chord) | C6 |
 | Harnesses | log, `harness.NAME.*` over the built-ins; secret env values in `DATA/secrets.json` (0600) | log, global | C7, done |
 | Model favourites and hidden models | log | `harness.NAME.favorites`, `harness.NAME.hidden` (global) | done |
-| `.mikage.toml` setup commands | repo file | stays a repo file, read as a layer below the project | later |
+| `mikage.toml` setup commands | repo file | stays a repo file, read as a layer below the project | later |
 | Sidebar and inspector widths and visibility, sidebar project scope (`project-scope`), per-thread diff scopes, drafts | app config dir | stay on the device | none |
 | `--data` (`MIKAGE_DATA`), `serve --address` and `--server` (`MIKAGE_ADDRESS`), `--mcp-address`, `DATA/token` | flags with environment fallbacks, and files | stay flags; read-only startup keys in the schema | later |
 | `MIKAGE_*` environment variables | env | stay env: process plumbing and test seams | none |
@@ -66,7 +66,7 @@ change (invariant 2) and the app, server and demo share it (invariant 3).
 - **`Scope`** is `global` or `project:ID` today. `device:ID` arrives in
   C3 and `thread:ID` in C9; both are new variants of a string, not new
   stored shapes.
-- **Resolution**, most specific first: thread, project, `.mikage.toml`,
+- **Resolution**, most specific first: thread, project, `mikage.toml`,
   device, global, then the definition's default.
   `Settings::resolve(scope, key)` returns the value and the scope it came
   from (`None` for the default), which drives the "Overridden for this

@@ -118,7 +118,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `missing` **Add project: clone and create** (common). See **Add project: sources**.
 - `missing` **Drop folders to add projects** (common). No drop target. Design §9.22 planned "or drop a folder anywhere" on the empty state but it is not built (empty_state.rs).
 - `partial` **Project context menu** (common). Secondary click on a `project-ID` header opens `New thread`, `Copy path` and `Remove project…` (sidebar.rs, `view.rs::nav`, flows `app.project.remove`). Pin project and Project settings are left out: mikage has neither project pinning nor project settings.
-- `missing` **Project settings page** (core). The settings dialog has only General and Appearance (pane.rs). Per-project setup is only `.mikage.toml` in the repository (flows `worktree.setup`).
+- `missing` **Project settings page** (core). The settings dialog has only General and Appearance (pane.rs). Per-project setup is only `mikage.toml` in the repository (flows `worktree.setup`).
 - `partial` **Remove project** (core). `Remove project…` in the project menu and the palette open a confirm naming the thread count; confirming deletes the project's threads, their worktrees (those with uncommitted changes are kept) and its automations, drops its settings overrides and leaves the folder on disk (flows `project.remove`, `app.project.remove`, `cli.project`, `mcp.remove_project`). Departure: like `thread.delete`, removal is refused while one of its threads is running instead of cancelling the run. Missing: a stale-list guard (the expected thread ids).
 - `missing` **Projects settings list** (common). No project list in settings.
 - `missing` **Pin project** (niche). No project pin.
@@ -571,7 +571,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **Worktree setup card (progress UI)** (core). `worktree-notice` strip above the composer reads "Creating worktree", "Setting up COMMAND" or "Worktree setup failed" + message (composer.rs); states `adding`/`setup`/`ready`/`failed` (worktree_state.rs). Missing: staged timeline card with per-stage status and timings, output tail, Details/Open terminal/Work locally/Cancel buttons, collapsed summary after the run, "Preparing worktree" send-button state.
 - `missing` **Cancel / Work locally during setup** (common). No cancel; a pending worktree can only fail.
 - `missing` **Retry workspace preparation** (niche). Setup failures are not retried and leave the thread `failed` (`worktree.setup`); `app.retry` re-sends but the worktree stays failed.
-- `partial` **Setup scripts on worktree creation (runOnWorktreeCreate, async)** (core). `.mikage.toml` `setup = [...]` runs each command with `sh -c` in the worktree with `MIKAGE_ROOT`/`MIKAGE_WORKTREE`, blocking the agent; failure fails the worktree with the last 20 lines (setup_command.rs, orchestrator.rs, `worktree.setup`). Missing: async mode (agent starts while setup runs), running in a visible terminal, settle scripts, a project-actions editor.
+- `partial` **Setup scripts on worktree creation (runOnWorktreeCreate, async)** (core). `mikage.toml` `setup = [...]` runs each command with `sh -c` in the worktree with `MIKAGE_ROOT`/`MIKAGE_WORKTREE`, blocking the agent; failure fails the worktree with the last 20 lines (setup_command.rs, orchestrator.rs, `worktree.setup`). Missing: async mode (agent starts while setup runs), running in a visible terminal, settle scripts, a project-actions editor.
 - `missing` **Custom worktree layout (worktreeLayout create/remove)** (niche). Not supported.
 - `missing` **Layout command approval dialog** (niche). Not supported.
 - `missing` **Project Worktree layout settings** (niche). Not supported.
@@ -828,7 +828,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Environment row ("Run on")** (core). mikage has one server per machine and no environment choice (AGENTS.md: `mikage serve` runs harnesses in git worktrees on its host).
 - `partial` **Checkout / worktree row** (core). `details-worktree` shows the worktree folder name and reveals it in Finder (crates/mikage-ui/src/component/details.rs). Missing: label "Current worktree"/"Local checkout", the Workspace menu (local vs new vs previous worktree), lock once started, full-path tooltip, ⇧⌘X. Every thread gets its own worktree (flow `thread.create`); `Workspace::Shared` exists only for delegated tasks (crates/mikage-protocol/src/workspace.rs).
 - `partial` **Open in editor row** (core). split row `details-editor` "Open in NAME" plus `details-editors` chooser that only sets the preference (details.rs; flow `app.details`). Missing: editor icons, ⌘O hint, "No installed editors found" (the row disappears instead), "Opened in NAME" announcement.
-- `missing` **Project scripts row** (core). no project scripts (only `.mikage.toml` setup commands, flow `worktree.setup`).
+- `missing` **Project scripts row** (core). no project scripts (only `mikage.toml` setup commands, flow `worktree.setup`).
 - `partial` **Branch row** (core). `details-branch` shows `mikage/ID` and copies it on click (details.rs). No ref picker, switching, creating refs, PR checkout.
 - `missing` **Linked pull request rows** (core). no git-host integration.
 - `missing` **Linked issue rows** (common). no issue trackers (issue trackers come after GitHub, see the [roadmap](roadmap.md#deliberately-last)).
@@ -1001,8 +1001,8 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Project actions control** (core). no named project scripts.
 - `missing` **Add/Edit Action dialog** (core). none.
 - `missing` **Running a script** (core). none.
-- `partial` **Setup and settle scripts** (common). `.mikage.toml` `setup = [...]` runs with `sh -c` in each new worktree with `MIKAGE_ROOT`/`MIKAGE_WORKTREE`, before the worktree is ready, failing it on error (flow `worktree.setup`; crates/mikage-orchestration/src/setup_command.rs). Missing: settle scripts, stop-on-settle, async (agent in parallel), running in a visible terminal.
-- `partial` **Project file scripts import** (common). `.mikage.toml` is mikage's project file but holds only `setup` (project_file.rs).
+- `partial` **Setup and settle scripts** (common). `mikage.toml` `setup = [...]` runs with `sh -c` in each new worktree with `MIKAGE_ROOT`/`MIKAGE_WORKTREE`, before the worktree is ready, failing it on error (flow `worktree.setup`; crates/mikage-orchestration/src/setup_command.rs). Missing: settle scripts, stop-on-settle, async (agent in parallel), running in a visible terminal.
+- `partial` **Project file scripts import** (common). `mikage.toml` is mikage's project file but holds only `setup` (project_file.rs).
 - `missing` **Project actions settings** (common). Settings has General and Appearance only.
 - `missing` **Local server discovery** (core). no port scanning.
 - `missing` **Servers list** (core). none.
@@ -1120,8 +1120,8 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Project page** (core). Projects are named after the repository directory and cannot be renamed, pinned, archived or given per-project defaults (`project.open`; no project command beyond `OpenProject` in `crates/mikage-protocol/src/command.rs`).
 - `missing` **Project icon picker** (common). Projects show an automatic monogram chip only.
 - `partial` **Remove project** (core). See **Remove project** under Projects.
-- `missing` **Project actions (scripts)** (core). Only `.mikage.toml` `setup` commands, which run once when a worktree is created (`worktree.setup`, `crates/mikage-orchestration/src/setup_command.rs`). No named actions, top-bar runner, keybindings, preview URL, run-on-settle or stop-on-settle.
-- `partial` **<cli>.json project file** (core). `.mikage.toml` at the worktree root with `setup = [...]` only, rejecting unknown fields (`crates/mikage-orchestration/src/project_file.rs`, `worktree.setup`); a parse error fails the worktree. Missing: icon path, default workspace, submodules, sparse patterns, ignored repositories, worktree layout commands, scripts, and "Inherited from the repository's file" in settings.
+- `missing` **Project actions (scripts)** (core). Only `mikage.toml` `setup` commands, which run once when a worktree is created (`worktree.setup`, `crates/mikage-orchestration/src/setup_command.rs`). No named actions, top-bar runner, keybindings, preview URL, run-on-settle or stop-on-settle.
+- `partial` **<cli>.json project file** (core). `mikage.toml` at the worktree root with `setup = [...]` only, rejecting unknown fields (`crates/mikage-orchestration/src/project_file.rs`, `worktree.setup`); a parse error fails the worktree. Missing: icon path, default workspace, submodules, sparse patterns, ignored repositories, worktree layout commands, scripts, and "Inherited from the repository's file" in settings.
 - `missing` **Import actions from <cli>.json** (common). No actions to import into.
 
 ### Source control & issues

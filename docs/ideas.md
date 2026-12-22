@@ -166,7 +166,7 @@ the child's worktree with a timeout, reusing `SetupCommand`, and
 appends `Event::CheckFinished { attempt, output, passed, task }` with the output
 tail. On failure the orchestrator queues a run on the child with `Origin::Task`
 and a `<check_failed>` block; after the last attempt, `TaskEnded { state: Failed
-}`. A project-wide `check` in `.mikage.toml` gives user threads the same "done
+}`. A project-wide `check` in `mikage.toml` gives user threads the same "done
 means green" loop. The task row shows "Check 2/3 · failing" with the output
 folded under it.
 
@@ -289,7 +289,7 @@ thread in one State, and an in-process file watcher per worktree is cheap.
 Edit, Delete and Move tool calls. A `notify` watcher in mikage-orchestration
 attributes edits with no reported location to whichever thread is running an
 Execute tool call in that worktree. A second writer appends `Event::Collision {
-path, threads }`. Policy in `.mikage.toml`: warn, message (send_message both
+path, threads }`. Policy in `mikage.toml`: warn, message (send_message both
 agents who else is editing) or hold (decline the later agent's pending approval
 with an explanation). A `claims` tool lets agents check before editing. Sidebar
 rows get a blush mark and the header says `Also editing: <thread>`.
@@ -397,7 +397,7 @@ month.
 the history is a local log, so a backtest is a fold: deterministic, offline and
 fast. Approvals carry tool detail, so rules can match commands and paths.
 
-**Build.** `[[rule]]` tables in `.mikage.toml` with `on` (an event type), `when`
+**Build.** `[[rule]]` tables in `mikage.toml` with `on` (an event type), `when`
 (tool kind, input regex, path glob, harness, changes) and `then` (select an
 option, decline, send a prompt, message a thread). A `RuleReactor` in
 mikage-orchestration next to the task reactor, with `Origin::Rule { name }` on
