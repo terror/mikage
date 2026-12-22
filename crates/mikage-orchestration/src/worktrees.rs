@@ -14,7 +14,7 @@ impl Worktrees {
 
   const DIRECTORY: &str = "worktrees";
 
-  pub(crate) async fn add(
+  async fn add(
     &self,
     repository: &Repository,
     branch: &str,
@@ -117,6 +117,31 @@ impl Worktrees {
     }
   }
 
+  pub(crate) async fn ensure(&self, id: ThreadId) -> Result<Thread> {
+    let thread = self.log.thread(id)?;
+
+    match thread.worktree_state {
+      WorktreeState::Failed { .. } | WorktreeState::Ready => {}
+      WorktreeState::Adding
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. } => {
+        let events = self
+          .prepare(id, &thread, thread.base.as_deref(), None)
+          .await?;
+
+        self.log.commit(|_| Ok(Commit::new().events(events)))?;
+      }
+    }
+
+    let thread = self.log.thread(id)?;
+
+    if let WorktreeState::Failed { message } = thread.worktree_state {
+      return error::WorktreeFailed { id, message }.fail();
+    }
+
+    Ok(thread)
+  }
+
   pub(crate) async fn forget(
     repository: &Repository,
     thread: ThreadId,
@@ -194,6 +219,93 @@ impl Worktrees {
     self.root.join(thread.to_string())
   }
 
+  pub(crate) async fn prepare(
+    &self,
+    id: ThreadId,
+    thread: &Thread,
+    base: Option<&str>,
+    checkpoint: Option<&str>,
+  ) -> Result<Vec<Event>> {
+    let root = self.log.project(thread.project)?.root;
+
+    let repository = Repository::open(&root).await?;
+
+    let parent = match thread.parent {
+      Some(parent) => Some(self.log.thread(parent)?.worktree)
+        .filter(|parent| *parent != thread.worktree),
+      None => None,
+    };
+
+    let branch = thread
+      .branch
+      .clone()
+      .or_else(|| {
+        self
+          .log
+          .read()
+          .threads()
+          .values()
+          .filter(|other| other.worktree == thread.worktree)
+          .find_map(|other| other.branch.clone())
+      })
+      .unwrap_or_else(|| Self::branch(id));
+
+    let fresh = self
+      .add(
+        &repository,
+        &branch,
+        &thread.worktree,
+        base,
+        parent.as_deref(),
+      )
+      .await?;
+
+    if let Some(checkpoint) = checkpoint {
+      Repository::restore(&self.lease(id).await?, checkpoint).await?;
+    }
+
+    let unprepared =
+      fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. });
+
+    let prepared = if unprepared {
+      self.setup(id, &thread.worktree, &root).await
+    } else {
+      Ok(())
+    };
+
+    if fresh {
+      repository.unlock_worktree(&thread.worktree).await?;
+    }
+
+    if let Err(error) = prepared {
+      return Ok(vec![Event::WorktreeFailed {
+        message: ErrorChain(&error).to_string(),
+        thread: id,
+      }]);
+    }
+
+    let head = Repository::head(&thread.worktree).await?;
+
+    let mut events = vec![Event::WorktreeAdded {
+      base: Some(base.map_or_else(|| head.clone(), Into::into)),
+      branch: Repository::branch(&thread.worktree).await?,
+      remote: repository.remote().await?,
+      thread: id,
+    }];
+
+    if checkpoint.is_some() {
+      let snapshot = Repository::snapshot(&thread.worktree, &head).await?;
+
+      events.push(Event::WorktreeChanged {
+        files: snapshot.changes,
+        thread: id,
+        uncommitted: snapshot.dirty,
+      });
+    }
+
+    Ok(events)
+  }
+
   pub(crate) async fn released(&self, worktree: &Utf8Path) {
     self
       .leases
@@ -216,6 +328,32 @@ impl Worktrees {
       eprintln!(
         "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
       );
+    }
+
+    Ok(())
+  }
+
+  async fn setup(
+    &self,
+    thread: ThreadId,
+    worktree: &Utf8Path,
+    root: &Utf8Path,
+  ) -> Result {
+    let file = ProjectFile::load(worktree).await?;
+
+    for path in file.clone {
+      if let Err(error) = path.clone_into(worktree, root).await {
+        eprintln!("error: {}", ErrorChain(&error));
+      }
+    }
+
+    for command in file.setup {
+      self.log.append(Event::WorktreeSetup {
+        command: command.0.clone(),
+        thread,
+      })?;
+
+      command.run(worktree, root).await?;
     }
 
     Ok(())
