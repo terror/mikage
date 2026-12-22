@@ -8603,6 +8603,111 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn remove_waits_for_setup() {
+    let fixture = Fixture::default();
+
+    let worktrees = &fixture.orchestrator.0.worktrees;
+
+    let thread = fixture.start().await;
+
+    let checkout = thread.checkout().await;
+
+    let worktree = checkout.path();
+
+    let repository = Repository::open(&fixture.repository).await.unwrap();
+
+    let reserved = worktrees.reserve(worktree).await;
+
+    let mut removal =
+      std::pin::pin!(worktrees.remove(&repository, thread.id, worktree));
+
+    tokio::select! {
+      biased;
+      _ = &mut removal => panic!("removed a reserved worktree"),
+      () = std::future::ready(()) => {}
+    }
+
+    assert!(!worktrees.leased(worktree));
+
+    drop(reserved);
+
+    removal.await.unwrap();
+
+    assert!(!worktree.exists());
+  }
+
+  #[tokio::test]
+  async fn setup_of_a_shared_worktree() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let gate = fixture.repository.join("bar");
+
+    assert!(
+      std::process::Command::new("mkfifo")
+        .arg(&gate)
+        .status()
+        .unwrap()
+        .success()
+    );
+
+    let parent = fixture.start().await;
+
+    parent.send("foo").await.completes().await;
+
+    parent
+      .checkout()
+      .await
+      .write(
+        "mikage.toml",
+        r#"setup = ["echo foo >> $MIKAGE_ROOT/baz; cat $MIKAGE_ROOT/bar"]"#,
+      )
+      .commit("foo");
+
+    let (_, child, run) = parent.delegate("bar").await.unwrap();
+
+    run.completes().await;
+
+    child.close().await;
+
+    parent.close().await;
+
+    let reopen = |thread: ThreadHandle<'_>| {
+      orchestrator
+        .reopen_thread(CommandId::generate(), thread.id)
+        .unwrap();
+    };
+
+    reopen(parent);
+
+    fixture
+      .wait(|state| {
+        matches!(
+          state.threads()[&parent.id].worktree_state,
+          WorktreeState::Setup { command: Some(_) },
+        )
+      })
+      .await;
+
+    reopen(child);
+
+    tokio::task::spawn_blocking(move || std::fs::write(gate, ""))
+      .await
+      .unwrap()
+      .unwrap();
+
+    parent.becomes(WorktreeState::Ready).await;
+
+    child.becomes(WorktreeState::Ready).await;
+
+    assert_eq!(
+      std::fs::read_to_string(fixture.repository.join("baz")).unwrap(),
+      "foo\n",
+    );
+  }
+
+  #[tokio::test]
   async fn setup_runs_again() {
     let fixture = Fixture::default();
 

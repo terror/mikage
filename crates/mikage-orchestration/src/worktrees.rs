@@ -6,6 +6,7 @@ pub(crate) struct Worktrees {
   diffing: tokio::sync::Mutex<()>,
   leases: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   log: Arc<Log>,
+  reserved: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   root: Utf8PathBuf,
 }
 
@@ -333,6 +334,8 @@ impl Worktrees {
     worktree: &Utf8Path,
     keep: Keep,
   ) -> Result<Option<&'static str>> {
+    let _reserved = self.reserve(worktree).await;
+
     let lease = self.log.decide(|state| {
       let lease = if Self::shared(state, thread, worktree) {
         None
@@ -547,6 +550,7 @@ impl Worktrees {
       diffing: tokio::sync::Mutex::default(),
       leases: Arc::default(),
       log,
+      reserved: Arc::default(),
       root: data.join(Self::DIRECTORY),
     }
   }
@@ -584,6 +588,8 @@ impl Worktrees {
     base: Option<&str>,
     checkpoint: Option<&str>,
   ) -> Result<Vec<Event>> {
+    let _reserved = self.reserve(&thread.worktree).await;
+
     let root = self.log.project(thread.project)?.root;
 
     let repository = Repository::open(&root).await?;
@@ -748,6 +754,21 @@ impl Worktrees {
     }
 
     Ok(())
+  }
+
+  pub(crate) async fn reserve(&self, worktree: &Utf8Path) -> Lease {
+    loop {
+      if let Some(lease) = Lease::new(&self.reserved, worktree) {
+        return lease;
+      }
+
+      self
+        .reserved
+        .subscribe()
+        .wait_for(|reserved| !reserved.contains(worktree))
+        .await
+        .ok();
+    }
   }
 
   async fn save(

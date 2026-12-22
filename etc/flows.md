@@ -3293,6 +3293,9 @@ Behaviour:
 - A worktree stays locked (`git worktree lock`, reason `initializing`) until its
   setup has ended. One that was cut off before that, for example by a crash, is
   thrown away and made again, and a worktree whose directory was deleted by hand can be added again.
+- One thread at a time creates or removes a worktree. Threads that share one and
+  are reopened together set it up once, and one that is reopened while the
+  worktree is being removed waits, then makes it again.
 - Git failures are retried (`server.effects`); after the last attempt the state
   is `failed` with the error text, for example `` `git worktree add --lock
   --reason initializing -b mikage/ID PATH` failed: STDERR ``.
@@ -3320,6 +3323,9 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::crash_cleanup`
 - `crates/mikage-orchestration/src/orchestrator.rs::crash_reopen` (the server
   stops before each write)
+- `crates/mikage-orchestration/src/orchestrator.rs::remove_waits_for_setup`
+- `crates/mikage-orchestration/src/orchestrator.rs::setup_of_a_shared_worktree`
+  (two threads that share it are reopened at once)
 - `crates/mikage-orchestration/src/repository.rs::worktree` (a deleted
   directory; a locked worktree is left alone)
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
