@@ -4,6 +4,11 @@ use super::*;
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub(crate) enum Error {
   #[snafu(transparent)]
+  Attachment {
+    backtrace: Option<Backtrace>,
+    source: AttachmentError,
+  },
+  #[snafu(transparent)]
   Client {
     backtrace: Option<Backtrace>,
     source: mikage_client::Error,
@@ -49,6 +54,12 @@ pub(crate) enum Error {
   },
   #[snafu(display("failed to create data directory `{path}`"))]
   DataDirCreate {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to write pasted text to `{path}`"))]
+  PasteWrite {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
     source: io::Error,

@@ -4291,11 +4291,12 @@ focus and nothing is open over the page (a dialog, the palette, Settings or
 Usage, a menu, the model picker, the commit form, the sidebar sheet or a
 maximized inspector), a printable key is inserted at the composer's caret and
 the composer takes focus, so the rest of the word follows it. A paste does the
-same with the clipboard's text. Shift is allowed; keys with ⌘, ⌥ or Control
-are not redirected, and neither is a space or other blank text. Keys that
-already mean something keep their meaning: j, k and o in the Inbox, T and D
-while the inspector shows `Open a surface`, the approval keys, and everything
-typed or pasted into a focused terminal.
+same with the clipboard's text, which `app.composer.attach` turns into a file
+when it is large. Shift is allowed; keys with ⌘, ⌥ or Control are not
+redirected, and neither is a space or other blank text. Keys that already mean
+something keep their meaning: j, k and o in the Inbox, T and D while the
+inspector shows `Open a surface`, the approval keys, and everything typed or
+pasted into a focused terminal.
 
 Verify: UI script: tap the thread's header, type `foo`, read `composer`
 (`foo`).
@@ -4322,15 +4323,27 @@ read by the server when the turn starts. A picker that cannot open shows its
 error in the banner. The browser demo has no file picker, so it shows no
 `attach` button and takes no drops.
 
+Pasting 32 KiB or more of text into the composer, focused or not
+(`app.composer.type`), writes it to `attachments/ID/pasted-text.txt` in the
+data directory, with a new `ID` for each paste, and attaches that file instead of inserting the text. For 8 s, or
+until dismissed, the banner reads `Large paste attached as pasted-text.txt ·
+SIZE · Use ⌘⇧V to keep a large paste inline.` A file that cannot be written
+shows its error in the banner and attaches nothing. ⌘⇧V inserts the text
+whatever its size. An answer to a question carries no attachments, so there,
+and in the browser demo, every paste is inserted.
+
 Verify: `--scene attachments`; or UI script: tap `attach`, answer the dialog
 with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
-`+ PATH`.
+`+ PATH`. For a large paste: tap `composer`, `{"type": "paste", "text": TEXT}`,
+type, Enter.
 
 Coverage:
 
 - `tests/ui.rs::attach` (a picked and a dropped file, and Shift+Enter for a
   newline)
 - `crates/mikage-ui/src/state.rs::attach` (picker errors)
+- `crates/mikage-ui/src/state.rs::paste` (a paste at and just under 32 KiB, a
+  second one, and ⌘⇧V, with the composer focused and not)
 - `crates/mikage-ui/src/state.rs::native_file_dialogs` (the native picker is
   built in)
 - `crates/mikage-ui/src/state.rs::drafts`

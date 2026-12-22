@@ -52,6 +52,7 @@ pub(crate) struct State {
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
   pub(crate) palette: Option<CommandPalette>,
+  pub(crate) pasted: Option<(String, i64)>,
   pub(crate) popover: Option<Popover>,
   pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
@@ -85,6 +86,8 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   const DEBOUNCE: i64 = 300;
+
+  const PASTED: i64 = 8_000;
 
   const SAMPLE: WakeKey = WakeKey::new(1);
 
@@ -648,14 +651,18 @@ impl State {
     Some(completions.into_iter().map(Completion::Command).collect())
   }
 
-  pub(crate) fn compose(&mut self, text: &str) -> bool {
+  fn composable(&self, text: &str) -> bool {
     let shown = match self.selection {
       Selection::Automations | Selection::Inbox => false,
       Selection::None | Selection::Project(_) => self.hero().is_some(),
       Selection::Thread(_) => true,
     };
 
-    if !shown || self.front() != Layer::Page || text.trim().is_empty() {
+    shown && self.front() == Layer::Page && !text.trim().is_empty()
+  }
+
+  pub(crate) fn compose(&mut self, text: &str) -> bool {
+    if !self.composable(text) {
       return false;
     }
 
@@ -873,7 +880,11 @@ impl State {
       | Connection::Live(_)
       | Connection::Offline { .. }
       | Connection::Pending
-      | Connection::Unreachable => self.error = None,
+      | Connection::Unreachable => {
+        if self.error.take().is_none() {
+          self.pasted = None;
+        }
+      }
     }
   }
 
@@ -1661,6 +1672,7 @@ impl State {
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
       palette: None,
+      pasted: None,
       popover: None,
       preferences: Preferences::default(),
       #[cfg(not(target_arch = "wasm32"))]
@@ -1691,7 +1703,11 @@ impl State {
   }
 
   pub(crate) fn notice(&self) -> Option<&str> {
-    self.outage().map(Reason::text).or(self.error.as_deref())
+    self
+      .outage()
+      .map(Reason::text)
+      .or(self.error.as_deref())
+      .or_else(|| self.pasted.as_ref().map(|(notice, _)| notice.as_str()))
   }
 
   pub(crate) fn numbered(&self, index: usize) -> Option<ThreadId> {
@@ -1848,7 +1864,41 @@ impl State {
       return false;
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    if self.composable(text) && self.paste_file(text) {
+      return true;
+    }
+
     self.compose(text)
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn paste_file(&mut self, text: &str) -> bool {
+    let text = PastedText(text);
+
+    let answering = self.question().is_some_and(|(_, approval)| approval.input);
+
+    if answering || !text.is_large() {
+      return false;
+    }
+
+    let Some(data) = self
+      .drafts_saved
+      .as_ref()
+      .and_then(|(path, _)| path.parent())
+    else {
+      return false;
+    };
+
+    match text.save(data) {
+      Ok(attachment) => {
+        self.attach([attachment]);
+        self.pasted = Some((text.notice(), unix_ms()));
+      }
+      Err(error) => self.error = Some(error.to_string()),
+    }
+
+    true
   }
 
   pub(crate) fn paused(&self, thread: ThreadId) -> bool {
@@ -2041,6 +2091,17 @@ impl State {
         tx.wake_after(Duration::from_millis(left.unsigned_abs()));
       } else {
         self.undo = None;
+        changed = true;
+      }
+    }
+
+    if let Some((_, at)) = self.pasted {
+      let left = at + Self::PASTED - now;
+
+      if left > 0 {
+        tx.wake_after(Duration::from_millis(left.unsigned_abs()));
+      } else {
+        self.pasted = None;
         changed = true;
       }
     }
@@ -3745,7 +3806,7 @@ pub(crate) mod tests {
     super::*,
     indoc::{formatdoc, indoc},
     mikage_protocol::{AgentEvent, Item, Record, Tail, Timestamp, Update},
-    rune::{FileDialogError, FileDialogs},
+    rune::{ClipboardContent, FileDialogError, FileDialogs},
     std::assert_matches,
     tempfile::TempDir,
   };
@@ -4458,6 +4519,69 @@ pub(crate) mod tests {
     state.attached(Err(FileDialogError("foo".into())));
 
     assert_eq!(state.error.as_deref(), Some("foo"));
+  }
+
+  #[test]
+  fn paste() {
+    #[track_caller]
+    fn case(focused: bool, modifiers: Mods, len: usize, attached: usize) {
+      let dir = tempfile::tempdir().unwrap();
+
+      let data = Utf8Path::from_path(dir.path()).unwrap();
+
+      let clipboard = rune::clipboard::memory();
+
+      let text = "a".repeat(len);
+
+      clipboard.set_content(ClipboardContent::new(&text));
+
+      let mut app = TestApp::scene(|s| {
+        scene::demo(s);
+        s.restore_drafts(data.join("foo"));
+      });
+
+      app.runtime.use_clipboard(&clipboard);
+
+      if focused {
+        app.press("composer");
+      }
+
+      for _ in 0..2 {
+        app.types(Key::Command('v'), modifiers).frame();
+      }
+
+      let draft = app.state().composed();
+
+      assert_eq!(draft.text.text, text.repeat(2 - attached));
+
+      assert_eq!(
+        draft
+          .attachments
+          .iter()
+          .map(|attachment| {
+            assert_eq!(attachment.name(), "pasted-text.txt");
+            std::fs::read_to_string(attachment.path()).unwrap()
+          })
+          .collect::<Vec<String>>(),
+        vec![text; attached],
+      );
+    }
+
+    let command = Mods {
+      cmd: true,
+      ..Mods::default()
+    };
+
+    let inline = Mods {
+      shift: true,
+      ..command
+    };
+
+    for focused in [false, true] {
+      case(focused, command, PastedText::LARGE - 1, 0);
+      case(focused, command, PastedText::LARGE, 2);
+      case(focused, inline, PastedText::LARGE, 0);
+    }
   }
 
   #[test]

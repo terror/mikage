@@ -32,19 +32,20 @@ pub use self::{
   approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   attachment::Attachment, attachment_error::AttachmentError,
-  auth_kind::AuthKind, auth_method::AuthMethod, automation::Automation,
-  automation_id::AutomationId, automation_spec::AutomationSpec,
-  automation_state::AutomationState, bytes::Bytes, capabilities::Capabilities,
-  capability::Capability, capacity::Capacity, category::Category,
-  change::Change, cleanup::Cleanup, cleanup_entry::CleanupEntry,
-  cleanup_id::CleanupId, cleanup_outcome::CleanupOutcome,
-  client_message::ClientMessage, command::Command, command_id::CommandId,
-  commit_phase::CommitPhase, commit_state::CommitState,
-  config_option::ConfigOption, config_value::ConfigValue,
-  context_window::ContextWindow, cost::Cost, cron::Cron, cron_error::CronError,
-  definition::Definition, delivery::Delivery, diff_options::DiffOptions,
-  diff_scope::DiffScope, error_chain::ErrorChain, event::Event,
-  exposure::Exposure, file_change::FileChange, file_diff::FileDiff, fork::Fork,
+  attachment_id::AttachmentId, auth_kind::AuthKind, auth_method::AuthMethod,
+  automation::Automation, automation_id::AutomationId,
+  automation_spec::AutomationSpec, automation_state::AutomationState,
+  bytes::Bytes, capabilities::Capabilities, capability::Capability,
+  capacity::Capacity, category::Category, change::Change, cleanup::Cleanup,
+  cleanup_entry::CleanupEntry, cleanup_id::CleanupId,
+  cleanup_outcome::CleanupOutcome, client_message::ClientMessage,
+  command::Command, command_id::CommandId, commit_phase::CommitPhase,
+  commit_state::CommitState, config_option::ConfigOption,
+  config_value::ConfigValue, context_window::ContextWindow, cost::Cost,
+  cron::Cron, cron_error::CronError, definition::Definition,
+  delivery::Delivery, diff_options::DiffOptions, diff_scope::DiffScope,
+  error_chain::ErrorChain, event::Event, exposure::Exposure,
+  file_change::FileChange, file_diff::FileDiff, fork::Fork,
   harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
@@ -87,6 +88,7 @@ mod approval_state;
 mod approvals;
 mod attachment;
 mod attachment_error;
+mod attachment_id;
 mod auth_kind;
 mod auth_method;
 mod automation;
