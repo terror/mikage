@@ -33,7 +33,7 @@ fn cancel() {
     format!("{thread}  running  foo\n")
   );
 
-  server.show(&thread, "wait\n[running]");
+  server.show(&thread, "> wait\nwait\n[running]");
 
   server.thread(&["cancel", &thread]);
 
