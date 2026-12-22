@@ -91,7 +91,7 @@ fn item(
       action.detail(s),
       None,
       None,
-      action.keys().iter().map(|key| (*key).to_owned()).collect(),
+      action.keys(),
     ),
     Entry::Appearance(appearance) => (
       Some(icon(appearance.glyph(), 16.0).color(p.ink_secondary)),
@@ -154,11 +154,7 @@ fn item(
       None,
       None,
       None,
-      Action::NewScratchThread
-        .keys()
-        .iter()
-        .map(|key| (*key).to_owned())
-        .collect(),
+      Action::NewScratchThread.keys(),
     ),
     Entry::Scope(project) => (
       Some(project.map_or_else(

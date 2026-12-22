@@ -1,0 +1,50 @@
+use super::*;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Chord {
+  alt: bool,
+  pub(crate) key: char,
+  shift: bool,
+}
+
+impl Chord {
+  pub(crate) const fn alt(self) -> Self {
+    Self { alt: true, ..self }
+  }
+
+  pub(crate) const fn command(key: char) -> Self {
+    Self {
+      alt: false,
+      key,
+      shift: false,
+    }
+  }
+
+  pub(crate) fn keys(self) -> Vec<String> {
+    [(self.alt, "⌥"), (self.shift, "⇧"), (true, "⌘")]
+      .into_iter()
+      .filter(|(held, _)| *held)
+      .map(|(_, key)| key.to_owned())
+      .chain([self.key.to_uppercase().to_string()])
+      .collect()
+  }
+
+  pub(crate) fn of(event: &KeyEvent) -> Option<Self> {
+    let Key::Command(key) = event.key else {
+      return None;
+    };
+
+    let Mods {
+      alt, cmd, shift, ..
+    } = event.mods;
+
+    (cmd || !alt).then_some(Self { alt, key, shift })
+  }
+
+  pub(crate) const fn shift(self) -> Self {
+    Self {
+      shift: true,
+      ..self
+    }
+  }
+}
