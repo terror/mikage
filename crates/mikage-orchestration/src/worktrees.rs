@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct Worktrees {
   changing: tokio::sync::Mutex<()>,
+  diffing: tokio::sync::Mutex<()>,
   leases: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   log: Arc<Log>,
   root: Utf8PathBuf,
@@ -50,15 +51,42 @@ impl Worktrees {
   }
 
   pub(crate) async fn checkpoint(
-    worktree: &Utf8Path,
+    &self,
     thread: ThreadId,
-    name: &str,
-  ) -> Result<String> {
-    Repository::checkpoint(
-      worktree,
-      &format!("{}/{thread}/{name}", Self::CHECKPOINTS),
-    )
-    .await
+    run: RunId,
+  ) -> Result {
+    let checkpoint =
+      Self::save(&self.log.thread(thread)?.worktree, thread, &run.to_string())
+        .await?;
+
+    self.log.append(Event::RunCheckpointed {
+      checkpoint,
+      id: run,
+    })
+  }
+
+  pub(crate) async fn checkpoint_end(&self, run: RunId) -> Result {
+    let Some((thread, start)) = self
+      .log
+      .read()
+      .runs()
+      .get(&run)
+      .and_then(|run| Some((run.thread, run.checkpoint.clone()?)))
+    else {
+      return Ok(());
+    };
+
+    let worktree = self.log.thread(thread)?.worktree;
+
+    let end = Self::save(&worktree, thread, &format!("{run}-end")).await?;
+
+    let files = Repository::changes(&worktree, &start, &end).await?;
+
+    self.log.append(Event::RunDiffed {
+      checkpoint: end,
+      files,
+      id: run,
+    })
   }
 
   async fn delete(
@@ -92,6 +120,43 @@ impl Worktrees {
     }
 
     Ok(unsaved)
+  }
+
+  pub(crate) async fn diff(
+    &self,
+    thread: ThreadId,
+    options: &DiffOptions,
+  ) -> Result<Vec<FileDiff>> {
+    let Some((worktree, base, snapshot)) = self.refresh(thread).await? else {
+      return Ok(Vec::new());
+    };
+
+    let base = match (options.scope, &options.base) {
+      (DiffScope::Changes, Some(base)) => {
+        Repository::merge_base(&worktree, base).await?
+      }
+      (DiffScope::Changes, None) => base,
+      (DiffScope::Turn { run }, _) => {
+        let (start, end) = self.turn(thread, run)?;
+
+        return Repository::compare(
+          &worktree,
+          &start,
+          &end,
+          options.ignore_whitespace,
+        )
+        .await;
+      }
+      (DiffScope::Uncommitted, _) => "HEAD".into(),
+    };
+
+    Repository::compare(
+      &worktree,
+      &base,
+      &snapshot.tree,
+      options.ignore_whitespace,
+    )
+    .await
   }
 
   pub(crate) async fn discard(
@@ -187,6 +252,7 @@ impl Worktrees {
   pub(crate) fn new(data: &Utf8Path, log: Arc<Log>) -> Self {
     Self {
       changing: tokio::sync::Mutex::default(),
+      diffing: tokio::sync::Mutex::default(),
       leases: Arc::default(),
       log,
       root: data.join(Self::DIRECTORY),
@@ -306,6 +372,68 @@ impl Worktrees {
     Ok(events)
   }
 
+  pub(crate) async fn refresh(
+    &self,
+    thread: ThreadId,
+  ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
+    let _diffing = self.diffing.lock().await;
+
+    let worktree = self.log.thread(thread)?.worktree;
+
+    let base = self
+      .log
+      .read()
+      .threads()
+      .values()
+      .filter(|thread| thread.worktree == worktree)
+      .find_map(|thread| thread.base.clone());
+
+    if !worktree.exists() {
+      return Ok(None);
+    }
+
+    let branch = if base.is_some() {
+      Repository::branch(&worktree).await?
+    } else {
+      None
+    };
+
+    let remote = Repository::open(&worktree).await?.remote().await?;
+
+    let base = base.unwrap_or_else(|| "HEAD".into());
+
+    let snapshot = Repository::snapshot(&worktree, &base).await?;
+
+    self.log.commit(|state| {
+      let events = state
+        .threads()
+        .iter()
+        .filter(|(_, thread)| thread.worktree == worktree && thread.is_open())
+        .flat_map(|(id, thread)| {
+          let branched = (thread.branch != branch || thread.remote != remote)
+            .then(|| Event::WorktreeBranched {
+              branch: branch.clone(),
+              remote: remote.clone(),
+              thread: *id,
+            });
+
+          let changed = (thread.changes != snapshot.changes
+            || thread.uncommitted != snapshot.dirty)
+            .then(|| Event::WorktreeChanged {
+              files: snapshot.changes.clone(),
+              thread: *id,
+              uncommitted: snapshot.dirty,
+            });
+
+          branched.into_iter().chain(changed)
+        });
+
+      Ok(Commit::new().events(events))
+    })?;
+
+    Ok(Some((worktree, base, snapshot)))
+  }
+
   pub(crate) async fn released(&self, worktree: &Utf8Path) {
     self
       .leases
@@ -331,6 +459,18 @@ impl Worktrees {
     }
 
     Ok(())
+  }
+
+  async fn save(
+    worktree: &Utf8Path,
+    thread: ThreadId,
+    name: &str,
+  ) -> Result<String> {
+    Repository::checkpoint(
+      worktree,
+      &format!("{}/{thread}/{name}", Self::CHECKPOINTS),
+    )
+    .await
   }
 
   async fn setup(
@@ -388,6 +528,23 @@ impl Worktrees {
 
   fn take(&self, worktree: &Utf8Path) -> Option<Lease> {
     Lease::new(&self.leases, worktree)
+  }
+
+  fn turn(&self, thread: ThreadId, id: RunId) -> Result<(String, String)> {
+    let state = self.log.read();
+
+    let run = state.run(id)?;
+
+    ensure! {
+      run.thread == thread,
+      error::RunThread { run: id, thread },
+    }
+
+    run
+      .checkpoint
+      .clone()
+      .zip(run.end.clone())
+      .context(error::RunNoTurnDiff { id })
   }
 
   pub(crate) async fn unsaved(

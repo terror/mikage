@@ -6,7 +6,6 @@ pub struct Orchestrator(Arc<Inner>);
 struct Inner {
   cleaning: tokio::sync::Mutex<()>,
   data: Utf8PathBuf,
-  diffing: tokio::sync::Mutex<()>,
   failed: watch::Sender<Option<Failure>>,
   gh: Mutex<Utf8PathBuf>,
   harnesses: Arc<Harnesses>,
@@ -241,45 +240,6 @@ impl Orchestrator {
     }
 
     Ok(())
-  }
-
-  async fn checkpoint(&self, thread: ThreadId, run: RunId) -> Result {
-    let checkpoint = Worktrees::checkpoint(
-      &self.log().thread(thread)?.worktree,
-      thread,
-      &run.to_string(),
-    )
-    .await?;
-
-    self.log().append(Event::RunCheckpointed {
-      checkpoint,
-      id: run,
-    })
-  }
-
-  async fn checkpoint_end(&self, run: RunId) -> Result {
-    let Some((thread, start)) = self
-      .log()
-      .read()
-      .runs()
-      .get(&run)
-      .and_then(|run| Some((run.thread, run.checkpoint.clone()?)))
-    else {
-      return Ok(());
-    };
-
-    let worktree = self.log().thread(thread)?.worktree;
-
-    let end =
-      Worktrees::checkpoint(&worktree, thread, &format!("{run}-end")).await?;
-
-    let files = Repository::changes(&worktree, &start, &end).await?;
-
-    self.log().append(Event::RunDiffed {
-      checkpoint: end,
-      files,
-      id: run,
-    })
   }
 
   pub async fn clean(&self, command: CommandId) -> Result<CleanupId> {
@@ -975,106 +935,6 @@ impl Orchestrator {
       - 1
   }
 
-  pub async fn diff(
-    &self,
-    thread: ThreadId,
-    options: &DiffOptions,
-  ) -> Result<Vec<FileDiff>> {
-    let Some((worktree, base, snapshot)) = self.diff_worktree(thread).await?
-    else {
-      return Ok(Vec::new());
-    };
-
-    let base = match (options.scope, &options.base) {
-      (DiffScope::Changes, Some(base)) => {
-        Repository::merge_base(&worktree, base).await?
-      }
-      (DiffScope::Changes, None) => base,
-      (DiffScope::Turn { run }, _) => {
-        let (start, end) = self.turn(thread, run)?;
-
-        return Repository::compare(
-          &worktree,
-          &start,
-          &end,
-          options.ignore_whitespace,
-        )
-        .await;
-      }
-      (DiffScope::Uncommitted, _) => "HEAD".into(),
-    };
-
-    Repository::compare(
-      &worktree,
-      &base,
-      &snapshot.tree,
-      options.ignore_whitespace,
-    )
-    .await
-  }
-
-  async fn diff_worktree(
-    &self,
-    thread: ThreadId,
-  ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
-    let _diffing = self.0.diffing.lock().await;
-
-    let worktree = self.log().thread(thread)?.worktree;
-
-    let base = self
-      .log()
-      .read()
-      .threads()
-      .values()
-      .filter(|thread| thread.worktree == worktree)
-      .find_map(|thread| thread.base.clone());
-
-    if !worktree.exists() {
-      return Ok(None);
-    }
-
-    let branch = if base.is_some() {
-      Repository::branch(&worktree).await?
-    } else {
-      None
-    };
-
-    let remote = Repository::open(&worktree).await?.remote().await?;
-
-    let base = base.unwrap_or_else(|| "HEAD".into());
-
-    let snapshot = Repository::snapshot(&worktree, &base).await?;
-
-    self.log().commit(|state| {
-      let events = state
-        .threads()
-        .iter()
-        .filter(|(_, thread)| thread.worktree == worktree && thread.is_open())
-        .flat_map(|(id, thread)| {
-          let branched = (thread.branch != branch || thread.remote != remote)
-            .then(|| Event::WorktreeBranched {
-              branch: branch.clone(),
-              remote: remote.clone(),
-              thread: *id,
-            });
-
-          let changed = (thread.changes != snapshot.changes
-            || thread.uncommitted != snapshot.dirty)
-            .then(|| Event::WorktreeChanged {
-              files: snapshot.changes.clone(),
-              thread: *id,
-              uncommitted: snapshot.dirty,
-            });
-
-          branched.into_iter().chain(changed)
-        });
-
-      Ok(Commit::new().events(events))
-    })?;
-
-    Ok(Some((worktree, base, snapshot)))
-  }
-
   async fn dispatch(
     &self,
     command: CommandId,
@@ -1163,7 +1023,7 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::Diff { options, thread } => Ok(Response::Diff {
-        files: self.diff(thread, &options).await?,
+        files: self.0.worktrees.diff(thread, &options).await?,
       }),
       Command::EndSession { session } => {
         self.end_session(session).await?;
@@ -1372,7 +1232,7 @@ impl Orchestrator {
           Repository::restore(&self.0.worktrees.lease(id).await?, checkpoint)
             .await?;
 
-          self.diff_worktree(id).await?;
+          self.0.worktrees.refresh(id).await?;
         }
 
         Ok(Vec::new())
@@ -1475,7 +1335,7 @@ impl Orchestrator {
 
     self.0.streams.finish(run);
 
-    if let Err(error) = self.checkpoint_end(run).await {
+    if let Err(error) = self.0.worktrees.checkpoint_end(run).await {
       eprintln!(
         "error: failed to checkpoint the end of run `{run}`: {}",
         ErrorChain(&error)
@@ -2057,7 +1917,6 @@ impl Orchestrator {
     let orchestrator = Self(Arc::new(Inner {
       cleaning: tokio::sync::Mutex::default(),
       data: data.into(),
-      diffing: tokio::sync::Mutex::default(),
       failed: watch::Sender::default(),
       gh: Mutex::new("gh".into()),
       harnesses: Arc::new(harnesses),
@@ -2463,7 +2322,7 @@ impl Orchestrator {
       let orchestrator = self.clone();
 
       tokio::spawn(async move {
-        if let Err(error) = orchestrator.diff_worktree(thread).await {
+        if let Err(error) = orchestrator.0.worktrees.refresh(thread).await {
           eprintln!("failed to diff thread `{thread}`: {}", ErrorChain(&error));
         }
       });
@@ -3182,7 +3041,7 @@ impl Orchestrator {
 
       let started = match session {
         Ok(session) => {
-          if let Err(error) = self.checkpoint(thread, run).await {
+          if let Err(error) = self.0.worktrees.checkpoint(thread, run).await {
             eprintln!(
               "error: failed to checkpoint run `{run}`: {}",
               ErrorChain(&error)
@@ -3517,7 +3376,7 @@ impl Orchestrator {
             continue;
           };
 
-          if let Err(error) = self.checkpoint(thread, next).await {
+          if let Err(error) = self.0.worktrees.checkpoint(thread, next).await {
             eprintln!(
               "error: failed to checkpoint run `{next}`: {}",
               ErrorChain(&error)
@@ -3739,23 +3598,6 @@ impl Orchestrator {
       .context(error::TitleInvalid { reply })?;
 
     Ok(vec![Event::ThreadTitled { id, title }])
-  }
-
-  fn turn(&self, thread: ThreadId, id: RunId) -> Result<(String, String)> {
-    let state = self.log().read();
-
-    let run = state.run(id)?;
-
-    ensure! {
-      run.thread == thread,
-      error::RunThread { run: id, thread },
-    }
-
-    run
-      .checkpoint
-      .clone()
-      .zip(run.end.clone())
-      .context(error::RunNoTurnDiff { id })
   }
 
   fn untitled(state: &State, id: ThreadId, prompt: &str) -> bool {
@@ -5516,6 +5358,8 @@ mod tests {
     }
 
     orchestrator
+      .0
+      .worktrees
       .diff(thread, &DiffOptions::default())
       .await
       .unwrap();
@@ -7499,6 +7343,8 @@ mod tests {
 
     assert_eq!(
       orchestrator
+        .0
+        .worktrees
         .diff(thread, &DiffOptions::default())
         .await
         .unwrap()[0]
@@ -7566,6 +7412,8 @@ mod tests {
 
     let paths = |options| async move {
       orchestrator
+        .0
+        .worktrees
         .diff(thread, &options)
         .await
         .map(|files| {
@@ -7693,6 +7541,8 @@ mod tests {
 
     let turn = |thread, run| async move {
       orchestrator
+        .0
+        .worktrees
         .diff(
           thread,
           &DiffOptions {
@@ -7852,6 +7702,8 @@ mod tests {
 
     let changes = |thread, additions| async move {
       orchestrator
+        .0
+        .worktrees
         .diff(thread, &DiffOptions::default())
         .await
         .unwrap();
@@ -7969,6 +7821,8 @@ mod tests {
     std::fs::write(worktree.join("bar"), "baz\n").unwrap();
 
     orchestrator
+      .0
+      .worktrees
       .diff(pushed, &DiffOptions::default())
       .await
       .unwrap();
