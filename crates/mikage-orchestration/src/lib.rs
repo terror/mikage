@@ -3,8 +3,8 @@ use {
     clone_path::ClonePath, command_output::command_output,
     commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
     github::GitHub, grant::Grant, handoff::Handoff, handoff_turn::HandoffTurn,
-    harnesses::Harnesses, lease::Lease, log::Log, monitor::Monitor, owed::Owed,
-    project_file::ProjectFile, prompt::Prompt,
+    harnesses::Harnesses, lease::Lease, live::Live, log::Log, monitor::Monitor,
+    owed::Owed, project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
     secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
     snapshot::Snapshot, start::Start, step_group::StepGroup, stream::Stream,
@@ -55,7 +55,7 @@ use {
   strum::VariantNames,
   sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System},
   tokio::{
-    sync::{Notify, broadcast, mpsc, oneshot, watch},
+    sync::{Notify, OwnedMutexGuard, broadcast, mpsc, oneshot, watch},
     task::JoinSet,
   },
 };
@@ -99,6 +99,7 @@ mod harnesses;
 #[cfg(test)]
 mod interleavings;
 mod lease;
+mod live;
 mod log;
 mod monitor;
 mod notice;
