@@ -133,129 +133,20 @@ impl State {
     self.model.active_at(thread).unwrap_or_default()
   }
 
-  pub(crate) fn add_back(&mut self) {
-    if let Some(Dialog::AddProvider(adding)) = &mut self.dialog {
-      adding.instance.error = None;
-
-      adding.step = match adding.step {
-        AddStep::Config => AddStep::Identity,
-        AddStep::Identity | AddStep::Provider => AddStep::Provider,
-      };
-    }
-  }
-
   pub(crate) fn add_next(&mut self) {
-    let Some(Dialog::AddProvider(adding)) = &self.dialog else {
+    let Some(Dialog::AddProvider(adding)) = &mut self.dialog else {
       return;
     };
 
-    match adding.step {
-      AddStep::Provider => {
-        let base = adding.base.clone();
+    let Some((harness, changes)) = adding.next(&self.builtins, &self.harnesses)
+    else {
+      return;
+    };
 
-        let n = base.as_ref().and_then(|base| {
-          (2..=self.harnesses.len() + 2).find(|n| {
-            self
-              .harnesses
-              .iter()
-              .all(|info| info.name.to_string() != format!("{base}-{n}"))
-          })
-        });
-
-        let mut adding = AddProvider {
-          id: TextEdit::new(
-            base
-              .as_ref()
-              .zip(n)
-              .map_or_else(String::new, |(base, n)| format!("{base}-{n}")),
-          ),
-          base,
-          ..AddProvider::default()
-        };
-
-        let template = adding.template(&self.builtins);
-
-        adding.instance = Instance::new(&template, None);
-
-        adding.instance.label = TextEdit::new(
-          n.filter(|_| template.base.is_some())
-            .map_or_else(String::new, |n| format!("{} {n}", template.label)),
-        );
-
-        adding.step = AddStep::Identity;
-
-        self.dialog = Some(Dialog::AddProvider(adding));
-      }
-      AddStep::Identity => {
-        let id = adding.id.text.trim().to_owned();
-
-        let error = match id.parse::<HarnessName>() {
-          Err(_) => Some(
-            "Use lowercase letters and digits, with single hyphens between \
-             words."
-              .to_owned(),
-          ),
-          Ok(name) if self.harnesses.iter().any(|info| info.name == name) => {
-            Some(format!("`{name}` already exists."))
-          }
-          Ok(_) => None,
-        };
-
-        if let Some(Dialog::AddProvider(adding)) = &mut self.dialog {
-          adding.step = if error.is_some() {
-            AddStep::Identity
-          } else {
-            AddStep::Config
-          };
-
-          adding.instance.error = error;
-        }
-      }
-      AddStep::Config => {
-        let template = adding.template(&self.builtins);
-
-        let changes = adding.instance.changes(&template, None).map(|changes| {
-          let harness = template.name.clone();
-
-          let base =
-            template.base.clone().map(|base| mikage_protocol::Change {
-              key: SettingKey::Base {
-                harness: harness.clone(),
-              },
-              scope: mikage_protocol::Scope::Global,
-              value: Some(base.to_string().into()),
-            });
-
-          let enabled = (!template.enabled).then(|| mikage_protocol::Change {
-            key: SettingKey::Enabled {
-              harness: harness.clone(),
-            },
-            scope: mikage_protocol::Scope::Global,
-            value: Some(SettingValue::Bool(true)),
-          });
-
-          base
-            .into_iter()
-            .chain(changes)
-            .chain(enabled)
-            .collect::<Vec<_>>()
-        });
-
-        match changes {
-          Ok(changes) => {
-            if self.configure_settings(changes) {
-              self.provider = Some(template.name);
-              self.instance = None;
-              self.dialog = None;
-            }
-          }
-          Err(error) => {
-            if let Some(Dialog::AddProvider(adding)) = &mut self.dialog {
-              adding.instance.error = Some(error);
-            }
-          }
-        }
-      }
+    if self.configure_settings(changes) {
+      self.provider = Some(harness);
+      self.instance = None;
+      self.dialog = None;
     }
   }
 

@@ -141,7 +141,11 @@ pub(crate) fn adding(
     Button::new("add-provider-back", "Back")
       .variant(ButtonVariant::Outline)
       .build(theme)
-      .on_press(|s: &mut State| s.add_back())
+      .on_press(|s: &mut State| {
+        if let Some(Dialog::AddProvider(adding)) = &mut s.dialog {
+          adding.back();
+        }
+      })
   });
 
   let next = Button::new("add-provider-next", next)
