@@ -115,12 +115,14 @@ impl Foo {
       agent
         .events
         .send(ProviderEvent::RequestOpened {
-          detail: ToolDetail::default(),
-          input: false,
-          options: Vec::new(),
+          ask: mikage_provider::Ask {
+            detail: ToolDetail::default(),
+            input: false,
+            options: Vec::new(),
+            title: "foo".into(),
+          },
           request: ApprovalId::generate(),
           run: agent.current.unwrap_or_else(RunId::generate),
-          title: "foo".into(),
         })
         .ok();
     }

@@ -19,12 +19,9 @@ pub enum ProviderEvent {
     quota: Quota,
   },
   RequestOpened {
-    detail: ToolDetail,
-    input: bool,
-    options: Vec<ApprovalOption>,
+    ask: Ask,
     request: ApprovalId,
     run: RunId,
-    title: String,
   },
   TurnEnded {
     outcome: TurnOutcome,

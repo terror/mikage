@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Ask {
   pub detail: ToolDetail,
   pub input: bool,

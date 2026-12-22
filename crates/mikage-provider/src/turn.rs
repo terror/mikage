@@ -55,24 +55,14 @@ impl<R> Turn<R> {
       return Some(request);
     }
 
-    let Ask {
-      detail,
-      input,
-      options,
-      title,
-    } = ask;
-
     let id = ApprovalId::generate();
 
     self.requests.insert(id, request);
 
     self.send(ProviderEvent::RequestOpened {
-      detail,
-      input,
-      options,
+      ask,
       request: id,
       run: self.run,
-      title,
     });
 
     None

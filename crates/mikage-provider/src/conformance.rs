@@ -12,9 +12,8 @@ impl Conformance {
 
     self.expect_chunk(run, "ask").await;
 
-    let Some(ProviderEvent::RequestOpened {
-      options, request, ..
-    }) = self.next().await
+    let Some(ProviderEvent::RequestOpened { ask, request, .. }) =
+      self.next().await
     else {
       panic!("expected request");
     };
@@ -24,7 +23,7 @@ impl Conformance {
       .respond(
         request,
         ApprovalResponse::Selected {
-          option: options[0].id.clone(),
+          option: ask.options[0].id.clone(),
         },
       )
       .await
