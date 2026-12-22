@@ -51,7 +51,14 @@ mod tests {
   fn from_str() {
     #[track_caller]
     fn case(s: &str, valid: bool) {
-      assert_eq!(s.parse::<HarnessName>().is_ok(), valid);
+      assert_eq!(
+        s.parse::<HarnessName>().map_err(|error| error.to_string()),
+        if valid {
+          Ok(HarnessName(s.into()))
+        } else {
+          Err(format!("invalid harness name `{s}`"))
+        },
+      );
     }
 
     case("foo", true);
@@ -64,13 +71,5 @@ mod tests {
     case("foo--bar", false);
     case("Foo", false);
     case("foo bar", false);
-  }
-
-  #[test]
-  fn from_str_error() {
-    assert_eq!(
-      "Foo".parse::<HarnessName>().unwrap_err().to_string(),
-      "invalid harness name `Foo`",
-    );
   }
 }

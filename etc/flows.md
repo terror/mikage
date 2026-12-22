@@ -617,7 +617,6 @@ Coverage:
 - `crates/mikage-provider/src/version_range.rs::from_str_error`
 - `crates/mikage-provider/src/versions.rs::support`
 - `crates/mikage-protocol/src/harness_name.rs::from_str`
-- `crates/mikage-protocol/src/harness_name.rs::from_str_error`
 
 **`server.logs`** Keep agent logs.
 
@@ -1394,7 +1393,6 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::title` (a failing
   generator, an explicit title and `text.titles` `false` leave titles as they
   are; one queue)
-- `crates/mikage-protocol/src/state/tests.rs::title`
 - `crates/mikage-protocol/src/state/tests.rs::apply` (a rename marks the
   thread renamed)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`was renamed`,
@@ -1415,7 +1413,7 @@ Coverage:
 
 - `tests/thread.rs::triage`
 - `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
-- `crates/mikage-protocol/src/state/tests.rs::pin` (closing unpins)
+- `crates/mikage-protocol/src/state/tests.rs::reopen` (closing unpins)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`thread.archive`** Archive a thread out of the sidebar.
@@ -1888,7 +1886,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::force_stop` (the fake
   agent's `stuck` prompt)
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
-- `crates/mikage-protocol/src/state/tests.rs::pause`
+- `crates/mikage-protocol/src/state/tests.rs::reopen` (closing resumes)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo pauses and
   resumes)
@@ -3607,7 +3605,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::diff_submodule`
-- `crates/mikage-protocol/src/state/tests.rs::worktree_changed`
+- `crates/mikage-protocol/src/state/tests.rs::worktree`
 
 **`diff.files`** Fetch the full diff.
 

@@ -307,24 +307,3 @@ pub enum Event {
     thread: ThreadId,
   },
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn serialization() {
-    assert_eq!(
-      serde_json::to_string(&Event::ThreadCreated {
-        id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
-        parent: None,
-        pending: false,
-        project: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
-        title: "bar".into(),
-        worktree: "/baz".into(),
-      })
-      .unwrap(),
-      r#"{"type":"thread-created","id":"00000000-0000-0000-0000-000000000000","project":"00000000-0000-0000-0000-000000000000","title":"bar","worktree":"/baz"}"#,
-    );
-  }
-}

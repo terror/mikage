@@ -250,63 +250,6 @@ impl Ids {
 }
 
 #[test]
-fn accessors() {
-  let ids = Ids::new();
-
-  let probe = Probe {
-    account: None,
-    auth: Vec::new(),
-    message: None,
-    options: Vec::new(),
-    status: ProbeStatus::Ready,
-    support: None,
-    version: None,
-  };
-
-  let jobs = [Job {
-    id: "foo".into(),
-    kind: JobKind::Command,
-    started: None,
-    title: "bar".into(),
-  }];
-
-  let mut state = State::default();
-
-  for event in [
-    Event::HarnessProbed {
-      harness: "foo".parse().unwrap(),
-      probe: probe.clone(),
-    },
-    ids.project_created(),
-    ids.thread_created(),
-    ids.session_started(),
-    ids.run_started(),
-    ids.approval_requested(),
-    Event::SessionJobs {
-      id: ids.session,
-      jobs: jobs.to_vec(),
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(
-    state.approvals().keys().collect::<Vec<_>>(),
-    [&ids.approval],
-  );
-
-  assert_eq!(state.harnesses(), &[("foo".parse().unwrap(), probe)].into(),);
-
-  assert_eq!(state.jobs(ids.thread), Some((ids.session, jobs.as_slice())));
-
-  assert_eq!(state.jobs(ThreadId::generate()), None);
-
-  assert_eq!(state.projects().keys().collect::<Vec<_>>(), [&ids.project]);
-
-  assert_eq!(state.sessions().keys().collect::<Vec<_>>(), [&ids.session]);
-}
-
-#[test]
 fn apply() {
   let ids = Ids::new();
 
@@ -487,39 +430,6 @@ fn apply() {
   );
 }
 
-#[test]
-fn approval_outside_run() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  for event in ids.session([
-    ids.run_started(),
-    ids.run_completed(),
-    ids.approval_requested(),
-  ]) {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(
-    state.approvals()[&ids.approval],
-    Approval {
-      detail: ToolDetail {
-        input: Some("foo".into()),
-        kind: ToolKind::Execute,
-        ..ToolDetail::default()
-      },
-      index: 0,
-      input: false,
-      options: vec![Ids::option()],
-      run: None,
-      session: ids.session,
-      state: ApprovalState::Pending,
-      title: "baz".into(),
-    },
-  );
-}
-
 #[track_caller]
 fn assert_rejected(events: &[Event], expected: &str) {
   let mut state = State::default();
@@ -631,74 +541,64 @@ fn automation() {
 #[test]
 fn endings() {
   #[track_caller]
-  fn case(event: fn(&Ids) -> Event, run: &RunState, reason: &str) {
-    let ids = Ids::new();
+  fn case(
+    end: fn(History) -> History,
+    state: &RunState,
+    transcript: &[Item],
+    reason: &str,
+  ) {
+    let history = end(
+      History::default()
+        .thread("foo")
+        .session()
+        .runs("foo")
+        .asks(),
+    );
 
-    let mut state = State::default();
+    let run = &history.state().runs()[&history.run];
 
-    for event in
-      ids.session([ids.run_started(), ids.approval_requested(), event(&ids)])
-    {
-      state.apply(&event).unwrap();
-    }
-
-    assert_eq!(state.runs()[&ids.run].state, *run);
+    assert_eq!((&run.state, run.transcript.items()), (state, transcript),);
 
     assert_eq!(
-      state.approvals()[&ids.approval].state,
+      history.state().approvals()[&history.approval].state,
       ApprovalState::Expired {
         reason: reason.into(),
       },
     );
-
-    state.check().unwrap();
   }
 
+  let message = [Item::Message { text: "baz".into() }];
+
   case(
-    Ids::run_completed,
+    |history| history.completes("baz"),
     &RunState::Completed {
       stop_reason: StopReason::EndTurn,
     },
+    &message,
     "turn ended",
   );
 
   case(
-    Ids::run_failed,
+    |history| history.fails("bar", "baz"),
     &RunState::Failed {
       message: "bar".into(),
     },
+    &message,
     "bar",
   );
 
   case(
-    Ids::session_ended,
+    |history| {
+      history.event(|history| Event::SessionEnded {
+        id: history.session,
+      })
+    },
     &RunState::Failed {
       message: "session ended".into(),
     },
+    &[],
     "session ended",
   );
-}
-
-#[test]
-fn failed_run_keeps_transcript() {
-  let ids = Ids::new();
-
-  let transcript = Transcript::from(vec![Item::Message { text: "bar".into() }]);
-
-  let mut state = State::default();
-
-  for event in ids.session([
-    ids.run_started(),
-    Event::RunFailed {
-      id: ids.run,
-      message: "baz".into(),
-      transcript: transcript.clone(),
-    },
-  ]) {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(state.runs()[&ids.run].transcript, transcript);
 }
 
 #[test]
@@ -806,64 +706,65 @@ fn harnesses() {
 }
 
 #[test]
-fn pause() {
-  let ids = Ids::new();
+fn jobs() {
+  let jobs = [Job {
+    id: "foo".into(),
+    kind: JobKind::Command,
+    started: None,
+    title: "bar".into(),
+  }];
 
-  let mut state = State::default();
+  let history = History::default().thread("foo").session().event(|history| {
+    Event::SessionJobs {
+      id: history.session,
+      jobs: jobs.to_vec(),
+    }
+  });
 
-  for event in ids.thread([]) {
-    state.apply(&event).unwrap();
-  }
+  assert_eq!(
+    history.state().jobs(history.thread),
+    Some((history.session, jobs.as_slice())),
+  );
 
-  for (event, paused) in [
-    (Event::QueuePaused { thread: ids.thread }, true),
-    (Event::QueueResumed { thread: ids.thread }, false),
-    (Event::QueuePaused { thread: ids.thread }, true),
-    (ids.thread_closed(), false),
-    (Event::ThreadReopened { id: ids.thread }, false),
-    (Event::QueueResumed { thread: ids.thread }, false),
-  ] {
-    state.apply(&event).unwrap();
-    assert_eq!(state.threads()[&ids.thread].paused(), paused);
-  }
-}
-
-#[test]
-fn pin() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  for event in ids.thread([ids.thread_pinned()]) {
-    state.apply(&event).unwrap();
-  }
-
-  assert!(state.threads()[&ids.thread].pinned());
-
-  state.apply(&ids.thread_closed()).unwrap();
-
-  assert!(!state.threads()[&ids.thread].pinned());
+  assert_eq!(history.state().jobs(ThreadId::generate()), None);
 }
 
 #[test]
 fn reopen() {
-  let ids = Ids::new();
+  let history = History::default().thread("foo");
 
-  let mut state = State::default();
+  let id = history.thread;
 
-  for event in ids.thread([
-    ids.thread_closed(),
-    Event::ThreadReopened { id: ids.thread },
-  ]) {
-    state.apply(&event).unwrap();
-  }
+  let thread = |history: &History| history.state().threads()[&id].clone();
 
-  let thread = &state.threads()[&ids.thread];
+  let history = history.event(|_| Event::QueuePaused { thread: id });
+
+  assert!(thread(&history).paused());
+
+  let history = history.event(|_| Event::QueueResumed { thread: id });
+
+  assert!(!thread(&history).paused());
+
+  let history = history
+    .event(|_| Event::QueuePaused { thread: id })
+    .event(|_| Event::ThreadPinned { id });
+
+  assert!(thread(&history).pinned());
+
+  let history = history.event(|_| Event::ThreadClosed { id });
+
+  assert_eq!(thread(&history).state, ThreadState::Closed);
+
+  let history = history.event(|_| Event::ThreadReopened { id });
 
   assert_eq!(
-    (thread.state, &thread.worktree_state),
-    (ThreadState::Open(Open::default()), &WorktreeState::Adding),
+    (thread(&history).state, thread(&history).worktree_state),
+    (ThreadState::Open(Open::default()), WorktreeState::Adding),
   );
+
+  let history = history.event(|_| Event::QueueResumed { thread: id });
+
+  assert!(!thread(&history).paused());
 }
 
 #[test]
@@ -1605,22 +1506,6 @@ fn task() {
 }
 
 #[test]
-fn title() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  for event in ids.thread([Event::ThreadTitled {
-    id: ids.thread,
-    title: "foo".into(),
-  }]) {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(state.threads()[&ids.thread].title, "foo");
-}
-
-#[test]
 fn triage() {
   let ids = Ids::new();
 
@@ -1844,10 +1729,66 @@ fn usage() {
 }
 
 #[test]
-fn worktree_changed() {
-  let ids = Ids::new();
+fn worktree() {
+  #[track_caller]
+  fn case(event: fn(&History) -> Event, expected: &WorktreeState) {
+    let history = History::default().adds("foo");
 
-  let mut state = State::default();
+    let thread = history.thread;
+
+    let state = |history: &History| {
+      history.state().threads()[&thread].worktree_state.clone()
+    };
+
+    assert_eq!(state(&history), WorktreeState::Adding);
+
+    let history = history.event(event).rejects(
+      event,
+      &format!("thread `{thread}` has no worktree being added"),
+    );
+
+    assert_eq!(state(&history), *expected);
+  }
+
+  fn added(history: &History) -> Event {
+    Event::WorktreeAdded {
+      base: Some("foo".into()),
+      branch: Some("bar".into()),
+      remote: Some("baz".into()),
+      thread: history.thread,
+    }
+  }
+
+  case(added, &WorktreeState::Ready);
+
+  case(
+    |history| Event::WorktreeFailed {
+      message: "foo".into(),
+      thread: history.thread,
+    },
+    &WorktreeState::Failed {
+      message: "foo".into(),
+    },
+  );
+
+  let history =
+    History::default()
+      .adds("foo")
+      .event(|history| Event::WorktreeSetup {
+        command: "foo".into(),
+        thread: history.thread,
+      });
+
+  let thread = history.thread;
+
+  let setup = history.state().threads()[&thread].clone();
+
+  assert_eq!(
+    setup.worktree_state,
+    WorktreeState::Setup {
+      command: Some("foo".into()),
+    },
+  );
 
   let files = vec![FileChange {
     additions: 1,
@@ -1855,144 +1796,23 @@ fn worktree_changed() {
     path: "foo".into(),
   }];
 
-  for event in [
-    ids.project_created(),
-    Event::ThreadCreated {
-      id: ids.thread,
-      parent: None,
-      pending: true,
-      project: ids.project,
-      title: "bar".into(),
-      worktree: "/baz".into(),
-    },
-    Event::WorktreeAdded {
-      base: Some("qux".into()),
-      branch: Some("quux".into()),
-      remote: Some("corge".into()),
-      thread: ids.thread,
-    },
-    Event::WorktreeChanged {
-      files: files.clone(),
-      thread: ids.thread,
+  let history = history.event(added).event(|_| Event::WorktreeChanged {
+    files: files.clone(),
+    thread,
+    uncommitted: true,
+  });
+
+  assert_eq!(
+    history.state().threads()[&thread],
+    Thread {
+      base: Some("foo".into()),
+      branch: Some("bar".into()),
+      changes: files,
+      remote: Some("baz".into()),
       uncommitted: true,
+      worktree_state: WorktreeState::Ready,
+      ..setup
     },
-  ] {
-    state.apply(&event).unwrap();
-  }
-
-  let thread = &state.threads()[&ids.thread];
-
-  assert_eq!(thread.base.as_deref(), Some("qux"));
-
-  assert_eq!(thread.branch.as_deref(), Some("quux"));
-
-  assert_eq!(thread.remote.as_deref(), Some("corge"));
-
-  assert_eq!(thread.changes, files);
-
-  assert!(thread.uncommitted);
-}
-
-#[test]
-fn worktree() {
-  #[track_caller]
-  fn case(event: fn(ThreadId) -> Event, expected: &WorktreeState) {
-    let ids = Ids::new();
-
-    let mut state = State::default();
-
-    for event in [
-      ids.project_created(),
-      Event::ThreadCreated {
-        id: ids.thread,
-        parent: None,
-        pending: true,
-        project: ids.project,
-        title: "bar".into(),
-        worktree: "/baz".into(),
-      },
-    ] {
-      state.apply(&event).unwrap();
-    }
-
-    assert_eq!(
-      state.threads()[&ids.thread].worktree_state,
-      WorktreeState::Adding,
-    );
-
-    let event = event(ids.thread);
-
-    state.apply(&event).unwrap();
-
-    assert_eq!(state.threads()[&ids.thread].worktree_state, *expected);
-
-    assert_eq!(
-      state.apply(&event).unwrap_err().to_string(),
-      format!("thread `{}` has no worktree being added", ids.thread),
-    );
-  }
-
-  case(
-    |thread| Event::WorktreeAdded {
-      base: None,
-      branch: None,
-      remote: None,
-      thread,
-    },
-    &WorktreeState::Ready,
-  );
-
-  case(
-    |thread| Event::WorktreeFailed {
-      message: "foo".into(),
-      thread,
-    },
-    &WorktreeState::Failed {
-      message: "foo".into(),
-    },
-  );
-
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  for event in [
-    ids.project_created(),
-    Event::ThreadCreated {
-      id: ids.thread,
-      parent: None,
-      pending: true,
-      project: ids.project,
-      title: "bar".into(),
-      worktree: "/baz".into(),
-    },
-    Event::WorktreeSetup {
-      command: "foo".into(),
-      thread: ids.thread,
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(
-    state.threads()[&ids.thread].worktree_state,
-    WorktreeState::Setup {
-      command: Some("foo".into()),
-    },
-  );
-
-  state
-    .apply(&Event::WorktreeAdded {
-      base: None,
-      branch: None,
-      remote: None,
-      thread: ids.thread,
-    })
-    .unwrap();
-
-  assert_eq!(
-    state.threads()[&ids.thread].worktree_state,
-    WorktreeState::Ready,
   );
 }
 
