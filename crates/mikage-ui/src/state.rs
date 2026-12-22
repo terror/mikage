@@ -341,6 +341,15 @@ impl State {
     }
   }
 
+  fn asker(&self, approval: ApprovalId) -> DraftKey {
+    self
+      .model
+      .approvals()
+      .get(&approval)
+      .and_then(|approval| self.model.sessions().get(&approval.session))
+      .map_or(DraftKey::Hero, |session| DraftKey::Thread(session.thread))
+  }
+
   pub(crate) fn asks(approval: &Approval) -> bool {
     approval.input
       || (!approval.options.is_empty()
@@ -963,9 +972,10 @@ impl State {
   fn draft_key(&self) -> DraftKey {
     match self.selection {
       Selection::Automations => DraftKey::Automation,
-      Selection::Inbox | Selection::None | Selection::Project(_) => {
-        DraftKey::Hero
-      }
+      Selection::Inbox => self
+        .question()
+        .map_or(DraftKey::Hero, |(question, _)| DraftKey::Answer(question)),
+      Selection::None | Selection::Project(_) => DraftKey::Hero,
       Selection::Thread(thread) => DraftKey::Thread(thread),
     }
   }
@@ -1379,6 +1389,12 @@ impl State {
     }
 
     Layer::Page
+  }
+
+  fn give_back(&mut self, key: DraftKey, draft: Draft) {
+    let later = self.drafts.remove(&key).unwrap_or_default();
+
+    self.drafts.insert(key, draft.before(later));
   }
 
   pub(crate) fn hero(&self) -> Option<ProjectId> {
@@ -2253,7 +2269,7 @@ impl State {
         self.sampled = None;
 
         self.drafts.retain(|key, _| match key {
-          DraftKey::Automation | DraftKey::Hero => true,
+          DraftKey::Answer(_) | DraftKey::Automation | DraftKey::Hero => true,
           DraftKey::Thread(thread) => self.model.threads().contains_key(thread),
         });
 
@@ -2312,6 +2328,13 @@ impl State {
           self.deleted(thread, project);
         }
 
+        if let Event::ApprovalExpired { id, .. }
+        | Event::ApprovalResolved { id, .. } = record.event
+          && let Some(draft) = self.drafts.remove(&DraftKey::Answer(id))
+        {
+          self.give_back(self.asker(id), draft);
+        }
+
         if let Event::ProjectRemoved { id } = record.event {
           self.removed(id);
         }
@@ -2358,7 +2381,11 @@ impl State {
         error,
         prompt,
         thread,
-      } => self.unsent(thread, prompt, &error),
+      } => {
+        let key = thread.map_or(DraftKey::Hero, DraftKey::Thread);
+
+        self.unsent(key, prompt, &error);
+      }
     }
   }
 
@@ -2582,19 +2609,20 @@ impl State {
         },
         Err(error),
       ) => {
-        let thread = self
-          .model
-          .approvals()
-          .get(&approval)
-          .and_then(|approval| self.model.sessions().get(&approval.session))
-          .map(|session| session.thread);
+        let answer = DraftKey::Answer(approval);
+
+        let key = if self.draft_key() == answer {
+          answer
+        } else {
+          self.asker(approval)
+        };
 
         let prompt = Prompt {
           attachments: Vec::new(),
           text,
         };
 
-        self.unsent(thread, prompt, &error);
+        self.unsent(key, prompt, &error);
       }
       (
         Command::Send {
@@ -2610,7 +2638,7 @@ impl State {
           text: text.to_string(),
         };
 
-        self.unsent(Some(thread), prompt, &error);
+        self.unsent(DraftKey::Thread(thread), prompt, &error);
       }
       (_, Err(error)) => self.error = Some(error),
       (
@@ -3635,14 +3663,10 @@ impl State {
       .collect()
   }
 
-  fn unsent(&mut self, thread: Option<ThreadId>, prompt: Prompt, error: &str) {
+  fn unsent(&mut self, key: DraftKey, prompt: Prompt, error: &str) {
     self.error = Some(Self::unsent_notice(error));
 
-    let key = thread.map_or(DraftKey::Hero, DraftKey::Thread);
-
-    let later = self.drafts.remove(&key).unwrap_or_default();
-
-    self.drafts.insert(key, Draft::from(prompt).before(later));
+    self.give_back(key, Draft::from(prompt));
   }
 
   fn unsent_notice(error: impl Display) -> String {
@@ -5637,6 +5661,50 @@ pub(crate) mod tests {
     state.receive(Message::Disconnected, 0);
 
     state.submit(false);
+
+    assert_eq!(state.composed().text.text, "foo");
+
+    let mut state = State::new();
+
+    scene::question_input(&mut state);
+
+    let thread = state.thread();
+
+    let (question, _) = state.question().unwrap();
+
+    state.select(Selection::None);
+
+    state.composed_mut().text = TextEdit::new("foo");
+
+    state.select(Selection::Inbox);
+
+    state.cursor = thread;
+
+    assert_eq!(state.question().map(|(id, _)| id), Some(question));
+
+    assert_eq!(state.composed().text.text, "");
+
+    state.composed_mut().text = TextEdit::new("bar");
+
+    state.receive(
+      Message::Notification(Notification::Event(Record {
+        at: None,
+        event: Event::ApprovalExpired {
+          id: question,
+          reason: "baz".into(),
+        },
+        sequence: 0,
+      })),
+      0,
+    );
+
+    assert_ne!(state.composed().text.text, "bar");
+
+    state.select(Selection::Thread(thread.unwrap()));
+
+    assert_eq!(state.composed().text.text, "bar");
+
+    state.select(Selection::None);
 
     assert_eq!(state.composed().text.text, "foo");
 

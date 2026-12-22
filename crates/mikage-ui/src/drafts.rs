@@ -43,7 +43,7 @@ impl Drafts {
         .map(|(_, draft)| draft.prompt()),
       threads: kept
         .filter_map(|(key, draft)| match key {
-          DraftKey::Automation | DraftKey::Hero => None,
+          DraftKey::Answer(_) | DraftKey::Automation | DraftKey::Hero => None,
           DraftKey::Thread(thread) => Some((*thread, draft.prompt())),
         })
         .collect(),
