@@ -216,7 +216,10 @@ export function Harnesses() {
         </span>
       ) : (
         <>
-          <span aria-hidden='true' className='text-ink-3 font-mono text-[13px]'>
+          <span
+            aria-hidden='true'
+            className='text-ink-3 -mx-1 px-1 font-mono text-[13px]'
+          >
             Works with
           </span>
           <Rotator />
