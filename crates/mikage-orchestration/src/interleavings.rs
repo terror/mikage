@@ -5,7 +5,7 @@ use {
   std::collections::VecDeque,
 };
 
-const ROUNDS: u64 = 20;
+const ROUNDS: u64 = 10;
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
