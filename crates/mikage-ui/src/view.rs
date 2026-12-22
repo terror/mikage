@@ -686,7 +686,7 @@ mod tests {
   use {
     super::{test_app::TestApp, *},
     mikage_protocol::SessionState,
-    rune::{Env, Mods, PopupEntry, Runtime},
+    rune::{Mods, PopupEntry},
     std::assert_matches,
   };
 
@@ -776,47 +776,6 @@ mod tests {
       ),
       (None, None),
     );
-  }
-
-  fn key(state: &mut State, key: Key, cmd: bool, shift: bool) -> bool {
-    super::key(
-      state,
-      &KeyEvent {
-        key,
-        mods: Mods {
-          cmd,
-          shift,
-          ..Mods::default()
-        },
-      },
-      &mut Tx::default(),
-    )
-  }
-
-  fn press(runtime: &mut Runtime<State>, key: &str) {
-    let (x, y) = runtime.find(key).unwrap();
-
-    runtime.pointer_down(x, y);
-
-    runtime.pointer_up(x, y);
-
-    runtime.frame(1.0 / 60.0);
-  }
-
-  fn runtime(state: State) -> Runtime<State> {
-    let mut runtime = Runtime::new(
-      state,
-      view,
-      (1100.0, 720.0),
-      Env {
-        scale: 2.0,
-        system_dark: true,
-      },
-    );
-
-    runtime.frame(0.0);
-
-    runtime
   }
 
   #[test]
@@ -2651,190 +2610,142 @@ mod tests {
 
   #[test]
   fn terminal() {
-    let mut state = State::new();
-
-    scene::terminal(&mut state);
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "terminal-1");
-
-    assert_eq!(runtime.state.terminal, Some(1));
-
-    let chord = |runtime: &mut Runtime<State>, c: char, shift: bool| {
-      runtime.key(KeyEvent {
-        key: Key::Command(c),
-        mods: Mods {
+    #[track_caller]
+    fn case(
+      app: &mut TestApp,
+      c: char,
+      shift: bool,
+      ids: &[u32],
+      label: &str,
+      focused: u32,
+    ) {
+      app.types(
+        Key::Command(c),
+        Mods {
           cmd: true,
           shift,
           ..Mods::default()
         },
-      });
+      );
 
-      runtime.frame(0.0);
+      let drawer = app.state().drawer().unwrap();
 
-      let drawer = runtime.state.drawer();
+      assert_eq!(
+        (
+          drawer.ids().as_slice(),
+          drawer.group().map(Group::label),
+          app.state().terminal,
+        ),
+        (ids, Some(label), Some(focused)),
+      );
+    }
 
-      (
-        drawer.map_or_else(Vec::new, Drawer::ids),
-        drawer.and_then(Drawer::group).map(Group::label),
-        runtime.state.terminal,
-      )
-    };
+    let mut app = TestApp::scene(scene::terminal);
 
-    assert_eq!(
-      chord(&mut runtime, 'd', false),
-      (vec![1, 2], Some("Side by side"), Some(2)),
-    );
+    app.press("terminal-1");
 
-    assert_eq!(
-      chord(&mut runtime, 'd', true),
-      (vec![1, 2, 3], Some("Stacked"), Some(3)),
-    );
+    assert_eq!(app.state().terminal, Some(1));
 
-    assert_eq!(
-      chord(&mut runtime, 'w', false),
-      (vec![1, 2], Some("Stacked"), Some(2)),
-    );
+    case(&mut app, 'd', false, &[1, 2], "Side by side", 2);
 
-    assert_eq!(
-      chord(&mut runtime, 'n', false),
-      (vec![1, 2, 4], Some("Single"), Some(4)),
-    );
+    case(&mut app, 'd', true, &[1, 2, 3], "Stacked", 3);
 
-    assert!(key(&mut runtime.state, Key::Command('j'), true, false));
+    case(&mut app, 'w', false, &[1, 2], "Stacked", 2);
 
-    assert_eq!(runtime.state.drawer().map(Drawer::ids), None);
+    case(&mut app, 'n', false, &[1, 2, 4], "Single", 4);
 
-    assert!(key(&mut runtime.state, Key::Command('j'), true, false));
+    app.command('j');
 
-    assert_eq!(runtime.state.drawer().map(Drawer::ids), Some(vec![1, 2, 4]));
+    assert_eq!(app.state().drawer().map(Drawer::ids), None);
+
+    app.command('j');
+
+    assert_eq!(app.state().drawer().map(Drawer::ids), Some(vec![1, 2, 4]));
   }
 
   #[test]
   fn terminal_close() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::terminal_close);
 
-    scene::terminal_close(&mut state);
+    let thread = app.state().thread().unwrap();
 
-    let mut runtime = runtime(state);
-
-    assert!(runtime.find("close-terminal-dialog").is_some());
-
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
-
-    assert!(runtime.state.dialog.is_none());
-
-    runtime.frame(1.0 / 60.0);
-
-    let thread = runtime.state.thread().unwrap();
-
-    let ask = |s: &mut State| {
+    let ask = |s: &mut State, _: &mut Tx| {
       s.dialog =
         Some(Dialog::Confirm(Confirm::CloseTerminal { id: 1, thread }));
     };
+
+    app.shown("close-terminal-dialog").key(Key::Escape);
+
+    assert!(app.state().dialog.is_none());
 
     for (button, expected) in [
       ("close-terminal-cancel", Some(vec![1])),
       ("close-terminal-confirm", None),
     ] {
-      runtime.update(|s, _| ask(s));
+      app.update(ask).press(button);
 
-      runtime.frame(1.0 / 60.0);
+      assert!(app.state().dialog.is_none());
 
-      press(&mut runtime, button);
-
-      assert!(runtime.state.dialog.is_none());
-
-      assert_eq!(runtime.state.drawer().map(Drawer::ids), expected);
+      assert_eq!(app.state().drawer().map(Drawer::ids), expected);
     }
 
-    ask(&mut runtime.state);
+    app
+      .update(ask)
+      .poll()
+      .requests([Request::Command(Command::Machine)]);
 
-    runtime.state.poll(0.0, &mut Tx::default());
-
-    assert!(runtime.state.dialog.is_none());
+    assert!(app.state().dialog.is_none());
   }
 
   #[test]
   fn terminal_jump() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::terminal_scrollback);
 
-    scene::terminal_scrollback(&mut state);
+    app.press("terminal-jump-1").absent("terminal-jump-1");
 
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "terminal-jump-1");
-
-    let terminal = runtime.state.terminal_mut(1).unwrap();
-
-    assert!(!terminal.unseen);
-
-    runtime.frame(0.0);
-
-    assert!(runtime.find("terminal-jump-1").is_none());
+    app.update(|s, _| assert!(!s.terminal_mut(1).unwrap().unseen));
   }
 
   #[test]
   fn fork() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      state::tests::turned(s, &[&[]]);
+    });
 
-    let (thread, runs) = state::tests::turned(&mut state, &[&[]]);
+    let thread = app.state().thread().unwrap();
 
-    let requests = state::tests::recorded(&mut state);
+    let (run, _) = app.state().model.last_run(thread).unwrap();
 
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, &format!("run-{}/fork", runs[0]));
-
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::ForkThread {
-        run: Some(runs[0]),
+    app
+      .press(format!("run-{run}/fork"))
+      .requests([Request::Command(Command::ForkThread {
+        run: Some(run),
         thread,
-      })],
-    );
+      })]);
   }
 
   #[test]
   fn thread_menu() {
-    fn titles(runtime: &Runtime<State>) -> Vec<String> {
-      runtime
-        .popup_menu()
-        .unwrap()
-        .entries()
-        .iter()
-        .map(|entry| match entry {
-          PopupEntry::Item(item) => item.title().to_owned(),
-          PopupEntry::Submenu { title, .. } => title.clone(),
-          _ => "-".into(),
-        })
-        .collect()
-    }
+    let mut app = TestApp::scene(scene::demo);
 
-    let mut state = State::new();
+    let (thread, _) = app.state().recent(Shelf::Active)[0];
 
-    scene::demo(&mut state);
+    let pin =
+      |pinned: bool| Request::Command(Command::PinThread { pinned, thread });
 
-    let (thread, _) = state.recent(Shelf::Active)[0];
-
-    state.select(Selection::Thread(thread));
-
-    assert!(key(&mut state, Key::Command('p'), true, true));
-
-    let mut runtime = runtime(state);
-
-    let (x, y) = runtime.find(&format!("thread-{thread}")).unwrap();
-
-    runtime.secondary_down(x, y);
-
-    runtime.secondary_up(x, y);
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(
-      titles(&runtime),
-      [
+    app
+      .update(|s, _| s.select(Selection::Thread(thread)))
+      .takes(
+        Key::Command('p'),
+        Mods {
+          cmd: true,
+          shift: true,
+          ..Mods::default()
+        },
+      )
+      .requests([pin(true)])
+      .secondary(format!("thread-{thread}"))
+      .menu(&[
         "Pin",
         "Snooze",
         "Settle",
@@ -2845,64 +2756,52 @@ mod tests {
         "-",
         "Archive",
         "Delete…",
-      ],
-    );
+      ])
+      .pick("rename");
 
-    runtime.resolve_popup(Some("rename")).unwrap();
+    assert!(app.state().renaming(thread, Place::Sidebar).is_some());
 
-    runtime.frame(1.0 / 60.0);
+    app.key(Key::Escape);
 
-    assert!(runtime.state.renaming(thread, Place::Sidebar).is_some());
+    assert!(app.state().renaming.is_none());
 
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
+    app
+      .press("crumb-title")
+      .menu(&[
+        "Find in thread",
+        &format!("New thread on mikage/{thread}"),
+        "Fork from last response",
+        "Pin thread",
+        "Snooze thread",
+        "Settle thread",
+        "-",
+        "Rename thread",
+        "-",
+        "Copy other",
+        "-",
+        "Archive thread",
+        "Delete",
+      ])
+      .pick("rename");
 
-    assert!(runtime.state.renaming.is_none());
+    assert!(app.state().renaming(thread, Place::Header).is_some());
 
-    press(&mut runtime, "crumb-title");
+    app.key(Key::Enter);
 
-    assert_eq!(
-      titles(&runtime),
-      [
-        "Find in thread".into(),
-        format!("New thread on mikage/{thread}"),
-        "Fork from last response".into(),
-        "Pin thread".into(),
-        "Snooze thread".into(),
-        "Settle thread".into(),
-        "-".into(),
-        "Rename thread".into(),
-        "-".into(),
-        "Copy other".into(),
-        "-".into(),
-        "Archive thread".into(),
-        "Delete".into(),
-      ],
-    );
+    assert!(app.state().renaming.is_none());
 
-    runtime.resolve_popup(Some("rename")).unwrap();
+    app.press("crumb-title").pick("find");
 
-    assert!(runtime.state.renaming(thread, Place::Header).is_some());
+    assert!(app.state().find.is_some());
 
-    assert!(key(&mut runtime.state, Key::Enter, false, false));
+    app.press("crumb-title").pick("branch-off");
 
-    assert!(runtime.state.renaming.is_none());
-
-    press(&mut runtime, "crumb-title");
-
-    runtime.resolve_popup(Some("find")).unwrap();
-
-    assert!(runtime.state.find.is_some());
-
-    press(&mut runtime, "crumb-title");
-
-    runtime.resolve_popup(Some("branch-off")).unwrap();
-
-    let project = runtime.state.model.threads()[&thread].project;
+    let project = app.state().model.threads()[&thread].project;
 
     assert_eq!(
       (
-        runtime.state.selection,
-        runtime.state.base.get(&project).cloned()
+        app.state().selection,
+        app.state().base.get(&project).cloned()
       ),
       (
         Selection::Project(project),
@@ -2913,43 +2812,27 @@ mod tests {
 
   #[test]
   fn unsettle() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::settled);
 
-    scene::settled(&mut state);
+    let (thread, _) = app.state().recent(Shelf::Settled)[0];
 
-    let requests = state::tests::recorded(&mut state);
+    let reopen = || [Request::Command(Command::ReopenThread { thread })];
 
-    let (thread, _) = state.recent(Shelf::Settled)[0];
-
-    state.select(Selection::Thread(thread));
-
-    assert!(key(&mut state, Key::Command('s'), true, true));
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, &format!("unsettle-{thread}"));
-
-    let (x, y) = runtime.find(&format!("thread-{thread}")).unwrap();
-
-    runtime.secondary_down(x, y);
-
-    runtime.secondary_up(x, y);
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(
-      runtime
-        .popup_menu()
-        .unwrap()
-        .entries()
-        .iter()
-        .map(|entry| match entry {
-          PopupEntry::Item(item) => item.title().to_owned(),
-          PopupEntry::Submenu { title, .. } => title.clone(),
-          _ => "-".into(),
-        })
-        .collect::<Vec<String>>(),
-      [
+    app
+      .update(|s, _| s.select(Selection::Thread(thread)))
+      .takes(
+        Key::Command('s'),
+        Mods {
+          cmd: true,
+          shift: true,
+          ..Mods::default()
+        },
+      )
+      .requests(reopen())
+      .press(format!("unsettle-{thread}"))
+      .requests(reopen())
+      .secondary(format!("thread-{thread}"))
+      .menu(&[
         "Un-settle",
         "-",
         "Rename…",
@@ -2958,24 +2841,17 @@ mod tests {
         "-",
         "Archive",
         "Delete…",
-      ],
-    );
-
-    runtime.resolve_popup(Some("unsettle")).unwrap();
-
-    assert_eq!(
-      *requests.lock().unwrap(),
-      vec![Request::Command(Command::ReopenThread { thread }); 3]
-    );
+      ])
+      .pick("unsettle")
+      .requests(reopen());
   }
 
   #[test]
   fn fold() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::demo);
 
-    scene::demo(&mut state);
-
-    let run = state
+    let run = app
+      .state()
       .model
       .runs()
       .iter()
@@ -2983,22 +2859,22 @@ mod tests {
       .map(|(id, _)| *id)
       .unwrap();
 
-    let mut runtime = runtime(state);
-
-    let y = |runtime: &Runtime<State>, key: &str| {
+    let y = |app: &TestApp, key: &str| {
       let key = format!("run-{run}/{key}");
 
-      runtime
+      app
+        .runtime
         .elements()
         .into_iter()
         .find(|element| element.key.as_ref() == Some(&key))
         .map(|element| element.target[1])
     };
 
-    let paths = |runtime: &Runtime<State>| {
+    let paths = |app: &TestApp| {
       let key = format!("run-{run}/message-7");
 
-      runtime
+      app
+        .runtime
         .elements()
         .into_iter()
         .filter(|element| element.key.as_ref() == Some(&key))
@@ -3006,21 +2882,19 @@ mod tests {
         .collect::<Vec<String>>()
     };
 
-    assert_eq!(y(&runtime, "message-4"), None);
+    assert_eq!(y(&app, "message-4"), None);
 
-    let reply = paths(&runtime);
+    let reply = paths(&app);
 
     assert_eq!(reply.len(), 1);
 
-    runtime.update(|s, _| s.toggle(&format!("run-{run}/fold")));
+    app.update(|s, _| s.toggle(&format!("run-{run}/fold")));
 
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(paths(&runtime), reply);
+    assert_eq!(paths(&app), reply);
 
     let [before, inside, after, rule, answer] =
       ["steps-0", "message-4", "steps-5", "rule", "message-7"]
-        .map(|key| y(&runtime, key).unwrap());
+        .map(|key| y(&app, key).unwrap());
 
     assert!(before < inside && inside < after && after < rule && rule < answer);
   }
@@ -3080,22 +2954,20 @@ mod tests {
       .into(),
     );
 
-    let mut runtime = runtime(state);
+    let mut app = TestApp::scene(|s| *s = state);
 
-    assert!(key(&mut runtime.state, Key::Command('f'), true, false));
+    app.command('f');
 
-    let search = |runtime: &mut Runtime<State>, query: &str| {
-      runtime.update(|s, tx| {
+    let search = |app: &mut TestApp, query: &str| {
+      app.update(|s, tx| {
         s.find.as_mut().unwrap().query = TextEdit::new(query);
         s.search(tx);
       });
-
-      runtime.frame(1.0 / 60.0);
     };
 
-    let current = |runtime: &Runtime<State>| {
-      runtime
-        .state
+    let current = |app: &TestApp| {
+      app
+        .state()
         .find
         .as_ref()
         .unwrap()
@@ -3105,8 +2977,9 @@ mod tests {
         .site
     };
 
-    let status = |runtime: &Runtime<State>| {
-      runtime
+    let status = |app: &TestApp| {
+      app
+        .runtime
         .elements()
         .into_iter()
         .find(|element| {
@@ -3115,14 +2988,14 @@ mod tests {
         .and_then(|element| element.label)
     };
 
-    search(&mut runtime, "foo");
+    search(&mut app, "foo");
 
     let spot = |site: String, index: usize| Spot { index, site };
 
     let r = format!("run-{running}");
 
     assert_eq!(
-      runtime.state.hits(),
+      app.state().hits(),
       [
         Hit {
           opens: vec![format!("{r}/thought-0")],
@@ -3147,64 +3020,65 @@ mod tests {
       ],
     );
 
-    assert_eq!(status(&runtime).as_deref(), Some("1 of 4"));
+    assert_eq!(status(&app).as_deref(), Some("1 of 4"));
 
-    assert!(runtime.state.expanded.contains(&format!("{r}/thought-0")));
+    assert!(app.state().expanded.contains(&format!("{r}/thought-0")));
 
-    assert!(runtime.find(Find::CURRENT).is_some());
+    app.shown(Find::CURRENT);
 
-    assert!(key(&mut runtime.state, Key::Command('g'), true, false));
+    app.command('g');
 
-    assert!(key(&mut runtime.state, Key::Command('g'), true, false));
+    app.command('g');
 
-    runtime.invalidate();
+    assert_eq!(current(&app), format!("{r}/tool-1/output"));
 
-    runtime.frame(1.0 / 60.0);
+    assert_eq!(status(&app).as_deref(), Some("3 of 4"));
 
-    assert_eq!(current(&runtime), format!("{r}/tool-1/output"));
+    assert!(app.state().expanded.contains(&format!("{r}/tool-1/all")));
 
-    assert_eq!(status(&runtime).as_deref(), Some("3 of 4"));
+    app.shown(Find::CURRENT);
 
-    assert!(runtime.state.expanded.contains(&format!("{r}/tool-1/all")));
+    app.takes(
+      Key::Command('g'),
+      Mods {
+        cmd: true,
+        shift: true,
+        ..Mods::default()
+      },
+    );
 
-    assert!(runtime.find(Find::CURRENT).is_some());
+    assert_eq!(current(&app), format!("{r}/tool-1/command"));
 
-    assert!(key(&mut runtime.state, Key::Command('g'), true, true));
-
-    assert_eq!(current(&runtime), format!("{r}/tool-1/command"));
-
-    runtime.update(|s, tx| {
+    app.update(|s, tx| {
       s.seek(true, tx);
       s.seek(true, tx);
       s.seek(true, tx);
     });
 
-    assert_eq!(current(&runtime), format!("{r}/thought-0"));
+    assert_eq!(current(&app), format!("{r}/thought-0"));
 
-    runtime.update(|s, tx| s.seek(false, tx));
+    app.update(|s, tx| s.seek(false, tx));
 
-    assert_eq!(current(&runtime), format!("{r}/message-3"));
+    assert_eq!(current(&app), format!("{r}/message-3"));
 
-    runtime.frame(1.0 / 60.0);
-
-    assert!(runtime.find(Find::CURRENT).is_some());
+    app.shown(Find::CURRENT);
 
     let f = format!("run-{folded}");
 
-    search(&mut runtime, "own glyphs");
+    search(&mut app, "own glyphs");
 
     assert_eq!(
-      runtime.state.hits(),
+      app.state().hits(),
       [Hit {
         opens: Vec::new(),
         spot: spot(format!("{f}/prompt"), 0),
       }],
     );
 
-    search(&mut runtime, "hand-rolled");
+    search(&mut app, "hand-rolled");
 
     assert_eq!(
-      runtime.state.hits(),
+      app.state().hits(),
       [Hit {
         opens: vec![
           format!("{f}/fold"),
@@ -3215,13 +3089,14 @@ mod tests {
       }],
     );
 
-    assert!(runtime.state.expanded.contains(&format!("{f}/fold")));
+    assert!(app.state().expanded.contains(&format!("{f}/fold")));
 
-    runtime.frame(1.0);
+    app.runtime.frame(1.0);
 
-    let (_, y) = runtime.find(Find::CURRENT).unwrap();
+    let (_, y) = app.runtime.find(Find::CURRENT).unwrap();
 
-    let [_, top, _, height] = runtime
+    let [_, top, _, height] = app
+      .runtime
       .elements()
       .into_iter()
       .find(|element| element.key.as_deref() == Some("transcript"))
@@ -3230,21 +3105,23 @@ mod tests {
 
     assert!(top < y && y < top + height, "{y}");
 
-    search(&mut runtime, "qux");
+    search(&mut app, "qux");
 
-    assert_eq!(status(&runtime).as_deref(), Some("No matches"));
+    assert_eq!(status(&app).as_deref(), Some("No matches"));
 
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
+    app.key(Key::Escape);
 
-    assert!(runtime.state.find.is_none());
+    assert!(app.state().find.is_none());
 
-    runtime.invalidate();
+    app.absent(Find::CURRENT);
 
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.find(Find::CURRENT), None);
-
-    assert!(!key(&mut runtime.state, Key::Command('g'), true, false));
+    app.ignores(
+      Key::Command('g'),
+      Mods {
+        cmd: true,
+        ..Mods::default()
+      },
+    );
   }
 
   #[test]
@@ -3335,71 +3212,54 @@ mod tests {
       .into(),
     );
 
-    let mut runtime = runtime(state);
+    let mut app = TestApp::scene(|s| *s = state);
 
-    let texts = |runtime: &Runtime<State>, index: usize| {
-      let path = format!("#!run-{run}%2Ftool-{index}%2Fdetail");
-
-      runtime
-        .elements()
-        .into_iter()
-        .filter(|element| element.path.contains(&path))
-        .filter_map(|element| element.text)
-        .collect::<Vec<String>>()
+    let texts = |app: &TestApp, index: usize| {
+      app.texts(&format!("#!run-{run}%2Ftool-{index}%2Fdetail"))
     };
 
-    let detail = |runtime: &mut Runtime<State>, index: usize| {
-      runtime.click(&format!("run-{run}/tool-{index}"));
-      texts(runtime, index)
+    let detail = |app: &mut TestApp, index: usize| {
+      app.press(format!("run-{run}/tool-{index}"));
+      texts(app, index)
     };
 
-    assert_eq!(texts(&runtime, 0), Vec::<String>::new());
+    assert_eq!(texts(&app, 0), Vec::<String>::new());
 
-    runtime.hooks.on_key_capture = Some(super::key);
+    let typed = |app: &mut TestApp, key: Key| {
+      app.update(|_, tx| tx.focus(format!("run-{run}/tool-0"), true));
 
-    let typed = |runtime: &mut Runtime<State>, key: Key| {
-      runtime.update(|_, tx| tx.focus(format!("run-{run}/tool-0"), true));
-      runtime.frame(1.0 / 60.0);
-      let event = KeyEvent {
-        key,
-        mods: Mods::default(),
-      };
-      runtime.key(event.clone());
-      runtime.key_up(event);
-      runtime.frame(1.0 / 60.0);
-      runtime
-        .state
-        .expanded
-        .contains(&format!("run-{run}/tool-0"))
+      app.types(key, Mods::default());
+
+      app.state().expanded.contains(&format!("run-{run}/tool-0"))
     };
 
-    assert!(typed(&mut runtime, Key::Enter));
+    assert!(typed(&mut app, Key::Enter));
 
-    assert!(!typed(&mut runtime, Key::Text(" ".into())));
+    assert!(!typed(&mut app, Key::Text(" ".into())));
 
     assert_eq!(
-      detail(&mut runtime, 0),
+      detail(&mut app, 0),
       ["$", "foo", "exit 2", "Exit code 2\nbar"],
     );
 
-    runtime.click(&format!("run-{run}/summary-1"));
+    app.press(format!("run-{run}/summary-1"));
 
-    assert_eq!(detail(&mut runtime, 1), ["foo.rs:3-4", "bar"]);
+    assert_eq!(detail(&mut app, 1), ["foo.rs:3-4", "bar"]);
 
-    assert_eq!(detail(&mut runtime, 2), ["foo in bar", "baz"]);
+    assert_eq!(detail(&mut app, 2), ["foo in bar", "baz"]);
 
-    assert_eq!(detail(&mut runtime, 4), ["https://foo", "bar"]);
+    assert_eq!(detail(&mut app, 4), ["https://foo", "bar"]);
 
-    assert_eq!(detail(&mut runtime, 6), [r#"{"foo":1}"#, "bar"]);
+    assert_eq!(detail(&mut app, 6), [r#"{"foo":1}"#, "bar"]);
 
     assert_eq!(
-      detail(&mut runtime, 8),
+      detail(&mut app, 8),
       ["$", "bar", &lines(3..=14), "Show all 14 lines"],
     );
 
-    runtime.click(&format!("run-{run}/tool-8/all"));
+    app.press(format!("run-{run}/tool-8/all"));
 
-    runtime.update(|s, _| {
+    app.update(|s, _| {
       s.streams
         .get_mut(&run)
         .unwrap()
@@ -3416,33 +3276,27 @@ mod tests {
         });
     });
 
-    runtime.frame(1.0 / 60.0);
+    assert_eq!(texts(&app, 8), ["$", "bar", &lines(1..=15), "Show less"],);
 
-    assert_eq!(
-      texts(&runtime, 8),
-      ["$", "bar", &lines(1..=15), "Show less"],
-    );
-
-    assert_eq!(detail(&mut runtime, 9), Vec::<String>::new());
+    assert_eq!(detail(&mut app, 9), Vec::<String>::new());
   }
 
   #[test]
   fn prompt() {
-    let (state, run) = reading();
+    let mut app = TestApp::scene(scene::reading);
+
+    let thread = app.state().thread().unwrap();
+
+    let run = app.state().model.runs_of(thread).next().unwrap().0;
 
     let more = format!("run-{run}/more");
 
-    let mut runtime = runtime(state);
-
-    assert!(key(&mut runtime.state, Key::Command('f'), true, false));
-
-    runtime.update(|s, tx| {
-      s.find.as_mut().unwrap().query = TextEdit::new("next week");
-      s.search(tx);
-    });
+    app
+      .command('f')
+      .types(Key::Text("next week".into()), Mods::default());
 
     assert_eq!(
-      runtime.state.hits(),
+      app.state().hits(),
       [Hit {
         opens: vec![more.clone()],
         spot: Spot {
@@ -3452,103 +3306,89 @@ mod tests {
       }],
     );
 
-    assert!(runtime.state.expanded.contains(&more));
-  }
-
-  fn reading() -> (State, RunId) {
-    let mut state = State::new();
-
-    scene::reading(&mut state);
-
-    let thread = state.thread().unwrap();
-
-    let run = state.model.runs_of(thread).next().unwrap().0;
-
-    (state, run)
+    assert!(app.state().expanded.contains(&more));
   }
 
   #[test]
   fn scroll() {
-    fn typed(runtime: &mut Runtime<State>, key: Key) -> (f64, bool) {
-      runtime.key(KeyEvent {
-        key,
-        mods: Mods::default(),
-      });
-      runtime.frame(1.0);
-      runtime.frame(1.0);
+    fn typed(app: &mut TestApp, key: Key) -> (f64, bool) {
+      app.types(key, Mods::default());
+
+      app.runtime.frame(1.0);
+      app.runtime.frame(1.0);
+
       (
-        runtime.scroll_offset_f64("transcript").unwrap().1,
-        runtime.find("scroll-end").is_some(),
+        app.runtime.scroll_offset_f64("transcript").unwrap().1,
+        app.runtime.find("scroll-end").is_some(),
       )
     }
 
-    let (mut state, run) = reading();
+    let mut app = TestApp::scene(|s| {
+      scene::reading(s);
 
-    state.expanded.insert(format!("run-{run}/more"));
+      let (run, _) = s.model.runs_of(s.thread().unwrap()).next().unwrap();
 
-    let mut runtime = runtime(state);
+      s.expanded.insert(format!("run-{run}/more"));
+    });
 
-    runtime.hooks.on_key_capture = Some(super::key);
+    app.press("composer");
 
-    press(&mut runtime, "composer");
-
-    let max = runtime.scroll_max_f64("transcript").unwrap().1;
+    let max = app.runtime.scroll_max_f64("transcript").unwrap().1;
 
     assert!(max > 0.0);
 
-    assert_eq!(typed(&mut runtime, Key::Home), (0.0, true));
+    assert_eq!(typed(&mut app, Key::Home), (0.0, true));
 
-    let (down, _) = typed(&mut runtime, Key::PageDown);
+    let (down, _) = typed(&mut app, Key::PageDown);
 
     assert!(0.0 < down && down < max, "{down}");
 
-    assert_eq!(typed(&mut runtime, Key::End), (max, false));
+    assert_eq!(typed(&mut app, Key::End), (max, false));
 
-    let (up, shown) = typed(&mut runtime, Key::PageUp);
+    let (up, shown) = typed(&mut app, Key::PageUp);
 
     assert!(0.0 < up && up < max && shown, "{up}");
 
-    press(&mut runtime, "scroll-end");
+    let (x, y) = app.runtime.find("scroll-end").unwrap();
 
-    runtime.frame(1.0);
+    app.tap(x, y);
 
-    assert_eq!(runtime.scroll_offset_f64("transcript").unwrap().1, max);
+    app.runtime.frame(1.0);
 
-    assert!(key(&mut runtime.state, Key::Command('f'), true, false));
+    assert_eq!(app.runtime.scroll_offset_f64("transcript").unwrap().1, max,);
 
-    runtime.frame(1.0 / 60.0);
+    app.command('f').update(|_, tx| tx.focus("find", true));
 
-    runtime.update(|_, tx| tx.focus("find", true));
-
-    assert_eq!(typed(&mut runtime, Key::Home), (max, false));
+    assert_eq!(typed(&mut app, Key::Home), (max, false));
   }
 
   #[test]
   fn usage() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::usage(s);
+      s.modal = None;
+    });
 
-    scene::usage(&mut state);
+    let shifted = Mods {
+      cmd: true,
+      shift: true,
+      ..Mods::default()
+    };
 
-    state.modal = None;
+    app.command('u');
 
-    assert!(key(&mut state, Key::Command('u'), true, false));
+    assert_eq!(app.state().modal, Some(Modal::Usage(UsageView::default())),);
 
-    assert_eq!(state.modal, Some(Modal::Usage(UsageView::default())));
-
-    assert!(!key(&mut state, Key::Command('1'), true, true));
-
-    assert!(key(&mut state, Key::Text("t".into()), false, false));
-
-    assert!(key(&mut state, Key::Command('1'), true, true));
-
-    assert!(key(&mut state, Key::Text("l".into()), false, false));
-
-    state.usage_mut().unwrap().filter = Visibility::Shown;
-
-    assert!(key(&mut state, Key::Escape, false, false));
+    app
+      .ignores(Key::Command('1'), shifted)
+      .key(Key::Text("t".into()))
+      .takes(Key::Command('1'), shifted)
+      .key(Key::Text("l".into()))
+      .update(|s, _| s.usage_mut().unwrap().filter = Visibility::Shown)
+      .key(Key::Escape);
 
     assert_eq!(
-      state.modal,
+      app.state().modal,
       Some(Modal::Usage(UsageView {
         metric: Metric::Tokens,
         period: Period::Day,
@@ -3556,20 +3396,17 @@ mod tests {
       })),
     );
 
-    assert!(key(&mut state, Key::Escape, false, false));
+    app.key(Key::Escape);
 
-    assert_eq!(state.modal, None);
+    assert_eq!(app.state().modal, None);
 
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "usage");
-
-    press(&mut runtime, "usage-providers");
-
-    press(&mut runtime, "usage-provider-codex");
+    app
+      .press("usage")
+      .press("usage-providers")
+      .press("usage-provider-codex");
 
     assert_eq!(
-      runtime.state.modal,
+      app.state().modal,
       Some(Modal::Usage(UsageView {
         filter: Visibility::Shown,
         hidden: ["codex".parse().unwrap()].into(),
@@ -3577,72 +3414,63 @@ mod tests {
       })),
     );
 
-    press(&mut runtime, "usage-providers-scrim");
+    app.press("usage-providers-scrim").press("usage-close");
 
-    press(&mut runtime, "usage-close");
-
-    assert_eq!(runtime.state.modal, None);
+    assert_eq!(app.state().modal, None);
   }
 
   #[test]
   fn viewer() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::attachments(s);
+      s.thumbnails = Thumbnails::new(Arc::new(|| {}));
+    });
 
-    scene::attachments(&mut state);
-
-    state.thumbnails = Thumbnails::new(Arc::new(|| {}));
-
-    let run = *state
+    let (run, image) = app
+      .state()
       .model
       .runs()
       .iter()
-      .find(|(_, run)| !run.attachments.is_empty())
-      .unwrap()
-      .0;
+      .find_map(|(id, run)| Some((*id, run.attachments.first()?.clone())))
+      .unwrap();
 
-    let image = state.model.runs()[&run].attachments[0].clone();
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, &format!("run-{run}/attachment-0"));
+    app.press(format!("run-{run}/attachment-0"));
 
     assert_eq!(
-      runtime.state.modal,
+      app.state().modal,
       Some(Modal::Viewer(Viewer {
         images: vec![image.clone()],
         index: 0,
       })),
     );
 
-    press(&mut runtime, "viewer-close");
+    app.press("viewer-close");
 
-    assert_eq!(runtime.state.modal, None);
+    assert_eq!(app.state().modal, None);
 
     let images = vec![image, "/foo.png".parse::<Attachment>().unwrap()];
 
-    runtime.state.modal = Some(Modal::Viewer(Viewer {
-      images: images.clone(),
-      index: 0,
-    }));
+    app.update(|s, _| {
+      s.modal = Some(Modal::Viewer(Viewer {
+        images: images.clone(),
+        index: 0,
+      }));
+    });
 
-    let mut case = |pressed: Key, index: usize| {
-      assert!(key(&mut runtime.state, pressed, false, false));
+    for (key, index) in [(Key::Right, 1), (Key::Right, 0), (Key::Left, 1)] {
+      app.key(key);
 
       assert_eq!(
-        runtime.state.modal,
+        app.state().modal,
         Some(Modal::Viewer(Viewer {
           images: images.clone(),
           index,
         })),
       );
-    };
+    }
 
-    case(Key::Right, 1);
-    case(Key::Right, 0);
-    case(Key::Left, 1);
+    app.key(Key::Escape);
 
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
-
-    assert_eq!(runtime.state.modal, None);
+    assert_eq!(app.state().modal, None);
   }
 }
