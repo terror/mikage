@@ -3387,18 +3387,21 @@ pub(crate) fn woken(s: &mut State) {
 
   let id = id_at(now - 4 * MINUTE);
 
+  let notice =
+    "Background command \"Run the full test suite\" completed (exit code 0)";
+
   for event in [
     Event::RunQueued {
       attachments: Vec::new(),
       id,
       origin: Origin::Harness,
-      prompt: String::new(),
+      prompt: notice.into(),
       steer: false,
       thread,
     },
     Event::RunStarted {
       id,
-      prompt: String::new(),
+      prompt: notice.into(),
       session,
     },
     Event::RunCompleted {

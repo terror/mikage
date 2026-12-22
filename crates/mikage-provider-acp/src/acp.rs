@@ -272,13 +272,16 @@ impl Acp {
       .into_iter()
       .collect::<Vec<v1::McpServer>>();
 
+    let meta = unprompted.then(Notice::request);
+
     let loaded = match request.resume {
       Some(resume) if capabilities.contains(Capability::LoadSession) => {
         match agent
           .client
           .request(
             v1::LoadSessionRequest::new(resume.clone(), request.cwd.clone())
-              .mcp_servers(servers.clone()),
+              .mcp_servers(servers.clone())
+              .meta(meta.clone()),
           )
           .await
         {
@@ -307,7 +310,11 @@ impl Acp {
     } else {
       let response = agent
         .client
-        .request(v1::NewSessionRequest::new(request.cwd).mcp_servers(servers))
+        .request(
+          v1::NewSessionRequest::new(request.cwd)
+            .mcp_servers(servers)
+            .meta(meta),
+        )
         .await?;
 
       (
@@ -1148,10 +1155,13 @@ mod tests {
 
       session.configure("foo".into(), "baz".into()).await.unwrap();
 
-      let ProviderEvent::TurnStarted { run } = events.recv().await.unwrap()
+      let ProviderEvent::TurnStarted { notice, run } =
+        events.recv().await.unwrap()
       else {
         panic!("expected a turn");
       };
+
+      assert_eq!(notice.as_deref(), Some("baz"));
 
       assert_eq!(
         events.recv().await.unwrap(),

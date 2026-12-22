@@ -47,7 +47,7 @@ impl Show {
 
     for (_, run) in remote.state.conversation(self.thread) {
       if run.origin == Origin::Harness {
-        println!();
+        println!("\n* {}", run.prompt);
       } else {
         println!("\n> {}", run.prompt);
       }

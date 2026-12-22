@@ -2159,7 +2159,11 @@ impl Orchestrator {
             | Item::ToolCall { .. } => None,
           })
           .collect(),
-        prompt: &run.prompt,
+        prompt: if run.origin == Origin::Harness {
+          ""
+        } else {
+          &run.prompt
+        },
       })
       .collect::<Vec<HandoffTurn>>();
 
@@ -4102,7 +4106,12 @@ impl Orchestrator {
 
           self.record(&Self::finished(run, outcome));
         }
-        ProviderEvent::TurnStarted { run } => self.wake(id, run),
+        ProviderEvent::TurnStarted { notice, run } => {
+          let notice =
+            notice.unwrap_or_else(|| "Continued on its own".to_owned());
+
+          self.wake(id, run, notice);
+        }
         ProviderEvent::TurnSteered { next, outcome, run } => {
           self.end_turn(id, run).await;
 
@@ -4494,7 +4503,7 @@ impl Orchestrator {
     })
   }
 
-  fn wake(&self, session: SessionId, run: RunId) {
+  fn wake(&self, session: SessionId, run: RunId, prompt: String) {
     let events = {
       let state = self.0.state.borrow();
 
@@ -4517,7 +4526,7 @@ impl Orchestrator {
         attachments: Vec::new(),
         id: run,
         origin: Origin::Harness,
-        prompt: String::new(),
+        prompt: prompt.clone(),
         steer: false,
         thread,
       }]
@@ -4525,7 +4534,7 @@ impl Orchestrator {
       .chain(checkpoint)
       .chain([Event::RunStarted {
         id: run,
-        prompt: String::new(),
+        prompt,
         session,
       }])
       .collect()
@@ -10579,7 +10588,7 @@ mod tests {
           },
         ]
         .into(),
-        ..Run::queued(thread, String::new())
+        ..Run::queued(thread, "baz".into())
       },
     );
 

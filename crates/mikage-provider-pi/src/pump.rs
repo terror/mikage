@@ -400,7 +400,10 @@ impl Pump {
 
     self.last = TurnOutcome::ended();
 
-    self.events.send(ProviderEvent::TurnStarted { run }).ok();
+    self
+      .events
+      .send(ProviderEvent::TurnStarted { notice: None, run })
+      .ok();
   }
 
   fn withdraw(&mut self) -> bool {

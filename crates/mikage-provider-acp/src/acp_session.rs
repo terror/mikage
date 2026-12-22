@@ -54,6 +54,7 @@ impl AcpSession {
         instructions,
         interrupted: None,
         modes: modes.clone(),
+        notices: Vec::new(),
         pending: None,
         permissions: permissions.clone(),
         unprompted,
@@ -178,7 +179,6 @@ impl Session for AcpSession {
 mod tests {
   use {
     super::*,
-    serde_json::json,
     tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
   };
 

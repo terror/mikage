@@ -852,7 +852,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       now,
     ),
     Origin::Harness => {
-      note(theme, "Continued on its own").key(format!("run-{id}/woken"))
+      work::notice(theme, format!("run-{id}/woken"), &run.prompt)
     }
     Origin::Task { task } => match s.model.tasks().get(&task) {
       Some(task) if task.parent == run.thread => {

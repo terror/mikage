@@ -97,6 +97,8 @@ impl Client {
           serde_json::from_value(params).ok().map(Incoming::Update)
         } else if method == CLIENT_METHOD_NAMES.quota_status_update {
           serde_json::from_value(params).ok().map(Incoming::Quota)
+        } else if method == Notice::METHOD {
+          Notice::summary(&params).map(Incoming::Notice)
         } else {
           None
         };
@@ -198,7 +200,6 @@ impl Client {
 mod tests {
   use {
     super::*,
-    serde_json::json,
     tokio::io::{DuplexStream, Lines, ReadHalf, WriteHalf},
   };
 

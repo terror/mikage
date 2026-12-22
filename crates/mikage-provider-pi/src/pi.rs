@@ -785,7 +785,7 @@ mod tests {
 
     opened.events.recv().await.unwrap();
 
-    let ProviderEvent::TurnStarted { run } =
+    let ProviderEvent::TurnStarted { notice: None, run } =
       opened.events.recv().await.unwrap()
     else {
       panic!("expected a turn");
