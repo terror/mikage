@@ -10,10 +10,6 @@ const DAYS: [&str; 7] = [
   "Saturdays",
 ];
 
-const DESCRIPTION: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
-
-const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 const WIDTH: f32 = 720.0;
 
 pub(crate) fn automations(s: &State, theme: &Theme) -> El {
@@ -49,7 +45,7 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
             .child(settings::heading(theme, "Scheduled"))
             .child(
               text("Ask an agent to run work on a schedule. Open one to change it.")
-                .font(DESCRIPTION)
+                .font(typography::ROW)
                 .color(p.ink_secondary)
                 .wrap()
                 .px(space::SPACE_4),
@@ -295,7 +291,13 @@ fn item(
         .shrink()
         .min_w(0.0)
         .gap(space::SPACE_0_5)
-        .child(text(title).font(TITLE).color(ink).truncate_fade().w_full())
+        .child(
+          text(title)
+            .font(typography::ROW_STRONG)
+            .color(ink)
+            .truncate_fade()
+            .w_full(),
+        )
         .child(
           text(meta)
             .font(typography::UI)
@@ -349,7 +351,11 @@ fn scheduled(s: &State, theme: &Theme, now: i64) -> El {
       .px(space::SPACE_4)
       .py(space::SPACE_3)
       .gap(space::SPACE_0_5)
-      .child(text(title).font(TITLE).color(p.ink_secondary))
+      .child(
+        text(title)
+          .font(typography::ROW_STRONG)
+          .color(p.ink_secondary),
+      )
       .child(
         text(description)
           .font(typography::UI)

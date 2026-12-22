@@ -2,8 +2,6 @@ use super::*;
 
 const LIST: f32 = 300.0;
 
-const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 fn add(theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -23,7 +21,11 @@ fn add(theme: &Theme) -> El {
         .center()
         .child(icon(&glyph::PLUS, 16.0).color(p.ink_secondary)),
     )
-    .child(text("Add provider").font(TITLE).color(p.ink_secondary))
+    .child(
+      text("Add provider")
+        .font(typography::ROW_STRONG)
+        .color(p.ink_secondary),
+    )
     .on_press(|s: &mut State| s.add_provider())
 }
 
@@ -38,7 +40,11 @@ fn card(s: &State, theme: &Theme, info: &HarnessInfo, selected: bool) -> El {
     row()
       .gap(space::SPACE_2)
       .center_y()
-      .child(text(info.label.clone()).font(TITLE).color(p.ink))
+      .child(
+        text(info.label.clone())
+          .font(typography::ROW_STRONG)
+          .color(p.ink),
+      )
       .children(probe.and_then(|probe| probe.version.as_ref()).map(
         |version| {
           text(format!("v{version}"))

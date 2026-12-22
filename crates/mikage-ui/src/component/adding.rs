@@ -162,7 +162,7 @@ pub(crate) fn adding(
         "Run another agent on this server: a copy of a built-in harness with \
          its own settings, or any local ACP command.",
       )
-      .font(dialog::BODY)
+      .font(typography::ROW)
       .color(p.ink_secondary)
       .wrap()
       .w_full(),

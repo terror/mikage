@@ -1,7 +1,5 @@
 use super::*;
 
-const CRUMB: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 pub(crate) const HEIGHT: f32 = 52.0;
 
 pub(crate) fn header(
@@ -51,17 +49,21 @@ pub(crate) fn header(
       crumb
         .child(
           text(project.name.clone())
-            .font(CRUMB)
+            .font(typography::ROW_STRONG)
             .color(p.ink_secondary),
         )
         .child(
           text("/")
-            .font(CRUMB)
+            .font(typography::ROW_STRONG)
             .color(p.ink_secondary)
             .mx(space::SPACE_1_5),
         )
     } else {
-      crumb.child(text(project.name.clone()).font(CRUMB).color(p.ink))
+      crumb.child(
+        text(project.name.clone())
+          .font(typography::ROW_STRONG)
+          .color(p.ink),
+      )
     };
   }
 
@@ -109,7 +111,9 @@ pub(crate) fn header(
     && let Some(thread) = s.model.threads().get(&id)
   {
     crumb = if let Some(title) = s.renaming(id, Place::Header) {
-      crumb.child(thread_menu::title(theme, title, CRUMB).grow(1.0))
+      crumb.child(
+        thread_menu::title(theme, title, typography::ROW_STRONG).grow(1.0),
+      )
     } else {
       crumb.child(
         row()
@@ -130,7 +134,7 @@ pub(crate) fn header(
               .child(
                 text(line::flatten(&thread.title))
                   .key(format!("crumb-title/{id}/{}", thread.title))
-                  .font(CRUMB)
+                  .font(typography::ROW_STRONG)
                   .color(p.ink)
                   .truncate_fade()
                   .shrink()

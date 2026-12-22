@@ -170,7 +170,11 @@ pub(crate) fn limits(s: &State, view: &UsageView, theme: &Theme) -> El {
             .gap(space::SPACE_2)
             .center_y()
             .child(brand::mark(theme, harness, 16.0))
-            .child(text(s.label(harness)).font(usage::SECTION).color(p.ink))
+            .child(
+              text(s.label(harness))
+                .font(typography::ROW_STRONG)
+                .color(p.ink),
+            )
             .child(el().grow(1.0))
             .child(
               text(format!(

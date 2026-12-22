@@ -1,7 +1,5 @@
 use super::*;
 
-pub(crate) const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
-
 pub(crate) const CONFIRM: f32 = 448.0;
 
 pub(crate) const TITLE: TextStyle = TextStyle::new(20.0, 600.0).lh(27.5);
@@ -154,7 +152,7 @@ pub(crate) fn heading(theme: &Theme, title: &str, body: &str) -> El {
     )
     .child(
       text(body.to_owned())
-        .font(BODY)
+        .font(typography::ROW)
         .color(p.ink_secondary)
         .wrap()
         .w_full(),

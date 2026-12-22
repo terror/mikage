@@ -23,6 +23,10 @@ pub(crate) const MONO_SM: TextStyle = TextStyle::new(11.5, 400.0)
   .family(Family::SystemMono)
   .features("'tnum' 1");
 
+pub(crate) const ROW: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
+
+pub(crate) const ROW_STRONG: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
+
 pub(crate) const TITLE: TextStyle =
   TextStyle::new(15.0, 600.0).lh(22.0).tracking(-0.1);
 
@@ -36,6 +40,8 @@ pub(crate) const ALL: &[(&str, TextStyle)] = &[
   ("title", TITLE),
   ("heading", HEADING),
   ("body", BODY),
+  ("row", ROW),
+  ("row-strong", ROW_STRONG),
   ("ui", UI),
   ("ui-strong", UI_STRONG),
   ("label", LABEL),
