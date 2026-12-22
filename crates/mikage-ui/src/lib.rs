@@ -298,6 +298,8 @@ mod spot;
 mod state;
 mod terminal;
 mod terminal_link;
+#[cfg(test)]
+mod test_app;
 mod theme;
 mod thumbnails;
 mod timing;
