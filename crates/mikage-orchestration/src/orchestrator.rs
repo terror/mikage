@@ -1598,6 +1598,8 @@ impl Orchestrator {
         }
 
         if let Some(checkpoint) = checkpoint {
+          self.ensure_worktree(id).await?;
+
           Repository::restore(&thread.worktree, checkpoint).await?;
 
           self.diff_worktree(id).await?;
@@ -1734,6 +1736,29 @@ impl Orchestrator {
       effect: serde_json::to_string(effect).unwrap(),
       thread: effect.lane(),
     }
+  }
+
+  async fn ensure_worktree(&self, id: ThreadId) -> Result<Thread> {
+    let thread = self.thread(id)?;
+
+    if thread.worktree_state == WorktreeState::Removed {
+      let events = self
+        .add_worktree(id, &thread, thread.base.as_deref(), None)
+        .await?;
+
+      self.commit(Commit {
+        events,
+        ..Commit::default()
+      })?;
+    }
+
+    let thread = self.thread(id)?;
+
+    if let WorktreeState::Failed { message } = thread.worktree_state {
+      return error::WorktreeFailed { id, message }.fail();
+    }
+
+    Ok(thread)
   }
 
   async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
@@ -3644,34 +3669,12 @@ impl Orchestrator {
       .await
       .ok();
 
-    let current = self.thread(thread)?;
-
-    if current.worktree_state == WorktreeState::Removed {
-      let events = self
-        .add_worktree(thread, &current, current.base.as_deref(), None)
-        .await?;
-
-      self.commit(Commit {
-        events,
-        ..Commit::default()
-      })?;
-    }
-
     let Thread {
       harness: locked,
       project,
       worktree,
-      worktree_state,
       ..
-    } = self.thread(thread)?;
-
-    if let WorktreeState::Failed { message } = worktree_state {
-      return error::WorktreeFailed {
-        id: thread,
-        message,
-      }
-      .fail();
-    }
+    } = self.ensure_worktree(thread).await?;
 
     self.lock(thread, harness)?;
 
@@ -6885,6 +6888,29 @@ mod tests {
     );
 
     assert!(state.runs()[&run].checkpoint.is_some());
+
+    assert!(worktree.exists());
+
+    orchestrator
+      .end_session(state.runs()[&run].session.unwrap())
+      .await
+      .unwrap();
+
+    cleaned(&fixture, &[]).await;
+
+    assert!(!worktree.exists());
+
+    orchestrator.archive_thread(thread, false).unwrap();
+
+    orchestrator
+      .rewind(CommandId::generate(), run, true)
+      .await
+      .unwrap();
+
+    assert_eq!(
+      orchestrator.thread(thread).unwrap().worktree_state,
+      WorktreeState::Ready,
+    );
 
     assert!(worktree.exists());
   }
