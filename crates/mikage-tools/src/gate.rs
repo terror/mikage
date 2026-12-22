@@ -181,6 +181,7 @@ impl Gate {
       | Command::CreateThread { .. }
       | Command::DeleteAutomation { .. }
       | Command::Diff { .. }
+      | Command::EditRun { .. }
       | Command::EndSession { .. }
       | Command::Files { .. }
       | Command::Harnesses

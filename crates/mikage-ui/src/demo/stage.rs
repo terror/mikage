@@ -252,6 +252,37 @@ impl Stage {
     diffs.cloned().unwrap_or_default()
   }
 
+  fn edit(
+    &mut self,
+    attachments: Vec<Attachment>,
+    run: RunId,
+    text: String,
+    now: i64,
+  ) {
+    let name = self
+      .model
+      .runs()
+      .get(&run)
+      .and_then(|run| self.model.threads().get(&run.thread))
+      .and_then(|thread| self.model.projects().get(&thread.project))
+      .map_or_default(|project| project.name.clone());
+
+    let script = script::turn(&name, &text);
+
+    let edited = self.emit(
+      Event::RunEdited {
+        attachments,
+        id: run,
+        prompt: text,
+      },
+      now,
+    );
+
+    if edited {
+      self.scripts.insert(run, script.into_iter().collect());
+    }
+  }
+
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
     if let Err(error) = self.model.apply(&event) {
       self.outbox.send(Message::Error(error.to_string()));
@@ -683,6 +714,11 @@ impl Stage {
         let files = self.diff_files(thread, options.scope);
         self.reply(command, Response::Diff { files });
       }
+      Command::EditRun {
+        attachments,
+        run,
+        text,
+      } => self.edit(attachments, run, text.to_string(), now),
       Command::EndSession { session } => return self.end(session, now),
       Command::Files { .. } => self.reply(
         command,
@@ -1482,6 +1518,14 @@ mod tests {
     };
 
     let queued = waiting(&stage);
+
+    stage.handle(Request::Command(Command::EditRun {
+      attachments: Vec::new(),
+      run: queued[1],
+      text: "bar".parse().unwrap(),
+    }));
+
+    assert_eq!(stage.model.runs()[&queued[1]].prompt, "bar");
 
     assert_eq!(
       stage.handle(Request::Command(Command::Cancel { run: queued[0] })),

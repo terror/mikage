@@ -877,6 +877,14 @@ impl Orchestrator {
       Command::Diff { options, thread } => Ok(Response::Diff {
         files: self.0.worktrees.diff(thread, &options).await?,
       }),
+      Command::EditRun {
+        attachments,
+        run,
+        text,
+      } => {
+        self.edit_run(run, text.to_string(), attachments)?;
+        Ok(Response::Done)
+      }
       Command::EndSession { session } => {
         self.end_session(session).await?;
         Ok(Response::Done)
@@ -1009,6 +1017,32 @@ impl Orchestrator {
       .automations()
       .get(&id)
       .filter(|automation| automation.next() == Some(due))
+  }
+
+  fn edit_run(
+    &self,
+    id: RunId,
+    text: String,
+    attachments: Vec<Attachment>,
+  ) -> Result {
+    Self::sendable(&text, &attachments)?;
+
+    self.log().commit(|state| {
+      let run = state.run(id)?;
+
+      ensure! {
+        run.state != RunState::Queued
+          || !run.steer
+          || state.running(run.thread).is_none(),
+        error::RunSteering { id },
+      }
+
+      Ok(Commit::new().event(Event::RunEdited {
+        attachments,
+        id,
+        prompt: text,
+      }))
+    })
   }
 
   async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
@@ -2482,17 +2516,7 @@ impl Orchestrator {
     attachments: Vec<Attachment>,
     interrupt: bool,
   ) -> Result<RunId> {
-    ensure! {
-      !text.trim().is_empty() || !attachments.is_empty(),
-      error::PromptEmpty,
-    }
-
-    for attachment in &attachments {
-      ensure! {
-        attachment.path().is_file(),
-        error::AttachmentNotFound { attachment: attachment.clone() },
-      }
-    }
+    Self::sendable(&text, &attachments)?;
 
     self
       .deliver(
@@ -2507,6 +2531,22 @@ impl Orchestrator {
         },
       )
       .await
+  }
+
+  fn sendable(text: &str, attachments: &[Attachment]) -> Result {
+    ensure! {
+      !text.trim().is_empty() || !attachments.is_empty(),
+      error::PromptEmpty,
+    }
+
+    for attachment in attachments {
+      ensure! {
+        attachment.path().is_file(),
+        error::AttachmentNotFound { attachment: attachment.clone() },
+      }
+    }
+
+    Ok(())
   }
 
   pub fn serve(&self, tools: Option<Arc<dyn ToolServer>>) {
@@ -2571,8 +2611,8 @@ impl Orchestrator {
       return Ok(Start::Over);
     };
 
-    let start = self.log().decide(|state| {
-      let refuse = |start| Ok((start, Commit::new()));
+    let turn = self.log().decide(|state| {
+      let refuse = |start| Ok((Err(start), Commit::new()));
 
       let Some(thread) = state
         .sessions()
@@ -2591,36 +2631,35 @@ impl Orchestrator {
         return refuse(Start::Leased(thread.worktree.clone()));
       }
 
-      if state
-        .runs()
-        .get(&run)
-        .is_some_and(|run| run.state != RunState::Queued)
-      {
-        return refuse(Start::Withdrawn);
-      }
+      let turn = match state.runs().get(&run) {
+        Some(queued) if queued.state == RunState::Queued => TurnInput {
+          attachments: queued.attachments.clone(),
+          run,
+          text: queued.prompt.clone(),
+        },
+        Some(_) => return refuse(Start::Withdrawn),
+        None => TurnInput {
+          attachments,
+          run,
+          text: text.into(),
+        },
+      };
 
-      Ok((
-        Start::Started,
-        Commit::new().event(Event::RunStarted {
-          id: run,
-          prompt: text.into(),
-          session,
-        }),
-      ))
+      let started = Event::RunStarted {
+        id: run,
+        prompt: turn.text.clone(),
+        session,
+      };
+
+      Ok((Ok(turn), Commit::new().event(started)))
     })?;
 
-    if start != Start::Started {
-      return Ok(start);
-    }
+    let turn = match turn {
+      Err(start) => return Ok(start),
+      Ok(turn) => turn,
+    };
 
-    if live
-      .start_turn(TurnInput {
-        attachments,
-        run,
-        text: text.into(),
-      })
-      .is_err()
-    {
+    if live.start_turn(turn).is_err() {
       self.log().append(Event::RunFailed {
         id: run,
         message: "session supervisor exited".into(),
@@ -2628,7 +2667,7 @@ impl Orchestrator {
       })?;
     }
 
-    Ok(start)
+    Ok(Start::Started)
   }
 
   #[cfg(any(test, feature = "fixture"))]
@@ -7672,6 +7711,63 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn edit() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let first = thread.send("wait").await;
+
+    let second = thread.send("foo").await;
+
+    first.starts().await;
+
+    let path = fixture.repository.join("baz");
+
+    std::fs::write(&path, "qux").unwrap();
+
+    let edit = |text: &str, attachments: Vec<Attachment>| {
+      orchestrator.execute(
+        None,
+        Command::EditRun {
+          attachments,
+          run: second.id,
+          text: text.parse().unwrap(),
+        },
+      )
+    };
+
+    assert_eq!(
+      edit(" ", Vec::new()).await.unwrap_err().to_string(),
+      "prompt is empty",
+    );
+
+    edit("link", vec![path.as_str().parse().unwrap()])
+      .await
+      .unwrap();
+
+    orchestrator.stop(first.id).await.unwrap();
+
+    first.cancelled().await;
+
+    assert_eq!(
+      orchestrator
+        .start(first.session(), second.id, "foo", Vec::new())
+        .unwrap(),
+      Start::Started,
+    );
+
+    assert_eq!(
+      edit("bar", Vec::new()).await.unwrap_err().to_string(),
+      format!("run `{}` is not queued", second.id),
+    );
+
+    second.says(&format!("file://{path}")).await;
+  }
+
+  #[tokio::test]
   async fn force_stop() {
     let fixture = Fixture::default();
 
@@ -7804,6 +7900,27 @@ mod tests {
         Transcript::default(),
       ],
     );
+
+    let fourth = thread.prompt("hold").interrupt().send().await;
+
+    assert_eq!(
+      fixture
+        .orchestrator
+        .execute(
+          None,
+          Command::EditRun {
+            attachments: Vec::new(),
+            run: fourth.id,
+            text: "foo".parse().unwrap(),
+          },
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("run `{}` is steering the running run", fourth.id),
+    );
+
+    fourth.cancel().await;
 
     third.cancel().await;
 

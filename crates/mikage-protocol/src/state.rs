@@ -149,6 +149,15 @@ impl State {
         files,
         id,
       } => self.run_diffed(checkpoint, files, *id)?,
+      Event::RunEdited {
+        attachments,
+        id,
+        prompt,
+      } => {
+        let run = self.queued_run(*id)?;
+        run.attachments.clone_from(attachments);
+        run.prompt.clone_from(prompt);
+      }
       Event::RunFailed {
         id,
         message,

@@ -5,6 +5,7 @@ pub(crate) enum SendState {
   Send,
   Stop,
   Stopping,
+  Update,
 }
 
 impl SendState {

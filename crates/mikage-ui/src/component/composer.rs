@@ -21,7 +21,9 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 
   let running = thread.and_then(|thread| s.running(thread));
 
-  let strip = worktree(s, theme).or_else(|| notice(s, theme));
+  let strip = editing(s, theme)
+    .or_else(|| worktree(s, theme))
+    .or_else(|| notice(s, theme));
 
   let face = editor(s, theme, running, now);
 
@@ -145,6 +147,40 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
   ))
 }
 
+fn editing(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
+
+  s.editing()?;
+
+  Some(
+    row()
+      .key("editing")
+      .w_full()
+      .h(32.0)
+      .pl(14.0)
+      .pr(space::SPACE_1)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(icon(&glyph::PENCIL, 14.0).color(p.ink_tertiary))
+      .child(
+        text("Editing in the composer")
+          .font(typography::UI)
+          .color(p.ink)
+          .grow(1.0),
+      )
+      .child(
+        Button::new("editing-cancel", "Cancel")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Ghost)
+          .build(theme)
+          .on_press(|s: &mut State, tx: &mut Tx| {
+            s.cancel_edit();
+            tx.focus("composer", false);
+          }),
+      ),
+  )
+}
+
 fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   let p = theme.palette;
 
@@ -169,7 +205,12 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let pending = s.thread().and_then(|thread| s.pending(thread));
 
-  let question = s.question().map(|(id, approval)| (id, approval.input));
+  let editing = s.editing().is_some();
+
+  let question = s
+    .question()
+    .filter(|_| !editing)
+    .map(|(id, approval)| (id, approval.input));
 
   let placeholder = match (s.offline(), automating, question, pending) {
     (true, ..) => "Offline. Your draft is kept.",
@@ -269,14 +310,14 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let answering = question.is_some_and(|(_, input)| input);
 
-  let state = if s.offline() {
-    SendState::Empty
-  } else {
-    SendState::new(
+  let state = match (s.offline(), editing, draft) {
+    (true, ..) | (false, true, false) => SendState::Empty,
+    (false, true, true) => SendState::Update,
+    (false, false, _) => SendState::new(
       draft && !answering,
       running.is_some(),
       running.is_some_and(|run| s.stopping(run, now)),
-    )
+    ),
   };
 
   let submit = question.filter(|(_, input)| *input).map(|(id, _)| {
@@ -733,6 +774,20 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       .child(
         icon_button::tinted(
           theme,
+          format!("queued-{run}/edit"),
+          (&glyph::PENCIL, 12.0, p.ink_secondary),
+          24.0,
+          "Edit in the composer  ⌥↑",
+        )
+        .label("Edit queued message")
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+          s.edit_queued(run);
+          tx.focus("composer", false);
+        }),
+      )
+      .child(
+        icon_button::tinted(
+          theme,
           format!("queued-{run}/remove"),
           (&glyph::CROSS, 12.0, p.ink_secondary),
           24.0,
@@ -849,6 +904,16 @@ fn send(
       .opacity(0.4)
       .help("Stopping…")
       .child(square()),
+    (SendState::Update, _) => button
+      .key("send")
+      .fill(p.primary)
+      .hover_fill(p.primary_hover)
+      .press_fill(p.primary_press)
+      .press_scale(motion::PRESS)
+      .label("Update queued message")
+      .help(format!("Update queued message  {}", glyph(key.send())))
+      .child(icon(&glyph::CHECK, 14.0).color(p.on_primary))
+      .on_press(submit),
   }
 }
 

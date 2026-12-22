@@ -116,6 +116,12 @@ pub enum Event {
     files: Vec<FileChange>,
     id: RunId,
   },
+  RunEdited {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<Attachment>,
+    id: RunId,
+    prompt: String,
+  },
   RunFailed {
     id: RunId,
     message: String,

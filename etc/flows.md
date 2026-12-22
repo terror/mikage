@@ -211,9 +211,9 @@ A script is a JSON array of timed steps that target element keys:
 
 `tap` presses an element, `move` hovers it, `type` enters text into the focused
 field, and `key` presses a named key (`Enter`, `Escape`, `Up`, `Down`, `Tab`,
-`Backspace` or a character); `"cmd": true` is Command on macOS and `"shift":
-true` adds Shift. `--duration SECONDS` ends the run and `--size 1280x720` sets
-the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
+`Backspace` or a character); `"cmd": true` is Command on macOS, `"shift": true`
+adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
+`--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
@@ -1710,6 +1710,32 @@ Coverage:
   in the order they ran)
 - `crates/mikage-ui/src/state.rs::submit` (the app sends while a run is
   running, `app.composer.queue`)
+
+**`run.edit`** Change the prompt of a queued run.
+
+Behaviour:
+
+- `edit-run {run, text, attachments}` replaces the prompt and the attachments of
+  a queued run (`run-edited`) and answers `done`. The run keeps its id, its
+  place in the queue, its origin and whether it is a steer, and starts with the
+  new prompt even if the edit lands while its turn is being prepared.
+- Text and attachments are checked as in `run.send`.
+- Fails with ``run `ID` not found``, ``run `ID` is not queued``, or
+  ``run `ID` is steering the running run`` for a steer sent while a run is
+  running (`run.steer`), which the agent may already hold.
+- Only a person can edit a queued run: the gate refuses the command to tools.
+
+Verify: `app.composer.queue`; `t show` lists the queued run with the new prompt,
+and the run answers it.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::edit` (starts with the
+  edited prompt and attachment; empty and no longer queued)
+- `crates/mikage-orchestration/src/orchestrator.rs::steer` (a steer the agent
+  holds)
+- `crates/mikage-protocol/src/state/tests.rs::steer` (keeps its place)
+- `crates/mikage-protocol/src/state/tests.rs::errors`
 
 **`run.steer`** Steer the running run with a new prompt.
 
@@ -4201,7 +4227,8 @@ Behaviour:
   hero is still open, applies the model choices made in the picker (`configure`), then sends the
   prompt with the chosen harness. In a thread it sends to that thread. The
   composer's attachments go with the prompt (`app.composer.attach`). The
-  composer, its attachments and the cached file list are cleared.
+  composer, its attachments and the cached file list are cleared, and the
+  composer keeps the focus.
 - A prompt over 120,000 characters is not sent: the draft stays and the banner
   reads `Message not sent: prompt is N characters; the limit is 120000`
   (`run.send`).
@@ -4212,7 +4239,7 @@ Behaviour:
   composer the user has typed into or attached to since, the prompt goes above
   the newer text, with a blank line between, and its attachments go first.
 - `send` reflects the state: send, empty, steer or queue (running with a draft), stop or
-  stopping.
+  stopping, or update while a queued message is edited (`app.composer.queue`).
 
 Verify: UI script: focus `composer`, type `foo`, Enter; `t list` shows a thread
 titled `foo` with a run.
@@ -4247,6 +4274,18 @@ Behaviour:
 - The thread's queued runs are listed above the composer in the order they
   will run (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
   first line. `queued-RUN/remove` cancels that run (`run.cancel`).
+- `queued-RUN/edit`, or ⌥↑ in `composer` for the last one listed, loads that
+  run's prompt and attachments into the composer. The card starts with `editing`,
+  `Editing in the composer` and `editing-cancel`, and `send` is a check labelled
+  `Update queued message`. Either send key or `send` updates the run in place
+  (`run.edit`). Updating, `editing-cancel` and Escape bring back what the
+  composer held before. ⌥↑ does nothing more while editing, and moves the caret
+  when nothing is queued.
+- If the run starts or is removed during the edit, editing ends and the text goes
+  into the thread's draft, above what it held, with a blank line between. An
+  update the server rejects reads `Message not sent: REASON` and goes back to
+  editing, or into the draft if the run is no longer queued. An edit is not kept
+  across a relaunch.
 - When the queue is paused (`run.resume`), the list starts with `paused`:
   `Paused · N queued` and `resume`, which resumes it. Sending a prompt also
   resumes it.
@@ -4254,13 +4293,17 @@ Behaviour:
   before it ends, and a stop pauses the queue.
 
 Verify: `--scene queued`, `--scene paused`; or UI script: send `wait`, type
-`foo`, Enter, read `queued`, tap `queued-RUN/remove`; `t show` lists the run
-`[Cancelled]`.
+`foo`, Enter, read `queued`, press ⌥↑, type `bar`, Enter; `t show` lists the run
+as `foobar`. Tap `queued-RUN/remove`; `t show` lists it `[Cancelled]`.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::submit`
 - `crates/mikage-ui/src/view.rs::queue` (`remove` and `resume`)
+- `crates/mikage-ui/src/view.rs::edit_queued` (⌥↑, the pencil, cancel, update, a
+  rejected update, and a run removed during the edit)
+- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo edits a queued
+  run)
 - `crates/mikage-ui/src/view.rs::send_key` (steer and queue with each send
   key and setting)
 - `crates/mikage-ui/src/view.rs::steer` (a steer is in the transcript, or in the

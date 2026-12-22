@@ -160,6 +160,11 @@ fn escape(s: &mut State, now: i64) -> bool {
     return true;
   }
 
+  if s.editing().is_some() {
+    s.cancel_edit();
+    return true;
+  }
+
   if !s.composed().text.text.trim().is_empty() {
     return false;
   }
@@ -302,6 +307,18 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
 
   if matches!(event.key, Key::Command(_)) {
     return chord(s, event, tx);
+  }
+
+  if event.key == Key::Up
+    && mods.alt
+    && !mods.cmd
+    && !mods.shift
+    && tx.text_focused()
+    && tx.focus_within("composer")
+    && s.edit_last_queued()
+  {
+    tx.focus("composer", false);
+    return true;
   }
 
   if mods.alt || mods.shift {
@@ -2563,6 +2580,90 @@ mod tests {
   }
 
   #[test]
+  fn edit_queued() {
+    let alt = Mods {
+      alt: true,
+      ..Mods::default()
+    };
+
+    let mut app = TestApp::scene(scene::queued);
+
+    let queued = app
+      .state()
+      .queued(app.state().thread().unwrap())
+      .into_iter()
+      .map(|(run, _)| run)
+      .collect::<Vec<RunId>>();
+
+    let update = |run: RunId, text: &str| Command::EditRun {
+      attachments: Vec::new(),
+      run,
+      text: text.parse().unwrap(),
+    };
+
+    let composed = |app: &TestApp| app.state().composed().text.text.clone();
+
+    app
+      .update(|s, _| *s.composed_mut() = Draft::default())
+      .press("composer")
+      .key(Key::Up)
+      .takes(Key::Up, alt)
+      .says("Editing in the composer")
+      .ignores(Key::Up, Mods::default())
+      .types(Key::Text(" foo".into()), Mods::default());
+
+    assert_eq!(composed(&app), "Then write up the numbers. foo");
+
+    app
+      .key(Key::Escape)
+      .absent("editing")
+      .types(Key::Text(" bar".into()), Mods::default());
+
+    assert_eq!(composed(&app), "Then write up the numbers. bar");
+
+    app
+      .press(format!("queued-{}/edit", queued[0]))
+      .press("editing-cancel")
+      .absent("editing")
+      .press(format!("queued-{}/edit", queued[0]))
+      .types(Key::Text(" foo".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .absent("editing")
+      .requests([Request::Command(update(
+        queued[0],
+        "Also cover the empty log. foo",
+      ))])
+      .types(Key::Text(" baz".into()), Mods::default());
+
+    assert_eq!(composed(&app), "Then write up the numbers. bar baz");
+
+    app
+      .reply(update(queued[0], "bar"), Err("baz".into()))
+      .error("Message not sent: baz")
+      .shown("editing");
+
+    assert_eq!(composed(&app), "bar");
+
+    app
+      .press("composer")
+      .event(Event::RunCancelled { id: queued[0] })
+      .absent("editing")
+      .types(Key::Text(" qux".into()), Mods::default());
+
+    let thread = app.state().thread().unwrap();
+
+    app.requests([Request::Command(Command::ViewThread {
+      run: queued[0],
+      thread,
+    })]);
+
+    assert_eq!(
+      composed(&app),
+      "bar\n\nThen write up the numbers. bar baz qux"
+    );
+  }
+
+  #[test]
   fn send_key() {
     #[track_caller]
     fn case(
@@ -2597,6 +2698,10 @@ mod tests {
         .requests(expected);
 
       assert_eq!(app.state().composed().text.text, composer);
+
+      app.types(Key::Text("bar".into()), Mods::default());
+
+      assert_eq!(app.state().composed().text.text, format!("{composer}bar"));
     }
 
     let cmd = Mods {

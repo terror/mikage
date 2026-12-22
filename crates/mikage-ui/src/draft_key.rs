@@ -5,5 +5,6 @@ pub(crate) enum DraftKey {
   Answer(ApprovalId),
   Automation,
   Hero,
+  Queued(RunId),
   Thread(ThreadId),
 }
