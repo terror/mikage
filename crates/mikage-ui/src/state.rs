@@ -3614,16 +3614,18 @@ impl State {
 
     let draft = Draft::from(prompt);
 
-    if thread != self.thread() {
-      if self.drafts.get(&thread).is_none_or(Draft::is_empty) {
-        self.drafts.insert(thread, draft);
-      }
-      return;
-    }
+    if thread == self.thread() {
+      let Draft { attachments, text } = draft.before(Draft {
+        attachments: mem::take(&mut self.attachments),
+        text: mem::take(&mut self.composer),
+      });
 
-    if self.attachments.is_empty() && self.composer.text.trim().is_empty() {
-      self.attachments = draft.attachments;
-      self.composer = draft.text;
+      self.attachments = attachments;
+      self.composer = text;
+    } else {
+      let later = self.drafts.remove(&thread).unwrap_or_default();
+
+      self.drafts.insert(thread, draft.before(later));
     }
   }
 
@@ -4735,9 +4737,9 @@ pub(crate) mod tests {
 
     state.receive(unsent("foo", Some(main)), 0);
 
-    assert_eq!(state.composer.text, "baz");
+    assert_eq!(state.composer.text, "foo\n\nbaz");
 
-    assert_eq!(state.attachments, []);
+    assert_eq!(state.attachments, vec![attachment.clone()]);
 
     state.receive(unsent("foo", None), 0);
 
@@ -4745,9 +4747,9 @@ pub(crate) mod tests {
 
     state.select(Selection::None);
 
-    assert_eq!(state.composer.text, "foo");
+    assert_eq!(state.composer.text, "qux\n\nfoo");
 
-    assert_eq!(state.attachments, [attachment]);
+    assert_eq!(state.attachments, [attachment.clone(), attachment]);
 
     recorded(&mut state);
 

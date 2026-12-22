@@ -4069,8 +4069,9 @@ Behaviour:
 - If the server rejects `create-thread`, `configure`, `send` or the answer to a
   question, the banner reads `Message not sent: REASON` and the prompt and
   attachments go back into the composer they came from: the thread's, or the
-  hero's, with its base branch, if no thread was created. A composer the user has typed into or attached to since keeps what
-  it has.
+  hero's, with its base branch, if no thread was created. In a
+  composer the user has typed into or attached to since, the prompt goes above
+  the newer text, with a blank line between, and its attachments go first.
 - `send` reflects the state: send, empty, steer or queue (running with a draft), stop or
   stopping.
 
@@ -4084,7 +4085,8 @@ Coverage:
 - `tests/ui.rs::attach` (a newline and an attachment)
 - `crates/mikage-ui/src/state.rs::submit` (offline and over-long paths,
   declining a pending approval)
-- `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back)
+- `crates/mikage-ui/src/state.rs::unsent` (a rejected prompt comes back, above
+  newer text)
 - `crates/mikage-ui/src/view.rs::send_key` (both send keys, idle and
   running)
 - `crates/mikage-ui/src/component/send_state.rs::new`
