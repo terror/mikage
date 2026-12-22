@@ -129,7 +129,8 @@ assistant message with the current model and usage of 2 input, 4 output,
 settles; a `prompt` or `steer` of
 `wait` streams `wait` and holds, and anything else streams `bar` and settles. A `steer` is
 queued and read at once, with a `queue_update` for each, except `hold`, which
-stays queued.
+stays queued. A `prompt` of `/foo` is answered `handled` once a `steer` is
+queued.
 
 ### e2e setup
 
@@ -2463,9 +2464,10 @@ Behaviour:
 - A steer goes to the running turn as Pi's `steer` command, with attachments as
   for `prompt`. Pi's `queue_update` events show when it is read: the steered
   run takes over the turn from then on (`run.steer`). A steer Pi answers
-  `handled` or rejects stays queued as an ordinary turn. While Pi decides, for
-  example because an extension asks something first, its dialogs and Stop still
-  work.
+  `handled` or rejects stays queued as an ordinary turn. So does one Pi has
+  not read when the turn ends, however it ends: it is taken out of Pi's queue
+  and goes as the next prompt. While Pi decides, for example because an
+  extension asks something first, its dialogs and Stop still work.
 - An error Pi recovers from by retrying does not fail the run: the last message
   of the turn decides how it ends.
 - A line that does not parse is skipped. If it answers a request, that request
@@ -2480,6 +2482,8 @@ Coverage:
   steer)
 - `crates/mikage-orchestration/src/orchestrator.rs::steer`
 - `crates/mikage-provider-pi/src/pi.rs::steer_cancelled`
+- `crates/mikage-provider-pi/src/pi.rs::steer_command` (a turn that an extension
+  command ends while a steer waits)
 - `crates/mikage-provider-pi/src/pi.rs::steer_asks` (a dialog, and a stop,
   before Pi accepts a steer)
 - `crates/mikage-provider-pi/src/pi.rs::stop_reason` (a retry that succeeds)

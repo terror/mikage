@@ -3,11 +3,13 @@
 set -eu
 
 asked=
+held=
 last=
 late=
 model=${MODEL-foo}
 running=
 session=foo
+steered=
 messages=0
 
 while [ $# -gt 0 ]; do
@@ -74,7 +76,7 @@ while IFS= read -r line; do
       fi
       reply "$id" null
       ;;
-    *'"type":"clear_queue"'*) queue; reply "$id" '{"steering":[],"followUp":[]}' ;;
+    *'"type":"clear_queue"'*) steered=; queue; reply "$id" '{"steering":[],"followUp":[]}' ;;
     *'"type":"extension_ui_response"'*)
       if [ -n "$asked" ]; then
         steered "$asked"
@@ -89,8 +91,15 @@ while IFS= read -r line; do
       fi
       ;;
     *'"type":"prompt"'*)
+      case "$line" in
+        *'"message":"/foo"'*) held=$id; continue ;;
+      esac
       running=1
       reply "$id" '{"disposition":"started"}'
+      if [ -n "$steered" ]; then
+        steered=
+        queue
+      fi
       case "$line" in
         *'"message":"ask"'*)
           chunk ask
@@ -133,6 +142,14 @@ while IFS= read -r line; do
       esac
       ;;
     *'"type":"steer"'*)
+      if [ -n "$held" ]; then
+        queue '"foo"'
+        reply "$id" '{"disposition":"queued"}'
+        reply "$held" '{"disposition":"handled"}'
+        held=
+        steered=1
+        continue
+      fi
       case "$line" in
         *'"message":"ask"'*)
           asked=$id

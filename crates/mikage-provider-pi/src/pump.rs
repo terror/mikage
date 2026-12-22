@@ -7,7 +7,6 @@ pub(crate) struct Pump {
   pub(crate) records: mpsc::UnboundedReceiver<Record>,
   pub(crate) rpc: Arc<Rpc>,
   pub(crate) sending: Option<Sending>,
-  pub(crate) steering: VecDeque<RunId>,
   pub(crate) steers: mpsc::UnboundedReceiver<(RunId, TurnInput)>,
   pub(crate) turns: Turns<(String, Dialog)>,
 }
@@ -22,7 +21,7 @@ impl Pump {
     }
   }
 
-  fn accepted(&mut self, accepted: Result<Option<Accepted>>) {
+  async fn accepted(&mut self, accepted: Result<Option<Accepted>>) {
     if let Some(current) = &mut self.current {
       current.accepting = None;
     }
@@ -35,9 +34,7 @@ impl Pump {
       Err(error) => TurnOutcome::failed(&error),
     };
 
-    if let Some(current) = self.current.take() {
-      self.decline(current.turn.end(outcome));
-    }
+    self.end(outcome).await;
   }
 
   fn decline(&self, dialogs: Vec<(String, Dialog)>) -> JoinHandle<()> {
@@ -112,6 +109,16 @@ impl Pump {
     self.decline(refused.into_iter().collect());
   }
 
+  async fn end(&mut self, outcome: TurnOutcome) {
+    if self.withdraw() {
+      self.rpc.send(ClearQueue).await.ok();
+    }
+
+    if let Some(current) = self.current.take() {
+      self.decline(current.turn.end(outcome));
+    }
+  }
+
   async fn finish(mut self) {
     if let Some(current) = &mut self.current {
       drop(current.turn.stop());
@@ -125,7 +132,10 @@ impl Pump {
   }
 
   fn interrupt(&mut self, run: RunId) {
-    let steered = self.steering.contains(&run)
+    let steered = self
+      .current
+      .as_ref()
+      .is_some_and(|current| current.steering.contains(&run))
       || self
         .sending
         .as_ref()
@@ -209,22 +219,22 @@ impl Pump {
   }
 
   fn queue_update(&mut self, queued: &[String]) {
-    if queued.len() > self.steering.len()
+    let Some(current) = &mut self.current else {
+      return;
+    };
+
+    if queued.len() > current.steering.len()
       && let Some(sending) = &mut self.sending
       && let SteerState::Sent(run) = sending.state
     {
       sending.state = SteerState::Queued;
 
-      self.steering.push_back(run);
+      current.steering.push_back(run);
     }
 
-    while self.steering.len() > queued.len() {
-      let (Some(current), Some(next)) =
-        (&mut self.current, self.steering.pop_front())
-      else {
-        break;
-      };
-
+    while current.steering.len() > queued.len()
+      && let Some(next) = current.steering.pop_front()
+    {
       let outcome = mem::replace(&mut current.last, TurnOutcome::ended());
 
       current.turn.steer(next, outcome);
@@ -272,7 +282,7 @@ impl Pump {
             .current
             .as_mut()
             .and_then(|current| current.accepting.as_mut()),
-        ) => self.accepted(accepted),
+        ) => self.accepted(accepted).await,
         accepted = Self::accept(
           self.sending.as_mut().map(|sending| &mut sending.accepting),
         ) => self.steered(accepted).await,
@@ -294,23 +304,17 @@ impl Pump {
   }
 
   async fn settled(&mut self, aborted: bool) {
-    let Some(current) = self.current.take() else {
+    let Some(current) = &self.current else {
       return;
     };
 
-    if self.withdraw() {
-      self.rpc.send(ClearQueue).await.ok();
-    }
-
-    let Current { last, turn, .. } = current;
-
-    let outcome = if aborted || turn.stopping() {
+    let outcome = if aborted || current.turn.stopping() {
       TurnOutcome::cancelled()
     } else {
-      last
+      current.last.clone()
     };
 
-    self.decline(turn.end(outcome));
+    self.end(outcome).await;
   }
 
   fn steer(&mut self, run: RunId, turn: TurnInput) {
@@ -359,7 +363,11 @@ impl Pump {
 
     match state {
       SteerState::Queued => {}
-      SteerState::Sent(run) => self.steering.push_back(run),
+      SteerState::Sent(run) => {
+        if let Some(current) = &mut self.current {
+          current.steering.push_back(run);
+        }
+      }
       SteerState::Withdrawn => {
         self.rpc.send(ClearQueue).await.ok();
       }
@@ -399,10 +407,9 @@ impl Pump {
       sending.state = SteerState::Withdrawn;
     }
 
-    let queued = !self.steering.is_empty();
-
-    self.steering.clear();
-
-    queued
+    self
+      .current
+      .as_mut()
+      .is_some_and(|current| !mem::take(&mut current.steering).is_empty())
   }
 }

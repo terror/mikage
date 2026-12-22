@@ -29,7 +29,6 @@ impl PiSession {
         records,
         rpc: rpc.clone(),
         sending: None,
-        steering: VecDeque::new(),
         steers: steered,
         turns,
       }
