@@ -16,7 +16,7 @@ fn appearance(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
   let card = |appearance: Appearance| {
-    let chosen = s.appearance == appearance;
+    let chosen = s.preferences.appearance == appearance;
 
     let preview = match appearance {
       Appearance::Dark => preview(true),
@@ -62,7 +62,7 @@ fn appearance(s: &State, theme: &Theme) -> El {
           .w_full()
           .align(Align::Center),
       )
-      .on_press(move |s: &mut State| s.appearance = appearance)
+      .on_press(move |s: &mut State| s.preferences.appearance = appearance)
   };
 
   col()
@@ -121,7 +121,9 @@ fn general(s: &State, theme: &Theme) -> El {
       editor.name,
       Some(editor) == chosen,
     )
-    .on_press(move |s: &mut State| s.editor = Some(editor.name.into()))
+    .on_press(move |s: &mut State| {
+      s.preferences.editor = Some(editor.name.into());
+    })
   });
 
   let empty = s.editors.is_empty().then(|| {
@@ -135,9 +137,9 @@ fn general(s: &State, theme: &Theme) -> El {
       theme,
       format!("grouping-{}", grouping.key()),
       grouping.name(),
-      grouping == s.grouping,
+      grouping == s.preferences.grouping,
     )
-    .on_press(move |s: &mut State| s.grouping = grouping)
+    .on_press(move |s: &mut State| s.preferences.grouping = grouping)
   });
 
   let keys = SendKey::ALL.into_iter().enumerate().map(|(index, key)| {
@@ -145,9 +147,9 @@ fn general(s: &State, theme: &Theme) -> El {
       theme,
       format!("send-key-{index}"),
       key.send(),
-      key == s.send_key,
+      key == s.preferences.send_key,
     )
-    .on_press(move |s: &mut State| s.send_key = key)
+    .on_press(move |s: &mut State| s.preferences.send_key = key)
   });
 
   let follow_ups =
@@ -156,9 +158,9 @@ fn general(s: &State, theme: &Theme) -> El {
         theme,
         format!("follow-up-{index}"),
         mode.name(),
-        mode == s.follow_up,
+        mode == s.preferences.follow_up,
       )
-      .on_press(move |s: &mut State| s.follow_up = mode)
+      .on_press(move |s: &mut State| s.preferences.follow_up = mode)
     });
 
   col()

@@ -22,93 +22,48 @@ pub(crate) struct Preferences {
   pub(crate) wrap: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl ConfigFile for Preferences {
   const FILE: &'static str = "settings.json";
 
   const NAME: &'static str = "settings";
 }
 
+impl Default for Preferences {
+  fn default() -> Self {
+    Self {
+      appearance: Appearance::System,
+      collapsed_projects: BTreeSet::new(),
+      details: Visibility::Shown,
+      editor: None,
+      follow_up: FollowUp::Steer,
+      grouping: Grouping::Project,
+      ignore_whitespace: true,
+      inspector: Visibility::Hidden,
+      inspector_width: inspector::WIDTH,
+      project_scope: None,
+      scope: Scope::default(),
+      scopes: BTreeMap::new(),
+      send_key: SendKey::Enter,
+      sidebar: Visibility::Shown,
+      sidebar_width: sidebar::WIDTH,
+      split: false,
+      wrap: true,
+    }
+  }
+}
+
 impl Preferences {
-  pub(crate) fn apply(self, state: &mut State) {
-    let Self {
-      appearance,
-      collapsed_projects,
-      details,
-      editor,
-      follow_up,
-      grouping,
-      ignore_whitespace,
-      inspector,
-      inspector_width,
-      project_scope,
-      scope,
-      scopes,
-      send_key,
-      sidebar,
-      sidebar_width,
-      split,
-      wrap,
-    } = self;
+  pub(crate) fn pick(&mut self, thread: ThreadId, scope: Scope) {
+    self.scopes.insert(thread, scope);
 
-    state.appearance = appearance;
-
-    state.collapsed_projects = collapsed_projects;
-
-    state.details = details;
-
-    state.editor = editor;
-
-    state.follow_up = follow_up;
-
-    state.grouping = grouping;
-
-    state.diff.options.ignore_whitespace = ignore_whitespace;
-
-    state.inspector = inspector;
-
-    state.inspector_width = inspector_width;
-
-    state.project_scope = project_scope;
-
-    state.diff.default = scope;
-
-    state.diff.scopes = scopes;
-
-    state.send_key = send_key;
-
-    state.sidebar = sidebar;
-
-    state.sidebar_width = sidebar_width;
-
-    state.diff.state.set_mode(if split {
-      DiffMode::Split
-    } else {
-      DiffMode::Unified
-    });
-
-    state.diff.state.set_wrap(wrap);
+    if scope.remembered() {
+      self.scope = scope;
+    }
   }
 
-  pub(crate) fn of(state: &State) -> Self {
-    Self {
-      appearance: state.appearance,
-      collapsed_projects: state.collapsed_projects.clone(),
-      details: state.details,
-      editor: state.editor.clone(),
-      follow_up: state.follow_up,
-      grouping: state.grouping,
-      ignore_whitespace: state.diff.options.ignore_whitespace,
-      inspector: state.inspector,
-      inspector_width: state.inspector_width,
-      project_scope: state.project_scope,
-      scope: state.diff.default,
-      scopes: state.diff.scopes.clone(),
-      send_key: state.send_key,
-      sidebar: state.sidebar,
-      sidebar_width: state.sidebar_width,
-      split: state.diff.state.mode() == DiffMode::Split,
-      wrap: state.diff.state.wrap(),
-    }
+  pub(crate) fn scope(&self, thread: ThreadId) -> Scope {
+    self.scopes.get(&thread).copied().unwrap_or(self.scope)
   }
 }
 
@@ -124,7 +79,7 @@ mod tests {
       .unwrap()
       .join("foo/bar.json");
 
-    let base = Preferences::of(&State::new());
+    let base = Preferences::default();
 
     assert_eq!(Preferences::load(&path, &base).unwrap(), None);
 
@@ -226,5 +181,26 @@ mod tests {
         .to_string(),
       format!("failed to parse settings `{path}`"),
     );
+  }
+
+  #[test]
+  fn pick() {
+    let mut preferences = Preferences::default();
+
+    let thread = ThreadId::generate();
+
+    let other = ThreadId::generate();
+
+    let run = RunId::generate();
+
+    preferences.pick(thread, Scope::Turn { run });
+
+    assert_eq!(preferences.scope(thread), Scope::Turn { run });
+
+    assert_eq!(preferences.scope(other), Scope::Changes);
+
+    preferences.pick(thread, Scope::Latest);
+
+    assert_eq!(preferences.scope(other), Scope::Latest);
   }
 }

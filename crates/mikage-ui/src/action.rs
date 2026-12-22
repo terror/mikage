@@ -346,7 +346,7 @@ impl Action {
       Self::SettleThread if Self::settled(s).is_some() => {
         "Un-settle thread".into()
       }
-      Self::ToggleGrouping => match s.grouping {
+      Self::ToggleGrouping => match s.preferences.grouping {
         Grouping::Flat => "Group sidebar threads by project".into(),
         Grouping::Project => "Ungroup sidebar threads".into(),
       },
@@ -495,8 +495,12 @@ impl Action {
           s.close(thread);
         }
       }
-      Self::ToggleDetails => s.details = s.details.toggle(),
-      Self::ToggleGrouping => s.grouping = s.grouping.toggle(),
+      Self::ToggleDetails => {
+        s.preferences.details = s.preferences.details.toggle();
+      }
+      Self::ToggleGrouping => {
+        s.preferences.grouping = s.preferences.grouping.toggle();
+      }
       Self::ToggleInspector => s.inspect(),
       Self::ToggleSidebar => s.toggle_sidebar(),
       Self::ToggleTerminal => {

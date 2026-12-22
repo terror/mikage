@@ -4940,7 +4940,7 @@ and pick `uncommitted`, tap `inspector-split`, `inspector-expand` and
 Coverage:
 
 - `crates/mikage-ui/src/diff_panel.rs::load`
-- `crates/mikage-ui/src/diff_panel.rs::pick`
+- `crates/mikage-ui/src/preferences.rs::pick`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::diff_source`
 - `crates/mikage-ui/src/state.rs::persist`

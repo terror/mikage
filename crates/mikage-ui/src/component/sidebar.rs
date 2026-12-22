@@ -824,7 +824,7 @@ pub(crate) fn sidebar(
             })
           }
           Row::Thread(thread, status) => {
-            if s.grouping == Grouping::Flat {
+            if s.preferences.grouping == Grouping::Flat {
               thread_row(s, theme, "thread", thread, status, now)
             } else {
               compact_row(s, theme, thread, status, now, !*grouped)

@@ -331,7 +331,9 @@ pub(crate) fn inspector(
           )
           .radius(radius::MD)
           .fill(p.fill_hover)
-          .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
+          .on_press(|s: &mut State| {
+            s.preferences.inspector = Visibility::Hidden;
+          }),
         ),
     )
     .children(shown.then(|| toolbar(s, theme, thread, loaded, now)))
@@ -582,7 +584,7 @@ fn toolbar(
         (additions + file.additions(), deletions + file.deletions())
       });
 
-  let ignore_whitespace = s.diff.options.ignore_whitespace;
+  let ignore_whitespace = s.preferences.ignore_whitespace;
 
   let collapsed = !loaded || s.diff.collapsed();
 
@@ -592,30 +594,30 @@ fn toolbar(
     (&glyph::CHEVRONS_DOWN_UP, "Collapse all files")
   };
 
-  let mode = s.diff.state.mode();
+  let wrap = s.preferences.wrap;
 
-  let wrap = s.diff.state.wrap();
+  let layout = |key: &str, glyph: &'static Icon, help: &str, split: bool| {
+    let on = s.preferences.split == split;
 
-  let layout =
-    |key: &str, glyph: &'static Icon, help: &str, target: DiffMode| {
-      let on = mode == target;
-
-      el()
-        .key(key.to_owned())
-        .size(32.0, 24.0)
-        .center()
-        .radius(radius::SM)
-        .fill(if on {
-          p.fill_selected
-        } else {
-          Color::TRANSPARENT
-        })
-        .hover_fill(p.fill_hover)
-        .label(help.to_owned())
-        .help(help.to_owned())
-        .child(icon(glyph, 14.0).color(if on { p.ink } else { p.ink_tertiary }))
-        .on_press(move |s: &mut State| s.diff.state.set_mode(target))
-    };
+    el()
+      .key(key.to_owned())
+      .size(32.0, 24.0)
+      .center()
+      .radius(radius::SM)
+      .fill(if on {
+        p.fill_selected
+      } else {
+        Color::TRANSPARENT
+      })
+      .hover_fill(p.fill_hover)
+      .label(help.to_owned())
+      .help(help.to_owned())
+      .child(icon(glyph, 14.0).color(if on { p.ink } else { p.ink_tertiary }))
+      .on_press(move |s: &mut State| {
+        s.preferences.split = split;
+        s.diff.configure(&s.preferences);
+      })
+  };
 
   row()
     .key("inspector-toolbar")
@@ -664,13 +666,13 @@ fn toolbar(
           "inspector-stacked",
           &glyph::ROWS,
           "Stacked diff view",
-          DiffMode::Unified,
+          false,
         ))
         .child(layout(
           "inspector-split",
           &glyph::COLUMNS,
           "Split diff view",
-          DiffMode::Split,
+          true,
         )),
     )
     .child(
@@ -686,8 +688,8 @@ fn toolbar(
         wrap,
       )
       .on_press(|s: &mut State| {
-        let wrap = s.diff.state.wrap();
-        s.diff.state.set_wrap(!wrap);
+        s.preferences.wrap = !s.preferences.wrap;
+        s.diff.configure(&s.preferences);
       }),
     )
     .child(
@@ -703,10 +705,9 @@ fn toolbar(
         ignore_whitespace,
       )
       .on_press(|s: &mut State| {
-        s.compare(DiffOptions {
-          ignore_whitespace: !s.diff.options.ignore_whitespace,
-          ..s.diff.options.clone()
-        });
+        s.preferences.ignore_whitespace = !s.preferences.ignore_whitespace;
+        s.diff.configure(&s.preferences);
+        s.refresh();
       }),
     )
 }

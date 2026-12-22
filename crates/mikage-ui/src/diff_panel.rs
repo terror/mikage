@@ -1,14 +1,12 @@
 use super::*;
 
 pub(crate) struct DiffPanel {
-  pub(crate) default: Scope,
   pub(crate) error: Option<String>,
   pub(crate) expanded: BTreeSet<String>,
   pub(crate) fetched: Option<DiffOptions>,
   pub(crate) maximized: bool,
   pub(crate) options: DiffOptions,
   pub(crate) pending: Option<ThreadId>,
-  pub(crate) scopes: BTreeMap<ThreadId, Scope>,
   pub(crate) state: DiffState,
   pub(crate) tab: Visibility,
   pub(crate) thread: Option<ThreadId>,
@@ -16,32 +14,39 @@ pub(crate) struct DiffPanel {
 
 impl Default for DiffPanel {
   fn default() -> Self {
-    let mut state = DiffState::default();
-
-    state.set_wrap(true);
-
-    Self {
-      default: Scope::default(),
+    let mut panel = Self {
       error: None,
       expanded: BTreeSet::new(),
       fetched: None,
       maximized: false,
-      options: DiffOptions {
-        ignore_whitespace: true,
-        ..DiffOptions::default()
-      },
+      options: DiffOptions::default(),
       pending: None,
-      scopes: BTreeMap::new(),
-      state,
+      state: DiffState::default(),
       tab: Visibility::Shown,
       thread: None,
-    }
+    };
+
+    panel.configure(&Preferences::default());
+
+    panel
   }
 }
 
 impl DiffPanel {
   pub(crate) fn collapsed(&self) -> bool {
     (0..self.state.files().len()).all(|file| self.state.collapsed(file))
+  }
+
+  pub(crate) fn configure(&mut self, preferences: &Preferences) {
+    self.options.ignore_whitespace = preferences.ignore_whitespace;
+
+    self.state.set_mode(if preferences.split {
+      DiffMode::Split
+    } else {
+      DiffMode::Unified
+    });
+
+    self.state.set_wrap(preferences.wrap);
   }
 
   pub(crate) fn load(
@@ -76,22 +81,10 @@ impl DiffPanel {
     self.state.files().iter().map(|file| file.path().to_owned())
   }
 
-  pub(crate) fn pick(&mut self, thread: ThreadId, scope: Scope) {
-    self.scopes.insert(thread, scope);
-
-    if scope.remembered() {
-      self.default = scope;
-    }
-  }
-
   pub(crate) fn request(&mut self, thread: ThreadId, options: DiffOptions) {
     self.options = options;
 
     self.pending = Some(thread);
-  }
-
-  pub(crate) fn scope(&self, thread: ThreadId) -> Scope {
-    self.scopes.get(&thread).copied().unwrap_or(self.default)
   }
 
   pub(crate) fn show(&mut self, thread: ThreadId, files: &[FileDiff]) {
@@ -230,27 +223,6 @@ mod tests {
     panel.show(other, &[file("foo")]);
 
     assert_eq!(panel.error, None);
-  }
-
-  #[test]
-  fn pick() {
-    let mut panel = DiffPanel::default();
-
-    let thread = ThreadId::generate();
-
-    let other = ThreadId::generate();
-
-    let run = RunId::generate();
-
-    panel.pick(thread, Scope::Turn { run });
-
-    assert_eq!(panel.scope(thread), Scope::Turn { run });
-
-    assert_eq!(panel.scope(other), Scope::Changes);
-
-    panel.pick(thread, Scope::Latest);
-
-    assert_eq!(panel.scope(other), Scope::Latest);
   }
 
   #[test]

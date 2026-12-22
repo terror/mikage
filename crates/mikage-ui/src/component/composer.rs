@@ -254,7 +254,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .color(p.ink)
     .w_full()
     .wrap_anywhere()
-    .return_inserts_newline(s.send_key == SendKey::CommandEnter)
+    .return_inserts_newline(s.preferences.send_key == SendKey::CommandEnter)
     .on_edit(edited)
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
@@ -313,7 +313,15 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
           )
         }))
         .child(
-          send(theme, state, running, s.send_key, s.follow_up, verb).key(key),
+          send(
+            theme,
+            state,
+            running,
+            s.preferences.send_key,
+            s.preferences.follow_up,
+            verb,
+          )
+          .key(key),
         ),
     )
 }
