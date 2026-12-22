@@ -47,7 +47,7 @@ impl Pi {
     mode: PiMode,
   ) -> Vec<ConfigOption> {
     let model = state.model.as_ref().map(|model| ConfigOption {
-      category: Some("model".into()),
+      category: Some(Category::Model),
       current: model.value(),
       id: Self::MODEL.into(),
       name: "Model".into(),
@@ -61,7 +61,7 @@ impl Pi {
     });
 
     let thinking = ConfigOption {
-      category: Some("thought_level".into()),
+      category: Some(Category::ThoughtLevel),
       current: state.thinking_level.clone(),
       id: Self::THINKING.into(),
       name: "Thinking".into(),
@@ -69,7 +69,7 @@ impl Pi {
     };
 
     let mode = ConfigOption {
-      category: Some("mode".into()),
+      category: Some(Category::Mode),
       current: mode.to_string(),
       id: Self::MODE.into(),
       name: "Mode".into(),
@@ -544,14 +544,14 @@ mod tests {
   #[tokio::test]
   async fn probe() {
     fn option(
-      category: &str,
+      category: Category,
       current: &str,
       id: &str,
       name: &str,
       values: &[(&str, &str)],
     ) -> ConfigOption {
       ConfigOption {
-        category: Some(category.into()),
+        category: Some(category),
         current: current.into(),
         id: id.into(),
         name: name.into(),
@@ -573,21 +573,21 @@ mod tests {
         message: None,
         options: vec![
           option(
-            "model",
+            Category::Model,
             "bar/foo",
             "model",
             "Model",
             &[("Foo", "bar/foo"), ("Baz", "bar/baz")]
           ),
           option(
-            "thought_level",
+            Category::ThoughtLevel,
             "off",
             "thinking",
             "Thinking",
             &[("Off", "off")]
           ),
           option(
-            "mode",
+            Category::Mode,
             "full-access",
             "mode",
             "Mode",

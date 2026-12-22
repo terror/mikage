@@ -94,7 +94,7 @@ mod tests {
   #[test]
   fn value() {
     let option = ConfigOption {
-      category: Some("mode".into()),
+      category: Some(Category::Mode),
       current: "default".into(),
       id: "mode".into(),
       name: "Mode".into(),

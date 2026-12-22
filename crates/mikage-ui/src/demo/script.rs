@@ -201,12 +201,12 @@ pub(crate) fn commands() -> Vec<SlashCommand> {
 }
 
 fn config(
-  (id, category, name): (&str, &str, &str),
+  (id, category, name): (&str, Category, &str),
   current: &str,
   values: &[(&str, &str)],
 ) -> ConfigOption {
   ConfigOption {
-    category: Some(category.into()),
+    category: Some(category),
     current: current.into(),
     id: id.into(),
     name: name.into(),
@@ -600,9 +600,9 @@ pub(crate) fn options(harness: &HarnessName) -> Vec<ConfigOption> {
   };
 
   vec![
-    config(("model", "model", "Model"), models[0].0, &models),
+    config(("model", Category::Model, "Model"), models[0].0, &models),
     config(
-      ("effort", "thought_level", "Reasoning"),
+      ("effort", Category::ThoughtLevel, "Reasoning"),
       "high",
       &[
         ("low", "Low"),
@@ -612,7 +612,7 @@ pub(crate) fn options(harness: &HarnessName) -> Vec<ConfigOption> {
       ],
     ),
     config(
-      ("mode", "mode", "Mode"),
+      ("mode", Category::Mode, "Mode"),
       "default",
       &[
         ("default", "Always ask"),

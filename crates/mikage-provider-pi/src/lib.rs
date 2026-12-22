@@ -21,7 +21,7 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
-    ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability,
+    ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability, Category,
     ConfigOption, ConfigValue, Cost, ErrorChain, Probe, ProbeStatus, RunId,
     SlashCommand, StopReason, Tokens, ToolCallStatus, ToolContent, ToolDetail,
     ToolKind, Usage,

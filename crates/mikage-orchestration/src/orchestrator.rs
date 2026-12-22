@@ -1073,7 +1073,7 @@ impl Orchestrator {
           session.thread == parent && session.state == SessionState::Running
         })
         .flat_map(|session| &session.options)
-        .find(|option| option.is_mode())
+        .find(|option| option.category == Some(Category::Mode))
         .map(|option| (option.id.clone(), option.current.clone()));
 
       (
@@ -3163,9 +3163,9 @@ impl Orchestrator {
       .collect::<Vec<(String, String)>>();
 
     choices.sort_by_key(|(choice, _)| {
-      !options
-        .iter()
-        .any(|option| option.id == *choice && option.is_model())
+      !options.iter().any(|option| {
+        option.id == *choice && option.category == Some(Category::Model)
+      })
     });
 
     for (choice, value) in choices {
@@ -3176,7 +3176,9 @@ impl Orchestrator {
           option
             .ceiling(&value)
             .filter(|value| *value != option.current)
-            .map(|value| (option.is_mode(), value.to_owned()))
+            .map(|value| {
+              (option.category == Some(Category::Mode), value.to_owned())
+            })
         })
       else {
         continue;

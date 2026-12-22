@@ -31,7 +31,7 @@ fn assert_covered<T: Serialize + VariantNames>(samples: &[T]) {
 
 fn config_option() -> ConfigOption {
   ConfigOption {
-    category: Some("foo".into()),
+    category: Some(Category::Unknown("foo".into())),
     current: "bar".into(),
     id: "baz".into(),
     name: "qux".into(),

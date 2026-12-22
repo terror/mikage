@@ -1502,10 +1502,7 @@ impl State {
       })
       .filter(|harness| self.unready(harness).is_none())
       .filter_map(|harness| {
-        let option = self
-          .catalog(harness)
-          .iter()
-          .find(|option| option.category.as_deref() == Some("model"))?;
+        let option = Category::Model.find(self.catalog(harness))?;
 
         Some(
           option
@@ -2906,9 +2903,7 @@ impl State {
   fn selected(&self) -> Option<(HarnessName, String)> {
     let (options, config) = self.options();
 
-    let option = options
-      .iter()
-      .find(|option| option.category.as_deref() == Some("model"))?;
+    let option = Category::Model.find(options)?;
 
     let value = config.get(&option.id).unwrap_or(&option.current).clone();
 

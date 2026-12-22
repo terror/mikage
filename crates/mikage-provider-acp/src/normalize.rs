@@ -125,7 +125,7 @@ impl Normalize<PlanStatus> for v1::PlanEntryStatus {
 impl Normalize<ConfigOption> for v1::SessionModeState {
   fn normalize(self) -> ConfigOption {
     ConfigOption {
-      category: Some("mode".into()),
+      category: Some(Category::Mode),
       current: self.current_mode_id.0.to_string(),
       id: "mode".into(),
       name: "Mode".into(),
@@ -228,17 +228,19 @@ impl Normalize<Vec<ConfigOption>> for Vec<v1::SessionConfigOption> {
 
         Some(ConfigOption {
           category: option.category.map(|category| match category {
-            v1::SessionConfigOptionCategory::Mode => "mode".into(),
-            v1::SessionConfigOptionCategory::Model => "model".into(),
+            v1::SessionConfigOptionCategory::Mode => Category::Mode,
+            v1::SessionConfigOptionCategory::Model => Category::Model,
             v1::SessionConfigOptionCategory::ModelConfig => {
-              "model_config".into()
+              Category::ModelConfig
             }
-            v1::SessionConfigOptionCategory::Speed => "speed".into(),
+            v1::SessionConfigOptionCategory::Speed => Category::Speed,
             v1::SessionConfigOptionCategory::ThoughtLevel => {
-              "thought_level".into()
+              Category::ThoughtLevel
             }
-            v1::SessionConfigOptionCategory::Other(other) => other,
-            _ => "other".into(),
+            v1::SessionConfigOptionCategory::Other(other) => {
+              Category::Unknown(other)
+            }
+            _ => Category::Unknown("other".into()),
           }),
           current: select.current_value.0.to_string(),
           id: option.id.0.to_string(),

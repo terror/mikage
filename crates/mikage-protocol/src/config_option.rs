@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ConfigOption {
-  pub category: Option<String>,
+  pub category: Option<Category>,
   pub current: String,
   pub id: String,
   pub name: String,
@@ -26,7 +26,7 @@ impl ConfigOption {
   ];
 
   pub fn ceiling<'a>(&'a self, value: &'a str) -> Option<&'a str> {
-    if !self.is_mode()
+    if self.category != Some(Category::Mode)
       || self.values.iter().any(|candidate| candidate.value == value)
     {
       return Some(value);
@@ -44,14 +44,6 @@ impl ConfigOption {
       .max()
       .or_else(|| ranked.min())
       .map(|(_, value)| value)
-  }
-
-  pub fn is_mode(&self) -> bool {
-    self.category.as_deref() == Some("mode")
-  }
-
-  pub fn is_model(&self) -> bool {
-    self.category.as_deref() == Some("model")
   }
 
   pub fn rank(mode: &str) -> Option<u8> {
@@ -77,13 +69,13 @@ mod tests {
   fn ceiling() {
     #[track_caller]
     fn case(
-      category: &str,
+      category: Category,
       values: &[&str],
       value: &str,
       expected: Option<&str>,
     ) {
       let option = ConfigOption {
-        category: Some(category.into()),
+        category: Some(category),
         current: String::new(),
         id: "foo".into(),
         name: "bar".into(),
@@ -101,32 +93,37 @@ mod tests {
 
     let codex = ["read-only", "workspace-write", "agent", "agent-full-access"];
 
-    case("mode", &["default", "plan"], "plan", Some("plan"));
-    case("mode", &["foo"], "foo", Some("foo"));
-    case("mode", &codex, "acceptEdits", Some("workspace-write"));
+    case(Category::Mode, &["default", "plan"], "plan", Some("plan"));
+    case(Category::Mode, &["foo"], "foo", Some("foo"));
     case(
-      "mode",
+      Category::Mode,
+      &codex,
+      "acceptEdits",
+      Some("workspace-write"),
+    );
+    case(
+      Category::Mode,
       &codex,
       "bypassPermissions",
       Some("agent-full-access"),
     );
-    case("mode", &codex, "auto", Some("agent"));
-    case("mode", &codex, "default", Some("read-only"));
-    case("mode", &codex, "plan", Some("read-only"));
+    case(Category::Mode, &codex, "auto", Some("agent"));
+    case(Category::Mode, &codex, "default", Some("read-only"));
+    case(Category::Mode, &codex, "plan", Some("read-only"));
     case(
-      "mode",
+      Category::Mode,
       &["default", "acceptEdits", "plan"],
       "foo",
       Some("plan"),
     );
-    case("mode", &["foo", "bar"], "plan", None);
+    case(Category::Mode, &["foo", "bar"], "plan", None);
     case(
-      "mode",
+      Category::Mode,
       &["full-access", "manual"],
       "bypassPermissions",
       Some("full-access"),
     );
-    case("model", &["foo"], "bar", Some("bar"));
+    case(Category::Model, &["foo"], "bar", Some("bar"));
   }
 
   #[test]
