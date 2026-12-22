@@ -2563,6 +2563,8 @@ impl State {
       return false;
     };
 
+    observer::notify(|| request.name());
+
     remote.request(request, self.outbox());
 
     true
@@ -2919,6 +2921,8 @@ impl State {
     }
 
     self.selection = selection;
+
+    observer::notify(|| selection.name().into());
 
     self.unstash();
 

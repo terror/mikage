@@ -14,3 +14,15 @@ pub(crate) enum Request {
     select: bool,
   },
 }
+
+impl Request {
+  pub(crate) fn name(&self) -> String {
+    match self {
+      Self::Command(command) => {
+        json!(command)["type"].as_str().unwrap_or_default().into()
+      }
+      Self::Create { .. } => "create".into(),
+      Self::Scratch { .. } => "scratch".into(),
+    }
+  }
+}

@@ -233,6 +233,7 @@ mod metric;
 mod modal;
 mod mode;
 mod model_usage;
+mod observer;
 mod outbox;
 mod page;
 mod pane;
@@ -284,6 +285,8 @@ type Attached = (Client, tokio::sync::mpsc::UnboundedReceiver<Notification>);
 
 #[cfg(not(target_arch = "wasm32"))]
 type Result<T = (), E = Error> = std::result::Result<T, E>;
+
+pub use observer::observe;
 
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 
