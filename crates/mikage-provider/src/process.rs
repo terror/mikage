@@ -97,7 +97,7 @@ mod tests {
     }
 
     assert_eq!(
-      case("trap 'cat < /dev/null; exit 3' TERM; echo; sleep 60 & wait").await,
+      case("trap 'exit 3' TERM; echo; while :; do :; done").await,
       (Some(3), None),
     );
 
