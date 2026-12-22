@@ -664,6 +664,22 @@ impl State {
     }
   }
 
+  pub(crate) fn compose(&mut self, text: &str) -> bool {
+    let shown = match self.selection {
+      Selection::Automations | Selection::Inbox => false,
+      Selection::None | Selection::Project(_) => self.hero().is_some(),
+      Selection::Thread(_) => true,
+    };
+
+    if !shown || self.front() != Layer::Page || text.trim().is_empty() {
+      return false;
+    }
+
+    self.composed_mut().text.insert(text);
+
+    true
+  }
+
   pub(crate) fn composed(&self) -> &Draft {
     self
       .drafts
@@ -1822,13 +1838,17 @@ impl State {
     }
   }
 
-  pub(crate) fn paste(&mut self, text: &str) {
+  pub(crate) fn paste(&mut self, text: &str) -> bool {
     if let Some(id) = self.terminal
       && let Some(terminal) =
         self.drawer_mut().and_then(|drawer| drawer.terminal_mut(id))
     {
       terminal.paste(text);
+
+      return false;
     }
+
+    self.compose(text)
   }
 
   pub(crate) fn paused(&self, thread: ThreadId) -> bool {

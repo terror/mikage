@@ -295,7 +295,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   }
 
   if mods.alt || mods.shift {
-    return false;
+    return !mods.alt && typed(s, event, tx);
   }
 
   let typing = tx.text_focused();
@@ -402,7 +402,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
         && s.preferences.inspector == Visibility::Shown
         && s.diff.tab == Visibility::Hidden =>
     {
-      inspector::shortcut(s, text, tx)
+      inspector::shortcut(s, text, tx) || typed(s, event, tx)
     }
     (Key::Text(text), false) if s.selection == Selection::Inbox && !typing => {
       match text.as_str() {
@@ -421,6 +421,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
         _ => false,
       }
     }
+    (Key::Text(_), false) => typed(s, event, tx),
     _ => false,
   }
 }
@@ -491,7 +492,13 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     ))
     .children(component::dialog::dialog(s, theme, cx.window_width()))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
-    .on_paste(|s: &mut State, text: &str, _: &mut Tx| s.paste(text))
+    .on_paste(paste)
+}
+
+fn paste(s: &mut State, text: &str, tx: &mut Tx) {
+  if s.paste(text) {
+    tx.focus("composer", false);
+  }
 }
 
 fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {
@@ -510,6 +517,27 @@ fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {
   }
 
   tx.live_only();
+
+  true
+}
+
+fn typed(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  let Key::Text(text) = &event.key else {
+    return false;
+  };
+
+  let mods = event.mods;
+
+  if mods.alt
+    || mods.cmd
+    || mods.ctrl
+    || tx.text_focused()
+    || !s.compose(text)
+  {
+    return false;
+  }
+
+  tx.focus("composer", false);
 
   true
 }
@@ -2464,6 +2492,40 @@ mod tests {
       .ignores(Key::Up, Mods::default());
 
     assert_eq!(composed(&app), "Then write up the numbers.foo");
+||||||| parent of b1dc2fd (Send typing and pastes to the composer when nothing has focus)
+  fn type_to_focus() {
+    fn composed(app: &TestApp) -> &str {
+      &app.state().composed().text.text
+    }
+
+    let mut app = TestApp::scene(scene::demo);
+
+    app
+      .ignores(Key::Text(" ".into()), Mods::default())
+      .takes(
+        Key::Text("F".into()),
+        Mods {
+          shift: true,
+          ..Mods::default()
+        },
+      )
+      .types(Key::Text("o".into()), Mods::default());
+
+    assert_eq!(composed(&app), "Fo");
+
+    let mut app = TestApp::scene(scene::demo);
+
+    app
+      .update(|s, tx| paste(s, "bar", tx))
+      .types(Key::Text("baz".into()), Mods::default());
+
+    assert_eq!(composed(&app), "barbaz");
+
+    let mut app = TestApp::scene(scene::inbox);
+
+    app.ignores(Key::Text("f".into()), Mods::default());
+
+    assert_eq!(composed(&app), "");
   }
 
   #[test]
