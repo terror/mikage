@@ -68,6 +68,11 @@ impl Checkout {
   }
 
   #[track_caller]
+  pub fn read(&self, path: &str) -> String {
+    std::fs::read_to_string(self.0.join(path)).unwrap()
+  }
+
+  #[track_caller]
   pub fn write(&self, path: &str, content: &str) -> &Self {
     let path = self.0.join(path);
 
