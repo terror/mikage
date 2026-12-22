@@ -2,8 +2,8 @@ use {
   self::{
     abort::Abort, accepted::Accepted, clear_queue::ClearQueue,
     command_entry::CommandEntry, commands::Commands, content::Content,
-    dialog::Dialog, dialog_answer::DialogAnswer, dialog_method::DialogMethod,
-    dialogs::Dialogs, disposition::Disposition, envelope::Envelope,
+    current::Current, dialog::Dialog, dialog_answer::DialogAnswer,
+    dialog_method::DialogMethod, disposition::Disposition, envelope::Envelope,
     extension_ui_response::ExtensionUiResponse,
     get_available_models::GetAvailableModels,
     get_available_thinking_levels::GetAvailableThinkingLevels,
@@ -27,9 +27,9 @@ use {
     ToolKind, Usage,
   },
   mikage_provider::{
-    BoxError, BoxFuture, Controls, Driver, Generation, Harness, OpenSession,
-    Opened, Process, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome,
-    Worker, command_line,
+    Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness,
+    OpenSession, Opened, Process, Requests, Session, SpawnExt, Turn, TurnInput,
+    TurnOutcome, Turns, Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -39,7 +39,7 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     fs::File,
     io, mem,
     path::Path,
@@ -69,10 +69,10 @@ mod clear_queue;
 mod command_entry;
 mod commands;
 mod content;
+mod current;
 mod dialog;
 mod dialog_answer;
 mod dialog_method;
-mod dialogs;
 mod disposition;
 mod envelope;
 mod error;

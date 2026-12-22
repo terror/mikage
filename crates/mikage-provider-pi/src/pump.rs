@@ -1,19 +1,15 @@
 use super::*;
 
 pub(crate) struct Pump {
-  pub(crate) accepting: Option<Accepting>,
   pub(crate) controls: Controls,
-  pub(crate) current: Option<RunId>,
-  pub(crate) dialogs: Dialogs,
-  pub(crate) events: mpsc::UnboundedSender<ProviderEvent>,
+  pub(crate) current: Option<Current>,
   pub(crate) history: Option<String>,
-  pub(crate) interrupted: HashSet<RunId>,
-  pub(crate) last: TurnOutcome,
   pub(crate) records: mpsc::UnboundedReceiver<Record>,
   pub(crate) rpc: Arc<Rpc>,
   pub(crate) sending: Option<Sending>,
   pub(crate) steering: VecDeque<RunId>,
   pub(crate) steers: mpsc::UnboundedReceiver<(RunId, TurnInput)>,
+  pub(crate) turns: Turns<(String, Dialog)>,
 }
 
 impl Pump {
@@ -24,7 +20,9 @@ impl Pump {
   }
 
   fn accepted(&mut self, accepted: Result<Option<Accepted>>) {
-    self.accepting = None;
+    if let Some(current) = &mut self.current {
+      current.accepting = None;
+    }
 
     let outcome = match accepted {
       Ok(Some(Accepted {
@@ -34,18 +32,16 @@ impl Pump {
       Err(error) => TurnOutcome::failed(&error),
     };
 
-    if let Some(run) = self.current.take() {
-      self.end_turn(run, outcome);
+    if let Some(current) = self.current.take() {
+      self.decline(current.turn.end(outcome));
     }
   }
 
-  fn decline(&self) -> JoinHandle<()> {
-    let dialogs = mem::take(&mut *self.dialogs.lock().unwrap());
-
+  fn decline(&self, dialogs: Vec<(String, Dialog)>) -> JoinHandle<()> {
     let rpc = self.rpc.clone();
 
     tokio::spawn(async move {
-      for (id, _) in dialogs.into_values() {
+      for (id, _) in dialogs {
         rpc.send(ExtensionUiResponse::declined(id)).await.ok();
       }
     })
@@ -98,52 +94,30 @@ impl Pump {
       DialogMethod::Unknown => return,
     };
 
-    let Some(run) = self.current.filter(|run| !self.interrupted.contains(run))
-    else {
-      let rpc = self.rpc.clone();
-
-      tokio::spawn(async move {
-        rpc.send(ExtensionUiResponse::declined(id)).await.ok();
-      });
-
-      return;
+    let ask = Ask {
+      detail: ToolDetail::default(),
+      input: dialog == Dialog::Input,
+      options,
+      title,
     };
 
-    let request = ApprovalId::generate();
+    let refused = match &self.current {
+      None => Some((id, dialog)),
+      Some(current) => current.turn.request((id, dialog), ask),
+    };
 
-    self.dialogs.lock().unwrap().insert(request, (id, dialog));
-
-    self
-      .events
-      .send(ProviderEvent::RequestOpened {
-        detail: ToolDetail::default(),
-        input: dialog == Dialog::Input,
-        options,
-        request,
-        run,
-        title,
-      })
-      .ok();
-  }
-
-  fn end_turn(&mut self, run: RunId, outcome: TurnOutcome) {
-    self.decline();
-
-    self.interrupted.remove(&run);
-
-    self
-      .events
-      .send(ProviderEvent::TurnEnded { outcome, run })
-      .ok();
+    self.decline(refused.into_iter().collect());
   }
 
   async fn finish(mut self) {
-    self.dialogs.lock().unwrap().clear();
+    if let Some(current) = &mut self.current {
+      drop(current.turn.stop());
+    }
 
     self.rpc.kill().await;
 
-    if let Some(run) = self.current.take() {
-      self.end_turn(run, TurnOutcome::session_ended());
+    if let Some(current) = self.current.take() {
+      drop(current.turn.end(TurnOutcome::session_ended()));
     }
   }
 
@@ -154,19 +128,26 @@ impl Pump {
         .as_ref()
         .is_some_and(|sending| sending.state == SteerState::Sent(run));
 
-    if !steered {
-      self.interrupted.insert(run);
-
-      if self.current != Some(run) {
+    let declined = if steered {
+      None
+    } else {
+      let Some(current) = self
+        .current
+        .as_mut()
+        .filter(|current| current.turn.run() == run)
+      else {
+        self.turns.interrupt(run);
         return;
-      }
-    }
+      };
+
+      let dialogs = current.turn.stop();
+
+      Some(self.decline(dialogs))
+    };
 
     let clear = self.withdraw();
 
     let rpc = self.rpc.clone();
-
-    let declined = if steered { None } else { Some(self.decline()) };
 
     tokio::spawn(async move {
       if let Some(declined) = declined {
@@ -184,31 +165,24 @@ impl Pump {
   }
 
   fn item(&self, event: AgentEvent) {
-    if let Some(run) = self.current {
-      self
-        .events
-        .send(ProviderEvent::ItemDelta { event, run })
-        .ok();
+    if let Some(current) = &self.current {
+      current.turn.item(event);
     }
   }
 
   fn message_end(&mut self, message: Message) {
-    if let (Some(run), Some(usage)) = (
-      self.current,
-      message
-        .usage
-        .and_then(|usage| serde_json::from_value::<PiUsage>(usage).ok()),
-    ) {
-      self
-        .events
-        .send(ProviderEvent::Used {
-          run,
-          usage: usage.usage(message.model),
-        })
-        .ok();
+    let Some(current) = &mut self.current else {
+      return;
+    };
+
+    if let Some(usage) = message
+      .usage
+      .and_then(|usage| serde_json::from_value::<PiUsage>(usage).ok())
+    {
+      current.turn.used(usage.usage(message.model));
     }
 
-    self.last = match message.stop_reason {
+    current.last = match message.stop_reason {
       Some(PiStopReason::Error) => TurnOutcome::Failed {
         message: message.error.unwrap_or_default(),
       },
@@ -242,19 +216,15 @@ impl Pump {
     }
 
     while self.steering.len() > queued.len() {
-      let (Some(run), Some(next)) = (self.current, self.steering.pop_front())
+      let (Some(current), Some(next)) =
+        (&mut self.current, self.steering.pop_front())
       else {
         break;
       };
 
-      let outcome = mem::replace(&mut self.last, TurnOutcome::ended());
+      let outcome = mem::replace(&mut current.last, TurnOutcome::ended());
 
-      self
-        .events
-        .send(ProviderEvent::TurnSteered { next, outcome, run })
-        .ok();
-
-      self.current = Some(next);
+      current.turn.steer(next, outcome);
     }
   }
 
@@ -294,8 +264,17 @@ impl Pump {
           Some(record) => self.record(record).await,
           None => break,
         },
-        accepted = Self::accept(self.accepting.as_mut()),
-          if self.accepting.is_some() => self.accepted(accepted),
+        accepted = Self::accept(
+          self
+            .current
+            .as_mut()
+            .and_then(|current| current.accepting.as_mut()),
+        ), if self
+          .current
+          .as_ref()
+          .is_some_and(|current| current.accepting.is_some()) => {
+          self.accepted(accepted);
+        }
         accepted = Self::accept(
           self.sending.as_mut().map(|sending| &mut sending.accepting),
         ), if self.sending.is_some() => self.steered(accepted).await,
@@ -317,7 +296,7 @@ impl Pump {
   }
 
   async fn settled(&mut self, aborted: bool) {
-    let Some(run) = self.current.take() else {
+    let Some(current) = self.current.take() else {
       return;
     };
 
@@ -325,17 +304,24 @@ impl Pump {
       self.rpc.send(ClearQueue).await.ok();
     }
 
-    let outcome = if aborted || self.interrupted.contains(&run) {
+    let Current { last, turn, .. } = current;
+
+    let outcome = if aborted || turn.stopping() {
       TurnOutcome::cancelled()
     } else {
-      self.last.clone()
+      last
     };
 
-    self.end_turn(run, outcome);
+    self.decline(turn.end(outcome));
   }
 
   fn steer(&mut self, run: RunId, turn: TurnInput) {
-    if self.current != Some(run) || self.interrupted.remove(&turn.run) {
+    if self
+      .current
+      .as_ref()
+      .is_none_or(|current| current.turn.run() != run)
+      || self.turns.interrupted(turn.run)
+    {
       return;
     }
 
@@ -383,25 +369,9 @@ impl Pump {
   }
 
   fn turn(&mut self, turn: TurnInput) {
-    let TurnInput {
-      attachments,
-      run,
-      text,
-    } = turn;
-
-    if self.interrupted.contains(&run) {
-      self.end_turn(run, TurnOutcome::cancelled());
+    let Some((turn, text, attachments)) = self.turns.begin(turn, true) else {
       return;
-    }
-
-    let attachments =
-      match mikage_provider::Content::read_all(&attachments, true) {
-        Ok(attachments) => attachments,
-        Err(error) => {
-          self.end_turn(run, TurnOutcome::failed(&error));
-          return;
-        }
-      };
+    };
 
     let message = match self.history.take() {
       Some(history) => format!("{history}\n\n{text}"),
@@ -410,30 +380,18 @@ impl Pump {
 
     let prompt = Prompt::new(message, attachments);
 
-    self.current = Some(run);
-
-    self.last = TurnOutcome::ended();
-
     let rpc = self.rpc.clone();
 
-    self.accepting = Some(Box::pin(async move { rpc.request(prompt).await }));
+    self.current = Some(Current::new(
+      turn,
+      Some(Box::pin(async move { rpc.request(prompt).await })),
+    ));
   }
 
   fn wake(&mut self) {
-    if self.current.is_some() {
-      return;
+    if self.current.is_none() {
+      self.current = Some(Current::new(self.turns.wake(None), None));
     }
-
-    let run = RunId::generate();
-
-    self.current = Some(run);
-
-    self.last = TurnOutcome::ended();
-
-    self
-      .events
-      .send(ProviderEvent::TurnStarted { notice: None, run })
-      .ok();
   }
 
   fn withdraw(&mut self) -> bool {
