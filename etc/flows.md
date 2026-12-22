@@ -2543,7 +2543,9 @@ Coverage:
 
 Behaviour: pending approvals expire with a reason when the turn that raised them
 ends (`turn ended`), when their session ends (`session ended`) and on restart
-(`server restarted`). Cancelling a run declines its pending approvals instead.
+(`server restarted`). An ACP agent whose turn ends is told they were cancelled,
+so a background subagent does not wait for them. Cancelling a run declines its
+pending approvals instead.
 
 Verify: `t send $THREAD expire`; `t watch --json` shows `approval-expired` with
 reason `turn ended`.
@@ -2554,6 +2556,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::expire`
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`
+- `crates/mikage-provider-acp/src/acp_session.rs::answer_with_open_request` (the
+  agent is told)
 
 **`approval.question`** Ask the user a question.
 

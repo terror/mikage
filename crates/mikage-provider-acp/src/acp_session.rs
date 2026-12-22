@@ -181,11 +181,14 @@ impl Session for AcpSession {
 mod tests {
   use {
     super::*,
-    tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream},
   };
 
-  #[tokio::test]
-  async fn answer_then_exit() {
+  fn connect() -> (
+    AcpSession,
+    mpsc::UnboundedReceiver<ProviderEvent>,
+    BufReader<DuplexStream>,
+  ) {
     let mut agent =
       Agent::spawn("sleep", &["60".into()], &BTreeMap::new(), Stdio::null())
         .unwrap();
@@ -196,7 +199,7 @@ mod tests {
 
     (agent.client, agent.inbox) = Client::connect(reader, writer);
 
-    let (events, mut receiver) = mpsc::unbounded_channel();
+    let (events, receiver) = mpsc::unbounded_channel();
 
     let session = AcpSession::spawn(
       agent,
@@ -211,11 +214,16 @@ mod tests {
       false,
     );
 
+    (session, receiver, BufReader::new(peer))
+  }
+
+  #[tokio::test]
+  async fn answer_then_exit() {
+    let (session, mut receiver, mut peer) = connect();
+
     let run = RunId::generate();
 
     session.start_turn(TurnInput::new(run, "bar")).unwrap();
-
-    let mut peer = BufReader::new(peer);
 
     peer.read_line(&mut String::new()).await.unwrap();
 
@@ -237,6 +245,54 @@ mod tests {
         },
         run,
       },
+    );
+  }
+
+  #[tokio::test]
+  async fn answer_with_open_request() {
+    let (session, mut receiver, mut peer) = connect();
+
+    let run = RunId::generate();
+
+    session.start_turn(TurnInput::new(run, "bar")).unwrap();
+
+    peer.read_line(&mut String::new()).await.unwrap();
+
+    peer
+      .get_mut()
+      .write_all(
+        concat!(
+          r#"{"jsonrpc":"2.0","id":"baz","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"foo"},"options":[]}}"#,
+          "\n",
+          r#"{"jsonrpc":"2.0","id":0,"result":{"stopReason":"end_turn"}}"#,
+          "\n",
+        )
+        .as_bytes(),
+      )
+      .await
+      .unwrap();
+
+    receiver.recv().await.unwrap();
+
+    assert_eq!(
+      receiver.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::ended(),
+        run,
+      },
+    );
+
+    let mut line = String::new();
+
+    peer.read_line(&mut line).await.unwrap();
+
+    assert_eq!(
+      serde_json::from_str::<Value>(&line).unwrap(),
+      json!({
+        "id": "baz",
+        "jsonrpc": "2.0",
+        "result": {"outcome": {"outcome": "cancelled"}},
+      }),
     );
   }
 
