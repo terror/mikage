@@ -130,13 +130,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
   let config = settings.config(project, &harness);
 
   let options = s.catalog(&harness).iter().map(|option| {
-    let current = config.get(&option.id).unwrap_or(&option.current);
-
-    let label = option
-      .values
-      .iter()
-      .find(|value| value.value == *current)
-      .map_or_else(|| current.clone(), |value| value.name.clone());
+    let current = option.chosen(&config);
 
     let key = SettingKey::Option {
       harness: harness.clone(),
@@ -158,7 +152,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
       select(
         theme,
         &format!("default-option-{}", option.id),
-        &label,
+        option.label(current),
         reset(project, overridden),
         option
           .values
@@ -167,7 +161,7 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
             (
               value.value.clone(),
               value.name.clone(),
-              value.value == *current,
+              value.value == current,
             )
           })
           .collect(),
