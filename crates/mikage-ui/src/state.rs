@@ -1173,7 +1173,10 @@ impl State {
     self
       .thread()
       .and_then(|thread| self.model.last_run(thread))
-      .filter(|(_, run)| matches!(run.state, RunState::Failed { .. }))
+      .filter(|(_, run)| {
+        run.origin != Origin::Harness
+          && matches!(run.state, RunState::Failed { .. })
+      })
       .map(|(id, _)| id)
   }
 
@@ -1564,7 +1567,8 @@ impl State {
           .collect::<Vec<&str>>()
           .join("\n\n");
 
-        [format!("## You\n\n{}", run.prompt.trim())]
+        (run.origin != Origin::Harness)
+          .then(|| format!("## You\n\n{}", run.prompt.trim()))
           .into_iter()
           .chain((!answer.is_empty()).then(|| format!("## Agent\n\n{answer}")))
       });

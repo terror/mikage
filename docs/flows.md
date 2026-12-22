@@ -4689,7 +4689,8 @@ Coverage:
 Behaviour: `run-ID/retry` on a failed run, or beside `Run interrupted` on a
 stopped run, sends the same prompt and attachments again to the thread as a new run,
 unless a run is already running. When the thread's last run failed, ⌘R and
-`Retry failed run` do the same.
+`Retry failed run` do the same. A run the agent started (`run.wake`) has no
+prompt to send again, so it offers none of these.
 
 Verify: `--scene failed`, `--scene paused`; UI script against a fake agent
 that fails once, clicking `run-ID/retry`.
@@ -4710,7 +4711,8 @@ Behaviour:
   End to the end.
 - Each run (`run-ID`) shows the prompt in a user bubble, rendered as
   Markdown; agent-sent runs show `From TITLE`; task runs show the task line
-  and the result. A prompt of about 16 wrapped lines or more clips with a fade
+  and the result; runs the agent started (`run.wake`) show `run-ID/woken`,
+  `Continued on its own`, and are exported without a `## You` section. A prompt of about 16 wrapped lines or more clips with a fade
   and `run-ID/more` toggles `Show full message` and `Show less`.
 - Clicking an image above the bubble (`run-ID/attachment-N`) opens it in a
   viewer (`viewer-dialog`) under its name, at its own size or as large as the
@@ -4790,6 +4792,7 @@ Behaviour:
   the row.
 
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
+`--scene woken` (a run the agent started),
 `--scene tasks` (a task in every state on claude-code and codex),
 `--scene tools` (an expanded failed command and a running one), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
