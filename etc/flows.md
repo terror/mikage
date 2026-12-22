@@ -4470,6 +4470,8 @@ Behaviour:
   (`app.sidebar`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
   `appearance-dark` with previews; System follows macOS.
+- While Settings or Usage is open, only its own keys and the General shortcuts
+  act, with ⌘, and ⌘K; the rest do nothing until it closes.
 - Keybindings: read-only. Every palette action with a shortcut, under
   Navigation (`keybindings-navigation`), Threads (`keybindings-threads`) and
   General (`keybindings-general`), each row its name and keycaps from
@@ -4493,8 +4495,8 @@ Behaviour:
   change. Scenes and the web demo
   keep settings in memory.
 
-Verify: `--scene settings`, `--scene keybindings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, tap
-`settings`, tap `settings-appearance`, tap `appearance-light`, ⌘B;
+Verify: `--scene settings`, `--scene keybindings`, `--scene threads`; UI script: drag `sidebar-resize` 64 right, ⌘B,
+⌘,, tap `settings-appearance`, tap `appearance-light`;
 `settings.json` reads `"appearance": "light"`, `"sidebar": "hidden"` and
 `"sidebar-width": 320.0`, and the next launch opens light without the sidebar.
 

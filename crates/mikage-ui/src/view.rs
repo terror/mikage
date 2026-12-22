@@ -61,7 +61,17 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return false;
   };
 
-  if let Some(action) = Action::of(chord) {
+  let action = Action::of(chord);
+
+  let covered = s.modal.is_some()
+    && !matches!(chord.key, ',' | 'k')
+    && !action.is_some_and(|action| action.area() == Area::General);
+
+  if covered {
+    return false;
+  }
+
+  if let Some(action) = action {
     return action.perform(s, tx);
   }
 
@@ -948,6 +958,10 @@ mod tests {
 
       open(&mut state);
 
+      let sidebar = state.preferences.sidebar;
+
+      let selection = state.selection;
+
       for (pressed, cmd) in [
         (Key::Backspace, true),
         (Key::Enter, false),
@@ -956,6 +970,17 @@ mod tests {
         key(&mut state, pressed, cmd, false);
 
         assert_eq!(state.error, None);
+      }
+
+      if state.modal.is_some() {
+        for pressed in ['0', 'b', 'n'] {
+          key(&mut state, Key::Command(pressed), true, false);
+        }
+
+        assert_eq!(
+          (state.preferences.sidebar, state.selection),
+          (sidebar, selection)
+        );
       }
 
       assert!(!closed(&state));
