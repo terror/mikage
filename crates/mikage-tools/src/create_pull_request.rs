@@ -21,7 +21,7 @@ pub struct Output {
   thread_id: String,
 }
 
-pub struct CreatePullRequest(pub Orchestrator);
+pub struct CreatePullRequest(pub Gate);
 
 impl TypedTool for CreatePullRequest {
   const DESCRIPTION: &'static str = "Open a GitHub pull request for this \
@@ -47,6 +47,7 @@ impl TypedTool for CreatePullRequest {
     self
       .0
       .execute(
+        &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::Commit {
           message: arguments.message,
@@ -73,7 +74,7 @@ mod tests {
 
     let caller = parent(&fixture).await;
 
-    let tool = CreatePullRequest(fixture.orchestrator.clone());
+    let tool = CreatePullRequest(Gate::new(&fixture.orchestrator));
 
     assert_eq!(
       call(&tool, caller, serde_json::json!({}))

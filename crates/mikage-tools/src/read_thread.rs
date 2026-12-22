@@ -40,7 +40,7 @@ struct Turn {
   status: String,
 }
 
-pub struct ReadThread(pub Orchestrator);
+pub struct ReadThread(pub Gate);
 
 impl ReadThread {
   fn read(
@@ -174,7 +174,7 @@ impl TypedTool for ReadThread {
 
     future::ready(read.map(|(output, acknowledged)| {
       for task in acknowledged {
-        self.0.acknowledge(task).ok();
+        self.0.acknowledge(&caller, task).ok();
       }
 
       output
