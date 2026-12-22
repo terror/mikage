@@ -2725,6 +2725,9 @@ Behaviour:
 
 - A wait that times out just as the task ends returns the result, so the parent
   gets each result exactly once.
+- A wait ends with the turn that made it, for example when the parent is stopped
+  or its session ends. Nobody is left to read the answer, so the task is not
+  acknowledged and its result wakes the parent.
 - The wake runs like any queued run, after the parent's current turn.
 
 Verify: as `task.delegate`, with a fake child that answers `bar`; `t show
@@ -2734,6 +2737,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_follows_steer`
+- `crates/mikage-orchestration/src/orchestrator.rs::wait_task_after_turn`
 
 **`task.acknowledge`** Skip the wake when the parent already read the result.
 
