@@ -3457,7 +3457,8 @@ Behaviour:
 - On a clean worktree `push` pushes the commits already there, such as after a
   failed push; without it the commit fails with ``no changes to commit in
   `PATH```. When the server stopped after making the commit but before recording
-  it, the restart finds the worktree clean and records that commit. A failed push records `worktree-commit-failed {commit, message}` (the commit stays
+  it, the restart finds the worktree clean and records that commit. A process
+  that a git hook leaves running does not hold the commit up. A failed push records `worktree-commit-failed {commit, message}` (the commit stays
   and `uncommitted` is cleared). Failures set the thread's `commit` to
   `failed` with the message and are not retried.
 
@@ -3476,6 +3477,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared` (a task in
   the same checkout)
+- `crates/mikage-orchestration/src/repository.rs::commit_hook`
 - `crates/mikage-orchestration/src/commit_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::commit_message`
 - `crates/mikage-protocol/src/state/tests.rs::commit`

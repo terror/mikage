@@ -20,10 +20,8 @@ camino.workspace = true
 mikage-protocol.workspace = true
 serde.workspace = true
 snafu.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 
 [features]
 conformance = []
-
-[dev-dependencies]
-tempfile.workspace = true
