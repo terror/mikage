@@ -296,8 +296,13 @@ fn title() {
 
   server.wait(run, &Turn::completed("bar"));
 
-  server
-    .until(|state| (state.threads()[&thread].title == "Foo bar").then_some(()));
+  server.until(|state| {
+    state
+      .threads()
+      .get(&thread)
+      .filter(|thread| thread.title == "Foo bar")
+      .map(|_| ())
+  });
 
   server.lists(&format!("{thread}  idle     Foo bar\n"));
 }
@@ -332,8 +337,11 @@ fn cleanup() {
   let worktree = server.worktree(thread);
 
   server.until(|state| {
-    (state.threads()[&thread].worktree_state == WorktreeState::Ready)
-      .then_some(())
+    state
+      .threads()
+      .get(&thread)
+      .filter(|thread| thread.worktree_state == WorktreeState::Ready)
+      .map(|_| ())
   });
 
   server.cli("thread").arg("archive").arg(&thread).success();
