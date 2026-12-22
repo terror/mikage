@@ -11,9 +11,9 @@ impl Shelf {
   pub(crate) fn of(thread: &Thread) -> Option<Self> {
     if thread.archived {
       None
-    } else if thread.state == ThreadState::Closed {
+    } else if !thread.is_open() {
       Some(Self::Settled)
-    } else if thread.snoozed.is_some() {
+    } else if thread.snoozed().is_some() {
       Some(Self::Snoozed)
     } else {
       Some(Self::Active)

@@ -14,7 +14,7 @@ impl Status {
     if state
       .threads()
       .get(&thread)
-      .is_none_or(|thread| thread.state == ThreadState::Closed)
+      .is_none_or(|thread| !thread.is_open())
     {
       return Self::Closed;
     }

@@ -72,10 +72,8 @@ impl ListThreads {
       .filter(|(_, thread)| match arguments.state {
         Filter::Any => true,
         Filter::Archived => thread.archived,
-        Filter::Closed => {
-          !thread.archived && thread.state == ThreadState::Closed
-        }
-        Filter::Open => !thread.archived && thread.state == ThreadState::Open,
+        Filter::Closed => !thread.archived && !thread.is_open(),
+        Filter::Open => !thread.archived && thread.is_open(),
       })
       .map(|(id, thread)| {
         let last_message = state

@@ -313,7 +313,9 @@ impl State {
 
     let thread = self.running_session(session)?.thread;
 
-    self.thread(thread)?.snoozed = None;
+    if let ThreadState::Open(open) = &mut self.thread(thread)?.state {
+      open.snoozed = None;
+    }
 
     let (run, index) =
       self.session_run(session).map_or((None, 0), |(id, run)| {
@@ -592,7 +594,7 @@ impl State {
       .context(state_error::ThreadNotFound { id: thread })?;
 
     ensure! {
-      candidate.state == ThreadState::Open,
+      candidate.is_open(),
       state_error::ThreadClosed { id: thread },
     }
 
@@ -708,8 +710,7 @@ impl State {
   pub fn home(&self, automation: &Automation) -> Option<ThreadId> {
     automation.thread.filter(|thread| {
       self.threads.get(thread).is_some_and(|thread| {
-        thread.state == ThreadState::Open
-          && thread.project == automation.spec.project
+        thread.is_open() && thread.project == automation.spec.project
       })
     })
   }
@@ -781,11 +782,18 @@ impl State {
       .map(|(id, session)| (*id, session))
   }
 
+  fn open(&mut self, id: ThreadId) -> Result<&mut Open, StateError> {
+    match &mut self.thread(id)?.state {
+      ThreadState::Closed => state_error::ThreadClosed { id }.fail(),
+      ThreadState::Open(open) => Ok(open),
+    }
+  }
+
   fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
     let thread = self.thread(id)?;
 
     ensure! {
-      thread.state == ThreadState::Open,
+      thread.is_open(),
       state_error::ThreadClosed { id },
     }
 
@@ -892,20 +900,20 @@ impl State {
   }
 
   fn queue_paused(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.open_thread(id)?;
+    let open = self.open(id)?;
 
     ensure! {
-      !thread.paused,
+      !open.paused,
       state_error::QueuePaused { id },
     }
 
-    thread.paused = true;
+    open.paused = true;
 
     Ok(())
   }
 
   fn queue_resumed(&mut self, id: ThreadId) -> Result<(), StateError> {
-    self.open_thread(id)?.paused = false;
+    self.open(id)?.paused = false;
 
     Ok(())
   }
@@ -1448,15 +1456,7 @@ impl State {
       state_error::ThreadSessionsRunning { id },
     }
 
-    let thread = self.open_thread(id)?;
-
-    thread.paused = false;
-
-    thread.pinned = false;
-
-    thread.snoozed = None;
-
-    thread.state = ThreadState::Closed;
+    self.open_thread(id)?.state = ThreadState::Closed;
 
     Ok(())
   }
@@ -1510,14 +1510,11 @@ impl State {
         fork: None,
         harness: None,
         parent,
-        paused: false,
-        pinned: false,
         project,
         pull_request: None,
         remote: None,
         renamed: false,
-        snoozed: None,
-        state: ThreadState::Open,
+        state: ThreadState::Open(Open::default()),
         title: title.into(),
         uncommitted: false,
         viewed: None,
@@ -1637,14 +1634,14 @@ impl State {
   }
 
   fn thread_pinned(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.open_thread(id)?;
+    let open = self.open(id)?;
 
     ensure! {
-      !thread.pinned,
+      !open.pinned,
       state_error::ThreadPinned { id },
     }
 
-    thread.pinned = true;
+    open.pinned = true;
 
     Ok(())
   }
@@ -1676,7 +1673,7 @@ impl State {
       state_error::ThreadOpen { id },
     }
 
-    thread.state = ThreadState::Open;
+    thread.state = ThreadState::Open(Open::default());
 
     thread.worktree_state = match thread.worktree_state {
       WorktreeState::Adding | WorktreeState::Ready | WorktreeState::Removed => {
@@ -1732,7 +1729,7 @@ impl State {
     id: ThreadId,
     until: Timestamp,
   ) -> Result<(), StateError> {
-    self.open_thread(id)?.snoozed = Some(until);
+    self.open(id)?.snoozed = Some(until);
 
     Ok(())
   }
@@ -1773,14 +1770,12 @@ impl State {
   }
 
   fn thread_unpinned(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.thread(id)?;
-
-    ensure! {
-      thread.pinned,
-      state_error::ThreadNotPinned { id },
+    match &mut self.thread(id)?.state {
+      ThreadState::Open(open) if open.pinned => open.pinned = false,
+      ThreadState::Closed | ThreadState::Open(_) => {
+        return state_error::ThreadNotPinned { id }.fail();
+      }
     }
-
-    thread.pinned = false;
 
     Ok(())
   }
@@ -1804,14 +1799,12 @@ impl State {
   }
 
   fn thread_woke(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.thread(id)?;
-
-    ensure! {
-      thread.snoozed.is_some(),
-      state_error::ThreadNotSnoozed { id },
+    match &mut self.thread(id)?.state {
+      ThreadState::Open(open) if open.snoozed.is_some() => open.snoozed = None,
+      ThreadState::Closed | ThreadState::Open(_) => {
+        return state_error::ThreadNotSnoozed { id }.fail();
+      }
     }
-
-    thread.snoozed = None;
 
     Ok(())
   }

@@ -133,9 +133,7 @@ impl Action {
       Self::RemoveProject => Self::removal(s).is_some(),
       Self::ScopeSidebar => !s.model.projects().is_empty(),
       Self::PinThread => s.thread().is_some_and(|thread| {
-        s.model.threads().get(&thread).is_some_and(|thread| {
-          thread.pinned || thread.state == ThreadState::Open
-        })
+        s.model.threads().get(&thread).is_some_and(Thread::is_open)
       }),
       Self::OpenEditor => s.thread().is_some() && s.editor().is_some(),
       Self::Retry => s.failed().is_some(),
@@ -151,15 +149,16 @@ impl Action {
         s.thread().is_some_and(|thread| s.idle(thread))
       }
       Self::SnoozeThread => s.thread().is_some_and(|thread| {
-        s.model.threads().get(&thread).is_some_and(|thread| {
-          thread.state == ThreadState::Open && thread.snoozed.is_none()
-        })
+        s.model
+          .threads()
+          .get(&thread)
+          .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none())
       }),
       Self::WakeThread => s.thread().is_some_and(|thread| {
         s.model
           .threads()
           .get(&thread)
-          .is_some_and(|thread| thread.snoozed.is_some())
+          .is_some_and(|thread| thread.snoozed().is_some())
       }),
     }
   }
@@ -342,7 +341,7 @@ impl Action {
         if s
           .thread()
           .and_then(|thread| s.model.threads().get(&thread))
-          .is_some_and(|thread| thread.pinned) =>
+          .is_some_and(Thread::pinned) =>
       {
         "Unpin thread".into()
       }
@@ -547,7 +546,7 @@ impl Action {
       s.model
         .threads()
         .get(thread)
-        .is_some_and(|thread| thread.state == ThreadState::Closed)
+        .is_some_and(|thread| !thread.is_open())
     })
   }
 
