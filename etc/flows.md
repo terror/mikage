@@ -1034,7 +1034,7 @@ baz`.
 
 Coverage:
 
-- `tests/thread.rs::config` (`--json` has none)
+- `tests/thread.rs::lifecycle` (`--json` has none)
 
 **`cli.project`** `mikage project [--server ADDRESS] SUBCOMMAND`
 
@@ -2323,7 +2323,7 @@ Verify: `cli.thread-config`.
 
 Coverage:
 
-- `tests/thread.rs::config`
+- `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::configure`
 - `crates/mikage-orchestration/src/orchestrator.rs::configure_while_starting` (a
   choice made meanwhile wins)
@@ -3751,7 +3751,6 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::submit`
 - `crates/mikage-ui/src/state.rs::question` (offline error)
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
-- `crates/mikage-ui/src/component/composer.rs::unavailable_version`
 
 **`app.errors`** Show server errors.
 
@@ -3791,9 +3790,8 @@ with a folder and the tree shows the hero `What should we build in NAME?`.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::hero_project_menu`
-- `crates/mikage-ui/src/view.rs::new_scratch_thread` (focus after the
-  scratch project is created)
-- `crates/mikage-ui/src/view.rs::open_project` (focus)
+- `crates/mikage-ui/src/view.rs::new_thread` (focus after a project or the
+  scratch project opens)
 - `tests/ui.rs::attach` covers the same dialog plumbing for files; the folder
   dialog has none
 
@@ -3861,12 +3859,11 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::threads`
 - `crates/mikage-ui/src/component/status.rs::of_thread`
 - `crates/mikage-ui/src/component/status.rs::rank`
-- `crates/mikage-ui/src/view.rs::select_thread`
-- `crates/mikage-ui/src/view.rs::shortcuts` (⌘B)
+- `crates/mikage-ui/src/view.rs::narrow` (tap `thread-ID`)
 - `crates/mikage-ui/src/view.rs::resize`
 - `crates/mikage-ui/src/state.rs::resize`
 - `crates/mikage-ui/src/view.rs::palette` (⌘1)
-- `crates/mikage-ui/src/view.rs::nav`
+- `crates/mikage-ui/src/view.rs::nav` (⌘B)
 - `crates/mikage-ui/src/state.rs::pin` (pinned first)
 - `crates/mikage-ui/src/state.rs::rows` (groups, collapse, pinned on top, ⌘1
   order, flat, each thread on its own shelf)
@@ -4099,7 +4096,6 @@ Verify: UI script: ⌘N, then read `hero` in the tree.
 
 Coverage:
 
-- `crates/mikage-ui/src/view.rs::shortcuts` (⌘N)
 - `crates/mikage-ui/src/view.rs::new_thread` (⌘N and ⇧⌘N focus the composer)
 - `crates/mikage-ui/src/view.rs::inbox` (⌘N from the Inbox)
 - `crates/mikage-ui/src/view.rs::nav` (`new-thread`)
@@ -4249,8 +4245,7 @@ Coverage:
 
 - `tests/ui.rs::attach` (a picked and a dropped file, and Shift+Enter for a
   newline)
-- `crates/mikage-ui/src/state.rs::attach`
-- `crates/mikage-ui/src/state.rs::attached` (picker errors)
+- `crates/mikage-ui/src/state.rs::attach` (picker errors)
 - `crates/mikage-ui/src/state.rs::native_file_dialogs` (the native picker is
   built in)
 - `crates/mikage-ui/src/state.rs::drafts`
@@ -4481,7 +4476,7 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::approve`
 - `crates/mikage-ui/src/view.rs::layers` (keys under dialogs, menus and pages)
-- `crates/mikage-ui/src/view.rs::shortcuts` (⇧⌘A)
+- `crates/mikage-ui/src/view.rs::nav` (⇧⌘A)
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (the run the
   card sits under)
 - `crates/mikage-ui/src/state.rs::question`
@@ -4537,7 +4532,6 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::palette_pages`
 - `crates/mikage-ui/src/action.rs::available`
 - `crates/mikage-ui/src/action.rs::clip`
-- `crates/mikage-ui/src/action.rs::clip_thread_id`
 - `crates/mikage-ui/src/action.rs::name`
 
 **`app.settings`** Change how the app looks, opens worktrees and sends prompts.
@@ -5002,7 +4996,6 @@ Coverage:
 - `crates/mikage-ui/src/component/step.rs::plan`
 - `crates/mikage-ui/src/component/jobs.rs::title`
 - `crates/mikage-ui/src/component/tally.rs::display`
-- `crates/mikage-ui/src/component/work_kind.rs::infer`
 - `crates/mikage-ui/src/component/work_kind.rs::of`
 - `crates/mikage-ui/src/component/change.rs::files`
 - `crates/mikage-ui/src/component/change.rs::new`
@@ -5012,7 +5005,6 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::fold`
 - `crates/mikage-ui/src/view.rs::open_diff`
 - `crates/mikage-ui/src/view.rs::tool_detail`
-- `crates/mikage-ui/src/view.rs::prompt`
 - `crates/mikage-ui/src/view.rs::scroll`
 - `crates/mikage-ui/src/view.rs::viewer`
 - `crates/mikage-ui/src/view.rs::queue` (stopping background work)
@@ -5026,7 +5018,6 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::locate`
 - `crates/mikage-ui/src/state.rs::quote`
 - `crates/mikage-ui/src/component/stamp.rs::display`
-- `crates/mikage-ui/src/component/stamp.rs::long`
 
 **`app.find`** Find in thread.
 
@@ -5282,7 +5273,6 @@ Coverage:
 - `crates/mikage-ui/src/terminal.rs::selected`
 - `crates/mikage-ui/src/view.rs::terminal`
 - `crates/mikage-ui/src/view.rs::terminal_close`
-- `crates/mikage-ui/src/view.rs::terminal_jump`
 - `tests/ui.rs::terminal`
 
 **`app.inbox`** Triage everything that needs you in one place.

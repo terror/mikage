@@ -984,6 +984,7 @@ mod tests {
     #[track_caller]
     fn case(
       status: ProbeStatus,
+      support: Option<Support>,
       auth: Vec<AuthMethod>,
       expected: Option<(&str, Option<&str>)>,
     ) {
@@ -996,8 +997,8 @@ mod tests {
             message: Some("bar".into()),
             options: Vec::new(),
             status,
-            support: None,
-            version: None,
+            support,
+            version: Some("1.2".into()),
           },
         ),
         expected.map(|(title, detail)| (title.into(), detail.map(Into::into))),
@@ -1011,40 +1012,66 @@ mod tests {
       name: "qux".into(),
     };
 
-    case(ProbeStatus::Checking, Vec::new(), None);
-    case(ProbeStatus::Ready, Vec::new(), None);
+    case(ProbeStatus::Checking, None, Vec::new(), None);
+    case(ProbeStatus::Ready, None, Vec::new(), None);
+    case(
+      ProbeStatus::Ready,
+      Some(Support::Broken),
+      Vec::new(),
+      Some(("foo 1.2 is known to be broken", None)),
+    );
+    case(ProbeStatus::Ready, Some(Support::Limited), Vec::new(), None);
+    case(
+      ProbeStatus::Ready,
+      Some(Support::Supported),
+      Vec::new(),
+      None,
+    );
+    case(
+      ProbeStatus::Ready,
+      Some(Support::Unsupported),
+      Vec::new(),
+      Some(("foo 1.2 is unsupported", None)),
+    );
     case(
       ProbeStatus::Disabled,
+      None,
       Vec::new(),
       Some(("foo is turned off", None)),
     );
     case(
       ProbeStatus::Error,
+      None,
       Vec::new(),
       Some(("foo is unavailable", Some("bar"))),
     );
     case(
       ProbeStatus::Missing,
+      None,
       Vec::new(),
       Some(("foo is not installed", Some("bar"))),
     );
     case(
       ProbeStatus::Warning,
+      None,
       Vec::new(),
       Some(("foo needs attention", Some("bar"))),
     );
     case(
       ProbeStatus::Unauthenticated,
+      None,
       Vec::new(),
       Some(("Sign in to foo", None)),
     );
     case(
       ProbeStatus::Unauthenticated,
+      None,
       vec![method(None, AuthKind::Agent)],
       Some(("Sign in to foo", Some("qux"))),
     );
     case(
       ProbeStatus::Unauthenticated,
+      None,
       vec![method(
         None,
         AuthKind::Terminal {
@@ -1055,35 +1082,9 @@ mod tests {
     );
     case(
       ProbeStatus::Unauthenticated,
+      None,
       vec![method(Some("quux"), AuthKind::Agent)],
       Some(("Sign in to foo", Some("quux"))),
     );
-  }
-
-  #[test]
-  fn unavailable_version() {
-    #[track_caller]
-    fn case(support: Support, expected: Option<&str>) {
-      assert_eq!(
-        super::unavailable(
-          "foo",
-          &Probe {
-            account: None,
-            auth: Vec::new(),
-            message: None,
-            options: Vec::new(),
-            status: ProbeStatus::Ready,
-            support: Some(support),
-            version: Some("1.2".into()),
-          },
-        ),
-        expected.map(|title| (title.into(), None)),
-      );
-    }
-
-    case(Support::Broken, Some("foo 1.2 is known to be broken"));
-    case(Support::Limited, None);
-    case(Support::Supported, None);
-    case(Support::Unsupported, Some("foo 1.2 is unsupported"));
   }
 }

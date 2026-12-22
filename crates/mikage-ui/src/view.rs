@@ -1540,7 +1540,9 @@ mod tests {
 
   #[test]
   fn nav() {
-    let mut app = TestApp::scene(scene::demo);
+    let mut app = TestApp::scene(scene::approval);
+
+    let waiting = app.state().selection;
 
     let site = app.project("site");
 
@@ -1585,6 +1587,25 @@ mod tests {
       app.state().preferences.collapsed_projects,
       BTreeSet::from([site]),
     );
+
+    app.command('b');
+
+    assert_eq!(app.state().preferences.sidebar, Visibility::Hidden);
+
+    app.command('b');
+
+    assert_eq!(app.state().preferences.sidebar, Visibility::Shown);
+
+    app.takes(
+      Key::Command('a'),
+      Mods {
+        cmd: true,
+        shift: true,
+        ..Mods::default()
+      },
+    );
+
+    assert_eq!(app.state().selection, waiting);
 
     app.press("search");
 
@@ -2059,34 +2080,6 @@ mod tests {
   }
 
   #[test]
-  fn shortcuts() {
-    let mut app = TestApp::scene(scene::approval);
-
-    let waiting = app.state().selection;
-
-    let project = app.state().project().unwrap();
-
-    app.command('b');
-
-    assert_eq!(app.state().preferences.sidebar, Visibility::Hidden);
-
-    app.command('n');
-
-    assert_eq!(app.state().selection, Selection::Project(project));
-
-    app.takes(
-      Key::Command('a'),
-      Mods {
-        cmd: true,
-        shift: true,
-        ..Mods::default()
-      },
-    );
-
-    assert_eq!(app.state().selection, waiting);
-  }
-
-  #[test]
   fn branch() {
     #[track_caller]
     fn case(current: Option<&str>, expected: &str) {
@@ -2183,70 +2176,72 @@ mod tests {
   #[test]
   fn new_thread() {
     #[track_caller]
-    fn case(shift: bool) {
+    fn case(open: fn(&mut TestApp, ProjectId), name: &str) {
       let mut app = TestApp::scene(scene::demo);
 
-      app
-        .takes(
-          Key::Command('n'),
-          Mods {
-            cmd: true,
-            shift,
-            ..Mods::default()
-          },
-        )
-        .types(Key::Text("foo".into()), Mods::default());
+      let project = app.project(name);
 
-      assert_eq!(app.state().thread(), None);
+      open(&mut app, project);
+
+      app.types(Key::Text("foo".into()), Mods::default());
+
+      assert_eq!(app.state().selection, Selection::Project(project));
 
       assert_eq!(app.state().composed().text.text, "foo");
     }
 
-    case(false);
+    case(
+      |app, _| {
+        app.command('n');
+      },
+      "mikage",
+    );
 
-    case(true);
-  }
+    case(
+      |app, _| {
+        app.takes(
+          Key::Command('n'),
+          Mods {
+            cmd: true,
+            shift: true,
+            ..Mods::default()
+          },
+        );
+      },
+      "mikage",
+    );
 
-  #[test]
-  fn new_scratch_thread() {
-    let mut app = TestApp::scene(scene::demo);
+    case(
+      |app, project| {
+        app
+          .takes(
+            Key::Command('n'),
+            Mods {
+              alt: true,
+              cmd: true,
+              ..Mods::default()
+            },
+          )
+          .requests([Request::Scratch { select: true }])
+          .message(Message::Select(Selection::Project(project)))
+          .requests([Request::Command(Command::Branches { project })]);
+      },
+      "site",
+    );
 
-    let project = app.project("site");
-
-    app
-      .takes(
-        Key::Command('n'),
-        Mods {
-          alt: true,
-          cmd: true,
-          ..Mods::default()
-        },
-      )
-      .requests([Request::Scratch { select: true }])
-      .message(Message::Select(Selection::Project(project)))
-      .requests([Request::Command(Command::Branches { project })])
-      .types(Key::Text("foo".into()), Mods::default());
-
-    assert_eq!(app.state().composed().text.text, "foo");
-  }
-
-  #[test]
-  fn open_project() {
-    let mut app = TestApp::scene(scene::demo);
-
-    let project = app.project("site");
-
-    app
-      .message(Message::Reply {
-        command: Command::OpenProject {
-          root: "/foo".into(),
-        },
-        result: Ok(Response::ProjectOpened { project }),
-      })
-      .requests([Request::Command(Command::Branches { project })])
-      .types(Key::Text("foo".into()), Mods::default());
-
-    assert_eq!(app.state().composed().text.text, "foo");
+    case(
+      |app, project| {
+        app
+          .message(Message::Reply {
+            command: Command::OpenProject {
+              root: "/foo".into(),
+            },
+            result: Ok(Response::ProjectOpened { project }),
+          })
+          .requests([Request::Command(Command::Branches { project })]);
+      },
+      "site",
+    );
   }
 
   #[test]
@@ -2595,20 +2590,6 @@ mod tests {
   }
 
   #[test]
-  fn select_thread() {
-    let mut app = TestApp::scene(|s| {
-      scene::demo(s);
-      s.selection = Selection::None;
-    });
-
-    let thread = app.state().recent(Shelf::Active)[0].0;
-
-    app.press(format!("thread-{thread}"));
-
-    assert_eq!(app.state().selection, Selection::Thread(thread));
-  }
-
-  #[test]
   fn terminal() {
     #[track_caller]
     fn case(
@@ -2661,6 +2642,12 @@ mod tests {
     app.command('j');
 
     assert_eq!(app.state().drawer().map(Drawer::ids), Some(vec![1, 2, 4]));
+
+    let mut app = TestApp::scene(scene::terminal_scrollback);
+
+    app.press("terminal-jump-1").absent("terminal-jump-1");
+
+    app.update(|s, _| assert!(!s.terminal_mut(1).unwrap().unseen));
   }
 
   #[test]
@@ -2695,15 +2682,6 @@ mod tests {
       .requests([Request::Command(Command::Machine)]);
 
     assert!(app.state().dialog.is_none());
-  }
-
-  #[test]
-  fn terminal_jump() {
-    let mut app = TestApp::scene(scene::terminal_scrollback);
-
-    app.press("terminal-jump-1").absent("terminal-jump-1");
-
-    app.update(|s, _| assert!(!s.terminal_mut(1).unwrap().unseen));
   }
 
   #[test]
@@ -3122,6 +3100,31 @@ mod tests {
         ..Mods::default()
       },
     );
+
+    let mut app = TestApp::scene(scene::reading);
+
+    let thread = app.state().thread().unwrap();
+
+    let run = app.state().model.runs_of(thread).next().unwrap().0;
+
+    let more = format!("run-{run}/more");
+
+    app
+      .command('f')
+      .types(Key::Text("next week".into()), Mods::default());
+
+    assert_eq!(
+      app.state().hits(),
+      [Hit {
+        opens: vec![more.clone()],
+        spot: Spot {
+          index: 0,
+          site: format!("run-{run}/prompt"),
+        },
+      }],
+    );
+
+    assert!(app.state().expanded.contains(&more));
   }
 
   #[test]
@@ -3279,34 +3282,6 @@ mod tests {
     assert_eq!(texts(&app, 8), ["$", "bar", &lines(1..=15), "Show less"],);
 
     assert_eq!(detail(&mut app, 9), Vec::<String>::new());
-  }
-
-  #[test]
-  fn prompt() {
-    let mut app = TestApp::scene(scene::reading);
-
-    let thread = app.state().thread().unwrap();
-
-    let run = app.state().model.runs_of(thread).next().unwrap().0;
-
-    let more = format!("run-{run}/more");
-
-    app
-      .command('f')
-      .types(Key::Text("next week".into()), Mods::default());
-
-    assert_eq!(
-      app.state().hits(),
-      [Hit {
-        opens: vec![more.clone()],
-        spot: Spot {
-          index: 0,
-          site: format!("run-{run}/prompt"),
-        },
-      }],
-    );
-
-    assert!(app.state().expanded.contains(&more));
   }
 
   #[test]
