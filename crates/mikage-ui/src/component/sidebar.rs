@@ -744,7 +744,7 @@ pub(crate) fn sheet(
       .key("sidebar-scrim")
       .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
       .fill(theme.palette.scrim)
-      .on_press(|s: &mut State| s.sheet = Visibility::Hidden),
+      .on_press(|s: &mut State| s.frame = s.frame.put_away()),
     sidebar(s, theme, 0.0, now, window - PEEK)
       .pin(Some(0.0), Some(0.0), None, Some(0.0))
       .elevate(&shadow::pop(theme.dark))

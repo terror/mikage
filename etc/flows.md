@@ -3866,7 +3866,8 @@ Behaviour:
   shows `show-sidebar`; it and ⌘B open the sidebar as a sheet from the left,
   the window less 12 wide, over `sidebar-scrim`. Tapping the scrim,
   `hide-sidebar`, Escape or choosing a thread or view closes it. The wide
-  layout's sidebar visibility is kept and returns when the window widens.
+  layout's sidebar visibility is kept and returns when the window widens,
+  which also closes the sheet.
 - The inspector (`app.inspector`) opens over the page from the right, the
   window less 48 wide, over `inspector-scrim`, which closes it. Thread
   details and their toggle are hidden.
@@ -3884,6 +3885,7 @@ the phone layout; on the site, open the demo in a phone-sized browser.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::narrow`
+- `crates/mikage-ui/src/view.rs::sheet_closes_when_the_window_widens`
 
 **`app.sidebar.settle`** Settle a thread.
 

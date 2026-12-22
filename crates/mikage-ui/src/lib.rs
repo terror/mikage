@@ -45,6 +45,7 @@ use {
     example::Example,
     find::Find,
     follow_up::FollowUp,
+    frame::Frame,
     grid::Grid,
     group::Group,
     grouping::Grouping,
@@ -233,6 +234,7 @@ mod error;
 mod example;
 mod find;
 mod follow_up;
+mod frame;
 mod grid;
 mod group;
 mod grouping;
