@@ -219,7 +219,7 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
 `find`, `inbox`, `inspector`, `loading`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
-`question-input`, `readme`, `settings`,
+`question-input`, `readme`, `receipts`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
 
 Server and storage
@@ -2691,9 +2691,8 @@ Behaviour:
   composer placeholder reads `Choose an option above`, or `Type your answer`
   for a text question, which the composer answers (`app.composer.submit`,
   `question-ID/submit`). Sending text to an options question declines it.
-- The run shows `approval-ID/asked`: `Input requested` while it waits, then
-  the question and its answer on one row, placed after the items the run had
-  when it asked. A declined or expired question leaves no row.
+- The run shows `approval-ID/asked`: `Input requested` at its end while it
+  waits, then a receipt with the question and its answer (`app.approval`).
 - In `cli.run` the prompt reads `answer (blank to decline):`.
 
 Verify: unit; `--scene question`, `--scene question-input` and `--scene
@@ -2703,6 +2702,7 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::question`
 - `crates/mikage-ui/src/view.rs::pick` (⌥N)
+- `crates/mikage-ui/src/component/receipt.rs::new` (the answered row)
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`does not take an answer`)
 
 Delegation and tasks
@@ -4592,13 +4592,23 @@ Behaviour:
   handled. While a dialog is open only Escape is handled, and it closes that
   dialog, not what is under it. A dialog closes by itself when what it asks
   about is gone.
+- A settled approval leaves a receipt, `approval-ID/asked`, among the steps of
+  its run, after the items the run had when it asked: `Allowed once`, `Always
+  allowed`, `Declined`, `Always declined` or `Expired`, then ` · ` and the
+  command, or the agent's title for anything but a command. A question shows
+  its text and the answer, or `Declined` or `Expired` like the rest. The row
+  opens to `approval-ID/asked/prompt`: the whole request, with the paths its
+  title leaves out, or the question with its options and typed answer. Steps
+  that are only receipts and thoughts show without a `run-ID/group-N` row, and
+  receipts do not count in its sentence.
 - The composer stays; sending text declines the thread's approvals and queues
   the text (`app.composer.submit`). Questions dock above the composer
   instead (`approval.question`).
 - ⇧⌘A and `Go to what needs you` select the next thread that needs you.
 
-Verify: `--scene approval`; UI script against a fake agent that asks permission:
-press Enter, then `t show` shows the run continuing.
+Verify: `--scene approval`; `--scene receipts` (each answer, one open); UI
+script against a fake agent that asks permission: press Enter, then `t show`
+shows the run continuing and the tree shows `approval-ID/asked`.
 
 Coverage:
 
@@ -4607,6 +4617,8 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::nav` (⇧⌘A)
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (the run the
   card sits under)
+- `crates/mikage-ui/src/component/part.rs::split` (where receipts sit)
+- `crates/mikage-ui/src/component/receipt.rs::new`
 - `crates/mikage-ui/src/state.rs::question`
 - `crates/mikage-orchestration/src/orchestrator.rs::send_declines_approvals`
 
@@ -5050,8 +5062,8 @@ Behaviour:
   opens to its thoughts and calls one row each, in order; a stretch of only
   thoughts shows its thought rows. A plan is one row, `Tasks DONE/TOTAL ·
   STEP`, that opens (`run-ID/plan-N`) to its steps. A pending approval adds
-  its card (`app.approval`), a question its `Input requested` row
-  (`approval.question`).
+  its card and a settled one its receipt (`app.approval`), a question its
+  `Input requested` row (`approval.question`).
 - An expanded file change shows its diff, preceded by each file with `+A −D`
   when it touched more than one. Hovering the row shows
   `run-ID/change-N/open` (`Open diff`), an icon beside the counts that opens
@@ -5159,8 +5171,9 @@ Behaviour:
   again selects the query. It reads `N of M`, or `No matches`, with
   `Previous match`, `Next match` and `Close find`.
 - Typing highlights every match, folding case, width and unaccented letters,
-  in prompts, answers (as rendered Markdown, across formatting), thoughts and
-  tool detail (a command, input, target or output, and an edit's diff), and
+  in prompts, answers (as rendered Markdown, across formatting), thoughts,
+  tool detail (a command, input, target or output, and an edit's diff) and the
+  requests in approval receipts, and
   moves to the first match. Enter and ⌘G go to the next, ⇧Enter and ⇧⌘G to the
   previous, wrapping at the ends.
 - The current match is drawn stronger and scrolled into view. A match inside

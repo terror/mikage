@@ -119,16 +119,7 @@ fn detail(s: &State, theme: &Theme, key: &str, call: &Call) -> El {
     ToolCallStatus::Completed | ToolCallStatus::Failed
   );
 
-  let well = col()
-    .key(format!("{key}/detail"))
-    .w_full()
-    .my(Block::INSET)
-    .px(space::SPACE_3)
-    .py(space::SPACE_2_5)
-    .gap(space::SPACE_2)
-    .radius(radius::MD)
-    .fill(p.surface_recessed)
-    .box_shadow(shadow::well(p.line));
+  let well = well(theme, format!("{key}/detail"));
 
   match Detail::new(call.kind, call.status, call.title, call.detail) {
     Detail::Command {
@@ -304,10 +295,7 @@ pub(crate) fn group(
 ) -> El {
   let p = theme.palette;
 
-  if steps
-    .iter()
-    .all(|step| matches!(step, Step::Thought { .. }))
-  {
+  if !Step::works(steps) {
     return self::steps(s, theme, run, steps, now);
   }
 
@@ -318,7 +306,7 @@ pub(crate) fn group(
       .iter()
       .filter_map(|step| match step {
         Step::Tool(call) => Some(call),
-        Step::Summary { .. } | Step::Thought { .. } => None,
+        Step::Receipt(_) | Step::Summary { .. } | Step::Thought { .. } => None,
       })
       .collect::<Vec<&Call>>(),
   );
@@ -527,6 +515,59 @@ pub(crate) fn rail(theme: &Theme, child: El) -> El {
     .child(col().grow(1.0).shrink().min_w(0.0).child(child))
 }
 
+fn receipt(s: &State, theme: &Theme, receipt: &Receipt) -> El {
+  let p = theme.palette;
+
+  let Receipt {
+    answer,
+    key,
+    label,
+    prompt,
+    ..
+  } = receipt;
+
+  let label = row()
+    .gap(space::SPACE_2)
+    .shrink()
+    .min_w(0.0)
+    .child(self::label(theme, label))
+    .children(
+      answer
+        .as_ref()
+        .map(|answer| self::label(theme, answer).color(p.ink)),
+    );
+
+  let header = heading(
+    s,
+    theme,
+    key.clone(),
+    Some(lane(&glyph::MESSAGE, p.ink_tertiary)),
+    label,
+  )
+  .matched(key.clone())
+  .matched_crop()
+  .w_full();
+
+  let body = s.expanded.contains(key).then(|| {
+    let site = format!("{key}/prompt");
+
+    rail(
+      theme,
+      well(theme, site.clone()).child(
+        text(prompt.clone())
+          .font(typography::MONO)
+          .color(p.ink)
+          .wrap()
+          .selectable(true)
+          .text_highlights(s.marks(theme, &site, prompt, &(0..prompt.len())))
+          .w_full(),
+      ),
+    )
+  });
+
+  col().w_full().child(header).children(body)
+}
+
 pub(crate) fn sites(
   run: RunId,
   step: &Step,
@@ -536,6 +577,11 @@ pub(crate) fn sites(
   let within = |key: String| [opens, &[key]].concat();
 
   match step {
+    Step::Receipt(Receipt { key, prompt, .. }) => sites.push(Site::text(
+      format!("{key}/prompt"),
+      prompt,
+      within(key.clone()),
+    )),
     Step::Summary { calls, .. } => {
       let opens = within(format!("run-{run}/summary-{}", calls[0].index));
 
@@ -574,6 +620,7 @@ pub(crate) fn step(
   let p = theme.palette;
 
   match step {
+    Step::Receipt(receipt) => self::receipt(s, theme, receipt),
     Step::Summary { activity, calls } => {
       let key = format!("run-{run}/summary-{}", calls[0].index);
 
@@ -775,6 +822,21 @@ fn tool(theme: &Theme, run: RunId, call: &Call) -> El {
     .help(help)
     .child(glyph)
     .child(label.shrink().min_w(0.0))
+}
+
+fn well(theme: &Theme, key: String) -> El {
+  let p = theme.palette;
+
+  col()
+    .key(key)
+    .w_full()
+    .my(Block::INSET)
+    .px(space::SPACE_3)
+    .py(space::SPACE_2_5)
+    .gap(space::SPACE_2)
+    .radius(radius::MD)
+    .fill(p.surface_recessed)
+    .box_shadow(shadow::well(p.line))
 }
 
 pub(crate) fn window(output: &str, tail: bool) -> Option<Range<usize>> {

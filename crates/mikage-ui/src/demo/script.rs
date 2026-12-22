@@ -959,6 +959,8 @@ pub(crate) fn seed(stage: &mut Stage, now: i64) -> (ThreadId, Vec<RunId>) {
     now - 2 * MINUTE,
   );
 
+  stage.flush(reconnect, now - 34 * SECOND);
+
   stage.emit(
     Event::ApprovalRequested {
       detail: ToolDetail {

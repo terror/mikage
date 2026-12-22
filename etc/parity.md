@@ -31,20 +31,20 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
 | [Composer](#composer) | 13 | 30 | 35 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 22 | 30 | 25 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 23 | 30 | 24 | 0 | 5 | 82 |
 | [Providers](#providers) | 9 | 44 | 29 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
 | [Settings](#settings) | 3 | 27 | 82 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 112 | 266 | 522 | 25 | 35 | 960 |
+| **Total** | 113 | 266 | 521 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 32 | 85 | 262 | 7 | 10 | 396 |
+| common | 33 | 85 | 261 | 7 | 10 | 396 |
 | niche | 11 | 8 | 125 | 8 | 22 | 174 |
 
 Navigation
@@ -368,7 +368,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `n/a` **Full access override explanation** (niche). mikage has no permission modes of its own; the mode is the agent's own option (`harness.config`), so mikage cannot know why a full-access agent still asked.
 - `missing` **Push hooks approval** (niche). `worktree.commit` pushes without asking about hooks; no app-originated approvals exist (approvals come only from harnesses, `approval.request`).
 - `done` **Stale approval** (niche). Approvals expire when their turn or session ends, and after a restart (`approval.expire`, AGENTS.md invariants 5 and 6), so a card for a dead process never lingers; resolving one with no live request fails with "approval `ID` has no live permission request" (`approval.resolve`).
-- `missing` **Resolved approval rows** (common). The card exists only while the approval is pending (`transcript.rs`); answered approvals leave no row, though `State` now records each approval's run and position, so receipts can sit where they were asked.
+- `done` **Resolved approval rows** (common). A settled approval is a speech-bubble row among the run's steps, where it was asked: `Allowed once`, `Always allowed`, `Declined`, `Always declined` or `Expired`, then the command or the agent's title; it opens to the whole request (`receipt.rs`, `part.rs`, `work.rs`; `app.approval`, `--scene receipts`). Difference: the row also says how the approval was answered.
 - `done` **Approval signals outside the transcript** (common). The sidebar row and the Inbox show the ringed "Waiting for you" status (design §8), ⇧⌘A goes to it (`app.approval`), and background windows notify (`app.notify`). No status window title.
 
 ### Questions (user input requests)
@@ -377,7 +377,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `partial` **Question keyboard paths** (core). Options carry ⌥N keycaps for the first nine and ⌥N picks one, from the composer too (`view.rs::pick`); one question per request, so a pick submits at once. Missing: bare digits outside a field and Ctrl+digit.
 - `done` **Free-text answers** (common). The composer is the answer box ("Type your answer", "Choose an option above"); Enter or "Submit" beside the stop button sends `answered` text (`composer.rs`; `approval.question`, `state.rs::question`). One question per request, so no Previous/Next; no attachments with answers.
 - `partial` **Collapse and dismiss** (common). The header collapses the panel to "Question · {text}" ("Show the question and its options" / "Hide the question and its options"); sending text to an options question declines it, and unanswered questions expire with the turn (`approval.expire`). No dismiss X.
-- `done` **Answered question row** (common). `approval-ID/asked` collapses to one row, the question in secondary ink and the answer in primary ink, placed where the run asked (`approval.rs`, `transcript.rs`; `--scene question-answered`). The position comes from `State`, which records the run and its item count when the question arrives.
+- `done` **Answered question row** (common). `approval-ID/asked` collapses to one row, the question in secondary ink and the answer in primary ink, placed where the run asked, and opens to the question, its options as bullets and a typed answer (`receipt.rs`, `work.rs`; `--scene question-answered`). The position comes from `State`, which records the run and its item count when the question arrives.
 
 ### Errors, retries and stopping
 

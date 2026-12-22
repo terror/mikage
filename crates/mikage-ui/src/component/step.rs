@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Step<'a> {
+  Receipt(Receipt),
   Summary {
     activity: Activity,
     calls: Vec<Call<'a>>,
@@ -22,7 +23,7 @@ impl<'a> Step<'a> {
         Self::Summary { calls, .. } => {
           calls.into_iter().map(Self::Tool).collect::<Vec<Self>>()
         }
-        Self::Thought { .. } | Self::Tool(_) => vec![step],
+        Self::Receipt(_) | Self::Thought { .. } | Self::Tool(_) => vec![step],
       })
       .collect()
   }
@@ -71,14 +72,24 @@ impl<'a> Step<'a> {
 
   pub(crate) fn plan(
     items: &[(usize, &'a Item)],
+    receipts: Vec<Receipt>,
     live: Option<usize>,
   ) -> Vec<Self> {
     let mut steps = Vec::new();
 
     let mut pending = Vec::new();
 
+    let mut receipts = receipts.into_iter().peekable();
+
     for (index, item) in items {
       let index = *index;
+
+      while let Some(receipt) =
+        receipts.next_if(|receipt| receipt.index <= index)
+      {
+        Self::flush(&mut steps, &mut pending);
+        steps.push(Self::Receipt(receipt));
+      }
 
       match item {
         Item::Message { .. } | Item::Plan { .. } => {}
@@ -122,7 +133,15 @@ impl<'a> Step<'a> {
 
     Self::flush(&mut steps, &mut pending);
 
+    steps.extend(receipts.map(Self::Receipt));
+
     steps
+  }
+
+  pub(crate) fn works(steps: &[Self]) -> bool {
+    steps
+      .iter()
+      .any(|step| matches!(step, Self::Summary { .. } | Self::Tool(_)))
   }
 }
 
@@ -182,7 +201,7 @@ mod tests {
       title,
     };
 
-    let steps = Step::plan(&indexed, Some(5));
+    let steps = Step::plan(&indexed, Vec::new(), Some(5));
 
     assert_eq!(
       steps,

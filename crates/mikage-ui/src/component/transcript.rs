@@ -19,22 +19,6 @@ pub(crate) fn answer(
     .w_full()
 }
 
-fn asked(s: &State, theme: &Theme, run: RunId) -> Vec<(usize, El)> {
-  let mut asked = s
-    .model
-    .approvals()
-    .iter()
-    .filter(|(_, approval)| approval.run == Some(run) && State::asks(approval))
-    .filter_map(|(id, approval)| {
-      Some((approval.index, approval::asked(theme, *id, approval)?))
-    })
-    .collect::<Vec<(usize, El)>>();
-
-  asked.sort_by_key(|(index, _)| *index);
-
-  asked
-}
-
 fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
   let p = theme.palette;
 
@@ -344,57 +328,46 @@ fn flow(
 
   let streaming = items.last().map(|(index, _)| *index).filter(|_| running);
 
-  let mut asked = asked(s, theme, id).into_iter().peekable();
+  Part::split(
+    items,
+    Receipt::all(s, id),
+    &layout.groups(),
+    Step::live(items, running),
+  )
+  .into_iter()
+  .map(|part| match part {
+    Part::Message { index, text } => {
+      let answer = answer(
+        s,
+        theme,
+        format!("run-{id}/message-{index}"),
+        text,
+        streaming == Some(index),
+        now,
+      );
 
-  let mut blocks = Vec::new();
-
-  for part in Part::split(items, &layout.groups(), Step::live(items, running)) {
-    let start = match &part {
-      Part::Message { index, .. } | Part::Plan { index, .. } => *index,
-      Part::Steps { first, .. } => *first,
-    };
-
-    while let Some((_, row)) = asked.next_if(|(index, _)| *index <= start) {
-      blocks.push((Block::Row, row));
-    }
-
-    blocks.push(match part {
-      Part::Message { index, text } => {
-        let answer = answer(
-          s,
-          theme,
-          format!("run-{id}/message-{index}"),
-          text,
-          streaming == Some(index),
-          now,
-        );
-
-        if Some(index) == last {
-          (Block::Prose, reply(s, theme, id, answer, text, now))
-        } else {
-          (Block::Prose, answer)
-        }
+      if Some(index) == last {
+        (Block::Prose, reply(s, theme, id, answer, text, now))
+      } else {
+        (Block::Prose, answer)
       }
-      Part::Plan { entries, index } => (
-        Block::Row,
-        plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
-      ),
-      Part::Steps { first, steps } => (
-        Block::Row,
-        if folds {
-          work::group(s, theme, id, first, &steps, now)
-        } else {
-          work::steps(s, theme, id, &steps, now)
-        }
-        .key(format!("run-{id}/steps-{first}"))
-        .fold_glide(motion::SETTLE),
-      ),
-    });
-  }
-
-  blocks.extend(asked.map(|(_, row)| (Block::Row, row)));
-
-  blocks
+    }
+    Part::Plan { entries, index } => (
+      Block::Row,
+      plan::plan(s, theme, format!("run-{id}/plan-{index}"), entries),
+    ),
+    Part::Steps { first, steps } => (
+      Block::Row,
+      if folds {
+        work::group(s, theme, id, first, &steps, now)
+      } else {
+        work::steps(s, theme, id, &steps, now)
+      }
+      .key(format!("run-{id}/steps-{first}"))
+      .fold_glide(motion::SETTLE),
+    ),
+  })
+  .collect()
 }
 
 fn follow(s: &mut State, url: &str, tx: &mut Tx) {
@@ -761,6 +734,17 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
     blocks.extend(
       s.model
         .pending_approvals()
+        .filter(|(_, approval)| {
+          approval.run == Some(id) && State::asks(approval)
+        })
+        .map(|(question, _)| {
+          (Block::Row, approval::requested(theme, question))
+        }),
+    );
+
+    blocks.extend(
+      s.model
+        .pending_approvals()
         .find(|(_, approval)| {
           approval.run == Some(id) && !State::asks(approval)
         })
@@ -1073,9 +1057,12 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
       (layout.indexed(), Vec::new())
     };
 
-    for part in
-      Part::split(&items, &layout.groups(), Step::live(&items, layout.running))
-    {
+    for part in Part::split(
+      &items,
+      Receipt::all(s, id),
+      &layout.groups(),
+      Step::live(&items, layout.running),
+    ) {
       match part {
         Part::Message { index, text } => sites.push(Site::markdown(
           format!("run-{id}/message-{index}"),
@@ -1084,11 +1071,7 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
         )),
         Part::Plan { .. } => {}
         Part::Steps { first, steps } => {
-          let (steps, opens) = if layout.folds
-            && steps
-              .iter()
-              .any(|step| !matches!(step, Step::Thought { .. }))
-          {
+          let (steps, opens) = if layout.folds && Step::works(&steps) {
             (
               Step::flatten(steps),
               [opens.clone(), vec![format!("run-{id}/group-{first}")]].concat(),
