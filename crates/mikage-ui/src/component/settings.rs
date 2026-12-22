@@ -244,7 +244,12 @@ fn keybindings(theme: &Theme) -> El {
                 .grow(1.0)
                 .wrap(),
             )
-            .child(keycap::keycap(theme, &action.keys()))
+            .children(
+              action
+                .chords()
+                .iter()
+                .map(|chord| keycap::keycap(theme, &chord.keys())),
+            )
         });
 
       [
