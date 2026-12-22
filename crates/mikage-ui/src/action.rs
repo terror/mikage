@@ -68,8 +68,84 @@ impl Action {
   pub(crate) const COPY_OTHER: [Self; 3] =
     [Self::CopyThreadId, Self::CopyBranch, Self::CopyPath];
 
-  pub(crate) fn available(self, s: &State) -> bool {
+  fn act(
+    self,
+    thread: Option<ThreadId>,
+    s: &mut State,
+    tx: &mut Tx,
+  ) -> Option<()> {
     match self {
+      Self::ArchiveThread => s.archive(thread?),
+      Self::ChangeAppearance
+      | Self::CopyOther
+      | Self::NewThreadIn
+      | Self::ScopeSidebar
+      | Self::SnoozeThread => s.open_palette(self.spec().page, tx),
+      Self::CopyBranch
+      | Self::CopyPath
+      | Self::CopyThread
+      | Self::CopyThreadId => tx.copy(self.clip(thread, s)?),
+      Self::DeleteThread => {
+        s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(thread?)));
+      }
+      Self::FindInThread => s.open_find(tx),
+      Self::ForkThread => s.fork(thread?, None),
+      Self::NewScratchThread => {
+        s.start_scratch();
+        tx.focus_when_shown("composer", false);
+      }
+      Self::NewThread => {
+        s.select(Selection::Project(s.project()?));
+        tx.focus_when_shown("composer", false);
+      }
+      Self::OpenAutomations => s.select(Selection::Automations),
+      Self::OpenEditor => {
+        s.editor()?.open(&s.model.threads().get(&thread?)?.worktree);
+      }
+      Self::OpenFolder => State::browse(tx),
+      Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
+      Self::PinThread => s.pin(thread?),
+      Self::RemoveProject => {
+        let project = Self::removal(s)?;
+        s.dialog = Some(Dialog::Confirm(Confirm::RemoveProject(project)));
+      }
+      Self::Retry => s.retry(s.failed()?),
+      Self::Review => return s.attend().then_some(()),
+      Self::SettleThread => {
+        let thread = thread?;
+
+        if s.model.threads().get(&thread)?.is_open() {
+          s.close(thread);
+        } else {
+          s.reopen(thread);
+        }
+      }
+      Self::ToggleDetails => {
+        s.preferences.details = s.preferences.details.toggle();
+      }
+      Self::ToggleGrouping => {
+        s.preferences.grouping = s.preferences.grouping.toggle();
+      }
+      Self::ToggleInspector => s.inspect(),
+      Self::ToggleSidebar => s.toggle_sidebar(),
+      Self::ToggleTerminal => {
+        if let Some(id) = s.toggle_terminal() {
+          tx.focus_when_shown(format!("terminal-{id}"), false);
+        }
+      }
+      Self::WakeThread => s.snooze(thread?, None),
+    }
+
+    Some(())
+  }
+
+  pub(crate) fn available(self, thread: Option<ThreadId>, s: &State) -> bool {
+    let data = thread.and_then(|thread| s.model.threads().get(&thread));
+
+    match self {
+      Self::ArchiveThread | Self::DeleteThread => {
+        thread.is_some_and(|thread| s.idle(thread))
+      }
       Self::ChangeAppearance
       | Self::NewScratchThread
       | Self::NewThreadIn
@@ -78,6 +154,7 @@ impl Action {
       | Self::OpenUsage
       | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
+      Self::CopyBranch => data.is_some_and(|thread| thread.branch.is_some()),
       Self::CopyOther
       | Self::CopyPath
       | Self::CopyThread
@@ -85,59 +162,38 @@ impl Action {
       | Self::FindInThread
       | Self::ToggleDetails
       | Self::ToggleInspector
-      | Self::ToggleTerminal => s.thread().is_some(),
-      Self::CopyBranch => s
-        .thread()
-        .and_then(|thread| s.model.threads().get(&thread))
-        .is_some_and(|thread| thread.branch.is_some()),
-      Self::ForkThread => s
-        .thread()
-        .and_then(|thread| s.model.forkable(thread))
-        .is_some(),
+      | Self::ToggleTerminal => thread.is_some(),
+      Self::ForkThread => {
+        thread.is_some_and(|thread| s.model.forkable(thread).is_some())
+      }
       Self::NewThread => s.project().is_some(),
+      Self::OpenEditor => thread.is_some() && s.editor().is_some(),
+      Self::PinThread => data.is_some_and(Thread::is_open),
       Self::RemoveProject => Self::removal(s).is_some(),
-      Self::ScopeSidebar => !s.model.projects().is_empty(),
-      Self::PinThread => s.thread().is_some_and(|thread| {
-        s.model.threads().get(&thread).is_some_and(Thread::is_open)
-      }),
-      Self::OpenEditor => s.thread().is_some() && s.editor().is_some(),
       Self::Retry => s.failed().is_some(),
       Self::Review => s.projects().into_iter().any(|project| {
         s.threads(project)
           .into_iter()
           .any(|(_, status)| status == Status::NeedsYou)
       }),
-      Self::SettleThread => s
-        .thread()
-        .is_some_and(|thread| s.model.threads().contains_key(&thread)),
-      Self::ArchiveThread | Self::DeleteThread => {
-        s.thread().is_some_and(|thread| s.idle(thread))
-      }
-      Self::SnoozeThread => s.thread().is_some_and(|thread| {
-        s.model
-          .threads()
-          .get(&thread)
-          .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none())
-      }),
-      Self::WakeThread => s.thread().is_some_and(|thread| {
-        s.model
-          .threads()
-          .get(&thread)
-          .is_some_and(|thread| thread.snoozed().is_some())
-      }),
+      Self::ScopeSidebar => !s.model.projects().is_empty(),
+      Self::SettleThread => data.is_some(),
+      Self::SnoozeThread => data
+        .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none()),
+      Self::WakeThread => data.is_some_and(|thread| thread.snoozed().is_some()),
     }
   }
 
-  pub(crate) fn clip(self, s: &State) -> Option<String> {
-    let id = s.thread()?;
+  fn clip(self, thread: Option<ThreadId>, s: &State) -> Option<String> {
+    let thread = thread?;
 
-    let thread = s.model.threads().get(&id);
+    let data = s.model.threads().get(&thread);
 
     match self {
-      Self::CopyBranch => thread?.branch.clone(),
-      Self::CopyPath => Some(thread?.worktree.to_string()),
-      Self::CopyThread => Some(s.markdown(id)),
-      Self::CopyThreadId => Some(id.to_string()),
+      Self::CopyBranch => data?.branch.clone(),
+      Self::CopyPath => Some(data?.worktree.to_string()),
+      Self::CopyThread => Some(s.markdown(thread)),
+      Self::CopyThreadId => Some(thread.to_string()),
       _ => None,
     }
   }
@@ -178,7 +234,7 @@ impl Action {
       Self::RemoveProject => Self::removal(s)
         .and_then(|project| s.model.projects().get(&project))
         .map(|project| format!("Remove project {}", project.name)),
-      Self::SettleThread if Self::settled(s).is_some() => {
+      Self::SettleThread if thread.is_some_and(|thread| !thread.is_open()) => {
         Some("Un-settle thread".into())
       }
       Self::ToggleGrouping => Some(match s.preferences.grouping {
@@ -197,108 +253,13 @@ impl Action {
       .find(|action| action.spec().chords.contains(&chord))
   }
 
-  pub(crate) fn perform(self, s: &mut State, tx: &mut Tx) -> bool {
-    if !self.available(s) {
-      return false;
-    }
-
-    match self {
-      Self::ArchiveThread => {
-        if let Some(thread) = s.thread() {
-          s.archive(thread);
-        }
-      }
-      Self::ChangeAppearance
-      | Self::CopyOther
-      | Self::NewThreadIn
-      | Self::ScopeSidebar
-      | Self::SnoozeThread => {
-        s.open_palette(self.spec().page, tx);
-      }
-      Self::CopyBranch
-      | Self::CopyPath
-      | Self::CopyThread
-      | Self::CopyThreadId => {
-        let Some(text) = self.clip(s) else {
-          return false;
-        };
-        tx.copy(text);
-      }
-      Self::DeleteThread => {
-        s.dialog = s
-          .thread()
-          .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
-      }
-      Self::FindInThread => s.open_find(tx),
-      Self::ForkThread => {
-        if let Some(thread) = s.thread() {
-          s.fork(thread, None);
-        }
-      }
-      Self::NewScratchThread => {
-        s.start_scratch();
-        tx.focus_when_shown("composer", false);
-      }
-      Self::NewThread => {
-        if let Some(project) = s.project() {
-          s.select(Selection::Project(project));
-          tx.focus_when_shown("composer", false);
-        }
-      }
-      Self::OpenEditor => {
-        if let Some(editor) = s.editor()
-          && let Some(thread) =
-            s.thread().and_then(|thread| s.model.threads().get(&thread))
-        {
-          editor.open(&thread.worktree);
-        }
-      }
-      Self::OpenAutomations => s.select(Selection::Automations),
-      Self::OpenFolder => State::browse(tx),
-      Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
-      Self::PinThread => {
-        if let Some(thread) = s.thread() {
-          s.pin(thread);
-        }
-      }
-      Self::RemoveProject => {
-        s.dialog = Self::removal(s)
-          .map(|project| Dialog::Confirm(Confirm::RemoveProject(project)));
-      }
-      Self::Retry => {
-        if let Some(run) = s.failed() {
-          s.retry(run);
-        }
-      }
-      Self::Review => return s.attend(),
-      Self::SettleThread => {
-        if let Some(thread) = Self::settled(s) {
-          s.reopen(thread);
-        } else if let Some(thread) = s.thread() {
-          s.close(thread);
-        }
-      }
-      Self::ToggleDetails => {
-        s.preferences.details = s.preferences.details.toggle();
-      }
-      Self::ToggleGrouping => {
-        s.preferences.grouping = s.preferences.grouping.toggle();
-      }
-      Self::ToggleInspector => s.inspect(),
-      Self::ToggleSidebar => s.toggle_sidebar(),
-      Self::ToggleTerminal => {
-        if let Some(id) = s.toggle_terminal() {
-          tx.focus_when_shown(format!("terminal-{id}"), false);
-        }
-      }
-      Self::WakeThread => {
-        if let Some(thread) = s.thread() {
-          s.snooze(thread, None);
-        }
-      }
-    }
-
-    true
+  pub(crate) fn perform(
+    self,
+    thread: Option<ThreadId>,
+    s: &mut State,
+    tx: &mut Tx,
+  ) -> bool {
+    self.available(thread, s) && self.act(thread, s, tx).is_some()
   }
 
   fn removal(s: &State) -> Option<ProjectId> {
@@ -308,15 +269,6 @@ impl Action {
         s.project().filter(|project| s.removable(*project))
       }
     }
-  }
-
-  fn settled(s: &State) -> Option<ThreadId> {
-    s.thread().filter(|thread| {
-      s.model
-        .threads()
-        .get(thread)
-        .is_some_and(|thread| !thread.is_open())
-    })
   }
 
   pub(crate) fn spec(self) -> ActionSpec {
@@ -454,7 +406,7 @@ mod tests {
 
       scene::hero(&mut state);
 
-      assert_eq!(action.available(&state), expected);
+      assert_eq!(action.available(state.thread(), &state), expected);
     }
 
     case(Action::ChangeAppearance, true);
@@ -482,7 +434,7 @@ mod tests {
 
       scene::demo(&mut state);
 
-      assert_eq!(action.clip(&state).as_deref(), expected);
+      assert_eq!(action.clip(state.thread(), &state).as_deref(), expected);
     }
 
     case(
@@ -499,12 +451,12 @@ mod tests {
     scene::demo(&mut state);
 
     assert_eq!(
-      Action::CopyThreadId.clip(&state),
+      Action::CopyThreadId.clip(state.thread(), &state),
       Some(state.thread().unwrap().to_string()),
     );
 
     assert_eq!(
-      Action::CopyBranch.clip(&state),
+      Action::CopyBranch.clip(state.thread(), &state),
       Some(format!("mikage/{}", state.thread().unwrap())),
     );
   }

@@ -23,7 +23,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     (Place::Sidebar, true) => ("Snooze", "Wake", "Unarchive", "Delete…"),
   };
 
-  let running = !s.idle(id);
+  let available = |action: Action| action.available(Some(id), s);
 
   let shortcut = |key: &str| key.parse::<Shortcut>().unwrap();
 
@@ -41,30 +41,30 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
     first.push(
       PopupItem::new("fork", "Fork from last response")
-        .enabled(s.model.forkable(id).is_some()),
+        .enabled(available(Action::ForkThread)),
     );
   }
 
-  let open = thread.is_open();
-
-  let settle = match (place, open) {
+  let settle = match (place, thread.is_open()) {
     (Place::Header, false) => ("unsettle", "Un-settle thread"),
     (Place::Header, true) => ("settle", "Settle thread"),
     (Place::Sidebar, false) => ("unsettle", "Un-settle"),
     (Place::Sidebar, true) => ("settle", "Settle"),
   };
 
-  if open {
+  if available(Action::PinThread) {
     first
       .push(PopupItem::new("pin", pin).key_equivalent(shortcut("mod+shift+p")));
   }
 
   let menu = first.into_iter().fold(PopupMenu::new(), PopupMenu::item);
 
-  let menu = match (open, thread.snoozed()) {
-    (false, _) => menu,
-    (true, Some(_)) => menu.item(PopupItem::new("wake", wake)),
-    (true, None) => menu.submenu(snooze, triage::snooze_menu(unix_ms())),
+  let menu = if available(Action::SnoozeThread) {
+    menu.submenu(snooze, triage::snooze_menu(unix_ms()))
+  } else if available(Action::WakeThread) {
+    menu.item(PopupItem::new("wake", wake))
+  } else {
+    menu
   };
 
   let menu = menu
@@ -76,7 +76,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
   let copy = PopupMenu::new().item(PopupItem::new("thread-id", "Thread ID"));
 
-  let copy = if thread.branch.is_some() {
+  let copy = if available(Action::CopyBranch) {
     copy.item(PopupItem::new("branch", "Branch"))
   } else {
     copy
@@ -87,11 +87,14 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     .separator()
     .submenu("Copy other", copy.item(PopupItem::new("path", "Path")))
     .separator()
-    .item(PopupItem::new("archive", archive).enabled(!running))
+    .item(
+      PopupItem::new("archive", archive)
+        .enabled(available(Action::ArchiveThread)),
+    )
     .item(
       PopupItem::new("delete", delete)
         .destructive(true)
-        .enabled(!running),
+        .enabled(available(Action::DeleteThread)),
     )
 }
 
@@ -122,14 +125,7 @@ pub(crate) fn pick(
 ) {
   match picked {
     "branch" => {
-      if let Some(branch) = s
-        .model
-        .threads()
-        .get(&id)
-        .and_then(|thread| thread.branch.clone())
-      {
-        tx.copy(branch);
-      }
+      Action::CopyBranch.perform(Some(id), s, tx);
     }
     "branch-off" => {
       s.branch_off(id);
@@ -138,9 +134,7 @@ pub(crate) fn pick(
     "find" => s.open_find(tx),
     "fork" => s.fork(id, None),
     "path" => {
-      if let Some(thread) = s.model.threads().get(&id) {
-        tx.copy(thread.worktree.to_string());
-      }
+      Action::CopyPath.perform(Some(id), s, tx);
     }
     "archive" => s.archive(id),
     "delete" => {
@@ -149,7 +143,9 @@ pub(crate) fn pick(
     "pin" => s.pin(id),
     "rename" => s.rename(id, place, tx),
     "settle" => s.close(id),
-    "thread-id" => tx.copy(id.to_string()),
+    "thread-id" => {
+      Action::CopyThreadId.perform(Some(id), s, tx);
+    }
     "unsettle" => s.reopen(id),
     "wake" => s.snooze(id, None),
     picked => {

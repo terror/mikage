@@ -452,7 +452,7 @@ impl State {
 
     match entry {
       Entry::Action(action) => {
-        action.perform(self, tx);
+        action.perform(self.thread(), self, tx);
       }
       Entry::Appearance(appearance) => self.preferences.appearance = appearance,
       Entry::Create => {
@@ -993,7 +993,7 @@ impl State {
         return Action::COPY_OTHER
           .into_iter()
           .filter(|action| {
-            action.available(self) && matches(&action.name(self))
+            action.available(self.thread(), self) && matches(&action.name(self))
           })
           .map(Entry::Action)
           .collect();
@@ -1065,7 +1065,9 @@ impl State {
 
     let entries = Action::ALL
       .into_iter()
-      .filter(|action| action.available(self) && matches(&action.name(self)))
+      .filter(|action| {
+        action.available(self.thread(), self) && matches(&action.name(self))
+      })
       .map(Entry::Action)
       .chain(
         Pane::ALL

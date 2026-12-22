@@ -196,7 +196,7 @@ pub(crate) fn terminal_toggle(s: &State, theme: &Theme) -> El {
     Color::TRANSPARENT
   })
   .on_press(|s: &mut State, tx: &mut Tx| {
-    Action::ToggleTerminal.perform(s, tx);
+    Action::ToggleTerminal.perform(s.thread(), s, tx);
   })
 }
 

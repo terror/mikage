@@ -364,8 +364,8 @@ fn nav(s: &State, theme: &Theme) -> El {
         None,
       )
       .on_press(|s: &mut State, tx: &mut Tx| {
-        if !Action::NewThread.perform(s, tx) {
-          Action::NewScratchThread.perform(s, tx);
+        if !Action::NewThread.perform(s.thread(), s, tx) {
+          Action::NewScratchThread.perform(s.thread(), s, tx);
         }
       }),
     )

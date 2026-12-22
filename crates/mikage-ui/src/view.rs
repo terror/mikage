@@ -72,7 +72,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 
   if let Some(action) = action {
-    return action.perform(s, tx);
+    return action.perform(s.thread(), s, tx);
   }
 
   let mods = event.mods;
@@ -2904,7 +2904,11 @@ mod tests {
       (Visibility::Hidden, Selection::Thread(thread)),
     );
 
-    Action::ToggleSidebar.perform(&mut runtime.state, &mut Tx::default());
+    Action::ToggleSidebar.perform(
+      runtime.state.thread(),
+      &mut runtime.state,
+      &mut Tx::default(),
+    );
 
     assert_eq!(runtime.state.sheet, Visibility::Shown);
 
