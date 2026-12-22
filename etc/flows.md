@@ -4300,7 +4300,7 @@ Behaviour:
   are listed, and lists up to 50 matches, showing `Searching
   workspace files...` until they arrive and `No matching files.` when none
   match. A failed fetch, such as in a settled thread whose worktree is gone,
-  lists none and shows its error in the banner.
+  reads `Could not list files.` and shows its error in the banner.
 - Up and Down move, Enter or Tab insert `/NAME` or `@PATH` followed by a space,
   Escape dismisses the menu for the current text. Clicking a row inserts it.
   Either way the composer keeps focus, so typing goes on after the insert.
@@ -4311,6 +4311,7 @@ Coverage:
 
 - `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again)
 - `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
+- `crates/mikage-ui/src/view.rs::slash_files_refused`
 
 **`app.composer.strip`** Show harness problems and worktree setup.
 

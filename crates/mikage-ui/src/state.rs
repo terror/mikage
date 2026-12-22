@@ -39,7 +39,8 @@ pub(crate) struct State {
   pub(crate) ending: HashSet<SessionId>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
-  pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
+  pub(crate) files:
+    HashMap<(ProjectId, Option<ThreadId>), Listing<Vec<String>>>,
   pub(crate) find: Option<Find>,
   pub(crate) frame: Frame,
   pub(crate) harnesses: Vec<HarnessInfo>,
@@ -597,8 +598,8 @@ impl State {
       let files = self
         .scope()
         .and_then(|scope| self.files.get(&scope))
-        .and_then(Option::as_deref)
-        .unwrap_or_default();
+        .and_then(Listing::ready)
+        .map_or_default(Vec::as_slice);
 
       return Some(
         matching(files, query)
@@ -1374,7 +1375,7 @@ impl State {
   }
 
   fn list_files(&mut self, scope: (ProjectId, Option<ThreadId>)) {
-    self.files.insert(scope, None);
+    self.files.insert(scope, Listing::Loading);
 
     self.run(Command::Files {
       project: scope.0,
@@ -2348,7 +2349,7 @@ impl State {
         self.error = Some(error);
       }
       Command::Files { project, thread } => {
-        self.files.insert((project, thread), Some(Vec::new()));
+        self.files.insert((project, thread), Listing::Failed);
         self.error = Some(error);
       }
       Command::Machine => self.machine = None,
@@ -2521,7 +2522,7 @@ impl State {
         self.diff.load(thread, &options, Ok(&files));
       }
       (Command::Files { project, thread }, Response::Files { files }) => {
-        self.files.insert((project, thread), Some(files));
+        self.files.insert((project, thread), Listing::Ready(files));
       }
       (Command::Machine, Response::Machine { machine }) => {
         self.machine = Some(machine);
@@ -4083,7 +4084,11 @@ pub(crate) mod tests {
 
     state.files.insert(
       state.scope().unwrap(),
-      Some(vec!["bar/foo.rs".into(), "foo/bar.rs".into(), "baz".into()]),
+      Listing::Ready(vec![
+        "bar/foo.rs".into(),
+        "foo/bar.rs".into(),
+        "baz".into(),
+      ]),
     );
 
     state.composed_mut().text = TextEdit::new("see @");
