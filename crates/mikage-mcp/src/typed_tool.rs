@@ -9,7 +9,7 @@ pub trait TypedTool: Send + Sync + 'static {
 
   type Arguments: DeserializeOwned + JsonSchema + Send;
 
-  type Error: Display;
+  type Error: std::error::Error;
 
   type Output: JsonSchema + Serialize;
 
@@ -36,7 +36,7 @@ impl<T: TypedTool> Tool for T {
           Ok(arguments) => self
             .run(caller, arguments)
             .await
-            .map_err(|error| error.to_string()),
+            .map_err(|error| ErrorChain(&error).to_string()),
           Err(error) => Err(error.to_string()),
         };
 
@@ -68,5 +68,44 @@ impl<T: TypedTool> Tool for T {
 
   fn direct(&self) -> bool {
     T::DIRECT
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  struct Foo;
+
+  impl TypedTool for Foo {
+    const DESCRIPTION: &'static str = "foo";
+
+    const NAME: &'static str = "foo";
+
+    type Arguments = JsonObject;
+
+    type Error = Error;
+
+    type Output = Value;
+
+    fn run(
+      &self,
+      _: Caller,
+      _: JsonObject,
+    ) -> impl Future<Output = Result<Value, Error>> + Send {
+      std::future::ready(Err(io::Error::other("bar")).context(error::Bind {
+        address: SocketAddr::from(([127, 0, 0, 1], 0)),
+      }))
+    }
+  }
+
+  #[tokio::test]
+  async fn error_causes() {
+    assert_eq!(
+      Foo.call(caller(Exposure::Direct), JsonObject::new()).await,
+      CallToolResult::error(vec![ContentBlock::text(
+        "failed to bind MCP listener to `127.0.0.1:0`: bar",
+      )]),
+    );
   }
 }

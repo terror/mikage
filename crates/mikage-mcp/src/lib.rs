@@ -4,7 +4,9 @@ use {
   http_body_util::{BodyExt, Full, combinators::BoxBody},
   hyper::body::{Bytes, Incoming},
   hyper_util::rt::TokioIo,
-  mikage_protocol::{Exposure, HarnessName, ProjectId, SessionId, ThreadId},
+  mikage_protocol::{
+    ErrorChain, Exposure, HarnessName, ProjectId, SessionId, ThreadId,
+  },
   rmcp::{
     ErrorData, RoleClient, RoleServer, ServerHandler, ServiceExt,
     model::{
@@ -31,7 +33,6 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap},
     convert::Infallible,
-    fmt::Display,
     future::Future,
     io,
     net::SocketAddr,
