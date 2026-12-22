@@ -156,7 +156,6 @@ fn entry(
     28.0,
     &format!("Actions for {}", spec.title),
   )
-  .radius(radius::MD)
   .group_opacity(0.0, 1.0)
   .on_press(move |_: &mut State, tx: &mut Tx| {
     tx.popup_menu(menu.clone(), &anchor, move |s: &mut State, picked, _| {

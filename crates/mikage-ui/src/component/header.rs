@@ -37,6 +37,7 @@ pub(crate) fn header(
         28.0,
         &Action::ToggleSidebar.help("Show sidebar"),
       )
+      .radius(radius::SM)
       .mr(space::SPACE_1)
       .on_press(|s: &mut State| s.toggle_sidebar()),
     );
@@ -193,7 +194,6 @@ pub(crate) fn terminal_toggle(s: &State, theme: &Theme) -> El {
     28.0,
     &Action::ToggleTerminal.help("Toggle terminal drawer"),
   )
-  .radius(radius::MD)
   .fill(if s.drawer().is_some() {
     theme.palette.fill_hover
   } else {
@@ -206,13 +206,11 @@ pub(crate) fn terminal_toggle(s: &State, theme: &Theme) -> El {
 
 pub(crate) fn toggles(s: &State, theme: &Theme, narrow: bool) -> El {
   let toggle = |key: &str, glyph: &'static Icon, help: &str, on: bool| {
-    icon_button::icon_button(theme, key, glyph, 28.0, help)
-      .radius(radius::MD)
-      .fill(if on {
-        theme.palette.fill_hover
-      } else {
-        Color::TRANSPARENT
-      })
+    icon_button::icon_button(theme, key, glyph, 28.0, help).fill(if on {
+      theme.palette.fill_hover
+    } else {
+      Color::TRANSPARENT
+    })
   };
 
   let details = (!narrow).then(|| {

@@ -219,6 +219,7 @@ fn more(theme: &Theme, id: ApprovalId, approval: &Approval) -> El {
   let anchor = key.clone();
 
   icon_button::icon_button(theme, key, &glyph::MORE, 28.0, "More options")
+    .radius(radius::SM)
     .on_press(move |_: &mut State, tx: &mut Tx| {
       let responses = responses.clone();
 

@@ -118,7 +118,6 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
         28.0,
         "Unarchive",
       )
-      .radius(radius::MD)
       .on_press(move |s: &mut State| s.archive(id)),
     )
     .child(
@@ -129,7 +128,6 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
         28.0,
         "Delete",
       )
-      .radius(radius::MD)
       .on_press(move |s: &mut State| {
         s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(id)));
       }),

@@ -37,7 +37,6 @@ fn add(theme: &Theme) -> El {
     24.0,
     "Add panel surface",
   )
-  .radius(radius::MD)
   .on_press(|_: &mut State, tx: &mut Tx| {
     tx.popup_menu(
       SURFACES.into_iter().fold(
@@ -317,7 +316,6 @@ pub(crate) fn inspector(
             BAR,
             maximize_help,
           )
-          .radius(radius::MD)
           .on_press(|s: &mut State| s.diff.maximized = !s.diff.maximized),
         )
         .child(header::terminal_toggle(s, theme))
@@ -329,7 +327,6 @@ pub(crate) fn inspector(
             BAR,
             "Toggle right panel",
           )
-          .radius(radius::MD)
           .fill(p.fill_hover)
           .on_press(|s: &mut State| {
             s.preferences.inspector = Visibility::Hidden;
@@ -550,17 +547,13 @@ fn tool(
 ) -> El {
   let p = theme.palette;
 
-  el()
-    .key(key.to_owned())
-    .size(BAR, BAR)
-    .center()
-    .radius(radius::MD)
-    .fill(if on { p.fill_hover } else { Color::TRANSPARENT })
-    .hover_fill(p.fill_hover)
-    .press_fill(p.fill_press)
-    .label(help.to_owned())
-    .help(help.to_owned())
-    .child(icon(glyph, 14.0).color(if on { p.ink } else { p.ink_tertiary }))
+  let (fill, ink) = if on {
+    (p.fill_hover, p.ink)
+  } else {
+    (Color::TRANSPARENT, p.ink_tertiary)
+  };
+
+  icon_button::tinted(theme, key, (glyph, 14.0, ink), BAR, help).fill(fill)
 }
 
 fn toolbar(

@@ -531,7 +531,6 @@ where
 
 fn remove(theme: &Theme, key: String) -> El {
   icon_button::icon_button(theme, key, &glyph::CROSS, 28.0, "Remove")
-    .radius(radius::MD)
 }
 
 fn variables<L>(theme: &Theme, prefix: &str, draft: &Instance, lens: &L) -> El

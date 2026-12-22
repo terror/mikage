@@ -229,7 +229,6 @@ fn footer(s: &State, theme: &Theme) -> El {
           "Settings  ⌘,",
         )
         .size(32.0, 32.0)
-        .radius(radius::MD)
         .on_press(|s: &mut State| {
           s.modal = Some(Modal::Settings(Pane::General));
         }),
@@ -243,7 +242,6 @@ fn footer(s: &State, theme: &Theme) -> El {
           &Action::OpenUsage.help("Usage"),
         )
         .size(32.0, 32.0)
-        .radius(radius::MD)
         .on_press(|s: &mut State| {
           s.modal = Some(Modal::Usage(UsageView::default()));
         }),
@@ -513,18 +511,15 @@ fn project_row(
       .children(waiting)
       .child(
         el().min_w(20.0).h(20.0).center().children(count).child(
-          el()
-            .key(format!("new-thread-{id}"))
-            .size(20.0, 20.0)
-            .center()
-            .radius(radius::SM)
-            .hover_fill(p.fill_hover)
-            .group_opacity(0.0, 1.0)
-            .label(help.clone())
-            .help(help)
-            .child(icon(&glyph::PLUS, 12.0).color(p.ink_secondary))
-            .on_press(move |s: &mut State| s.select(Selection::Project(id)))
-            .pin(None, Some(0.0), Some(0.0), None),
+          action(
+            theme,
+            format!("new-thread-{id}"),
+            (&glyph::PLUS, 12.0),
+            &help,
+          )
+          .group_opacity(0.0, 1.0)
+          .on_press(move |s: &mut State| s.select(Selection::Project(id)))
+          .pin(None, Some(0.0), Some(0.0), None),
         ),
       )
       .child(chevron)
@@ -870,7 +865,6 @@ pub(crate) fn sidebar(
             28.0,
             "Search  ⌘K",
           )
-          .radius(radius::MD)
           .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
         )
         .child(
@@ -881,7 +875,6 @@ pub(crate) fn sidebar(
             28.0,
             &Action::ToggleSidebar.help("Hide sidebar"),
           )
-          .radius(radius::MD)
           .on_press(|s: &mut State| s.toggle_sidebar()),
         ),
     )
