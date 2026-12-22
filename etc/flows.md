@@ -1732,6 +1732,8 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::wake` (the recorded run, a
   prompt that waits for one, cancelling)
+- `crates/mikage-orchestration/src/orchestrator.rs::lease` (a prompt that meets
+  one is told to wait)
 - `crates/mikage-provider-acp/src/acp.rs::unprompted` (start, end, cost, stop, a
   missing end)
 - `crates/mikage-provider-pi/src/pi.rs::unprompted`

@@ -439,11 +439,6 @@ pub enum Error {
     path: PathBuf,
     source: io::Error,
   },
-  #[snafu(display("worktree `{path}` is being changed"))]
-  WorktreeLeased {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-  },
   #[snafu(display(
     "thread `{id}` shares its worktree with a queued or running run"
   ))]

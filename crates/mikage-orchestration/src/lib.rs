@@ -6,7 +6,7 @@ use {
     monitor::Monitor, project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
     secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
-    snapshot::Snapshot, step_group::StepGroup, stream::Stream,
+    snapshot::Snapshot, start::Start, step_group::StepGroup, stream::Stream,
     streams::Streams, summarizing::Summarizing, summary_prompt::SummaryPrompt,
     title_prompt::TitlePrompt, verdict::Verdict, worktrees::Worktrees,
   },
@@ -96,6 +96,7 @@ mod secrets;
 mod sessions;
 mod setup_command;
 mod snapshot;
+mod start;
 mod step_group;
 mod stream;
 mod streams;

@@ -3797,25 +3797,41 @@ impl Orchestrator {
     run: RunId,
     text: &str,
     attachments: Vec<Attachment>,
-  ) -> Result {
-    let live = self.session(session)?;
+  ) -> Result<Start> {
+    let Some(live) = self.0.sessions.get(session) else {
+      return Ok(Start::Over);
+    };
 
-    self.decide(|state| {
-      let worktree = state
+    let start = self.decide(|state| {
+      let refuse = |start| Ok((start, Commit::new()));
+
+      let Some(thread) = state
         .sessions()
         .get(&session)
+        .filter(|session| session.state == SessionState::Running)
         .and_then(|session| state.threads().get(&session.thread))
-        .map(|thread| &thread.worktree);
+      else {
+        return refuse(Start::Over);
+      };
 
-      if let Some(path) = worktree {
-        ensure! {
-          !self.0.worktrees.leased(path),
-          error::WorktreeLeased { path },
-        }
+      if state.session_run(session).is_some() {
+        return refuse(Start::Busy);
+      }
+
+      if self.0.worktrees.leased(&thread.worktree) {
+        return refuse(Start::Leased(thread.worktree.clone()));
+      }
+
+      if state
+        .runs()
+        .get(&run)
+        .is_some_and(|run| run.state != RunState::Queued)
+      {
+        return refuse(Start::Withdrawn);
       }
 
       Ok((
-        (),
+        Start::Started,
         Commit::new().event(Event::RunStarted {
           id: run,
           prompt: text.into(),
@@ -3823,6 +3839,10 @@ impl Orchestrator {
         }),
       ))
     })?;
+
+    if start != Start::Started {
+      return Ok(start);
+    }
 
     if live
       .start_turn(TurnInput {
@@ -3839,7 +3859,7 @@ impl Orchestrator {
       })?;
     }
 
-    Ok(())
+    Ok(start)
   }
 
   #[cfg(any(test, feature = "fixture"))]
@@ -4064,17 +4084,9 @@ impl Orchestrator {
       };
 
       match started {
-        Ok(()) => break run,
-        Err(
-          Error::SessionNotLive { .. }
-          | Error::State {
-            source: StateError::SessionBusy { .. },
-            ..
-          },
-        ) => {}
-        Err(Error::WorktreeLeased { path, .. }) => {
-          self.0.worktrees.released(&path).await;
-        }
+        Ok(Start::Busy | Start::Over | Start::Withdrawn) => {}
+        Ok(Start::Leased(path)) => self.0.worktrees.released(&path).await,
+        Ok(Start::Started) => break run,
         Err(error) => {
           return vec![Event::RunFailed {
             id: run,
@@ -5089,9 +5101,8 @@ mod tests {
     assert_eq!(
       orchestrator
         .start(session, RunId::generate(), "foo", Vec::new())
-        .unwrap_err()
-        .to_string(),
-      format!("session `{session}` is not live"),
+        .unwrap(),
+      Start::Over,
     );
 
     assert_eq!(
@@ -11629,6 +11640,18 @@ mod tests {
       () = std::future::ready(()) => {}
     }
 
+    assert_eq!(
+      orchestrator
+        .start(
+          orchestrator.live(thread).unwrap(),
+          RunId::generate(),
+          "foo",
+          Vec::new(),
+        )
+        .unwrap(),
+      Start::Busy,
+    );
+
     orchestrator.cancel(woken).await.unwrap();
 
     let lease = orchestrator.lease(thread).await.unwrap();
@@ -11641,9 +11664,8 @@ mod tests {
           "foo",
           Vec::new(),
         )
-        .unwrap_err()
-        .to_string(),
-      format!("worktree `{}` is being changed", lease.path()),
+        .unwrap(),
+      Start::Leased(lease.path().into()),
     );
 
     let run = orchestrator
