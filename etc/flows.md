@@ -3443,7 +3443,8 @@ Behaviour:
   `commit` becomes `committed`.
 - On a clean worktree `push` pushes the commits already there, such as after a
   failed push; without it the commit fails with ``no changes to commit in
-  `PATH```. A failed push records `worktree-commit-failed {commit, message}` (the commit stays
+  `PATH```. When the server stopped after making the commit but before recording
+  it, the restart finds the worktree clean and records that commit. A failed push records `worktree-commit-failed {commit, message}` (the commit stays
   and `uncommitted` is cleared). Failures set the thread's `commit` to
   `failed` with the message and are not retried.
 
@@ -3455,6 +3456,8 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
 - `crates/mikage-orchestration/src/orchestrator.rs::commit_message`
+- `crates/mikage-orchestration/src/orchestrator.rs::crash_commit` (the server
+  stops before each write)
 - `crates/mikage-orchestration/src/orchestrator.rs::lease` (waits for a turn
   the agent started; runs wait for the commit)
 - `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`

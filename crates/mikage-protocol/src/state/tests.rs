@@ -2123,7 +2123,7 @@ fn commit() {
   assert_eq!(
     state.threads()[&ids.thread].commit,
     Some(CommitState::Committing {
-      phase: CommitPhase::Committing,
+      phase: CommitPhase::Queued,
     }),
   );
 

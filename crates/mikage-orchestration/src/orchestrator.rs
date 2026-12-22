@@ -9,6 +9,8 @@ struct Inner {
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
   failed: Notify,
+  #[cfg(test)]
+  fuse: std::sync::atomic::AtomicU64,
   gh: Mutex<Utf8PathBuf>,
   harnesses: Harnesses,
   monitor: Monitor,
@@ -242,6 +244,19 @@ impl Orchestrator {
       .automations()
       .get(&id)
       .context(error::AutomationNotFound { id })
+  }
+
+  #[cfg(test)]
+  fn burn(&self) {
+    if self
+      .0
+      .fuse
+      .fetch_sub(1, std::sync::atomic::Ordering::Relaxed)
+      == 0
+    {
+      self.0.failed.notify_one();
+      panic!("crashed");
+    }
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
@@ -712,8 +727,6 @@ impl Orchestrator {
       }
     };
 
-    self.phase(id, CommitPhase::Committing)?;
-
     Ok(message)
   }
 
@@ -750,8 +763,20 @@ impl Orchestrator {
 
     let dirty = Repository::dirty(worktree).await?;
 
+    let made = match &thread.commit {
+      Some(CommitState::Committing { phase }) => match phase {
+        CommitPhase::Generating | CommitPhase::Queued => false,
+        CommitPhase::Committing
+        | CommitPhase::Describing
+        | CommitPhase::Opening
+        | CommitPhase::Pushing => true,
+      },
+      Some(CommitState::Committed { .. } | CommitState::Failed { .. })
+      | None => false,
+    };
+
     ensure! {
-      dirty || publish != Publish::Commit,
+      dirty || made || publish != Publish::Commit,
       error::NothingToCommit { path: worktree },
     }
 
@@ -760,6 +785,8 @@ impl Orchestrator {
         Some(message) => message.to_owned(),
         None => self.commit_message(id, thread, &lease).await?,
       };
+
+      self.phase(id, CommitPhase::Committing)?;
 
       Repository::commit(&lease, &message).await?
     } else {
@@ -974,6 +1001,9 @@ impl Orchestrator {
     if commit == Commit::new() {
       return Ok(value);
     }
+
+    #[cfg(test)]
+    self.burn();
 
     let enqueued = !commit.enqueue.is_empty();
 
@@ -2425,6 +2455,8 @@ impl Orchestrator {
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
       failed: Notify::new(),
+      #[cfg(test)]
+      fuse: u64::MAX.into(),
       gh: Mutex::new("gh".into()),
       harnesses,
       monitor: Monitor::default(),
@@ -11206,6 +11238,147 @@ mod tests {
     assert!(task.acknowledged);
 
     assert_eq!(task.wake, None);
+  }
+
+  fn crashing<F: Future<Output = ()> + Send + 'static>(
+    command: impl Fn(Orchestrator, ThreadId) -> F,
+    settled: impl Fn(&State, ThreadId) -> bool,
+    check: impl Fn(&State, ThreadId),
+  ) {
+    fn block_on<T>(future: impl Future<Output = T>) -> T {
+      tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+    }
+
+    let open = |data: &Utf8Path| {
+      Orchestrator::open(data, Acp, Vec::new(), Timing::default()).unwrap()
+    };
+
+    let writes = (0..u64::from(u8::MAX))
+      .find(|writes| {
+        let dir = TempDir::new().unwrap();
+
+        let root =
+          Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
+
+        let (data, repository) = (root.join("data"), root.join("repository"));
+
+        git(&root, &["init", "--quiet", "repository"]);
+
+        for (key, value) in [
+          ("user.name", "foo"),
+          ("user.email", "foo@bar"),
+          ("commit.gpgsign", "false"),
+        ] {
+          git(&repository, &["config", key, value]);
+        }
+
+        committed(&repository);
+
+        let (thread, finished) = block_on(async {
+          let orchestrator = open(&data);
+
+          let project = orchestrator.open_project(&repository).await.unwrap();
+
+          let thread = orchestrator
+            .create_thread(CommandId::generate(), project, "foo", None)
+            .await
+            .unwrap();
+
+          orchestrator
+            .state()
+            .wait_for(|state| {
+              state.threads()[&thread].worktree_state == WorktreeState::Ready
+            })
+            .await
+            .unwrap();
+
+          orchestrator
+            .0
+            .fuse
+            .store(*writes, std::sync::atomic::Ordering::Relaxed);
+
+          let command = tokio::spawn(command(orchestrator.clone(), thread));
+
+          let finish = async {
+            command.await.unwrap();
+
+            orchestrator
+              .state()
+              .wait_for(|state| settled(state, thread))
+              .await
+              .unwrap();
+          };
+
+          tokio::select! {
+            biased;
+            () = orchestrator.failed() => (thread, false),
+            () = finish => (thread, true),
+          }
+        });
+
+        let state = block_on(async {
+          open(&data)
+            .state()
+            .wait_for(|state| settled(state, thread))
+            .await
+            .unwrap()
+            .clone()
+        });
+
+        check(&state, thread);
+
+        finished
+      })
+      .unwrap();
+
+    assert!(writes > 1);
+  }
+
+  #[test]
+  fn crash_commit() {
+    crashing(
+      |orchestrator, thread| async move {
+        std::fs::write(
+          orchestrator.thread(thread).unwrap().worktree.join("foo"),
+          "bar",
+        )
+        .unwrap();
+
+        orchestrator
+          .commit_changes(
+            CommandId::generate(),
+            thread,
+            Some("bar"),
+            Publish::Commit,
+          )
+          .unwrap();
+      },
+      |state, thread| {
+        !matches!(
+          state.threads()[&thread].commit,
+          Some(CommitState::Committing { .. }),
+        )
+      },
+      |state, thread| {
+        let Thread {
+          commit, worktree, ..
+        } = &state.threads()[&thread];
+
+        assert_eq!(
+          *commit,
+          (git(worktree, &["log", "--format=%s"]) == "bar\nfoo").then(|| {
+            CommitState::Committed {
+              commit: git(worktree, &["rev-parse", "HEAD"]),
+              pushed: false,
+            }
+          }),
+        );
+      },
+    );
   }
 
   #[tokio::test]

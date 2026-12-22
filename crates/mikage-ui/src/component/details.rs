@@ -551,7 +551,7 @@ fn meter(
 
 fn phase_label(phase: CommitPhase) -> &'static str {
   match phase {
-    CommitPhase::Committing => "Committing…",
+    CommitPhase::Committing | CommitPhase::Queued => "Committing…",
     CommitPhase::Describing => "Generating PR content…",
     CommitPhase::Generating => "Generating commit message…",
     CommitPhase::Opening => "Creating pull request…",
