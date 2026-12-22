@@ -684,7 +684,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
   use {
-    super::{test_app::TestApp, *},
+    super::*,
     mikage_protocol::SessionState,
     rune::{Mods, PopupEntry},
     std::assert_matches,
