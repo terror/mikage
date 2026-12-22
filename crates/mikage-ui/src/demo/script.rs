@@ -200,7 +200,7 @@ pub(crate) fn commands() -> Vec<SlashCommand> {
   .collect()
 }
 
-fn config(
+pub(crate) fn config(
   (id, category, name): (&str, Category, &str),
   current: &str,
   values: &[(&str, &str)],
