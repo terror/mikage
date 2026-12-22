@@ -21,15 +21,7 @@ fn chosen<'a>(
 ) -> Option<&'a str> {
   let option = category.find(options)?;
 
-  let value = config.get(&option.id).unwrap_or(&option.current);
-
-  Some(
-    option
-      .values
-      .iter()
-      .find(|candidate| candidate.value == *value)
-      .map_or(value.as_str(), |candidate| candidate.name.as_str()),
-  )
+  Some(option.label(option.chosen(config)))
 }
 
 fn footer(s: &State, theme: &Theme, picker: &Picker) -> El {
@@ -169,13 +161,7 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
       )
     })
     .map(|option| {
-      let current = config.get(&option.id).unwrap_or(&option.current);
-
-      let label = option
-        .values
-        .iter()
-        .find(|value| value.value == *current)
-        .map_or(current.as_str(), |value| value.name.as_str());
+      let label = option.label(option.chosen(config));
 
       setting(theme, &harness, option, label)
     })
@@ -224,7 +210,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   let current = Category::Model
     .find(options)
-    .map(|option| config.get(&option.id).unwrap_or(&option.current));
+    .map(|option| option.chosen(config));
 
   let field = text_input(&picker.search, typography::BODY)
     .key("model-search")
@@ -813,7 +799,7 @@ fn speed(
 
   let option = Category::Speed.find(options)?;
 
-  let current = config.get(&option.id).unwrap_or(&option.current);
+  let current = option.chosen(config);
 
   Some(
     row()
@@ -826,7 +812,7 @@ fn speed(
       .fill(p.fill_hover)
       .label(option.name.clone())
       .children(option.values.iter().map(|value| {
-        let on = value.value == *current;
+        let on = value.value == current;
 
         let harness = harness.clone();
 

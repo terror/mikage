@@ -117,18 +117,12 @@ pub(crate) fn permissions(
 
   let option = Category::Mode.find(options)?;
 
-  let value = config.get(&option.id).unwrap_or(&option.current);
+  let value = option.chosen(&config);
 
   let current = Permission::of(value);
 
   let label = current.map_or_else(
-    || {
-      option
-        .values
-        .iter()
-        .find(|candidate| candidate.value == *value)
-        .map_or_else(|| value.clone(), |candidate| candidate.name.clone())
-    },
+    || option.label(value).to_owned(),
     |permission| permission.name().to_owned(),
   );
 

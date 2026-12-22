@@ -30,6 +30,20 @@ impl ConfigOption {
       .or_else(|| ranked.min())
       .map(|(_, value)| value)
   }
+
+  #[must_use]
+  pub fn chosen<'a>(&'a self, config: &'a BTreeMap<String, String>) -> &'a str {
+    config.get(&self.id).unwrap_or(&self.current)
+  }
+
+  #[must_use]
+  pub fn label<'a>(&'a self, value: &'a str) -> &'a str {
+    self
+      .values
+      .iter()
+      .find(|candidate| candidate.value == value)
+      .map_or(value, |candidate| candidate.name.as_str())
+  }
 }
 
 #[cfg(test)]

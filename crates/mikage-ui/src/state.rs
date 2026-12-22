@@ -2981,9 +2981,7 @@ impl State {
 
     let option = Category::Model.find(options)?;
 
-    let value = config.get(&option.id).unwrap_or(&option.current).clone();
-
-    Some((self.active(), value))
+    Some((self.active(), option.chosen(&config).into()))
   }
 
   pub(crate) fn selected_provider(&self) -> Option<&HarnessInfo> {
