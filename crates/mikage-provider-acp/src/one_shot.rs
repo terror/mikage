@@ -20,36 +20,23 @@ impl OneShot<'_> {
 
     let model = self.model.unwrap_or_default();
 
-    let group = ProcessGroup::new().context(error::ProcessGroup)?;
+    let args = self.command.args.iter().map(|arg| {
+      arg
+        .replace(Self::MODEL, model)
+        .replace(Self::OUTPUT, path.as_str())
+    });
 
-    let mut command = Command::new(program);
-
-    command
-      .args(self.command.args.iter().map(|arg| {
-        arg
-          .replace(Self::MODEL, model)
-          .replace(Self::OUTPUT, path.as_str())
-      }))
-      .envs(self.env)
-      .current_dir(self.root.join(Acp::WORK))
-      .stdin(Stdio::piped())
-      .stdout(Stdio::piped())
-      .stderr(Stdio::piped())
-      .process_group(group.id())
-      .kill_on_drop(true);
-
-    let mut child = command
-      .spawn_exclusive()
-      .context(error::Spawn { program })?;
-
-    let mut stdin = child.stdin.take().unwrap();
-
-    let (_, output) = tokio::join!(
-      async move { stdin.write_all(self.prompt.as_bytes()).await },
-      child.wait_with_output(),
-    );
-
-    let output = output.context(error::TextWait { program })?;
+    let output = Process::spawn(
+      Command::new(program)
+        .args(args)
+        .envs(self.env)
+        .current_dir(self.root.join(Acp::WORK)),
+      Stdio::piped(),
+    )
+    .context(error::Spawn { program })?
+    .output(self.prompt.as_bytes())
+    .await
+    .context(error::TextWait { program })?;
 
     ensure! {
       output.status.success(),

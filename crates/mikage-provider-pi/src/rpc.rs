@@ -3,17 +3,15 @@ use super::*;
 type Pending = Arc<Mutex<HashMap<String, oneshot::Sender<Response>>>>;
 
 pub(crate) struct Rpc {
-  child: tokio::sync::Mutex<Child>,
-  group: tokio::sync::Mutex<ProcessGroup>,
   next: AtomicU64,
   pending: Pending,
+  process: tokio::sync::Mutex<Process>,
   stdin: tokio::sync::Mutex<ChildStdin>,
 }
 
 impl Rpc {
   pub(crate) async fn kill(&self) {
-    self.group.lock().await.kill().await.ok();
-    self.child.lock().await.kill().await.ok();
+    self.process.lock().await.kill().await.ok();
   }
 
   async fn read(
@@ -115,44 +113,32 @@ impl Rpc {
       stderr,
     }: Spawn,
   ) -> Result<(Self, mpsc::UnboundedReceiver<Record>)> {
-    let group = ProcessGroup::new().context(error::ProcessGroup)?;
-
-    let mut command = Command::new(&harness.program);
-
-    command
-      .args(&harness.args)
-      .args(args)
-      .envs(&harness.env)
-      .envs(env)
-      .current_dir(cwd)
-      .stdin(Stdio::piped())
-      .stdout(Stdio::piped())
-      .stderr(stderr)
-      .process_group(group.id())
-      .kill_on_drop(true);
-
-    let mut child = command.spawn_exclusive().context(error::Spawn {
+    let mut process = Process::spawn(
+      Command::new(&harness.program)
+        .args(&harness.args)
+        .args(args)
+        .envs(&harness.env)
+        .envs(env)
+        .current_dir(cwd),
+      stderr,
+    )
+    .context(error::Spawn {
       program: harness.program.clone(),
     })?;
+
+    let (stdin, stdout) = process.pipes();
 
     let pending = Pending::default();
 
     let (records, receiver) = mpsc::unbounded_channel();
 
-    tokio::spawn(Self::read(
-      child.stdout.take().unwrap(),
-      pending.clone(),
-      records,
-    ));
-
-    let stdin = child.stdin.take().unwrap();
+    tokio::spawn(Self::read(stdout, pending.clone(), records));
 
     Ok((
       Self {
-        child: tokio::sync::Mutex::new(child),
-        group: tokio::sync::Mutex::new(group),
         next: AtomicU64::new(0),
         pending,
+        process: tokio::sync::Mutex::new(process),
         stdin: tokio::sync::Mutex::new(stdin),
       },
       receiver,
@@ -171,63 +157,5 @@ impl Rpc {
     stdin.write_all(&line).await.context(error::Write)?;
 
     stdin.flush().await.context(error::Write)
-  }
-}
-
-#[cfg(test)]
-mod tests {
-  use {
-    super::*,
-    mikage_protocol::Exposure,
-    mikage_provider::{DriverKind, Instructions, Versions},
-    std::os::unix::process::ExitStatusExt,
-  };
-
-  fn sleep() -> Rpc {
-    Rpc::spawn(Spawn {
-      args: Vec::new(),
-      cwd: Path::new("/"),
-      env: BTreeMap::new(),
-      harness: &Harness {
-        args: vec!["60".into()],
-        driver: DriverKind::Pi,
-        enabled: true,
-        env: BTreeMap::new(),
-        exposure: Exposure::Direct,
-        instructions: Instructions::Prompt,
-        label: "foo".into(),
-        name: "foo".parse().unwrap(),
-        program: "sleep".into(),
-        text: None,
-        versions: Versions::default(),
-      },
-      stderr: Stdio::null(),
-    })
-    .unwrap()
-    .0
-  }
-
-  #[tokio::test]
-  async fn group() {
-    let rpc = sleep();
-
-    drop(rpc.group);
-
-    assert_eq!(
-      rpc.child.lock().await.wait().await.unwrap().signal(),
-      Some(9),
-    );
-  }
-
-  #[tokio::test]
-  async fn kill() {
-    let rpc = sleep();
-
-    rpc.kill().await;
-
-    assert_eq!(
-      rpc.child.lock().await.try_wait().unwrap().unwrap().signal(),
-      Some(9),
-    );
   }
 }

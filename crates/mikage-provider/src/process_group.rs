@@ -1,21 +1,20 @@
 use super::*;
 
-pub struct ProcessGroup {
+pub(crate) struct ProcessGroup {
   anchor: Child,
 }
 
 impl ProcessGroup {
-  #[must_use]
-  pub fn id(&self) -> i32 {
+  pub(crate) fn id(&self) -> i32 {
     i32::try_from(self.anchor.id().unwrap()).unwrap()
   }
 
-  pub async fn kill(&mut self) -> io::Result<()> {
+  pub(crate) async fn kill(&mut self) -> io::Result<()> {
     self.anchor.wait().await?;
     Ok(())
   }
 
-  pub fn new() -> io::Result<Self> {
+  pub(crate) fn new() -> io::Result<Self> {
     Ok(Self {
       anchor: Command::new("sh")
         .args(["-c", "read -r line; kill -s KILL 0"])

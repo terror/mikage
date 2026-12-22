@@ -44,11 +44,6 @@ pub enum Error {
   },
   #[snafu(display("no model is configured"))]
   NoModel { backtrace: Option<Backtrace> },
-  #[snafu(display("failed to create process group"))]
-  ProcessGroup {
-    backtrace: Option<Backtrace>,
-    source: io::Error,
-  },
   #[snafu(display("failed to serialize `{command}`"))]
   Serialize {
     backtrace: Option<Backtrace>,
