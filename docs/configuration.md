@@ -121,7 +121,7 @@ never asked.
 | Risk | An agent may | Keys |
 | --- | --- | --- |
 | `Free` | change without asking | appearance, theme and colours, send key, diff options, editor, keybindings, re-check interval, default harness, option defaults that do not widen a mode |
-| `Ask` | change once the owner approves | a mode default that widens (`ConfigOption::within`; narrowing is `Free`), `agents.max-mode` (the ceiling for agent-started work), `agents.configure` (whether `Free` keys need approval too), every `harness.NAME.*` but its label, delegation limits, startup keys, worktree rules that delete |
+| `Ask` | change once the owner approves | a mode default that widens (`Access::within`; narrowing is `Free`), `agents.max-mode` (the ceiling for agent-started work), `agents.configure` (whether `Free` keys need approval too), every `harness.NAME.*` but its label, delegation limits, startup keys, worktree rules that delete |
 | `Owner` | never; `` setting `KEY` can be changed only by a person `` | secret values (C7) |
 
 - **Approvals**: `configure` on an `Ask` key commits an approval on the

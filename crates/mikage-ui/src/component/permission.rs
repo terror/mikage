@@ -53,12 +53,12 @@ impl Permission {
   }
 
   pub(crate) fn of(value: &str) -> Option<Self> {
-    match ConfigOption::rank(value)? {
-      1 => Some(Self::Supervised),
-      2 => Some(Self::AutoAcceptEdits),
-      3 => Some(Self::Auto),
-      4 => Some(Self::FullAccess),
-      _ => None,
+    match Access::of(value)? {
+      Access::AcceptEdits => Some(Self::AutoAcceptEdits),
+      Access::Auto => Some(Self::Auto),
+      Access::Full => Some(Self::FullAccess),
+      Access::Plan => None,
+      Access::Supervised => Some(Self::Supervised),
     }
   }
 

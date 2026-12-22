@@ -1018,7 +1018,7 @@ impl Orchestrator {
         .filter(|(option, value)| match current.config.get(option) {
           None => true,
           Some(chosen) => {
-            current.parent.is_some() && ConfigOption::within(value, chosen)
+            current.parent.is_some() && Access::within(value, chosen)
           }
         })
         .map(|(option, value)| Event::ThreadConfigured {
