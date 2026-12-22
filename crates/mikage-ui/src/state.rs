@@ -3134,23 +3134,21 @@ impl State {
     let harness = self.active();
 
     match self.selection {
-      Selection::None | Selection::Project(_) => {
-        let Some(project) = self.hero() else {
+      Selection::Automations | Selection::None | Selection::Project(_) => {
+        let Some(project) = self.project() else {
           return false;
         };
 
-        let config = self.config.clone();
-
         self.request(Request::Create(NewThread {
           base: self.base.clone(),
-          config,
+          config: self.choices().1.clone(),
           draft: self.draft_key(),
           harness,
           project,
           prompt,
         }))
       }
-      Selection::Automations | Selection::Inbox => false,
+      Selection::Inbox => false,
       Selection::Thread(thread) => self.run(Command::Send {
         attachments: prompt.attachments,
         harness: Some(harness),
@@ -3158,45 +3156,6 @@ impl State {
         text,
         thread,
       }),
-    }
-  }
-
-  pub(crate) fn set_up_automation(&mut self) {
-    let request = self.composed().text.text.trim().to_owned();
-
-    if request.is_empty() {
-      return;
-    }
-
-    let Some(project) = self.project() else {
-      return;
-    };
-
-    let harness = self.active();
-
-    let (_, options) = self.options();
-
-    let text = AutomationDraft::setup(&request, &harness, &options);
-
-    if let Err(error) = text.parse::<PromptText>() {
-      self.error = Some(Self::unsent_notice(&error));
-      return;
-    }
-
-    let created = self.request(Request::Create(NewThread {
-      base: None,
-      config: self.automation_draft.config.clone(),
-      draft: self.draft_key(),
-      harness,
-      project,
-      prompt: Prompt {
-        attachments: self.composed().attachments.clone(),
-        text,
-      },
-    }));
-
-    if created {
-      *self.composed_mut() = Draft::default();
     }
   }
 
@@ -3407,6 +3366,12 @@ impl State {
 
       return;
     }
+
+    let text = if self.selection == Selection::Automations {
+      AutomationDraft::setup(&text, &self.active(), &self.options().1)
+    } else {
+      text
+    };
 
     let prompt = Prompt {
       attachments: self.composed().attachments.clone(),
@@ -4411,7 +4376,7 @@ pub(crate) mod tests {
 
     state.select(Selection::Automations);
 
-    state.set_up_automation();
+    state.submit(false);
 
     state.choose_model("foo".parse().unwrap(), "model".into(), "bar".into());
 
@@ -4419,7 +4384,7 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new(" foo ");
 
-    state.set_up_automation();
+    state.submit(false);
 
     assert_eq!(state.composed().text.text, "");
 

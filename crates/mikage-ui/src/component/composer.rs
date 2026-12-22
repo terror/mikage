@@ -858,11 +858,6 @@ fn send(
 }
 
 fn submit(s: &mut State, tx: &mut Tx) {
-  if s.selection == Selection::Automations {
-    s.set_up_automation();
-    return;
-  }
-
   if s.composed().text.text.trim().is_empty() {
     return;
   }
