@@ -1567,6 +1567,48 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn commit_hook() {
+    let fixture = Fixture::repository();
+
+    for args in [
+      ["config", "user.name", "foo"],
+      ["config", "user.email", "foo@bar"],
+      ["config", "commit.gpgsign", "false"],
+    ] {
+      fixture.git(&args);
+    }
+
+    let hook = fixture.path.join(".git/hooks/post-commit");
+
+    let fifo = fixture.path.join(".git/foo");
+
+    assert!(
+      process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success()
+    );
+
+    std::fs::write(&hook, "#!/bin/sh\ncat .git/foo &").unwrap();
+
+    std::fs::set_permissions(&hook, PermissionsExt::from_mode(0o755)).unwrap();
+
+    std::fs::write(fixture.path.join("bar"), "baz").unwrap();
+
+    Repository::commit(
+      &Worktrees::new(&fixture.path).lease(&fixture.path).unwrap(),
+      "qux",
+    )
+    .await
+    .unwrap();
+
+    std::fs::write(fifo, "").unwrap();
+
+    assert_eq!(fixture.git(&["log", "-1", "--format=%s"]), "qux\n");
+  }
+
+  #[tokio::test]
   async fn diff() {
     let fixture = Fixture::repository();
 
