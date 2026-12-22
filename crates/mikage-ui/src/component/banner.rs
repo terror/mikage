@@ -16,8 +16,10 @@ pub(crate) fn banner(s: &State, theme: &Theme) -> Option<El> {
         motion::BREATHE_LOW,
         1.0,
       ))
-  } else {
+  } else if s.error.is_some() {
     icon(&glyph::CROSS, 12.0).color(p.danger)
+  } else {
+    icon(&glyph::PAPERCLIP, 14.0).color(p.ink_secondary)
   };
 
   Some(

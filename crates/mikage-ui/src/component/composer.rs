@@ -263,6 +263,10 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .on_edit(|s: &mut State| &mut s.composed_mut().text)
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
+  #[cfg(not(target_arch = "wasm32"))]
+  let field = field
+    .on_input_paste(|s: &mut State, content, _| s.paste_file(content.text()));
+
   let answering = question.is_some_and(|(_, input)| input);
 
   let state = if s.offline() {

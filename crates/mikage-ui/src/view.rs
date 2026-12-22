@@ -86,6 +86,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       s.seek(!shift, tx);
       true
     }
+    ('v', false, true) if !cfg!(target_arch = "wasm32") => paste_inline(s, tx),
     ('z', false, false) if !tx.text_focused() => s.undo(unix_ms()),
     _ => false,
   }
@@ -499,6 +500,24 @@ fn paste(s: &mut State, text: &str, tx: &mut Tx) {
   if s.paste(text) {
     tx.focus("composer", false);
   }
+}
+
+fn paste_inline(s: &State, tx: &mut Tx) -> bool {
+  let focused = tx.focus_within(s.field());
+
+  if !focused && (tx.text_focused() || s.terminal.is_some()) {
+    return false;
+  }
+
+  tx.read_clipboard(move |s: &mut State, content, tx| {
+    if focused {
+      s.composed_mut().text.paste(content.text());
+    } else if s.compose(content.text()) {
+      tx.focus("composer", false);
+    }
+  });
+
+  true
 }
 
 fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {

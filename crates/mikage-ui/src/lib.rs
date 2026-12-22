@@ -173,10 +173,10 @@ use {
 use {
   self::{
     backend::Backend, config_file::ConfigFile, drafts::Drafts, error::Error,
-    socket::Socket,
+    pasted_text::PastedText, socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
-  mikage_protocol::Hello,
+  mikage_protocol::{AttachmentError, AttachmentId, Hello},
   serde::de::DeserializeOwned,
   serde_json::Map,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
@@ -268,6 +268,8 @@ mod observer;
 mod outbox;
 mod page;
 mod pane;
+#[cfg(not(target_arch = "wasm32"))]
+mod pasted_text;
 mod period;
 mod picker;
 mod place;

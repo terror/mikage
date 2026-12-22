@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
-| [Composer](#composer) | 12 | 30 | 36 | 1 | 3 | 82 |
+| [Composer](#composer) | 13 | 30 | 35 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 22 | 30 | 25 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 44 | 30 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 27 | 83 | 8 | 0 | 120 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 108 | 266 | 526 | 25 | 35 | 960 |
+| **Total** | 109 | 266 | 525 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 29 | 85 | 265 | 7 | 10 | 396 |
+| common | 30 | 85 | 264 | 7 | 10 | 396 |
 | niche | 10 | 8 | 126 | 8 | 22 | 174 |
 
 Navigation
@@ -227,7 +227,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **Image resize and compression** (common). Images are base64-encoded as they are (crates/mikage-provider/src/content.rs).
 - `partial` **Image shelf** (core). Images attach like any file, as 28-tall rows with icon, name, directory and remove (crates/mikage-ui/src/component/composer.rs); sent as ACP `image` blocks or Pi `images` when supported. Missing: thumbnails, preview, "Remove {name}" confirmation when referenced; no upload progress (no upload step).
 - `partial` **File chips** (common). Non-image files show as rows with a file icon, name and directory, and the sent message shows them as chips (`run-ID/attachments`) (crates/mikage-ui/src/component/composer.rs; flow `app.composer.attach`). Missing: size in the chip and the "File attachment, NAME, SIZE" label.
-- `missing` **Large paste to file** (common). Pastes go into the text field whole.
+- `done` **Large paste to file** (common). A paste of 32 KiB or more is written to `attachments/ID/pasted-text.txt` in the data directory and attached, with a notice in the banner; ⌘⇧V pastes inline (crates/mikage-ui/src/pasted_text.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `paste`; flow `app.composer.attach`). Attachments are paths with no size limit, so no paste is too large to attach.
 - `n/a` **Send waits for uploads** (core). mikage has no upload step: attachments are paths on the server's machine, read when the turn starts (flow `app.composer.attach`, `run.send`). Revisit if remote clients ever attach files.
 - `missing` **Drop overlay** (common). No file drop handling in the app.
 - `missing` **Other context chips** (niche). No terminal-selection, preview-annotation or review-comment chips.
@@ -1242,7 +1242,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 ### Persistence and migrations
 
-- `done` **Data directory layout** (core). `--data DIR` (default platform data dir + `mikage`, src/arguments.rs) holds `mikage.redb`, `token`, `secrets.json`, `logs/SESSION.log`, `worktrees/ID` (orchestrator.rs), `serve.log` (`server.serve`, `server.logs`) and the app's `drafts.json` (`app.composer.draft`). App settings live apart in `MIKAGE_CONFIG` (`app.settings`). Not present: an attachments dir, a pid/address file, a CLI env var.
+- `done` **Data directory layout** (core). `--data DIR` (default platform data dir + `mikage`, src/arguments.rs) holds `mikage.redb`, `token`, `secrets.json`, `logs/SESSION.log`, `worktrees/ID` (orchestrator.rs), `serve.log` (`server.serve`, `server.logs`) and the app's `drafts.json` (`app.composer.draft`) and `attachments/ID` (large pastes, `app.composer.attach`). App settings live apart in `MIKAGE_CONFIG` (`app.settings`). Not present: a pid/address file, a CLI env var.
 - `done` **Event store with command receipts** (core). One redb file. AGENTS.md Invariant 1; `server.receipts` (orchestrator.rs `receipts`, store.rs `receipt`), `storage.integrity`.
 - `done` **Numbered forward migrations** (core). `migrations::MIGRATIONS` (crates/mikage-storage/src/migrations.rs) run in the write transaction that opens the database (store.rs); a newer version is refused with ``database `PATH` has schema version `N`, but this mikage reads up to `M`: upgrade mikage`` and the app banner shows it (`storage.integrity`, `app.connect`); a fixture of the current version's shapes guards them. Not present: a backup before migrating. Not present: progress reporting for long migrations.
 - `n/a` **V1 to V2 database migration** (niche). A one-off split of the reference's own database; mikage migrates its one database in place (`storage.integrity`).
