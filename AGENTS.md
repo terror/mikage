@@ -49,8 +49,7 @@ protocol, prompts, client <- ui <- desktop, web
 The root binary wires everything. Orchestration's `fixture` feature adds
 provider-acp for `Fixture`. Tests may also depend on orchestration with
 `fixture`, on server and on the adapters, and the adapters' tests use
-provider's `conformance`. No other edge between crates is allowed;
-`tests/layers.rs` lists every edge and fails on a new one.
+provider's `conformance`. No other edge between crates is allowed.
 
 Invariants
 ----------

@@ -12,7 +12,6 @@ use {
   serde_json::{Value, json},
   server::Server,
   std::{
-    collections::BTreeSet,
     ffi::OsStr,
     fmt::{self, Display, Formatter},
     fs::{self, File},
@@ -41,7 +40,6 @@ mod automation;
 mod cli;
 mod config;
 mod desktop;
-mod layers;
 mod mcp;
 mod process;
 mod restart;
