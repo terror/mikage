@@ -22,8 +22,11 @@ impl Sessions {
     handoff: Option<String>,
     session: Arc<dyn Session>,
     supervise: impl Future<Output = ()> + Send + 'static,
-  ) {
+    record: impl FnOnce() -> Result,
+  ) -> Result {
     let mut sessions = self.0.lock().unwrap();
+
+    record()?;
 
     sessions.insert(
       id,
@@ -33,6 +36,8 @@ impl Sessions {
         supervisor: tokio::spawn(supervise),
       },
     );
+
+    Ok(())
   }
 
   pub(crate) fn take_handoff(&self, id: SessionId) -> Option<String> {

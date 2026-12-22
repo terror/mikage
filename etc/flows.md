@@ -1178,9 +1178,9 @@ Behaviour:
   fails with `` project `ID` has threads or automations: remove it with
   force to delete them ``.
 - With `force`, it refuses while any of its threads has a running run
-  (`` thread `ID` has a running run ``). Otherwise, in one commit, it
-  cancels their queued runs, ends their running sessions, deletes every thread
-  (`thread.delete`), deletes the project's automations, then removes the
+  (`` thread `ID` has a running run ``). Otherwise it cancels their queued
+  runs and ends their running sessions, those of threads created meanwhile
+  too, then in one commit deletes every thread (`thread.delete`), deletes the project's automations, then removes the
   project. Each distinct worktree gets one `delete-worktree` effect, which
   keeps a worktree with uncommitted changes. The project's settings overrides
   are dropped; files in the project folder are not touched.
@@ -1243,9 +1243,9 @@ Behaviour:
   running run like `run.cancel` and waits up to 10 seconds for it to end
   (`[Cancelled]`). It then ends its running sessions (`harness.session-end`; a
   run that ignored the stop fails with `session ended`), ending any a turn
-  start opens meanwhile, then marks the thread `closed`, cancelling anything
-  queued since in the same commit. The worktree is removed only after every
-  harness process of the thread is gone. Closed threads accept
+  start opens meanwhile and waiting for any already ending, then marks the
+  thread `closed`, cancelling anything queued since in the same commit. The
+  worktree is removed only after every harness process of the thread is gone. Closed threads accept
   no new sessions, configuration or tasks (``thread `ID` is closed``).
 - Sending to a closed thread (`run.send`, or an agent's message) reopens it
   (`thread.reopen`) in the same commit as the run: the thread is `open` again and its worktree pending
@@ -1264,6 +1264,7 @@ Coverage:
 - `tests/thread.rs::lifecycle`
 - `tests/ui.rs::settle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (worktree removed)
+- `crates/mikage-orchestration/src/orchestrator.rs::close_while_ending`
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_cancels_queue` (a
   running run is stopped, a queued one is cancelled)
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_kills_harness` (a
