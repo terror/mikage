@@ -583,6 +583,8 @@ Coverage:
   (a copy with a label and a secret, the secrets file, turning off, removing,
   errors, a rejected change leaving the file alone)
 - `crates/mikage-orchestration/src/orchestrator.rs::probe_config`
+- `crates/mikage-orchestration/src/harnesses.rs::set_secrets` (a failed save
+  changes nothing)
 - `crates/mikage-orchestration/src/secrets.rs::save`
 - `crates/mikage-protocol/src/state/tests.rs::harnesses`
 - `crates/mikage-provider/src/version.rs::from_str`
