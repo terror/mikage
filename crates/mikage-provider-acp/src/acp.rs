@@ -165,11 +165,8 @@ impl Acp {
     let probe = Probe {
       account: status.as_ref().and_then(Self::account),
       auth,
-      message: None,
-      options: Vec::new(),
-      status: ProbeStatus::Unauthenticated,
-      support: None,
       version,
+      ..Probe::new(ProbeStatus::Unauthenticated)
     };
 
     if status
@@ -242,13 +239,8 @@ impl Acp {
       };
 
     Probe {
-      account: None,
-      auth: Vec::new(),
       message: Some(message),
-      options: Vec::new(),
-      status,
-      support: None,
-      version: None,
+      ..Probe::new(status)
     }
   }
 

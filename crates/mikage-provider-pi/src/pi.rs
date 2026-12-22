@@ -134,13 +134,8 @@ impl Pi {
     .await;
 
     let probe = Probe {
-      account: None,
-      auth: Vec::new(),
-      message: None,
-      options: Vec::new(),
-      status: ProbeStatus::Ready,
-      support: None,
       version,
+      ..Probe::new(ProbeStatus::Ready)
     };
 
     match state {
