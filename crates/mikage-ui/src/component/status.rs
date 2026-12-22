@@ -160,11 +160,11 @@ mod tests {
       Status::Working,
     );
 
-    state.link = Link::Offline;
+    state.connection = Connection::Offline;
 
     assert_eq!(Status::of_thread(&state, thread), Status::Unknown);
 
-    state.link = Link::Pending;
+    state.connection = Connection::Pending;
 
     assert_eq!(
       apply(

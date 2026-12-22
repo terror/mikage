@@ -563,7 +563,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let now = cx.unix_ms();
 
-  if let Some(boot) = s.boot {
+  if let Connection::Booting(boot) = s.connection {
     let shown = now >= s.launched + loading::DELAY;
 
     if !shown {
