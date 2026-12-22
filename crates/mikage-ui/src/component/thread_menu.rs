@@ -56,7 +56,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
   let menu = first.into_iter().fold(PopupMenu::new(), PopupMenu::item);
 
-  let menu = if available(Action::SnoozeThread) {
+  let menu = if available(Action::Page(Page::Snooze)) {
     menu.submenu(snooze, triage::snooze_menu(unix_ms()))
   } else if available(Action::WakeThread) {
     menu.item(PopupItem::new("wake", wake))
