@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Clone)]
-pub struct Gate(Orchestrator);
+pub(crate) struct Gate(Orchestrator);
 
 impl Gate {
   pub(crate) fn acknowledge(
@@ -58,7 +58,7 @@ impl Gate {
   }
 
   #[must_use]
-  pub fn new(orchestrator: &Orchestrator) -> Self {
+  pub(crate) fn new(orchestrator: &Orchestrator) -> Self {
     Self(orchestrator.clone())
   }
 

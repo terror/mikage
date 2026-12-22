@@ -10,7 +10,7 @@ enum Delivery {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[serde(default)]
   #[schemars(
     description = "queue: run after the thread's current turn. interrupt: \
@@ -33,13 +33,13 @@ pub struct Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   run_id: String,
   status: String,
   thread_id: String,
 }
 
-pub struct SendMessage(pub Gate);
+pub(crate) struct SendMessage(pub(crate) Gate);
 
 impl TypedTool for SendMessage {
   const DESCRIPTION: &'static str = "Send a message to a thread started from \

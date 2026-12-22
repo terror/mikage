@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(
     description = "The message for committing uncommitted changes first. \
                    Leave it out to generate one."
@@ -16,12 +16,12 @@ pub struct Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   status: String,
   thread_id: String,
 }
 
-pub struct CreatePullRequest(pub Gate);
+pub(crate) struct CreatePullRequest(pub(crate) Gate);
 
 impl TypedTool for CreatePullRequest {
   const DESCRIPTION: &'static str = "Open a GitHub pull request for this \

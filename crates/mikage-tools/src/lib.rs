@@ -1,4 +1,17 @@
 use {
+  self::{
+    cancel_task::CancelTask, ceiling::Ceiling, commit_changes::CommitChanges,
+    configure_settings::ConfigureSettings, create_automation::CreateAutomation,
+    create_pull_request::CreatePullRequest, delegate_task::DelegateTask,
+    fork_thread::ForkThread, gate::Gate, instructions::Instructions,
+    list_automations::ListAutomations, list_projects::ListProjects,
+    list_settings::ListSettings, list_threads::ListThreads,
+    read_thread::ReadThread, remove_project::RemoveProject,
+    schedule_argument::ScheduleArgument, send_message::SendMessage,
+    status::Status, summary::Summary, tool_error::ToolError,
+    triage_thread::TriageThread, update_automation::UpdateAutomation,
+    workspace::Workspace,
+  },
   mikage_mcp::{Caller, Registry, TypedTool},
   mikage_orchestration::Orchestrator,
   mikage_prompts::Template,
@@ -25,24 +38,6 @@ use {
     time::Duration,
   },
   tokio::sync::watch,
-};
-
-pub use self::{
-  cancel_task::CancelTask, commit_changes::CommitChanges,
-  configure_settings::ConfigureSettings, create_automation::CreateAutomation,
-  create_pull_request::CreatePullRequest, delegate_task::DelegateTask,
-  fork_thread::ForkThread, gate::Gate, list_automations::ListAutomations,
-  list_projects::ListProjects, list_settings::ListSettings,
-  list_threads::ListThreads, read_thread::ReadThread,
-  remove_project::RemoveProject, send_message::SendMessage,
-  tool_error::ToolError, triage_thread::TriageThread,
-  update_automation::UpdateAutomation,
-};
-
-use self::{
-  ceiling::Ceiling, instructions::Instructions,
-  schedule_argument::ScheduleArgument, status::Status, summary::Summary,
-  workspace::Workspace,
 };
 
 #[cfg(test)]

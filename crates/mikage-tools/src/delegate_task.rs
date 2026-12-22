@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(
     description = "Harness for the child thread, such as claude-code, codex \
                    or pi. Defaults to this thread's harness.",
@@ -44,7 +44,7 @@ impl Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   #[serde(skip_serializing_if = "Option::is_none")]
   next: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -56,7 +56,7 @@ pub struct Output {
   timed_out: bool,
 }
 
-pub struct DelegateTask(pub Gate);
+pub(crate) struct DelegateTask(pub(crate) Gate);
 
 impl DelegateTask {
   const NEXT: &str = "The result arrives in this thread as a new message \

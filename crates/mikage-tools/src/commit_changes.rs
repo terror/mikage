@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(
     description = "The commit message. Leave it out to generate one from the \
                    staged changes."
@@ -19,12 +19,12 @@ pub struct Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   status: String,
   thread_id: String,
 }
 
-pub struct CommitChanges(pub Gate);
+pub(crate) struct CommitChanges(pub(crate) Gate);
 
 impl TypedTool for CommitChanges {
   const DESCRIPTION: &'static str = "Commit this thread's worktree changes, \

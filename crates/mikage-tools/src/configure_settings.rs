@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(description = "The changes to make together, in order.")]
   changes: Vec<ChangeArgument>,
 }
@@ -23,7 +23,7 @@ pub(crate) struct ChangeArgument {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   applied: Vec<String>,
 }
 
@@ -34,7 +34,7 @@ pub(crate) enum ScopeArgument {
   Project,
 }
 
-pub struct ConfigureSettings(pub Gate);
+pub(crate) struct ConfigureSettings(pub(crate) Gate);
 
 impl TypedTool for ConfigureSettings {
   const DESCRIPTION: &'static str = "Change mikage's settings the way the \

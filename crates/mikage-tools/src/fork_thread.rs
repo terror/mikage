@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(
     description = "Fork from this run's response. Omit for the thread's \
                    latest finished run.",
@@ -18,11 +18,11 @@ pub struct Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   thread_id: String,
 }
 
-pub struct ForkThread(pub Gate);
+pub(crate) struct ForkThread(pub(crate) Gate);
 
 impl TypedTool for ForkThread {
   const DESCRIPTION: &'static str = "Fork a thread in this project into a \

@@ -20,7 +20,7 @@ enum Scope {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[serde(default = "Arguments::limit")]
   #[schemars(range(min = 1, max = 100))]
   limit: usize,
@@ -37,7 +37,7 @@ impl Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   threads: Vec<Summary>,
 }
 
@@ -55,7 +55,7 @@ struct Summary {
   title: String,
 }
 
-pub struct ListThreads(pub watch::Receiver<State>);
+pub(crate) struct ListThreads(pub(crate) watch::Receiver<State>);
 
 impl ListThreads {
   const LAST_MESSAGE: usize = 500;

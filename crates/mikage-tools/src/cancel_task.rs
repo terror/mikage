@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(
     description = "A task id returned by delegate_task.",
     with = "String"
@@ -11,12 +11,12 @@ pub struct Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   status: String,
   task_id: String,
 }
 
-pub struct CancelTask(pub Gate);
+pub(crate) struct CancelTask(pub(crate) Gate);
 
 impl TypedTool for CancelTask {
   const DESCRIPTION: &'static str = "Cancel a task started with delegate_task, \

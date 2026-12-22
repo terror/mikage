@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[serde(default = "Arguments::max_chars")]
   #[schemars(range(min = 1000, max = 50000))]
   max_chars: usize,
@@ -24,7 +24,7 @@ impl Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   runs: Vec<Turn>,
   status: Status,
   thread_id: String,
@@ -40,7 +40,7 @@ struct Turn {
   status: String,
 }
 
-pub struct ReadThread(pub Gate);
+pub(crate) struct ReadThread(pub(crate) Gate);
 
 impl ReadThread {
   fn read(

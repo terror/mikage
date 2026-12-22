@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(
     description = "An automation id returned by create_automation or \
                    list_automations. Defaults to the automation that runs in \
@@ -31,7 +31,7 @@ pub struct Arguments {
   title: Option<String>,
 }
 
-pub struct UpdateAutomation(pub Gate);
+pub(crate) struct UpdateAutomation(pub(crate) Gate);
 
 impl UpdateAutomation {
   fn find(

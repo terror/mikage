@@ -2,10 +2,10 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {}
+pub(crate) struct Arguments {}
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   projects: Vec<Summary>,
 }
 
@@ -18,7 +18,7 @@ struct Summary {
   threads: usize,
 }
 
-pub struct ListProjects(pub watch::Receiver<State>);
+pub(crate) struct ListProjects(pub(crate) watch::Receiver<State>);
 
 impl ListProjects {
   fn list(state: &State, caller: &Caller) -> Output {
