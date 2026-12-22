@@ -97,6 +97,7 @@ fn restart() {
 
   server.shows(
     thread,
+    "foo",
     &format!("> baz\nbar\n[EndTurn]\n\n> echo\n{echo}\n[EndTurn]\n"),
   );
 }
@@ -115,7 +116,7 @@ fn restart_mid_approval() {
 
   server.wait(run, &Turn::failed("ask", "server restarted"));
 
-  server.shows(thread, "> ask\nask\n[failed: server restarted]\n");
+  server.shows(thread, "foo", "> ask\nask\n[failed: server restarted]\n");
 
   let run = server.send(thread, "baz");
 
@@ -149,7 +150,7 @@ fn tools() {
   server.wait(mcp, &Turn::completed(&threads.to_string()));
 
   server.shows(
-    thread,
+    thread, "foo",
     &format!(
       "> wait\nwait\n[failed: server restarted]\n\n> mcp list_threads\n{threads}\n[EndTurn]\n",
     ),

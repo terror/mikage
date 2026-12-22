@@ -109,6 +109,12 @@ impl Server {
     Desktop::new(Process::new(command, Duration::from_secs(30)), tree)
   }
 
+  #[track_caller]
+  pub(crate) fn lists(&self, expected: &str) {
+    self.cli("thread").arg("list").stdout(expected).success();
+  }
+
+  #[track_caller]
   pub(crate) fn new() -> Self {
     let dir = TempDir::new().unwrap();
 
@@ -306,13 +312,13 @@ impl Server {
   }
 
   #[track_caller]
-  pub(crate) fn shows(&self, thread: ThreadId, transcript: &str) {
+  pub(crate) fn shows(&self, thread: ThreadId, title: &str, transcript: &str) {
     self
       .cli("thread")
       .arg("show")
       .arg(&thread)
       .stdout(format!(
-        "foo\n{}\n\n{transcript}",
+        "{title}\n{}\n\n{transcript}",
         self.worktree(thread).display(),
       ))
       .success();

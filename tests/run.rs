@@ -63,7 +63,7 @@ fn errors() {
     "error: run failed: failed to open session with `codex`: failed to spawn agent `/foo`: No such file or directory (os error 2)\n",
   );
 
-  server.cli("thread").arg("list").success();
+  server.lists("");
 
   case(
     &server,
@@ -119,9 +119,5 @@ fn run() {
     format!("bar\nEndTurn: {}\n", server.worktree(thread).display()),
   );
 
-  server
-    .cli("thread")
-    .arg("list")
-    .stdout(format!("{thread}  idle     baz\n"))
-    .success();
+  server.lists(&format!("{thread}  idle     baz\n"));
 }
