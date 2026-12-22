@@ -1509,12 +1509,8 @@ pub(crate) fn settled(s: &mut State) {
 
     let sessions = s
       .model
-      .sessions()
-      .iter()
-      .filter(|(_, session)| {
-        session.thread == id && session.state == SessionState::Running
-      })
-      .map(|(session, _)| *session)
+      .live_sessions(id)
+      .map(|(session, _)| session)
       .collect::<Vec<SessionId>>();
 
     for session in sessions {

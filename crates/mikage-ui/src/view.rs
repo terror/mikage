@@ -707,6 +707,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 mod tests {
   use {
     super::*,
+    mikage_protocol::SessionState,
     rune::{Env, Mods, PopupEntry, Runtime},
     std::assert_matches,
   };

@@ -134,12 +134,8 @@ impl Stage {
 
     let sessions = self
       .model
-      .sessions()
-      .iter()
-      .filter(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id)
+      .live_sessions(thread)
+      .map(|(id, _)| id)
       .collect::<Vec<SessionId>>();
 
     for session in sessions {
@@ -376,12 +372,7 @@ impl Stage {
   fn home(&mut self, id: AutomationId, now: i64) -> Option<ThreadId> {
     let automation = self.model.automations().get(&id)?.clone();
 
-    let live = automation.thread.filter(|thread| {
-      self.model.threads().get(thread).is_some_and(|thread| {
-        thread.state == ThreadState::Open
-          && thread.project == automation.spec.project
-      })
-    });
+    let live = self.model.home(&automation);
 
     if live.is_some() {
       return live;
@@ -514,14 +505,7 @@ impl Stage {
       .first()
       .map(|(id, run)| (*id, run.prompt.clone()))?;
 
-    let session = self
-      .model
-      .sessions()
-      .iter()
-      .find(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id)?;
+    let session = self.model.live_sessions(thread).map(|(id, _)| id).next()?;
 
     if !self.emit(
       Event::RunCheckpointed {
@@ -910,14 +894,7 @@ impl Stage {
     harness: HarnessName,
     now: i64,
   ) -> Option<SessionId> {
-    let running = self
-      .model
-      .sessions()
-      .iter()
-      .find(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id);
+    let running = self.model.live_sessions(thread).map(|(id, _)| id).next();
 
     if running.is_some() {
       return running;

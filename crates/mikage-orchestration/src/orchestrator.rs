@@ -1084,12 +1084,8 @@ impl Orchestrator {
         .count();
 
       let mode = state
-        .sessions()
-        .values()
-        .filter(|session| {
-          session.thread == parent && session.state == SessionState::Running
-        })
-        .flat_map(|session| &session.options)
+        .live_sessions(parent)
+        .flat_map(|(_, session)| &session.options)
         .find(|option| option.category == Some(Category::Mode))
         .map(|option| (option.id.clone(), option.current.clone()));
 
@@ -1710,14 +1706,10 @@ impl Orchestrator {
         let threads = threads(state);
 
         running.extend(
-          state
-            .sessions()
+          threads
             .iter()
-            .filter(|(_, session)| {
-              session.state == SessionState::Running
-                && threads.contains(&session.thread)
-            })
-            .map(|(id, _)| *id),
+            .flat_map(|thread| state.live_sessions(*thread))
+            .map(|(id, _)| id),
         );
 
         let commit = if running.is_empty() {
@@ -1827,10 +1819,7 @@ impl Orchestrator {
           .settings()
           .rules(thread.as_ref().map(|thread| thread.project)),
         thread,
-        state.active(id)
-          || state.sessions().values().any(|session| {
-            session.thread == id && session.state == SessionState::Running
-          }),
+        state.active(id) || state.live_sessions(id).next().is_some(),
         state
           .threads()
           .iter()
@@ -2312,14 +2301,7 @@ impl Orchestrator {
   }
 
   fn home(&self, automation: &Automation) -> Option<ThreadId> {
-    let state = self.0.state.borrow();
-
-    automation.thread.filter(|thread| {
-      state.threads().get(thread).is_some_and(|thread| {
-        thread.state == ThreadState::Open
-          && thread.project == automation.spec.project
-      })
-    })
+    self.0.state.borrow().home(automation)
   }
 
   async fn idle(&self, thread: ThreadId) {
@@ -3415,12 +3397,8 @@ impl Orchestrator {
       .0
       .state
       .borrow()
-      .sessions()
-      .iter()
-      .filter(|(_, session)| {
-        session.thread == thread && session.state == SessionState::Running
-      })
-      .map(|(id, _)| *id)
+      .live_sessions(thread)
+      .map(|(id, _)| id)
       .collect()
   }
 
@@ -6897,12 +6875,8 @@ mod tests {
       let sessions = fixture
         .wait(|_| true)
         .await
-        .sessions()
-        .iter()
-        .filter(|(_, session)| {
-          session.thread == thread && session.state == SessionState::Running
-        })
-        .map(|(id, _)| *id)
+        .live_sessions(thread)
+        .map(|(id, _)| id)
         .collect::<Vec<SessionId>>();
 
       for id in sessions {
