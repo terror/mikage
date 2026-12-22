@@ -1,7 +1,6 @@
 use super::*;
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn attach() {
   let server = Server::new();
 
@@ -22,7 +21,6 @@ fn attach() {
   server.ui(
     &UiScript::new()
       .tap(format!("thread-{thread}"))
-      .wait(5)
       .tap("attach")
       .attach(attachment)
       .drop_files("composer-card", dropped)
@@ -31,8 +29,7 @@ fn attach() {
       .shift("Enter")
       .text("qux")
       .key("Enter")
-      .mark_at("sent", "stamp")
-      .wait(5),
+      .mark_at("sent", "stamp"),
   );
 
   let links = format!("file://{attachment} file://{dropped}");
@@ -47,7 +44,6 @@ fn attach() {
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn draft() {
   let server = Server::new();
 
@@ -59,13 +55,28 @@ fn draft() {
       .tap("composer")
   };
 
-  server.ui(&open().text("bar"));
+  let held = server.open("qux");
+
+  let mut command = Command::new("tail");
+
+  command
+    .args(["-n", "+1", "-F"])
+    .arg(server.data.join("drafts.json"));
+
+  let saved = Cli::new(command).spawn();
+
+  let app = server
+    .launch(&open().text("bar").mark("typed").hold())
+    .mark("typed");
+
+  saved.line(r#"      "text": "bar""#).kill();
+
+  server.release(app, held);
 
   assert_eq!(server.ui(&open()).texts("composer"), ["bar"]);
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn palette() {
   let server = Server::new();
 
@@ -82,7 +93,6 @@ fn palette() {
       .key("Enter")
       .command("k")
       .text("copy other")
-      .pause(200)
       .key("Enter"),
   );
 
@@ -98,7 +108,6 @@ fn palette() {
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn settings() {
   let server = Server::new();
 
@@ -129,7 +138,6 @@ fn settings() {
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn rewind() {
   let server = Server::new();
 
@@ -141,14 +149,21 @@ fn rewind() {
 
   server.wait(run, &Turn::completed(""));
 
-  let tree = server.ui(
+  let held = server.open("qux");
+
+  let app = server.launch(
     &UiScript::new()
       .tap(format!("thread-{thread}"))
       .hover(format!("run-{run}/edit"))
       .tap(format!("run-{run}/edit"))
-      .pause(100)
-      .tap("rewind-files"),
+      .mark_at("asked", "rewind-files")
+      .tap("rewind-files")
+      .hold(),
   );
+
+  server.until(|state| state.runs()[&run].rewound.then_some(()));
+
+  let tree = server.release(app, held);
 
   assert_eq!(tree.texts("composer"), ["tool"]);
 
@@ -162,22 +177,19 @@ fn rewind() {
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn reconnect() {
   let mut server = Server::new();
 
   let thread = server.open("foo");
 
-  let other = server.open("qux");
+  let held = server.open("qux");
 
   let app = server
     .launch(
       &UiScript::new()
         .tap(format!("thread-{thread}"))
-        .wait(5)
         .mark("connected")
-        .mark_at("settled", "settled")
-        .wait(20),
+        .hold(),
     )
     .mark("connected");
 
@@ -187,9 +199,7 @@ fn reconnect() {
 
   server.wait(run, &Turn::completed("bar"));
 
-  server.cli("thread").arg("close").arg(&other).success();
-
-  let tree = app.finish();
+  let tree = server.release(app, held);
 
   assert_eq!(tree.label("connection"), Some("Connected"));
 
@@ -197,7 +207,6 @@ fn reconnect() {
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn send() {
   let server = Server::new();
 
@@ -208,7 +217,8 @@ fn send() {
       .tap(format!("thread-{thread}"))
       .tap("composer")
       .text("baz")
-      .key("Enter"),
+      .key("Enter")
+      .mark_at("sent", "stamp"),
   );
 
   server.wait(server.last_run(thread), &Turn::completed("bar"));
@@ -217,23 +227,35 @@ fn send() {
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn terminal() {
   let server = Server::new();
 
   let thread = server.open("foo");
 
-  let tree = server.ui(
-    &UiScript::new()
-      .tap(format!("thread-{thread}"))
-      .command("j")
-      .hover("terminal-1")
-      .wait(5)
-      .text("echo foo bar")
-      .pause(300)
-      .key("Enter")
-      .pause(600),
-  );
+  let run = server.send(thread, "baz");
+
+  server.wait(run, &Turn::completed("bar"));
+
+  let held = server.open("qux");
+
+  let output = Process::fifo(&server.worktree(thread).join("baz"));
+
+  let app = server
+    .launch(
+      &UiScript::new()
+        .tap(format!("thread-{thread}"))
+        .command("j")
+        .hover("terminal-1")
+        .text("echo foo bar; echo baz > baz")
+        .key("Enter")
+        .mark("typed")
+        .hold(),
+    )
+    .mark("typed");
+
+  assert_eq!(output.finish(), "baz\n");
+
+  let tree = server.release(app, held);
 
   assert!(
     tree.texts("terminal-1")[0]
@@ -245,7 +267,6 @@ fn terminal() {
 }
 
 #[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn transcript() {
   let server = Server::new();
 
@@ -255,7 +276,11 @@ fn transcript() {
 
   server.wait(run, &Turn::completed("bar"));
 
-  let tree = server.ui(&UiScript::new().tap(format!("thread-{thread}")));
+  let tree = server.ui(
+    &UiScript::new()
+      .tap(format!("thread-{thread}"))
+      .mark_at("replied", &format!("run-{run}/message-0")),
+  );
 
   assert_eq!(tree.texts("crumb"), ["R", "repository", "/", "foo"]);
 

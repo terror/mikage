@@ -16,7 +16,7 @@ app *args:
 [group: 'test']
 e2e:
   cargo build --workspace --bins
-  cargo test --workspace --test integration -- --ignored
+  cargo nextest run --workspace --profile e2e
 
 [group: 'test']
 bless:

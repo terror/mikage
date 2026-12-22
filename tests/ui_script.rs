@@ -16,6 +16,8 @@ impl UiScript {
 
   const TAIL: Duration = Duration::from_millis(400);
 
+  const WAIT: Duration = Duration::from_secs(20);
+
   pub(crate) fn attach(self, path: &str) -> Self {
     self.event(
       Duration::ZERO,
@@ -55,9 +57,18 @@ impl UiScript {
 
   fn event(mut self, span: Duration, mut event: Value) -> Self {
     event["t"] = json!(self.clock.as_secs_f64());
+
+    if event.get("key").is_some() {
+      event["wait_s"] = json!(Self::WAIT.as_secs());
+    }
+
     self.events.push(event);
     self.clock += span + Self::STEP;
     self
+  }
+
+  pub(crate) fn hold(self) -> Self {
+    self.mark_at("held", "settled")
   }
 
   pub(crate) fn hover(self, key: impl Display) -> Self {
@@ -89,11 +100,6 @@ impl UiScript {
     }
   }
 
-  pub(crate) fn pause(mut self, millis: u64) -> Self {
-    self.clock += Duration::from_millis(millis);
-    self
-  }
-
   pub(crate) fn shift(self, name: &str) -> Self {
     self.event(
       Duration::ZERO,
@@ -113,14 +119,6 @@ impl UiScript {
       Self::KEYSTROKE * u32::try_from(text.chars().count()).unwrap(),
       json!({"type": "type", "text": text}),
     )
-  }
-
-  #[track_caller]
-  pub(crate) fn wait(mut self, seconds: u64) -> Self {
-    let event = self.events.last_mut().unwrap();
-    assert!(event.get("key").is_some(), "{event}");
-    event["wait_s"] = json!(seconds);
-    self
   }
 }
 

@@ -194,6 +194,13 @@ impl Server {
       .unwrap()
   }
 
+  #[track_caller]
+  pub(crate) fn release(&self, app: Desktop, held: ThreadId) -> Tree {
+    self.cli("thread").arg("close").arg(&held).success();
+
+    app.finish()
+  }
+
   fn reserve() -> (u16, File) {
     let dir = std::env::temp_dir().join("mikage-test-ports");
 
