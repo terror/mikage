@@ -280,11 +280,8 @@ Behaviour:
   `{"type":"error","id":N,"message":"..."}` with the error's display text
   followed by each underlying cause, separated by `: `, for example
   ``failed to invoke `git status`: No such file or directory (os error 2)``.
-- Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
-  `configure-settings`, `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
-  `machine`, `message`, `open-project`, `pin-thread`, `rename-thread`, `resolve`, `send` and
-  `view-thread`. Each is described
-  under its flow.
+- Every command and its fields are in `crates/mikage-protocol/src/command.rs`;
+  each is described under its flow.
 - A message that does not parse closes the connection; the server logs `error:
   connection from ADDRESS: failed to deserialize client message`.
 - A connection that cannot be accepted, such as when the process is out of file
@@ -1171,7 +1168,7 @@ from `git ls-files --cached --others --exclude-standard` in the thread's
 worktree, or in the project root when no thread is given. Ignored files are left
 out; untracked ones are included.
 
-Verify: unit; in the app, type `@` in the composer (`app.composer.mention`).
+Verify: unit; in the app, type `@` in the composer (`app.composer.slash`).
 
 Coverage:
 
@@ -1422,7 +1419,7 @@ Behaviour:
   snoozing again replaces it. `9999-12-31T23:59:59Z` is indefinite.
   Without `until` it clears the time and wakes the thread.
 - `serve` wakes each thread whose time has come from the same timer as
-  automations (`automation.schedule`), committing `thread-woke`; a new
+  automations (`automation.fire`), committing `thread-woke`; a new
   snooze resets the timer. A failed wake logs `` error: failed to wake thread
   `ID`: CAUSE ``.
 - A permission request in the thread wakes it, and closing it clears the
@@ -3566,7 +3563,7 @@ follow the [design system](design/README.md) and are compared with the
 reference app in [parity.md](parity.md); the entries below list the behaviour
 it guarantees. Element keys are given in backticks; `ID` stands for a thread, run
 or approval id. `--scene` starts from seeded state for screenshots and does not
-talk to a server.
+talk to a server; `SCENES` in `crates/mikage-ui/src/scene.rs` lists every scene.
 
 **`app.connect`** Attach to, replace, or start the server.
 
