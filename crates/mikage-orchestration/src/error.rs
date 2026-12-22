@@ -385,6 +385,12 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     reply: String,
   },
+  #[snafu(display("failed to remove the unfinished worktree at `{path}`"))]
+  WorktreeClear {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("worktree for thread `{id}` failed: {message}"))]
   WorktreeFailed {
     backtrace: Option<Backtrace>,

@@ -320,6 +320,11 @@ impl Repository {
     .await?;
 
     if stale {
+      match tokio::fs::remove_dir_all(path).await {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        result => result.context(error::WorktreeClear { path })?,
+      }
+
       Self::git(
         &self.root,
         &["worktree", "remove", "--force", "--force", path.as_str()],
@@ -1269,6 +1274,33 @@ mod tests {
       .unwrap();
 
     assert_eq!(checkout.git(&["for-each-ref", "refs/mikage"]), "");
+  }
+
+  #[tokio::test]
+  async fn clear_worktree() {
+    let (_dir, checkout) = repository();
+
+    let worktree = checkout.path().join("foo");
+
+    checkout.git(&[
+      "worktree",
+      "add",
+      "--no-checkout",
+      "--lock",
+      "--reason=initializing",
+      worktree.as_str(),
+    ]);
+
+    std::fs::write(worktree.join(".git"), "").unwrap();
+
+    Repository::open(checkout.path())
+      .await
+      .unwrap()
+      .clear_worktree(&worktree)
+      .await
+      .unwrap();
+
+    assert!(!worktree.exists());
   }
 
   #[tokio::test]
