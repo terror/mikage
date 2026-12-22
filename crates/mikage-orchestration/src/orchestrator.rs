@@ -4594,7 +4594,7 @@ impl Orchestrator {
 
       let checkpoint = state
         .runs_of(thread)
-        .rfind(|(_, run)| !run.state.is_active())
+        .rfind(|(_, run)| !run.state.is_active() && run.session.is_some())
         .and_then(|(_, run)| run.end.clone())
         .map(|checkpoint| Event::RunCheckpointed {
           checkpoint,
@@ -11006,6 +11006,22 @@ mod tests {
       .wait(|state| !state.runs()[&hold].state.is_active())
       .await;
 
+    let cancelled = RunId::generate();
+
+    for event in [
+      Event::RunQueued {
+        attachments: Vec::new(),
+        id: cancelled,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread,
+      },
+      Event::RunCancelled { id: cancelled },
+    ] {
+      orchestrator.append(event).unwrap();
+    }
+
     let run = woken(&fixture, thread).await;
 
     let next = send("foo").await;
@@ -11021,6 +11037,8 @@ mod tests {
       [StopReason::Cancelled, StopReason::EndTurn]
         .map(|stop_reason| RunState::Completed { stop_reason }),
     );
+
+    assert_eq!(state.runs()[&run].checkpoint, state.runs()[&hold].end);
   }
 
   #[tokio::test]

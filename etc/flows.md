@@ -1677,8 +1677,8 @@ Behaviour:
   own` when the agent does not tell. From then on it is an ordinary run:
   it streams, asks for approval, records usage, is unread when it ends, and can
   be stopped, steered or rewound.
-- Its `checkpoint` is the `end` of the thread's previous run, so its changes
-  include what a background command wrote since then.
+- Its `checkpoint` is the `end` of the last run of the thread that started, so
+  its changes include what a background command wrote since then.
 - Claude Code: with no prompt being answered, a thought, a new tool call, a
   message with a message id or a permission request starts the run, and the
   `usage_update` that carries the session's cost ends it and names its model.
