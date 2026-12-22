@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Docs } from '../lib/docs';
 import { useRead } from '../lib/read';
@@ -6,9 +6,20 @@ import { useRider } from '../lib/rider';
 import { url } from '../lib/route';
 import { Ghost } from './ghost';
 
+const LINGER = 600;
+const SETTLE = 90;
+
 export function Contents({ docs }: { docs: Docs }) {
   const read = useRead();
   const [pointed, setPointed] = useState<number | null>(null);
+  const timer = useRef(0);
+
+  const point = (index: number | null, delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setPointed(index), delay);
+  };
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const { pages, sections } = docs;
   const unread = pages.findIndex(({ slug }) => !read.has(slug));
@@ -27,7 +38,11 @@ export function Contents({ docs }: { docs: Docs }) {
         </p>
       </header>
 
-      <div ref={track} className='relative'>
+      <div
+        ref={track}
+        onPointerLeave={() => point(null, LINGER)}
+        className='relative'
+      >
         <div ref={rider} aria-hidden='true' className='hopper'>
           <div>
             <Ghost
@@ -52,10 +67,9 @@ export function Contents({ docs }: { docs: Docs }) {
                   <li key={page.slug}>
                     <a
                       href={url(page.slug)}
-                      onBlur={() => setPointed(null)}
-                      onFocus={() => setPointed(index)}
-                      onPointerEnter={() => setPointed(index)}
-                      onPointerLeave={() => setPointed(null)}
+                      onBlur={() => point(null, LINGER)}
+                      onFocus={() => point(index, 0)}
+                      onPointerEnter={() => point(index, SETTLE)}
                       className='contents-row'
                     >
                       <span className='contents-dot'>
