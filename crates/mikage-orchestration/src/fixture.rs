@@ -110,6 +110,14 @@ impl Fixture {
     }
   }
 
+  pub async fn project(&self) -> ProjectId {
+    self
+      .orchestrator
+      .open_project(&self.repository)
+      .await
+      .unwrap()
+  }
+
   pub fn prompt(&self, session: SessionId, text: &str) -> RunId {
     let run = RunId::generate();
 
@@ -122,6 +130,29 @@ impl Fixture {
     );
 
     run
+  }
+
+  pub async fn send(&self, thread: ThreadId, text: &str) -> RunId {
+    self
+      .orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap()
+  }
+
+  pub async fn thread(&self) -> ThreadId {
+    self
+      .orchestrator
+      .create_thread(CommandId::generate(), self.project().await, "foo", None)
+      .await
+      .unwrap()
   }
 
   pub async fn wait(&self, predicate: impl FnMut(&State) -> bool) -> State {

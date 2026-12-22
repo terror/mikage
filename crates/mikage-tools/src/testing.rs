@@ -34,10 +34,7 @@ pub(crate) fn caller(project: ProjectId, thread: ThreadId) -> Caller {
 pub(crate) async fn parent(fixture: &Fixture) -> Caller {
   let orchestrator = &fixture.orchestrator;
 
-  let project = orchestrator
-    .open_project(&fixture.repository)
-    .await
-    .unwrap();
+  let project = fixture.project().await;
 
   caller(
     project,
