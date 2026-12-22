@@ -44,8 +44,18 @@ impl Client {
     let timeout = HEARTBEAT * 2;
 
     let (websocket, hello) = tokio::time::timeout(timeout, async {
+      let config = WebSocketConfig::default()
+        .max_frame_size(None)
+        .max_message_size(None);
+
       let (mut websocket, _) =
-        match tokio_tungstenite::connect_async(request).await {
+        match tokio_tungstenite::connect_async_with_config(
+          request,
+          Some(config),
+          false,
+        )
+        .await
+        {
           Err(tungstenite::Error::Io(source)) => {
             return Err(source).context(error::Unreachable { address });
           }
@@ -496,6 +506,43 @@ mod tests {
     );
 
     assert_eq!(notifications.recv().await, None);
+  }
+
+  #[tokio::test]
+  async fn large_event() {
+    let (listener, address) = FakeServer::listen().await;
+
+    let record = Record {
+      at: None,
+      event: Event::ThreadRenamed {
+        id: ThreadId::generate(),
+        title: "f".repeat(17 << 20),
+      },
+      sequence: 1,
+    };
+
+    let server = tokio::spawn({
+      let record = record.clone();
+      async move {
+        let mut server = FakeServer::accept(&listener, "foo").await;
+
+        server.reply(ServerMessage::Event(record)).await;
+
+        server.drain().await;
+      }
+    });
+
+    let (client, mut notifications) =
+      Client::connect(address, "foo").await.unwrap();
+
+    assert_eq!(
+      notifications.recv().await,
+      Some(Notification::Event(record)),
+    );
+
+    drop((client, notifications));
+
+    server.await.unwrap();
   }
 
   #[tokio::test]

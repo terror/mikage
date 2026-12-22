@@ -33,6 +33,7 @@ use {
       self, Message,
       client::IntoClientRequest,
       http::{header, header::InvalidHeaderValue},
+      protocol::WebSocketConfig,
     },
   },
 };
