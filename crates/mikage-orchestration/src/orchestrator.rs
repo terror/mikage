@@ -4381,19 +4381,31 @@ impl Orchestrator {
           input,
           options,
           request,
+          run,
           title,
         } => {
-          if self
-            .append(Event::ApprovalRequested {
-              detail,
-              id: request,
-              input,
-              options,
-              session: id,
-              title,
-            })
-            .is_err()
-          {
+          let requested = self.decide(|state| {
+            ensure! {
+              state
+                .session_run(id)
+                .is_some_and(|(running, _)| running == run),
+              error::RunNotRunning { id: run },
+            }
+
+            Ok((
+              (),
+              Commit::new().event(Event::ApprovalRequested {
+                detail,
+                id: request,
+                input,
+                options,
+                session: id,
+                title,
+              }),
+            ))
+          });
+
+          if requested.is_err() {
             session
               .respond(request, ApprovalResponse::Declined)
               .await

@@ -2536,6 +2536,8 @@ Behaviour:
   approval is `pending` and the thread's status becomes "needs you" in
   clients. `State` ties it to the session's running run and to the number of
   items that run had, so clients place it in the transcript.
+- A request that arrives when its run is not running, such as after the turn
+  ended, is declined and never shown.
 - The agent's turn blocks until the approval is resolved or expires.
 
 Verify: `t send $THREAD ask`; `t show $THREAD` ends with `? bar: allow,
@@ -2550,6 +2552,10 @@ Coverage:
 - `crates/mikage-provider-acp/src/normalize.rs::tool_call_fields`
 - `crates/mikage-provider-acp/src/client.rs::permission`
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
+- `crates/mikage-provider-acp/src/acp_session.rs::answer_with_open_request`
+  (declined after the turn)
+- `crates/mikage-orchestration/src/interleavings.rs::interleavings` (declined
+  when its run is not running)
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
 
 **`approval.resolve`** Answer an approval.

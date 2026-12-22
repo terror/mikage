@@ -174,13 +174,15 @@ impl Pump {
   }
 
   fn permission(&mut self, permission: Permission) {
-    if self.interrupting() {
+    self.wake();
+
+    let Some(run) =
+      self.work.run().filter(|run| self.interrupted != Some(*run))
+    else {
       tokio::spawn(permission.respond(v1::RequestPermissionOutcome::Cancelled));
 
       return;
-    }
-
-    self.wake();
+    };
 
     let request = ApprovalId::generate();
 
@@ -205,6 +207,7 @@ impl Pump {
         input: false,
         options,
         request,
+        run,
         title,
       })
       .ok();

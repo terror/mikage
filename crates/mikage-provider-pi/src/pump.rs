@@ -98,10 +98,8 @@ impl Pump {
       DialogMethod::Unknown => return,
     };
 
-    if self
-      .current
-      .is_none_or(|run| self.interrupted.contains(&run))
-    {
+    let Some(run) = self.current.filter(|run| !self.interrupted.contains(run))
+    else {
       let rpc = self.rpc.clone();
 
       tokio::spawn(async move {
@@ -109,7 +107,7 @@ impl Pump {
       });
 
       return;
-    }
+    };
 
     let request = ApprovalId::generate();
 
@@ -122,6 +120,7 @@ impl Pump {
         input: dialog == Dialog::Input,
         options,
         request,
+        run,
         title,
       })
       .ok();
