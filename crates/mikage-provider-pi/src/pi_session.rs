@@ -84,15 +84,7 @@ impl Session for PiSession {
             *self.mode.lock().unwrap() = mode;
           }
           Pi::MODEL => {
-            let (provider, model) = value.split_once('/').unwrap_or_default();
-
-            self
-              .rpc
-              .request(SetModel {
-                model_id: model.into(),
-                provider: provider.into(),
-              })
-              .await?;
+            self.rpc.request(value.parse::<SetModel>()?).await?;
           }
           _ => {
             self
