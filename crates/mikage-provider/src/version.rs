@@ -68,23 +68,21 @@ mod tests {
   #[test]
   fn from_str() {
     #[track_caller]
-    fn case(s: &str, expected: &[u64]) {
-      assert_eq!(s.parse::<Version>().unwrap().0, expected);
+    fn case(s: &str, expected: Result<&[u64], &str>) {
+      assert_eq!(
+        s.parse::<Version>()
+          .map(|version| version.0)
+          .map_err(|error| error.to_string()),
+        expected.map(<[u64]>::to_vec).map_err(str::to_owned),
+      );
     }
 
-    case("1", &[1]);
-    case("1.2.3", &[1, 2, 3]);
-    case("foo 1.2.3-bar", &[1, 2, 3]);
-    case("v2026.05.09", &[2026, 5, 9]);
-    case("1.2.", &[1, 2]);
-  }
-
-  #[test]
-  fn from_str_error() {
-    assert_eq!(
-      "foo".parse::<Version>().unwrap_err().to_string(),
-      "invalid version `foo`",
-    );
+    case("1", Ok(&[1]));
+    case("1.2.3", Ok(&[1, 2, 3]));
+    case("foo 1.2.3-bar", Ok(&[1, 2, 3]));
+    case("v2026.05.09", Ok(&[2026, 5, 9]));
+    case("1.2.", Ok(&[1, 2]));
+    case("foo", Err("invalid version `foo`"));
   }
 
   #[test]

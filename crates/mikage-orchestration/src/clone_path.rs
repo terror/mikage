@@ -67,7 +67,14 @@ mod tests {
   fn from_str() {
     #[track_caller]
     fn case(s: &str, valid: bool) {
-      assert_eq!(s.parse::<ClonePath>().is_ok(), valid);
+      assert_eq!(
+        s.parse::<ClonePath>().map_err(|error| error.to_string()),
+        if valid {
+          Ok(ClonePath(s.into()))
+        } else {
+          Err(format!("clone path `{s}` is not a path inside the project"))
+        },
+      );
     }
 
     case("foo", true);
@@ -77,13 +84,5 @@ mod tests {
     case("/foo", false);
     case("../foo", false);
     case("foo/../../bar", false);
-  }
-
-  #[test]
-  fn from_str_error() {
-    assert_eq!(
-      "../foo".parse::<ClonePath>().unwrap_err().to_string(),
-      "clone path `../foo` is not a path inside the project",
-    );
   }
 }

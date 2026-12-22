@@ -47,19 +47,14 @@ mod tests {
     summarizing.dequeue();
 
     assert!(summarizing.enqueue());
-  }
 
-  #[test]
-  fn request() {
-    let mut summarizing = Summarizing::default();
+    summarizing.dequeue();
 
     for _ in 0..Summarizing::REQUESTS {
       assert!(summarizing.request());
     }
 
     assert!(!summarizing.request());
-
-    summarizing.dequeue();
 
     assert!(!summarizing.enqueue());
   }

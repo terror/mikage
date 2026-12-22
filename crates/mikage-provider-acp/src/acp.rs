@@ -529,17 +529,6 @@ mod tests {
     fake("FAKE_AGENT_INITIALIZE", result)
   }
 
-  fn open(dir: &TempDir, harness: Harness) -> OpenSession {
-    OpenSession {
-      cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
-      harness,
-      history: None,
-      log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
-      mcp: None,
-      resume: None,
-    }
-  }
-
   #[tokio::test]
   async fn conformance() {
     mikage_provider::conformance(
@@ -852,22 +841,6 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn open_unauthenticated() {
-    let dir = TempDir::new().unwrap();
-
-    let error = Acp
-      .open(open(
-        &dir,
-        fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
-      ))
-      .await
-      .err()
-      .unwrap();
-
-    assert_eq!(error.to_string(), "`foo` is not signed in");
-  }
-
-  #[tokio::test]
   async fn probe() {
     #[track_caller]
     fn probe(
@@ -1009,20 +982,36 @@ mod tests {
 
   #[tokio::test]
   async fn open_error() {
-    let dir = TempDir::new().unwrap();
+    async fn case(harness: Harness, expected: &str) {
+      let dir = TempDir::new().unwrap();
 
-    let error = Acp
-      .open(open(&dir, initialize(r#"{"protocolVersion":0}"#)))
-      .await
-      .err()
-      .unwrap();
+      let error = Acp
+        .open(OpenSession {
+          cwd: "/".into(),
+          harness,
+          history: None,
+          log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+          mcp: None,
+          resume: None,
+        })
+        .await
+        .err()
+        .unwrap();
 
-    assert_eq!(error.to_string(), "failed to open session with `foo`");
+      assert_eq!(ErrorChain(&error).to_string(), expected);
+    }
 
-    assert_eq!(
-      std::error::Error::source(&error).unwrap().to_string(),
-      "unsupported protocol version `0`",
-    );
+    case(
+      initialize(r#"{"protocolVersion":0}"#),
+      "failed to open session with `foo`: unsupported protocol version `0`",
+    )
+    .await;
+
+    case(
+      fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
+      "`foo` is not signed in",
+    )
+    .await;
   }
 
   #[tokio::test]
