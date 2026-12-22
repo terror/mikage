@@ -252,7 +252,7 @@ impl Pump {
       Record::ToolExecutionStart { args, name, tool } => {
         self.item(normalize::started(tool, &name, &args));
       }
-      _ => {}
+      Record::MessageEnd { .. } | Record::Response(_) | Record::Unknown => {}
     }
   }
 
