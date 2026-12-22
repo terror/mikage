@@ -1,7 +1,8 @@
 use {
   self::{
-    cancel_task::CancelTask, ceiling::Ceiling, commit_changes::CommitChanges,
-    configure_settings::ConfigureSettings, create_automation::CreateAutomation,
+    add_project::AddProject, cancel_task::CancelTask, ceiling::Ceiling,
+    commit_changes::CommitChanges, configure_settings::ConfigureSettings,
+    create_automation::CreateAutomation,
     create_pull_request::CreatePullRequest, delegate_task::DelegateTask,
     fork_thread::ForkThread, gate::Gate, instructions::Instructions,
     list_automations::ListAutomations, list_projects::ListProjects,
@@ -34,6 +35,7 @@ use {
     convert::Infallible,
     future::{self, Future},
     num::NonZeroU32,
+    path::Path,
     sync::Arc,
     time::Duration,
   },
@@ -43,6 +45,7 @@ use {
 #[cfg(test)]
 use self::testing::{call, caller, parent};
 
+mod add_project;
 mod cancel_task;
 mod ceiling;
 mod commit_changes;
@@ -98,6 +101,7 @@ pub fn registry(orchestrator: &Orchestrator) -> Registry {
 
   Registry::default()
     .with_instructions(&instructions(Exposure::Direct))
+    .register(Arc::new(AddProject(gate.clone())))
     .register(Arc::new(CancelTask(gate.clone())))
     .register(Arc::new(CommitChanges(gate.clone())))
     .register(Arc::new(ConfigureSettings(gate.clone())))
@@ -131,6 +135,7 @@ mod tests {
         .map(|tool| tool.name.to_string())
         .collect::<Vec<String>>(),
       [
+        "add_project",
         "cancel_task",
         "commit_changes",
         "configure_settings",

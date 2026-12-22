@@ -160,7 +160,7 @@ impl Gate {
           ceiling.config(&automation.spec.config)?;
         }
       }
-      Command::RemoveProject { .. } => {}
+      Command::OpenProject { .. } | Command::RemoveProject { .. } => {}
       Command::UpdateAutomation {
         automation: id,
         spec,
@@ -186,7 +186,6 @@ impl Gate {
       | Command::Harnesses
       | Command::Machine
       | Command::OpenAutomation { .. }
-      | Command::OpenProject { .. }
       | Command::OpenScratch
       | Command::PinThread { .. }
       | Command::Probe { .. }

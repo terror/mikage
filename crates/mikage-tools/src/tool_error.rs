@@ -24,6 +24,8 @@ pub(crate) enum ToolError {
   Orchestrator { source: mikage_orchestration::Error },
   #[snafu(display("only a person can do that"))]
   PersonOnly,
+  #[snafu(display("project path `{path}` must be absolute"))]
+  ProjectRelative { path: String },
   #[snafu(display("setting `{key}` needs a person's approval"))]
   SettingApproval { key: SettingKey },
   #[snafu(display("setting `{key}` must be {kind}, not `{value}`"))]
