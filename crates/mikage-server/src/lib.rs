@@ -23,8 +23,8 @@ use {
     io::{AsyncRead, AsyncWrite},
     net::TcpListener,
     sync::{
-      Notify,
       mpsc::{self, error::TrySendError},
+      watch,
     },
     task::{JoinHandle, JoinSet},
   },
