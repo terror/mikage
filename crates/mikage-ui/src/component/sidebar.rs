@@ -226,11 +226,11 @@ fn footer(s: &State, theme: &Theme) -> El {
           "settings",
           &glyph::SETTINGS,
           28.0,
-          "Settings  ⌘,",
+          &Action::OpenSettings.help("Settings"),
         )
         .size(32.0, 32.0)
-        .on_press(|s: &mut State| {
-          s.modal = Some(Modal::Settings(Pane::General));
+        .on_press(|s: &mut State, tx: &mut Tx| {
+          Action::OpenSettings.perform(None, s, tx);
         }),
       )
       .child(
@@ -343,7 +343,7 @@ fn nav(s: &State, theme: &Theme) -> El {
           "new-thread",
           &glyph::COMPOSE,
           "New thread",
-          "New thread  ⌘N",
+          &Action::NewThread.help("New thread"),
         ),
         matches!(s.selection, Selection::Project(_)),
         None,
@@ -357,7 +357,12 @@ fn nav(s: &State, theme: &Theme) -> El {
     .child(
       nav_row(
         theme,
-        ("inbox", &glyph::INBOX, "Inbox", "Inbox  ⌘0"),
+        (
+          "inbox",
+          &glyph::INBOX,
+          "Inbox",
+          &Action::OpenInbox.help("Inbox"),
+        ),
         s.selection == Selection::Inbox,
         count(s, theme),
       )
@@ -863,7 +868,7 @@ pub(crate) fn sidebar(
             "search",
             &glyph::SEARCH,
             28.0,
-            "Search  ⌘K",
+            &Action::OpenPalette.help("Search"),
           )
           .on_press(|s: &mut State, tx: &mut Tx| s.open_palette(None, tx)),
         )
