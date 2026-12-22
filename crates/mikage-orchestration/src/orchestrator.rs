@@ -1217,10 +1217,16 @@ impl Orchestrator {
   ) -> Result<RunId> {
     let active = prompt.steer.then(|| self.active(thread)).flatten();
 
+    let declining = prompt.origin.is_user() && !prompt.steer;
+
     let run = self.queue(command, thread, harness, prompt)?;
 
     if let Some(active) = active {
       self.steer(active, run).await;
+    }
+
+    if declining && let Some(session) = self.live(thread) {
+      self.decline(session).await;
     }
 
     Ok(run)
@@ -4783,6 +4789,52 @@ mod tests {
       ApprovalState::Resolved {
         response: ApprovalResponse::Declined,
       },
+    );
+
+    assert_eq!(
+      state.runs()[&run].state,
+      RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      },
+    );
+  }
+
+  #[tokio::test]
+  async fn send_declines_approvals() {
+    let fixture = Fixture::default();
+
+    let (thread, run) = delegation(&fixture, "foo", "ask").await;
+
+    fixture
+      .wait(|state| state.pending_approvals().count() > 0)
+      .await;
+
+    let next = fixture
+      .orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "foo".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&next].state.is_active())
+      .await;
+
+    assert_eq!(
+      state
+        .approvals()
+        .values()
+        .map(|approval| approval.state.clone())
+        .collect::<Vec<ApprovalState>>(),
+      [ApprovalState::Resolved {
+        response: ApprovalResponse::Declined,
+      }],
     );
 
     assert_eq!(

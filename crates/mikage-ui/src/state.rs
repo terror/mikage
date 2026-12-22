@@ -3306,18 +3306,6 @@ impl State {
       return;
     }
 
-    let declined = self.thread().filter(|_| !steer).map_or_default(|thread| {
-      self
-        .model
-        .pending(thread)
-        .map(|(id, _)| id)
-        .collect::<Vec<ApprovalId>>()
-    });
-
-    for approval in declined {
-      self.resolve(approval, ApprovalResponse::Declined);
-    }
-
     self.attachments.clear();
     self.composer = TextEdit::default();
   }
@@ -5974,49 +5962,6 @@ pub(crate) mod tests {
         .collect::<Vec<String>>(),
       ["Also cover the empty log.", "Then write up the numbers."],
     );
-
-    for interrupt in [false, true] {
-      let mut state = State::new();
-
-      scene::approval(&mut state);
-
-      state.composer = TextEdit::new("Also check the listener backlog");
-
-      let requests = recorded(&mut state);
-
-      let thread = state.thread().unwrap();
-
-      let declined = state
-        .model
-        .pending(thread)
-        .filter(|_| !interrupt)
-        .map(|(approval, _)| {
-          Request::Command(Command::Resolve {
-            approval,
-            response: ApprovalResponse::Declined,
-          })
-        })
-        .collect::<Vec<Request>>();
-
-      assert_eq!(declined.is_empty(), interrupt);
-
-      state.submit(!interrupt);
-
-      assert_eq!(
-        *requests.lock().unwrap(),
-        [
-          vec![Request::Command(Command::Send {
-            attachments: Vec::new(),
-            harness: Some(state.active()),
-            interrupt,
-            text: "Also check the listener backlog".parse().unwrap(),
-            thread,
-          })],
-          declined,
-        ]
-        .concat(),
-      );
-    }
   }
 
   #[test]

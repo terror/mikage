@@ -1568,7 +1568,8 @@ Behaviour:
 
 - `send {thread, harness, text, attachments, interrupt}` records a `queued` run
   (origin `user`) and answers `run-queued`. With `interrupt` the prompt
-  steers the thread's running run and runs next (`run.steer`). `attachments` (optional) are absolute
+  steers the thread's running run and runs next (`run.steer`). Either way the
+  thread's pending approvals are declined. `attachments` (optional) are absolute
   paths on the server's machine, each checked to be a file (``attachment `PATH`
   is not a file``) and kept on the run; the harness reads them when the turn
   starts (`harness.acp`, `harness.pi`), and a file it cannot read then fails
@@ -1591,6 +1592,7 @@ Coverage:
 
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
+- `crates/mikage-orchestration/src/orchestrator.rs::send_declines_approvals`
 - `crates/mikage-orchestration/src/orchestrator.rs::attachments`
 - `crates/mikage-provider/src/content.rs::read`
 - `tests/thread.rs::attach`
@@ -4016,9 +4018,8 @@ Behaviour:
   ⌘Enter (⇧⌘Enter when the send key is ⌘Enter) does the opposite for that one
   message (`app.composer.queue`).
 - If the thread has a pending approval that is not a question, sending the
-  text also declines every pending approval of the thread, so the agent stops
-  waiting and the text runs next (when the text steers, the server declines
-  them, `run.steer`); the placeholder reads `Send feedback to
+  text declines it (`run.send`), so the agent stops waiting and the text runs
+  next; the placeholder reads `Send feedback to
   decline this request` (`app.approval`).
 - Sending to a paused thread resumes its queue (`run.resume`).
 - On the hero it creates a thread titled with the prompt's first line, cut to
@@ -4371,7 +4372,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (the run the
   card sits under)
 - `crates/mikage-ui/src/state.rs::question`
-- `crates/mikage-ui/src/state.rs::submit` (sending declines)
+- `crates/mikage-orchestration/src/orchestrator.rs::send_declines_approvals`
 
 **`app.palette`** Search commands, projects and threads.
 
