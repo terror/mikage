@@ -1342,6 +1342,84 @@ fn steer() {
       .collect::<Vec<(RunId, bool)>>(),
     [(steered, true), (queued, false)],
   );
+
+  let started = |id| Event::RunStarted {
+    id,
+    prompt: "foo".into(),
+    session: ids.session,
+  };
+
+  let completed = |id| Event::RunCompleted {
+    id,
+    stop_reason: StopReason::EndTurn,
+    transcript: Transcript::default(),
+  };
+
+  let viewed = |run| Event::ThreadViewed {
+    run,
+    thread: ids.thread,
+  };
+
+  let rewound = |run| Event::ThreadRewound {
+    run,
+    thread: ids.thread,
+  };
+
+  for event in [
+    ids.run_completed(),
+    started(steered),
+    completed(steered),
+    viewed(steered),
+    started(queued),
+    completed(queued),
+    viewed(ids.run),
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  let runs = |state: &State| {
+    state
+      .conversation(ids.thread)
+      .into_iter()
+      .map(|(id, _)| id)
+      .collect::<Vec<RunId>>()
+  };
+
+  assert_eq!(runs(&state), [ids.run, steered, queued]);
+
+  assert_eq!(state.threads()[&ids.thread].viewed, Some(steered));
+
+  assert_eq!(state.unread(ids.thread), Some(queued));
+
+  let mut later = state.clone();
+
+  later.apply(&rewound(queued)).unwrap();
+
+  assert_eq!(runs(&later), [ids.run, steered]);
+
+  let fork = Ids {
+    thread: ThreadId::generate(),
+    ..ids
+  };
+
+  for event in [
+    rewound(steered),
+    rewound(queued),
+    fork.thread_created(),
+    Event::ThreadForked {
+      id: fork.thread,
+      run: queued,
+    },
+  ] {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(runs(&state), [ids.run]);
+
+  assert_eq!(
+    state.threads()[&fork.thread].fork.as_ref().unwrap().runs,
+    [ids.run],
+  );
 }
 
 #[test]
@@ -2514,16 +2592,6 @@ fn errors() {
   );
 
   assert_rejected(
-    &ids.thread([
-      ids.run_queued(),
-      ids.run_cancelled(),
-      rewound.clone(),
-      rewound.clone(),
-    ]),
-    &format!("run `{run}` is already rewound"),
-  );
-
-  assert_rejected(
     &ids.thread([ids.run_queued(), rewound.clone()]),
     &format!("thread `{thread}` has a queued or running run"),
   );
@@ -2546,17 +2614,6 @@ fn errors() {
   assert_rejected(
     &ids.thread([ids.run_queued(), elsewhere.thread_created(), forked.clone()]),
     &format!("run `{run}` is not finished"),
-  );
-
-  assert_rejected(
-    &ids.thread([
-      ids.run_queued(),
-      ids.run_cancelled(),
-      rewound,
-      elsewhere.thread_created(),
-      forked.clone(),
-    ]),
-    &format!("run `{run}` is already rewound"),
   );
 
   assert_rejected(

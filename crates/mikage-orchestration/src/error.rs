@@ -314,6 +314,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
+  #[snafu(display("run `{id}` is already rewound"))]
+  RunRewound {
+    backtrace: Option<Backtrace>,
+    id: RunId,
+  },
   #[snafu(display("run `{run}` is not in thread `{thread}`"))]
   RunThread {
     backtrace: Option<Backtrace>,
