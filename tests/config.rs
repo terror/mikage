@@ -28,6 +28,7 @@ fn config() {
       worktree.delete-unchanged\tfalse\tdefault
       thread.harness\tcodex\tglobal
       worktree.keep\tuncommitted\tdefault
+      agents.keep-awake\ttrue\tdefault
       harness.codex.option.model\tfoo\tglobal
       harness.reprobe\t10\tglobal
       text.summaries\ttrue\tdefault
@@ -103,6 +104,7 @@ fn config() {
       thread.harness\tharness\tclaude-code\tglobal,project\tfree\tThe harness new threads start with.
       harness.{harness}.hidden\tlist\t-\tglobal\tfree\tModels left out of the picker, as a JSON array of model values.
       worktree.keep\tkeep\tuncommitted\tglobal,project\task\tWhich local changes keep a worktree from being removed: uncommitted changes, edited tracked files, or any local files except node_modules.
+      agents.keep-awake\tbool\ttrue\tglobal\tfree\tStop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.
       harness.{harness}.label\ttext\t-\tglobal\tfree\tThe name the app shows for the harness.
       harness.{harness}.option.{option}\ttext\t-\tglobal,project\tfree\tThe value new threads give one of the harness's options. Unset, the agent's own default applies.
       harness.{harness}.program\ttext\t-\tglobal\task\tThe executable the harness runs, a name on PATH or a path. Unset, the built-in program applies.

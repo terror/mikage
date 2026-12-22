@@ -2370,6 +2370,7 @@ fn settings() {
       (&merged, "false", None),
       (&unchanged, "false", None),
       (&keep, "uncommitted", None),
+      (&SettingKey::KeepAwake, "true", None),
     ]),
   );
 
@@ -2429,6 +2430,7 @@ fn settings() {
       (&merged, "false", None),
       (&unchanged, "false", None),
       (&keep, "uncommitted", None),
+      (&SettingKey::KeepAwake, "true", None),
     ]),
   );
 
@@ -2452,6 +2454,7 @@ fn settings() {
       (&merged, "false", None),
       (&unchanged, "false", None),
       (&keep, "uncommitted", None),
+      (&SettingKey::KeepAwake, "true", None),
     ]),
   );
 

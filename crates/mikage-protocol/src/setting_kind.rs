@@ -139,6 +139,18 @@ impl SettingKind {
         risk: Risk::Ask,
         scopes: &[ScopeKind::Global, ScopeKind::Project],
       },
+      Self::KeepAwake => &Definition {
+        default: Some("true"),
+        description: "Stop the computer from going to sleep while agents are \
+          working, and let it sleep once they finish. Closing a laptop lid \
+          still puts it to sleep.",
+        key: "agents.keep-awake",
+        kind: Kind::Bool,
+        label: "Keep awake while agents work",
+        pane: Pane::General,
+        risk: Risk::Free,
+        scopes: &[ScopeKind::Global],
+      },
       Self::Label => &Definition {
         default: None,
         description: "The name the app shows for the harness.",

@@ -756,6 +756,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
 
   events.extend(
     [
+      (SettingKey::KeepAwake, SettingValue::Bool(false)),
       (SettingKey::Summaries, SettingValue::Bool(true)),
       (SettingKey::TextHarness, "foo".into()),
       (

@@ -2068,6 +2068,14 @@ mod tests {
     assert_eq!(app.state().active(), "claude-code".parse().unwrap());
 
     settle(&mut app, global, SettingKey::Reprobe, Some("15"));
+
+    app.press("settings-general").press("agents.keep-awake");
+
+    settle(&mut app, global, SettingKey::KeepAwake, Some("false"));
+
+    app.press("agents.keep-awake");
+
+    settle(&mut app, global, SettingKey::KeepAwake, Some("true"));
   }
 
   #[test]

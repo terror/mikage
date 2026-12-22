@@ -1583,6 +1583,40 @@ impl Orchestrator {
     });
   }
 
+  pub fn keep_awake(
+    &self,
+    hold: impl Fn() -> io::Result<Process> + Send + 'static,
+  ) {
+    let mut state = self.state();
+
+    let awake = |state: &State| {
+      state.settings().keep_awake()
+        && state
+          .runs()
+          .values()
+          .any(|run| run.state == RunState::Running)
+    };
+
+    tokio::spawn(async move {
+      while state.wait_for(awake).await.is_ok() {
+        let process = hold()
+          .inspect_err(|error| {
+            eprintln!(
+              "error: failed to keep the computer awake: {}",
+              ErrorChain(error)
+            );
+          })
+          .ok();
+
+        state.wait_for(|state| !awake(state)).await.ok();
+
+        if let Some(mut process) = process {
+          process.kill().await.ok();
+        }
+      }
+    });
+  }
+
   fn live(&self, thread: ThreadId) -> Option<SessionId> {
     self
       .running_sessions(thread)
@@ -3532,7 +3566,7 @@ mod tests {
       QuotaPool, Run, Scope, SettingValue, SlashCommand, Support, ThreadState,
       Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
-    mikage_provider::{DriverKind, Process, Spawner, Versions},
+    mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
     mikage_provider_acp::{Acp, fake::Fake},
     tempfile::TempDir,
   };
@@ -8980,6 +9014,73 @@ mod tests {
         );
       },
     );
+  }
+
+  #[tokio::test]
+  async fn keep_awake() {
+    let fixture = Fixture::default();
+
+    let (holds, mut held) = mpsc::unbounded_channel();
+
+    fixture.orchestrator.keep_awake(move || {
+      let (guard, released) = oneshot::channel::<()>();
+
+      holds.send(released).unwrap();
+
+      Ok(Process::memory(Stderr::Null, |_, _, _| async move {
+        let _guard = guard;
+        std::future::pending().await
+      }))
+    });
+
+    let configure = async |value: bool| {
+      fixture
+        .orchestrator
+        .execute(
+          None,
+          Command::ConfigureSettings {
+            changes: vec![Change {
+              key: SettingKey::KeepAwake,
+              scope: Scope::Global,
+              value: Some(SettingValue::Bool(value)),
+            }],
+          },
+        )
+        .await
+        .unwrap();
+    };
+
+    let [foo, bar] = [fixture.start().await, fixture.start().await];
+
+    assert!(held.is_empty());
+
+    let foo = foo.send("wait").await;
+
+    let first = held.recv().await.unwrap();
+
+    let bar = bar.send("wait").await;
+
+    bar.says("wait").await;
+
+    foo.cancel().await;
+
+    foo.cancelled().await;
+
+    configure(false).await;
+
+    first.await.unwrap_err();
+
+    assert!(held.is_empty());
+
+    configure(true).await;
+
+    let second = held.recv().await.unwrap();
+
+    bar.cancel().await;
+
+    second.await.unwrap_err();
+
+    assert!(held.is_empty());
   }
 
   #[tokio::test]

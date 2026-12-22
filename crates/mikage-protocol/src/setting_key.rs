@@ -38,6 +38,7 @@ pub enum SettingKey {
     harness: HarnessName,
   },
   Keep,
+  KeepAwake,
   Label {
     harness: HarnessName,
   },
@@ -89,6 +90,7 @@ impl SettingKey {
       | Self::DeleteUnchanged
       | Self::Harness
       | Self::Keep
+      | Self::KeepAwake
       | Self::Reprobe
       | Self::Summaries
       | Self::TextHarness
@@ -146,6 +148,7 @@ impl SettingKey {
       SettingKind::DeleteUnchanged => Some(Self::DeleteUnchanged),
       SettingKind::Harness => Some(Self::Harness),
       SettingKind::Keep => Some(Self::Keep),
+      SettingKind::KeepAwake => Some(Self::KeepAwake),
       SettingKind::Args
       | SettingKind::Base
       | SettingKind::Enabled
@@ -241,6 +244,7 @@ mod tests {
       Some(SettingKey::DeleteUnchanged),
     );
     case("worktree.keep", Some(SettingKey::Keep));
+    case("agents.keep-awake", Some(SettingKey::KeepAwake));
     case("harness.reprobe", Some(SettingKey::Reprobe));
     case(
       "harness.foo.option.bar.baz",

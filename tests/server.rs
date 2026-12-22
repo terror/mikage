@@ -144,6 +144,9 @@ impl Server {
     std::os::unix::fs::symlink(Self::example("fake-gh"), root.join("bin/gh"))
       .unwrap();
 
+    std::os::unix::fs::symlink("/usr/bin/true", root.join("bin/caffeinate"))
+      .unwrap();
+
     Self::git(&repository, &["init", "-q"]);
 
     Self::git(&repository, &["commit", "-q", "--allow-empty", "-m", "foo"]);

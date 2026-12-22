@@ -124,6 +124,7 @@
 {"type":"setting-changed","key":"harness.foo.option.bar","scope":"project:00000000-0000-0000-0000-000000000001"}
 {"type":"setting-changed","key":"harness.reprobe","scope":"global","value":1}
 {"type":"setting-changed","key":"harness.reprobe","scope":"global"}
+{"type":"setting-changed","key":"agents.keep-awake","scope":"global","value":false}
 {"type":"setting-changed","key":"text.summaries","scope":"global","value":true}
 {"type":"setting-changed","key":"text.harness","scope":"global","value":"foo"}
 {"type":"setting-changed","key":"harness.foo.text-model","scope":"global","value":"bar"}

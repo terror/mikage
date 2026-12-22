@@ -172,6 +172,7 @@ impl Settings {
           | SettingKey::Harness
           | SettingKey::Hidden { .. }
           | SettingKey::Keep
+          | SettingKey::KeepAwake
           | SettingKey::Label { .. }
           | SettingKey::Option { .. }
           | SettingKey::Program { .. }
@@ -194,6 +195,11 @@ impl Settings {
         harness
       })
       .collect()
+  }
+
+  #[must_use]
+  pub fn keep_awake(&self) -> bool {
+    self.enabled(None, &SettingKey::KeepAwake)
   }
 
   #[must_use]
