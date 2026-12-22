@@ -26,6 +26,7 @@ pub(crate) mod header;
 pub(crate) mod icon_button;
 pub(crate) mod inbox;
 pub(crate) mod inspector;
+pub(crate) mod jobs;
 pub(crate) mod keycap;
 pub(crate) mod layout;
 pub(crate) mod limits;

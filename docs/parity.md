@@ -513,7 +513,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Background tasks and subagents
 
-- `missing` **Background work panel** (common). No background shells, monitors or tasks are listed. What Claude Code and Pi do when one finishes is recorded as a run of its own (`run.wake`) that names what finished.
+- `partial` **Background work panel** (common). Claude Code's running commands, monitors and subagents show as one line after the last run, with the elapsed time, Details and Stop (`run.jobs`, `app.transcript`). Details lists titles and times only: no command text or live output, and monitors count as commands. Pi reports none. What an agent does when one finishes is a run of its own (`run.wake`) that names what finished.
 - `partial` **Subagents** (common). App-owned subagents: `delegate_task` starts a child thread that wakes its parent (`task.delegate`, `task.wake`); task rows open the child (`app.transcript`). Provider-native subagents appear only as tool calls; no read-only "Subagent work" dialog.
 
 ### Compaction

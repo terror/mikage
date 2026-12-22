@@ -4828,6 +4828,13 @@ Behaviour:
   globe, or the GitHub mark, open in the browser, and right-click offers
   `Open link` and `Copy link`. Hovering a code block shows its language
   and `…/code-N/copy` (`Copy code`). Tables span the column.
+- Work the agent has running in the background (`run.jobs`) is one line after
+  the last run, `session-ID/jobs`: `Running · TITLE` and how long it has run,
+  ticking, or for several a count by kind such as `Running 1 subagent and 2
+  commands` and their titles. `session-ID/jobs/details` (`Details`, `Hide`)
+  then lists each with its time. While no run is going,
+  `session-ID/jobs/stop` (`Stop`) ends all of it by ending the session, and
+  says `Stopping…` until it has; the next prompt resumes the conversation.
 - A delegated task is one row, `task-ID` under the run that delegated it and
   `run-ID/task` above the result of a task run: the child's harness mark in a
   ring that turns while it works, is blush while it waits for you, red when
@@ -4838,7 +4845,7 @@ Behaviour:
   the row.
 
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
-`--scene woken` (a run the agent started),
+`--scene woken` (a run the agent started), `--scene jobs` (work still running),
 `--scene tasks` (a task in every state on claude-code and codex),
 `--scene tools` (an expanded failed command and a running one), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
@@ -4851,6 +4858,7 @@ Coverage:
 - `tests/ui.rs::transcript`
 - `crates/mikage-ui/src/component/step.rs::live`
 - `crates/mikage-ui/src/component/step.rs::plan`
+- `crates/mikage-ui/src/component/jobs.rs::title`
 - `crates/mikage-ui/src/component/tally.rs::display`
 - `crates/mikage-ui/src/component/work_kind.rs::infer`
 - `crates/mikage-ui/src/component/work_kind.rs::of`
@@ -4865,6 +4873,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::prompt`
 - `crates/mikage-ui/src/view.rs::scroll`
 - `crates/mikage-ui/src/view.rs::viewer`
+- `crates/mikage-ui/src/view.rs::queue` (stopping background work)
 - `crates/mikage-ui/src/component/transcript.rs::clip`
 - `crates/mikage-ui/src/component/plan.rs::label`
 - `crates/mikage-ui/src/component/task.rs::label`

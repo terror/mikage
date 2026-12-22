@@ -129,6 +129,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("hero", |s| detached(s, hero)),
   ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
+  ("jobs", |s| detached(s, jobs)),
   ("keybindings", |s| detached(s, keybindings)),
   ("launcher", |s| detached(s, launcher)),
   ("loading", |s| detached(s, loading)),
@@ -2483,6 +2484,54 @@ fn apply(s: &mut State, event: &Event) {
 
 fn id_at(at: i64) -> RunId {
   RunId::generate_at(at.unsigned_abs())
+}
+
+pub(crate) fn jobs(s: &mut State) {
+  woken(s);
+
+  let now = unix_ms();
+
+  let id = s
+    .model
+    .sessions()
+    .iter()
+    .find(|(_, session)| Some(session.thread) == s.thread())
+    .map(|(id, _)| *id)
+    .unwrap();
+
+  let job = |id: &str, kind, title: &str, started| Job {
+    id: id.into(),
+    kind,
+    started: Some(Timestamp::from(started)),
+    title: title.into(),
+  };
+
+  apply(
+    s,
+    &Event::SessionJobs {
+      id,
+      jobs: vec![
+        job(
+          "docs",
+          JobKind::Command,
+          "Serve the docs site",
+          now - 4 * MINUTE - 12 * SECOND,
+        ),
+        job(
+          "links",
+          JobKind::Subagent,
+          "Check every link in the notes",
+          now - 48 * SECOND,
+        ),
+        job(
+          "bench",
+          JobKind::Command,
+          "Run the benchmarks",
+          now - 2 * MINUTE - 5 * SECOND,
+        ),
+      ],
+    },
+  );
 }
 
 fn message(text: &str) -> Item {

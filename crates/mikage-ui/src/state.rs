@@ -38,6 +38,7 @@ pub(crate) struct State {
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) drop_ring: Visibility,
   pub(crate) editors: Vec<Editor>,
+  pub(crate) ending: HashSet<SessionId>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
@@ -1036,6 +1037,12 @@ impl State {
       .copied()
   }
 
+  pub(crate) fn end(&mut self, session: SessionId) {
+    if self.run(Command::EndSession { session }) {
+      self.ending.insert(session);
+    }
+  }
+
   fn end_terminal(&mut self, id: u32) -> Option<u32> {
     let drawer = self.drawer_mut()?;
 
@@ -1669,6 +1676,7 @@ impl State {
       drop_ring: Visibility::Hidden,
       editors: Editor::installed(),
       error: None,
+      ending: HashSet::new(),
       expanded: HashSet::new(),
       files: HashMap::new(),
       find: None,
@@ -2322,6 +2330,10 @@ impl State {
       self.streams.remove(id);
     }
 
+    if let Event::SessionEnded { id } = event {
+      self.ending.remove(id);
+    }
+
     let at = record
       .at
       .map(i64::from)
@@ -2488,6 +2500,10 @@ impl State {
       }
       (Command::Cancel { run } | Command::Stop { run }, Err(error)) => {
         self.stopping.remove(&run);
+        self.error = Some(error);
+      }
+      (Command::EndSession { session }, Err(error)) => {
+        self.ending.remove(&session);
         self.error = Some(error);
       }
       (Command::Diff { options, thread }, Ok(Response::Diff { files })) => {
@@ -3317,6 +3333,14 @@ impl State {
           .model
           .pending_approvals()
           .filter_map(|(id, _)| self.asked.get(&id).copied()),
+      )
+      .chain(
+        self
+          .thread()
+          .and_then(|thread| self.model.jobs(thread))
+          .into_iter()
+          .flat_map(|(_, jobs)| jobs)
+          .filter_map(|job| job.started.map(i64::from)),
       )
       .map(|start| now + 1000 - (now - start).rem_euclid(1000))
       .min()
