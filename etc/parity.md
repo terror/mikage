@@ -628,7 +628,7 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `missing` **Push hooks approval (agent PR creation)** (niche). No agent PR tool.
 - `missing` **PR merge conflicts and updating from base** (common). No PR state.
 - `done` **Stash and discard** (niche). Matches: neither app offers stash or discard; undo is rewind with files (`thread.rewind`).
-- `missing` **Git error classification** (niche). Git failures carry raw stderr or the library error in the message (`GitStatus` and `Repository*` errors, repository.rs).
+- `missing` **Git error classification** (niche). Git failures carry raw stderr or the library error in the message (`CommandStatus` and `Repository*` errors, repository.rs).
 - `n/a` **Mobile Git sheets** (common). mikage has no mobile client (AGENTS.md Map).
 
 ### Checkpoints, rewind and fork

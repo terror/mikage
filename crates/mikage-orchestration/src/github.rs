@@ -16,10 +16,10 @@ impl GitHub<'_> {
 
     match status {
       Ok(_) => Ok(()),
-      Err(Error::GitHubStatus { .. }) if host.contains("github") => {
+      Err(Error::CommandStatus { .. }) if host.contains("github") => {
         error::GitHubUnauthenticated.fail()
       }
-      Err(Error::GitHubStatus { .. }) => {
+      Err(Error::CommandStatus { .. }) => {
         error::GitHubRemote { remote, url }.fail()
       }
       Err(error) => Err(error),
@@ -72,7 +72,7 @@ impl GitHub<'_> {
 
     let output = match self.run(&["pr", "view", "--json", Self::FIELDS]).await {
       Ok(output) => output,
-      Err(Error::GitHubStatus { stderr, .. })
+      Err(Error::CommandStatus { stderr, .. })
         if stderr.starts_with("no pull requests found") =>
       {
         return Ok(None);
@@ -106,8 +106,6 @@ impl GitHub<'_> {
   }
 
   async fn run(&self, args: &[&str]) -> Result<String> {
-    let command = args.join(" ");
-
     let output = tokio::time::timeout(
       self.timeout,
       tokio::process::Command::new(self.program)
@@ -125,28 +123,16 @@ impl GitHub<'_> {
       timeout: self.timeout,
     })?;
 
-    let output = match output {
-      Ok(output) => output,
-      Err(error) if error.kind() == io::ErrorKind::NotFound => {
-        return error::GitHubMissing.fail();
-      }
-      Err(source) => {
-        return Err(source).context(error::GitHubInvoke { command: &command });
-      }
-    };
-
-    ensure! {
-      output.status.success(),
-      error::GitHubStatus {
-        command: &command,
-        stderr: String::from_utf8(output.stderr)
-          .context(error::GitHubUtf8 { command: &command })?
-          .trim_end(),
-      },
+    if let Err(error) = &output
+      && error.kind() == io::ErrorKind::NotFound
+    {
+      return error::GitHubMissing.fail();
     }
 
-    String::from_utf8(output.stdout)
-      .context(error::GitHubUtf8 { command: &command })
+    let command = format!("gh {}", args.join(" "));
+
+    String::from_utf8(command_output(&command, output)?)
+      .context(error::CommandUtf8 { command })
   }
 }
 
