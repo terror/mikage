@@ -2,7 +2,7 @@ use {
   self::{
     acp_session::AcpSession, background_task::BackgroundTask, damaged::Damaged,
     envelope::Envelope, notice::Notice, one_shot::OneShot, pending::Pending,
-    pump::Pump, throwaway::Throwaway, writer::Writer,
+    pump::Pump, throwaway::Throwaway, work::Work, writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -31,7 +31,7 @@ use {
     backtrace::Backtrace,
     collections::{BTreeMap, HashMap, VecDeque},
     fs::{self, File},
-    io, mem,
+    future, io, mem,
     pin::Pin,
     process::{ExitStatus, Stdio},
     string::FromUtf8Error,
@@ -81,6 +81,7 @@ mod pending;
 mod permission;
 mod pump;
 mod throwaway;
+mod work;
 mod writer;
 
 type Modes = Arc<Mutex<Option<v1::SessionModeState>>>;

@@ -11,25 +11,19 @@ pub(crate) struct Pump {
   pub(crate) images: bool,
   pub(crate) interrupted: Option<RunId>,
   pub(crate) modes: Modes,
-  pub(crate) notices: Vec<String>,
-  pub(crate) pending: Option<(RunId, PromptFuture)>,
   pub(crate) permissions: Permissions,
   pub(crate) preamble: Vec<String>,
   pub(crate) unprompted: bool,
-  pub(crate) woken: Option<RunId>,
+  pub(crate) work: Work,
 }
 
 impl Pump {
   const ROUNDING: f64 = 1e-9;
 
-  async fn answer(
-    pending: &mut Option<(RunId, PromptFuture)>,
-  ) -> Result<Answer> {
-    pending.as_mut().unwrap().1.as_mut().await
-  }
-
   fn answered(&mut self, result: Result<Answer>) {
-    let (run, _) = self.pending.take().unwrap();
+    let Some(run) = mem::take(&mut self.work).run() else {
+      return;
+    };
 
     let answer = result.as_ref().ok();
 
@@ -93,23 +87,15 @@ impl Pump {
   }
 
   async fn closed(&mut self) {
-    if self.pending.is_none() {
-      return;
-    }
-
     let result = tokio::select! {
       biased;
-      result = Self::answer(&mut self.pending) => result,
-      () = std::future::ready(()) => return,
+      result = self.work.answer() => result,
+      () = future::ready(()) => return,
     };
 
     if !matches!(result, Err(Error::ConnectionClosed { .. })) {
       self.answered(result);
     }
-  }
-
-  fn current(&self) -> Option<RunId> {
-    self.pending.as_ref().map(|(run, _)| *run).or(self.woken)
   }
 
   fn decline(&self) -> JoinHandle<()> {
@@ -139,14 +125,14 @@ impl Pump {
 
     self.agent.kill().await.ok();
 
-    if let Some(run) = self.current() {
+    if let Some(run) = self.work.run() {
       self.end_turn(run, TurnOutcome::session_ended());
     }
   }
 
   fn finished(&mut self, summary: String) {
-    if self.current().is_none() {
-      self.notices.push(summary);
+    if let Work::Idle { notices } = &mut self.work {
+      notices.push(summary);
     }
   }
 
@@ -157,7 +143,8 @@ impl Pump {
       return;
     }
 
-    if repeated && self.woken.take().is_some() {
+    if repeated && matches!(self.work, Work::Woken { .. }) {
+      self.work = Work::default();
       self.end_turn(run, TurnOutcome::cancelled());
       return;
     }
@@ -177,7 +164,8 @@ impl Pump {
 
   fn interrupting(&self) -> bool {
     self
-      .current()
+      .work
+      .run()
       .is_some_and(|run| self.interrupted == Some(run))
   }
 
@@ -248,10 +236,9 @@ impl Pump {
             break;
           }
         },
-        result = Self::answer(&mut self.pending),
-          if self.pending.is_some() => self.answered(result),
+        result = self.work.answer() => self.answered(result),
         Some(run) = self.controls.interrupts.recv() => self.interrupt(run),
-        turn = self.controls.turns.recv(), if self.current().is_none() => {
+        turn = self.controls.turns.recv(), if self.work.run().is_none() => {
           let Some(turn) = turn else {
             break;
           };
@@ -268,9 +255,11 @@ impl Pump {
   fn settled(&mut self, model: Option<String>) {
     let stopped = self.interrupting();
 
-    let Some(run) = self.woken.take() else {
+    let Work::Woken { run } = self.work else {
       return;
     };
+
+    self.work = Work::default();
 
     self.charge(run, model, Tokens::default());
 
@@ -309,8 +298,6 @@ impl Pump {
       }
     };
 
-    self.notices.clear();
-
     let client = self.agent.client.clone();
 
     let request = v1::PromptRequest::new(
@@ -323,8 +310,10 @@ impl Pump {
         .collect(),
     );
 
-    self.pending =
-      Some((run, Box::pin(async move { client.request(request).await })));
+    self.work = Work::Prompted {
+      answer: Box::pin(async move { client.request(request).await }),
+      run,
+    };
   }
 
   fn update(&mut self, notification: v1::SessionNotification) {
@@ -375,7 +364,7 @@ impl Pump {
       }
       update => update
         .normalize()
-        .zip(self.current())
+        .zip(self.work.run())
         .map(|(event, run)| ProviderEvent::ItemDelta { event, run }),
     };
 
@@ -385,16 +374,19 @@ impl Pump {
   }
 
   fn wake(&mut self) {
-    if !self.unprompted || self.current().is_some() {
+    let Work::Idle { notices } = &self.work else {
+      return;
+    };
+
+    if !self.unprompted {
       return;
     }
 
+    let notice = Some(notices.join("; ")).filter(|notice| !notice.is_empty());
+
     let run = RunId::generate();
 
-    self.woken = Some(run);
-
-    let notice = Some(mem::take(&mut self.notices).join("; "))
-      .filter(|notice| !notice.is_empty());
+    self.work = Work::Woken { run };
 
     self
       .events

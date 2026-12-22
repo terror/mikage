@@ -55,12 +55,10 @@ impl AcpSession {
         images,
         interrupted: None,
         modes: modes.clone(),
-        notices: Vec::new(),
-        pending: None,
         permissions: permissions.clone(),
         preamble,
         unprompted,
-        woken: None,
+        work: Work::default(),
       }
       .run()
     });
