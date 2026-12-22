@@ -375,13 +375,7 @@ pub(crate) fn attachments(s: &mut State) {
 pub(crate) fn automation_setup(s: &mut State) {
   automations(s);
 
-  let project = s
-    .model
-    .projects()
-    .iter()
-    .find(|(_, project)| project.name == "mikage")
-    .map(|(id, _)| *id)
-    .unwrap();
+  let project = named(s, "mikage").unwrap();
 
   let request = Example::Commits.text();
 
@@ -426,13 +420,7 @@ pub(crate) fn automation_thread(s: &mut State) {
 
   let now = unix_ms();
 
-  let session = s
-    .model
-    .sessions()
-    .iter()
-    .find(|(_, session)| session.thread == thread)
-    .map(|(id, _)| *id)
-    .unwrap();
+  let session = session(s, thread);
 
   let spec = AutomationSpec {
     config: BTreeMap::new(),
@@ -503,13 +491,7 @@ pub(crate) fn automation_thread(s: &mut State) {
 pub(crate) fn automations(s: &mut State) {
   let demo = populate(s);
 
-  let site = s
-    .model
-    .projects()
-    .iter()
-    .find(|(_, project)| project.name == "site")
-    .map(|(id, _)| *id)
-    .unwrap();
+  let site = named(s, "site").unwrap();
 
   for event in demo::script::automations(demo.project, site, unix_ms()) {
     apply(s, &event);
@@ -846,37 +828,17 @@ pub(crate) fn signed_out(s: &mut State) {
 pub(crate) fn slash(s: &mut State) {
   demo(s);
 
-  let (thread, session) = s
-    .model
-    .sessions()
-    .iter()
-    .map(|(id, session)| (session.thread, *id))
-    .find(|(thread, _)| {
-      s.model.threads()[thread].title == "Write release notes"
-    })
-    .unwrap();
+  let thread = titled(s, "Write release notes");
 
-  s.model
-    .apply(&Event::SessionCommands {
-      commands: [
-        ("review", "Review the current branch for bugs"),
-        ("init", "Write a CLAUDE.md for this repository"),
-        (
-          "release-notes",
-          "Draft release notes from the commits since the last tag",
-        ),
-        ("compact", "Summarize the conversation to free up context"),
-      ]
-      .into_iter()
-      .map(|(name, description)| SlashCommand {
-        description: description.into(),
-        hint: None,
-        name: name.into(),
-      })
-      .collect(),
+  let session = session(s, thread);
+
+  apply(
+    s,
+    &Event::SessionCommands {
+      commands: demo::script::commands(),
       id: session,
-    })
-    .unwrap();
+    },
+  );
 
   s.select(Selection::Thread(thread));
 
@@ -912,81 +874,50 @@ pub(crate) fn permissions(s: &mut State) {
 pub(crate) fn picker(s: &mut State) {
   let demo = populate(s);
 
-  for (harness, models) in [
-    (
-      "claude-code",
-      [
-        ("opus", "Claude Opus 5.5"),
-        ("sonnet", "Claude Sonnet 5.5"),
-        ("fable", "Claude Fable 5.2"),
-        ("haiku", "Claude Haiku 5.5"),
-        ("opus-5", "Claude Opus 5"),
-        ("sonnet-5", "Claude Sonnet 5"),
-      ]
-      .as_slice(),
-    ),
-    (
-      "codex",
-      [
-        ("gpt-6.3-astra", "GPT-6.3-Astra"),
-        ("gpt-6.2-sol", "GPT-6.2-Sol"),
-        ("gpt-6.1-terra", "GPT-6.1 Terra"),
-      ]
-      .as_slice(),
-    ),
-  ] {
+  let models = demo::script::config(
+    ("model", Category::Model, "Model"),
+    "opus",
+    &[
+      ("opus", "Claude Opus 5.5"),
+      ("sonnet", "Claude Sonnet 5.5"),
+      ("fable", "Claude Fable 5.2"),
+      ("haiku", "Claude Haiku 5.5"),
+      ("opus-5", "Claude Opus 5"),
+      ("sonnet-5", "Claude Sonnet 5"),
+    ],
+  );
+
+  let speed = demo::script::config(
+    ("speed", Category::Speed, "Speed"),
+    "standard",
+    &[("standard", "Standard"), ("fast", "Fast")],
+  );
+
+  for (harness, models) in [("claude-code", Some(models)), ("codex", None)] {
+    let harness = harness.parse::<HarnessName>().unwrap();
+
     let id = SessionId::generate();
+
+    let mut options = demo::script::options(&harness);
+
+    options.push(speed.clone());
+
+    if let Some(models) = models {
+      options[0] = models;
+    }
 
     apply(
       s,
       &Event::SessionStarted {
         capabilities: Capabilities::default(),
-        harness: harness.parse().unwrap(),
+        harness,
         id,
         native: None,
         thread: demo.bench,
       },
     );
 
-    apply(
-      s,
-      &Event::SessionConfigured {
-        id,
-        options: vec![
-          config("model", Category::Model, "Model", models[0].0, models),
-          config(
-            "effort",
-            Category::ThoughtLevel,
-            "Reasoning",
-            "high",
-            &[
-              ("low", "Low"),
-              ("medium", "Medium"),
-              ("high", "High"),
-              ("max", "Max"),
-            ],
-          ),
-          config(
-            "mode",
-            Category::Mode,
-            "Mode",
-            "default",
-            &[
-              ("default", "Always ask"),
-              ("acceptEdits", "Accept edits"),
-              ("bypassPermissions", "Full access"),
-            ],
-          ),
-          config(
-            "speed",
-            Category::Speed,
-            "Speed",
-            "standard",
-            &[("standard", "Standard"), ("fast", "Fast")],
-          ),
-        ],
-      },
-    );
+    apply(s, &Event::SessionConfigured { id, options });
   }
 
   s.select(Selection::Project(demo.project));
@@ -1025,7 +956,7 @@ pub(crate) fn pull_request(s: &mut State) {
       thread,
     },
     Event::WorktreeCommitted {
-      commit: "5f0c3e2a9b1d4c6e8f7a0b2c4d6e8f0a1b3c5d7e".into(),
+      commit: demo::script::COMMIT.into(),
       pushed: true,
       thread,
     },
@@ -1046,7 +977,7 @@ pub(crate) fn push_failed(s: &mut State) {
       thread,
     },
     Event::WorktreeCommitFailed {
-      commit: Some("5f0c3e2a9b1d4c6e8f7a0b2c4d6e8f0a1b3c5d7e".into()),
+      commit: Some(demo::script::COMMIT.into()),
       message: "fatal: unable to access 'https://github.com/example/mikage/': Could not resolve host: github.com".into(),
       thread,
     },
@@ -1342,13 +1273,8 @@ fn probed(s: &mut State) {
       s,
       &Event::HarnessProbed {
         probe: Probe {
-          account: None,
-          auth: Vec::new(),
-          message: None,
           options: demo::script::options(&harness),
-          status: ProbeStatus::Ready,
-          support: None,
-          version: None,
+          ..Probe::new(ProbeStatus::Ready)
         },
         harness,
       },
@@ -1500,13 +1426,7 @@ pub(crate) fn settled(s: &mut State) {
   sidebar(s);
 
   for title in ["Tidy error types", "Migrate blog to markdown"] {
-    let id = s
-      .model
-      .threads()
-      .iter()
-      .find(|(_, thread)| thread.title == title)
-      .map(|(id, _)| *id)
-      .unwrap();
+    let id = titled(s, title);
 
     let sessions = s
       .model
@@ -1554,22 +1474,11 @@ pub(crate) fn sidebar(s: &mut State) {
     },
   );
 
-  let titled = |s: &State, title: &str| {
-    s.model
-      .threads()
-      .iter()
-      .find(|(_, thread)| thread.title == title)
-      .map(|(id, thread)| (*id, thread.project))
-      .unwrap()
-  };
-
-  let (flaky, _) = titled(s, "Fix flaky reconnect test");
+  let flaky = titled(s, "Fix flaky reconnect test");
 
   apply(s, &Event::ThreadPinned { id: flaky });
 
-  let (_, site) = titled(s, "Fix og images");
-
-  s.fold(site);
+  s.fold(named(s, "site").unwrap());
 }
 
 pub(crate) fn sidebar_flat(s: &mut State) {
@@ -1586,13 +1495,9 @@ pub(crate) fn sidebar_scoped(s: &mut State) {
 pub(crate) fn sidebar_settled(s: &mut State) {
   demo(s);
 
-  let (tidy, project) = s
-    .model
-    .threads()
-    .iter()
-    .find(|(_, thread)| thread.title == "Tidy error types")
-    .map(|(id, thread)| (*id, thread.project))
-    .unwrap();
+  let tidy = titled(s, "Tidy error types");
+
+  let project = s.model.threads()[&tidy].project;
 
   let (open, settled) = (ThreadId::generate(), ThreadId::generate());
 
@@ -1657,6 +1562,10 @@ pub(crate) fn stress(s: &mut State) {
 pub(crate) fn stress_approval(s: &mut State) {
   let session = stress_thread(s);
 
+  let mut options = demo::script::approvals();
+
+  options[1].name = format!("Always allow {STRESS_WORD}");
+
   apply(
     s,
     &Event::ApprovalRequested {
@@ -1667,23 +1576,7 @@ pub(crate) fn stress_approval(s: &mut State) {
       },
       id: ApprovalId::generate(),
       input: false,
-      options: vec![
-        ApprovalOption {
-          id: "allow".into(),
-          kind: ApprovalOptionKind::AllowOnce,
-          name: "Allow once".into(),
-        },
-        ApprovalOption {
-          id: "always".into(),
-          kind: ApprovalOptionKind::AllowAlways,
-          name: format!("Always allow {STRESS_WORD}"),
-        },
-        ApprovalOption {
-          id: "reject".into(),
-          kind: ApprovalOptionKind::RejectOnce,
-          name: "Reject".into(),
-        },
-      ],
+      options,
       session,
       title: STRESS_COMMAND.repeat(4),
     },
@@ -1816,10 +1709,8 @@ fn stress_thread(s: &mut State) -> SessionId {
     s,
     &Event::SessionConfigured {
       id: session,
-      options: vec![config(
-        "model",
-        Category::Model,
-        "Model",
+      options: vec![demo::script::config(
+        ("model", Category::Model, "Model"),
         "long",
         &[
           (
@@ -2475,28 +2366,6 @@ pub(crate) fn terminal_split(s: &mut State) {
   s.open_terminal(Some(Split::SideBySide)).unwrap();
 }
 
-fn config(
-  id: &str,
-  category: Category,
-  name: &str,
-  current: &str,
-  values: &[(&str, &str)],
-) -> ConfigOption {
-  ConfigOption {
-    category: Some(category),
-    current: current.into(),
-    id: id.into(),
-    name: name.into(),
-    values: values
-      .iter()
-      .map(|(value, name)| ConfigValue {
-        name: (*name).into(),
-        value: (*value).into(),
-      })
-      .collect(),
-  }
-}
-
 fn apply(s: &mut State, event: &Event) {
   s.model.apply(event).unwrap();
 }
@@ -2510,13 +2379,7 @@ pub(crate) fn jobs(s: &mut State) {
 
   let now = unix_ms();
 
-  let id = s
-    .model
-    .sessions()
-    .iter()
-    .find(|(_, session)| Some(session.thread) == s.thread())
-    .map(|(id, _)| *id)
-    .unwrap();
+  let id = session(s, s.thread().unwrap());
 
   let job = |id: &str, kind, title: &str, started| Job {
     id: id.into(),
@@ -2780,23 +2643,7 @@ fn populate(s: &mut State) -> Demo {
       },
       id: ApprovalId::generate(),
       input: false,
-      options: vec![
-        ApprovalOption {
-          id: "allow".into(),
-          kind: ApprovalOptionKind::AllowOnce,
-          name: "Allow once".into(),
-        },
-        ApprovalOption {
-          id: "always".into(),
-          kind: ApprovalOptionKind::AllowAlways,
-          name: "Always allow".into(),
-        },
-        ApprovalOption {
-          id: "reject".into(),
-          kind: ApprovalOptionKind::RejectOnce,
-          name: "Reject".into(),
-        },
-      ],
+      options: demo::script::approvals(),
       session: reconnect_session,
       title: "Run cargo test -p mikage-server --test reconnect".into(),
     },
@@ -3116,6 +2963,15 @@ fn running(s: &State, session: SessionId) -> RunId {
   s.model.session_run(session).map(|(id, _)| id).unwrap()
 }
 
+fn session(s: &State, thread: ThreadId) -> SessionId {
+  s.model
+    .sessions()
+    .iter()
+    .find(|(_, session)| session.thread == thread)
+    .map(|(id, _)| *id)
+    .unwrap()
+}
+
 fn thought(text: &str) -> Item {
   Item::Thought { text: text.into() }
 }
@@ -3185,6 +3041,15 @@ fn thread_on(
   );
 
   (thread, session)
+}
+
+fn titled(s: &State, title: &str) -> ThreadId {
+  s.model
+    .threads()
+    .iter()
+    .find(|(_, thread)| thread.title == title)
+    .map(|(id, _)| *id)
+    .unwrap()
 }
 
 fn tool_call(
@@ -3274,15 +3139,6 @@ pub(crate) fn tools(s: &mut State) {
 
 pub(crate) fn triage(s: &mut State) {
   sidebar(s);
-
-  let titled = |s: &State, title: &str| {
-    s.model
-      .threads()
-      .iter()
-      .find(|(_, thread)| thread.title == title)
-      .map(|(id, _)| *id)
-      .unwrap()
-  };
 
   let now = unix_ms();
 
@@ -3406,15 +3262,9 @@ pub(crate) fn summary(s: &mut State) {
 pub(crate) fn woken(s: &mut State) {
   demo(s);
 
-  let (thread, session) = s
-    .model
-    .sessions()
-    .iter()
-    .map(|(id, session)| (session.thread, *id))
-    .find(|(thread, _)| {
-      s.model.threads()[thread].title == "Write release notes"
-    })
-    .unwrap();
+  let thread = titled(s, "Write release notes");
+
+  let session = session(s, thread);
 
   s.select(Selection::Thread(thread));
 
@@ -3492,15 +3342,9 @@ pub(crate) fn woken(s: &mut State) {
 pub(crate) fn worklog(s: &mut State) {
   demo(s);
 
-  let (thread, session) = s
-    .model
-    .sessions()
-    .iter()
-    .map(|(id, session)| (session.thread, *id))
-    .find(|(thread, _)| {
-      s.model.threads()[thread].title == "Write release notes"
-    })
-    .unwrap();
+  let thread = titled(s, "Write release notes");
+
+  let session = session(s, thread);
 
   s.select(Selection::Thread(thread));
 
