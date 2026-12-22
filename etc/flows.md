@@ -4284,6 +4284,27 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::recall`
 
+**`app.composer.type`** Type or paste from anywhere into the composer.
+
+Behaviour: when a thread or the new-thread hero is showing, no text field has
+focus and nothing is open over the page (a dialog, the palette, Settings or
+Usage, a menu, the model picker, the commit form, the sidebar sheet or a
+maximized inspector), a printable key is inserted at the composer's caret and
+the composer takes focus, so the rest of the word follows it. A paste does the
+same with the clipboard's text. Shift is allowed; keys with ⌘, ⌥ or Control
+are not redirected, and neither is a space or other blank text. Keys that
+already mean something keep their meaning: j, k and o in the Inbox, T and D
+while the inspector shows `Open a surface`, the approval keys, and everything
+typed or pasted into a focused terminal.
+
+Verify: UI script: tap the thread's header, type `foo`, read `composer`
+(`foo`).
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::type_to_focus` (a key, a paste, and the
+  Inbox keeping its keys)
+
 **`app.composer.attach`** Attach files to a prompt.
 
 Behaviour: `attach` (a paperclip at the bottom left of the card) opens the

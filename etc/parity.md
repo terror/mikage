@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
-| [Composer](#composer) | 11 | 30 | 37 | 1 | 3 | 82 |
+| [Composer](#composer) | 12 | 30 | 36 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 22 | 30 | 25 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 44 | 30 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 27 | 83 | 8 | 0 | 120 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 107 | 266 | 527 | 25 | 35 | 960 |
+| **Total** | 108 | 266 | 526 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 28 | 85 | 266 | 7 | 10 | 396 |
+| common | 29 | 85 | 265 | 7 | 10 | 396 |
 | niche | 10 | 8 | 126 | 8 | 22 | 174 |
 
 Navigation
@@ -195,7 +195,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **Live Markdown (rich text composer)** (common). The composer is a plain `text_input` (crates/mikage-ui/src/component/composer.rs).
 - `missing` **Code block language picker** (niche). No rich editor, so no code blocks.
 - `done` **Message length limit** (core). `Command::Send.text` is a `PromptText` of at most 120,000 characters (crates/mikage-protocol/src/prompt_text.rs), failing with "prompt is N characters; the limit is 120000"; `mikage-client` checks it before sending, and the app refuses to send with "Message not sent: prompt is N characters; the limit is 120000", keeping the draft (crates/mikage-ui/src/state.rs; tests `prompt_text.rs::from_str`, `state.rs::submit`; flows `run.send`, `app.composer.submit`).
-- `missing` **Type and paste to focus** (common). Printable keys with nothing focused only drive the Inbox view's j/k/o (crates/mikage-ui/src/view.rs); window paste goes only to a focused terminal (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs).
+- `done` **Type and paste to focus** (common). With no text field focused and nothing open over the page, a printable key or a paste goes into the composer of the thread or hero and focuses it; the Inbox's j, k and o, the surface launcher's T and D and a focused terminal keep their input (`view.rs::typed`, `State::compose`; flow `app.composer.type`).
 - `done` **Typing guard for approvals** (niche). The approval card sits in the transcript and the composer stays, so typing never reaches it: ↩ approves only when nothing or the card is focused, and ⌘↩ / ⌘⌫ do nothing while a text field is focused (crates/mikage-ui/src/view.rs; `app.approval`).
 - `partial` **Reply to a response** (common). `run-ID/reply` "Reply to this response" quotes the answer as a Markdown blockquote above the draft and focuses the composer (crates/mikage-ui/src/component/transcript.rs, crates/mikage-ui/src/state.rs; flow `app.transcript`). Missing: the "Replying to {excerpt}" strip with Cancel reply, and a reply reference carried by the run and linked in the timeline.
 - `missing` **Cite assistant text** (common). Assistant markdown is selectable and copyable only; no Cite action on a selection.
