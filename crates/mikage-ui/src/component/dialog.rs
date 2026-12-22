@@ -196,16 +196,5 @@ pub(crate) fn shell(
         ),
     );
 
-  el()
-    .modal_trap()
-    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-    .center()
-    .child(
-      el()
-        .key(format!("{key}-scrim"))
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(p.scrim)
-        .on_press(|s: &mut State| s.dialog = None),
-    )
-    .child(card)
+  modal::modal(theme, key, |s| s.dialog = None, card).center()
 }

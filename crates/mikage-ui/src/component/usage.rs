@@ -1202,19 +1202,7 @@ pub(crate) fn usage(
         .scroll(ScrollSpec::default()),
     );
 
-  Some(
-    el()
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-      .modal_trap()
-      .child(
-        el()
-          .key("usage-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(p.scrim)
-          .on_press(|s: &mut State| s.modal = None),
-      )
-      .child(card),
-  )
+  Some(modal::modal(theme, "usage", |s| s.modal = None, card))
 }
 
 #[cfg(test)]

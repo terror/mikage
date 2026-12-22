@@ -488,17 +488,5 @@ pub(crate) fn palette(
     .child(hairline(p.line))
     .child(footer(theme, palette.page));
 
-  Some(
-    el()
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-      .modal_trap()
-      .child(
-        el()
-          .key("palette-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(p.scrim)
-          .on_press(|s: &mut State| s.palette = None),
-      )
-      .child(card),
-  )
+  Some(modal::modal(theme, "palette", |s| s.palette = None, card))
 }
