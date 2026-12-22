@@ -27,9 +27,9 @@ use {
     ToolKind, Usage,
   },
   mikage_provider::{
-    BoxFuture, Controls, Driver, Generation, Harness, OpenSession, Opened,
-    Process, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome, Worker,
-    command_line,
+    BoxError, BoxFuture, Controls, Driver, Generation, Harness, OpenSession,
+    Opened, Process, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome,
+    Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,

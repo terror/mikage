@@ -26,8 +26,8 @@ use {
     ThreadState, Timestamp, Update, UsageTotal,
   },
   mikage_provider::{
-    BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,
-    OpenSession, Opened, TextCommand, Versions,
+    BoxError, BoxFuture, Driver, DriverKind, Generation, Harness, Instructions,
+    Mcp, OpenSession, Opened, TextCommand, Versions,
   },
   mikage_provider_acp::Acp,
   mikage_provider_pi::Pi,
