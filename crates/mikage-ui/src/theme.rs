@@ -45,7 +45,7 @@ mod tests {
     std::{fmt::Debug, str::FromStr},
   };
 
-  const TOKENS: &str = include_str!("../../../docs/design/tokens.json");
+  const TOKENS: &str = include_str!("../../../etc/design/tokens.json");
 
   fn composite(fg: u32, bg: u32) -> u32 {
     let [r, g, b, a] = fg.to_be_bytes();

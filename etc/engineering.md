@@ -28,7 +28,7 @@ them rather than replacing them:
   `unreachable_pub`), zero comments, and a fast suite: 137 tests in 1.7 s
   under nextest (about 5 s under `cargo test`), including real `mikage
   serve` end-to-end tests.
-- `docs/flows.md`: 85 flows, each with behaviour, a verify recipe and test
+- `etc/flows.md`: 85 flows, each with behaviour, a verify recipe and test
   citations (130 citations, all of which resolve today), plus a ranked Gaps
   list. This is the best artifact in the repo and the plan builds on it.
 
@@ -178,7 +178,7 @@ Rejected lints: `unwrap_used` (582 hits, nearly all in tests and on
 
 ### What exists (reuse, don't duplicate)
 
-`docs/flows.md` defines the three layers (unit with `Fixture`, e2e with
+`etc/flows.md` defines the three layers (unit with `Fixture`, e2e with
 `tests/server.rs`, UI scripts with `--script`/`--tree`) and ranks 16 gaps.
 This proposal adds no new layer. It makes the existing ones prove more.
 
@@ -267,7 +267,7 @@ Scale rigour to risk. Each workflow is a few lines in a skill, not a process.
 ### Skills (minimal)
 
 Three project skills in `.agents/skills/` (`.claude/skills` links to it), each under 60 lines, pointing at
-`AGENTS.md` and `docs/flows.md` rather than restating them:
+`AGENTS.md` and `etc/flows.md` rather than restating them:
 
 1. `verify`: given flow ids, run their Verify recipe through the fake agent
    or a UI script and report command plus output. Replaces ad hoc
@@ -329,7 +329,7 @@ Each check was broken on purpose in the worktree, run, and reverted
 | # | Broke | Without the check | Caught by |
 | --- | --- | --- | --- |
 | E1 | Added `mikage-orchestration` to `crates/mikage-ui/Cargo.toml` | `cargo check -p mikage-ui` passes | proposed `bin/layers`: exit 1 |
-| E2 | Renamed `tests/restart.rs::restart` | `cargo test` passes | proposed `bin/flows`: `docs/flows.md cites missing test \`tests/restart.rs::restart\`` |
+| E2 | Renamed `tests/restart.rs::restart` | `cargo test` passes | proposed `bin/flows`: `etc/flows.md cites missing test \`tests/restart.rs::restart\`` |
 | E3 | `if !transcript.is_empty()` → `if transcript.is_empty()` in `State::apply` (`RunFailed`), a cargo-mutants survivor | full `cargo test --workspace` passes, including `tests/restart.rs` | proposed `state.rs::failed_run_keeps_streamed_items`: `left: Transcript([])`; passes on real code |
 | E4 | `recover` stops failing running runs | — | existing `orchestrator.rs::recover` |
 | E5 | Removed `self.expire(id, "turn ended")` in `supervise` | — | existing `orchestrator.rs::expire` |
