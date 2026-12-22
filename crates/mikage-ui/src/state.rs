@@ -1329,6 +1329,41 @@ impl State {
     self.run(Command::ForkThread { run, thread });
   }
 
+  pub(crate) fn front(&self) -> Layer {
+    if self.dialog.is_some() {
+      return Layer::Dialog;
+    }
+
+    if self.palette.is_some() {
+      return Layer::Palette;
+    }
+
+    if self.modal.is_some() {
+      return Layer::Modal;
+    }
+
+    if self.narrow && self.sheet == Visibility::Shown {
+      return Layer::Sheet;
+    }
+
+    match self.popover {
+      Some(Popover::Commit { .. } | Popover::Permissions) => {
+        return Layer::Popover;
+      }
+      Some(Popover::Picker(_)) => return Layer::Picker,
+      None => {}
+    }
+
+    if self.thread().is_some()
+      && self.preferences.inspector == Visibility::Shown
+      && (self.diff.maximized || self.narrow)
+    {
+      return Layer::Inspector;
+    }
+
+    Layer::Page
+  }
+
   pub(crate) fn hero(&self) -> Option<ProjectId> {
     match self.selection {
       Selection::None => self.projects().first().copied(),

@@ -5111,7 +5111,10 @@ reopens the Diff tab; its `close-inspector` hides it. Its bar holds the
 has focus. Terminal shows the terminal drawer (starting a terminal when it has
 none) and focuses it; Diff reopens the tab. While the panel is open its bar,
 not the header, holds `toggle-terminal`, and `inspector-maximize` (`Maximize panel`, then `Restore
-panel size`) widens it over the conversation, leaving the sidebar. Dragging
+panel size`) widens it over the conversation, leaving the sidebar. While it
+covers the conversation, at full size or in a narrow window, Escape restores or
+hides it instead of stopping the run, and the keys that answer approvals and
+questions do nothing. Dragging
 `inspector-resize`, its left edge, sets its width from 360 up to 70% of the
 window, leaving the conversation at least 360 (540 by default). It fetches `diff.files` when shown, when the
 selection changes, when the thread's changes change and on
@@ -5163,6 +5166,8 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::compare`
 - `crates/mikage-ui/src/view.rs::inspector`
 - `crates/mikage-ui/src/view.rs::launcher`
+- `crates/mikage-ui/src/view.rs::layers` (keys while it covers the
+  conversation)
 - `crates/mikage-ui/src/view.rs::maximize`
 - `crates/mikage-ui/src/view.rs::resize`
 - `crates/mikage-ui/src/state.rs::resize`
