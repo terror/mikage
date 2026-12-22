@@ -443,11 +443,10 @@ impl State {
     self.automations.insert(
       id,
       Automation {
-        next,
-        paused: false,
         runs: Vec::new(),
         skipped: None,
         spec: spec.clone(),
+        state: AutomationState::Active { next },
         thread,
       },
     );
@@ -469,13 +468,11 @@ impl State {
     let automation = self.automation_mut(id)?;
 
     ensure! {
-      !automation.paused,
+      !automation.paused(),
       state_error::AutomationPaused { id },
     }
 
-    automation.next = None;
-
-    automation.paused = true;
+    automation.state = AutomationState::Paused;
 
     Ok(())
   }
@@ -488,13 +485,11 @@ impl State {
     let automation = self.automation_mut(id)?;
 
     ensure! {
-      automation.paused,
+      automation.paused(),
       state_error::AutomationNotPaused { id },
     }
 
-    automation.next = next;
-
-    automation.paused = false;
+    automation.state = AutomationState::Active { next };
 
     Ok(())
   }
@@ -507,7 +502,7 @@ impl State {
   ) -> Result<(), StateError> {
     let automation = self.automation_mut(id)?;
 
-    automation.next = next;
+    automation.reschedule(next);
 
     automation.skipped = Some(reason.into());
 
@@ -539,7 +534,7 @@ impl State {
 
     let automation = self.automation_mut(id)?;
 
-    automation.next = next;
+    automation.reschedule(next);
 
     automation.runs.push(run);
 
@@ -560,7 +555,7 @@ impl State {
 
     let automation = self.automation_mut(id)?;
 
-    automation.next = next;
+    automation.reschedule(next);
 
     automation.spec = spec.clone();
 

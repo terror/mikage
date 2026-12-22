@@ -111,13 +111,13 @@ fn entry(
 
   let schedule = words(&spec.schedule, now);
 
-  let status = if running && !automation.paused {
+  let status = if running && !automation.paused() {
     "Running now".to_owned()
   } else {
     upcoming(automation, now)
   };
 
-  let (glyph, first, second) = if automation.paused {
+  let (glyph, first, second) = if automation.paused() {
     (&glyph::PAUSE, status, schedule)
   } else {
     (&glyph::CLOCK, schedule, status)
@@ -137,7 +137,7 @@ fn entry(
   .collect::<Vec<String>>()
   .join(" · ");
 
-  let paused = automation.paused;
+  let paused = automation.paused();
 
   let verb = if paused { "Resume" } else { "Pause" };
 
@@ -182,7 +182,7 @@ fn entry(
     format!("automation-{id}"),
     glyph,
     (line::flatten(&spec.title), meta),
-    automation.paused,
+    automation.paused(),
     more,
   )
   .label(spec.title.clone());
@@ -389,12 +389,10 @@ fn templates(theme: &Theme) -> El {
 }
 
 fn upcoming(automation: &Automation, now: i64) -> String {
-  if automation.paused {
-    return "Paused".into();
-  }
-
-  let Some(next) = automation.next else {
-    return "Not scheduled".into();
+  let next = match automation.state {
+    AutomationState::Active { next: Some(next) } => next,
+    AutomationState::Active { next: None } => return "Not scheduled".into(),
+    AutomationState::Paused => return "Paused".into(),
   };
 
   let seconds = u64::try_from((i64::from(next) - now) / 1000).unwrap_or(0);
@@ -432,10 +430,8 @@ mod tests {
   #[test]
   fn upcoming() {
     #[track_caller]
-    fn case(paused: bool, next: Option<i64>, expected: &str) {
+    fn case(state: AutomationState, expected: &str) {
       let automation = Automation {
-        next: next.map(|next| Timestamp::from(1_000_000 + next * 1000)),
-        paused,
         runs: Vec::new(),
         skipped: None,
         spec: AutomationSpec {
@@ -448,17 +444,22 @@ mod tests {
           },
           title: "baz".into(),
         },
+        state,
         thread: None,
       };
 
       assert_eq!(super::upcoming(&automation, 1_000_000), expected);
     }
 
-    case(true, Some(60), "Paused");
-    case(false, None, "Not scheduled");
-    case(false, Some(59), "Next run in under a minute");
-    case(false, Some(60), "Next run in 1m");
-    case(false, Some(7200), "Next run in 2h");
+    let active = |next: Option<i64>| AutomationState::Active {
+      next: next.map(|next| Timestamp::from(1_000_000 + next * 1000)),
+    };
+
+    case(AutomationState::Paused, "Paused");
+    case(active(None), "Not scheduled");
+    case(active(Some(59)), "Next run in under a minute");
+    case(active(Some(60)), "Next run in 1m");
+    case(active(Some(7200)), "Next run in 2h");
   }
 
   #[test]

@@ -554,11 +554,10 @@ fn automation() {
   assert_eq!(
     state.automations()[&id],
     Automation {
-      next: None,
-      paused: true,
       runs: Vec::new(),
       skipped: None,
       spec: ids.spec(),
+      state: AutomationState::Paused,
       thread: None,
     },
   );
@@ -580,11 +579,12 @@ fn automation() {
   assert_eq!(
     state.automations()[&id],
     Automation {
-      next: Some(Timestamp::from(3)),
-      paused: false,
       runs: Vec::new(),
       skipped: Some("foo".into()),
       spec: ids.spec(),
+      state: AutomationState::Active {
+        next: Some(Timestamp::from(3))
+      },
       thread: None,
     },
   );
@@ -613,11 +613,12 @@ fn automation() {
   assert_eq!(
     state.automations()[&id],
     Automation {
-      next: Some(Timestamp::from(5)),
-      paused: false,
       runs: vec![ids.run],
       skipped: None,
       spec: ids.spec(),
+      state: AutomationState::Active {
+        next: Some(Timestamp::from(5))
+      },
       thread: Some(ids.thread),
     },
   );

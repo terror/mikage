@@ -26,9 +26,9 @@ impl AutomationFilter {
 
   pub(crate) fn keep(self, automation: &Automation) -> bool {
     match self {
-      Self::Active => !automation.paused,
+      Self::Active => !automation.paused(),
       Self::All => true,
-      Self::Paused => automation.paused,
+      Self::Paused => automation.paused(),
     }
   }
 

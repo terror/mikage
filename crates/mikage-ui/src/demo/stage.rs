@@ -1217,7 +1217,7 @@ impl Stage {
       .spec
       .schedule
       .next(Timestamp::from(now), &Utc)
-      .filter(|_| !automation.paused);
+      .filter(|_| !automation.paused());
 
     let thread = self.home(id, now)?;
 
