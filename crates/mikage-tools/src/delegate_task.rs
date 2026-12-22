@@ -129,8 +129,7 @@ impl TypedTool for DelegateTask {
     Ok(Output {
       next: (!finished).then(|| Self::NEXT.into()),
       result: delegated
-        .outcome
-        .as_ref()
+        .outcome()
         .and_then(TaskOutcome::text)
         .filter(|_| finished)
         .map(str::to_owned),
@@ -176,7 +175,7 @@ mod tests {
 
     assert_eq!(state.tasks().len(), 1);
 
-    assert_eq!(state.tasks().values().next().unwrap().wake, None);
+    assert_eq!(state.tasks().values().next().unwrap().wake(), None);
 
     assert_eq!(
       first,

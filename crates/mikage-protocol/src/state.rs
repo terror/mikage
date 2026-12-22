@@ -201,7 +201,13 @@ impl State {
         run,
         summary,
       } => self.steps_summarized(*first, *run, summary)?,
-      Event::TaskAcknowledged { id } => self.task_mut(*id)?.acknowledged = true,
+      Event::TaskAcknowledged { id } => {
+        if let TaskState::Ended { delivery, .. } =
+          &mut self.task_mut(*id)?.state
+        {
+          *delivery = Delivery::Acknowledged;
+        }
+      }
       Event::TaskCreated {
         child,
         id,
@@ -1399,14 +1405,12 @@ impl State {
     self.tasks.insert(
       id,
       Task {
-        acknowledged: false,
         child,
-        outcome: None,
         parent,
         parent_run,
         run,
+        state: TaskState::Running,
         title: title.into(),
-        wake: None,
       },
     );
 
@@ -1422,13 +1426,15 @@ impl State {
     let task = self.task_mut(id)?;
 
     ensure! {
-      task.outcome.is_none(),
+      task.state == TaskState::Running,
       state_error::TaskFinished { id },
     }
 
-    task.outcome = Some(outcome.clone());
-
-    task.wake = wake;
+    task.state = TaskState::Ended {
+      delivery: wake
+        .map_or(Delivery::Undelivered, |run| Delivery::Queued { run }),
+      outcome: outcome.clone(),
+    };
 
     Ok(())
   }

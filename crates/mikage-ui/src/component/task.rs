@@ -5,7 +5,7 @@ const LOGO: f32 = 12.0;
 const MARK: f32 = 20.0;
 
 fn label(s: &State, task: &Task) -> (Status, &'static str) {
-  match task.outcome {
+  match task.outcome() {
     Some(TaskOutcome::Cancelled) => (Status::Stopped, "Cancelled"),
     Some(TaskOutcome::Completed { .. }) => (Status::Idle, "Done"),
     Some(TaskOutcome::Failed { .. }) => (Status::Failed, "Failed"),
@@ -105,8 +105,7 @@ fn mark(s: &State, theme: &Theme, thread: ThreadId, status: Status) -> El {
 
 pub(crate) fn body(task: &Task) -> &str {
   task
-    .outcome
-    .as_ref()
+    .outcome()
     .and_then(TaskOutcome::text)
     .unwrap_or_default()
 }
@@ -194,45 +193,54 @@ pub(crate) fn tasks(s: &State, theme: &Theme, run: RunId, now: i64) -> Vec<El> {
 
 #[cfg(test)]
 mod tests {
-  use super::*;
+  use {
+    super::*,
+    mikage_protocol::{Delivery, TaskState},
+  };
 
   #[test]
   fn label() {
     #[track_caller]
-    fn case(outcome: Option<TaskOutcome>, expected: (Status, &str)) {
+    fn case(state: TaskState, expected: (Status, &str)) {
       let s = State::new();
 
       assert_eq!(
         super::label(
           &s,
           &Task {
-            acknowledged: false,
             child: ThreadId::generate(),
-            outcome,
             parent: ThreadId::generate(),
             parent_run: None,
             run: RunId::generate(),
+            state,
             title: "foo".into(),
-            wake: None,
           },
         ),
         expected,
       );
     }
 
-    case(Some(TaskOutcome::Cancelled), (Status::Stopped, "Cancelled"));
+    let ended = |outcome| TaskState::Ended {
+      delivery: Delivery::Undelivered,
+      outcome,
+    };
+
     case(
-      Some(TaskOutcome::Completed {
+      ended(TaskOutcome::Cancelled),
+      (Status::Stopped, "Cancelled"),
+    );
+    case(
+      ended(TaskOutcome::Completed {
         result: "foo".into(),
       }),
       (Status::Idle, "Done"),
     );
     case(
-      Some(TaskOutcome::Failed {
+      ended(TaskOutcome::Failed {
         message: "foo".into(),
       }),
       (Status::Failed, "Failed"),
     );
-    case(None, (Status::Working, "Working"));
+    case(TaskState::Running, (Status::Working, "Working"));
   }
 }
