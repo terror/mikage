@@ -65,15 +65,9 @@ fn days(
     .gap(space::SPACE_3)
     .center_y()
     .child(
-      row()
+      field::field(theme)
         .w(88.0)
-        .h(32.0)
-        .px(space::SPACE_2_5)
         .gap(space::SPACE_1_5)
-        .center_y()
-        .radius(radius::MD)
-        .fill(p.fill_hover)
-        .focus_within_ring(0.5, -0.5, p.focus)
         .on_focus_within_change(
           move |s: &mut State, focused: bool, _: &mut Tx| {
             if !focused {
@@ -83,6 +77,7 @@ fn days(
         )
         .child(
           text_input(&edit, typography::UI)
+            .single_line()
             .key("delete-inactive-days")
             .label("Days")
             .color(p.ink)
