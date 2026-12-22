@@ -2,7 +2,7 @@ use {
   super::*,
   mikage_protocol::{Capabilities, CommitState},
   mikage_provider::{BoxFuture, TurnInput},
-  std::collections::VecDeque,
+  std::{collections::VecDeque, ops::Range},
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -154,6 +154,12 @@ impl Foo {
           run: agent.current.unwrap_or_else(RunId::generate),
         })
         .ok();
+    }
+  }
+
+  fn die(&self) {
+    for agent in self.0.lock().unwrap().open.values_mut() {
+      agent.end(TurnOutcome::cancelled());
     }
   }
 
@@ -347,16 +353,16 @@ impl Session for Bar {
 
 struct Round {
   agents: Foo,
-  child: ThreadId,
+  crash: usize,
   fixture: Fixture,
-  other: ThreadId,
-  parent: ThreadId,
+  random: Random,
   seed: u64,
   steps: Vec<(ThreadId, Step)>,
+  threads: [ThreadId; 3],
 }
 
 impl Round {
-  const SEEDS: [u64; 6] = [1, 2, 14, 18, 21, 38];
+  const SEEDS: [u64; 6] = [14, 38, 104, 129, 131, 135];
 
   const STEPS: usize = 20;
 
@@ -437,20 +443,79 @@ impl Round {
     }
   }
 
+  fn block_on<T>(future: impl Future<Output = T>) -> T {
+    tokio::runtime::Builder::new_current_thread()
+      .enable_all()
+      .build()
+      .unwrap()
+      .block_on(future)
+  }
+
+  async fn finish(&mut self, steps: Range<usize>) {
+    let commands = self.play(steps).await;
+
+    let orchestrator = &self.fixture.orchestrator;
+
+    self.agents.free(true);
+
+    tokio::time::timeout(Duration::from_secs(5), commands.join_all())
+      .await
+      .expect("a command never answered");
+
+    for thread in self.threads {
+      if orchestrator.log().thread(thread).unwrap().paused() {
+        orchestrator.resume(CommandId::generate(), thread).unwrap();
+      }
+
+      if !orchestrator.log().thread(thread).unwrap().is_open() {
+        orchestrator
+          .reopen_thread(CommandId::generate(), thread)
+          .unwrap();
+      }
+    }
+
+    let state = self.settled().await;
+
+    for thread in self.threads {
+      assert_eq!(
+        state.threads()[&thread].worktree_state,
+        WorktreeState::Ready,
+      );
+    }
+
+    for run in state.runs().values() {
+      if let RunState::Failed { message } = &run.state {
+        assert!(
+          ["server restarted", "session ended"].contains(&message.as_str()),
+          "{message}",
+        );
+      }
+    }
+
+    assert_eq!(
+      Checkout::new(&self.fixture.repository).git(&[
+        "log",
+        "--branches",
+        "--format=%H",
+        "--",
+        "half-*",
+      ]),
+      "",
+    );
+  }
+
+  fn harnesses() -> Vec<Harness> {
+    vec![Harness {
+      text: None,
+      ..Fixture::harness("foo", &[])
+    }]
+  }
+
   async fn new(seed: u64) -> Self {
     let agents = Foo::default();
 
-    let fixture = Fixture::open(
-      agents.clone(),
-      vec![Harness {
-        text: None,
-        ..Fixture::harness("foo", &[])
-      }],
-      Timing {
-        backoff: Duration::from_millis(1),
-        ..Timing::default()
-      },
-    );
+    let fixture =
+      Fixture::open(agents.clone(), Self::harnesses(), Self::timing());
 
     Checkout::new(&fixture.repository).identify();
 
@@ -475,6 +540,8 @@ impl Round {
       })
       .unwrap();
 
+    let threads = [parent, child, other];
+
     let mut random = Random::new(seed);
 
     let weighted = Step::ALL
@@ -483,93 +550,122 @@ impl Round {
       .collect::<Vec<Step>>();
 
     let steps = (0..Self::STEPS)
-      .map(|_| (random.pick(&[parent, child, other]), random.pick(&weighted)))
+      .map(|_| (random.pick(&threads), random.pick(&weighted)))
       .collect::<Vec<(ThreadId, Step)>>();
 
-    Self {
+    let crash = random.pick(&[4, 8, 12, 16]);
+
+    let round = Self {
       agents,
-      child,
+      crash,
       fixture,
-      other,
-      parent,
+      random: Random::new(!seed),
       seed,
       steps,
-    }
+      threads,
+    };
+
+    round.settled().await;
+
+    round
   }
 
-  async fn run(&self) {
-    let orchestrator = &self.fixture.orchestrator;
-
-    self.settled().await;
-
-    let mut random = Random::new(!self.seed);
-
+  async fn play(&mut self, steps: Range<usize>) -> JoinSet<()> {
     let mut commands = JoinSet::new();
 
-    for (thread, step) in &self.steps {
+    for (thread, step) in &self.steps[steps] {
       commands.spawn(Self::apply(
-        orchestrator.clone(),
+        self.fixture.orchestrator.clone(),
         self.agents.clone(),
         *thread,
         *step,
-        *thread == self.other,
+        *thread == self.threads[2],
       ));
 
-      for _ in 0..random.pick(&[0, 1, 4, 64, 1024]) {
+      for _ in 0..self.random.pick(&[0, 1, 4, 64, 1024]) {
         tokio::task::yield_now().await;
       }
-    }
 
-    self.agents.free(true);
-
-    tokio::time::timeout(Duration::from_secs(5), commands.join_all())
-      .await
-      .expect("a command never answered");
-
-    for thread in self.threads() {
-      if orchestrator.log().thread(thread).unwrap().paused() {
-        orchestrator.resume(CommandId::generate(), thread).unwrap();
-      }
-
-      if !orchestrator.log().thread(thread).unwrap().is_open() {
-        orchestrator
-          .reopen_thread(CommandId::generate(), thread)
-          .unwrap();
+      while let Some(command) = commands.try_join_next() {
+        command.unwrap();
       }
     }
 
-    let state = self.settled().await;
+    commands
+  }
 
-    for thread in self.threads() {
+  fn restart(&mut self) {
+    let before = self.fixture.state();
+
+    self.agents.die();
+
+    self.agents = Foo::default();
+
+    self.fixture.restart(
+      self.agents.clone(),
+      Self::harnesses(),
+      Self::timing(),
+    );
+
+    let after = self.fixture.state();
+
+    for (id, run) in before.runs() {
+      let expected = if run.state == RunState::Running {
+        RunState::Failed {
+          message: "server restarted".into(),
+        }
+      } else {
+        run.state.clone()
+      };
+
+      assert_eq!(after.runs()[id].state, expected, "run `{id}`");
+    }
+
+    for (id, thread) in before.threads() {
+      let restarted = &after.threads()[id];
+
       assert_eq!(
-        state.threads()[&thread].worktree_state,
-        WorktreeState::Ready,
+        (&restarted.commit, &restarted.worktree_state),
+        (&thread.commit, &thread.worktree_state),
+        "thread `{id}`",
       );
     }
 
-    for run in state.runs().values() {
-      if let RunState::Failed { message } = &run.state {
-        assert_eq!(message, "session ended");
-      }
-    }
+    assert_eq!(after.pending_approvals().count(), 0);
 
-    assert_eq!(
-      Checkout::new(&self.fixture.repository).git(&[
-        "log",
-        "--branches",
-        "--format=%H",
-        "--",
-        "half-*",
-      ]),
-      "",
+    assert!(
+      after
+        .sessions()
+        .values()
+        .all(|session| session.state == SessionState::Ended)
     );
+  }
+
+  fn run(seed: u64) {
+    let mut round = Self::block_on(async {
+      let mut round = Self::new(seed).await;
+
+      let steps = 0..round.crash;
+
+      drop(round.play(steps).await);
+
+      round
+    });
+
+    Self::block_on(async {
+      round.restart();
+
+      let steps = round.crash..Self::STEPS;
+
+      round.finish(steps).await;
+    });
   }
 
   async fn settled(&self) -> State {
     self
       .fixture
       .wait(|state| {
-        self.threads().iter().all(|thread| {
+        self.threads.iter().all(|thread| {
           let current = &state.threads()[thread];
 
           !current.worktree_state.pending()
@@ -583,8 +679,11 @@ impl Round {
       .await
   }
 
-  fn threads(&self) -> [ThreadId; 3] {
-    [self.parent, self.child, self.other]
+  fn timing() -> Timing {
+    Timing {
+      backoff: Duration::from_millis(1),
+      ..Timing::default()
+    }
   }
 }
 
@@ -602,19 +701,15 @@ impl Drop for Round {
   }
 }
 
-#[tokio::test]
-async fn interleavings() {
-  let mut rounds = JoinSet::new();
-
-  for seed in Round::SEEDS {
-    rounds.spawn(async move { Round::new(seed).await.run().await });
-  }
-
-  let mut failed = 0;
-
-  while let Some(round) = rounds.join_next().await {
-    failed += usize::from(round.is_err());
-  }
+#[test]
+fn interleavings() {
+  let failed = std::thread::scope(|scope| {
+    Round::SEEDS
+      .map(|seed| scope.spawn(move || Round::run(seed)))
+      .into_iter()
+      .filter_map(|round| round.join().err())
+      .count()
+  });
 
   assert_eq!(failed, 0, "rounds failed");
 }
