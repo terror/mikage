@@ -2224,183 +2224,104 @@ mod tests {
   #[test]
   fn new_thread() {
     #[track_caller]
-    fn case(c: char, alt: bool, shift: bool) {
-      let mut state = State::new();
+    fn case(shift: bool) {
+      let mut app = TestApp::scene(scene::demo);
 
-      scene::demo(&mut state);
-
-      let mut runtime = runtime(state);
-
-      runtime.hooks.on_key_capture = Some(super::key);
-
-      for (key, mods) in [
-        (
-          Key::Command(c),
+      app
+        .takes(
+          Key::Command('n'),
           Mods {
-            alt,
             cmd: true,
             shift,
             ..Mods::default()
           },
-        ),
-        (Key::Text("foo".into()), Mods::default()),
-      ] {
-        runtime.key(KeyEvent { key, mods });
-        runtime.frame(1.0 / 60.0);
-      }
+        )
+        .types(Key::Text("foo".into()), Mods::default());
 
-      assert_eq!(runtime.state.thread(), None);
+      assert_eq!(app.state().thread(), None);
 
-      assert_eq!(runtime.state.composed().text.text, "foo");
+      assert_eq!(app.state().composed().text.text, "foo");
     }
 
-    case('n', false, false);
-    case('n', false, true);
+    case(false);
+
+    case(true);
   }
 
   #[test]
   fn new_scratch_thread() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::demo);
 
-    scene::demo(&mut state);
+    let project = app.project("site");
 
-    let requests = state::tests::recorded(&mut state);
+    app
+      .takes(
+        Key::Command('n'),
+        Mods {
+          alt: true,
+          cmd: true,
+          ..Mods::default()
+        },
+      )
+      .requests([Request::Scratch { select: true }])
+      .message(Message::Select(Selection::Project(project)))
+      .requests([Request::Command(Command::Branches { project })])
+      .types(Key::Text("foo".into()), Mods::default());
 
-    let mut runtime = runtime(state);
-
-    runtime.hooks.on_key_capture = Some(super::key);
-
-    runtime.key(KeyEvent {
-      key: Key::Command('n'),
-      mods: Mods {
-        alt: true,
-        cmd: true,
-        ..Mods::default()
-      },
-    });
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Scratch { select: true }],
-    );
-
-    let project = *runtime.state.model.projects().keys().next().unwrap();
-
-    runtime
-      .state
-      .sender
-      .send(Message::Select(Selection::Project(project)))
-      .unwrap();
-
-    runtime.update(|s, tx| {
-      s.poll(0.0, tx);
-    });
-
-    runtime.frame(1.0 / 60.0);
-
-    runtime.key(KeyEvent {
-      key: Key::Text("foo".into()),
-      mods: Mods::default(),
-    });
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.state.composed().text.text, "foo");
+    assert_eq!(app.state().composed().text.text, "foo");
   }
 
   #[test]
   fn open_project() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::demo);
 
-    scene::demo(&mut state);
+    let project = app.project("site");
 
-    let project = *state.model.projects().keys().next().unwrap();
-
-    state
-      .sender
-      .send(Message::Reply {
+    app
+      .message(Message::Reply {
         command: Command::OpenProject {
           root: "/foo".into(),
         },
         result: Ok(Response::ProjectOpened { project }),
       })
-      .unwrap();
+      .requests([Request::Command(Command::Branches { project })])
+      .types(Key::Text("foo".into()), Mods::default());
 
-    let mut runtime = runtime(state);
-
-    runtime.update(|s, tx| {
-      s.poll(0.0, tx);
-    });
-
-    runtime.frame(1.0 / 60.0);
-
-    runtime.key(KeyEvent {
-      key: Key::Text("foo".into()),
-      mods: Mods::default(),
-    });
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.state.composed().text.text, "foo");
+    assert_eq!(app.state().composed().text.text, "foo");
   }
 
   #[test]
   fn slash() {
     #[track_caller]
     fn case(completion: Key) {
-      let mut state = State::new();
+      let mut app = TestApp::scene(scene::slash);
 
-      scene::slash(&mut state);
+      app
+        .press("composer")
+        .types(completion, Mods::default())
+        .types(Key::Text("foo".into()), Mods::default());
 
-      let mut runtime = runtime(state);
-
-      runtime.hooks.on_key_capture = Some(super::key);
-
-      press(&mut runtime, "composer");
-
-      for key in [completion, Key::Text("foo".into())] {
-        runtime.key(KeyEvent {
-          key,
-          mods: Mods::default(),
-        });
-        runtime.frame(1.0 / 60.0);
-      }
-
-      assert_eq!(runtime.state.composed().text.text, "/review foo");
+      assert_eq!(app.state().composed().text.text, "/review foo");
     }
 
     case(Key::Enter);
+
     case(Key::Tab);
   }
 
   #[test]
   fn slash_files_refused() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+      s.composed_mut().text = TextEdit::new("@");
+    });
 
-    scene::demo(&mut state);
+    let (project, thread) = app.state().scope().unwrap();
 
-    state.composed_mut().text = TextEdit::new("@");
-
-    let (project, thread) = state.scope().unwrap();
-
-    state.receive(
-      Message::Reply {
-        command: Command::Files { project, thread },
-        result: Err("foo".into()),
-      },
-      0,
-    );
-
-    let runtime = runtime(state);
-
-    assert!(
-      runtime
-        .elements()
-        .into_iter()
-        .any(|element| element.text.as_deref() == Some("Could not list files."))
-    );
+    app
+      .reply(Command::Files { project, thread }, Err("foo".into()))
+      .error("foo")
+      .says("Could not list files.");
   }
 
   #[test]
@@ -2412,39 +2333,28 @@ mod tests {
       steer: bool,
       expected: fn(&State) -> Vec<Request>,
     ) {
-      let mut state = State::new();
+      let mut app = TestApp::scene(|s| {
+        scene(s);
+        s.preferences.follow_up = FollowUp::Queue;
+      });
 
-      scene(&mut state);
+      let target = target(app.state());
 
-      state.preferences.follow_up = FollowUp::Queue;
+      let expected = expected(app.state());
 
-      let requests = state::tests::recorded(&mut state);
-
-      let target = target(&state);
-
-      let expected = expected(&state);
-
-      let mut runtime = runtime(state);
-
-      runtime.hooks.on_key_capture = Some(super::key);
-
-      press(&mut runtime, &target);
-
-      runtime.frame(1.0 / 60.0);
+      app.press(target);
 
       if steer {
-        runtime.key(KeyEvent {
-          key: Key::Enter,
-          mods: Mods {
+        app.types(
+          Key::Enter,
+          Mods {
             cmd: true,
             ..Mods::default()
           },
-        });
-
-        runtime.frame(1.0 / 60.0);
+        );
       }
 
-      assert_eq!(*requests.lock().unwrap(), expected);
+      app.requests(expected);
     }
 
     fn first(s: &State) -> RunId {
@@ -2566,48 +2476,30 @@ mod tests {
       composer: &str,
       sent: Option<bool>,
     ) {
-      let mut state = State::new();
+      let mut app = TestApp::scene(|s| {
+        scene(s);
+        s.composed_mut().text = TextEdit::default();
+        s.preferences.send_key = send_key;
+        s.preferences.follow_up = follow_up;
+      });
 
-      scene(&mut state);
-
-      state.composed_mut().text = TextEdit::default();
-
-      state.preferences.send_key = send_key;
-
-      state.preferences.follow_up = follow_up;
-
-      let requests = state::tests::recorded(&mut state);
-
-      let expected = sent
-        .map(|interrupt| {
-          Request::Command(Command::Send {
-            attachments: Vec::new(),
-            harness: Some(state.active()),
-            interrupt,
-            text: "foo".parse().unwrap(),
-            thread: state.thread().unwrap(),
-          })
+      let expected = sent.map(|interrupt| {
+        Request::Command(Command::Send {
+          attachments: Vec::new(),
+          harness: Some(app.state().active()),
+          interrupt,
+          text: "foo".parse().unwrap(),
+          thread: app.state().thread().unwrap(),
         })
-        .into_iter()
-        .collect::<Vec<Request>>();
+      });
 
-      let mut runtime = runtime(state);
+      app
+        .press("composer")
+        .types(Key::Text("foo".into()), Mods::default())
+        .types(Key::Enter, mods)
+        .requests(expected);
 
-      runtime.hooks.on_key_capture = Some(super::key);
-
-      press(&mut runtime, "composer");
-
-      for (key, mods) in [
-        (Key::Text("foo".into()), Mods::default()),
-        (Key::Enter, mods),
-      ] {
-        runtime.key(KeyEvent { key, mods });
-        runtime.frame(1.0 / 60.0);
-      }
-
-      assert_eq!(runtime.state.composed().text.text, composer);
-
-      assert_eq!(*requests.lock().unwrap(), expected);
+      assert_eq!(app.state().composed().text.text, composer);
     }
 
     let cmd = Mods {
@@ -2663,118 +2555,69 @@ mod tests {
 
   #[test]
   fn steer() {
-    #[track_caller]
-    fn case(paused: bool) {
-      let mut state = State::new();
+    let run = RunId::generate();
 
-      scene::queued(&mut state);
+    let mut app = TestApp::scene(scene::queued);
 
-      let run = RunId::generate();
+    let thread = app.state().thread().unwrap();
 
-      let thread = state.thread().unwrap();
-
-      state
-        .model
-        .apply(&Event::RunQueued {
-          attachments: Vec::new(),
-          id: run,
-          origin: Origin::User,
-          prompt: "foo".into(),
-          steer: true,
-          thread,
-        })
-        .unwrap();
-
-      if paused {
-        state.model.apply(&Event::QueuePaused { thread }).unwrap();
-      }
-
-      let runtime = runtime(state);
-
-      assert_eq!(
-        runtime.find(&format!("run-{run}/waiting")).is_some(),
-        !paused
-      );
-
-      assert_eq!(runtime.find(&format!("queued-{run}")).is_some(), paused);
-    }
-
-    case(false);
-    case(true);
+    app
+      .event(Event::RunQueued {
+        attachments: Vec::new(),
+        id: run,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: true,
+        thread,
+      })
+      .shown(&format!("run-{run}/waiting"))
+      .absent(&format!("queued-{run}"))
+      .event(Event::QueuePaused { thread })
+      .absent(&format!("run-{run}/waiting"))
+      .shown(&format!("queued-{run}"));
   }
 
   #[test]
   fn narrow() {
-    let mut state = State::new();
+    let mut app = TestApp::sized((393.0, 852.0), scene::demo);
 
-    scene::demo(&mut state);
+    let thread = app.state().recent(Shelf::Active)[1].0;
 
-    let thread = state.recent(Shelf::Active)[1].0;
+    app.absent("sidebar").press("show-sidebar");
 
-    let mut runtime = Runtime::new(
-      state,
-      view,
-      (393.0, 852.0),
-      Env {
-        scale: 2.0,
-        system_dark: true,
-      },
-    );
+    assert_eq!(app.state().frame.sheet(), Visibility::Shown);
 
-    runtime.frame(0.0);
+    app.tap(388.0, 400.0);
 
-    assert_eq!(runtime.find("sidebar"), None);
+    assert_eq!(app.state().frame.sheet(), Visibility::Hidden);
 
-    press(&mut runtime, "show-sidebar");
+    let (run, _) = app.state().model.last_run(thread).unwrap();
 
-    assert_eq!(runtime.state.frame.sheet(), Visibility::Shown);
-
-    runtime.pointer_down(388.0, 400.0);
-
-    runtime.pointer_up(388.0, 400.0);
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.state.frame.sheet(), Visibility::Hidden);
-
-    press(&mut runtime, "show-sidebar");
-
-    press(&mut runtime, &format!("thread-{thread}"));
+    app
+      .press("show-sidebar")
+      .press(format!("thread-{thread}"))
+      .requests([Request::Command(Command::ViewThread { run, thread })]);
 
     assert_eq!(
-      (runtime.state.frame.sheet(), runtime.state.selection),
+      (app.state().frame.sheet(), app.state().selection),
       (Visibility::Hidden, Selection::Thread(thread)),
     );
 
-    Action::ToggleSidebar.perform(
-      runtime.state.thread(),
-      &mut runtime.state,
-      &mut Tx::default(),
-    );
+    app.command('b');
 
-    assert_eq!(runtime.state.frame.sheet(), Visibility::Shown);
+    assert_eq!(app.state().frame.sheet(), Visibility::Shown);
 
-    assert_eq!(runtime.state.preferences.sidebar, Visibility::Shown);
+    assert_eq!(app.state().preferences.sidebar, Visibility::Shown);
   }
 
   #[test]
   fn sheet_closes_when_the_window_widens() {
     let at = |state: State, width: f32| {
-      let mut runtime = Runtime::new(
-        state,
-        view,
-        (width, 852.0),
-        Env {
-          scale: 2.0,
-          system_dark: true,
-        },
-      );
+      let mut app = TestApp::sized((width, 852.0), |s| *s = state);
 
-      runtime.frame(0.0);
+      app.frame();
 
-      runtime.frame(1.0 / 60.0);
-
-      runtime.state
+      mem::replace(&mut app.runtime.state, State::new())
     };
 
     let mut state = State::new();
@@ -2794,19 +2637,16 @@ mod tests {
 
   #[test]
   fn select_thread() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+      s.selection = Selection::None;
+    });
 
-    scene::demo(&mut state);
+    let thread = app.state().recent(Shelf::Active)[0].0;
 
-    let thread = state.recent(Shelf::Active)[0].0;
+    app.press(format!("thread-{thread}"));
 
-    state.selection = Selection::None;
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, &format!("thread-{thread}"));
-
-    assert_eq!(runtime.state.selection, Selection::Thread(thread));
+    assert_eq!(app.state().selection, Selection::Thread(thread));
   }
 
   #[test]
