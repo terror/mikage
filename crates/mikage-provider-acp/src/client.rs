@@ -2,8 +2,7 @@ use super::*;
 
 #[derive(Clone)]
 pub struct Client {
-  next_id: Arc<AtomicI64>,
-  pending: Pending,
+  pending: Pending<Response<Value>>,
   writer: Writer,
 }
 
@@ -15,8 +14,7 @@ impl Client {
     let (sender, receiver) = mpsc::unbounded_channel();
 
     let client = Self {
-      next_id: Arc::new(AtomicI64::new(0)),
-      pending: Pending::new(),
+      pending: Pending::default(),
       writer: Writer::new(writer),
     };
 
@@ -164,11 +162,9 @@ impl Client {
   }
 
   pub async fn request<M: Method>(&self, params: M) -> Result<M::Response> {
-    let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-
-    let receiver = self
+    let (id, receiver) = self
       .pending
-      .register(id)
+      .register()
       .context(error::ConnectionClosed { method: M::NAME })?;
 
     let request = Request {

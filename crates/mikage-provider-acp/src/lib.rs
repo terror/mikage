@@ -1,8 +1,8 @@
 use {
   self::{
     acp_session::AcpSession, background_task::BackgroundTask, damaged::Damaged,
-    envelope::Envelope, notice::Notice, one_shot::OneShot, pending::Pending,
-    pump::Pump, throwaway::Throwaway, work::Work, writer::Writer,
+    envelope::Envelope, notice::Notice, one_shot::OneShot, pump::Pump,
+    throwaway::Throwaway, work::Work, writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -18,9 +18,9 @@ use {
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
-    Instructions, Mcp, OpenSession, Opened, Process, ProviderEvent, Requests,
-    Resume, Session, TextCommand, Turn, TurnInput, TurnOutcome, Turns, Worker,
-    command_line,
+    Instructions, Mcp, OpenSession, Opened, Pending, Process, ProviderEvent,
+    Requests, Resume, Session, TextCommand, Turn, TurnInput, TurnOutcome,
+    Turns, Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -30,23 +30,20 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, VecDeque},
     fs::{self, File},
     future, io, mem,
     pin::Pin,
     process::{ExitStatus, Stdio},
     string::FromUtf8Error,
-    sync::{
-      Arc, Mutex,
-      atomic::{AtomicI64, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::Duration,
   },
   tempfile::TempDir,
   tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     process::Command,
-    sync::{mpsc, oneshot},
+    sync::mpsc,
     task::JoinHandle,
   },
 };
@@ -78,7 +75,6 @@ mod normalize;
 mod notice;
 mod notification;
 mod one_shot;
-mod pending;
 mod permission;
 mod pump;
 mod throwaway;
