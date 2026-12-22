@@ -7,7 +7,7 @@ pub(crate) struct Pump {
   pub(crate) dialogs: Dialogs,
   pub(crate) events: mpsc::UnboundedSender<ProviderEvent>,
   pub(crate) history: Option<String>,
-  pub(crate) interrupted: Option<RunId>,
+  pub(crate) interrupted: HashSet<RunId>,
   pub(crate) last: TurnOutcome,
   pub(crate) records: mpsc::UnboundedReceiver<Record>,
   pub(crate) rpc: Arc<Rpc>,
@@ -37,6 +37,18 @@ impl Pump {
     if let Some(run) = self.current.take() {
       self.end_turn(run, outcome);
     }
+  }
+
+  fn decline(&self) -> JoinHandle<()> {
+    let dialogs = mem::take(&mut *self.dialogs.lock().unwrap());
+
+    let rpc = self.rpc.clone();
+
+    tokio::spawn(async move {
+      for (id, _) in dialogs.into_values() {
+        rpc.send(ExtensionUiResponse::declined(id)).await.ok();
+      }
+    })
   }
 
   fn dialog(
@@ -86,6 +98,19 @@ impl Pump {
       DialogMethod::Unknown => return,
     };
 
+    if self
+      .current
+      .is_none_or(|run| self.interrupted.contains(&run))
+    {
+      let rpc = self.rpc.clone();
+
+      tokio::spawn(async move {
+        rpc.send(ExtensionUiResponse::declined(id)).await.ok();
+      });
+
+      return;
+    }
+
     let request = ApprovalId::generate();
 
     self.dialogs.lock().unwrap().insert(request, (id, dialog));
@@ -102,19 +127,23 @@ impl Pump {
       .ok();
   }
 
-  fn end_turn(&self, run: RunId, outcome: TurnOutcome) {
+  fn end_turn(&mut self, run: RunId, outcome: TurnOutcome) {
+    self.decline();
+
+    self.interrupted.remove(&run);
+
     self
       .events
       .send(ProviderEvent::TurnEnded { outcome, run })
       .ok();
   }
 
-  async fn finish(self) {
+  async fn finish(mut self) {
     self.dialogs.lock().unwrap().clear();
 
     self.rpc.kill().await;
 
-    if let Some(run) = self.current {
+    if let Some(run) = self.current.take() {
       self.end_turn(run, TurnOutcome::session_ended());
     }
   }
@@ -126,16 +155,25 @@ impl Pump {
         .as_ref()
         .is_some_and(|sending| sending.state == SteerState::Sent(run));
 
-    if self.current != Some(run) && !steered {
-      self.interrupted = Some(run);
-      return;
+    if !steered {
+      self.interrupted.insert(run);
+
+      if self.current != Some(run) {
+        return;
+      }
     }
 
     let clear = self.withdraw();
 
     let rpc = self.rpc.clone();
 
+    let declined = if steered { None } else { Some(self.decline()) };
+
     tokio::spawn(async move {
+      if let Some(declined) = declined {
+        declined.await.ok();
+      }
+
       if clear {
         rpc.send(ClearQueue).await.ok();
       }
@@ -288,7 +326,7 @@ impl Pump {
       self.rpc.send(ClearQueue).await.ok();
     }
 
-    let outcome = if aborted {
+    let outcome = if aborted || self.interrupted.contains(&run) {
       TurnOutcome::cancelled()
     } else {
       self.last.clone()
@@ -298,7 +336,7 @@ impl Pump {
   }
 
   fn steer(&mut self, run: RunId, turn: TurnInput) {
-    if self.current != Some(run) {
+    if self.current != Some(run) || self.interrupted.remove(&turn.run) {
       return;
     }
 
@@ -352,7 +390,7 @@ impl Pump {
       text,
     } = turn;
 
-    if self.interrupted == Some(run) {
+    if self.interrupted.contains(&run) {
       self.end_turn(run, TurnOutcome::cancelled());
       return;
     }

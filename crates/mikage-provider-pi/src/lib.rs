@@ -39,7 +39,7 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     fs::File,
     io, mem,
     path::Path,
@@ -57,6 +57,7 @@ use {
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{ChildStdin, ChildStdout, Command},
     sync::{mpsc, oneshot},
+    task::JoinHandle,
   },
 };
 

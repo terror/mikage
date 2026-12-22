@@ -180,6 +180,43 @@ impl Conformance {
     );
   }
 
+  async fn interrupt_ask(&mut self) {
+    let run = self.start("ask");
+
+    self.expect_chunk(run, "ask").await;
+
+    let Some(ProviderEvent::RequestOpened { request, .. }) = self.next().await
+    else {
+      panic!("expected request");
+    };
+
+    self.session.interrupt(run).unwrap();
+
+    self
+      .expect_ended(run, completed(StopReason::Cancelled))
+      .await;
+
+    assert_eq!(
+      self
+        .session
+        .respond(request, ApprovalResponse::Declined)
+        .await
+        .unwrap_err()
+        .to_string(),
+      format!("request `{request}` is not open"),
+    );
+
+    let run = self.start("late");
+
+    self.expect_chunk(run, "late").await;
+
+    self.session.interrupt(run).unwrap();
+
+    self
+      .expect_ended(run, completed(StopReason::Cancelled))
+      .await;
+  }
+
   async fn interrupt_before_start(&mut self) {
     let run = RunId::generate();
 
@@ -309,6 +346,8 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   conformance.prompt().await;
 
   conformance.approval().await;
+
+  conformance.interrupt_ask().await;
 
   conformance.interrupt_before_start().await;
 

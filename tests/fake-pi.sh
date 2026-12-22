@@ -4,7 +4,9 @@ set -eu
 
 asked=
 last=
+late=
 model=${MODEL-foo}
+running=
 session=foo
 messages=0
 
@@ -30,6 +32,8 @@ queue() {
 }
 
 settled() {
+  [ -n "$running" ] || return 0
+  running=
   printf '{"type":"agent_settled","aborted":%s}\n' "$1"
 }
 
@@ -62,7 +66,14 @@ while IFS= read -r line; do
       model=$(printf '%s\n' "$line" | sed -n 's/.*"modelId":"\([^"]*\)".*/\1/p')
       reply "$id" '{}'
       ;;
-    *'"type":"abort"'*) settled true; reply "$id" null ;;
+    *'"type":"abort"'*)
+      if [ -n "$late" ]; then
+        printf '{"type":"extension_ui_request","id":"bar","method":"confirm","title":"baz"}\n'
+      else
+        settled true
+      fi
+      reply "$id" null
+      ;;
     *'"type":"clear_queue"'*) queue; reply "$id" '{"steering":[],"followUp":[]}' ;;
     *'"type":"extension_ui_response"'*)
       if [ -n "$asked" ]; then
@@ -70,9 +81,15 @@ while IFS= read -r line; do
         asked=
         chunk bar
       fi
-      settled false
+      if [ -n "$late" ]; then
+        late=
+        settled true
+      else
+        settled false
+      fi
       ;;
     *'"type":"prompt"'*)
+      running=1
       reply "$id" '{"disposition":"started"}'
       case "$line" in
         *'"message":"ask"'*)
@@ -87,6 +104,7 @@ while IFS= read -r line; do
           printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"bar"}}\n'
           settled false
           ;;
+        *'"message":"late"'*) late=1; chunk late ;;
         *'"message":"retry"'*)
           printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"bar"}}\n'
           printf '{"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}\n'
@@ -106,6 +124,7 @@ while IFS= read -r line; do
         *'"message":"wake"'*)
           chunk bar
           settled false
+          running=1
           printf '{"type":"agent_start"}\n'
           chunk woken
           settled false
@@ -119,6 +138,7 @@ while IFS= read -r line; do
           asked=$id
           printf '{"type":"extension_ui_request","id":"bar","method":"confirm","title":"baz"}\n'
           ;;
+        *'"message":"hold"'*) queue '"foo"'; reply "$id" '{"disposition":"queued"}' ;;
         *'"message":"wait"'*) steered "$id"; chunk wait ;;
         *) steered "$id"; chunk bar; settled false ;;
       esac
