@@ -761,9 +761,11 @@ Coverage:
 Behaviour:
 
 - Prints one line per thread in id order: `ID  STATUS  TITLE`, where STATUS is
-  padded to 7 columns and is `running` when the thread has a queued or running
-  run, else `archived` for archived threads, `closed` for closed ones,
-  `snoozed` for snoozed ones and `idle` for the rest.
+  padded to 7 columns. It is `waiting` when an approval or question is pending
+  and `running` when the last run is queued or running; else `archived`,
+  `closed` or `snoozed`; else `paused` when the queue is paused, `failed` when
+  the worktree or the last run failed, `stopped` when the last run was cancelled
+  and `idle` for the rest.
 - `--json` prints an array of thread objects with `id`, `running` and the thread
   fields `base`, `changes`, `config`, `harness`, `parent`, `pinned`, `project`,
   `state` (`open` or `closed`), `title`, `viewed`, `worktree` and
@@ -775,14 +777,16 @@ Verify: `t list` after `cli.thread-new` shows `ID  idle     foo`.
 Coverage:
 
 - `tests/thread.rs::lifecycle` (`idle`, `closed`)
-- `tests/thread.rs::cancel` (`running`)
+- `tests/thread.rs::cancel` (`running`, `stopped`)
+- `crates/mikage-tools/src/status.rs::of` (`paused`, `failed`, `waiting`)
 - `tests/thread.rs::triage` (`--json` `pinned`; other fields have none)
 
 **`cli.thread-show`** `mikage thread show [--json] THREAD`
 
 Behaviour:
 
-- Prints the title, the worktree path, then for each run of the thread's
+- Prints the title, the worktree path, `[worktree failed: MESSAGE]` when it
+  could not be set up, then for each run of the thread's
   conversation (a fork's inherited runs first, `thread.fork`) a blank line, `> PROMPT`, a `+ PATH` line per attachment, the run's assistant
   messages, and its state: `[EndTurn]` (or
   another stop reason in this spelling: `Cancelled`, `MaxTokens`,
@@ -3001,8 +3005,9 @@ Coverage:
 
 Behaviour: arguments `scope` (`project`, default, or `children` of the caller),
 `state` (`open`, default, `closed`, `archived` or `any`) and `limit` (1 to 100, default 25).
-Lists newest first, each with `thread_id`, `title`, `status` (`working`, `idle`,
-`failed` or `closed`), `harness`, and when present `parent_thread_id`, `task_id`
+Lists newest first, each with `thread_id`, `title`, `status` (`working`,
+`waiting` for a person's answer, `paused`, `stopped`, `idle`, `failed` or
+`closed`), `harness`, and when present `parent_thread_id`, `task_id`
 and `last_message` (cut to 500 characters). Rewound runs count for neither
 `status` nor `last_message`. Other projects' threads are never listed.
 

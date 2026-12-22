@@ -33,20 +33,24 @@ impl List {
       return Ok(());
     }
 
-    for Listed {
-      id,
-      running,
-      thread,
-    } in listed
-    {
-      let status = match (running, thread.archived, thread.state) {
-        (true, _, _) => "running",
-        (false, true, _) => "archived",
-        (false, false, ThreadState::Closed) => "closed",
-        (false, false, ThreadState::Open(open)) if open.snoozed.is_some() => {
-          "snoozed"
+    for Listed { id, thread, .. } in listed {
+      let aside = if thread.archived {
+        Some("archived")
+      } else {
+        match thread.state {
+          ThreadState::Closed => Some("closed"),
+          ThreadState::Open(open) => open.snoozed.map(|_| "snoozed"),
         }
-        (false, false, ThreadState::Open(_)) => "idle",
+      };
+
+      let status = match (remote.state.progress(id), aside) {
+        (Progress::Waiting, _) => "waiting",
+        (Progress::Working, _) => "running",
+        (_, Some(aside)) => aside,
+        (Progress::Done | Progress::Idle, None) => "idle",
+        (Progress::Failed, None) => "failed",
+        (Progress::Paused, None) => "paused",
+        (Progress::Stopped, None) => "stopped",
       };
 
       println!("{id}  {status:7}  {}", thread.title);
