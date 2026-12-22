@@ -233,7 +233,7 @@ impl Orchestrator {
       .unwrap_or_default()
   }
 
-  fn append(&self, event: Event) -> Result {
+  pub(crate) fn append(&self, event: Event) -> Result {
     self.decide(|_| Ok(((), Commit::new().event(event))))
   }
 
