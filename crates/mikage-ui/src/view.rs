@@ -2309,6 +2309,71 @@ mod tests {
   }
 
   #[test]
+  fn cleanup_days_stay_with_scope() {
+    let mut state = State::new();
+
+    scene::worktrees(&mut state);
+
+    let requests = state::tests::recorded(&mut state);
+
+    let projects = state.projects();
+
+    let scopes =
+      [projects[0], projects[1]].map(mikage_protocol::Scope::Project);
+
+    for (scope, days) in scopes.into_iter().zip([10, 20]) {
+      for (key, value) in [
+        (SettingKey::Cleanup, "custom".to_owned().into()),
+        (SettingKey::DeleteInactive, SettingValue::Integer(days)),
+      ] {
+        state
+          .model
+          .apply(&Event::SettingChanged {
+            key,
+            scope,
+            value: Some(value),
+          })
+          .unwrap();
+      }
+    }
+
+    state.settings_project = Some(projects[0]);
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "delete-inactive-days");
+
+    press(&mut runtime, "worktrees-scope");
+
+    runtime
+      .resolve_popup(Some(&projects[1].to_string()))
+      .unwrap();
+
+    runtime.frame(1.0 / 60.0);
+
+    press(&mut runtime, "settings-general");
+
+    let sent = requests
+      .lock()
+      .unwrap()
+      .iter()
+      .filter_map(|request| match request {
+        Request::Command(Command::ConfigureSettings { changes }) => {
+          Some(changes.clone())
+        }
+        _ => None,
+      })
+      .flatten()
+      .filter(|change| {
+        change.scope == scopes[1]
+          && change.value != Some(SettingValue::Integer(20))
+      })
+      .collect::<Vec<mikage_protocol::Change>>();
+
+    assert_eq!(sent, []);
+  }
+
+  #[test]
   fn escape() {
     let mut state = State::new();
 
