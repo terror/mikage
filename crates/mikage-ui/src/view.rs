@@ -684,7 +684,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
   use {
-    super::*,
+    super::{test_app::TestApp, *},
     mikage_protocol::SessionState,
     rune::{Env, Mods, PopupEntry, Runtime},
     std::assert_matches,
@@ -905,24 +905,37 @@ mod tests {
   #[test]
   fn approve() {
     #[track_caller]
-    fn case(pressed: Key, cmd: bool, shift: bool, handled: bool) {
-      let mut state = State::new();
+    fn case(key: Key, cmd: bool, shift: bool, option: Option<&str>) {
+      let mut app = TestApp::scene(scene::approval);
 
-      scene::approval(&mut state);
+      let approval = app.state().approval().unwrap();
 
-      assert_eq!(key(&mut state, pressed, cmd, shift), handled);
+      let mods = Mods {
+        cmd,
+        shift,
+        ..Mods::default()
+      };
 
-      assert_eq!(
-        state.error.as_deref(),
-        handled.then_some("Not connected to the mikage server."),
-      );
+      let Some(option) = option else {
+        app.ignores(key, mods);
+        return;
+      };
+
+      app
+        .takes(key, mods)
+        .requests([Request::Command(Command::Resolve {
+          approval,
+          response: ApprovalResponse::Selected {
+            option: option.into(),
+          },
+        })]);
     }
 
-    case(Key::Backspace, false, false, false);
-    case(Key::Backspace, true, false, true);
-    case(Key::Enter, false, false, true);
-    case(Key::Enter, false, true, false);
-    case(Key::Enter, true, false, true);
+    case(Key::Backspace, false, false, None);
+    case(Key::Backspace, true, false, Some("reject"));
+    case(Key::Enter, false, false, Some("allow"));
+    case(Key::Enter, false, true, None);
+    case(Key::Enter, true, false, Some("always"));
   }
 
   #[test]
@@ -1136,32 +1149,24 @@ mod tests {
 
   #[test]
   fn pick() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::question);
 
-    scene::question(&mut state);
+    let (approval, _) = app.state().question().unwrap();
 
-    let mut pressed = |text: &str| {
-      super::key(
-        &mut state,
-        &KeyEvent {
-          key: Key::Text(text.into()),
-          mods: Mods {
-            alt: true,
-            ..Mods::default()
-          },
-        },
-        &mut Tx::default(),
-      )
+    let alt = Mods {
+      alt: true,
+      ..Mods::default()
     };
 
-    assert!(!pressed("4"));
-
-    assert!(pressed("2"));
-
-    assert_eq!(
-      state.error.as_deref(),
-      Some("Not connected to the mikage server."),
-    );
+    app
+      .ignores(Key::Text("4".into()), alt)
+      .takes(Key::Text("2".into()), alt)
+      .requests([Request::Command(Command::Resolve {
+        approval,
+        response: ApprovalResponse::Selected {
+          option: "7272".into(),
+        },
+      })]);
   }
 
   #[test]
