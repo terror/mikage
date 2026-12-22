@@ -3,9 +3,7 @@ use {super::*, component::glyph};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
   ArchiveThread,
-  ChangeAppearance,
   CopyBranch,
-  CopyOther,
   CopyPath,
   CopyThread,
   CopyThreadId,
@@ -14,7 +12,6 @@ pub(crate) enum Action {
   ForkThread,
   NewScratchThread,
   NewThread,
-  NewThreadIn,
   OpenAutomations,
   OpenEditor,
   OpenFolder,
@@ -22,13 +19,12 @@ pub(crate) enum Action {
   OpenPalette,
   OpenSettings,
   OpenUsage,
+  Page(Page),
   PinThread,
   RemoveProject,
   Retry,
   Review,
-  ScopeSidebar,
   SettleThread,
-  SnoozeThread,
   ToggleDetails,
   ToggleGrouping,
   ToggleInspector,
@@ -40,7 +36,7 @@ pub(crate) enum Action {
 impl Action {
   pub(crate) const ALL: [Self; 30] = [
     Self::NewThread,
-    Self::NewThreadIn,
+    Self::Page(Page::Projects),
     Self::NewScratchThread,
     Self::Review,
     Self::Retry,
@@ -49,12 +45,12 @@ impl Action {
     Self::CopyThread,
     Self::PinThread,
     Self::SettleThread,
-    Self::SnoozeThread,
+    Self::Page(Page::Snooze),
     Self::WakeThread,
     Self::ArchiveThread,
     Self::DeleteThread,
     Self::RemoveProject,
-    Self::CopyOther,
+    Self::Page(Page::CopyOther),
     Self::OpenEditor,
     Self::OpenFolder,
     Self::OpenPalette,
@@ -62,12 +58,12 @@ impl Action {
     Self::OpenAutomations,
     Self::OpenUsage,
     Self::OpenSettings,
-    Self::ChangeAppearance,
+    Self::Page(Page::Appearance),
     Self::ToggleDetails,
     Self::ToggleInspector,
     Self::ToggleTerminal,
     Self::ToggleSidebar,
-    Self::ScopeSidebar,
+    Self::Page(Page::Scope),
     Self::ToggleGrouping,
   ];
 
@@ -82,11 +78,6 @@ impl Action {
   ) -> Option<()> {
     match self {
       Self::ArchiveThread => s.archive(thread?),
-      Self::ChangeAppearance
-      | Self::CopyOther
-      | Self::NewThreadIn
-      | Self::ScopeSidebar
-      | Self::SnoozeThread => s.open_palette(self.spec().page, tx),
       Self::CopyBranch
       | Self::CopyPath
       | Self::CopyThread
@@ -115,6 +106,7 @@ impl Action {
         s.modal = Some(Modal::Settings(Pane::General));
       }
       Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
+      Self::Page(page) => s.open_palette(Some(page), tx),
       Self::PinThread => s.pin(thread?),
       Self::RemoveProject => {
         let project = Self::removal(s)?;
@@ -157,22 +149,21 @@ impl Action {
       Self::ArchiveThread | Self::DeleteThread => {
         thread.is_some_and(|thread| s.idle(thread))
       }
-      Self::ChangeAppearance
-      | Self::NewScratchThread
-      | Self::NewThreadIn
+      Self::NewScratchThread
       | Self::OpenAutomations
       | Self::OpenFolder
       | Self::OpenInbox
       | Self::OpenSettings
       | Self::OpenUsage
+      | Self::Page(Page::Appearance | Page::Projects)
       | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
       Self::CopyBranch => data.is_some_and(|thread| thread.branch.is_some()),
-      Self::CopyOther
-      | Self::CopyPath
+      Self::CopyPath
       | Self::CopyThread
       | Self::CopyThreadId
       | Self::FindInThread
+      | Self::Page(Page::CopyOther)
       | Self::ToggleDetails
       | Self::ToggleInspector
       | Self::ToggleTerminal => thread.is_some(),
@@ -182,6 +173,9 @@ impl Action {
       Self::NewThread => s.project().is_some(),
       Self::OpenEditor => thread.is_some() && s.editor().is_some(),
       Self::OpenPalette => s.palette.is_none(),
+      Self::Page(Page::Scope) => !s.model.projects().is_empty(),
+      Self::Page(Page::Snooze) => data
+        .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none()),
       Self::PinThread => data.is_some_and(Thread::is_open),
       Self::RemoveProject => Self::removal(s).is_some(),
       Self::Retry => s.failed().is_some(),
@@ -190,10 +184,7 @@ impl Action {
           .into_iter()
           .any(|(_, status)| status == Status::NeedsYou)
       }),
-      Self::ScopeSidebar => !s.model.projects().is_empty(),
       Self::SettleThread => data.is_some(),
-      Self::SnoozeThread => data
-        .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none()),
       Self::WakeThread => data.is_some_and(|thread| thread.snoozed().is_some()),
     }
   }
@@ -306,17 +297,8 @@ impl Action {
       Self::ArchiveThread => {
         ActionSpec::new(Area::Threads, &glyph::ARCHIVE, "Archive thread")
       }
-      Self::ChangeAppearance => {
-        ActionSpec::new(Area::General, &glyph::MONITOR, "Change appearance")
-          .chords(const { &[Chord::command('a').alt().shift()] })
-          .page(Page::Appearance)
-      }
       Self::CopyBranch => {
         ActionSpec::new(Area::Threads, &glyph::BRANCH, "Branch")
-      }
-      Self::CopyOther => {
-        ActionSpec::new(Area::Threads, &glyph::COPY, "Copy other")
-          .page(Page::CopyOther)
       }
       Self::CopyPath => ActionSpec::new(Area::Threads, &glyph::FOLDER, "Path"),
       Self::CopyThread => {
@@ -346,10 +328,6 @@ impl Action {
         ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread")
           .chords(const { &[Chord::command('n'), Chord::command('n').shift()] })
       }
-      Self::NewThreadIn => {
-        ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread in...")
-          .page(Page::Projects)
-      }
       Self::OpenAutomations => {
         ActionSpec::new(Area::General, &glyph::CLOCK, "Open scheduled tasks")
       }
@@ -376,6 +354,24 @@ impl Action {
         ActionSpec::new(Area::General, &glyph::CHART, "Open usage")
           .chords(const { &[Chord::command('u')] })
       }
+      Self::Page(Page::Appearance) => {
+        ActionSpec::new(Area::General, &glyph::MONITOR, "Change appearance")
+          .chords(const { &[Chord::command('a').alt().shift()] })
+      }
+      Self::Page(Page::CopyOther) => {
+        ActionSpec::new(Area::Threads, &glyph::COPY, "Copy other")
+      }
+      Self::Page(Page::Projects) => {
+        ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread in...")
+      }
+      Self::Page(Page::Scope) => ActionSpec::new(
+        Area::Navigation,
+        &glyph::FILTER,
+        "Scope sidebar to a project",
+      ),
+      Self::Page(Page::Snooze) => {
+        ActionSpec::new(Area::Threads, &glyph::CLOCK, "Snooze thread")
+      }
       Self::PinThread => {
         ActionSpec::new(Area::Threads, &glyph::PIN, "Pin thread")
           .chords(const { &[Chord::command('p').shift()] })
@@ -391,19 +387,9 @@ impl Action {
         ActionSpec::new(Area::Navigation, &glyph::EYE, "Go to what needs you")
           .chords(const { &[Chord::command('a').shift()] })
       }
-      Self::ScopeSidebar => ActionSpec::new(
-        Area::Navigation,
-        &glyph::FILTER,
-        "Scope sidebar to a project",
-      )
-      .page(Page::Scope),
       Self::SettleThread => {
         ActionSpec::new(Area::Threads, &glyph::CHECK, "Settle thread")
           .chords(const { &[Chord::command('s').shift()] })
-      }
-      Self::SnoozeThread => {
-        ActionSpec::new(Area::Threads, &glyph::CLOCK, "Snooze thread")
-          .page(Page::Snooze)
       }
       Self::ToggleDetails => ActionSpec::new(
         Area::Navigation,
@@ -451,8 +437,8 @@ mod tests {
       assert_eq!(action.available(state.thread(), &state), expected);
     }
 
-    case(Action::ChangeAppearance, true);
-    case(Action::CopyOther, false);
+    case(Action::Page(Page::Appearance), true);
+    case(Action::Page(Page::CopyOther), false);
     case(Action::CopyPath, false);
     case(Action::FindInThread, false);
     case(Action::NewThread, true);

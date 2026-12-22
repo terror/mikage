@@ -4,7 +4,6 @@ pub(crate) struct ActionSpec {
   pub(crate) area: Area,
   pub(crate) chords: &'static [Chord],
   pub(crate) glyph: &'static Icon,
-  pub(crate) page: Option<Page>,
   pub(crate) title: &'static str,
 }
 
@@ -22,15 +21,7 @@ impl ActionSpec {
       area,
       chords: &[],
       glyph,
-      page: None,
       title,
-    }
-  }
-
-  pub(crate) fn page(self, page: Page) -> Self {
-    Self {
-      page: Some(page),
-      ..self
     }
   }
 }

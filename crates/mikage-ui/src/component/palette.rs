@@ -256,8 +256,11 @@ fn item(
   let keys = keys.iter().map(String::as_str).collect::<Vec<&str>>();
 
   let chevron = match entry {
-    Entry::Action(action) => action.spec().page,
-    Entry::Appearance(_)
+    Entry::Action(Action::Page(_)) => {
+      Some(icon(&glyph::CHEVRON, 14.0).color(p.ink_tertiary))
+    }
+    Entry::Action(_)
+    | Entry::Appearance(_)
     | Entry::Create
     | Entry::Project(_)
     | Entry::Scope(_)
@@ -265,8 +268,7 @@ fn item(
     | Entry::Setting(_)
     | Entry::Snooze(_)
     | Entry::Thread(..) => None,
-  }
-  .map(|_| icon(&glyph::CHEVRON, 14.0).color(p.ink_tertiary));
+  };
 
   selectable::selectable(
     row()

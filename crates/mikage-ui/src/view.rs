@@ -2057,7 +2057,10 @@ mod tests {
 
     search(&mut state, "copy other");
 
-    assert_eq!(state.entries(), [Entry::Action(Action::CopyOther)]);
+    assert_eq!(
+      state.entries(),
+      [Entry::Action(Action::Page(Page::CopyOther))]
+    );
 
     assert!(key(&mut state, Key::Enter, false, false));
 
