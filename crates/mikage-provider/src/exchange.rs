@@ -5,6 +5,8 @@ pub struct Exchange {
   _dir: TempDir,
   closed: bool,
   events: mpsc::UnboundedReceiver<ProviderEvent>,
+  pub native: String,
+  pub options: Vec<ConfigOption>,
   pub session: Box<dyn Session>,
 }
 
@@ -63,6 +65,10 @@ impl Exchange {
     let caller = Location::caller();
 
     async move {
+      if expected.is_empty() {
+        return;
+      }
+
       let event = self.next(caller, "commands").await;
 
       let ProviderEvent::Commands { commands } = event else {
@@ -101,6 +107,23 @@ impl Exchange {
     }
   }
 
+  #[track_caller]
+  pub fn message(&mut self, run: RunId) -> impl Future<Output = String> {
+    let caller = Location::caller();
+
+    async move {
+      match self.next(caller, "a message").await {
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::MessageChunk { text },
+          run: actual,
+        } if actual == run => text,
+        event => {
+          panic!("{caller}: expected a message of run `{run}`, got {event:?}")
+        }
+      }
+    }
+  }
+
   async fn next(
     &mut self,
     caller: &Location<'_>,
@@ -116,6 +139,15 @@ impl Exchange {
     driver: &dyn Driver,
     harness: Harness,
   ) -> impl Future<Output = Self> {
+    Self::open_with(driver, harness, |open| open)
+  }
+
+  #[track_caller]
+  pub fn open_with(
+    driver: &dyn Driver,
+    harness: Harness,
+    configure: impl FnOnce(OpenSession) -> OpenSession,
+  ) -> impl Future<Output = Self> {
     let caller = Location::caller();
 
     async move {
@@ -124,16 +156,19 @@ impl Exchange {
       let path = Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap();
 
       let Opened {
-        events, session, ..
+        events,
+        native,
+        options,
+        session,
       } = driver
-        .open(OpenSession {
+        .open(configure(OpenSession {
           cwd: path.clone(),
           harness,
           history: None,
           log: path.join("log"),
           mcp: None,
           resume: None,
-        })
+        }))
         .await
         .unwrap_or_else(|error| panic!("{caller}: {}", ErrorChain(&error)));
 
@@ -141,6 +176,8 @@ impl Exchange {
         _dir: dir,
         closed: false,
         events,
+        native,
+        options,
         session,
       }
     }
