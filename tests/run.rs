@@ -17,7 +17,20 @@ fn errors() {
 
   case(&server, &[" "], "error: server error: prompt is empty\n");
 
+  server
+    .cli("config")
+    .args(["set", "harness.codex.program", "/foo"])
+    .success();
+
+  case(
+    &server,
+    &["--harness", "codex", "foo"],
+    "error: run failed: failed to open session with `codex`: failed to spawn agent `/foo`: No such file or directory (os error 2)\n",
+  );
+
   assert_eq!(server.thread(&["list"]), "");
+
+  case(&server, &["crash"], "error: run failed: session ended\n");
 }
 
 #[test]
@@ -64,6 +77,11 @@ fn interrupt() {
 #[test]
 fn run() {
   let server = Server::new();
+
+  server
+    .cli("config")
+    .args(["set", "text.titles", "false"])
+    .success();
 
   let output = server.cli("run").args(["baz"]).success();
 

@@ -713,8 +713,6 @@ impl Stage {
       | Command::Harnesses
       | Command::Message { .. }
       | Command::OpenScratch
-      | Command::Prompt { .. }
-      | Command::StartSession { .. }
       | Command::UpdateAutomation { .. } => {}
       Command::DeleteAutomation { automation } => {
         self.emit(Event::AutomationDeleted { id: automation }, now);

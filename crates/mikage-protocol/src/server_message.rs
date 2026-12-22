@@ -45,11 +45,11 @@ mod tests {
     case(
       &ServerMessage::Response {
         id: 0,
-        response: Response::RunStarted {
+        response: Response::RunQueued {
           run: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
         },
       },
-      r#"{"type":"response","id":0,"response":{"type":"run-started","run":"00000000-0000-0000-0000-000000000000"}}"#,
+      r#"{"type":"response","id":0,"response":{"type":"run-queued","run":"00000000-0000-0000-0000-000000000000"}}"#,
     );
   }
 }

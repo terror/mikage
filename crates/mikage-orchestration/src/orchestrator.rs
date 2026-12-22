@@ -1487,9 +1487,6 @@ impl Orchestrator {
         self.reprobe(harness.as_ref())?;
         Ok(Response::Done)
       }
-      Command::Prompt { session, text } => Ok(Response::RunStarted {
-        run: self.prompt(session, &text)?,
-      }),
       Command::RemoveProject { force, project } => {
         self.remove_project(command, project, force).await?;
         Ok(Response::Done)
@@ -1547,13 +1544,6 @@ impl Orchestrator {
       Command::SnoozeThread { thread, until } => {
         self.snooze_thread(thread, until)?;
         Ok(Response::Done)
-      }
-      Command::StartSession { harness, thread } => {
-        Ok(Response::SessionStarted {
-          session: self
-            .start_session(thread, &self.harness_of(thread, harness)?)
-            .await?,
-        })
       }
       Command::Stop { run } => {
         self.stop(run).await?;
@@ -2561,19 +2551,6 @@ impl Orchestrator {
       .context(error::ProjectNotFound { id })
   }
 
-  pub fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
-    ensure! {
-      !text.trim().is_empty(),
-      error::PromptEmpty,
-    }
-
-    let run = RunId::generate();
-
-    self.start(session, run, text, Vec::new())?;
-
-    Ok(run)
-  }
-
   fn prompts(&self, id: ThreadId) -> String {
     self
       .0
@@ -3525,7 +3502,7 @@ impl Orchestrator {
     Ok(())
   }
 
-  fn start(
+  pub(crate) fn start(
     &self,
     session: SessionId,
     run: RunId,
@@ -4603,7 +4580,7 @@ mod tests {
       .await
       .unwrap();
 
-    let run = orchestrator.prompt(session, "wait").unwrap();
+    let run = fixture.prompt(session, "wait");
 
     fixture
       .wait(|state| !state.runs()[&run].transcript.items().is_empty())
@@ -4683,13 +4660,11 @@ mod tests {
     let session = SessionId::generate();
 
     assert_eq!(
-      orchestrator.prompt(session, "foo").unwrap_err().to_string(),
+      orchestrator
+        .start(session, RunId::generate(), "foo", Vec::new())
+        .unwrap_err()
+        .to_string(),
       format!("session `{session}` is not live"),
-    );
-
-    assert_eq!(
-      orchestrator.prompt(session, " ").unwrap_err().to_string(),
-      "prompt is empty",
     );
 
     assert_eq!(
@@ -5659,7 +5634,7 @@ mod tests {
 
     let mut notices = orchestrator.subscribe(0).unwrap().notices;
 
-    let run = orchestrator.prompt(session, "ask").unwrap();
+    let run = fixture.prompt(session, "ask");
 
     let approval = fixture
       .wait(|state| state.pending_approvals().count() > 0)
@@ -6160,7 +6135,7 @@ mod tests {
       .await
       .unwrap();
 
-    let run = orchestrator.prompt(session, "wait").unwrap();
+    let run = fixture.prompt(session, "wait");
 
     fixture
       .wait(|state| state.runs()[&run].state == RunState::Running)
@@ -7178,9 +7153,7 @@ mod tests {
       }]),
     );
 
-    let fourth = orchestrator
-      .prompt(state.runs()[&third].session.unwrap(), "baz")
-      .unwrap();
+    let fourth = fixture.prompt(state.runs()[&third].session.unwrap(), "baz");
 
     finished(fourth).await;
 
@@ -8184,9 +8157,7 @@ mod tests {
       format!("run `{unknown}` not found"),
     );
 
-    let prompted = orchestrator
-      .prompt(runs[&second].session.unwrap(), "foo")
-      .unwrap();
+    let prompted = fixture.prompt(runs[&second].session.unwrap(), "foo");
 
     fixture
       .wait(|state| {
@@ -8554,19 +8525,10 @@ mod tests {
       .await
       .unwrap();
 
-    let Response::SessionStarted { session } = orchestrator
-      .execute(
-        None,
-        Command::StartSession {
-          harness: None,
-          thread: chosen,
-        },
-      )
+    let session = orchestrator
+      .start_session(chosen, &orchestrator.harness_of(chosen, None).unwrap())
       .await
-      .unwrap()
-    else {
-      unreachable!()
-    };
+      .unwrap();
 
     let state = orchestrator.state().borrow().clone();
 
@@ -9704,7 +9666,7 @@ mod tests {
       .await
       .unwrap();
 
-    let run = orchestrator.prompt(session, "expire").unwrap();
+    let run = fixture.prompt(session, "expire");
 
     let state = fixture
       .wait(|state| state.runs()[&run].state != RunState::Running)
@@ -10080,7 +10042,7 @@ mod tests {
       "foo",
     );
 
-    orchestrator.prompt(session, "config").unwrap();
+    fixture.prompt(session, "config");
 
     fixture
       .wait(|state| state.sessions()[&session].options[0].current == "foo")
@@ -10408,7 +10370,7 @@ mod tests {
       .await
       .unwrap();
 
-    let run = orchestrator.prompt(session, "wait").unwrap();
+    let run = fixture.prompt(session, "wait");
 
     fixture
       .wait(|state| state.runs()[&run].state == RunState::Running)

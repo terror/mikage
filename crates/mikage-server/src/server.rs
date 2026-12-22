@@ -271,7 +271,7 @@ mod tests {
       .await
       .unwrap();
 
-    orchestrator.prompt(session, "flood 2000").unwrap();
+    fixture.prompt(session, "flood 2000");
 
     assert_eq!(
       serving.await.unwrap().unwrap_err().to_string(),
@@ -315,7 +315,7 @@ mod tests {
       })
     {}
 
-    let run = orchestrator.prompt(session, "flood 100").unwrap();
+    let run = fixture.prompt(session, "flood 100");
 
     let mut updates = 0;
 
