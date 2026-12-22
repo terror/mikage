@@ -44,12 +44,6 @@ pub enum Error {
   },
   #[snafu(display("no model is configured"))]
   NoModel { backtrace: Option<Backtrace> },
-  #[snafu(display("failed to serialize `{command}`"))]
-  Serialize {
-    backtrace: Option<Backtrace>,
-    command: &'static str,
-    source: serde_json::Error,
-  },
   #[snafu(display("failed to spawn pi `{program}`"))]
   Spawn {
     backtrace: Option<Backtrace>,

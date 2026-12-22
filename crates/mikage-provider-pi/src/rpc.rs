@@ -146,9 +146,7 @@ impl Rpc {
   }
 
   async fn write<C: PiCommand>(&self, envelope: Envelope<C>) -> Result {
-    let mut line = serde_json::to_vec(&envelope).context(error::Serialize {
-      command: envelope.kind,
-    })?;
+    let mut line = serde_json::to_vec(&envelope).unwrap();
 
     line.push(b'\n');
 
