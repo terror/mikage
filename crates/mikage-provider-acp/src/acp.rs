@@ -730,49 +730,36 @@ mod tests {
   #[tokio::test]
   async fn instructions() {
     async fn case(instructions: Instructions, expected: [&str; 2]) {
-      let dir = TempDir::new().unwrap();
-
-      let Opened {
-        mut events,
-        session,
-        ..
-      } = Acp
-        .open(OpenSession {
-          cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
-          harness: Harness {
-            instructions,
-            ..initialize(r#"{"protocolVersion":1}"#)
-          },
-          history: None,
-          log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
+      let mut exchange = Exchange::open_with(
+        &Acp,
+        Harness {
+          instructions,
+          ..initialize(r#"{"protocolVersion":1}"#)
+        },
+        |open| OpenSession {
           mcp: Some(Mcp {
             bridge: "/foo".into(),
             instructions: "qux".into(),
             token: "bar".into(),
             url: "baz".into(),
           }),
-          resume: None,
-        })
-        .await
-        .unwrap();
+          ..open
+        },
+      )
+      .await;
 
       for expected in expected {
-        let run = RunId::generate();
+        let run = exchange.prompt("echo");
 
-        session.start_turn(TurnInput::new(run, "echo")).unwrap();
-
-        assert_eq!(
-          events.recv().await.unwrap(),
-          ProviderEvent::ItemDelta {
-            event: AgentEvent::MessageChunk {
-              text: expected.into(),
-            },
-            run,
-          },
-        );
-
-        events.recv().await.unwrap();
+        exchange
+          .expect([
+            Exchange::says(run, expected),
+            Exchange::ended(run, TurnOutcome::ended()),
+          ])
+          .await;
       }
+
+      exchange.close([]).await;
     }
 
     case(Instructions::Prompt, ["qux echo", "echo"]).await;
@@ -813,8 +800,6 @@ mod tests {
 
   #[tokio::test]
   async fn modes() {
-    let dir = TempDir::new().unwrap();
-
     let option = |current: &str| ConfigOption {
       category: Some(Category::Mode),
       current: current.into(),
@@ -832,39 +817,38 @@ mod tests {
       ],
     };
 
-    let Opened {
-      mut events,
-      options,
-      session,
-      ..
-    } = Acp
-      .open(open(&dir, fake(
-          "FAKE_AGENT_MODES",
-          r#"{"currentModeId":"foo","availableModes":[{"id":"foo","name":"Foo"},{"id":"baz","name":"Baz"}]}"#,
-        )))
-      .await
-      .unwrap();
+    let mut exchange = Exchange::open(
+      &Acp,
+      fake(
+        "FAKE_AGENT_MODES",
+        r#"{"currentModeId":"foo","availableModes":[{"id":"foo","name":"Foo"},{"id":"baz","name":"Baz"}]}"#,
+      ),
+    )
+    .await;
 
-    assert_eq!(options, [option("foo")]);
+    assert_eq!(exchange.options, [option("foo")]);
 
     assert_eq!(
-      session
+      exchange
+        .session
         .configure("mode".into(), "baz".into())
         .await
         .unwrap(),
       [option("baz")],
     );
 
-    session
-      .start_turn(TurnInput::new(RunId::generate(), "mode foo"))
-      .unwrap();
+    let run = exchange.prompt("mode foo");
 
-    assert_eq!(
-      events.recv().await.unwrap(),
-      ProviderEvent::Configured {
-        options: vec![option("foo")],
-      },
-    );
+    exchange
+      .expect([
+        ProviderEvent::Configured {
+          options: vec![option("foo")],
+        },
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange.close([]).await;
   }
 
   #[tokio::test]
@@ -872,14 +856,10 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     let error = Acp
-      .open(OpenSession {
-        cwd: "/".into(),
-        harness: fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
-        history: None,
-        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
-        mcp: None,
-        resume: None,
-      })
+      .open(open(
+        &dir,
+        fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
+      ))
       .await
       .err()
       .unwrap();
@@ -1032,14 +1012,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     let error = Acp
-      .open(OpenSession {
-        cwd: "/".into(),
-        harness: initialize(r#"{"protocolVersion":0}"#),
-        history: None,
-        log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
-        mcp: None,
-        resume: None,
-      })
+      .open(open(&dir, initialize(r#"{"protocolVersion":0}"#)))
       .await
       .err()
       .unwrap();
@@ -1054,64 +1027,36 @@ mod tests {
 
   #[tokio::test]
   async fn resume() {
-    let dir = TempDir::new().unwrap();
-
-    let mut opened = Acp
-      .open(OpenSession {
+    let mut exchange = Exchange::open_with(
+      &Acp,
+      initialize(
+        r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
+      ),
+      |open| OpenSession {
         resume: Some(Resume {
           cost: None,
           native: "foo".into(),
         }),
-        ..open(
-          &dir,
-          initialize(
-            r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
-          ),
-        )
-      })
-      .await
-      .unwrap();
+        ..open
+      },
+    )
+    .await;
 
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::Commands {
+    exchange
+      .expect([ProviderEvent::Commands {
         commands: vec![SlashCommand {
           description: "bar".into(),
           hint: None,
           name: "foo".into(),
         }],
-      },
-    );
+      }])
+      .await;
+
+    exchange.close([]).await;
   }
 
   #[tokio::test]
   async fn unprompted() {
-    let dir = TempDir::new().unwrap();
-
-    let Opened {
-      mut events,
-      session,
-      ..
-    } = Acp
-      .open(open(&dir, fake("FAKE_AGENT_CATEGORY", "")))
-      .await
-      .unwrap();
-
-    let chunk = |run, text: &str| ProviderEvent::ItemDelta {
-      event: AgentEvent::MessageChunk { text: text.into() },
-      run,
-    };
-
-    let ended = |run| ProviderEvent::TurnEnded {
-      outcome: TurnOutcome::ended(),
-      run,
-    };
-
-    let cancelled = |run| ProviderEvent::TurnEnded {
-      outcome: TurnOutcome::cancelled(),
-      run,
-    };
-
     let used = |run, amount| ProviderEvent::Used {
       run,
       usage: Usage {
@@ -1128,47 +1073,41 @@ mod tests {
       },
     };
 
-    for scenario in ["once", "hold", "stuck"] {
-      let run = RunId::generate();
+    let mut exchange =
+      Exchange::open(&Acp, fake("FAKE_AGENT_CATEGORY", "")).await;
 
-      session
-        .start_turn(TurnInput::new(run, format!("wake {scenario}")))
+    for scenario in ["once", "hold", "stuck"] {
+      let run = exchange.prompt(&format!("wake {scenario}"));
+
+      exchange
+        .expect([
+          Exchange::says(run, "bar"),
+          ProviderEvent::Jobs {
+            jobs: vec![Job {
+              id: "foo".into(),
+              kind: JobKind::Command,
+              started: Some(Timestamp::from(1)),
+              title: "baz".into(),
+            }],
+          },
+          Exchange::ended(run, TurnOutcome::ended()),
+        ])
+        .await;
+
+      exchange
+        .session
+        .configure("foo".into(), "baz".into())
+        .await
         .unwrap();
 
-      assert_eq!(events.recv().await.unwrap(), chunk(run, "bar"));
+      exchange
+        .expect([ProviderEvent::Jobs { jobs: Vec::new() }])
+        .await;
 
-      assert_eq!(
-        events.recv().await.unwrap(),
-        ProviderEvent::Jobs {
-          jobs: vec![Job {
-            id: "foo".into(),
-            kind: JobKind::Command,
-            started: Some(Timestamp::from(1)),
-            title: "baz".into(),
-          }],
-        },
-      );
+      let run = exchange.wakes(Some("baz")).await;
 
-      assert_eq!(events.recv().await.unwrap(), ended(run));
-
-      session.configure("foo".into(), "baz".into()).await.unwrap();
-
-      assert_eq!(
-        events.recv().await.unwrap(),
-        ProviderEvent::Jobs { jobs: Vec::new() },
-      );
-
-      let ProviderEvent::TurnStarted { notice, run } =
-        events.recv().await.unwrap()
-      else {
-        panic!("expected a turn");
-      };
-
-      assert_eq!(notice.as_deref(), Some("baz"));
-
-      assert_eq!(
-        events.recv().await.unwrap(),
-        ProviderEvent::ItemDelta {
+      exchange
+        .expect([ProviderEvent::ItemDelta {
           event: AgentEvent::ToolCall {
             detail: ToolDetail {
               kind: ToolKind::Read,
@@ -1179,51 +1118,53 @@ mod tests {
             title: "Read foo".into(),
           },
           run,
-        },
-      );
+        }])
+        .await;
 
       match scenario {
         "once" => {
-          assert_eq!(events.recv().await.unwrap(), chunk(run, "woken"));
-          assert_eq!(events.recv().await.unwrap(), used(run, 0.5));
-          assert_eq!(events.recv().await.unwrap(), ended(run));
+          exchange
+            .expect([
+              Exchange::says(run, "woken"),
+              used(run, 0.5),
+              Exchange::ended(run, TurnOutcome::ended()),
+            ])
+            .await;
         }
         "hold" => {
-          let next = RunId::generate();
+          let next = exchange.prompt("foo");
 
-          session.start_turn(TurnInput::new(next, "foo")).unwrap();
+          exchange.session.interrupt(run).unwrap();
 
-          session.interrupt(run).unwrap();
-
-          assert_eq!(events.recv().await.unwrap(), chunk(run, "stopped"));
-          assert_eq!(events.recv().await.unwrap(), used(run, 0.0));
-          assert_eq!(events.recv().await.unwrap(), cancelled(run));
-          assert_eq!(events.recv().await.unwrap(), chunk(next, "bar"));
-          assert_eq!(events.recv().await.unwrap(), ended(next));
+          exchange
+            .expect([
+              Exchange::says(run, "stopped"),
+              used(run, 0.0),
+              Exchange::ended(run, TurnOutcome::cancelled()),
+              Exchange::says(next, "bar"),
+              Exchange::ended(next, TurnOutcome::ended()),
+            ])
+            .await;
         }
         _ => {
-          session.interrupt(run).unwrap();
+          exchange.session.interrupt(run).unwrap();
 
-          session.interrupt(run).unwrap();
+          exchange.session.interrupt(run).unwrap();
 
-          assert_eq!(events.recv().await.unwrap(), cancelled(run));
+          exchange
+            .expect([Exchange::ended(run, TurnOutcome::cancelled())])
+            .await;
         }
       }
     }
+
+    exchange.close([]).await;
   }
 
   #[tokio::test]
   async fn usage() {
-    let dir = TempDir::new().unwrap();
-
-    let Opened {
-      mut events,
-      session,
-      ..
-    } = Acp
-      .open(open(&dir, fake("FAKE_AGENT_CATEGORY", "")))
-      .await
-      .unwrap();
+    let mut exchange =
+      Exchange::open(&Acp, fake("FAKE_AGENT_CATEGORY", "")).await;
 
     for (text, cost) in [
       ("usage 0.5", Some(0.5)),
@@ -1231,66 +1172,69 @@ mod tests {
       ("usage 0.5", Some(0.5)),
       ("usage", None),
     ] {
-      let run = RunId::generate();
+      let run = exchange.prompt(text);
 
-      session.start_turn(TurnInput::new(run, text)).unwrap();
-
-      let mut used = Vec::new();
-
-      loop {
-        match events.recv().await.unwrap() {
-          ProviderEvent::TurnEnded { .. } => break,
-          ProviderEvent::Used { run, usage } => used.push((run, usage)),
-          _ => {}
-        }
-      }
-
-      assert_eq!(
-        used,
-        [(
-          run,
-          Usage {
-            context: Some(ContextWindow {
-              size: 200_000,
-              used: 53_000,
-            }),
-            cost: cost.map(|amount| Cost {
-              amount,
-              currency: "USD".into(),
-            }),
-            model: Some("foo".into()),
-            tokens: Tokens {
-              cache_read: 8,
-              cache_write: 16,
-              input: 2,
-              output: 4,
-              reasoning: 0,
+      exchange
+        .expect([
+          Exchange::says(run, "bar"),
+          ProviderEvent::Used {
+            run,
+            usage: Usage {
+              context: Some(ContextWindow {
+                size: 200_000,
+                used: 53_000,
+              }),
+              cost: cost.map(|amount| Cost {
+                amount,
+                currency: "USD".into(),
+              }),
+              model: Some("foo".into()),
+              tokens: Tokens {
+                cache_read: 8,
+                cache_write: 16,
+                input: 2,
+                output: 4,
+                reasoning: 0,
+              },
             },
           },
-        )],
-      );
+          Exchange::ended(run, TurnOutcome::ended()),
+        ])
+        .await;
     }
 
-    session
-      .start_turn(TurnInput::new(RunId::generate(), "quota"))
-      .unwrap();
+    let run = exchange.prompt("quota");
 
-    let mut used = Vec::new();
+    exchange
+      .expect(
+        [1.0, 1.0, 2.0]
+          .map(|used| ProviderEvent::Quota {
+            quota: Quota {
+              pools: vec![QuotaPool {
+                description: None,
+                id: "foo".into(),
+                label: Some("Foo".into()),
+                meters: vec![QuotaMeter {
+                  id: "bar".into(),
+                  label: Some("Bar".into()),
+                  remaining: None,
+                  resets: Some(Timestamp::from(1_798_225_200_000)),
+                  unit: None,
+                  used: Some(used),
+                  window: Some(18_000),
+                }],
+                state: None,
+              }],
+            },
+          })
+          .into_iter()
+          .chain([
+            Exchange::says(run, "bar"),
+            Exchange::ended(run, TurnOutcome::ended()),
+          ]),
+      )
+      .await;
 
-    loop {
-      match events.recv().await.unwrap() {
-        ProviderEvent::TurnEnded { .. } => break,
-        ProviderEvent::Quota { quota } => used.extend(
-          quota
-            .pools
-            .iter()
-            .flat_map(|pool| &pool.meters)
-            .filter_map(|meter| meter.used),
-        ),
-        _ => {}
-      }
-    }
-
-    assert_eq!(used, [1.0, 1.0, 2.0]);
+    exchange.close([]).await;
   }
 }
