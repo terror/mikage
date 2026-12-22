@@ -2278,6 +2278,8 @@ Coverage:
 
 - `tests/thread.rs::config`
 - `crates/mikage-orchestration/src/orchestrator.rs::configure`
+- `crates/mikage-orchestration/src/orchestrator.rs::configure_while_starting` (a
+  choice made meanwhile wins)
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_mode` (a mode the
   session does not offer)
 - `crates/mikage-provider-acp/src/acp.rs::conformance`
