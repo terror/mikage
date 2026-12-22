@@ -3693,15 +3693,16 @@ pub(crate) mod tests {
     fn request(&self, _: Request, _: Outbox) {}
   }
 
-  struct Recorder(Arc<Mutex<Vec<Request>>>);
-
-  impl Remote for Recorder {
-    fn address(&self) -> String {
-      "foo".into()
-    }
-
-    fn request(&self, request: Request, _: Outbox) {
-      self.0.lock().unwrap().push(request);
+  impl State {
+    pub(crate) fn deliver(&mut self, event: Event) {
+      self.receive(
+        Message::Notification(Notification::Event(Record {
+          at: None,
+          event,
+          sequence: 1,
+        })),
+        0,
+      );
     }
   }
 
@@ -3810,14 +3811,6 @@ pub(crate) mod tests {
     (thread, runs)
   }
 
-  pub(crate) fn recorded(state: &mut State) -> Arc<Mutex<Vec<Request>>> {
-    let requests = Arc::new(Mutex::new(Vec::new()));
-
-    state.connection = Connection::Live(Arc::new(Recorder(requests.clone())));
-
-    requests
-  }
-
   #[test]
   fn cursor() {
     let mut state = State::new();
@@ -3841,14 +3834,7 @@ pub(crate) mod tests {
       .unwrap();
 
     let mut receive = |event| {
-      state.receive(
-        Message::Notification(Notification::Event(Record {
-          at: None,
-          event,
-          sequence: 0,
-        })),
-        0,
-      );
+      state.deliver(event);
 
       state.attended()
     };
@@ -3880,7 +3866,7 @@ pub(crate) mod tests {
 
     let (thread, runs) = turned(&mut state, &[&["foo"], &["bar"]]);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     state.diff.expanded.insert("bar".into());
 
@@ -3947,17 +3933,6 @@ pub(crate) mod tests {
 
     state.open_diff(Scope::Latest, None);
 
-    let notify = |state: &mut State, event: Event| {
-      state.receive(
-        Message::Notification(Notification::Event(Record {
-          at: None,
-          event,
-          sequence: 1,
-        })),
-        0,
-      );
-    };
-
     let run = RunId::generate();
 
     for event in [
@@ -3982,14 +3957,11 @@ pub(crate) mod tests {
       state.model.apply(&event).unwrap();
     }
 
-    notify(
-      &mut state,
-      Event::RunDiffed {
-        checkpoint: "bar".into(),
-        files: Vec::new(),
-        id: run,
-      },
-    );
+    state.deliver(Event::RunDiffed {
+      checkpoint: "bar".into(),
+      files: Vec::new(),
+      id: run,
+    });
 
     state
       .model
@@ -4000,54 +3972,40 @@ pub(crate) mod tests {
       })
       .unwrap();
 
-    notify(
-      &mut state,
-      Event::ThreadRewound {
-        run: runs[1],
-        thread,
-      },
-    );
+    state.deliver(Event::ThreadRewound {
+      run: runs[1],
+      thread,
+    });
 
     state.preferences.pick(thread, Scope::Changes);
 
     state.preferences.inspector = Visibility::Hidden;
 
-    notify(
-      &mut state,
-      Event::ThreadRewound {
-        run: runs[0],
-        thread,
-      },
-    );
+    state.deliver(Event::ThreadRewound {
+      run: runs[0],
+      thread,
+    });
 
-    assert_eq!(
-      requests
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|request| matches!(
-          request,
-          Request::Command(Command::Diff { .. })
-        ))
-        .cloned()
-        .collect::<Vec<Request>>(),
-      [
-        turn(runs[1]),
-        turn(runs[1]),
-        turn(runs[0]),
-        Request::Command(Command::Diff {
-          options: DiffOptions {
-            base: None,
-            ignore_whitespace: true,
-            scope: DiffScope::Changes,
-          },
-          thread
-        }),
-        turn(runs[1]),
-        turn(run),
-        turn(runs[0]),
-      ],
-    );
+    let view = |run| Request::Command(Command::ViewThread { run, thread });
+
+    recording.requests([
+      turn(runs[1]),
+      turn(runs[1]),
+      turn(runs[0]),
+      Request::Command(Command::Diff {
+        options: DiffOptions {
+          base: None,
+          ignore_whitespace: true,
+          scope: DiffScope::Changes,
+        },
+        thread,
+      }),
+      turn(runs[1]),
+      view(runs[1]),
+      turn(run),
+      view(run),
+      turn(runs[0]),
+    ]);
 
     state.preferences.pick(thread, Scope::Latest);
 
@@ -4172,7 +4130,7 @@ pub(crate) mod tests {
 
     assert!(!state.complete(0));
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     state.poll(0.0, &mut Tx::default());
 
@@ -4182,10 +4140,7 @@ pub(crate) mod tests {
 
     let (project, thread) = state.scope().unwrap();
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::Files { project, thread })]
-    );
+    recording.requests([Request::Command(Command::Files { project, thread })]);
   }
 
   #[test]
@@ -4194,7 +4149,7 @@ pub(crate) mod tests {
 
     scene::demo(&mut state);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let automation = AutomationId::generate();
 
@@ -4274,26 +4229,24 @@ pub(crate) mod tests {
 
     assert_eq!(state.selection, Selection::Thread(main));
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        Request::Command(Command::PauseAutomation {
-          automation,
-          paused: true,
-        }),
-        Request::Create(NewThread {
-          base: None,
-          config: [
-            ("mode".into(), "baz".into()),
-            ("model".into(), "bar".into()),
-          ]
-          .into(),
-          draft: DraftKey::Automation,
-          harness: "foo".parse().unwrap(),
-          project: spec.project,
-          prompt: Prompt {
-            attachments: Vec::new(),
-            text: "foo\n\nSet this up as an automation with your \
+    recording.requests([
+      Request::Command(Command::PauseAutomation {
+        automation,
+        paused: true,
+      }),
+      Request::Create(NewThread {
+        base: None,
+        config: [
+          ("mode".into(), "baz".into()),
+          ("model".into(), "bar".into()),
+        ]
+        .into(),
+        draft: DraftKey::Automation,
+        harness: "foo".parse().unwrap(),
+        project: spec.project,
+        prompt: Prompt {
+          attachments: Vec::new(),
+          text: "foo\n\nSet this up as an automation with your \
                    create_automation tool: pick the schedule (cron in the \
                    server's local time, an interval or once), a short title, \
                    and a prompt that does the work on its own each run. Runs \
@@ -4304,13 +4257,12 @@ pub(crate) mod tests {
                    picked. Then confirm the title and schedule back to me in \
                    a sentence or two. Don't do the work now unless I ask for \
                    a dry run."
-              .into(),
-          },
-        }),
-        Request::Scratch { select: false },
-        Request::Command(Command::OpenAutomation { automation }),
-      ],
-    );
+            .into(),
+        },
+      }),
+      Request::Scratch { select: false },
+      Request::Command(Command::OpenAutomation { automation }),
+    ]);
   }
 
   #[test]
@@ -4357,22 +4309,19 @@ pub(crate) mod tests {
 
     state.preferences.details = Visibility::Hidden;
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let project = state.project().unwrap();
 
     state.poll(0.0, &mut Tx::default());
 
-    assert_eq!(*requests.lock().unwrap(), []);
+    recording.requests([]);
 
     state.preferences.inspector = Visibility::Shown;
 
     state.poll(0.0, &mut Tx::default());
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::Branches { project })]
-    );
+    recording.requests([Request::Command(Command::Branches { project })]);
   }
 
   #[test]
@@ -4381,7 +4330,7 @@ pub(crate) mod tests {
 
     scene::demo(&mut state);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let thread = state.thread().unwrap();
 
@@ -4398,10 +4347,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.diff.options, options);
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::Diff { options, thread })]
-    );
+    recording.requests([Request::Command(Command::Diff { options, thread })]);
   }
 
   #[test]
@@ -4551,7 +4497,7 @@ pub(crate) mod tests {
         .unwrap();
     }
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let [first, second] = threads;
 
@@ -4582,34 +4528,20 @@ pub(crate) mod tests {
 
     assert_eq!(state.undo, None);
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        Request::Command(Command::ArchiveThread {
-          archived: true,
-          thread: first,
-        }),
-        Request::Command(Command::ArchiveThread {
-          archived: false,
-          thread: first,
-        }),
-        Request::Command(Command::SnoozeThread {
-          thread: first,
-          until: Some(Timestamp::from(1)),
-        }),
-      ],
-    );
-
-    let delete = |state: &mut State, id: ThreadId| {
-      state.receive(
-        Message::Notification(Notification::Event(Record {
-          at: None,
-          event: Event::ThreadDeleted { id },
-          sequence: 1,
-        })),
-        0,
-      );
-    };
+    recording.requests([
+      Request::Command(Command::ArchiveThread {
+        archived: true,
+        thread: first,
+      }),
+      Request::Command(Command::ArchiveThread {
+        archived: false,
+        thread: first,
+      }),
+      Request::Command(Command::SnoozeThread {
+        thread: first,
+        until: Some(Timestamp::from(1)),
+      }),
+    ]);
 
     let mut drawer = Drawer::default();
 
@@ -4639,7 +4571,7 @@ pub(crate) mod tests {
 
     state.drawers.insert(second, Drawer::default());
 
-    delete(&mut state, second);
+    state.deliver(Event::ThreadDeleted { id: second });
 
     assert!(state.dialog.is_none());
 
@@ -4651,7 +4583,7 @@ pub(crate) mod tests {
 
     assert!(state.drawers.is_empty());
 
-    delete(&mut state, first);
+    state.deliver(Event::ThreadDeleted { id: first });
 
     assert_eq!(state.selection, Selection::Project(project));
   }
@@ -4715,16 +4647,28 @@ pub(crate) mod tests {
 
     assert_eq!(
       state.composed().attachments,
-      [attachment.clone(), attachment]
+      [attachment.clone(), attachment.clone()]
     );
 
-    recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let project = state.hero().unwrap();
 
     state.base.set(project, "foo".into());
 
     state.submit(false);
+
+    recording.requests([Request::Create(NewThread {
+      base: Some("foo".into()),
+      config: BTreeMap::new(),
+      draft: DraftKey::Hero,
+      harness: "claude-code".parse().unwrap(),
+      project,
+      prompt: Prompt {
+        attachments: vec![attachment.clone(), attachment],
+        text: "qux\n\nfoo".into(),
+      },
+    })]);
 
     assert_eq!(state.base.get(&project).map(String::as_str), Some("foo"));
 
@@ -4780,7 +4724,7 @@ pub(crate) mod tests {
 
     let (run, prompt, _) = runs[0].clone();
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     state.composed_mut().text = TextEdit::new("foo");
 
@@ -4813,10 +4757,8 @@ pub(crate) mod tests {
 
     assert_eq!(state.composed().text.text, format!("{prompt}\n\nfoo"));
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::Rewind { files: true, run })],
-    );
+    recording
+      .requests([Request::Command(Command::Rewind { files: true, run })]);
 
     let attached = RunId::generate();
 
@@ -4840,6 +4782,11 @@ pub(crate) mod tests {
 
     state.rewind(attached, false, &mut Tx::default());
 
+    recording.requests([Request::Command(Command::Rewind {
+      files: false,
+      run: attached,
+    })]);
+
     assert_eq!(state.composed().attachments, ["/foo".parse().unwrap()]);
   }
 
@@ -4853,17 +4800,10 @@ pub(crate) mod tests {
 
     assert_matches!(state.dialog, Some(Dialog::Rewind(run)) if run == runs[1]);
 
-    state.receive(
-      Message::Notification(Notification::Event(Record {
-        at: None,
-        event: Event::ThreadRewound {
-          run: runs[0],
-          thread,
-        },
-        sequence: 1,
-      })),
-      0,
-    );
+    state.deliver(Event::ThreadRewound {
+      run: runs[0],
+      thread,
+    });
 
     assert_matches!(state.dialog, None);
   }
@@ -4876,7 +4816,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.sample(0), None);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     assert_eq!(state.sample(0), Some(Duration::from_millis(2000)));
     assert_eq!(state.sample(500), Some(Duration::from_millis(1500)));
@@ -4886,13 +4826,10 @@ pub(crate) mod tests {
 
     assert_eq!(state.sample(4000), None);
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        Request::Command(Command::Machine),
-        Request::Command(Command::Machine),
-      ],
-    );
+    recording.requests([
+      Request::Command(Command::Machine),
+      Request::Command(Command::Machine),
+    ]);
 
     state.receive(Message::Mismatch(Skew::Newer), 0);
 
@@ -4982,7 +4919,7 @@ pub(crate) mod tests {
   fn providers() {
     let mut state = State::new();
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let change =
       |key: &str, value: Option<SettingValue>| mikage_protocol::Change {
@@ -5045,12 +4982,9 @@ pub(crate) mod tests {
 
     assert!(state.dialog.is_none());
 
-    assert_eq!(
-      std::mem::take(&mut *requests.lock().unwrap()),
-      [Request::Command(Command::ConfigureSettings {
-        changes: added.clone(),
-      })],
-    );
+    recording.requests([Request::Command(Command::ConfigureSettings {
+      changes: added.clone(),
+    })]);
 
     for change in added
       .into_iter()
@@ -5081,35 +5015,32 @@ pub(crate) mod tests {
       &mut Tx::default(),
     );
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        Request::Command(Command::ConfigureSettings {
-          changes: vec![change(
-            "harness.foo.enabled",
-            Some(SettingValue::Bool(true)),
-          )]
-        }),
-        Request::Command(Command::ConfigureSettings {
-          changes: vec![change("harness.bar.enabled", None)],
-        }),
-        Request::Command(Command::ConfigureSettings {
-          changes: vec![
-            change("harness.bar.base", None),
-            change("harness.bar.enabled", None),
-            change("harness.bar.label", None),
-          ]
-        }),
-        Request::Command(Command::ConfigureSettings {
-          changes: vec![
-            change("harness.bar.base", None),
-            change("harness.bar.enabled", None),
-            change("harness.bar.label", None),
-            change("harness.bar.option.model", None),
-          ]
-        }),
-      ],
-    );
+    recording.requests([
+      Request::Command(Command::ConfigureSettings {
+        changes: vec![change(
+          "harness.foo.enabled",
+          Some(SettingValue::Bool(true)),
+        )],
+      }),
+      Request::Command(Command::ConfigureSettings {
+        changes: vec![change("harness.bar.enabled", None)],
+      }),
+      Request::Command(Command::ConfigureSettings {
+        changes: vec![
+          change("harness.bar.base", None),
+          change("harness.bar.enabled", None),
+          change("harness.bar.label", None),
+        ],
+      }),
+      Request::Command(Command::ConfigureSettings {
+        changes: vec![
+          change("harness.bar.base", None),
+          change("harness.bar.enabled", None),
+          change("harness.bar.label", None),
+          change("harness.bar.option.model", None),
+        ],
+      }),
+    ]);
   }
 
   #[test]
@@ -5239,18 +5170,11 @@ pub(crate) mod tests {
       [Item::Message { text: "bar".into() }],
     );
 
-    state.receive(
-      Message::Notification(Notification::Event(Record {
-        at: None,
-        event: Event::RunStarted {
-          id: RunId::generate(),
-          prompt: "foo".into(),
-          session,
-        },
-        sequence: 1,
-      })),
-      0,
-    );
+    state.deliver(Event::RunStarted {
+      id: RunId::generate(),
+      prompt: "foo".into(),
+      session,
+    });
 
     assert_eq!(
       state.error.take(),
@@ -5333,40 +5257,32 @@ pub(crate) mod tests {
 
     let (thread, runs) = turned(&mut state, &[&[]]);
 
-    let requests = Arc::new(Mutex::new(Vec::new()));
+    let recording = Recording::default();
 
     state.preferences.inspector = Visibility::Shown;
 
     let options = state.diff.options.clone();
 
-    state.receive(Message::Connected(Arc::new(Recorder(requests.clone()))), 0);
+    state.receive(Message::Connected(recording.remote()), 0);
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        Request::Command(Command::ViewThread {
-          run: runs[0],
-          thread,
-        }),
-        Request::Command(Command::Diff { options, thread }),
-      ],
-    );
-
-    requests.lock().unwrap().clear();
+    recording.requests([
+      Request::Command(Command::ViewThread {
+        run: runs[0],
+        thread,
+      }),
+      Request::Command(Command::Diff { options, thread }),
+    ]);
 
     state.preferences.inspector = Visibility::Hidden;
 
     state.receive(Message::Disconnected, 0);
 
-    state.receive(Message::Connected(Arc::new(Recorder(requests.clone()))), 0);
+    state.receive(Message::Connected(recording.remote()), 0);
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::ViewThread {
-        run: runs[0],
-        thread,
-      })],
-    );
+    recording.requests([Request::Command(Command::ViewThread {
+      run: runs[0],
+      thread,
+    })]);
   }
 
   #[test]
@@ -5589,7 +5505,7 @@ pub(crate) mod tests {
 
     scene::demo(&mut state);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let (thread, _) = *state.recent(Shelf::Active).last().unwrap();
 
@@ -5604,19 +5520,16 @@ pub(crate) mod tests {
 
     state.pin(thread);
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        Request::Command(Command::PinThread {
-          pinned: true,
-          thread,
-        }),
-        Request::Command(Command::PinThread {
-          pinned: false,
-          thread,
-        }),
-      ],
-    );
+    recording.requests([
+      Request::Command(Command::PinThread {
+        pinned: true,
+        thread,
+      }),
+      Request::Command(Command::PinThread {
+        pinned: false,
+        thread,
+      }),
+    ]);
   }
 
   #[test]
@@ -5625,7 +5538,7 @@ pub(crate) mod tests {
 
     scene::question(&mut state);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let (question, _) = state.question().unwrap();
 
@@ -5635,21 +5548,18 @@ pub(crate) mod tests {
 
     assert!(state.pick(1));
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::Resolve {
-        approval: question,
-        response: ApprovalResponse::Selected {
-          option: "7272".into(),
-        },
-      })],
-    );
+    recording.requests([Request::Command(Command::Resolve {
+      approval: question,
+      response: ApprovalResponse::Selected {
+        option: "7272".into(),
+      },
+    })]);
 
     let mut state = State::new();
 
     scene::question_input(&mut state);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let (question, _) = state.question().unwrap();
 
@@ -5664,10 +5574,7 @@ pub(crate) mod tests {
       response: ApprovalResponse::Answered { text: "foo".into() },
     };
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(answer.clone())],
-    );
+    recording.requests([Request::Command(answer.clone())]);
 
     state.receive(
       Message::Reply {
@@ -5707,16 +5614,9 @@ pub(crate) mod tests {
 
     state.composed_mut().text = TextEdit::new("bar");
 
-    state.receive(
-      Message::Notification(Notification::Event(Record {
-        at: None,
-        event: Event::SessionEnded {
-          id: state.model.approvals()[&question].session,
-        },
-        sequence: 0,
-      })),
-      0,
-    );
+    state.deliver(Event::SessionEnded {
+      id: state.model.approvals()[&question].session,
+    });
 
     assert_ne!(state.composed().text.text, "bar");
 
@@ -5758,7 +5658,7 @@ pub(crate) mod tests {
 
     scene::demo(&mut state);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let thread = state.thread().unwrap();
 
@@ -5794,13 +5694,10 @@ pub(crate) mod tests {
       Some("Thread title cannot be empty."),
     );
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::RenameThread {
-        thread,
-        title: "foo".into(),
-      })],
-    );
+    recording.requests([Request::Command(Command::RenameThread {
+      thread,
+      title: "foo".into(),
+    })]);
   }
 
   #[test]
@@ -5929,18 +5826,11 @@ pub(crate) mod tests {
 
     state.stopping.insert(run, 0);
 
-    state.receive(
-      Message::Notification(Notification::Event(Record {
-        at: None,
-        event: Event::RunCompleted {
-          id: run,
-          stop_reason: StopReason::Cancelled,
-          transcript: Transcript::default(),
-        },
-        sequence: 1,
-      })),
-      0,
-    );
+    state.deliver(Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::Cancelled,
+      transcript: Transcript::default(),
+    });
 
     assert_eq!(state.stopping, HashMap::new());
   }
@@ -5991,7 +5881,7 @@ pub(crate) mod tests {
 
     scene::queued(&mut state);
 
-    let requests = recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let thread = state.thread().unwrap();
 
@@ -6039,15 +5929,12 @@ pub(crate) mod tests {
       })
     };
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        send("foo", false),
-        send("bar", true),
-        send("baz", false),
-        Request::Command(Command::Cancel { run: queued[0].0 })
-      ],
-    );
+    recording.requests([
+      send("foo", false),
+      send("bar", true),
+      send("baz", false),
+      Request::Command(Command::Cancel { run: queued[0].0 }),
+    ]);
 
     assert_eq!(
       queued

@@ -193,6 +193,9 @@ use {
   tokio::runtime::Handle,
 };
 
+#[cfg(test)]
+use self::{recorder::Recorder, recording::Recording, test_app::TestApp};
+
 mod action;
 mod action_spec;
 mod add_provider;
@@ -276,6 +279,10 @@ mod provider_action;
 mod pty;
 mod rail;
 mod reason;
+#[cfg(test)]
+mod recorder;
+#[cfg(test)]
+mod recording;
 mod region;
 mod remote;
 mod rename;

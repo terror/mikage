@@ -4,7 +4,7 @@ use {
 };
 
 pub(crate) struct TestApp {
-  requests: Arc<Mutex<Vec<Request>>>,
+  recording: Recording,
   pub(crate) runtime: Runtime<State>,
 }
 
@@ -48,16 +48,7 @@ impl TestApp {
   }
 
   pub(crate) fn event(&mut self, event: Event) -> &mut Self {
-    self.update(|s, _| {
-      s.receive(
-        Message::Notification(Notification::Event(Record {
-          at: None,
-          event,
-          sequence: 1,
-        })),
-        0,
-      );
-    })
+    self.update(|s, _| s.deliver(event))
   }
 
   pub(crate) fn frame(&mut self) -> &mut Self {
@@ -150,10 +141,7 @@ impl TestApp {
     &mut self,
     expected: impl IntoIterator<Item = Request>,
   ) -> &mut Self {
-    assert_eq!(
-      mem::take(&mut *self.requests.lock().unwrap()),
-      expected.into_iter().collect::<Vec<Request>>(),
-    );
+    self.recording.requests(expected);
     self
   }
 
@@ -202,7 +190,7 @@ impl TestApp {
 
     scene(&mut state);
 
-    let requests = state::tests::recorded(&mut state);
+    let recording = Recording::new(&mut state);
 
     let mut runtime = Runtime::new(
       state,
@@ -218,7 +206,7 @@ impl TestApp {
 
     runtime.frame(0.0);
 
-    Self { requests, runtime }
+    Self { recording, runtime }
   }
 
   pub(crate) fn state(&self) -> &State {
@@ -269,12 +257,6 @@ impl Drop for TestApp {
     if std::thread::panicking() {
       return;
     }
-
-    assert_eq!(
-      *self.requests.lock().unwrap(),
-      [],
-      "the app sent requests the test did not name",
-    );
 
     assert_eq!(
       self.runtime.state.error, None,
