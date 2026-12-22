@@ -2466,6 +2466,8 @@ Behaviour:
   work.
 - An error Pi recovers from by retrying does not fail the run: the last message
   of the turn decides how it ends.
+- A line that does not parse is skipped. If it answers a request, that request
+  fails with ``failed to deserialize `COMMAND` response``.
 
 Verify: `tests/fake-pi.sh` speaks Pi RPC for the provider and orchestrator
 tests.
@@ -2479,6 +2481,7 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::steer_asks` (a dialog, and a stop,
   before Pi accepts a steer)
 - `crates/mikage-provider-pi/src/pi.rs::stop_reason` (a retry that succeeds)
+- `crates/mikage-provider-pi/src/pi.rs::damaged_response`
 - `crates/mikage-provider-pi/src/prompt.rs::new`
 - manual mode: none
 

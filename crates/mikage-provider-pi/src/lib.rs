@@ -2,8 +2,9 @@ use {
   self::{
     abort::Abort, accepted::Accepted, clear_queue::ClearQueue,
     command_entry::CommandEntry, commands::Commands, content::Content,
-    current::Current, dialog::Dialog, dialog_answer::DialogAnswer,
-    dialog_method::DialogMethod, disposition::Disposition, envelope::Envelope,
+    current::Current, damaged::Damaged, dialog::Dialog,
+    dialog_answer::DialogAnswer, dialog_method::DialogMethod,
+    disposition::Disposition, envelope::Envelope,
     extension_ui_response::ExtensionUiResponse,
     get_available_models::GetAvailableModels,
     get_available_thinking_levels::GetAvailableThinkingLevels,
@@ -68,6 +69,7 @@ mod command_entry;
 mod commands;
 mod content;
 mod current;
+mod damaged;
 mod dialog;
 mod dialog_answer;
 mod dialog_method;

@@ -512,6 +512,31 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn damaged_response() {
+    let harness = Harness {
+      args: vec![
+        "-c".into(),
+        r#"read line; echo '{"type":"response","id":"0"}'"#.into(),
+      ],
+      ..fake("foo")
+    };
+
+    let (rpc, _records) = Rpc::spawn(Spawn {
+      args: Vec::new(),
+      cwd: &std::env::temp_dir(),
+      env: BTreeMap::new(),
+      harness: &harness,
+      stderr: Stdio::null(),
+    })
+    .unwrap();
+
+    assert_eq!(
+      ErrorChain(&rpc.request(Abort).await.unwrap_err()).to_string(),
+      "failed to deserialize `abort` response: missing field `success`",
+    );
+  }
+
+  #[tokio::test]
   async fn open_unauthenticated() {
     let dir = TempDir::new().unwrap();
 
