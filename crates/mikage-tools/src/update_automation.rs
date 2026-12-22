@@ -95,7 +95,7 @@ impl TypedTool for UpdateAutomation {
       title: arguments.title.unwrap_or(current.title),
     };
 
-    let resumed = automation.paused && arguments.paused == Some(false);
+    let resumed = automation.paused() && arguments.paused == Some(false);
 
     let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session)
       .filter(|_| spec != automation.spec || resumed);
@@ -123,7 +123,7 @@ impl TypedTool for UpdateAutomation {
     }
 
     if let Some(paused) = arguments.paused
-      && paused != automation.paused
+      && paused != automation.paused()
     {
       self
         .0

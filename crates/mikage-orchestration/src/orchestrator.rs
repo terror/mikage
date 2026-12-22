@@ -986,7 +986,7 @@ impl Orchestrator {
     state
       .automations()
       .get(&id)
-      .filter(|automation| !automation.paused && automation.next == Some(due))
+      .filter(|automation| automation.next() == Some(due))
   }
 
   async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
@@ -1363,7 +1363,7 @@ impl Orchestrator {
 
     let next = match due {
       Some(due) => schedule.advance(due, now, &Local),
-      None if automation.paused => None,
+      None if automation.paused() => None,
       None => schedule.next(now, &Local),
     };
 
@@ -1618,8 +1618,7 @@ impl Orchestrator {
     state
       .automations()
       .values()
-      .filter(|automation| !automation.paused)
-      .filter_map(|automation| automation.next)
+      .filter_map(Automation::next)
       .chain(state.threads().values().filter_map(Thread::snoozed))
       .min()
   }
@@ -3215,10 +3214,9 @@ impl Orchestrator {
       .read()
       .automations()
       .iter()
-      .filter(|(_, automation)| !automation.paused)
       .filter_map(|(id, automation)| {
         automation
-          .next
+          .next()
           .filter(|next| *next <= now)
           .map(|next| (*id, next))
       })
@@ -3357,10 +3355,10 @@ impl Orchestrator {
 
       self.admit(state, &spec, state.home(automation))?;
 
-      let next = if automation.paused {
+      let next = if automation.paused() {
         None
       } else if automation.spec.schedule == spec.schedule {
-        automation.next
+        automation.next()
       } else {
         Self::upcoming(&spec.schedule)?
       };
@@ -3499,10 +3497,10 @@ mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
-      Capabilities, Cleanup, CommitState, ConfigOption, ConfigValue,
-      ContextWindow, Cost, Exposure, Fork, Open, Quota, QuotaMeter, QuotaPool,
-      Run, Scope, SettingValue, SlashCommand, Support, ThreadState, Tokens,
-      ToolCallStatus, ToolDetail, ToolKind, Usage,
+      AutomationState, Capabilities, Cleanup, CommitState, ConfigOption,
+      ConfigValue, ContextWindow, Cost, Exposure, Fork, Open, Quota,
+      QuotaMeter, QuotaPool, Run, Scope, SettingValue, SlashCommand, Support,
+      ThreadState, Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
     mikage_provider_acp::Acp,
@@ -10286,7 +10284,7 @@ mod tests {
     assert_eq!(open(), thread);
 
     let due = orchestrator.state().borrow().automations()[&id]
-      .next
+      .next()
       .unwrap();
 
     orchestrator.tick(due);
@@ -10295,7 +10293,7 @@ mod tests {
 
     let automation = &state.automations()[&id];
 
-    assert_eq!(automation.next, Some(due + Duration::from_mins(1)));
+    assert_eq!(automation.next(), Some(due + Duration::from_mins(1)));
 
     let [run] = automation.runs[..] else {
       panic!("expected one run, got {:?}", automation.runs);
@@ -10336,7 +10334,7 @@ mod tests {
       [Item::Message { text: "bar".into() }],
     );
 
-    assert!(state.automations()[&id].next.is_some());
+    assert!(state.automations()[&id].next().is_some());
 
     orchestrator.pause_automation(id, true).unwrap();
 
@@ -10350,7 +10348,7 @@ mod tests {
       })
       .await;
 
-    assert_eq!(state.automations()[&id].next, None);
+    assert_eq!(state.automations()[&id].next(), None);
   }
 
   #[tokio::test]
@@ -10436,7 +10434,7 @@ mod tests {
     let automation =
       || orchestrator.state().borrow().automations()[&id].clone();
 
-    let due = automation().next.unwrap();
+    let due = automation().next().unwrap();
 
     let hour = Duration::from_hours(1);
 
@@ -10445,11 +10443,12 @@ mod tests {
     assert_eq!(
       automation(),
       Automation {
-        next: Some(due + hour),
-        paused: false,
         runs: Vec::new(),
         skipped: Some(Orchestrator::MISSED.into()),
         spec: spec(project, hourly.clone()),
+        state: AutomationState::Active {
+          next: Some(due + hour)
+        },
         thread: None,
       },
     );
@@ -10458,7 +10457,7 @@ mod tests {
 
     let fired = automation();
 
-    assert_eq!(fired.next, Some(due + hour * 2));
+    assert_eq!(fired.next(), Some(due + hour * 2));
 
     assert_eq!(fired.skipped, None);
 
@@ -10481,13 +10480,13 @@ mod tests {
       )
       .unwrap();
 
-    assert_eq!(automation().next, fired.next);
+    assert_eq!(automation().next(), fired.next());
 
     orchestrator
       .update_automation(id, spec(project, every(1)))
       .unwrap();
 
-    assert_ne!(automation().next, fired.next);
+    assert_ne!(automation().next(), fired.next());
 
     orchestrator.pause_automation(id, true).unwrap();
 
@@ -10507,11 +10506,11 @@ mod tests {
       .update_automation(id, spec(project, hourly))
       .unwrap();
 
-    assert_eq!(automation().next, None);
+    assert_eq!(automation().next(), None);
 
     orchestrator.pause_automation(id, false).unwrap();
 
-    assert!(automation().next.is_some());
+    assert!(automation().next().is_some());
 
     orchestrator.delete_automation(id).unwrap();
 
@@ -10567,7 +10566,7 @@ mod tests {
     let automation =
       || orchestrator.state().borrow().automations()[&id].clone();
 
-    let due = automation().next.unwrap();
+    let due = automation().next().unwrap();
 
     orchestrator.tick(due);
 
@@ -10575,18 +10574,19 @@ mod tests {
       panic!("expected one run");
     };
 
-    let later = automation().next.unwrap();
+    let later = automation().next().unwrap();
 
     orchestrator.tick(later);
 
     assert_eq!(
       automation(),
       Automation {
-        next: Some(later + Duration::from_mins(1)),
-        paused: false,
         runs: vec![queued],
         skipped: Some(Orchestrator::WAITING.into()),
         spec: spec(project, every(1)),
+        state: AutomationState::Active {
+          next: Some(later + Duration::from_mins(1))
+        },
         thread: Some(thread),
       },
     );

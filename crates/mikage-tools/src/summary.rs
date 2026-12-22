@@ -20,9 +20,9 @@ impl Summary {
     Self {
       automation_id: id.to_string(),
       harness: spec.harness.to_string(),
-      next_run: automation.next.map(|next| next.to_string()),
+      next_run: automation.next().map(|next| next.to_string()),
       options: spec.config.clone(),
-      paused: automation.paused,
+      paused: automation.paused(),
       prompt: spec.prompt.clone(),
       schedule: spec.schedule.to_string(),
       thread_id: automation.thread.map(|thread| thread.to_string()),
