@@ -1,0 +1,34 @@
+# Look over the work
+
+Nothing an agent does reaches your own files until you say so.
+
+1. Open **Fix og images on Safari** from the sidebar. It's finished.
+   <!-- until: thread -->
+2. Press **Changes**, in the details on the right, to see what it did.
+   <!-- until: diff -->
+3. Click a file to read its changes. Then close the panel, with the button at
+   its top right, and press **Commit, push & PR**. <!-- until: commit -->
+4. You're done with this one, so settle it: point at the thread in the sidebar
+   and press the check mark. <!-- until: close-thread -->
+5. Read, keep, settle. A tidy sidebar is a calm sidebar.
+
+## Keep it
+
+**Commit** saves the changes on the thread's own branch. If your project has a
+remote, the same button can push them and open a pull request. Leave the message
+empty and mikage writes one for you.
+
+Pull requests go through GitHub's [`gh`](https://cli.github.com) tool, so
+install it and sign in first.
+
+## Change your mind
+
+- **Edit from here**, on any message you sent, takes the thread back to that
+  point. Your files can go back too.
+- **Fork from this response**, on any finished reply, starts a second thread from
+  there. The first stays as it was.
+
+## Settle it
+
+<kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> settles a thread and puts it away. Send it
+another message whenever you like and it comes right back.

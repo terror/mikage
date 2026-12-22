@@ -29,6 +29,7 @@ Map
 | `src/` | The `mikage` binary and composition root: `Drivers`, `Tools`, subcommands. The built-in harnesses are in `harnesses.toml`. |
 | `tests/` | End to end: real `mikage serve` and CLI against `fake-agent.sh`, the one fake ACP agent every layer uses (prompts pick scenarios; see `etc/flows.md`). `ui.rs` drives the app. |
 | `www/` | The site: Vite, React and Tailwind, deployed to GitHub Pages with the web demo. |
+| `docs/` | The public documentation, rendered at `/docs/`. `README.md` lists every page, in order. A numbered step ending in `<!-- until: SIGNAL -->` makes a live lesson: the step ends when the web demo reports that `Request` or `Selection` name. |
 | `etc/flows.md` | The behaviour contract: every flow, how to verify it, and which tests cover it. |
 | `etc/design/` | The design system. `tokens.json` is the source of the UI theme. |
 | `etc/spec/` | The spec of the reference app, by area. A dated snapshot; the code wins. |

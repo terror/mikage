@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+import { docs } from './docs.ts';
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   build: {
@@ -10,13 +12,19 @@ export default defineConfig({
       input: [
         path.resolve(import.meta.dirname, 'index.html'),
         path.resolve(import.meta.dirname, 'changelog/index.html'),
+        path.resolve(import.meta.dirname, 'docs/index.html'),
       ],
     },
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), docs()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+    },
+  },
+  server: {
+    fs: {
+      allow: ['..'],
     },
   },
 });
