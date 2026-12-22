@@ -228,7 +228,7 @@ fn keybindings(theme: &Theme) -> El {
     Area::ALL.into_iter().enumerate().flat_map(|(index, area)| {
       let rows = Action::ALL
         .into_iter()
-        .filter(|action| action.area() == area && !action.keys().is_empty())
+        .filter(|action| action.area() == area && !action.chords().is_empty())
         .map(|action| {
           row()
             .w_full()
@@ -244,7 +244,7 @@ fn keybindings(theme: &Theme) -> El {
                 .grow(1.0)
                 .wrap(),
             )
-            .child(keycap::keycap(theme, action.keys()))
+            .child(keycap::keycap(theme, &action.keys()))
         });
 
       [

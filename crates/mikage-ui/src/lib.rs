@@ -14,6 +14,7 @@ use {
     breakdown::Breakdown,
     bucket::Bucket,
     cell::Cell,
+    chord::Chord,
     command_palette::CommandPalette,
     completion::Completion,
     component::{
@@ -194,6 +195,7 @@ mod boot;
 mod breakdown;
 mod bucket;
 mod cell;
+mod chord;
 mod command_palette;
 mod completion;
 mod component;

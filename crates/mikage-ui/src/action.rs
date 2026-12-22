@@ -164,6 +164,43 @@ impl Action {
     }
   }
 
+  pub(crate) fn chords(self) -> &'static [Chord] {
+    match self {
+      Self::ArchiveThread
+      | Self::CopyBranch
+      | Self::CopyOther
+      | Self::CopyPath
+      | Self::CopyThreadId
+      | Self::DeleteThread
+      | Self::ForkThread
+      | Self::NewThreadIn
+      | Self::OpenAutomations
+      | Self::OpenEditor
+      | Self::RemoveProject
+      | Self::ScopeSidebar
+      | Self::SnoozeThread
+      | Self::ToggleDetails
+      | Self::ToggleGrouping
+      | Self::WakeThread => &[],
+      Self::ChangeAppearance => const { &[Chord::command('a').alt().shift()] },
+      Self::CopyThread => const { &[Chord::command('c').shift()] },
+      Self::FindInThread => const { &[Chord::command('f')] },
+      Self::NewScratchThread => const { &[Chord::command('n').alt()] },
+      Self::NewThread => {
+        const { &[Chord::command('n').shift(), Chord::command('n')] }
+      }
+      Self::OpenFolder => const { &[Chord::command('o')] },
+      Self::OpenUsage => const { &[Chord::command('u')] },
+      Self::PinThread => const { &[Chord::command('p').shift()] },
+      Self::Retry => const { &[Chord::command('r')] },
+      Self::Review => const { &[Chord::command('a').shift()] },
+      Self::SettleThread => const { &[Chord::command('s').shift()] },
+      Self::ToggleInspector => const { &[Chord::command('d')] },
+      Self::ToggleSidebar => const { &[Chord::command('b')] },
+      Self::ToggleTerminal => const { &[Chord::command('j')] },
+    }
+  }
+
   pub(crate) fn clip(self, s: &State) -> Option<String> {
     let thread = s.thread()?;
 
@@ -273,39 +310,11 @@ impl Action {
     }
   }
 
-  pub(crate) fn keys(self) -> &'static [&'static str] {
-    match self {
-      Self::ChangeAppearance => &["⌥", "⇧", "⌘", "A"],
-      Self::ArchiveThread
-      | Self::CopyBranch
-      | Self::CopyOther
-      | Self::CopyPath
-      | Self::CopyThreadId
-      | Self::DeleteThread
-      | Self::ForkThread
-      | Self::NewThreadIn
-      | Self::OpenAutomations
-      | Self::OpenEditor
-      | Self::RemoveProject
-      | Self::ScopeSidebar
-      | Self::SnoozeThread
-      | Self::ToggleDetails
-      | Self::ToggleGrouping
-      | Self::WakeThread => &[],
-      Self::CopyThread => &["⇧", "⌘", "C"],
-      Self::FindInThread => &["⌘", "F"],
-      Self::NewScratchThread => &["⌥", "⌘", "N"],
-      Self::NewThread => &["⇧", "⌘", "N"],
-      Self::OpenFolder => &["⌘", "O"],
-      Self::OpenUsage => &["⌘", "U"],
-      Self::PinThread => &["⇧", "⌘", "P"],
-      Self::Retry => &["⌘", "R"],
-      Self::Review => &["⇧", "⌘", "A"],
-      Self::SettleThread => &["⇧", "⌘", "S"],
-      Self::ToggleInspector => &["⌘", "D"],
-      Self::ToggleSidebar => &["⌘", "B"],
-      Self::ToggleTerminal => &["⌘", "J"],
-    }
+  pub(crate) fn keys(self) -> Vec<String> {
+    self
+      .chords()
+      .first()
+      .map_or_else(Vec::new, |chord| chord.keys())
   }
 
   pub(crate) fn name(self, s: &State) -> String {
@@ -377,6 +386,12 @@ impl Action {
       | Self::ToggleTerminal
       | Self::WakeThread => self.title().into(),
     }
+  }
+
+  pub(crate) fn of(chord: Chord) -> Option<Self> {
+    Self::ALL
+      .into_iter()
+      .find(|action| action.chords().contains(&chord))
   }
 
   pub(crate) fn page(self) -> Option<Page> {
@@ -593,6 +608,15 @@ mod tests {
     case(Action::FindInThread, false);
     case(Action::NewThread, true);
     case(Action::OpenEditor, false);
+  }
+
+  #[test]
+  fn chords() {
+    for action in Action::ALL {
+      for chord in action.chords() {
+        assert_eq!(Action::of(*chord), Some(action));
+      }
+    }
   }
 
   #[test]

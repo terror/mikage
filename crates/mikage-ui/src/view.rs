@@ -57,27 +57,17 @@ fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
 }
 
 fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-  let Key::Command(command) = event.key else {
+  let Some(chord) = Chord::of(event) else {
     return false;
   };
 
-  let mods = event.mods;
-
-  if mods.alt && !mods.cmd {
-    return false;
+  if let Some(action) = Action::of(chord) {
+    return action.perform(s, tx);
   }
 
-  match (command, mods.alt, mods.shift) {
-    ('a', true, true) => Action::ChangeAppearance.perform(s, tx),
-    ('n', true, false) => Action::NewScratchThread.perform(s, tx),
-    ('g', false, shift) if mods.cmd && s.find.is_some() => {
-      s.seek(!shift, tx);
-      true
-    }
-    ('a', false, true) => s.attend(),
-    ('c', false, true) => Action::CopyThread.perform(s, tx),
-    ('p', false, true) => Action::PinThread.perform(s, tx),
-    ('s', false, true) => Action::SettleThread.perform(s, tx),
+  let mods = event.mods;
+
+  match (chord.key, mods.alt, mods.shift) {
     (',', false, false) => {
       s.modal = Some(Modal::Settings(Pane::General));
       true
@@ -86,27 +76,20 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       s.select(Selection::Inbox);
       true
     }
-    ('1'..='9', false, false) => s
-      .numbered(command.to_digit(10).unwrap() as usize - 1)
+    (digit @ '1'..='9', false, false) => s
+      .numbered(digit.to_digit(10).unwrap() as usize - 1)
       .is_some_and(|thread| {
         s.select(Selection::Thread(thread));
         true
       }),
-    ('b', false, false) => {
-      s.toggle_sidebar();
+    ('g', false, shift) if mods.cmd && s.find.is_some() => {
+      s.seek(!shift, tx);
       true
     }
-    ('d', false, false) => Action::ToggleInspector.perform(s, tx),
-    ('f', false, false) => Action::FindInThread.perform(s, tx),
-    ('j', false, false) => Action::ToggleTerminal.perform(s, tx),
     ('k', false, false) => {
       s.open_palette(None, tx);
       true
     }
-    ('n', false, _) => Action::NewThread.perform(s, tx),
-    ('o', false, false) => Action::OpenFolder.perform(s, tx),
-    ('r', false, false) => Action::Retry.perform(s, tx),
-    ('u', false, false) => Action::OpenUsage.perform(s, tx),
     ('z', false, false) if !tx.text_focused() => s.undo(unix_ms()),
     _ => false,
   }
