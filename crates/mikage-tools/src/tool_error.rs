@@ -3,6 +3,15 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub enum ToolError {
+  #[snafu(display(
+    "automation `{id}` runs in a thread with mode `{mode}`, above this \
+    session's mode `{ceiling}`"
+  ))]
+  AutomationAboveSession {
+    ceiling: String,
+    id: AutomationId,
+    mode: String,
+  },
   #[snafu(display("automation `{id}` not found"))]
   AutomationNotFound { id: AutomationId },
   #[snafu(transparent)]

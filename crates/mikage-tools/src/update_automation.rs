@@ -102,10 +102,14 @@ impl TypedTool for UpdateAutomation {
       let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session);
 
       let spec = match ceiling {
-        Some(ceiling) => AutomationSpec {
-          config: ceiling.apply(spec.config)?,
-          ..spec
-        },
+        Some(ceiling) => {
+          ceiling.check(&self.0.state().borrow(), id, &automation)?;
+
+          AutomationSpec {
+            config: ceiling.apply(spec.config)?,
+            ..spec
+          }
+        }
         None => spec,
       };
 
