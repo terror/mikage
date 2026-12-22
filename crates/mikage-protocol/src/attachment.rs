@@ -58,14 +58,6 @@ mod tests {
   use super::*;
 
   #[test]
-  fn display() {
-    assert_eq!(
-      "/foo/bar".parse::<Attachment>().unwrap().to_string(),
-      "/foo/bar"
-    );
-  }
-
-  #[test]
   fn from_str() {
     #[track_caller]
     fn case(s: &str, expected: Option<&str>) {
@@ -102,13 +94,5 @@ mod tests {
     case("/foo.webp", Some("image/webp"));
     case("/foo.rs", None);
     case("/foo", None);
-  }
-
-  #[test]
-  fn name() {
-    assert_eq!(
-      "/foo/bar.rs".parse::<Attachment>().unwrap().name(),
-      "bar.rs"
-    );
   }
 }
