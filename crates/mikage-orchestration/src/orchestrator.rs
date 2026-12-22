@@ -4958,116 +4958,77 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = fixture.thread().await;
+    let thread = fixture.start().await;
 
-    let Thread { base, worktree, .. } = fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await
-      .threads()[&thread]
-      .clone();
+    let checkout = thread.checkout().await;
+
+    let base = thread.thread().base;
+
+    let reopen =
+      || orchestrator.reopen_thread(CommandId::generate(), thread.id);
 
     assert_eq!(
-      orchestrator
-        .reopen_thread(CommandId::generate(), thread)
-        .unwrap_err()
-        .to_string(),
-      format!("thread `{thread}` is open"),
+      reopen().unwrap_err().to_string(),
+      format!("thread `{}` is open", thread.id),
     );
 
-    std::fs::write(worktree.join("foo"), "bar").unwrap();
+    checkout.git(&["switch", "-q", "-c", "bar"]);
 
-    for args in [
-      &["switch", "-q", "-c", "bar"][..],
-      &["add", "foo"],
-      &["commit", "-q", "-m", "foo"],
-      &["remote", "add", "origin", "/foo"],
-    ] {
-      assert!(
-        std::process::Command::new("git")
-          .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
-          .args(["-c", "commit.gpgsign=false"])
-          .args(args)
-          .current_dir(&worktree)
-          .status()
-          .unwrap()
-          .success()
-      );
-    }
+    checkout.write("foo", "bar").commit("foo");
+
+    checkout.git(&["remote", "add", "origin", "/foo"]);
 
     orchestrator
       .0
       .worktrees
-      .diff(thread, &DiffOptions::default())
+      .diff(thread.id, &DiffOptions::default())
       .await
       .unwrap();
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    thread.close().await;
 
-    fixture.wait(|_| !worktree.exists()).await;
+    fixture.wait(|_| !checkout.path().exists()).await;
 
-    orchestrator
-      .reopen_thread(CommandId::generate(), thread)
-      .unwrap();
+    reopen().unwrap();
 
-    let state = fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await;
+    let reopened = thread.becomes(WorktreeState::Ready).await;
 
-    assert!(state.threads()[&thread].is_open());
-
-    assert_eq!(state.threads()[&thread].base, base);
-
-    assert_eq!(state.threads()[&thread].branch.as_deref(), Some("bar"));
-
-    assert_eq!(state.threads()[&thread].remote.as_deref(), Some("origin"));
+    assert!(reopened.is_open());
 
     assert_eq!(
-      std::fs::read_to_string(worktree.join("foo")).unwrap(),
-      "bar"
+      (reopened.base, reopened.branch, reopened.remote),
+      (base, Some("bar".into()), Some("origin".into())),
     );
+
+    assert_eq!(checkout.read("foo"), "bar");
   }
 
   #[tokio::test]
   async fn reopen_shared() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let parent = fixture.start().await;
 
-    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+    parent.send("foo").await;
 
-    let (_, child, _) = delegate(orchestrator, parent, "foo").unwrap();
+    let (_, child, _) = parent.delegate("foo").await.unwrap();
 
     for thread in [parent, child] {
-      orchestrator
-        .close_thread(CommandId::generate(), thread)
-        .await
-        .unwrap();
+      thread.close().await;
     }
 
-    let worktree = orchestrator.log().thread(child).unwrap().worktree;
+    let worktree = child.thread().worktree;
 
     fixture.wait(|_| !worktree.exists()).await;
 
-    orchestrator
-      .reopen_thread(CommandId::generate(), child)
+    fixture
+      .orchestrator
+      .reopen_thread(CommandId::generate(), child.id)
       .unwrap();
 
-    let state = fixture
-      .wait(|state| !state.threads()[&child].worktree_state.pending())
-      .await;
-
-    assert_eq!(state.threads()[&child].worktree_state, WorktreeState::Ready);
-
     assert_eq!(
-      state.threads()[&child].branch,
-      Some(Worktrees::branch(parent)),
+      child.becomes(WorktreeState::Ready).await.branch,
+      Some(Worktrees::branch(parent.id)),
     );
   }
 
@@ -5099,18 +5060,17 @@ mod tests {
       ..Timing::default()
     });
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let thread = fixture.thread().await;
+    let run = thread.send("hang").await;
 
-    let run = fixture.send(thread, "hang").await;
-
-    let state = fixture
-      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
+    fixture
+      .wait(|state| !state.runs()[&run.id].transcript.items().is_empty())
       .await;
 
-    let Item::Message { text } = &state.runs()[&run].transcript.items()[0]
-    else {
+    let transcript = run.run().transcript;
+
+    let Item::Message { text } = &transcript.items()[0] else {
       panic!();
     };
 
@@ -5134,19 +5094,13 @@ mod tests {
 
     assert_eq!(running(), 2);
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    thread.close().await;
 
     assert_eq!(running(), 0);
 
-    assert_eq!(
-      orchestrator.state().borrow().runs()[&run].state,
-      RunState::Failed {
-        message: "session ended".into(),
-      },
-    );
+    run.is(&RunState::Failed {
+      message: "session ended".into(),
+    });
   }
 
   #[tokio::test]
@@ -5155,53 +5109,32 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = fixture.project().await;
+    let thread = fixture.start().await;
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let checkout = thread.checkout().await;
 
-    let worktree = fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await
-      .threads()[&thread]
-      .worktree
-      .clone();
+    let run = thread.send("wait").await;
 
-    let session = orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
-      .await
-      .unwrap();
-
-    let run = fixture.prompt(session, "wait");
-
-    fixture
-      .wait(|state| state.runs()[&run].state == RunState::Running)
-      .await;
+    run.starts().await;
 
     assert_eq!(
       orchestrator
-        .delete_thread(CommandId::generate(), thread)
+        .delete_thread(CommandId::generate(), thread.id)
         .await
         .unwrap_err()
         .to_string(),
-      format!("thread `{thread}` has a running run"),
+      format!("thread `{}` has a running run", thread.id),
     );
 
-    orchestrator.cancel(run).await.unwrap();
+    run.cancel().await;
 
-    fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    run.cancelled().await;
 
-    fixture.send(thread, "foo").await;
+    thread.send("foo").await;
 
     orchestrator
       .log()
-      .append(Event::QueuePaused { thread })
+      .append(Event::QueuePaused { thread: thread.id })
       .unwrap();
 
     let shared = ThreadId::generate();
@@ -5212,9 +5145,9 @@ mod tests {
         id: shared,
         parent: None,
         pending: false,
-        project,
+        project: thread.thread().project,
         title: "bar".into(),
-        worktree,
+        worktree: checkout.path().into(),
       })
       .unwrap();
 
@@ -5225,9 +5158,12 @@ mod tests {
 
     let command = CommandId::generate();
 
-    orchestrator.delete_thread(command, thread).await.unwrap();
+    orchestrator
+      .delete_thread(command, thread.id)
+      .await
+      .unwrap();
 
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
     assert_eq!(state.threads().keys().collect::<Vec<_>>(), [&shared]);
 
@@ -5242,10 +5178,10 @@ mod tests {
       [(kept, SessionState::Running)],
     );
 
-    let attempts =
-      |command| orchestrator.log().store().attempts(command).unwrap().len();
-
-    assert_eq!(attempts(command), 1);
+    assert_eq!(
+      orchestrator.log().store().attempts(command).unwrap().len(),
+      1,
+    );
   }
 
   #[tokio::test]
@@ -5254,28 +5190,18 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = fixture.project().await;
+    let thread = fixture.start().await;
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let checkout = thread.checkout().await;
 
-    let worktree = fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await
-      .threads()[&thread]
-      .worktree
-      .clone();
+    checkout.write("foo", "bar");
 
-    std::fs::write(worktree.join("foo"), "bar").unwrap();
+    let worktree = checkout.path();
 
     let effect = Effect::DeleteWorktree {
       root: fixture.repository.clone(),
-      thread,
-      worktree: worktree.clone(),
+      thread: thread.id,
+      worktree: worktree.into(),
     };
 
     orchestrator.effect(&effect).await.unwrap();
@@ -5284,24 +5210,26 @@ mod tests {
 
     std::fs::remove_file(worktree.join("foo")).unwrap();
 
-    git(&worktree, &["switch", "--quiet", "--detach"]);
+    checkout.git(&["switch", "--quiet", "--detach"]);
 
-    committed(&worktree);
+    checkout.write("bar", "").commit("foo");
 
     orchestrator.effect(&effect).await.unwrap();
 
     assert!(worktree.exists());
 
-    git(&worktree, &["switch", "--quiet", "-c", "foo"]);
+    checkout.git(&["switch", "--quiet", "-c", "foo"]);
+
+    let project = thread.thread().project;
 
     orchestrator
       .log()
-      .append(Event::ThreadDeleted { id: thread })
+      .append(Event::ThreadDeleted { id: thread.id })
       .unwrap();
 
     assert_eq!(
       orchestrator
-        .effect(&Effect::RemoveWorktree { thread })
+        .effect(&Effect::RemoveWorktree { thread: thread.id })
         .await
         .unwrap(),
       Vec::new(),
@@ -5319,7 +5247,7 @@ mod tests {
         pending: false,
         project,
         title: "bar".into(),
-        worktree: worktree.clone(),
+        worktree: worktree.into(),
       })
       .unwrap();
 
@@ -6060,56 +5988,6 @@ mod tests {
     assert!(worktree.exists());
   }
 
-  async fn delegation(
-    fixture: &Fixture,
-    harness: &str,
-    prompt: &str,
-  ) -> (ThreadId, RunId) {
-    let orchestrator = &fixture.orchestrator;
-
-    let parent = fixture.thread().await;
-
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        parent,
-        harness.parse().unwrap(),
-        prompt.into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
-
-    fixture
-      .wait(|state| state.runs()[&run].state != RunState::Queued)
-      .await;
-
-    (parent, run)
-  }
-
-  fn delegate(
-    orchestrator: &Orchestrator,
-    parent: ThreadId,
-    prompt: &str,
-  ) -> Result<(TaskId, ThreadId, RunId)> {
-    let Response::Delegated { run, task, thread } = orchestrator.delegate(
-      CommandId::generate(),
-      Delegation {
-        harness: "foo".parse().unwrap(),
-        parent,
-        prompt: prompt.into(),
-        title: "baz".into(),
-        workspace: Workspace::Shared,
-      },
-    )?
-    else {
-      unreachable!()
-    };
-
-    Ok((task, thread, run))
-  }
-
   #[tokio::test]
   async fn rewind() {
     let fixture = Fixture::default();
@@ -6286,58 +6164,45 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, run) = delegation(&fixture, "foo", "baz").await;
+    let parent = fixture.start().await;
 
-    let (task, _, child) = delegate(orchestrator, parent, "wait").unwrap();
+    let run = parent.send("baz").await;
 
-    fixture
-      .wait(|state| {
-        state.runs()[&run].state != RunState::Running
-          && state.runs()[&child].state == RunState::Running
-      })
-      .await;
+    let (task, _, child) = parent.delegate("wait").await.unwrap();
 
-    assert_eq!(
-      orchestrator
-        .rewind(CommandId::generate(), run, true)
-        .await
-        .unwrap_err()
-        .to_string(),
-      format!(
-        "thread `{parent}` shares its worktree with a queued or running run"
-      ),
+    run.completes().await;
+
+    child.starts().await;
+
+    let rewind = || orchestrator.rewind(CommandId::generate(), run.id, true);
+
+    let message = format!(
+      "thread `{}` shares its worktree with a queued or running run",
+      parent.id,
     );
+
+    assert_eq!(rewind().await.unwrap_err().to_string(), message);
 
     orchestrator
       .commit_changes(
         CommandId::generate(),
-        parent,
+        parent.id,
         Some("foo"),
         Publish::Commit,
       )
       .unwrap();
 
+    let failed = Some(CommitState::Failed { message });
+
     fixture
-      .wait(|state| {
-        state.threads()[&parent].commit
-          == Some(CommitState::Failed {
-            message: format!(
-              "thread `{parent}` shares its worktree with a queued or running run"
-            ),
-          })
-      })
+      .wait(|state| state.threads()[&parent.id].commit == failed)
       .await;
 
     orchestrator.cancel_task(task).await.unwrap();
 
-    fixture
-      .wait(|state| !state.runs()[&child].state.is_active())
-      .await;
+    child.cancelled().await;
 
-    orchestrator
-      .rewind(CommandId::generate(), run, true)
-      .await
-      .unwrap();
+    rewind().await.unwrap();
   }
 
   #[tokio::test]
@@ -7458,15 +7323,13 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, first) = delegation(&fixture, "foo", "foo").await;
+    let parent = fixture.start().await;
 
-    fixture
-      .wait(|state| state.runs()[&first].state != RunState::Running)
-      .await;
+    parent.send("foo").await.completes().await;
 
     let command = Command::Delegate {
       harness: "foo".parse().unwrap(),
-      parent,
+      parent: parent.id,
       prompt: "bar".into(),
       title: "baz".into(),
       workspace: Workspace::Shared,
@@ -7498,11 +7361,11 @@ mod tests {
 
     assert_eq!(state.tasks().len(), 1);
 
-    assert_eq!(state.threads()[&thread].parent, Some(parent));
+    assert_eq!(state.threads()[&thread].parent, Some(parent.id));
 
     assert_eq!(
       state.threads()[&thread].worktree,
-      state.threads()[&parent].worktree,
+      state.threads()[&parent.id].worktree,
     );
 
     let task_ = &state.tasks()[&task];
@@ -7520,7 +7383,7 @@ mod tests {
 
     assert_eq!(wake.origin, Origin::Task { task });
 
-    assert_eq!(wake.thread, parent);
+    assert_eq!(wake.thread, parent.id);
 
     assert_eq!(
       wake.prompt,
@@ -7534,10 +7397,7 @@ mod tests {
 
     orchestrator.end_session(session).await.unwrap();
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    fixture.handle(thread).close().await;
 
     assert_eq!(
       orchestrator
@@ -7548,7 +7408,7 @@ mod tests {
       None,
     );
 
-    assert!(state.threads()[&parent].worktree.exists());
+    assert!(state.threads()[&parent.id].worktree.exists());
   }
 
   #[tokio::test]
@@ -7557,28 +7417,30 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+    let parent = fixture.start().await;
 
-    let running = async || {
-      let (task, child, run) = delegate(orchestrator, parent, "wait").unwrap();
+    parent.send("foo").await;
 
-      fixture
-        .wait(|state| state.runs()[&run].state == RunState::Running)
-        .await;
+    let (steered, child, run) = parent.delegate("wait").await.unwrap();
 
-      (task, child, run)
-    };
-
-    let (steered, child, _) = running().await;
+    run.starts().await;
 
     orchestrator
-      .message(CommandId::generate(), parent, child, "foo".into(), true)
+      .message(
+        CommandId::generate(),
+        parent.id,
+        child.id,
+        "foo".into(),
+        true,
+      )
       .await
       .unwrap();
 
-    let (stopped, _, run) = running().await;
+    let (stopped, _, run) = parent.delegate("wait").await.unwrap();
 
-    orchestrator.stop(run).await.unwrap();
+    run.starts().await;
+
+    orchestrator.stop(run.id).await.unwrap();
 
     let state = fixture
       .wait(|state| {
@@ -7603,31 +7465,33 @@ mod tests {
   async fn delegate_limits() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let parent = fixture.start().await;
 
-    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+    parent.send("foo").await;
 
-    let (_, child, _) = delegate(orchestrator, parent, "wait").unwrap();
+    let (_, child, _) = parent.delegate("wait").await.unwrap();
 
-    let (_, grandchild, _) = delegate(orchestrator, child, "wait").unwrap();
-
-    assert_eq!(
-      delegate(orchestrator, grandchild, "wait")
-        .unwrap_err()
-        .to_string(),
-      "threads may delegate at most 2 levels deep",
-    );
+    let (_, grandchild, _) = child.delegate("wait").await.unwrap();
 
     for _ in 0..3 {
-      delegate(orchestrator, parent, "wait").unwrap();
+      parent.delegate("wait").await.unwrap();
     }
 
-    assert_eq!(
-      delegate(orchestrator, parent, "wait")
-        .unwrap_err()
-        .to_string(),
-      format!("thread `{parent}` already has 4 running tasks"),
-    );
+    for (thread, expected) in [
+      (
+        grandchild,
+        "threads may delegate at most 2 levels deep".to_owned(),
+      ),
+      (
+        parent,
+        format!("thread `{}` already has 4 running tasks", parent.id),
+      ),
+    ] {
+      assert_eq!(
+        thread.delegate("wait").await.err().unwrap().to_string(),
+        expected,
+      );
+    }
   }
 
   #[tokio::test]
@@ -7834,11 +7698,13 @@ mod tests {
   async fn acknowledge() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let parent = fixture.start().await;
 
-    let (parent, busy) = delegation(&fixture, "foo", "wait").await;
+    let busy = parent.send("wait").await;
 
-    let (task, _, _) = delegate(orchestrator, parent, "foo").unwrap();
+    busy.starts().await;
+
+    let (task, _, _) = parent.delegate("foo").await.unwrap();
 
     let wake = fixture
       .wait(|state| state.tasks()[&task].wake().is_some())
@@ -7847,66 +7713,54 @@ mod tests {
       .wake()
       .unwrap();
 
-    orchestrator.acknowledge(task).unwrap();
+    fixture.orchestrator.acknowledge(task).unwrap();
 
-    orchestrator.cancel(busy).await.unwrap();
-
-    let state = orchestrator.state().borrow().clone();
+    busy.cancel().await;
 
     assert_eq!(
-      state.tasks()[&task].delivery(),
+      fixture.state().tasks()[&task].delivery(),
       Some(Delivery::Acknowledged),
     );
 
-    assert_eq!(state.runs()[&wake].state, RunState::Cancelled);
+    fixture.run(wake).is(&RunState::Cancelled);
   }
 
   #[tokio::test]
   async fn cancel_task() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let parent = fixture.start().await;
 
-    let (parent, busy) = delegation(&fixture, "foo", "wait").await;
+    let busy = parent.send("wait").await;
 
-    let (task, child, run) = delegate(orchestrator, parent, "wait").unwrap();
+    busy.starts().await;
 
-    let (grandtask, _, grandrun) =
-      delegate(orchestrator, child, "wait").unwrap();
+    let (task, child, run) = parent.delegate("wait").await.unwrap();
 
-    fixture
-      .wait(|state| {
-        state.runs()[&run].state == RunState::Running
-          && state.runs()[&grandrun].state == RunState::Running
-      })
-      .await;
+    let (grandtask, _, grandrun) = child.delegate("wait").await.unwrap();
 
-    orchestrator.cancel_task(task).await.unwrap();
+    run.starts().await;
 
-    let state = fixture
-      .wait(|state| {
-        [run, grandrun]
-          .iter()
-          .all(|run| state.runs()[run].state != RunState::Running)
-      })
-      .await;
+    grandrun.starts().await;
 
-    assert_eq!(state.runs()[&busy].state, RunState::Running);
+    fixture.orchestrator.cancel_task(task).await.unwrap();
 
-    assert_eq!(state.tasks()[&task].parent_run, Some(busy));
+    run.cancelled().await;
 
-    for (task, run) in [(task, run), (grandtask, grandrun)] {
+    grandrun.cancelled().await;
+
+    busy.is(&RunState::Running);
+
+    let state = fixture.state();
+
+    assert_eq!(state.tasks()[&task].parent_run, Some(busy.id));
+
+    for task in [task, grandtask] {
       assert_eq!(
-        state.tasks()[&task].outcome(),
-        Some(&TaskOutcome::Cancelled)
-      );
-
-      assert_eq!(state.tasks()[&task].wake(), None);
-
-      assert_eq!(
-        state.runs()[&run].state,
-        RunState::Completed {
-          stop_reason: StopReason::Cancelled,
+        state.tasks()[&task].state,
+        TaskState::Ended {
+          delivery: Delivery::Undelivered,
+          outcome: TaskOutcome::Cancelled,
         },
       );
     }
@@ -7916,64 +7770,43 @@ mod tests {
   async fn message() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let parent = fixture.start().await;
 
-    let (parent, _) = delegation(&fixture, "foo", "wait").await;
+    parent.send("wait").await;
 
-    let (_, child, run) = delegate(orchestrator, parent, "wait").unwrap();
+    let (_, child, run) = parent.delegate("wait").await.unwrap();
 
-    fixture
-      .wait(|state| state.runs()[&run].state == RunState::Running)
-      .await;
+    run.starts().await;
 
-    let queued = orchestrator
-      .message(CommandId::generate(), parent, child, "foo".into(), false)
-      .await
-      .unwrap();
-
-    assert_eq!(
-      orchestrator.state().borrow().runs()[&queued].state,
-      RunState::Queued,
-    );
-
-    orchestrator
-      .message(CommandId::generate(), parent, child, "bar".into(), true)
-      .await
-      .unwrap();
-
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
-
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Completed {
-        stop_reason: StopReason::Cancelled,
-      },
-    );
-
-    assert_eq!(
-      state.runs()[&queued].origin,
-      Origin::Agent { thread: parent },
-    );
-
-    let idle = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        state.threads()[&parent].project,
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
-
-    assert_eq!(
-      orchestrator
-        .message(CommandId::generate(), parent, idle, "foo".into(), false)
+    let message = async |thread: ThreadHandle<'_>, text: &str, interrupt| {
+      fixture
+        .orchestrator
+        .message(
+          CommandId::generate(),
+          parent.id,
+          thread.id,
+          text.into(),
+          interrupt,
+        )
         .await
-        .unwrap_err()
-        .to_string(),
-      format!("thread `{idle}` has not started a session yet"),
+        .map(|run| fixture.run(run))
+    };
+
+    let queued = message(child, "foo", false).await.unwrap();
+
+    queued.is(&RunState::Queued);
+
+    message(child, "bar", true).await.unwrap();
+
+    run.cancelled().await;
+
+    assert_eq!(queued.run().origin, Origin::Agent { thread: parent.id },);
+
+    let idle = fixture.start().await;
+
+    assert_eq!(
+      message(idle, "foo", false).await.err().unwrap().to_string(),
+      format!("thread `{}` has not started a session yet", idle.id),
     );
   }
 
@@ -9048,13 +8881,11 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, run) = delegation(&fixture, "foo", "foo").await;
+    let parent = fixture.start().await;
 
-    fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
-      .await;
+    parent.send("foo").await.completes().await;
 
-    let (waiting, _, _) = delegate(orchestrator, parent, "wait").unwrap();
+    let (waiting, _, _) = parent.delegate("wait").await.unwrap();
 
     assert!(
       !orchestrator
@@ -9063,7 +8894,7 @@ mod tests {
         .unwrap()
     );
 
-    let (done, _, _) = delegate(orchestrator, parent, "foo").unwrap();
+    let (done, _, _) = parent.delegate("foo").await.unwrap();
 
     let (finished, expired) = tokio::join!(
       orchestrator.wait_task(done, Duration::from_secs(5)),
@@ -9076,45 +8907,42 @@ mod tests {
 
     assert_eq!(*orchestrator.0.waiting.lock().unwrap(), []);
 
-    let task = orchestrator.state().borrow().tasks()[&done].clone();
-
-    assert_eq!(task.delivery(), Some(Delivery::Acknowledged));
+    assert_eq!(
+      fixture.state().tasks()[&done].delivery(),
+      Some(Delivery::Acknowledged),
+    );
   }
 
   #[tokio::test]
   async fn wait_task_after_turn() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let parent = fixture.start().await;
 
-    let (parent, turn) = delegation(&fixture, "foo", "wait").await;
+    let turn = parent.send("wait").await;
 
-    let (task, _, run) = delegate(orchestrator, parent, "wait").unwrap();
+    turn.starts().await;
+
+    let (task, _, run) = parent.delegate("wait").await.unwrap();
 
     let (finished, ()) = tokio::join!(
-      orchestrator.wait_task(task, Duration::from_secs(5)),
+      fixture.orchestrator.wait_task(task, Duration::from_secs(5)),
       async {
         for run in [turn, run] {
-          fixture
-            .wait(|state| state.runs()[&run].state == RunState::Running)
-            .await;
+          run.starts().await;
 
-          orchestrator.cancel(run).await.unwrap();
+          run.cancel().await;
 
-          fixture
-            .wait(|state| !state.runs()[&run].state.is_active())
-            .await;
+          run.cancelled().await;
         }
       },
     );
 
     assert!(!finished.unwrap());
 
-    let state = fixture
-      .wait(|state| state.tasks()[&task].outcome().is_some())
+    fixture
+      .wait(|state| state.tasks()[&task].wake().is_some())
       .await;
-
-    assert!(state.tasks()[&task].wake().is_some());
   }
 
   fn crashing<F: Future<Output = ()> + Send + 'static>(
