@@ -939,6 +939,13 @@ impl State {
     self.instance = None;
   }
 
+  fn disconnected(&mut self, error: &str) {
+    self.connection = Connection::Offline;
+    self.error = Some(error.into());
+    self.machine = None;
+    self.viewing = None;
+  }
+
   pub(crate) fn draft(&self, harness: &HarnessName) -> Option<&Instance> {
     self
       .instance
@@ -2221,12 +2228,7 @@ impl State {
           self.refresh();
         }
       }
-      Message::Disconnected => {
-        self.connection = Connection::Offline;
-        self.machine = None;
-        self.viewing = None;
-        self.error = Some(Self::LOST.into());
-      }
+      Message::Disconnected => self.disconnected(Self::LOST),
       Message::Error(error) => self.error = Some(error),
       Message::Failed(error) => {
         self.connection = Connection::Unreachable;
@@ -2236,16 +2238,10 @@ impl State {
         self.builtins = harnesses;
         self.list_harnesses();
       }
-      Message::Mismatch(skew) => {
-        self.connection = Connection::Offline;
-        self.error = Some(
-          match skew {
-            Skew::Newer => Self::NEWER,
-            Skew::Older => Self::OLDER,
-          }
-          .into(),
-        );
-      }
+      Message::Mismatch(skew) => self.disconnected(match skew {
+        Skew::Newer => Self::NEWER,
+        Skew::Older => Self::OLDER,
+      }),
       Message::Notification(Notification::Event(record)) => {
         self.record(&record, now);
 
@@ -4876,7 +4872,7 @@ pub(crate) mod tests {
       ],
     );
 
-    state.receive(Message::Disconnected, 0);
+    state.receive(Message::Mismatch(Skew::Newer), 0);
 
     assert_eq!(state.machine, None);
   }
