@@ -132,6 +132,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("keybindings", |s| detached(s, keybindings)),
   ("launcher", |s| detached(s, launcher)),
   ("loading", |s| detached(s, loading)),
+  ("machine", |s| detached(s, machine)),
   ("multiline", |s| detached(s, multiline)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
@@ -176,7 +177,6 @@ pub(crate) const SCENES: &[Scene] = &[
   ("triage", |s| detached(s, triage)),
   ("turn", |s| detached(s, turn)),
   ("usage", |s| detached(s, usage)),
-  ("usage-details", |s| detached(s, usage_details)),
   ("usage-empty", |s| detached(s, usage_empty)),
   ("usage-limits", |s| detached(s, usage_limits)),
   ("worklog", |s| detached(s, worklog)),
@@ -716,6 +716,23 @@ pub(crate) fn launcher(s: &mut State) {
 
 pub(crate) fn loading(s: &mut State) {
   s.connection = Connection::Booting(Boot::Starting);
+}
+
+pub(crate) fn machine(s: &mut State) {
+  demo(s);
+
+  s.machine = Some(Machine {
+    cpu: 100.0,
+    disk: Capacity {
+      total: 2_000_000_000_000,
+      used: 1_912_000_000_000,
+    },
+    memory: Capacity {
+      total: 64 << 30,
+      used: 61 << 30,
+    },
+    ..demo::script::machine()
+  });
 }
 
 pub(crate) fn multiline(s: &mut State) {
@@ -2482,6 +2499,8 @@ fn named(s: &State, name: &str) -> Option<ProjectId> {
 fn populate(s: &mut State) -> Demo {
   let now = unix_ms();
 
+  s.machine = Some(demo::script::machine());
+
   s.builtins = [
     ("antigravity", "Antigravity", "agy", &["acp"][..]),
     (
@@ -3276,33 +3295,6 @@ pub(crate) fn usage(s: &mut State) {
     limits: Visibility::Hidden,
     ..UsageView::default()
   }));
-}
-
-pub(crate) fn usage_details(s: &mut State) {
-  usage(s);
-
-  s.modal = None;
-
-  s.preferences.details = Visibility::Shown;
-
-  let thread = s.thread().unwrap();
-
-  let run = s.model.running(thread).map(|(id, _)| id).unwrap();
-
-  apply(
-    s,
-    &Event::UsageRecorded {
-      at: Timestamp::from(unix_ms()),
-      run,
-      usage: Usage {
-        context: Some(ContextWindow {
-          size: 1_000_000,
-          used: 412_300,
-        }),
-        ..Usage::default()
-      },
-    },
-  );
 }
 
 pub(crate) fn usage_empty(s: &mut State) {

@@ -581,6 +581,22 @@ pub(crate) fn history(project: ProjectId, now: i64) -> Vec<Event> {
   events
 }
 
+pub(crate) fn machine() -> Machine {
+  Machine {
+    cores: 12,
+    cpu: 18.0,
+    disk: Capacity {
+      total: 2_000_000_000_000,
+      used: 554_000_000_000,
+    },
+    host: "studio".into(),
+    memory: Capacity {
+      total: 64 << 30,
+      used: 23 << 30,
+    },
+  }
+}
+
 fn message(text: &str) -> Vec<(u64, Beat)> {
   chunks(text, |text| AgentEvent::MessageChunk { text })
 }

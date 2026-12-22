@@ -6,7 +6,13 @@ const CRUMB: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
 pub(crate) const HEIGHT: f32 = 52.0;
 
-pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
+pub(crate) fn header(
+  s: &State,
+  theme: &Theme,
+  inset: f32,
+  narrow: bool,
+  docked: bool,
+) -> El {
   let p = theme.palette;
 
   let (project, thread) = match s.selection {
@@ -157,31 +163,8 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
       )
     };
 
-    let toggle = |key: &str, glyph: &'static Icon, help: &str, on: bool| {
-      icon_button::icon_button(theme, key, glyph, 28.0, help)
-        .radius(radius::MD)
-        .fill(if on { p.fill_hover } else { Color::TRANSPARENT })
-    };
-
-    if !narrow {
-      chips = chips.child(
-        toggle(
-          "toggle-details",
-          &glyph::DETAILS,
-          "Toggle thread details",
-          s.preferences.details == Visibility::Shown,
-        )
-        .on_press(|s: &mut State| {
-          s.preferences.details = s.preferences.details.toggle();
-        }),
-      );
-    }
-
-    if s.preferences.inspector == Visibility::Hidden {
-      chips = chips.child(terminal_toggle(s, theme)).child(
-        toggle("toggle-panel", &glyph::PANEL, "Toggle right panel", false)
-          .on_press(|s: &mut State| s.inspect()),
-      );
+    if !docked {
+      chips = chips.child(toggles(s, theme, narrow));
     }
   }
 
@@ -230,4 +213,39 @@ pub(crate) fn terminal_toggle(s: &State, theme: &Theme) -> El {
   .on_press(|s: &mut State, tx: &mut Tx| {
     Action::ToggleTerminal.perform(s, tx);
   })
+}
+
+pub(crate) fn toggles(s: &State, theme: &Theme, narrow: bool) -> El {
+  let toggle = |key: &str, glyph: &'static Icon, help: &str, on: bool| {
+    icon_button::icon_button(theme, key, glyph, 28.0, help)
+      .radius(radius::MD)
+      .fill(if on {
+        theme.palette.fill_hover
+      } else {
+        Color::TRANSPARENT
+      })
+  };
+
+  let details = (!narrow).then(|| {
+    toggle(
+      "toggle-details",
+      &glyph::DETAILS,
+      "Toggle thread details",
+      s.preferences.details == Visibility::Shown,
+    )
+    .on_press(|s: &mut State| {
+      s.preferences.details = s.preferences.details.toggle();
+    })
+  });
+
+  let toggles = row().gap(space::SPACE_1).center_y().children(details);
+
+  if s.preferences.inspector == Visibility::Shown {
+    return toggles;
+  }
+
+  toggles.child(terminal_toggle(s, theme)).child(
+    toggle("toggle-panel", &glyph::PANEL, "Toggle right panel", false)
+      .on_press(|s: &mut State| s.inspect()),
+  )
 }

@@ -2,13 +2,7 @@ use super::*;
 
 const DETAILED: f32 = 996.0;
 
-fn body(
-  s: &State,
-  theme: &Theme,
-  now: i64,
-  (width, height): (f32, f32),
-  narrow: bool,
-) -> El {
+fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
   if s.selection == Selection::Automations {
     return automations::automations(s, theme);
   }
@@ -24,16 +18,6 @@ fn body(
       space::SPACE_6
     };
 
-    let details = s.model.threads().get(&thread).filter(|_| {
-      s.preferences.details == Visibility::Shown && width >= DETAILED
-    });
-
-    let inset = if details.is_some() {
-      details::WIDTH + space::SPACE_6
-    } else {
-      0.0
-    };
-
     let drawer = s
       .drawer()
       .map(|drawer| terminals::drawer(s, theme, drawer, height));
@@ -44,13 +28,12 @@ fn body(
       .grow(1.0)
       .shrink()
       .min_h(0.0)
-      .child(transcript::transcript(s, theme, thread, now, inset))
+      .child(transcript::transcript(s, theme, thread, now))
       .child(
         col()
           .key("composer-dock")
           .w_full()
           .px(gutter)
-          .pr(gutter + inset)
           .pb(space::SPACE_4)
           .items_center()
           .child(
@@ -63,20 +46,7 @@ fn body(
       )
       .children(drawer)
       .children(finder::finder(s, theme).map(|bar| {
-        bar.pin(
-          None,
-          Some(space::SPACE_3),
-          Some(space::SPACE_3 + inset),
-          None,
-        )
-      }))
-      .children(details.map(|thread| {
-        details::details(s, theme, thread).pin(
-          None,
-          Some(space::SPACE_3),
-          Some(space::SPACE_3),
-          None,
-        )
+        bar.pin(None, Some(space::SPACE_3), Some(space::SPACE_3), None)
       }));
   }
 
@@ -480,9 +450,10 @@ fn main(
   s: &State,
   theme: &Theme,
   now: i64,
-  (width, height): (f32, f32),
+  height: f32,
   inset: f32,
   narrow: bool,
+  docked: bool,
 ) -> El {
   col()
     .key("main")
@@ -492,9 +463,9 @@ fn main(
     .h_full()
     .min_h(0.0)
     .fill(theme.palette.bg_page)
-    .child(header::header(s, theme, inset, narrow))
+    .child(header::header(s, theme, inset, narrow, docked))
     .children(banner::banner(s, theme))
-    .child(body(s, theme, now, (width, height), narrow))
+    .child(body(s, theme, now, height, narrow))
 }
 
 fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
@@ -654,14 +625,31 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     inspected.map_or(0.0, |_| panel + 1.0)
   };
 
-  let shell = shell.child(main(
-    s,
-    &theme,
-    now,
-    (window - sidebar - aside, cx.window_height()),
-    inset,
-    narrow,
-  ));
+  let details = s
+    .thread()
+    .filter(|_| {
+      !narrow
+        && s.preferences.details == Visibility::Shown
+        && window - sidebar - aside >= DETAILED
+    })
+    .and_then(|thread| s.model.threads().get(&thread));
+
+  let shell = shell
+    .child(main(
+      s,
+      &theme,
+      now,
+      cx.window_height(),
+      inset,
+      narrow,
+      details.is_some(),
+    ))
+    .children(details.into_iter().flat_map(|thread| {
+      [
+        el().w(1.0).h_full().fill(theme.palette.line),
+        details::details(s, &theme, thread),
+      ]
+    }));
 
   let shell = match inspected {
     Some(thread) if !narrow => shell
@@ -1943,6 +1931,33 @@ mod tests {
     runtime.state.submit_commit();
 
     assert!(runtime.state.popover.is_none());
+  }
+
+  #[test]
+  fn details() {
+    #[track_caller]
+    fn case(sidebar: Visibility, docked: bool) {
+      let mut state = State::new();
+
+      scene::demo(&mut state);
+
+      state.preferences.sidebar = sidebar;
+
+      let mut runtime = runtime(state);
+
+      assert_eq!(runtime.find("details-machine").is_some(), docked);
+
+      press(&mut runtime, "toggle-details");
+
+      assert_eq!(runtime.state.preferences.details, Visibility::Hidden);
+
+      assert_eq!(runtime.find("details"), None);
+
+      assert_ne!(runtime.find("toggle-details"), None);
+    }
+
+    case(Visibility::Hidden, true);
+    case(Visibility::Shown, false);
   }
 
   fn page(state: &State) -> Option<Page> {

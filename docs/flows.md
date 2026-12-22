@@ -280,7 +280,7 @@ Behaviour:
   ``failed to invoke `git status`: No such file or directory (os error 2)``.
 - Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
   `configure-settings`, `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
-  `message`, `open-project`, `pin-thread`, `rename-thread`, `resolve`, `send` and
+  `machine`, `message`, `open-project`, `pin-thread`, `rename-thread`, `resolve`, `send` and
   `view-thread`. Each is described
   under its flow.
 - A message that does not parse closes the connection; the server logs `error:
@@ -298,6 +298,19 @@ Coverage:
 - `crates/mikage-server/src/server.rs::rpc`
 - `crates/mikage-protocol/src/client_message.rs::serialization`
 - `crates/mikage-protocol/src/server_message.rs::serialization`
+
+**`server.machine`** Report how busy the server's machine is.
+
+Behaviour: `machine` answers the host name up to its first `.`, the number of
+cores, the share of CPU in use since the last request, and the used and total
+bytes of memory and of the disk that holds the data directory. Nothing is
+recorded in the log.
+
+Verify: the protocol `machine`; in the app, `app.details`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::machine`
 
 **`server.subscribe`** Replay and follow the event log.
 
@@ -4791,7 +4804,7 @@ Coverage:
 Behaviour:
 
 - ⌘F, or `Find in thread` in the palette, opens `find` at the top right of
-  the transcript (left of `details` when it shows) and focuses its query; ⌘F
+  the transcript and focuses its query; ⌘F
   again selects the query. It reads `N of M`, or `No matches`, with
   `Previous match`, `Next match` and `Close find`.
 - Typing highlights every match, folding case, width and unaccented letters,
@@ -4860,8 +4873,10 @@ Coverage:
 
 **`app.details`** Show thread details.
 
-Behaviour: `toggle-details` and `Toggle thread details` show `details` when the
-window is at least 996 points wide: `details-worktree` reveals the worktree in
+Behaviour: `toggle-details` and `Toggle thread details` show `details`, a
+sidebar 280 wide between the conversation and the diff panel, when the two have
+at least 996 points between them. Its bar takes the header's panel buttons. Under
+`Workspace` and `Git`, `details-worktree` reveals the worktree in
 Finder, `details-editor` opens it in the chosen installed editor (`Open in
 NAME`; Zed, Cursor, VS Code, Xcode or Finder), `details-editors` chooses the
 editor, `details-branch` (the worktree's branch, `mikage/THREAD`) copies the
@@ -4883,26 +4898,26 @@ auto-generate`), which commits on Enter and closes on Escape or when another
 thread is selected. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
 A failed commit shows its message under the row (`details-commit-failure`).
-Below, once its harness has reported limits (`run.quota`), `details-limits`
-shows the harness and each metered window (`details-limit-ID`, `N% left`)
-with a bar and a tick where even spending would be, and opens Usage on
-Limits; once a run has reported a context window, `details-context` reads
-`Context USED / SIZE` over a bar, red from 90% (help `Context: N% used`,
-`USED of SIZE tokens`).
+At the bottom, `details-machine` names the machine the server runs on and shows
+`details-cpu` (`N% of N cores`), `details-memory` and `details-disk` (`USED of
+TOTAL`) over bars; memory and disk turn red from 90%. The app asks for them
+(`server.machine`) every 2 seconds while the sidebar is on, and hides them when
+the request fails or the connection drops.
 
 Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
 `inspector`. `--scene demo` shows the branch and `Commit, push & PR` rows,
 `--scene commit-generating` shows `Generating commit message…`, `--scene
-pull-request` shows `#128 Add a sidebar shortcut` and `--scene usage-details`
-shows limits and context; clicking `details-commit`
+pull-request` shows `#128 Add a sidebar shortcut` and `--scene machine`
+shows a full memory and disk; clicking `details-commit`
 in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into `Committed` and
 shows the pull request.
 
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::commit`
+- `crates/mikage-ui/src/view.rs::details` (hidden when too narrow)
+- `crates/mikage-ui/src/state.rs::sample`
 - `crates/mikage-ui/src/demo/stage.rs::script`
-- `crates/mikage-ui/src/limit.rs::new`
 
 **`app.inspector`** Review the diff.
 

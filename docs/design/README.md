@@ -233,7 +233,7 @@ content, not status; it is the one place green appears.
 | `diff.word` | #ffffff24 | #0000001a | changed words inside a line |
 
 Counts read `+12 −3` in `mono-sm`: `+12` in `diff.add`, `−3` in `diff.del`, in the diff
-panel, the details card and on edit rows in the transcript. Always use the real minus sign
+panel, the details sidebar and on edit rows in the transcript. Always use the real minus sign
 (U+2212).
 
 ### 4.7 Syntax highlighting
@@ -365,6 +365,7 @@ spike shows it reads well **[verify]**; opaque is the default.
 | Reading column | max 644, centred, gutters at least 24 (`space-6`) |
 | Wide lane | max 880, same centre: code blocks, tables, diffs in the transcript, the Inbox list |
 | Inspector | 400 default, 320 to 640, ⌘D or ⌥⌘I; inline when the window is 1240 or wider, else it floats over main with `shadow.pop` |
+| Details | 280, `bg.sidebar`, 1pt `line` seam, between main and the inspector; shown when they leave 996 or more, else hidden. The machine's CPU, memory and disk sit at the bottom under a hairline |
 | Narrow window | below 768 wide (phones, the web demo) the sidebar and inspector leave the layout and open as sheets over `scrim` with `shadow.pop`: the sidebar from the left, the window less 12 wide; the inspector from the right, the window less 48 wide. The header always shows `show-sidebar`, the composer dock keeps 12 a side, the hero headline wraps, settings fill the window with an icon-only rail, and the shell keeps clear of the safe-area insets |
 
 The wide lane is how code breaks out of the prose column: the scroll content is 880 wide and
@@ -1140,7 +1141,7 @@ the name.
 
 - ⌘F over a thread. rune-kit's `FindBar` (floating: `surface.raised`, `radius-md`,
   `shadow.pop`) **[ok]**, 340 wide, pinned 12 below the header and 12 from the right edge of
-  the main pane, or 24 left of the details card when it shows.
+  the main pane.
 - Search icon, query (placeholder "Find in thread"), "N of M" or "No matches" in `small`
   tabular figures, then Previous, Next and Close icon buttons with their keys in the tooltip.
 - Matches sit on `find.match`, the current one on `find.current`, painted behind the glyphs
@@ -1654,6 +1655,7 @@ Three layers decide how a screen looks. A higher layer wins.
 
 | Date | Where | Decision |
 | --- | --- | --- |
+| 2026-12-21 | Thread details | A full-height sidebar instead of a floating card. It ends with the machine's CPU, memory and disk; usage limits are only on the Usage page. |
 | 2026-12-20 | Automations | Automations are created and changed only through agents: describing one starts a thread that sets it up, and opening one goes to its thread or a new one to say what to change. There is no task form. The list and templates follow agent-first automations: template rows under "Recommended", then one quiet row per automation with its schedule and next run, Pause, Resume, Run now and Delete behind "…". |
 | 2026-12-20 | Sidebar | New thread, Inbox and Scheduled rows at the top; search is a magnifier beside the collapse button. |
 | 2026-12-20 | Sidebar | Unsettled threads are grouped by project by default; a setting shows one flat list. Settled threads stay on the Settled shelf. |
