@@ -27,6 +27,7 @@ use {
       work_kind::WorkKind,
     },
     confirm::Confirm,
+    connection::Connection,
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
     dialog::Dialog,
     diff_panel::DiffPanel,
@@ -49,7 +50,6 @@ use {
     instance::Instance,
     lane::Lane,
     limit::Limit,
-    link::Link,
     message::Message,
     metric::Metric,
     modal::Modal,
@@ -197,6 +197,7 @@ mod component;
 #[cfg(not(target_arch = "wasm32"))]
 mod config_file;
 mod confirm;
+mod connection;
 mod demo;
 mod dialog;
 mod diff_panel;
@@ -223,7 +224,6 @@ mod ink;
 mod instance;
 mod lane;
 mod limit;
-mod link;
 mod logo;
 mod message;
 mod metric;

@@ -715,7 +715,7 @@ pub(crate) fn launcher(s: &mut State) {
 }
 
 pub(crate) fn loading(s: &mut State) {
-  s.boot = Some(Boot::Starting);
+  s.connection = Connection::Booting(Boot::Starting);
 }
 
 pub(crate) fn multiline(s: &mut State) {

@@ -19,7 +19,6 @@ pub(crate) struct State {
   pub(crate) badge: u32,
   pub(crate) base: Option<String>,
   pub(crate) behind: bool,
-  pub(crate) boot: Option<Boot>,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
@@ -27,7 +26,7 @@ pub(crate) struct State {
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
-  pub(crate) connection: Option<Arc<dyn Remote>>,
+  pub(crate) connection: Connection,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: usize,
   pub(crate) details: Visibility,
@@ -55,7 +54,6 @@ pub(crate) struct State {
   pub(crate) inspector_width: f32,
   pub(crate) instance: Option<Instance>,
   pub(crate) launched: i64,
-  pub(crate) link: Link,
   pub(crate) modal: Option<Modal>,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
@@ -294,8 +292,8 @@ impl State {
   }
 
   pub(crate) fn address(&self) -> String {
-    if let Some(connection) = &self.connection {
-      return connection.address();
+    if let Some(remote) = self.connection.remote() {
+      return remote.address();
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1644,7 +1642,6 @@ impl State {
       badge: 0,
       base: None,
       behind: false,
-      boot: None,
       branches: HashMap::new(),
       builtins: Vec::new(),
       checked: None,
@@ -1652,7 +1649,7 @@ impl State {
       collapsed_projects: BTreeSet::new(),
       composer: TextEdit::default(),
       config: BTreeMap::new(),
-      connection: None,
+      connection: Connection::Pending,
       copied: None,
       cursor: 0,
       dialog: None,
@@ -1678,7 +1675,6 @@ impl State {
       inspector_width: inspector::WIDTH,
       instance: None,
       launched: 0,
-      link: Link::Pending,
       modal: None,
       mode: Mode::Live,
       harness: None,
@@ -1729,7 +1725,7 @@ impl State {
   }
 
   pub(crate) fn offline(&self) -> bool {
-    self.link == Link::Offline
+    matches!(self.connection, Connection::Offline)
   }
 
   pub(crate) fn open_automation(&mut self, id: AutomationId) {
@@ -2041,7 +2037,7 @@ impl State {
       .and_then(|thread| self.model.threads().get(&thread))
       .map(|thread| thread.project);
 
-    if self.connection.is_some()
+    if self.connection.remote().is_some()
       && let Some(project) = self.hero().or(inspected)
       && !self.branches.contains_key(&project)
     {
@@ -2052,7 +2048,7 @@ impl State {
       self.files.clear();
     }
 
-    if self.connection.is_some()
+    if self.connection.remote().is_some()
       && self.mention().is_some()
       && let Some(scope) = self.scope()
       && !self.files.contains_key(&scope)
@@ -2192,10 +2188,8 @@ impl State {
 
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
     match message {
-      Message::Connected(connection) => {
-        self.boot = None;
-        self.connection = Some(connection);
-        self.link = Link::Pending;
+      Message::Connected(remote) => {
+        self.connection = Connection::Live(remote);
 
         self.drafts.retain(|thread, _| {
           thread.is_none_or(|thread| self.model.threads().contains_key(&thread))
@@ -2219,26 +2213,21 @@ impl State {
         }
       }
       Message::Disconnected => {
-        self.boot = None;
-        self.connection = None;
-        self.link = Link::Offline;
+        self.connection = Connection::Offline;
         self.viewing = None;
         self.error = Some(Self::LOST.into());
       }
       Message::Error(error) => self.error = Some(error),
       Message::Failed(error) => {
-        self.boot = None;
+        self.connection = Connection::Unreachable;
         self.error = Some(error);
-        self.link = Link::Unreachable;
       }
       Message::Harnesses(harnesses) => {
         self.builtins = harnesses;
         self.list_harnesses();
       }
       Message::Mismatch(skew) => {
-        self.boot = None;
-        self.connection = None;
-        self.link = Link::Offline;
+        self.connection = Connection::Offline;
         self.error = Some(
           match skew {
             Skew::Newer => Self::NEWER,
@@ -2305,7 +2294,9 @@ impl State {
       }
       Message::Reply { command, result } => self.reply(command, result),
       Message::Select(selection) => self.select(selection),
-      Message::Starting => self.boot = Some(Boot::Starting),
+      Message::Starting => {
+        self.connection = Connection::Booting(Boot::Starting);
+      }
       Message::Unsent {
         error,
         prompt,
@@ -2334,7 +2325,7 @@ impl State {
     let at = record
       .at
       .map(i64::from)
-      .or_else(|| self.connection.is_some().then_some(now));
+      .or_else(|| self.connection.remote().map(|_| now));
 
     if let Some(at) = at {
       match event {
@@ -2361,7 +2352,7 @@ impl State {
       }
     }
 
-    if self.connection.is_none() {
+    if self.connection.remote().is_none() {
       return;
     }
 
@@ -2545,14 +2536,14 @@ impl State {
   }
 
   fn request(&mut self, request: Request) -> bool {
-    let Some(connection) = &self.connection else {
+    let Some(remote) = self.connection.remote() else {
       if !self.offline() {
         self.error = Some(OFFLINE.into());
       }
       return false;
     };
 
-    connection.request(request, self.outbox());
+    remote.request(request, self.outbox());
 
     true
   }
@@ -3025,7 +3016,7 @@ impl State {
       Err(error) => self.error = Some(error.to_string()),
     }
 
-    self.boot = Some(Boot::Connecting);
+    self.connection = Connection::Booting(Boot::Connecting);
     self.launched = unix_ms();
 
     let outbox = self.outbox();
@@ -3558,7 +3549,8 @@ impl State {
   }
 
   fn view(&mut self) {
-    if self.window == WindowFocus::Blurred || self.connection.is_none() {
+    if self.window == WindowFocus::Blurred || self.connection.remote().is_none()
+    {
       return;
     }
 
@@ -3786,7 +3778,7 @@ pub(crate) mod tests {
   pub(crate) fn recorded(state: &mut State) -> Arc<Mutex<Vec<Request>>> {
     let requests = Arc::new(Mutex::new(Vec::new()));
 
-    state.connection = Some(Arc::new(Recorder(requests.clone())));
+    state.connection = Connection::Live(Arc::new(Recorder(requests.clone())));
 
     requests
   }
@@ -4232,11 +4224,16 @@ pub(crate) mod tests {
     fn case(message: Message, expected: Option<Boot>) {
       let mut state = State::new();
 
-      state.boot = Some(Boot::Connecting);
+      state.connection = Connection::Booting(Boot::Connecting);
 
       state.receive(message, 0);
 
-      assert_eq!(state.boot, expected);
+      let boot = match state.connection {
+        Connection::Booting(boot) => Some(boot),
+        _ => None,
+      };
+
+      assert_eq!(boot, expected);
     }
 
     case(Message::Starting, Some(Boot::Starting));
@@ -4934,7 +4931,7 @@ pub(crate) mod tests {
   fn receive() {
     let mut state = State::new();
 
-    state.boot = Some(Boot::Connecting);
+    state.connection = Connection::Booting(Boot::Connecting);
 
     state.stop(RunId::generate(), 0);
 

@@ -207,31 +207,23 @@ fn count(s: &State, theme: &Theme) -> Option<El> {
 fn footer(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
-  let connected = s.connection.is_some() || s.mode == Mode::Scene;
-
-  let word = if connected {
-    "Connected"
-  } else if s.offline() {
-    "Offline"
-  } else if s.link == Link::Unreachable {
-    "Not connected"
-  } else {
-    "Connecting…"
-  };
+  let connected = s.mode == Mode::Scene || s.connection.remote().is_some();
 
   let dot = el().size(6.0, 6.0).radius(radius::FULL);
 
-  let dot = if connected {
-    dot.fill(p.signal_connected)
-  } else if s.offline() || s.link == Link::Unreachable {
-    dot.fill(p.danger)
-  } else {
-    dot.fill(p.signal_connecting).looping(LoopSpec::opacity(
-      motion::BREATHE_PERIOD,
-      0.0,
-      motion::BREATHE_LOW,
-      1.0,
-    ))
+  let (dot, word) = match s.connection {
+    _ if connected => (dot.fill(p.signal_connected), "Connected"),
+    Connection::Offline => (dot.fill(p.danger), "Offline"),
+    Connection::Unreachable => (dot.fill(p.danger), "Not connected"),
+    Connection::Booting(_) | Connection::Live(_) | Connection::Pending => (
+      dot.fill(p.signal_connecting).looping(LoopSpec::opacity(
+        motion::BREATHE_PERIOD,
+        0.0,
+        motion::BREATHE_LOW,
+        1.0,
+      )),
+      "Connecting…",
+    ),
   };
 
   col().w_full().px(space::SPACE_2).pb(space::SPACE_2).child(
