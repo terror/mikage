@@ -862,6 +862,7 @@ exits.
 Coverage:
 
 - `tests/restart.rs::watch` (`--json` across a restart mid-run)
+- `tests/thread.rs::watch` (a turn that has gone quiet)
 - `tests/restart.rs::restart`, `tests/ui.rs::send` and `tests/ui.rs::transcript`
   use it to wait for a run
 

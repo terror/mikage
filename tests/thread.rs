@@ -430,3 +430,25 @@ fn token() {
 
   assert!(!data.exists());
 }
+
+#[test]
+fn watch() {
+  let server = Server::new();
+
+  let thread = server.open("foo");
+
+  let run = server.send(thread, "wait");
+
+  server.wait(run, &Turn::running("wait"));
+
+  let watch = server
+    .cli("thread")
+    .arg("watch")
+    .arg(&thread)
+    .spawn()
+    .reads("wait");
+
+  server.cli("thread").arg("cancel").arg(&thread).success();
+
+  assert_eq!(watch.finish(), "\n");
+}

@@ -24,6 +24,8 @@ impl Watch {
             print!("{text}");
           }
         }
+
+        io::stdout().flush().ok();
       }
     }
 
