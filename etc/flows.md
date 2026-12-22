@@ -4241,7 +4241,7 @@ Coverage:
 
 Behaviour: on the hero, `branch`, under the composer, shows the current branch
 and opens a menu of up to 40 branches from `project.branches`; choosing one sets the base for the next
-thread. The choice is cleared when the selection changes.
+thread in that project. The choice is cleared when the selection changes.
 
 On a detached HEAD the chip reads `HEAD` and still lists the branches.
 
@@ -4251,6 +4251,7 @@ shows `base` at that branch's commit.
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::branch` (the label, `HEAD` when detached)
+- `crates/mikage-ui/src/view.rs::branch_stays_with_project`
 
 **`app.composer.permissions`** Choose how much the agent may do unasked.
 

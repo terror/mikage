@@ -2408,6 +2408,58 @@ mod tests {
   }
 
   #[test]
+  fn branch_stays_with_project() {
+    let mut state = State::new();
+
+    scene::hero(&mut state);
+
+    state.select(Selection::None);
+
+    let requests = state::tests::recorded(&mut state);
+
+    let hero = state.hero().unwrap();
+
+    let other = state
+      .projects()
+      .into_iter()
+      .find(|project| *project != hero)
+      .unwrap();
+
+    state
+      .branches
+      .insert(hero, (vec!["foo".into()], Some("main".into())));
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "branch");
+
+    runtime.resolve_popup(Some("foo")).unwrap();
+
+    runtime
+      .state
+      .model
+      .apply(&Event::ThreadCreated {
+        id: ThreadId::generate(),
+        parent: None,
+        pending: false,
+        project: other,
+        title: "bar".into(),
+        worktree: "/bar".into(),
+      })
+      .unwrap();
+
+    runtime.state.composed_mut().text = TextEdit::new("baz");
+
+    runtime.state.submit(false);
+
+    assert_matches!(
+      requests.lock().unwrap().last(),
+      Some(Request::Create(NewThread { base: None, project, .. }))
+        if *project == other
+    );
+  }
+
+  #[test]
   fn new_thread() {
     #[track_caller]
     fn case(c: char, alt: bool, shift: bool) {
@@ -3177,10 +3229,15 @@ mod tests {
 
     runtime.resolve_popup(Some("branch-off")).unwrap();
 
+    let project = runtime.state.model.threads()[&thread].project;
+
     assert_eq!(
-      (runtime.state.selection, runtime.state.base.clone()),
       (
-        Selection::Project(runtime.state.model.threads()[&thread].project),
+        runtime.state.selection,
+        runtime.state.base.get(&project).cloned()
+      ),
+      (
+        Selection::Project(project),
         Some(format!("mikage/{thread}")),
       ),
     );

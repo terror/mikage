@@ -86,6 +86,7 @@ use {
     send_key::SendKey,
     shelf::Shelf,
     site::Site,
+    slot::Slot,
     snooze_choice::SnoozeChoice,
     source::Source,
     split::Split,
@@ -273,6 +274,7 @@ mod selection;
 mod send_key;
 mod shelf;
 mod site;
+mod slot;
 mod snooze_choice;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
