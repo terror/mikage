@@ -55,7 +55,7 @@ impl State {
   pub fn apply(&mut self, event: &Event) -> Result<(), StateError> {
     match event {
       Event::ApprovalExpired { id, reason } => {
-        self.approval_expired(*id, reason)
+        self.approval_expired(*id, reason)?;
       }
       Event::ApprovalRequested {
         detail,
@@ -65,82 +65,90 @@ impl State {
         session,
         title,
       } => {
-        self.approval_requested(detail, *id, *input, options, *session, title)
+        self
+          .approval_requested(detail, *id, *input, options, *session, title)?;
       }
       Event::ApprovalResolved { id, response } => {
-        self.approval_resolved(*id, response)
+        self.approval_resolved(*id, response)?;
       }
       Event::AutomationCreated {
         id,
         next,
         spec,
         thread,
-      } => self.automation_created(*id, *next, spec, *thread),
-      Event::AutomationDeleted { id } => self.automation_deleted(*id),
-      Event::AutomationPaused { id } => self.automation_paused(*id),
+      } => self.automation_created(*id, *next, spec, *thread)?,
+      Event::AutomationDeleted { id } => {
+        self
+          .automations
+          .remove(id)
+          .context(state_error::AutomationNotFound { id: *id })?;
+      }
+      Event::AutomationPaused { id } => self.automation_paused(*id)?,
       Event::AutomationResumed { id, next } => {
-        self.automation_resumed(*id, *next)
+        self.automation_resumed(*id, *next)?;
       }
       Event::AutomationSkipped { id, next, reason } => {
-        self.automation_skipped(*id, *next, reason)
+        self.automation_skipped(*id, *next, reason)?;
       }
       Event::AutomationThreaded { id, thread } => {
-        self.automation_threaded(*id, *thread)
+        self.automation_threaded(*id, *thread)?;
       }
       Event::AutomationTriggered {
         id,
         next,
         run,
         thread,
-      } => self.automation_triggered(*id, *next, *run, *thread),
+      } => self.automation_triggered(*id, *next, *run, *thread)?,
       Event::AutomationUpdated { id, next, spec } => {
-        self.automation_updated(*id, *next, spec)
+        self.automation_updated(*id, *next, spec)?;
       }
       Event::CleanupStarted {
         entries,
         id,
         threads,
-      } => self.cleanup_started(entries, *id, threads),
+      } => self.cleanup_started(entries, *id, threads)?,
       Event::HarnessProbed { harness, probe } => {
-        self.harness_probed(harness, probe);
-        Ok(())
+        self.harnesses.insert(harness.clone(), probe.clone());
       }
       Event::HarnessRemoved { harness } => {
         self.harnesses.remove(harness);
-        Ok(())
       }
       Event::ItemUpdated { index, item, run } => {
-        self.item_updated(*index, item, *run)
+        self.item_updated(*index, item, *run)?;
       }
       Event::ProjectCreated { id, name, root } => {
-        self.project_created(*id, name, root)
+        self.project_created(*id, name, root)?;
       }
-      Event::ProjectRemoved { id } => self.project_removed(*id),
+      Event::ProjectRemoved { id } => self.project_removed(*id)?,
       Event::PullRequestOpened {
         pull_request,
         thread,
-      } => self.pull_request_opened(pull_request, *thread),
-      Event::QueuePaused { thread } => self.queue_paused(*thread),
-      Event::QueueResumed { thread } => self.queue_resumed(*thread),
-      Event::RunCancelled { id } => self.run_cancelled(*id),
+      } => {
+        self.thread_mut(*thread)?.pull_request = Some(pull_request.clone());
+      }
+      Event::QueuePaused { thread } => self.queue_paused(*thread)?,
+      Event::QueueResumed { thread } => self.open(*thread)?.paused = false,
+      Event::RunCancelled { id } => {
+        self.queued_run(*id)?.state = RunState::Cancelled;
+      }
       Event::RunCheckpointed { checkpoint, id } => {
-        self.run_checkpointed(checkpoint, *id)
+        self.queued_run(*id)?.checkpoint = Some(checkpoint.clone());
       }
       Event::RunCompleted {
         id,
         stop_reason,
         transcript,
-      } => self.run_completed(*id, *stop_reason, transcript),
+      } => self.run_completed(*id, *stop_reason, transcript)?,
       Event::RunDiffed {
         checkpoint,
         files,
         id,
-      } => self.run_diffed(checkpoint, files, *id),
+      } => self.run_diffed(checkpoint, files, *id)?,
       Event::RunFailed {
         id,
         message,
         transcript,
-      } => self.run_failed(*id, message, transcript),
+      } => self.run_failed(*id, message, transcript)?,
       Event::RunQueued {
         attachments,
         id,
@@ -148,21 +156,25 @@ impl State {
         prompt,
         steer,
         thread,
-      } => self.run_queued(attachments, *id, *origin, prompt, *steer, *thread),
+      } => {
+        self.run_queued(attachments, *id, *origin, prompt, *steer, *thread)?;
+      }
       Event::RunStarted {
         id,
         prompt,
         session,
-      } => self.run_started(*id, prompt, *session),
-      Event::ScratchCreated { id, root } => self.scratch_created(*id, root),
+      } => self.run_started(*id, prompt, *session)?,
+      Event::ScratchCreated { id, root } => self.scratch_created(*id, root)?,
       Event::SessionCommands { commands, id } => {
-        self.session_commands(commands, *id)
+        self.running_session(*id)?.commands.clone_from(commands);
       }
       Event::SessionConfigured { id, options } => {
-        self.session_configured(*id, options)
+        self.running_session(*id)?.options.clone_from(options);
       }
-      Event::SessionEnded { id } => self.session_ended(*id),
-      Event::SessionJobs { id, jobs } => self.session_jobs(*id, jobs),
+      Event::SessionEnded { id } => self.session_ended(*id)?,
+      Event::SessionJobs { id, jobs } => {
+        self.running_session(*id)?.jobs.clone_from(jobs);
+      }
       Event::SessionStarted {
         capabilities,
         harness,
@@ -175,16 +187,16 @@ impl State {
         *id,
         native.as_deref(),
         *thread,
-      ),
+      )?,
       Event::SettingChanged { key, scope, value } => {
-        self.setting_changed(key, *scope, value.as_ref())
+        self.setting_changed(key, *scope, value.as_ref())?;
       }
       Event::StepsSummarized {
         first,
         run,
         summary,
-      } => self.steps_summarized(*first, *run, summary),
-      Event::TaskAcknowledged { id } => self.task_acknowledged(*id),
+      } => self.steps_summarized(*first, *run, summary)?,
+      Event::TaskAcknowledged { id } => self.task_mut(*id)?.acknowledged = true,
       Event::TaskCreated {
         child,
         id,
@@ -192,14 +204,17 @@ impl State {
         parent_run,
         run,
         title,
-      } => self.task_created(*child, *id, *parent, *parent_run, *run, title),
+      } => self.task_created(*child, *id, *parent, *parent_run, *run, title)?,
       Event::TaskEnded { id, state, wake } => {
-        self.task_ended(*id, state, *wake)
+        self.task_ended(*id, state, *wake)?;
       }
-      Event::ThreadArchived { id } => self.thread_archived(*id),
-      Event::ThreadClosed { id } => self.thread_closed(*id),
+      Event::ThreadArchived { id } => self.thread_archived(*id)?,
+      Event::ThreadClosed { id } => self.thread_closed(*id)?,
       Event::ThreadConfigured { id, option, value } => {
-        self.thread_configured(*id, option, value)
+        self
+          .open_thread(*id)?
+          .config
+          .insert(option.clone(), value.clone());
       }
       Event::ThreadCreated {
         id,
@@ -209,77 +224,95 @@ impl State {
         title,
         worktree,
       } => {
-        self.thread_created(*id, *parent, *pending, *project, title, worktree)
+        self
+          .thread_created(*id, *parent, *pending, *project, title, worktree)?;
       }
-      Event::ThreadDeleted { id } => self.thread_deleted(*id),
-      Event::ThreadForked { id, run } => self.thread_forked(*id, *run),
-      Event::ThreadPinned { id } => self.thread_pinned(*id),
-      Event::ThreadRenamed { id, title } => self.thread_renamed(*id, title),
-      Event::ThreadReopened { id } => self.thread_reopened(*id),
+      Event::ThreadDeleted { id } => self.thread_deleted(*id)?,
+      Event::ThreadForked { id, run } => self.thread_forked(*id, *run)?,
+      Event::ThreadPinned { id } => self.thread_pinned(*id)?,
+      Event::ThreadRenamed { id, title } => self.thread_renamed(*id, title)?,
+      Event::ThreadReopened { id } => self.thread_reopened(*id)?,
       Event::ThreadRewound { run, thread } => {
-        self.thread_rewound(*run, *thread)
+        self.thread_rewound(*run, *thread)?;
       }
-      Event::ThreadSnoozed { id, until } => self.thread_snoozed(*id, *until),
-      Event::ThreadTitled { id, title } => self.thread_titled(*id, title),
-      Event::ThreadUnarchived { id } => self.thread_unarchived(*id),
-      Event::ThreadUnpinned { id } => self.thread_unpinned(*id),
-      Event::ThreadViewed { run, thread } => self.thread_viewed(*run, *thread),
-      Event::ThreadWoke { id } => self.thread_woke(*id),
+      Event::ThreadSnoozed { id, until } => {
+        self.open(*id)?.snoozed = Some(*until);
+      }
+      Event::ThreadTitled { id, title } => self.thread_titled(*id, title)?,
+      Event::ThreadUnarchived { id } => self.thread_unarchived(*id)?,
+      Event::ThreadUnpinned { id } => self.thread_unpinned(*id)?,
+      Event::ThreadViewed { run, thread } => {
+        self.thread_viewed(*run, *thread)?;
+      }
+      Event::ThreadWoke { id } => self.thread_woke(*id)?,
       Event::QuotaUpdated { at, quota, session } => {
-        self.quota_updated(*at, quota, *session)
+        self.quota_updated(*at, quota, *session)?;
       }
       Event::UsageRecorded { at, run, usage } => {
-        self.usage_recorded(*at, *run, usage)
+        self.usage_recorded(*at, *run, usage)?;
       }
       Event::WorktreeAdded {
         base,
         branch,
         remote,
         thread,
-      } => self.worktree_added(
-        base.as_deref(),
-        branch.as_deref(),
-        remote.as_deref(),
-        *thread,
-      ),
+      } => {
+        let thread = self.adding_worktree(*thread)?;
+        thread.base.clone_from(base);
+        thread.branch.clone_from(branch);
+        thread.remote.clone_from(remote);
+        thread.worktree_state = WorktreeState::Ready;
+      }
       Event::WorktreeCleaned { cleanup, entry } => {
-        self.worktree_cleaned(*cleanup, entry)
+        self.worktree_cleaned(*cleanup, entry)?;
       }
       Event::WorktreeBranched {
         branch,
         remote,
         thread,
       } => {
-        self.worktree_branched(branch.as_deref(), remote.as_deref(), *thread)
+        let thread = self.open_thread(*thread)?;
+        thread.branch.clone_from(branch);
+        thread.remote.clone_from(remote);
       }
       Event::WorktreeChanged {
         files,
         thread,
         uncommitted,
-      } => self.worktree_changed(files, *thread, *uncommitted),
+      } => {
+        let thread = self.open_thread(*thread)?;
+        thread.changes.clone_from(files);
+        thread.uncommitted = *uncommitted;
+      }
       Event::WorktreeCommitFailed {
         commit,
         message,
         thread,
-      } => self.worktree_commit_failed(commit.as_deref(), message, *thread),
+      } => self.worktree_commit_failed(commit.as_deref(), message, *thread)?,
       Event::WorktreeCommitPhase { phase, thread } => {
-        self.worktree_commit_phase(*phase, *thread)
+        self.worktree_commit_phase(*phase, *thread)?;
       }
       Event::WorktreeCommitted {
         commit,
         pushed,
         thread,
-      } => self.worktree_committed(commit, *pushed, *thread),
+      } => self.worktree_committed(commit, *pushed, *thread)?,
       Event::WorktreeCommitting { thread, .. } => {
-        self.worktree_committing(*thread)
+        self.worktree_committing(*thread)?;
       }
       Event::WorktreeFailed { message, thread } => {
-        self.worktree_failed(message, *thread)
+        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Failed {
+          message: message.clone(),
+        };
       }
       Event::WorktreeSetup { command, thread } => {
-        self.worktree_setup(command, *thread)
+        self.adding_worktree(*thread)?.worktree_state = WorktreeState::Setup {
+          command: Some(command.clone()),
+        };
       }
     }
+
+    Ok(())
   }
 
   fn approval_expired(
@@ -413,15 +446,6 @@ impl State {
         thread,
       },
     );
-
-    Ok(())
-  }
-
-  fn automation_deleted(&mut self, id: AutomationId) -> Result<(), StateError> {
-    self
-      .automations
-      .remove(&id)
-      .context(state_error::AutomationNotFound { id })?;
 
     Ok(())
   }
@@ -728,10 +752,6 @@ impl State {
       .map(|(id, _)| id)
   }
 
-  fn harness_probed(&mut self, harness: &HarnessName, probe: &Probe) {
-    self.harnesses.insert(harness.clone(), probe.clone());
-  }
-
   pub fn harnesses(&self) -> &BTreeMap<HarnessName, Probe> {
     &self.harnesses
   }
@@ -908,16 +928,6 @@ impl State {
     &self.projects
   }
 
-  fn pull_request_opened(
-    &mut self,
-    pull_request: &PullRequest,
-    thread: ThreadId,
-  ) -> Result<(), StateError> {
-    self.thread_mut(thread)?.pull_request = Some(pull_request.clone());
-
-    Ok(())
-  }
-
   #[must_use]
   pub fn queue(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
     let mut queue = self
@@ -939,12 +949,6 @@ impl State {
     }
 
     open.paused = true;
-
-    Ok(())
-  }
-
-  fn queue_resumed(&mut self, id: ThreadId) -> Result<(), StateError> {
-    self.open(id)?.paused = false;
 
     Ok(())
   }
@@ -993,22 +997,6 @@ impl State {
       .runs()
       .get(&id)
       .context(state_error::RunNotFound { id })
-  }
-
-  fn run_cancelled(&mut self, id: RunId) -> Result<(), StateError> {
-    self.queued_run(id)?.state = RunState::Cancelled;
-
-    Ok(())
-  }
-
-  fn run_checkpointed(
-    &mut self,
-    checkpoint: &str,
-    id: RunId,
-  ) -> Result<(), StateError> {
-    self.queued_run(id)?.checkpoint = Some(checkpoint.into());
-
-    Ok(())
   }
 
   fn run_completed(
@@ -1230,26 +1218,6 @@ impl State {
     )
   }
 
-  fn session_commands(
-    &mut self,
-    commands: &[SlashCommand],
-    id: SessionId,
-  ) -> Result<(), StateError> {
-    commands.clone_into(&mut self.running_session(id)?.commands);
-
-    Ok(())
-  }
-
-  fn session_configured(
-    &mut self,
-    id: SessionId,
-    options: &[ConfigOption],
-  ) -> Result<(), StateError> {
-    options.clone_into(&mut self.running_session(id)?.options);
-
-    Ok(())
-  }
-
   fn session_ended(&mut self, id: SessionId) -> Result<(), StateError> {
     self.running_session(id)?;
 
@@ -1272,16 +1240,6 @@ impl State {
     session.jobs = Vec::new();
 
     session.state = SessionState::Ended;
-
-    Ok(())
-  }
-
-  fn session_jobs(
-    &mut self,
-    id: SessionId,
-    jobs: &[Job],
-  ) -> Result<(), StateError> {
-    jobs.clone_into(&mut self.running_session(id)?.jobs);
 
     Ok(())
   }
@@ -1408,12 +1366,6 @@ impl State {
       .context(state_error::TaskNotFound { id })
   }
 
-  fn task_acknowledged(&mut self, id: TaskId) -> Result<(), StateError> {
-    self.task_mut(id)?.acknowledged = true;
-
-    Ok(())
-  }
-
   fn task_created(
     &mut self,
     child: ThreadId,
@@ -1519,20 +1471,6 @@ impl State {
     }
 
     self.open_thread(id)?.state = ThreadState::Closed;
-
-    Ok(())
-  }
-
-  fn thread_configured(
-    &mut self,
-    id: ThreadId,
-    option: &str,
-    value: &str,
-  ) -> Result<(), StateError> {
-    self
-      .open_thread(id)?
-      .config
-      .insert(option.into(), value.into());
 
     Ok(())
   }
@@ -1790,16 +1728,6 @@ impl State {
       .context(state_error::RunNotFound { id: run })
   }
 
-  fn thread_snoozed(
-    &mut self,
-    id: ThreadId,
-    until: Timestamp,
-  ) -> Result<(), StateError> {
-    self.open(id)?.snoozed = Some(until);
-
-    Ok(())
-  }
-
   fn thread_titled(
     &mut self,
     id: ThreadId,
@@ -1957,35 +1885,6 @@ impl State {
     Ok(())
   }
 
-  fn worktree_added(
-    &mut self,
-    base: Option<&str>,
-    branch: Option<&str>,
-    remote: Option<&str>,
-    thread: ThreadId,
-  ) -> Result<(), StateError> {
-    let thread = self.adding_worktree(thread)?;
-    thread.base = base.map(Into::into);
-    thread.branch = branch.map(Into::into);
-    thread.remote = remote.map(Into::into);
-    thread.worktree_state = WorktreeState::Ready;
-
-    Ok(())
-  }
-
-  fn worktree_branched(
-    &mut self,
-    branch: Option<&str>,
-    remote: Option<&str>,
-    thread: ThreadId,
-  ) -> Result<(), StateError> {
-    let thread = self.open_thread(thread)?;
-    thread.branch = branch.map(Into::into);
-    thread.remote = remote.map(Into::into);
-
-    Ok(())
-  }
-
   #[must_use]
   pub fn worktree_busy(&self, thread: ThreadId) -> bool {
     let Some(Thread { worktree, .. }) = self.threads.get(&thread) else {
@@ -1995,19 +1894,6 @@ impl State {
     self.threads.iter().any(|(id, other)| {
       *id != thread && other.worktree == *worktree && self.active(*id)
     })
-  }
-
-  fn worktree_changed(
-    &mut self,
-    files: &[FileChange],
-    thread: ThreadId,
-    uncommitted: bool,
-  ) -> Result<(), StateError> {
-    let thread = self.open_thread(thread)?;
-    files.clone_into(&mut thread.changes);
-    thread.uncommitted = uncommitted;
-
-    Ok(())
   }
 
   fn worktree_cleaned(
@@ -2107,30 +1993,6 @@ impl State {
     thread.commit = Some(CommitState::Committing {
       phase: CommitPhase::Queued,
     });
-
-    Ok(())
-  }
-
-  fn worktree_failed(
-    &mut self,
-    message: &str,
-    thread: ThreadId,
-  ) -> Result<(), StateError> {
-    self.adding_worktree(thread)?.worktree_state = WorktreeState::Failed {
-      message: message.into(),
-    };
-
-    Ok(())
-  }
-
-  fn worktree_setup(
-    &mut self,
-    command: &str,
-    thread: ThreadId,
-  ) -> Result<(), StateError> {
-    self.adding_worktree(thread)?.worktree_state = WorktreeState::Setup {
-      command: Some(command.into()),
-    };
 
     Ok(())
   }
