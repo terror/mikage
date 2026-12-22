@@ -1174,6 +1174,8 @@ pub(crate) fn usage(
 
   let card = col()
     .key("usage-dialog")
+    .role("dialog")
+    .on_press(|_: &mut State| {})
     .w(card_width)
     .h((height - inset * 2.0).max(0.0))
     .radius(corner)

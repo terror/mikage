@@ -4316,7 +4316,7 @@ Behaviour:
   (`Settings / PANE`) and `settings-close`. Escape, `settings-close` or the
   scrim close it; opening Usage replaces it. Settings, Usage, the palette and
   dialogs hold the keyboard while open, and closing one gives it back to the
-  field that had it.
+  field that had it. A click inside one that misses its controls does nothing.
 - General: `Open in` picks the editor (`editor-N`, one per installed editor)
   that thread details and the `Open in` action use. `Send shortcut`, under
   Composer, picks the key that sends a prompt: `send-key-0` (Enter; ⇧Enter
@@ -4362,6 +4362,7 @@ Coverage:
 - `tests/ui.rs::settings`
 - `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`)
 - `crates/mikage-ui/src/view.rs::focus` (keyboard)
+- `crates/mikage-ui/src/view.rs::inside` (clicks that miss a control)
 - `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
   reset, Check every)
 - `crates/mikage-ui/src/appearance.rs::dark`

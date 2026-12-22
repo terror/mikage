@@ -1056,6 +1056,49 @@ mod tests {
   }
 
   #[test]
+  fn inside() {
+    #[track_caller]
+    fn case(key: &str, open: fn(&mut State), opened: fn(&State) -> bool) {
+      let mut state = State::new();
+
+      scene::demo(&mut state);
+
+      open(&mut state);
+
+      let mut runtime = runtime(state);
+
+      press(&mut runtime, key);
+
+      assert!(opened(&runtime.state));
+    }
+
+    case(
+      "settings-header",
+      |s| s.modal = Some(Modal::Settings(Pane::General)),
+      |s| s.modal == Some(Modal::Settings(Pane::General)),
+    );
+    case(
+      "usage-dialog",
+      |s| s.modal = Some(Modal::Usage(UsageView::default())),
+      |s| s.modal == Some(Modal::Usage(UsageView::default())),
+    );
+    case(
+      "delete-dialog",
+      |s| {
+        s.dialog = s
+          .thread()
+          .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
+      },
+      |s| s.dialog.is_some(),
+    );
+    case(
+      "palette-footer",
+      |s| s.open_palette(None, &mut Tx::default()),
+      |s| s.palette.is_some(),
+    );
+  }
+
+  #[test]
   fn permissions() {
     let mut state = State::new();
 
