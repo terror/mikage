@@ -1180,7 +1180,7 @@ impl Repository {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, indoc::indoc, std::process, tempfile::TempDir};
+  use {super::*, indoc::indoc, tempfile::TempDir};
 
   fn repository() -> (TempDir, Checkout) {
     let dir = TempDir::new().unwrap();
@@ -1432,17 +1432,9 @@ mod tests {
 
     let hook = checkout.path().join(".git/hooks/post-commit");
 
-    let fifo = checkout.path().join(".git/foo");
+    let mut gate = Gate::new(&checkout.path().join(".git/foo"));
 
-    assert!(
-      process::Command::new("mkfifo")
-        .arg(&fifo)
-        .status()
-        .unwrap()
-        .success()
-    );
-
-    std::fs::write(&hook, "#!/bin/sh\ncat .git/foo &").unwrap();
+    std::fs::write(&hook, "#!/bin/sh\nread line < .git/foo &").unwrap();
 
     std::fs::set_permissions(&hook, PermissionsExt::from_mode(0o755)).unwrap();
 
@@ -1455,7 +1447,7 @@ mod tests {
     .await
     .unwrap();
 
-    std::fs::write(fifo, "").unwrap();
+    gate.open();
 
     assert_eq!(checkout.git(&["log", "-1", "--format=%s"]), "qux");
   }

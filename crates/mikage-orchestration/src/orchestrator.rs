@@ -8642,15 +8642,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let gate = fixture.repository.join("bar");
-
-    assert!(
-      std::process::Command::new("mkfifo")
-        .arg(&gate)
-        .status()
-        .unwrap()
-        .success()
-    );
+    let mut gate = Gate::new(&fixture.repository.join("bar"));
 
     let parent = fixture.start().await;
 
@@ -8661,7 +8653,7 @@ mod tests {
       .await
       .write(
         "mikage.toml",
-        r#"setup = ["echo foo >> $MIKAGE_ROOT/baz; cat $MIKAGE_ROOT/bar"]"#,
+        r#"setup = ["echo foo >> $MIKAGE_ROOT/baz; read line < $MIKAGE_ROOT/bar"]"#,
       )
       .commit("foo");
 
@@ -8692,10 +8684,7 @@ mod tests {
 
     reopen(child);
 
-    tokio::task::spawn_blocking(move || std::fs::write(gate, ""))
-      .await
-      .unwrap()
-      .unwrap();
+    gate.open();
 
     parent.becomes(WorktreeState::Ready).await;
 
