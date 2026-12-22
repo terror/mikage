@@ -332,6 +332,15 @@ fn apply() {
       id: ids.session,
       options: vec![Ids::config()],
     },
+    Event::SessionJobs {
+      id: ids.session,
+      jobs: vec![Job {
+        id: "foo".into(),
+        kind: JobKind::Command,
+        started: None,
+        title: "bar".into(),
+      }],
+    },
     Event::ThreadConfigured {
       id: ids.thread,
       option: "foo".into(),
@@ -423,6 +432,7 @@ fn apply() {
             name: "baz".into(),
           }],
           harness: "bar".parse().unwrap(),
+          jobs: Vec::new(),
           native: Some("foo".into()),
           options: vec![Ids::config()],
           state: SessionState::Ended,

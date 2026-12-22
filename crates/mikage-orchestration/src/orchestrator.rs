@@ -4063,6 +4063,9 @@ impl Orchestrator {
           self.record(&Event::SessionConfigured { id, options });
         }
         ProviderEvent::ItemDelta { event, run } => self.stream(id, run, event),
+        ProviderEvent::Jobs { jobs } => {
+          self.record(&Event::SessionJobs { id, jobs });
+        }
         ProviderEvent::Quota { quota } => {
           let changed = {
             let state = self.0.state.borrow();
@@ -10576,11 +10579,22 @@ mod tests {
 
     let (thread, first) = delegation(&fixture, "foo", "wake").await;
 
+    fixture
+      .wait(|state| {
+        state.running(thread).is_none()
+          && state
+            .jobs(thread)
+            .is_some_and(|(_, jobs)| jobs[0].title == "baz")
+      })
+      .await;
+
     let run = woken(&fixture, thread).await;
 
     let state = fixture
       .wait(|state| state.runs()[&run].state != RunState::Running)
       .await;
+
+    assert_eq!(state.jobs(thread), None);
 
     let actual = state.runs()[&run].clone();
 

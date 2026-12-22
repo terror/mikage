@@ -10,6 +10,7 @@ pub(crate) struct Show {
 #[derive(Serialize)]
 struct Shown<'a> {
   id: ThreadId,
+  jobs: &'a [Job],
   runs: Vec<ShownRun<'a>>,
   #[serde(flatten)]
   thread: &'a Thread,
@@ -36,6 +37,10 @@ impl Show {
     if self.json {
       json(&Shown {
         id: self.thread,
+        jobs: remote
+          .state
+          .jobs(self.thread)
+          .map_or_default(|(_, jobs)| jobs),
         runs,
         thread,
       });

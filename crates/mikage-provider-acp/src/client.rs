@@ -98,7 +98,7 @@ impl Client {
         } else if method == CLIENT_METHOD_NAMES.quota_status_update {
           serde_json::from_value(params).ok().map(Incoming::Quota)
         } else if method == Notice::METHOD {
-          Notice::summary(&params).map(Incoming::Notice)
+          Notice::parse(&params)
         } else {
           None
         };

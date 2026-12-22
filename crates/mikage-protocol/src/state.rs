@@ -160,6 +160,7 @@ impl State {
         self.session_configured(*id, options)
       }
       Event::SessionEnded { id } => self.session_ended(*id),
+      Event::SessionJobs { id, jobs } => self.session_jobs(*id, jobs),
       Event::SessionStarted {
         capabilities,
         harness,
@@ -727,6 +728,15 @@ impl State {
   }
 
   #[must_use]
+  pub fn jobs(&self, thread: ThreadId) -> Option<(SessionId, &[Job])> {
+    self
+      .sessions
+      .iter()
+      .find(|(_, session)| session.thread == thread && !session.jobs.is_empty())
+      .map(|(id, session)| (*id, session.jobs.as_slice()))
+  }
+
+  #[must_use]
   pub fn last_run(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
     self.runs_of(thread).rfind(|(_, run)| !run.rewound)
   }
@@ -1156,7 +1166,21 @@ impl State {
   }
 
   fn session_ended(&mut self, id: SessionId) -> Result<(), StateError> {
-    self.idle_session(id)?.state = SessionState::Ended;
+    let session = self.idle_session(id)?;
+
+    session.jobs = Vec::new();
+
+    session.state = SessionState::Ended;
+
+    Ok(())
+  }
+
+  fn session_jobs(
+    &mut self,
+    id: SessionId,
+    jobs: &[Job],
+  ) -> Result<(), StateError> {
+    jobs.clone_into(&mut self.running_session(id)?.jobs);
 
     Ok(())
   }
@@ -1194,6 +1218,7 @@ impl State {
         capabilities: capabilities.clone(),
         commands: Vec::new(),
         harness: harness.clone(),
+        jobs: Vec::new(),
         native: native.map(Into::into),
         options: Vec::new(),
         state: SessionState::Running,

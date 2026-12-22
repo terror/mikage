@@ -43,9 +43,9 @@ pub use self::{
   event::Event, exposure::Exposure, file_change::FileChange,
   file_diff::FileDiff, fork::Fork, harness_info::HarnessInfo,
   harness_name::HarnessName, harness_name_error::HarnessNameError,
-  hello::Hello, item::Item, keep::Keep, kind::Kind, machine::Machine,
-  notification::Notification, origin::Origin, pane::Pane,
-  plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
+  hello::Hello, item::Item, job::Job, job_kind::JobKind, keep::Keep,
+  kind::Kind, machine::Machine, notification::Notification, origin::Origin,
+  pane::Pane, plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
   probe_status::ProbeStatus, project::Project, project_id::ProjectId,
   prompt_text::PromptText, prompt_text_error::PromptTextError,
   publish::Publish, pull_request::PullRequest, quota::Quota,
@@ -122,6 +122,8 @@ mod harness_name;
 mod harness_name_error;
 mod hello;
 mod item;
+mod job;
+mod job_kind;
 mod keep;
 mod kind;
 mod machine;
