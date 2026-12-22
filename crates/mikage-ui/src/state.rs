@@ -2324,12 +2324,7 @@ impl State {
           self.deleted(thread, project);
         }
 
-        if let Event::ApprovalExpired { id, .. }
-        | Event::ApprovalResolved { id, .. } = record.event
-          && let Some(draft) = self.drafts.remove(&DraftKey::Answer(id))
-        {
-          self.give_back(self.asker(id), draft);
-        }
+        self.settle_answers();
 
         if let Event::ProjectRemoved { id } = record.event {
           self.removed(id);
@@ -3135,6 +3130,30 @@ impl State {
 
     if created {
       *self.composed_mut() = Draft::default();
+    }
+  }
+
+  fn settle_answers(&mut self) {
+    let settled = self
+      .drafts
+      .keys()
+      .filter_map(|key| match key {
+        DraftKey::Answer(id) => Some(*id),
+        DraftKey::Automation | DraftKey::Hero | DraftKey::Thread(_) => None,
+      })
+      .filter(|id| {
+        self
+          .model
+          .approvals()
+          .get(id)
+          .is_some_and(|approval| approval.state != ApprovalState::Pending)
+      })
+      .collect::<Vec<ApprovalId>>();
+
+    for id in settled {
+      if let Some(draft) = self.drafts.remove(&DraftKey::Answer(id)) {
+        self.give_back(self.asker(id), draft);
+      }
     }
   }
 
@@ -5681,9 +5700,8 @@ pub(crate) mod tests {
     state.receive(
       Message::Notification(Notification::Event(Record {
         at: None,
-        event: Event::ApprovalExpired {
-          id: question,
-          reason: "baz".into(),
+        event: Event::SessionEnded {
+          id: state.model.approvals()[&question].session,
         },
         sequence: 0,
       })),

@@ -42,10 +42,6 @@ impl Stage {
       return None;
     }
 
-    let session = data.session?;
-
-    self.expire(session, "run cancelled", now);
-
     self.settle(run, now, |transcript| Event::RunCompleted {
       id: run,
       stop_reason: StopReason::Cancelled,
@@ -277,8 +273,6 @@ impl Stage {
   fn end(&mut self, session: SessionId, now: i64) -> Option<Wake> {
     let thread = self.model.sessions().get(&session)?.thread;
 
-    self.expire(session, "session ended", now);
-
     if let Some(run) = self.running(session) {
       self.settle(run, now, |transcript| Event::RunFailed {
         id: run,
@@ -290,25 +284,6 @@ impl Stage {
     self.emit(Event::SessionEnded { id: session }, now);
 
     self.promote(thread, now)
-  }
-
-  fn expire(&mut self, session: SessionId, reason: &str, now: i64) {
-    let pending = self
-      .model
-      .pending_approvals()
-      .filter(|(_, approval)| approval.session == session)
-      .map(|(id, _)| id)
-      .collect::<Vec<ApprovalId>>();
-
-    for id in pending {
-      self.emit(
-        Event::ApprovalExpired {
-          id,
-          reason: reason.into(),
-        },
-        now,
-      );
-    }
   }
 
   fn fork(

@@ -62,7 +62,7 @@ Invariants
 | 3 | The app and server project the same log with the same `State`. | Shared type in `mikage-protocol` |
 | 4 | Effects run from the outbox, FIFO per thread. A failed one is retried only when `Effect::retryable`; one that a restart interrupted runs again. | `store.rs::outbox`, `orchestrator.rs::effects_resume_after_restart` |
 | 5 | After a restart, running runs fail with `server restarted`, pending approvals expire and running sessions end. Harness processes die with `serve`, even on `SIGKILL`. | `orchestrator.rs::recover`, `Process`, `tests/restart.rs` |
-| 6 | Approvals expire when their turn or session ends. | `orchestrator.rs::expire`, `State::check` after every commit in debug builds |
+| 6 | Approvals expire when their turn or session ends. | `State::end_run`, `state/tests.rs::endings`, `State::check` after every commit in debug builds |
 | 7 | A thread is locked to one harness; a session runs one run at a time; runs queue per thread. | `StateError::SessionBusy`, `State::check`, `orchestrator.rs::harness_locked`, `queue`, `interleavings.rs` (generated orders of commands and turns) |
 | 8 | Harnesses own their tool loop. mikage adds tools only over MCP, with a token per session, revoked when it ends. A tool can only send commands `Gate::permit` allows its caller. | `mikage-tools` (`gate.rs` matches every `Command`), `credentials.rs` tests |
 | 9 | A subscriber replays from a sequence, then follows. One that falls 1024 behind is disconnected; `Subscription` resubscribes after its last applied sequence, so clients see each sequence once, in order. | `server.rs::rpc`, `server.rs::lag`, `subscription.rs::lag`, `subscription.rs::gap` |

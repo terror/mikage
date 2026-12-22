@@ -11,6 +11,27 @@ impl Approvals {
     &self.approvals
   }
 
+  pub(crate) fn expire(
+    &mut self,
+    reason: &str,
+    ended: impl Fn(&Approval) -> bool,
+  ) {
+    let ended = self
+      .pending()
+      .filter(|(_, approval)| ended(approval))
+      .map(|(id, _)| id)
+      .collect::<Vec<ApprovalId>>();
+
+    for id in ended {
+      self.settle(
+        id,
+        ApprovalState::Expired {
+          reason: reason.into(),
+        },
+      );
+    }
+  }
+
   pub(crate) fn insert(&mut self, id: ApprovalId, approval: Approval) {
     if approval.state == ApprovalState::Pending {
       self.pending.insert(id);
