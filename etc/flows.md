@@ -1679,8 +1679,8 @@ Behaviour:
 - Claude Code: with no prompt being answered, a thought, a new tool call, a
   message with a message id or a permission request starts the run, and the
   `usage_update` that carries the session's cost ends it and names its model.
-  Late tool call updates and notices, which have no message id, do not start
-  one. Other ACP agents, whose `initialize` answer has no `claudeCode`
+  Late tool call updates, notices, which have no message id, and the output of
+  a background subagent (`parentToolUseId`) do not start one. Other ACP agents, whose `initialize` answer has no `claudeCode`
   metadata, never start one: their output between turns is dropped. Claude Code
   names finished work in `_claude/sdkMessage` notifications, which mikage asks
   for when it opens the session. Those that arrive while nothing runs name the

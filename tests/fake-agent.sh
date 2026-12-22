@@ -129,6 +129,7 @@ settle() {
 woken() {
   update '{"sessionUpdate":"tool_call_update","toolCallId":"bar","status":"completed"}'
   chunk notice
+  update '{"sessionUpdate":"tool_call","toolCallId":"baz","title":"Read baz","kind":"read","status":"completed","_meta":{"claudeCode":{"parentToolUseId":"bar"}}}'
   if [ -n "$notices" ]; then
     send '{"jsonrpc":"2.0","method":"_claude/sdkMessage","params":{"sessionId":"foo","message":{"type":"system","subtype":"task_notification","summary":"baz"}}}'
   fi
