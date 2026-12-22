@@ -1,7 +1,7 @@
 use {
   self::{
     clone_path::ClonePath, commit_prompt::CommitPrompt, effect::Effect,
-    git_error::GitError, github::GitHub, handoff::Handoff,
+    git_error::GitError, github::GitHub, grant::Grant, handoff::Handoff,
     handoff_turn::HandoffTurn, harnesses::Harnesses, lease::Lease, live::Live,
     monitor::Monitor, project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
@@ -79,6 +79,7 @@ mod fixture;
 mod formats;
 mod git_error;
 mod github;
+mod grant;
 mod handoff;
 mod handoff_turn;
 mod harnesses;
