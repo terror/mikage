@@ -239,7 +239,7 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
       format!("usage-period-{}", period.key()),
       period.name(),
       view.period == period,
-      Some(period.keys()),
+      Some(period.chord().keys().concat()),
     )
     .on_press(move |s: &mut State| {
       if let Some(view) = s.usage_mut() {
@@ -254,7 +254,7 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
       format!("usage-metric-{}", metric.key()),
       metric.name(),
       view.metric == metric && view.limits == Visibility::Hidden,
-      Some(metric.keys()),
+      Some(metric.letter().to_uppercase()),
     )
     .on_press(move |s: &mut State| {
       if let Some(view) = s.usage_mut() {
@@ -269,7 +269,7 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
     "usage-metric-limits".into(),
     "Limits",
     view.limits == Visibility::Shown,
-    Some(&["l"]),
+    Some("L".into()),
   )
   .on_press(|s: &mut State| {
     if let Some(view) = s.usage_mut() {
@@ -399,22 +399,20 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
 
   let mods = event.mods;
 
-  let digit = tx
+  let period = tx
     .key_base()
     .or(match &event.key {
       Key::Command(c) => Some(*c),
       Key::Text(text) => text.chars().next(),
       _ => None,
     })
-    .and_then(|key| key.to_digit(10));
-
-  let period = match (mods.cmd, mods.shift, mods.alt, digit) {
-    (true, true, false, Some(1)) => Some(Period::Day),
-    (true, true, false, Some(2)) => Some(Period::Week),
-    (true, false, true, Some(3)) => Some(Period::Month),
-    (true, false, true, Some(4)) => Some(Period::Quarter),
-    _ => None,
-  };
+    .filter(|_| mods.cmd)
+    .map(|key| Chord::held(mods, key))
+    .and_then(|chord| {
+      Period::ALL
+        .into_iter()
+        .find(|period| period.chord() == chord)
+    });
 
   if let Some(period) = period
     && view.limits == Visibility::Hidden
@@ -438,7 +436,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
 
   let Some(metric) = Metric::ALL
     .into_iter()
-    .find(|metric| metric.keys() == [text.as_str()])
+    .find(|metric| metric.letter() == text)
   else {
     return false;
   };
@@ -805,7 +803,7 @@ fn segment(
   key: String,
   name: &'static str,
   chosen: bool,
-  keys: Option<&'static [&'static str]>,
+  keys: Option<String>,
 ) -> El {
   let p = theme.palette;
 
@@ -828,9 +826,7 @@ fn segment(
   }));
 
   match keys {
-    Some(keys) => {
-      segment.help(format!("{name}  {}", keys.concat().to_uppercase()))
-    }
+    Some(keys) => segment.help(format!("{name}  {keys}")),
     None => segment,
   }
 }

@@ -1,3 +1,5 @@
+use super::*;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Period {
   Day,
@@ -19,6 +21,15 @@ impl Period {
     }
   }
 
+  pub(crate) fn chord(self) -> Chord {
+    match self {
+      Self::Day => Chord::command('1').shift(),
+      Self::Month => Chord::command('3').alt(),
+      Self::Quarter => Chord::command('4').alt(),
+      Self::Week => Chord::command('2').shift(),
+    }
+  }
+
   pub(crate) fn hourly(self) -> bool {
     self == Self::Day
   }
@@ -29,15 +40,6 @@ impl Period {
       Self::Month => "month",
       Self::Quarter => "quarter",
       Self::Week => "week",
-    }
-  }
-
-  pub(crate) fn keys(self) -> &'static [&'static str] {
-    match self {
-      Self::Day => &["⇧", "⌘", "1"],
-      Self::Month => &["⌥", "⌘", "3"],
-      Self::Quarter => &["⌥", "⌘", "4"],
-      Self::Week => &["⇧", "⌘", "2"],
     }
   }
 
