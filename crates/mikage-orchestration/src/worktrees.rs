@@ -357,9 +357,21 @@ impl Worktrees {
       WorktreeState::Adding
       | WorktreeState::Removed
       | WorktreeState::Setup { .. } => {
-        let events = self
+        let prepared = self
           .prepare(id, &thread, thread.base.as_deref(), None)
-          .await?;
+          .await;
+
+        let events = match prepared {
+          Err(error)
+            if matches!(
+              self.log.thread(id)?.worktree_state,
+              WorktreeState::Setup { .. }
+            ) =>
+          {
+            vec![Self::failed(id, &error)]
+          }
+          prepared => prepared?,
+        };
 
         self.log.commit(|_| Ok(Commit::new().events(events)))?;
       }
@@ -477,6 +489,13 @@ impl Worktrees {
       branch: branch.filter(|branch| merged && Self::owns(branch)),
       keep: rules.keep,
     })
+  }
+
+  fn failed(thread: ThreadId, error: &Error) -> Event {
+    Event::WorktreeFailed {
+      message: ErrorChain(error).to_string(),
+      thread,
+    }
   }
 
   pub(crate) async fn forget(
@@ -617,10 +636,7 @@ impl Worktrees {
     }
 
     if let Err(error) = prepared {
-      return Ok(vec![Event::WorktreeFailed {
-        message: ErrorChain(&error).to_string(),
-        thread: id,
-      }]);
+      return Ok(vec![Self::failed(id, &error)]);
     }
 
     let head = Repository::head(&thread.worktree).await?;

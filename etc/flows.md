@@ -3363,6 +3363,9 @@ Behaviour:
 - A failing command stops setup and marks the worktree `failed` with ``setup
   command `COMMAND` failed with exit status: N`` followed by the last 20 lines
   of its output. Setup failures are not retried.
+- A restored worktree is marked `failed` too when Git fails in it after setup
+  has begun, for example because a command broke the checkout. Settling and
+  reopening the thread sets it up again (`thread.reopen`).
 - A malformed file fails with `` failed to parse `PATH/mikage.toml`: ``
   followed by the parser's message.
 
@@ -3375,6 +3378,7 @@ Coverage:
 - `crates/mikage-orchestration/src/project_file.rs::load`
 - `crates/mikage-orchestration/src/setup_command.rs::run`
 - `crates/mikage-orchestration/src/orchestrator.rs::base` (malformed file)
+- `crates/mikage-orchestration/src/orchestrator.rs::setup_breaks_worktree`
 
 **`worktree.remove`** Remove a closed thread's checkout.
 

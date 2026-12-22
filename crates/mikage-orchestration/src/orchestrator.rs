@@ -9432,6 +9432,68 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn setup_breaks_worktree() {
+    let fixture = Fixture::default();
+
+    let id = fixture.thread().await;
+
+    let Thread { worktree, .. } = fixture
+      .wait(|state| state.threads()[&id].worktree_state == WorktreeState::Ready)
+      .await
+      .threads()[&id]
+      .clone();
+
+    std::fs::write(worktree.join("mikage.toml"), r#"setup = ["rm .git"]"#)
+      .unwrap();
+
+    git(&worktree, &["add", "mikage.toml"]);
+
+    committed(&worktree);
+
+    std::fs::remove_dir_all(&worktree).unwrap();
+
+    let cleanup = CleanupId::generate();
+
+    fixture
+      .orchestrator
+      .log()
+      .commit(|_| {
+        Ok(Commit::new().events([
+          Event::CleanupStarted {
+            entries: Vec::new(),
+            id: cleanup,
+            threads: vec![id],
+          },
+          Event::WorktreeCleaned {
+            cleanup,
+            entry: CleanupEntry {
+              outcome: CleanupOutcome::Removed { bytes: 0 },
+              path: worktree.clone(),
+              thread: id,
+            },
+          },
+        ]))
+      })
+      .unwrap();
+
+    let run = fixture.send(id, "foo").await;
+
+    let state = fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await;
+
+    assert_eq!(
+      state.threads()[&id].worktree_state,
+      WorktreeState::Failed {
+        message: format!(
+          "failed to open git repository: \"{worktree}\" does not appear to be \
+           a git repository: Missing HEAD at \".git/HEAD\"",
+        ),
+      },
+    );
+  }
+
+  #[tokio::test]
   async fn setup_runs_again() {
     let fixture = Fixture::default();
 
