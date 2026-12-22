@@ -31,9 +31,7 @@ impl Pump {
         disposition: Disposition::Handled,
       })) => TurnOutcome::ended(),
       Ok(_) => return,
-      Err(error) => TurnOutcome::Failed {
-        message: error.to_string(),
-      },
+      Err(error) => TurnOutcome::failed(&error),
     };
 
     if let Some(run) = self.current.take() {
@@ -363,12 +361,7 @@ impl Pump {
       match mikage_provider::Content::read_all(&attachments, true) {
         Ok(attachments) => attachments,
         Err(error) => {
-          self.end_turn(
-            run,
-            TurnOutcome::Failed {
-              message: ErrorChain(&error).to_string(),
-            },
-          );
+          self.end_turn(run, TurnOutcome::failed(&error));
           return;
         }
       };

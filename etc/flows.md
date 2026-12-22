@@ -99,6 +99,7 @@ word of the prompt picks what it does:
 | `flood N` | N messages `bar`, `end_turn` |
 | `link` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
 | `crash` | message `bar`, then exits |
+| `fail` | answers the prompt with the JSON-RPC error `foo` |
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
 | `mcp TOOL` | calls TOOL on the mikage MCP server it was given, answers with the result text |
 | `quota` | pushes the same `quota/status_update` twice (pool `foo`, meter `bar` 1% used of a five-hour window), then 2% used, then message `bar` and `end_turn` |
