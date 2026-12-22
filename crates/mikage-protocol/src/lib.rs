@@ -46,8 +46,8 @@ pub use self::{
   hello::Hello, item::Item, job::Job, job_kind::JobKind, keep::Keep,
   kind::Kind, machine::Machine, notification::Notification, open::Open,
   origin::Origin, pane::Pane, plan_entry::PlanEntry, plan_status::PlanStatus,
-  probe::Probe, probe_status::ProbeStatus, project::Project,
-  project_id::ProjectId, prompt_text::PromptText,
+  probe::Probe, probe_status::ProbeStatus, progress::Progress,
+  project::Project, project_id::ProjectId, prompt_text::PromptText,
   prompt_text_error::PromptTextError, publish::Publish,
   pull_request::PullRequest, quota::Quota, quota_entry::QuotaEntry,
   quota_meter::QuotaMeter, quota_pool::QuotaPool, quota_state::QuotaState,
@@ -136,6 +136,7 @@ mod plan_entry;
 mod plan_status;
 mod probe;
 mod probe_status;
+mod progress;
 mod project;
 mod project_id;
 mod prompt_text;
