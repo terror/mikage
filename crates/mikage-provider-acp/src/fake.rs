@@ -19,7 +19,6 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     collections::BTreeSet,
-    ffi::OsStr,
     fs::{self, File},
     future,
     io::{self, Write},
@@ -90,28 +89,22 @@ impl Fake {
   }
 
   pub fn spawn(command: &mut Command, stderr: Stderr) -> io::Result<Process> {
-    let std = command.as_std();
+    Process::fake(
+      command,
+      stderr,
+      Self::PROGRAM,
+      |args, env, stdin, stdout, stderr| {
+        let fake = Self {
+          args,
+          env,
+          tools: |_, _| {
+            Box::pin(async { Err("only the program can call tools".into()) })
+          },
+        };
 
-    if std.get_program() != Self::PROGRAM {
-      return Process::spawn(command, stderr);
-    }
-
-    let text = |text: &OsStr| text.to_str().unwrap().to_owned();
-
-    let fake = Self {
-      args: std.get_args().map(text).collect(),
-      env: std
-        .get_envs()
-        .filter_map(|(key, value)| Some((text(key), text(value?))))
-        .collect(),
-      tools: |_, _| {
-        Box::pin(async { Err("only the program can call tools".into()) })
+        fake.run(stdin, stdout, stderr)
       },
-    };
-
-    Ok(Process::memory(stderr, |stdin, stdout, stderr| {
-      fake.run(stdin, stdout, stderr)
-    }))
+    )
   }
 
   async fn start(

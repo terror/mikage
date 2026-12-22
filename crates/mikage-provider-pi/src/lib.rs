@@ -29,8 +29,8 @@ use {
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness,
-    OpenSession, Opened, Pending, Process, Reader, Requests, Session, SpawnExt,
-    Turn, TurnInput, TurnOutcome, Turns, Worker, Writer, command_line,
+    OpenSession, Opened, Pending, Process, Reader, Requests, Session, Spawner,
+    Stderr, Turn, TurnInput, TurnOutcome, Turns, Worker, Writer, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -45,7 +45,6 @@ use {
     future, io, mem,
     path::Path,
     pin::Pin,
-    process::Stdio,
     str::FromStr,
     sync::{Arc, Mutex},
     time::Duration,
@@ -77,6 +76,8 @@ mod disposition;
 mod envelope;
 mod error;
 mod extension_ui_response;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod get_available_models;
 mod get_available_thinking_levels;
 mod get_commands;
