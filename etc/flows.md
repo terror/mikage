@@ -3326,6 +3326,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::remove_waits_for_setup`
 - `crates/mikage-orchestration/src/orchestrator.rs::setup_of_a_shared_worktree`
   (two threads that share it are reopened at once)
+- `crates/mikage-orchestration/src/repository.rs::clear_worktree` (Git was cut
+  off while writing it)
 - `crates/mikage-orchestration/src/repository.rs::worktree` (a deleted
   directory; a locked worktree is left alone)
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
