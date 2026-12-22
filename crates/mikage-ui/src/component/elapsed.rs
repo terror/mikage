@@ -72,12 +72,6 @@ mod tests {
   }
 
   #[test]
-  fn between() {
-    assert_eq!(Elapsed::between(1_000, 42_999), Elapsed(41));
-    assert_eq!(Elapsed::between(2_000, 1_000), Elapsed(0));
-  }
-
-  #[test]
   fn clock() {
     #[track_caller]
     fn case(seconds: u64, expected: &str) {
@@ -104,7 +98,13 @@ mod tests {
 
   #[test]
   fn since() {
-    assert_eq!(Elapsed(59).since(), "just now");
-    assert_eq!(Elapsed(60).since(), "1m ago");
+    #[track_caller]
+    fn case(start: i64, end: i64, expected: &str) {
+      assert_eq!(Elapsed::between(start, end).since(), expected);
+    }
+
+    case(1_000, 60_999, "just now");
+    case(1_000, 61_000, "1m ago");
+    case(61_000, 1_000, "just now");
   }
 }

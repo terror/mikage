@@ -457,36 +457,28 @@ mod tests {
   #[test]
   fn clip() {
     #[track_caller]
-    fn case(action: Action, expected: Option<&str>) {
-      let mut state = State::new();
-
-      scene::demo(&mut state);
-
-      assert_eq!(action.clip(state.thread(), &state).as_deref(), expected);
+    fn case(state: &State, action: Action, expected: Option<&str>) {
+      assert_eq!(action.clip(state.thread(), state).as_deref(), expected);
     }
 
-    case(
-      Action::CopyPath,
-      Some("/data/worktrees/port-sidebar-to-splitview"),
-    );
-    case(Action::ToggleSidebar, None);
-  }
-
-  #[test]
-  fn clip_thread_id() {
     let mut state = State::new();
 
     scene::demo(&mut state);
 
-    assert_eq!(
-      Action::CopyThreadId.clip(state.thread(), &state),
-      Some(state.thread().unwrap().to_string()),
-    );
+    let thread = state.thread().unwrap();
 
-    assert_eq!(
-      Action::CopyBranch.clip(state.thread(), &state),
-      Some(format!("mikage/{}", state.thread().unwrap())),
+    case(
+      &state,
+      Action::CopyBranch,
+      Some(&format!("mikage/{thread}")),
     );
+    case(
+      &state,
+      Action::CopyPath,
+      Some("/data/worktrees/port-sidebar-to-splitview"),
+    );
+    case(&state, Action::CopyThreadId, Some(&thread.to_string()));
+    case(&state, Action::ToggleSidebar, None);
   }
 
   #[test]

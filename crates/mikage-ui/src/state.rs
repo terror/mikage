@@ -4371,32 +4371,22 @@ pub(crate) mod tests {
 
     let attachment = |path: &str| path.parse::<Attachment>().unwrap();
 
-    state.attach([attachment("/foo"), attachment("/bar"), attachment("/foo")]);
-
-    assert_eq!(
-      state.composed().attachments,
-      [attachment("/foo"), attachment("/bar")]
-    );
-
-    state.detach(&attachment("/foo"));
-
-    assert_eq!(state.composed().attachments, [attachment("/bar")]);
-  }
-
-  #[test]
-  fn attached() {
-    let mut state = State::new();
-
-    state.attached(Ok(Some(vec!["/foo".into(), "bar".into()])));
+    state.attached(Ok(Some(
+      ["/foo", "bar", "/bar", "/foo"].map(Into::into).into(),
+    )));
 
     state.attached(Ok(None));
 
     assert_eq!(
       state.composed().attachments,
-      ["/foo".parse::<Attachment>().unwrap()]
+      [attachment("/foo"), attachment("/bar")],
     );
 
     assert_eq!(state.error, None);
+
+    state.detach(&attachment("/foo"));
+
+    assert_eq!(state.composed().attachments, [attachment("/bar")]);
 
     state.attached(Err(FileDialogError("foo".into())));
 
@@ -6207,19 +6197,6 @@ pub(crate) mod tests {
       .unwrap();
 
     assert_eq!(shelf(&state, Shelf::Snoozed), ["bar"]);
-  }
-
-  #[test]
-  fn toggle() {
-    let mut state = State::new();
-
-    state.toggle("foo");
-
-    assert_eq!(state.expanded, HashSet::from(["foo".to_owned()]));
-
-    state.toggle("foo");
-
-    assert_eq!(state.expanded, HashSet::new());
   }
 
   #[test]

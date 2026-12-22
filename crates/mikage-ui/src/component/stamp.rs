@@ -87,28 +87,42 @@ mod tests {
   #[test]
   fn display() {
     #[track_caller]
-    fn case(at: i64, now: i64, expected: &str) {
-      assert_eq!(stamp(at, now).to_string(), expected);
+    fn case(at: i64, now: i64, expected: &str, long: &str) {
+      let stamp = stamp(at, now);
+
+      assert_eq!((&*stamp.to_string(), &*stamp.long()), (expected, long));
     }
 
-    case(0, 0, "12:00 AM");
-    case(13 * HOUR + 5 * 60_000, 20 * HOUR, "1:05 PM");
-    case(12 * HOUR, DAY, "yesterday at 12:00 PM");
-    case(23 * HOUR, DAY + HOUR, "yesterday at 11:00 PM");
-    case(0, 2 * DAY, "1/1 12:00 AM");
-    case(0, 400 * DAY, "1/1/1970 12:00 AM");
-  }
-
-  #[test]
-  fn long() {
-    #[track_caller]
-    fn case(at: i64, expected: &str) {
-      assert_eq!(stamp(at, at).long(), expected);
-    }
-
-    case(0, "12:00 AM, 1st January 1970");
-    case(DAY + 9 * HOUR, "9:00 AM, 2nd January 1970");
-    case(10 * DAY, "12:00 AM, 11th January 1970");
-    case(22 * DAY, "12:00 AM, 23rd January 1970");
+    case(0, 0, "12:00 AM", "12:00 AM, 1st January 1970");
+    case(
+      13 * HOUR + 5 * 60_000,
+      20 * HOUR,
+      "1:05 PM",
+      "1:05 PM, 1st January 1970",
+    );
+    case(
+      12 * HOUR,
+      DAY,
+      "yesterday at 12:00 PM",
+      "12:00 PM, 1st January 1970",
+    );
+    case(
+      DAY + 23 * HOUR,
+      2 * DAY + HOUR,
+      "yesterday at 11:00 PM",
+      "11:00 PM, 2nd January 1970",
+    );
+    case(
+      10 * DAY,
+      12 * DAY,
+      "1/11 12:00 AM",
+      "12:00 AM, 11th January 1970",
+    );
+    case(
+      22 * DAY,
+      400 * DAY,
+      "1/23/1970 12:00 AM",
+      "12:00 AM, 23rd January 1970",
+    );
   }
 }

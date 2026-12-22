@@ -156,25 +156,6 @@ fn concurrent() {
 }
 
 #[test]
-fn config() {
-  let server = Server::new();
-
-  let thread = server.open("foo");
-
-  let run = server.send(thread, "baz");
-
-  server.wait(run, &Turn::completed("bar"));
-
-  let config = || server.cli("thread").arg("config").arg(&thread);
-
-  config().stdout("foo\tfoo\tfoo baz\n").success();
-
-  config().args(["foo", "baz"]).success();
-
-  config().stdout("foo\tbaz\tfoo baz\n").success();
-}
-
-#[test]
 fn triage() {
   let server = Server::new();
 
@@ -403,6 +384,14 @@ fn lifecycle() {
   server.wait(run, &Turn::completed("bar"));
 
   server.shows(thread, "foo", "> baz\nbar\n[EndTurn]\n");
+
+  let config = || server.cli("thread").arg("config").arg(&thread);
+
+  config().stdout("foo\tfoo\tfoo baz\n").success();
+
+  config().args(["foo", "baz"]).success();
+
+  config().stdout("foo\tbaz\tfoo baz\n").success();
 
   server.cli("thread").arg("close").arg(&thread).success();
 

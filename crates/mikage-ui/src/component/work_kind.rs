@@ -115,28 +115,6 @@ mod tests {
   use super::*;
 
   #[test]
-  fn infer() {
-    #[track_caller]
-    fn case(title: &str, expected: WorkKind) {
-      assert_eq!(WorkKind::infer(title), expected);
-    }
-
-    case("Read foo.rs", WorkKind::Read);
-    case("Write foo.rs", WorkKind::Edit);
-    case("Edit foo.rs", WorkKind::Edit);
-    case("`cargo test`", WorkKind::Run);
-    case("Terminal", WorkKind::Run);
-    case("grep foo", WorkKind::Search);
-    case("Fetch https://foo", WorkKind::Fetch);
-    case("cd crates; cargo test", WorkKind::Run);
-    case("cargo test", WorkKind::Run);
-    case("foo && bar", WorkKind::Run);
-    case("foo | bar", WorkKind::Run);
-    case("foo", WorkKind::Other);
-    case("", WorkKind::Other);
-  }
-
-  #[test]
   fn of() {
     #[track_caller]
     fn case(kind: ToolKind, title: &str, expected: WorkKind) {
@@ -144,6 +122,18 @@ mod tests {
     }
 
     case(ToolKind::Execute, "foo", WorkKind::Run);
-    case(ToolKind::Other, "Read foo", WorkKind::Read);
+    case(ToolKind::Other, "Read foo.rs", WorkKind::Read);
+    case(ToolKind::Other, "Write foo.rs", WorkKind::Edit);
+    case(ToolKind::Other, "Edit foo.rs", WorkKind::Edit);
+    case(ToolKind::Other, "`cargo test`", WorkKind::Run);
+    case(ToolKind::Other, "Terminal", WorkKind::Run);
+    case(ToolKind::Other, "grep foo", WorkKind::Search);
+    case(ToolKind::Other, "Fetch https://foo", WorkKind::Fetch);
+    case(ToolKind::Other, "cd crates; cargo test", WorkKind::Run);
+    case(ToolKind::Other, "cargo test", WorkKind::Run);
+    case(ToolKind::Other, "foo && bar", WorkKind::Run);
+    case(ToolKind::Other, "foo | bar", WorkKind::Run);
+    case(ToolKind::Other, "foo", WorkKind::Other);
+    case(ToolKind::Other, "", WorkKind::Other);
   }
 }
