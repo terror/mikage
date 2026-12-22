@@ -530,7 +530,7 @@ impl Harnesses {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_provider_acp::Acp, tempfile::TempDir};
+  use {super::*, mikage_provider_acp::fake::Fake, tempfile::TempDir};
 
   #[test]
   fn set_secrets() {
@@ -541,7 +541,7 @@ mod tests {
     let harnesses = Harnesses::load(
       data,
       Vec::new(),
-      Acp::default(),
+      Fake::acp(),
       Arc::new(Log::open(&data.join("foo")).unwrap()),
     )
     .unwrap();

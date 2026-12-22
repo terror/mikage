@@ -3532,8 +3532,8 @@ mod tests {
       QuotaPool, Run, Scope, SettingValue, SlashCommand, Support, ThreadState,
       Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
-    mikage_provider::{DriverKind, Versions},
-    mikage_provider_acp::Acp,
+    mikage_provider::{DriverKind, Process, Spawner, Versions},
+    mikage_provider_acp::{Acp, fake::Fake},
     mikage_provider_pi::Pi,
     tempfile::TempDir,
   };
@@ -3976,7 +3976,7 @@ mod tests {
               env: harness.env,
               label: name.into(),
               name: name.parse().unwrap(),
-              program: "sh".into(),
+              program: Fake::PROGRAM.into(),
               secrets: BTreeSet::new(),
             }
           })
@@ -4148,16 +4148,12 @@ mod tests {
 
     drop(store);
 
-    let state = Orchestrator::open(
-      data,
-      mikage_provider_acp::Acp::default(),
-      Vec::new(),
-      Timing::default(),
-    )
-    .unwrap()
-    .state()
-    .borrow()
-    .clone();
+    let state =
+      Orchestrator::open(data, Fake::acp(), Vec::new(), Timing::default())
+        .unwrap()
+        .state()
+        .borrow()
+        .clone();
 
     assert_eq!(
       state.runs()[&run].state,
@@ -4375,13 +4371,9 @@ mod tests {
       worktree.as_str(),
     ]);
 
-    let orchestrator = Orchestrator::open(
-      data,
-      mikage_provider_acp::Acp::default(),
-      Vec::new(),
-      Timing::default(),
-    )
-    .unwrap();
+    let orchestrator =
+      Orchestrator::open(data, Fake::acp(), Vec::new(), Timing::default())
+        .unwrap();
 
     orchestrator.serve(None);
 
@@ -4405,43 +4397,33 @@ mod tests {
 
   #[tokio::test]
   async fn abandon() {
-    let dir = TempDir::new().unwrap();
+    let (started, starts) = oneshot::channel();
 
-    let root = Utf8Path::from_path(dir.path()).unwrap();
+    let started = Mutex::new(Some(started));
 
-    let fifo = root.join("foo");
+    let spawner = Spawner::new(move |command, stderr| {
+      let Some(started) = started.lock().unwrap().take() else {
+        return Fake::spawn(command, stderr);
+      };
 
-    let ready = root.join("bar");
+      Ok(Process::memory(stderr, |stdin, stdout, _| async move {
+        let _pipes = (stdin, stdout);
+        started.send(()).unwrap();
+        std::future::pending().await
+      }))
+    });
 
-    assert!(
-      std::process::Command::new("mkfifo")
-        .arg(&fifo)
-        .status()
-        .unwrap()
-        .success()
+    let fixture = Fixture::open(
+      Acp::new(spawner),
+      vec![Fixture::harness("foo", &[])],
+      Timing::default(),
     );
-
-    let fixture = Fixture::with_harnesses(vec![Harness {
-      args: vec![
-        "-c".into(),
-        format!(
-          "[ -e {ready} ] || {{ echo > {fifo}; exec sleep 60; }}\n{}",
-          Fixture::AGENT,
-        ),
-      ],
-      ..Fixture::harness("foo", &[])
-    }]);
 
     let thread = fixture.start().await;
 
     let first = thread.send("baz").await;
 
-    tokio::task::spawn_blocking(move || std::fs::read(fifo))
-      .await
-      .unwrap()
-      .unwrap();
-
-    std::fs::write(&ready, "").unwrap();
+    starts.await.unwrap();
 
     first.cancel().await;
 
@@ -4825,24 +4807,43 @@ mod tests {
 
   #[tokio::test]
   async fn send_while_ending() {
-    let fixture = Fixture::with_harnesses(vec![Harness {
-      args: vec![
-        "-c".into(),
-        format!("trap '' TERM\n{}\nsleep 60", Fixture::AGENT),
-      ],
-      ..Fixture::harness("foo", &[])
-    }]);
+    let gate = Arc::new(tokio::sync::Mutex::new(()));
+
+    let spawner = Spawner::new({
+      let gate = gate.clone();
+      move |command, stderr| {
+        Ok(Fake::spawn(command, stderr)?.held(gate.clone()))
+      }
+    });
+
+    let fixture = Fixture::open(
+      Acp::new(spawner),
+      vec![Fixture::harness("foo", &[])],
+      Timing::default(),
+    );
 
     let thread = fixture.start().await;
+
+    let other = fixture.create(fixture.project().await, "bar").await;
 
     let run = thread.send("baz").await;
 
     run.completes().await;
 
-    let (ended, sent) = tokio::join!(
-      fixture.orchestrator.end_session(run.session()),
-      thread.send("foo"),
-    );
+    let held = gate.lock().await;
+
+    let (ended, sent) =
+      tokio::join!(fixture.orchestrator.end_session(run.session()), async {
+        let sent = thread.send("foo").await;
+
+        other.send("bar").await.completes().await;
+
+        sent.is(&RunState::Queued);
+
+        drop(held);
+
+        sent
+      },);
 
     ended.unwrap();
 
@@ -5027,56 +5028,6 @@ mod tests {
     second.is(&RunState::Cancelled);
 
     assert_eq!(thread.thread().state, ThreadState::Closed);
-  }
-
-  #[tokio::test]
-  async fn settle_kills_harness() {
-    let fixture = Fixture::new(Timing {
-      stop: Duration::ZERO,
-      ..Timing::default()
-    });
-
-    let thread = fixture.start().await;
-
-    let run = thread.send("hang").await;
-
-    fixture
-      .wait(|state| !state.runs()[&run.id].transcript.items().is_empty())
-      .await;
-
-    let transcript = run.run().transcript;
-
-    let Item::Message { text } = &transcript.items()[0] else {
-      panic!();
-    };
-
-    let pids = text.strip_prefix("hang ").unwrap().split(' ');
-
-    let running = || {
-      pids
-        .clone()
-        .filter(|pid| {
-          let output = std::process::Command::new("ps")
-            .args(["-o", "stat=", "-p", pid])
-            .output()
-            .unwrap();
-
-          let stat = String::from_utf8(output.stdout).unwrap();
-
-          !stat.trim().is_empty() && !stat.trim().starts_with('Z')
-        })
-        .count()
-    };
-
-    assert_eq!(running(), 2);
-
-    thread.close().await;
-
-    assert_eq!(running(), 0);
-
-    run.is(&RunState::Failed {
-      message: "session ended".into(),
-    });
   }
 
   #[tokio::test]
@@ -6305,7 +6256,7 @@ mod tests {
   #[tokio::test]
   async fn probe_config() {
     let fixture = Fixture::open(
-      Acp::default(),
+      Fake::acp(),
       vec![
         Harness {
           enabled: false,
@@ -6371,7 +6322,7 @@ mod tests {
     let path = dir.path().join("foo");
 
     let fixture = Fixture::open(
-      Acp::default(),
+      Fake::acp(),
       vec![Fixture::harness(
         "foo",
         &[("FAKE_AGENT_AUTH", path.to_str().unwrap())],
@@ -6459,7 +6410,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     let fixture = Fixture::open(
-      Acp::default(),
+      Fake::acp(),
       vec![
         Fixture::harness(
           "foo",
@@ -7792,6 +7743,7 @@ mod tests {
           "pi".into(),
         ],
         driver: DriverKind::Pi,
+        program: "sh".into(),
         text: None,
         ..Fixture::harness("foo", &[])
       }],
@@ -8848,7 +8800,7 @@ mod tests {
     let open = |data: &Utf8Path| {
       let orchestrator = Orchestrator::open(
         data,
-        Acp::default(),
+        Fake::acp(),
         Vec::new(),
         Timing {
           poll: Duration::from_millis(10),
@@ -10257,7 +10209,7 @@ mod tests {
 
     let orchestrator = Orchestrator::open(
       data,
-      Acp::default(),
+      Fake::acp(),
       vec![Fixture::harness("foo", &[])],
       Timing::default(),
     )

@@ -7,6 +7,17 @@ use {
 impl Process {
   const BUFFER: usize = 1 << 16;
 
+  #[must_use]
+  pub fn held(self, gate: Arc<tokio::sync::Mutex<()>>) -> Self {
+    Self {
+      running: Box::new(Held {
+        gate,
+        running: self.running,
+      }),
+      ..self
+    }
+  }
+
   pub fn memory<T: Future<Output = i32> + Send + 'static>(
     stderr: Stderr,
     program: impl FnOnce(Reader, Writer, Writer) -> T,

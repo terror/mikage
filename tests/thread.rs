@@ -410,6 +410,39 @@ fn lifecycle() {
   server.lists(&format!("{thread}  idle     foo\n"));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn settle_kills_harness() {
+  let dir = TempDir::new().unwrap();
+
+  let held = dir.path().join("foo");
+
+  let holders = Process::fifo(&held);
+
+  let fixture = Fixture::open(
+    Acp::default(),
+    vec![Harness {
+      program: Server::agent(),
+      ..Fixture::harness("foo", &[])
+    }],
+    Timing {
+      stop: Duration::ZERO,
+      ..Timing::default()
+    },
+  );
+
+  let thread = fixture.start().await;
+
+  let run = thread.send(&format!("hang {}", held.display())).await;
+
+  let holders = holders.line("hang");
+
+  thread.close().await;
+
+  holders.success();
+
+  run.fails("session ended").await;
+}
+
 #[test]
 fn token() {
   let dir = TempDir::new().unwrap();

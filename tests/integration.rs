@@ -4,10 +4,13 @@ use {
   desktop::Desktop,
   indoc::{formatdoc, indoc},
   mikage_client::Client,
+  mikage_orchestration::{Fixture, Timing},
   mikage_protocol::{
     Exposure, Item, Notification, RunId, RunState, State, StopReason, ThreadId,
     WorktreeState,
   },
+  mikage_provider::Harness,
+  mikage_provider_acp::Acp,
   process::Process,
   serde_json::{Value, json},
   server::Server,

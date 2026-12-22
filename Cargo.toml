@@ -131,6 +131,7 @@ lto = "thin"
 
 [dev-dependencies]
 indoc.workspace = true
+mikage-orchestration = { workspace = true, features = ["fixture"] }
 mikage-provider-acp = { workspace = true, features = ["fake"] }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true

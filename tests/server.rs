@@ -16,6 +16,19 @@ impl Server {
   const PORTS: u16 = 12000;
 
   #[track_caller]
+  pub(crate) fn agent() -> String {
+    let agent = Path::new(env!("CARGO_BIN_EXE_mikage"))
+      .with_file_name("examples/fake-agent");
+
+    assert!(
+      agent.exists(),
+      "build the fake agent first with `cargo build --example fake-agent`",
+    );
+
+    agent.into_os_string().into_string().unwrap()
+  }
+
+  #[track_caller]
   pub(crate) fn cap(&mut self, blocks: u32) {
     let mut command = Command::new("sh");
 
@@ -137,13 +150,7 @@ impl Server {
 
     Self::git(&repository, &["commit", "-q", "--allow-empty", "-m", "foo"]);
 
-    let agent = Path::new(env!("CARGO_BIN_EXE_mikage"))
-      .with_file_name("examples/fake-agent");
-
-    assert!(
-      agent.exists(),
-      "build the fake agent first with `cargo build --example fake-agent`",
-    );
+    let agent = Self::agent();
 
     fs::write(
       root.join("harnesses.toml"),
@@ -154,7 +161,6 @@ impl Server {
         .map(|name| {
           format!(
             "[{name}]\nprogram = '{agent}'\ntext = {{ args = ['text'], program = '{agent}' }}\n",
-            agent = agent.display(),
           )
         })
         .collect::<Vec<String>>()

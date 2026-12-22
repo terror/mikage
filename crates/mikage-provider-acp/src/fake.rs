@@ -67,9 +67,7 @@ impl Fake {
 
   #[must_use]
   pub fn acp() -> Acp {
-    Acp {
-      spawner: Spawner::new(Self::spawn),
-    }
+    Acp::new(Spawner::new(Self::spawn))
   }
 
   pub async fn run(
@@ -91,7 +89,7 @@ impl Fake {
     1
   }
 
-  fn spawn(command: &mut Command, stderr: Stderr) -> io::Result<Process> {
+  pub fn spawn(command: &mut Command, stderr: Stderr) -> io::Result<Process> {
     let std = command.as_std();
 
     if std.get_program() != Self::PROGRAM {
