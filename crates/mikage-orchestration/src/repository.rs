@@ -674,7 +674,7 @@ impl Repository {
 
     let common = Utf8PathBuf::from(common.trim());
 
-    Self::open(common.parent().unwrap_or(&common)).await
+    Self::open(&common).await
   }
 
   pub(crate) async fn local(path: &Utf8Path, keep: Keep) -> Result<bool> {
@@ -1715,6 +1715,31 @@ mod tests {
       std::fs::read(fixture.path.join(".git/index")).unwrap(),
       index,
     );
+  }
+
+  #[tokio::test]
+  async fn linked() {
+    let fixture = Fixture::repository();
+
+    let other = Fixture::repository();
+
+    fixture.git(&[
+      "-c",
+      "protocol.file.allow=always",
+      "submodule",
+      "--quiet",
+      "add",
+      other.path.as_str(),
+      "foo",
+    ]);
+
+    let repository = Repository::open(&fixture.path.join("foo")).await.unwrap();
+
+    let path = fixture.path.join("bar");
+
+    repository.add_worktree(&path, "baz", None).await.unwrap();
+
+    assert_eq!(Repository::linked(&path).await.unwrap(), repository);
   }
 
   #[tokio::test]
