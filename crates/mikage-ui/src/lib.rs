@@ -144,14 +144,14 @@ use {
     ToolKind, Transcript, Update, Usage, UsageTotal, WorktreeState,
   },
   rune::{
-    Align, Anim, App, AppSpec, Chrome, Color, Cursor, Cx, Cycle, Drag, Easing,
-    Edge, El, Family, FileDialogFilesResult, FileDialogOptions,
-    FileDialogResult, FillRule, GrowthSpec, Icon, Image, ImageCache, Key,
-    KeyEvent, LineCap, LinkPaint, Live, LocalTime, LoopSpec, Mods, Phase,
-    PointerEvent, PointerPress, PopupAnchor, PopupItem, PopupMenu, ScrollPos,
-    ScrollSpec, SecretInput, Shadow, Shape, Shortcut, Side, Span, SurfaceFit,
-    TextDecoration, TextEdit, TextHighlight, TextStyle, Transition, Tx,
-    TxHandler, WakeKey, Waker, WheelEvent, auto_grow, canvas, col, el,
+    Align, Anim, App, AppSpec, Chrome, ClipboardContent, Color, Cursor, Cx,
+    Cycle, Drag, Easing, Edge, El, Family, FileDialogFilesResult,
+    FileDialogOptions, FileDialogResult, FillRule, GrowthSpec, Icon, Image,
+    ImageCache, Key, KeyEvent, LineCap, LinkPaint, Live, LocalTime, LoopSpec,
+    Mods, Phase, PointerEvent, PointerPress, PopupAnchor, PopupItem, PopupMenu,
+    ScrollPos, ScrollSpec, SecretInput, Shadow, Shape, Shortcut, Side, Span,
+    SurfaceFit, TextDecoration, TextEdit, TextHighlight, TextStyle, Transition,
+    Tx, TxHandler, WakeKey, Waker, WheelEvent, auto_grow, canvas, col, el,
     hairline, icon, rich, row, secret_input, taskbar::AppBadge, text,
     text_input,
   },
@@ -186,11 +186,13 @@ use {
 #[cfg(not(target_arch = "wasm32"))]
 use {
   self::{
-    backend::Backend, config_file::ConfigFile, drafts::Drafts, error::Error,
-    pasted_text::PastedText, socket::Socket,
+    attachments::Attachments, backend::Backend, config_file::ConfigFile,
+    drafts::Drafts, error::Error, pasted::Pasted, pasted_text::PastedText,
+    socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::{AttachmentError, AttachmentId, Hello},
+  rune::ClipboardImage,
   serde::de::DeserializeOwned,
   serde_json::Map,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
@@ -198,7 +200,7 @@ use {
     backtrace::Backtrace,
     env,
     ffi::{OsStr, OsString},
-    fs::File,
+    fs::{File, TryLockError},
     io,
     net::SocketAddr,
     os::unix::{ffi::OsStringExt, process::CommandExt},
@@ -217,6 +219,8 @@ mod add_step;
 mod alert;
 mod appearance;
 mod area;
+#[cfg(not(target_arch = "wasm32"))]
+mod attachments;
 mod author;
 mod automation_draft;
 mod automation_filter;
@@ -287,6 +291,8 @@ mod page;
 mod pane;
 mod passage;
 mod passages;
+#[cfg(not(target_arch = "wasm32"))]
+mod pasted;
 #[cfg(not(target_arch = "wasm32"))]
 mod pasted_text;
 mod peek;

@@ -22,7 +22,11 @@ impl Socket {
     } = new;
 
     let thread = client
-      .create_thread(project, &PromptText::title(&prompt.text), base.as_deref())
+      .create_thread(
+        project,
+        &PromptText::title(&prompt.text, &prompt.attachments),
+        base.as_deref(),
+      )
       .await
       .map_err(|error| (draft, error))?;
 

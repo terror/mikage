@@ -8,6 +8,18 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: AttachmentError,
   },
+  #[snafu(display("failed to open attachments directory `{path}`"))]
+  AttachmentsOpen {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("failed to remove unused attachments from `{path}`"))]
+  AttachmentsSweep {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(transparent)]
   Client {
     backtrace: Option<Backtrace>,
@@ -58,7 +70,7 @@ pub(crate) enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
-  #[snafu(display("failed to write pasted text to `{path}`"))]
+  #[snafu(display("failed to write pasted file to `{path}`"))]
   PasteWrite {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,

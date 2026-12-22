@@ -12,6 +12,8 @@ const UNTITLED: &str = "Thread title cannot be empty.";
 pub(crate) struct State {
   pub(crate) alerts: Vec<Alert>,
   pub(crate) asked: HashMap<ApprovalId, i64>,
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) attachments: Option<Attachments>,
   pub(crate) automation_draft: AutomationDraft,
   pub(crate) automation_filter: AutomationFilter,
   pub(crate) badge: u32,
@@ -205,6 +207,13 @@ impl State {
     };
 
     self.cursor = waiting.get(next).copied().or(self.cursor);
+  }
+
+  fn answering(&self) -> Option<ApprovalId> {
+    self
+      .question()
+      .filter(|(_, approval)| approval.input && self.editing().is_none())
+      .map(|(id, _)| id)
   }
 
   pub(crate) fn approval(&self) -> Option<ApprovalId> {
@@ -689,18 +698,18 @@ impl State {
     Some(completions.into_iter().map(Completion::Command).collect())
   }
 
-  fn composable(&self, text: &str) -> bool {
+  fn composable(&self) -> bool {
     let shown = match self.selection {
       Selection::Automations | Selection::Inbox => false,
       Selection::None | Selection::Project(_) => self.hero().is_some(),
       Selection::Thread(_) => true,
     };
 
-    shown && self.front() == Layer::Page && !text.trim().is_empty()
+    shown && self.front() == Layer::Page
   }
 
   pub(crate) fn compose(&mut self, text: &str) -> bool {
-    if !self.composable(text) {
+    if !self.composable() || text.trim().is_empty() {
       return false;
     }
 
@@ -1629,7 +1638,7 @@ impl State {
           .join("\n\n");
 
         (run.origin != Origin::Harness)
-          .then(|| format!("## You\n\n{}", run.prompt.trim()))
+          .then(|| format!("## You\n\n{}", run.message().trim()))
           .into_iter()
           .chain((!answer.is_empty()).then(|| format!("## Agent\n\n{answer}")))
       });
@@ -1747,6 +1756,8 @@ impl State {
     Self {
       alerts: Vec::new(),
       asked: HashMap::new(),
+      #[cfg(not(target_arch = "wasm32"))]
+      attachments: None,
       automation_draft: AutomationDraft::default(),
       automation_filter: AutomationFilter::default(),
       badge: 0,
@@ -1970,46 +1981,54 @@ impl State {
     }
   }
 
-  pub(crate) fn paste(&mut self, text: &str) -> bool {
+  pub(crate) fn paste(&mut self, content: &ClipboardContent) -> bool {
     if let Some(id) = self.terminal
       && let Some(terminal) =
         self.drawer_mut().and_then(|drawer| drawer.terminal_mut(id))
     {
-      terminal.paste(text);
+      if content.has_plain() {
+        terminal.paste(content.text());
+      }
 
       return false;
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    if self.composable(text) && self.paste_file(text) {
+    if self.composable() && self.paste_file(content) {
       return true;
     }
 
-    self.compose(text)
+    self.compose(content.text())
   }
 
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) fn paste_file(&mut self, text: &str) -> bool {
-    let text = PastedText(text);
-
-    let answering = self.question().is_some_and(|(_, approval)| approval.input);
-
-    if answering || !text.is_large() {
+  pub(crate) fn paste_file(&mut self, content: &ClipboardContent) -> bool {
+    if self.answering().is_some() {
       return false;
     }
 
-    let Some(data) = self
-      .drafts_saved
-      .as_ref()
-      .and_then(|(path, _)| path.parent())
-    else {
+    let (name, contents, notice) = match Pasted::new(content) {
+      Pasted::Files(paths) => {
+        self.attach_paths(paths);
+        return true;
+      }
+      Pasted::Image(image) => (Pasted::IMAGE, image.png(), None),
+      Pasted::Inline => return false,
+      Pasted::LargeText(text) => (
+        PastedText::FILE,
+        text.0.as_bytes(),
+        Some((text.notice(), unix_ms())),
+      ),
+    };
+
+    let Some(attachments) = &self.attachments else {
       return false;
     };
 
-    match text.save(data) {
+    match attachments.save(name, contents) {
       Ok(attachment) => {
         self.attach([attachment]);
-        self.pasted = Some((text.notice(), unix_ms()));
+        self.pasted = notice.or(self.pasted.take());
       }
       Err(error) => self.error = Some(error.to_string()),
     }
@@ -2234,6 +2253,10 @@ impl State {
   }
 
   fn prefill(&mut self, text: &str) {
+    if text.trim().is_empty() {
+      return;
+    }
+
     let draft = &mut self.composed_mut().text;
 
     let typed = draft.text.trim();
@@ -2358,6 +2381,7 @@ impl State {
       .rev()
       .filter(|(_, run)| run.origin.is_user())
       .map(|(_, run)| run.prompt.as_str())
+      .filter(|prompt| !prompt.trim().is_empty())
       .collect::<Vec<&str>>();
 
     let current = self
@@ -2392,6 +2416,11 @@ impl State {
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
     match message {
       Message::Connected(remote) => {
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(self.connection, Connection::Booting(_)) {
+          self.sweep(now);
+        }
+
         self.connection = Connection::Live(remote);
         self.sampled = None;
 
@@ -3329,6 +3358,16 @@ impl State {
     }
   }
 
+  pub(crate) fn sendable(&self) -> bool {
+    let draft = self.composed();
+
+    if self.answering().is_some() || self.selection == Selection::Automations {
+      !draft.text.text.trim().is_empty()
+    } else {
+      !draft.is_empty()
+    }
+  }
+
   fn settle_answers(&mut self) {
     let settled = self
       .drafts
@@ -3432,6 +3471,11 @@ impl State {
     if env::var_os("MIKAGE_DEMO").is_some() {
       Demo::start(outbox);
     } else {
+      match Attachments::load() {
+        Ok(attachments) => self.attachments = Some(attachments),
+        Err(error) => self.error = Some(error.to_string()),
+      }
+
       match Drafts::path() {
         Ok(path) => self.restore_drafts(path),
         Err(error) => self.error = Some(error.to_string()),
@@ -3533,22 +3577,20 @@ impl State {
   }
 
   pub(crate) fn submit(&mut self, alternate: bool) {
-    let text = self.composed().text.text.trim().to_owned();
-
-    if text.is_empty() {
+    if !self.sendable() {
       return;
     }
+
+    let text = self.composed().text.text.trim().to_owned();
 
     if let Some(run) = self.editing() {
       self.update_queued(run, &text);
       return;
     }
 
-    if let Some((question, approval)) = self.question()
-      && approval.input
-    {
+    if let Some(approval) = self.answering() {
       let answered = self.run(Command::Resolve {
-        approval: question,
+        approval,
         response: ApprovalResponse::Answered { text },
       });
 
@@ -3607,6 +3649,38 @@ impl State {
     };
 
     self.commit(Some(message.text.clone()), *publish);
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  fn sweep(&mut self, now: i64) {
+    let (Some(attachments), Some((path, _)), None) =
+      (&self.attachments, &self.drafts_saved, &self.error)
+    else {
+      return;
+    };
+
+    let swept = attachments.sweep(now, || {
+      let current = Drafts::of(self);
+
+      let saved = Drafts::load(path, &current)?;
+
+      let runs = self.model.runs().values();
+
+      let drafts = self.drafts.values();
+
+      Ok(
+        runs
+          .flat_map(|run| &run.attachments)
+          .chain(drafts.flat_map(|draft| &draft.attachments))
+          .cloned()
+          .chain(saved.into_iter().flat_map(Drafts::attachments))
+          .collect(),
+      )
+    });
+
+    if let Err(error) = swept {
+      self.error = Some(error.to_string());
+    }
   }
 
   pub(crate) fn tab(&self, picker: &Picker) -> HarnessName {
@@ -4764,20 +4838,25 @@ pub(crate) mod tests {
   #[test]
   fn paste() {
     #[track_caller]
-    fn case(focused: bool, modifiers: Mods, len: usize, attached: usize) {
+    fn case(
+      scene: fn(&mut State),
+      focused: bool,
+      modifiers: Mods,
+      content: &ClipboardContent,
+      text: &str,
+      attached: &[(&str, &[u8])],
+    ) {
       let dir = tempfile::tempdir().unwrap();
 
       let data = Utf8Path::from_path(dir.path()).unwrap();
 
       let clipboard = rune::clipboard::memory();
 
-      let text = "a".repeat(len);
-
-      clipboard.set_content(ClipboardContent::new(&text));
+      clipboard.set_content(content.clone());
 
       let mut app = TestApp::scene(|s| {
-        scene::demo(s);
-        s.restore_drafts(data.join("foo"));
+        scene(s);
+        s.attachments = Some(Attachments::open(data).unwrap());
       });
 
       app.runtime.use_clipboard(&clipboard);
@@ -4792,18 +4871,23 @@ pub(crate) mod tests {
 
       let draft = app.state().composed();
 
-      assert_eq!(draft.text.text, text.repeat(2 - attached));
+      assert_eq!(draft.text.text, text);
 
       assert_eq!(
         draft
           .attachments
           .iter()
           .map(|attachment| {
-            assert_eq!(attachment.name(), "pasted-text.txt");
-            std::fs::read_to_string(attachment.path()).unwrap()
+            (
+              attachment.name().to_owned(),
+              std::fs::read(attachment.path()).unwrap(),
+            )
           })
-          .collect::<Vec<String>>(),
-        vec![text; attached],
+          .collect::<Vec<(String, Vec<u8>)>>(),
+        attached
+          .iter()
+          .map(|(name, contents)| ((*name).into(), contents.to_vec()))
+          .collect::<Vec<(String, Vec<u8>)>>(),
       );
     }
 
@@ -4817,11 +4901,138 @@ pub(crate) mod tests {
       ..command
     };
 
+    let large = "a".repeat(PastedText::LARGE);
+
+    let small = &large[1..];
+
+    let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
+
+    let picture = ClipboardContent::new("").with_image(image.clone());
+
+    let copied = tempfile::NamedTempFile::new().unwrap();
+
+    let name = copied.path().file_name().unwrap().to_str().unwrap();
+
+    let files = ClipboardContent::new(name).with_files([copied.path().into()]);
+
     for focused in [false, true] {
-      case(focused, command, PastedText::LARGE - 1, 0);
-      case(focused, command, PastedText::LARGE, 2);
-      case(focused, inline, PastedText::LARGE, 0);
+      case(
+        scene::demo,
+        focused,
+        command,
+        &small.into(),
+        &small.repeat(2),
+        &[],
+      );
+
+      case(
+        scene::demo,
+        focused,
+        command,
+        &large.as_str().into(),
+        "",
+        &[("pasted-text.txt", large.as_bytes()); 2],
+      );
+
+      case(
+        scene::demo,
+        focused,
+        inline,
+        &large.as_str().into(),
+        &large.repeat(2),
+        &[],
+      );
+
+      case(
+        scene::demo,
+        focused,
+        command,
+        &picture,
+        "",
+        &[("pasted-image.png", image.png()); 2],
+      );
+
+      case(scene::demo, focused, command, &files, "", &[(name, b"")]);
+
+      case(scene::question_input, focused, command, &picture, "", &[]);
     }
+  }
+
+  #[test]
+  fn paste_editing() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    let mut state = State::new();
+
+    scene::question_input(&mut state);
+
+    let run = RunId::generate();
+
+    state
+      .model
+      .apply(&Event::RunQueued {
+        attachments: Vec::new(),
+        id: run,
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread: state.thread().unwrap(),
+      })
+      .unwrap();
+
+    let recording = Recording::new(&mut state);
+
+    state.attachments = Some(Attachments::open(data).unwrap());
+
+    state.edit_queued(run);
+
+    state.composed_mut().text = TextEdit::default();
+
+    state.submit(false);
+
+    let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
+
+    assert!(state.paste_file(&ClipboardContent::new("").with_image(image)));
+
+    let attachments = state.composed().attachments.clone();
+
+    state.submit(false);
+
+    recording.requests([Request::Command(Command::EditRun {
+      attachments,
+      run,
+      text: "".parse().unwrap(),
+    })]);
+  }
+
+  #[test]
+  fn paste_unwritable() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    let path = data.join("attachments");
+
+    let mut state = State::new();
+
+    state.attachments = Some(Attachments::open(data).unwrap());
+
+    std::fs::remove_dir(&path).unwrap();
+
+    std::fs::write(&path, "foo").unwrap();
+
+    let image = ClipboardImage::from_rgba(1, 1, &[0; 4]).unwrap();
+
+    assert!(state.paste_file(&ClipboardContent::new("").with_image(image)));
+
+    assert_eq!(
+      state.error,
+      Some(format!("failed to write pasted file to `{path}`")),
+    );
+
+    assert_eq!(state.composed().attachments, []);
   }
 
   #[test]
@@ -5926,6 +6137,71 @@ pub(crate) mod tests {
   }
 
   #[test]
+  fn sweep() {
+    let dir = TempDir::new().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    let attachments = Attachments::open(data).unwrap();
+
+    let [draft, run, saved, unused] =
+      [(); 4].map(|()| attachments.save("foo", b"bar").unwrap());
+
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    let id = RunId::generate();
+
+    state
+      .model
+      .apply(&Event::RunQueued {
+        attachments: vec![run.clone()],
+        id,
+        origin: Origin::User,
+        prompt: String::new(),
+        steer: false,
+        thread: state.thread().unwrap(),
+      })
+      .unwrap();
+
+    state.edit_queued(id);
+
+    *state.composed_mut() = Draft::default();
+
+    state.attach([draft.clone()]);
+
+    let path = data.join("baz");
+
+    state.restore_drafts(path.clone());
+
+    state.attachments = Some(attachments);
+
+    Drafts {
+      hero: Some(Prompt {
+        attachments: vec![saved.clone()],
+        text: String::new(),
+      }),
+      threads: BTreeMap::new(),
+    }
+    .save(&path)
+    .unwrap();
+
+    for (error, expected) in [(Some("qux".into()), true), (None, false)] {
+      state.connection = Connection::Booting(Boot::Connecting);
+
+      state.error = error;
+
+      state.receive(Message::Connected(Arc::new(Foo)), i64::MAX);
+
+      assert_eq!(
+        [&draft, &run, &saved, &unused].map(|kept| kept.path().exists()),
+        [true, true, true, expected],
+      );
+    }
+  }
+
+  #[test]
   fn pin() {
     let mut state = State::new();
 
@@ -6343,11 +6619,32 @@ pub(crate) mod tests {
       assert_eq!(state.composed().text.text, "");
     }
 
+    let attachment = "/foo".parse::<Attachment>().unwrap();
+
+    state.attach([attachment.clone()]);
+
+    state.submit(false);
+
+    assert_eq!(state.composed().attachments, []);
+
+    state.select(Selection::Automations);
+
+    state.attach([attachment.clone()]);
+
+    state.submit(false);
+
+    assert_eq!(
+      state.composed().attachments,
+      std::slice::from_ref(&attachment),
+    );
+
+    state.select(Selection::Thread(thread));
+
     state.dequeue(queued[0].0);
 
-    let send = |text: &str, interrupt: bool| {
+    let send = |text: &str, interrupt: bool, attachments: Vec<Attachment>| {
       Request::Command(Command::Send {
-        attachments: Vec::new(),
+        attachments,
         harness: Some(state.active()),
         interrupt,
         text: text.parse().unwrap(),
@@ -6356,9 +6653,10 @@ pub(crate) mod tests {
     };
 
     recording.requests([
-      send("foo", false),
-      send("bar", true),
-      send("baz", false),
+      send("foo", false, Vec::new()),
+      send("bar", true, Vec::new()),
+      send("baz", false, Vec::new()),
+      send("", true, vec![attachment]),
       Request::Command(Command::Cancel { run: queued[0].0 }),
     ]);
 

@@ -61,7 +61,7 @@ impl Add {
 
     let title = self
       .title
-      .unwrap_or_else(|| PromptText::title(&self.prompt));
+      .unwrap_or_else(|| PromptText::title(&self.prompt, &[]));
 
     let automation = remote
       .client

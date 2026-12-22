@@ -201,8 +201,6 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     ("Prompt", "Send", "send")
   };
 
-  let draft = !edit.text.trim().is_empty();
-
   let pending = s.thread().and_then(|thread| s.pending(thread));
 
   let editing = s.editing().is_some();
@@ -305,10 +303,12 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
   #[cfg(not(target_arch = "wasm32"))]
-  let field = field
-    .on_input_paste(|s: &mut State, content, _| s.paste_file(content.text()));
+  let field =
+    field.on_input_paste(|s: &mut State, content, _| s.paste_file(content));
 
   let answering = question.is_some_and(|(_, input)| input);
+
+  let draft = s.sendable();
 
   let state = match (s.offline(), editing, draft) {
     (true, ..) | (false, true, false) => SendState::Empty,
@@ -739,7 +739,7 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
   let count = queued.len();
 
   let rows = queued.into_iter().map(|(run, data)| {
-    let prompt = line::flatten(&data.prompt);
+    let message = data.message();
 
     row()
       .key(format!("queued-{run}"))
@@ -763,14 +763,14 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
           .color(p.ink_secondary),
       )
       .child(
-        text(prompt)
+        text(line::flatten(&message))
           .font(typography::UI)
           .color(p.ink)
           .truncate_fade()
           .grow(1.0)
           .shrink()
           .min_w(0.0)
-          .help(data.prompt.clone()),
+          .help(message),
       )
       .child(
         icon_button::tinted(
@@ -919,7 +919,7 @@ fn send(
 }
 
 fn submit(s: &mut State, tx: &mut Tx) {
-  if s.composed().text.text.trim().is_empty() {
+  if !s.sendable() {
     return;
   }
 

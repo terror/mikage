@@ -175,7 +175,7 @@ impl Run {
     let project = client.open_project(&repository).await?;
 
     let thread = client
-      .create_thread(project, &PromptText::title(&self.prompt), None)
+      .create_thread(project, &PromptText::title(&self.prompt, &[]), None)
       .await?;
 
     client.subscribe(None).await?;

@@ -33,6 +33,14 @@ impl Drafts {
     );
   }
 
+  pub(crate) fn attachments(self) -> impl Iterator<Item = Attachment> {
+    self
+      .hero
+      .into_iter()
+      .chain(self.threads.into_values())
+      .flat_map(|prompt| prompt.attachments)
+  }
+
   pub(crate) fn of(state: &State) -> Self {
     let kept = state.drafts.iter().filter(|(_, draft)| !draft.is_empty());
 

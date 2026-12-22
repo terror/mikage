@@ -76,6 +76,8 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
     )
   });
 
+  let wordless = prompt.trim().is_empty();
+
   let bubble = row().w_full().justify_end().child(
     col()
       .max_w_frac(0.8)
@@ -152,7 +154,7 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
     .items_end()
     .hover_group()
     .children(attachments)
-    .child(bubble)
+    .children((!wordless).then_some(bubble))
     .child(
       row()
         .key(format!("run-{run}/actions"))
@@ -162,12 +164,16 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         .center_y()
         .group_opacity(0.0, 1.0)
         .children(run.unix_ms().map(|at| stamp(theme, at, now)))
-        .child(row().gap(2.0).children(edit).child(self::copy(
-          theme,
-          copy.clone(),
-          prompt,
-          s.copied(&copy, now),
-          "Copy message",
+        .child(row().gap(2.0).children(edit).children((!wordless).then(
+          || {
+            self::copy(
+              theme,
+              copy.clone(),
+              prompt,
+              s.copied(&copy, now),
+              "Copy message",
+            )
+          },
         ))),
     )
 }

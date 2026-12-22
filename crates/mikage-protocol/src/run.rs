@@ -37,6 +37,20 @@ impl Run {
       .collect()
   }
 
+  #[must_use]
+  pub fn message(&self) -> String {
+    if !self.prompt.trim().is_empty() {
+      return self.prompt.clone();
+    }
+
+    self
+      .attachments
+      .iter()
+      .map(Attachment::name)
+      .collect::<Vec<&str>>()
+      .join(", ")
+  }
+
   pub fn queued(thread: ThreadId, prompt: String) -> Self {
     Self {
       attachments: Vec::new(),
