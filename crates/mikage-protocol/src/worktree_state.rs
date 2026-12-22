@@ -7,7 +7,7 @@ pub enum WorktreeState {
   Failed { message: String },
   Ready,
   Removed,
-  Setup { command: String },
+  Setup { command: Option<String> },
 }
 
 impl WorktreeState {

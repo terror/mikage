@@ -34,6 +34,8 @@ impl Repository {
 
   const FILE_PATCH_BYTES: usize = 1 << 20;
 
+  const INITIALIZING: &str = "initializing";
+
   const PATCH_BYTES: usize = 64 * 1024;
 
   pub(crate) async fn add_worktree(
@@ -54,13 +56,15 @@ impl Repository {
     })
     .await?;
 
-    let args = if exists {
-      vec!["worktree", "add", path.as_str(), branch]
+    let mut args =
+      vec!["worktree", "add", "--lock", "--reason", Self::INITIALIZING];
+
+    if exists {
+      args.extend([path.as_str(), branch]);
     } else {
-      let mut args = vec!["worktree", "add", "-b", branch, path.as_str()];
+      args.extend(["-b", branch, path.as_str()]);
       args.extend(base);
-      args
-    };
+    }
 
     Self::git(&self.root, &args).await?;
 
@@ -341,7 +345,7 @@ impl Repository {
             !path.exists()
               || worktree
                 .lock_reason()
-                .is_some_and(|reason| reason == "initializing")
+                .is_some_and(|reason| reason == Self::INITIALIZING)
           }),
       )
     })
@@ -1261,6 +1265,12 @@ impl Repository {
     ))
   }
 
+  pub(crate) async fn unlock_worktree(&self, path: &Utf8Path) -> Result {
+    Self::git(&self.root, &["worktree", "unlock", path.as_str()]).await?;
+
+    Ok(())
+  }
+
   pub(crate) async fn url(path: &Utf8Path, remote: &str) -> Result<String> {
     Ok(
       Self::git(path, &["remote", "get-url", remote])
@@ -1853,10 +1863,18 @@ mod tests {
       "bar\n",
     );
 
+    repository.unlock_worktree(&path).await.unwrap();
+
     repository
       .remove_worktree(&Worktrees::new(&path).lease(&path).unwrap())
       .await
       .unwrap();
+
+    assert!(!path.exists());
+
+    repository.add_worktree(&path, "bar", None).await.unwrap();
+
+    repository.clear_worktree(&path).await.unwrap();
 
     assert!(!path.exists());
 
@@ -1867,6 +1885,8 @@ mod tests {
     repository.clear_worktree(&path).await.unwrap();
 
     repository.add_worktree(&path, "bar", None).await.unwrap();
+
+    repository.unlock_worktree(&path).await.unwrap();
 
     fixture.git(&["worktree", "lock", "foo"]);
 

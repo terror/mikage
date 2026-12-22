@@ -954,7 +954,7 @@ fn worktree(s: &State, theme: &Theme) -> Option<El> {
   let thread = s.model.threads().get(&s.thread()?)?;
 
   let (status, title, detail) = match &thread.worktree_state {
-    WorktreeState::Adding => {
+    WorktreeState::Adding | WorktreeState::Setup { command: None } => {
       (Status::Working, "Creating worktree".to_owned(), None)
     }
     WorktreeState::Failed { message } => (
@@ -963,7 +963,9 @@ fn worktree(s: &State, theme: &Theme) -> Option<El> {
       Some(message.clone()),
     ),
     WorktreeState::Ready | WorktreeState::Removed => return None,
-    WorktreeState::Setup { command } => (
+    WorktreeState::Setup {
+      command: Some(command),
+    } => (
       Status::Working,
       "Setting up".to_owned(),
       Some(command.clone()),

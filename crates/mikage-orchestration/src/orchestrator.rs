@@ -135,14 +135,20 @@ impl Orchestrator {
       Repository::restore(&self.lease(id).await?, checkpoint).await?;
     }
 
-    let unprepared = match thread.worktree_state {
-      WorktreeState::Setup { .. } => true,
-      _ => thread.base.is_none() && thread.worktree.ends_with(id.to_string()),
+    let unprepared =
+      fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. });
+
+    let prepared = if unprepared {
+      self.setup(id, &thread.worktree, &root).await
+    } else {
+      Ok(())
     };
 
-    if (fresh || unprepared)
-      && let Err(error) = self.setup(id, &thread.worktree, &root).await
-    {
+    if fresh {
+      repository.unlock_worktree(&thread.worktree).await?;
+    }
+
+    if let Err(error) = prepared {
       return Ok(vec![Event::WorktreeFailed {
         message: ErrorChain(&error).to_string(),
         thread: id,
@@ -11276,6 +11282,16 @@ mod tests {
           git(&repository, &["config", key, value]);
         }
 
+        std::fs::write(repository.join(".git/info/exclude"), "baz").unwrap();
+
+        std::fs::write(
+          repository.join("mikage.toml"),
+          "setup = [\"touch baz\"]",
+        )
+        .unwrap();
+
+        git(&repository, &["add", "mikage.toml"]);
+
         committed(&repository);
 
         let (thread, finished) = block_on(async {
@@ -11329,6 +11345,20 @@ mod tests {
             .clone()
         });
 
+        let Thread {
+          state: open,
+          worktree,
+          worktree_state,
+          ..
+        } = &state.threads()[&thread];
+
+        if *open == ThreadState::Open {
+          assert_eq!(
+            worktree.join("baz").exists(),
+            *worktree_state == WorktreeState::Ready,
+          );
+        }
+
         check(&state, thread);
 
         finished
@@ -11336,6 +11366,45 @@ mod tests {
       .unwrap();
 
     assert!(writes > 1);
+  }
+
+  #[test]
+  fn crash_cleanup() {
+    crashing(
+      |orchestrator, thread| async move {
+        orchestrator
+          .append(Event::SettingChanged {
+            key: SettingKey::DeleteUnchanged,
+            scope: Scope::Global,
+            value: Some(SettingKey::DeleteUnchanged.value("true")),
+          })
+          .unwrap();
+
+        orchestrator.archive_thread(thread, true).unwrap();
+
+        orchestrator.clean(CommandId::generate()).await.unwrap();
+      },
+      |state, _| state.cleanup().is_none_or(Cleanup::done),
+      |_, _| {},
+    );
+  }
+
+  #[test]
+  fn crash_reopen() {
+    crashing(
+      |orchestrator, thread| async move {
+        orchestrator
+          .close_thread(CommandId::generate(), thread)
+          .await
+          .unwrap();
+
+        orchestrator
+          .reopen_thread(CommandId::generate(), thread)
+          .unwrap();
+      },
+      |state, thread| !state.threads()[&thread].worktree_state.pending(),
+      |_, _| {},
+    );
   }
 
   #[test]
