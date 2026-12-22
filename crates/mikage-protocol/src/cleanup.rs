@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Cleanup {
   pub entries: Vec<CleanupEntry>,
   pub id: CleanupId,
