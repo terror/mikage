@@ -100,7 +100,7 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
         .radius(radius::SM)
         .hover_fill(p.fill_hover)
         .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .help("New thread without a project  ⌥⌘N")
+        .help(Action::NewScratchThread.help("New thread without a project"))
         .child(
           text("or start without a project")
             .font(typography::CAPTION)
@@ -174,7 +174,7 @@ pub(crate) fn no_projects(theme: &Theme) -> El {
           Button::new("open-folder", "Open folder…")
             .variant(ButtonVariant::Primary)
             .size(ButtonSize::Lg)
-            .keys(&["⌘", "O"])
+            .keys(Action::OpenFolder.keys())
             .build(theme)
             .mt(space::SPACE_6)
             .on_press(|_: &mut State, tx: &mut Tx| State::browse(tx)),
@@ -182,7 +182,7 @@ pub(crate) fn no_projects(theme: &Theme) -> El {
         .child(
           Button::new("start-scratch", "Start without a project")
             .variant(ButtonVariant::Quiet)
-            .keys(&["⌥", "⌘", "N"])
+            .keys(Action::NewScratchThread.keys())
             .build(theme)
             .mt(space::SPACE_3)
             .on_press(|s: &mut State| s.start_scratch()),

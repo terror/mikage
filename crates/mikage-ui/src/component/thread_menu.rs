@@ -25,8 +25,6 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
   let available = |action: Action| action.available(Some(id), s);
 
-  let shortcut = |key: &str| key.parse::<Shortcut>().unwrap();
-
   let mut first = Vec::new();
 
   if place == Place::Header {
@@ -53,8 +51,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
   };
 
   if available(Action::PinThread) {
-    first
-      .push(PopupItem::new("pin", pin).key_equivalent(shortcut("mod+shift+p")));
+    first.push(Action::PinThread.item("pin", pin));
   }
 
   let menu = first.into_iter().fold(PopupMenu::new(), PopupMenu::item);
@@ -68,10 +65,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
   };
 
   let menu = menu
-    .item(
-      PopupItem::new(settle.0, settle.1)
-        .key_equivalent(shortcut("mod+shift+s")),
-    )
+    .item(Action::SettleThread.item(settle.0, settle.1))
     .separator();
 
   let copy = PopupMenu::new().item(PopupItem::new("thread-id", "Thread ID"));

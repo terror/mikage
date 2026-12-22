@@ -2,7 +2,7 @@ use super::*;
 
 pub(crate) struct Button<'a> {
   key: String,
-  keys: &'a [&'a str],
+  keys: Vec<String>,
   label: &'a str,
   size: ButtonSize,
   variant: ButtonVariant,
@@ -55,26 +55,32 @@ impl<'a> Button<'a> {
     if !self.keys.is_empty() {
       button = button.child(if self.variant == ButtonVariant::Primary {
         keycap::keycap_on(
-          self.keys,
+          &self.keys,
           p.on_primary.alpha(0.12),
           p.on_primary.alpha(0.6),
         )
       } else {
-        keycap::keycap(theme, self.keys)
+        keycap::keycap(theme, &self.keys)
       });
     }
 
     button
   }
 
-  pub(crate) fn keys(self, keys: &'a [&'a str]) -> Self {
-    Self { keys, ..self }
+  pub(crate) fn keys(
+    self,
+    keys: impl IntoIterator<Item = impl Into<String>>,
+  ) -> Self {
+    Self {
+      keys: keys.into_iter().map(Into::into).collect(),
+      ..self
+    }
   }
 
   pub(crate) fn new(key: impl Into<String>, label: &'a str) -> Self {
     Self {
       key: key.into(),
-      keys: &[],
+      keys: Vec::new(),
       label,
       size: ButtonSize::Md,
       variant: ButtonVariant::Ghost,

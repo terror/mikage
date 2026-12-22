@@ -35,7 +35,7 @@ pub(crate) fn header(
         "show-sidebar",
         &glyph::SIDEBAR,
         28.0,
-        "Show sidebar  ⌘B",
+        &Action::ToggleSidebar.help("Show sidebar"),
       )
       .mr(space::SPACE_1)
       .on_press(|s: &mut State| s.toggle_sidebar()),
@@ -191,7 +191,7 @@ pub(crate) fn terminal_toggle(s: &State, theme: &Theme) -> El {
     "toggle-terminal",
     &glyph::PANEL_BOTTOM,
     28.0,
-    "Toggle terminal drawer  ⌘J",
+    &Action::ToggleTerminal.help("Toggle terminal drawer"),
   )
   .radius(radius::MD)
   .fill(if s.drawer().is_some() {
