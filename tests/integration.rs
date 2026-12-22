@@ -1,6 +1,7 @@
 use {
   cli::Cli,
-  indoc::indoc,
+  indoc::{formatdoc, indoc},
+  mikage_protocol::Exposure,
   serde_json::{Value, json},
   server::Server,
   std::{
