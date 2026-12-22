@@ -6,5 +6,5 @@ pub struct OpenSession {
   pub harness: Harness,
   pub log: Utf8PathBuf,
   pub mcp: Option<Mcp>,
-  pub resume: Option<String>,
+  pub resume: Option<Resume>,
 }

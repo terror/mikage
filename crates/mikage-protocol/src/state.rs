@@ -1255,6 +1255,28 @@ impl State {
     &self.settings
   }
 
+  #[must_use]
+  pub fn spent(&self, native: &str) -> Option<Cost> {
+    self
+      .usage
+      .iter()
+      .filter(|entry| {
+        self
+          .sessions
+          .get(&entry.session)
+          .is_some_and(|session| session.native.as_deref() == Some(native))
+      })
+      .filter_map(|entry| entry.usage.cost.clone())
+      .reduce(|total, cost| Cost {
+        amount: if total.currency == cost.currency {
+          total.amount + cost.amount
+        } else {
+          cost.amount
+        },
+        currency: cost.currency,
+      })
+  }
+
   fn steps_summarized(
     &mut self,
     first: usize,

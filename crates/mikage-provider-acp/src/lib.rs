@@ -18,8 +18,8 @@ use {
   },
   mikage_provider::{
     BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
-    Instructions, Mcp, OpenSession, Opened, Process, ProviderEvent, Session,
-    TextCommand, TurnInput, TurnOutcome, Worker, command_line,
+    Instructions, Mcp, OpenSession, Opened, Process, ProviderEvent, Resume,
+    Session, TextCommand, TurnInput, TurnOutcome, Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,

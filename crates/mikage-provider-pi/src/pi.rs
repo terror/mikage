@@ -261,7 +261,7 @@ impl Pi {
         request
           .resume
           .iter()
-          .flat_map(|resume| ["--session-id".into(), resume.clone()]),
+          .flat_map(|resume| ["--session-id".into(), resume.native.clone()]),
       )
       .collect::<Vec<String>>();
 

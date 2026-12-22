@@ -167,7 +167,7 @@ impl Conformance {
   }
 
   async fn resume(&self, driver: &dyn Driver, open: OpenSession) {
-    let native = open.resume.clone().unwrap();
+    let Resume { native, .. } = open.resume.clone().unwrap();
 
     let opened = driver.open(open).await.unwrap();
 
@@ -292,7 +292,7 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .resume(
       driver,
       OpenSession {
-        resume: Some(native),
+        resume: Some(Resume { cost: None, native }),
         ..open
       },
     )

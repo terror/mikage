@@ -28,11 +28,13 @@ impl AcpSession {
     agent: Agent,
     capabilities: Capabilities,
     events: mpsc::UnboundedSender<ProviderEvent>,
-    acp: v1::SessionId,
+    Resume { cost, native }: Resume,
     instructions: Option<String>,
     modes: Option<v1::SessionModeState>,
     unprompted: bool,
   ) -> Self {
+    let acp = v1::SessionId::new(native);
+
     let permissions = Permissions::default();
 
     let modes = Arc::new(Mutex::new(modes));
@@ -45,7 +47,7 @@ impl AcpSession {
       Pump {
         acp: acp.clone(),
         agent,
-        billed: None,
+        billed: cost,
         context: None,
         controls,
         cost: None,
@@ -200,7 +202,10 @@ mod tests {
       agent,
       Capabilities::default(),
       events,
-      v1::SessionId::new("foo"),
+      Resume {
+        cost: None,
+        native: "foo".into(),
+      },
       None,
       None,
       false,

@@ -3656,7 +3656,11 @@ impl Orchestrator {
         .rfind(|session| {
           session.thread == thread && session.harness == harness.name
         })
-        .and_then(|session| session.native.clone());
+        .and_then(|session| session.native.clone())
+        .map(|native| Resume {
+          cost: state.spent(&native),
+          native,
+        });
 
       (resume, Self::history(&state, thread))
     };
@@ -10344,7 +10348,47 @@ mod tests {
       .await
       .unwrap();
 
+    let used = async |text: &str| {
+      let run = orchestrator
+        .send(
+          CommandId::generate(),
+          threads[0],
+          harness.clone(),
+          text.into(),
+          Vec::new(),
+          false,
+        )
+        .await
+        .unwrap();
+
+      let state = orchestrator
+        .state()
+        .wait_for(|state| !state.runs()[&run].state.is_active())
+        .await
+        .unwrap()
+        .clone();
+
+      state.usage().last().unwrap().usage.cost.clone()
+    };
+
+    let cost = |amount| {
+      Some(Cost {
+        amount,
+        currency: "USD".into(),
+      })
+    };
+
+    assert_eq!(used("usage 0.5").await, cost(0.5));
+
+    assert_eq!(used("usage 0.75").await, cost(0.25));
+
     orchestrator.end_session(first).await.unwrap();
+
+    assert_eq!(used("usage 1").await, cost(0.25));
+
+    let resumed = orchestrator.live(threads[0]).unwrap();
+
+    orchestrator.end_session(resumed).await.unwrap();
 
     let other = orchestrator
       .start_session(threads[1], &harness)

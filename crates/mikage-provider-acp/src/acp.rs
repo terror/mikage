@@ -279,9 +279,12 @@ impl Acp {
         match agent
           .client
           .request(
-            v1::LoadSessionRequest::new(resume.clone(), request.cwd.clone())
-              .mcp_servers(servers.clone())
-              .meta(meta.clone()),
+            v1::LoadSessionRequest::new(
+              resume.native.clone(),
+              request.cwd.clone(),
+            )
+            .mcp_servers(servers.clone())
+            .meta(meta.clone()),
           )
           .await
         {
@@ -290,7 +293,8 @@ impl Acp {
           }
           Err(error) => {
             eprintln!(
-              "error: failed to load session `{resume}`: {}",
+              "error: failed to load session `{}`: {}",
+              resume.native,
               ErrorChain(&error),
             );
 
@@ -305,7 +309,7 @@ impl Acp {
 
     let resumed = loaded.is_some();
 
-    let (native, options, modes) = if let Some(loaded) = loaded {
+    let (resume, options, modes) = if let Some(loaded) = loaded {
       loaded
     } else {
       let response = agent
@@ -318,7 +322,10 @@ impl Acp {
         .await?;
 
       (
-        response.session_id.0.to_string(),
+        Resume {
+          cost: None,
+          native: response.session_id.0.to_string(),
+        },
         response.config_options,
         response.modes,
       )
@@ -335,14 +342,14 @@ impl Acp {
 
     Ok(Opened {
       events: receiver,
-      native: native.clone(),
+      native: resume.native.clone(),
       options,
       resumed,
       session: Box::new(AcpSession::spawn(
         agent,
         capabilities,
         events,
-        v1::SessionId::new(native),
+        resume,
         instructions.filter(|_| {
           !resumed && request.harness.instructions == Instructions::Prompt
         }),
@@ -1075,7 +1082,10 @@ mod tests {
 
     let mut opened = Acp
       .open(OpenSession {
-        resume: Some("foo".into()),
+        resume: Some(Resume {
+          cost: None,
+          native: "foo".into(),
+        }),
         ..open(
           &dir,
           initialize(
