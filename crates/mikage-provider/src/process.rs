@@ -15,18 +15,35 @@ impl Process {
   }
 
   pub async fn output(self, input: &[u8]) -> io::Result<Output> {
-    let Self { mut child, group } = self;
+    let Self {
+      mut child,
+      mut group,
+    } = self;
 
     let mut stdin = child.stdin.take().unwrap();
 
-    let (_, output) = tokio::join!(
+    let stdout = Self::read(child.stdout.take());
+
+    let stderr = Self::read(child.stderr.take());
+
+    let exit = async {
+      let status = child.wait().await;
+      group.kill().await.ok();
+      status
+    };
+
+    let (_, status, stdout, stderr) = tokio::join!(
       async move { stdin.write_all(input).await },
-      child.wait_with_output(),
+      exit,
+      stdout,
+      stderr,
     );
 
-    drop(group);
-
-    output
+    Ok(Output {
+      status: status?,
+      stdout: stdout?,
+      stderr: stderr?,
+    })
   }
 
   pub fn pipes(&mut self) -> (ChildStdin, ChildStdout) {
@@ -34,6 +51,16 @@ impl Process {
       self.child.stdin.take().unwrap(),
       self.child.stdout.take().unwrap(),
     )
+  }
+
+  async fn read(pipe: Option<impl AsyncRead + Unpin>) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+
+    if let Some(mut pipe) = pipe {
+      pipe.read_to_end(&mut bytes).await?;
+    }
+
+    Ok(bytes)
   }
 
   pub fn spawn(
