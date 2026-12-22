@@ -59,11 +59,11 @@ impl Orchestrator {
   const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
   pub fn acknowledge(&self, id: TaskId) -> Result {
-    self.decide(|state| {
+    self.commit(|state| {
       let task = state.task(id)?;
 
       if task.acknowledged {
-        return Ok(((), Commit::new()));
+        return Ok(Commit::new());
       }
 
       let wake = task.wake.filter(|run| {
@@ -73,12 +73,11 @@ impl Orchestrator {
           .is_some_and(|run| run.state == RunState::Queued)
       });
 
-      Ok((
-        (),
+      Ok(
         Commit::new()
           .event(Event::TaskAcknowledged { id })
           .events(wake.map(|id| Event::RunCancelled { id })),
-      ))
+      )
     })
   }
 
@@ -233,7 +232,7 @@ impl Orchestrator {
   }
 
   pub(crate) fn append(&self, event: Event) -> Result {
-    self.decide(|_| Ok(((), Commit::new().event(event))))
+    self.commit(|_| Ok(Commit::new().event(event)))
   }
 
   pub fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
@@ -301,8 +300,8 @@ impl Orchestrator {
   }
 
   fn cancel_queued(&self, thread: ThreadId) -> Result {
-    self.decide(|state| {
-      Ok(((), Commit::new().events(Self::cancel_queue(state, thread))))
+    self.commit(|state| {
+      Ok(Commit::new().events(Self::cancel_queue(state, thread)))
     })
   }
 
@@ -578,7 +577,7 @@ impl Orchestrator {
 
       tokio::time::timeout(
         self.0.timing.stop,
-        self.state().wait_for(|state| {
+        self.until(|state| {
           state
             .runs()
             .get(&run)
@@ -609,13 +608,17 @@ impl Orchestrator {
     command: CommandId,
     id: ThreadId,
   ) -> Result {
-    self.decide(|state| {
+    self.commit(|state| {
       state.thread(id)?;
 
       let close = Effect::CloseThread { thread: id };
 
-      Ok(((), Commit::new().effect(close.enqueue(command))))
+      Ok(Commit::new().effect(close.enqueue(command)))
     })
+  }
+
+  fn commit(&self, build: impl FnOnce(&State) -> Result<Commit>) -> Result {
+    self.decide(|state| Ok(((), build(state)?)))
   }
 
   pub fn commit_changes(
@@ -630,7 +633,7 @@ impl Orchestrator {
       .filter(|message| !message.is_empty())
       .map(str::to_owned);
 
-    self.decide(|state| {
+    self.commit(|state| {
       let Thread { branch, remote, .. } = state.thread(thread)?;
 
       ensure! {
@@ -654,8 +657,7 @@ impl Orchestrator {
         thread,
       };
 
-      Ok((
-        (),
+      Ok(
         Commit::new()
           .effect(effect.enqueue(command))
           .event(Event::WorktreeCommitting {
@@ -664,7 +666,7 @@ impl Orchestrator {
             thread,
           })
           .receipt(command, &Response::Done),
-      ))
+      )
     })
   }
 
@@ -893,7 +895,7 @@ impl Orchestrator {
       events.push(Event::from(change));
     }
 
-    self.decide(|state| {
+    self.commit(|state| {
       if !secrets.is_empty() {
         let mut state = state.clone();
 
@@ -904,7 +906,7 @@ impl Orchestrator {
         self.0.harnesses.set_secrets(secrets)?;
       }
 
-      Ok(((), Commit::new().events(events)))
+      Ok(Commit::new().events(events))
     })?;
 
     self.refresh_harnesses(&before);
@@ -1020,7 +1022,7 @@ impl Orchestrator {
   }
 
   fn defaults(&self, thread: ThreadId, harness: &HarnessName) -> Result {
-    self.decide(|state| {
+    self.commit(|state| {
       let current = state.thread(thread)?;
 
       let events = state
@@ -1039,7 +1041,7 @@ impl Orchestrator {
           value,
         });
 
-      Ok(((), Commit::new().events(events)))
+      Ok(Commit::new().events(events))
     })
   }
 
@@ -1284,7 +1286,7 @@ impl Orchestrator {
 
     let snapshot = Repository::snapshot(&worktree, &base).await?;
 
-    self.decide(|state| {
+    self.commit(|state| {
       let events = state
         .threads()
         .iter()
@@ -1308,7 +1310,7 @@ impl Orchestrator {
           branched.into_iter().chain(changed)
         });
 
-      Ok(((), Commit::new().events(events)))
+      Ok(Commit::new().events(events))
     })?;
 
     Ok(Some((worktree, base, snapshot)))
@@ -1662,15 +1664,13 @@ impl Orchestrator {
     }
 
     self
-      .state()
-      .wait_for(|state| {
+      .until(|state| {
         state
           .sessions()
           .get(&id)
           .is_none_or(|session| session.state == SessionState::Ended)
       })
-      .await
-      .ok();
+      .await;
   }
 
   pub async fn end_session(&self, id: SessionId) -> Result {
@@ -1692,7 +1692,7 @@ impl Orchestrator {
     loop {
       let mut running = Vec::new();
 
-      self.decide(|state| {
+      self.commit(|state| {
         let threads = threads(state);
 
         running.extend(
@@ -1713,7 +1713,7 @@ impl Orchestrator {
           .flat_map(|thread| Self::cancel_queue(state, *thread))
           .collect::<Vec<Event>>();
 
-        Ok(((), Commit::new().events(queued).and(commit)))
+        Ok(Commit::new().events(queued).and(commit))
       })?;
 
       if running.is_empty() {
@@ -1753,7 +1753,7 @@ impl Orchestrator {
           .add_worktree(id, &thread, thread.base.as_deref(), None)
           .await?;
 
-        self.decide(|_| Ok(((), Commit::new().events(events))))?;
+        self.commit(|_| Ok(Commit::new().events(events)))?;
       }
     }
 
@@ -2018,11 +2018,8 @@ impl Orchestrator {
       .collect::<Vec<TaskId>>();
 
     for id in running {
-      if let Err(error) = self.decide(|state| {
-        Ok((
-          (),
-          Self::finish_task(state, id, &waiting).unwrap_or_default(),
-        ))
+      if let Err(error) = self.commit(|state| {
+        Ok(Self::finish_task(state, id, &waiting).unwrap_or_default())
       }) {
         eprintln!(
           "error: failed to finish task `{id}`: {}",
@@ -2106,7 +2103,7 @@ impl Orchestrator {
 
   fn flush(&self, run: RunId) {
     let flushed = self.0.streams.flush(run, |events| {
-      self.decide(|_| Ok(((), Commit::new().events(events))))
+      self.commit(|_| Ok(Commit::new().events(events)))
     });
 
     match flushed {
@@ -2266,13 +2263,7 @@ impl Orchestrator {
   }
 
   async fn idle(&self, thread: ThreadId) {
-    self
-      .0
-      .state
-      .subscribe()
-      .wait_for(|state| state.running(thread).is_none())
-      .await
-      .ok();
+    self.until(|state| state.running(thread).is_none()).await;
   }
 
   async fn inspect(&self, harness: &Harness) -> Probe {
@@ -2528,13 +2519,10 @@ impl Orchestrator {
       return self.append(Event::AutomationPaused { id });
     }
 
-    self.decide(|state| {
+    self.commit(|state| {
       let next = Self::upcoming(&state.automation(id)?.spec.schedule)?;
 
-      Ok((
-        (),
-        Commit::new().event(Event::AutomationResumed { id, next }),
-      ))
+      Ok(Commit::new().event(Event::AutomationResumed { id, next }))
     })
   }
 
@@ -2827,7 +2815,7 @@ impl Orchestrator {
 
     let commit = Commit::new().effect(summarize.enqueue(CommandId::generate()));
 
-    if let Err(error) = self.decide(|_| Ok(((), commit))) {
+    if let Err(error) = self.commit(|_| Ok(commit)) {
       eprintln!(
         "error: failed to queue summaries of run `{id}`: {}",
         ErrorChain(&error)
@@ -3134,7 +3122,7 @@ impl Orchestrator {
   }
 
   pub fn reopen_thread(&self, command: CommandId, id: ThreadId) -> Result {
-    self.decide(|state| Ok(((), Self::reopening(state, command, id)?)))
+    self.commit(|state| Self::reopening(state, command, id))
   }
 
   fn reopened(
@@ -3305,7 +3293,7 @@ impl Orchestrator {
   }
 
   pub fn resume(&self, command: CommandId, thread: ThreadId) -> Result {
-    self.decide(|state| Ok(((), Self::resumed(state, command, thread)?)))
+    self.commit(|state| Self::resumed(state, command, thread))
   }
 
   fn resumed(
@@ -3346,7 +3334,7 @@ impl Orchestrator {
     self.0.rewinding.lock().unwrap().insert(command, sender);
 
     self
-      .decide(|state| {
+      .commit(|state| {
         let target = state.run(run)?;
 
         ensure!(!target.rewound, error::RunRewound { id: run });
@@ -3371,12 +3359,11 @@ impl Orchestrator {
 
         let effect = Effect::Rewind { checkpoint, thread };
 
-        Ok((
-          (),
+        Ok(
           Commit::new()
             .effect(effect.enqueue(command))
             .event(Event::ThreadRewound { run, thread }),
-        ))
+        )
       })
       .inspect_err(|_| {
         self.0.rewinding.lock().unwrap().remove(&command);
@@ -3505,15 +3492,12 @@ impl Orchestrator {
   }
 
   fn session_over(&self, id: SessionId) -> Result {
-    self.decide(|state| {
+    self.commit(|state| {
       let run = state
         .session_run(id)
         .map(|(run, _)| Self::finished(run, TurnOutcome::session_ended()));
 
-      Ok((
-        (),
-        Commit::new().events(run).event(Event::SessionEnded { id }),
-      ))
+      Ok(Commit::new().events(run).event(Event::SessionEnded { id }))
     })
   }
 
@@ -3521,14 +3505,14 @@ impl Orchestrator {
     let commit = Commit::new().settle(settle);
 
     self
-      .decide(|_| Ok(((), commit.clone().events(events))))
+      .commit(|_| Ok(commit.clone().events(events)))
       .or_else(|error| {
         eprintln!(
           "error: failed to record an effect's outcome: {}",
           ErrorChain(&error)
         );
 
-        self.decide(|_| Ok(((), commit)))
+        self.commit(|_| Ok(commit))
       })
   }
 
@@ -3719,15 +3703,13 @@ impl Orchestrator {
     harness: &HarnessName,
   ) -> Result<SessionId> {
     self
-      .state()
-      .wait_for(|state| {
+      .until(|state| {
         state
           .threads()
           .get(&thread)
           .is_none_or(|thread| !thread.worktree_state.pending())
       })
-      .await
-      .ok();
+      .await;
 
     self
       .start_session_until(thread, harness, std::future::pending())
@@ -3741,10 +3723,7 @@ impl Orchestrator {
     abandon: impl Future<Output = ()>,
   ) -> Result<SessionId> {
     self
-      .0
-      .state
-      .subscribe()
-      .wait_for(|state| {
+      .until(|state| {
         let Some(current) = state.threads().get(&thread) else {
           return true;
         };
@@ -3758,8 +3737,7 @@ impl Orchestrator {
           .all(|(_, open)| !open.worktree_state.pending())
           && state.live_sessions(thread).next().is_none()
       })
-      .await
-      .ok();
+      .await;
 
     let Thread {
       harness: locked,
@@ -3944,17 +3922,13 @@ impl Orchestrator {
     };
 
     self
-      .0
-      .state
-      .subscribe()
-      .wait_for(|state| {
+      .until(|state| {
         state
           .runs()
           .get(&run)
           .is_none_or(|run| run.state != RunState::Running)
       })
-      .await
-      .ok();
+      .await;
 
     Vec::new()
   }
@@ -3996,7 +3970,7 @@ impl Orchestrator {
   }
 
   pub async fn stop(&self, id: RunId) -> Result {
-    self.decide(|state| {
+    self.commit(|state| {
       let run = state.run(id)?;
 
       ensure! {
@@ -4009,10 +3983,7 @@ impl Orchestrator {
       let pause =
         !state.queue(thread).is_empty() && !state.threads()[&thread].paused();
 
-      Ok((
-        (),
-        Commit::new().events(pause.then_some(Event::QueuePaused { thread })),
-      ))
+      Ok(Commit::new().events(pause.then_some(Event::QueuePaused { thread })))
     })?;
 
     self.cancel(id).await
@@ -4230,7 +4201,7 @@ impl Orchestrator {
           run,
           title,
         } => {
-          let requested = self.decide(|state| {
+          let requested = self.commit(|state| {
             ensure! {
               state
                 .session_run(id)
@@ -4238,17 +4209,14 @@ impl Orchestrator {
               error::RunNotRunning { id: run },
             }
 
-            Ok((
-              (),
-              Commit::new().event(Event::ApprovalRequested {
-                detail,
-                id: request,
-                input,
-                options,
-                session: id,
-                title,
-              }),
-            ))
+            Ok(Commit::new().event(Event::ApprovalRequested {
+              detail,
+              id: request,
+              input,
+              options,
+              session: id,
+              title,
+            }))
           });
 
           if requested.is_err() {
@@ -4295,7 +4263,7 @@ impl Orchestrator {
             );
           }
 
-          let started = self.decide(|state| {
+          let started = self.commit(|state| {
             let started = state
               .runs()
               .get(&next)
@@ -4306,7 +4274,7 @@ impl Orchestrator {
                 session: id,
               });
 
-            Ok(((), Commit::new().event(finished.clone()).events(started)))
+            Ok(Commit::new().event(finished.clone()).events(started))
           });
 
           if started.is_err() {
@@ -4415,9 +4383,9 @@ impl Orchestrator {
 
     for (id, due) in due {
       let result = self
-        .decide(|state| {
+        .commit(|state| {
           let Some(automation) = Self::due(state, id, due) else {
-            return Ok(((), Commit::new()));
+            return Ok(Commit::new());
           };
 
           let reason = if automation.spec.schedule.missed(now, &Local) {
@@ -4428,36 +4396,30 @@ impl Orchestrator {
             let (_, commit) =
               self.fire(state, CommandId::generate(), id, Some(due), now)?;
 
-            return Ok(((), commit));
+            return Ok(commit);
           };
 
-          Ok((
-            (),
-            Commit::new().event(Self::skipped(
-              id,
-              automation,
-              due,
-              now,
-              reason.into(),
-            )),
-          ))
+          Ok(Commit::new().event(Self::skipped(
+            id,
+            automation,
+            due,
+            now,
+            reason.into(),
+          )))
         })
         .or_else(|error| {
-          self.decide(|state| {
-            Ok((
-              (),
-              Commit::new().events(Self::due(state, id, due).map(
-                |automation| {
-                  Self::skipped(
-                    id,
-                    automation,
-                    due,
-                    now,
-                    ErrorChain(&error).to_string(),
-                  )
-                },
-              )),
-            ))
+          self.commit(|state| {
+            Ok(Commit::new().events(Self::due(state, id, due).map(
+              |automation| {
+                Self::skipped(
+                  id,
+                  automation,
+                  due,
+                  now,
+                  ErrorChain(&error).to_string(),
+                )
+              },
+            )))
           })
         });
 
@@ -4561,6 +4523,10 @@ impl Orchestrator {
     })
   }
 
+  async fn until(&self, done: impl FnMut(&State) -> bool) {
+    self.state().wait_for(done).await.ok();
+  }
+
   fn untitled(state: &State, id: ThreadId, prompt: &str) -> bool {
     state.threads().get(&id).is_some_and(|thread| {
       thread.title == PromptText::title(prompt)
@@ -4584,7 +4550,7 @@ impl Orchestrator {
     id: AutomationId,
     spec: AutomationSpec,
   ) -> Result {
-    self.decide(|state| {
+    self.commit(|state| {
       let automation = state.automation(id)?;
 
       self.admit(state, &spec, state.home(automation))?;
@@ -4597,10 +4563,7 @@ impl Orchestrator {
         Self::upcoming(&spec.schedule)?
       };
 
-      Ok((
-        (),
-        Commit::new().event(Event::AutomationUpdated { id, next, spec }),
-      ))
+      Ok(Commit::new().event(Event::AutomationUpdated { id, next, spec }))
     })
   }
 
@@ -4622,7 +4585,7 @@ impl Orchestrator {
 
     tokio::time::timeout(
       timeout,
-      self.state().wait_for(|state| {
+      self.until(|state| {
         state
           .tasks()
           .get(&id)
@@ -4659,11 +4622,11 @@ impl Orchestrator {
   }
 
   fn wake(&self, session: SessionId, run: RunId, prompt: String) {
-    let woken = self.decide(|state| {
+    let woken = self.commit(|state| {
       let Some(thread) =
         state.sessions().get(&session).map(|session| session.thread)
       else {
-        return Ok(((), Commit::new()));
+        return Ok(Commit::new());
       };
 
       let checkpoint = state
@@ -4675,8 +4638,7 @@ impl Orchestrator {
           id: run,
         });
 
-      Ok((
-        (),
+      Ok(
         Commit::new()
           .event(Event::RunQueued {
             attachments: Vec::new(),
@@ -4692,7 +4654,7 @@ impl Orchestrator {
             prompt,
             session,
           }),
-      ))
+      )
     });
 
     if let Err(error) = woken {
@@ -4702,17 +4664,13 @@ impl Orchestrator {
 
   async fn withdrawn(&self, run: RunId) {
     self
-      .0
-      .state
-      .subscribe()
-      .wait_for(|state| {
+      .until(|state| {
         state
           .runs()
           .get(&run)
           .is_none_or(|run| run.state != RunState::Queued)
       })
-      .await
-      .ok();
+      .await;
   }
 
   async fn work(self) {
@@ -7335,7 +7293,7 @@ mod tests {
           worktree: fixture.data.join("worktrees").join(thread.to_string()),
         });
 
-      orchestrator.decide(|_| Ok(((), commit))).unwrap();
+      orchestrator.commit(|_| Ok(commit)).unwrap();
 
       thread
     });
