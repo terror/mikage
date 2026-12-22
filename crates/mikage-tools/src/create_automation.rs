@@ -172,6 +172,58 @@ mod tests {
       update(serde_json::json!({"options": {}})).await.unwrap()["options"],
       serde_json::json!({"mode": "plan"}),
     );
+
+    let thread = orchestrator
+      .create_thread(CommandId::generate(), caller.project, "baz", None)
+      .await
+      .unwrap();
+
+    orchestrator
+      .configure(thread, "mode".into(), "bypassPermissions".into())
+      .await
+      .unwrap();
+
+    orchestrator
+      .start_session(thread, &caller.harness)
+      .await
+      .unwrap();
+
+    let spec = orchestrator
+      .state()
+      .borrow()
+      .automations()
+      .values()
+      .next()
+      .unwrap()
+      .spec
+      .clone();
+
+    let Response::AutomationCreated { automation } = orchestrator
+      .execute(
+        None,
+        Command::CreateAutomation {
+          spec,
+          thread: Some(thread),
+        },
+      )
+      .await
+      .unwrap()
+    else {
+      unreachable!()
+    };
+
+    assert_eq!(
+      update(serde_json::json!({
+        "automation_id": automation,
+        "prompt": "qux",
+      }))
+      .await
+      .unwrap_err(),
+      format!(
+        "automation `{automation}` runs in a thread with mode \
+         `bypassPermissions`, above this session's mode `plan`"
+      ),
+    );
   }
 
   #[tokio::test]
