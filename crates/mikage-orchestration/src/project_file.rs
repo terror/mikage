@@ -4,6 +4,8 @@ use super::*;
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProjectFile {
   #[serde(default)]
+  pub(crate) clone: Vec<ClonePath>,
+  #[serde(default)]
   pub(crate) setup: Vec<SetupCommand>,
 }
 
@@ -39,16 +41,21 @@ mod tests {
       ProjectFile::default(),
     );
 
-    std::fs::write(path.join("mikage.toml"), "setup = [\"foo\"]").unwrap();
+    std::fs::write(
+      path.join("mikage.toml"),
+      "clone = [\"foo\"]\nsetup = [\"bar\"]",
+    )
+    .unwrap();
 
     assert_eq!(
       ProjectFile::load(path).await.unwrap(),
       ProjectFile {
-        setup: vec![SetupCommand("foo".into())],
+        clone: vec!["foo".parse().unwrap()],
+        setup: vec![SetupCommand("bar".into())],
       },
     );
 
-    std::fs::write(path.join("mikage.toml"), "bar = 1").unwrap();
+    std::fs::write(path.join("mikage.toml"), "baz = 1").unwrap();
 
     assert_eq!(
       ProjectFile::load(path).await.unwrap_err().to_string(),

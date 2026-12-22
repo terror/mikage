@@ -1,16 +1,16 @@
 use {
   self::{
-    commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
-    github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn,
-    harnesses::Harnesses, live::Live, project_file::ProjectFile,
-    prompt::Prompt, pull_request_prompt::PullRequestPrompt,
-    repository::Repository, secrets::Secrets, sessions::Sessions,
-    setup_command::SetupCommand, snapshot::Snapshot, step_group::StepGroup,
-    stream::Stream, streams::Streams, summarizing::Summarizing,
-    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
-    worktrees::Worktrees,
+    clone_path::ClonePath, commit_prompt::CommitPrompt, effect::Effect,
+    git_error::GitError, github::GitHub, handoff::Handoff,
+    handoff_turn::HandoffTurn, harnesses::Harnesses, live::Live,
+    project_file::ProjectFile, prompt::Prompt,
+    pull_request_prompt::PullRequestPrompt, repository::Repository,
+    secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
+    snapshot::Snapshot, step_group::StepGroup, stream::Stream,
+    streams::Streams, summarizing::Summarizing, summary_prompt::SummaryPrompt,
+    title_prompt::TitlePrompt, verdict::Verdict, worktrees::Worktrees,
   },
-  camino::{Utf8Path, Utf8PathBuf},
+  camino::{Utf8Component, Utf8Path, Utf8PathBuf},
   chrono::Local,
   mikage_prompts::Template,
   mikage_protocol::{
@@ -33,6 +33,7 @@ use {
   mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
   serde::{Deserialize, Serialize},
   serde_json::Value,
+  serde_with::DeserializeFromStr,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
@@ -43,6 +44,7 @@ use {
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process,
+    str::FromStr,
     string::FromUtf8Error,
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
@@ -63,6 +65,7 @@ pub use self::{
   timing::Timing, tool_server::ToolServer, worktree::Worktree,
 };
 
+mod clone_path;
 mod commit_prompt;
 mod delegation;
 mod effect;

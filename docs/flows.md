@@ -1188,7 +1188,8 @@ Behaviour:
   thread starts with `worktree_state` `adding` and worktree path
   `DIR/worktrees/THREAD`.
 - A queued effect then runs `git worktree add -b mikage/THREAD PATH [BASE]` in
-  the project root, runs setup commands (`worktree.setup`), and records
+  the project root, clones paths (`worktree.clone`), runs setup commands
+  (`worktree.setup`), and records
   `worktree-added` with `base` set to the new worktree's HEAD commit, `branch`
   its current branch and `remote` the project's `origin` remote (else its
   first remote, else none); the state becomes `ready`.
@@ -3147,6 +3148,33 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
   (a send restores a cleaned worktree)
 - the failed-worktree send path: none
+
+**`worktree.clone`** Start new worktrees with the project's build output.
+
+Behaviour:
+
+- If the new worktree contains `mikage.toml` with `clone = ["PATH", ...]`,
+  each path is cloned from the project root to the same place in the worktree
+  before setup commands run (`worktree.setup`), for example
+  `clone = ["target"]`. The clone is copy-on-write: it takes no space until
+  either copy changes, and changes to one never reach the other.
+- Paths are relative to the project root; an absolute one or one with `..`
+  fails the worktree like any malformed `mikage.toml` (`worktree.setup`). They
+  should be git-ignored, or they show up as the thread's changes.
+- Cloning is best effort: a path that is missing from the project, already in
+  the worktree or on a filesystem that cannot clone it is skipped, and
+  `serve.log` says why. Only macOS clones today; elsewhere every path is
+  skipped.
+
+Verify: build the project, commit a `mikage.toml` with `clone = ["target"]`,
+and start a thread: `target` is in its worktree, and a build there compiles only
+the workspace's own crates.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/clone_path.rs::from_str`
+- `crates/mikage-orchestration/src/orchestrator.rs::base` (cloned before setup
+  runs; a missing path)
 
 **`worktree.setup`** Run project setup in new worktrees.
 
