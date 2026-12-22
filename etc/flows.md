@@ -3710,15 +3710,15 @@ Behaviour:
   (`error`) shows `Lost connection to the mikage server.`, the sidebar footer
   shows `Offline`, running threads show status `Offline`, and the composer
   placeholder becomes `Offline. Your draft is kept.` Actions that need the
-  server leave the draft in place and show `Not connected to the mikage
-  server.` `error-dismiss` hides the banner.
+  server leave the draft in place. `error-dismiss` hides the banner. An error
+  that was showing before comes back once the notice is gone.
 - The app keeps reconnecting to the same address (`server.subscribe`); it does
   not start a server. A server of another build shows the build notice
   instead (`app.connect`). Once a server of the same build answers it resumes
   after the last event it applied, fetches harnesses, refetches the open
-  inspector's diff, shows `Connected` and clears the lost-connection banner,
-  and the `Not connected to the mikage server.` one an action left while the
-  app was still connecting.
+  inspector's diff, shows `Connected` and clears the lost-connection banner.
+- After a failed start, actions that need the server show `Not connected to
+  the mikage server.`
 
 Verify: UI script that kills `serve` mid-run, then types into `composer` and
 presses Enter; restart `serve` on the same address and `t send` a prompt; the
@@ -3729,8 +3729,7 @@ Coverage:
 - `tests/ui.rs::reconnect`
 - `crates/mikage-client/src/client.rs::heartbeat` (a silent connection drops)
 
-- `crates/mikage-ui/src/state.rs::receive` (a `Not connected` banner from
-  while connecting is cleared)
+- `crates/mikage-ui/src/state.rs::error_outlives_an_outage`
 - `crates/mikage-ui/src/state.rs::unread` (the inspector is refetched)
 - `crates/mikage-ui/src/state.rs::submit`
 - `crates/mikage-ui/src/state.rs::question` (offline error)

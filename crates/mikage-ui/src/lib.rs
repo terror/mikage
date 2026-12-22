@@ -79,6 +79,7 @@ use {
     provider_action::ProviderAction,
     pty::Pty,
     rail::Rail,
+    reason::Reason,
     region::Region,
     remote::Remote,
     rename::Rename,
@@ -270,6 +271,7 @@ mod prompt;
 mod provider_action;
 mod pty;
 mod rail;
+mod reason;
 mod region;
 mod remote;
 mod rename;

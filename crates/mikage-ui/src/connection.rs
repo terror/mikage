@@ -3,7 +3,7 @@ use super::*;
 pub(crate) enum Connection {
   Booting(Boot),
   Live(Arc<dyn Remote>),
-  Offline,
+  Offline { notice: Visibility, reason: Reason },
   Pending,
   Unreachable,
 }
@@ -11,9 +11,10 @@ pub(crate) enum Connection {
 impl Connection {
   pub(crate) fn remote(&self) -> Option<&dyn Remote> {
     match self {
-      Self::Booting(_) | Self::Offline | Self::Pending | Self::Unreachable => {
-        None
-      }
+      Self::Booting(_)
+      | Self::Offline { .. }
+      | Self::Pending
+      | Self::Unreachable => None,
       Self::Live(remote) => Some(&**remote),
     }
   }
