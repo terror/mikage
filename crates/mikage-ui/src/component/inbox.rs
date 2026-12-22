@@ -288,7 +288,7 @@ fn quiet(theme: &Theme) -> El {
             .build(theme)
             .mt(space::SPACE_6)
             .on_press(|s: &mut State, tx: &mut Tx| {
-              Action::NewThread.perform(s, tx);
+              Action::NewThread.perform(s.thread(), s, tx);
             }),
         ),
     )
