@@ -168,28 +168,20 @@ fn watch() {
 
   server.show(&thread, "> wait\nwait\n[running]");
 
-  let mut watch = server
+  let watch = server
     .cli("thread")
     .args(["watch", "--json", &thread])
-    .spawn();
-
-  let mut lines = BufReader::new(watch.stdout.take().unwrap()).lines();
-
-  lines.next().unwrap().unwrap();
+    .spawn()
+    .line("{");
 
   server.restart();
 
-  let events = lines
-    .map(|line| {
-      scrub(
-        serde_json::from_str(&line.unwrap()).unwrap(),
-        &["at", "sequence"],
-      )
-    })
+  let events = watch
+    .finish()
+    .lines()
+    .map(|line| scrub(serde_json::from_str(line).unwrap(), &["at", "sequence"]))
     .filter(|event| event["event"]["type"] != "harness-probed")
     .collect::<Vec<Value>>();
-
-  assert!(watch.wait().unwrap().success());
 
   assert_eq!(
     events,

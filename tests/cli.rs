@@ -1,5 +1,6 @@
 use super::*;
 
+#[must_use]
 pub(crate) struct Cli {
   command: Command,
   stderr: Option<String>,
@@ -16,13 +17,13 @@ impl Cli {
   }
 
   #[track_caller]
-  pub(crate) fn failure(self) -> String {
-    self.run(false).1
+  pub(crate) fn failure(self) {
+    self.status(1);
   }
 
   #[track_caller]
   pub(crate) fn json(self) -> Value {
-    serde_json::from_str(&self.success()).unwrap()
+    serde_json::from_str(&self.read()).unwrap()
   }
 
   pub(crate) fn new(command: Command) -> Self {
@@ -38,47 +39,58 @@ impl Cli {
   }
 
   #[track_caller]
-  fn run(mut self, success: bool) -> (String, String) {
+  pub(crate) fn read(mut self) -> String {
+    assert_eq!(self.stdout, None);
+
     let output = self.command.output().unwrap();
 
-    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+      (
+        output.status.code(),
+        String::from_utf8(output.stderr).unwrap(),
+      ),
+      (Some(0), self.stderr.unwrap_or_default()),
+    );
 
-    let stderr = String::from_utf8(output.stderr).unwrap();
-
-    assert_eq!(output.status.success(), success, "{stdout}{stderr}");
-
-    if let Some(expected) = self.stdout {
-      assert_eq!(stdout, expected);
-    }
-
-    if let Some(expected) = self.stderr {
-      assert_eq!(stderr, expected);
-    }
-
-    (stdout, stderr)
+    String::from_utf8(output.stdout).unwrap()
   }
 
-  pub(crate) fn spawn(mut self) -> Child {
-    self
-      .command
-      .stdin(Stdio::piped())
-      .stdout(Stdio::piped())
-      .spawn()
-      .unwrap()
+  pub(crate) fn spawn(self) -> Process {
+    Process::new(self.command, Duration::from_secs(5))
   }
 
+  #[track_caller]
+  fn status(mut self, code: i32) {
+    let output = self.command.output().unwrap();
+
+    assert_eq!(
+      (
+        output.status.code(),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+      ),
+      (
+        Some(code),
+        self.stdout.unwrap_or_default(),
+        self.stderr.unwrap_or_default(),
+      ),
+    );
+  }
+
+  #[track_caller]
   pub(crate) fn stderr(mut self, stderr: impl Into<String>) -> Self {
-    self.stderr = Some(stderr.into());
-    self
-  }
-
-  pub(crate) fn stdout(mut self, stdout: impl Into<String>) -> Self {
-    self.stdout = Some(stdout.into());
+    assert_eq!(self.stderr.replace(stderr.into()), None);
     self
   }
 
   #[track_caller]
-  pub(crate) fn success(self) -> String {
-    self.run(true).0
+  pub(crate) fn stdout(mut self, stdout: impl Into<String>) -> Self {
+    assert_eq!(self.stdout.replace(stdout.into()), None);
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn success(self) {
+    self.status(0);
   }
 }
