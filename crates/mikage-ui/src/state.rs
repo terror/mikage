@@ -57,6 +57,7 @@ pub(crate) struct State {
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) preferences_saved: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) provider: Option<HarnessName>,
+  pub(crate) recalled: Option<(ThreadId, usize)>,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
@@ -1649,6 +1650,7 @@ impl State {
       #[cfg(not(target_arch = "wasm32"))]
       preferences_saved: None,
       provider: None,
+      recalled: None,
       receiver,
       renaming: None,
       resizing: None,
@@ -2143,6 +2145,51 @@ impl State {
     let draft = &mut self.composed_mut().text;
 
     *draft = TextEdit::new(format!("{quote}\n\n{}", draft.text.trim()));
+  }
+
+  pub(crate) fn recall(&mut self, older: bool) -> bool {
+    let Some(thread) = self.thread() else {
+      return false;
+    };
+
+    let text = self.composed().text.text.as_str();
+
+    let prompts = self
+      .model
+      .conversation(thread)
+      .into_iter()
+      .rev()
+      .filter(|(_, run)| run.origin.is_user())
+      .map(|(_, run)| run.prompt.as_str())
+      .collect::<Vec<&str>>();
+
+    let current = self
+      .recalled
+      .filter(|(recalled, index)| {
+        *recalled == thread && prompts.get(*index) == Some(&text)
+      })
+      .map(|(_, index)| index);
+
+    let next = match (current, older) {
+      (None, true) if text.is_empty() => Some(0),
+      (None, _) => return false,
+      (Some(index), true) => Some(index + 1),
+      (Some(index), false) => index.checked_sub(1),
+    };
+
+    let prompt = match next {
+      None => String::new(),
+      Some(index) => match prompts.get(index) {
+        None => return current.is_some(),
+        Some(prompt) => (*prompt).to_owned(),
+      },
+    };
+
+    self.recalled = next.map(|index| (thread, index));
+
+    self.composed_mut().text = TextEdit::new(prompt);
+
+    true
   }
 
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
