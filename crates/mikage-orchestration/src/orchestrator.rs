@@ -7,10 +7,9 @@ struct Inner {
   cleaning: tokio::sync::Mutex<()>,
   data: Utf8PathBuf,
   diffing: tokio::sync::Mutex<()>,
-  driver: Box<dyn Driver>,
   failed: watch::Sender<Option<Failure>>,
   gh: Mutex<Utf8PathBuf>,
-  harnesses: Harnesses,
+  harnesses: Arc<Harnesses>,
   log: Arc<Log>,
   monitor: Monitor,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
@@ -48,8 +47,6 @@ impl Orchestrator {
   const TITLE_TIMEOUT: Duration = Duration::from_secs(30);
 
   const WAITING: &str = "the previous run is still queued";
-
-  const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
   pub fn acknowledge(&self, id: TaskId) -> Result {
     self.log().commit(|state| {
@@ -173,7 +170,7 @@ impl Orchestrator {
     spec: &AutomationSpec,
     thread: Option<ThreadId>,
   ) -> Result {
-    self.harness(&spec.harness)?;
+    self.0.harnesses.get(state.settings(), &spec.harness)?;
 
     if let Some(thread) = thread {
       Self::lock(state, thread, &spec.harness)?;
@@ -333,29 +330,6 @@ impl Orchestrator {
     }
 
     Ok(())
-  }
-
-  fn checked(&self, harness: &Harness, probe: Probe) {
-    let recorded = self.log().commit(|state| {
-      let current = self.0.harnesses.all(state.settings()).contains(harness);
-
-      let changed = state.harnesses().get(&harness.name) != Some(&probe);
-
-      let event = (current && changed).then(|| Event::HarnessProbed {
-        harness: harness.name.clone(),
-        probe,
-      });
-
-      Ok(Commit::new().events(event))
-    });
-
-    if let Err(error) = recorded {
-      eprintln!(
-        "error: failed to record the check of harness `{}`: {}",
-        harness.name,
-        ErrorChain(&error)
-      );
-    }
   }
 
   async fn checkpoint(&self, thread: ThreadId, run: RunId) -> Result {
@@ -682,7 +656,7 @@ impl Orchestrator {
     }
     .render();
 
-    let message = match self.write(thread, prompt).await {
+    let message = match self.0.harnesses.write(thread, prompt).await {
       Ok(reply) => Reply(&reply).commit_message(),
       Err(error) => {
         eprintln!(
@@ -829,85 +803,6 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub fn configure_settings(&self, changes: Vec<Change>) -> Result {
-    let before = self.harnesses();
-
-    let mut secrets = Vec::new();
-
-    let mut events = Vec::new();
-
-    for mut change in changes {
-      let harness = match (&change.key, &change.value) {
-        (SettingKey::Option { harness, .. }, _) => Some(harness.clone()),
-        (SettingKey::Harness, Some(value)) => {
-          value.text().and_then(|name| name.parse().ok())
-        }
-        _ => None,
-      };
-
-      if let Some(harness) = harness {
-        ensure! {
-          before.iter().any(|candidate| candidate.name == harness),
-          error::HarnessNotFound { name: harness },
-        }
-      }
-
-      match (&change.key, &change.value) {
-        (SettingKey::Base { harness }, value) => {
-          ensure! {
-            !self.0.harnesses.builtin(&harness.to_string()),
-            error::HarnessBuiltIn { name: harness.clone() },
-          }
-
-          if let Some(base) = value.as_ref().and_then(SettingValue::text) {
-            ensure! {
-              self.0.harnesses.builtin(base),
-              error::HarnessNotBuiltIn { name: base },
-            }
-          }
-        }
-        (SettingKey::Secret { harness, variable }, value) => {
-          let value = value
-            .as_ref()
-            .map(|value| {
-              value
-                .text()
-                .map(str::to_owned)
-                .context(error::SettingSecret {
-                  key: change.key.clone(),
-                })
-            })
-            .transpose()?;
-
-          change.value = value.is_some().then_some(SettingValue::Bool(true));
-
-          secrets.push((harness.clone(), variable.clone(), value));
-        }
-        _ => {}
-      }
-
-      events.push(Event::from(change));
-    }
-
-    self.log().commit(|state| {
-      if !secrets.is_empty() {
-        let mut state = state.clone();
-
-        for event in &events {
-          state.apply(event)?;
-        }
-
-        self.0.harnesses.set_secrets(secrets)?;
-      }
-
-      Ok(Commit::new().events(events))
-    })?;
-
-    self.refresh_harnesses(&before);
-
-    Ok(())
-  }
-
   pub fn create_automation(
     &self,
     command: CommandId,
@@ -1009,9 +904,9 @@ impl Orchestrator {
       workspace,
     } = delegation;
 
-    self.harness(&harness)?;
-
     self.log().decide(|state| {
+      self.0.harnesses.get(state.settings(), &harness)?;
+
       let current = state.thread(parent)?;
 
       let running = state
@@ -1335,7 +1230,7 @@ impl Orchestrator {
         Ok(Response::Branches { branches, current })
       }
       Command::ConfigureSettings { changes } => {
-        self.configure_settings(changes)?;
+        self.0.harnesses.configure(changes)?;
         Ok(Response::Done)
       }
       Command::CreateAutomation { spec, thread } => {
@@ -1430,7 +1325,7 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::Probe { harness } => {
-        self.reprobe(harness.as_ref())?;
+        self.0.harnesses.reprobe(harness.as_ref())?;
         Ok(Response::Done)
       }
       Command::RemoveProject { force, project } => {
@@ -1484,7 +1379,7 @@ impl Orchestrator {
         Ok(Response::Done)
       }
       Command::SignIn { harness, method } => {
-        self.sign_in(&harness, &method)?;
+        self.0.harnesses.sign_in(&harness, &method)?;
         Ok(Response::Done)
       }
       Command::SnoozeThread { thread, until } => {
@@ -2128,21 +2023,6 @@ impl Orchestrator {
     Ok((id, run.end.clone()))
   }
 
-  fn harness(&self, name: &HarnessName) -> Result<Harness> {
-    let harness = self
-      .harnesses()
-      .into_iter()
-      .find(|candidate| candidate.name == *name)
-      .context(error::HarnessNotFound { name: name.clone() })?;
-
-    ensure! {
-      harness.enabled,
-      error::HarnessDisabled { name: name.clone() },
-    }
-
-    Ok(harness)
-  }
-
   pub fn harness_infos(&self) -> Vec<HarnessInfo> {
     self.0.harnesses.infos(self.log().read().settings())
   }
@@ -2164,10 +2044,6 @@ impl Orchestrator {
       harness
         .unwrap_or_else(|| self.log().read().settings().harness(Some(project))),
     )
-  }
-
-  pub fn harnesses(&self) -> Vec<Harness> {
-    self.0.harnesses.all(self.log().read().settings())
   }
 
   fn history(state: &State, thread: ThreadId) -> Option<String> {
@@ -2213,15 +2089,6 @@ impl Orchestrator {
       .log()
       .until(|state| state.running(thread).is_none())
       .await;
-  }
-
-  async fn inspect(&self, harness: &Harness) -> Probe {
-    let probe = self.0.driver.probe(harness).await;
-
-    Probe {
-      support: harness.versions.support(probe.version.as_deref()),
-      ..probe
-    }
   }
 
   fn keep(&self, task: impl Future<Output = ()> + Send + 'static) {
@@ -2341,18 +2208,17 @@ impl Orchestrator {
     std::fs::create_dir_all(&logs)
       .context(error::DataDirectory { path: &logs })?;
 
-    let harnesses = Harnesses::load(data, builtins)?;
-
     let log = Arc::new(Log::open(&data.join(Self::DATABASE))?);
+
+    let harnesses = Harnesses::load(data, builtins, driver, log.clone())?;
 
     let orchestrator = Self(Arc::new(Inner {
       cleaning: tokio::sync::Mutex::default(),
       data: data.into(),
       diffing: tokio::sync::Mutex::default(),
-      driver: Box::new(driver),
       failed: watch::Sender::default(),
       gh: Mutex::new("gh".into()),
-      harnesses,
+      harnesses: Arc::new(harnesses),
       log: log.clone(),
       monitor: Monitor::default(),
       rewinding: Mutex::default(),
@@ -2537,64 +2403,7 @@ impl Orchestrator {
   }
 
   pub fn probe(&self) {
-    let orchestrator = self.clone();
-
-    tokio::spawn(async move {
-      let mut state = orchestrator.state();
-
-      loop {
-        let period = state.borrow_and_update().settings().reprobe();
-
-        let changed = async {
-          state
-            .wait_for(|state| state.settings().reprobe() != period)
-            .await
-            .is_ok()
-        };
-
-        tokio::select! {
-          () = tokio::time::sleep(period) => orchestrator.recheck().await,
-          changed = changed => {
-            if !changed {
-              break;
-            }
-          }
-        }
-      }
-    });
-
-    for harness in self.harnesses() {
-      self.refresh_harness(harness);
-    }
-  }
-
-  fn probe_harness(&self, harness: Harness) {
-    let previous = self.log().read().harnesses().get(&harness.name).cloned();
-
-    self.log().record(&Event::HarnessProbed {
-      harness: harness.name.clone(),
-      probe: Probe {
-        message: None,
-        status: ProbeStatus::Checking,
-        ..previous.unwrap_or(Probe {
-          account: None,
-          auth: Vec::new(),
-          message: None,
-          options: Vec::new(),
-          status: ProbeStatus::Checking,
-          support: None,
-          version: None,
-        })
-      },
-    });
-
-    let orchestrator = self.clone();
-
-    tokio::spawn(async move {
-      let probe = orchestrator.inspect(&harness).await;
-
-      orchestrator.checked(&harness, probe);
-    });
+    self.0.harnesses.watch();
   }
 
   fn prompts(&self, id: ThreadId) -> String {
@@ -2638,7 +2447,7 @@ impl Orchestrator {
     }
     .render();
 
-    let content = match self.write(thread, prompt).await {
+    let content = match self.0.harnesses.write(thread, prompt).await {
       Ok(reply) => Reply(&reply).pull_request(),
       Err(error) => {
         eprintln!(
@@ -2662,9 +2471,9 @@ impl Orchestrator {
     harness: HarnessName,
     prompt: Prompt,
   ) -> Result<RunId> {
-    self.harness(&harness)?;
-
     self.log().decide(|state| {
+      self.0.harnesses.get(state.settings(), &harness)?;
+
       Self::lock(state, thread, &harness)?;
 
       let reopened = Self::reopened(state, command, thread)?;
@@ -2789,27 +2598,6 @@ impl Orchestrator {
     }
   }
 
-  pub async fn recheck(&self) {
-    let mut probes = JoinSet::new();
-
-    for harness in self
-      .harnesses()
-      .into_iter()
-      .filter(|harness| harness.enabled)
-    {
-      let orchestrator = self.clone();
-
-      probes.spawn(async move {
-        let probe = orchestrator.inspect(&harness).await;
-        (harness, probe)
-      });
-    }
-
-    while let Some(Ok((harness, probe))) = probes.join_next().await {
-      self.checked(&harness, probe);
-    }
-  }
-
   fn refresh(&self, ended: &mut HashSet<RunId>) {
     let runs = self
       .log()
@@ -2837,40 +2625,6 @@ impl Orchestrator {
           eprintln!("failed to diff thread `{thread}`: {}", ErrorChain(&error));
         }
       });
-    }
-  }
-
-  fn refresh_harness(&self, harness: Harness) {
-    if harness.enabled {
-      self.probe_harness(harness);
-    } else {
-      self.log().record(&Event::HarnessProbed {
-        harness: harness.name,
-        probe: Probe::new(ProbeStatus::Disabled),
-      });
-    }
-  }
-
-  fn refresh_harnesses(&self, before: &[Harness]) {
-    let after = self.harnesses();
-
-    for harness in before {
-      let removed =
-        !after.iter().any(|candidate| candidate.name == harness.name);
-
-      let probed = self.log().read().harnesses().contains_key(&harness.name);
-
-      if removed && probed {
-        self.log().record(&Event::HarnessRemoved {
-          harness: harness.name.clone(),
-        });
-      }
-    }
-
-    for harness in after {
-      if !before.contains(&harness) {
-        self.refresh_harness(harness);
-      }
     }
   }
 
@@ -3005,23 +2759,6 @@ impl Orchestrator {
       outcome.name(),
       outcome.text().unwrap_or_default(),
     )
-  }
-
-  pub fn reprobe(&self, harness: Option<&HarnessName>) -> Result {
-    match harness {
-      Some(harness) => self.probe_harness(self.harness(harness)?),
-      None => {
-        for harness in self
-          .harnesses()
-          .into_iter()
-          .filter(|harness| harness.enabled)
-        {
-          self.probe_harness(harness);
-        }
-      }
-    }
-
-    Ok(())
   }
 
   pub async fn resolve(
@@ -3359,54 +3096,6 @@ impl Orchestrator {
     })
   }
 
-  fn sign_in(&self, name: &HarnessName, method: &str) -> Result {
-    let harness = self.harness(name)?;
-
-    let previous = self
-      .log()
-      .read()
-      .harnesses()
-      .get(name)
-      .filter(|probe| {
-        probe.auth.iter().any(|candidate| {
-          candidate.id == method && candidate.kind == AuthKind::Agent
-        })
-      })
-      .cloned()
-      .context(error::SignInMethodNotFound {
-        harness: name.clone(),
-        method,
-      })?;
-
-    self.log().record(&Event::HarnessProbed {
-      harness: name.clone(),
-      probe: Probe {
-        message: None,
-        status: ProbeStatus::Checking,
-        ..previous.clone()
-      },
-    });
-
-    let orchestrator = self.clone();
-
-    let method = method.to_owned();
-
-    tokio::spawn(async move {
-      let probe =
-        match orchestrator.0.driver.sign_in(harness.clone(), method).await {
-          Ok(()) => orchestrator.inspect(&harness).await,
-          Err(error) => Probe {
-            message: Some(ErrorChain(&error).to_string()),
-            ..previous
-          },
-        };
-
-      orchestrator.checked(&harness, probe);
-    });
-
-    Ok(())
-  }
-
   fn skipped(
     id: AutomationId,
     automation: &Automation,
@@ -3557,7 +3246,10 @@ impl Orchestrator {
 
     Self::lock(&self.log().read(), thread, harness)?;
 
-    let harness = self.harness(harness)?;
+    let harness = self
+      .0
+      .harnesses
+      .get(self.log().read().settings(), harness)?;
 
     let (resume, history) = {
       let state = self.log().read();
@@ -3585,7 +3277,7 @@ impl Orchestrator {
       .get()
       .map(|tools| Grant::issue(tools, project, thread, id, &harness));
 
-    let open = self.0.driver.open(OpenSession {
+    let open = self.0.harnesses.open(OpenSession {
       cwd: worktree,
       harness: harness.clone(),
       history,
@@ -3598,10 +3290,6 @@ impl Orchestrator {
       opened = open => opened,
       () = abandon => return error::SessionAbandoned { thread }.fail(),
     };
-
-    if let Err(mikage_provider::Error::Unauthenticated { .. }) = &opened {
-      self.unauthenticated(&harness.name)?;
-    }
 
     let Opened {
       events,
@@ -3635,7 +3323,7 @@ impl Orchestrator {
       .is_some_and(|probe| probe.status != ProbeStatus::Ready);
 
     if stale {
-      self.probe_harness(harness.clone());
+      self.0.harnesses.check(harness.clone());
     }
 
     if !options.is_empty() {
@@ -3840,7 +3528,7 @@ impl Orchestrator {
   async fn summarize(&self, id: RunId) -> Result<Vec<Event>> {
     self.0.summaries.dequeue(id);
 
-    let (firsts, harness, generation) = {
+    let (firsts, harness, project, prompt) = {
       let state = self.log().read();
 
       let groups = Self::summarizable(&state, id);
@@ -3875,21 +3563,14 @@ impl Orchestrator {
 
       let count = prompt.groups.len();
 
-      let model = state
-        .settings()
-        .text_model(Some(thread.project), &harness.name);
-
       (
         groups[..count]
           .iter()
           .map(|group| group.start)
           .collect::<Vec<usize>>(),
         harness,
-        Generation {
-          model,
-          prompt: prompt.render(),
-          timeout: Self::SUMMARY_TIMEOUT,
-        },
+        thread.project,
+        prompt.render(),
       )
     };
 
@@ -3897,7 +3578,11 @@ impl Orchestrator {
       return Ok(Vec::new());
     }
 
-    let reply = self.0.driver.generate(&harness, generation).await?;
+    let reply = self
+      .0
+      .harnesses
+      .generate(&harness, project, prompt, Self::SUMMARY_TIMEOUT)
+      .await?;
 
     let summaries =
       Reply(&reply)
@@ -4224,18 +3909,16 @@ impl Orchestrator {
     harness: &HarnessName,
     run: RunId,
   ) -> Result<Vec<Event>> {
-    let (harness, generation) = {
+    let (harness, project, prompt) = {
       let state = self.log().read();
 
       let thread = state.thread(id)?;
 
       let run = state.run(run)?;
 
-      let project = Some(thread.project);
-
       let harness = state
         .settings()
-        .text_harness(project)
+        .text_harness(Some(thread.project))
         .unwrap_or_else(|| harness.clone());
 
       let attachments = run
@@ -4244,28 +3927,26 @@ impl Orchestrator {
         .map(|attachment| attachment.name().to_owned())
         .collect::<Vec<String>>();
 
-      let generation = Generation {
-        model: state.settings().text_model(project, &harness),
-        prompt: TitlePrompt {
-          attachments: &attachments,
-          message: &run.prompt,
-          project: state
-            .projects()
-            .get(&thread.project)
-            .map(|project| project.name.as_str()),
-          title_len: Reply::TITLE_LEN,
-        }
-        .render(),
-        timeout: Self::TITLE_TIMEOUT,
-      };
+      let harness = self.0.harnesses.get(state.settings(), &harness)?;
 
-      (harness, generation)
+      let prompt = TitlePrompt {
+        attachments: &attachments,
+        message: &run.prompt,
+        project: state
+          .projects()
+          .get(&thread.project)
+          .map(|project| project.name.as_str()),
+        title_len: Reply::TITLE_LEN,
+      }
+      .render();
+
+      (harness, thread.project, prompt)
     };
 
     let reply = self
       .0
-      .driver
-      .generate(&self.harness(&harness)?, generation)
+      .harnesses
+      .generate(&harness, project, prompt, Self::TITLE_TIMEOUT)
       .await?;
 
     let title = Reply(&reply)
@@ -4290,23 +3971,6 @@ impl Orchestrator {
       .clone()
       .zip(run.end.clone())
       .context(error::RunNoTurnDiff { id })
-  }
-
-  fn unauthenticated(&self, harness: &HarnessName) -> Result {
-    let probe = self.log().read().harnesses().get(harness).cloned();
-
-    self.log().append(Event::HarnessProbed {
-      harness: harness.clone(),
-      probe: Probe {
-        account: None,
-        auth: probe.map_or_default(|probe| probe.auth),
-        message: None,
-        options: Vec::new(),
-        status: ProbeStatus::Unauthenticated,
-        support: None,
-        version: None,
-      },
-    })
   }
 
   fn untitled(state: &State, id: ThreadId, prompt: &str) -> bool {
@@ -4469,30 +4133,6 @@ impl Orchestrator {
         }
       }
     }
-  }
-
-  async fn write(&self, thread: &Thread, prompt: String) -> Result<String> {
-    let (harness, generation) = {
-      let state = self.log().read();
-
-      let harness = self
-        .0
-        .harnesses
-        .generator(state.settings(), thread)
-        .context(error::GeneratorMissing)?;
-
-      let generation = Generation {
-        model: state
-          .settings()
-          .text_model(Some(thread.project), &harness.name),
-        prompt,
-        timeout: Self::WRITE_TIMEOUT,
-      };
-
-      (harness, generation)
-    };
-
-    Ok(self.0.driver.generate(&harness, generation).await?)
   }
 }
 
@@ -4795,7 +4435,9 @@ mod tests {
     let baz = "baz".parse::<HarnessName>().unwrap();
 
     orchestrator
-      .configure_settings(vec![
+      .0
+      .harnesses
+      .configure(vec![
         change("harness.baz.base", Some("foo")),
         change("harness.baz.label", Some("Baz")),
         change("harness.baz.secret.QUX", Some("quux")),
@@ -4813,7 +4455,9 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .harnesses()
+        .0
+        .harnesses
+        .list()
         .into_iter()
         .find(|harness| harness.name == baz)
         .unwrap(),
@@ -4838,7 +4482,9 @@ mod tests {
     );
 
     orchestrator
-      .configure_settings(vec![change("harness.foo.label", Some("Foo"))])
+      .0
+      .harnesses
+      .configure(vec![change("harness.foo.label", Some("Foo"))])
       .unwrap();
 
     assert_eq!(
@@ -4847,7 +4493,9 @@ mod tests {
     );
 
     orchestrator
-      .configure_settings(vec![
+      .0
+      .harnesses
+      .configure(vec![
         change("harness.baz.args", Some(r#"["bar"]"#)),
         change("harness.baz.program", Some("bob")),
       ])
@@ -4855,17 +4503,25 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .harnesses()
+        .0
+        .harnesses
+        .list()
         .into_iter()
         .find(|harness| harness.name == baz)
         .map(|harness| (harness.args, harness.program)),
       Some((vec!["bar".to_owned()], "bob".to_owned())),
     );
 
-    let removed = orchestrator.harness(&baz).unwrap();
+    let removed = orchestrator
+      .0
+      .harnesses
+      .get(orchestrator.state().borrow().settings(), &baz)
+      .unwrap();
 
     orchestrator
-      .configure_settings(vec![change("harness.baz.enabled", Some("false"))])
+      .0
+      .harnesses
+      .configure(vec![change("harness.baz.enabled", Some("false"))])
       .unwrap();
 
     fixture
@@ -4873,7 +4529,9 @@ mod tests {
       .await;
 
     orchestrator
-      .configure_settings(
+      .0
+      .harnesses
+      .configure(
         [
           "harness.baz.args",
           "harness.baz.base",
@@ -4887,7 +4545,10 @@ mod tests {
       )
       .unwrap();
 
-    orchestrator.checked(&removed, Probe::new(ProbeStatus::Ready));
+    orchestrator
+      .0
+      .harnesses
+      .checked(&removed, Probe::new(ProbeStatus::Ready));
 
     assert!(!orchestrator.state().borrow().harnesses().contains_key(&baz));
 
@@ -4916,7 +4577,9 @@ mod tests {
     ] {
       assert_eq!(
         orchestrator
-          .configure_settings(changes)
+          .0
+          .harnesses
+          .configure(changes)
           .unwrap_err()
           .to_string(),
         expected,
@@ -4927,7 +4590,9 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .configure_settings(vec![Change {
+        .0
+        .harnesses
+        .configure(vec![Change {
           scope: Scope::Project(project),
           ..change("harness.baz.secret.QUX", Some("quux"))
         }])
@@ -7753,11 +7418,11 @@ mod tests {
       })
       .await;
 
-    orchestrator.recheck().await;
+    orchestrator.0.harnesses.recheck().await;
 
     std::fs::write(&path, "").unwrap();
 
-    orchestrator.recheck().await;
+    orchestrator.0.harnesses.recheck().await;
 
     orchestrator
       .execute(
@@ -8975,7 +8640,9 @@ mod tests {
     let project = fixture.project().await;
 
     orchestrator
-      .configure_settings(
+      .0
+      .harnesses
+      .configure(
         [("foo", "default"), ("bar", "read-only")]
           .map(|(harness, mode)| Change {
             key: SettingKey::Option {
@@ -9749,7 +9416,9 @@ mod tests {
 
     let configure = |value| {
       orchestrator
-        .configure_settings(vec![Change {
+        .0
+        .harnesses
+        .configure(vec![Change {
           key: SettingKey::Titles,
           scope: Scope::Global,
           value,
@@ -10148,7 +9817,14 @@ mod tests {
 
     let harness = "foo".parse::<HarnessName>().unwrap();
 
-    fixture.orchestrator.unauthenticated(&harness).unwrap();
+    fixture
+      .orchestrator
+      .log()
+      .append(Event::HarnessProbed {
+        harness: harness.clone(),
+        probe: Probe::new(ProbeStatus::Unauthenticated),
+      })
+      .unwrap();
 
     delegation(&fixture, "foo", "foo").await;
 
