@@ -28,7 +28,16 @@ fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
       .grow(1.0)
       .shrink()
       .min_h(0.0)
-      .child(transcript::transcript(s, theme, thread, now))
+      .child(
+        col()
+          .key("reader")
+          .w_full()
+          .grow(1.0)
+          .shrink()
+          .min_h(0.0)
+          .child(transcript::transcript(s, theme, thread, now))
+          .children(component::minimap::minimap(s, theme)),
+      )
       .child(
         col()
           .key("composer-dock")
@@ -3520,6 +3529,67 @@ mod tests {
     app.command('f').update(|_, tx| tx.focus("find", true));
 
     assert_eq!(typed(&mut app, Key::Home), (max, false));
+  }
+
+  #[test]
+  fn turns() {
+    #[track_caller]
+    fn case(
+      app: &mut TestApp,
+      expected: RunId,
+      previous: bool,
+      next: bool,
+    ) -> f64 {
+      app.runtime.frame(1.0);
+
+      let state = app.state();
+
+      assert_eq!(component::minimap::turn(state), Some(expected));
+
+      assert_eq!(
+        [Action::PreviousTurn, Action::NextTurn]
+          .map(|action| action.available(state.thread(), state)),
+        [previous, next],
+      );
+
+      app.runtime.scroll_offset_f64("transcript").unwrap().1
+    }
+
+    fn step(app: &mut TestApp, action: Action) {
+      app.update(|s, tx| assert!(action.perform(s.thread(), s, tx)));
+    }
+
+    let mut app = TestApp::scene(scene::minimap);
+
+    let state = app.state();
+
+    let turns = state
+      .model
+      .runs_of(state.thread().unwrap())
+      .map(|(id, _)| id)
+      .collect::<Vec<RunId>>();
+
+    let last = turns.len() - 1;
+
+    let end = case(&mut app, turns[last], true, false);
+
+    step(&mut app, Action::PreviousTurn);
+
+    case(&mut app, turns[last - 1], true, true);
+
+    step(&mut app, Action::NextTurn);
+
+    assert_eq!(case(&mut app, turns[last], true, false), end);
+
+    app.press(format!("turn-{}", turns[1]));
+
+    let second = case(&mut app, turns[1], true, true);
+
+    assert!(0.0 < second && second < end, "{second}");
+
+    step(&mut app, Action::PreviousTurn);
+
+    assert_eq!(case(&mut app, turns[0], false, true), 0.0);
   }
 
   #[test]

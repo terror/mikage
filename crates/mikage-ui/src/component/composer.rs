@@ -859,6 +859,8 @@ fn submit(s: &mut State, tx: &mut Tx) {
 
   s.submit(false);
 
+  s.minimap.jumped = None;
+
   tx.scroll_to_bottom("transcript");
 }
 

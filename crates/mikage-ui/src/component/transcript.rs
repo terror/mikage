@@ -618,6 +618,21 @@ fn picture(theme: &Theme, attachment: &Attachment, image: &Image) -> El {
     .help(attachment.to_string())
 }
 
+pub(crate) fn prompts(s: &State, thread: ThreadId) -> Vec<(RunId, &Run)> {
+  runs(s, thread)
+    .into_iter()
+    .filter(|(_, run)| match run.origin {
+      Origin::Agent { .. } | Origin::Automation { .. } | Origin::User => true,
+      Origin::Harness => false,
+      Origin::Task { task } => s
+        .model
+        .tasks()
+        .get(&task)
+        .is_none_or(|task| task.parent != run.thread),
+    })
+    .collect()
+}
+
 fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   let p = theme.palette;
 
@@ -830,6 +845,11 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
   col()
     .key(format!("run-{id}"))
     .w_full()
+    .on_layout_tx(move |s: &mut State, [_, top, _, _], tx: &mut Tx| {
+      if !s.minimap.place(id, top) {
+        tx.live_only();
+      }
+    })
     .child(head)
     .child(body)
 }
@@ -1131,6 +1151,9 @@ pub(crate) fn transcript(
       move |at: ScrollPos| {
         scrolled.set(if at.offset[1] > 4.0 { 1.0 } else { 0.0 });
       }
+    })
+    .on_layout(|s: &mut State, [_, top, _, height]: [f32; 4]| {
+      s.minimap.resize(top..top + height);
     })
     .clip_fade_linear(0.0, 0.0, 0.0, space::SPACE_10)
     .grow(1.0)

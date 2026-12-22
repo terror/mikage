@@ -1,4 +1,7 @@
-use {super::*, component::glyph};
+use {
+  super::*,
+  component::{glyph, minimap},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
@@ -12,6 +15,7 @@ pub(crate) enum Action {
   ForkThread,
   NewScratchThread,
   NewThread,
+  NextTurn,
   OpenAutomations,
   OpenEditor,
   OpenFolder,
@@ -21,6 +25,7 @@ pub(crate) enum Action {
   OpenUsage,
   Page(Page),
   PinThread,
+  PreviousTurn,
   RemoveProject,
   Retry,
   Review,
@@ -34,13 +39,15 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 30] = [
+  pub(crate) const ALL: [Self; 32] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
     Self::Review,
     Self::Retry,
     Self::FindInThread,
+    Self::PreviousTurn,
+    Self::NextTurn,
     Self::ForkThread,
     Self::CopyThread,
     Self::PinThread,
@@ -95,6 +102,7 @@ impl Action {
         s.select(Selection::Project(s.project()?));
         tx.focus_when_shown("composer", false);
       }
+      Self::NextTurn => minimap::jump(s, minimap::step(s, true)?, tx),
       Self::OpenAutomations => s.select(Selection::Automations),
       Self::OpenEditor => {
         s.editor()?.open(&s.model.threads().get(&thread?)?.worktree);
@@ -108,6 +116,7 @@ impl Action {
       Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
       Self::Page(page) => s.open_palette(Some(page), tx),
       Self::PinThread => s.pin(thread?),
+      Self::PreviousTurn => minimap::jump(s, minimap::step(s, false)?, tx),
       Self::RemoveProject => {
         let project = Self::removal(s)?;
         s.dialog = Some(Dialog::Confirm(Confirm::RemoveProject(project)));
@@ -171,12 +180,14 @@ impl Action {
         thread.is_some_and(|thread| s.model.forkable(thread).is_some())
       }
       Self::NewThread => s.project().is_some(),
+      Self::NextTurn => minimap::step(s, true).is_some(),
       Self::OpenEditor => thread.is_some() && s.editor().is_some(),
       Self::OpenPalette => s.palette.is_none(),
       Self::Page(Page::Scope) => !s.model.projects().is_empty(),
       Self::Page(Page::Snooze) => data
         .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none()),
       Self::PinThread => data.is_some_and(Thread::is_open),
+      Self::PreviousTurn => minimap::step(s, false).is_some(),
       Self::RemoveProject => Self::removal(s).is_some(),
       Self::Retry => s.failed().is_some(),
       Self::Review => s.projects().into_iter().any(|project| {
@@ -328,6 +339,9 @@ impl Action {
         ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread")
           .chords(const { &[Chord::command('n'), Chord::command('n').shift()] })
       }
+      Self::NextTurn => {
+        ActionSpec::new(Area::Navigation, &glyph::CHEVRON_DOWN, "Next turn")
+      }
       Self::OpenAutomations => {
         ActionSpec::new(Area::General, &glyph::CLOCK, "Open scheduled tasks")
       }
@@ -375,6 +389,9 @@ impl Action {
       Self::PinThread => {
         ActionSpec::new(Area::Threads, &glyph::PIN, "Pin thread")
           .chords(const { &[Chord::command('p').shift()] })
+      }
+      Self::PreviousTurn => {
+        ActionSpec::new(Area::Navigation, &glyph::CHEVRON_UP, "Previous turn")
       }
       Self::RemoveProject => {
         ActionSpec::new(Area::Threads, &glyph::TRASH, "Remove project")

@@ -217,7 +217,7 @@ the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `hero`,
-`find`, `inbox`, `inspector`, `loading`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
+`find`, `inbox`, `inspector`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `settings`,
 `slash`, `terminal`, `terminal-split` and `thinking`.
@@ -4636,7 +4636,8 @@ Behaviour:
   that do not fit scroll with the choice.
 - Actions are listed only when available: `New thread in PROJECT` (⌘N, also
   ⇧⌘N), `New thread in...`, `New thread without a project` (⌥⌘N), `Go to what needs you` (⇧⌘A), `Retry failed run` (⌘R), `Find in
-  thread` (⌘F, `app.find`), `Fork from last response` (`app.fork`), `Copy thread`
+  thread` (⌘F, `app.find`), `Previous turn` and `Next turn` (`app.minimap`),
+  `Fork from last response` (`app.fork`), `Copy thread`
   (⇧⌘C, with the title beside it), `Pin thread` or `Unpin thread` (⇧⌘P),
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
@@ -5191,6 +5192,37 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::find`
 - `crates/mikage-ui/src/component/work.rs::window`
 - `crates/mikage-ui/src/action.rs::available`
+
+**`app.minimap`** Move between turns.
+
+Behaviour:
+
+- A thread with two or more prompts shows `minimap` at the left edge of the
+  transcript: one tick per prompt (`turn-RUN`), centred, squeezed to fit when
+  there are many. Background wake-ups and the results of delegated tasks have
+  no tick. It is hidden below 768 wide, and when the transcript leaves less
+  than 48 beside the column.
+- The current turn's tick is drawn stronger. It is the turn last jumped to
+  while its prompt is in view, else the last turn at the end of the
+  transcript, else the last one whose prompt has reached the top.
+- Hovering a tick opens `minimap-card` beside it with the prompt and the start
+  of its reply. It stays while the pointer is over it.
+- A tick, or `minimap-jump` in the card (both `Jump to message: PROMPT`),
+  scrolls the prompt to 40 below the header, or as near as the end of the
+  transcript allows, and stops following new output.
+- `minimap-previous` (`Previous turn`) and `minimap-next` (`Next turn`) jump to
+  the turn beside the card's and show it in the card; each is disabled at its
+  end.
+- `Previous turn` and `Next turn` in the palette (`app.palette`) move from the
+  current turn. They have no key and are listed only when there is a turn to
+  move to.
+
+Verify: `--scene minimap`; UI script: `move` to a `turn-RUN`, tap it, then tap
+`minimap-previous`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::turns`
 
 **`app.rewind`** Edit from here.
 

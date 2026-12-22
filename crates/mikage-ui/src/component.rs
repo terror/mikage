@@ -35,6 +35,7 @@ pub(crate) mod limits;
 pub(crate) mod line;
 pub(crate) mod list;
 pub(crate) mod loading;
+pub(crate) mod minimap;
 pub(crate) mod modal;
 pub(crate) mod palette;
 pub(crate) mod part;
