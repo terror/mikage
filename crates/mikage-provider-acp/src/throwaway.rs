@@ -32,6 +32,7 @@ impl Throwaway<'_> {
       match events.recv().await.context(error::SessionEnded)? {
         ProviderEvent::ItemDelta {
           event: AgentEvent::MessageChunk { text },
+          ..
         } => reply.push_str(&text),
         ProviderEvent::RequestOpened { request, .. } => session
           .respond(request, ApprovalResponse::Declined)

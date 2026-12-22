@@ -292,7 +292,8 @@ impl Pump {
       }
       update => update
         .normalize()
-        .map(|event| ProviderEvent::ItemDelta { event }),
+        .zip(self.pending.as_ref().map(|(run, _)| *run))
+        .map(|(event, run)| ProviderEvent::ItemDelta { event, run }),
     };
 
     if let Some(event) = event {
