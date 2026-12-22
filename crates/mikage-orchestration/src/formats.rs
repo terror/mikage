@@ -2,9 +2,10 @@ use {
   super::*,
   mikage_protocol::{
     ApprovalOption, ApprovalOptionKind, AuthKind, AuthMethod, ConfigOption,
-    ConfigValue, ContextWindow, Cost, PlanEntry, PlanStatus, Quota, QuotaMeter,
-    QuotaPool, QuotaState, Scope, SettingValue, SlashCommand, StopReason,
-    Support, Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
+    ConfigValue, ContextWindow, Cost, Job, JobKind, PlanEntry, PlanStatus,
+    Quota, QuotaMeter, QuotaPool, QuotaState, Scope, SettingValue,
+    SlashCommand, StopReason, Support, Tokens, ToolCallStatus, ToolContent,
+    ToolDetail, ToolKind, Usage,
   },
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
 };
@@ -640,6 +641,17 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       next: None,
       run: id(11),
       thread,
+    },
+    Event::SessionJobs {
+      id: session,
+      jobs: [JobKind::Command, JobKind::Other, JobKind::Subagent]
+        .map(|kind| Job {
+          id: "foo".into(),
+          kind,
+          started: Some(Timestamp::from(1)),
+          title: "bar".into(),
+        })
+        .to_vec(),
     },
     Event::RunCancelled { id: id(11) },
     Event::RunQueued {

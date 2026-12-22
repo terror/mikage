@@ -87,6 +87,7 @@
 {"type":"automation-threaded","id":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"run-queued","id":"00000000-0000-0000-0000-000000000011","origin":{"type":"automation","automation":"00000000-0000-0000-0000-000000000001"},"prompt":"bar","steer":false,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"automation-triggered","id":"00000000-0000-0000-0000-000000000001","run":"00000000-0000-0000-0000-000000000011","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"session-jobs","id":"00000000-0000-0000-0000-000000000001","jobs":[{"id":"foo","kind":"command","started":1,"title":"bar"},{"id":"foo","kind":"other","started":1,"title":"bar"},{"id":"foo","kind":"subagent","started":1,"title":"bar"}]}
 {"type":"run-cancelled","id":"00000000-0000-0000-0000-000000000011"}
 {"type":"run-queued","id":"00000000-0000-0000-0000-000000000012","origin":{"type":"harness"},"prompt":"","steer":false,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"automation-deleted","id":"00000000-0000-0000-0000-000000000002"}

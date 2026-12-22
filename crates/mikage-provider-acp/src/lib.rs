@@ -1,8 +1,8 @@
 use {
   self::{
-    acp_session::AcpSession, damaged::Damaged, envelope::Envelope,
-    notice::Notice, one_shot::OneShot, pending::Pending, pump::Pump,
-    throwaway::Throwaway, writer::Writer,
+    acp_session::AcpSession, background_task::BackgroundTask, damaged::Damaged,
+    envelope::Envelope, notice::Notice, one_shot::OneShot, pending::Pending,
+    pump::Pump, throwaway::Throwaway, writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -11,10 +11,10 @@ use {
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalOptionKind,
     ApprovalResponse, AuthKind, AuthMethod, Capabilities, Capability, Category,
-    ConfigOption, ConfigValue, ContextWindow, Cost, ErrorChain, PlanEntry,
-    PlanStatus, Probe, ProbeStatus, Quota, QuotaMeter, QuotaPool, QuotaState,
-    RunId, SlashCommand, StopReason, Timestamp, Tokens, ToolCallStatus,
-    ToolContent, ToolDetail, ToolKind, Usage,
+    ConfigOption, ConfigValue, ContextWindow, Cost, ErrorChain, Job, JobKind,
+    PlanEntry, PlanStatus, Probe, ProbeStatus, Quota, QuotaMeter, QuotaPool,
+    QuotaState, RunId, SlashCommand, StopReason, Timestamp, Tokens,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
     BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
@@ -63,6 +63,7 @@ mod acp;
 mod acp_session;
 mod agent;
 mod answer;
+mod background_task;
 mod client;
 mod connection;
 mod damaged;

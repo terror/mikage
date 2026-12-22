@@ -1151,9 +1151,26 @@ mod tests {
 
       assert_eq!(events.recv().await.unwrap(), chunk(run, "bar"));
 
+      assert_eq!(
+        events.recv().await.unwrap(),
+        ProviderEvent::Jobs {
+          jobs: vec![Job {
+            id: "foo".into(),
+            kind: JobKind::Command,
+            started: Some(Timestamp::from(1)),
+            title: "baz".into(),
+          }],
+        },
+      );
+
       assert_eq!(events.recv().await.unwrap(), ended(run));
 
       session.configure("foo".into(), "baz".into()).await.unwrap();
+
+      assert_eq!(
+        events.recv().await.unwrap(),
+        ProviderEvent::Jobs { jobs: Vec::new() },
+      );
 
       let ProviderEvent::TurnStarted { notice, run } =
         events.recv().await.unwrap()

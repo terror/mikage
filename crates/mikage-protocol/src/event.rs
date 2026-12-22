@@ -157,6 +157,10 @@ pub enum Event {
   SessionEnded {
     id: SessionId,
   },
+  SessionJobs {
+    id: SessionId,
+    jobs: Vec<Job>,
+  },
   SessionStarted {
     capabilities: Capabilities,
     harness: HarnessName,

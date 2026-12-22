@@ -84,7 +84,7 @@ word of the prompt picks what it does:
 | --- | --- |
 | anything else | message `bar`, `end_turn` |
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
-| `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: a late update for tool call `bar`, a notice without a message id, finished work named `baz` if the session asked for it, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
+| `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: background command `baz` in the list of running work from the prompt until then, a late update for tool call `bar`, a notice without a message id, finished work named `baz` if the session asked for it, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
 | `hang` | starts `sleep 60` in the background, message `hang PID CHILD` with both process ids, then waits for the child without reading its input |
 | `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
 | `late` | message `late`, then on `session/cancel` asks permission `bar`; ends `cancelled` once declined |
@@ -1702,6 +1702,30 @@ Coverage:
 - `crates/mikage-provider-acp/src/acp.rs::unprompted` (start, end, cost, stop, a
   missing end)
 - `crates/mikage-provider-pi/src/pi.rs::unprompted`
+
+**`run.jobs`** List the work an agent has running in the background.
+
+Behaviour:
+
+- Claude Code sends the whole list of its background commands, monitors and
+  subagents whenever it changes. mikage keeps the newest one on the session as
+  `jobs`, each with a title, a kind (`command`, `subagent` or `other`) and when
+  it started. Watchers Claude Code runs for itself are left out.
+- The list outlives the turn that started the work, and is emptied when the
+  session ends, which also stops the work. Stopping a run does not.
+- Pi and other ACP agents report none.
+
+Verify: ask Claude Code to run `sleep 60` in the background and end its turn;
+`t show --json $THREAD` lists it under `jobs`. End the session, and `jobs` is
+empty and the `sleep` is gone.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::wake` (kept after the turn,
+  emptied when the work finishes)
+- `crates/mikage-protocol/src/state/tests.rs::apply` (emptied when the session
+  ends)
+- `crates/mikage-provider-acp/src/acp.rs::unprompted`
 
 **`run.stream`** Stream agent output into the transcript.
 

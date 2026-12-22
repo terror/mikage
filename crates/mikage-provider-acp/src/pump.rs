@@ -125,6 +125,12 @@ impl Pump {
     self.agent.kill().await.ok();
   }
 
+  fn finished(&mut self, summary: String) {
+    if self.current().is_none() {
+      self.notices.push(summary);
+    }
+  }
+
   fn interrupt(&mut self, run: RunId) {
     let repeated = self.interrupted.replace(run) == Some(run);
 
@@ -159,12 +165,6 @@ impl Pump {
     self
       .current()
       .is_some_and(|run| self.interrupted == Some(run))
-  }
-
-  fn notice(&mut self, notice: String) {
-    if self.current().is_none() {
-      self.notices.push(notice);
-    }
   }
 
   fn permission(&mut self, permission: Permission) {
@@ -209,7 +209,10 @@ impl Pump {
       tokio::select! {
         biased;
         incoming = self.agent.inbox.recv() => match incoming {
-          Some(Incoming::Notice(notice)) => self.notice(notice),
+          Some(Incoming::Finished(summary)) => self.finished(summary),
+          Some(Incoming::Jobs(jobs)) => {
+            self.events.send(ProviderEvent::Jobs { jobs }).ok();
+          }
           Some(Incoming::Permission(permission)) => self.permission(permission),
           Some(Incoming::Quota(notification)) => {
             self

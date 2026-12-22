@@ -103,6 +103,12 @@ permission() {
   send "{\"jsonrpc\":\"2.0\",\"id\":\"ask\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"$session\",\"toolCall\":{\"toolCallId\":\"foo\",\"title\":\"bar\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"bar\"}},\"options\":[{\"optionId\":\"allow\",\"name\":\"Allow\",\"kind\":\"allow_once\"},{\"optionId\":\"reject\",\"name\":\"Reject\",\"kind\":\"reject_once\"}]}}"
 }
 
+jobs() {
+  if [ -n "$notices" ]; then
+    send "{\"jsonrpc\":\"2.0\",\"method\":\"_claude/sdkMessage\",\"params\":{\"sessionId\":\"foo\",\"message\":{\"type\":\"system\",\"subtype\":\"background_tasks_changed\",\"tasks\":$1}}}"
+  fi
+}
+
 mcp() {
   response=$(
     curl --silent --show-error \
@@ -126,6 +132,7 @@ woken() {
   if [ -n "$notices" ]; then
     send '{"jsonrpc":"2.0","method":"_claude/sdkMessage","params":{"sessionId":"foo","message":{"type":"system","subtype":"task_notification","summary":"baz"}}}'
   fi
+  jobs '[]'
   printf 'bar\n' > "$cwd/foo"
   update '{"sessionUpdate":"tool_call","toolCallId":"foo","title":"Read foo","kind":"read","status":"completed"}'
   if [ "$wake" = once ]; then
@@ -236,6 +243,7 @@ start() {
     wake)
       wake=${argument:-once}
       chunk bar
+      jobs '[{"task_id":"foo","task_type":"local_bash","description":"baz","start_time":1},{"task_id":"bar","task_type":"local_bash","description":"bar","ambient":true}]'
       finish end_turn
       ;;
     *)

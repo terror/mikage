@@ -1,32 +1,45 @@
 use super::*;
 
-pub(crate) struct Notice;
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "subtype")]
+pub(crate) enum Notice {
+  BackgroundTasksChanged {
+    tasks: Vec<BackgroundTask>,
+  },
+  TaskNotification {
+    reason: Option<IgnoredAny>,
+    summary: String,
+  },
+}
 
 impl Notice {
   pub(crate) const METHOD: &str = "_claude/sdkMessage";
 
-  const SUBTYPE: &str = "task_notification";
-
-  pub(crate) fn request() -> v1::Meta {
-    [(
-      "claudeCode".into(),
-      json!({
-        "emitRawSDKMessages": [{"subtype": Self::SUBTYPE, "type": "system"}],
-      }),
-    )]
-    .into_iter()
-    .collect()
+  pub(crate) fn parse(params: &Value) -> Option<Incoming> {
+    match Self::deserialize(params.get("message")?).ok()? {
+      Self::BackgroundTasksChanged { tasks } => Some(Incoming::Jobs(
+        tasks
+          .into_iter()
+          .filter(|task| !task.ambient)
+          .map(Normalize::normalize)
+          .collect(),
+      )),
+      Self::TaskNotification {
+        reason: None,
+        summary,
+      } => Some(Incoming::Finished(summary)),
+      Self::TaskNotification {
+        reason: Some(_), ..
+      } => None,
+    }
   }
 
-  pub(crate) fn summary(params: &Value) -> Option<String> {
-    let message = params.get("message")?;
+  pub(crate) fn request() -> v1::Meta {
+    let messages = ["background_tasks_changed", "task_notification"]
+      .map(|subtype| json!({"subtype": subtype, "type": "system"}));
 
-    if message.get("subtype")? != Self::SUBTYPE
-      || message.get("reason").is_some()
-    {
-      return None;
-    }
-
-    Some(message.get("summary")?.as_str()?.to_owned())
+    [("claudeCode".into(), json!({"emitRawSDKMessages": messages}))]
+      .into_iter()
+      .collect()
   }
 }

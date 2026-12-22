@@ -12,6 +12,9 @@ pub enum ProviderEvent {
     event: AgentEvent,
     run: RunId,
   },
+  Jobs {
+    jobs: Vec<Job>,
+  },
   Quota {
     quota: Quota,
   },
