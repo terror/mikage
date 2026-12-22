@@ -11,7 +11,7 @@ pub(crate) struct Commit {
 
 impl Commit {
   pub(crate) async fn run(self, mut remote: Remote) -> Result {
-    remote.thread(self.thread)?;
+    remote.state.thread(self.thread)?;
 
     remote
       .client

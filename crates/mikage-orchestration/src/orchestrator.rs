@@ -61,7 +61,7 @@ impl Orchestrator {
 
   pub fn acknowledge(&self, id: TaskId) -> Result {
     self.decide(|state| {
-      let task = state.tasks().get(&id).context(error::TaskNotFound { id })?;
+      let task = state.task(id)?;
 
       if task.acknowledged {
         return Ok(((), Commit::new()));
@@ -245,13 +245,6 @@ impl Orchestrator {
     })
   }
 
-  fn automation(state: &State, id: AutomationId) -> Result<&Automation> {
-    state
-      .automations()
-      .get(&id)
-      .context(error::AutomationNotFound { id })
-  }
-
   #[cfg(test)]
   fn burn(&self) {
     if self
@@ -266,11 +259,7 @@ impl Orchestrator {
 
   pub async fn cancel(&self, id: RunId) -> Result {
     let run = self.decide(|state| {
-      let run = state
-        .runs()
-        .get(&id)
-        .cloned()
-        .context(error::RunNotFound { id })?;
+      let run = state.run(id)?.clone();
 
       let commit = match run.state {
         RunState::Cancelled
@@ -322,10 +311,7 @@ impl Orchestrator {
     let tasks = {
       let state = self.0.state.borrow();
 
-      ensure! {
-        state.tasks().contains_key(&id),
-        error::TaskNotFound { id },
-      }
+      state.task(id)?;
 
       let mut tasks = vec![id];
 
@@ -636,10 +622,7 @@ impl Orchestrator {
     id: ThreadId,
   ) -> Result {
     self.decide(|state| {
-      ensure! {
-        state.threads().contains_key(&id),
-        error::ThreadNotFound { id },
-      }
+      state.thread(id)?;
 
       let effect = Effect::CloseThread { thread: id };
 
@@ -660,10 +643,7 @@ impl Orchestrator {
       .map(str::to_owned);
 
     self.decide(|state| {
-      let Thread { branch, remote, .. } = state
-        .threads()
-        .get(&thread)
-        .context(error::ThreadNotFound { id: thread })?;
+      let Thread { branch, remote, .. } = state.thread(thread)?;
 
       ensure! {
         publish != Publish::PullRequest || remote.is_some(),
@@ -1057,10 +1037,7 @@ impl Orchestrator {
 
   fn defaults(&self, thread: ThreadId, harness: &HarnessName) -> Result {
     self.decide(|state| {
-      let current = state
-        .threads()
-        .get(&thread)
-        .context(error::ThreadNotFound { id: thread })?;
+      let current = state.thread(thread)?;
 
       let events = state
         .settings()
@@ -1098,10 +1075,7 @@ impl Orchestrator {
     self.harness(&harness)?;
 
     self.decide(|state| {
-      let current = state
-        .threads()
-        .get(&parent)
-        .context(error::ThreadNotFound { id: parent })?;
+      let current = state.thread(parent)?;
 
       let running = state
         .tasks()
@@ -2116,7 +2090,7 @@ impl Orchestrator {
     due: Option<Timestamp>,
     now: Timestamp,
   ) -> Result<((ThreadId, RunId), Commit)> {
-    let automation = Self::automation(state, id)?;
+    let automation = state.automation(id)?;
 
     let AutomationSpec {
       harness,
@@ -2243,11 +2217,7 @@ impl Orchestrator {
         .context(error::NothingToFork { id: thread })?,
     };
 
-    let run = state
-      .runs()
-      .get(&id)
-      .filter(|run| run.thread == thread)
-      .context(error::RunNotFound { id })?;
+    let run = state.thread_run(thread, id)?;
 
     ensure!(!run.rewound, error::RunRewound { id });
 
@@ -2368,11 +2338,7 @@ impl Orchestrator {
       self.idle(id).await;
 
       let (worktree, lease) = self.decide(|state| {
-        let worktree = &state
-          .threads()
-          .get(&id)
-          .context(error::ThreadNotFound { id })?
-          .worktree;
+        let worktree = &state.thread(id)?.worktree;
 
         ensure! {
           !state.worktree_busy(id),
@@ -2404,10 +2370,7 @@ impl Orchestrator {
   }
 
   fn lock(state: &State, thread: ThreadId, harness: &HarnessName) -> Result {
-    let current = state
-      .threads()
-      .get(&thread)
-      .context(error::ThreadNotFound { id: thread })?;
+    let current = state.thread(thread)?;
 
     if let Some(locked) = &current.harness
       && locked != harness
@@ -2514,7 +2477,7 @@ impl Orchestrator {
     id: AutomationId,
   ) -> Result<ThreadId> {
     self.decide(|state| {
-      let automation = Self::automation(state, id)?;
+      let automation = state.automation(id)?;
 
       if let Some(thread) = state.home(automation) {
         return Ok((thread, Commit::new()));
@@ -2595,7 +2558,7 @@ impl Orchestrator {
     }
 
     self.decide(|state| {
-      let next = Self::upcoming(&Self::automation(state, id)?.spec.schedule)?;
+      let next = Self::upcoming(&state.automation(id)?.spec.schedule)?;
 
       Ok((
         (),
@@ -2761,14 +2724,7 @@ impl Orchestrator {
   }
 
   fn project(&self, id: ProjectId) -> Result<Project> {
-    self
-      .0
-      .state
-      .borrow()
-      .projects()
-      .get(&id)
-      .cloned()
-      .context(error::ProjectNotFound { id })
+    Ok(self.0.state.borrow().project(id)?.clone())
   }
 
   fn prompts(&self, id: ThreadId) -> String {
@@ -3250,12 +3206,7 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
   ) -> Result<Commit> {
-    let base = state
-      .threads()
-      .get(&thread)
-      .context(error::ThreadNotFound { id: thread })?
-      .base
-      .clone();
+    let base = state.thread(thread)?.base.clone();
 
     Ok(Commit {
       enqueue: vec![Self::enqueue(
@@ -3417,10 +3368,7 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
   ) -> Result<Commit> {
-    let current = state
-      .threads()
-      .get(&thread)
-      .context(error::ThreadNotFound { id: thread })?;
+    let current = state.thread(thread)?;
 
     ensure!(current.paused(), error::QueueNotPaused { id: thread });
 
@@ -3458,10 +3406,7 @@ impl Orchestrator {
 
     self
       .decide(|state| {
-        let target = state
-          .runs()
-          .get(&run)
-          .context(error::RunNotFound { id: run })?;
+        let target = state.run(run)?;
 
         ensure!(!target.rewound, error::RunRewound { id: run });
 
@@ -4121,7 +4066,7 @@ impl Orchestrator {
 
   pub async fn stop(&self, id: RunId) -> Result {
     self.decide(|state| {
-      let run = state.runs().get(&id).context(error::RunNotFound { id })?;
+      let run = state.run(id)?;
 
       ensure! {
         run.state == RunState::Running,
@@ -4468,14 +4413,7 @@ impl Orchestrator {
   }
 
   fn thread(&self, id: ThreadId) -> Result<Thread> {
-    self
-      .0
-      .state
-      .borrow()
-      .threads()
-      .get(&id)
-      .cloned()
-      .context(error::ThreadNotFound { id })
+    Ok(self.0.state.borrow().thread(id)?.clone())
   }
 
   fn thread_created(
@@ -4612,15 +4550,9 @@ impl Orchestrator {
     let (harness, generation) = {
       let state = self.0.state.borrow();
 
-      let thread = state
-        .threads()
-        .get(&id)
-        .context(error::ThreadNotFound { id })?;
+      let thread = state.thread(id)?;
 
-      let run = state
-        .runs()
-        .get(&run)
-        .context(error::RunNotFound { id: run })?;
+      let run = state.run(run)?;
 
       let project = Some(thread.project);
 
@@ -4669,7 +4601,7 @@ impl Orchestrator {
   fn turn(&self, thread: ThreadId, id: RunId) -> Result<(String, String)> {
     let state = self.0.state.borrow();
 
-    let run = state.runs().get(&id).context(error::RunNotFound { id })?;
+    let run = state.run(id)?;
 
     ensure! {
       run.thread == thread,
@@ -4724,7 +4656,7 @@ impl Orchestrator {
     spec: AutomationSpec,
   ) -> Result {
     self.decide(|state| {
-      let automation = Self::automation(state, id)?;
+      let automation = state.automation(id)?;
 
       self.admit(state, &spec, state.home(automation))?;
 
@@ -4782,15 +4714,7 @@ impl Orchestrator {
         waiting.swap_remove(index);
       }
 
-      self
-        .0
-        .state
-        .borrow()
-        .tasks()
-        .get(&id)
-        .context(error::TaskNotFound { id })?
-        .outcome
-        .is_some()
+      self.0.state.borrow().task(id)?.outcome.is_some()
     };
 
     if finished {

@@ -13,11 +13,6 @@ pub enum Error {
     attachment: Attachment,
     backtrace: Option<Backtrace>,
   },
-  #[snafu(display("automation `{id}` not found"))]
-  AutomationNotFound {
-    backtrace: Option<Backtrace>,
-    id: AutomationId,
-  },
   #[snafu(display("no branch or commit named `{base}`"))]
   BaseNotFound {
     backtrace: Option<Backtrace>,
@@ -203,11 +198,6 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ProjectId,
   },
-  #[snafu(display("project `{id}` not found"))]
-  ProjectNotFound {
-    backtrace: Option<Backtrace>,
-    id: ProjectId,
-  },
   #[snafu(display("prompt is empty"))]
   PromptEmpty { backtrace: Option<Backtrace> },
   #[snafu(transparent)]
@@ -309,11 +299,6 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: RunId,
   },
-  #[snafu(display("run `{id}` not found"))]
-  RunNotFound {
-    backtrace: Option<Backtrace>,
-    id: RunId,
-  },
   #[snafu(display("run `{id}` is not running"))]
   RunNotRunning {
     backtrace: Option<Backtrace>,
@@ -401,18 +386,8 @@ pub enum Error {
     harness: HarnessName,
     run: RunId,
   },
-  #[snafu(display("task `{id}` not found"))]
-  TaskNotFound {
-    backtrace: Option<Backtrace>,
-    id: TaskId,
-  },
   #[snafu(display("thread `{id}` has not started a session yet"))]
   ThreadNoHarness {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
-  },
-  #[snafu(display("thread `{id}` not found"))]
-  ThreadNotFound {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },

@@ -141,7 +141,7 @@ impl Threads {
       Action::Watch(watch) => return watch.run(remote).await,
     };
 
-    remote.thread(thread)?;
+    remote.state.thread(thread)?;
 
     remote.client.run(command).await?;
 

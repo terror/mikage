@@ -9,7 +9,7 @@ pub(crate) struct Cancel {
 
 impl Cancel {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.thread(self.thread)?;
+    remote.state.thread(self.thread)?;
 
     let run = match self.run {
       Some(run) => run,

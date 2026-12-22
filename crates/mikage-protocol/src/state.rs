@@ -41,7 +41,7 @@ impl State {
     &mut self,
     id: ThreadId,
   ) -> Result<&mut Thread, StateError> {
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     ensure! {
       thread.worktree_state.pending()
@@ -315,7 +315,7 @@ impl State {
 
     let thread = self.running_session(session)?.thread;
 
-    if let ThreadState::Open(open) = &mut self.thread(thread)?.state {
+    if let ThreadState::Open(open) = &mut self.thread_mut(thread)?.state {
       open.snoozed = None;
     }
 
@@ -374,13 +374,13 @@ impl State {
     self.approvals.all()
   }
 
-  fn automation(
-    &mut self,
+  pub fn automation(
+    &self,
     id: AutomationId,
-  ) -> Result<&mut Automation, StateError> {
+  ) -> Result<&Automation, StateError> {
     self
       .automations
-      .get_mut(&id)
+      .get(&id)
       .context(state_error::AutomationNotFound { id })
   }
 
@@ -426,8 +426,18 @@ impl State {
     Ok(())
   }
 
+  fn automation_mut(
+    &mut self,
+    id: AutomationId,
+  ) -> Result<&mut Automation, StateError> {
+    self
+      .automations
+      .get_mut(&id)
+      .context(state_error::AutomationNotFound { id })
+  }
+
   fn automation_paused(&mut self, id: AutomationId) -> Result<(), StateError> {
-    let automation = self.automation(id)?;
+    let automation = self.automation_mut(id)?;
 
     ensure! {
       !automation.paused,
@@ -446,7 +456,7 @@ impl State {
     id: AutomationId,
     next: Option<Timestamp>,
   ) -> Result<(), StateError> {
-    let automation = self.automation(id)?;
+    let automation = self.automation_mut(id)?;
 
     ensure! {
       automation.paused,
@@ -466,7 +476,7 @@ impl State {
     next: Option<Timestamp>,
     reason: &str,
   ) -> Result<(), StateError> {
-    let automation = self.automation(id)?;
+    let automation = self.automation_mut(id)?;
 
     automation.next = next;
 
@@ -484,7 +494,7 @@ impl State {
 
     self.check_automation_thread(project, thread)?;
 
-    self.automation(id)?.thread = Some(thread);
+    self.automation_mut(id)?.thread = Some(thread);
 
     Ok(())
   }
@@ -498,7 +508,7 @@ impl State {
   ) -> Result<(), StateError> {
     self.thread_run(thread, run)?;
 
-    let automation = self.automation(id)?;
+    let automation = self.automation_mut(id)?;
 
     automation.next = next;
 
@@ -519,7 +529,7 @@ impl State {
 
     self.check_automation(id, spec)?;
 
-    let automation = self.automation(id)?;
+    let automation = self.automation_mut(id)?;
 
     automation.next = next;
 
@@ -577,10 +587,7 @@ impl State {
       state_error::AutomationPromptEmpty { id },
     }
 
-    ensure! {
-      self.projects.contains_key(&spec.project),
-      state_error::ProjectNotFound { id: spec.project },
-    }
+    self.project(spec.project)?;
 
     Ok(())
   }
@@ -645,7 +652,7 @@ impl State {
   }
 
   fn committing(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     ensure! {
       matches!(thread.commit, Some(CommitState::Committing { .. })),
@@ -795,14 +802,14 @@ impl State {
   }
 
   fn open(&mut self, id: ThreadId) -> Result<&mut Open, StateError> {
-    match &mut self.thread(id)?.state {
+    match &mut self.thread_mut(id)?.state {
       ThreadState::Closed => state_error::ThreadClosed { id }.fail(),
       ThreadState::Open(open) => Ok(open),
     }
   }
 
   fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     ensure! {
       thread.is_open(),
@@ -847,6 +854,13 @@ impl State {
     self.approvals.pending()
   }
 
+  pub fn project(&self, id: ProjectId) -> Result<&Project, StateError> {
+    self
+      .projects
+      .get(&id)
+      .context(state_error::ProjectNotFound { id })
+  }
+
   fn project_created(
     &mut self,
     id: ProjectId,
@@ -864,10 +878,7 @@ impl State {
   }
 
   fn project_removed(&mut self, id: ProjectId) -> Result<(), StateError> {
-    ensure! {
-      self.projects.contains_key(&id),
-      state_error::ProjectNotFound { id },
-    }
+    self.project(id)?;
 
     ensure! {
       !self.threads.values().any(|thread| thread.project == id)
@@ -894,7 +905,7 @@ impl State {
     pull_request: &PullRequest,
     thread: ThreadId,
   ) -> Result<(), StateError> {
-    self.thread(thread)?.pull_request = Some(pull_request.clone());
+    self.thread_mut(thread)?.pull_request = Some(pull_request.clone());
 
     Ok(())
   }
@@ -931,7 +942,7 @@ impl State {
   }
 
   fn queued_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
-    let run = self.run(id)?;
+    let run = self.run_mut(id)?;
 
     ensure! {
       run.state == RunState::Queued,
@@ -969,10 +980,10 @@ impl State {
     &self.quotas
   }
 
-  fn run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
+  pub fn run(&self, id: RunId) -> Result<&Run, StateError> {
     self
-      .runs
-      .get_mut(id)
+      .runs()
+      .get(&id)
       .context(state_error::RunNotFound { id })
   }
 
@@ -1040,7 +1051,7 @@ impl State {
     message: &str,
     transcript: &Transcript,
   ) -> Result<(), StateError> {
-    let run = self.run(id)?;
+    let run = self.run_mut(id)?;
 
     ensure! {
       run.state.is_active(),
@@ -1060,6 +1071,13 @@ impl State {
     );
 
     Ok(())
+  }
+
+  fn run_mut(&mut self, id: RunId) -> Result<&mut Run, StateError> {
+    self
+      .runs
+      .get_mut(id)
+      .context(state_error::RunNotFound { id })
   }
 
   fn run_queued(
@@ -1138,7 +1156,7 @@ impl State {
   }
 
   fn running_run(&mut self, id: RunId) -> Result<&mut Run, StateError> {
-    let run = self.run(id)?;
+    let run = self.run_mut(id)?;
 
     ensure! {
       run.state == RunState::Running,
@@ -1315,10 +1333,7 @@ impl State {
     value: Option<&SettingValue>,
   ) -> Result<(), StateError> {
     if let Scope::Project(project) = scope {
-      ensure! {
-        self.projects.contains_key(&project),
-        state_error::ProjectNotFound { id: project },
-      }
+      self.project(project)?;
     }
 
     self.settings.change(scope, key, value)?;
@@ -1358,7 +1373,7 @@ impl State {
     id: RunId,
     summary: &str,
   ) -> Result<(), StateError> {
-    let run = self.run(id)?;
+    let run = self.run_mut(id)?;
 
     ensure! {
       !summary.trim().is_empty() && summary.chars().count() <= Run::SUMMARY_LEN,
@@ -1378,15 +1393,15 @@ impl State {
     Ok(())
   }
 
-  fn task(&mut self, id: TaskId) -> Result<&mut Task, StateError> {
+  pub fn task(&self, id: TaskId) -> Result<&Task, StateError> {
     self
       .tasks
-      .get_mut(&id)
+      .get(&id)
       .context(state_error::TaskNotFound { id })
   }
 
   fn task_acknowledged(&mut self, id: TaskId) -> Result<(), StateError> {
-    self.task(id)?.acknowledged = true;
+    self.task_mut(id)?.acknowledged = true;
 
     Ok(())
   }
@@ -1434,7 +1449,7 @@ impl State {
     outcome: &TaskOutcome,
     wake: Option<RunId>,
   ) -> Result<(), StateError> {
-    let task = self.task(id)?;
+    let task = self.task_mut(id)?;
 
     ensure! {
       task.outcome.is_none(),
@@ -1448,7 +1463,13 @@ impl State {
     Ok(())
   }
 
-  #[must_use]
+  fn task_mut(&mut self, id: TaskId) -> Result<&mut Task, StateError> {
+    self
+      .tasks
+      .get_mut(&id)
+      .context(state_error::TaskNotFound { id })
+  }
+
   pub fn task_run(&self, task: &Task) -> Option<(RunId, &Run)> {
     self.runs_of(task.child).rfind(|(id, run)| {
       *id == task.run
@@ -1456,21 +1477,22 @@ impl State {
     })
   }
 
+  #[must_use]
   pub fn tasks(&self) -> &BTreeMap<TaskId, Task> {
     &self.tasks
   }
 
-  fn thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+  pub fn thread(&self, id: ThreadId) -> Result<&Thread, StateError> {
     self
       .threads
-      .get_mut(&id)
+      .get(&id)
       .context(state_error::ThreadNotFound { id })
   }
 
   fn thread_archived(&mut self, id: ThreadId) -> Result<(), StateError> {
     self.idle_thread(id)?;
 
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     ensure! {
       !thread.archived,
@@ -1521,10 +1543,7 @@ impl State {
       state_error::ThreadExists { id },
     }
 
-    ensure! {
-      self.projects.contains_key(&project),
-      state_error::ProjectNotFound { id: project },
-    }
+    self.project(project)?;
 
     if let Some(parent) = parent {
       self.open_thread(parent)?;
@@ -1622,7 +1641,7 @@ impl State {
     id: ThreadId,
     run: RunId,
   ) -> Result<(), StateError> {
-    let target = self.run(run)?;
+    let target = self.run_mut(run)?;
 
     ensure! {
       !target.state.is_active(),
@@ -1651,7 +1670,7 @@ impl State {
       config, harness, ..
     } = self.threads[&source].clone();
 
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     thread.config = config;
 
@@ -1663,6 +1682,13 @@ impl State {
     thread.harness = harness;
 
     Ok(())
+  }
+
+  fn thread_mut(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
+    self
+      .threads
+      .get_mut(&id)
+      .context(state_error::ThreadNotFound { id })
   }
 
   fn thread_pinned(&mut self, id: ThreadId) -> Result<(), StateError> {
@@ -1688,7 +1714,7 @@ impl State {
       state_error::ThreadTitleEmpty { id },
     }
 
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     thread.renamed = true;
 
@@ -1698,7 +1724,7 @@ impl State {
   }
 
   fn thread_reopened(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     ensure! {
       thread.state == ThreadState::Closed,
@@ -1744,7 +1770,7 @@ impl State {
     Ok(())
   }
 
-  fn thread_run(
+  pub fn thread_run(
     &self,
     thread: ThreadId,
     run: RunId,
@@ -1776,7 +1802,7 @@ impl State {
       state_error::ThreadTitleEmpty { id },
     }
 
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     ensure! {
       !thread.renamed,
@@ -1789,7 +1815,7 @@ impl State {
   }
 
   fn thread_unarchived(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.thread(id)?;
+    let thread = self.thread_mut(id)?;
 
     ensure! {
       thread.archived,
@@ -1802,7 +1828,7 @@ impl State {
   }
 
   fn thread_unpinned(&mut self, id: ThreadId) -> Result<(), StateError> {
-    match &mut self.thread(id)?.state {
+    match &mut self.thread_mut(id)?.state {
       ThreadState::Open(open) if open.pinned => open.pinned = false,
       ThreadState::Closed | ThreadState::Open(_) => {
         return state_error::ThreadNotPinned { id }.fail();
@@ -1824,14 +1850,14 @@ impl State {
     if viewed.and_then(|viewed| self.runs.position(thread, viewed))
       < self.runs.position(thread, run)
     {
-      self.thread(thread)?.viewed = Some(run);
+      self.thread_mut(thread)?.viewed = Some(run);
     }
 
     Ok(())
   }
 
   fn thread_woke(&mut self, id: ThreadId) -> Result<(), StateError> {
-    match &mut self.thread(id)?.state {
+    match &mut self.thread_mut(id)?.state {
       ThreadState::Open(open) if open.snoozed.is_some() => open.snoozed = None,
       ThreadState::Closed | ThreadState::Open(_) => {
         return state_error::ThreadNotSnoozed { id }.fail();
