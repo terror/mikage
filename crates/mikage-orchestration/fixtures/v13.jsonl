@@ -19,7 +19,11 @@
 {"type":"worktree-committed","commit":"foo","pushed":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"pull-request-opened","pull_request":{"number":1,"title":"foo","url":"bar"},"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-committing","pr":true,"push":true,"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"worktree-commit-phase","phase":"generating","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"worktree-commit-phase","phase":"committing","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-phase","phase":"pushing","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"worktree-commit-phase","phase":"describing","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"worktree-commit-phase","phase":"opening","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-commit-failed","commit":"foo","message":"bar","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-started","capabilities":["audio-prompts","configure","embedded-context","image-prompts","list-sessions","load-session","mcp-http","mcp-sse","steer"],"harness":"foo","id":"00000000-0000-0000-0000-000000000001","native":"bar","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"session-commands","commands":[{"description":"foo","hint":"bar","name":"baz"}],"id":"00000000-0000-0000-0000-000000000001"}
