@@ -141,9 +141,7 @@ impl TypedTool for ListThreads {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{
-      Capabilities, Event, ProjectId, RunId, SessionId, StopReason,
-    },
+    mikage_protocol::{Event, History, ProjectId},
   };
 
   #[test]
@@ -249,71 +247,22 @@ mod tests {
 
   #[test]
   fn rewound() {
-    let (project, thread, session) = (
-      ProjectId::generate(),
-      ThreadId::generate(),
-      SessionId::generate(),
-    );
-
-    let [kept, failed] = [RunId::generate(), RunId::generate()];
-
-    let message = |text: &str| vec![Item::Message { text: text.into() }].into();
-
-    let mut state = State::default();
-
-    for event in [
-      Event::ProjectCreated {
-        id: project,
-        name: "foo".into(),
-        root: "/foo".into(),
-      },
-      Event::ThreadCreated {
-        id: thread,
-        parent: None,
-        pending: false,
-        project,
-        title: "foo".into(),
-        worktree: "/foo".into(),
-      },
-      Event::SessionStarted {
-        capabilities: Capabilities::default(),
-        harness: "foo".parse().unwrap(),
-        id: session,
-        native: None,
-        thread,
-      },
-      Event::RunStarted {
-        id: kept,
-        prompt: "foo".into(),
-        session,
-      },
-      Event::RunCompleted {
-        id: kept,
-        stop_reason: StopReason::EndTurn,
-        transcript: message("bar"),
-      },
-      Event::RunStarted {
-        id: failed,
-        prompt: "foo".into(),
-        session,
-      },
-      Event::RunFailed {
-        id: failed,
-        message: "foo".into(),
-        transcript: message("baz"),
-      },
-      Event::ThreadRewound {
-        run: failed,
-        thread,
-      },
-    ] {
-      state.apply(&event).unwrap();
-    }
+    let history = History::default()
+      .thread("foo")
+      .session()
+      .runs("foo")
+      .completes("bar")
+      .runs("foo")
+      .fails("foo", "baz")
+      .event(|history| Event::ThreadRewound {
+        run: history.run,
+        thread: history.thread,
+      });
 
     assert_eq!(
       ListThreads::list(
-        &state,
-        &caller(project, thread),
+        history.state(),
+        &caller(history.project, history.thread),
         &Arguments {
           limit: 25,
           scope: Scope::Project,
@@ -327,7 +276,7 @@ mod tests {
         parent_thread_id: None,
         status: Status::Idle,
         task_id: None,
-        thread_id: thread.to_string(),
+        thread_id: history.thread.to_string(),
         title: "foo".into(),
       }],
     );

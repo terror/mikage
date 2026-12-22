@@ -23,6 +23,9 @@ use {
 
 use self::{approvals::Approvals, runs::Runs};
 
+#[cfg(any(test, feature = "fixture"))]
+pub use self::history::History;
+
 pub use self::{
   access::Access, agent_event::AgentEvent, approval::Approval,
   approval_id::ApprovalId, approval_option::ApprovalOption,
@@ -125,6 +128,8 @@ mod harness_info;
 mod harness_name;
 mod harness_name_error;
 mod hello;
+#[cfg(any(test, feature = "fixture"))]
+mod history;
 mod item;
 mod job;
 mod job_kind;
