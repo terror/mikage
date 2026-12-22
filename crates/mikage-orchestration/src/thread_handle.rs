@@ -57,6 +57,32 @@ impl<'a> ThreadHandle<'a> {
     }
   }
 
+  pub async fn delegate(
+    self,
+    prompt: &str,
+  ) -> Result<(TaskId, Self, RunHandle<'a>)> {
+    let response = self
+      .fixture
+      .orchestrator
+      .execute(
+        None,
+        Command::Delegate {
+          harness: "foo".parse().unwrap(),
+          parent: self.id,
+          prompt: prompt.into(),
+          title: "baz".into(),
+          workspace: Workspace::Shared,
+        },
+      )
+      .await?;
+
+    let Response::Delegated { run, task, thread } = response else {
+      unreachable!()
+    };
+
+    Ok((task, self.fixture.handle(thread), self.fixture.run(run)))
+  }
+
   pub(crate) fn new(fixture: &'a Fixture, id: ThreadId) -> Self {
     Self { fixture, id }
   }
