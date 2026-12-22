@@ -226,10 +226,7 @@ impl Orchestrator {
   }
 
   fn append(&self, event: Event) -> Result {
-    self.commit(Commit {
-      events: vec![event],
-      ..Commit::default()
-    })
+    self.decide(|_| Ok(((), Commit::new().event(event))))
   }
 
   pub fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
@@ -296,15 +293,8 @@ impl Orchestrator {
   }
 
   fn cancel_queued(&self, thread: ThreadId) -> Result {
-    let events = Self::cancel_queue(&self.0.state.borrow(), thread);
-
-    if events.is_empty() {
-      return Ok(());
-    }
-
-    self.commit(Commit {
-      events,
-      ..Commit::default()
+    self.decide(|state| {
+      Ok(((), Commit::new().events(Self::cancel_queue(state, thread))))
     })
   }
 
@@ -543,7 +533,7 @@ impl Orchestrator {
 
     let id = CleanupId::generate();
 
-    self.commit(Commit {
+    let commit = Commit {
       enqueue: threads
         .iter()
         .map(|(thread, path)| {
@@ -562,10 +552,10 @@ impl Orchestrator {
         id,
         threads: threads.into_iter().map(|(thread, _)| thread).collect(),
       }],
-      ..Commit::default()
-    })?;
+      ..Commit::new()
+    };
 
-    Ok(Some(id))
+    self.decide(|_| Ok((Some(id), commit)))
   }
 
   pub async fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
@@ -613,19 +603,16 @@ impl Orchestrator {
     command: CommandId,
     id: ThreadId,
   ) -> Result {
-    self.thread(id)?;
+    self.decide(|state| {
+      ensure! {
+        state.threads().contains_key(&id),
+        error::ThreadNotFound { id },
+      }
 
-    self.commit(Commit {
-      enqueue: vec![Self::enqueue(
-        command,
-        &Effect::CloseThread { thread: id },
-      )],
-      ..Commit::default()
+      let effect = Effect::CloseThread { thread: id };
+
+      Ok(((), Commit::new().enqueue(command, id, &effect)))
     })
-  }
-
-  fn commit(&self, commit: Commit) -> Result {
-    self.decide(|_| Ok(((), commit)))
   }
 
   pub fn commit_changes(
@@ -635,44 +622,49 @@ impl Orchestrator {
     message: Option<&str>,
     publish: Publish,
   ) -> Result {
-    let Thread { branch, remote, .. } = self.thread(thread)?;
-
-    ensure! {
-      publish != Publish::PullRequest || remote.is_some(),
-      error::PullRequestNoRemote { id: thread },
-    }
-
-    ensure! {
-      publish != Publish::PullRequest || branch.is_some(),
-      error::PullRequestDetached { id: thread },
-    }
-
-    ensure! {
-      publish == Publish::Commit || remote.is_some(),
-      error::NoRemote { id: thread },
-    }
-
     let message = message
       .map(str::trim)
       .filter(|message| !message.is_empty())
       .map(str::to_owned);
 
-    self.commit(Commit {
-      enqueue: vec![Self::enqueue(
-        command,
-        &Effect::Commit {
-          message: message.clone(),
-          publish,
-          thread,
-        },
-      )],
-      events: vec![Event::WorktreeCommitting {
-        message,
+    self.decide(|state| {
+      let Thread { branch, remote, .. } = state
+        .threads()
+        .get(&thread)
+        .context(error::ThreadNotFound { id: thread })?;
+
+      ensure! {
+        publish != Publish::PullRequest || remote.is_some(),
+        error::PullRequestNoRemote { id: thread },
+      }
+
+      ensure! {
+        publish != Publish::PullRequest || branch.is_some(),
+        error::PullRequestDetached { id: thread },
+      }
+
+      ensure! {
+        publish == Publish::Commit || remote.is_some(),
+        error::NoRemote { id: thread },
+      }
+
+      let effect = Effect::Commit {
+        message: message.clone(),
         publish,
         thread,
-      }],
-      receipt: Some(Receipt::new(command, &Response::Done)),
-      ..Commit::default()
+      };
+
+      Ok((
+        (),
+        Commit::new()
+          .enqueue(command, thread, &effect)
+          .event(Event::WorktreeCommitting {
+            message,
+            publish,
+            thread,
+          })
+          .receipt(command, &Response::Done),
+      ))
     })
   }
 
@@ -889,19 +881,18 @@ impl Orchestrator {
       events.push(Event::from(change));
     }
 
-    if !secrets.is_empty() {
-      let mut state = self.0.state.borrow().clone();
+    self.decide(|state| {
+      if !secrets.is_empty() {
+        let mut state = state.clone();
 
-      for event in &events {
-        state.apply(event)?;
+        for event in &events {
+          state.apply(event)?;
+        }
+
+        self.0.harnesses.set_secrets(secrets)?;
       }
 
-      self.0.harnesses.set_secrets(secrets)?;
-    }
-
-    self.commit(Commit {
-      events,
-      ..Commit::default()
+      Ok(((), Commit::new().events(events)))
     })?;
 
     self.refresh_harnesses(&before);
@@ -952,16 +943,12 @@ impl Orchestrator {
       None => None,
     };
 
-    let (id, mut commit) = self.thread_created(command, project, title, base);
+    let (id, commit) = self.thread_created(command, project, title, base);
 
-    commit.receipt = Some(Receipt::new(
-      command,
-      &Response::ThreadCreated { thread: id },
-    ));
+    let commit =
+      commit.receipt(command, &Response::ThreadCreated { thread: id });
 
-    self.commit(commit)?;
-
-    Ok(id)
+    self.decide(|_| Ok((id, commit)))
   }
 
   fn decide<T>(
@@ -1297,41 +1284,34 @@ impl Orchestrator {
 
     let snapshot = Repository::snapshot(&worktree, &base).await?;
 
-    let events = self
-      .0
-      .state
-      .borrow()
-      .threads()
-      .iter()
-      .filter(|(_, thread)| {
-        thread.worktree == worktree && thread.state == ThreadState::Open
-      })
-      .flat_map(|(id, thread)| {
-        let branched = (thread.branch != branch || thread.remote != remote)
-          .then(|| Event::WorktreeBranched {
-            branch: branch.clone(),
-            remote: remote.clone(),
-            thread: *id,
-          });
+    self.decide(|state| {
+      let events = state
+        .threads()
+        .iter()
+        .filter(|(_, thread)| {
+          thread.worktree == worktree && thread.state == ThreadState::Open
+        })
+        .flat_map(|(id, thread)| {
+          let branched = (thread.branch != branch || thread.remote != remote)
+            .then(|| Event::WorktreeBranched {
+              branch: branch.clone(),
+              remote: remote.clone(),
+              thread: *id,
+            });
 
-        let changed = (thread.changes != snapshot.changes
-          || thread.uncommitted != snapshot.dirty)
-          .then(|| Event::WorktreeChanged {
-            files: snapshot.changes.clone(),
-            thread: *id,
-            uncommitted: snapshot.dirty,
-          });
+          let changed = (thread.changes != snapshot.changes
+            || thread.uncommitted != snapshot.dirty)
+            .then(|| Event::WorktreeChanged {
+              files: snapshot.changes.clone(),
+              thread: *id,
+              uncommitted: snapshot.dirty,
+            });
 
-        branched.into_iter().chain(changed)
-      })
-      .collect::<Vec<Event>>();
+          branched.into_iter().chain(changed)
+        });
 
-    if !events.is_empty() {
-      self.commit(Commit {
-        events,
-        ..Commit::default()
-      })?;
-    }
+      Ok(((), Commit::new().events(events)))
+    })?;
 
     Ok(Some((worktree, base, snapshot)))
   }
@@ -1778,10 +1758,7 @@ impl Orchestrator {
         .add_worktree(id, &thread, thread.base.as_deref(), None)
         .await?;
 
-      self.commit(Commit {
-        events,
-        ..Commit::default()
-      })?;
+      self.decide(|_| Ok(((), Commit::new().events(events))))?;
     }
 
     let thread = self.thread(id)?;
@@ -2124,10 +2101,7 @@ impl Orchestrator {
 
   fn flush(&self, run: RunId) {
     let flushed = self.0.streams.flush(run, |events| {
-      self.commit(Commit {
-        events,
-        ..Commit::default()
-      })
+      self.decide(|_| Ok(((), Commit::new().events(events))))
     });
 
     match flushed {
@@ -2147,26 +2121,7 @@ impl Orchestrator {
   ) -> Result<ThreadId> {
     let source = self.thread(thread)?;
 
-    let (run, checkpoint) = {
-      let state = self.0.state.borrow();
-
-      let run = match run {
-        Some(run) => run,
-        None => state
-          .forkable(thread)
-          .context(error::NothingToFork { id: thread })?,
-      };
-
-      let target = state
-        .runs()
-        .get(&run)
-        .filter(|candidate| candidate.thread == thread)
-        .context(error::RunNotFound { id: run })?;
-
-      ensure!(!target.rewound, error::RunRewound { id: run });
-
-      (run, target.end.clone())
-    };
+    let (run, checkpoint) = Self::forking(&self.0.state.borrow(), thread, run)?;
 
     let base = match &checkpoint {
       Some(checkpoint) => {
@@ -2180,34 +2135,54 @@ impl Orchestrator {
 
     let id = ThreadId::generate();
 
-    self.commit(Commit {
-      enqueue: vec![Self::enqueue(
-        command,
-        &Effect::AddWorktree {
-          base: Some(base),
-          checkpoint,
-          thread: id,
-        },
-      )],
-      events: vec![
-        Event::ThreadCreated {
-          id,
-          parent: None,
-          pending: true,
-          project: source.project,
-          title: format!("{} fork", source.title),
-          worktree: self.0.worktrees.path(id),
-        },
-        Event::ThreadForked { id, run },
-      ],
-      receipt: Some(Receipt::new(
-        command,
-        &Response::ThreadCreated { thread: id },
-      )),
-      ..Commit::default()
-    })?;
+    self.decide(|state| {
+      Self::forking(state, thread, Some(run))?;
 
-    Ok(id)
+      let effect = Effect::AddWorktree {
+        base: Some(base),
+        checkpoint,
+        thread: id,
+      };
+
+      Ok((
+        id,
+        Commit::new()
+          .enqueue(command, id, &effect)
+          .event(Event::ThreadCreated {
+            id,
+            parent: None,
+            pending: true,
+            project: source.project,
+            title: format!("{} fork", source.title),
+            worktree: self.0.worktrees.path(id),
+          })
+          .event(Event::ThreadForked { id, run })
+          .receipt(command, &Response::ThreadCreated { thread: id }),
+      ))
+    })
+  }
+
+  fn forking(
+    state: &State,
+    thread: ThreadId,
+    run: Option<RunId>,
+  ) -> Result<(RunId, Option<String>)> {
+    let id = match run {
+      Some(run) => run,
+      None => state
+        .forkable(thread)
+        .context(error::NothingToFork { id: thread })?,
+    };
+
+    let run = state
+      .runs()
+      .get(&id)
+      .filter(|run| run.thread == thread)
+      .context(error::RunNotFound { id })?;
+
+    ensure!(!run.rewound, error::RunRewound { id });
+
+    Ok((id, run.end.clone()))
   }
 
   fn harness(&self, name: &HarnessName) -> Result<Harness> {
@@ -2444,16 +2419,15 @@ impl Orchestrator {
 
     let root = repository.root();
 
-    let existing = self
-      .0
-      .state
-      .borrow()
-      .projects()
-      .iter()
-      .find(|(_, project)| project.root == root)
-      .map(|(id, _)| *id);
+    let existing = |state: &State| {
+      state
+        .projects()
+        .iter()
+        .find(|(_, project)| project.root == root)
+        .map(|(id, _)| *id)
+    };
 
-    if let Some(id) = existing {
+    if let Some(id) = existing(&self.0.state.borrow()) {
       return Ok(id);
     }
 
@@ -2462,15 +2436,22 @@ impl Orchestrator {
       error::RepositoryEmpty { path: root },
     }
 
-    let id = ProjectId::generate();
+    self.decide(|state| {
+      if let Some(id) = existing(state) {
+        return Ok((id, Commit::new()));
+      }
 
-    self.append(Event::ProjectCreated {
-      id,
-      name: root.file_name().unwrap_or(root.as_str()).into(),
-      root: root.into(),
-    })?;
+      let id = ProjectId::generate();
 
-    Ok(id)
+      Ok((
+        id,
+        Commit::new().event(Event::ProjectCreated {
+          id,
+          name: root.file_name().unwrap_or(root.as_str()).into(),
+          root: root.into(),
+        }),
+      ))
+    })
   }
 
   pub async fn open_scratch(&self) -> Result<ProjectId> {
@@ -2482,15 +2463,15 @@ impl Orchestrator {
 
     Repository::init(&root).await?;
 
-    if let Some(id) = self.0.state.borrow().scratch() {
-      return Ok(id);
-    }
+    self.decide(|state| {
+      if let Some(id) = state.scratch() {
+        return Ok((id, Commit::new()));
+      }
 
-    let id = ProjectId::generate();
+      let id = ProjectId::generate();
 
-    self.append(Event::ScratchCreated { id, root })?;
-
-    Ok(id)
+      Ok((id, Commit::new().event(Event::ScratchCreated { id, root })))
+    })
   }
 
   pub fn pause_automation(&self, id: AutomationId, paused: bool) -> Result {
@@ -2805,13 +2786,13 @@ impl Orchestrator {
       return;
     }
 
-    if let Err(error) = self.commit(Commit {
-      enqueue: vec![Self::enqueue(
-        CommandId::generate(),
-        &Effect::Summarize { run: id, thread },
-      )],
-      ..Commit::default()
-    }) {
+    let commit = Commit::new().enqueue(
+      CommandId::generate(),
+      thread,
+      &Effect::Summarize { run: id, thread },
+    );
+
+    if let Err(error) = self.decide(|_| Ok(((), commit))) {
       eprintln!(
         "error: failed to queue summaries of run `{id}`: {}",
         ErrorChain(&error)
@@ -3348,49 +3329,45 @@ impl Orchestrator {
     run: RunId,
     files: bool,
   ) -> Result {
-    let (thread, checkpoint) = {
-      let state = self.0.state.borrow();
-
-      let target = state
-        .runs()
-        .get(&run)
-        .context(error::RunNotFound { id: run })?;
-
-      ensure!(!target.rewound, error::RunRewound { id: run });
-
-      let thread = target.thread;
-
-      ensure! {
-        !files || !state.worktree_busy(thread),
-        error::WorktreeShared { id: thread },
-      }
-
-      let checkpoint = if files {
-        Some(
-          target
-            .checkpoint
-            .clone()
-            .context(error::RunNoCheckpoint { id: run })?,
-        )
-      } else {
-        None
-      };
-
-      (thread, checkpoint)
-    };
-
     let (sender, receiver) = oneshot::channel();
 
     self.0.rewinding.lock().unwrap().insert(command, sender);
 
     self
-      .commit(Commit {
-        enqueue: vec![Self::enqueue(
-          command,
-          &Effect::Rewind { checkpoint, thread },
-        )],
-        events: vec![Event::ThreadRewound { run, thread }],
-        ..Commit::default()
+      .decide(|state| {
+        let target = state
+          .runs()
+          .get(&run)
+          .context(error::RunNotFound { id: run })?;
+
+        ensure!(!target.rewound, error::RunRewound { id: run });
+
+        let thread = target.thread;
+
+        ensure! {
+          !files || !state.worktree_busy(thread),
+          error::WorktreeShared { id: thread },
+        }
+
+        let checkpoint = if files {
+          Some(
+            target
+              .checkpoint
+              .clone()
+              .context(error::RunNoCheckpoint { id: run })?,
+          )
+        } else {
+          None
+        };
+
+        let effect = Effect::Rewind { checkpoint, thread };
+
+        Ok((
+          (),
+          Commit::new()
+            .enqueue(command, thread, &effect)
+            .event(Event::ThreadRewound { run, thread }),
+        ))
       })
       .inspect_err(|_| {
         self.0.rewinding.lock().unwrap().remove(&command);
@@ -3525,22 +3502,17 @@ impl Orchestrator {
   }
 
   fn settle(&self, events: Vec<Event>, settle: Settle) -> Result {
+    let commit = Commit::new().settle(settle);
+
     self
-      .commit(Commit {
-        events,
-        settle: Some(settle.clone()),
-        ..Commit::default()
-      })
+      .decide(|_| Ok(((), commit.clone().events(events))))
       .or_else(|error| {
         eprintln!(
           "error: failed to record an effect's outcome: {}",
           ErrorChain(&error)
         );
 
-        self.commit(Commit {
-          settle: Some(settle),
-          ..Commit::default()
-        })
+        self.decide(|_| Ok(((), commit)))
       })
   }
 
@@ -4247,16 +4219,16 @@ impl Orchestrator {
 
           let finished = Self::finished(run, outcome);
 
-          let queued = self
+          let thread = self
             .0
             .state
             .borrow()
             .runs()
             .get(&next)
             .filter(|run| run.state == RunState::Queued)
-            .map(|run| (run.thread, run.prompt.clone()));
+            .map(|run| run.thread);
 
-          let Some((thread, prompt)) = queued else {
+          let Some(thread) = thread else {
             self.record(&finished);
             continue;
           };
@@ -4268,16 +4240,18 @@ impl Orchestrator {
             );
           }
 
-          let started = self.commit(Commit {
-            events: vec![
-              finished.clone(),
-              Event::RunStarted {
+          let started = self.decide(|state| {
+            let started = state
+              .runs()
+              .get(&next)
+              .filter(|run| run.state == RunState::Queued)
+              .map(|run| Event::RunStarted {
                 id: next,
-                prompt,
+                prompt: run.prompt.clone(),
                 session: id,
-              },
-            ],
-            ..Commit::default()
+              });
+
+            Ok(((), Commit::new().event(finished.clone()).events(started)))
           });
 
           if started.is_err() {
@@ -4660,13 +4634,11 @@ impl Orchestrator {
   }
 
   fn wake(&self, session: SessionId, run: RunId, prompt: String) {
-    let events = {
-      let state = self.0.state.borrow();
-
+    let woken = self.decide(|state| {
       let Some(thread) =
         state.sessions().get(&session).map(|session| session.thread)
       else {
-        return;
+        return Ok(((), Commit::new()));
       };
 
       let checkpoint = state
@@ -4678,28 +4650,27 @@ impl Orchestrator {
           id: run,
         });
 
-      [Event::RunQueued {
-        attachments: Vec::new(),
-        id: run,
-        origin: Origin::Harness,
-        prompt: prompt.clone(),
-        steer: false,
-        thread,
-      }]
-      .into_iter()
-      .chain(checkpoint)
-      .chain([Event::RunStarted {
-        id: run,
-        prompt,
-        session,
-      }])
-      .collect()
-    };
+      Ok((
+        (),
+        Commit::new()
+          .event(Event::RunQueued {
+            attachments: Vec::new(),
+            id: run,
+            origin: Origin::Harness,
+            prompt: prompt.clone(),
+            steer: false,
+            thread,
+          })
+          .events(checkpoint)
+          .event(Event::RunStarted {
+            id: run,
+            prompt,
+            session,
+          }),
+      ))
+    });
 
-    if let Err(error) = self.commit(Commit {
-      events,
-      ..Commit::default()
-    }) {
+    if let Err(error) = woken {
       eprintln!("error: failed to start run `{run}`: {}", ErrorChain(&error));
     }
   }
@@ -7358,27 +7329,24 @@ mod tests {
     );
 
     let [thread, recent] = [ThreadId::generate_at(0), recent].map(|thread| {
-      orchestrator
-        .commit(Commit {
-          enqueue: vec![Orchestrator::enqueue(
-            CommandId::generate(),
-            &Effect::AddWorktree {
-              base: None,
-              checkpoint: None,
-              thread,
-            },
-          )],
-          events: vec![Event::ThreadCreated {
-            id: thread,
-            parent: None,
-            pending: true,
-            project,
-            title: "foo".into(),
-            worktree: fixture.data.join("worktrees").join(thread.to_string()),
-          }],
-          ..Commit::default()
-        })
-        .unwrap();
+      let effect = Effect::AddWorktree {
+        base: None,
+        checkpoint: None,
+        thread,
+      };
+
+      let commit = Commit::new()
+        .enqueue(CommandId::generate(), thread, &effect)
+        .event(Event::ThreadCreated {
+          id: thread,
+          parent: None,
+          pending: true,
+          project,
+          title: "foo".into(),
+          worktree: fixture.data.join("worktrees").join(thread.to_string()),
+        });
+
+      orchestrator.decide(|_| Ok(((), commit))).unwrap();
 
       thread
     });
