@@ -1991,7 +1991,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::queue_summaries`,
   `summarize`
 - `crates/mikage-orchestration/src/orchestrator.rs::summarizable`
-- `crates/mikage-orchestration/src/summarizing.rs::enqueue`, `request`
+- `crates/mikage-orchestration/src/summarizing.rs::enqueue`
 - `crates/mikage-orchestration/src/effect.rs::lane`
 - `crates/mikage-orchestration/src/step_group.rs::action`, `new`
 - `crates/mikage-orchestration/src/summary_prompt.rs::render`
@@ -2167,7 +2167,7 @@ prints ``[failed: `claude-code` is not signed in]``.
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::unauthenticated`
-- `crates/mikage-provider-acp/src/acp.rs::open_unauthenticated`
+- `crates/mikage-provider-acp/src/acp.rs::open_error`
 - `crates/mikage-provider-pi/src/pi.rs::open_unauthenticated`
 - `crates/mikage-ui/src/component/composer.rs::unavailable`
 
