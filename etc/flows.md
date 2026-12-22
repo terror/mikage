@@ -3037,7 +3037,8 @@ Coverage:
 
 Behaviour: `thread_id` is a thread or task id in the caller's project; `runs` (1
 to 20, default 3) and `max_chars` (1000 to 50000, default 12000) bound the
-output. Returns `title`, `status`, `truncated` and the last runs of its
+output; when they run out of room the newest messages are kept first, each
+before its prompt, and `truncated` is set. Returns `title`, `status`, `truncated` and the last runs of its
 conversation (with a fork's inherited runs, `thread.fork`) with `prompt`,
 `status` and assistant `messages`. Fails with `` no thread or task `ID` ``
 outside the project. Reading a finished child acknowledges its task
