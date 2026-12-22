@@ -1188,19 +1188,15 @@ impl Orchestrator {
     self
       .end_threads(
         |_| vec![id],
-        |state, _| Commit {
-          enqueue: if Self::shared(state, id, &thread.worktree) {
-            Vec::new()
-          } else {
-            vec![Self::enqueue(
-              command,
-              &Effect::DeleteWorktree {
-                root: root.clone(),
-                thread: id,
-                worktree: thread.worktree.clone(),
-              },
-            )]
-          },
+        |_, _| Commit {
+          enqueue: vec![Self::enqueue(
+            command,
+            &Effect::DeleteWorktree {
+              root: root.clone(),
+              thread: id,
+              worktree: thread.worktree.clone(),
+            },
+          )],
           events: vec![Event::ThreadDeleted { id }],
           ..Commit::default()
         },
@@ -1553,7 +1549,14 @@ impl Orchestrator {
     }
 
     if let Effect::DeleteWorktree { root, worktree, .. } = effect {
-      self.0.worktrees.delete(id, root, worktree).await?;
+      let repository = Repository::open(root).await?;
+
+      if !Self::shared(&self.0.state.borrow(), id, worktree) {
+        self.0.worktrees.delete(&repository, id, worktree).await?;
+      }
+
+      Worktrees::forget(&repository, id).await?;
+
       return Ok(Vec::new());
     }
 
@@ -1592,9 +1595,14 @@ impl Orchestrator {
           .await
       }
       Effect::RemoveWorktree { .. } => {
-        let root = self.project(thread.project)?.root;
+        let repository =
+          Repository::open(&self.project(thread.project)?.root).await?;
 
-        self.0.worktrees.delete(id, &root, &thread.worktree).await?;
+        self
+          .0
+          .worktrees
+          .delete(&repository, id, &thread.worktree)
+          .await?;
 
         Ok(Vec::new())
       }
@@ -3050,34 +3058,27 @@ impl Orchestrator {
     }
 
     self
-      .end_threads(threads, |state, threads| {
-        let worktrees = threads
+      .end_threads(threads, |state, threads| Commit {
+        enqueue: threads
           .iter()
-          .map(|thread| (state.threads()[thread].worktree.clone(), *thread))
-          .collect::<BTreeMap<Utf8PathBuf, ThreadId>>();
-
-        Commit {
-          enqueue: worktrees
-            .into_iter()
-            .map(|(worktree, thread)| {
-              Self::enqueue(
-                command,
-                &Effect::DeleteWorktree {
-                  root: root.clone(),
-                  thread,
-                  worktree,
-                },
-              )
-            })
-            .collect(),
-          events: threads
-            .iter()
-            .map(|thread| Event::ThreadDeleted { id: *thread })
-            .chain(automations(state))
-            .chain([Event::ProjectRemoved { id }])
-            .collect(),
-          ..Commit::default()
-        }
+          .map(|thread| {
+            Self::enqueue(
+              command,
+              &Effect::DeleteWorktree {
+                root: root.clone(),
+                thread: *thread,
+                worktree: state.threads()[thread].worktree.clone(),
+              },
+            )
+          })
+          .collect(),
+        events: threads
+          .iter()
+          .map(|thread| Event::ThreadDeleted { id: *thread })
+          .chain(automations(state))
+          .chain([Event::ProjectRemoved { id }])
+          .collect(),
+        ..Commit::default()
       })
       .await
   }
@@ -6507,12 +6508,6 @@ mod tests {
         .len()
     };
 
-    assert_eq!(attempts(command), 0);
-
-    let command = CommandId::generate();
-
-    orchestrator.delete_thread(command, shared).await.unwrap();
-
     assert_eq!(attempts(command), 1);
   }
 
@@ -6578,6 +6573,27 @@ mod tests {
     );
 
     assert!(worktree.exists());
+
+    let shared = ThreadId::generate();
+
+    orchestrator
+      .append(Event::ThreadCreated {
+        id: shared,
+        parent: None,
+        pending: false,
+        project,
+        title: "bar".into(),
+        worktree: worktree.clone(),
+      })
+      .unwrap();
+
+    orchestrator.effect(&effect).await.unwrap();
+
+    assert!(worktree.exists());
+
+    orchestrator
+      .append(Event::ThreadDeleted { id: shared })
+      .unwrap();
 
     orchestrator.effect(&effect).await.unwrap();
 
@@ -7483,8 +7499,19 @@ mod tests {
       .await
       .unwrap();
 
+    let kept = references();
+
     orchestrator
       .close_thread(CommandId::generate(), thread)
+      .await
+      .unwrap();
+
+    fixture.wait(|_| !worktree.exists()).await;
+
+    assert_eq!(references(), kept);
+
+    orchestrator
+      .delete_thread(CommandId::generate(), thread)
       .await
       .unwrap();
 
@@ -11208,7 +11235,7 @@ mod tests {
         .attempts(command)
         .unwrap()
         .len(),
-      2,
+      3,
     );
   }
 
