@@ -67,9 +67,8 @@ Check with `bun run format-check`, `bun run lint` and `bun run build` in
 
 ## 4. Land
 
-- Run `just ci`, then open one pull request titled `Release X.Y.Z` with a
-  screenshot of the site notes. Show the user the site notes before merging:
-  the site deploys on merge.
+- Run `just ci`, then open one pull request titled `Release X.Y.Z`. Show the
+  user the site notes before merging: the site deploys on merge.
 
 ## 5. Publish
 
