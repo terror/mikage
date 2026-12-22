@@ -1779,8 +1779,8 @@ impl Orchestrator {
     }
   }
 
-  async fn end_turn(&self, session: SessionId, run: RunId) {
-    self.expire(session);
+  async fn end_turn(&self, run: RunId) {
+    self.expire(run);
 
     self.flush(run);
 
@@ -1963,13 +1963,13 @@ impl Orchestrator {
     result
   }
 
-  fn expire(&self, session: SessionId) {
+  fn expire(&self, run: RunId) {
     let approvals = self
       .0
       .state
       .borrow()
       .pending_approvals()
-      .filter(|(_, approval)| approval.session == session)
+      .filter(|(_, approval)| approval.run == Some(run))
       .map(|(id, _)| id)
       .collect::<Vec<ApprovalId>>();
 
@@ -3051,21 +3051,13 @@ impl Orchestrator {
         transcript: Transcript::default(),
       });
 
-    let approvals =
-      state
-        .pending_approvals()
-        .map(|(id, _)| Event::ApprovalExpired {
-          id,
-          reason: "server restarted".into(),
-        });
-
     let sessions = state
       .sessions()
       .iter()
       .filter(|(_, session)| session.state == SessionState::Running)
       .map(|(id, _)| Event::SessionEnded { id: *id });
 
-    let events = approvals.chain(runs).chain(sessions);
+    let events = runs.chain(sessions);
 
     store.commit(Timestamp::now(), Commit::new().events(events), &state)?;
 
@@ -3633,22 +3625,13 @@ impl Orchestrator {
 
   fn session_over(&self, id: SessionId) -> Result {
     self.decide(|state| {
-      let approvals = state
-        .pending_approvals()
-        .filter(|(_, approval)| approval.session == id)
-        .map(|(approval, _)| Event::ApprovalExpired {
-          id: approval,
-          reason: "session ended".into(),
-        });
-
       let run = state
         .session_run(id)
         .map(|(run, _)| Self::finished(run, TurnOutcome::session_ended()));
 
       Ok((
         (),
-        Commit::new()
-          .events(approvals.chain(run).chain([Event::SessionEnded { id }])),
+        Commit::new().events(run).event(Event::SessionEnded { id }),
       ))
     })
   }
@@ -4400,7 +4383,7 @@ impl Orchestrator {
           }
         }
         ProviderEvent::TurnEnded { outcome, run } => {
-          self.end_turn(id, run).await;
+          self.end_turn(run).await;
 
           self.record(&Self::finished(run, outcome));
         }
@@ -4411,7 +4394,7 @@ impl Orchestrator {
           self.wake(id, run, notice);
         }
         ProviderEvent::TurnSteered { next, outcome, run } => {
-          self.end_turn(id, run).await;
+          self.end_turn(run).await;
 
           let finished = Self::finished(run, outcome);
 

@@ -628,6 +628,57 @@ fn automation() {
 }
 
 #[test]
+fn endings() {
+  #[track_caller]
+  fn case(event: fn(&Ids) -> Event, run: &RunState, reason: &str) {
+    let ids = Ids::new();
+
+    let mut state = State::default();
+
+    for event in
+      ids.session([ids.run_started(), ids.approval_requested(), event(&ids)])
+    {
+      state.apply(&event).unwrap();
+    }
+
+    assert_eq!(state.runs()[&ids.run].state, *run);
+
+    assert_eq!(
+      state.approvals()[&ids.approval].state,
+      ApprovalState::Expired {
+        reason: reason.into(),
+      },
+    );
+
+    state.check().unwrap();
+  }
+
+  case(
+    Ids::run_completed,
+    &RunState::Completed {
+      stop_reason: StopReason::EndTurn,
+    },
+    "turn ended",
+  );
+
+  case(
+    Ids::run_failed,
+    &RunState::Failed {
+      message: "bar".into(),
+    },
+    "bar",
+  );
+
+  case(
+    Ids::session_ended,
+    &RunState::Failed {
+      message: "session ended".into(),
+    },
+    "session ended",
+  );
+}
+
+#[test]
 fn failed_run_keeps_transcript() {
   let ids = Ids::new();
 
@@ -2364,11 +2415,6 @@ fn errors() {
 
   assert_rejected(
     &ids.session([ids.run_started(), other.run_started()]),
-    &format!("session `{session}` has a running run"),
-  );
-
-  assert_rejected(
-    &ids.session([ids.run_started(), ids.session_ended()]),
     &format!("session `{session}` has a running run"),
   );
 

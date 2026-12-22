@@ -2599,6 +2599,8 @@ reason `turn ended`.
 Coverage:
 
 - `tests/restart.rs::restart_mid_approval`
+- `crates/mikage-protocol/src/state/tests.rs::endings` (every ending expires
+  what it owns)
 - `crates/mikage-orchestration/src/orchestrator.rs::expire`
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
 - `crates/mikage-orchestration/src/orchestrator.rs::cancel_declines_approvals`

@@ -21,6 +21,8 @@ pub struct State {
 }
 
 impl State {
+  const SESSION_ENDED: &str = "session ended";
+
   #[must_use]
   pub fn active(&self, thread: ThreadId) -> bool {
     self.runs_of(thread).any(|(_, run)| run.state.is_active())
@@ -690,6 +692,16 @@ impl State {
     Ok(())
   }
 
+  fn end_run(&mut self, id: RunId, state: RunState, reason: &str) {
+    if let Some(run) = self.runs.get_mut(id) {
+      run.state = state;
+    }
+
+    self
+      .approvals
+      .expire(reason, |approval| approval.run == Some(id));
+  }
+
   #[must_use]
   pub fn forkable(&self, thread: ThreadId) -> Option<RunId> {
     self
@@ -992,7 +1004,7 @@ impl State {
       run.transcript.clone_from(transcript);
     }
 
-    run.state = RunState::Completed { stop_reason };
+    self.end_run(id, RunState::Completed { stop_reason }, "turn ended");
 
     Ok(())
   }
@@ -1039,9 +1051,13 @@ impl State {
       run.transcript.clone_from(transcript);
     }
 
-    run.state = RunState::Failed {
-      message: message.into(),
-    };
+    self.end_run(
+      id,
+      RunState::Failed {
+        message: message.into(),
+      },
+      message,
+    );
 
     Ok(())
   }
@@ -1209,7 +1225,23 @@ impl State {
   }
 
   fn session_ended(&mut self, id: SessionId) -> Result<(), StateError> {
-    let session = self.idle_session(id)?;
+    self.running_session(id)?;
+
+    if let Some((run, _)) = self.session_run(id) {
+      self.end_run(
+        run,
+        RunState::Failed {
+          message: Self::SESSION_ENDED.into(),
+        },
+        Self::SESSION_ENDED,
+      );
+    }
+
+    self
+      .approvals
+      .expire(Self::SESSION_ENDED, |approval| approval.session == id);
+
+    let session = self.running_session(id)?;
 
     session.jobs = Vec::new();
 
