@@ -75,96 +75,6 @@ impl Orchestrator {
     self.log().read().running(thread).map(|(id, _)| id)
   }
 
-  async fn add_worktree(
-    &self,
-    id: ThreadId,
-    thread: &Thread,
-    base: Option<&str>,
-    checkpoint: Option<&str>,
-  ) -> Result<Vec<Event>> {
-    let root = self.log().project(thread.project)?.root;
-
-    let repository = Repository::open(&root).await?;
-
-    let parent = match thread.parent {
-      Some(parent) => Some(self.log().thread(parent)?.worktree)
-        .filter(|parent| *parent != thread.worktree),
-      None => None,
-    };
-
-    let branch = thread
-      .branch
-      .clone()
-      .or_else(|| {
-        self
-          .log()
-          .read()
-          .threads()
-          .values()
-          .filter(|other| other.worktree == thread.worktree)
-          .find_map(|other| other.branch.clone())
-      })
-      .unwrap_or_else(|| Worktrees::branch(id));
-
-    let fresh = self
-      .0
-      .worktrees
-      .add(
-        &repository,
-        &branch,
-        &thread.worktree,
-        base,
-        parent.as_deref(),
-      )
-      .await?;
-
-    if let Some(checkpoint) = checkpoint {
-      Repository::restore(&self.0.worktrees.lease(id).await?, checkpoint)
-        .await?;
-    }
-
-    let unprepared =
-      fresh || matches!(thread.worktree_state, WorktreeState::Setup { .. });
-
-    let prepared = if unprepared {
-      self.setup(id, &thread.worktree, &root).await
-    } else {
-      Ok(())
-    };
-
-    if fresh {
-      repository.unlock_worktree(&thread.worktree).await?;
-    }
-
-    if let Err(error) = prepared {
-      return Ok(vec![Event::WorktreeFailed {
-        message: ErrorChain(&error).to_string(),
-        thread: id,
-      }]);
-    }
-
-    let head = Repository::head(&thread.worktree).await?;
-
-    let mut events = vec![Event::WorktreeAdded {
-      base: Some(base.map_or_else(|| head.clone(), Into::into)),
-      branch: Repository::branch(&thread.worktree).await?,
-      remote: repository.remote().await?,
-      thread: id,
-    }];
-
-    if checkpoint.is_some() {
-      let snapshot = Repository::snapshot(&thread.worktree, &head).await?;
-
-      events.push(Event::WorktreeChanged {
-        files: snapshot.changes,
-        thread: id,
-        uncommitted: snapshot.dirty,
-      });
-    }
-
-    Ok(events)
-  }
-
   fn admit(
     &self,
     state: &State,
@@ -1415,7 +1325,9 @@ impl Orchestrator {
         base, checkpoint, ..
       } => {
         self
-          .add_worktree(id, &thread, base.as_deref(), checkpoint.as_deref())
+          .0
+          .worktrees
+          .prepare(id, &thread, base.as_deref(), checkpoint.as_deref())
           .await
       }
       Effect::CleanWorktree { .. } | Effect::DeleteWorktree { .. } => {
@@ -1455,7 +1367,7 @@ impl Orchestrator {
         }
 
         if let Some(checkpoint) = checkpoint {
-          self.ensure_worktree(id).await?;
+          self.0.worktrees.ensure(id).await?;
 
           Repository::restore(&self.0.worktrees.lease(id).await?, checkpoint)
             .await?;
@@ -1569,31 +1481,6 @@ impl Orchestrator {
         ErrorChain(&error)
       );
     }
-  }
-
-  async fn ensure_worktree(&self, id: ThreadId) -> Result<Thread> {
-    let thread = self.log().thread(id)?;
-
-    match thread.worktree_state {
-      WorktreeState::Failed { .. } | WorktreeState::Ready => {}
-      WorktreeState::Adding
-      | WorktreeState::Removed
-      | WorktreeState::Setup { .. } => {
-        let events = self
-          .add_worktree(id, &thread, thread.base.as_deref(), None)
-          .await?;
-
-        self.log().commit(|_| Ok(Commit::new().events(events)))?;
-      }
-    }
-
-    let thread = self.log().thread(id)?;
-
-    if let WorktreeState::Failed { message } = thread.worktree_state {
-      return error::WorktreeFailed { id, message }.fail();
-    }
-
-    Ok(thread)
   }
 
   async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
@@ -3001,32 +2888,6 @@ impl Orchestrator {
     })
   }
 
-  async fn setup(
-    &self,
-    thread: ThreadId,
-    worktree: &Utf8Path,
-    root: &Utf8Path,
-  ) -> Result {
-    let file = ProjectFile::load(worktree).await?;
-
-    for path in file.clone {
-      if let Err(error) = path.clone_into(worktree, root).await {
-        eprintln!("error: {}", ErrorChain(&error));
-      }
-    }
-
-    for command in file.setup {
-      self.log().append(Event::WorktreeSetup {
-        command: command.0.clone(),
-        thread,
-      })?;
-
-      command.run(worktree, root).await?;
-    }
-
-    Ok(())
-  }
-
   fn skipped(
     id: AutomationId,
     automation: &Automation,
@@ -3173,7 +3034,7 @@ impl Orchestrator {
       project,
       worktree,
       ..
-    } = self.ensure_worktree(thread).await?;
+    } = self.0.worktrees.ensure(thread).await?;
 
     Self::lock(&self.log().read(), thread, harness)?;
 
@@ -10019,7 +9880,9 @@ mod tests {
       let thread = orchestrator.log().thread(id).unwrap();
 
       orchestrator
-        .add_worktree(id, &thread, None, None)
+        .0
+        .worktrees
+        .prepare(id, &thread, None, None)
         .await
         .unwrap();
 
