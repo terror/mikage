@@ -83,6 +83,8 @@ mod grant;
 mod handoff;
 mod handoff_turn;
 mod harnesses;
+#[cfg(test)]
+mod interleavings;
 mod lease;
 mod monitor;
 mod notice;
