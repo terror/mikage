@@ -280,13 +280,22 @@ struct Demo {
 }
 
 struct Turn<'a> {
+  attachments: Vec<Attachment>,
   end: Option<(i64, RunState, Vec<Item>)>,
+  origin: Origin,
   prompt: &'a str,
   session: SessionId,
   started: i64,
 }
 
 impl<'a> Turn<'a> {
+  fn attach(self, attachment: Attachment) -> Self {
+    Self {
+      attachments: vec![attachment],
+      ..self
+    }
+  }
+
   fn completed(self, ended: i64, items: Vec<Item>) -> Self {
     self.ended(
       ended,
@@ -306,11 +315,17 @@ impl<'a> Turn<'a> {
 
   fn new(session: SessionId, prompt: &'a str, started: i64) -> Self {
     Self {
+      attachments: Vec::new(),
       end: None,
+      origin: Origin::User,
       prompt,
       session,
       started,
     }
+  }
+
+  fn origin(self, origin: Origin) -> Self {
+    Self { origin, ..self }
   }
 
   fn play(self, s: &mut State, now: i64) -> RunId {
@@ -322,9 +337,9 @@ impl<'a> Turn<'a> {
 
     for event in [
       Event::RunQueued {
-        attachments: Vec::new(),
+        attachments: self.attachments,
         id,
-        origin: Origin::User,
+        origin: self.origin,
         prompt: self.prompt.into(),
         steer: false,
         thread,
@@ -460,32 +475,13 @@ pub(crate) fn attachments(s: &mut State) {
     .parse::<Attachment>()
     .unwrap();
 
-  let id = id_at(unix_ms() - MINUTE);
-
-  let prompt = "Match the hero to this.";
-
-  for event in [
-    Event::RunQueued {
-      attachments: vec![attachment.clone()],
-      id,
-      origin: Origin::User,
-      prompt: prompt.into(),
-      steer: false,
-      thread,
-    },
-    Event::RunStarted {
-      id,
-      prompt: prompt.into(),
-      session,
-    },
-    Event::RunCompleted {
-      id,
-      stop_reason: StopReason::EndTurn,
-      transcript: vec![message("Matched the spacing and colours.")].into(),
-    },
-  ] {
-    apply(s, &event);
-  }
+  Turn::new(session, "Match the hero to this.", MINUTE)
+    .attach(attachment.clone())
+    .completed(
+      20 * SECOND,
+      vec![message("Matched the spacing and colours.")],
+    )
+    .play(s, unix_ms());
 
   s.select(Selection::Thread(thread));
 
@@ -554,55 +550,35 @@ pub(crate) fn automation_thread(s: &mut State) {
 
   let automation = AutomationId::generate();
 
-  let run = id_at(now - MINUTE);
-
-  let events = [
-    Event::AutomationCreated {
+  apply(
+    s,
+    &Event::AutomationCreated {
       id: automation,
       next: spec.schedule.next(Timestamp::from(now), &Utc),
       spec: spec.clone(),
       thread: Some(thread),
     },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: run,
-      origin: Origin::Automation { automation },
-      prompt: spec.prompt.clone(),
-      steer: false,
-      thread,
-    },
-    Event::RunStarted {
-      id: run,
-      prompt: spec.prompt.clone(),
-      session,
-    },
-    Event::RunCompleted {
-      id: run,
-      stop_reason: StopReason::EndTurn,
-      transcript: vec![message(
+  );
+
+  let run = Turn::new(session, &spec.prompt, MINUTE)
+    .origin(Origin::Automation { automation })
+    .completed(
+      30 * SECOND,
+      vec![message(
         "- Lay the app out for phones and size the site's demo for them\n\
          - Glide transcript folds open and shut\n\
          - Set the app icon once the first frame is ready",
-      )]
-      .into(),
-    },
-    Event::AutomationTriggered {
+      )],
+    )
+    .play(s, now);
+
+  apply(
+    s,
+    &Event::AutomationTriggered {
       id: automation,
       next: spec.schedule.next(Timestamp::from(now), &Utc),
       run,
       thread,
-    },
-  ];
-
-  for event in events {
-    apply(s, &event);
-  }
-
-  s.timings.insert(
-    run,
-    Timing {
-      ended: Some(now - 30 * 1000),
-      started: now - MINUTE,
     },
   );
 }
@@ -2259,49 +2235,16 @@ pub(crate) fn tasks(s: &mut State) {
 
   let (done, _, _) = ids[2];
 
-  let wake = id_at(now - 3 * MINUTE);
-
-  apply(
-    s,
-    &Event::RunQueued {
-      attachments: Vec::new(),
-      id: wake,
-      origin: Origin::Task { task: done },
-      prompt: "Task finished.".into(),
-      steer: false,
-      thread: parent,
-    },
-  );
-
-  apply(
-    s,
-    &Event::RunStarted {
-      id: wake,
-      prompt: "Task finished.".into(),
-      session,
-    },
-  );
-
-  apply(
-    s,
-    &Event::RunCompleted {
-      id: wake,
-      stop_reason: StopReason::EndTurn,
-      transcript: vec![message(
+  Turn::new(session, "Task finished.", 3 * MINUTE)
+    .origin(Origin::Task { task: done })
+    .completed(
+      2 * MINUTE + 40 * SECOND,
+      vec![message(
         "That removes the biggest cost. Waiting on the profile before \
          touching the flush path.",
-      )]
-      .into(),
-    },
-  );
-
-  s.timings.insert(
-    wake,
-    Timing {
-      ended: Some(now - 2 * MINUTE - 40 * SECOND),
-      started: now - 3 * MINUTE,
-    },
-  );
+      )],
+    )
+    .play(s, now);
 
   s.select(Selection::Thread(parent));
 }
@@ -3232,48 +3175,23 @@ pub(crate) fn woken(s: &mut State) {
   )
   .play(s, now);
 
-  let id = id_at(now - 4 * MINUTE);
-
-  let notice =
-    "Background command \"Run the full test suite\" completed (exit code 0)";
-
-  for event in [
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id,
-      origin: Origin::Harness,
-      prompt: notice.into(),
-      steer: false,
-      thread,
-    },
-    Event::RunStarted {
-      id,
-      prompt: notice.into(),
-      session,
-    },
-    Event::RunCompleted {
-      id,
-      stop_reason: StopReason::EndTurn,
-      transcript: vec![
-        tool(ToolCallStatus::Completed, "Edit NOTES.md"),
-        message(
-          "The suite passed: 492 tests, none skipped. I added the result to \
-          NOTES.md.",
-        ),
-      ]
-      .into(),
-    },
-  ] {
-    apply(s, &event);
-  }
-
-  s.timings.insert(
-    id,
-    Timing {
-      ended: Some(now - 3 * MINUTE),
-      started: now - 4 * MINUTE,
-    },
-  );
+  Turn::new(
+    session,
+    "Background command \"Run the full test suite\" completed (exit code 0)",
+    4 * MINUTE,
+  )
+  .origin(Origin::Harness)
+  .completed(
+    3 * MINUTE,
+    vec![
+      tool(ToolCallStatus::Completed, "Edit NOTES.md"),
+      message(
+        "The suite passed: 492 tests, none skipped. I added the result to \
+         NOTES.md.",
+      ),
+    ],
+  )
+  .play(s, now);
 }
 
 pub(crate) fn worklog(s: &mut State) {
