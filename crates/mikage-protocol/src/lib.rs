@@ -24,8 +24,9 @@ use {
 use self::{approvals::Approvals, runs::Runs};
 
 pub use self::{
-  agent_event::AgentEvent, approval::Approval, approval_id::ApprovalId,
-  approval_option::ApprovalOption, approval_option_kind::ApprovalOptionKind,
+  access::Access, agent_event::AgentEvent, approval::Approval,
+  approval_id::ApprovalId, approval_option::ApprovalOption,
+  approval_option_kind::ApprovalOptionKind,
   approval_response::ApprovalResponse, approval_state::ApprovalState,
   attachment::Attachment, attachment_error::AttachmentError,
   auth_kind::AuthKind, auth_method::AuthMethod, automation::Automation,
@@ -69,6 +70,7 @@ pub use self::{
 #[macro_use]
 mod macros;
 
+mod access;
 mod agent_event;
 mod approval;
 mod approval_id;

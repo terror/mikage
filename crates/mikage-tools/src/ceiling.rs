@@ -15,7 +15,7 @@ impl Ceiling {
       .or_insert_with(|| self.mode.clone());
 
     ensure! {
-      *mode == self.mode || ConfigOption::within(mode, &self.mode),
+      *mode == self.mode || Access::within(mode, &self.mode),
       tool_error::ModeAboveSession {
         ceiling: self.mode.clone(),
         mode: mode.clone(),

@@ -3,8 +3,8 @@ use {
   mikage_orchestration::Orchestrator,
   mikage_prompts::Template,
   mikage_protocol::{
-    Automation, AutomationId, AutomationSpec, Category, Change, Command,
-    CommandId, ConfigOption, CronError, Exposure, HarnessName, Item, Kind,
+    Access, Automation, AutomationId, AutomationSpec, Category, Change,
+    Command, CommandId, CronError, Exposure, HarnessName, Item, Kind,
     ProjectId, PromptText, Publish, Response, Risk, RunId, RunState, Schedule,
     Scope, ScopeKind, SessionId, SettingKey, SettingKeyError, SettingValue,
     State, TaskId, TaskOutcome, ThreadId, ThreadState, Timestamp,
