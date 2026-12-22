@@ -2023,7 +2023,7 @@ impl State {
     }
 
     thread.commit = Some(CommitState::Committing {
-      phase: CommitPhase::Committing,
+      phase: CommitPhase::Queued,
     });
 
     Ok(())
