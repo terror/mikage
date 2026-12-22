@@ -65,7 +65,7 @@ fn compact_row(
 
   let shelved = Shelf::of(thread) != Some(Shelf::Active);
 
-  let snoozed = thread.snoozed.is_some()
+  let snoozed = thread.snoozed().is_some()
     && !matches!(status, Status::NeedsYou | Status::Working);
 
   let (font, color) = if selected {
@@ -91,7 +91,7 @@ fn compact_row(
       .truncate()
   };
 
-  let open = thread.state != ThreadState::Closed;
+  let open = thread.is_open();
 
   let trailing = row()
     .h(20.0)
@@ -108,7 +108,7 @@ fn compact_row(
 
     let slot = el().size(ICON, ICON).center();
 
-    if thread.pinned {
+    if thread.pinned() {
       slot
         .key(format!("unpin-{id}"))
         .label("Unpin thread")
@@ -301,8 +301,7 @@ fn meta(
 ) -> El {
   let p = theme.palette;
 
-  if let Some(until) =
-    s.model.threads().get(&id).and_then(|thread| thread.snoozed)
+  if let Some(until) = s.model.threads().get(&id).and_then(Thread::snoozed)
     && !matches!(status, Status::NeedsYou | Status::Working)
   {
     return row()
@@ -581,7 +580,7 @@ fn action(
 fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
   let anchor = format!("snooze-{id}");
 
-  let snooze = if thread.snoozed.is_some() {
+  let snooze = if thread.snoozed().is_some() {
     action(
       theme,
       format!("wake-{id}"),
@@ -971,11 +970,11 @@ pub(crate) fn thread_row(
 
   let name = project.map_or("", |project| project.name.as_str());
 
-  let open = thread.state != ThreadState::Closed;
+  let open = thread.is_open();
 
   let meta = meta(s, theme, id, status, now);
 
-  let pin = thread.pinned.then(|| {
+  let pin = thread.pinned().then(|| {
     el()
       .key(format!("unpin-{id}"))
       .size(12.0, 12.0)

@@ -5,7 +5,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     return PopupMenu::new();
   };
 
-  let (pin, rename) = match (place, thread.pinned) {
+  let (pin, rename) = match (place, thread.pinned()) {
     (Place::Header, false) => ("Pin thread", "Rename thread"),
     (Place::Header, true) => ("Unpin thread", "Rename thread"),
     (Place::Sidebar, false) => ("Pin", "Rename…"),
@@ -45,7 +45,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
     );
   }
 
-  let open = thread.state == ThreadState::Open;
+  let open = thread.is_open();
 
   let settle = match (place, open) {
     (Place::Header, false) => ("unsettle", "Un-settle thread"),
@@ -61,7 +61,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
   let menu = first.into_iter().fold(PopupMenu::new(), PopupMenu::item);
 
-  let menu = match (open, thread.snoozed) {
+  let menu = match (open, thread.snoozed()) {
     (false, _) => menu,
     (true, Some(_)) => menu.item(PopupItem::new("wake", wake)),
     (true, None) => menu.submenu(snooze, triage::snooze_menu(unix_ms())),

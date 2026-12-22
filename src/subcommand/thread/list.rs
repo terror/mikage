@@ -43,10 +43,10 @@ impl List {
         (true, _, _) => "running",
         (false, true, _) => "archived",
         (false, false, ThreadState::Closed) => "closed",
-        (false, false, ThreadState::Open) if thread.snoozed.is_some() => {
+        (false, false, ThreadState::Open(open)) if open.snoozed.is_some() => {
           "snoozed"
         }
-        (false, false, ThreadState::Open) => "idle",
+        (false, false, ThreadState::Open(_)) => "idle",
       };
 
       println!("{id}  {status:7}  {}", thread.title);

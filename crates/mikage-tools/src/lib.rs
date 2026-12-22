@@ -7,7 +7,7 @@ use {
     Command, CommandId, CronError, Exposure, HarnessInfo, HarnessName, Item,
     Kind, ProjectId, PromptText, Publish, Response, Risk, RunId, RunState,
     Schedule, Scope, ScopeKind, SessionId, SettingKey, SettingKeyError,
-    SettingValue, State, TaskId, TaskOutcome, ThreadId, ThreadState, Timestamp,
+    SettingValue, State, TaskId, TaskOutcome, ThreadId, Timestamp,
     TimestampError,
   },
   rmcp::{

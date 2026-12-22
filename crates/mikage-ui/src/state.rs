@@ -1929,7 +1929,7 @@ impl State {
       .model
       .threads()
       .get(&thread)
-      .is_some_and(|thread| thread.paused)
+      .is_some_and(Thread::paused)
   }
 
   pub(crate) fn pending(
@@ -2015,11 +2015,7 @@ impl State {
   }
 
   pub(crate) fn pin(&mut self, thread: ThreadId) {
-    let Some(pinned) = self
-      .model
-      .threads()
-      .get(&thread)
-      .map(|thread| thread.pinned)
+    let Some(pinned) = self.model.threads().get(&thread).map(Thread::pinned)
     else {
       return;
     };
@@ -2803,11 +2799,11 @@ impl State {
       .collect::<Vec<ThreadId>>();
 
     if section == Shelf::Snoozed {
-      roots.sort_by_key(|thread| threads[thread].snoozed);
+      roots.sort_by_key(|thread| threads[thread].snoozed());
     } else {
       roots.sort_by_cached_key(|thread| {
         (
-          Reverse(threads[thread].pinned),
+          Reverse(threads[thread].pinned()),
           Reverse(self.active_at(*thread)),
         )
       });
@@ -2828,7 +2824,7 @@ impl State {
     let (pinned, roots) = self
       .roots(Shelf::Active)
       .into_iter()
-      .partition::<Vec<ThreadId>, _>(|root| threads[root].pinned);
+      .partition::<Vec<ThreadId>, _>(|root| threads[root].pinned());
 
     let mut projects = Vec::<(ProjectId, Vec<(ThreadId, Status)>)>::new();
 
@@ -3207,11 +3203,7 @@ impl State {
   }
 
   pub(crate) fn snooze(&mut self, thread: ThreadId, until: Option<Timestamp>) {
-    let Some(previous) = self
-      .model
-      .threads()
-      .get(&thread)
-      .map(|thread| thread.snoozed)
+    let Some(previous) = self.model.threads().get(&thread).map(Thread::snoozed)
     else {
       return;
     };

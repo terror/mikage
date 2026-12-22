@@ -168,7 +168,7 @@ mod tests {
     );
 
     assert_eq!(
-      orchestrator.state().borrow().threads()[&thread].snoozed,
+      orchestrator.state().borrow().threads()[&thread].snoozed(),
       Some("2100-01-01T00:00:00Z".parse().unwrap()),
     );
 
@@ -181,7 +181,7 @@ mod tests {
     .unwrap();
 
     assert_eq!(
-      orchestrator.state().borrow().threads()[&thread].snoozed,
+      orchestrator.state().borrow().threads()[&thread].snoozed(),
       Some(Timestamp::INDEFINITE),
     );
 
@@ -239,17 +239,12 @@ mod tests {
       }),
     );
 
-    assert_eq!(
-      orchestrator.state().borrow().threads()[&caller.thread].state,
-      ThreadState::Open,
-    );
+    assert!(orchestrator.state().borrow().threads()[&caller.thread].is_open());
 
     orchestrator.cancel(run).await.unwrap();
 
     fixture
-      .wait(|state| {
-        state.threads()[&caller.thread].state == ThreadState::Closed
-      })
+      .wait(|state| !state.threads()[&caller.thread].is_open())
       .await;
   }
 }

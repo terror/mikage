@@ -84,7 +84,7 @@ impl Stage {
       .threads()
       .iter()
       .filter(|(_, thread)| {
-        (thread.archived || thread.state == ThreadState::Closed)
+        (thread.archived || !thread.is_open())
           && thread.worktree_state == WorktreeState::Ready
       })
       .map(|(id, thread)| (*id, thread.worktree.clone()))
@@ -467,7 +467,7 @@ impl Stage {
       .model
       .threads()
       .get(&thread)
-      .is_some_and(|thread| thread.paused)
+      .is_some_and(Thread::paused)
   }
 
   fn pin(&mut self, pinned: bool, thread: ThreadId, now: i64) {

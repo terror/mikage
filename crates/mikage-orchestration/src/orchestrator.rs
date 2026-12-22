@@ -1335,9 +1335,7 @@ impl Orchestrator {
       let events = state
         .threads()
         .iter()
-        .filter(|(_, thread)| {
-          thread.worktree == worktree && thread.state == ThreadState::Open
-        })
+        .filter(|(_, thread)| thread.worktree == worktree && thread.is_open())
         .flat_map(|(id, thread)| {
           let branched = (thread.branch != branch || thread.remote != remote)
             .then(|| Event::WorktreeBranched {
@@ -1645,10 +1643,7 @@ impl Orchestrator {
       Effect::CloseThread { .. } => {
         self.idle(id).await;
 
-        if self
-          .thread(id)
-          .is_ok_and(|thread| thread.state == ThreadState::Open)
-        {
+        if self.thread(id).is_ok_and(|thread| thread.is_open()) {
           self.close_thread(CommandId::generate(), id).await?;
         }
 
@@ -1883,12 +1878,14 @@ impl Orchestrator {
 
     let default = repository.default_branch().await?;
 
+    let closed = !thread.is_open();
+
     let branch = thread.branch;
 
     let merged = match &branch {
       Some(branch) if rules.merged => {
         repository.merged(&default, branch).await?
-          && (thread.state == ThreadState::Closed
+          && (closed
             || thread.archived
             || thread.base.as_deref()
               != Some(repository.resolve(branch).await?.as_str()))
@@ -1907,7 +1904,7 @@ impl Orchestrator {
 
     let unchanged = exists
       && rules.unchanged
-      && (thread.state == ThreadState::Closed || thread.archived)
+      && (closed || thread.archived)
       && repository
         .ahead(&default, &Repository::head(path).await?)
         .await?
@@ -2038,9 +2035,7 @@ impl Orchestrator {
       .threads()
       .get(&task.parent)
       .filter(|parent| {
-        !task.acknowledged
-          && !waiting.contains(&id)
-          && parent.state == ThreadState::Open
+        !task.acknowledged && !waiting.contains(&id) && parent.is_open()
       })
       .and_then(|parent| parent.harness.clone());
 
@@ -2851,7 +2846,7 @@ impl Orchestrator {
 
       let user = prompt.origin.is_user();
 
-      let resumed = if user && state.threads()[&thread].paused {
+      let resumed = if user && state.threads()[&thread].paused() {
         Self::resumed(state, command, thread)?
       } else {
         Commit::new()
@@ -3251,11 +3246,7 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
   ) -> Result<Commit> {
-    if state
-      .threads()
-      .get(&thread)
-      .is_some_and(|thread| thread.state == ThreadState::Open)
-    {
+    if state.threads().get(&thread).is_some_and(Thread::is_open) {
       return Ok(Commit::new());
     }
 
@@ -3439,7 +3430,7 @@ impl Orchestrator {
       .get(&thread)
       .context(error::ThreadNotFound { id: thread })?;
 
-    ensure!(current.paused, error::QueueNotPaused { id: thread });
+    ensure!(current.paused(), error::QueueNotPaused { id: thread });
 
     Ok(Commit {
       enqueue: current
@@ -3576,7 +3567,7 @@ impl Orchestrator {
           .values()
           .filter(|automation| !automation.paused)
           .filter_map(|automation| automation.next)
-          .chain(state.threads().values().filter_map(|thread| thread.snoozed))
+          .chain(state.threads().values().filter_map(Thread::snoozed))
           .min()
       };
 
@@ -3705,9 +3696,7 @@ impl Orchestrator {
 
   fn shared(state: &State, thread: ThreadId, worktree: &Utf8Path) -> bool {
     state.threads().iter().any(|(other, open)| {
-      *other != thread
-        && open.state == ThreadState::Open
-        && open.worktree == worktree
+      *other != thread && open.is_open() && open.worktree == worktree
     })
   }
 
@@ -4034,11 +4023,7 @@ impl Orchestrator {
       let first = {
         let state = self.0.state.borrow();
 
-        if state
-          .threads()
-          .get(&thread)
-          .is_some_and(|thread| thread.paused)
-        {
+        if state.threads().get(&thread).is_some_and(Thread::paused) {
           return Vec::new();
         }
 
@@ -4163,7 +4148,7 @@ impl Orchestrator {
       let thread = run.thread;
 
       let pause =
-        !state.queue(thread).is_empty() && !state.threads()[&thread].paused;
+        !state.queue(thread).is_empty() && !state.threads()[&thread].paused();
 
       Ok((
         (),
@@ -4550,7 +4535,7 @@ impl Orchestrator {
       .borrow()
       .threads()
       .iter()
-      .filter(|(_, thread)| thread.snoozed.is_some_and(|until| until <= now))
+      .filter(|(_, thread)| thread.snoozed().is_some_and(|until| until <= now))
       .map(|(id, _)| *id)
       .collect::<Vec<ThreadId>>();
 
@@ -4953,8 +4938,8 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       Capabilities, Cleanup, CommitState, ConfigOption, ConfigValue,
-      ContextWindow, Cost, Exposure, Fork, Quota, QuotaMeter, QuotaPool, Run,
-      Scope, SettingValue, SlashCommand, Support, ThreadState, Tokens,
+      ContextWindow, Cost, Exposure, Fork, Open, Quota, QuotaMeter, QuotaPool,
+      Run, Scope, SettingValue, SlashCommand, Support, ThreadState, Tokens,
       ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Instructions, Versions},
@@ -5257,7 +5242,7 @@ mod tests {
 
     assert_eq!(
       orchestrator.state().borrow().threads()[&thread].state,
-      ThreadState::Open,
+      ThreadState::Open(Open::default()),
     );
 
     orchestrator.cancel(run).await.unwrap();
@@ -6568,7 +6553,7 @@ mod tests {
 
     assert_eq!(
       (reopened.state, &reopened.worktree_state),
-      (ThreadState::Open, &WorktreeState::Ready),
+      (ThreadState::Open(Open::default()), &WorktreeState::Ready),
     );
 
     assert_eq!(
@@ -6654,7 +6639,7 @@ mod tests {
       })
       .await;
 
-    assert_eq!(state.threads()[&thread].state, ThreadState::Open);
+    assert!(state.threads()[&thread].is_open());
 
     assert_eq!(state.threads()[&thread].base, base);
 
@@ -10154,7 +10139,7 @@ mod tests {
       ],
     );
 
-    assert!(state.threads()[&thread].paused);
+    assert!(state.threads()[&thread].paused());
 
     orchestrator.resume(CommandId::generate(), thread).unwrap();
 
@@ -10209,7 +10194,7 @@ mod tests {
 
       orchestrator.stop(run).await.unwrap();
 
-      let paused = orchestrator.state().borrow().threads()[&thread].paused;
+      let paused = orchestrator.state().borrow().threads()[&thread].paused();
 
       let state = fixture
         .wait(|state| state.runs()[&run].state != RunState::Running)
@@ -10246,7 +10231,7 @@ mod tests {
 
     let state = ended(second).await;
 
-    assert!(!state.threads()[&thread].paused);
+    assert!(!state.threads()[&thread].paused());
 
     let third = send("wait").await.unwrap();
 
@@ -10267,7 +10252,7 @@ mod tests {
       }; 3],
     );
 
-    assert!(!state.threads()[&thread].paused);
+    assert!(!state.threads()[&thread].paused());
 
     let sixth = send("wait").await.unwrap();
 
@@ -11521,17 +11506,12 @@ mod tests {
             .clone()
         });
 
-        let Thread {
-          state: open,
-          worktree,
-          worktree_state,
-          ..
-        } = &state.threads()[&thread];
+        let current = &state.threads()[&thread];
 
-        if *open == ThreadState::Open {
+        if current.is_open() {
           assert_eq!(
-            worktree.join("baz").exists(),
-            *worktree_state == WorktreeState::Ready,
+            current.worktree.join("baz").exists(),
+            current.worktree_state == WorktreeState::Ready,
           );
         }
 
@@ -12096,11 +12076,11 @@ mod tests {
 
     assert_eq!(state.threads()[&thread].title, "bar");
 
-    assert!(state.threads()[&thread].pinned);
+    assert!(state.threads()[&thread].pinned());
 
     orchestrator.pin_thread(thread, false).unwrap();
 
-    assert!(!orchestrator.state().borrow().threads()[&thread].pinned);
+    assert!(!orchestrator.state().borrow().threads()[&thread].pinned());
   }
 
   #[tokio::test]
@@ -12129,14 +12109,14 @@ mod tests {
     orchestrator.tick(until - Duration::from_millis(1));
 
     assert_eq!(
-      orchestrator.state().borrow().threads()[&thread].snoozed,
+      orchestrator.state().borrow().threads()[&thread].snoozed(),
       Some(until),
     );
 
     orchestrator.tick(until);
 
     assert_eq!(
-      orchestrator.state().borrow().threads()[&thread].snoozed,
+      orchestrator.state().borrow().threads()[&thread].snoozed(),
       None
     );
 

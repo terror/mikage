@@ -469,13 +469,10 @@ fn apply() {
           fork: None,
           harness: Some("bar".parse().unwrap()),
           parent: None,
-          paused: false,
-          pinned: false,
           project: ids.project,
           pull_request: None,
           remote: None,
           renamed: true,
-          snoozed: None,
           state: ThreadState::Closed,
           title: "qux".into(),
           uncommitted: false,
@@ -775,7 +772,7 @@ fn pause() {
     (Event::QueueResumed { thread: ids.thread }, false),
   ] {
     state.apply(&event).unwrap();
-    assert_eq!(state.threads()[&ids.thread].paused, paused);
+    assert_eq!(state.threads()[&ids.thread].paused(), paused);
   }
 }
 
@@ -789,11 +786,11 @@ fn pin() {
     state.apply(&event).unwrap();
   }
 
-  assert!(state.threads()[&ids.thread].pinned);
+  assert!(state.threads()[&ids.thread].pinned());
 
   state.apply(&ids.thread_closed()).unwrap();
 
-  assert!(!state.threads()[&ids.thread].pinned);
+  assert!(!state.threads()[&ids.thread].pinned());
 }
 
 #[test]
@@ -813,7 +810,7 @@ fn reopen() {
 
   assert_eq!(
     (thread.state, &thread.worktree_state),
-    (ThreadState::Open, &WorktreeState::Adding),
+    (ThreadState::Open(Open::default()), &WorktreeState::Adding),
   );
 }
 
@@ -1601,25 +1598,25 @@ fn triage() {
   assert!(!state.threads()[&ids.thread].archived);
 
   assert_eq!(
-    state.threads()[&ids.thread].snoozed,
+    state.threads()[&ids.thread].snoozed(),
     Some(Timestamp::from(2))
   );
 
   state.apply(&Event::ThreadWoke { id: ids.thread }).unwrap();
 
-  assert_eq!(state.threads()[&ids.thread].snoozed, None);
+  assert_eq!(state.threads()[&ids.thread].snoozed(), None);
 
   for event in [snoozed.clone(), ids.session_started(), ids.run_queued()] {
     state.apply(&event).unwrap();
   }
 
-  assert!(state.threads()[&ids.thread].snoozed.is_some());
+  assert!(state.threads()[&ids.thread].snoozed().is_some());
 
   for event in [ids.run_started(), ids.approval_requested()] {
     state.apply(&event).unwrap();
   }
 
-  assert_eq!(state.threads()[&ids.thread].snoozed, None);
+  assert_eq!(state.threads()[&ids.thread].snoozed(), None);
 
   for event in [
     snoozed,
@@ -1631,7 +1628,7 @@ fn triage() {
     state.apply(&event).unwrap();
   }
 
-  assert_eq!(state.threads()[&ids.thread].snoozed, None);
+  assert_eq!(state.threads()[&ids.thread].snoozed(), None);
 }
 
 #[test]

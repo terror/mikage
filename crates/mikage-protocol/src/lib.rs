@@ -44,17 +44,18 @@ pub use self::{
   file_diff::FileDiff, fork::Fork, harness_info::HarnessInfo,
   harness_name::HarnessName, harness_name_error::HarnessNameError,
   hello::Hello, item::Item, job::Job, job_kind::JobKind, keep::Keep,
-  kind::Kind, machine::Machine, notification::Notification, origin::Origin,
-  pane::Pane, plan_entry::PlanEntry, plan_status::PlanStatus, probe::Probe,
-  probe_status::ProbeStatus, project::Project, project_id::ProjectId,
-  prompt_text::PromptText, prompt_text_error::PromptTextError,
-  publish::Publish, pull_request::PullRequest, quota::Quota,
-  quota_entry::QuotaEntry, quota_meter::QuotaMeter, quota_pool::QuotaPool,
-  quota_state::QuotaState, record::Record, resolved::Resolved,
-  response::Response, risk::Risk, rules::Rules, run::Run, run_id::RunId,
-  run_state::RunState, schedule::Schedule, scope::Scope, scope::ScopeKind,
-  scope_error::ScopeError, server_message::ServerMessage, session::Session,
-  session_id::SessionId, session_state::SessionState, setting_key::SettingKey,
+  kind::Kind, machine::Machine, notification::Notification, open::Open,
+  origin::Origin, pane::Pane, plan_entry::PlanEntry, plan_status::PlanStatus,
+  probe::Probe, probe_status::ProbeStatus, project::Project,
+  project_id::ProjectId, prompt_text::PromptText,
+  prompt_text_error::PromptTextError, publish::Publish,
+  pull_request::PullRequest, quota::Quota, quota_entry::QuotaEntry,
+  quota_meter::QuotaMeter, quota_pool::QuotaPool, quota_state::QuotaState,
+  record::Record, resolved::Resolved, response::Response, risk::Risk,
+  rules::Rules, run::Run, run_id::RunId, run_state::RunState,
+  schedule::Schedule, scope::Scope, scope::ScopeKind, scope_error::ScopeError,
+  server_message::ServerMessage, session::Session, session_id::SessionId,
+  session_state::SessionState, setting_key::SettingKey,
   setting_key::SettingKind, setting_key_error::SettingKeyError,
   setting_value::SettingValue, settings::Settings, skew::Skew,
   slash_command::SlashCommand, state::State, state_error::StateError,
@@ -128,6 +129,7 @@ mod keep;
 mod kind;
 mod machine;
 mod notification;
+mod open;
 mod origin;
 mod pane;
 mod plan_entry;
