@@ -6,8 +6,7 @@ static INSTRUCTIONS: LazyLock<String> =
 #[derive(Debug, Default)]
 pub(crate) struct AutomationDraft {
   pub(crate) choices: Choices,
-  pub(crate) project: Option<ProjectId>,
-  pub(crate) scratch: bool,
+  pub(crate) destination: Destination,
 }
 
 impl AutomationDraft {

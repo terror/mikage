@@ -565,7 +565,9 @@ fn project(s: &State, theme: &Theme) -> Option<El> {
     Some(project) if Some(project) != scratch => {
       (&glyph::FOLDER, s.project_name(project).to_owned(), false)
     }
-    None if !s.automation_draft.scratch => return None,
+    None if s.automation_draft.destination != Destination::Scratch => {
+      return None;
+    }
     _ => (
       &glyph::FOLDER_DASHED,
       mikage_protocol::Project::SCRATCH.to_owned(),
