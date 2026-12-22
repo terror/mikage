@@ -4,12 +4,6 @@ use super::*;
 #[serde(deny_unknown_fields)]
 pub struct Arguments {
   #[schemars(
-    description = "Harness for the runs, such as claude-code, codex or pi. \
-                   Defaults to this thread's harness.",
-    with = "Option<String>"
-  )]
-  harness: Option<HarnessName>,
-  #[schemars(
     description = "Harness options for the thread the automation starts when \
                    this one is closed, such as {\"effort\": \"high\"}. \
                    Defaults to the settings."
@@ -69,7 +63,7 @@ impl TypedTool for CreateAutomation {
         Command::CreateAutomation {
           spec: AutomationSpec {
             config,
-            harness: arguments.harness.unwrap_or(caller.harness),
+            harness: caller.harness,
             project: caller.project,
             prompt: arguments.prompt,
             schedule: arguments.schedule.schedule()?,
