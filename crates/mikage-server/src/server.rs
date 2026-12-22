@@ -89,8 +89,7 @@ mod tests {
     super::*,
     mikage_orchestration::Fixture,
     mikage_protocol::{
-      Command, CommandId, Event, HEARTBEAT, Hello, Record, ThreadState,
-      WorktreeState,
+      Command, Event, HEARTBEAT, Hello, Record, ThreadState, WorktreeState,
     },
     std::assert_matches,
     tokio::{net::TcpStream, runtime::Runtime},
@@ -248,15 +247,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     orchestrator
       .start_session(thread, &"foo".parse().unwrap())
@@ -303,15 +294,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let session = orchestrator
       .start_session(thread, &"foo".parse().unwrap())
@@ -369,15 +352,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let session = orchestrator
       .start_session(thread, &"foo".parse().unwrap())

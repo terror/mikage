@@ -4861,18 +4861,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let session = orchestrator
       .start_session(thread, &"foo".parse().unwrap())
@@ -4958,18 +4947,7 @@ mod tests {
       .wait(|state| state.pending_approvals().count() > 0)
       .await;
 
-    let next = fixture
-      .orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "foo".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let next = fixture.send(thread, "foo").await;
 
     let state = fixture
       .wait(|state| !state.runs()[&next].state.is_active())
@@ -5114,30 +5092,9 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "wait".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "wait").await;
 
     fixture
       .wait(|state| state.runs()[&run].state == RunState::Running)
@@ -5397,18 +5354,9 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
-    assert_eq!(
-      orchestrator
-        .open_project(&fixture.repository)
-        .await
-        .unwrap(),
-      project,
-    );
+    assert_eq!(fixture.project().await, project);
 
     let thread = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
@@ -5773,31 +5721,8 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
-
-    let send = |text: &str| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        false,
-      )
-    };
-
-    let first = send("baz").await.unwrap();
+    let thread = fixture.thread().await;
+    let first = fixture.send(thread, "baz").await;
 
     tokio::task::spawn_blocking(move || std::fs::read(fifo))
       .await
@@ -5808,7 +5733,7 @@ mod tests {
 
     orchestrator.cancel(first).await.unwrap();
 
-    let second = send("baz").await.unwrap();
+    let second = fixture.send(thread, "baz").await;
 
     let state = fixture
       .wait(|state| {
@@ -5986,10 +5911,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let id = CommandId::generate();
 
@@ -6364,18 +6286,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let worktree = fixture
       .wait(|state| {
@@ -6414,18 +6325,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     fixture
       .wait(|state| {
@@ -6438,17 +6338,7 @@ mod tests {
       .await
       .unwrap();
 
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "bar".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "bar").await;
 
     let state = fixture
       .wait(|state| {
@@ -6475,18 +6365,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let Thread { base, worktree, .. } = fixture
       .wait(|state| {
@@ -6603,33 +6482,10 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
+    let first = fixture.send(thread, "wait").await;
 
-    let send = |text: &str| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        false,
-      )
-    };
-
-    let first = send("wait").await.unwrap();
-
-    let second = send("bar").await.unwrap();
+    let second = fixture.send(thread, "bar").await;
 
     fixture
       .wait(|state| !state.runs()[&first].transcript.items().is_empty())
@@ -6664,30 +6520,9 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "hang".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "hang").await;
 
     let state = fixture
       .wait(|state| !state.runs()[&run].transcript.items().is_empty())
@@ -6739,10 +6574,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let thread = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
@@ -6784,17 +6616,7 @@ mod tests {
       .wait(|state| state.runs()[&run].state != RunState::Running)
       .await;
 
-    orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "foo".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    fixture.send(thread, "foo").await;
 
     orchestrator.append(Event::QueuePaused { thread }).unwrap();
 
@@ -6855,10 +6677,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let thread = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
@@ -7164,10 +6983,7 @@ mod tests {
     )
     .unwrap();
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     cleanup_cases(
       &fixture,
@@ -7239,10 +7055,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let thread = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
@@ -7339,10 +7152,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     cleanup_cases(
       &fixture,
@@ -7430,10 +7240,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     cleanup_cases(
       &fixture,
@@ -7579,10 +7386,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let recent = ThreadId::generate_at(
       ThreadId::generate().unix_ms().unwrap().unsigned_abs() - 30 * 3_600_000,
@@ -7643,17 +7447,7 @@ mod tests {
 
     assert!(!worktree.exists());
 
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "foo".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "foo").await;
 
     let state = fixture
       .wait(|state| {
@@ -7676,18 +7470,7 @@ mod tests {
   ) -> (ThreadId, RunId) {
     let orchestrator = &fixture.orchestrator;
 
-    let parent = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let parent = fixture.thread().await;
 
     let run = orchestrator
       .send(
@@ -7737,18 +7520,6 @@ mod tests {
     let orchestrator = &fixture.orchestrator;
 
     let (thread, first) = delegation(&fixture, "foo", "baz").await;
-
-    let send = |text: &str| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        false,
-      )
-    };
-
     let finished = |run: RunId| {
       fixture.wait(move |state| {
         !matches!(
@@ -7758,7 +7529,7 @@ mod tests {
       })
     };
 
-    let second = send("tool").await.unwrap();
+    let second = fixture.send(thread, "tool").await;
 
     finished(second).await;
 
@@ -7840,7 +7611,7 @@ mod tests {
       format!("run `{second}` is already rewound"),
     );
 
-    let third = send("echo").await.unwrap();
+    let third = fixture.send(thread, "echo").await;
 
     let state = finished(third).await;
 
@@ -8252,18 +8023,7 @@ mod tests {
 
     assert_eq!(state.harnesses()[&foo].support, Some(Support::Broken));
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     assert_eq!(
       orchestrator
@@ -8590,17 +8350,7 @@ mod tests {
       .await
       .unwrap();
 
-    orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "tool".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    fixture.send(thread, "tool").await;
 
     let state = fixture
       .wait(|state| !state.threads()[&thread].changes.is_empty())
@@ -8645,15 +8395,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let worktree = fixture
       .wait(|state| !state.threads()[&thread].worktree_state.pending())
@@ -8783,17 +8525,7 @@ mod tests {
 
     let (thread, first) = delegation(&fixture, "foo", "foo").await;
 
-    let second = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "tool".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let second = fixture.send(thread, "tool").await;
 
     let state = fixture
       .wait(|state| {
@@ -8867,18 +8599,7 @@ mod tests {
       }],
     );
 
-    let other = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let other = fixture.thread().await;
 
     fixture
       .wait(|state| {
@@ -9182,10 +8903,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let bar = "bar".parse::<HarnessName>().unwrap();
 
@@ -9504,16 +9222,8 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
     let start = async |harness: &str, config: &[&str]| {
-      let thread = orchestrator
-        .create_thread(CommandId::generate(), project, "foo", None)
-        .await
-        .unwrap();
+      let thread = fixture.thread().await;
 
       for option in config {
         orchestrator
@@ -9587,10 +9297,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     orchestrator
       .configure_settings(
@@ -9841,18 +9548,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let path = fixture.repository.join("baz");
 
@@ -9908,18 +9604,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let send = |text: &str, interrupt: bool| {
       orchestrator.send(
@@ -9993,33 +9678,10 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
+    let first = fixture.send(thread, "stuck").await;
 
-    let send = |text: &str| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        false,
-      )
-    };
-
-    let first = send("stuck").await.unwrap();
-
-    let second = send("bar").await.unwrap();
+    let second = fixture.send(thread, "bar").await;
 
     let state = fixture
       .wait(|state| !state.runs()[&first].transcript.items().is_empty())
@@ -10070,30 +9732,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
-
-    let send = |text: &str| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        false,
-      )
-    };
-
+    let thread = fixture.thread().await;
     let stop = async |run: RunId| {
       fixture
         .wait(|state| state.runs()[&run].state == RunState::Running)
@@ -10123,9 +9762,9 @@ mod tests {
       })
     };
 
-    let first = send("wait").await.unwrap();
+    let first = fixture.send(thread, "wait").await;
 
-    let second = send("bar").await.unwrap();
+    let second = fixture.send(thread, "bar").await;
 
     assert!(stop(first).await);
 
@@ -10140,13 +9779,13 @@ mod tests {
 
     assert!(!state.threads()[&thread].paused());
 
-    let third = send("wait").await.unwrap();
+    let third = fixture.send(thread, "wait").await;
 
-    let fourth = send("bar").await.unwrap();
+    let fourth = fixture.send(thread, "bar").await;
 
     assert!(stop(third).await);
 
-    let fifth = send("bar").await.unwrap();
+    let fifth = fixture.send(thread, "bar").await;
 
     let state = ended(fifth).await;
 
@@ -10161,7 +9800,7 @@ mod tests {
 
     assert!(!state.threads()[&thread].paused());
 
-    let sixth = send("wait").await.unwrap();
+    let sixth = fixture.send(thread, "wait").await;
 
     assert!(!stop(sixth).await);
 
@@ -10205,18 +9844,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let send = |text: &str, interrupt: bool| {
       orchestrator.send(
@@ -10370,18 +9998,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     orchestrator
       .start_session(thread, &"foo".parse().unwrap())
@@ -10411,18 +10028,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let session = orchestrator
       .start_session(thread, &"foo".parse().unwrap())
@@ -10453,10 +10059,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let send = async |title: &str, prompt: &str| {
       let thread = orchestrator
@@ -10464,17 +10067,7 @@ mod tests {
         .await
         .unwrap();
 
-      orchestrator
-        .send(
-          CommandId::generate(),
-          thread,
-          "foo".parse().unwrap(),
-          prompt.into(),
-          Vec::new(),
-          false,
-        )
-        .await
-        .unwrap();
+      fixture.send(thread, prompt).await;
 
       thread
     };
@@ -10563,18 +10156,7 @@ mod tests {
 
     orchestrator.serve_tools(recorder.clone());
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let session = orchestrator
       .start_session(thread, &"bar".parse().unwrap())
@@ -10735,18 +10317,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     orchestrator
       .configure(thread, "foo".into(), "baz".into())
@@ -10821,18 +10392,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     for option in ["foo", "qux"] {
       orchestrator
@@ -10872,18 +10432,7 @@ mod tests {
 
     let (thread, run) = delegation(&fixture, "foo", "crash").await;
 
-    let queued = fixture
-      .orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "baz".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let queued = fixture.send(thread, "baz").await;
 
     let state = fixture
       .wait(|state| {
@@ -10934,38 +10483,20 @@ mod tests {
 
   #[tokio::test]
   async fn resume() {
-    let fixture = Fixture::default();
-
-    let dir = TempDir::new().unwrap();
-
-    let orchestrator = Orchestrator::open(
-      Utf8Path::from_path(dir.path()).unwrap(),
-      mikage_provider_acp::Acp,
-      vec![Fixture::harness(
-        "foo",
-        &[(
-          "FAKE_AGENT_INITIALIZE",
-          r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
-        )],
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_INITIALIZE",
+        r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
       )],
-      Timing::default(),
-    )
-    .unwrap();
+    )]);
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let orchestrator = &fixture.orchestrator;
 
     let mut threads = Vec::new();
 
     for _ in 0..2 {
-      threads.push(
-        orchestrator
-          .create_thread(CommandId::generate(), project, "foo", None)
-          .await
-          .unwrap(),
-      );
+      threads.push(fixture.thread().await);
     }
 
     let harness = "foo".parse::<HarnessName>().unwrap();
@@ -11062,10 +10593,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     std::fs::remove_dir_all(&fixture.repository).unwrap();
 
@@ -11113,18 +10641,7 @@ mod tests {
 
     let (thread, _) = delegation(&fixture, "foo", "foo").await;
 
-    let run = fixture
-      .orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "wait".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "wait").await;
 
     let state = fixture
       .wait(|state| !state.runs()[&run].transcript.items().is_empty())
@@ -11150,17 +10667,7 @@ mod tests {
 
     let (thread, _) = delegation(&fixture, "foo", "foo").await;
 
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "wait".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "wait").await;
 
     let state = fixture
       .wait(|state| !state.runs()[&run].transcript.items().is_empty())
@@ -11217,15 +10724,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let id = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let id = fixture.thread().await;
 
     let Thread { worktree, .. } = fixture
       .wait(|state| state.threads()[&id].worktree_state == WorktreeState::Ready)
@@ -11569,17 +11068,7 @@ mod tests {
       Start::Leased(lease.path().into()),
     );
 
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "foo".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "foo").await;
 
     drop(lease);
 
@@ -11722,19 +11211,7 @@ mod tests {
       },
     );
 
-    let send = async |prompt: &str| {
-      orchestrator
-        .send(
-          CommandId::generate(),
-          thread,
-          "foo".parse().unwrap(),
-          prompt.into(),
-          Vec::new(),
-          false,
-        )
-        .await
-        .unwrap()
-    };
+    let send = async |prompt: &str| fixture.send(thread, prompt).await;
 
     let hold = send("wake hold").await;
 
@@ -11808,10 +11285,7 @@ mod tests {
       .await
       .unwrap();
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let thread = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
@@ -11889,17 +11363,7 @@ mod tests {
 
     orchestrator.append(Event::QueuePaused { thread }).unwrap();
 
-    orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "foo".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    fixture.send(thread, "foo").await;
 
     let command = CommandId::generate();
 
@@ -11954,18 +11418,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     orchestrator.rename_thread(thread, " bar ").unwrap();
 
@@ -11996,18 +11449,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     let until = Timestamp::now() + Duration::from_hours(1);
 
@@ -12055,10 +11497,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let command = CommandId::generate();
 
@@ -12183,10 +11622,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let create = |spec: AutomationSpec| {
       orchestrator
@@ -12246,10 +11682,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let hourly = Schedule::Cron {
       expression: "0 * * * *".parse().unwrap(),
@@ -12358,27 +11791,14 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let thread = orchestrator
       .create_thread(CommandId::generate(), project, "foo", None)
       .await
       .unwrap();
 
-    let busy = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "wait".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let busy = fixture.send(thread, "wait").await;
 
     fixture
       .wait(|state| state.runs()[&busy].state == RunState::Running)
@@ -12488,10 +11908,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
+    let project = fixture.project().await;
 
     let id = orchestrator
       .create_thread(CommandId::generate(), project, title, None)
@@ -12956,32 +12373,9 @@ mod tests {
   async fn summarize() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.thread().await;
 
-    let thread = orchestrator
-      .create_thread(
-        CommandId::generate(),
-        orchestrator
-          .open_project(&fixture.repository)
-          .await
-          .unwrap(),
-        "foo",
-        None,
-      )
-      .await
-      .unwrap();
-
-    let run = orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "steps".into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap();
+    let run = fixture.send(thread, "steps").await;
 
     let state = fixture
       .wait(|state| !state.runs()[&run].summaries.is_empty())

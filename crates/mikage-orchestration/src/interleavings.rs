@@ -425,10 +425,7 @@ async fn interleavings() {
     );
   }
 
-  let project = orchestrator
-    .open_project(&fixture.repository)
-    .await
-    .unwrap();
+  let project = fixture.project().await;
 
   let create = async || {
     orchestrator

@@ -290,15 +290,7 @@ mod tests {
 
     tokio::spawn(server.run());
 
-    let project = orchestrator
-      .open_project(&fixture.repository)
-      .await
-      .unwrap();
-
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
+    let thread = fixture.thread().await;
 
     orchestrator
       .state()
