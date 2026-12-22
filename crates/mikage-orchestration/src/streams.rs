@@ -1,7 +1,7 @@
 use super::*;
 
 pub(crate) struct Streams {
-  notices: broadcast::Sender<Notice>,
+  log: Arc<Log>,
   streams: Mutex<HashMap<RunId, Stream>>,
 }
 
@@ -10,11 +10,7 @@ impl Streams {
     self.streams.lock().unwrap().remove(&run);
   }
 
-  pub(crate) fn flush(
-    &self,
-    run: RunId,
-    commit: impl FnOnce(Vec<Event>) -> Result,
-  ) -> Result<bool> {
+  pub(crate) fn flush(&self, run: RunId) -> Result<bool> {
     let (dirty, events) = {
       let mut streams = self.streams.lock().unwrap();
 
@@ -40,18 +36,21 @@ impl Streams {
       return Ok(false);
     }
 
-    commit(events).inspect_err(|_| {
-      if let Some(stream) = self.streams.lock().unwrap().get_mut(&run) {
-        stream.dirty.extend(dirty);
-      }
-    })?;
+    self
+      .log
+      .commit(|_| Ok(Commit::new().events(events)))
+      .inspect_err(|_| {
+        if let Some(stream) = self.streams.lock().unwrap().get_mut(&run) {
+          stream.dirty.extend(dirty);
+        }
+      })?;
 
     Ok(true)
   }
 
-  pub(crate) fn new(notices: broadcast::Sender<Notice>) -> Self {
+  pub(crate) fn new(log: Arc<Log>) -> Self {
     Self {
-      notices,
+      log,
       streams: Mutex::default(),
     }
   }
@@ -85,30 +84,23 @@ impl Streams {
 
     stream.dirty.extend(stream.transcript.push(event.clone()));
 
-    self
-      .notices
-      .send(Notice::Update(Update {
-        event,
-        run,
-        session,
-      }))
-      .ok();
+    self.log.publish(Update {
+      event,
+      run,
+      session,
+    });
 
     stream.transcript.items().len() > length
   }
 
-  pub(crate) fn subscribe(
-    &self,
-    store: &Mutex<Store>,
-    after: u64,
-  ) -> Result<Subscription> {
+  pub(crate) fn subscribe(&self, after: u64) -> Result<Subscription> {
     let streams = self.streams.lock().unwrap();
 
-    let store = store.lock().unwrap();
+    let (notices, records) = self.log.subscribe(after)?;
 
     Ok(Subscription {
-      notices: self.notices.subscribe(),
-      records: store.records(after)?,
+      notices,
+      records,
       tails: streams
         .iter()
         .map(|(run, stream)| Tail {

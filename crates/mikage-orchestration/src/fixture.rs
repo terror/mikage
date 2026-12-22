@@ -183,7 +183,7 @@ impl Drop for Fixture {
       return;
     }
 
-    let (live, replayed) = self.orchestrator.replay();
+    let (live, replayed) = self.orchestrator.log().replay();
 
     assert_eq!(replayed, live, "replaying the event log changed the state");
   }

@@ -1,0 +1,244 @@
+use super::*;
+
+pub(crate) struct Log {
+  #[cfg(test)]
+  pub(crate) fuse: std::sync::atomic::AtomicU64,
+  notices: broadcast::Sender<Notice>,
+  notify: Notify,
+  state: watch::Sender<State>,
+  store: Mutex<Store>,
+}
+
+impl Log {
+  const NOTICE_CAPACITY: usize = 1024;
+
+  pub(crate) fn append(&self, event: Event) -> Result {
+    self.commit(|_| Ok(Commit::new().event(event)))
+  }
+
+  #[cfg(test)]
+  fn burn(&self) {
+    let writes = self.fuse.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+
+    assert!(writes != 0, "crashed");
+  }
+
+  pub(crate) async fn claim(&self, poll: Duration) -> Result<Claim> {
+    loop {
+      let claim = self.store.lock().unwrap().claim(Timestamp::now())?;
+
+      if let Some(claim) = claim {
+        return Ok(claim);
+      }
+
+      tokio::time::timeout(poll, self.notify.notified())
+        .await
+        .ok();
+    }
+  }
+
+  pub(crate) fn commit(
+    &self,
+    build: impl FnOnce(&State) -> Result<Commit>,
+  ) -> Result {
+    self.decide(|state| Ok(((), build(state)?)))
+  }
+
+  pub(crate) fn decide<T>(
+    &self,
+    build: impl FnOnce(&State) -> Result<(T, Commit)>,
+  ) -> Result<T> {
+    let mut store = self.store.lock().unwrap();
+
+    let (value, commit) = build(&self.state.borrow())?;
+
+    if commit == Commit::new() {
+      return Ok(value);
+    }
+
+    #[cfg(test)]
+    self.burn();
+
+    let work = !commit.enqueue.is_empty() || commit.settle.is_some();
+
+    let records =
+      store.commit(Timestamp::now(), commit, &self.state.borrow())?;
+
+    #[cfg(debug_assertions)]
+    if let Err(error) = store.state().check() {
+      panic!("commit broke an invariant: {error}");
+    }
+
+    self.state.send_modify(|state| {
+      for record in &records {
+        state.apply(&record.event).unwrap();
+      }
+    });
+
+    for record in records {
+      self.notices.send(Notice::Event(record)).ok();
+    }
+
+    if work {
+      self.notify.notify_one();
+    }
+
+    Ok(value)
+  }
+
+  pub(crate) fn open(path: &Utf8Path) -> Result<Self> {
+    let mut store = Store::open(path)?;
+
+    Self::recover(&mut store)?;
+
+    Ok(Self {
+      #[cfg(test)]
+      fuse: u64::MAX.into(),
+      notices: broadcast::Sender::new(Self::NOTICE_CAPACITY),
+      notify: Notify::new(),
+      state: watch::Sender::new(store.state().clone()),
+      store: Mutex::new(store),
+    })
+  }
+
+  pub(crate) fn project(&self, id: ProjectId) -> Result<Project> {
+    Ok(self.read().project(id)?.clone())
+  }
+
+  pub(crate) fn publish(&self, update: Update) {
+    self.notices.send(Notice::Update(update)).ok();
+  }
+
+  pub(crate) fn read(&self) -> watch::Ref<'_, State> {
+    self.state.borrow()
+  }
+
+  pub(crate) fn receipt(&self, command: CommandId) -> Result<Option<Response>> {
+    self
+      .store
+      .lock()
+      .unwrap()
+      .receipt(command)?
+      .map(|response| serde_json::from_str(&response))
+      .transpose()
+      .context(error::ReceiptDeserialize)
+  }
+
+  pub(crate) fn record(&self, event: &Event) {
+    if let Err(error) = self.append(event.clone()) {
+      eprintln!("error: failed to record {event:?}: {}", ErrorChain(&error));
+    }
+  }
+
+  fn recover(store: &mut Store) -> Result {
+    let state = store.state().clone();
+
+    let runs = state
+      .runs()
+      .iter()
+      .filter(|(_, run)| run.state == RunState::Running)
+      .map(|(id, _)| Event::RunFailed {
+        id: *id,
+        message: "server restarted".into(),
+        transcript: Transcript::default(),
+      });
+
+    let sessions = state
+      .sessions()
+      .iter()
+      .filter(|(_, session)| session.state == SessionState::Running)
+      .map(|(id, _)| Event::SessionEnded { id: *id });
+
+    let events = runs.chain(sessions);
+
+    store.commit(Timestamp::now(), Commit::new().events(events), &state)?;
+
+    Ok(())
+  }
+
+  #[cfg(any(test, feature = "fixture"))]
+  pub(crate) fn replay(&self) -> (State, State) {
+    let store = self.store.lock().unwrap();
+
+    let mut replayed = State::default();
+
+    for record in store.records(0).unwrap() {
+      replayed.apply(&record.event).unwrap();
+    }
+
+    let live = self.read().clone();
+
+    assert_eq!(
+      store.state(),
+      &live,
+      "the published state diverged from the store"
+    );
+
+    (live, replayed)
+  }
+
+  pub(crate) fn retry(
+    self: &Arc<Self>,
+    claim: &Claim,
+    error: &str,
+    delay: Duration,
+  ) -> Result {
+    self.store.lock().unwrap().retry(
+      &claim.id,
+      error,
+      Timestamp::now() + delay,
+    )?;
+
+    let log = self.clone();
+
+    tokio::spawn(async move {
+      tokio::time::sleep(delay).await;
+      log.notify.notify_one();
+    });
+
+    self.notify.notify_one();
+
+    Ok(())
+  }
+
+  pub(crate) fn settle(&self, events: Vec<Event>, settle: Settle) -> Result {
+    let commit = Commit::new().settle(settle);
+
+    self
+      .commit(|_| Ok(commit.clone().events(events)))
+      .or_else(|error| {
+        eprintln!(
+          "error: failed to record an effect's outcome: {}",
+          ErrorChain(&error)
+        );
+
+        self.commit(|_| Ok(commit))
+      })
+  }
+
+  #[cfg(test)]
+  pub(crate) fn store(&self) -> std::sync::MutexGuard<'_, Store> {
+    self.store.lock().unwrap()
+  }
+
+  pub(crate) fn subscribe(
+    &self,
+    after: u64,
+  ) -> Result<(broadcast::Receiver<Notice>, Vec<Record>)> {
+    let store = self.store.lock().unwrap();
+
+    Ok((self.notices.subscribe(), store.records(after)?))
+  }
+
+  pub(crate) fn thread(&self, id: ThreadId) -> Result<Thread> {
+    Ok(self.read().thread(id)?.clone())
+  }
+
+  pub(crate) async fn until(&self, done: impl FnMut(&State) -> bool) {
+    self.watch().wait_for(done).await.ok();
+  }
+
+  pub(crate) fn watch(&self) -> watch::Receiver<State> {
+    self.state.subscribe()
+  }
+}

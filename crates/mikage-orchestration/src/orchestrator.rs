@@ -9,17 +9,12 @@ struct Inner {
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
   failed: watch::Sender<Option<Failure>>,
-  #[cfg(test)]
-  fuse: std::sync::atomic::AtomicU64,
   gh: Mutex<Utf8PathBuf>,
   harnesses: Harnesses,
+  log: Arc<Log>,
   monitor: Monitor,
-  notices: broadcast::Sender<Notice>,
-  notify: Notify,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
   sessions: Sessions,
-  state: watch::Sender<State>,
-  store: Mutex<Store>,
   streams: Streams,
   summarizing: Mutex<HashMap<RunId, Summarizing>>,
   timing: Timing,
@@ -42,8 +37,6 @@ impl Orchestrator {
   const MISSED: &str =
     "missed a scheduled run because the server was not running at that time";
 
-  const NOTICE_CAPACITY: usize = 1024;
-
   const SCRATCH: &str = "scratch";
 
   const SUMMARY_CALLS: usize = 3;
@@ -59,7 +52,7 @@ impl Orchestrator {
   const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
   pub fn acknowledge(&self, id: TaskId) -> Result {
-    self.commit(|state| {
+    self.log().commit(|state| {
       let task = state.task(id)?;
 
       if task.acknowledged {
@@ -82,7 +75,7 @@ impl Orchestrator {
   }
 
   fn active(&self, thread: ThreadId) -> Option<RunId> {
-    self.0.state.borrow().running(thread).map(|(id, _)| id)
+    self.log().read().running(thread).map(|(id, _)| id)
   }
 
   async fn add_worktree(
@@ -92,12 +85,12 @@ impl Orchestrator {
     base: Option<&str>,
     checkpoint: Option<&str>,
   ) -> Result<Vec<Event>> {
-    let root = self.project(thread.project)?.root;
+    let root = self.log().project(thread.project)?.root;
 
     let repository = Repository::open(&root).await?;
 
     let parent = match thread.parent {
-      Some(parent) => Some(self.thread(parent)?.worktree)
+      Some(parent) => Some(self.log().thread(parent)?.worktree)
         .filter(|parent| *parent != thread.worktree),
       None => None,
     };
@@ -107,9 +100,8 @@ impl Orchestrator {
       .clone()
       .or_else(|| {
         self
-          .0
-          .state
-          .borrow()
+          .log()
+          .read()
           .threads()
           .values()
           .filter(|other| other.worktree == thread.worktree)
@@ -231,32 +223,16 @@ impl Orchestrator {
       .unwrap_or_default()
   }
 
-  pub(crate) fn append(&self, event: Event) -> Result {
-    self.commit(|_| Ok(Commit::new().event(event)))
-  }
-
   pub fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
-    self.append(if archived {
+    self.log().append(if archived {
       Event::ThreadArchived { id }
     } else {
       Event::ThreadUnarchived { id }
     })
   }
 
-  #[cfg(test)]
-  fn burn(&self) {
-    if self
-      .0
-      .fuse
-      .fetch_sub(1, std::sync::atomic::Ordering::Relaxed)
-      == 0
-    {
-      panic!("crashed");
-    }
-  }
-
   pub async fn cancel(&self, id: RunId) -> Result {
-    let run = self.decide(|state| {
+    let run = self.log().decide(|state| {
       let run = state.run(id)?.clone();
 
       let commit = match run.state {
@@ -300,14 +276,14 @@ impl Orchestrator {
   }
 
   fn cancel_queued(&self, thread: ThreadId) -> Result {
-    self.commit(|state| {
+    self.log().commit(|state| {
       Ok(Commit::new().events(Self::cancel_queue(state, thread)))
     })
   }
 
   pub async fn cancel_task(&self, id: TaskId) -> Result {
     let tasks = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       state.task(id)?;
 
@@ -337,16 +313,15 @@ impl Orchestrator {
     };
 
     for (task, child) in tasks {
-      self.record(&Event::TaskEnded {
+      self.log().record(&Event::TaskEnded {
         id: task,
         state: TaskOutcome::Cancelled,
         wake: None,
       });
 
       let runs = self
-        .0
-        .state
-        .borrow()
+        .log()
+        .read()
         .runs_of(child)
         .filter(|(_, run)| run.state.is_active())
         .map(|(id, _)| id)
@@ -362,13 +337,13 @@ impl Orchestrator {
 
   async fn checkpoint(&self, thread: ThreadId, run: RunId) -> Result {
     let checkpoint = Worktrees::checkpoint(
-      &self.thread(thread)?.worktree,
+      &self.log().thread(thread)?.worktree,
       thread,
       &run.to_string(),
     )
     .await?;
 
-    self.append(Event::RunCheckpointed {
+    self.log().append(Event::RunCheckpointed {
       checkpoint,
       id: run,
     })
@@ -376,9 +351,8 @@ impl Orchestrator {
 
   async fn checkpoint_end(&self, run: RunId) -> Result {
     let Some((thread, start)) = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .runs()
       .get(&run)
       .and_then(|run| Some((run.thread, run.checkpoint.clone()?)))
@@ -386,14 +360,14 @@ impl Orchestrator {
       return Ok(());
     };
 
-    let worktree = self.thread(thread)?.worktree;
+    let worktree = self.log().thread(thread)?.worktree;
 
     let end =
       Worktrees::checkpoint(&worktree, thread, &format!("{run}-end")).await?;
 
     let files = Repository::changes(&worktree, &start, &end).await?;
 
-    self.append(Event::RunDiffed {
+    self.log().append(Event::RunDiffed {
       checkpoint: end,
       files,
       id: run,
@@ -413,7 +387,7 @@ impl Orchestrator {
     thread: ThreadId,
     path: &Utf8Path,
   ) -> Result<Vec<Event>> {
-    let found = self.thread(thread).ok();
+    let found = self.log().thread(thread).ok();
 
     let gone = !path.exists()
       && found
@@ -428,7 +402,7 @@ impl Orchestrator {
       Verdict::Remove { branch, keep } => {
         let repository = match &found {
           Some(found) => {
-            Repository::open(&self.project(found.project)?.root).await?
+            Repository::open(&self.log().project(found.project)?.root).await?
           }
           None => Repository::linked(path).await?,
         };
@@ -480,7 +454,7 @@ impl Orchestrator {
     let _cleaning = self.0.cleaning.lock().await;
 
     let (running, global, any, mut candidates) = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let settings = state.settings();
 
@@ -515,8 +489,7 @@ impl Orchestrator {
     }
 
     if global {
-      candidates
-        .extend(self.0.worktrees.orphans(self.0.state.borrow().threads()));
+      candidates.extend(self.0.worktrees.orphans(self.log().read().threads()));
     }
 
     let mut entries = Vec::new();
@@ -564,11 +537,11 @@ impl Orchestrator {
         threads: threads.iter().map(|(thread, _)| *thread).collect(),
       });
 
-    self.decide(|_| Ok((Some(id), commit)))
+    self.log().decide(|_| Ok((Some(id), commit)))
   }
 
   pub async fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
-    let thread = self.thread(id)?;
+    let thread = self.log().thread(id)?;
 
     self.cancel_queued(id)?;
 
@@ -577,7 +550,7 @@ impl Orchestrator {
 
       tokio::time::timeout(
         self.0.timing.stop,
-        self.until(|state| {
+        self.log().until(|state| {
           state
             .runs()
             .get(&run)
@@ -608,17 +581,13 @@ impl Orchestrator {
     command: CommandId,
     id: ThreadId,
   ) -> Result {
-    self.commit(|state| {
+    self.log().commit(|state| {
       state.thread(id)?;
 
       let close = Effect::CloseThread { thread: id };
 
       Ok(Commit::new().effect(close.enqueue(command)))
     })
-  }
-
-  fn commit(&self, build: impl FnOnce(&State) -> Result<Commit>) -> Result {
-    self.decide(|state| Ok(((), build(state)?)))
   }
 
   pub fn commit_changes(
@@ -633,7 +602,7 @@ impl Orchestrator {
       .filter(|message| !message.is_empty())
       .map(str::to_owned);
 
-    self.commit(|state| {
+    self.log().commit(|state| {
       let Thread { branch, remote, .. } = state.thread(thread)?;
 
       ensure! {
@@ -820,7 +789,7 @@ impl Orchestrator {
     option: String,
     value: String,
   ) -> Result {
-    self.append(Event::ThreadConfigured {
+    self.log().append(Event::ThreadConfigured {
       id: thread,
       option: option.clone(),
       value: value.clone(),
@@ -829,7 +798,9 @@ impl Orchestrator {
     if let Some(id) = self.live(thread) {
       let options = self.session(id)?.configure(option, value).await?;
 
-      self.append(Event::SessionConfigured { id, options })?;
+      self
+        .log()
+        .append(Event::SessionConfigured { id, options })?;
     }
 
     Ok(())
@@ -895,7 +866,7 @@ impl Orchestrator {
       events.push(Event::from(change));
     }
 
-    self.commit(|state| {
+    self.log().commit(|state| {
       if !secrets.is_empty() {
         let mut state = state.clone();
 
@@ -920,7 +891,7 @@ impl Orchestrator {
     spec: AutomationSpec,
     thread: Option<ThreadId>,
   ) -> Result<AutomationId> {
-    self.decide(|state| {
+    self.log().decide(|state| {
       self.admit(state, &spec, thread)?;
 
       let id = AutomationId::generate();
@@ -946,7 +917,7 @@ impl Orchestrator {
     title: &str,
     base: Option<&str>,
   ) -> Result<ThreadId> {
-    let root = self.project(project)?.root;
+    let root = self.log().project(project)?.root;
 
     let base = match base {
       Some(base) => Some(Repository::open(&root).await?.resolve(base).await?),
@@ -958,56 +929,13 @@ impl Orchestrator {
     let commit =
       commit.receipt(command, &Response::ThreadCreated { thread: id });
 
-    self.decide(|_| Ok((id, commit)))
-  }
-
-  fn decide<T>(
-    &self,
-    build: impl FnOnce(&State) -> Result<(T, Commit)>,
-  ) -> Result<T> {
-    let mut store = self.0.store.lock().unwrap();
-
-    let (value, commit) = build(&self.0.state.borrow())?;
-
-    if commit == Commit::new() {
-      return Ok(value);
-    }
-
-    #[cfg(test)]
-    self.burn();
-
-    let enqueued = !commit.enqueue.is_empty();
-
-    let records =
-      store.commit(Timestamp::now(), commit, &self.0.state.borrow())?;
-
-    #[cfg(debug_assertions)]
-    if let Err(error) = store.state().check() {
-      panic!("commit broke an invariant: {error}");
-    }
-
-    self.0.state.send_modify(|state| {
-      for record in &records {
-        state.apply(&record.event).unwrap();
-      }
-    });
-
-    for record in records {
-      self.0.notices.send(Notice::Event(record)).ok();
-    }
-
-    if enqueued {
-      self.0.notify.notify_one();
-    }
-
-    Ok(value)
+    self.log().decide(|_| Ok((id, commit)))
   }
 
   async fn decline(&self, session: SessionId) {
     let approvals = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .pending_approvals()
       .filter(|(_, approval)| approval.session == session)
       .map(|(approval, _)| approval)
@@ -1022,7 +950,7 @@ impl Orchestrator {
   }
 
   fn defaults(&self, thread: ThreadId, harness: &HarnessName) -> Result {
-    self.commit(|state| {
+    self.log().commit(|state| {
       let current = state.thread(thread)?;
 
       let events = state
@@ -1060,7 +988,7 @@ impl Orchestrator {
 
     self.harness(&harness)?;
 
-    self.decide(|state| {
+    self.log().decide(|state| {
       let current = state.thread(parent)?;
 
       let running = state
@@ -1148,7 +1076,7 @@ impl Orchestrator {
   }
 
   pub fn delete_automation(&self, id: AutomationId) -> Result {
-    self.append(Event::AutomationDeleted { id })
+    self.log().append(Event::AutomationDeleted { id })
   }
 
   pub async fn delete_thread(
@@ -1156,14 +1084,14 @@ impl Orchestrator {
     command: CommandId,
     id: ThreadId,
   ) -> Result {
-    let thread = self.thread(id)?;
+    let thread = self.log().thread(id)?;
 
     ensure! {
       self.active(id).is_none(),
       error::ThreadRunning { id },
     }
 
-    let root = self.project(thread.project)?.root;
+    let root = self.log().project(thread.project)?.root;
 
     self
       .end_threads(
@@ -1259,12 +1187,11 @@ impl Orchestrator {
   ) -> Result<Option<(Utf8PathBuf, String, Snapshot)>> {
     let _diffing = self.0.diffing.lock().await;
 
-    let worktree = self.thread(thread)?.worktree;
+    let worktree = self.log().thread(thread)?.worktree;
 
     let base = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .threads()
       .values()
       .filter(|thread| thread.worktree == worktree)
@@ -1286,7 +1213,7 @@ impl Orchestrator {
 
     let snapshot = Repository::snapshot(&worktree, &base).await?;
 
-    self.commit(|state| {
+    self.log().commit(|state| {
       let events = state
         .threads()
         .iter()
@@ -1323,7 +1250,7 @@ impl Orchestrator {
     worktree: &Utf8Path,
     keep: Keep,
   ) -> Result<Option<&'static str>> {
-    let lease = self.decide(|state| {
+    let lease = self.log().decide(|state| {
       let lease = if Self::shared(state, thread, worktree) {
         None
       } else {
@@ -1378,7 +1305,7 @@ impl Orchestrator {
       }
       Command::Branches { project } => {
         let (branches, current) =
-          Repository::open(&self.project(project)?.root)
+          Repository::open(&self.log().project(project)?.root)
             .await?
             .branches()
             .await?;
@@ -1435,8 +1362,8 @@ impl Orchestrator {
       }
       Command::Files { project, thread } => {
         let root = match thread {
-          Some(thread) => self.thread(thread)?.worktree,
-          None => self.project(project)?.root,
+          Some(thread) => self.log().thread(thread)?.worktree,
+          None => self.log().project(project)?.root,
         };
 
         Ok(Response::Files {
@@ -1580,7 +1507,7 @@ impl Orchestrator {
       return Ok(Vec::new());
     }
 
-    let Ok(thread) = self.thread(id) else {
+    let Ok(thread) = self.log().thread(id) else {
       return Ok(Vec::new());
     };
 
@@ -1598,7 +1525,7 @@ impl Orchestrator {
       Effect::CloseThread { .. } => {
         self.idle(id).await;
 
-        if self.thread(id).is_ok_and(|thread| thread.is_open()) {
+        if self.log().thread(id).is_ok_and(|thread| thread.is_open()) {
           self.close_thread(CommandId::generate(), id).await?;
         }
 
@@ -1613,7 +1540,7 @@ impl Orchestrator {
       }
       Effect::RemoveWorktree { .. } => {
         let repository =
-          Repository::open(&self.project(thread.project)?.root).await?;
+          Repository::open(&self.log().project(thread.project)?.root).await?;
 
         self
           .remove_worktree(&repository, id, &thread.worktree)
@@ -1664,6 +1591,7 @@ impl Orchestrator {
     }
 
     self
+      .log()
       .until(|state| {
         state
           .sessions()
@@ -1692,7 +1620,7 @@ impl Orchestrator {
     loop {
       let mut running = Vec::new();
 
-      self.commit(|state| {
+      self.log().commit(|state| {
         let threads = threads(state);
 
         running.extend(
@@ -1742,7 +1670,7 @@ impl Orchestrator {
   }
 
   async fn ensure_worktree(&self, id: ThreadId) -> Result<Thread> {
-    let thread = self.thread(id)?;
+    let thread = self.log().thread(id)?;
 
     match thread.worktree_state {
       WorktreeState::Failed { .. } | WorktreeState::Ready => {}
@@ -1753,11 +1681,11 @@ impl Orchestrator {
           .add_worktree(id, &thread, thread.base.as_deref(), None)
           .await?;
 
-        self.commit(|_| Ok(Commit::new().events(events)))?;
+        self.log().commit(|_| Ok(Commit::new().events(events)))?;
       }
     }
 
-    let thread = self.thread(id)?;
+    let thread = self.log().thread(id)?;
 
     if let WorktreeState::Failed { message } = thread.worktree_state {
       return error::WorktreeFailed { id, message }.fail();
@@ -1768,7 +1696,7 @@ impl Orchestrator {
 
   async fn evaluate(&self, id: ThreadId, path: &Utf8Path) -> Result<Verdict> {
     let (rules, thread, busy, shared, activity) = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let thread = state.threads().get(&id).cloned();
 
@@ -1813,7 +1741,7 @@ impl Orchestrator {
     let exists = path.exists();
 
     let repository =
-      Repository::open(&self.project(thread.project)?.root).await?;
+      Repository::open(&self.log().project(thread.project)?.root).await?;
 
     let default = repository.default_branch().await?;
 
@@ -1880,7 +1808,7 @@ impl Orchestrator {
       return self.dispatch(CommandId::generate(), command).await;
     };
 
-    if let Some(response) = self.receipt(request)? {
+    if let Some(response) = self.log().receipt(request)? {
       return Ok(response);
     }
 
@@ -1892,28 +1820,27 @@ impl Orchestrator {
         source: mikage_storage::Error::Duplicate { .. },
         ..
       })
-    ) && let Some(response) = self.receipt(request)?
+    ) && let Some(response) = self.log().receipt(request)?
     {
       return Ok(response);
     }
 
-    debug_assert!(result.is_err() || self.receipt(request)?.is_some());
+    debug_assert!(result.is_err() || self.log().receipt(request)?.is_some());
 
     result
   }
 
   fn expire(&self, run: RunId) {
     let approvals = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .pending_approvals()
       .filter(|(_, approval)| approval.run == Some(run))
       .map(|(id, _)| id)
       .collect::<Vec<ApprovalId>>();
 
     for id in approvals {
-      self.record(&Event::ApprovalExpired {
+      self.log().record(&Event::ApprovalExpired {
         id,
         reason: "turn ended".into(),
       });
@@ -2008,9 +1935,8 @@ impl Orchestrator {
     let waiting = self.0.waiting.lock().unwrap();
 
     let running = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .tasks()
       .iter()
       .filter(|(_, task)| task.outcome.is_none())
@@ -2018,7 +1944,7 @@ impl Orchestrator {
       .collect::<Vec<TaskId>>();
 
     for id in running {
-      if let Err(error) = self.commit(|state| {
+      if let Err(error) = self.log().commit(|state| {
         Ok(Self::finish_task(state, id, &waiting).unwrap_or_default())
       }) {
         eprintln!(
@@ -2102,11 +2028,7 @@ impl Orchestrator {
   }
 
   fn flush(&self, run: RunId) {
-    let flushed = self.0.streams.flush(run, |events| {
-      self.commit(|_| Ok(Commit::new().events(events)))
-    });
-
-    match flushed {
+    match self.0.streams.flush(run) {
       Err(error) => {
         eprintln!("error: failed to flush run `{run}`: {}", ErrorChain(&error));
       }
@@ -2121,13 +2043,13 @@ impl Orchestrator {
     thread: ThreadId,
     run: Option<RunId>,
   ) -> Result<ThreadId> {
-    let source = self.thread(thread)?;
+    let source = self.log().thread(thread)?;
 
-    let (run, checkpoint) = Self::forking(&self.0.state.borrow(), thread, run)?;
+    let (run, checkpoint) = Self::forking(&self.log().read(), thread, run)?;
 
     let base = match &checkpoint {
       Some(checkpoint) => {
-        Repository::open(&self.project(source.project)?.root)
+        Repository::open(&self.log().project(source.project)?.root)
           .await?
           .resolve(&format!("{checkpoint}^"))
           .await?
@@ -2137,7 +2059,7 @@ impl Orchestrator {
 
     let id = ThreadId::generate();
 
-    self.decide(|state| {
+    self.log().decide(|state| {
       Self::forking(state, thread, Some(run))?;
 
       let effect = Effect::AddWorktree {
@@ -2199,7 +2121,7 @@ impl Orchestrator {
   }
 
   pub fn harness_infos(&self) -> Vec<HarnessInfo> {
-    self.0.harnesses.infos(self.0.state.borrow().settings())
+    self.0.harnesses.infos(self.log().read().settings())
   }
 
   fn harness_of(
@@ -2213,15 +2135,16 @@ impl Orchestrator {
 
     let Thread {
       harness, project, ..
-    } = self.thread(thread)?;
+    } = self.log().thread(thread)?;
 
-    Ok(harness.unwrap_or_else(|| {
-      self.0.state.borrow().settings().harness(Some(project))
-    }))
+    Ok(
+      harness
+        .unwrap_or_else(|| self.log().read().settings().harness(Some(project))),
+    )
   }
 
   pub fn harnesses(&self) -> Vec<Harness> {
-    self.0.harnesses.all(self.0.state.borrow().settings())
+    self.0.harnesses.all(self.log().read().settings())
   }
 
   fn history(state: &State, thread: ThreadId) -> Option<String> {
@@ -2263,7 +2186,10 @@ impl Orchestrator {
   }
 
   async fn idle(&self, thread: ThreadId) {
-    self.until(|state| state.running(thread).is_none()).await;
+    self
+      .log()
+      .until(|state| state.running(thread).is_none())
+      .await;
   }
 
   async fn inspect(&self, harness: &Harness) -> Probe {
@@ -2290,7 +2216,7 @@ impl Orchestrator {
     loop {
       self.idle(id).await;
 
-      let (worktree, lease) = self.decide(|state| {
+      let (worktree, lease) = self.log().decide(|state| {
         let worktree = &state.thread(id)?.worktree;
 
         ensure! {
@@ -2338,6 +2264,10 @@ impl Orchestrator {
     Ok(())
   }
 
+  pub(crate) fn log(&self) -> &Arc<Log> {
+    &self.0.log
+  }
+
   pub async fn message(
     &self,
     command: CommandId,
@@ -2347,6 +2277,7 @@ impl Orchestrator {
     interrupt: bool,
   ) -> Result<RunId> {
     let harness = self
+      .log()
       .thread(thread)?
       .harness
       .context(error::ThreadNoHarness { id: thread })?;
@@ -2389,13 +2320,7 @@ impl Orchestrator {
 
     let harnesses = Harnesses::load(data, builtins)?;
 
-    let mut store = Store::open(&data.join(Self::DATABASE))?;
-
-    Self::recover(&mut store)?;
-
-    let (state, _) = watch::channel(store.state().clone());
-
-    let (notices, _) = broadcast::channel(Self::NOTICE_CAPACITY);
+    let log = Arc::new(Log::open(&data.join(Self::DATABASE))?);
 
     let orchestrator = Self(Arc::new(Inner {
       cleaning: tokio::sync::Mutex::default(),
@@ -2403,18 +2328,13 @@ impl Orchestrator {
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
       failed: watch::Sender::default(),
-      #[cfg(test)]
-      fuse: u64::MAX.into(),
       gh: Mutex::new("gh".into()),
       harnesses,
+      log: log.clone(),
       monitor: Monitor::default(),
-      notices: notices.clone(),
-      notify: Notify::new(),
       rewinding: Mutex::default(),
       sessions: Sessions::default(),
-      state,
-      store: Mutex::new(store),
-      streams: Streams::new(notices),
+      streams: Streams::new(log),
       summarizing: Mutex::default(),
       timing,
       tools: OnceLock::new(),
@@ -2438,7 +2358,7 @@ impl Orchestrator {
     command: CommandId,
     id: AutomationId,
   ) -> Result<ThreadId> {
-    self.decide(|state| {
+    self.log().decide(|state| {
       let automation = state.automation(id)?;
 
       if let Some(thread) = state.home(automation) {
@@ -2467,7 +2387,7 @@ impl Orchestrator {
         .map(|(id, _)| *id)
     };
 
-    if let Some(id) = existing(&self.0.state.borrow()) {
+    if let Some(id) = existing(&self.log().read()) {
       return Ok(id);
     }
 
@@ -2476,7 +2396,7 @@ impl Orchestrator {
       error::RepositoryEmpty { path: root },
     }
 
-    self.decide(|state| {
+    self.log().decide(|state| {
       if let Some(id) = existing(state) {
         return Ok((id, Commit::new()));
       }
@@ -2495,7 +2415,7 @@ impl Orchestrator {
   }
 
   pub async fn open_scratch(&self) -> Result<ProjectId> {
-    if let Some(id) = self.0.state.borrow().scratch() {
+    if let Some(id) = self.log().read().scratch() {
       return Ok(id);
     }
 
@@ -2503,7 +2423,7 @@ impl Orchestrator {
 
     Repository::init(&root).await?;
 
-    self.decide(|state| {
+    self.log().decide(|state| {
       if let Some(id) = state.scratch() {
         return Ok((id, Commit::new()));
       }
@@ -2516,10 +2436,10 @@ impl Orchestrator {
 
   pub fn pause_automation(&self, id: AutomationId, paused: bool) -> Result {
     if paused {
-      return self.append(Event::AutomationPaused { id });
+      return self.log().append(Event::AutomationPaused { id });
     }
 
-    self.commit(|state| {
+    self.log().commit(|state| {
       let next = Self::upcoming(&state.automation(id)?.spec.schedule)?;
 
       Ok(Commit::new().event(Event::AutomationResumed { id, next }))
@@ -2557,27 +2477,14 @@ impl Orchestrator {
     }
 
     let result = match (outcome, retry) {
-      (Ok(events), _) => self.settle(events, Settle::Done { id: claim.id }),
-      (Err(error), Some(delay)) => {
-        let orchestrator = self.clone();
-
-        tokio::spawn(async move {
-          tokio::time::sleep(delay).await;
-          orchestrator.0.notify.notify_one();
-        });
-
-        self
-          .0
-          .store
-          .lock()
-          .unwrap()
-          .retry(&claim.id, &error, Timestamp::now() + delay)
-          .map_err(Error::from)
+      (Ok(events), _) => {
+        self.log().settle(events, Settle::Done { id: claim.id })
       }
+      (Err(error), Some(delay)) => self.log().retry(&claim, &error, delay),
       (Err(error), None) => {
         eprintln!("error: effect `{}` failed: {error}", claim.effect);
 
-        self.settle(
+        self.log().settle(
           effect.map_or_else(|_| Vec::new(), |effect| effect.failed(&error)),
           Settle::Failed {
             error,
@@ -2590,16 +2497,16 @@ impl Orchestrator {
     if let Err(error) = result {
       eprintln!("error: failed to settle effect: {}", ErrorChain(&error));
     }
-
-    self.0.notify.notify_one();
   }
 
   fn phase(&self, thread: ThreadId, phase: CommitPhase) -> Result {
-    self.append(Event::WorktreeCommitPhase { phase, thread })
+    self
+      .log()
+      .append(Event::WorktreeCommitPhase { phase, thread })
   }
 
   pub fn pin_thread(&self, id: ThreadId, pinned: bool) -> Result {
-    self.append(if pinned {
+    self.log().append(if pinned {
       Event::ThreadPinned { id }
     } else {
       Event::ThreadUnpinned { id }
@@ -2639,15 +2546,9 @@ impl Orchestrator {
   }
 
   fn probe_harness(&self, harness: Harness) {
-    let previous = self
-      .0
-      .state
-      .borrow()
-      .harnesses()
-      .get(&harness.name)
-      .cloned();
+    let previous = self.log().read().harnesses().get(&harness.name).cloned();
 
-    self.record(&Event::HarnessProbed {
+    self.log().record(&Event::HarnessProbed {
       harness: harness.name.clone(),
       probe: Probe {
         message: None,
@@ -2670,7 +2571,7 @@ impl Orchestrator {
       let probe = orchestrator.inspect(&harness).await;
 
       if orchestrator.harnesses().contains(&harness) {
-        orchestrator.record(&Event::HarnessProbed {
+        orchestrator.log().record(&Event::HarnessProbed {
           harness: harness.name,
           probe,
         });
@@ -2678,15 +2579,10 @@ impl Orchestrator {
     });
   }
 
-  fn project(&self, id: ProjectId) -> Result<Project> {
-    Ok(self.0.state.borrow().project(id)?.clone())
-  }
-
   fn prompts(&self, id: ThreadId) -> String {
     self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .runs_of(id)
       .filter(|(_, run)| run.origin != Origin::Harness)
       .map(|(_, run)| format!("USER: {}", run.prompt))
@@ -2750,7 +2646,7 @@ impl Orchestrator {
   ) -> Result<RunId> {
     self.harness(&harness)?;
 
-    self.decide(|state| {
+    self.log().decide(|state| {
       Self::lock(state, thread, &harness)?;
 
       let reopened = Self::reopened(state, command, thread)?;
@@ -2790,7 +2686,7 @@ impl Orchestrator {
 
   fn queue_summaries(&self, id: RunId) {
     let thread = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       if Self::summarizable(&state, id).is_empty() {
         return;
@@ -2815,7 +2711,7 @@ impl Orchestrator {
 
     let commit = Commit::new().effect(summarize.enqueue(CommandId::generate()));
 
-    if let Err(error) = self.commit(|_| Ok(commit)) {
+    if let Err(error) = self.log().commit(|_| Ok(commit)) {
       eprintln!(
         "error: failed to queue summaries of run `{id}`: {}",
         ErrorChain(&error)
@@ -2871,9 +2767,8 @@ impl Orchestrator {
     let mut state = self.state();
 
     let mut ended = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .runs()
       .iter()
       .filter(|(_, run)| !run.state.is_active())
@@ -2889,18 +2784,6 @@ impl Orchestrator {
         break;
       }
     }
-  }
-
-  fn receipt(&self, command: CommandId) -> Result<Option<Response>> {
-    self
-      .0
-      .store
-      .lock()
-      .unwrap()
-      .receipt(command)?
-      .map(|response| serde_json::from_str(&response))
-      .transpose()
-      .context(error::ReceiptDeserialize)
   }
 
   pub async fn recheck(&self) {
@@ -2921,10 +2804,10 @@ impl Orchestrator {
 
     while let Some(Ok((harness, probe))) = probes.join_next().await {
       let changed =
-        self.0.state.borrow().harnesses().get(&harness.name) != Some(&probe);
+        self.log().read().harnesses().get(&harness.name) != Some(&probe);
 
       if changed && self.harnesses().contains(&harness) {
-        self.record(&Event::HarnessProbed {
+        self.log().record(&Event::HarnessProbed {
           harness: harness.name,
           probe,
         });
@@ -2932,43 +2815,10 @@ impl Orchestrator {
     }
   }
 
-  fn record(&self, event: &Event) {
-    if let Err(error) = self.append(event.clone()) {
-      eprintln!("error: failed to record {event:?}: {}", ErrorChain(&error));
-    }
-  }
-
-  fn recover(store: &mut Store) -> Result {
-    let state = store.state().clone();
-
-    let runs = state
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.state == RunState::Running)
-      .map(|(id, _)| Event::RunFailed {
-        id: *id,
-        message: "server restarted".into(),
-        transcript: Transcript::default(),
-      });
-
-    let sessions = state
-      .sessions()
-      .iter()
-      .filter(|(_, session)| session.state == SessionState::Running)
-      .map(|(id, _)| Event::SessionEnded { id: *id });
-
-    let events = runs.chain(sessions);
-
-    store.commit(Timestamp::now(), Commit::new().events(events), &state)?;
-
-    Ok(())
-  }
-
   fn refresh(&self, ended: &mut HashSet<RunId>) {
     let runs = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .runs()
       .iter()
       .filter(|(id, run)| !run.state.is_active() && ended.insert(**id))
@@ -2999,7 +2849,7 @@ impl Orchestrator {
     if harness.enabled {
       self.probe_harness(harness);
     } else {
-      self.record(&Event::HarnessProbed {
+      self.log().record(&Event::HarnessProbed {
         harness: harness.name,
         probe: Probe::new(ProbeStatus::Disabled),
       });
@@ -3013,15 +2863,10 @@ impl Orchestrator {
       let removed =
         !after.iter().any(|candidate| candidate.name == harness.name);
 
-      let probed = self
-        .0
-        .state
-        .borrow()
-        .harnesses()
-        .contains_key(&harness.name);
+      let probed = self.log().read().harnesses().contains_key(&harness.name);
 
       if removed && probed {
-        self.record(&Event::HarnessRemoved {
+        self.log().record(&Event::HarnessRemoved {
           harness: harness.name.clone(),
         });
       }
@@ -3040,7 +2885,7 @@ impl Orchestrator {
     id: ProjectId,
     force: bool,
   ) -> Result {
-    let root = self.project(id)?.root;
+    let root = self.log().project(id)?.root;
 
     let threads = |state: &State| {
       state
@@ -3057,7 +2902,7 @@ impl Orchestrator {
     };
 
     {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let threads = threads(&state);
 
@@ -3115,14 +2960,16 @@ impl Orchestrator {
   }
 
   pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
-    self.append(Event::ThreadRenamed {
+    self.log().append(Event::ThreadRenamed {
       id,
       title: title.trim().into(),
     })
   }
 
   pub fn reopen_thread(&self, command: CommandId, id: ThreadId) -> Result {
-    self.commit(|state| Self::reopening(state, command, id))
+    self
+      .log()
+      .commit(|state| Self::reopening(state, command, id))
   }
 
   fn reopened(
@@ -3153,27 +3000,6 @@ impl Orchestrator {
         .effect(add.enqueue(command))
         .event(Event::ThreadReopened { id: thread }),
     )
-  }
-
-  #[cfg(any(test, feature = "fixture"))]
-  pub(crate) fn replay(&self) -> (State, State) {
-    let store = self.0.store.lock().unwrap();
-
-    let mut replayed = State::default();
-
-    for record in store.records(0).unwrap() {
-      replayed.apply(&record.event).unwrap();
-    }
-
-    let live = self.0.state.borrow().clone();
-
-    assert_eq!(
-      store.state(),
-      &live,
-      "the published state diverged from the store"
-    );
-
-    (live, replayed)
   }
 
   fn report(id: TaskId, task: &Task, outcome: &TaskOutcome) -> String {
@@ -3209,14 +3035,13 @@ impl Orchestrator {
     response: ApprovalResponse,
   ) -> Result {
     let session = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .approvals()
       .get(&id)
       .map(|approval| approval.session);
 
-    self.append(Event::ApprovalResolved {
+    self.log().append(Event::ApprovalResolved {
       id,
       response: response.clone(),
     })?;
@@ -3239,6 +3064,7 @@ impl Orchestrator {
     let session = self.session(id)?;
 
     let mut choices = self
+      .log()
       .thread(thread)?
       .config
       .into_keys()
@@ -3251,7 +3077,8 @@ impl Orchestrator {
     });
 
     for choice in choices {
-      let Some(value) = self.thread(thread)?.config.remove(&choice) else {
+      let Some(value) = self.log().thread(thread)?.config.remove(&choice)
+      else {
         continue;
       };
 
@@ -3279,7 +3106,7 @@ impl Orchestrator {
           );
         }
         Ok(configured) => {
-          self.append(Event::SessionConfigured {
+          self.log().append(Event::SessionConfigured {
             id,
             options: configured.clone(),
           })?;
@@ -3293,7 +3120,9 @@ impl Orchestrator {
   }
 
   pub fn resume(&self, command: CommandId, thread: ThreadId) -> Result {
-    self.commit(|state| Self::resumed(state, command, thread))
+    self
+      .log()
+      .commit(|state| Self::resumed(state, command, thread))
   }
 
   fn resumed(
@@ -3334,6 +3163,7 @@ impl Orchestrator {
     self.0.rewinding.lock().unwrap().insert(command, sender);
 
     self
+      .log()
       .commit(|state| {
         let target = state.run(run)?;
 
@@ -3380,7 +3210,9 @@ impl Orchestrator {
     command: CommandId,
     id: AutomationId,
   ) -> Result<(ThreadId, RunId)> {
-    self.decide(|state| self.fire(state, command, id, None, Timestamp::now()))
+    self
+      .log()
+      .decide(|state| self.fire(state, command, id, None, Timestamp::now()))
   }
 
   async fn run_session(
@@ -3405,14 +3237,13 @@ impl Orchestrator {
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
-    self.0.state.borrow().session_run(session).map(|(id, _)| id)
+    self.log().read().session_run(session).map(|(id, _)| id)
   }
 
   fn running_sessions(&self, thread: ThreadId) -> Vec<SessionId> {
     self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .live_sessions(thread)
       .map(|(id, _)| id)
       .collect()
@@ -3492,28 +3323,13 @@ impl Orchestrator {
   }
 
   fn session_over(&self, id: SessionId) -> Result {
-    self.commit(|state| {
+    self.log().commit(|state| {
       let run = state
         .session_run(id)
         .map(|(run, _)| Self::finished(run, TurnOutcome::session_ended()));
 
       Ok(Commit::new().events(run).event(Event::SessionEnded { id }))
     })
-  }
-
-  fn settle(&self, events: Vec<Event>, settle: Settle) -> Result {
-    let commit = Commit::new().settle(settle);
-
-    self
-      .commit(|_| Ok(commit.clone().events(events)))
-      .or_else(|error| {
-        eprintln!(
-          "error: failed to record an effect's outcome: {}",
-          ErrorChain(&error)
-        );
-
-        self.commit(|_| Ok(commit))
-      })
   }
 
   async fn setup(
@@ -3531,7 +3347,7 @@ impl Orchestrator {
     }
 
     for command in file.setup {
-      self.append(Event::WorktreeSetup {
+      self.log().append(Event::WorktreeSetup {
         command: command.0.clone(),
         thread,
       })?;
@@ -3552,9 +3368,8 @@ impl Orchestrator {
     let harness = self.harness(name)?;
 
     let previous = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .harnesses()
       .get(name)
       .filter(|probe| {
@@ -3568,7 +3383,7 @@ impl Orchestrator {
         method,
       })?;
 
-    self.record(&Event::HarnessProbed {
+    self.log().record(&Event::HarnessProbed {
       harness: name.clone(),
       probe: Probe {
         message: None,
@@ -3591,7 +3406,7 @@ impl Orchestrator {
           },
         };
 
-      orchestrator.record(&Event::HarnessProbed {
+      orchestrator.log().record(&Event::HarnessProbed {
         harness: harness.name,
         probe,
       });
@@ -3619,7 +3434,7 @@ impl Orchestrator {
     id: ThreadId,
     until: Option<Timestamp>,
   ) -> Result {
-    self.append(match until {
+    self.log().append(match until {
       Some(until) => Event::ThreadSnoozed { id, until },
       None => Event::ThreadWoke { id },
     })
@@ -3636,7 +3451,7 @@ impl Orchestrator {
       return Ok(Start::Over);
     };
 
-    let start = self.decide(|state| {
+    let start = self.log().decide(|state| {
       let refuse = |start| Ok((start, Commit::new()));
 
       let Some(thread) = state
@@ -3686,7 +3501,7 @@ impl Orchestrator {
       })
       .is_err()
     {
-      self.append(Event::RunFailed {
+      self.log().append(Event::RunFailed {
         id: run,
         message: "session supervisor exited".into(),
         transcript: Transcript::default(),
@@ -3703,6 +3518,7 @@ impl Orchestrator {
     harness: &HarnessName,
   ) -> Result<SessionId> {
     self
+      .log()
       .until(|state| {
         state
           .threads()
@@ -3723,6 +3539,7 @@ impl Orchestrator {
     abandon: impl Future<Output = ()>,
   ) -> Result<SessionId> {
     self
+      .log()
       .until(|state| {
         let Some(current) = state.threads().get(&thread) else {
           return true;
@@ -3746,12 +3563,12 @@ impl Orchestrator {
       ..
     } = self.ensure_worktree(thread).await?;
 
-    Self::lock(&self.0.state.borrow(), thread, harness)?;
+    Self::lock(&self.log().read(), thread, harness)?;
 
     let harness = self.harness(harness)?;
 
     let (resume, history) = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let resume = state
         .sessions()
@@ -3808,7 +3625,7 @@ impl Orchestrator {
       session.clone(),
       self.clone().run_session(grant, id, events, session.clone()),
       || {
-        self.append(Event::SessionStarted {
+        self.log().append(Event::SessionStarted {
           capabilities: session.capabilities().clone(),
           harness: harness.name.clone(),
           id,
@@ -3819,9 +3636,8 @@ impl Orchestrator {
     )?;
 
     let stale = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .harnesses()
       .get(&harness.name)
       .is_some_and(|probe| probe.status != ProbeStatus::Ready);
@@ -3831,7 +3647,7 @@ impl Orchestrator {
     }
 
     if !options.is_empty() {
-      self.append(Event::SessionConfigured {
+      self.log().append(Event::SessionConfigured {
         id,
         options: options.clone(),
       })?;
@@ -3858,7 +3674,7 @@ impl Orchestrator {
       self.idle(thread).await;
 
       let first = {
-        let state = self.0.state.borrow();
+        let state = self.log().read();
 
         if state.threads().get(&thread).is_some_and(Thread::paused) {
           return Vec::new();
@@ -3883,9 +3699,8 @@ impl Orchestrator {
       };
 
       let Some((run, prompt, attachments)) = self
-        .0
-        .state
-        .borrow()
+        .log()
+        .read()
         .queue(thread)
         .first()
         .map(|(id, run)| (*id, run.prompt.clone(), run.attachments.clone()))
@@ -3922,6 +3737,7 @@ impl Orchestrator {
     };
 
     self
+      .log()
       .until(|state| {
         state
           .runs()
@@ -3934,12 +3750,12 @@ impl Orchestrator {
   }
 
   pub fn state(&self) -> watch::Receiver<State> {
-    self.0.state.subscribe()
+    self.log().watch()
   }
 
   async fn steer(&self, active: RunId, run: RunId) {
     let (session, turn) = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let Some(queued) = state.runs().get(&run) else {
         return;
@@ -3970,7 +3786,7 @@ impl Orchestrator {
   }
 
   pub async fn stop(&self, id: RunId) -> Result {
-    self.commit(|state| {
+    self.log().commit(|state| {
       let run = state.run(id)?;
 
       ensure! {
@@ -3998,7 +3814,7 @@ impl Orchestrator {
   }
 
   pub fn subscribe(&self, after: u64) -> Result<Subscription> {
-    self.0.streams.subscribe(&self.0.store, after)
+    self.0.streams.subscribe(after)
   }
 
   fn summarizable(state: &State, id: RunId) -> Vec<Range<usize>> {
@@ -4040,7 +3856,7 @@ impl Orchestrator {
       .dequeue();
 
     let (firsts, harness, generation) = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let groups = Self::summarizable(&state, id);
 
@@ -4155,27 +3971,26 @@ impl Orchestrator {
       match event {
         ProviderEvent::Commands { commands } => {
           let changed = self
-            .0
-            .state
-            .borrow()
+            .log()
+            .read()
             .sessions()
             .get(&id)
             .is_none_or(|session| session.commands != commands);
 
           if changed {
-            self.record(&Event::SessionCommands { commands, id });
+            self.log().record(&Event::SessionCommands { commands, id });
           }
         }
         ProviderEvent::Configured { options } => {
-          self.record(&Event::SessionConfigured { id, options });
+          self.log().record(&Event::SessionConfigured { id, options });
         }
         ProviderEvent::ItemDelta { event, run } => self.stream(id, run, event),
         ProviderEvent::Jobs { jobs } => {
-          self.record(&Event::SessionJobs { id, jobs });
+          self.log().record(&Event::SessionJobs { id, jobs });
         }
         ProviderEvent::Quota { quota } => {
           let changed = {
-            let state = self.0.state.borrow();
+            let state = self.log().read();
 
             state.sessions().get(&id).is_none_or(|session| {
               state
@@ -4186,7 +4001,7 @@ impl Orchestrator {
           };
 
           if changed {
-            self.record(&Event::QuotaUpdated {
+            self.log().record(&Event::QuotaUpdated {
               at: Timestamp::now(),
               quota,
               session: id,
@@ -4201,7 +4016,7 @@ impl Orchestrator {
           run,
           title,
         } => {
-          let requested = self.commit(|state| {
+          let requested = self.log().commit(|state| {
             ensure! {
               state
                 .session_run(id)
@@ -4229,7 +4044,7 @@ impl Orchestrator {
         ProviderEvent::TurnEnded { outcome, run } => {
           self.end_turn(run).await;
 
-          self.record(&Self::finished(run, outcome));
+          self.log().record(&Self::finished(run, outcome));
         }
         ProviderEvent::TurnStarted { notice, run } => {
           let notice =
@@ -4243,16 +4058,15 @@ impl Orchestrator {
           let finished = Self::finished(run, outcome);
 
           let thread = self
-            .0
-            .state
-            .borrow()
+            .log()
+            .read()
             .runs()
             .get(&next)
             .filter(|run| run.state == RunState::Queued)
             .map(|run| run.thread);
 
           let Some(thread) = thread else {
-            self.record(&finished);
+            self.log().record(&finished);
             continue;
           };
 
@@ -4263,7 +4077,7 @@ impl Orchestrator {
             );
           }
 
-          let started = self.commit(|state| {
+          let started = self.log().commit(|state| {
             let started = state
               .runs()
               .get(&next)
@@ -4278,11 +4092,11 @@ impl Orchestrator {
           });
 
           if started.is_err() {
-            self.record(&finished);
+            self.log().record(&finished);
           }
         }
         ProviderEvent::Used { run, usage } => {
-          self.record(&Event::UsageRecorded {
+          self.log().record(&Event::UsageRecorded {
             at: Timestamp::now(),
             run,
             usage,
@@ -4309,10 +4123,6 @@ impl Orchestrator {
         );
       }
     }
-  }
-
-  fn thread(&self, id: ThreadId) -> Result<Thread> {
-    Ok(self.0.state.borrow().thread(id)?.clone())
   }
 
   fn thread_created(
@@ -4348,9 +4158,8 @@ impl Orchestrator {
 
   fn tick(&self, now: Timestamp) {
     let woke = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .threads()
       .iter()
       .filter(|(_, thread)| thread.snoozed().is_some_and(|until| until <= now))
@@ -4358,7 +4167,7 @@ impl Orchestrator {
       .collect::<Vec<ThreadId>>();
 
     for id in woke {
-      if let Err(error) = self.append(Event::ThreadWoke { id }) {
+      if let Err(error) = self.log().append(Event::ThreadWoke { id }) {
         eprintln!(
           "error: failed to wake thread `{id}`: {}",
           ErrorChain(&error)
@@ -4367,9 +4176,8 @@ impl Orchestrator {
     }
 
     let due = self
-      .0
-      .state
-      .borrow()
+      .log()
+      .read()
       .automations()
       .iter()
       .filter(|(_, automation)| !automation.paused)
@@ -4383,6 +4191,7 @@ impl Orchestrator {
 
     for (id, due) in due {
       let result = self
+        .log()
         .commit(|state| {
           let Some(automation) = Self::due(state, id, due) else {
             return Ok(Commit::new());
@@ -4408,7 +4217,7 @@ impl Orchestrator {
           )))
         })
         .or_else(|error| {
-          self.commit(|state| {
+          self.log().commit(|state| {
             Ok(Commit::new().events(Self::due(state, id, due).map(
               |automation| {
                 Self::skipped(
@@ -4439,7 +4248,7 @@ impl Orchestrator {
     run: RunId,
   ) -> Result<Vec<Event>> {
     let (harness, generation) = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let thread = state.thread(id)?;
 
@@ -4490,7 +4299,7 @@ impl Orchestrator {
   }
 
   fn turn(&self, thread: ThreadId, id: RunId) -> Result<(String, String)> {
-    let state = self.0.state.borrow();
+    let state = self.log().read();
 
     let run = state.run(id)?;
 
@@ -4507,9 +4316,9 @@ impl Orchestrator {
   }
 
   fn unauthenticated(&self, harness: &HarnessName) -> Result {
-    let probe = self.0.state.borrow().harnesses().get(harness).cloned();
+    let probe = self.log().read().harnesses().get(harness).cloned();
 
-    self.append(Event::HarnessProbed {
+    self.log().append(Event::HarnessProbed {
       harness: harness.clone(),
       probe: Probe {
         account: None,
@@ -4521,10 +4330,6 @@ impl Orchestrator {
         version: None,
       },
     })
-  }
-
-  async fn until(&self, done: impl FnMut(&State) -> bool) {
-    self.state().wait_for(done).await.ok();
   }
 
   fn untitled(state: &State, id: ThreadId, prompt: &str) -> bool {
@@ -4550,7 +4355,7 @@ impl Orchestrator {
     id: AutomationId,
     spec: AutomationSpec,
   ) -> Result {
-    self.commit(|state| {
+    self.log().commit(|state| {
       let automation = state.automation(id)?;
 
       self.admit(state, &spec, state.home(automation))?;
@@ -4573,11 +4378,11 @@ impl Orchestrator {
   }
 
   pub fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
-    if self.thread(thread)?.viewed == Some(run) {
+    if self.log().thread(thread)?.viewed == Some(run) {
       return Ok(());
     }
 
-    self.append(Event::ThreadViewed { run, thread })
+    self.log().append(Event::ThreadViewed { run, thread })
   }
 
   pub async fn wait_task(&self, id: TaskId, timeout: Duration) -> Result<bool> {
@@ -4585,7 +4390,7 @@ impl Orchestrator {
 
     tokio::time::timeout(
       timeout,
-      self.until(|state| {
+      self.log().until(|state| {
         state
           .tasks()
           .get(&id)
@@ -4602,7 +4407,7 @@ impl Orchestrator {
         waiting.swap_remove(index);
       }
 
-      self.0.state.borrow().task(id)?.outcome.is_some()
+      self.log().read().task(id)?.outcome.is_some()
     };
 
     if finished {
@@ -4622,7 +4427,7 @@ impl Orchestrator {
   }
 
   fn wake(&self, session: SessionId, run: RunId, prompt: String) {
-    let woken = self.commit(|state| {
+    let woken = self.log().commit(|state| {
       let Some(thread) =
         state.sessions().get(&session).map(|session| session.thread)
       else {
@@ -4664,6 +4469,7 @@ impl Orchestrator {
 
   async fn withdrawn(&self, run: RunId) {
     self
+      .log()
       .until(|state| {
         state
           .runs()
@@ -4675,21 +4481,14 @@ impl Orchestrator {
 
   async fn work(self) {
     loop {
-      let claim = self.0.store.lock().unwrap().claim(Timestamp::now());
-
-      match claim {
-        Ok(Some(claim)) => {
-          tokio::spawn(self.clone().perform(claim));
-        }
-        Ok(None) => {
-          tokio::time::timeout(self.0.timing.poll, self.0.notify.notified())
-            .await
-            .ok();
-        }
+      match self.log().claim(self.0.timing.poll).await {
         Err(error) => {
           eprintln!("error: failed to claim effect: {}", ErrorChain(&error));
           self.fail(Failure::Database);
           break;
+        }
+        Ok(claim) => {
+          tokio::spawn(self.clone().perform(claim));
         }
       }
     }
@@ -4697,7 +4496,7 @@ impl Orchestrator {
 
   async fn write(&self, thread: &Thread, prompt: String) -> Result<String> {
     let (harness, generation) = {
-      let state = self.0.state.borrow();
+      let state = self.log().read();
 
       let harness = self
         .0
@@ -6183,6 +5982,7 @@ mod tests {
     std::fs::write(worktree.join("foo"), "bar").unwrap();
 
     orchestrator
+      .log()
       .append(Event::ThreadClosed { id: thread })
       .unwrap();
 
@@ -6339,7 +6139,7 @@ mod tests {
         .unwrap();
     }
 
-    let worktree = orchestrator.thread(child).unwrap().worktree;
+    let worktree = orchestrator.log().thread(child).unwrap().worktree;
 
     fixture.wait(|_| !worktree.exists()).await;
 
@@ -6501,11 +6301,15 @@ mod tests {
 
     fixture.send(thread, "foo").await;
 
-    orchestrator.append(Event::QueuePaused { thread }).unwrap();
+    orchestrator
+      .log()
+      .append(Event::QueuePaused { thread })
+      .unwrap();
 
     let shared = ThreadId::generate();
 
     orchestrator
+      .log()
       .append(Event::ThreadCreated {
         id: shared,
         parent: None,
@@ -6540,16 +6344,8 @@ mod tests {
       [(kept, SessionState::Running)],
     );
 
-    let attempts = |command| {
-      orchestrator
-        .0
-        .store
-        .lock()
-        .unwrap()
-        .attempts(command)
-        .unwrap()
-        .len()
-    };
+    let attempts =
+      |command| orchestrator.log().store().attempts(command).unwrap().len();
 
     assert_eq!(attempts(command), 1);
   }
@@ -6601,6 +6397,7 @@ mod tests {
     git(&worktree, &["switch", "--quiet", "-c", "foo"]);
 
     orchestrator
+      .log()
       .append(Event::ThreadDeleted { id: thread })
       .unwrap();
 
@@ -6617,6 +6414,7 @@ mod tests {
     let shared = ThreadId::generate();
 
     orchestrator
+      .log()
       .append(Event::ThreadCreated {
         id: shared,
         parent: None,
@@ -6632,6 +6430,7 @@ mod tests {
     assert!(worktree.exists());
 
     orchestrator
+      .log()
       .append(Event::ThreadDeleted { id: shared })
       .unwrap();
 
@@ -6647,6 +6446,7 @@ mod tests {
     for (key, value) in settings {
       fixture
         .orchestrator
+        .log()
         .append(Event::SettingChanged {
           key: key.clone(),
           scope: Scope::Global,
@@ -6844,7 +6644,10 @@ mod tests {
         .collect::<Vec<SessionId>>();
 
       for id in sessions {
-        orchestrator.append(Event::SessionEnded { id }).unwrap();
+        orchestrator
+          .log()
+          .append(Event::SessionEnded { id })
+          .unwrap();
       }
 
       orchestrator
@@ -6963,7 +6766,7 @@ mod tests {
 
     cleaned(&fixture, &[(SettingKey::DeleteUnchanged, "true")]).await;
 
-    let worktree = orchestrator.thread(thread).unwrap().worktree;
+    let worktree = orchestrator.log().thread(thread).unwrap().worktree;
 
     assert!(!worktree.exists());
 
@@ -7022,7 +6825,7 @@ mod tests {
       .unwrap();
 
     assert_eq!(
-      orchestrator.thread(thread).unwrap().worktree_state,
+      orchestrator.log().thread(thread).unwrap().worktree_state,
       WorktreeState::Ready,
     );
 
@@ -7083,6 +6886,7 @@ mod tests {
           ],
           &|thread, _| {
             orchestrator
+              .log()
               .append(Event::ThreadArchived { id: thread })
               .unwrap();
           },
@@ -7097,6 +6901,7 @@ mod tests {
             git(worktree, &["switch", "--quiet", "-c", "foo"]);
 
             orchestrator
+              .log()
               .append(Event::WorktreeBranched {
                 branch: Some("foo".into()),
                 remote: None,
@@ -7136,8 +6941,12 @@ mod tests {
             (SettingKey::Keep, "any"),
           ],
           &|thread, _| {
-            orchestrator.append(Event::QueuePaused { thread }).unwrap();
             orchestrator
+              .log()
+              .append(Event::QueuePaused { thread })
+              .unwrap();
+            orchestrator
+              .log()
               .append(Event::RunQueued {
                 attachments: Vec::new(),
                 id: RunId::generate(),
@@ -7159,6 +6968,7 @@ mod tests {
             started(orchestrator, thread);
 
             orchestrator
+              .log()
               .append(Event::ThreadArchived { id: thread })
               .unwrap();
           },
@@ -7200,6 +7010,7 @@ mod tests {
           &[(SettingKey::DeleteMerged, "true")],
           &|thread, worktree| {
             orchestrator
+              .log()
               .append(Event::ThreadCreated {
                 id: ThreadId::generate(),
                 parent: None,
@@ -7222,6 +7033,7 @@ mod tests {
 
   fn closed(orchestrator: &Orchestrator, thread: ThreadId) {
     orchestrator
+      .log()
       .append(Event::ThreadClosed { id: thread })
       .unwrap();
   }
@@ -7250,6 +7062,7 @@ mod tests {
 
   fn started(orchestrator: &Orchestrator, thread: ThreadId) {
     orchestrator
+      .log()
       .append(Event::SessionStarted {
         capabilities: Capabilities::default(),
         harness: "foo".parse().unwrap(),
@@ -7293,7 +7106,7 @@ mod tests {
           worktree: fixture.data.join("worktrees").join(thread.to_string()),
         });
 
-      orchestrator.commit(|_| Ok(commit)).unwrap();
+      orchestrator.log().commit(|_| Ok(commit)).unwrap();
 
       thread
     });
@@ -7307,6 +7120,7 @@ mod tests {
       .await;
 
     orchestrator
+      .log()
       .append(Event::SettingChanged {
         key: SettingKey::DeleteInactive,
         scope: Scope::Global,
@@ -7560,7 +7374,7 @@ mod tests {
       .wait(|state| !state.runs()[&run].state.is_active())
       .await;
 
-    let worktree = orchestrator.thread(thread).unwrap().worktree;
+    let worktree = orchestrator.log().thread(thread).unwrap().worktree;
 
     assert!(worktree.join("foo").exists());
 
@@ -8207,7 +8021,7 @@ mod tests {
       );
     }
 
-    let project = orchestrator.thread(thread).unwrap().project;
+    let project = orchestrator.log().thread(thread).unwrap().project;
 
     let mut others = Vec::new();
 
@@ -8390,6 +8204,7 @@ mod tests {
 
     assert_eq!(
       orchestrator
+        .log()
         .thread(thread)
         .unwrap()
         .changes
@@ -8616,7 +8431,7 @@ mod tests {
         changes,
         uncommitted,
         ..
-      } = orchestrator.thread(thread).unwrap();
+      } = orchestrator.log().thread(thread).unwrap();
 
       assert_eq!(
         changes,
@@ -8730,7 +8545,7 @@ mod tests {
       .unwrap();
 
     assert_eq!(
-      orchestrator.thread(local).unwrap().changes,
+      orchestrator.log().thread(local).unwrap().changes,
       [FileChange {
         additions: 2,
         deletions: 0,
@@ -8995,10 +8810,8 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .0
-        .store
-        .lock()
-        .unwrap()
+        .log()
+        .store()
         .claim(Timestamp::from(i64::MAX))
         .unwrap(),
       None,
@@ -10291,6 +10104,7 @@ mod tests {
         fixture.wait(|state| !state.sessions().is_empty()).await;
 
         orchestrator
+          .log()
           .append(Event::ThreadConfigured {
             id: thread,
             option: "foo".into(),
@@ -10460,7 +10274,7 @@ mod tests {
 
     delegation(&fixture, "foo", "foo").await;
 
-    let (live, replayed) = fixture.orchestrator.replay();
+    let (live, replayed) = fixture.orchestrator.log().replay();
 
     assert_eq!(replayed.threads().len(), 1);
 
@@ -10492,13 +10306,7 @@ mod tests {
       .await;
 
     assert_eq!(
-      orchestrator
-        .0
-        .store
-        .lock()
-        .unwrap()
-        .attempts(command)
-        .unwrap(),
+      orchestrator.log().store().attempts(command).unwrap(),
       [Timing::ATTEMPTS - 1],
     );
 
@@ -10621,12 +10429,15 @@ mod tests {
     )
     .unwrap();
 
-    orchestrator.append(Event::ThreadClosed { id }).unwrap();
+    orchestrator
+      .log()
+      .append(Event::ThreadClosed { id })
+      .unwrap();
 
     let add = async |event| {
-      orchestrator.append(event).unwrap();
+      orchestrator.log().append(event).unwrap();
 
-      let thread = orchestrator.thread(id).unwrap();
+      let thread = orchestrator.log().thread(id).unwrap();
 
       orchestrator
         .add_worktree(id, &thread, None, None)
@@ -10761,7 +10572,7 @@ mod tests {
             .unwrap();
 
           orchestrator
-            .0
+            .log()
             .fuse
             .store(*writes, std::sync::atomic::Ordering::Relaxed);
 
@@ -10818,6 +10629,7 @@ mod tests {
     crashing(
       |orchestrator, thread| async move {
         orchestrator
+          .log()
           .append(Event::SettingChanged {
             key: SettingKey::DeleteUnchanged,
             scope: Scope::Global,
@@ -10857,7 +10669,12 @@ mod tests {
     crashing(
       |orchestrator, thread| async move {
         std::fs::write(
-          orchestrator.thread(thread).unwrap().worktree.join("foo"),
+          orchestrator
+            .log()
+            .thread(thread)
+            .unwrap()
+            .worktree
+            .join("foo"),
           "bar",
         )
         .unwrap();
@@ -10972,7 +10789,7 @@ mod tests {
       .wait(|state| !state.runs()[&run].state.is_active())
       .await;
 
-    let worktree = orchestrator.thread(thread).unwrap().worktree;
+    let worktree = orchestrator.log().thread(thread).unwrap().worktree;
 
     std::fs::remove_file(worktree.join(".git")).unwrap();
     std::fs::write(worktree.join("foo"), "").unwrap();
@@ -11115,7 +10932,7 @@ mod tests {
       },
       Event::RunCancelled { id: cancelled },
     ] {
-      orchestrator.append(event).unwrap();
+      orchestrator.log().append(event).unwrap();
     }
 
     let run = woken(&fixture, thread).await;
@@ -11187,6 +11004,7 @@ mod tests {
     let shared = ThreadId::generate();
 
     orchestrator
+      .log()
       .append(Event::ThreadCreated {
         id: shared,
         parent: None,
@@ -11244,7 +11062,10 @@ mod tests {
       .wait(|state| state.runs()[&run].state != RunState::Running)
       .await;
 
-    orchestrator.append(Event::QueuePaused { thread }).unwrap();
+    orchestrator
+      .log()
+      .append(Event::QueuePaused { thread })
+      .unwrap();
 
     fixture.send(thread, "foo").await;
 
@@ -11283,14 +11104,7 @@ mod tests {
     );
 
     assert_eq!(
-      orchestrator
-        .0
-        .store
-        .lock()
-        .unwrap()
-        .attempts(command)
-        .unwrap()
-        .len(),
+      orchestrator.log().store().attempts(command).unwrap().len(),
       3,
     );
   }
@@ -12192,7 +12006,7 @@ mod tests {
     };
 
     for event in events {
-      orchestrator.append(event).unwrap();
+      orchestrator.log().append(event).unwrap();
     }
 
     let transcript =
@@ -12206,7 +12020,7 @@ mod tests {
 
     orchestrator.flush(run);
 
-    orchestrator.append(started).unwrap();
+    orchestrator.log().append(started).unwrap();
 
     orchestrator.flush(run);
 
