@@ -445,9 +445,9 @@ mod tests {
 
   #[tokio::test]
   async fn conformance() {
-    let dir = TempDir::new().unwrap();
+    let commands = &["foo", "baz"];
 
-    mikage_provider::conformance(&Pi, open(&dir, "foo")).await;
+    mikage_provider::conformance(&Pi, fake("foo"), commands, commands).await;
   }
 
   #[test]

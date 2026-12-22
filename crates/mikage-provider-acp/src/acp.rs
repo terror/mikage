@@ -542,16 +542,13 @@ mod tests {
 
   #[tokio::test]
   async fn conformance() {
-    let dir = TempDir::new().unwrap();
-
     mikage_provider::conformance(
       &Acp,
-      open(
-        &dir,
-        initialize(
-          r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
-        ),
+      initialize(
+        r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
       ),
+      &[],
+      &["foo"],
     )
     .await;
   }
