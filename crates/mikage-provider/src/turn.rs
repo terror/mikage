@@ -87,6 +87,18 @@ impl<R> Turn<R> {
     self.events.send(event).ok();
   }
 
+  pub fn steer(&mut self, next: RunId, outcome: TurnOutcome) {
+    self.send(ProviderEvent::TurnSteered {
+      next,
+      outcome,
+      run: self.run,
+    });
+
+    self.run = next;
+
+    self.stopping = false;
+  }
+
   #[must_use]
   pub fn stop(&mut self) -> Vec<R> {
     self.stopping = true;

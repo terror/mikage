@@ -286,7 +286,7 @@ impl Pi {
 
     let options = Self::options(&rpc, mode).await?;
 
-    let (events, receiver) = mpsc::unbounded_channel();
+    let (turns, events) = Turns::new();
 
     let commands = rpc
       .request(GetCommands)
@@ -300,16 +300,16 @@ impl Pi {
       })
       .collect();
 
-    events.send(ProviderEvent::Commands { commands }).ok();
+    turns.commands(commands);
 
     Ok(Opened {
-      events: receiver,
+      events,
       native: state.session_id,
       options,
       session: Box::new(PiSession::spawn(
         Arc::new(rpc),
         records,
-        events,
+        turns,
         request.history.filter(|_| !resumed),
         mode,
       )),
@@ -397,7 +397,7 @@ mod tests {
   use {
     super::*,
     mikage_protocol::Exposure,
-    mikage_provider::{DriverKind, Instructions, Versions},
+    mikage_provider::{DriverKind, Instructions, ProviderEvent, Versions},
     tempfile::TempDir,
   };
 

@@ -2,8 +2,8 @@ use super::*;
 
 pub(crate) struct PiSession {
   capabilities: Capabilities,
-  dialogs: Dialogs,
   mode: Mutex<PiMode>,
+  requests: Requests<(String, Dialog)>,
   rpc: Arc<Rpc>,
   steers: mpsc::UnboundedSender<(RunId, TurnInput)>,
   worker: Worker,
@@ -13,29 +13,25 @@ impl PiSession {
   pub(crate) fn spawn(
     rpc: Arc<Rpc>,
     records: mpsc::UnboundedReceiver<Record>,
-    events: mpsc::UnboundedSender<ProviderEvent>,
+    turns: Turns<(String, Dialog)>,
     history: Option<String>,
     mode: PiMode,
   ) -> Self {
     let (steers, steered) = mpsc::unbounded_channel();
 
-    let dialogs = Dialogs::default();
+    let requests = turns.requests();
 
     let worker = Worker::spawn(|controls| {
       Pump {
-        accepting: None,
         controls,
         current: None,
-        dialogs: dialogs.clone(),
-        events,
         history,
-        interrupted: HashSet::new(),
-        last: TurnOutcome::ended(),
         records,
         rpc: rpc.clone(),
         sending: None,
         steering: VecDeque::new(),
         steers: steered,
+        turns,
       }
       .run()
     });
@@ -50,8 +46,8 @@ impl PiSession {
       ]
       .into_iter()
       .collect(),
-      dialogs,
       mode: Mutex::new(mode),
+      requests,
       rpc,
       steers,
       worker,
@@ -130,12 +126,7 @@ impl Session for PiSession {
     response: ApprovalResponse,
   ) -> BoxFuture<'_, mikage_provider::Result> {
     Box::pin(async move {
-      let (id, dialog) = self
-        .dialogs
-        .lock()
-        .unwrap()
-        .remove(&request)
-        .context(mikage_provider::error::RequestNotOpen { request })?;
+      let (id, dialog) = self.requests.take(request)?;
 
       let answer = match (response, dialog) {
         (ApprovalResponse::Answered { text }, Dialog::Input) => {

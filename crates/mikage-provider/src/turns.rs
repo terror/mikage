@@ -21,7 +21,7 @@ impl<R> Turns<R> {
 
     let turn = self.open(run);
 
-    if self.interrupted.remove(&run) {
+    if self.interrupted(run) {
       drop(turn.end(TurnOutcome::cancelled()));
       return None;
     }
@@ -45,6 +45,11 @@ impl<R> Turns<R> {
 
   pub fn interrupt(&mut self, run: RunId) {
     self.interrupted.insert(run);
+  }
+
+  #[must_use]
+  pub fn interrupted(&mut self, run: RunId) -> bool {
+    self.interrupted.remove(&run)
   }
 
   pub fn jobs(&self, jobs: Vec<Job>) {
