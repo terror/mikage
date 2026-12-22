@@ -169,11 +169,16 @@ impl Orchestrator {
     Ok(events)
   }
 
-  fn admit(&self, spec: &AutomationSpec, thread: Option<ThreadId>) -> Result {
+  fn admit(
+    &self,
+    state: &State,
+    spec: &AutomationSpec,
+    thread: Option<ThreadId>,
+  ) -> Result {
     self.harness(&spec.harness)?;
 
     if let Some(thread) = thread {
-      Self::lock(&self.0.state.borrow(), thread, &spec.harness)?;
+      Self::lock(state, thread, &spec.harness)?;
     }
 
     Ok(())
@@ -235,14 +240,10 @@ impl Orchestrator {
     })
   }
 
-  fn automation(&self, id: AutomationId) -> Result<Automation> {
-    self
-      .0
-      .state
-      .borrow()
+  fn automation(state: &State, id: AutomationId) -> Result<&Automation> {
+    state
       .automations()
       .get(&id)
-      .cloned()
       .context(error::AutomationNotFound { id })
   }
 
@@ -914,24 +915,22 @@ impl Orchestrator {
     spec: AutomationSpec,
     thread: Option<ThreadId>,
   ) -> Result<AutomationId> {
-    self.admit(&spec, thread)?;
+    let id = self.decide(|state| {
+      self.admit(state, &spec, thread)?;
 
-    let next = Self::upcoming(&spec.schedule)?;
+      let id = AutomationId::generate();
 
-    let id = AutomationId::generate();
-
-    self.commit(Commit {
-      events: vec![Event::AutomationCreated {
+      Ok((
         id,
-        next,
-        spec,
-        thread,
-      }],
-      receipt: Some(Receipt::new(
-        command,
-        &Response::AutomationCreated { automation: id },
-      )),
-      ..Commit::default()
+        Commit::new()
+          .event(Event::AutomationCreated {
+            id,
+            next: Self::upcoming(&spec.schedule)?,
+            spec,
+            thread,
+          })
+          .receipt(command, &Response::AutomationCreated { automation: id }),
+      ))
     })?;
 
     self.0.schedule.notify_one();
@@ -1550,6 +1549,17 @@ impl Orchestrator {
     }
   }
 
+  fn due(
+    state: &State,
+    id: AutomationId,
+    due: Timestamp,
+  ) -> Option<&Automation> {
+    state
+      .automations()
+      .get(&id)
+      .filter(|automation| !automation.paused && automation.next == Some(due))
+  }
+
   async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
     let id = effect.thread();
 
@@ -2054,60 +2064,62 @@ impl Orchestrator {
 
   fn fire(
     &self,
+    state: &State,
     command: CommandId,
     id: AutomationId,
     due: Option<Timestamp>,
     now: Timestamp,
-  ) -> Result<(ThreadId, RunId)> {
-    let automation = self.automation(id)?;
+  ) -> Result<((ThreadId, RunId), Commit)> {
+    let automation = Self::automation(state, id)?;
+
+    let AutomationSpec {
+      harness,
+      prompt,
+      schedule,
+      ..
+    } = &automation.spec;
 
     let next = match due {
-      Some(due) => automation.spec.schedule.advance(due, now, &Local),
+      Some(due) => schedule.advance(due, now, &Local),
       None if automation.paused => None,
-      None => automation.spec.schedule.next(now, &Local),
+      None => schedule.next(now, &Local),
     };
 
-    self.harness(&automation.spec.harness)?;
+    let home = state.home(automation);
 
-    let (thread, mut commit) = match self.home(&automation) {
-      Some(thread) => {
-        Self::lock(&self.0.state.borrow(), thread, &automation.spec.harness)?;
-        (thread, Commit::default())
-      }
-      None => self.adopt(command, id, &automation.spec),
-    };
+    self.admit(state, &automation.spec, home)?;
+
+    let (thread, commit) = home.map_or_else(
+      || self.adopt(command, id, &automation.spec),
+      |thread| (thread, Commit::new()),
+    );
 
     let (run, queued) = Self::queued(
       command,
       thread,
-      automation.spec.harness,
+      harness.clone(),
       Prompt {
         attachments: Vec::new(),
         origin: Origin::Automation { automation: id },
         steer: false,
-        text: automation.spec.prompt,
+        text: prompt.clone(),
       },
     );
 
-    commit.enqueue.extend(queued.enqueue);
-
-    commit.events.extend(queued.events);
-
-    commit.events.push(Event::AutomationTriggered {
+    let commit = Commit {
+      enqueue: [commit.enqueue, queued.enqueue].concat(),
+      events: [commit.events, queued.events].concat(),
+      ..Commit::new()
+    }
+    .event(Event::AutomationTriggered {
       id,
       next,
       run,
       thread,
-    });
+    })
+    .receipt(command, &Response::AutomationTriggered { run, thread });
 
-    commit.receipt = Some(Receipt::new(
-      command,
-      &Response::AutomationTriggered { run, thread },
-    ));
-
-    self.commit(commit)?;
-
-    Ok((thread, run))
+    Ok(((thread, run), commit))
   }
 
   fn flush(&self, run: RunId) {
@@ -2277,10 +2289,6 @@ impl Orchestrator {
     Some(Handoff { turns }.render())
   }
 
-  fn home(&self, automation: &Automation) -> Option<ThreadId> {
-    self.0.state.borrow().home(automation)
-  }
-
   async fn idle(&self, thread: ThreadId) {
     self
       .0
@@ -2415,22 +2423,20 @@ impl Orchestrator {
     command: CommandId,
     id: AutomationId,
   ) -> Result<ThreadId> {
-    let automation = self.automation(id)?;
+    self.decide(|state| {
+      let automation = Self::automation(state, id)?;
 
-    if let Some(thread) = self.home(&automation) {
-      return Ok(thread);
-    }
+      if let Some(thread) = state.home(automation) {
+        return Ok((thread, Commit::new()));
+      }
 
-    let (thread, mut commit) = self.adopt(command, id, &automation.spec);
+      let (thread, commit) = self.adopt(command, id, &automation.spec);
 
-    commit.receipt = Some(Receipt::new(
-      command,
-      &Response::AutomationOpened { thread },
-    ));
-
-    self.commit(commit)?;
-
-    Ok(thread)
+      Ok((
+        thread,
+        commit.receipt(command, &Response::AutomationOpened { thread }),
+      ))
+    })
   }
 
   pub async fn open_project(&self, root: &Utf8Path) -> Result<ProjectId> {
@@ -2492,9 +2498,14 @@ impl Orchestrator {
       return self.append(Event::AutomationPaused { id });
     }
 
-    let next = Self::upcoming(&self.automation(id)?.spec.schedule)?;
+    self.decide(|state| {
+      let next = Self::upcoming(&Self::automation(state, id)?.spec.schedule)?;
 
-    self.append(Event::AutomationResumed { id, next })?;
+      Ok((
+        (),
+        Commit::new().event(Event::AutomationResumed { id, next }),
+      ))
+    })?;
 
     self.0.schedule.notify_one();
 
@@ -3396,7 +3407,7 @@ impl Orchestrator {
     command: CommandId,
     id: AutomationId,
   ) -> Result<(ThreadId, RunId)> {
-    self.fire(command, id, None, Timestamp::now())
+    self.decide(|state| self.fire(state, command, id, None, Timestamp::now()))
   }
 
   fn running(&self, session: SessionId) -> Option<RunId> {
@@ -3619,13 +3630,18 @@ impl Orchestrator {
     Ok(())
   }
 
-  fn skip(
-    &self,
+  fn skipped(
     id: AutomationId,
-    next: Option<Timestamp>,
+    automation: &Automation,
+    due: Timestamp,
+    now: Timestamp,
     reason: String,
-  ) -> Result {
-    self.append(Event::AutomationSkipped { id, next, reason })
+  ) -> Event {
+    Event::AutomationSkipped {
+      id,
+      next: automation.spec.schedule.advance(due, now, &Local),
+      reason,
+    }
   }
 
   pub fn snooze_thread(
@@ -4382,30 +4398,51 @@ impl Orchestrator {
         automation
           .next
           .filter(|next| *next <= now)
-          .map(|next| (*id, next, automation.clone()))
+          .map(|next| (*id, next))
       })
-      .collect::<Vec<(AutomationId, Timestamp, Automation)>>();
+      .collect::<Vec<(AutomationId, Timestamp)>>();
 
-    for (id, due, automation) in due {
-      let schedule = &automation.spec.schedule;
+    for (id, due) in due {
+      let result = self
+        .decide(|state| {
+          let Some(automation) = Self::due(state, id, due) else {
+            return Ok(((), Commit::new()));
+          };
 
-      let next = schedule.advance(due, now, &Local);
+          let reason = if automation.spec.schedule.missed(now, &Local) {
+            Self::MISSED
+          } else if Self::waiting(state, id, automation) {
+            Self::WAITING
+          } else {
+            let (_, commit) =
+              self.fire(state, CommandId::generate(), id, Some(due), now)?;
 
-      let skipped = if schedule.missed(now, &Local) {
-        Some(Self::MISSED.to_owned())
-      } else if self.waiting(id, &automation) {
-        Some(Self::WAITING.to_owned())
-      } else {
-        None
-      };
+            return Ok(((), commit));
+          };
 
-      let result = match skipped {
-        Some(reason) => self.skip(id, next, reason),
-        None => self
-          .fire(CommandId::generate(), id, Some(due), now)
-          .map(|_| ())
-          .or_else(|error| self.skip(id, next, error.to_string())),
-      };
+          Ok((
+            (),
+            Commit::new().event(Self::skipped(
+              id,
+              automation,
+              due,
+              now,
+              reason.into(),
+            )),
+          ))
+        })
+        .or_else(|error| {
+          self.decide(|state| {
+            Ok((
+              (),
+              Commit::new().events(Self::due(state, id, due).map(
+                |automation| {
+                  Self::skipped(id, automation, due, now, error.to_string())
+                },
+              )),
+            ))
+          })
+        });
 
       if let Err(error) = result {
         eprintln!(
@@ -4536,19 +4573,24 @@ impl Orchestrator {
     id: AutomationId,
     spec: AutomationSpec,
   ) -> Result {
-    let automation = self.automation(id)?;
+    self.decide(|state| {
+      let automation = Self::automation(state, id)?;
 
-    self.admit(&spec, self.home(&automation))?;
+      self.admit(state, &spec, state.home(automation))?;
 
-    let next = if automation.paused {
-      None
-    } else if automation.spec.schedule == spec.schedule {
-      automation.next
-    } else {
-      Self::upcoming(&spec.schedule)?
-    };
+      let next = if automation.paused {
+        None
+      } else if automation.spec.schedule == spec.schedule {
+        automation.next
+      } else {
+        Self::upcoming(&spec.schedule)?
+      };
 
-    self.append(Event::AutomationUpdated { id, next, spec })?;
+      Ok((
+        (),
+        Commit::new().event(Event::AutomationUpdated { id, next, spec }),
+      ))
+    })?;
 
     self.0.schedule.notify_one();
 
@@ -4608,14 +4650,12 @@ impl Orchestrator {
     Ok(finished)
   }
 
-  fn waiting(&self, id: AutomationId, automation: &Automation) -> bool {
-    let Some(thread) = self.home(automation) else {
-      return false;
-    };
-
-    self.0.state.borrow().runs_of(thread).any(|(_, run)| {
-      run.state == RunState::Queued
-        && run.origin == Origin::Automation { automation: id }
+  fn waiting(state: &State, id: AutomationId, automation: &Automation) -> bool {
+    state.home(automation).is_some_and(|thread| {
+      state.runs_of(thread).any(|(_, run)| {
+        run.state == RunState::Queued
+          && run.origin == Origin::Automation { automation: id }
+      })
     })
   }
 
