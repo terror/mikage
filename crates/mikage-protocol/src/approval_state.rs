@@ -1,7 +1,6 @@
 use super::*;
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case", tag = "type")]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ApprovalState {
   Expired { reason: String },
   Pending,
