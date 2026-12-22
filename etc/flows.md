@@ -3070,6 +3070,20 @@ Coverage:
 
 - `crates/mikage-tools/src/remove_project.rs::remove`
 
+**`mcp.add_project`** Tool: add a project.
+
+Behaviour: argument `path`, an absolute path; a relative one fails with
+`` project path `PATH` must be absolute ``. Runs `project.open` and returns
+`project_id`, the existing one for a repository mikage already knows. Any
+session may add a project, without approval.
+
+Verify: a fake agent that calls the tool through the MCP endpoint it is given
+(`mcp.listener`), then `t project list`.
+
+Coverage:
+
+- `crates/mikage-tools/src/add_project.rs::add`
+
 **`mcp.remove_project`** Tool: remove a project.
 
 Behaviour: arguments `project_id` and `force` (default false). Runs
