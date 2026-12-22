@@ -4452,23 +4452,7 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let repository = &fixture.repository;
-
-    let git = |args: &[&str]| {
-      let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(repository)
-        .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
-        .args(["-c", "commit.gpgsign=false"])
-        .args(args)
-        .output()
-        .unwrap();
-      assert!(output.status.success());
-      String::from_utf8(output.stdout)
-        .unwrap()
-        .trim_end()
-        .to_owned()
-    };
+    let repository = Checkout::new(&fixture.repository);
 
     for (branch, setup) in [
       (
@@ -4481,50 +4465,40 @@ mod tests {
       ("baz", r#"setup = ["exit 3"]"#),
       ("corge", "grault = 1"),
     ] {
-      git(&["checkout", "-q", "-b", branch]);
-      std::fs::write(repository.join("mikage.toml"), setup).unwrap();
-      git(&["add", "."]);
-      git(&["commit", "-q", "-m", branch]);
-      git(&["checkout", "-q", "-"]);
+      repository.git(&["checkout", "-q", "-b", branch]);
+      repository.write("mikage.toml", setup).commit(branch);
+      repository.git(&["checkout", "-q", "-"]);
     }
 
-    std::fs::create_dir(repository.join("garply")).unwrap();
-    std::fs::write(repository.join("garply/fred"), "thud").unwrap();
+    repository.write("garply/fred", "thud");
 
-    let project = orchestrator.open_project(repository).await.unwrap();
+    let project = fixture.project().await;
 
-    let create = |base| {
-      orchestrator.create_thread(CommandId::generate(), project, "qux", base)
+    let create = async |base| {
+      orchestrator
+        .create_thread(CommandId::generate(), project, "qux", base)
+        .await
+        .map(|thread| fixture.handle(thread))
     };
 
     assert_eq!(
-      create(Some("quux")).await.unwrap_err().to_string(),
+      create(Some("quux")).await.err().unwrap().to_string(),
       "no branch or commit named `quux`",
     );
 
-    let fixture = &fixture;
+    let thread = create(Some("foo")).await.unwrap();
 
-    let settled = |thread| async move {
-      fixture
-        .wait(|state| !state.threads()[&thread].worktree_state.pending())
-        .await
-        .threads()[&thread]
-        .clone()
-    };
-
-    let thread = settled(create(Some("foo")).await.unwrap()).await;
-
-    assert_eq!(thread.worktree_state, WorktreeState::Ready);
-
-    assert_eq!(thread.base, Some(git(&["rev-parse", "foo"])));
+    let checkout = thread.checkout().await;
 
     assert_eq!(
-      std::fs::read_to_string(thread.worktree.join("bar")).unwrap(),
-      format!("{repository}\n"),
+      thread.thread().base,
+      Some(repository.git(&["rev-parse", "foo"])),
     );
 
+    assert_eq!(checkout.read("bar"), format!("{}\n", repository.path()));
+
     assert_eq!(
-      std::fs::read_to_string(thread.worktree.join("plugh")).unwrap(),
+      checkout.read("plugh"),
       if cfg!(target_os = "macos") {
         "thud"
       } else {
@@ -4532,35 +4506,31 @@ mod tests {
       },
     );
 
-    let thread = settled(create(Some("baz")).await.unwrap()).await;
-
-    assert_eq!(
-      thread.worktree_state,
-      WorktreeState::Failed {
+    create(Some("baz"))
+      .await
+      .unwrap()
+      .becomes(WorktreeState::Failed {
         message: "setup command `exit 3` failed with exit status: 3\n".into(),
-      },
-    );
+      })
+      .await;
 
-    let thread = settled(create(Some("corge")).await.unwrap()).await;
+    let thread = create(Some("corge")).await.unwrap();
 
-    assert_eq!(
-      thread.worktree_state,
-      WorktreeState::Failed {
+    thread
+      .becomes(WorktreeState::Failed {
         message: formatdoc! {"
           failed to parse `{}/mikage.toml`: TOML parse error at line 1, column 1
             |
           1 | grault = 1
             | ^^^^^^
           unknown field `grault`, expected `clone` or `setup`
-        ", thread.worktree},
-      },
-    );
+        ", thread.thread().worktree},
+      })
+      .await;
 
-    let thread = settled(create(None).await.unwrap()).await;
+    let checkout = create(None).await.unwrap().checkout().await;
 
-    assert_eq!(thread.worktree_state, WorktreeState::Ready);
-
-    assert!(!thread.worktree.join("mikage.toml").exists());
+    assert!(!checkout.path().join("mikage.toml").exists());
   }
 
   #[tokio::test]
@@ -6146,35 +6116,34 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, first) = delegation(&fixture, "foo", "baz").await;
-    let finished = |run: RunId| {
-      fixture.wait(move |state| {
-        !matches!(
-          state.runs()[&run].state,
-          RunState::Queued | RunState::Running
-        )
-      })
-    };
+    let thread = fixture.start().await;
 
-    let second = fixture.send(thread, "tool").await;
+    let first = thread.send("baz").await;
 
-    finished(second).await;
+    let second = thread.send("tool").await;
 
-    let state = fixture
-      .wait(|state| !state.threads()[&thread].changes.is_empty())
+    second.completes().await;
+
+    fixture
+      .wait(|state| !state.threads()[&thread.id].changes.is_empty())
       .await;
 
-    let worktree = state.threads()[&thread].worktree.clone();
+    let checkout = thread.checkout().await;
+
+    let foo = checkout.path().join("foo");
+
+    let prefix = format!("refs/mikage/checkpoints/{}", thread.id);
 
     let references = || {
-      let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&fixture.repository)
-        .args(["for-each-ref", "--format=%(refname) %(objectname)"])
-        .arg(format!("refs/mikage/checkpoints/{thread}"))
-        .output()
-        .unwrap();
-      String::from_utf8(output.stdout).unwrap()
+      Checkout::new(&fixture.repository).git(&[
+        "for-each-ref",
+        "--format=%(refname) %(objectname)",
+        &prefix,
+      ])
+    };
+
+    let rewind = |run: RunHandle<'_>, files| {
+      orchestrator.rewind(CommandId::generate(), run.id, files)
     };
 
     assert_eq!(
@@ -6182,34 +6151,26 @@ mod tests {
       [first, second]
         .iter()
         .flat_map(|run| {
-          let run_state = &state.runs()[run];
+          let Run {
+            checkpoint, end, ..
+          } = run.run();
+
           [
-            format!(
-              "refs/mikage/checkpoints/{thread}/{run} {}\n",
-              run_state.checkpoint.as_ref().unwrap(),
-            ),
-            format!(
-              "refs/mikage/checkpoints/{thread}/{run}-end {}\n",
-              run_state.end.as_ref().unwrap(),
-            ),
+            format!("{prefix}/{} {}", run.id, checkpoint.unwrap()),
+            format!("{prefix}/{}-end {}", run.id, end.unwrap()),
           ]
         })
-        .collect::<String>(),
+        .collect::<Vec<String>>()
+        .join("\n"),
     );
 
-    assert_eq!(
-      std::fs::read_to_string(worktree.join("foo")).unwrap(),
-      "bar\n",
-    );
+    assert_eq!(checkout.read("foo"), "bar\n");
 
-    orchestrator
-      .rewind(CommandId::generate(), second, true)
-      .await
-      .unwrap();
+    rewind(second, true).await.unwrap();
 
-    assert!(!worktree.join("foo").exists());
+    assert!(!foo.exists());
 
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
     assert_eq!(
       state
@@ -6217,10 +6178,10 @@ mod tests {
         .iter()
         .map(|(id, run)| (*id, run.rewound))
         .collect::<Vec<(RunId, bool)>>(),
-      [(first, false), (second, true)],
+      [(first.id, false), (second.id, true)],
     );
 
-    assert_eq!(state.threads()[&thread].changes, []);
+    assert_eq!(state.threads()[&thread.id].changes, []);
 
     assert!(
       state
@@ -6230,20 +6191,14 @@ mod tests {
     );
 
     assert_eq!(
-      orchestrator
-        .rewind(CommandId::generate(), second, true)
-        .await
-        .unwrap_err()
-        .to_string(),
-      format!("run `{second}` is already rewound"),
+      rewind(second, true).await.unwrap_err().to_string(),
+      format!("run `{}` is already rewound", second.id),
     );
 
-    let third = fixture.send(thread, "echo").await;
-
-    let state = finished(third).await;
+    let third = thread.send("echo").await;
 
     assert_eq!(
-      state.runs()[&third].transcript,
+      third.completes().await.transcript,
       Transcript::from(vec![Item::Message {
         text: "This conversation continues from an earlier session that could \
                not be resumed. The conversation so far:\n\nUser: baz\n\n\
@@ -6252,37 +6207,27 @@ mod tests {
       }]),
     );
 
-    let fourth = fixture.prompt(state.runs()[&third].session.unwrap(), "baz");
+    let fourth = fixture.run(fixture.prompt(third.session(), "baz"));
 
-    finished(fourth).await;
+    fourth.completes().await;
 
     assert_eq!(
-      orchestrator
-        .rewind(CommandId::generate(), fourth, true)
-        .await
-        .unwrap_err()
-        .to_string(),
-      format!("run `{fourth}` has no checkpoint"),
+      rewind(fourth, true).await.unwrap_err().to_string(),
+      format!("run `{}` has no checkpoint", fourth.id),
     );
 
-    orchestrator
-      .rewind(CommandId::generate(), fourth, false)
-      .await
-      .unwrap();
+    rewind(fourth, false).await.unwrap();
 
     let kept = references();
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    thread.close().await;
 
-    fixture.wait(|_| !worktree.exists()).await;
+    fixture.wait(|_| !checkout.path().exists()).await;
 
     assert_eq!(references(), kept);
 
     orchestrator
-      .delete_thread(CommandId::generate(), thread)
+      .delete_thread(CommandId::generate(), thread.id)
       .await
       .unwrap();
 
@@ -6298,35 +6243,24 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, run) = delegation(&fixture, "foo", "tool").await;
+    let thread = fixture.start().await;
 
-    fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
-      .await;
+    let run = thread.send("tool").await;
 
-    let worktree = orchestrator.log().thread(thread).unwrap().worktree;
+    run.completes().await;
+
+    let worktree = thread.thread().worktree;
 
     assert!(worktree.join("foo").exists());
 
     let (rewound, queued) = tokio::join!(
-      orchestrator.rewind(CommandId::generate(), run, true),
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "foo".into(),
-        Vec::new(),
-        false,
-      ),
+      orchestrator.rewind(CommandId::generate(), run.id, true),
+      thread.send("foo"),
     );
 
     rewound.unwrap();
 
-    let queued = queued.unwrap();
-
-    let state = fixture
-      .wait(|state| !state.runs()[&queued].state.is_active())
-      .await;
+    let checkpoint = queued.completes().await.checkpoint.unwrap();
 
     assert!(!worktree.join("foo").exists());
 
@@ -6334,14 +6268,14 @@ mod tests {
 
     assert_eq!(
       orchestrator
-        .rewind(CommandId::generate(), queued, true)
+        .rewind(CommandId::generate(), queued.id, true)
         .await
         .unwrap_err()
         .to_string(),
       format!(
-        "failed to rewind the files: `git read-tree --reset -u {}` failed: \
-         fatal: cannot change to '{worktree}': No such file or directory",
-        state.runs()[&queued].checkpoint.as_ref().unwrap(),
+        "failed to rewind the files: `git read-tree --reset -u {checkpoint}` \
+         failed: fatal: cannot change to '{worktree}': No such file or \
+         directory",
       ),
     );
   }
@@ -6412,60 +6346,46 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, first) = delegation(&fixture, "foo", "baz").await;
+    let thread = fixture.start().await;
 
-    let send = |thread, text: &str| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        false,
-      )
-    };
+    let first = thread.send("baz").await;
 
-    let finished = |run: RunId| {
-      fixture.wait(move |state| {
-        !state.runs()[&run].state.is_active()
-          && state.runs()[&run].end.is_some()
-      })
-    };
+    let second = thread.send("tool").await;
 
-    let second = send(thread, "tool").await.unwrap();
+    second.completes().await;
 
-    let state = finished(second).await;
+    let source = thread.checkout().await;
 
-    std::fs::write(
-      state.threads()[&thread].worktree.join("foo"),
-      "qux
-",
-    )
-    .unwrap();
+    source.write("foo", "qux\n");
 
-    let fork = orchestrator
-      .fork_thread(CommandId::generate(), thread, Some(second))
-      .await
-      .unwrap();
+    let fork = fixture.handle(
+      orchestrator
+        .fork_thread(CommandId::generate(), thread.id, Some(second.id))
+        .await
+        .unwrap(),
+    );
 
-    let state = fixture
-      .wait(|state| !state.threads()[&fork].changes.is_empty())
-      .await;
+    let checkout = fork.checkout().await;
 
-    let forked = &state.threads()[&fork];
+    let Thread {
+      changes,
+      fork: origin,
+      title,
+      ..
+    } = fork.thread();
 
-    assert_eq!(forked.title, "foo fork");
+    assert_eq!(title, "foo fork");
 
     assert_eq!(
-      forked.fork,
+      origin,
       Some(Fork {
-        runs: vec![first, second],
-        thread,
+        runs: vec![first.id, second.id],
+        thread: thread.id,
       }),
     );
 
     assert_eq!(
-      forked.changes,
+      changes,
       [FileChange {
         additions: 1,
         deletions: 0,
@@ -6473,24 +6393,17 @@ mod tests {
       }],
     );
 
+    assert_eq!(checkout.read("foo"), "bar\n");
+
     assert_eq!(
-      std::fs::read_to_string(forked.worktree.join("foo")).unwrap(),
-      "bar\n",
+      checkout.git(&["rev-parse", "HEAD"]),
+      source.git(&["rev-parse", "HEAD"]),
     );
 
-    assert_eq!(
-      Repository::head(&forked.worktree).await.unwrap(),
-      Repository::head(&state.threads()[&thread].worktree)
-        .await
-        .unwrap(),
-    );
-
-    let third = send(fork, "echo").await.unwrap();
-
-    let state = finished(third).await;
+    let third = fork.send("echo").await;
 
     assert_eq!(
-      state.runs()[&third].transcript,
+      third.completes().await.transcript,
       Transcript::from(vec![Item::Message {
         text: "This conversation continues from an earlier session that could \
                not be resumed. The conversation so far:\n\nUser: baz\n\n\
@@ -6502,7 +6415,8 @@ mod tests {
 
     let id = CommandId::generate();
 
-    let again = orchestrator.fork_thread(id, fork, None).await.unwrap();
+    let again = fixture
+      .handle(orchestrator.fork_thread(id, fork.id, None).await.unwrap());
 
     assert_eq!(
       orchestrator
@@ -6510,44 +6424,45 @@ mod tests {
           Some(id),
           Command::ForkThread {
             run: None,
-            thread: fork,
+            thread: fork.id,
           },
         )
         .await
         .unwrap(),
-      Response::ThreadCreated { thread: again },
+      Response::ThreadCreated { thread: again.id },
     );
 
+    again.checkout().await;
+
     assert_eq!(
-      fixture
-        .wait(|state| state.threads()[&again].worktree_state
-          == WorktreeState::Ready)
-        .await
-        .threads()[&again]
-        .fork,
+      again.thread().fork,
       Some(Fork {
-        runs: vec![first, second, third],
-        thread: fork,
+        runs: vec![first.id, second.id, third.id],
+        thread: fork.id,
       }),
     );
 
-    assert_eq!(
-      orchestrator
-        .fork_thread(CommandId::generate(), fork, Some(first))
-        .await
-        .unwrap_err()
-        .to_string(),
-      format!("run `{first}` not found"),
-    );
-
-    assert_eq!(
-      orchestrator
-        .fork_thread(CommandId::generate(), again, None)
-        .await
-        .unwrap_err()
-        .to_string(),
-      format!("thread `{again}` has no finished run to fork"),
-    );
+    for (thread, run, expected) in [
+      (
+        fork,
+        Some(first.id),
+        format!("run `{}` not found", first.id),
+      ),
+      (
+        again,
+        None,
+        format!("thread `{}` has no finished run to fork", again.id),
+      ),
+    ] {
+      assert_eq!(
+        orchestrator
+          .fork_thread(CommandId::generate(), thread.id, run)
+          .await
+          .unwrap_err()
+          .to_string(),
+        expected,
+      );
+    }
   }
 
   #[tokio::test]
@@ -6915,61 +6830,32 @@ mod tests {
   async fn diff() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let repository = Checkout::new(&fixture.repository);
 
-    let (thread, _) = delegation(&fixture, "foo", "foo").await;
+    let thread = fixture.start().await;
 
-    let head = Repository::head(&fixture.repository).await.unwrap();
+    thread.send("foo").await.completes().await;
 
-    std::fs::write(fixture.repository.join("bar"), "bar").unwrap();
+    let head = repository.git(&["rev-parse", "HEAD"]);
 
-    for args in [&["add", "bar"][..], &["commit", "-q", "-m", "bar"]] {
-      assert!(
-        std::process::Command::new("git")
-          .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
-          .args(["-c", "commit.gpgsign=false"])
-          .args(args)
-          .current_dir(&fixture.repository)
-          .status()
-          .unwrap()
-          .success()
-      );
+    repository.write("bar", "bar").commit("bar");
+
+    let others = [fixture.start().await, fixture.start().await];
+
+    for other in others {
+      other.checkout().await;
     }
 
-    let project = orchestrator.log().thread(thread).unwrap().project;
+    others[1].close().await;
 
-    let mut others = Vec::new();
-
-    for _ in 0..2 {
-      others.push(
-        orchestrator
-          .create_thread(CommandId::generate(), project, "bar", None)
-          .await
-          .unwrap(),
-      );
-    }
+    thread.send("tool").await.completes().await;
 
     fixture
-      .wait(|state| {
-        others
-          .iter()
-          .all(|other| state.threads()[other].base.is_some())
-      })
-      .await;
-
-    orchestrator
-      .close_thread(CommandId::generate(), others[1])
-      .await
-      .unwrap();
-
-    fixture.send(thread, "tool").await;
-
-    let state = fixture
-      .wait(|state| !state.threads()[&thread].changes.is_empty())
+      .wait(|state| !state.threads()[&thread.id].changes.is_empty())
       .await;
 
     assert_eq!(
-      state.threads()[&thread].changes,
+      thread.thread().changes,
       [FileChange {
         additions: 1,
         deletions: 0,
@@ -6977,17 +6863,18 @@ mod tests {
       }],
     );
 
-    assert_eq!(state.threads()[&thread].base, Some(head));
+    assert_eq!(thread.thread().base, Some(head));
 
     for other in others {
-      assert_eq!(state.threads()[&other].changes, []);
+      assert_eq!(other.thread().changes, []);
     }
 
     assert_eq!(
-      orchestrator
+      fixture
+        .orchestrator
         .0
         .worktrees
-        .diff(thread, &DiffOptions::default())
+        .diff(thread.id, &DiffOptions::default())
         .await
         .unwrap()[0]
         .patch,
@@ -7005,55 +6892,14 @@ mod tests {
 
   #[tokio::test]
   async fn diff_options() {
-    let fixture = Fixture::default();
-
-    let orchestrator = &fixture.orchestrator;
-
-    let thread = fixture.thread().await;
-
-    let worktree = fixture
-      .wait(|state| !state.threads()[&thread].worktree_state.pending())
-      .await
-      .threads()[&thread]
-      .worktree
-      .clone();
-
-    std::fs::write(
-      worktree.join("foo"),
-      "foo
-",
-    )
-    .unwrap();
-
-    for args in [&["add", "foo"][..], &["commit", "-q", "-m", "foo"]] {
-      assert!(
-        std::process::Command::new("git")
-          .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
-          .args(["-c", "commit.gpgsign=false"])
-          .args(args)
-          .current_dir(&worktree)
-          .status()
-          .unwrap()
-          .success()
-      );
-    }
-
-    std::fs::write(
-      worktree.join("foo"),
-      "foo 
-",
-    )
-    .unwrap();
-
-    std::fs::write(
-      worktree.join("bar"),
-      "bar
-",
-    )
-    .unwrap();
-
-    let paths = |options| async move {
-      orchestrator
+    async fn case(
+      fixture: &Fixture,
+      thread: ThreadId,
+      options: DiffOptions,
+      expected: Result<&[&str], &str>,
+    ) {
+      let actual = fixture
+        .orchestrator
         .0
         .worktrees
         .diff(thread, &options)
@@ -7064,68 +6910,53 @@ mod tests {
             .map(|file| file.path)
             .collect::<Vec<String>>()
         })
-        .map_err(|error| error.to_string())
-    };
+        .map_err(|error| error.to_string());
 
-    assert_eq!(paths(DiffOptions::default()).await.unwrap(), ["bar", "foo"]);
+      assert_eq!(
+        actual,
+        expected
+          .map(|paths| paths.iter().map(ToString::to_string).collect())
+          .map_err(str::to_owned),
+        "{options:?}",
+      );
+    }
 
-    assert_eq!(
-      paths(DiffOptions {
-        ignore_whitespace: true,
-        ..DiffOptions::default()
-      })
+    let fixture = Fixture::default();
+
+    let thread = fixture.start().await;
+
+    thread
+      .checkout()
       .await
-      .unwrap(),
-      ["bar", "foo"],
-    );
+      .write("foo", "foo\n")
+      .commit("foo")
+      .write("foo", "foo \n")
+      .write("bar", "bar\n");
+
+    let error = "no common commit between `baz` and HEAD";
+
+    let (all, uncommitted) = (DiffScope::default(), DiffScope::Uncommitted);
+
+    for (base, ignore_whitespace, scope, expected) in [
+      (None, false, all, Ok(&["bar", "foo"][..])),
+      (None, true, all, Ok(&["bar", "foo"])),
+      (None, true, uncommitted, Ok(&["bar"])),
+      (None, false, uncommitted, Ok(&["bar", "foo"])),
+      (Some("HEAD"), true, all, Ok(&["bar"])),
+      (Some("baz"), false, all, Err(error)),
+    ] {
+      let options = DiffOptions {
+        base: base.map(str::to_owned),
+        ignore_whitespace,
+        scope,
+      };
+
+      case(&fixture, thread.id, options, expected).await;
+    }
 
     assert_eq!(
-      paths(DiffOptions {
-        ignore_whitespace: true,
-        scope: DiffScope::Uncommitted,
-        ..DiffOptions::default()
-      })
-      .await
-      .unwrap(),
-      ["bar"],
-    );
-
-    assert_eq!(
-      paths(DiffOptions {
-        scope: DiffScope::Uncommitted,
-        ..DiffOptions::default()
-      })
-      .await
-      .unwrap(),
-      ["bar", "foo"],
-    );
-
-    assert_eq!(
-      paths(DiffOptions {
-        base: Some("HEAD".into()),
-        ignore_whitespace: true,
-        ..DiffOptions::default()
-      })
-      .await
-      .unwrap(),
-      ["bar"],
-    );
-
-    assert_eq!(
-      paths(DiffOptions {
-        base: Some("baz".into()),
-        ..DiffOptions::default()
-      })
-      .await
-      .unwrap_err(),
-      "no common commit between `baz` and HEAD",
-    );
-
-    assert_eq!(
-      orchestrator
-        .log()
-        .thread(thread)
-        .unwrap()
+      thread
+        .thread()
         .changes
         .into_iter()
         .map(|change| change.path)
@@ -7138,27 +6969,19 @@ mod tests {
   async fn turn_diff() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let (thread, first) = delegation(&fixture, "foo", "foo").await;
+    let first = thread.send("foo").await;
 
-    let second = fixture.send(thread, "tool").await;
+    let second = thread.send("tool").await;
 
-    let state = fixture
-      .wait(|state| {
-        !matches!(
-          state.runs()[&second].state,
-          RunState::Queued | RunState::Running
-        )
-      })
-      .await;
+    let (first_run, second_run) =
+      (first.completes().await, second.completes().await);
 
-    let runs = state.runs();
-
-    assert_eq!(runs[&first].changes, []);
+    assert_eq!(first_run.changes, []);
 
     assert_eq!(
-      runs[&second].changes,
+      second_run.changes,
       [FileChange {
         additions: 1,
         deletions: 0,
@@ -7166,27 +6989,20 @@ mod tests {
       }],
     );
 
-    let tree = |commit: &Option<String>| {
-      let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&fixture.repository)
-        .args([
-          "rev-parse",
-          &format!("{}^{{tree}}", commit.as_ref().unwrap()),
-        ])
-        .output()
-        .unwrap();
-      String::from_utf8(output.stdout).unwrap()
+    let tree = |commit: Option<String>| {
+      Checkout::new(&fixture.repository)
+        .git(&["rev-parse", &format!("{}^{{tree}}", commit.unwrap())])
     };
 
-    assert_eq!(tree(&runs[&first].end), tree(&runs[&second].checkpoint));
+    assert_eq!(tree(first_run.end), tree(second_run.checkpoint));
 
-    let turn = |thread, run| async move {
-      orchestrator
+    let turn = async |thread: ThreadHandle<'_>, run| {
+      fixture
+        .orchestrator
         .0
         .worktrees
         .diff(
-          thread,
+          thread.id,
           &DiffOptions {
             scope: DiffScope::Turn { run },
             ..DiffOptions::default()
@@ -7196,10 +7012,10 @@ mod tests {
         .map_err(|error| error.to_string())
     };
 
-    assert_eq!(turn(thread, first).await.unwrap(), []);
+    assert_eq!(turn(thread, first.id).await.unwrap(), []);
 
     assert_eq!(
-      turn(thread, second).await.unwrap(),
+      turn(thread, second.id).await.unwrap(),
       [FileDiff {
         additions: 1,
         deletions: 0,
@@ -7218,41 +7034,31 @@ mod tests {
       }],
     );
 
-    let other = fixture.thread().await;
+    let other = fixture.start().await;
 
-    fixture
-      .wait(|state| {
-        state.threads()[&other].worktree_state == WorktreeState::Ready
-      })
-      .await;
-
-    assert_eq!(
-      turn(other, second).await.unwrap_err(),
-      format!("run `{second}` is not in thread `{other}`"),
-    );
+    other.checkout().await;
 
     let unknown = RunId::generate();
 
-    assert_eq!(
-      turn(thread, unknown).await.unwrap_err(),
-      format!("run `{unknown}` not found"),
-    );
+    let prompted = fixture.run(fixture.prompt(second.session(), "foo"));
 
-    let prompted = fixture.prompt(runs[&second].session.unwrap(), "foo");
+    prompted.completes().await;
 
-    fixture
-      .wait(|state| {
-        !matches!(
-          state.runs()[&prompted].state,
-          RunState::Queued | RunState::Running
-        )
-      })
-      .await;
-
-    assert_eq!(
-      turn(thread, prompted).await.unwrap_err(),
-      format!("run `{prompted}` has no turn diff"),
-    );
+    for (thread, run, expected) in [
+      (
+        other,
+        second.id,
+        format!("run `{}` is not in thread `{}`", second.id, other.id),
+      ),
+      (thread, unknown, format!("run `{unknown}` not found")),
+      (
+        thread,
+        prompted.id,
+        format!("run `{}` has no turn diff", prompted.id),
+      ),
+    ] {
+      assert_eq!(turn(thread, run).await.unwrap_err(), expected);
+    }
   }
 
   #[tokio::test]
@@ -9138,22 +8944,17 @@ mod tests {
   async fn setup_breaks_worktree() {
     let fixture = Fixture::default();
 
-    let id = fixture.thread().await;
+    let thread = fixture.start().await;
 
-    let Thread { worktree, .. } = fixture
-      .wait(|state| state.threads()[&id].worktree_state == WorktreeState::Ready)
-      .await
-      .threads()[&id]
-      .clone();
+    let checkout = thread.checkout().await;
 
-    std::fs::write(worktree.join("mikage.toml"), r#"setup = ["rm .git"]"#)
-      .unwrap();
+    checkout
+      .write("mikage.toml", r#"setup = ["rm .git"]"#)
+      .commit("foo");
 
-    git(&worktree, &["add", "mikage.toml"]);
+    let worktree = checkout.path();
 
-    committed(&worktree);
-
-    std::fs::remove_dir_all(&worktree).unwrap();
+    std::fs::remove_dir_all(worktree).unwrap();
 
     let cleanup = CleanupId::generate();
 
@@ -9165,35 +8966,35 @@ mod tests {
           Event::CleanupStarted {
             entries: Vec::new(),
             id: cleanup,
-            threads: vec![id],
+            threads: vec![thread.id],
           },
           Event::WorktreeCleaned {
             cleanup,
             entry: CleanupEntry {
               outcome: CleanupOutcome::Removed { bytes: 0 },
-              path: worktree.clone(),
-              thread: id,
+              path: worktree.into(),
+              thread: thread.id,
             },
           },
         ]))
       })
       .unwrap();
 
-    let run = fixture.send(id, "foo").await;
+    let message = format!(
+      "failed to open git repository: \"{worktree}\" does not appear to be a \
+       git repository: Missing HEAD at \".git/HEAD\"",
+    );
 
-    let state = fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
+    thread
+      .send("foo")
+      .await
+      .fails(&format!(
+        "worktree for thread `{}` failed: {message}",
+        thread.id
+      ))
       .await;
 
-    assert_eq!(
-      state.threads()[&id].worktree_state,
-      WorktreeState::Failed {
-        message: format!(
-          "failed to open git repository: \"{worktree}\" does not appear to be \
-           a git repository: Missing HEAD at \".git/HEAD\"",
-        ),
-      },
-    );
+    thread.becomes(WorktreeState::Failed { message }).await;
   }
 
   #[tokio::test]
@@ -9202,25 +9003,17 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let id = fixture.thread().await;
+    let thread = fixture.start().await;
 
-    let Thread { worktree, .. } = fixture
-      .wait(|state| state.threads()[&id].worktree_state == WorktreeState::Ready)
-      .await
-      .threads()[&id]
-      .clone();
+    let checkout = thread.checkout().await;
 
-    std::fs::write(
-      worktree.join("mikage.toml"),
-      r#"setup = ["echo foo >> bar"]"#,
-    )
-    .unwrap();
+    checkout.write("mikage.toml", r#"setup = ["echo foo >> bar"]"#);
 
     let add = async |command: Option<&str>| {
       let add = Effect::AddWorktree {
         base: None,
         checkpoint: None,
-        thread: id,
+        thread: thread.id,
       };
 
       orchestrator
@@ -9229,23 +9022,19 @@ mod tests {
           Ok(
             Commit::new()
               .effect(add.enqueue(CommandId::generate()))
-              .event(Event::ThreadClosed { id })
-              .event(Event::ThreadReopened { id })
+              .event(Event::ThreadClosed { id: thread.id })
+              .event(Event::ThreadReopened { id: thread.id })
               .events(command.map(|command| Event::WorktreeSetup {
                 command: command.into(),
-                thread: id,
+                thread: thread.id,
               })),
           )
         })
         .unwrap();
 
-      fixture
-        .wait(|state| {
-          state.threads()[&id].worktree_state == WorktreeState::Ready
-        })
-        .await;
+      thread.checkout().await;
 
-      std::fs::read_to_string(worktree.join("bar")).ok()
+      std::fs::read_to_string(checkout.path().join("bar")).ok()
     };
 
     assert_eq!(add(None).await, None);
@@ -9613,41 +9402,30 @@ mod tests {
   async fn leftovers() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let (thread, run) = delegation(&fixture, "foo", "echo").await;
+    thread.send("echo").await.completes().await;
 
-    fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
-      .await;
+    let checkout = thread.checkout().await;
 
-    let worktree = orchestrator.log().thread(thread).unwrap().worktree;
+    let worktree = checkout.path();
 
     std::fs::remove_file(worktree.join(".git")).unwrap();
-    std::fs::write(worktree.join("foo"), "").unwrap();
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    checkout.write("foo", "");
+
+    thread.close().await;
 
     fixture.wait(|_| !worktree.exists()).await;
 
-    std::fs::create_dir(&worktree).unwrap();
-    std::fs::write(worktree.join("bar"), "").unwrap();
+    checkout.write("bar", "");
 
-    orchestrator
-      .reopen_thread(CommandId::generate(), thread)
+    fixture
+      .orchestrator
+      .reopen_thread(CommandId::generate(), thread.id)
       .unwrap();
 
-    let state = fixture
-      .wait(|state| !state.threads()[&thread].worktree_state.pending())
-      .await;
-
-    assert_eq!(
-      state.threads()[&thread].worktree_state,
-      WorktreeState::Ready,
-    );
+    thread.checkout().await;
 
     let kept = std::fs::read_dir(worktree.parent().unwrap())
       .unwrap()
