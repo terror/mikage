@@ -1,7 +1,7 @@
 use super::*;
 
 pub(crate) struct Rpc {
-  pending: Pending<Result<Response, serde_json::Error>>,
+  pending: Pending<Waiter>,
   process: tokio::sync::Mutex<Process>,
   stdin: tokio::sync::Mutex<ChildStdin>,
 }
@@ -13,7 +13,7 @@ impl Rpc {
 
   async fn read(
     stdout: ChildStdout,
-    pending: Pending<Result<Response, serde_json::Error>>,
+    pending: Pending<Waiter>,
     records: mpsc::UnboundedSender<Record>,
   ) {
     let mut reader = BufReader::new(stdout);
@@ -32,9 +32,10 @@ impl Rpc {
         Ok(record) => record,
         Err(error) => {
           if let Ok(Damaged::Response { id }) = serde_json::from_slice(&line)
-            && let Ok(id) = id.parse::<i64>()
+            && let Some(sender) =
+              id.parse().ok().and_then(|id| pending.remove(id))
           {
-            pending.complete(id, Err(error));
+            sender.send(Err(error)).ok();
           }
 
           continue;
@@ -69,9 +70,11 @@ impl Rpc {
     &self,
     command: C,
   ) -> Result<C::Response> {
-    let (id, receiver) = self
+    let (sender, receiver) = oneshot::channel();
+
+    let id = self
       .pending
-      .register()
+      .register(sender)
       .context(error::ConnectionClosed { command: C::NAME })?;
 
     let envelope = Envelope {

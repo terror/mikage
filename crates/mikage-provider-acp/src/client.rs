@@ -2,11 +2,34 @@ use super::*;
 
 #[derive(Clone)]
 pub struct Client {
-  pending: Pending<Response<Value>>,
+  pending: Pending<Waiter>,
   writer: Writer,
 }
 
 impl Client {
+  fn complete(
+    &self,
+    id: i64,
+    result: Result<Value, v1::Error>,
+    inbox: &mpsc::UnboundedSender<Incoming>,
+  ) {
+    let response = Response::new(id, result);
+
+    match self.pending.remove(id) {
+      None => {}
+      Some(Waiter::Answer) => {
+        inbox
+          .send(Incoming::Answer(Self::result::<v1::PromptRequest>(
+            response,
+          )))
+          .ok();
+      }
+      Some(Waiter::Response(sender)) => {
+        sender.send(response).ok();
+      }
+    }
+  }
+
   pub fn connect(
     reader: impl AsyncRead + Send + Unpin + 'static,
     writer: impl AsyncWrite + Send + 'static,
@@ -23,7 +46,11 @@ impl Client {
     (client, Inbox::new(receiver))
   }
 
-  async fn damaged(&self, line: &[u8]) {
+  async fn damaged(
+    &self,
+    line: &[u8],
+    inbox: &mpsc::UnboundedSender<Incoming>,
+  ) {
     let Ok(Damaged {
       id: Some(id),
       method,
@@ -40,10 +67,9 @@ impl Client {
           .await
           .ok();
       }
-      (None, RequestId::Number(id)) => self.pending.complete(
-        id,
-        Response::new(RequestId::Number(id), Err(v1::Error::parse_error())),
-      ),
+      (None, RequestId::Number(id)) => {
+        self.complete(id, Err(v1::Error::parse_error()), inbox);
+      }
       (None, _) => {}
     }
   }
@@ -112,9 +138,10 @@ impl Client {
         result,
         ..
       } => {
-        self.pending.complete(
+        self.complete(
           id,
-          Response::new(id, error.map_or(Ok(result.unwrap_or_default()), Err)),
+          error.map_or(Ok(result.unwrap_or_default()), Err),
+          inbox,
         );
       }
       Envelope { .. } => {}
@@ -129,6 +156,10 @@ impl Client {
         params: Some(params),
       })
       .await
+  }
+
+  pub async fn prompt(&self, request: v1::PromptRequest) -> Result {
+    self.start(Waiter::Answer, request).await
   }
 
   async fn read(
@@ -153,7 +184,7 @@ impl Client {
         Err(error) => {
           eprintln!("error: failed to read line from agent: {error}");
 
-          self.damaged(&line).await;
+          self.damaged(&line, &inbox).await;
         }
       }
     }
@@ -162,9 +193,32 @@ impl Client {
   }
 
   pub async fn request<M: Method>(&self, params: M) -> Result<M::Response> {
-    let (id, receiver) = self
+    let (sender, receiver) = oneshot::channel();
+
+    self.start(Waiter::Response(sender), params).await?;
+
+    let response = receiver
+      .await
+      .ok()
+      .context(error::ConnectionClosed { method: M::NAME })?;
+
+    Self::result::<M>(response)
+  }
+
+  fn result<M: Method>(response: Response<Value>) -> Result<M::Response> {
+    match response {
+      Response::Result { result, .. } => serde_json::from_value(result)
+        .context(error::ResponseDeserialize { method: M::NAME }),
+      Response::Error { error, .. } => {
+        Err(error).context(error::Remote { method: M::NAME })
+      }
+    }
+  }
+
+  async fn start<M: Method>(&self, waiter: Waiter, params: M) -> Result {
+    let id = self
       .pending
-      .register()
+      .register(waiter)
       .context(error::ConnectionClosed { method: M::NAME })?;
 
     let request = Request {
@@ -173,22 +227,9 @@ impl Client {
       params: Some(params),
     };
 
-    if let Err(error) = self.writer.send(request).await {
+    self.writer.send(request).await.inspect_err(|_| {
       self.pending.remove(id);
-      return Err(error);
-    }
-
-    match receiver
-      .await
-      .ok()
-      .context(error::ConnectionClosed { method: M::NAME })?
-    {
-      Response::Result { result, .. } => serde_json::from_value(result)
-        .context(error::ResponseDeserialize { method: M::NAME }),
-      Response::Error { error, .. } => {
-        Err(error).context(error::Remote { method: M::NAME })
-      }
-    }
+    })
   }
 }
 
@@ -196,6 +237,7 @@ impl Client {
 mod tests {
   use {
     super::*,
+    std::assert_matches,
     tokio::io::{DuplexStream, Lines, ReadHalf, WriteHalf},
   };
 
@@ -245,6 +287,46 @@ mod tests {
         .request(v1::InitializeRequest::new(ProtocolVersion::V1))
         .await
     })
+  }
+
+  #[tokio::test]
+  async fn answer() {
+    let (client, mut inbox, mut peer) = Peer::connect();
+
+    let update = json!({
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "foo",
+        "update": {"sessionUpdate": "current_mode_update", "currentModeId": "bar"},
+      },
+    });
+
+    client
+      .prompt(v1::PromptRequest::new("foo", Vec::new()))
+      .await
+      .unwrap();
+
+    for message in [
+      update.clone(),
+      json!({"jsonrpc": "2.0", "id": 0, "result": {"stopReason": "end_turn"}}),
+      update,
+    ] {
+      peer.send(message).await;
+    }
+
+    assert_matches!(inbox.recv().await, Some(Incoming::Update(_)));
+
+    assert_matches!(
+      inbox.recv().await,
+      Some(Incoming::Answer(Ok(Answer {
+        meta: None,
+        stop_reason: v1::StopReason::EndTurn,
+        usage: None,
+      }))),
+    );
+
+    assert_matches!(inbox.recv().await, Some(Incoming::Update(_)));
   }
 
   #[tokio::test]

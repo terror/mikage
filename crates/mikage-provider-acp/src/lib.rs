@@ -2,7 +2,7 @@ use {
   self::{
     acp_session::AcpSession, background_task::BackgroundTask, damaged::Damaged,
     envelope::Envelope, notice::Notice, one_shot::OneShot, pump::Pump,
-    throwaway::Throwaway, work::Work, writer::Writer,
+    throwaway::Throwaway, waiter::Waiter, work::Work, writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -43,7 +43,7 @@ use {
   tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     process::Command,
-    sync::mpsc,
+    sync::{mpsc, oneshot},
     task::JoinHandle,
   },
 };
@@ -78,11 +78,12 @@ mod one_shot;
 mod permission;
 mod pump;
 mod throwaway;
+mod waiter;
 mod work;
 mod writer;
 
 type Modes = Arc<Mutex<Option<v1::SessionModeState>>>;
 
-type PromptFuture = Pin<Box<dyn Future<Output = Result<Answer, Error>> + Send>>;
+type PromptFailure = Pin<Box<dyn Future<Output = Error> + Send>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

@@ -87,18 +87,6 @@ impl Pump {
     }
   }
 
-  async fn closed(&mut self) {
-    let result = tokio::select! {
-      biased;
-      result = self.work.answer() => result,
-      () = future::ready(()) => return,
-    };
-
-    if !matches!(result, Err(Error::ConnectionClosed { .. })) {
-      self.answered(result);
-    }
-  }
-
   fn decline(permissions: Vec<Permission>) -> JoinHandle<()> {
     tokio::spawn(async move {
       for permission in permissions {
@@ -197,6 +185,7 @@ impl Pump {
       tokio::select! {
         biased;
         incoming = self.agent.inbox.recv() => match incoming {
+          Some(Incoming::Answer(result)) => self.answered(result),
           Some(Incoming::Finished(summary)) => self.finished(summary),
           Some(Incoming::Jobs(jobs)) => {
             self.turns.jobs(jobs);
@@ -206,12 +195,9 @@ impl Pump {
             self.turns.quota(notification.normalize());
           }
           Some(Incoming::Update(notification)) => self.update(notification),
-          None => {
-            self.closed().await;
-            break;
-          }
+          None => break,
         },
-        result = self.work.answer() => self.answered(result),
+        error = self.work.failed() => self.answered(Err(error)),
         Some(run) = self.controls.interrupts.recv() => self.interrupt(run),
         turn = self.controls.turns.recv(), if self.work.turn().is_none() => {
           let Some(turn) = turn else {
@@ -266,7 +252,12 @@ impl Pump {
     );
 
     self.work = Work::Prompted {
-      answer: Box::pin(async move { client.request(request).await }),
+      failed: Box::pin(async move {
+        match client.prompt(request).await {
+          Ok(()) => future::pending().await,
+          Err(error) => error,
+        }
+      }),
       turn,
     };
   }

@@ -5,7 +5,7 @@ pub(crate) enum Work {
     notices: Vec<String>,
   },
   Prompted {
-    answer: PromptFuture,
+    failed: PromptFailure,
     turn: Turn<Permission>,
   },
   Woken {
@@ -14,10 +14,10 @@ pub(crate) enum Work {
 }
 
 impl Work {
-  pub(crate) async fn answer(&mut self) -> Result<Answer> {
+  pub(crate) async fn failed(&mut self) -> Error {
     match self {
       Self::Idle { .. } | Self::Woken { .. } => future::pending().await,
-      Self::Prompted { answer, .. } => answer.await,
+      Self::Prompted { failed, .. } => failed.await,
     }
   }
 
