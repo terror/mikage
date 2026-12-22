@@ -14,6 +14,7 @@
 {"type":"worktree-added","base":"foo","branch":"bar","remote":"baz","thread":"00000000-0000-0000-0000-000000000002"}
 {"type":"thread-created","id":"00000000-0000-0000-0000-000000000003","parent":"00000000-0000-0000-0000-000000000001","pending":true,"project":"00000000-0000-0000-0000-000000000001","title":"baz","worktree":"/baz"}
 {"type":"worktree-failed","message":"foo","thread":"00000000-0000-0000-0000-000000000003"}
+{"type":"worktree-branched","branch":"foo","remote":"bar","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-changed","files":[{"additions":1,"deletions":2,"path":"foo"}],"thread":"00000000-0000-0000-0000-000000000001","uncommitted":true}
 {"type":"worktree-committing","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"worktree-committed","commit":"foo","pushed":true,"thread":"00000000-0000-0000-0000-000000000001"}

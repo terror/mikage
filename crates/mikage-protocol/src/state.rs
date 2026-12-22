@@ -243,6 +243,13 @@ impl State {
       Event::WorktreeCleaned { cleanup, entry } => {
         self.worktree_cleaned(*cleanup, entry)
       }
+      Event::WorktreeBranched {
+        branch,
+        remote,
+        thread,
+      } => {
+        self.worktree_branched(branch.as_deref(), remote.as_deref(), *thread)
+      }
       Event::WorktreeChanged {
         files,
         thread,
@@ -1861,6 +1868,19 @@ impl State {
     thread.branch = branch.map(Into::into);
     thread.remote = remote.map(Into::into);
     thread.worktree_state = WorktreeState::Ready;
+
+    Ok(())
+  }
+
+  fn worktree_branched(
+    &mut self,
+    branch: Option<&str>,
+    remote: Option<&str>,
+    thread: ThreadId,
+  ) -> Result<(), StateError> {
+    let thread = self.open_thread(thread)?;
+    thread.branch = branch.map(Into::into);
+    thread.remote = remote.map(Into::into);
 
     Ok(())
   }

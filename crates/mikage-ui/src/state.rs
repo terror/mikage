@@ -2285,6 +2285,7 @@ impl State {
             self.model.runs().get(&id).map(|run| run.thread)
           }
           Event::ThreadRewound { thread, .. }
+          | Event::WorktreeBranched { thread, .. }
           | Event::WorktreeChanged { thread, .. } => Some(thread),
           _ => None,
         };

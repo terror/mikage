@@ -104,14 +104,36 @@ impl Orchestrator {
     let repository = Repository::open(&root).await?;
 
     let parent = match thread.parent {
-      Some(parent) => Some(self.thread(parent)?.worktree),
+      Some(parent) => Some(self.thread(parent)?.worktree)
+        .filter(|parent| *parent != thread.worktree),
       None => None,
     };
+
+    let branch = thread
+      .branch
+      .clone()
+      .or_else(|| {
+        self
+          .0
+          .state
+          .borrow()
+          .threads()
+          .values()
+          .filter(|other| other.worktree == thread.worktree)
+          .find_map(|other| other.branch.clone())
+      })
+      .unwrap_or_else(|| Worktrees::branch(id));
 
     let fresh = self
       .0
       .worktrees
-      .add(&repository, id, &thread.worktree, base, parent.as_deref())
+      .add(
+        &repository,
+        &branch,
+        &thread.worktree,
+        base,
+        parent.as_deref(),
+      )
       .await?;
 
     if let Some(checkpoint) = checkpoint {
@@ -1295,6 +1317,14 @@ impl Orchestrator {
       return Ok(None);
     }
 
+    let branch = if base.is_some() {
+      Repository::branch(&worktree).await?
+    } else {
+      None
+    };
+
+    let remote = Repository::open(&worktree).await?.remote().await?;
+
     let base = base.unwrap_or_else(|| "HEAD".into());
 
     let snapshot = Repository::snapshot(&worktree, &base).await?;
@@ -1306,15 +1336,25 @@ impl Orchestrator {
       .threads()
       .iter()
       .filter(|(_, thread)| {
-        thread.worktree == worktree
-          && thread.state == ThreadState::Open
-          && (thread.changes != snapshot.changes
-            || thread.uncommitted != snapshot.dirty)
+        thread.worktree == worktree && thread.state == ThreadState::Open
       })
-      .map(|(id, _)| Event::WorktreeChanged {
-        files: snapshot.changes.clone(),
-        thread: *id,
-        uncommitted: snapshot.dirty,
+      .flat_map(|(id, thread)| {
+        let branched = (thread.branch != branch || thread.remote != remote)
+          .then(|| Event::WorktreeBranched {
+            branch: branch.clone(),
+            remote: remote.clone(),
+            thread: *id,
+          });
+
+        let changed = (thread.changes != snapshot.changes
+          || thread.uncommitted != snapshot.dirty)
+          .then(|| Event::WorktreeChanged {
+            files: snapshot.changes.clone(),
+            thread: *id,
+            uncommitted: snapshot.dirty,
+          });
+
+        branched.into_iter().chain(changed)
       })
       .collect::<Vec<Event>>();
 
@@ -1885,7 +1925,7 @@ impl Orchestrator {
     }
 
     Ok(Verdict::Remove {
-      branch: branch.filter(|_| merged),
+      branch: branch.filter(|branch| merged && Worktrees::owns(branch)),
     })
   }
 
@@ -6219,7 +6259,12 @@ mod tests {
 
     std::fs::write(worktree.join("foo"), "bar").unwrap();
 
-    for args in [&["add", "foo"][..], &["commit", "-q", "-m", "foo"]] {
+    for args in [
+      &["switch", "-q", "-c", "bar"][..],
+      &["add", "foo"],
+      &["commit", "-q", "-m", "foo"],
+      &["remote", "add", "origin", "/foo"],
+    ] {
       assert!(
         std::process::Command::new("git")
           .args(["-c", "user.name=foo", "-c", "user.email=foo@bar"])
@@ -6231,6 +6276,11 @@ mod tests {
           .success()
       );
     }
+
+    orchestrator
+      .diff(thread, &DiffOptions::default())
+      .await
+      .unwrap();
 
     orchestrator
       .close_thread(CommandId::generate(), thread)
@@ -6253,9 +6303,50 @@ mod tests {
 
     assert_eq!(state.threads()[&thread].base, base);
 
+    assert_eq!(state.threads()[&thread].branch.as_deref(), Some("bar"));
+
+    assert_eq!(state.threads()[&thread].remote.as_deref(), Some("origin"));
+
     assert_eq!(
       std::fs::read_to_string(worktree.join("foo")).unwrap(),
       "bar"
+    );
+  }
+
+  #[tokio::test]
+  async fn reopen_shared() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+
+    let (_, child, _) = delegate(orchestrator, parent, "foo").unwrap();
+
+    for thread in [parent, child] {
+      orchestrator
+        .close_thread(CommandId::generate(), thread)
+        .await
+        .unwrap();
+    }
+
+    let worktree = orchestrator.thread(child).unwrap().worktree;
+
+    fixture.wait(|_| !worktree.exists()).await;
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), child)
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.threads()[&child].worktree_state.pending())
+      .await;
+
+    assert_eq!(state.threads()[&child].worktree_state, WorktreeState::Ready);
+
+    assert_eq!(
+      state.threads()[&child].branch,
+      Some(Worktrees::branch(parent)),
     );
   }
 
@@ -7043,9 +7134,30 @@ mod tests {
           true,
         ),
         (&[], &|_, _| {}, None, true, true),
+        (
+          &[(SettingKey::DeleteMerged, "true")],
+          &|thread, worktree| {
+            git(worktree, &["switch", "--quiet", "-c", "foo"]);
+
+            orchestrator
+              .append(Event::WorktreeBranched {
+                branch: Some("foo".into()),
+                remote: None,
+                thread,
+              })
+              .unwrap();
+
+            closed(orchestrator, thread);
+          },
+          Some("removed"),
+          false,
+          true,
+        ),
       ],
     )
     .await;
+
+    git(&fixture.repository, &["rev-parse", "--verify", "foo"]);
   }
 
   #[tokio::test]
