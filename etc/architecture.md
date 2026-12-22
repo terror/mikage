@@ -143,7 +143,7 @@ protocol, provider <- provider-acp, provider-pi
 protocol, provider, storage, prompts <- orchestration
 protocol, orchestration <- server
 protocol, orchestration, prompts, mcp <- tools
-protocol, prompts, client <- ui <- web
+protocol, prompts, client <- ui <- desktop, web
 ```
 
 The root binary wires everything together. Orchestration's `fixture` feature

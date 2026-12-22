@@ -1033,39 +1033,34 @@ with it; the rest can be cleared at any time, most dangerous first.
    a server of a different build. The data directory lock now stops two servers
    sharing a log, but the UI tests only attach to a server of the same build. With
    milestone 1.
-2. `server.subscribe` [unit, e2e]: a subscriber that falls 1024 events
-   behind is disconnected and nothing resubscribes; the fake agent's
-   `flood N` prompt produces the load, but no test drives it. With
-   milestone 1.
-3. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup
+2. `worktree.add`, `worktree.setup` [e2e]: a failed worktree or setup
    command should fail the next send with
    ``worktree for thread `ID` failed: MESSAGE``; `mikage.toml` setup has
    no e2e test. With milestone 16.
-4. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]:
+3. `task.delegate`, `task.wake`, `task.message`, `task.cancel` [e2e]:
    these tools are tested against the orchestrator, not through an agent
    calling `mcp.listener`; `tests/mcp.rs::mcp` shows the fake agent's
    `mcp TOOL` prompt can. `mcp-bridge` has no e2e test. With milestone 1,
    beside the mode ceiling.
-5. `cli.run` [e2e]: the approval prompt on stdin and Ctrl-C.
-6. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are
+4. `cli.thread-watch` [e2e]: its streamed text and `--json` lines are
    asserted only across a restart.
-7. `app.composer.submit`, `app.composer.branch`, `project.branches`
+5. `app.composer.submit`, `app.composer.branch`, `project.branches`
    [unit, UI script]: creating a thread from the hero, with a base branch and
    picker choices, and `Repository::branches` ordering and filtering. With
    milestones 2 and 16.
-8. `approval.question` [e2e]: ACP permission requests carry no text input,
+6. `approval.question` [e2e]: ACP permission requests carry no text input,
    so the fake agent cannot ask a question; only Pi and UI unit tests do. With
    milestone 8.
-9. `app.unread` [unit]: the app sends `view-thread` once per run, only while
+7. `app.unread` [unit]: the app sends `view-thread` once per run, only while
    focused and connected.
-10. `app.details` [UI script]: the details card, editor chooser, branch copy,
-    commit options and changes toggle. With milestone 10.
-11. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]:
-    `--base`, `--json` and the error messages.
-12. `server.serve` [e2e]: default addresses and `failed to bind`. With
+8. `app.details` [UI script]: the details card, editor chooser, branch copy,
+   commit options and changes toggle. With milestone 10.
+9. `cli.thread-new`, `cli.thread-send`, `cli.thread-show` [e2e]:
+   `--base`, `--json` and the error messages.
+10. `server.serve` [e2e]: default addresses and `failed to bind`. With
     milestone 1.
-13. `harness.pi` [unit]: manual mode, and the `select` and `input`
+11. `harness.pi` [unit]: manual mode, and the `select` and `input`
     dialogs.
-14. `app.notify` [unit]: the dock badge count and notification clicks. With
+12. `app.notify` [unit]: the dock badge count and notification clicks. With
     milestone 4.
-15. `cli.mcp-bridge` [e2e]: the missing-variable errors.
+13. `cli.mcp-bridge` [e2e]: the missing-variable errors.

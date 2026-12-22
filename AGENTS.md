@@ -57,7 +57,7 @@ Invariants
 
 | # | Invariant | Enforced by |
 | --- | --- | --- |
-| 1 | State changes only as `Event`s committed by `Store::commit`, with their outbox entries and receipt, in one redb write transaction. | Private `State` fields; `Store` is the only caller of `State::apply` on the server; `Fixture` checks that replaying the log reproduces the live state |
+| 1 | State changes only as `Event`s committed by `Store::commit`, with their outbox entries and receipt, in one redb write transaction. | Private `State` fields; the server publishes only the records `Store::commit` returns; `Fixture` checks that replaying the log reproduces the live state |
 | 2 | `State::apply` either applies an event or returns `StateError` and changes nothing; rejected events are never stored. | `state/tests.rs::errors`, `store.rs::invalid_events_are_not_persisted` |
 | 3 | The app and server project the same log with the same `State`. | Shared type in `mikage-protocol` |
 | 4 | Effects run from the outbox, FIFO per thread. A failed one is retried only when `Effect::retryable`; one that a restart interrupted runs again. | `store.rs::outbox`, `orchestrator.rs::effects_resume_after_restart` |
@@ -72,7 +72,7 @@ Commands
 
 ```sh
 just check        # fmt, clippy, forbidden words, unit and end-to-end tests (nextest)
-just ci           # what CI runs: check, the lockfile and shellcheck
+just ci           # check, the lockfile and shellcheck; CI also builds for the web
 just e2e          # also drives the desktop app headlessly (slow, local only)
 just mutants      # mutation-test uncommitted changes in the core packages
 just mutants BASE # mutation-test core changes since BASE

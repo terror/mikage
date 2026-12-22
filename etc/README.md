@@ -22,7 +22,6 @@ Read in this order the first time.
 | [Roadmap](roadmap.md) | What gets built next, in what order, and what is left out? |
 | [Configuration](configuration.md) | Where do settings live, and how do people, the CLI and agents change them? |
 | [Ideas](ideas.md) | What would make mikage better than the reference app? |
-| [Engineering](engineering.md) | Why the checks, tests and budgets in AGENTS.md are what they are. |
 
 ```mermaid
 flowchart LR
