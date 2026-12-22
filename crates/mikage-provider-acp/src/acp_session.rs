@@ -292,6 +292,31 @@ mod tests {
         "result": {"outcome": {"outcome": "cancelled"}},
       }),
     );
+
+    peer
+      .get_mut()
+      .write_all(
+        concat!(
+          r#"{"jsonrpc":"2.0","id":"qux","method":"session/request_permission","params":{"sessionId":"foo","toolCall":{"toolCallId":"foo"},"options":[]}}"#,
+          "\n",
+        )
+        .as_bytes(),
+      )
+      .await
+      .unwrap();
+
+    line.clear();
+
+    peer.read_line(&mut line).await.unwrap();
+
+    assert_eq!(
+      serde_json::from_str::<Value>(&line).unwrap(),
+      json!({
+        "id": "qux",
+        "jsonrpc": "2.0",
+        "result": {"outcome": {"outcome": "cancelled"}},
+      }),
+    );
   }
 
   #[test]

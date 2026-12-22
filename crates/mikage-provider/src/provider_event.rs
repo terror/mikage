@@ -23,6 +23,7 @@ pub enum ProviderEvent {
     input: bool,
     options: Vec<ApprovalOption>,
     request: ApprovalId,
+    run: RunId,
     title: String,
   },
   TurnEnded {

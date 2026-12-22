@@ -9,6 +9,7 @@ const ROUNDS: u64 = 20;
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
+  Ask,
   Close,
   Commit,
   End,
@@ -22,7 +23,8 @@ enum Step {
 }
 
 impl Step {
-  const ALL: [Self; 12] = [
+  const ALL: [Self; 13] = [
+    Self::Ask,
     Self::Close,
     Self::Commit,
     Self::End,
@@ -106,6 +108,24 @@ impl Agent {
 struct Foo(Arc<Mutex<Agents>>);
 
 impl Foo {
+  fn ask(&self, session: SessionId) {
+    let agents = self.0.lock().unwrap();
+
+    if let Some(agent) = agents.open.get(&session) {
+      agent
+        .events
+        .send(ProviderEvent::RequestOpened {
+          detail: ToolDetail::default(),
+          input: false,
+          options: Vec::new(),
+          request: ApprovalId::generate(),
+          run: agent.current.unwrap_or_else(RunId::generate),
+          title: "foo".into(),
+        })
+        .ok();
+    }
+  }
+
   fn finish(&self, session: SessionId) {
     let mut agents = self.0.lock().unwrap();
 
@@ -277,7 +297,7 @@ impl Session for Bar {
     _: ApprovalId,
     _: ApprovalResponse,
   ) -> BoxFuture<'_, mikage_provider::Result> {
-    unreachable!();
+    Box::pin(async { Ok(()) })
   }
 
   fn start_turn(&self, turn: TurnInput) -> mikage_provider::Result {
@@ -308,6 +328,11 @@ async fn apply(
   let command = CommandId::generate();
 
   match step {
+    Step::Ask => {
+      if let Some(session) = session {
+        agents.ask(session);
+      }
+    }
     Step::Close => {
       orchestrator.close_thread(command, thread).await.ok();
     }
