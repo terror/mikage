@@ -21,6 +21,7 @@ readable before the log opens stays in a file or a flag.
 | Probe re-check interval | log | `harness.reprobe` (global) | C1, done |
 | Text generation: harness, model, titles, summaries | log | `text.harness`, `harness.NAME.text-model`, `text.titles`, `text.summaries` (global, project) | done |
 | Worktree cleanup rules | log | `worktree.delete-merged`, `worktree.delete-inactive`, `worktree.delete-unchanged`, `worktree.keep` (global, project), `worktree.cleanup` (project) | done |
+| Keep awake while agents work | log | `agents.keep-awake` (global) | done |
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |
 | Theme and colours | fixed palette from `tokens.json` | log: `theme.light`, `theme.dark` and `theme.MODE.TOKEN` colour overrides | C10 |
@@ -120,7 +121,7 @@ never asked.
 
 | Risk | An agent may | Keys |
 | --- | --- | --- |
-| `Free` | change without asking | appearance, theme and colours, send key, diff options, editor, keybindings, re-check interval, default harness, option defaults that do not widen a mode |
+| `Free` | change without asking | appearance, theme and colours, send key, diff options, editor, keybindings, re-check interval, keep awake, default harness, option defaults that do not widen a mode |
 | `Ask` | change once the owner approves | a mode default that widens (`Access::within`; narrowing is `Free`), `agents.max-mode` (the ceiling for agent-started work), `agents.configure` (whether `Free` keys need approval too), every `harness.NAME.*` but its label, delegation limits, startup keys, worktree rules that delete |
 | `Owner` | never; `` setting `KEY` can be changed only by a person `` | secret values (C7) |
 

@@ -32,20 +32,20 @@ Summary
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
 | [Composer](#composer) | 13 | 30 | 35 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 22 | 30 | 25 | 0 | 5 | 82 |
-| [Providers](#providers) | 8 | 44 | 30 | 4 | 1 | 87 |
+| [Providers](#providers) | 9 | 44 | 29 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
-| [Settings](#settings) | 2 | 27 | 83 | 8 | 0 | 120 |
-| [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 109 | 266 | 525 | 25 | 35 | 960 |
+| [Settings](#settings) | 3 | 27 | 82 | 8 | 0 | 120 |
+| [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
+| **Total** | 112 | 266 | 522 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 30 | 85 | 264 | 7 | 10 | 396 |
-| niche | 10 | 8 | 126 | 8 | 22 | 174 |
+| common | 32 | 85 | 262 | 7 | 10 | 396 |
+| niche | 11 | 8 | 125 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -509,7 +509,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 - `different` **Run reconciliation** (core). AGENTS.md invariant 5: "After a restart, running runs fail with `server restarted`" (`orchestrator.rs`, `server.recover`); queued runs stay queued and run. No resend of unaccepted prompts, automatic resend of delegated prompts, or paused runs with Resume.
 - `missing` **Restart note for lost background work** (common). No background-work tracking to report.
-- `missing` **Keep awake** (niche). None.
+- `done` **Keep awake** (niche). On by default (`agents.keep-awake`, `server.keep-awake`).
 
 ### Background tasks and subagents
 
@@ -1175,7 +1175,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Provider update checks** (common). Probes record the installed version only (`harness.probe`); ACP adapters launched with `npx -y` fetch their package on start (`server.harness-config`).
 - `different` **Continue threads after restarts** (common). After a restart running runs fail with `server restarted` and sessions end, by design (AGENTS.md invariant 5, `server.recover`); queued runs stay queued. mikage does not resume interrupted turns.
 - `missing` **Background activity** (niche). Probes run once at startup and after a non-ready session; no power policy.
-- `missing` **Keep awake while agents work** (common). Nothing holds a sleep assertion.
+- `done` **Keep awake while agents work** (common). The switch in Settings › General › Maintenance, `agents.keep-awake` (default on), also reached by `mikage config` and `configure_settings` (`server.keep-awake`, `app.settings`).
 - `missing` **Artifacts and logs retention** (niche). Session logs in `DIR/logs` are never deleted (`server.logs`).
 - `partial` **Cleanup now** (niche). Worktree cleanup has Delete now (`app.settings.worktrees`) and `mikage cleanup` (`cli.cleanup`); storage (logs) has none.
 - `partial` **Diagnostics** (common). Per-session agent stderr in `DIR/logs/SESSION.log` and server stderr in `DIR/serve.log` (`server.logs`); failures appear in the banner (`app.errors`). Missing: a Diagnostics page with resource monitor, process table, live logs, recent failures and trace export.
@@ -1216,7 +1216,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 - `n/a` **One-time bootstrap secrets over a file descriptor** (niche). The app and server share the `0600` token file in the data directory (`server.auth`, crates/mikage-server/src/token.rs); there is no launch secret to hand over.
 - `partial` **Server lifecycle stream and heartbeat** (core). `Subscription` reconnects with 1–30 s backoff and resubscribes after the last applied sequence (`server.subscribe`, crates/mikage-client/src/subscription.rs); every connection opens with a `hello` carrying the build fingerprint, pid and version (`server.auth`); the app replaces a server of another build that it started (its pid is in `DATA/serve.pid`), and when another build answers that it did not start, at launch or on reconnect, the banner names which side to update: "The mikage server is an older build than this app. Restart it to connect." or "…a newer build than this app. Update the app to connect." (`app.connect`, `server.subscribe`); the footer shows Connected/Offline (crates/mikage-ui/src/component/sidebar.rs). The server pings every 15 s and the client drops a connection that delivers no frame for 30 s, so a half-open socket after sleep or a network change goes Offline (`server.subscribe`, `app.offline`). Missing: no server-config/lifecycle stream (harness config changes), and the `hello` version is not shown.
 - `different` **Continue threads after restarts** (common). AGENTS.md invariant 5: after a restart running runs fail with `server restarted`, approvals expire and sessions end (`server.recover`, orchestrator.rs). Auto-resume would change that invariant; `run.handoff` and `app.retry` cover the manual path.
-- `missing` **Keep awake while agents work** (common). No sleep inhibition anywhere in crates/ or src/.
+- `done` **Keep awake while agents work** (common). `serve` runs `caffeinate -i` while a run is running and `agents.keep-awake` is on, in a process group that ends with it (`server.keep-awake`, `Orchestrator::keep_awake`). macOS only.
 - `missing` **Background activity profiles** (common). mikage's background work is small: harness probes at startup and after a non-ready session (`harness.probe`) and worktree change polling every second (crates/mikage-orchestration/src/timing.rs `poll`). Nothing pauses on idle clients, a locked host or battery.
 - `missing` **Host resource pressure notices** (common). No memory/disk/load sampling; nothing in the sidebar.
 

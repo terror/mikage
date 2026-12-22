@@ -182,7 +182,7 @@ fn set(
   s.configure_settings(vec![mikage_protocol::Change { key, scope, value }]);
 }
 
-fn toggle(
+pub(crate) fn toggle(
   theme: &Theme,
   scope: mikage_protocol::Scope,
   key: SettingKey,

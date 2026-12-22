@@ -49,7 +49,8 @@ Verification layers
    (`Server::restart` kills it and starts it again on the same address), and
    drives it with the `mikage` CLI. It sets `MIKAGE_HARNESSES` to a
    `harnesses.toml` that points every built-in harness, and its `text`
-   command, at the fake agent.
+   command, at the fake agent, and puts a `caffeinate` that does nothing on
+   `PATH`.
 3. **UI script**: the desktop app run headlessly, `mikage-desktop --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
@@ -563,6 +564,34 @@ Coverage:
   the failure keeps the cause)
 - `crates/mikage-orchestration/src/timing.rs::backoff`
 - `tests/thread.rs::concurrent` (eight threads at once, two runs in one)
+
+**`server.keep-awake`** Keep the computer awake while agents work.
+
+Behaviour:
+
+- On macOS, `serve` runs `caffeinate -i` while at least one run is running, so
+  the computer does not go to sleep, and ends it once none is. A run that waits
+  for an approval still counts. Closing a laptop lid still puts it to sleep.
+  The app does not need to be open. On other platforms it does nothing.
+- `agents.keep-awake` (default `true`, global only; `settings.configure`) turns
+  it off. Turning it off or on takes effect at once, also while runs are
+  running.
+- `caffeinate` runs in a process group like a harness's (`server.recover`), so
+  it ends with `serve`, `SIGKILL` included.
+- If `caffeinate` cannot start, `serve` logs `error: failed to keep the computer
+  awake: ERROR` and runs go on.
+
+Verify: `t send $THREAD wait`; `pgrep -P PID caffeinate`, with the PID of
+`serve`, prints one process and `pmset -g assertions` lists it, until `t cancel
+$THREAD` or `mikage config set agents.keep-awake false`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::keep_awake` (one hold for
+  overlapping runs, released when the last one ends or the setting is turned
+  off)
+- `crates/mikage-provider/src/child_process.rs::group`
+- `tests/restart.rs::orphans` (a process group ends with `serve`)
 
 **`server.harness-config`** Configure harnesses.
 
@@ -2369,7 +2398,8 @@ Behaviour:
   interval, in minutes), the harness configuration keys
   (`server.harness-config`) and `harness.NAME.favorites` and
   `harness.NAME.hidden`, the model picker's favourite and hidden models
-  (`app.picker`), and the worktree cleanup rules (`worktree.cleanup`).
+  (`app.picker`), the worktree cleanup rules (`worktree.cleanup`) and
+  `agents.keep-awake` (`server.keep-awake`).
   `scope` is `global` (all projects) or
   `project:ID` (an override for that project). A missing value clears it.
 - A value resolves from the project's override, else all projects, else the
@@ -4655,7 +4685,9 @@ Behaviour:
   key does with a prompt while a run is running (`app.composer.queue`).
   `Group threads`, under Sidebar, picks
   `grouping-project` (By project, the default) or `grouping-flat` (None)
-  (`app.sidebar`).
+  (`app.sidebar`). `Keep awake while agents work`, under Maintenance, is the
+  switch `agents.keep-awake`, which sends `configure-settings` for all projects
+  (`server.keep-awake`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
   `appearance-dark` with previews; System follows macOS.
 - While Settings or Usage is open, only its own keys and the General shortcuts
@@ -4696,7 +4728,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::focus` (keyboard)
 - `crates/mikage-ui/src/view.rs::inside` (clicks that miss a control)
 - `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
-  reset, Check every)
+  reset, Check every, Keep awake)
 - `crates/mikage-ui/src/appearance.rs::dark`
 - `crates/mikage-ui/src/preferences.rs::load`
 - `crates/mikage-ui/src/state.rs::persist`

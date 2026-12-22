@@ -58,6 +58,15 @@ impl Serve {
     )
     .await?;
 
+    if cfg!(target_os = "macos") {
+      orchestrator.keep_awake(|| {
+        Process::spawn(
+          tokio::process::Command::new("caffeinate").arg("-i"),
+          Stdio::null(),
+        )
+      });
+    }
+
     orchestrator.serve(Some(Arc::new(Tools {
       bridge,
       credentials,

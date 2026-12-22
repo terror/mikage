@@ -190,6 +190,16 @@ fn general(s: &State, theme: &Theme) -> El {
         row().gap(space::SPACE_1).children(groupings),
       )],
     ))
+    .child(heading(theme, "Maintenance").pt(space::SPACE_4))
+    .child(group(
+      theme,
+      [worktrees::toggle(
+        theme,
+        mikage_protocol::Scope::Global,
+        SettingKey::KeepAwake,
+        s.model.settings().keep_awake(),
+      )],
+    ))
 }
 
 pub(crate) fn group(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {

@@ -4,6 +4,7 @@ use super::*;
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]
 pub enum Pane {
+  General,
   Providers,
   Threads,
   Worktrees,
