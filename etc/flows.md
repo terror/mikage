@@ -3398,7 +3398,8 @@ Behaviour:
   second commit while one is in progress fails with ``thread `ID` already has
   a commit in progress``; a worktree that is not ready fails with ``thread
   `ID` has no ready worktree``. The commit runs after the thread's current
-  turn.
+  turn. While a delegated task works in the same checkout it fails with
+  ``thread `ID` shares its worktree with a queued or running run``.
 - The effect runs `git add --all`. A blank or missing message is generated
   (phase `generating`): `text.harness`, else the thread's harness, with
   `harness.NAME.text-model` (`harness.text`) gets the branch, the
@@ -3428,6 +3429,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
 - `crates/mikage-orchestration/src/orchestrator.rs::commit_message`
 - `crates/mikage-orchestration/src/orchestrator.rs::network_timeout`
+- `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared` (a task in
+  the same checkout)
 - `crates/mikage-orchestration/src/commit_prompt.rs::render`
 - `crates/mikage-orchestration/src/reply.rs::commit_message`
 - `crates/mikage-protocol/src/state/tests.rs::commit`

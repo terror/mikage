@@ -699,6 +699,11 @@ impl Orchestrator {
     message: Option<&str>,
     publish: Publish,
   ) -> Result<Vec<Event>> {
+    ensure! {
+      !self.0.state.borrow().worktree_busy(id),
+      error::WorktreeShared { id },
+    }
+
     let worktree = &thread.worktree;
 
     let remote = Repository::open(worktree).await?.remote().await?;
@@ -3273,14 +3278,8 @@ impl Orchestrator {
 
       let thread = target.thread;
 
-      let worktree = &state.threads()[&thread].worktree;
-
-      let shared = state.threads().iter().any(|(id, other)| {
-        *id != thread && other.worktree == *worktree && state.active(*id)
-      });
-
       ensure! {
-        !files || !shared,
+        !files || !state.worktree_busy(thread),
         error::WorktreeShared { id: thread },
       }
 
@@ -7503,6 +7502,26 @@ mod tests {
         "thread `{parent}` shares its worktree with a queued or running run"
       ),
     );
+
+    orchestrator
+      .commit_changes(
+        CommandId::generate(),
+        parent,
+        Some("foo"),
+        Publish::Commit,
+      )
+      .unwrap();
+
+    fixture
+      .wait(|state| {
+        state.threads()[&parent].commit
+          == Some(CommitState::Failed {
+            message: format!(
+              "thread `{parent}` shares its worktree with a queued or running run"
+            ),
+          })
+      })
+      .await;
 
     orchestrator.cancel_task(task).await.unwrap();
 

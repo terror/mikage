@@ -1865,6 +1865,17 @@ impl State {
     Ok(())
   }
 
+  #[must_use]
+  pub fn worktree_busy(&self, thread: ThreadId) -> bool {
+    let Some(Thread { worktree, .. }) = self.threads.get(&thread) else {
+      return false;
+    };
+
+    self.threads.iter().any(|(id, other)| {
+      *id != thread && other.worktree == *worktree && self.active(*id)
+    })
+  }
+
   fn worktree_changed(
     &mut self,
     files: &[FileChange],
