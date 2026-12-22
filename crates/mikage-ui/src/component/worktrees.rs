@@ -13,7 +13,7 @@ const MODES: [(&str, &str, &str); 3] = [
 ];
 
 fn commit(s: &mut State, scope: mikage_protocol::Scope) {
-  let Some(edit) = s.cleanup_days.take() else {
+  let Some(edit) = s.cleanup_days.take(&scope) else {
     return;
   };
 
@@ -39,7 +39,7 @@ fn days(
     SettingKey::DeleteInactive.definition().label,
   )
   .on_press(move |s: &mut State| {
-    s.cleanup_days = None;
+    s.cleanup_days.clear();
     set(
       s,
       scope,
@@ -58,7 +58,8 @@ fn days(
 
   let edit = s
     .cleanup_days
-    .clone()
+    .get(&scope)
+    .cloned()
     .unwrap_or_else(|| TextEdit::new(days.to_string()));
 
   row()
@@ -86,7 +87,7 @@ fn days(
             .min_w(0.0)
             .on_edit(move |s: &mut State| {
               s.cleanup_days
-                .get_or_insert_with(|| TextEdit::new(days.to_string()))
+                .entry(scope, || TextEdit::new(days.to_string()))
             })
             .on_submit(move |s: &mut State, _: &mut Tx| commit(s, scope)),
         )
