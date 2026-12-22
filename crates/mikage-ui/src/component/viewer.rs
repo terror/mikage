@@ -166,18 +166,8 @@ pub(crate) fn viewer(
   });
 
   Some(
-    el()
-      .modal_trap()
-      .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+    modal::modal(theme, "viewer", State::close_viewer, card)
       .center()
-      .child(
-        el()
-          .key("viewer-scrim")
-          .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-          .fill(p.scrim)
-          .on_press(State::close_viewer),
-      )
-      .child(card)
       .children(buttons.into_iter().flatten()),
   )
 }
