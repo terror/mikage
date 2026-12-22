@@ -53,9 +53,13 @@ impl Pump {
 
   fn begins(update: &v1::SessionUpdate) -> bool {
     match update {
-      v1::SessionUpdate::AgentMessageChunk(chunk) => chunk.message_id.is_some(),
-      v1::SessionUpdate::AgentThoughtChunk(_)
-      | v1::SessionUpdate::ToolCall(_) => true,
+      v1::SessionUpdate::AgentMessageChunk(chunk) => {
+        chunk.message_id.is_some() && !Self::nested(chunk.meta.as_ref())
+      }
+      v1::SessionUpdate::AgentThoughtChunk(chunk) => {
+        !Self::nested(chunk.meta.as_ref())
+      }
+      v1::SessionUpdate::ToolCall(call) => !Self::nested(call.meta.as_ref()),
       _ => false,
     }
   }
@@ -165,6 +169,12 @@ impl Pump {
     self
       .current()
       .is_some_and(|run| self.interrupted == Some(run))
+  }
+
+  fn nested(meta: Option<&v1::Meta>) -> bool {
+    meta
+      .and_then(|meta| meta.get("claudeCode")?.get("parentToolUseId"))
+      .is_some_and(|parent| !parent.is_null())
   }
 
   fn permission(&mut self, permission: Permission) {
