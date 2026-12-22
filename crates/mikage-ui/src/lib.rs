@@ -19,6 +19,7 @@ use {
     choices::Choices,
     chord::Chord,
     command_palette::CommandPalette,
+    commit_form::CommitForm,
     completion::Completion,
     component::{
       activity::Activity, automations, banner, block::Block, button::Button,
@@ -45,6 +46,7 @@ use {
     example::Example,
     find::Find,
     follow_up::FollowUp,
+    form_phase::FormPhase,
     frame::Frame,
     grid::Grid,
     group::Group,
@@ -211,6 +213,7 @@ mod cell;
 mod choices;
 mod chord;
 mod command_palette;
+mod commit_form;
 mod completion;
 mod component;
 #[cfg(not(target_arch = "wasm32"))]
@@ -234,6 +237,7 @@ mod error;
 mod example;
 mod find;
 mod follow_up;
+mod form_phase;
 mod frame;
 mod grid;
 mod group;
