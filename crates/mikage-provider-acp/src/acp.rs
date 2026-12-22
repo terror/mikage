@@ -346,16 +346,16 @@ impl Acp {
       .chain((!options.is_empty()).then_some(Capability::Configure))
       .collect::<Capabilities>();
 
-    let (events, receiver) = mpsc::unbounded_channel();
+    let (turns, events) = Turns::new();
 
     Ok(Opened {
-      events: receiver,
+      events,
       native: resume.native.clone(),
       options,
       session: Box::new(AcpSession::spawn(
         agent,
         capabilities,
-        events,
+        turns,
         resume,
         modes,
         preamble,

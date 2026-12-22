@@ -7,12 +7,10 @@ pub(crate) struct Pump {
   pub(crate) context: Option<ContextWindow>,
   pub(crate) controls: Controls,
   pub(crate) cost: Option<Cost>,
-  pub(crate) events: mpsc::UnboundedSender<ProviderEvent>,
   pub(crate) images: bool,
-  pub(crate) interrupted: Option<RunId>,
   pub(crate) modes: Modes,
-  pub(crate) permissions: Permissions,
   pub(crate) preamble: Vec<String>,
+  pub(crate) turns: Turns<Permission>,
   pub(crate) unprompted: bool,
   pub(crate) work: Work,
 }
@@ -21,14 +19,14 @@ impl Pump {
   const ROUNDING: f64 = 1e-9;
 
   fn answered(&mut self, result: Result<Answer>) {
-    let Some(run) = mem::take(&mut self.work).run() else {
+    let Some(turn) = self.work.finish() else {
       return;
     };
 
     let answer = result.as_ref().ok();
 
     self.charge(
-      run,
+      &turn,
       answer.and_then(Answer::model),
       answer.and_then(Answer::tokens).unwrap_or_default(),
     );
@@ -40,7 +38,7 @@ impl Pump {
       Err(error) => TurnOutcome::failed(&error),
     };
 
-    self.end_turn(run, outcome);
+    Self::decline(turn.end(outcome));
   }
 
   fn begins(update: &v1::SessionUpdate) -> bool {
@@ -56,7 +54,12 @@ impl Pump {
     }
   }
 
-  fn charge(&mut self, run: RunId, model: Option<String>, tokens: Tokens) {
+  fn charge(
+    &mut self,
+    turn: &Turn<Permission>,
+    model: Option<String>,
+    tokens: Tokens,
+  ) {
     let cost = self.cost.take().map(|cost| {
       let spent = self
         .billed
@@ -80,7 +83,7 @@ impl Pump {
     };
 
     if usage != Usage::default() {
-      self.events.send(ProviderEvent::Used { run, usage }).ok();
+      turn.used(usage);
     }
   }
 
@@ -96,11 +99,9 @@ impl Pump {
     }
   }
 
-  fn decline(&self) -> JoinHandle<()> {
-    let permissions = mem::take(&mut *self.permissions.lock().unwrap());
-
+  fn decline(permissions: Vec<Permission>) -> JoinHandle<()> {
     tokio::spawn(async move {
-      for permission in permissions.into_values() {
+      for permission in permissions {
         permission
           .respond(v1::RequestPermissionOutcome::Cancelled)
           .await
@@ -109,22 +110,15 @@ impl Pump {
     })
   }
 
-  fn end_turn(&self, run: RunId, outcome: TurnOutcome) {
-    self.decline();
-
-    self
-      .events
-      .send(ProviderEvent::TurnEnded { outcome, run })
-      .ok();
-  }
-
   async fn finish(mut self) {
-    self.permissions.lock().unwrap().clear();
+    if let Some(turn) = self.work.turn_mut() {
+      drop(turn.stop());
+    }
 
     self.agent.kill().await.ok();
 
-    if let Some(run) = self.work.run() {
-      self.end_turn(run, TurnOutcome::session_ended());
+    if let Some(turn) = self.work.finish() {
+      drop(turn.end(TurnOutcome::session_ended()));
     }
   }
 
@@ -135,19 +129,25 @@ impl Pump {
   }
 
   fn interrupt(&mut self, run: RunId) {
-    let repeated = self.interrupted.replace(run) == Some(run);
+    let woken = matches!(self.work, Work::Woken { .. });
 
-    if !self.interrupting() {
+    let Some(turn) = self.work.turn_mut().filter(|turn| turn.run() == run)
+    else {
+      self.turns.interrupt(run);
+      return;
+    };
+
+    let repeated = turn.stopping();
+
+    let declined = Self::decline(turn.stop());
+
+    if repeated && woken {
+      if let Some(turn) = self.work.finish() {
+        Self::decline(turn.end(TurnOutcome::cancelled()));
+      }
+
       return;
     }
-
-    if repeated && matches!(self.work, Work::Woken { .. }) {
-      self.work = Work::default();
-      self.end_turn(run, TurnOutcome::cancelled());
-      return;
-    }
-
-    let declined = self.decline();
 
     let client = self.agent.client.clone();
 
@@ -160,13 +160,6 @@ impl Pump {
     });
   }
 
-  fn interrupting(&self) -> bool {
-    self
-      .work
-      .run()
-      .is_some_and(|run| self.interrupted == Some(run))
-  }
-
   fn nested(meta: Option<&v1::Meta>) -> bool {
     meta
       .and_then(|meta| meta.get("claudeCode")?.get("parentToolUseId"))
@@ -176,41 +169,27 @@ impl Pump {
   fn permission(&mut self, permission: Permission) {
     self.wake();
 
-    let Some(run) =
-      self.work.run().filter(|run| self.interrupted != Some(*run))
-    else {
-      tokio::spawn(permission.respond(v1::RequestPermissionOutcome::Cancelled));
-
-      return;
-    };
-
-    let request = ApprovalId::generate();
-
     let fields = permission.request.tool_call.fields.clone();
 
-    let title = fields.title.clone().unwrap_or_default();
+    let ask = Ask {
+      title: fields.title.clone().unwrap_or_default(),
+      input: false,
+      options: permission
+        .request
+        .options
+        .iter()
+        .cloned()
+        .map(Normalize::normalize)
+        .collect(),
+      detail: fields.normalize(),
+    };
 
-    let options = permission
-      .request
-      .options
-      .iter()
-      .cloned()
-      .map(Normalize::normalize)
-      .collect();
+    let refused = match self.work.turn() {
+      None => Some(permission),
+      Some(turn) => turn.request(permission, ask),
+    };
 
-    self.permissions.lock().unwrap().insert(request, permission);
-
-    self
-      .events
-      .send(ProviderEvent::RequestOpened {
-        detail: fields.normalize(),
-        input: false,
-        options,
-        request,
-        run,
-        title,
-      })
-      .ok();
+    Self::decline(refused.into_iter().collect());
   }
 
   pub(crate) async fn run(mut self) {
@@ -220,16 +199,11 @@ impl Pump {
         incoming = self.agent.inbox.recv() => match incoming {
           Some(Incoming::Finished(summary)) => self.finished(summary),
           Some(Incoming::Jobs(jobs)) => {
-            self.events.send(ProviderEvent::Jobs { jobs }).ok();
+            self.turns.jobs(jobs);
           }
           Some(Incoming::Permission(permission)) => self.permission(permission),
           Some(Incoming::Quota(notification)) => {
-            self
-              .events
-              .send(ProviderEvent::Quota {
-                quota: notification.normalize(),
-              })
-              .ok();
+            self.turns.quota(notification.normalize());
           }
           Some(Incoming::Update(notification)) => self.update(notification),
           None => {
@@ -239,7 +213,7 @@ impl Pump {
         },
         result = self.work.answer() => self.answered(result),
         Some(run) = self.controls.interrupts.recv() => self.interrupt(run),
-        turn = self.controls.turns.recv(), if self.work.run().is_none() => {
+        turn = self.controls.turns.recv(), if self.work.turn().is_none() => {
           let Some(turn) = turn else {
             break;
           };
@@ -254,44 +228,29 @@ impl Pump {
   }
 
   fn settled(&mut self, model: Option<String>) {
-    let stopped = self.interrupting();
-
-    let Work::Woken { run } = self.work else {
-      return;
-    };
-
-    self.work = Work::default();
-
-    self.charge(run, model, Tokens::default());
-
-    self.end_turn(
-      run,
-      if stopped {
-        TurnOutcome::cancelled()
-      } else {
-        TurnOutcome::ended()
-      },
-    );
-  }
-
-  fn turn(&mut self, turn: TurnInput) {
-    let TurnInput {
-      attachments,
-      run,
-      text,
-    } = turn;
-
-    if self.interrupted == Some(run) {
-      self.end_turn(run, TurnOutcome::cancelled());
+    if !matches!(self.work, Work::Woken { .. }) {
       return;
     }
 
-    let attachments = match Content::read_all(&attachments, self.images) {
-      Ok(attachments) => attachments,
-      Err(error) => {
-        self.end_turn(run, TurnOutcome::failed(&error));
-        return;
-      }
+    let Some(turn) = self.work.finish() else {
+      return;
+    };
+
+    self.charge(&turn, model, Tokens::default());
+
+    let outcome = if turn.stopping() {
+      TurnOutcome::cancelled()
+    } else {
+      TurnOutcome::ended()
+    };
+
+    Self::decline(turn.end(outcome));
+  }
+
+  fn turn(&mut self, turn: TurnInput) {
+    let Some((turn, text, attachments)) = self.turns.begin(turn, self.images)
+    else {
+      return;
     };
 
     let client = self.agent.client.clone();
@@ -308,7 +267,7 @@ impl Pump {
 
     self.work = Work::Prompted {
       answer: Box::pin(async move { client.request(request).await }),
-      run,
+      turn,
     };
   }
 
@@ -317,25 +276,19 @@ impl Pump {
       self.wake();
     }
 
-    let event = match notification.update {
+    match notification.update {
       v1::SessionUpdate::AvailableCommandsUpdate(update) => {
-        Some(ProviderEvent::Commands {
-          commands: update.available_commands.normalize(),
-        })
+        self.turns.commands(update.available_commands.normalize());
       }
       v1::SessionUpdate::ConfigOptionUpdate(update) => {
-        Some(ProviderEvent::Configured {
-          options: update.config_options.normalize(),
-        })
+        self.turns.configured(update.config_options.normalize());
       }
       v1::SessionUpdate::CurrentModeUpdate(update) => {
-        self.modes.lock().unwrap().as_mut().map(|modes| {
+        if let Some(modes) = self.modes.lock().unwrap().as_mut() {
           modes.current_mode_id = update.current_mode_id;
 
-          ProviderEvent::Configured {
-            options: vec![modes.clone().normalize()],
-          }
-        })
+          self.turns.configured(vec![modes.clone().normalize()]);
+        }
       }
       v1::SessionUpdate::UsageUpdate(update) => {
         self.context = Some(ContextWindow {
@@ -355,17 +308,12 @@ impl Pump {
 
           self.settled(model);
         }
-
-        None
       }
-      update => update
-        .normalize()
-        .zip(self.work.run())
-        .map(|(event, run)| ProviderEvent::ItemDelta { event, run }),
-    };
-
-    if let Some(event) = event {
-      self.events.send(event).ok();
+      update => {
+        if let Some((event, turn)) = update.normalize().zip(self.work.turn()) {
+          turn.item(event);
+        }
+      }
     }
   }
 
@@ -380,13 +328,8 @@ impl Pump {
 
     let notice = Some(notices.join("; ")).filter(|notice| !notice.is_empty());
 
-    let run = RunId::generate();
-
-    self.work = Work::Woken { run };
-
-    self
-      .events
-      .send(ProviderEvent::TurnStarted { notice, run })
-      .ok();
+    self.work = Work::Woken {
+      turn: self.turns.wake(notice),
+    };
   }
 }

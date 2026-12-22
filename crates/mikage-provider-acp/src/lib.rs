@@ -17,9 +17,10 @@ use {
     ToolCallStatus, ToolContent, ToolDetail, ToolKind, Usage,
   },
   mikage_provider::{
-    BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
-    Instructions, Mcp, OpenSession, Opened, Process, ProviderEvent, Resume,
-    Session, TextCommand, TurnInput, TurnOutcome, Worker, command_line,
+    Ask, BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
+    Instructions, Mcp, OpenSession, Opened, Process, ProviderEvent, Requests,
+    Resume, Session, TextCommand, Turn, TurnInput, TurnOutcome, Turns, Worker,
+    command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -85,8 +86,6 @@ mod work;
 mod writer;
 
 type Modes = Arc<Mutex<Option<v1::SessionModeState>>>;
-
-type Permissions = Arc<Mutex<HashMap<ApprovalId, Permission>>>;
 
 type PromptFuture = Pin<Box<dyn Future<Output = Result<Answer, Error>> + Send>>;
 
