@@ -634,8 +634,11 @@ pub(crate) fn commit_generating(s: &mut State) {
 
 pub(crate) fn defaults(s: &mut State) {
   picker(s);
-  s.harness = Some("codex".parse().unwrap());
-  s.config.insert("model".into(), "gpt-6.2-sol".into());
+  s.choose_model(
+    "codex".parse().unwrap(),
+    "model".into(),
+    "gpt-6.2-sol".into(),
+  );
 }
 
 pub(crate) fn delete_confirm(s: &mut State) {

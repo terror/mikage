@@ -15,6 +15,7 @@ use {
     breakdown::Breakdown,
     bucket::Bucket,
     cell::Cell,
+    choices::Choices,
     chord::Chord,
     command_palette::CommandPalette,
     completion::Completion,
@@ -201,6 +202,7 @@ mod boot;
 mod breakdown;
 mod bucket;
 mod cell;
+mod choices;
 mod chord;
 mod command_palette;
 mod completion;

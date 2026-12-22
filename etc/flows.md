@@ -4392,7 +4392,8 @@ Behaviour:
 - In a thread, choices send `configure` (`harness.config`). On the hero the
   harness starts as the project's default harness with its saved defaults
   (`settings.configure`); choices are kept and applied to every thread the
-  hero starts until the app quits or a default is saved.
+  hero starts with their harness until the app quits or a default is saved. In
+  a project whose default is another harness, they do not apply.
 - On the hero, when the chosen harness or a choice differs from the saved
   defaults for all projects, the footer shows a quiet `picker-default` (`Set
   as default`). It saves the harness and choices for all projects

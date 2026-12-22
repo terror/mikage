@@ -1228,7 +1228,7 @@ mod tests {
     press(&mut runtime, "speed-fast");
 
     assert_eq!(
-      runtime.state.config,
+      runtime.state.choices.config(&runtime.state.active()),
       BTreeMap::from([("speed".into(), "fast".into())]),
     );
 
@@ -1270,10 +1270,10 @@ mod tests {
 
     press(&mut runtime, "model-codex-gpt-6.2-sol");
 
-    assert_eq!(runtime.state.harness, Some("codex".parse().unwrap()));
+    assert_eq!(runtime.state.active(), "codex".parse().unwrap());
 
     assert_eq!(
-      runtime.state.config,
+      runtime.state.choices.config(&runtime.state.active()),
       BTreeMap::from([("model".into(), "gpt-6.2-sol".into())]),
     );
 
@@ -1303,9 +1303,7 @@ mod tests {
       })],
     );
 
-    assert_eq!(runtime.state.harness, None);
-
-    assert_eq!(runtime.state.config, BTreeMap::new());
+    assert_eq!(runtime.state.choices, Choices::default());
 
     for change in changes {
       runtime.state.model.apply(&change.into()).unwrap();
@@ -1323,10 +1321,10 @@ mod tests {
 
     assert!(key(&mut runtime.state, Key::Enter, false, false));
 
-    assert_eq!(runtime.state.harness, Some("claude-code".parse().unwrap()));
+    assert_eq!(runtime.state.active(), "claude-code".parse().unwrap());
 
     assert_eq!(
-      runtime.state.config,
+      runtime.state.choices.config(&runtime.state.active()),
       BTreeMap::from([("model".into(), "sonnet".into())]),
     );
 
@@ -2307,11 +2305,11 @@ mod tests {
 
     press(&mut runtime, "settings-providers");
 
-    runtime.state.harness = Some("claude-code".parse().unwrap());
+    runtime.state.choices.choose("claude-code".parse().unwrap());
 
     press(&mut runtime, "reprobe-15");
 
-    assert_eq!(runtime.state.harness, Some("claude-code".parse().unwrap()));
+    assert_eq!(runtime.state.active(), "claude-code".parse().unwrap());
 
     assert_eq!(
       settle(&mut runtime),
