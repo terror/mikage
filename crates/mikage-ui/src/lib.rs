@@ -59,6 +59,7 @@ use {
     modal::Modal,
     mode::Mode,
     model_usage::ModelUsage,
+    models::Models,
     new_thread::NewThread,
     outbox::Outbox,
     page::Page,
@@ -242,6 +243,7 @@ mod metric;
 mod modal;
 mod mode;
 mod model_usage;
+mod models;
 mod new_thread;
 mod observer;
 mod outbox;

@@ -315,7 +315,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   if !mods.cmd
     && let Some(picker) = s.picker()
   {
-    let models = s.models(picker);
+    let models = s.models(picker).shown;
 
     let len = models.len();
 
@@ -1258,6 +1258,7 @@ mod tests {
       runtime
         .state
         .models(runtime.state.picker().unwrap())
+        .shown
         .iter()
         .map(|(_, _, value)| value.value.as_str())
         .collect::<Vec<&str>>(),

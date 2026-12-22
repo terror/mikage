@@ -195,9 +195,9 @@ fn levels(s: &State, theme: &Theme, picker: &Picker) -> El {
 fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
   let p = theme.palette;
 
-  let models = s.models(picker);
+  let Models { folds, shown } = s.models(picker);
 
-  let highlighted = picker.pick.at(&picker.search.text, models.len());
+  let highlighted = picker.pick.at(&picker.search.text, shown.len());
 
   let active = s.active();
 
@@ -220,7 +220,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
     });
 
   let rows =
-    models
+    shown
       .iter()
       .enumerate()
       .map(|(index, (harness, option, value))| {
@@ -280,7 +280,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
     .filter(|_| !favorites && picker.search.text.trim().is_empty())
     .map(|probe| setup(s, theme, &tab, probe));
 
-  let empty = (models.is_empty() && panel.is_none()).then(|| {
+  let empty = (shown.is_empty() && panel.is_none()).then(|| {
     if favorites {
       return row().w_full().h(ROW).center().child(
         text("No favorites yet")
@@ -296,7 +296,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
     )
   });
 
-  let more = s.folds(picker).then(|| {
+  let more = folds.then(|| {
     let label = if picker.more {
       "Show less"
     } else {
