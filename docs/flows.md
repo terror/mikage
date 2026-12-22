@@ -426,9 +426,8 @@ Coverage:
   (a paused run's turn does not start)
 - `crates/mikage-storage/src/store.rs::reopen`
 - `tests/restart.rs::orphans` (`SIGKILL` mid-run leaves no agent process)
+- `crates/mikage-provider/src/process.rs::group`
 - `crates/mikage-provider/src/process_group.rs::drop`
-- `crates/mikage-provider-acp/src/agent.rs::group`
-- `crates/mikage-provider-pi/src/rpc.rs::group`
 
 **`storage.integrity`** Reject invalid events and other schemas.
 

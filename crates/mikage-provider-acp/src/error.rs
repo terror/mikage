@@ -19,11 +19,6 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
-  #[snafu(display("failed to create process group"))]
-  ProcessGroup {
-    backtrace: Option<Backtrace>,
-    source: io::Error,
-  },
   #[snafu(display("agent returned error for `{method}`"))]
   Remote {
     backtrace: Option<Backtrace>,

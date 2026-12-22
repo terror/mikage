@@ -28,8 +28,8 @@ use {
   },
   mikage_provider::{
     BoxFuture, Controls, Driver, Generation, Harness, OpenSession, Opened,
-    ProcessGroup, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome,
-    Worker, command_line,
+    Process, ProviderEvent, Session, SpawnExt, TurnInput, TurnOutcome, Worker,
+    command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -55,7 +55,7 @@ use {
   tempfile::TempDir,
   tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{ChildStdin, ChildStdout, Command},
     sync::{mpsc, oneshot},
   },
 };

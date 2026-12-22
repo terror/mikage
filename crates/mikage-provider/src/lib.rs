@@ -20,11 +20,14 @@ use {
     time::Duration,
   },
   tokio::{
-    process::{Child, Command},
+    io::AsyncWriteExt,
+    process::{Child, ChildStdin, ChildStdout, Command},
     sync::{mpsc, oneshot},
     task::JoinHandle,
   },
 };
+
+use self::process_group::ProcessGroup;
 
 #[cfg(feature = "conformance")]
 pub use self::conformance::conformance;
@@ -33,11 +36,11 @@ pub use self::{
   command_line::command_line, content::Content, controls::Controls,
   driver::Driver, driver_kind::DriverKind, error::Error,
   generation::Generation, harness::Harness, instructions::Instructions,
-  mcp::Mcp, open_session::OpenSession, opened::Opened,
-  process_group::ProcessGroup, provider_event::ProviderEvent, session::Session,
-  spawn_ext::SpawnExt, text_command::TextCommand, turn_input::TurnInput,
-  turn_outcome::TurnOutcome, version::Version, version_error::VersionError,
-  version_range::VersionRange, versions::Versions, worker::Worker,
+  mcp::Mcp, open_session::OpenSession, opened::Opened, process::Process,
+  provider_event::ProviderEvent, session::Session, spawn_ext::SpawnExt,
+  text_command::TextCommand, turn_input::TurnInput, turn_outcome::TurnOutcome,
+  version::Version, version_error::VersionError, version_range::VersionRange,
+  versions::Versions, worker::Worker,
 };
 
 mod command_line;
@@ -54,6 +57,7 @@ mod instructions;
 mod mcp;
 mod open_session;
 mod opened;
+mod process;
 mod process_group;
 mod provider_event;
 mod session;
