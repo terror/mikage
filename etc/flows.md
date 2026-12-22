@@ -5085,7 +5085,8 @@ action in progress.`. `details-commit-options` (`Git action options`)
 offers `Commit…` and, with a remote, `Commit & push…` (`Push` on a clean
 worktree) and, without a pull request, `Create PR`; the ones with `…` open `commit-message` (`Leave empty to
 auto-generate`), which commits on Enter and closes on Escape or when another
-thread is selected. A thread's pull
+thread is selected. It keeps its message while the app is offline or when the
+server refuses the commit. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
 A failed commit shows its message under the row (`details-commit-failure`).
 At the bottom, `details-machine` names the machine the server runs on and shows
