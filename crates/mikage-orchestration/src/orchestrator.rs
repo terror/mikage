@@ -3886,6 +3886,7 @@ impl Orchestrator {
             **other != thread && open.worktree == current.worktree
           })
           .all(|(_, open)| !open.worktree_state.pending())
+          && state.live_sessions(thread).next().is_none()
       })
       .await
       .ok();
@@ -6355,6 +6356,59 @@ mod tests {
     );
 
     assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+  }
+
+  #[tokio::test]
+  async fn send_while_ending() {
+    let fixture = Fixture::open(
+      Acp,
+      vec![Harness {
+        args: vec![
+          "-c".into(),
+          format!("trap '' TERM\n{}\nsleep 60", Fixture::AGENT),
+        ],
+        ..Fixture::harness("foo", &[])
+      }],
+      Timing::default(),
+    );
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, run) = delegation(&fixture, "foo", "baz").await;
+
+    let session = fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await
+      .runs()[&run]
+      .session
+      .unwrap();
+
+    let (ended, sent) = tokio::join!(
+      orchestrator.end_session(session),
+      orchestrator.send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "foo".into(),
+        Vec::new(),
+        false,
+      ),
+    );
+
+    ended.unwrap();
+
+    let sent = sent.unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&sent].state.is_active())
+      .await;
+
+    assert_eq!(
+      state.runs()[&sent].state,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+    );
   }
 
   #[tokio::test]
