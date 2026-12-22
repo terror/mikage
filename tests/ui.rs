@@ -5,7 +5,7 @@ use super::*;
 fn attach() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
   let attachment = server.repository.join("bar.rs");
 
@@ -35,11 +35,14 @@ fn attach() {
       .wait(5),
   );
 
-  server.assert_show(
-    &thread,
-    &format!(
-      "> link \nqux\n+ {attachment}\n+ {dropped}\nfile://{attachment} file://{dropped}\n[EndTurn]\n"
-    ),
+  let links = format!("file://{attachment} file://{dropped}");
+
+  server.wait(server.last_run(thread), &Turn::completed(&links));
+
+  server.shows(
+    thread,
+    "foo",
+    &format!("> link \nqux\n+ {attachment}\n+ {dropped}\n{links}\n[EndTurn]\n"),
   );
 }
 
@@ -48,7 +51,7 @@ fn attach() {
 fn draft() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
   let open = || {
     UiScript::new()
@@ -66,9 +69,9 @@ fn draft() {
 fn palette() {
   let server = Server::new();
 
-  server.new_thread("foo");
+  server.open("foo");
 
-  let bar = server.new_thread("foo bar");
+  let bar = server.open("foo bar");
 
   let tree = server.ui(
     &UiScript::new()
@@ -130,7 +133,7 @@ fn settings() {
 fn rename_and_pin() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
   server.ui(
     &UiScript::new()
@@ -141,10 +144,7 @@ fn rename_and_pin() {
       .pick("pin"),
   );
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  idle     bar\n")
-  );
+  server.lists(&format!("{thread}  idle     bar\n"));
 
   assert_eq!(
     server.cli("thread").args(["list", "--json"]).json()[0]["pinned"],
@@ -190,9 +190,9 @@ fn rewind() {
 fn reconnect() {
   let mut server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  let other = server.new_thread("qux");
+  let other = server.open("qux");
 
   let app = server
     .launch(
@@ -207,11 +207,11 @@ fn reconnect() {
 
   server.restart();
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.thread(&["watch", &thread]);
+  server.wait(run, &Turn::completed("bar"));
 
-  server.thread(&["close", &other]);
+  server.cli("thread").arg("close").arg(&other).success();
 
   let tree = app.finish();
 
@@ -225,7 +225,7 @@ fn reconnect() {
 fn send() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
   server.ui(
     &UiScript::new()
@@ -235,7 +235,9 @@ fn send() {
       .key("Enter"),
   );
 
-  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
+  server.wait(server.last_run(thread), &Turn::completed("bar"));
+
+  server.shows(thread, "foo", "> baz\nbar\n[EndTurn]\n");
 }
 
 #[test]
@@ -243,11 +245,11 @@ fn send() {
 fn settle() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.show(&thread, "[EndTurn]");
+  server.wait(run, &Turn::completed("bar"));
 
   server.ui(
     &UiScript::new()
@@ -256,10 +258,7 @@ fn settle() {
       .tap(format!("settle-{thread}")),
   );
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  closed   foo\n")
-  );
+  server.lists(&format!("{thread}  closed   foo\n"));
 }
 
 #[test]
@@ -267,7 +266,7 @@ fn settle() {
 fn terminal() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
   let tree = server.ui(
     &UiScript::new()
@@ -295,11 +294,11 @@ fn terminal() {
 fn transcript() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.thread(&["watch", &thread]);
+  server.wait(run, &Turn::completed("bar"));
 
   let tree = server.ui(&UiScript::new().tap(format!("thread-{thread}")));
 

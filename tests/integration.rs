@@ -22,7 +22,7 @@ use {
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::mpsc::{self, Receiver, RecvTimeoutError},
-    time::{Duration, Instant},
+    time::Duration,
   },
   stream::Stream,
   tempfile::TempDir,
