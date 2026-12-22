@@ -780,12 +780,14 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
     .fill(p.surface_float)
     .elevate(&shadow::pop(theme.dark))
     .anchored("usage-providers", Side::Bottom, Align::Start, 6.0)
+    .cursor(Cursor::Default)
     .on_press(|_: &mut State| {})
     .children(rows);
 
   let scrim = el()
     .key("usage-providers-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+    .cursor(Cursor::Default)
     .on_press(|s: &mut State| {
       if let Some(view) = s.usage_mut() {
         view.filter = Visibility::Hidden;

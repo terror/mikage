@@ -166,6 +166,7 @@ pub(crate) fn shell(
   let card = el()
     .key(format!("{key}-dialog"))
     .role("dialog")
+    .cursor(Cursor::Default)
     .on_press(|_: &mut State| {})
     .w(width.min(window - space::SPACE_8))
     .radius(radius::XL)

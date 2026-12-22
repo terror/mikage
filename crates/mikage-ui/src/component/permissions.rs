@@ -66,6 +66,7 @@ fn menu(
     .fill(p.surface_float)
     .elevate(&shadow::pop(theme.dark))
     .anchored("permissions", Side::Top, Align::End, 6.0)
+    .cursor(Cursor::Default)
     .on_press(|_: &mut State| {})
     .child(
       text("Permissions")
@@ -166,6 +167,7 @@ pub(crate) fn permissions(
   let scrim = el()
     .key("permissions-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+    .cursor(Cursor::Default)
     .on_press(|s: &mut State| s.popover = None);
 
   Some(

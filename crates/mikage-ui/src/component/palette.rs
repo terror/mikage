@@ -443,6 +443,7 @@ pub(crate) fn palette(
   let card = col()
     .key("palette")
     .role("dialog")
+    .cursor(Cursor::Default)
     .on_press(|_: &mut State| {})
     .w(card_width)
     .max_h(max_h)
