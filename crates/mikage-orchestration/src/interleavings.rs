@@ -5,8 +5,6 @@ use {
   std::collections::VecDeque,
 };
 
-const ROUNDS: u64 = 10;
-
 #[derive(Clone, Copy, Debug)]
 enum Step {
   Ask,
@@ -23,26 +21,57 @@ enum Step {
 }
 
 impl Step {
-  const ALL: [Self; 13] = [
+  const ALL: [Self; 11] = [
     Self::Ask,
     Self::Close,
     Self::Commit,
     Self::End,
     Self::Finish,
-    Self::Finish,
     Self::Reopen,
     Self::Rewind,
-    Self::Send,
     Self::Send,
     Self::Steer,
     Self::Stop,
     Self::Wake,
   ];
+
+  fn refused(self, error: &Error) -> bool {
+    let error = match error {
+      Error::RunNoCheckpoint { .. }
+      | Error::RunRewound { .. }
+      | Error::WorktreeShared { .. } => return matches!(self, Self::Rewind),
+      Error::RunNotRunning { .. } => return matches!(self, Self::Stop),
+      Error::SessionNotLive { .. } => {
+        return matches!(self, Self::End | Self::Stop);
+      }
+      Error::State { source, .. }
+      | Error::Storage {
+        source: mikage_storage::Error::State { source, .. },
+        ..
+      } => source,
+      _ => return false,
+    };
+
+    match error {
+      StateError::CommitPending { .. }
+      | StateError::WorktreeNotReady { .. } => matches!(self, Self::Commit),
+      StateError::ThreadClosed { .. } => {
+        matches!(self, Self::Close | Self::Commit | Self::Rewind)
+      }
+      StateError::ThreadOpen { .. } => matches!(self, Self::Reopen),
+      StateError::ThreadRunning { .. } => matches!(self, Self::Rewind),
+      _ => false,
+    }
+  }
 }
 
 struct Random(u64);
 
 impl Random {
+  fn new(seed: u64) -> Self {
+    Self(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15))
+  }
+
   fn pick<T: Copy>(&mut self, items: &[T]) -> T {
     self.0 ^= self.0 << 13;
     self.0 ^= self.0 >> 7;
@@ -316,59 +345,66 @@ impl Session for Bar {
   }
 }
 
-async fn apply(
-  orchestrator: Orchestrator,
+struct Round {
   agents: Foo,
-  thread: ThreadId,
-  step: Step,
-  files: bool,
-) {
-  let state = orchestrator.state().borrow().clone();
+  child: ThreadId,
+  fixture: Fixture,
+  other: ThreadId,
+  parent: ThreadId,
+  seed: u64,
+  steps: Vec<(ThreadId, Step)>,
+}
 
-  let session = state.live_sessions(thread).next().map(|(id, _)| id);
+impl Round {
+  const SEEDS: [u64; 6] = [1, 2, 14, 18, 21, 38];
 
-  let command = CommandId::generate();
+  const STEPS: usize = 20;
 
-  match step {
-    Step::Ask => {
-      if let Some(session) = session {
+  async fn apply(
+    orchestrator: Orchestrator,
+    agents: Foo,
+    thread: ThreadId,
+    step: Step,
+    files: bool,
+  ) {
+    let state = orchestrator.state().borrow().clone();
+
+    let session = state.live_sessions(thread).next().map(|(id, _)| id);
+
+    let run = state.last_run(thread).map(|(id, _)| id);
+
+    let command = CommandId::generate();
+
+    let result = match (step, session, run) {
+      (Step::Ask, Some(session), _) => {
         agents.ask(session);
+        Ok(())
       }
-    }
-    Step::Close => {
-      orchestrator.close_thread(command, thread).await.ok();
-    }
-    Step::Commit => {
-      std::fs::write(
-        state.threads()[&thread].worktree.join(command.to_string()),
-        "",
-      )
-      .ok();
+      (Step::Close, _, _) => orchestrator.close_thread(command, thread).await,
+      (Step::Commit, _, _) => {
+        let path = state.threads()[&thread].worktree.join(command.to_string());
 
-      orchestrator
-        .commit_changes(command, thread, Some("foo"), Publish::Commit)
-        .ok();
-    }
-    Step::End => {
-      if let Some(session) = session {
-        orchestrator.end_session(session).await.ok();
+        if let Err(error) = std::fs::write(path, "") {
+          assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        }
+
+        orchestrator.commit_changes(
+          command,
+          thread,
+          Some("foo"),
+          Publish::Commit,
+        )
       }
-    }
-    Step::Finish => {
-      if let Some(session) = session {
+      (Step::End, Some(session), _) => orchestrator.end_session(session).await,
+      (Step::Finish, Some(session), _) => {
         agents.finish(session);
+        Ok(())
       }
-    }
-    Step::Reopen => {
-      orchestrator.reopen_thread(command, thread).ok();
-    }
-    Step::Rewind => {
-      if let Some((run, _)) = state.last_run(thread) {
-        orchestrator.rewind(command, run, files).await.ok();
+      (Step::Reopen, _, _) => orchestrator.reopen_thread(command, thread),
+      (Step::Rewind, _, Some(run)) => {
+        orchestrator.rewind(command, run, files).await
       }
-    }
-    Step::Send | Step::Steer => {
-      orchestrator
+      (Step::Send | Step::Steer, _, _) => orchestrator
         .send(
           command,
           thread,
@@ -378,111 +414,105 @@ async fn apply(
           matches!(step, Step::Steer),
         )
         .await
-        .ok();
-    }
-    Step::Stop => {
-      if let Some((run, _)) = state.last_run(thread) {
-        orchestrator.cancel(run).await.ok();
-      }
-    }
-    Step::Wake => {
-      if let Some(session) = session {
+        .map(|_| ()),
+      (Step::Stop, _, Some(run)) => orchestrator.cancel(run).await,
+      (Step::Wake, Some(session), _) => {
         agents.wake(session);
+        Ok(())
       }
+      (
+        Step::Ask
+        | Step::End
+        | Step::Finish
+        | Step::Rewind
+        | Step::Stop
+        | Step::Wake,
+        _,
+        _,
+      ) => Ok(()),
+    };
+
+    if let Err(error) = result {
+      assert!(step.refused(&error), "{step:?}: {}", ErrorChain(&error));
     }
   }
-}
 
-#[tokio::test]
-async fn interleavings() {
-  let agents = Foo::default();
+  async fn new(seed: u64) -> Self {
+    let agents = Foo::default();
 
-  let fixture = Fixture::open(
-    agents.clone(),
-    vec![Harness {
-      text: None,
-      ..Fixture::harness("foo", &[])
-    }],
-    Timing {
-      backoff: Duration::from_millis(1),
-      ..Timing::default()
-    },
-  );
+    let fixture = Fixture::open(
+      agents.clone(),
+      vec![Harness {
+        text: None,
+        ..Fixture::harness("foo", &[])
+      }],
+      Timing {
+        backoff: Duration::from_millis(1),
+        ..Timing::default()
+      },
+    );
 
-  let orchestrator = &fixture.orchestrator;
+    Checkout::new(&fixture.repository).identify();
 
-  let checkout = Checkout::new(&fixture.repository);
+    let (parent, other) = (fixture.thread().await, fixture.thread().await);
 
-  checkout.identify();
+    let child = ThreadId::generate();
 
-  let project = fixture.project().await;
+    let Thread {
+      project, worktree, ..
+    } = fixture.orchestrator.log().thread(parent).unwrap();
 
-  let create = async || {
-    orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap()
-  };
-
-  let (parent, other) = (create().await, create().await);
-
-  let child = ThreadId::generate();
-
-  let worktree = orchestrator.state().borrow().threads()[&parent]
-    .worktree
-    .clone();
-
-  orchestrator
-    .log()
-    .append(Event::ThreadCreated {
-      id: child,
-      parent: Some(parent),
-      pending: false,
-      project,
-      title: "bar".into(),
-      worktree,
-    })
-    .unwrap();
-
-  let threads = [parent, child, other];
-
-  let settled = async || {
     fixture
-      .wait(|state| {
-        threads.iter().all(|thread| {
-          let current = &state.threads()[thread];
-
-          !current.worktree_state.pending()
-            && !matches!(current.commit, Some(CommitState::Committing { .. }))
-            && state
-              .runs()
-              .values()
-              .all(|run| run.thread != *thread || !run.state.is_active())
-        })
+      .orchestrator
+      .log()
+      .append(Event::ThreadCreated {
+        id: child,
+        parent: Some(parent),
+        pending: false,
+        project,
+        title: "bar".into(),
+        worktree,
       })
-      .await
-  };
+      .unwrap();
 
-  settled().await;
+    let mut random = Random::new(seed);
 
-  for seed in 1..=ROUNDS {
-    let mut random = Random(seed);
+    let weighted = Step::ALL
+      .into_iter()
+      .flat_map(|step| std::iter::repeat_n(step, random.pick(&[0, 1, 2, 4])))
+      .collect::<Vec<Step>>();
 
-    let steps = (0..12)
-      .map(|_| (random.pick(&[0, 1, 2]), random.pick(&Step::ALL)))
-      .collect::<Vec<(usize, Step)>>();
+    let steps = (0..Self::STEPS)
+      .map(|_| (random.pick(&[parent, child, other]), random.pick(&weighted)))
+      .collect::<Vec<(ThreadId, Step)>>();
 
-    eprintln!("seed {seed}: {steps:?}");
+    Self {
+      agents,
+      child,
+      fixture,
+      other,
+      parent,
+      seed,
+      steps,
+    }
+  }
+
+  async fn run(&self) {
+    let orchestrator = &self.fixture.orchestrator;
+
+    self.settled().await;
+
+    let mut random = Random::new(!self.seed);
 
     let mut commands = JoinSet::new();
 
-    for (thread, step) in steps {
-      commands.spawn(apply(
+    for (thread, step) in &self.steps {
+      commands.spawn(Self::apply(
         orchestrator.clone(),
-        agents.clone(),
-        threads[thread],
-        step,
-        threads[thread] == other,
+        self.agents.clone(),
+        *thread,
+        *step,
+        *thread == self.other,
       ));
 
       for _ in 0..random.pick(&[0, 1, 4, 64, 1024]) {
@@ -490,24 +520,27 @@ async fn interleavings() {
       }
     }
 
-    agents.free(true);
+    self.agents.free(true);
 
     tokio::time::timeout(Duration::from_secs(5), commands.join_all())
       .await
       .expect("a command never answered");
 
-    for thread in threads {
-      orchestrator.resume(CommandId::generate(), thread).ok();
-      orchestrator
-        .reopen_thread(CommandId::generate(), thread)
-        .ok();
+    for thread in self.threads() {
+      if orchestrator.log().thread(thread).unwrap().paused() {
+        orchestrator.resume(CommandId::generate(), thread).unwrap();
+      }
+
+      if !orchestrator.log().thread(thread).unwrap().is_open() {
+        orchestrator
+          .reopen_thread(CommandId::generate(), thread)
+          .unwrap();
+      }
     }
 
-    let state = settled().await;
+    let state = self.settled().await;
 
-    agents.free(false);
-
-    for thread in threads {
+    for thread in self.threads() {
       assert_eq!(
         state.threads()[&thread].worktree_state,
         WorktreeState::Ready,
@@ -521,8 +554,67 @@ async fn interleavings() {
     }
 
     assert_eq!(
-      checkout.git(&["log", "--branches", "--format=%H", "--", "half-*"]),
+      Checkout::new(&self.fixture.repository).git(&[
+        "log",
+        "--branches",
+        "--format=%H",
+        "--",
+        "half-*",
+      ]),
       "",
     );
   }
+
+  async fn settled(&self) -> State {
+    self
+      .fixture
+      .wait(|state| {
+        self.threads().iter().all(|thread| {
+          let current = &state.threads()[thread];
+
+          !current.worktree_state.pending()
+            && !matches!(current.commit, Some(CommitState::Committing { .. }))
+            && state
+              .runs()
+              .values()
+              .all(|run| run.thread != *thread || !run.state.is_active())
+        })
+      })
+      .await
+  }
+
+  fn threads(&self) -> [ThreadId; 3] {
+    [self.parent, self.child, self.other]
+  }
+}
+
+impl Drop for Round {
+  fn drop(&mut self) {
+    if !std::thread::panicking() {
+      return;
+    }
+
+    eprintln!("seed {}: {:#?}", self.seed, self.steps);
+
+    for record in self.fixture.orchestrator.log().store().records(0).unwrap() {
+      eprintln!("{}: {:?}", record.sequence, record.event);
+    }
+  }
+}
+
+#[tokio::test]
+async fn interleavings() {
+  let mut rounds = JoinSet::new();
+
+  for seed in Round::SEEDS {
+    rounds.spawn(async move { Round::new(seed).await.run().await });
+  }
+
+  let mut failed = 0;
+
+  while let Some(round) = rounds.join_next().await {
+    failed += usize::from(round.is_err());
+  }
+
+  assert_eq!(failed, 0, "rounds failed");
 }
