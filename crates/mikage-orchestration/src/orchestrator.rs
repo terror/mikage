@@ -1673,7 +1673,7 @@ impl Orchestrator {
       }
       Effect::Rewind { checkpoint, .. } => {
         for session in self.running_sessions(id) {
-          self.ended(session).await?;
+          self.end(session).await;
         }
 
         if let Some(checkpoint) = checkpoint {
@@ -1708,18 +1708,32 @@ impl Orchestrator {
     }
   }
 
+  async fn end(&self, id: SessionId) {
+    if let Some(session) = self.0.sessions.remove(id) {
+      session.close().await;
+    }
+
+    self
+      .state()
+      .wait_for(|state| {
+        state
+          .sessions()
+          .get(&id)
+          .is_none_or(|session| session.state == SessionState::Ended)
+      })
+      .await
+      .ok();
+  }
+
   pub async fn end_session(&self, id: SessionId) -> Result {
-    let live = self
-      .0
-      .sessions
-      .remove(id)
-      .context(error::SessionNotLive { id })?;
+    ensure! {
+      self.0.sessions.contains(id),
+      error::SessionNotLive { id },
+    }
 
-    live.session.close().await;
+    self.end(id).await;
 
-    live.supervisor.await.ok();
-
-    self.session_over(id)
+    Ok(())
   }
 
   async fn end_threads(
@@ -1765,7 +1779,7 @@ impl Orchestrator {
       }
 
       for session in running {
-        self.ended(session).await?;
+        self.end(session).await;
       }
     }
   }
@@ -1783,29 +1797,6 @@ impl Orchestrator {
         ErrorChain(&error)
       );
     }
-  }
-
-  async fn ended(&self, id: SessionId) -> Result {
-    let Err(error) = self.end_session(id).await else {
-      return Ok(());
-    };
-
-    if !matches!(error, Error::SessionNotLive { .. }) {
-      return Err(error);
-    }
-
-    self
-      .state()
-      .wait_for(|state| {
-        state
-          .sessions()
-          .get(&id)
-          .is_none_or(|session| session.state == SessionState::Ended)
-      })
-      .await
-      .ok();
-
-    Ok(())
   }
 
   fn enqueue(command: CommandId, effect: &Effect) -> Enqueue {
@@ -3534,6 +3525,27 @@ impl Orchestrator {
     self.decide(|state| self.fire(state, command, id, None, Timestamp::now()))
   }
 
+  async fn run_session(
+    self,
+    grant: Option<Grant>,
+    id: SessionId,
+    events: mpsc::UnboundedReceiver<ProviderEvent>,
+    session: Arc<dyn Session>,
+  ) {
+    tokio::spawn(self.clone().supervise(grant, id, events, session))
+      .await
+      .ok();
+
+    self.0.sessions.remove(id);
+
+    if let Err(error) = self.session_over(id) {
+      eprintln!(
+        "error: failed to end session `{id}`: {}",
+        ErrorChain(&error)
+      );
+    }
+  }
+
   fn running(&self, session: SessionId) -> Option<RunId> {
     self.0.state.borrow().session_run(session).map(|(id, _)| id)
   }
@@ -3945,7 +3957,7 @@ impl Orchestrator {
     self.0.sessions.start(
       id,
       session.clone(),
-      self.clone().supervise(grant, id, events, session.clone()),
+      self.clone().run_session(grant, id, events, session.clone()),
       || {
         self.append(Event::SessionStarted {
           capabilities: session.capabilities().clone(),
@@ -3981,7 +3993,7 @@ impl Orchestrator {
     }
 
     if let Err(error) = self.restore_choices(id, thread, options).await {
-      self.end_session(id).await.ok();
+      self.end(id).await;
       return Err(error);
     }
 
@@ -4441,15 +4453,6 @@ impl Orchestrator {
     }
 
     drop(grant);
-
-    if self.0.sessions.remove(id).is_some()
-      && let Err(error) = self.session_over(id)
-    {
-      eprintln!(
-        "error: failed to end session `{id}`: {}",
-        ErrorChain(&error)
-      );
-    }
   }
 
   async fn sweep(self) {
