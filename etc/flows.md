@@ -1478,7 +1478,8 @@ Behaviour:
   (`run.checkpoint`): tracked and untracked files match the moment RUN started
   (files created since are removed, ignored files are untouched), the index is
   reset to `HEAD`, and `HEAD` and the branch stay where they are, so commits
-  made since remain. The thread's `changes` are refreshed.
+  made since remain. A worktree that cleanup removed is brought back first. The
+  thread's `changes` are refreshed.
 - Fails with ``run `ID` not found``, ``run `ID` is already rewound``,
   ``thread `ID` has a queued or running run``, ``thread `ID` is closed``,
   and, with `files`, ``run `ID` has no checkpoint`` or ``thread `ID` shares
@@ -3246,7 +3247,7 @@ Coverage:
   directory; a locked worktree is left alone)
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (an
-  automation restores a cleaned worktree)
+  automation or a rewind restores a cleaned worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_skips` (a queued
   run, a running session, another branch, a shared worktree)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
