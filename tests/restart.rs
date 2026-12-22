@@ -85,30 +85,17 @@ fn restart() {
 
   server.thread(&["watch", &thread]);
 
+  let instructions = mikage_tools::instructions(Exposure::Direct);
+
   server.assert_show(
     &thread,
-    indoc! {"
+    &formatdoc! {"
       > baz
       bar
       [EndTurn]
 
       > echo
-      You are running inside mikage, which coordinates several coding agents \
-      working on the same project. Use the mikage tools to delegate \
-      self-contained work to other agents (delegate_task), check on threads \
-      (list_threads, read_thread), message the thread that started you or \
-      threads you started (send_message), cancel tasks you started \
-      (cancel_task), archive, settle, snooze, wake or delete threads \
-      (triage_thread), list projects or remove one (list_projects, \
-      remove_project), fork a thread from one of its responses (fork_thread), \
-      commit this thread's changes or open a pull request \
-      for them (commit_changes, create_pull_request), schedule prompts to \
-      run later or on a repeat \
-      (create_automation, list_automations, update_automation), and read or \
-      change mikage's settings, including adding, turning on and configuring \
-      harnesses (list_settings, configure_settings). When a delegated task finishes, \
-      its result arrives in this thread as a new message, so keep working or \
-      end your turn instead of polling. This conversation continues from an earlier session that could \
+      {instructions} This conversation continues from an earlier session that could \
       not be resumed. The conversation so far:
 
       User: baz
