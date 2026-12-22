@@ -16,7 +16,7 @@ Map
 | --- | --- |
 | `crates/mikage-protocol` | Wire types, ids, and `State`, the projection of the event log. No IO, no async. |
 | `crates/mikage-storage` | `Store`: the redb event log, command receipts and effect outbox, and the migrations that carry stored data forward. |
-| `crates/mikage-provider` | `Driver` and `Session`, the contract every harness adapter meets, and its `conformance` test. |
+| `crates/mikage-provider` | `Driver` and `Session`, the contract every harness adapter meets, its `conformance` test, and `Spawner`, which starts a harness as a process or, in tests, as a task. |
 | `crates/mikage-provider-acp`, `crates/mikage-provider-pi` | Adapters: ACP over stdio, pi over its RPC mode. Native messages become `ProviderEvent`s here and nowhere else. |
 | `crates/mikage-orchestration` | `Orchestrator`, the only writer of the log: sessions, runs, approvals, tasks, worktrees, effects. `Fixture` for tests. |
 | `crates/mikage-prompts` | Every prompt mikage sends to a model or agent, as minijinja templates. |

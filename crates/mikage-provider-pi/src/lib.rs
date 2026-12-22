@@ -29,8 +29,8 @@ use {
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness,
-    OpenSession, Opened, Pending, Process, Requests, Session, SpawnExt, Turn,
-    TurnInput, TurnOutcome, Turns, Worker, command_line,
+    OpenSession, Opened, Pending, Process, Reader, Requests, Session, SpawnExt,
+    Turn, TurnInput, TurnOutcome, Turns, Worker, Writer, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -54,7 +54,7 @@ use {
   tempfile::TempDir,
   tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{ChildStdin, ChildStdout, Command},
+    process::Command,
     sync::{mpsc, oneshot},
     task::JoinHandle,
   },

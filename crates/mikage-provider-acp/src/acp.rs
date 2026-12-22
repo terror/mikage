@@ -1,7 +1,9 @@
 use super::*;
 
 #[derive(Default)]
-pub struct Acp;
+pub struct Acp {
+  pub(crate) spawner: Spawner,
+}
 
 impl Acp {
   const MCP: &'static str = "mikage";
@@ -23,7 +25,7 @@ impl Acp {
 
   async fn authenticate(&self, harness: &Harness, method: &str) -> Result {
     let Connection { mut agent, .. } =
-      self.connect(harness, Stdio::null()).await?;
+      self.connect(harness, Stderr::Null).await?;
 
     let response = agent
       .client
@@ -79,10 +81,15 @@ impl Acp {
   pub async fn connect(
     &self,
     harness: &Harness,
-    stderr: impl Into<Stdio>,
+    stderr: Stderr,
   ) -> Result<Connection> {
-    let agent =
-      Agent::spawn(&harness.program, &harness.args, &harness.env, stderr)?;
+    let agent = Agent::spawn(
+      &self.spawner,
+      &harness.program,
+      &harness.args,
+      &harness.env,
+      stderr,
+    )?;
 
     let response = agent
       .client
@@ -150,7 +157,7 @@ impl Acp {
       status,
       version,
       ..
-    } = self.connect(harness, Stdio::null()).await?;
+    } = self.connect(harness, Stderr::Null).await?;
 
     let status = if status {
       agent
@@ -254,7 +261,7 @@ impl Acp {
       capabilities,
       unprompted,
       ..
-    } = self.connect(&request.harness, log).await?;
+    } = self.connect(&request.harness, Stderr::File(log)).await?;
 
     let instructions = request
       .mcp
@@ -378,6 +385,7 @@ impl Acp {
         model: model.as_deref(),
         prompt: &prompt,
         root: &root,
+        spawner: &self.spawner,
       }
       .run()
       .await;
@@ -457,7 +465,7 @@ impl Driver for Acp {
 #[cfg(test)]
 mod tests {
   use {
-    super::*,
+    super::{fake::Fake, *},
     camino::Utf8PathBuf,
     mikage_protocol::Exposure,
     mikage_provider::{DriverKind, Exchange, Versions},
@@ -507,11 +515,9 @@ mod tests {
     );
   }
 
-  const AGENT: &str = include_str!("../../../tests/fake-agent.sh");
-
   fn fake(key: &str, value: &str) -> Harness {
     Harness {
-      args: vec!["-c".into(), AGENT.into()],
+      args: Vec::new(),
       driver: DriverKind::Acp,
       enabled: true,
       env: [(key.into(), value.into())].into(),
@@ -519,7 +525,7 @@ mod tests {
       instructions: Instructions::Prompt,
       label: "foo".into(),
       name: "foo".parse().unwrap(),
-      program: "sh".into(),
+      program: Fake::PROGRAM.into(),
       text: None,
       versions: Versions::default(),
     }
@@ -532,7 +538,7 @@ mod tests {
   #[tokio::test]
   async fn conformance() {
     mikage_provider::conformance(
-      &Acp,
+      &Fake::acp(),
       initialize(
         r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
       ),
@@ -544,12 +550,12 @@ mod tests {
 
   #[tokio::test]
   async fn connect() {
-    let connection = Acp
+    let connection = Fake::acp()
       .connect(
       &initialize(
         r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
       ),
-      Stdio::null(),
+      Stderr::Null,
     )
     .await
     .unwrap();
@@ -571,7 +577,7 @@ mod tests {
       expected: Result<&str, &str>,
     ) {
       assert_eq!(
-        Acp
+        Fake::acp()
           .generate(
             &harness,
             Generation {
@@ -589,13 +595,13 @@ mod tests {
     fn command(args: &[&str], model: Option<&str>) -> Harness {
       Harness {
         text: Some(TextCommand {
-          args: ["-c", AGENT, "text"]
+          args: ["text"]
             .iter()
             .chain(args)
             .map(|arg| (*arg).into())
             .collect(),
           model: model.map(Into::into),
-          program: "sh".into(),
+          program: Fake::PROGRAM.into(),
         }),
         ..initialize(r#"{"protocolVersion":1}"#)
       }
@@ -633,7 +639,7 @@ mod tests {
       None,
       "fail",
       Err(
-        "failed to generate text with `foo`: `sh` failed with exit status: 1: foo",
+        "failed to generate text with `foo`: `fake-agent` failed with exit status: 1: foo",
       ),
     )
     .await;
@@ -693,13 +699,13 @@ mod tests {
   #[tokio::test(start_paused = true)]
   async fn generate_timeout() {
     assert_eq!(
-      Acp
+      Fake::acp()
         .generate(
           &Harness {
             text: Some(TextCommand {
-              args: vec!["-c".into(), AGENT.into(), "text".into()],
+              args: vec!["text".into()],
               model: None,
-              program: "sh".into(),
+              program: Fake::PROGRAM.into(),
             }),
             ..initialize(r#"{"protocolVersion":1}"#)
           },
@@ -720,7 +726,7 @@ mod tests {
   async fn instructions() {
     async fn case(instructions: Instructions, expected: [&str; 2]) {
       let mut exchange = Exchange::open_with(
-        &Acp,
+        &Fake::acp(),
         Harness {
           instructions,
           ..initialize(r#"{"protocolVersion":1}"#)
@@ -758,7 +764,8 @@ mod tests {
   #[tokio::test]
   async fn interrupt() {
     let mut exchange =
-      Exchange::open(&Acp, initialize(r#"{"protocolVersion":1}"#)).await;
+      Exchange::open(&Fake::acp(), initialize(r#"{"protocolVersion":1}"#))
+        .await;
 
     let run = exchange.prompt("ask");
 
@@ -807,7 +814,7 @@ mod tests {
     };
 
     let mut exchange = Exchange::open(
-      &Acp,
+      &Fake::acp(),
       fake(
         "FAKE_AGENT_MODES",
         r#"{"currentModeId":"foo","availableModes":[{"id":"foo","name":"Foo"},{"id":"baz","name":"Baz"}]}"#,
@@ -860,7 +867,7 @@ mod tests {
     }
 
     assert_eq!(
-      Acp
+      Fake::acp()
         .probe(&initialize(
           r#"{"protocolVersion":1,"agentInfo":{"name":"foo","version":"1.2.3"},"authMethods":[{"id":"bar","name":"Bar","description":"baz"},{"type":"terminal","id":"qux","name":"Qux","args":["--login"],"env":{"FOO":"bar baz"}}]}"#,
         ))
@@ -879,7 +886,7 @@ mod tests {
             kind: AuthKind::Terminal {
               command: command_line(
                 [("FOO", "bar baz")],
-                ["sh", "-c", AGENT, "--login"],
+                [Fake::PROGRAM, "--login"],
               ),
             },
             name: "Qux".into(),
@@ -906,7 +913,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp
+      Fake::acp()
         .probe(&fake(
           "FAKE_AGENT_ERROR",
           r#"{"code":-32000,"message":"foo"}"#
@@ -916,7 +923,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp
+      Fake::acp()
         .probe(&fake(
           "FAKE_AGENT_ERROR",
           r#"{"code":-32603,"message":"foo"}"#
@@ -930,7 +937,9 @@ mod tests {
     );
 
     assert_eq!(
-      Acp.probe(&initialize(r#"{"protocolVersion":0}"#)).await,
+      Fake::acp()
+        .probe(&initialize(r#"{"protocolVersion":0}"#))
+        .await,
       probe(
         ProbeStatus::Error,
         Some("unsupported protocol version `0`"),
@@ -939,7 +948,7 @@ mod tests {
     );
 
     assert_eq!(
-      Acp
+      Fake::acp()
         .probe(&Harness {
           program: "/foo".into(),
           ..initialize("{}")
@@ -963,7 +972,7 @@ mod tests {
 
     let harness = fake("FAKE_AGENT_AUTH", path.to_str().unwrap());
 
-    let probe = Acp.probe(&harness).await;
+    let probe = Fake::acp().probe(&harness).await;
 
     assert_eq!(
       (probe.account, probe.status),
@@ -972,7 +981,7 @@ mod tests {
 
     std::fs::write(&path, "").unwrap();
 
-    let probe = Acp.probe(&harness).await;
+    let probe = Fake::acp().probe(&harness).await;
 
     assert_eq!(
       (probe.account, probe.status),
@@ -985,7 +994,7 @@ mod tests {
     async fn case(harness: Harness, expected: &str) {
       let dir = TempDir::new().unwrap();
 
-      let error = Acp
+      let error = Fake::acp()
         .open(OpenSession {
           cwd: "/".into(),
           harness,
@@ -1017,7 +1026,7 @@ mod tests {
   #[tokio::test]
   async fn resume() {
     let mut exchange = Exchange::open_with(
-      &Acp,
+      &Fake::acp(),
       initialize(
         r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
       ),
@@ -1063,7 +1072,7 @@ mod tests {
     };
 
     let mut exchange =
-      Exchange::open(&Acp, fake("FAKE_AGENT_CATEGORY", "")).await;
+      Exchange::open(&Fake::acp(), fake("FAKE_AGENT_CATEGORY", "")).await;
 
     for scenario in ["once", "hold", "stuck"] {
       let run = exchange.prompt(&format!("wake {scenario}"));
@@ -1153,7 +1162,7 @@ mod tests {
   #[tokio::test]
   async fn usage() {
     let mut exchange =
-      Exchange::open(&Acp, fake("FAKE_AGENT_CATEGORY", "")).await;
+      Exchange::open(&Fake::acp(), fake("FAKE_AGENT_CATEGORY", "")).await;
 
     for (text, cost) in [
       ("usage 0.5", Some(0.5)),

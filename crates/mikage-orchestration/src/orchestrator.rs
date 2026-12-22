@@ -4125,7 +4125,7 @@ mod tests {
 
     let state = Orchestrator::open(
       data,
-      mikage_provider_acp::Acp,
+      mikage_provider_acp::Acp::default(),
       Vec::new(),
       Timing::default(),
     )
@@ -4352,7 +4352,7 @@ mod tests {
 
     let orchestrator = Orchestrator::open(
       data,
-      mikage_provider_acp::Acp,
+      mikage_provider_acp::Acp::default(),
       Vec::new(),
       Timing::default(),
     )
@@ -6280,7 +6280,7 @@ mod tests {
   #[tokio::test]
   async fn probe_config() {
     let fixture = Fixture::open(
-      Acp,
+      Acp::default(),
       vec![
         Harness {
           enabled: false,
@@ -6346,7 +6346,7 @@ mod tests {
     let path = dir.path().join("foo");
 
     let fixture = Fixture::open(
-      Acp,
+      Acp::default(),
       vec![Fixture::harness(
         "foo",
         &[("FAKE_AGENT_AUTH", path.to_str().unwrap())],
@@ -6434,7 +6434,7 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     let fixture = Fixture::open(
-      Acp,
+      Acp::default(),
       vec![
         Fixture::harness(
           "foo",
@@ -8827,7 +8827,7 @@ mod tests {
     let open = |data: &Utf8Path| {
       let orchestrator = Orchestrator::open(
         data,
-        Acp,
+        Acp::default(),
         Vec::new(),
         Timing {
           poll: Duration::from_millis(10),
@@ -10236,7 +10236,7 @@ mod tests {
 
     let orchestrator = Orchestrator::open(
       data,
-      Acp,
+      Acp::default(),
       vec![Fixture::harness("foo", &[])],
       Timing::default(),
     )

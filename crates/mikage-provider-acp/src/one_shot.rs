@@ -6,6 +6,7 @@ pub(crate) struct OneShot<'a> {
   pub(crate) model: Option<&'a str>,
   pub(crate) prompt: &'a str,
   pub(crate) root: &'a Utf8Path,
+  pub(crate) spawner: &'a Spawner,
 }
 
 impl OneShot<'_> {
@@ -26,17 +27,19 @@ impl OneShot<'_> {
         .replace(Self::OUTPUT, path.as_str())
     });
 
-    let output = Process::spawn(
-      Command::new(program)
-        .args(args)
-        .envs(self.env)
-        .current_dir(self.root.join(Acp::WORK)),
-      Stdio::piped(),
-    )
-    .context(error::Spawn { program })?
-    .output(self.prompt.as_bytes())
-    .await
-    .context(error::TextWait { program })?;
+    let output = self
+      .spawner
+      .spawn(
+        Command::new(program)
+          .args(args)
+          .envs(self.env)
+          .current_dir(self.root.join(Acp::WORK)),
+        Stderr::Piped,
+      )
+      .context(error::Spawn { program })?
+      .output(self.prompt.as_bytes())
+      .await
+      .context(error::TextWait { program })?;
 
     ensure! {
       output.status.success(),

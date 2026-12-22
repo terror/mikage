@@ -180,9 +180,14 @@ mod tests {
     mpsc::UnboundedReceiver<ProviderEvent>,
     BufReader<DuplexStream>,
   ) {
-    let mut agent =
-      Agent::spawn("sleep", &["60".into()], &BTreeMap::new(), Stdio::null())
-        .unwrap();
+    let mut agent = Agent::spawn(
+      &Spawner::default(),
+      "sleep",
+      &["60".into()],
+      &BTreeMap::new(),
+      Stderr::Null,
+    )
+    .unwrap();
 
     let (client, peer) = tokio::io::duplex(1024);
 
