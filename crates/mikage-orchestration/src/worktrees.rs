@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct Worktrees {
   changing: tokio::sync::Mutex<()>,
+  leases: Arc<watch::Sender<BTreeSet<Utf8PathBuf>>>,
   root: Utf8PathBuf,
 }
 
@@ -94,9 +95,18 @@ impl Worktrees {
       .await
   }
 
+  pub(crate) fn lease(&self, worktree: &Utf8Path) -> Option<Lease> {
+    Lease::new(&self.leases, worktree)
+  }
+
+  pub(crate) fn leased(&self, worktree: &Utf8Path) -> bool {
+    self.leases.borrow().contains(worktree)
+  }
+
   pub(crate) fn new(data: &Utf8Path) -> Self {
     Self {
       changing: tokio::sync::Mutex::default(),
+      leases: Arc::default(),
       root: data.join(Self::DIRECTORY),
     }
   }
@@ -125,6 +135,15 @@ impl Worktrees {
 
   pub(crate) fn path(&self, thread: ThreadId) -> Utf8PathBuf {
     self.root.join(thread.to_string())
+  }
+
+  pub(crate) async fn released(&self, worktree: &Utf8Path) {
+    self
+      .leases
+      .subscribe()
+      .wait_for(|leases| !leases.contains(worktree))
+      .await
+      .ok();
   }
 
   pub(crate) async fn remove(
