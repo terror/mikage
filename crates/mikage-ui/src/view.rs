@@ -1717,7 +1717,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Text("j".into()), false, false));
 
-    assert_eq!(state.cursor, 0);
+    assert_eq!(state.cursor, Some(state.waiting()[0]));
 
     assert!(key(&mut state, Key::Command('n'), true, false));
 

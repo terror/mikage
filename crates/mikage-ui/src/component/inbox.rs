@@ -165,11 +165,7 @@ fn item(
     )
     .on_press(move |s: &mut State| {
       if status == Status::NeedsYou {
-        s.cursor = s
-          .waiting()
-          .iter()
-          .position(|other| *other == thread)
-          .unwrap_or_default();
+        s.cursor = Some(thread);
       } else {
         s.select(Selection::Thread(thread));
       }

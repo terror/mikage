@@ -5146,7 +5146,9 @@ Behaviour:
 - The approval of the waiting row under the cursor is shown inline and answered
   with the `app.approval` keys. Snoozed and archived threads are not listed,
   so the cursor and the keys never reach one. j and k move the cursor, o opens the thread;
-  clicking a waiting row moves the cursor, clicking another row opens it.
+  clicking a waiting row moves the cursor, clicking another row opens it. The
+  cursor stays on its thread when another starts waiting, and moves to the next
+  older one, else the oldest, when its thread stops waiting.
 - The header shows `Inbox` and `inbox-summary` (`N working · N waiting`).
 
 Verify: `--scene inbox`; UI script: ⌘0, j, Enter.
@@ -5155,6 +5157,7 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::inbox` (a snoozed thread is out of reach)
 - `crates/mikage-ui/src/view.rs::nav` (`inbox`)
+- `crates/mikage-ui/src/state.rs::cursor` (the cursor stays on its thread)
 
 **`app.unread`** Mark answers read.
 
