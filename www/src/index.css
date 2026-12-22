@@ -21,6 +21,18 @@
   --animate-spin-slow: spin 1.6s linear infinite;
 }
 
+@property --light-x {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+
+@property --light-y {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 42%;
+}
+
 @keyframes bob {
   0%,
   100% {
@@ -75,6 +87,25 @@ body {
 
 .rise {
   animation: rise 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lit {
+  transition:
+    --light-x 600ms ease-out,
+    --light-y 600ms ease-out;
+}
+
+.lit:hover {
+  transition-duration: 160ms;
+}
+
+.light {
+  background: radial-gradient(
+    circle min(520px, 45vw) at var(--light-x) var(--light-y),
+    transparent,
+    #0006 45%,
+    #0009
+  );
 }
 
 .trail {
