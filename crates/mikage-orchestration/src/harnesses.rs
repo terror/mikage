@@ -133,10 +133,54 @@ impl Harnesses {
   ) -> Result {
     let mut stored = self.secrets.lock().unwrap();
 
+    let mut updated = stored.clone();
+
     for (harness, variable, value) in secrets {
-      stored.set(&harness, &variable, value);
+      updated.set(&harness, &variable, value);
     }
 
-    stored.save(&self.data)
+    updated.save(&self.data)?;
+
+    *stored = updated;
+
+    Ok(())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, tempfile::TempDir};
+
+  #[test]
+  fn set_secrets() {
+    let dir = TempDir::new().unwrap();
+
+    let data = Utf8Path::from_path(dir.path()).unwrap();
+
+    let harnesses = Harnesses::load(data, Vec::new()).unwrap();
+
+    let foo = "foo".parse::<HarnessName>().unwrap();
+
+    let set = |value: &str| {
+      harnesses.set_secrets(vec![(
+        foo.clone(),
+        "BAR".into(),
+        Some(value.into()),
+      )])
+    };
+
+    set("baz").unwrap();
+
+    std::fs::create_dir(data.join("secrets.json.tmp")).unwrap();
+
+    assert_eq!(
+      set("qux").unwrap_err().to_string(),
+      format!("failed to access secrets at `{data}/secrets.json`"),
+    );
+
+    assert_eq!(
+      harnesses.secrets.lock().unwrap().get(&foo, "BAR"),
+      Some("baz"),
+    );
   }
 }
