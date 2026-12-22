@@ -194,15 +194,16 @@ impl Repository {
   }
 
   fn cap(chunk: &[u8], budget: &mut usize) -> (String, bool) {
-    let header = chunk
-      .windows(3)
-      .position(|window| window == b"\n@@")
-      .map_or(chunk.len(), |index| index + 1);
+    let valid = chunk.utf8_chunks().next().map_or("", |chunk| chunk.valid());
 
-    let end = if chunk.len() <= Self::FILE_PATCH_BYTES {
-      chunk.len()
+    let header = valid.find("\n@@").map_or(valid.len(), |index| index + 1);
+
+    let limit = valid.len().min(Self::FILE_PATCH_BYTES);
+
+    let end = if limit == chunk.len() {
+      limit
     } else {
-      chunk[..Self::FILE_PATCH_BYTES]
+      valid.as_bytes()[..limit]
         .iter()
         .rposition(|byte| *byte == b'\n')
         .map_or(0, |index| index + 1)
@@ -210,7 +211,7 @@ impl Repository {
     };
 
     let text = |end: usize| {
-      let patch = String::from_utf8(chunk[..end].to_vec()).unwrap_or_default();
+      let patch = valid[..end].to_owned();
       let size = serde_json::to_string(&patch).unwrap().len();
       (patch, size)
     };
@@ -1448,6 +1449,13 @@ mod tests {
       Repository::DIFF_BYTES,
       "foo\n",
       true,
+    );
+
+    let mut budget = Repository::DIFF_BYTES;
+
+    assert_eq!(
+      Repository::cap(b"foo\n@@\nbar\nb\xffz\nqux\n", &mut budget),
+      ("foo\n@@\nbar\n".into(), true),
     );
   }
 

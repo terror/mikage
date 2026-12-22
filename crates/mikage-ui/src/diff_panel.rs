@@ -102,7 +102,15 @@ impl DiffPanel {
     self.state.set_files(
       files
         .iter()
-        .flat_map(|file| rune_kit::diff::parse(&file.patch))
+        .flat_map(|file| {
+          let files = rune_kit::diff::parse(&file.patch);
+
+          if files.is_empty() {
+            rune_kit::diff::parse(&format!("diff --git a/{0} b/{0}", file.path))
+          } else {
+            files
+          }
+        })
         .collect(),
     );
 
@@ -223,6 +231,22 @@ mod tests {
     panel.show(other, &[file("foo")]);
 
     assert_eq!(panel.error, None);
+  }
+
+  #[test]
+  fn show_empty_patch() {
+    let mut panel = DiffPanel::default();
+
+    panel.show(
+      ThreadId::generate(),
+      &[FileDiff {
+        patch: String::new(),
+        truncated: true,
+        ..file("foo")
+      }],
+    );
+
+    assert_eq!(panel.paths().collect::<Vec<String>>(), ["foo"]);
   }
 
   #[test]
