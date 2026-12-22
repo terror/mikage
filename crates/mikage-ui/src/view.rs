@@ -24,11 +24,9 @@ fn body(
       space::SPACE_6
     };
 
-    let details = s
-      .model
-      .threads()
-      .get(&thread)
-      .filter(|_| s.details == Visibility::Shown && width >= DETAILED);
+    let details = s.model.threads().get(&thread).filter(|_| {
+      s.preferences.details == Visibility::Shown && width >= DETAILED
+    });
 
     let inset = if details.is_some() {
       details::WIDTH + space::SPACE_6
@@ -318,7 +316,7 @@ fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 
   if event.key == Key::Enter
-    && s.send_key.alternates(mods)
+    && s.preferences.send_key.alternates(mods)
     && tx.text_focused()
     && tx.focus_within("composer")
     && s.thread().and_then(|thread| s.running(thread)).is_some()
@@ -451,7 +449,7 @@ fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     (Key::Text(text), false)
       if !typing
         && s.thread().is_some()
-        && s.inspector == Visibility::Shown
+        && s.preferences.inspector == Visibility::Shown
         && s.diff.tab == Visibility::Hidden =>
     {
       inspector::shortcut(s, text, tx)
@@ -559,7 +557,7 @@ fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
-  let theme = Theme::from_cx(cx, s.appearance);
+  let theme = Theme::from_cx(cx, s.preferences.appearance);
 
   let now = cx.unix_ms();
 
@@ -581,7 +579,9 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let inset = cx.titlebar_inset();
 
-  let inspected = s.thread().filter(|_| s.inspector == Visibility::Shown);
+  let inspected = s
+    .thread()
+    .filter(|_| s.preferences.inspector == Visibility::Shown);
 
   let window = cx.window_width();
 
@@ -597,7 +597,8 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 
   let shell = row().w_full().h_full().fill(theme.palette.bg_page);
 
-  let (shell, inset) = if narrow || s.sidebar == Visibility::Hidden {
+  let (shell, inset) = if narrow || s.preferences.sidebar == Visibility::Hidden
+  {
     (shell, inset)
   } else {
     (
@@ -613,7 +614,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
 
             if drag.clicks == 2 {
-              s.sidebar_width = sidebar::WIDTH;
+              s.preferences.sidebar_width = sidebar::WIDTH;
             } else {
               s.resize_sidebar(drag.data + drag.dx, window);
             }
@@ -634,7 +635,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     return overlays(s, &theme, cx, shell);
   }
 
-  let sidebar = if narrow || s.sidebar == Visibility::Hidden {
+  let sidebar = if narrow || s.preferences.sidebar == Visibility::Hidden {
     0.0
   } else {
     width + 1.0
@@ -688,7 +689,9 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             .key("inspector-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(theme.palette.scrim)
-            .on_press(|s: &mut State| s.inspector = Visibility::Hidden),
+            .on_press(|s: &mut State| {
+              s.preferences.inspector = Visibility::Hidden;
+            }),
           inspector::inspector(s, &theme, thread, 0.0, panel, now)
             .pin(None, Some(0.0), Some(0.0), Some(0.0))
             .elevate(&shadow::pop(theme.dark))
@@ -883,7 +886,7 @@ mod tests {
 
     assert_eq!(
       (
-        runtime.state.project_scope,
+        runtime.state.preferences.project_scope,
         runtime.state.settings_project,
         runtime.state.error.clone(),
       ),
@@ -1493,7 +1496,7 @@ mod tests {
       })
       .unwrap();
 
-    state.inspector = Visibility::Hidden;
+    state.preferences.inspector = Visibility::Hidden;
 
     let mut runtime = Runtime::new(
       state,
@@ -1509,7 +1512,7 @@ mod tests {
 
     press(&mut runtime, &format!("run-{run}/change-{index}/open"));
 
-    assert_eq!(runtime.state.inspector, Visibility::Shown);
+    assert_eq!(runtime.state.preferences.inspector, Visibility::Shown);
 
     assert_eq!(runtime.state.diff_scope(thread), Scope::Tool { index, run },);
 
@@ -1675,8 +1678,8 @@ mod tests {
       runtime.frame(1.0 / 60.0);
 
       (
-        runtime.state.sidebar_width,
-        runtime.state.inspector_width,
+        runtime.state.preferences.sidebar_width,
+        runtime.state.preferences.inspector_width,
         runtime.state.resizing,
       )
     };
@@ -1695,7 +1698,7 @@ mod tests {
 
     press(&mut runtime, "sidebar-resize");
 
-    assert_eq!(runtime.state.sidebar_width, 256.0);
+    assert_eq!(runtime.state.preferences.sidebar_width, 256.0);
   }
 
   #[test]
@@ -1798,7 +1801,10 @@ mod tests {
 
     press(&mut runtime, &format!("project-{site}"));
 
-    assert_eq!(runtime.state.collapsed_projects, BTreeSet::from([site]));
+    assert_eq!(
+      runtime.state.preferences.collapsed_projects,
+      BTreeSet::from([site])
+    );
 
     let (x, y) = runtime.find(&format!("project-{site}")).unwrap();
 
@@ -1832,7 +1838,10 @@ mod tests {
 
     assert_eq!(runtime.state.selection, Selection::Project(site));
 
-    assert_eq!(runtime.state.collapsed_projects, BTreeSet::from([site]));
+    assert_eq!(
+      runtime.state.preferences.collapsed_projects,
+      BTreeSet::from([site])
+    );
 
     press(&mut runtime, "search");
 
@@ -1905,7 +1914,7 @@ mod tests {
 
     scene::demo(&mut state);
 
-    state.sidebar = Visibility::Hidden;
+    state.preferences.sidebar = Visibility::Hidden;
 
     let mut runtime = runtime(state);
 
@@ -1980,7 +1989,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Enter, false, false));
 
-    assert_eq!(state.appearance, Appearance::Light);
+    assert_eq!(state.preferences.appearance, Appearance::Light);
 
     assert!(state.palette.is_none());
 
@@ -2085,17 +2094,17 @@ mod tests {
 
     press(&mut runtime, "editor-1");
 
-    assert_eq!(runtime.state.editor.as_deref(), Some("Bar"));
+    assert_eq!(runtime.state.preferences.editor.as_deref(), Some("Bar"));
 
     press(&mut runtime, "grouping-flat");
 
-    assert_eq!(runtime.state.grouping, Grouping::Flat);
+    assert_eq!(runtime.state.preferences.grouping, Grouping::Flat);
 
     press(&mut runtime, "settings-appearance");
 
     press(&mut runtime, "appearance-dark");
 
-    assert_eq!(runtime.state.appearance, Appearance::Dark);
+    assert_eq!(runtime.state.preferences.appearance, Appearance::Dark);
 
     press(&mut runtime, "settings-close");
 
@@ -2281,7 +2290,7 @@ mod tests {
 
     assert!(key(&mut state, Key::Command('b'), true, false));
 
-    assert_eq!(state.sidebar, Visibility::Hidden);
+    assert_eq!(state.preferences.sidebar, Visibility::Hidden);
 
     let project = state.project().unwrap();
 
@@ -2496,7 +2505,7 @@ mod tests {
 
       scene(&mut state);
 
-      state.follow_up = FollowUp::Queue;
+      state.preferences.follow_up = FollowUp::Queue;
 
       let requests = state::tests::recorded(&mut state);
 
@@ -2637,9 +2646,9 @@ mod tests {
 
       state.composer = TextEdit::default();
 
-      state.send_key = send_key;
+      state.preferences.send_key = send_key;
 
-      state.follow_up = follow_up;
+      state.preferences.follow_up = follow_up;
 
       let requests = state::tests::recorded(&mut state);
 
@@ -2815,7 +2824,7 @@ mod tests {
 
     assert_eq!(runtime.state.sheet, Visibility::Shown);
 
-    assert_eq!(runtime.state.sidebar, Visibility::Shown);
+    assert_eq!(runtime.state.preferences.sidebar, Visibility::Shown);
   }
 
   #[test]

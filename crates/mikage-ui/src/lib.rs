@@ -63,6 +63,7 @@ use {
     place::Place,
     point::Point,
     popover::Popover,
+    preferences::Preferences,
     prompt::Prompt,
     provider_action::ProviderAction,
     pty::Pty,
@@ -155,7 +156,7 @@ use {
 use {
   self::{
     backend::Backend, config_file::ConfigFile, drafts::Drafts, error::Error,
-    preferences::Preferences, socket::Socket,
+    socket::Socket,
   },
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::Hello,
@@ -238,7 +239,6 @@ mod picker;
 mod place;
 mod point;
 mod popover;
-#[cfg(not(target_arch = "wasm32"))]
 mod preferences;
 mod prompt;
 mod provider_action;

@@ -98,7 +98,7 @@ fn item(
       appearance.name().to_owned(),
       None,
       None,
-      (s.appearance == appearance).then(|| {
+      (s.preferences.appearance == appearance).then(|| {
         text("Current")
           .font(typography::CAPTION)
           .color(p.ink_tertiary)

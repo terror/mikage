@@ -302,7 +302,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
               "details-editors",
               |s: &mut State, picked, _| {
                 if let Some(editor) = picked {
-                  s.editor = Some(editor.to_string());
+                  s.preferences.editor = Some(editor.to_string());
                 }
               },
             );
@@ -368,7 +368,7 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
       ),
   )
   .w_full()
-  .fill(if s.inspector == Visibility::Shown {
+  .fill(if s.preferences.inspector == Visibility::Shown {
     p.fill_selected
   } else {
     Color::TRANSPARENT

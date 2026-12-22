@@ -26,7 +26,7 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
     .shrink()
     .min_w(0.0);
 
-  if narrow || s.sidebar == Visibility::Hidden {
+  if narrow || s.preferences.sidebar == Visibility::Hidden {
     crumb = crumb.child(
       icon_button::icon_button(
         theme,
@@ -169,13 +169,15 @@ pub(crate) fn header(s: &State, theme: &Theme, inset: f32, narrow: bool) -> El {
           "toggle-details",
           &glyph::DETAILS,
           "Toggle thread details",
-          s.details == Visibility::Shown,
+          s.preferences.details == Visibility::Shown,
         )
-        .on_press(|s: &mut State| s.details = s.details.toggle()),
+        .on_press(|s: &mut State| {
+          s.preferences.details = s.preferences.details.toggle();
+        }),
       );
     }
 
-    if s.inspector == Visibility::Hidden {
+    if s.preferences.inspector == Visibility::Hidden {
       chips = chips.child(terminal_toggle(s, theme)).child(
         toggle("toggle-panel", &glyph::PANEL, "Toggle right panel", false)
           .on_press(|s: &mut State| s.inspect()),

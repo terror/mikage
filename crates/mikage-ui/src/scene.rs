@@ -678,7 +678,7 @@ pub(crate) fn inspector(s: &mut State) {
 
   let thread = s.thread().unwrap();
 
-  s.inspector = Visibility::Shown;
+  s.preferences.inspector = Visibility::Shown;
 
   s.diff.show(
     thread,
@@ -784,7 +784,7 @@ pub(crate) fn no_turns(s: &mut State) {
 
   s.select(Selection::Thread(thread));
 
-  s.diff.pick(thread, Scope::Latest);
+  s.preferences.pick(thread, Scope::Latest);
 
   s.error = None;
 }
@@ -1208,7 +1208,7 @@ pub(crate) fn readme(s: &mut State) {
     },
   );
 
-  s.inspector = Visibility::Shown;
+  s.preferences.inspector = Visibility::Shown;
 
   s.diff.show(
     thread,
@@ -1536,13 +1536,13 @@ pub(crate) fn sidebar(s: &mut State) {
 
 pub(crate) fn sidebar_flat(s: &mut State) {
   sidebar(s);
-  s.grouping = Grouping::Flat;
+  s.preferences.grouping = Grouping::Flat;
 }
 
 pub(crate) fn sidebar_scoped(s: &mut State) {
   sidebar(s);
-  s.project_scope = named(s, "site");
-  s.collapsed_projects.clear();
+  s.preferences.project_scope = named(s, "site");
+  s.preferences.collapsed_projects.clear();
 }
 
 pub(crate) fn sidebar_settled(s: &mut State) {
@@ -3260,7 +3260,7 @@ pub(crate) fn turn(s: &mut State) {
 
   let thread = s.thread().unwrap();
 
-  s.diff.pick(thread, Scope::Latest);
+  s.preferences.pick(thread, Scope::Latest);
 }
 
 pub(crate) fn usage(s: &mut State) {
@@ -3283,7 +3283,7 @@ pub(crate) fn usage_details(s: &mut State) {
 
   s.modal = None;
 
-  s.details = Visibility::Shown;
+  s.preferences.details = Visibility::Shown;
 
   let thread = s.thread().unwrap();
 

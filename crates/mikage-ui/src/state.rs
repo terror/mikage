@@ -11,7 +11,6 @@ const UNTITLED: &str = "Thread title cannot be empty.";
 
 pub(crate) struct State {
   pub(crate) alerts: Vec<Alert>,
-  pub(crate) appearance: Appearance,
   pub(crate) asked: HashMap<ApprovalId, i64>,
   pub(crate) attachments: Vec<Attachment>,
   pub(crate) automation_draft: AutomationDraft,
@@ -23,13 +22,11 @@ pub(crate) struct State {
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
   pub(crate) cleanup_days: Option<TextEdit>,
-  pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Connection,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: usize,
-  pub(crate) details: Visibility,
   pub(crate) dialog: Option<Dialog>,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
@@ -40,18 +37,13 @@ pub(crate) struct State {
   pub(crate) drafts_unsaved: Option<(Drafts, i64)>,
   pub(crate) drawers: HashMap<ThreadId, Drawer>,
   pub(crate) drop_ring: Visibility,
-  pub(crate) editor: Option<String>,
   pub(crate) editors: Vec<Editor>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
-  pub(crate) follow_up: FollowUp,
-  pub(crate) grouping: Grouping,
   pub(crate) harness: Option<HarnessName>,
   pub(crate) harnesses: Vec<HarnessInfo>,
-  pub(crate) inspector: Visibility,
-  pub(crate) inspector_width: f32,
   pub(crate) instance: Option<Instance>,
   pub(crate) launched: i64,
   pub(crate) modal: Option<Modal>,
@@ -60,22 +52,19 @@ pub(crate) struct State {
   pub(crate) narrow: bool,
   pub(crate) palette: Option<CommandPalette>,
   pub(crate) popover: Option<Popover>,
+  pub(crate) preferences: Preferences,
   #[cfg(not(target_arch = "wasm32"))]
-  pub(crate) preferences: Option<(Utf8PathBuf, Preferences)>,
-  pub(crate) project_scope: Option<ProjectId>,
+  pub(crate) preferences_saved: Option<(Utf8PathBuf, Preferences)>,
   pub(crate) provider: Option<HarnessName>,
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) selection: Selection,
-  pub(crate) send_key: SendKey,
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
   pub(crate) sheet: Visibility,
-  pub(crate) sidebar: Visibility,
-  pub(crate) sidebar_width: f32,
   pub(crate) slash: Highlight,
   pub(crate) snoozed: Visibility,
   pub(crate) stopping: HashMap<RunId, i64>,
@@ -561,7 +550,7 @@ impl State {
       Entry::Action(action) => {
         action.perform(self, tx);
       }
-      Entry::Appearance(appearance) => self.appearance = appearance,
+      Entry::Appearance(appearance) => self.preferences.appearance = appearance,
       Entry::Create => {
         if let Some(project) = self.project()
           && let Some(palette) = palette
@@ -921,7 +910,7 @@ impl State {
   }
 
   pub(crate) fn diff_scope(&self, thread: ThreadId) -> Scope {
-    match self.diff.scope(thread) {
+    match self.preferences.scope(thread) {
       Scope::Tool { index, run } if self.tool(run, index).is_none() => {
         Scope::Changes
       }
@@ -1031,7 +1020,7 @@ impl State {
     self
       .editors
       .iter()
-      .find(|editor| self.editor.as_deref() == Some(editor.name))
+      .find(|editor| self.preferences.editor.as_deref() == Some(editor.name))
       .or(self.editors.first())
       .copied()
   }
@@ -1203,7 +1192,7 @@ impl State {
   }
 
   pub(crate) fn fit_inspector(&self, window: f32) -> f32 {
-    let sidebar = if self.sidebar == Visibility::Shown {
+    let sidebar = if self.preferences.sidebar == Visibility::Shown {
       self.fit_sidebar(window) + 1.0
     } else {
       0.0
@@ -1214,11 +1203,14 @@ impl State {
       .min(window - sidebar - inspector::ROOM)
       .max(inspector::MIN_WIDTH);
 
-    self.inspector_width.clamp(inspector::MIN_WIDTH, max)
+    self
+      .preferences
+      .inspector_width
+      .clamp(inspector::MIN_WIDTH, max)
   }
 
   pub(crate) fn fit_sidebar(&self, window: f32) -> f32 {
-    self.sidebar_width.clamp(
+    self.preferences.sidebar_width.clamp(
       sidebar::MIN_WIDTH,
       (window - sidebar::ROOM).max(sidebar::MIN_WIDTH),
     )
@@ -1260,8 +1252,8 @@ impl State {
   }
 
   pub(crate) fn fold(&mut self, project: ProjectId) {
-    if !self.collapsed_projects.remove(&project) {
-      self.collapsed_projects.insert(project);
+    if !self.preferences.collapsed_projects.remove(&project) {
+      self.preferences.collapsed_projects.insert(project);
     }
   }
 
@@ -1386,9 +1378,9 @@ impl State {
   }
 
   pub(crate) fn inspect(&mut self) {
-    self.inspector = self.inspector.toggle();
+    self.preferences.inspector = self.preferences.inspector.toggle();
 
-    if self.inspector == Visibility::Shown {
+    if self.preferences.inspector == Visibility::Shown {
       self.show_diff();
     }
   }
@@ -1634,7 +1626,6 @@ impl State {
 
     Self {
       alerts: Vec::new(),
-      appearance: Appearance::System,
       asked: HashMap::new(),
       attachments: Vec::new(),
       automation_draft: AutomationDraft::default(),
@@ -1646,14 +1637,12 @@ impl State {
       builtins: Vec::new(),
       checked: None,
       cleanup_days: None,
-      collapsed_projects: BTreeSet::new(),
       composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: Connection::Pending,
       copied: None,
       cursor: 0,
       dialog: None,
-      details: Visibility::Shown,
       diff: DiffPanel::default(),
       dismissed: None,
       drafts: HashMap::new(),
@@ -1663,16 +1652,11 @@ impl State {
       drafts_unsaved: None,
       drawers: HashMap::new(),
       drop_ring: Visibility::Hidden,
-      editor: None,
       editors: Editor::installed(),
       error: None,
       expanded: HashSet::new(),
       files: HashMap::new(),
       find: None,
-      follow_up: FollowUp::Steer,
-      grouping: Grouping::Project,
-      inspector: Visibility::Hidden,
-      inspector_width: inspector::WIDTH,
       instance: None,
       launched: 0,
       modal: None,
@@ -1683,9 +1667,9 @@ impl State {
       narrow: false,
       palette: None,
       popover: None,
+      preferences: Preferences::default(),
       #[cfg(not(target_arch = "wasm32"))]
-      preferences: None,
-      project_scope: None,
+      preferences_saved: None,
       provider: None,
       receiver,
       renaming: None,
@@ -1693,12 +1677,9 @@ impl State {
       scrolled: Live::new(0.0),
       settled: Visibility::Hidden,
       selection: Selection::None,
-      send_key: SendKey::Enter,
       sender,
       settings_project: None,
       sheet: Visibility::Hidden,
-      sidebar: Visibility::Shown,
-      sidebar_width: sidebar::WIDTH,
       slash: Highlight::default(),
       snoozed: Visibility::Hidden,
       stopping: HashMap::new(),
@@ -1753,7 +1734,7 @@ impl State {
       return;
     };
 
-    self.diff.pick(thread, scope);
+    self.preferences.pick(thread, scope);
 
     if self.diff.thread != Some(thread) {
       self.diff.expanded.clear();
@@ -1762,7 +1743,7 @@ impl State {
 
     self.diff.expanded.extend(path);
 
-    self.inspector = Visibility::Shown;
+    self.preferences.inspector = Visibility::Shown;
 
     self.show_diff();
   }
@@ -1883,7 +1864,7 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn persist(&mut self) {
-    let Some((path, saved)) = &self.preferences else {
+    let Some((path, saved)) = &mut self.preferences_saved else {
       return;
     };
 
@@ -1891,19 +1872,15 @@ impl State {
       return;
     }
 
-    let current = Preferences::of(self);
-
-    if *saved == current {
+    if *saved == self.preferences {
       return;
     }
 
-    let path = path.clone();
-
-    if let Err(error) = current.save(&path) {
+    if let Err(error) = self.preferences.save(path) {
       self.error = Some(error.to_string());
     }
 
-    self.preferences = Some((path, current));
+    saved.clone_from(&self.preferences);
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -2033,7 +2010,7 @@ impl State {
 
     let inspected = self
       .thread()
-      .filter(|_| self.inspector == Visibility::Shown)
+      .filter(|_| self.preferences.inspector == Visibility::Shown)
       .and_then(|thread| self.model.threads().get(&thread))
       .map(|thread| thread.project);
 
@@ -2196,7 +2173,7 @@ impl State {
         });
 
         self
-          .diff
+          .preferences
           .scopes
           .retain(|thread, _| self.model.threads().contains_key(thread));
 
@@ -2208,7 +2185,7 @@ impl State {
 
         self.view();
 
-        if self.inspector == Visibility::Shown {
+        if self.preferences.inspector == Visibility::Shown {
           self.refresh();
         }
       }
@@ -2275,7 +2252,7 @@ impl State {
           _ => None,
         };
 
-        if self.inspector == Visibility::Shown
+        if self.preferences.inspector == Visibility::Shown
           && changed.is_some()
           && changed == self.thread()
         {
@@ -2418,8 +2395,8 @@ impl State {
   fn removed(&mut self, project: ProjectId) {
     self.withdraw(&Confirm::RemoveProject(project));
 
-    if self.project_scope == Some(project) {
-      self.project_scope = None;
+    if self.preferences.project_scope == Some(project) {
+      self.preferences.project_scope = None;
     }
 
     if self.automation_draft.project == Some(project) {
@@ -2430,7 +2407,7 @@ impl State {
       self.settings_project = None;
     }
 
-    self.collapsed_projects.remove(&project);
+    self.preferences.collapsed_projects.remove(&project);
 
     if self.selection == Selection::Project(project) {
       self.select(Selection::None);
@@ -2555,19 +2532,19 @@ impl State {
   }
 
   pub(crate) fn resize_inspector(&mut self, width: f32, window: f32) {
-    self.inspector_width = width;
-    self.inspector_width = self.fit_inspector(window);
+    self.preferences.inspector_width = width;
+    self.preferences.inspector_width = self.fit_inspector(window);
   }
 
   pub(crate) fn resize_sidebar(&mut self, width: f32, window: f32) {
     if width < sidebar::MIN_WIDTH * sidebar::COLLAPSE {
       self.resizing = None;
-      self.sidebar = Visibility::Hidden;
+      self.preferences.sidebar = Visibility::Hidden;
       return;
     }
 
-    self.sidebar_width = width;
-    self.sidebar_width = self.fit_sidebar(window);
+    self.preferences.sidebar_width = width;
+    self.preferences.sidebar_width = self.fit_sidebar(window);
   }
 
   pub(crate) fn resize_terminal(&mut self, id: u32, width: f32, height: f32) {
@@ -2610,13 +2587,16 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   fn restore(&mut self, path: Utf8PathBuf) {
-    match Preferences::load(&path, &Preferences::of(self)) {
-      Ok(Some(preferences)) => preferences.apply(self),
+    match Preferences::load(&path, &self.preferences) {
+      Ok(Some(preferences)) => {
+        self.diff.configure(&preferences);
+        self.preferences = preferences;
+      }
       Ok(None) => {}
       Err(error) => self.error = Some(error.to_string()),
     }
 
-    self.preferences = Some((path, Preferences::of(self)));
+    self.preferences_saved = Some((path, self.preferences.clone()));
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -2717,7 +2697,7 @@ impl State {
   pub(crate) fn rows(&self) -> Vec<Row> {
     let thread = |(thread, status)| Row::Thread(thread, status);
 
-    if self.grouping == Grouping::Flat {
+    if self.preferences.grouping == Grouping::Flat {
       return self.recent(Shelf::Active).into_iter().map(thread).collect();
     }
 
@@ -2746,7 +2726,7 @@ impl State {
       .flat_map(|root| self.lineage(root))
       .map(thread)
       .chain(projects.into_iter().flat_map(|(id, rows)| {
-        let collapsed = self.collapsed_projects.contains(&id);
+        let collapsed = self.preferences.collapsed_projects.contains(&id);
 
         let (shown, hidden) = rows
           .into_iter()
@@ -2809,11 +2789,12 @@ impl State {
   }
 
   pub(crate) fn scope_sidebar(&mut self, project: Option<ProjectId>) {
-    self.project_scope = project;
+    self.preferences.project_scope = project;
   }
 
   pub(crate) fn scoped(&self) -> Option<ProjectId> {
     self
+      .preferences
       .project_scope
       .filter(|project| self.model.projects().contains_key(project))
   }
@@ -2881,7 +2862,7 @@ impl State {
       self.branches.remove(&project);
     }
 
-    if self.inspector == Visibility::Shown {
+    if self.preferences.inspector == Visibility::Shown {
       self.refresh();
     }
 
@@ -3183,9 +3164,9 @@ impl State {
       .is_some();
 
     let follow_up = if alternate {
-      self.follow_up.opposite()
+      self.preferences.follow_up.opposite()
     } else {
-      self.follow_up
+      self.preferences.follow_up
     };
 
     let steer = running && follow_up == FollowUp::Steer;
@@ -3359,7 +3340,7 @@ impl State {
     if self.narrow {
       self.sheet = self.sheet.toggle();
     } else {
-      self.sidebar = self.sidebar.toggle();
+      self.preferences.sidebar = self.preferences.sidebar.toggle();
     }
   }
 
@@ -3806,7 +3787,7 @@ pub(crate) mod tests {
 
     state.open_diff(Scope::Latest, None);
 
-    assert_eq!(state.inspector, Visibility::Shown);
+    assert_eq!(state.preferences.inspector, Visibility::Shown);
 
     assert!(state.diff.loading(thread));
 
@@ -3917,9 +3898,9 @@ pub(crate) mod tests {
       },
     );
 
-    state.diff.pick(thread, Scope::Changes);
+    state.preferences.pick(thread, Scope::Changes);
 
-    state.inspector = Visibility::Hidden;
+    state.preferences.inspector = Visibility::Hidden;
 
     notify(
       &mut state,
@@ -3958,7 +3939,7 @@ pub(crate) mod tests {
       ],
     );
 
-    state.diff.pick(thread, Scope::Latest);
+    state.preferences.pick(thread, Scope::Latest);
 
     assert_eq!(state.source(thread), Source::NoTurns);
   }
@@ -4268,7 +4249,7 @@ pub(crate) mod tests {
 
     assert_eq!(*requests.lock().unwrap(), []);
 
-    state.inspector = Visibility::Shown;
+    state.preferences.inspector = Visibility::Shown;
 
     state.poll(0.0, &mut Tx::default());
 
@@ -5049,7 +5030,7 @@ pub(crate) mod tests {
 
     let requests = Arc::new(Mutex::new(Vec::new()));
 
-    state.inspector = Visibility::Shown;
+    state.preferences.inspector = Visibility::Shown;
 
     let options = state.diff.options.clone();
 
@@ -5068,7 +5049,7 @@ pub(crate) mod tests {
 
     requests.lock().unwrap().clear();
 
-    state.inspector = Visibility::Hidden;
+    state.preferences.inspector = Visibility::Hidden;
 
     state.receive(Message::Disconnected, 0);
 
@@ -5114,29 +5095,29 @@ pub(crate) mod tests {
 
     assert!(!path.exists());
 
-    saved.appearance = Appearance::Light;
+    saved.preferences.appearance = Appearance::Light;
 
-    saved.editor = Some("Bar".into());
+    saved.preferences.editor = Some("Bar".into());
 
-    saved.send_key = SendKey::CommandEnter;
+    saved.preferences.send_key = SendKey::CommandEnter;
 
-    saved.follow_up = FollowUp::Queue;
+    saved.preferences.follow_up = FollowUp::Queue;
 
-    saved.grouping = Grouping::Flat;
+    saved.preferences.grouping = Grouping::Flat;
 
     let project = ProjectId::generate();
 
     saved.fold(project);
 
-    saved.sidebar = Visibility::Hidden;
+    saved.preferences.sidebar = Visibility::Hidden;
 
-    saved.diff.state.set_mode(DiffMode::Split);
+    saved.preferences.split = true;
 
     let thread = ThreadId::generate();
 
-    saved.diff.pick(thread, Scope::Latest);
+    saved.preferences.pick(thread, Scope::Latest);
 
-    saved.inspector_width = 400.0;
+    saved.preferences.inspector_width = 400.0;
 
     saved.resizing = Some(Divider::Inspector);
 
@@ -5146,7 +5127,7 @@ pub(crate) mod tests {
 
     saved.resizing = None;
 
-    saved.sidebar_width = 300.0;
+    saved.preferences.sidebar_width = 300.0;
 
     saved.persist();
 
@@ -5155,7 +5136,7 @@ pub(crate) mod tests {
     restored.restore(path.clone());
 
     assert_eq!(
-      Preferences::of(&restored),
+      restored.preferences,
       Preferences {
         appearance: Appearance::Light,
         collapsed_projects: [project].into(),
@@ -5185,7 +5166,7 @@ pub(crate) mod tests {
 
     assert_eq!(restored.editor().unwrap().name, "Foo");
 
-    assert_eq!(Preferences::of(&restored).editor, Some("Bar".into()));
+    assert_eq!(restored.preferences.editor, Some("Bar".into()));
 
     std::fs::write(&path, "foo").unwrap();
 
@@ -5473,9 +5454,9 @@ pub(crate) mod tests {
       }
 
       (
-        state.sidebar,
-        state.sidebar_width,
-        state.inspector_width,
+        state.preferences.sidebar,
+        state.preferences.sidebar_width,
+        state.preferences.inspector_width,
         state.resizing,
       )
     };
@@ -5678,7 +5659,7 @@ pub(crate) mod tests {
       ("bar", FollowUp::Queue, true),
       ("baz", FollowUp::Steer, true),
     ] {
-      state.follow_up = follow_up;
+      state.preferences.follow_up = follow_up;
       state.composer = TextEdit::new(text);
       state.submit(alternate);
       assert_eq!(state.composer.text, "");
@@ -5928,7 +5909,7 @@ pub(crate) mod tests {
 
     state.fold(mikage);
 
-    state.grouping = Grouping::Flat;
+    state.preferences.grouping = Grouping::Flat;
 
     assert_eq!(
       state.rows(),
@@ -5939,7 +5920,7 @@ pub(crate) mod tests {
         .collect::<Vec<Row>>(),
     );
 
-    assert_eq!(state.collapsed_projects, BTreeSet::from([site]));
+    assert_eq!(state.preferences.collapsed_projects, BTreeSet::from([site]));
 
     state.scope_sidebar(Some(site));
 
@@ -5985,7 +5966,7 @@ pub(crate) mod tests {
 
     state.model.apply(&Event::ThreadClosed { id: foo }).unwrap();
 
-    state.grouping = Grouping::Project;
+    state.preferences.grouping = Grouping::Project;
 
     state.fold(site);
 
