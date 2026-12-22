@@ -1748,14 +1748,7 @@ impl State {
       return;
     };
 
-    let home = automation.thread.filter(|thread| {
-      self.model.threads().get(thread).is_some_and(|thread| {
-        thread.state == ThreadState::Open
-          && thread.project == automation.spec.project
-      })
-    });
-
-    match home {
+    match self.model.home(automation) {
       Some(thread) => self.select(Selection::Thread(thread)),
       None => {
         self.run(Command::OpenAutomation { automation: id });

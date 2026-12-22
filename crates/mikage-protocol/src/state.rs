@@ -694,6 +694,16 @@ impl State {
     &self.harnesses
   }
 
+  #[must_use]
+  pub fn home(&self, automation: &Automation) -> Option<ThreadId> {
+    automation.thread.filter(|thread| {
+      self.threads.get(thread).is_some_and(|thread| {
+        thread.state == ThreadState::Open
+          && thread.project == automation.spec.project
+      })
+    })
+  }
+
   fn idle_session(
     &mut self,
     id: SessionId,
@@ -746,6 +756,19 @@ impl State {
   #[must_use]
   pub fn last_run(&self, thread: ThreadId) -> Option<(RunId, &Run)> {
     self.runs_of(thread).rfind(|(_, run)| !run.rewound)
+  }
+
+  pub fn live_sessions(
+    &self,
+    thread: ThreadId,
+  ) -> impl Iterator<Item = (SessionId, &Session)> {
+    self
+      .sessions
+      .iter()
+      .filter(move |(_, session)| {
+        session.thread == thread && session.state == SessionState::Running
+      })
+      .map(|(id, session)| (*id, session))
   }
 
   fn open_thread(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {
@@ -1418,9 +1441,7 @@ impl State {
 
   fn thread_closed(&mut self, id: ThreadId) -> Result<(), StateError> {
     ensure! {
-      !self.sessions.values().any(|session| {
-        session.thread == id && session.state == SessionState::Running
-      }),
+      self.live_sessions(id).next().is_none(),
       state_error::ThreadSessionsRunning { id },
     }
 
@@ -1509,9 +1530,7 @@ impl State {
 
   fn thread_deleted(&mut self, id: ThreadId) -> Result<(), StateError> {
     ensure! {
-      !self.sessions.values().any(|session| {
-        session.thread == id && session.state == SessionState::Running
-      }),
+      self.live_sessions(id).next().is_none(),
       state_error::ThreadSessionsRunning { id },
     }
 
