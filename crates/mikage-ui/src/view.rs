@@ -3114,8 +3114,11 @@ mod tests {
 
     runtime.frame(1.0 / 60.0);
 
+    let thread = runtime.state.thread().unwrap();
+
     let ask = |s: &mut State| {
-      s.dialog = Some(Dialog::Confirm(Confirm::CloseTerminal(1)));
+      s.dialog =
+        Some(Dialog::Confirm(Confirm::CloseTerminal { id: 1, thread }));
     };
 
     for (button, expected) in [

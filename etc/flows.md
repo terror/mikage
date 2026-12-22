@@ -4445,7 +4445,8 @@ Behaviour:
   when the approval has no option of that kind, or while a dialog, menu,
   Settings, Usage, the palette or the sidebar sheet is open. Shift+Enter is not
   handled. While a dialog is open only Escape is handled, and it closes that
-  dialog, not what is under it.
+  dialog, not what is under it. A dialog closes by itself when what it asks
+  about is gone.
 - The composer stays; sending text declines the thread's approvals and queues
   the text (`app.composer.submit`). Questions dock above the composer
   instead (`approval.question`).
@@ -5037,7 +5038,8 @@ Coverage:
 **`app.rewind`** Edit from here.
 
 Behaviour: `run-ID/edit` on an idle thread opens `rewind-dialog` (`Edit
-from here?`) over a scrim. `rewind-cancel`, the scrim and Escape close it.
+from here?`) over a scrim. `rewind-cancel`, the scrim and Escape close it, and
+it closes by itself when the turn is rewound elsewhere.
 `rewind-keep` (`Revert and keep changes`) rewinds the thread to before the
 run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
 when the run has a checkpoint) also restores the worktree; either puts the
@@ -5055,6 +5057,7 @@ Coverage:
 - `tests/ui.rs::rewind`
 - `crates/mikage-ui/src/demo/stage.rs::rewind` (the browser demo reverts files)
 - `crates/mikage-ui/src/state.rs::edit` (the draft is kept)
+- `crates/mikage-ui/src/state.rs::rewind_dialog_closes_with_its_turn`
 
 **`app.fork`** Fork from a response.
 

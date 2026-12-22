@@ -6,3 +6,27 @@ pub(crate) enum Dialog {
   Confirm(Confirm),
   Rewind(RunId),
 }
+
+impl Dialog {
+  pub(crate) fn stands(&self, s: &State) -> bool {
+    match self {
+      Self::AddProvider(_) => true,
+      Self::Confirm(Confirm::CloseTerminal { id, thread }) => {
+        s.thread() == Some(*thread)
+          && s.drawer().and_then(|drawer| drawer.terminal(*id)).is_some()
+      }
+      Self::Confirm(Confirm::DeleteThread(thread)) => {
+        s.model.threads().contains_key(thread)
+      }
+      Self::Confirm(Confirm::Provider { harness, .. }) => {
+        s.harnesses.iter().any(|info| info.name == *harness)
+      }
+      Self::Confirm(Confirm::RemoveProject(project)) => {
+        s.model.projects().contains_key(project)
+      }
+      Self::Rewind(run) => s
+        .thread()
+        .is_some_and(|thread| s.turns(thread).contains(run)),
+    }
+  }
+}

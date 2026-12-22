@@ -2,7 +2,10 @@ use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Confirm {
-  CloseTerminal(u32),
+  CloseTerminal {
+    id: u32,
+    thread: ThreadId,
+  },
   DeleteThread(ThreadId),
   Provider {
     action: ProviderAction,
