@@ -7,6 +7,15 @@ pub(crate) struct ExtensionUiResponse {
   pub(crate) id: String,
 }
 
+impl ExtensionUiResponse {
+  pub(crate) fn declined(id: String) -> Self {
+    Self {
+      answer: DialogAnswer::Cancelled { cancelled: true },
+      id,
+    }
+  }
+}
+
 impl PiCommand for ExtensionUiResponse {
   const NAME: &'static str = "extension_ui_response";
 

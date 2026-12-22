@@ -119,14 +119,17 @@ to PATH instead.
 command lists, `set_model`, `abort` (settling aborted), `clear_queue` and
 `get_last_assistant_text` (the last text it streamed). A `prompt` of `ask`
 opens a `confirm` dialog; `error` and `length` end the assistant message
-with that stop reason (`error` with the message `bar`) and settle; `model`
+with that stop reason (`error` with the message `bar`) and settle; `late`
+streams `late` and, once aborted, opens a dialog and settles when it is answered;
+`model`
 streams the current model id and settles; `wake` streams `bar`, settles,
 then starts again unprompted, streams `woken` and settles; `usage` streams `bar`, ends the
 assistant message with the current model and usage of 2 input, 4 output,
 8 cache read, 16 cache write and 1 reasoning tokens costing 0.5, and
 settles; a `prompt` or `steer` of
 `wait` streams `wait` and holds, and anything else streams `bar` and settles. A `steer` is
-queued and read at once, with a `queue_update` for each.
+queued and read at once, with a `queue_update` for each, except `hold`, which
+stays queued.
 
 ### e2e setup
 
@@ -2440,7 +2443,9 @@ Behaviour:
 - Pi's `confirm` dialogs become approvals with options `Allow` and `Reject`,
   `select` dialogs become approvals whose options are the choices, and `input`
   and `editor` dialogs become questions (`approval.question`). Declining answers
-  the dialog as cancelled.
+  the dialog as cancelled. When the turn ends or is stopped, dialogs still open
+  are answered that way too, and so is one that arrives afterwards.
+- A steered prompt cancelled before Pi has it is never sent.
 - Mode `manual` makes the extension ask before each tool call except `find`,
   `grep`, `ls`, `read` and mikage's own tools; a rejected call is blocked with
   `The user declined this tool call`. Mode `full-access` never asks.
@@ -2463,6 +2468,7 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::conformance` (a `confirm` dialog, a
   steer)
 - `crates/mikage-orchestration/src/orchestrator.rs::steer`
+- `crates/mikage-provider-pi/src/pi.rs::steer_cancelled`
 - `crates/mikage-provider-pi/src/pi.rs::steer_asks` (a dialog, and a stop,
   before Pi accepts a steer)
 - `crates/mikage-provider-pi/src/pi.rs::stop_reason` (a retry that succeeds)

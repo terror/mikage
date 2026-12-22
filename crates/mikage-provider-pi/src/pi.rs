@@ -653,6 +653,53 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn steer_cancelled() {
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    let (run, held, cancelled) =
+      (RunId::generate(), RunId::generate(), RunId::generate());
+
+    opened
+      .session
+      .start_turn(TurnInput::new(run, "wait"))
+      .unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    opened
+      .session
+      .steer(run, TurnInput::new(held, "hold"))
+      .unwrap();
+
+    opened
+      .session
+      .steer(run, TurnInput::new(cancelled, "foo"))
+      .unwrap();
+
+    opened.session.interrupt(cancelled).unwrap();
+
+    opened
+      .session
+      .configure(Pi::MODEL.into(), "bar/baz".into())
+      .await
+      .unwrap();
+
+    opened.session.interrupt(run).unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::cancelled(),
+        run,
+      },
+    );
+  }
+
+  #[tokio::test]
   async fn steer_asks() {
     async fn steer(opened: &mut Opened, run: RunId, next: RunId) -> ApprovalId {
       opened

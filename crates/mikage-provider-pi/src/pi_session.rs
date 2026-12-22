@@ -29,7 +29,7 @@ impl PiSession {
         dialogs: dialogs.clone(),
         events,
         history,
-        interrupted: None,
+        interrupted: HashSet::new(),
         last: TurnOutcome::ended(),
         records,
         rpc: rpc.clone(),
