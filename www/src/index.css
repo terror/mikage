@@ -77,6 +77,78 @@ body {
   animation: rise 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+.trail {
+  --ghost: 34px;
+  --rail: 52px;
+  --versions: 0px;
+}
+
+.trail-body {
+  margin-left: calc(var(--versions) + var(--rail));
+}
+
+.trail-release {
+  padding-left: var(--rail);
+}
+
+.rider {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--ghost) / -2);
+  left: calc(
+    1.5rem + var(--versions) + (var(--rail) - 18px - var(--ghost)) / 2
+  );
+  width: var(--ghost);
+  height: var(--ghost);
+  pointer-events: none;
+}
+
+.pellet {
+  position: absolute;
+  top: 14px;
+  left: calc((var(--rail) + 18px) / -2);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  translate: -50% -50%;
+  transition:
+    scale 160ms ease-out,
+    opacity 160ms ease-out;
+}
+
+.pellet[data-eaten] {
+  opacity: 0.45;
+  scale: 0.5;
+}
+
+.pellet-release {
+  top: calc(5rem + 22px);
+  left: calc(var(--versions) + (var(--rail) - 18px) / 2);
+  width: 16px;
+  height: 16px;
+  background: var(--color-cheek);
+}
+
+@media (width >= 48rem) {
+  .trail {
+    --ghost: 56px;
+    --rail: 104px;
+    --versions: 220px;
+  }
+
+  .trail-release {
+    display: grid;
+    grid-template-columns: var(--versions) minmax(0, 1fr);
+    column-gap: var(--rail);
+    padding-left: 0;
+  }
+
+  .pellet-release {
+    top: calc(7rem + 16px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

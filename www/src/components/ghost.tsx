@@ -12,7 +12,7 @@ export function Ghost({
   awake?: boolean;
   float?: boolean;
   follow?: boolean;
-  size?: number;
+  size?: number | string;
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const [look, setLook] = useState({ x: 0, y: 0 });
