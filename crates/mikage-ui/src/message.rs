@@ -2,6 +2,10 @@ use super::*;
 
 pub(crate) enum Message {
   Connected(Arc<dyn Remote>),
+  Created {
+    draft: DraftKey,
+    thread: ThreadId,
+  },
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Disconnected,
   Error(String),
@@ -20,8 +24,8 @@ pub(crate) enum Message {
   Starting,
   #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
   Unsent {
+    draft: DraftKey,
     error: String,
     prompt: Prompt,
-    thread: Option<ThreadId>,
   },
 }

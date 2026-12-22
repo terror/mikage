@@ -4094,8 +4094,8 @@ Behaviour:
   decline this request` (`app.approval`).
 - Sending to a paused thread resumes its queue (`run.resume`).
 - On the hero it creates a thread titled with the prompt's first line, cut to
-  60 characters (`thread.title`), on the chosen base branch, selects it,
-  applies the model choices made in the picker (`configure`), then sends the
+  60 characters (`thread.title`), on the chosen base branch, selects it if the
+  hero is still open, applies the model choices made in the picker (`configure`), then sends the
   prompt with the chosen harness. In a thread it sends to that thread. The
   composer's attachments go with the prompt (`app.composer.attach`). The
   composer, its attachments and the cached file list are cleared.
@@ -4757,8 +4757,9 @@ Behaviour:
   runs start in threads without a project too.
 - `automation-submit` (or the send key in the box) starts a thread in that
   project (`thread.create`) with the harness and options picked in the box,
-  as the hero applies its picks, and its attachments, and opens it. The first
-  prompt is the request, a blank line, then instructions: set it up with
+  as the hero applies its picks, and its attachments, and opens it unless you
+  have left the view. When the thread can't be created the request returns to
+  the box. The first prompt is the request, a blank line, then instructions: set it up with
   `create_automation` (`mcp.create_automation`), runs post in this thread,
   where the user changes it by talking to the agent, pass the picked
   harness and options (`Pass harness: "NAME" and options: {…}`, the

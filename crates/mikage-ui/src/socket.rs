@@ -9,19 +9,26 @@ pub(crate) struct Socket {
 impl Socket {
   async fn create(
     client: &Client,
-    base: Option<String>,
-    config: BTreeMap<String, String>,
-    harness: HarnessName,
-    project: ProjectId,
-    prompt: &Prompt,
+    new: NewThread,
     outbox: &Outbox,
-  ) -> Result<(), (Option<ThreadId>, mikage_client::Error)> {
+  ) -> Result<(), (DraftKey, mikage_client::Error)> {
+    let NewThread {
+      base,
+      config,
+      draft,
+      harness,
+      project,
+      prompt,
+    } = new;
+
     let thread = client
       .create_thread(project, &PromptText::title(&prompt.text), base.as_deref())
       .await
-      .map_err(|error| (None, error))?;
+      .map_err(|error| (draft, error))?;
 
-    outbox.send(Message::Select(Selection::Thread(thread)));
+    outbox.send(Message::Created { draft, thread });
+
+    let draft = DraftKey::Thread(thread);
 
     for (option, value) in config {
       client
@@ -31,7 +38,7 @@ impl Socket {
           value,
         })
         .await
-        .map_err(|error| (Some(thread), error))?;
+        .map_err(|error| (draft, error))?;
     }
 
     client
@@ -39,11 +46,11 @@ impl Socket {
         thread,
         Some(harness),
         &prompt.text,
-        prompt.attachments.clone(),
+        prompt.attachments,
         false,
       )
       .await
-      .map_err(|error| (Some(thread), error))?;
+      .map_err(|error| (draft, error))?;
 
     Ok(())
   }
@@ -62,21 +69,14 @@ impl Socket {
 
         outbox.send(Message::Reply { command, result });
       }
-      Request::Create {
-        base,
-        config,
-        harness,
-        project,
-        prompt,
-      } => {
-        if let Err((thread, error)) =
-          Self::create(&client, base, config, harness, project, &prompt, outbox)
-            .await
-        {
+      Request::Create(new) => {
+        let prompt = new.prompt.clone();
+
+        if let Err((draft, error)) = Self::create(&client, new, outbox).await {
           outbox.send(Message::Unsent {
+            draft,
             error: error.to_string(),
             prompt,
-            thread,
           });
         }
       }

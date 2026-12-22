@@ -2286,6 +2286,11 @@ impl State {
           self.refresh();
         }
       }
+      Message::Created { draft, thread } => {
+        if self.draft_key() == draft {
+          self.select(Selection::Thread(thread));
+        }
+      }
       Message::Disconnected => self.disconnected(Self::LOST),
       Message::Error(error) => self.error = Some(error),
       Message::Failed(error) => {
@@ -2374,14 +2379,10 @@ impl State {
         self.connection = Connection::Booting(Boot::Starting);
       }
       Message::Unsent {
+        draft,
         error,
         prompt,
-        thread,
-      } => {
-        let key = thread.map_or(DraftKey::Hero, DraftKey::Thread);
-
-        self.unsent(key, prompt, &error);
-      }
+      } => self.unsent(draft, prompt, &error),
     }
   }
 
@@ -3081,13 +3082,14 @@ impl State {
 
         let config = self.config.clone();
 
-        self.request(Request::Create {
+        self.request(Request::Create(NewThread {
           base: self.base.clone(),
           config,
+          draft: self.draft_key(),
           harness,
           project,
           prompt,
-        })
+        }))
       }
       Selection::Automations | Selection::Inbox => false,
       Selection::Thread(thread) => self.run(Command::Send {
@@ -3122,16 +3124,17 @@ impl State {
       return;
     }
 
-    let created = self.request(Request::Create {
+    let created = self.request(Request::Create(NewThread {
       base: None,
       config: self.automation_draft.config.clone(),
+      draft: self.draft_key(),
       harness,
       project,
       prompt: Prompt {
         attachments: self.composed().attachments.clone(),
         text,
       },
-    });
+    }));
 
     if created {
       *self.composed_mut() = Draft::default();
@@ -3657,6 +3660,14 @@ impl State {
 
   fn unsent(&mut self, key: DraftKey, prompt: Prompt, error: &str) {
     self.error = Some(Self::unsent_notice(error));
+
+    let prompt = match (key, AutomationDraft::request(&prompt.text)) {
+      (DraftKey::Automation, Some(request)) => Prompt {
+        text: request.into(),
+        ..prompt
+      },
+      _ => prompt,
+    };
 
     self.give_back(key, Draft::from(prompt));
   }
@@ -4369,13 +4380,14 @@ pub(crate) mod tests {
           automation,
           paused: true,
         }),
-        Request::Create {
+        Request::Create(NewThread {
           base: None,
           config: [
             ("mode".into(), "baz".into()),
             ("model".into(), "bar".into()),
           ]
           .into(),
+          draft: DraftKey::Automation,
           harness: "foo".parse().unwrap(),
           project: spec.project,
           prompt: Prompt {
@@ -4393,7 +4405,7 @@ pub(crate) mod tests {
                    a dry run."
               .into(),
           },
-        },
+        }),
         Request::Scratch { select: false },
         Request::Command(Command::OpenAutomation { automation }),
       ],
@@ -4743,12 +4755,12 @@ pub(crate) mod tests {
         result: Err("bar".into()),
       },
       None => Message::Unsent {
+        draft: DraftKey::Hero,
         error: "bar".into(),
         prompt: Prompt {
           attachments: vec![attachment.clone()],
           text: text.into(),
         },
-        thread: None,
       },
     };
 
@@ -4790,6 +4802,41 @@ pub(crate) mod tests {
     state.submit(false);
 
     assert_eq!(state.base.as_deref(), Some("foo"));
+
+    let created = || Message::Created {
+      draft: DraftKey::Hero,
+      thread: main,
+    };
+
+    state.select(Selection::Automations);
+
+    state.receive(created(), 0);
+
+    assert_eq!(state.selection, Selection::Automations);
+
+    state.receive(
+      Message::Unsent {
+        draft: DraftKey::Automation,
+        error: "bar".into(),
+        prompt: Prompt {
+          attachments: Vec::new(),
+          text: AutomationDraft::setup(
+            "foo",
+            &"bar".parse().unwrap(),
+            &BTreeMap::new(),
+          ),
+        },
+      },
+      0,
+    );
+
+    assert_eq!(state.composed().text.text, "foo");
+
+    state.select(Selection::None);
+
+    state.receive(created(), 0);
+
+    assert_eq!(state.selection, Selection::Thread(main));
   }
 
   #[test]
