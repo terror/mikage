@@ -4030,10 +4030,10 @@ Behaviour:
 - A prompt over 120,000 characters is not sent: the draft stays and the banner
   reads `Message not sent: prompt is N characters; the limit is 120000`
   (`run.send`).
-- If the server rejects `create-thread`, `configure` or `send`, the banner reads
-  `Message not sent: REASON` and the prompt and attachments go back into the
-  composer they came from: the thread's, or the hero's if no thread was
-  created. A composer the user has typed into or attached to since keeps what
+- If the server rejects `create-thread`, `configure`, `send` or the answer to a
+  question, the banner reads `Message not sent: REASON` and the prompt and
+  attachments go back into the composer they came from: the thread's, or the
+  hero's, with its base branch, if no thread was created. A composer the user has typed into or attached to since keeps what
   it has.
 - `send` reflects the state: send, empty, steer or queue (running with a draft), stop or
   stopping.
@@ -4944,8 +4944,8 @@ from here?`) over a scrim. `rewind-cancel`, the scrim and Escape close it.
 `rewind-keep` (`Revert and keep changes`) rewinds the thread to before the
 run (`thread.rewind`), and `rewind-files` (`Revert files too`, shown only
 when the run has a checkpoint) also restores the worktree; either puts the
-run's prompt in the composer, above any draft already there, and focuses
-it. While the thread has a queued or
+run's prompt and attachments in the composer, above any draft already there,
+and focuses it. While the thread has a queued or
 running run, the button shows `Interrupt the current turn before reverting
 checkpoints.` in the banner instead.
 
