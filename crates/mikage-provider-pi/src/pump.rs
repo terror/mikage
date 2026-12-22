@@ -225,6 +225,7 @@ impl Pump {
   async fn record(&mut self, record: Record) {
     match record {
       Record::AgentSettled { aborted } => self.settled(aborted).await,
+      Record::AgentStart => self.wake(),
       Record::ExtensionUiRequest {
         id,
         message,
@@ -386,6 +387,20 @@ impl Pump {
     let rpc = self.rpc.clone();
 
     self.accepting = Some(Box::pin(async move { rpc.request(prompt).await }));
+  }
+
+  fn wake(&mut self) {
+    if self.current.is_some() {
+      return;
+    }
+
+    let run = RunId::generate();
+
+    self.current = Some(run);
+
+    self.last = TurnOutcome::ended();
+
+    self.events.send(ProviderEvent::TurnStarted { run }).ok();
   }
 
   fn withdraw(&mut self) -> bool {

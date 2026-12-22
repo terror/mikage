@@ -6,6 +6,7 @@ pub(crate) enum Record {
   AgentSettled {
     aborted: bool,
   },
+  AgentStart,
   ExtensionUiRequest {
     id: String,
     message: Option<String>,

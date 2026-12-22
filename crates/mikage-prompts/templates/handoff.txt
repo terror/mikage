@@ -1,8 +1,10 @@
 This conversation continues from an earlier session that could not be resumed. The conversation so far:
 
 {% for turn in turns %}
+{% if turn.prompt %}
 User: {{ turn.prompt }}
 
+{% endif %}
 Assistant: {{ turn.messages|join("\n\n") }}
 
 {% endfor %}

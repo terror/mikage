@@ -9,6 +9,7 @@ pub enum Origin {
   Automation {
     automation: AutomationId,
   },
+  Harness,
   Task {
     task: TaskId,
   },

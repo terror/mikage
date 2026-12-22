@@ -135,6 +135,10 @@ impl Acp {
         .collect(),
       capabilities: Self::capabilities(&response.agent_capabilities),
       status: response.agent_capabilities.auth.status.is_some(),
+      unprompted: response
+        .agent_capabilities
+        .meta
+        .is_some_and(|meta| meta.contains_key("claudeCode")),
       version: response.agent_info.map(|info| info.version),
     })
   }
@@ -256,6 +260,7 @@ impl Acp {
     let Connection {
       mut agent,
       capabilities,
+      unprompted,
       ..
     } = self.connect(&request.harness, log).await?;
 
@@ -335,6 +340,7 @@ impl Acp {
           !resumed && request.harness.instructions == Instructions::Prompt
         }),
         modes,
+        unprompted,
       )),
     })
   }
@@ -1083,6 +1089,114 @@ mod tests {
         }],
       },
     );
+  }
+
+  #[tokio::test]
+  async fn unprompted() {
+    let dir = TempDir::new().unwrap();
+
+    let Opened {
+      mut events,
+      session,
+      ..
+    } = Acp
+      .open(open(&dir, fake("FAKE_AGENT_CATEGORY", "")))
+      .await
+      .unwrap();
+
+    let chunk = |run, text: &str| ProviderEvent::ItemDelta {
+      event: AgentEvent::MessageChunk { text: text.into() },
+      run,
+    };
+
+    let ended = |run| ProviderEvent::TurnEnded {
+      outcome: TurnOutcome::ended(),
+      run,
+    };
+
+    let cancelled = |run| ProviderEvent::TurnEnded {
+      outcome: TurnOutcome::cancelled(),
+      run,
+    };
+
+    let used = |run, amount| ProviderEvent::Used {
+      run,
+      usage: Usage {
+        context: Some(ContextWindow {
+          size: 200_000,
+          used: 53_000,
+        }),
+        cost: Some(Cost {
+          amount,
+          currency: "USD".into(),
+        }),
+        model: Some("foo".into()),
+        ..Usage::default()
+      },
+    };
+
+    for scenario in ["once", "hold", "stuck"] {
+      let run = RunId::generate();
+
+      session
+        .start_turn(TurnInput::new(run, format!("wake {scenario}")))
+        .unwrap();
+
+      assert_eq!(events.recv().await.unwrap(), chunk(run, "bar"));
+
+      assert_eq!(events.recv().await.unwrap(), ended(run));
+
+      session.configure("foo".into(), "baz".into()).await.unwrap();
+
+      let ProviderEvent::TurnStarted { run } = events.recv().await.unwrap()
+      else {
+        panic!("expected a turn");
+      };
+
+      assert_eq!(
+        events.recv().await.unwrap(),
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::ToolCall {
+            detail: ToolDetail {
+              kind: ToolKind::Read,
+              ..ToolDetail::default()
+            },
+            id: "foo".into(),
+            status: ToolCallStatus::Completed,
+            title: "Read foo".into(),
+          },
+          run,
+        },
+      );
+
+      match scenario {
+        "once" => {
+          assert_eq!(events.recv().await.unwrap(), chunk(run, "woken"));
+          assert_eq!(events.recv().await.unwrap(), used(run, 0.5));
+          assert_eq!(events.recv().await.unwrap(), ended(run));
+        }
+        "hold" => {
+          let next = RunId::generate();
+
+          session.start_turn(TurnInput::new(next, "foo")).unwrap();
+
+          session.interrupt(run).unwrap();
+
+          assert_eq!(events.recv().await.unwrap(), chunk(run, "stopped"));
+          assert_eq!(events.recv().await.unwrap(), used(run, 0.0));
+          assert_eq!(events.recv().await.unwrap(), cancelled(run));
+          assert_eq!(events.recv().await.unwrap(), chunk(next, "bar"));
+          assert_eq!(events.recv().await.unwrap(), ended(next));
+        }
+        _ => {
+          session.interrupt(run).unwrap();
+
+          session.interrupt(run).unwrap();
+
+          assert_eq!(events.recv().await.unwrap(), cancelled(run));
+        }
+      }
+    }
   }
 
   #[tokio::test]

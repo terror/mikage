@@ -767,6 +767,50 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn unprompted() {
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    let run = RunId::generate();
+
+    opened
+      .session
+      .start_turn(TurnInput::new(run, "wake"))
+      .unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    let ProviderEvent::TurnStarted { run } =
+      opened.events.recv().await.unwrap()
+    else {
+      panic!("expected a turn");
+    };
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::ItemDelta {
+        event: AgentEvent::MessageChunk {
+          text: "woken".into(),
+        },
+        run,
+      },
+    );
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::ended(),
+        run,
+      },
+    );
+  }
+
+  #[tokio::test]
   async fn usage() {
     let dir = TempDir::new().unwrap();
 

@@ -99,6 +99,13 @@ while IFS= read -r line; do
           settled false
           ;;
         *'"message":"wait"'*) chunk wait ;;
+        *'"message":"wake"'*)
+          chunk bar
+          settled false
+          printf '{"type":"agent_start"}\n'
+          chunk woken
+          settled false
+          ;;
         *) chunk bar; settled false ;;
       esac
       ;;
