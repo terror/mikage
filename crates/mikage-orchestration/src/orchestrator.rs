@@ -4520,7 +4520,7 @@ impl Orchestrator {
 
       let checkpoint = state
         .runs_of(thread)
-        .rfind(|(_, run)| !run.rewound && !run.state.is_active())
+        .rfind(|(_, run)| !run.state.is_active())
         .and_then(|(_, run)| run.end.clone())
         .map(|checkpoint| Event::RunCheckpointed {
           checkpoint,
