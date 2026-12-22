@@ -2242,7 +2242,9 @@ Behaviour: `end-session {session}` stops the agent, waits for its event loop to
 finish and kills the agent's process group, so nothing the agent started keeps
 running (unless it left the group), expires the session's pending approvals with reason `session ended`,
 revokes its MCP credentials and records `session-ended`. An unknown or already
-ended session fails with ``session `ID` is not live``. A turn still running
+ended session fails with ``session `ID` is not live``. A prompt sent while a
+session is ending waits for it before the next session starts, so a thread never
+has two agents. A turn still running
 fails with `session ended`, in the same commit. An agent that exits on its own
 ends its session the same way, and the next queued prompt starts a new one.
 
@@ -2251,6 +2253,7 @@ sessions.
 
 Coverage:
 
+- `crates/mikage-orchestration/src/orchestrator.rs::send_while_ending`
 - `tests/run.rs::run`
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`

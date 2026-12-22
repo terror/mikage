@@ -312,6 +312,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` has more than one running session"))]
+  ThreadSessions {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` has running sessions"))]
   ThreadSessionsRunning {
     backtrace: Option<Backtrace>,

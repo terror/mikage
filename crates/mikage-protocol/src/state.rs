@@ -545,6 +545,16 @@ impl State {
       }
     }
 
+    let mut threads = BTreeSet::new();
+
+    for session in self.sessions.values() {
+      ensure! {
+        session.state != SessionState::Running
+          || threads.insert(session.thread),
+        state_error::ThreadSessions { id: session.thread },
+      }
+    }
+
     Ok(())
   }
 

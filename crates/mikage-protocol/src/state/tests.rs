@@ -2009,6 +2009,14 @@ fn check() {
       ids.thread,
     )),
   );
+
+  case(
+    &ids.session([other.session_started()]),
+    Some(&format!(
+      "thread `{}` has more than one running session",
+      ids.thread,
+    )),
+  );
 }
 
 #[test]
