@@ -187,74 +187,21 @@ impl TypedTool for ReadThread {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{
-      Capabilities, Event, Origin, ProjectId, RunId, SessionId, StopReason,
-    },
+    mikage_protocol::{Event, History, ProjectId, StopReason},
   };
 
   #[test]
   fn read() {
-    let project = ProjectId::generate();
+    let history = History::default().thread("foo");
 
-    let [parent, child] = [ThreadId::generate(), ThreadId::generate()];
+    let caller = caller(history.project, history.thread);
 
-    let (task, run, session) =
-      (TaskId::generate(), RunId::generate(), SessionId::generate());
-
-    let mut state = State::default();
-
-    for event in [
-      Event::ProjectCreated {
-        id: project,
-        name: "foo".into(),
-        root: "/foo".into(),
-      },
-      Event::ThreadCreated {
-        id: parent,
-        parent: None,
-        pending: false,
-        project,
-        title: "foo".into(),
-        worktree: "/foo".into(),
-      },
-      Event::ThreadCreated {
-        id: child,
-        parent: Some(parent),
-        pending: false,
-        project,
-        title: "bar".into(),
-        worktree: "/foo".into(),
-      },
-      Event::RunQueued {
-        attachments: Vec::new(),
-        id: run,
-        origin: Origin::Task { task },
-        prompt: "baz".into(),
-        steer: false,
-        thread: child,
-      },
-      Event::TaskCreated {
-        child,
-        id: task,
-        parent,
-        parent_run: None,
-        run,
-        title: "bar".into(),
-      },
-      Event::SessionStarted {
-        capabilities: Capabilities::default(),
-        harness: "foo".parse().unwrap(),
-        id: session,
-        native: None,
-        thread: child,
-      },
-      Event::RunStarted {
-        id: run,
-        prompt: "baz".into(),
-        session,
-      },
-      Event::RunCompleted {
-        id: run,
+    let history = history
+      .delegates("bar", "baz")
+      .session()
+      .starts()
+      .event(|history| Event::RunCompleted {
+        id: history.run,
         stop_reason: StopReason::EndTurn,
         transcript: vec![
           Item::Message { text: "bob".into() },
@@ -263,34 +210,34 @@ mod tests {
           },
         ]
         .into(),
-      },
-      Event::TaskEnded {
-        id: task,
+      })
+      .event(|history| Event::TaskEnded {
+        id: history.task,
         state: TaskOutcome::Completed {
           result: "quxquux".into(),
         },
         wake: None,
-      },
-    ] {
-      state.apply(&event).unwrap();
-    }
+      });
 
-    let caller = caller(project, parent);
+    let History {
+      run, task, thread, ..
+    } = history;
 
-    let read = |id: String, max_chars: usize, caller: &Caller| {
-      ReadThread::read(
-        &state,
-        caller,
-        &Arguments {
-          max_chars,
-          runs: 3,
-          thread_id: id,
-        },
-      )
-    };
+    let read =
+      |history: &History, id: String, max_chars: usize, caller: &Caller| {
+        ReadThread::read(
+          history.state(),
+          caller,
+          &Arguments {
+            max_chars,
+            runs: 3,
+            thread_id: id,
+          },
+        )
+      };
 
     assert_eq!(
-      read(task.to_string(), 8, &caller).unwrap(),
+      read(&history, task.to_string(), 8, &caller).unwrap(),
       (
         Output {
           runs: vec![Turn {
@@ -300,7 +247,7 @@ mod tests {
             status: "completed".into(),
           }],
           status: Status::Idle,
-          thread_id: child.to_string(),
+          thread_id: thread.to_string(),
           title: "bar".into(),
           truncated: true,
         },
@@ -308,11 +255,17 @@ mod tests {
       ),
     );
 
-    assert!(!read(child.to_string(), 100, &caller).unwrap().0.truncated);
+    assert!(
+      !read(&history, thread.to_string(), 100, &caller)
+        .unwrap()
+        .0
+        .truncated
+    );
 
     assert_eq!(
       read(
-        child.to_string(),
+        &history,
+        thread.to_string(),
         100,
         &Caller {
           project: ProjectId::generate(),
@@ -321,26 +274,16 @@ mod tests {
       )
       .unwrap_err()
       .to_string(),
-      format!("no thread or task `{child}`"),
+      format!("no thread or task `{thread}`"),
     );
 
-    state
-      .apply(&Event::ThreadRewound { run, thread: child })
-      .unwrap();
+    let history = history.event(|_| Event::ThreadRewound { run, thread });
 
     assert_eq!(
-      ReadThread::read(
-        &state,
-        &caller,
-        &Arguments {
-          max_chars: 100,
-          runs: 3,
-          thread_id: child.to_string(),
-        },
-      )
-      .unwrap()
-      .0
-      .runs,
+      read(&history, thread.to_string(), 100, &caller)
+        .unwrap()
+        .0
+        .runs,
       [],
     );
   }

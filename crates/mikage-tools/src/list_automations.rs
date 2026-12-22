@@ -49,66 +49,24 @@ impl TypedTool for ListAutomations {
 
 #[cfg(test)]
 mod tests {
-  use {
-    super::*,
-    mikage_protocol::{AutomationSpec, Event, ProjectId, Timestamp},
-  };
+  use {super::*, mikage_protocol::History};
 
   #[test]
   fn list() {
-    let [project, other] = [ProjectId::generate(), ProjectId::generate()];
-
-    let [foo, bar] = [AutomationId::generate(), AutomationId::generate()];
-
-    let mut state = State::default();
-
-    let spec = |project: ProjectId, title: &str| AutomationSpec {
-      config: BTreeMap::new(),
-      harness: "foo".parse().unwrap(),
-      project,
-      prompt: "bar".into(),
-      schedule: Schedule::Once {
-        at: Timestamp::from(0),
-      },
-      title: title.into(),
-    };
-
-    for event in [
-      Event::ProjectCreated {
-        id: project,
-        name: "foo".into(),
-        root: "/foo".into(),
-      },
-      Event::ProjectCreated {
-        id: other,
-        name: "bar".into(),
-        root: "/bar".into(),
-      },
-      Event::AutomationCreated {
-        id: foo,
-        next: Some(Timestamp::from(0)),
-        spec: spec(project, "foo"),
-        thread: None,
-      },
-      Event::AutomationCreated {
-        id: bar,
-        next: None,
-        spec: spec(other, "bar"),
-        thread: None,
-      },
-    ] {
-      state.apply(&event).unwrap();
-    }
+    let history = History::default()
+      .automates("bar")
+      .project("bar")
+      .automates("foo");
 
     assert_eq!(
       serde_json::to_value(ListAutomations::list(
-        &state,
-        &caller(project, ThreadId::generate()),
+        history.state(),
+        &caller(history.project, history.thread),
       ))
       .unwrap(),
       serde_json::json!({
         "automations": [{
-          "automation_id": foo.to_string(),
+          "automation_id": history.automation.to_string(),
           "harness": "foo",
           "next_run": "1970-01-01T00:00:00Z",
           "options": {},

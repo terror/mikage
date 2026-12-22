@@ -37,93 +37,35 @@ impl Status {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{ApprovalId, Capabilities, Event, Origin, ToolDetail},
+    mikage_protocol::{Event, History},
   };
 
   #[test]
   fn of() {
-    let (project, thread, session) = (
-      ProjectId::generate(),
-      ThreadId::generate(),
-      SessionId::generate(),
-    );
+    #[track_caller]
+    fn case(history: &History, expected: Status) {
+      assert_eq!(Status::of(history.state(), history.thread), expected);
+    }
 
-    let mut state = State::default();
+    let history = History::default().adds("foo");
 
-    let mut case = |events: &[Event], expected: Status| {
-      for event in events {
-        state.apply(event).unwrap();
-      }
+    case(&history, Status::Idle);
 
-      assert_eq!(Status::of(&state, thread), expected);
-    };
+    let history = history
+      .event(|history| Event::QueuePaused {
+        thread: history.thread,
+      })
+      .queues("foo");
 
-    case(
-      &[
-        Event::ProjectCreated {
-          id: project,
-          name: "foo".into(),
-          root: "/foo".into(),
-        },
-        Event::ThreadCreated {
-          id: thread,
-          parent: None,
-          pending: true,
-          project,
-          title: "foo".into(),
-          worktree: "/foo".into(),
-        },
-      ],
-      Status::Idle,
-    );
+    case(&history, Status::Paused);
 
-    case(
-      &[
-        Event::QueuePaused { thread },
-        Event::RunQueued {
-          attachments: Vec::new(),
-          id: RunId::generate(),
-          origin: Origin::User,
-          prompt: "foo".into(),
-          steer: false,
-          thread,
-        },
-      ],
-      Status::Paused,
-    );
+    let history = history.event(|history| Event::WorktreeFailed {
+      message: "foo".into(),
+      thread: history.thread,
+    });
 
-    case(
-      &[Event::WorktreeFailed {
-        message: "foo".into(),
-        thread,
-      }],
-      Status::Failed,
-    );
+    case(&history, Status::Failed);
 
-    case(
-      &[
-        Event::SessionStarted {
-          capabilities: Capabilities::default(),
-          harness: "foo".parse().unwrap(),
-          id: session,
-          native: None,
-          thread,
-        },
-        Event::RunStarted {
-          id: RunId::generate(),
-          prompt: "foo".into(),
-          session,
-        },
-        Event::ApprovalRequested {
-          detail: ToolDetail::default(),
-          id: ApprovalId::generate(),
-          input: false,
-          options: Vec::new(),
-          session,
-          title: "foo".into(),
-        },
-      ],
-      Status::Waiting,
-    );
+    case(&history.session().starts().asks(), Status::Waiting);
   }
 }
