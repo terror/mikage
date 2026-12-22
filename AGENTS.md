@@ -49,8 +49,8 @@ protocol, prompts, client <- ui <- desktop, web
 The root binary wires everything. The root tests add provider-acp's `fake`
 feature, the fake agent, and orchestration's `fixture` feature, which adds
 provider-acp with `fake` for `Fixture`. Tests may also depend on orchestration
-with `fixture`, on server and on the adapters, and the adapters' tests use
-provider's `conformance`. No other edge between crates is allowed.
+with `fixture`, on server and on the adapters with `fake`, and the adapters'
+tests use provider's `conformance`. No other edge between crates is allowed.
 
 Invariants
 ----------

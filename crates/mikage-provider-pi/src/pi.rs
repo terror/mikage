@@ -1,7 +1,9 @@
 use super::*;
 
 #[derive(Default)]
-pub struct Pi;
+pub struct Pi {
+  spawner: Spawner,
+}
 
 impl Pi {
   const EXTENSION: &'static str = include_str!("extension.ts");
@@ -81,6 +83,11 @@ impl Pi {
     model.into_iter().chain([thinking, mode]).collect()
   }
 
+  #[must_use]
+  pub fn new(spawner: Spawner) -> Self {
+    Self { spawner }
+  }
+
   pub(crate) async fn options(
     rpc: &Rpc,
     mode: PiMode,
@@ -100,17 +107,22 @@ impl Pi {
   }
 
   async fn ready(&self, harness: Harness) -> Probe {
-    let version = tokio::time::timeout(
-      Self::PROBE_TIMEOUT,
-      Command::new(&harness.program)
-        .args(&harness.args)
-        .arg("--version")
-        .envs(&harness.env)
-        .output_shared(),
-    )
+    let version = tokio::time::timeout(Self::PROBE_TIMEOUT, async {
+      self
+        .spawner
+        .spawn(
+          Command::new(&harness.program)
+            .args(&harness.args)
+            .arg("--version")
+            .envs(&harness.env),
+          Stderr::Null,
+        )?
+        .output(&[])
+        .await
+    })
     .await
     .ok()
-    .and_then(Result::ok)
+    .and_then(io::Result::ok)
     .filter(|output| output.status.success())
     .and_then(|output| String::from_utf8(output.stdout).ok())
     .map(|version| version.trim().to_owned())
@@ -122,7 +134,8 @@ impl Pi {
         cwd: &std::env::temp_dir(),
         env: BTreeMap::new(),
         harness: &harness,
-        stderr: Stdio::null(),
+        spawner: &self.spawner,
+        stderr: Stderr::Null,
       })?;
 
       let options = Self::catalog(&rpc).await;
@@ -259,7 +272,8 @@ impl Pi {
         .as_ref()
         .map_or_default(mikage_provider::Mcp::env),
       harness: &request.harness,
-      stderr: log.into(),
+      spawner: &self.spawner,
+      stderr: Stderr::File(log),
     })?;
 
     let state = rpc.request(GetState).await?;
@@ -314,7 +328,8 @@ impl Pi {
       cwd: dir.path(),
       env: BTreeMap::new(),
       harness,
-      stderr: Stdio::null(),
+      spawner: &self.spawner,
+      stderr: Stderr::Null,
     })?;
 
     let reply = Self::reply(
@@ -381,7 +396,7 @@ impl Driver for Pi {
 #[cfg(test)]
 mod tests {
   use {
-    super::*,
+    super::{fake::Fake, *},
     mikage_protocol::Exposure,
     mikage_provider::{
       DriverKind, Exchange, Instructions, ProviderEvent, Versions,
@@ -389,19 +404,17 @@ mod tests {
     tempfile::TempDir,
   };
 
-  const SCRIPT: &str = include_str!("../../../tests/fake-pi.sh");
-
   fn fake(model: &str) -> Harness {
     Harness {
-      args: vec!["-c".into(), SCRIPT.into(), "pi".into()],
+      args: Vec::new(),
       driver: DriverKind::Pi,
       enabled: true,
-      env: [("MODEL".into(), model.into())].into(),
+      env: [(Fake::MODEL.into(), model.into())].into(),
       exposure: Exposure::Direct,
       instructions: Instructions::Prompt,
       label: "foo".into(),
       name: "foo".parse().unwrap(),
-      program: "sh".into(),
+      program: Fake::PROGRAM.into(),
       text: None,
       versions: Versions::default(),
     }
@@ -420,7 +433,7 @@ mod tests {
 
   #[tokio::test]
   async fn commands() {
-    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
     exchange
       .expect([ProviderEvent::Commands {
@@ -446,7 +459,8 @@ mod tests {
   async fn conformance() {
     let commands = &["foo", "baz"];
 
-    mikage_provider::conformance(&Pi, fake("foo"), commands, commands).await;
+    mikage_provider::conformance(&Fake::pi(), fake("foo"), commands, commands)
+      .await;
   }
 
   #[test]
@@ -475,16 +489,17 @@ mod tests {
       expected: Result<&str, &str>,
     ) {
       assert_eq!(
-        Pi.generate(
-          &fake("foo"),
-          Generation {
-            model: model.map(Into::into),
-            prompt: prompt.into(),
-            timeout: Duration::from_mins(1),
-          },
-        )
-        .await
-        .map_err(|error| ErrorChain(&error).to_string()),
+        Fake::pi()
+          .generate(
+            &fake("foo"),
+            Generation {
+              model: model.map(Into::into),
+              prompt: prompt.into(),
+              timeout: Duration::from_mins(1),
+            },
+          )
+          .await
+          .map_err(|error| ErrorChain(&error).to_string()),
         expected.map(str::to_owned).map_err(str::to_owned),
       );
     }
@@ -519,6 +534,7 @@ mod tests {
         "-c".into(),
         r#"read line; echo '{"type":"response","id":"0"}'"#.into(),
       ],
+      program: "sh".into(),
       ..fake("foo")
     };
 
@@ -527,7 +543,8 @@ mod tests {
       cwd: &std::env::temp_dir(),
       env: BTreeMap::new(),
       harness: &harness,
-      stderr: Stdio::null(),
+      spawner: &Spawner::default(),
+      stderr: Stderr::Null,
     })
     .unwrap();
 
@@ -542,7 +559,12 @@ mod tests {
     let dir = TempDir::new().unwrap();
 
     assert_eq!(
-      Pi.open(open(&dir, "")).await.err().unwrap().to_string(),
+      Fake::pi()
+        .open(open(&dir, ""))
+        .await
+        .err()
+        .unwrap()
+        .to_string(),
       "`foo` is not signed in",
     );
   }
@@ -572,7 +594,7 @@ mod tests {
     }
 
     assert_eq!(
-      Pi.probe(&fake("foo")).await,
+      Fake::pi().probe(&fake("foo")).await,
       Probe {
         account: None,
         auth: Vec::new(),
@@ -602,19 +624,19 @@ mod tests {
         ],
         status: ProbeStatus::Ready,
         support: None,
-        version: None,
+        version: Some("1.2.3".into()),
       },
     );
 
     assert_eq!(
-      Pi.probe(&fake("")).await,
+      Fake::pi().probe(&fake("")).await,
       Probe {
         account: None,
         auth: vec![AuthMethod {
           description: Some("Run `pi` and sign in with /login".into()),
           id: "login".into(),
           kind: AuthKind::Terminal {
-            command: command_line([], ["sh", "-c", SCRIPT, "pi"]),
+            command: command_line([], [Fake::PROGRAM]),
           },
           name: "Log in".into(),
         }],
@@ -622,16 +644,18 @@ mod tests {
         options: Vec::new(),
         status: ProbeStatus::Unauthenticated,
         support: None,
-        version: None,
+        version: Some("1.2.3".into()),
       },
     );
 
     assert_eq!(
-      Pi.probe(&Harness {
-        args: vec!["-c".into(), "read -r _".into()],
-        ..fake("foo")
-      })
-      .await,
+      Fake::pi()
+        .probe(&Harness {
+          args: vec!["-c".into(), "read -r _".into()],
+          program: "sh".into(),
+          ..fake("foo")
+        })
+        .await,
       Probe {
         account: None,
         auth: Vec::new(),
@@ -644,11 +668,12 @@ mod tests {
     );
 
     assert_eq!(
-      Pi.probe(&Harness {
-        program: "/foo".into(),
-        ..fake("foo")
-      })
-      .await,
+      Fake::pi()
+        .probe(&Harness {
+          program: "/foo".into(),
+          ..fake("foo")
+        })
+        .await,
       Probe {
         account: None,
         auth: Vec::new(),
@@ -666,7 +691,7 @@ mod tests {
 
   #[tokio::test]
   async fn steer_command() {
-    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
     exchange.commands(&["foo", "baz"]).await;
 
@@ -706,7 +731,7 @@ mod tests {
 
   #[tokio::test]
   async fn steer_cancelled() {
-    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
     exchange.commands(&["foo", "baz"]).await;
 
@@ -762,7 +787,7 @@ mod tests {
       (run, next, request)
     }
 
-    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
     exchange.commands(&["foo", "baz"]).await;
 
@@ -800,7 +825,7 @@ mod tests {
 
   #[tokio::test]
   async fn stop_reason() {
-    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
     exchange.commands(&["foo", "baz"]).await;
 
@@ -828,8 +853,51 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn tool() {
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
+
+    exchange.commands(&["foo", "baz"]).await;
+
+    let run = exchange.prompt("tool");
+
+    exchange
+      .expect([
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::ToolCall {
+            detail: ToolDetail {
+              content: Vec::new(),
+              input: Some(r#"{"path":"foo"}"#.into()),
+              kind: ToolKind::Read,
+              locations: vec!["foo".into()],
+            },
+            id: "foo".into(),
+            status: ToolCallStatus::InProgress,
+            title: "read foo".into(),
+          },
+          run,
+        },
+        ProviderEvent::ItemDelta {
+          event: AgentEvent::ToolCallUpdate {
+            detail: ToolDetail {
+              content: vec![ToolContent::Text { text: "bar".into() }],
+              ..ToolDetail::default()
+            },
+            id: "foo".into(),
+            status: Some(ToolCallStatus::Completed),
+            title: None,
+          },
+          run,
+        },
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange.close([]).await;
+  }
+
+  #[tokio::test]
   async fn unprompted() {
-    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
     exchange.commands(&["foo", "baz"]).await;
 
@@ -856,7 +924,7 @@ mod tests {
 
   #[tokio::test]
   async fn usage() {
-    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
 
     exchange.commands(&["foo", "baz"]).await;
 

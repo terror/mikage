@@ -40,5 +40,5 @@ toml.workspace = true
 [dev-dependencies]
 indoc.workspace = true
 mikage-provider-acp = { workspace = true, features = ["fake"] }
-mikage-provider-pi.workspace = true
+mikage-provider-pi = { workspace = true, features = ["fake"] }
 tempfile.workspace = true

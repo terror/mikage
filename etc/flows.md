@@ -119,25 +119,32 @@ reads the prompt from stdin and prints `{"title":"Foo bar"}`, or
 `hang` makes it never answer. `--output-last-message PATH` writes the reply
 to PATH instead.
 
-`tests/fake-pi.sh` is a fake Pi in RPC mode for the Pi adapter tests and the
-`Fixture` tests of native steering. It answers `get_state` (the model from
-`MODEL`, `foo` when unset; none when empty), the model, thinking-level and
-command lists, `set_model`, `abort` (settling aborted), `clear_queue` and
-`get_last_assistant_text` (the last text it streamed). A `prompt` of `ask`
-opens a `confirm` dialog; `error` and `length` end the assistant message
-with that stop reason (`error` with the message `bar`) and settle; `late`
-streams `late` and, once aborted, opens a dialog and settles when it is answered;
-`model`
-streams the current model id and settles; `wake` streams `bar`, settles,
-then starts again unprompted, streams `woken` and settles; `usage` streams `bar`, ends the
-assistant message with the current model and usage of 2 input, 4 output,
-8 cache read, 16 cache write and 1 reasoning tokens costing 0.5, and
-settles; a `prompt` or `steer` of
-`wait` streams `wait` and holds, and `foo`, `bar` or `baz` streams `bar` and
-settles. Anything else fails with `` unknown scenario ``. A `steer` is
-queued and read at once, with a `queue_update` for each, except `hold`, which
-stays queued. A `prompt` of `/foo` is answered `handled` once a `steer` is
-queued.
+The fake Pi is the `fake` module of `mikage-provider-pi`, built only with that
+crate's `fake` feature. It speaks RPC mode in memory (`Fake::pi`) for the Pi
+adapter tests and the `Fixture` tests of native steering. `--version` prints
+`1.2.3`. `FAKE_PI_MODEL` is its model, `foo` when unset, none when empty. An
+unknown command, argument or `steer` makes it exit 1. The text of a `prompt`
+picks what it does, and all but `ask`, `late` and `wait` then settle:
+
+| Prompt | Pi does |
+| --- | --- |
+| `foo`, `bar`, `baz` | streams `bar` |
+| anything else | rejects the prompt with `` unknown scenario `PROMPT` `` |
+| `/foo` | answers `handled` once a `steer` is queued |
+| `ask` | streams `ask`, opens a `confirm` dialog and settles when it is answered |
+| `echo` | streams the whole prompt |
+| `error`, `length` | ends the message with that stop reason, `error` with the message `bar` |
+| `late` | streams `late` and, once aborted, opens a dialog and settles when it is answered |
+| `model` | streams the current model id |
+| `retry` | ends a message with `error`, then one with `stop` |
+| `tool` | runs `read` on `foo`, with result `bar` |
+| `usage` | streams `bar`, ends the message with the current model and usage of 2 input, 4 output, 8 cache read, 16 cache write and 1 reasoning tokens costing 0.5 |
+| `wait` | streams `wait` and holds until `abort` |
+| `wake` | streams `bar`, settles, then starts again unprompted and streams `woken` |
+
+A `steer` of `foo`, `bar`, `baz` or `wait` is queued and read at once, with a
+`queue_update` for each, and then does what the prompt does. `hold` stays
+queued. `ask` opens a dialog and is read once it is answered.
 
 ### e2e setup
 
@@ -1698,7 +1705,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::queue` (cancel and resend,
   ahead of a queued run)
 - `crates/mikage-orchestration/src/orchestrator.rs::steer` (Pi steers natively,
-  against `tests/fake-pi.sh`)
+  against the fake Pi)
 - `crates/mikage-orchestration/src/orchestrator.rs::message`
 - `crates/mikage-protocol/src/state/tests.rs::steer` (queue order)
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
@@ -2484,8 +2491,8 @@ Behaviour:
 - A line that does not parse is skipped. If it answers a request, that request
   fails with ``failed to deserialize `COMMAND` response``.
 
-Verify: `tests/fake-pi.sh` speaks Pi RPC for the provider and orchestrator
-tests.
+Verify: the fake Pi (see Fake agent) speaks Pi RPC for the provider and
+orchestrator tests.
 
 Coverage:
 
@@ -2498,6 +2505,7 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::steer_asks` (a dialog, and a stop,
   before Pi accepts a steer)
 - `crates/mikage-provider-pi/src/pi.rs::stop_reason` (a retry that succeeds)
+- `crates/mikage-provider-pi/src/pi.rs::tool` (a tool call and its result)
 - `crates/mikage-provider-pi/src/pi.rs::damaged_response`
 - `crates/mikage-provider-pi/src/prompt.rs::new`
 - manual mode: none

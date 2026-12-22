@@ -3534,7 +3534,6 @@ mod tests {
     },
     mikage_provider::{DriverKind, Process, Spawner, Versions},
     mikage_provider_acp::{Acp, fake::Fake},
-    mikage_provider_pi::Pi,
     tempfile::TempDir,
   };
 
@@ -7735,15 +7734,10 @@ mod tests {
   #[tokio::test]
   async fn steer() {
     let fixture = Fixture::open(
-      Pi,
+      mikage_provider_pi::fake::Fake::pi(),
       vec![Harness {
-        args: vec![
-          "-c".into(),
-          include_str!("../../../tests/fake-pi.sh").into(),
-          "pi".into(),
-        ],
         driver: DriverKind::Pi,
-        program: "sh".into(),
+        program: mikage_provider_pi::fake::Fake::PROGRAM.into(),
         text: None,
         ..Fixture::harness("foo", &[])
       }],

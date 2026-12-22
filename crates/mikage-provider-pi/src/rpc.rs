@@ -122,21 +122,23 @@ impl Rpc {
       cwd,
       env,
       harness,
+      spawner,
       stderr,
     }: Spawn,
   ) -> Result<(Self, mpsc::UnboundedReceiver<Record>)> {
-    let mut process = Process::spawn(
-      Command::new(&harness.program)
-        .args(&harness.args)
-        .args(args)
-        .envs(&harness.env)
-        .envs(env)
-        .current_dir(cwd),
-      stderr,
-    )
-    .context(error::Spawn {
-      program: harness.program.clone(),
-    })?;
+    let mut process = spawner
+      .spawn(
+        Command::new(&harness.program)
+          .args(&harness.args)
+          .args(args)
+          .envs(&harness.env)
+          .envs(env)
+          .current_dir(cwd),
+        stderr,
+      )
+      .context(error::Spawn {
+        program: harness.program.clone(),
+      })?;
 
     let (stdin, stdout) = process.pipes();
 

@@ -1,11 +1,43 @@
 use {
   super::*,
-  std::os::unix::process::ExitStatusExt,
+  std::{ffi::OsStr, os::unix::process::ExitStatusExt},
   tokio::{io::duplex, task::JoinSet},
 };
 
 impl Process {
   const BUFFER: usize = 1 << 16;
+
+  pub fn fake<T: Future<Output = i32> + Send + 'static>(
+    command: &mut Command,
+    stderr: Stderr,
+    name: &str,
+    program: impl FnOnce(
+      Vec<String>,
+      Vec<(String, String)>,
+      Reader,
+      Writer,
+      Writer,
+    ) -> T,
+  ) -> io::Result<Self> {
+    let std = command.as_std();
+
+    if std.get_program() != name {
+      return Self::spawn(command, stderr);
+    }
+
+    let text = |text: &OsStr| text.to_str().unwrap().to_owned();
+
+    let args = std.get_args().map(text).collect();
+
+    let env = std
+      .get_envs()
+      .filter_map(|(key, value)| Some((text(key), text(value?))))
+      .collect();
+
+    Ok(Self::memory(stderr, |stdin, stdout, stderr| {
+      program(args, env, stdin, stdout, stderr)
+    }))
+  }
 
   #[must_use]
   pub fn held(self, gate: Arc<tokio::sync::Mutex<()>>) -> Self {

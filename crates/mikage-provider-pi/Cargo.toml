@@ -14,6 +14,9 @@ version.workspace = true
 [lints]
 workspace = true
 
+[features]
+fake = ["mikage-provider/conformance"]
+
 [dependencies]
 camino.workspace = true
 mikage-protocol.workspace = true
