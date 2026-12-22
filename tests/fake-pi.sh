@@ -79,6 +79,10 @@ while IFS= read -r line; do
           chunk ask
           printf '{"type":"extension_ui_request","id":"bar","method":"confirm","title":"baz"}\n'
           ;;
+        *'echo"'*)
+          chunk "$(printf '%s\n' "$line" | sed -n 's/.*"message":"\([^"]*\)".*/\1/p')"
+          settled false
+          ;;
         *'"message":"error"'*)
           printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"bar"}}\n'
           settled false

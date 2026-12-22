@@ -3614,12 +3614,9 @@ impl Orchestrator {
       session,
     })?;
 
-    let handoff = self.0.sessions.take_handoff(session);
-
     if live
       .start_turn(TurnInput {
         attachments,
-        handoff,
         run,
         text: text.into(),
       })
@@ -3703,6 +3700,7 @@ impl Orchestrator {
     let open = self.0.driver.open(OpenSession {
       cwd: worktree,
       harness: harness.clone(),
+      history,
       log: self.0.data.join(Self::LOGS).join(format!("{id}.log")),
       mcp: self
         .0
@@ -3733,7 +3731,6 @@ impl Orchestrator {
       events,
       native,
       options,
-      resumed,
       session,
     } = opened?;
 
@@ -3744,7 +3741,6 @@ impl Orchestrator {
       .sessions
       .start(
         id,
-        if resumed { None } else { history },
         session.clone(),
         self.clone().supervise(id, events, session.clone()),
         || {
@@ -3903,7 +3899,6 @@ impl Orchestrator {
         state.runs().get(&active).and_then(|active| active.session),
         TurnInput {
           attachments: queued.attachments.clone(),
-          handoff: None,
           run,
           text: queued.prompt.clone(),
         },

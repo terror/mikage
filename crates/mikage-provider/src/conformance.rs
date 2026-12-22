@@ -88,8 +88,63 @@ impl Conformance {
       .await;
   }
 
+  async fn expect_echo(&mut self, expected: &[&str]) {
+    let run = self.start("echo");
+
+    let Some(ProviderEvent::ItemDelta {
+      event: AgentEvent::MessageChunk { text },
+      ..
+    }) = self.next().await
+    else {
+      panic!("expected a message");
+    };
+
+    assert_eq!(text.split_whitespace().collect::<Vec<&str>>(), expected);
+
+    self.expect_ended(run, completed(StopReason::EndTurn)).await;
+  }
+
   async fn expect_ended(&mut self, run: RunId, outcome: TurnOutcome) {
     self.expect(ProviderEvent::TurnEnded { outcome, run }).await;
+  }
+
+  async fn history(driver: &dyn Driver, open: OpenSession) {
+    let opened = driver
+      .open(OpenSession {
+        history: Some("bar".into()),
+        ..open
+      })
+      .await
+      .unwrap();
+
+    let mut conformance = Self::new(opened);
+
+    let run = RunId::generate();
+
+    conformance
+      .session
+      .start_turn(TurnInput {
+        attachments: vec!["/foo.png".parse().unwrap()],
+        ..TurnInput::new(run, "echo")
+      })
+      .unwrap();
+
+    conformance
+      .expect_ended(
+        run,
+        TurnOutcome::Failed {
+          message: "failed to read attachment `/foo.png`: No such file or \
+                    directory (os error 2)"
+            .into(),
+        },
+      )
+      .await;
+
+    conformance.expect_echo(&["bar", "echo"]).await;
+
+    conformance.expect_echo(&["echo"]).await;
+
+    conformance.session.close().await;
   }
 
   async fn interrupt_and_close(&mut self) {
@@ -171,28 +226,18 @@ impl Conformance {
 
     let opened = driver.open(open).await.unwrap();
 
-    assert_eq!(
-      opened.resumed,
-      self.capabilities.contains(Capability::LoadSession),
-    );
+    let expected: &[&str] =
+      if self.capabilities.contains(Capability::LoadSession) {
+        assert_eq!(opened.native, native);
 
-    if opened.resumed {
-      assert_eq!(opened.native, native);
-    }
+        &["echo"]
+      } else {
+        &["bar", "echo"]
+      };
 
     let mut resumed = Self::new(opened);
 
-    let run = RunId::generate();
-
-    resumed
-      .session
-      .start_turn(TurnInput {
-        handoff: Some("bar".into()),
-        ..TurnInput::new(run, "foo")
-      })
-      .unwrap();
-
-    resumed.expect_chunk(run, "bar").await;
+    resumed.expect_echo(expected).await;
 
     resumed.session.close().await;
   }
@@ -253,8 +298,6 @@ fn completed(stop_reason: StopReason) -> TurnOutcome {
 pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
   let opened = driver.open(open.clone()).await.unwrap();
 
-  assert!(!opened.resumed);
-
   let native = opened.native.clone();
 
   let options = opened.options.clone();
@@ -292,9 +335,12 @@ pub async fn conformance(driver: &dyn Driver, open: OpenSession) {
     .resume(
       driver,
       OpenSession {
+        history: Some("bar".into()),
         resume: Some(Resume { cost: None, native }),
-        ..open
+        ..open.clone()
       },
     )
     .await;
+
+  Conformance::history(driver, open).await;
 }

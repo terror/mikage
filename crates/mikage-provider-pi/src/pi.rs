@@ -280,6 +280,8 @@ impl Pi {
 
     ensure!(state.model.is_some(), error::NoModel);
 
+    let resumed = request.resume.is_some() && state.message_count > 0;
+
     let mode = PiMode::default();
 
     let options = Self::options(&rpc, mode).await?;
@@ -304,8 +306,13 @@ impl Pi {
       events: receiver,
       native: state.session_id,
       options,
-      resumed: request.resume.is_some() && state.message_count > 0,
-      session: Box::new(PiSession::spawn(Arc::new(rpc), records, events, mode)),
+      session: Box::new(PiSession::spawn(
+        Arc::new(rpc),
+        records,
+        events,
+        request.history.filter(|_| !resumed),
+        mode,
+      )),
     })
   }
 
@@ -416,6 +423,7 @@ mod tests {
     OpenSession {
       cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
       harness: fake(model),
+      history: None,
       log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
       mcp: None,
       resume: None,

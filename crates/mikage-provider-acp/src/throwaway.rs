@@ -62,6 +62,7 @@ impl Throwaway<'_> {
       .start(OpenSession {
         cwd: self.root.join(Acp::WORK),
         harness: self.harness.clone(),
+        history: None,
         log: self.root.join("log"),
         mcp: None,
         resume: None,
