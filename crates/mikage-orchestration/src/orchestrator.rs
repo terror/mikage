@@ -7291,6 +7291,15 @@ mod tests {
     );
 
     orchestrator.cancel_task(task).await.unwrap();
+
+    fixture
+      .wait(|state| !state.runs()[&child].state.is_active())
+      .await;
+
+    orchestrator
+      .rewind(CommandId::generate(), run, true)
+      .await
+      .unwrap();
   }
 
   #[tokio::test]
@@ -10285,6 +10294,129 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn stream_flushes_growing_items() {
+    let fixture = Fixture::new(Timing {
+      flush: Duration::from_millis(1),
+      ..Timing::default()
+    });
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, _) = delegation(&fixture, "foo", "foo").await;
+
+    let run = orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        "wait".into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
+      .await;
+
+    orchestrator.0.streams.push(
+      run,
+      state.runs()[&run].session.unwrap(),
+      AgentEvent::MessageChunk { text: "foo".into() },
+    );
+
+    let transcript = vec![Item::Message {
+      text: "waitfoo".into(),
+    }]
+    .into();
+
+    fixture
+      .wait(|state| state.runs()[&run].transcript == transcript)
+      .await;
+  }
+
+  #[tokio::test]
+  async fn generator() {
+    let fixture = Fixture::default();
+
+    let (thread, _) = delegation(&fixture, "foo", "foo").await;
+
+    let state = fixture.orchestrator.state().borrow().clone();
+
+    let thread = Thread {
+      harness: Some("bar".parse().unwrap()),
+      ..state.threads()[&thread].clone()
+    };
+
+    assert_eq!(
+      fixture
+        .orchestrator
+        .0
+        .harnesses
+        .generator(state.settings(), &thread)
+        .unwrap()
+        .name,
+      thread.harness.unwrap(),
+    );
+  }
+
+  #[tokio::test]
+  async fn setup_runs_again() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let project = orchestrator
+      .open_project(&fixture.repository)
+      .await
+      .unwrap();
+
+    let id = orchestrator
+      .create_thread(CommandId::generate(), project, "foo", None)
+      .await
+      .unwrap();
+
+    let Thread { worktree, .. } = fixture
+      .wait(|state| state.threads()[&id].worktree_state == WorktreeState::Ready)
+      .await
+      .threads()[&id]
+      .clone();
+
+    std::fs::write(
+      worktree.join("mikage.toml"),
+      r#"setup = ["echo foo >> bar"]"#,
+    )
+    .unwrap();
+
+    orchestrator.append(Event::ThreadClosed { id }).unwrap();
+
+    let add = async |event| {
+      orchestrator.append(event).unwrap();
+
+      let thread = orchestrator.thread(id).unwrap();
+
+      orchestrator
+        .add_worktree(id, &thread, None, None)
+        .await
+        .unwrap();
+
+      std::fs::read_to_string(worktree.join("bar")).ok()
+    };
+
+    assert_eq!(add(Event::ThreadReopened { id }).await, None);
+
+    assert_eq!(
+      add(Event::WorktreeSetup {
+        command: "foo".into(),
+        thread: id,
+      })
+      .await,
+      Some("foo\n".into()),
+    );
+  }
+
+  #[tokio::test]
   async fn wait_task() {
     let fixture = Fixture::default();
 
@@ -10311,6 +10443,8 @@ mod tests {
     assert!(finished.unwrap());
 
     assert!(!expired.unwrap());
+
+    assert_eq!(*orchestrator.0.waiting.lock().unwrap(), []);
 
     let task = orchestrator.state().borrow().tasks()[&done].clone();
 

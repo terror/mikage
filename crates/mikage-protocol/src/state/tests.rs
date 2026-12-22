@@ -1072,6 +1072,8 @@ fn rewind() {
     state.apply(&event).unwrap();
   }
 
+  assert_eq!(state.forkable(ids.thread), Some(earlier));
+
   assert_eq!(
     state.runs()[&ids.run],
     Run {
@@ -1312,6 +1314,8 @@ fn task() {
   let (child, task, wake) =
     (ThreadId::generate(), TaskId::generate(), RunId::generate());
 
+  let (steered, later) = (RunId::generate(), RunId::generate());
+
   let mut state = State::default();
 
   for event in ids.thread([
@@ -1339,6 +1343,22 @@ fn task() {
       run: ids.run,
       title: "foo".into(),
     },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: steered,
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: true,
+      thread: child,
+    },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: later,
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: false,
+      thread: child,
+    },
     Event::TaskEnded {
       id: task,
       state: TaskOutcome::Completed {
@@ -1352,6 +1372,11 @@ fn task() {
   }
 
   assert_eq!(state.threads()[&child].parent, Some(ids.thread));
+
+  assert_eq!(
+    state.task_run(&state.tasks()[&task]).map(|(id, _)| id),
+    Some(steered),
+  );
 
   assert_eq!(
     state.tasks()[&task],
