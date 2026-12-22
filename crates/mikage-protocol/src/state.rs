@@ -1062,6 +1062,8 @@ impl State {
       }
     }
 
+    self.runs.start(thread, id);
+
     let run = self.runs.get_mut(id).unwrap();
 
     run.session = Some(session);
@@ -1567,11 +1569,6 @@ impl State {
       state_error::RunActive { id: run },
     }
 
-    ensure! {
-      !target.rewound,
-      state_error::RunRewound { id: run },
-    }
-
     let source = target.thread;
 
     ensure! {
@@ -1586,7 +1583,9 @@ impl State {
       .map(|(id, _)| id)
       .collect::<Vec<RunId>>();
 
-    runs.truncate(runs.iter().position(|id| *id == run).unwrap() + 1);
+    if let Some(position) = runs.iter().position(|id| *id == run) {
+      runs.truncate(position + 1);
+    }
 
     let Thread {
       config, harness, ..
@@ -1660,10 +1659,7 @@ impl State {
   ) -> Result<(), StateError> {
     self.open_thread(thread)?;
 
-    ensure! {
-      !self.thread_run(thread, run)?.rewound,
-      state_error::RunRewound { id: run },
-    }
+    self.thread_run(thread, run)?;
 
     ensure! {
       !self.active(thread),
@@ -1758,9 +1754,13 @@ impl State {
   ) -> Result<(), StateError> {
     self.thread_run(thread, run)?;
 
-    let thread = self.thread(thread)?;
+    let viewed = self.thread(thread)?.viewed;
 
-    thread.viewed = thread.viewed.max(Some(run));
+    if viewed.and_then(|viewed| self.runs.position(thread, viewed))
+      < self.runs.position(thread, run)
+    {
+      self.thread(thread)?.viewed = Some(run);
+    }
 
     Ok(())
   }
@@ -1789,7 +1789,7 @@ impl State {
       .runs_of(id)
       .rfind(|(_, run)| !run.state.is_active())
       .map(|(run, _)| run)
-      .filter(|run| viewed < Some(*run))
+      .filter(|run| viewed != Some(*run))
   }
 
   pub fn usage(&self) -> &[UsageEntry] {

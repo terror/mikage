@@ -2090,15 +2090,15 @@ impl Orchestrator {
           .context(error::NothingToFork { id: thread })?,
       };
 
-      let checkpoint = state
+      let target = state
         .runs()
         .get(&run)
         .filter(|candidate| candidate.thread == thread)
-        .context(error::RunNotFound { id: run })?
-        .end
-        .clone();
+        .context(error::RunNotFound { id: run })?;
 
-      (run, checkpoint)
+      ensure!(!target.rewound, error::RunRewound { id: run });
+
+      (run, target.end.clone())
     };
 
     let base = match &checkpoint {
@@ -3264,6 +3264,8 @@ impl Orchestrator {
         .runs()
         .get(&run)
         .context(error::RunNotFound { id: run })?;
+
+      ensure!(!target.rewound, error::RunRewound { id: run });
 
       let thread = target.thread;
 
@@ -4515,7 +4517,7 @@ impl Orchestrator {
   }
 
   pub fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
-    if self.thread(thread)?.viewed >= Some(run) {
+    if self.thread(thread)?.viewed == Some(run) {
       return Ok(());
     }
 

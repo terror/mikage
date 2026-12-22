@@ -1461,8 +1461,8 @@ Coverage:
 
 Behaviour:
 
-- `rewind {run, files}` marks RUN and every later run of its thread
-  `rewound`. Rewound runs stay in the log but are hidden from `t show`, the
+- `rewind {run, files}` marks RUN and every run of its thread that ran after
+  it `rewound`. Rewound runs stay in the log but are hidden from `t show`, the
   app's transcript, `read_thread` and the handoff (`run.handoff`).
 - The runs are marked first. An effect in the thread's lane (`server.effects`)
   then ends the session and restores the files, so a prompt sent meanwhile waits
@@ -1498,6 +1498,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind_shared`
 - `crates/mikage-orchestration/src/repository.rs::checkpoint` (restore)
 - `crates/mikage-protocol/src/state/tests.rs::rewind`
+- `crates/mikage-protocol/src/state/tests.rs::steer` (after a steer)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
 - `crates/mikage-tools/src/read_thread.rs::read`
 
@@ -1604,8 +1605,9 @@ stays `queued` until the runs ahead of it end, then starts in the same session.
 Queued runs start in the order `State::queue` gives: steers first
 (`run.steer`), then the rest, each group oldest first. Each queued run's
 `StartTurn` effect waits until no run of the thread is running, then starts
-the thread's next queued run, so one queued later can start first. Threads run
-in parallel with each other.
+the thread's next queued run, so one queued later can start first. A thread's
+runs are kept in the order they ran, the queued ones last. Threads run in
+parallel with each other.
 
 Verify: send `foo` and `bar` back to back to a fake agent that takes a second
 per turn; `t show --json` shows the second `queued` while the first is
@@ -1614,7 +1616,8 @@ per turn; `t show --json` shows the second `queued` while the first is
 Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::queue`
-- `crates/mikage-protocol/src/state/tests.rs::steer` (steers first)
+- `crates/mikage-protocol/src/state/tests.rs::steer` (steers first, runs kept
+  in the order they ran)
 - `crates/mikage-ui/src/state.rs::submit` (the app sends while a run is
   running, `app.composer.queue`)
 
