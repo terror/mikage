@@ -384,43 +384,16 @@ fn models(s: &State, theme: &Theme, harness: &HarnessName) -> El {
   };
 
   let rows = values.into_iter().map(|value| {
-    let favorite = s.favorite(harness, &value.value);
-
     let shown = !s.hidden(harness, &value.value);
 
-    let label = if favorite {
-      "Remove from favorites"
-    } else {
-      "Add to favorites"
-    };
-
-    let star = {
-      let harness = harness.clone();
-      let model = value.value.clone();
-
-      el()
-        .key(format!("instance-star-{}", value.value))
-        .size(24.0, 24.0)
-        .center()
-        .radius(radius::XS)
-        .hover_fill(p.fill_hover)
-        .label(label)
-        .help(label)
-        .child(
-          icon(
-            if favorite {
-              &glyph::STAR_FILLED
-            } else {
-              &glyph::STAR
-            },
-            14.0,
-          )
-          .color(if favorite { p.ink } else { p.ink_tertiary }),
-        )
-        .on_press(move |s: &mut State| {
-          s.toggle_favorite(harness.clone(), model.clone());
-        })
-    };
+    let star = star::star(
+      s,
+      theme,
+      format!("instance-star-{}", value.value),
+      harness,
+      &value.value,
+      24.0,
+    );
 
     let toggle = {
       let harness = harness.clone();
