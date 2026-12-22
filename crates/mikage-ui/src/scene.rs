@@ -146,6 +146,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("provider-edit", |s| detached(s, provider_edit)),
   ("providers", |s| detached(s, providers)),
   ("pull-request", |s| detached(s, pull_request)),
+  ("push-failed", |s| detached(s, push_failed)),
   ("question", |s| detached(s, question)),
   ("question-answered", |s| detached(s, question_answered)),
   ("question-input", |s| detached(s, question_input)),
@@ -1025,6 +1026,27 @@ pub(crate) fn pull_request(s: &mut State) {
     Event::WorktreeCommitted {
       commit: "5f0c3e2a9b1d4c6e8f7a0b2c4d6e8f0a1b3c5d7e".into(),
       pushed: true,
+      thread,
+    },
+  ] {
+    apply(s, &event);
+  }
+}
+
+pub(crate) fn push_failed(s: &mut State) {
+  pull_request(s);
+
+  let thread = s.thread().unwrap();
+
+  for event in [
+    Event::WorktreeCommitting {
+      message: None,
+      publish: Publish::Push,
+      thread,
+    },
+    Event::WorktreeCommitFailed {
+      commit: Some("5f0c3e2a9b1d4c6e8f7a0b2c4d6e8f0a1b3c5d7e".into()),
+      message: "fatal: unable to access 'https://github.com/example/mikage/': Could not resolve host: github.com".into(),
       thread,
     },
   ] {

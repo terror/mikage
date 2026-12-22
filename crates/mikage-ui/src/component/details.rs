@@ -33,6 +33,11 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
 
   let committed = matches!(thread.commit, Some(CommitState::Committed { .. }));
 
+  let pushed = matches!(
+    thread.commit,
+    Some(CommitState::Committed { pushed: true, .. }),
+  );
+
   let push = thread.remote.is_some();
 
   let pr = push && thread.pull_request.is_none();
@@ -57,16 +62,21 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
       "Create PR",
       Some(|s: &mut State| s.commit(None, Publish::PullRequest)),
     ),
+    None if push && !pr && !pushed => {
+      ("Push", Some(|s: &mut State| s.commit(None, Publish::Push)))
+    }
     None => ("Commit", None),
   };
 
   let menu = PopupMenu::new()
     .item(PopupItem::new("commit", "Commit…").enabled(uncommitted));
 
-  let menu = if push {
-    menu.item(PopupItem::new("push", "Commit & push…").enabled(uncommitted))
-  } else {
+  let menu = if !push {
     menu
+  } else if thread.uncommitted {
+    menu.item(PopupItem::new("compose", "Commit & push…").enabled(uncommitted))
+  } else {
+    menu.item(PopupItem::new("push", "Push").enabled(phase.is_none()))
   };
 
   let menu = if pr {
@@ -123,7 +133,11 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
         |s: &mut State, picked, tx: &mut Tx| {
           let publish = match picked.map(ToString::to_string).as_deref() {
             Some("commit") => Publish::Commit,
-            Some("push") => Publish::Push,
+            Some("compose") => Publish::Push,
+            Some("push") => {
+              s.commit(None, Publish::Push);
+              return;
+            }
             Some("pr") => {
               s.commit(None, Publish::PullRequest);
               return;

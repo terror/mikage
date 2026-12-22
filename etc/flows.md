@@ -3409,8 +3409,9 @@ Behaviour:
   `worktree-commit-phase`. It records `worktree-committed {commit, pushed}`
   and clears `uncommitted` on every thread sharing the worktree; the thread's
   `commit` becomes `committed`.
-- A clean worktree fails with ``no changes to commit in `PATH```; a failed
-  push records `worktree-commit-failed {commit, message}` (the commit stays
+- On a clean worktree `push` pushes the commits already there, such as after a
+  failed push; without it the commit fails with ``no changes to commit in
+  `PATH```. A failed push records `worktree-commit-failed {commit, message}` (the commit stays
   and `uncommitted` is cleared). Failures set the thread's `commit` to
   `failed` with the message and are not retried.
 
@@ -4986,13 +4987,14 @@ branch name, and `details-changes` (`Changes`, `Uncommitted` while
 pull request, `Commit & push` with a remote and `Commit` otherwise, and
 commits with a generated message (`worktree.commit`,
 `worktree.pull-request`); with a remote, a clean committed worktree and no pull
-request it reads `Create PR`. Otherwise it is dimmed with the help `Worktree
+request it reads `Create PR`, and with a pull request `Push` unless the last
+commit was pushed. Otherwise it is dimmed with the help `Worktree
 is clean. Make changes before committing.`; while a commit runs it shows the
 phase (`Generating commit message…`, `Committing…`, `Pushing…`,
 `Generating PR content…`, `Creating pull request…`) with the help `Git
 action in progress.`. `details-commit-options` (`Git action options`)
-offers `Commit…` and, with a remote, `Commit & push…` and, without a pull
-request, `Create PR`; the first two open `commit-message` (`Leave empty to
+offers `Commit…` and, with a remote, `Commit & push…` (`Push` on a clean
+worktree) and, without a pull request, `Create PR`; the ones with `…` open `commit-message` (`Leave empty to
 auto-generate`), which commits on Enter and closes on Escape or when another
 thread is selected. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
@@ -5006,8 +5008,8 @@ the request fails or the connection drops.
 Verify: UI script: click `toggle-details` then `details-changes`; the tree shows
 `inspector`. `--scene demo` shows the branch and `Commit, push & PR` rows,
 `--scene commit-generating` shows `Generating commit message…`, `--scene
-pull-request` shows `#128 Add a sidebar shortcut` and `--scene machine`
-shows a full memory and disk; clicking `details-commit`
+pull-request` shows `#128 Add a sidebar shortcut`, `--scene push-failed` shows
+the error under `Push` and `--scene machine` shows a full memory and disk; clicking `details-commit`
 in the web demo (`MIKAGE_DEMO=1`) turns `Uncommitted` into `Committed` and
 shows the pull request.
 
