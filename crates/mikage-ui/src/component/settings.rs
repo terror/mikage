@@ -82,27 +82,21 @@ pub(crate) fn choice(
 ) -> El {
   let p = theme.palette;
 
-  el()
-    .key(key)
-    .h(28.0)
-    .px(space::SPACE_2_5)
-    .center()
-    .radius(radius::MD)
-    .fill(if chosen {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if chosen {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .child(text(label).font(typography::UI).color(if chosen {
-      p.ink
-    } else {
-      p.ink_secondary
-    }))
+  selectable::selectable(
+    el()
+      .key(key)
+      .h(28.0)
+      .px(space::SPACE_2_5)
+      .center()
+      .radius(radius::MD),
+    p,
+    chosen,
+  )
+  .child(text(label).font(typography::UI).color(if chosen {
+    p.ink
+  } else {
+    p.ink_secondary
+  }))
 }
 
 fn general(s: &State, theme: &Theme) -> El {
@@ -387,36 +381,30 @@ pub(crate) fn settings(
     .children(Pane::ALL.into_iter().map(|item| {
       let chosen = item == pane;
 
-      row()
-        .key(format!("settings-{}", item.name().to_lowercase()))
-        .w_full()
-        .h(32.0)
-        .px(space::SPACE_2_5)
-        .gap(space::SPACE_2)
-        .center_y()
-        .radius(radius::MD)
-        .fill(if chosen {
-          p.fill_selected
-        } else {
-          Color::TRANSPARENT
-        })
-        .hover_fill(if chosen {
-          p.fill_selected
-        } else {
-          p.fill_hover
-        })
-        .child(icon(item.glyph(), 16.0).color(if chosen {
-          p.ink
-        } else {
-          p.ink_secondary
-        }))
-        .children((!narrow).then(|| {
-          text(item.name())
-            .font(typography::ROW_STRONG)
-            .color(if chosen { p.ink } else { p.ink_secondary })
-        }))
-        .label(item.name())
-        .on_press(move |s: &mut State| s.modal = Some(Modal::Settings(item)))
+      selectable::selectable(
+        row()
+          .key(format!("settings-{}", item.name().to_lowercase()))
+          .w_full()
+          .h(32.0)
+          .px(space::SPACE_2_5)
+          .gap(space::SPACE_2)
+          .center_y()
+          .radius(radius::MD),
+        p,
+        chosen,
+      )
+      .child(icon(item.glyph(), 16.0).color(if chosen {
+        p.ink
+      } else {
+        p.ink_secondary
+      }))
+      .children((!narrow).then(|| {
+        text(item.name())
+          .font(typography::ROW_STRONG)
+          .color(if chosen { p.ink } else { p.ink_secondary })
+      }))
+      .label(item.name())
+      .on_press(move |s: &mut State| s.modal = Some(Modal::Settings(item)))
     }));
 
   let header = row()

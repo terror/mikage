@@ -109,48 +109,40 @@ fn item(
       .color(p.ink_secondary)
   };
 
-  row()
-    .key(format!("inbox-{thread}"))
-    .w_full()
-    .h(36.0)
-    .px(space::SPACE_2)
-    .gap(space::SPACE_2)
-    .center_y()
-    .radius(radius::SM)
-    .fill(if chosen {
-      p.fill_selected
+  selectable::selectable(
+    row()
+      .key(format!("inbox-{thread}"))
+      .w_full()
+      .h(36.0)
+      .px(space::SPACE_2)
+      .gap(space::SPACE_2)
+      .center_y()
+      .radius(radius::SM),
+    p,
+    chosen,
+  )
+  .child(status_glyph::status_glyph(theme, status))
+  .child(
+    text(line::flatten(&data.title))
+      .font(typography::UI_STRONG)
+      .color(p.ink)
+      .truncate_fade()
+      .grow(1.0)
+      .shrink()
+      .min_w(0.0),
+  )
+  .child(caption)
+  .child(el().w(STEP).clip_x().child(step.truncate_fade()))
+  .child(row().w(TIME).justify_end().children(
+    time.map(|time| text(time).font(typography::MONO_SM).color(p.ink_tertiary)),
+  ))
+  .on_press(move |s: &mut State| {
+    if status == Status::NeedsYou {
+      s.cursor = Some(thread);
     } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if chosen {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .child(status_glyph::status_glyph(theme, status))
-    .child(
-      text(line::flatten(&data.title))
-        .font(typography::UI_STRONG)
-        .color(p.ink)
-        .truncate_fade()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0),
-    )
-    .child(caption)
-    .child(el().w(STEP).clip_x().child(step.truncate_fade()))
-    .child(
-      row().w(TIME).justify_end().children(time.map(|time| {
-        text(time).font(typography::MONO_SM).color(p.ink_tertiary)
-      })),
-    )
-    .on_press(move |s: &mut State| {
-      if status == Status::NeedsYou {
-        s.cursor = Some(thread);
-      } else {
-        s.select(Selection::Thread(thread));
-      }
-    })
+      s.select(Selection::Thread(thread));
+    }
+  })
 }
 
 pub(crate) fn inbox(s: &State, theme: &Theme, now: i64) -> El {
