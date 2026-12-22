@@ -23,6 +23,21 @@ impl Log {
     assert!(writes != 0, "crashed");
   }
 
+  fn check(store: &Store) -> Result {
+    if let Err(error) = store.state().check() {
+      panic!("commit broke an invariant: {error}");
+    }
+
+    let forgotten = Self::forgotten(store)?;
+
+    assert!(
+      forgotten.is_empty(),
+      "commit left nothing to finish {forgotten:?}",
+    );
+
+    Ok(())
+  }
+
   pub(crate) async fn claim(&self, poll: Duration) -> Result<Claim> {
     loop {
       let claim = self.store.lock().unwrap().claim(Timestamp::now())?;
@@ -64,9 +79,8 @@ impl Log {
     let records =
       store.commit(Timestamp::now(), commit, &self.state.borrow())?;
 
-    #[cfg(debug_assertions)]
-    if let Err(error) = store.state().check() {
-      panic!("commit broke an invariant: {error}");
+    if cfg!(debug_assertions) {
+      Self::check(&store)?;
     }
 
     self.state.send_modify(|state| {
@@ -84,6 +98,22 @@ impl Log {
     }
 
     Ok(value)
+  }
+
+  fn forgotten(store: &Store) -> Result<Vec<Owed>> {
+    let mut owed = Owed::all(store.state());
+
+    if !owed.is_empty() {
+      store.any_effect(|effect| {
+        if let Ok(effect) = serde_json::from_str::<Effect>(effect) {
+          owed.retain(|owed| !owed.settled_by(&effect));
+        }
+
+        owed.is_empty()
+      })?;
+    }
+
+    Ok(owed)
   }
 
   pub(crate) fn open(path: &Utf8Path) -> Result<Self> {
@@ -131,6 +161,8 @@ impl Log {
   }
 
   fn recover(store: &mut Store) -> Result {
+    const MESSAGE: &str = "server restarted";
+
     let state = store.state().clone();
 
     let runs = state
@@ -139,7 +171,7 @@ impl Log {
       .filter(|(_, run)| run.state == RunState::Running)
       .map(|(id, _)| Event::RunFailed {
         id: *id,
-        message: "server restarted".into(),
+        message: MESSAGE.into(),
         transcript: Transcript::default(),
       });
 
@@ -150,6 +182,16 @@ impl Log {
       .map(|(id, _)| Event::SessionEnded { id: *id });
 
     let events = runs.chain(sessions);
+
+    store.commit(Timestamp::now(), Commit::new().events(events), &state)?;
+
+    let forgotten = Self::forgotten(store)?;
+
+    let state = store.state().clone();
+
+    let events = forgotten
+      .into_iter()
+      .flat_map(|owed| owed.failed(&state, MESSAGE));
 
     store.commit(Timestamp::now(), Commit::new().events(events), &state)?;
 
