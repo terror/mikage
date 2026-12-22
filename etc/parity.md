@@ -31,20 +31,20 @@ Summary
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
 | [Composer](#composer) | 13 | 30 | 35 | 1 | 3 | 82 |
-| [Transcript](#transcript) | 23 | 30 | 24 | 0 | 5 | 82 |
+| [Transcript](#transcript) | 24 | 30 | 23 | 0 | 5 | 82 |
 | [Providers](#providers) | 9 | 44 | 29 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
 | [Settings](#settings) | 3 | 27 | 82 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 113 | 266 | 521 | 25 | 35 | 960 |
+| **Total** | 114 | 266 | 520 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 33 | 85 | 261 | 7 | 10 | 396 |
+| common | 34 | 85 | 260 | 7 | 10 | 396 |
 | niche | 11 | 8 | 125 | 8 | 22 | 174 |
 
 Navigation
@@ -391,7 +391,7 @@ The timeline, messages and Markdown, work rows, approvals, questions, scrolling 
 - `done` **Stick to bottom** (core). `ScrollSpec::stick_bottom()` follows new output while at the bottom (`transcript.rs`, design §7.5); 96 or more above the end, a round `scroll-end` "Scroll to end" button floats above the composer and scrolls back down, re-pinning; sending scrolls to the end (`composer.rs::submit`, `view.rs::scroll`).
 - `missing` **Open at your last message** (niche). No setting; threads open at the end.
 - `done` **Keyboard scrolling from the composer** (common). With the composer or nothing focused, PageUp and PageDown page the transcript, Home goes to the top and End to the end (`view.rs::scroll`).
-- `missing` **Timeline minimap** (common). No minimap or turn navigation.
+- `done` **Timeline minimap** (common). `minimap` at the left edge of the transcript has one tick per prompt from the second on, the turn in view drawn stronger; hovering one opens `minimap-card` with the prompt and the start of its reply, `Jump to message: PROMPT`, and `Previous turn` and `Next turn`, which stop at the ends. Clicking a tick puts its prompt at the top. `Previous turn` and `Next turn` are also palette actions with no key (component/minimap.rs, minimap.rs, action.rs; flow `app.minimap`, `--scene minimap`). At most 96 shorter than the transcript, where the reference takes 14.75rem off a pane that includes its composer. Hidden when the gutter beside the column is under 48 or the window is narrow.
 - `done` **Find in thread** (core). ⌘F, or `Find in thread` in the palette, opens `find` at the top right of the transcript (rune-kit's `FindBar`; component/finder.rs): `Find in thread`, `N of M` or `No matches`, `Previous match`, `Next match` and `Close find`. Typing highlights every match in prompts, answers, thoughts and tool detail (command, input, target, output and edit diffs), in `find.match`, the current one in `find.current`, and moves to the first; Enter and ⌘G go to the next, ⇧Enter and ⇧⌘G to the previous, opening the turn fold, summary, thought or tool row and `Show all` that hold it and scrolling it into view; Escape closes it and clears the query (find.rs, state.rs; flow `app.find`). "Searching…" and "Search failed" do not apply: the search is local and synchronous. mikage has no tool-call visibility setting to override.
 - `missing` **Prompt deep links** (niche). mikage registers no URL scheme, so there is nothing to link to.
 

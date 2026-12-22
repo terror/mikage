@@ -63,6 +63,7 @@ use {
     listing::Listing,
     message::Message,
     metric::Metric,
+    minimap::Minimap,
     modal::Modal,
     mode::Mode,
     model_usage::ModelUsage,
@@ -71,6 +72,7 @@ use {
     outbox::Outbox,
     page::Page,
     pane::Pane,
+    peek::Peek,
     period::Period,
     picker::Picker,
     place::Place,
@@ -261,6 +263,7 @@ mod listing;
 mod logo;
 mod message;
 mod metric;
+mod minimap;
 mod modal;
 mod mode;
 mod model_usage;
@@ -272,6 +275,7 @@ mod page;
 mod pane;
 #[cfg(not(target_arch = "wasm32"))]
 mod pasted_text;
+mod peek;
 mod period;
 mod picker;
 mod place;

@@ -61,6 +61,49 @@ echo "== top"; curl -s "https://hn.algolia.com/api/v1/search?tags=story&numericF
 echo "== front"; curl -s 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30' | jq -r "$f"
 echo "== showhn"; curl -s "https://hn.algolia.com/api/v1/search?tags=show_hn&numericFilters=created_at_i>$T&hitsPerPage=20" | jq -r "$f""#;
 
+const MINIMAP_TURNS: &[(&str, &str)] = &[
+  (
+    "Why does the server take four seconds to start on a large log?",
+    "Every start replays the whole log. Each event is read, decoded and \
+     applied to `State` one at a time, and decoding is most of the cost.\n\n\
+     - 212,000 events take 3.9 seconds\n\
+     - 2.7 seconds of that is decoding\n\
+     - Applying them takes 0.6 seconds\n\n\
+     The rest is redb reading pages from disk.",
+  ),
+  (
+    "Which events make up most of the log?",
+    "Transcript updates, by a wide margin.\n\n\
+     | Event | Count | Share |\n\
+     | --- | --- | --- |\n\
+     | `ItemUpdated` | 171,400 | 81% |\n\
+     | `UsageUpdated` | 22,900 | 11% |\n\
+     | Everything else | 17,700 | 8% |\n\n\
+     Most updates are replaced by a later one for the same item.",
+  ),
+  (
+    "Could we store a snapshot of the state instead?",
+    "Yes. Write `State` beside the log every 10,000 events, then replay only \
+     what came after it.\n\n\
+     1. Open the newest snapshot whose version matches\n\
+     2. Replay the events after its sequence\n\
+     3. Fall back to the whole log when there is none\n\n\
+     The log stays the source of truth, so a lost snapshot costs time, not \
+     data.",
+  ),
+  (
+    "Measure it before we commit to that.",
+    "With a snapshot 6,000 events old, the same log opens in 0.2 seconds.\n\n\
+     ```\nreplay    3.91 s\nsnapshot  0.19 s\n```\n\n\
+     Writing one takes 40 milliseconds and 11 MB.",
+  ),
+  (
+    "Write it up as a plan I can review.",
+    "The plan is in `etc/snapshots.md`: the format, when one is written, and \
+     how an upgrade discards the old ones.",
+  ),
+];
+
 const READING_ANSWER: &str = "\
 The log is one redb table, and `State` is its projection. \
 [store.rs](crates/mikage-storage/src/store.rs:42) commits each event with \
@@ -134,6 +177,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("launcher", |s| detached(s, launcher)),
   ("loading", |s| detached(s, loading)),
   ("machine", |s| detached(s, machine)),
+  ("minimap", |s| detached(s, minimap)),
   ("multiline", |s| detached(s, multiline)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
@@ -806,6 +850,42 @@ pub(crate) fn machine(s: &mut State) {
     },
     ..demo::script::machine()
   });
+}
+
+pub(crate) fn minimap(s: &mut State) {
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let (thread, session) = thread(
+    s,
+    ThreadId::generate(),
+    project,
+    "Speed up log replay",
+    None,
+  );
+
+  let now = unix_ms();
+
+  for (index, (prompt, reply)) in MINIMAP_TURNS.iter().enumerate() {
+    let started =
+      i64::try_from(MINIMAP_TURNS.len() - index).unwrap() * 3 * MINUTE;
+
+    Turn::new(session, prompt, started)
+      .completed(
+        started - MINUTE,
+        vec![
+          tool(
+            ToolCallStatus::Completed,
+            "Read crates/mikage-storage/src/store.rs",
+          ),
+          message(reply),
+        ],
+      )
+      .play(s, now);
+  }
+
+  s.select(Selection::Thread(thread));
 }
 
 pub(crate) fn multiline(s: &mut State) {
