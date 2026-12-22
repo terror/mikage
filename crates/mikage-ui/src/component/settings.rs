@@ -456,6 +456,8 @@ pub(crate) fn settings(
 
   let card = el()
     .key("settings-dialog")
+    .role("dialog")
+    .on_press(|_: &mut State| {})
     .w(card_width)
     .h((height - inset * 2.0).max(0.0))
     .radius(corner)
