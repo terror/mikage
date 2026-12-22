@@ -41,6 +41,12 @@ impl TestApp {
     )
   }
 
+  #[track_caller]
+  pub(crate) fn error(&mut self, expected: &str) -> &mut Self {
+    assert_eq!(self.runtime.state.error.take().as_deref(), Some(expected));
+    self.frame()
+  }
+
   pub(crate) fn event(&mut self, event: Event) -> &mut Self {
     self.update(|s, _| {
       s.receive(
@@ -100,6 +106,12 @@ impl TestApp {
     self.frame()
   }
 
+  pub(crate) fn poll(&mut self) -> &mut Self {
+    self.update(|s, tx| {
+      s.poll(0.0, tx);
+    })
+  }
+
   #[track_caller]
   pub(crate) fn press(&mut self, key: impl Display) -> &mut Self {
     self.runtime.click(&key.to_string());
@@ -116,6 +128,14 @@ impl TestApp {
       .find(|(_, project)| project.name == name)
       .unwrap()
       .0
+  }
+
+  pub(crate) fn reply(
+    &mut self,
+    command: Command,
+    result: Result<Response, String>,
+  ) -> &mut Self {
+    self.update(|s, _| s.receive(Message::Reply { command, result }, 0))
   }
 
   #[track_caller]

@@ -1697,88 +1697,75 @@ mod tests {
 
   #[test]
   fn commit() {
-    let mut state = State::new();
-
-    scene::demo(&mut state);
-
-    state.preferences.sidebar = Visibility::Hidden;
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "details-commit");
-
-    assert_eq!(
-      runtime.state.error.as_deref(),
-      Some("Not connected to the mikage server."),
-    );
-
-    runtime.state.compose_commit(Publish::Commit);
-
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
-
-    assert!(runtime.state.commits.is_empty());
-
-    let mut state = runtime.state;
-
-    state.compose_commit(Publish::Push);
-
-    state.commit_form_mut().unwrap().message = TextEdit::new("foo");
-
-    let message =
-      |state: &State| state.commit_form().map(|form| form.message.text.clone());
-
-    state.submit_commit();
-
-    assert_eq!(message(&state), Some("foo".into()));
-
-    let requests = state::tests::recorded(&mut state);
-
-    state.submit_commit();
-
-    state.submit_commit();
-
-    assert_eq!(state.front(), Layer::Page);
-
-    let command = Command::Commit {
-      message: Some("foo".into()),
-      publish: Publish::Push,
-      thread: state.thread().unwrap(),
+    let message = |app: &TestApp| {
+      app
+        .state()
+        .commit_form()
+        .map(|form| form.message.text.clone())
     };
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(command.clone())],
-    );
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+      s.preferences.sidebar = Visibility::Hidden;
+    });
 
-    let selection = state.selection;
+    let thread = app.state().thread().unwrap();
 
-    state.select(Selection::Inbox);
+    let commit = |message: Option<&str>, publish: Publish| Command::Commit {
+      message: message.map(Into::into),
+      publish,
+      thread,
+    };
 
-    state.receive(
-      Message::Reply {
-        command: command.clone(),
-        result: Err("bar".into()),
-      },
-      0,
-    );
+    app
+      .press("details-commit")
+      .requests([Request::Command(commit(None, Publish::PullRequest))])
+      .update(|s, _| s.compose_commit(Publish::Commit))
+      .key(Key::Escape);
 
-    assert_eq!(state.error.as_deref(), Some("bar"));
+    assert!(app.state().commits.is_empty());
 
-    state.select(selection);
+    app
+      .update(|s, _| {
+        s.compose_commit(Publish::Push);
 
-    assert_eq!(message(&state), Some("foo".into()));
+        s.commit_form_mut().unwrap().message = TextEdit::new("foo");
 
-    state.submit_commit();
+        let live = mem::replace(&mut s.connection, Connection::Unreachable);
 
-    state.receive(
-      Message::Reply {
-        command,
-        result: Ok(Response::Done),
-      },
-      0,
-    );
+        s.submit_commit();
 
-    assert_eq!(message(&state), None);
+        s.connection = live;
+      })
+      .error("Not connected to the mikage server.");
+
+    assert_eq!(message(&app), Some("foo".into()));
+
+    let push = commit(Some("foo"), Publish::Push);
+
+    app
+      .update(|s, _| {
+        s.submit_commit();
+        s.submit_commit();
+      })
+      .requests([Request::Command(push.clone())]);
+
+    assert_eq!(app.state().front(), Layer::Page);
+
+    app
+      .update(|s, _| s.select(Selection::Inbox))
+      .reply(push.clone(), Err("bar".into()))
+      .error("bar")
+      .update(|s, _| s.select(Selection::Thread(thread)));
+
+    assert_eq!(message(&app), Some("foo".into()));
+
+    app
+      .update(|s, _| s.submit_commit())
+      .requests([Request::Command(push.clone())])
+      .reply(push, Ok(Response::Done));
+
+    assert_eq!(message(&app), None);
   }
 
   #[test]
@@ -1809,34 +1796,28 @@ mod tests {
     state.palette.as_ref().unwrap().page
   }
 
-  fn search(state: &mut State, query: &str) {
-    state.palette.as_mut().unwrap().query = TextEdit::new(query);
-  }
-
   #[test]
   fn palette_pages() {
-    let mut state = State::new();
+    fn text(app: &mut TestApp, text: &str) {
+      app.types(Key::Text(text.into()), Mods::default());
+    }
 
-    scene::demo(&mut state);
+    let mut app = TestApp::scene(scene::demo);
 
-    assert!(super::key(
-      &mut state,
-      &KeyEvent {
-        key: Key::Command('a'),
-        mods: Mods {
-          alt: true,
-          cmd: true,
-          shift: true,
-          ..Mods::default()
-        },
+    app.takes(
+      Key::Command('a'),
+      Mods {
+        alt: true,
+        cmd: true,
+        shift: true,
+        ..Mods::default()
       },
-      &mut Tx::default(),
-    ));
+    );
 
-    assert_eq!(page(&state), Some(Page::Appearance));
+    assert_eq!(page(app.state()), Some(Page::Appearance));
 
     assert_eq!(
-      state.entries(),
+      app.state().entries(),
       [
         Entry::Appearance(Appearance::System),
         Entry::Appearance(Appearance::Light),
@@ -1844,37 +1825,33 @@ mod tests {
       ],
     );
 
-    assert!(key(&mut state, Key::Escape, false, false));
+    app.key(Key::Escape);
 
-    assert_eq!(page(&state), None);
+    assert_eq!(page(app.state()), None);
 
-    search(&mut state, "appearance");
+    text(&mut app, "appearance");
 
-    assert!(key(&mut state, Key::Enter, false, false));
+    app.key(Key::Enter).key(Key::Down).key(Key::Enter);
 
-    assert!(key(&mut state, Key::Down, false, false));
+    assert_eq!(app.state().preferences.appearance, Appearance::Light);
 
-    assert!(key(&mut state, Key::Enter, false, false));
+    assert!(app.state().palette.is_none());
 
-    assert_eq!(state.preferences.appearance, Appearance::Light);
+    app.command('k');
 
-    assert!(state.palette.is_none());
-
-    assert!(key(&mut state, Key::Command('k'), true, false));
-
-    search(&mut state, "copy other");
+    text(&mut app, "copy other");
 
     assert_eq!(
-      state.entries(),
+      app.state().entries(),
       [Entry::Action(Action::Page(Page::CopyOther))]
     );
 
-    assert!(key(&mut state, Key::Enter, false, false));
+    app.key(Key::Enter);
 
-    assert_eq!(page(&state), Some(Page::CopyOther));
+    assert_eq!(page(app.state()), Some(Page::CopyOther));
 
     assert_eq!(
-      state.entries(),
+      app.state().entries(),
       [
         Entry::Action(Action::CopyThreadId),
         Entry::Action(Action::CopyBranch),
@@ -1882,35 +1859,31 @@ mod tests {
       ],
     );
 
-    assert!(key(&mut state, Key::Backspace, false, false));
+    app.key(Key::Backspace);
 
-    assert_eq!(page(&state), None);
+    assert_eq!(page(app.state()), None);
 
-    search(&mut state, "new thread in...");
+    text(&mut app, "new thread in...");
 
-    assert!(key(&mut state, Key::Enter, false, false));
+    app.key(Key::Enter);
 
-    assert_eq!(page(&state), Some(Page::Projects));
+    assert_eq!(page(app.state()), Some(Page::Projects));
 
     assert_eq!(
-      state
-        .entries()
-        .into_iter()
-        .map(|entry| match entry {
-          Entry::Project(project) =>
-            state.model.projects()[&project].name.clone(),
-          entry => format!("{entry:?}"),
-        })
-        .collect::<Vec<String>>(),
-      ["mikage", "Scratch", "site"],
+      app.state().entries(),
+      [
+        Entry::Project(app.project("mikage")),
+        Entry::Scratch,
+        Entry::Project(app.project("site")),
+      ],
     );
 
-    assert!(key(&mut state, Key::Escape, false, false));
+    app.key(Key::Escape);
 
-    search(&mut state, "settings");
+    text(&mut app, "settings");
 
     assert_eq!(
-      state.entries(),
+      app.state().entries(),
       [
         Entry::Action(Action::OpenSettings),
         Entry::Setting(Pane::General),
@@ -1923,17 +1896,19 @@ mod tests {
       ],
     );
 
-    search(&mut state, "color scheme");
+    app.update(|s, _| {
+      s.palette.as_mut().unwrap().query = TextEdit::new("color scheme");
+    });
 
-    assert_eq!(state.entries(), [Entry::Setting(Pane::Appearance)]);
+    assert_eq!(app.state().entries(), [Entry::Setting(Pane::Appearance)]);
 
-    assert!(key(&mut state, Key::Enter, false, false));
+    app.key(Key::Enter);
 
-    assert_eq!(state.modal, Some(Modal::Settings(Pane::Appearance)));
+    assert_eq!(app.state().modal, Some(Modal::Settings(Pane::Appearance)),);
 
-    assert!(key(&mut state, Key::Escape, false, false));
+    app.key(Key::Escape);
 
-    assert_eq!(state.modal, None);
+    assert_eq!(app.state().modal, None);
   }
 
   #[test]
@@ -1971,386 +1946,279 @@ mod tests {
 
   #[test]
   fn defaults() {
-    let mut state = State::new();
-
-    scene::picker(&mut state);
-
-    state.popover = None;
-
-    state.modal = Some(Modal::Settings(Pane::Threads));
-
-    let project = state.projects()[0];
-
-    let requests = state::tests::recorded(&mut state);
-
-    let mut runtime = runtime(state);
-
-    let pick = |runtime: &mut Runtime<State>, key: &str, id: &str| {
-      press(runtime, key);
-
-      let titles = runtime
-        .popup_menu()
-        .unwrap()
-        .entries()
-        .iter()
-        .filter_map(|entry| match entry {
-          PopupEntry::Item(item) => Some(item.title().to_owned()),
-          _ => None,
-        })
-        .collect::<Vec<String>>();
-
-      runtime.resolve_popup(Some(id)).unwrap();
-
-      runtime.frame(1.0 / 60.0);
-
-      titles
-    };
-
-    let settle = |runtime: &mut Runtime<State>| {
-      let Some(Request::Command(Command::ConfigureSettings { changes })) =
-        requests.lock().unwrap().pop()
-      else {
-        panic!("no settings request");
+    #[track_caller]
+    fn settle(
+      app: &mut TestApp,
+      scope: mikage_protocol::Scope,
+      key: SettingKey,
+      value: Option<&str>,
+    ) {
+      let change = mikage_protocol::Change {
+        value: value.map(|value| key.value(value)),
+        key,
+        scope,
       };
 
-      for change in changes.clone() {
-        runtime.state.model.apply(&change.into()).unwrap();
-      }
+      app
+        .requests([Request::Command(Command::ConfigureSettings {
+          changes: vec![change.clone()],
+        })])
+        .event(change.into());
+    }
 
-      runtime.invalidate();
+    let mut app = TestApp::scene(|s| {
+      scene::picker(s);
+      s.popover = None;
+      s.modal = Some(Modal::Settings(Pane::Threads));
+    });
 
-      runtime.frame(1.0 / 60.0);
+    let project = app.state().projects()[0];
 
-      changes
-    };
+    let global = mikage_protocol::Scope::Global;
 
-    let change =
-      |scope: mikage_protocol::Scope, key: SettingKey, value: Option<&str>| {
-        vec![mikage_protocol::Change {
-          value: value.map(|value| key.value(value)),
-          key,
-          scope,
-        }]
-      };
+    let scope = mikage_protocol::Scope::Project(project);
 
-    pick(&mut runtime, "default-harness", "codex");
+    app.press("default-harness").pick("codex");
 
-    assert_eq!(
-      settle(&mut runtime),
-      change(
-        mikage_protocol::Scope::Global,
-        SettingKey::Harness,
-        Some("codex")
-      ),
+    settle(&mut app, global, SettingKey::Harness, Some("codex"));
+
+    app.press("default-option-model").pick("gpt-6.2-sol");
+
+    settle(
+      &mut app,
+      global,
+      SettingKey::Option {
+        harness: "codex".parse().unwrap(),
+        option: "model".into(),
+      },
+      Some("gpt-6.2-sol"),
     );
 
-    pick(&mut runtime, "default-option-model", "gpt-6.2-sol");
+    app.press("threads-scope").pick(project);
+
+    assert_eq!(app.state().settings_project, Some(project));
+
+    app.press("default-harness").pick("claude-code");
+
+    settle(&mut app, scope, SettingKey::Harness, Some("claude-code"));
+
+    app
+      .press("default-harness")
+      .menu(&[
+        "Use All projects",
+        "-",
+        "Antigravity",
+        "✓ Claude",
+        "Codex",
+        "Cursor",
+        "fx",
+        "Kiro",
+        "OpenCode",
+        "Pi",
+      ])
+      .pick("reset");
+
+    settle(&mut app, scope, SettingKey::Harness, None);
 
     assert_eq!(
-      settle(&mut runtime),
-      change(
-        mikage_protocol::Scope::Global,
-        SettingKey::Option {
-          harness: "codex".parse().unwrap(),
-          option: "model".into(),
-        },
-        Some("gpt-6.2-sol"),
-      ),
-    );
-
-    pick(&mut runtime, "threads-scope", &project.to_string());
-
-    assert_eq!(runtime.state.settings_project, Some(project));
-
-    pick(&mut runtime, "default-harness", "claude-code");
-
-    assert_eq!(
-      settle(&mut runtime),
-      change(
-        mikage_protocol::Scope::Project(project),
-        SettingKey::Harness,
-        Some("claude-code"),
-      ),
-    );
-
-    assert_eq!(
-      pick(&mut runtime, "default-harness", "reset")[0],
-      "Use All projects",
-    );
-
-    assert_eq!(
-      settle(&mut runtime),
-      change(
-        mikage_protocol::Scope::Project(project),
-        SettingKey::Harness,
-        None
-      ),
-    );
-
-    assert_eq!(
-      runtime.state.model.settings().harness(Some(project)),
+      app.state().model.settings().harness(Some(project)),
       "codex".parse().unwrap(),
     );
 
-    press(&mut runtime, "settings-providers");
+    app
+      .press("settings-providers")
+      .update(|s, _| s.choices.choose("claude-code".parse().unwrap()))
+      .press("reprobe-15");
 
-    runtime.state.choices.choose("claude-code".parse().unwrap());
+    assert_eq!(app.state().active(), "claude-code".parse().unwrap());
 
-    press(&mut runtime, "reprobe-15");
-
-    assert_eq!(runtime.state.active(), "claude-code".parse().unwrap());
-
-    assert_eq!(
-      settle(&mut runtime),
-      change(
-        mikage_protocol::Scope::Global,
-        SettingKey::Reprobe,
-        Some("15")
-      ),
-    );
+    settle(&mut app, global, SettingKey::Reprobe, Some("15"));
   }
 
   #[test]
   fn cleanup_days_stay_with_scope() {
-    let mut state = State::new();
+    let days = |project: ProjectId, days: u64| mikage_protocol::Change {
+      key: SettingKey::DeleteInactive,
+      scope: mikage_protocol::Scope::Project(project),
+      value: Some(SettingValue::Integer(days)),
+    };
 
-    scene::worktrees(&mut state);
+    let mut app = TestApp::scene(|s| {
+      scene::worktrees(s);
 
-    let requests = state::tests::recorded(&mut state);
+      let projects = s.projects();
 
-    let projects = state.projects();
+      for change in [days(projects[0], 10), days(projects[1], 20)] {
+        let custom = mikage_protocol::Change {
+          key: SettingKey::Cleanup,
+          value: Some("custom".to_owned().into()),
+          ..change.clone()
+        };
 
-    let scopes =
-      [projects[0], projects[1]].map(mikage_protocol::Scope::Project);
-
-    for (scope, days) in scopes.into_iter().zip([10, 20]) {
-      for (key, value) in [
-        (SettingKey::Cleanup, "custom".to_owned().into()),
-        (SettingKey::DeleteInactive, SettingValue::Integer(days)),
-      ] {
-        state
-          .model
-          .apply(&Event::SettingChanged {
-            key,
-            scope,
-            value: Some(value),
-          })
-          .unwrap();
+        s.model.apply(&custom.into()).unwrap();
+        s.model.apply(&change.into()).unwrap();
       }
-    }
 
-    state.settings_project = Some(projects[0]);
+      s.settings_project = Some(projects[0]);
+    });
 
-    let mut runtime = runtime(state);
+    let [first, second] = [0, 1].map(|index| app.state().projects()[index]);
 
-    press(&mut runtime, "delete-inactive-days");
-
-    press(&mut runtime, "worktrees-scope");
-
-    runtime
-      .resolve_popup(Some(&projects[1].to_string()))
-      .unwrap();
-
-    runtime.frame(1.0 / 60.0);
-
-    press(&mut runtime, "settings-general");
-
-    let sent = requests
-      .lock()
-      .unwrap()
-      .iter()
-      .filter_map(|request| match request {
-        Request::Command(Command::ConfigureSettings { changes }) => {
-          Some(changes.clone())
-        }
-        _ => None,
-      })
-      .flatten()
-      .filter(|change| {
-        change.scope == scopes[1]
-          && change.value != Some(SettingValue::Integer(20))
-      })
-      .collect::<Vec<mikage_protocol::Change>>();
-
-    assert_eq!(sent, []);
+    app
+      .press("delete-inactive-days")
+      .press("worktrees-scope")
+      .pick(second)
+      .press("settings-general")
+      .requests([days(first, 10), days(second, 20), days(second, 20)].map(
+        |change| {
+          Request::Command(Command::ConfigureSettings {
+            changes: vec![change],
+          })
+        },
+      ));
   }
 
   #[test]
   fn escape() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+      s.popover = Some(Popover::Picker(Picker::default()));
+    });
 
-    scene::demo(&mut state);
+    let run = app.state().running(app.state().thread().unwrap()).unwrap();
 
-    state.popover = Some(Popover::Picker(Picker::default()));
+    app.key(Key::Escape);
 
-    assert!(key(&mut state, Key::Escape, false, false));
+    assert!(app.state().popover.is_none());
 
-    assert!(state.popover.is_none());
-
-    assert_eq!(state.error, None);
-
-    state.composed_mut().text = TextEdit::new("foo");
-
-    assert!(!key(&mut state, Key::Escape, false, false));
-
-    state.composed_mut().text = TextEdit::default();
-
-    assert!(key(&mut state, Key::Escape, false, false));
-
-    assert_eq!(
-      state.error.as_deref(),
-      Some("Not connected to the mikage server."),
-    );
+    app
+      .update(|s, _| s.composed_mut().text = TextEdit::new("foo"))
+      .ignores(Key::Escape, Mods::default())
+      .update(|s, _| s.composed_mut().text = TextEdit::default())
+      .key(Key::Escape)
+      .requests([Request::Command(Command::Stop { run })]);
   }
 
   #[test]
   fn shortcuts() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::approval);
 
-    scene::approval(&mut state);
+    let waiting = app.state().selection;
 
-    let waiting = state.selection;
+    let project = app.state().project().unwrap();
 
-    assert!(key(&mut state, Key::Command('b'), true, false));
+    app.command('b');
 
-    assert_eq!(state.preferences.sidebar, Visibility::Hidden);
+    assert_eq!(app.state().preferences.sidebar, Visibility::Hidden);
 
-    let project = state.project().unwrap();
+    app.command('n');
 
-    assert!(key(&mut state, Key::Command('n'), true, false));
+    assert_eq!(app.state().selection, Selection::Project(project));
 
-    assert_eq!(state.selection, Selection::Project(project));
+    app.takes(
+      Key::Command('a'),
+      Mods {
+        cmd: true,
+        shift: true,
+        ..Mods::default()
+      },
+    );
 
-    assert!(key(&mut state, Key::Command('a'), true, true));
-
-    assert_eq!(state.selection, waiting);
+    assert_eq!(app.state().selection, waiting);
   }
 
   #[test]
   fn branch() {
     #[track_caller]
     fn case(current: Option<&str>, expected: &str) {
-      let mut state = State::new();
+      let app = TestApp::scene(|s| {
+        scene::hero(s);
 
-      scene::hero(&mut state);
-
-      state.branches.insert(
-        state.hero().unwrap(),
-        Listing::Ready(Branches {
-          current: current.map(Into::into),
-          names: vec!["foo".into()],
-        }),
-      );
-
-      let runtime = runtime(state);
-
-      assert_eq!(
-        runtime
-          .elements()
-          .into_iter()
-          .find(|element| element.key.as_deref() == Some("branch"))
-          .and_then(|element| {
-            runtime
-              .elements()
-              .into_iter()
-              .filter(|child| child.path.starts_with(&element.path))
-              .find_map(|child| child.text)
+        s.branches.insert(
+          s.hero().unwrap(),
+          Listing::Ready(Branches {
+            current: current.map(Into::into),
+            names: vec!["foo".into()],
           }),
-        Some(expected.into()),
-      );
+        );
+      });
+
+      assert_eq!(app.texts("/branch/"), [expected]);
     }
 
     case(Some("foo"), "foo");
+
     case(None, "HEAD");
   }
 
   #[test]
   fn branch_stays_with_project() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::hero(s);
 
-    scene::hero(&mut state);
+      s.select(Selection::None);
 
-    state.select(Selection::None);
+      s.branches.insert(
+        s.hero().unwrap(),
+        Listing::Ready(Branches {
+          current: Some("main".into()),
+          names: vec!["foo".into()],
+        }),
+      );
+    });
 
-    let requests = state::tests::recorded(&mut state);
+    let hero = app.state().hero().unwrap();
 
-    let hero = state.hero().unwrap();
-
-    let other = state
+    let project = app
+      .state()
       .projects()
       .into_iter()
       .find(|project| *project != hero)
       .unwrap();
 
-    state.branches.insert(
-      hero,
-      Listing::Ready(Branches {
-        current: Some("main".into()),
-        names: vec!["foo".into()],
-      }),
-    );
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "branch");
-
-    runtime.resolve_popup(Some("foo")).unwrap();
-
-    runtime
-      .state
-      .model
-      .apply(&Event::ThreadCreated {
+    app
+      .press("branch")
+      .pick("foo")
+      .event(Event::ThreadCreated {
         id: ThreadId::generate(),
         parent: None,
         pending: false,
-        project: other,
+        project,
         title: "bar".into(),
         worktree: "/bar".into(),
       })
-      .unwrap();
-
-    runtime.state.composed_mut().text = TextEdit::new("baz");
-
-    runtime.state.submit(false);
-
-    assert_matches!(
-      requests.lock().unwrap().last(),
-      Some(Request::Create(NewThread { base: None, project, .. }))
-        if *project == other
-    );
+      .update(|s, _| {
+        s.composed_mut().text = TextEdit::new("baz");
+        s.submit(false);
+      })
+      .requests([Request::Create(NewThread {
+        base: None,
+        config: BTreeMap::new(),
+        draft: DraftKey::Hero,
+        harness: "claude-code".parse().unwrap(),
+        project,
+        prompt: Prompt {
+          attachments: Vec::new(),
+          text: "baz".into(),
+        },
+      })]);
   }
 
   #[test]
   fn branches_listed_again() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::hero);
 
-    scene::hero(&mut state);
+    let command = Command::Branches {
+      project: app.state().hero().unwrap(),
+    };
 
-    let requests = state::tests::recorded(&mut state);
-
-    let project = state.hero().unwrap();
-
-    state.poll(0.0, &mut Tx::default());
-
-    state.receive(
-      Message::Reply {
-        command: Command::Branches { project },
-        result: Err("foo".into()),
-      },
-      0,
-    );
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "branch");
-
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [
-        Request::Command(Command::Branches { project }),
-        Request::Command(Command::Branches { project }),
-      ],
-    );
+    app
+      .poll()
+      .requests([Request::Command(command.clone())])
+      .reply(command.clone(), Err("foo".into()))
+      .error("foo")
+      .press("branch")
+      .requests([Request::Command(command)]);
   }
 
   #[test]
