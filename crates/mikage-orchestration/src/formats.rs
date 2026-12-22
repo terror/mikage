@@ -286,7 +286,23 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       thread,
     },
     Event::WorktreeCommitPhase {
+      phase: CommitPhase::Generating,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
+      phase: CommitPhase::Committing,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
       phase: CommitPhase::Pushing,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
+      phase: CommitPhase::Describing,
+      thread,
+    },
+    Event::WorktreeCommitPhase {
+      phase: CommitPhase::Opening,
       thread,
     },
     Event::WorktreeCommitFailed {
