@@ -32,6 +32,7 @@ use {
     confirm::Confirm,
     connection::Connection,
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
+    destination::Destination,
     dialog::Dialog,
     diff_panel::DiffPanel,
     divider::Divider,
@@ -213,6 +214,7 @@ mod config_file;
 mod confirm;
 mod connection;
 mod demo;
+mod destination;
 mod dialog;
 mod diff_panel;
 mod divider;

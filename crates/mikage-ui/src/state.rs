@@ -316,9 +316,8 @@ impl State {
   }
 
   pub(crate) fn automation_project(&mut self, project: Option<ProjectId>) {
-    self.automation_draft.project = project;
-
-    self.automation_draft.scratch = project.is_none();
+    self.automation_draft.destination =
+      project.map_or(Destination::Scratch, Destination::Project);
 
     if project.is_none() && self.model.scratch().is_none() {
       self.request(Request::Scratch { select: false });
@@ -2019,16 +2018,11 @@ impl State {
 
   pub(crate) fn project(&self) -> Option<ProjectId> {
     match self.selection {
-      Selection::Automations => {
-        if self.automation_draft.scratch {
-          self.model.scratch()
-        } else {
-          self
-            .automation_draft
-            .project
-            .or_else(|| self.projects().first().copied())
-        }
-      }
+      Selection::Automations => match self.automation_draft.destination {
+        Destination::Latest => self.projects().first().copied(),
+        Destination::Project(project) => Some(project),
+        Destination::Scratch => self.model.scratch(),
+      },
       Selection::Inbox => self.projects().first().copied(),
       Selection::None | Selection::Project(_) => self.hero(),
       Selection::Thread(thread) => self
@@ -2461,8 +2455,8 @@ impl State {
       self.preferences.project_scope = None;
     }
 
-    if self.automation_draft.project == Some(project) {
-      self.automation_draft.project = None;
+    if self.automation_draft.destination == Destination::Project(project) {
+      self.automation_draft.destination = Destination::Latest;
     }
 
     if self.settings_project == Some(project) {
