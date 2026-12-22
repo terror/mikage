@@ -145,6 +145,10 @@ test = false
 name = "fake-agent"
 path = "tests/fake_agent.rs"
 
+[[example]]
+name = "fake-gh"
+path = "tests/fake_gh.rs"
+
 [[test]]
 name = "integration"
 path = "tests/integration.rs"

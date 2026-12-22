@@ -6,7 +6,7 @@ pub struct Orchestrator(Arc<Inner>);
 struct Inner {
   data: Utf8PathBuf,
   failed: watch::Sender<Option<Failure>>,
-  gh: Mutex<Utf8PathBuf>,
+  gh: Mutex<Gh>,
   harnesses: Arc<Harnesses>,
   log: Arc<Log>,
   monitor: Monitor,
@@ -392,10 +392,10 @@ impl Orchestrator {
 
     let remote = Repository::open(worktree).await?.remote().await?;
 
-    let program = self.0.gh.lock().unwrap().clone();
+    let gh = self.0.gh.lock().unwrap().clone();
 
     let github = GitHub {
-      program: &program,
+      gh: &gh,
       timeout: self.0.timing.network,
       worktree,
     };
@@ -1666,7 +1666,7 @@ impl Orchestrator {
     Ok(Self(Arc::new(Inner {
       data: data.into(),
       failed: watch::Sender::default(),
-      gh: Mutex::new("gh".into()),
+      gh: Mutex::new(Gh::program("gh")),
       harnesses: Arc::new(harnesses),
       log: log.clone(),
       monitor: Monitor::default(),
@@ -3397,8 +3397,8 @@ impl Orchestrator {
   }
 
   #[cfg(test)]
-  fn use_gh(&self, program: Utf8PathBuf) {
-    *self.0.gh.lock().unwrap() = program;
+  fn use_gh(&self, gh: Gh) {
+    *self.0.gh.lock().unwrap() = gh;
   }
 
   fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
@@ -9879,9 +9879,9 @@ mod tests {
       ..Timing::default()
     });
 
-    fixture.orchestrator.use_gh(
-      Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fake-gh.sh"),
-    );
+    fixture
+      .orchestrator
+      .use_gh(Gh::new(|_, _| Box::pin(std::future::pending())));
 
     let repository = Checkout::new(&fixture.repository);
 
@@ -9897,8 +9897,6 @@ mod tests {
     ] {
       repository.git(&["config", key, value]);
     }
-
-    repository.write(".git/gh-hang", "");
 
     let (thread, checkout) = open(&fixture, "foo").await;
 
@@ -9929,9 +9927,9 @@ mod tests {
   async fn pull_request() {
     let fixture = Fixture::default();
 
-    fixture.orchestrator.use_gh(
-      Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fake-gh.sh"),
-    );
+    let gh = Arc::new(Mutex::new(FakeGh::default()));
+
+    fixture.orchestrator.use_gh(FakeGh::gh(gh.clone()));
 
     let (local, _) = open(&fixture, "foo").await;
 
@@ -10010,7 +10008,7 @@ mod tests {
     );
 
     assert_eq!(
-      repository.read(".git/gh.log"),
+      gh.lock().unwrap().log.join("\n"),
       indoc::indoc! {"
         auth status --hostname github.com
         pr view --json number,state,title,url
@@ -10021,8 +10019,7 @@ mod tests {
         - +bar
         pr view --json number,state,title,url
         auth status --hostname github.com
-        pr view --json number,state,title,url
-      "},
+        pr view --json number,state,title,url"},
     );
 
     assert_eq!(
@@ -10037,9 +10034,7 @@ mod tests {
       ],
     );
 
-    let offline = repository.path().join(".git/gh-offline");
-
-    std::fs::write(&offline, "").unwrap();
+    gh.lock().unwrap().offline = true;
 
     assert_eq!(
       publish().await.commit,
@@ -10050,25 +10045,23 @@ mod tests {
       }),
     );
 
-    std::fs::remove_file(offline).unwrap();
-
     for (url, gh, expected) in [
       (
         "https://github.example.com/foo/bar",
-        "../../tests/fake-gh.sh",
+        FakeGh::gh(gh.clone()),
         "GitHub is not authenticated on this server. Sign in or configure \
          credentials using the `gh` tool on the server host to enable \
          change request features.",
       ),
       (
         "https://gitlab.com/foo/bar",
-        "../../tests/fake-gh.sh",
+        FakeGh::gh(gh.clone()),
         "Remote `origin` (`https://gitlab.com/foo/bar`) is not on GitHub. \
          No pull request was opened.",
       ),
       (
         "https://github.com/foo/bar",
-        "missing",
+        Gh::program("/foo"),
         "GitHub is not available on this server: Install the GitHub \
          command-line tool (`gh`) via https://cli.github.com/ or your \
          package manager (for example `brew install gh`).",
@@ -10076,9 +10069,7 @@ mod tests {
     ] {
       repository.git(&["remote", "set-url", "origin", url]);
 
-      fixture
-        .orchestrator
-        .use_gh(Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join(gh));
+      fixture.orchestrator.use_gh(gh);
 
       assert_eq!(
         publish().await.commit,

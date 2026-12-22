@@ -1,13 +1,13 @@
 use super::*;
 
 pub(crate) struct GitHub<'a> {
-  pub(crate) program: &'a Utf8Path,
+  pub(crate) gh: &'a Gh,
   pub(crate) timeout: Duration,
   pub(crate) worktree: &'a Utf8Path,
 }
 
 impl GitHub<'_> {
-  const FIELDS: &str = "number,state,title,url";
+  pub(crate) const FIELDS: &str = "number,state,title,url";
 
   pub(crate) async fn check(&self, remote: &str, url: &str) -> Result {
     let host = Self::host(url).context(error::GitHubRemote { remote, url })?;
@@ -106,22 +106,14 @@ impl GitHub<'_> {
   }
 
   async fn run(&self, args: &[&str]) -> Result<String> {
-    let output = tokio::time::timeout(
-      self.timeout,
-      tokio::process::Command::new(self.program)
-        .args(args)
-        .current_dir(self.worktree)
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
-        .env("NO_COLOR", "1")
-        .output_shared(),
-    )
-    .await
-    .ok()
-    .context(error::Timeout {
-      command: format!("gh {}", args[..2].join(" ")),
-      timeout: self.timeout,
-    })?;
+    let output =
+      tokio::time::timeout(self.timeout, self.gh.run(self.worktree, args))
+        .await
+        .ok()
+        .context(error::Timeout {
+          command: format!("gh {}", args[..2].join(" ")),
+          timeout: self.timeout,
+        })?;
 
     if let Err(error) = &output
       && error.kind() == io::ErrorKind::NotFound
