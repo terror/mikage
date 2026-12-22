@@ -46,7 +46,7 @@ impl Repository {
   ) -> Result {
     let reference = format!("refs/heads/{branch}");
 
-    let exists = Self::blocking(&self.root, move |repository, _| {
+    let exists = Self::blocking(&self.root, move |repository| {
       Ok(repository.try_find_reference(reference.as_str())?.is_some())
     })
     .await?;
@@ -78,7 +78,6 @@ impl Repository {
 
   fn blob(
     repository: &gix::Repository,
-    path: &Utf8Path,
     pipeline: &mut gix::filter::Pipeline,
     index: &gix::index::State,
     entry: &BString,
@@ -86,7 +85,7 @@ impl Repository {
   ) -> Result<Option<(EntryKind, ObjectId)>> {
     let file = repository
       .workdir_path(entry)
-      .context(error::RepositoryBare { path })?;
+      .context(error::RepositoryBare)?;
 
     let metadata = match std::fs::symlink_metadata(&file) {
       Err(error)
@@ -145,7 +144,7 @@ impl Repository {
 
   async fn blocking<T: Send + 'static>(
     path: &Utf8Path,
-    f: impl FnOnce(&gix::Repository, &Utf8Path) -> Result<T> + Send + 'static,
+    f: impl FnOnce(&gix::Repository) -> Result<T> + Send + 'static,
   ) -> Result<T> {
     let path = path.to_owned();
 
@@ -153,14 +152,14 @@ impl Repository {
       let repository = gix::open(path.as_std_path())
         .context(error::RepositoryOpen { path: &path })?;
 
-      f(&repository, &path).context(error::Repository { path })
+      f(&repository).context(error::Repository { path })
     })
     .await
     .context(error::RepositoryTask)?
   }
 
   pub(crate) async fn branch(path: &Utf8Path) -> Result<Option<String>> {
-    Self::blocking(path, |repository, _| {
+    Self::blocking(path, |repository| {
       Ok(
         repository
           .head_name()?
@@ -237,7 +236,7 @@ impl Repository {
   ) -> Result<Vec<FileChange>> {
     let (from, to) = (from.to_owned(), to.to_owned());
 
-    Self::blocking(path, move |repository, _| {
+    Self::blocking(path, move |repository| {
       Self::count(
         repository,
         &Self::peel(repository, &from)?,
@@ -253,8 +252,8 @@ impl Repository {
   ) -> Result<String> {
     let reference = reference.to_owned();
 
-    Self::blocking(path, move |repository, path| {
-      let (tree, _) = Self::tree(repository, path)?;
+    Self::blocking(path, move |repository| {
+      let (tree, _) = Self::tree(repository)?;
 
       let parent = repository.head_id()?.detach();
 
@@ -291,7 +290,7 @@ impl Repository {
   pub(crate) async fn clear_worktree(&self, path: &Utf8Path) -> Result {
     let target = path.to_owned();
 
-    let stale = Self::blocking(&self.root, move |repository, _| {
+    let stale = Self::blocking(&self.root, move |repository| {
       let resolve = |path: &Path| {
         path
           .parent()
@@ -500,7 +499,7 @@ impl Repository {
   pub(crate) async fn delete_refs(&self, prefix: &str) -> Result {
     let prefix = format!("{prefix}/");
 
-    Self::blocking(&self.root, move |repository, _| {
+    Self::blocking(&self.root, move |repository| {
       let references = repository.references()?;
 
       let edits = references
@@ -525,10 +524,8 @@ impl Repository {
   }
 
   pub(crate) async fn dirty(path: &Utf8Path) -> Result<bool> {
-    Self::blocking(path, |repository, _| {
-      Ok(!Self::status(repository)?.is_empty())
-    })
-    .await
+    Self::blocking(path, |repository| Ok(!Self::status(repository)?.is_empty()))
+      .await
   }
 
   pub(crate) async fn discover(path: &Utf8Path) -> Result<Self> {
@@ -538,7 +535,7 @@ impl Repository {
       let repository =
         gix::discover(&path).context(error::RepositoryOpen { path: &path })?;
 
-      Self::top(&repository, &path).context(error::Repository { path })
+      Self::top(&repository).context(error::Repository { path })
     })
     .await
     .context(error::RepositoryTask)?
@@ -579,7 +576,7 @@ impl Repository {
   }
 
   pub(crate) async fn head(path: &Utf8Path) -> Result<String> {
-    Self::blocking(path, |repository, _| Ok(repository.head_id()?.to_string()))
+    Self::blocking(path, |repository| Ok(repository.head_id()?.to_string()))
       .await
   }
 
@@ -855,7 +852,7 @@ impl Repository {
   }
 
   pub(crate) async fn remote(&self) -> Result<Option<String>> {
-    Self::blocking(&self.root, |repository, _| {
+    Self::blocking(&self.root, |repository| {
       let remotes = repository.remote_names();
 
       Ok(
@@ -882,7 +879,7 @@ impl Repository {
   pub(crate) async fn resolve(&self, base: &str) -> Result<String> {
     let revision = format!("{base}^{{commit}}");
 
-    Self::blocking(&self.root, move |repository, _| {
+    Self::blocking(&self.root, move |repository| {
       Ok(
         repository
           .rev_parse_single(revision.as_str())
@@ -916,8 +913,8 @@ impl Repository {
   ) -> Result<Snapshot> {
     let base = base.to_owned();
 
-    Self::blocking(path, move |repository, path| {
-      let (tree, dirty) = Self::tree(repository, path)?;
+    Self::blocking(path, move |repository| {
+      let (tree, dirty) = Self::tree(repository)?;
 
       let changes = Self::count(
         repository,
@@ -1009,7 +1006,9 @@ impl Repository {
   }
 
   async fn submodules(path: &Utf8Path) -> Result<Vec<Utf8PathBuf>> {
-    Self::blocking(path, |repository, path| {
+    let root = path.to_owned();
+
+    Self::blocking(path, move |repository| {
       let index = repository.index_or_empty()?;
 
       Ok(
@@ -1018,7 +1017,7 @@ impl Repository {
           .iter()
           .filter(|entry| entry.mode == gix::index::entry::Mode::COMMIT)
           .filter_map(|entry| str::from_utf8(entry.path(&index)).ok())
-          .map(|submodule| path.join(submodule))
+          .map(|submodule| root.join(submodule))
           .filter(|submodule| submodule.join(".git").exists())
           .collect(),
       )
@@ -1037,10 +1036,8 @@ impl Repository {
     ))
   }
 
-  fn top(repository: &gix::Repository, path: &Utf8Path) -> Result<Self> {
-    let root = repository
-      .workdir()
-      .context(error::RepositoryBare { path })?;
+  fn top(repository: &gix::Repository) -> Result<Self> {
+    let root = repository.workdir().context(error::RepositoryBare)?;
 
     let root = std::fs::canonicalize(root)
       .context(error::RepositoryRoot { path: root })?;
@@ -1050,10 +1047,7 @@ impl Repository {
     })
   }
 
-  fn tree(
-    repository: &gix::Repository,
-    path: &Utf8Path,
-  ) -> Result<(ObjectId, bool)> {
+  fn tree(repository: &gix::Repository) -> Result<(ObjectId, bool)> {
     let items = Self::status(repository)?;
 
     let (mut pipeline, index) = repository.filter_pipeline(None)?;
@@ -1113,7 +1107,6 @@ impl Repository {
               rela_path.clone(),
               Self::blob(
                 repository,
-                path,
                 &mut pipeline,
                 &index,
                 rela_path,
@@ -1130,7 +1123,6 @@ impl Repository {
               entry.rela_path.clone(),
               Self::blob(
                 repository,
-                path,
                 &mut pipeline,
                 &index,
                 &entry.rela_path,
