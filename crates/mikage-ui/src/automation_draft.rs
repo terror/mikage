@@ -5,8 +5,7 @@ static INSTRUCTIONS: LazyLock<String> =
 
 #[derive(Debug, Default)]
 pub(crate) struct AutomationDraft {
-  pub(crate) config: BTreeMap<String, String>,
-  pub(crate) harness: Option<HarnessName>,
+  pub(crate) choices: Choices,
   pub(crate) project: Option<ProjectId>,
   pub(crate) scratch: bool,
 }

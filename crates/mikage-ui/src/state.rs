@@ -20,8 +20,8 @@ pub(crate) struct State {
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
+  pub(crate) choices: Choices,
   pub(crate) cleanup_days: Option<TextEdit>,
-  pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Connection,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: Option<ThreadId>,
@@ -41,7 +41,6 @@ pub(crate) struct State {
   pub(crate) expanded: HashSet<String>,
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
-  pub(crate) harness: Option<HarnessName>,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) instance: Option<Instance>,
   pub(crate) launched: i64,
@@ -124,7 +123,7 @@ impl State {
   pub(crate) fn active(&self) -> HarnessName {
     self
       .locked()
-      .or(self.choices().0)
+      .or(self.choices().harness())
       .cloned()
       .unwrap_or_else(|| self.model.settings().harness(self.project()))
   }
@@ -423,27 +422,19 @@ impl State {
       .unwrap_or_default()
   }
 
-  fn choices(&self) -> (Option<&HarnessName>, &BTreeMap<String, String>) {
+  fn choices(&self) -> &Choices {
     if self.selection == Selection::Automations {
-      (
-        self.automation_draft.harness.as_ref(),
-        &self.automation_draft.config,
-      )
+      &self.automation_draft.choices
     } else {
-      (self.harness.as_ref(), &self.config)
+      &self.choices
     }
   }
 
-  fn choices_mut(
-    &mut self,
-  ) -> (&mut Option<HarnessName>, &mut BTreeMap<String, String>) {
+  fn choices_mut(&mut self) -> &mut Choices {
     if self.selection == Selection::Automations {
-      (
-        &mut self.automation_draft.harness,
-        &mut self.automation_draft.config,
-      )
+      &mut self.automation_draft.choices
     } else {
-      (&mut self.harness, &mut self.config)
+      &mut self.choices
     }
   }
 
@@ -499,9 +490,7 @@ impl State {
     value: String,
   ) {
     if self.locked().is_none() && self.active() != harness {
-      let (chosen, config) = self.choices_mut();
-      *chosen = Some(harness);
-      config.clear();
+      self.choices_mut().choose(harness);
     }
 
     self.configure(option, value);
@@ -672,7 +661,8 @@ impl State {
 
   pub(crate) fn configure(&mut self, option: String, value: String) {
     let Some(thread) = self.thread() else {
-      self.choices_mut().1.insert(option, value);
+      let harness = self.active();
+      self.choices_mut().configure(harness, option, value);
       return;
     };
 
@@ -694,9 +684,7 @@ impl State {
     let sent = self.run(Command::ConfigureSettings { changes });
 
     if sent && defaults {
-      let (harness, config) = self.choices_mut();
-      *harness = None;
-      config.clear();
+      *self.choices_mut() = Choices::default();
     }
 
     sent
@@ -1601,8 +1589,8 @@ impl State {
       branches: HashMap::new(),
       builtins: Vec::new(),
       checked: None,
+      choices: Choices::default(),
       cleanup_days: None,
-      config: BTreeMap::new(),
       connection: Connection::Pending,
       copied: None,
       cursor: None,
@@ -1627,7 +1615,6 @@ impl State {
       machine: None,
       modal: None,
       mode: Mode::Live,
-      harness: None,
       harnesses: Vec::new(),
       model: mikage_protocol::State::default(),
       narrow: false,
@@ -1772,9 +1759,12 @@ impl State {
     let config = if let Some((_, thread)) = thread {
       thread.config.clone()
     } else {
-      let mut config =
-        self.model.settings().config(self.project(), &self.active());
-      config.extend(self.choices().1.clone());
+      let harness = self.active();
+
+      let mut config = self.model.settings().config(self.project(), &harness);
+
+      config.extend(self.choices().config(&harness));
+
       config
     };
 
@@ -2984,7 +2974,7 @@ impl State {
 
         self.request(Request::Create(NewThread {
           base: self.base.clone(),
-          config: self.choices().1.clone(),
+          config: self.choices().config(&harness),
           draft: self.draft_key(),
           harness,
           project,
@@ -3505,16 +3495,16 @@ impl State {
       .chain(
         self
           .choices()
-          .1
-          .iter()
-          .filter(|(option, value)| saved.get(*option) != Some(*value))
+          .config(&harness)
+          .into_iter()
+          .filter(|(option, value)| saved.get(option) != Some(value))
           .map(|(option, value)| {
             (
               SettingKey::Option {
                 harness: harness.clone(),
-                option: option.clone(),
+                option,
               },
-              value.clone(),
+              value,
             )
           }),
       )
@@ -4208,10 +4198,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.composed().text.text, "");
 
-    assert_eq!(
-      (state.harness.clone(), state.config.clone()),
-      (None, BTreeMap::new())
-    );
+    assert_eq!(state.choices, Choices::default());
 
     state.automation_project(None);
 
@@ -4894,7 +4881,7 @@ pub(crate) mod tests {
         .collect::<Vec<&HarnessName>>(),
     );
 
-    state.harness = Some("baz".parse().unwrap());
+    state.choices.choose("baz".parse().unwrap());
 
     assert_eq!(
       state.listed(),
@@ -6271,7 +6258,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.catalog(&harness), [option("foo")]);
 
-    state.config.insert("bar".into(), "baz".into());
+    state.configure("bar".into(), "baz".into());
 
     let picker = Picker {
       rail: Rail::Harness(harness.clone()),
@@ -6426,6 +6413,22 @@ pub(crate) mod tests {
           value: Some(value.into()),
         }
       }),
+    );
+
+    let other = "other".parse::<HarnessName>().unwrap();
+
+    state
+      .model
+      .apply(&Event::SettingChanged {
+        key: SettingKey::Harness,
+        scope: Some(project).into(),
+        value: Some(other.to_string().into()),
+      })
+      .unwrap();
+
+    assert_eq!(
+      (state.active(), state.options().1),
+      (other, BTreeMap::new())
     );
   }
 }
