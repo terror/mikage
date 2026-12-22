@@ -129,7 +129,7 @@ impl Orchestrator {
       .unwrap_or_default()
   }
 
-  pub fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
+  fn archive_thread(&self, id: ThreadId, archived: bool) -> Result {
     self.log().append(if archived {
       Event::ThreadArchived { id }
     } else {
@@ -241,7 +241,11 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub async fn close_thread(&self, command: CommandId, id: ThreadId) -> Result {
+  pub(crate) async fn close_thread(
+    &self,
+    command: CommandId,
+    id: ThreadId,
+  ) -> Result {
     let thread = self.log().thread(id)?;
 
     self.cancel_queued(id)?;
@@ -291,7 +295,7 @@ impl Orchestrator {
     })
   }
 
-  pub fn commit_changes(
+  pub(crate) fn commit_changes(
     &self,
     command: CommandId,
     thread: ThreadId,
@@ -507,7 +511,7 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub fn create_automation(
+  fn create_automation(
     &self,
     command: CommandId,
     spec: AutomationSpec,
@@ -595,7 +599,7 @@ impl Orchestrator {
     })
   }
 
-  pub fn delegate(
+  fn delegate(
     &self,
     command: CommandId,
     delegation: Delegation,
@@ -697,15 +701,11 @@ impl Orchestrator {
     })
   }
 
-  pub fn delete_automation(&self, id: AutomationId) -> Result {
+  fn delete_automation(&self, id: AutomationId) -> Result {
     self.log().append(Event::AutomationDeleted { id })
   }
 
-  pub async fn delete_thread(
-    &self,
-    command: CommandId,
-    id: ThreadId,
-  ) -> Result {
+  async fn delete_thread(&self, command: CommandId, id: ThreadId) -> Result {
     let thread = self.log().thread(id)?;
 
     ensure! {
@@ -1105,7 +1105,7 @@ impl Orchestrator {
       .await;
   }
 
-  pub async fn end_session(&self, id: SessionId) -> Result {
+  pub(crate) async fn end_session(&self, id: SessionId) -> Result {
     ensure! {
       self.0.sessions.contains(id),
       error::SessionNotLive { id },
@@ -1411,7 +1411,7 @@ impl Orchestrator {
     }
   }
 
-  pub async fn fork_thread(
+  async fn fork_thread(
     &self,
     command: CommandId,
     thread: ThreadId,
@@ -1585,7 +1585,7 @@ impl Orchestrator {
     &self.0.log
   }
 
-  pub async fn message(
+  async fn message(
     &self,
     command: CommandId,
     from: ThreadId,
@@ -1667,7 +1667,7 @@ impl Orchestrator {
     Ok(orchestrator)
   }
 
-  pub fn open_automation(
+  fn open_automation(
     &self,
     command: CommandId,
     id: AutomationId,
@@ -1748,7 +1748,7 @@ impl Orchestrator {
     })
   }
 
-  pub fn pause_automation(&self, id: AutomationId, paused: bool) -> Result {
+  fn pause_automation(&self, id: AutomationId, paused: bool) -> Result {
     if paused {
       return self.log().append(Event::AutomationPaused { id });
     }
@@ -1819,7 +1819,7 @@ impl Orchestrator {
       .append(Event::WorktreeCommitPhase { phase, thread })
   }
 
-  pub fn pin_thread(&self, id: ThreadId, pinned: bool) -> Result {
+  fn pin_thread(&self, id: ThreadId, pinned: bool) -> Result {
     self.log().append(if pinned {
       Event::ThreadPinned { id }
     } else {
@@ -2056,7 +2056,7 @@ impl Orchestrator {
     }
   }
 
-  pub async fn remove_project(
+  async fn remove_project(
     &self,
     command: CommandId,
     id: ProjectId,
@@ -2118,14 +2118,18 @@ impl Orchestrator {
       .await
   }
 
-  pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
+  fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
     self.log().append(Event::ThreadRenamed {
       id,
       title: title.trim().into(),
     })
   }
 
-  pub fn reopen_thread(&self, command: CommandId, id: ThreadId) -> Result {
+  pub(crate) fn reopen_thread(
+    &self,
+    command: CommandId,
+    id: ThreadId,
+  ) -> Result {
     self
       .log()
       .commit(|state| Self::reopening(state, command, id))
@@ -2171,7 +2175,7 @@ impl Orchestrator {
     )
   }
 
-  pub async fn resolve(
+  async fn resolve(
     &self,
     id: ApprovalId,
     response: ApprovalResponse,
@@ -2261,7 +2265,7 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub fn resume(&self, command: CommandId, thread: ThreadId) -> Result {
+  pub(crate) fn resume(&self, command: CommandId, thread: ThreadId) -> Result {
     self
       .log()
       .commit(|state| Self::resumed(state, command, thread))
@@ -2294,7 +2298,7 @@ impl Orchestrator {
     )
   }
 
-  pub async fn rewind(
+  pub(crate) async fn rewind(
     &self,
     command: CommandId,
     run: RunId,
@@ -2347,7 +2351,7 @@ impl Orchestrator {
     }
   }
 
-  pub fn run_automation(
+  fn run_automation(
     &self,
     command: CommandId,
     id: AutomationId,
@@ -2488,11 +2492,7 @@ impl Orchestrator {
     }
   }
 
-  pub fn snooze_thread(
-    &self,
-    id: ThreadId,
-    until: Option<Timestamp>,
-  ) -> Result {
+  fn snooze_thread(&self, id: ThreadId, until: Option<Timestamp>) -> Result {
     self.log().append(match until {
       Some(until) => Event::ThreadSnoozed { id, until },
       None => Event::ThreadWoke { id },
@@ -2843,7 +2843,7 @@ impl Orchestrator {
     live.steer(active, turn).ok();
   }
 
-  pub async fn stop(&self, id: RunId) -> Result {
+  async fn stop(&self, id: RunId) -> Result {
     self.log().commit(|state| {
       let run = state.run(id)?;
 
@@ -3347,7 +3347,7 @@ impl Orchestrator {
     Ok(next)
   }
 
-  pub fn update_automation(
+  fn update_automation(
     &self,
     id: AutomationId,
     spec: AutomationSpec,
@@ -3374,7 +3374,7 @@ impl Orchestrator {
     *self.0.gh.lock().unwrap() = program;
   }
 
-  pub fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
+  fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
     if self.log().thread(thread)?.viewed == Some(run) {
       return Ok(());
     }
