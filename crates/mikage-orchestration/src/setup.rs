@@ -14,7 +14,7 @@ impl Setup {
 
   #[must_use]
   pub fn open(self) -> Fixture {
-    Fixture::serve(Acp, self.harnesses, self.timing, self.tools)
+    Fixture::serve(Acp::default(), self.harnesses, self.timing, self.tools)
   }
 
   pub fn timing(self, timing: Timing) -> Self {

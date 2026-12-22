@@ -541,7 +541,7 @@ mod tests {
     let harnesses = Harnesses::load(
       data,
       Vec::new(),
-      Acp,
+      Acp::default(),
       Arc::new(Log::open(&data.join("foo")).unwrap()),
     )
     .unwrap();

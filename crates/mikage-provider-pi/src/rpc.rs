@@ -3,7 +3,7 @@ use super::*;
 pub(crate) struct Rpc {
   pending: Pending<Waiter>,
   process: tokio::sync::Mutex<Process>,
-  stdin: tokio::sync::Mutex<ChildStdin>,
+  stdin: tokio::sync::Mutex<Writer>,
 }
 
 impl Rpc {
@@ -12,7 +12,7 @@ impl Rpc {
   }
 
   async fn read(
-    stdout: ChildStdout,
+    stdout: Reader,
     pending: Pending<Waiter>,
     records: mpsc::UnboundedSender<Record>,
   ) {

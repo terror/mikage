@@ -19,8 +19,8 @@ use {
   mikage_provider::{
     Ask, BoxError, BoxFuture, Content, Controls, Driver, Generation, Harness,
     Instructions, Mcp, OpenSession, Opened, Pending, Process, ProviderEvent,
-    Requests, Resume, Session, TextCommand, Turn, TurnInput, TurnOutcome,
-    Turns, Worker, command_line,
+    Requests, Resume, Session, Spawner, Stderr, TextCommand, Turn, TurnInput,
+    TurnOutcome, Turns, Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -34,7 +34,7 @@ use {
     fs::{self, File},
     future, io, mem,
     pin::Pin,
-    process::{ExitStatus, Stdio},
+    process::ExitStatus,
     string::FromUtf8Error,
     sync::{Arc, Mutex},
     time::Duration,
@@ -68,7 +68,7 @@ mod connection;
 mod damaged;
 mod envelope;
 mod error;
-#[cfg(feature = "fake")]
+#[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod inbox;
 mod incoming;

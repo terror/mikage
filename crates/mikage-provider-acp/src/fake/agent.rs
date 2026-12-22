@@ -490,6 +490,8 @@ impl Agent {
 
       stderr.write_all(format!("{log}\n").as_bytes()).await?;
 
+      stderr.flush().await?;
+
       match envelope {
         Envelope {
           id: Some(id),

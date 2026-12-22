@@ -65,8 +65,9 @@ The fake ACP agent is the `fake` module of `mikage-provider-acp`, built only
 with that crate's `fake` feature. `tests/fake_agent.rs` makes it a program, the
 example `fake-agent`, which the e2e and UI layers point harnesses at. `cargo
 nextest run --workspace` and `-p mikage` build it; `cargo build --example
-fake-agent` builds it alone. `Fixture` and the ACP adapter tests still run the
-older script `tests/fake-agent.sh` with `sh -c`. It answers `initialize`,
+fake-agent` builds it alone. The ACP adapter tests run it as a task in the test's
+process, over in-memory pipes (`Fake::acp`). `Fixture` still runs the older
+script `tests/fake-agent.sh` with `sh -c`. It answers `initialize`,
 `session/new` (reporting a `select` option `foo` with values `foo` and `baz`),
 `session/load` (replaying a message `history` and the slash command `foo`),
 `session/set_config_option` and `session/cancel`, and logs each method it
@@ -476,8 +477,8 @@ Coverage:
   (a paused run's turn does not start)
 - `crates/mikage-storage/src/store.rs::reopen`
 - `tests/restart.rs::orphans` (`SIGKILL` mid-run leaves no agent process)
-- `crates/mikage-provider/src/process.rs::group`
-- `crates/mikage-provider/src/process.rs::kill` (a process may clean up; one
+- `crates/mikage-provider/src/child_process.rs::group`
+- `crates/mikage-provider/src/child_process.rs::kill` (a process may clean up; one
   that ignores `SIGTERM` is killed)
 - `crates/mikage-provider/src/process_group.rs::drop`
 

@@ -16,20 +16,23 @@ use {
     io::{self, Read, Seek},
     mem,
     pin::Pin,
-    process::{Output, Stdio},
+    process::{ExitStatus, Output, Stdio},
     str::FromStr,
     sync::{Arc, Mutex, PoisonError, RwLock},
     time::Duration,
   },
   tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    process::{Child, Command},
     sync::{mpsc, oneshot},
     task::JoinHandle,
   },
 };
 
-use self::{process_group::ProcessGroup, waiting::Waiting};
+use self::{
+  child_process::ChildProcess, process_group::ProcessGroup, running::Running,
+  waiting::Waiting,
+};
 
 #[cfg(feature = "conformance")]
 pub use self::{conformance::conformance, exchange::Exchange};
@@ -40,14 +43,15 @@ pub use self::{
   generation::Generation, harness::Harness, instructions::Instructions,
   mcp::Mcp, open_session::OpenSession, opened::Opened, pending::Pending,
   process::Process, provider_event::ProviderEvent, requests::Requests,
-  resume::Resume, session::Session, spawn_ext::SpawnExt,
-  text_command::TextCommand, turn::Turn, turn_input::TurnInput,
+  resume::Resume, session::Session, spawn_ext::SpawnExt, spawner::Spawner,
+  stderr::Stderr, text_command::TextCommand, turn::Turn, turn_input::TurnInput,
   turn_outcome::TurnOutcome, turns::Turns, version::Version,
   version_error::VersionError, version_range::VersionRange, versions::Versions,
   worker::Worker,
 };
 
 mod ask;
+mod child_process;
 mod command_line;
 #[cfg(feature = "conformance")]
 mod conformance;
@@ -62,6 +66,8 @@ mod generation;
 mod harness;
 mod instructions;
 mod mcp;
+#[cfg(feature = "conformance")]
+mod memory;
 mod open_session;
 mod opened;
 mod pending;
@@ -70,8 +76,11 @@ mod process_group;
 mod provider_event;
 mod requests;
 mod resume;
+mod running;
 mod session;
 mod spawn_ext;
+mod spawner;
+mod stderr;
 mod text_command;
 mod turn;
 mod turn_input;
@@ -88,4 +97,8 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
+
 pub type Result<T = (), E = Error> = std::result::Result<T, E>;
+
+pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
