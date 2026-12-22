@@ -269,7 +269,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
         return true;
       }
       Key::Escape => {
-        s.cancel_rename();
+        s.renaming = None;
         return true;
       }
       _ => {}

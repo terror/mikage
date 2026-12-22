@@ -124,7 +124,9 @@ fn now(s: &State, theme: &Theme, now: i64) -> El {
   .build(theme);
 
   let button = if on && !running {
-    button.on_press(|s: &mut State| s.cleanup())
+    button.on_press(|s: &mut State| {
+      s.run(Command::Cleanup);
+    })
   } else {
     button.opacity(0.4)
   };

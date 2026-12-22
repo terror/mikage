@@ -160,7 +160,9 @@ pub(crate) fn drawer(
         drag.data = height;
       }
 
-      s.resize_drawer((drag.data - drag.dy).clamp(Drawer::MIN_HEIGHT, max));
+      if let Some(drawer) = s.drawer_mut() {
+        drawer.height = (drag.data - drag.dy).clamp(Drawer::MIN_HEIGHT, max);
+      }
     });
 
   let probe = text("0".repeat(PROBE))
@@ -424,13 +426,19 @@ fn menu(s: &mut State, id: u32, press: PointerPress, tx: &mut Tx) {
       .item(PopupItem::new("clear", "Clear")),
     press,
     move |s: &mut State, picked, tx| match picked {
-      Some("clear") => s.clear_terminal(id),
+      Some("clear") => {
+        if let Some(terminal) = s.terminal_mut(id) {
+          terminal.clear();
+        }
+      }
       Some("copy") => {
         s.copy_terminal(id, tx);
       }
       Some("paste") => {
         tx.read_clipboard(move |s: &mut State, content, _| {
-          s.paste_terminal(id, content.text());
+          if let Some(terminal) = s.terminal_mut(id) {
+            terminal.paste(content.text());
+          }
         });
       }
       _ => {}
@@ -479,7 +487,8 @@ fn pane(theme: &Theme, terminal: &Terminal, focused: bool) -> El {
       menu(s, id, press, tx);
     })
     .on_key(move |s: &mut State, event: &KeyEvent, _: &mut Tx| {
-      s.input(id, event)
+      s.terminal_mut(id)
+        .is_some_and(|terminal| terminal.key(event))
     })
     .on_focus_change(move |s: &mut State, focused: bool, _: &mut Tx| {
       s.focus_terminal(id, focused);

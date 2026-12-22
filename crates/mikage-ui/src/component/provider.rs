@@ -285,7 +285,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
           .size(ButtonSize::Sm)
           .variant(ButtonVariant::Quiet)
           .build(theme)
-          .on_press(|s: &mut State| s.discard_instance()),
+          .on_press(|s: &mut State| s.instance = None),
       )
       .child(
         Button::new("instance-save", "Save")
