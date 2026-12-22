@@ -37,4 +37,12 @@ impl Undo {
       Self::Unpinned(_) => "Unpinned,",
     }
   }
+
+  pub(crate) fn thread(self) -> ThreadId {
+    match self {
+      Self::Archived(thread)
+      | Self::Snoozed { thread, .. }
+      | Self::Unpinned(thread) => thread,
+    }
+  }
 }

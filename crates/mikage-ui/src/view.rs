@@ -1963,11 +1963,44 @@ mod tests {
 
     assert!(runtime.state.popover.is_none());
 
-    runtime.state.compose_commit(Publish::Push);
+    let mut state = runtime.state;
 
-    runtime.state.submit_commit();
+    state.compose_commit(Publish::Push);
 
-    assert!(runtime.state.popover.is_none());
+    if let Some(Popover::Commit { message, .. }) = &mut state.popover {
+      *message = TextEdit::new("foo");
+    }
+
+    let message = |state: &State| match &state.popover {
+      Some(Popover::Commit { message, .. }) => Some(message.text.clone()),
+      Some(Popover::Permissions | Popover::Picker(_)) | None => None,
+    };
+
+    state.submit_commit();
+
+    assert_eq!(message(&state), Some("foo".into()));
+
+    let requests = state::tests::recorded(&mut state);
+
+    state.submit_commit();
+
+    assert_eq!(message(&state), None);
+
+    let Some(Request::Command(command)) = requests.lock().unwrap().pop() else {
+      panic!("expected a command");
+    };
+
+    state.receive(
+      Message::Reply {
+        command,
+        result: Err("bar".into()),
+      },
+      0,
+    );
+
+    assert_eq!(message(&state), Some("foo".into()));
+
+    assert_eq!(state.error.as_deref(), Some("bar"));
   }
 
   #[test]

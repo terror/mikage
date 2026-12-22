@@ -243,10 +243,11 @@ impl State {
 
         match changes {
           Ok(changes) => {
-            self.provider = Some(template.name);
-            self.instance = None;
-            self.dialog = None;
-            self.configure_settings(changes);
+            if self.configure_settings(changes) {
+              self.provider = Some(template.name);
+              self.instance = None;
+              self.dialog = None;
+            }
           }
           Err(error) => {
             if let Some(Dialog::AddProvider(adding)) = &mut self.dialog {
@@ -656,13 +657,15 @@ impl State {
       return;
     };
 
-    self.popover = None;
-
-    self.run(Command::Commit {
+    let sent = self.run(Command::Commit {
       message,
       publish,
       thread,
     });
+
+    if sent {
+      self.popover = None;
+    }
   }
 
   pub(crate) fn commit_rename(&mut self) {
@@ -806,16 +809,20 @@ impl State {
   pub(crate) fn configure_settings(
     &mut self,
     changes: Vec<mikage_protocol::Change>,
-  ) {
+  ) -> bool {
     let defaults = changes.iter().any(|change| {
       matches!(change.key, SettingKey::Harness | SettingKey::Option { .. })
     });
 
-    if self.run(Command::ConfigureSettings { changes }) && defaults {
+    let sent = self.run(Command::ConfigureSettings { changes });
+
+    if sent && defaults {
       let (harness, config) = self.choices_mut();
       *harness = None;
       config.clear();
     }
+
+    sent
   }
 
   pub(crate) fn confirm(&mut self, confirm: Confirm, tx: &mut Tx) {
@@ -2481,8 +2488,31 @@ impl State {
 
   fn refused(&mut self, command: Command, error: String) {
     match command {
+      Command::ArchiveThread { thread, .. }
+      | Command::PinThread { thread, .. }
+      | Command::SnoozeThread { thread, .. } => {
+        self.undo = self.undo.filter(|(undo, _)| undo.thread() != thread);
+        self.error = Some(error);
+      }
       Command::Cancel { run } | Command::Stop { run } => {
         self.stopping.remove(&run);
+        self.error = Some(error);
+      }
+      Command::Commit {
+        message,
+        publish,
+        thread,
+      } => {
+        if let Some(message) = message
+          && self.thread() == Some(thread)
+          && self.popover.is_none()
+        {
+          self.popover = Some(Popover::Commit {
+            message: TextEdit::new(message),
+            publish,
+          });
+        }
+
         self.error = Some(error);
       }
       Command::Diff { options, thread } => {
@@ -2529,11 +2559,9 @@ impl State {
 
         self.unsent(DraftKey::Thread(thread), prompt, &error);
       }
-      Command::ArchiveThread { .. }
-      | Command::Branches { .. }
+      Command::Branches { .. }
       | Command::Cleanup
       | Command::CloseThread { .. }
-      | Command::Commit { .. }
       | Command::Configure { .. }
       | Command::ConfigureSettings { .. }
       | Command::CreateAutomation { .. }
@@ -2548,7 +2576,6 @@ impl State {
       | Command::OpenProject { .. }
       | Command::OpenScratch
       | Command::PauseAutomation { .. }
-      | Command::PinThread { .. }
       | Command::Probe { .. }
       | Command::RemoveProject { .. }
       | Command::RenameThread { .. }
@@ -2558,7 +2585,6 @@ impl State {
       | Command::Rewind { .. }
       | Command::RunAutomation { .. }
       | Command::SignIn { .. }
-      | Command::SnoozeThread { .. }
       | Command::UpdateAutomation { .. }
       | Command::ViewThread { .. } => self.error = Some(error),
     }
@@ -2974,12 +3000,14 @@ impl State {
       Ok(changes) => {
         instance.error = None;
 
-        for variable in &mut instance.variables {
-          variable.hidden = SecretInput::empty();
+        if changes.is_empty() || !self.configure_settings(changes) {
+          return;
         }
 
-        if !changes.is_empty() {
-          self.configure_settings(changes);
+        if let Some(instance) = &mut self.instance {
+          for variable in &mut instance.variables {
+            variable.hidden = SecretInput::empty();
+          }
         }
       }
       Err(error) => instance.error = Some(error),
@@ -4723,6 +4751,19 @@ pub(crate) mod tests {
 
     assert!(!state.undo(at + Undo::DURATION));
 
+    state.receive(
+      Message::Reply {
+        command: Command::SnoozeThread {
+          thread: first,
+          until: Some(Timestamp::from(1)),
+        },
+        result: Err("foo".into()),
+      },
+      0,
+    );
+
+    assert_eq!(state.undo, None);
+
     assert_eq!(
       *requests.lock().unwrap(),
       [
@@ -5131,6 +5172,14 @@ pub(crate) mod tests {
     adding.id = TextEdit::new("bar");
 
     state.add_next();
+
+    let live = mem::replace(&mut state.connection, Connection::Unreachable);
+
+    state.add_next();
+
+    assert_eq!(state.adding_mut().id.text, "bar");
+
+    state.connection = live;
 
     state.add_next();
 
