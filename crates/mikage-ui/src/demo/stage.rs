@@ -287,6 +287,17 @@ impl Stage {
     self.promote(thread, now)
   }
 
+  pub(crate) fn flush(&mut self, run: RunId, now: i64) {
+    let items = self
+      .streams
+      .get(&run)
+      .map_or_default(|transcript| transcript.items().to_vec());
+
+    for (index, item) in items.into_iter().enumerate() {
+      self.emit(Event::ItemUpdated { index, item, run }, now);
+    }
+  }
+
   fn fork(
     &mut self,
     run: Option<RunId>,
@@ -1046,6 +1057,8 @@ impl Stage {
     match beat {
       Beat::Ask(title) => {
         let session = self.model.runs().get(&run)?.session?;
+
+        self.flush(run, now);
 
         self.emit(
           Event::ApprovalRequested {

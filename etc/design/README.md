@@ -959,10 +959,15 @@ top corners `radius-xl`, overlapping the card by 17):
 - The composer stays: its placeholder reads "Choose an option above", or "Type your answer"
   for a text question, which the composer answers; a primary sm "Submit" sits left of the
   send button, which stays Stop while the run works.
-- In the transcript the run shows a 24 work row with a speech-bubble glyph: "Input requested"
-  while it waits; answered, the question in `ink.secondary` and the answer in `ink` on one
-  row, placed after the items the run had when it asked, and above the reply when the run
-  folds.
+- In the transcript the run ends in a 24 work row with a speech-bubble glyph, "Input
+  requested", while it waits; its receipt has the question in `ink.secondary` and the answer
+  in `ink` on one row.
+
+**Receipts.** A settled approval becomes a work row (9.6) among the run's steps, after the
+items the run had when it asked: the speech-bubble glyph, then "Allowed once", "Always
+allowed", "Declined", "Always declined" or "Expired", " · " and the command, or the agent's
+title for anything else, all in `ink.secondary`. It opens on the rail to a well with the whole
+request.
 
 ### 9.12 Buttons
 

@@ -108,69 +108,6 @@ pub(crate) fn approval(
     )
 }
 
-pub(crate) fn asked(
-  theme: &Theme,
-  id: ApprovalId,
-  approval: &Approval,
-) -> Option<El> {
-  let p = theme.palette;
-
-  let answer = match &approval.state {
-    ApprovalState::Expired { .. }
-    | ApprovalState::Resolved {
-      response: ApprovalResponse::Declined,
-    } => return None,
-    ApprovalState::Pending => None,
-    ApprovalState::Resolved {
-      response: ApprovalResponse::Answered { text },
-    } => Some(text.clone()),
-    ApprovalState::Resolved {
-      response: ApprovalResponse::Selected { option },
-    } => Some(
-      approval
-        .options
-        .iter()
-        .find(|candidate| candidate.id == *option)
-        .map_or_else(|| option.clone(), |candidate| candidate.name.clone()),
-    ),
-  };
-
-  let row = row()
-    .key(format!("approval-{id}/asked"))
-    .matched(format!("approval-{id}/asked"))
-    .matched_crop()
-    .w_full()
-    .h(work::ROW)
-    .gap(space::SPACE_2)
-    .center_y()
-    .child(icon(&glyph::MESSAGE, 14.0).color(p.ink_tertiary));
-
-  Some(match answer {
-    None => row.child(
-      text("Input requested")
-        .font(typography::UI)
-        .color(p.ink_secondary),
-    ),
-    Some(answer) => row
-      .child(
-        text(line::flatten(&approval.title))
-          .font(typography::UI)
-          .color(p.ink_secondary)
-          .truncate_fade()
-          .shrink()
-          .min_w(0.0),
-      )
-      .child(
-        text(line::flatten(&answer))
-          .font(typography::UI)
-          .color(p.ink)
-          .truncate_fade()
-          .shrink()
-          .min_w(0.0),
-      ),
-  })
-}
-
 fn heading(approval: &Approval) -> String {
   match approval.detail.kind {
     ToolKind::Delete | ToolKind::Edit | ToolKind::Move => {
@@ -351,6 +288,27 @@ pub(crate) fn question(
     .children(body)
 }
 
+pub(crate) fn requested(theme: &Theme, id: ApprovalId) -> El {
+  let p = theme.palette;
+
+  let key = format!("approval-{id}/asked");
+
+  row()
+    .key(key.clone())
+    .matched(key)
+    .matched_crop()
+    .w_full()
+    .h(work::ROW)
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .child(work::lane(&glyph::MESSAGE, p.ink_tertiary))
+    .child(
+      text("Input requested")
+        .font(typography::BODY)
+        .color(p.ink_secondary),
+    )
+}
+
 fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
   let p = theme.palette;
 
@@ -379,7 +337,7 @@ fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
     )
 }
 
-fn subject(s: &State, approval: &Approval) -> Option<String> {
+pub(crate) fn subject(s: &State, approval: &Approval) -> Option<String> {
   let detail = &approval.detail;
 
   let thread = s

@@ -44,6 +44,7 @@ pub(crate) mod picker;
 pub(crate) mod plan;
 pub(crate) mod provider;
 pub(crate) mod providers;
+pub(crate) mod receipt;
 pub(crate) mod rewind;
 pub(crate) mod selectable;
 pub(crate) mod send_state;

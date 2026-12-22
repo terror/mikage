@@ -19,12 +19,23 @@ impl<'a> Part<'a> {
   fn flush(
     parts: &mut Vec<Self>,
     group: &mut Vec<(usize, &'a Item)>,
+    receipts: &mut Peekable<vec::IntoIter<Receipt>>,
+    until: usize,
     live: Option<usize>,
   ) {
-    if let Some(&(first, _)) = group.first() {
+    let receipts =
+      iter::from_fn(|| receipts.next_if(|receipt| receipt.index <= until))
+        .collect::<Vec<Receipt>>();
+
+    let first = group
+      .first()
+      .map(|(index, _)| *index)
+      .or_else(|| receipts.first().map(|receipt| receipt.index));
+
+    if let Some(first) = first {
       parts.push(Self::Steps {
         first,
-        steps: Step::plan(group, live),
+        steps: Step::plan(group, receipts, live),
       });
 
       group.clear();
@@ -33,12 +44,15 @@ impl<'a> Part<'a> {
 
   pub(crate) fn split(
     items: &[(usize, &'a Item)],
+    receipts: Vec<Receipt>,
     groups: &[Range<usize>],
     live: Option<usize>,
   ) -> Vec<Self> {
     let mut parts = Vec::new();
 
     let mut group = Vec::new();
+
+    let mut receipts = receipts.into_iter().peekable();
 
     for &(index, item) in items {
       let part = match item {
@@ -52,7 +66,7 @@ impl<'a> Part<'a> {
           });
 
           if !joined {
-            Self::flush(&mut parts, &mut group, live);
+            Self::flush(&mut parts, &mut group, &mut receipts, index - 1, live);
           }
 
           group.push((index, item));
@@ -61,12 +75,12 @@ impl<'a> Part<'a> {
         }
       };
 
-      Self::flush(&mut parts, &mut group, live);
+      Self::flush(&mut parts, &mut group, &mut receipts, index, live);
 
       parts.push(part);
     }
 
-    Self::flush(&mut parts, &mut group, live);
+    Self::flush(&mut parts, &mut group, &mut receipts, usize::MAX, live);
 
     parts
   }
@@ -78,6 +92,49 @@ mod tests {
 
   #[test]
   fn split() {
+    #[track_caller]
+    fn case(
+      items: &[(usize, &Item)],
+      groups: &[Range<usize>],
+      receipts: &[usize],
+      expected: &[(usize, &str)],
+    ) {
+      let receipts = receipts
+        .iter()
+        .map(|index| Receipt {
+          answer: None,
+          index: *index,
+          key: String::new(),
+          label: String::new(),
+          prompt: String::new(),
+        })
+        .collect();
+
+      assert_eq!(
+        Part::split(items, receipts, groups, None)
+          .iter()
+          .map(|part| match part {
+            Part::Message { index, .. } => (*index, "message".to_owned()),
+            Part::Plan { index, .. } => (*index, "plan".to_owned()),
+            Part::Steps { first, steps } => (
+              *first,
+              Step::flatten(steps.clone())
+                .iter()
+                .map(|step| match step {
+                  Step::Receipt(_) => 'r',
+                  _ => 't',
+                })
+                .collect::<String>(),
+            ),
+          })
+          .collect::<Vec<(usize, String)>>(),
+        expected
+          .iter()
+          .map(|(index, part)| (*index, (*part).to_owned()))
+          .collect::<Vec<(usize, String)>>(),
+      );
+    }
+
     let tool = Item::ToolCall {
       detail: ToolDetail::default(),
       id: "foo".into(),
@@ -85,21 +142,43 @@ mod tests {
       title: "bar".into(),
     };
 
-    let items = [tool.clone(), Item::Message { text: "foo".into() }, tool];
+    let message = Item::Message { text: "foo".into() };
 
-    assert_eq!(
-      Part::split(
-        &[(0, &items[0]), (2, &items[2])],
-        &Transcript::from(items.to_vec()).groups(),
-        None,
-      )
-      .iter()
-      .filter_map(|part| match part {
-        Part::Steps { first, .. } => Some(*first),
-        Part::Message { .. } | Part::Plan { .. } => None,
-      })
-      .collect::<Vec<usize>>(),
-      [0, 2],
+    let items = [
+      tool.clone(),
+      message.clone(),
+      tool.clone(),
+      tool,
+      message.clone(),
+      message,
+    ];
+
+    let groups = Transcript::from(items.to_vec()).groups();
+
+    let all = items.iter().enumerate().collect::<Vec<(usize, &Item)>>();
+
+    let folded = [all[0], all[2], all[3]];
+
+    case(&folded, &groups, &[], &[(0, "t"), (2, "tt")]);
+    case(
+      &folded,
+      &groups,
+      &[0, 1, 2, 3, 4],
+      &[(0, "rtr"), (2, "rtrtr")],
+    );
+    case(
+      &all,
+      &groups,
+      &[1, 2, 5, 6],
+      &[
+        (0, "tr"),
+        (1, "message"),
+        (2, "rtt"),
+        (4, "message"),
+        (5, "r"),
+        (5, "message"),
+        (6, "r"),
+      ],
     );
   }
 }

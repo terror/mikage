@@ -421,9 +421,9 @@ Features:
 - [Inline approval card](parity.md#approvals) with the command, paths or diff being
   approved; [Resolved approval rows](parity.md#approvals) and
   [Answered question row](parity.md#questions-user-input-requests). Done but for
-  diffs, the cwd and resolved approval rows (`--scene approval`, `--scene
+  diffs and the cwd (`--scene approval`, `--scene receipts`, `--scene
   question-answered`): the card sits in the transcript with the command or paths
-  ACP sends, and answered questions collapse to one row.
+  ACP sends, and settled approvals and questions collapse to one row.
 - [Question panel](parity.md#questions-user-input-requests) options and [Question keyboard paths](parity.md#questions-user-input-requests).
   Done (`--scene question`): radio rows with ⌥N docked above the composer.
 - [Virtualized timeline](parity.md#layout-and-timeline-structure), [Paged history](parity.md#layout-and-timeline-structure) and

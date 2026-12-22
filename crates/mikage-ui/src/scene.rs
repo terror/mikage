@@ -153,6 +153,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("queued", |s| detached(s, queued)),
   ("reading", |s| detached(s, reading)),
   ("readme", |s| detached(s, readme)),
+  ("receipts", |s| detached(s, receipts)),
   ("remove-confirm", |s| detached(s, remove_confirm)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
@@ -441,14 +442,6 @@ fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
       response: ApprovalResponse::Declined,
     },
   );
-
-  let (run, _) = s.model.session_run(session).unwrap();
-
-  let items = s.streams[&run].items().to_vec();
-
-  for (index, item) in items.into_iter().enumerate() {
-    apply(s, &Event::ItemUpdated { index, item, run });
-  }
 
   apply(
     s,
@@ -1643,6 +1636,143 @@ pub(crate) fn threads(s: &mut State) {
   s.modal = Some(Modal::Settings(Pane::Threads));
 }
 
+pub(crate) fn receipts(s: &mut State) {
+  demo(s);
+
+  let thread = titled(s, "Write release notes");
+
+  let session = session(s, thread);
+
+  s.select(Selection::Thread(thread));
+
+  let run = Turn::new(
+    session,
+    "Clear the stale build, add the date to the notes, then publish them.",
+    3 * MINUTE,
+  )
+  .play(s, unix_ms());
+
+  let selected = |option: &str| {
+    Some(ApprovalResponse::Selected {
+      option: option.into(),
+    })
+  };
+
+  let command =
+    |command: &str| (ToolKind::Execute, json!({"command": command}));
+
+  let steps = [
+    (
+      tool(ToolCallStatus::Completed, "Run cargo test"),
+      "Clear the stale build",
+      command("rm -rf target/debug"),
+      demo::script::approvals(),
+      selected("allow"),
+    ),
+    (
+      tool(ToolCallStatus::Completed, "Read NOTES.md"),
+      "Edit NOTES.md",
+      (ToolKind::Edit, json!({"file_path": "NOTES.md"})),
+      demo::script::approvals(),
+      selected("always"),
+    ),
+    (
+      tool(ToolCallStatus::Completed, "Edit NOTES.md"),
+      "Which date should the notes carry?",
+      (ToolKind::Other, json!({})),
+      ["Today", "The day of the tag"]
+        .into_iter()
+        .map(|name| ApprovalOption {
+          id: name.into(),
+          kind: ApprovalOptionKind::Other,
+          name: name.into(),
+        })
+        .collect(),
+      selected("The day of the tag"),
+    ),
+    (
+      tool(ToolCallStatus::Completed, "Run git tag"),
+      "Publish the tag",
+      command("git push --force origin v0.1.0"),
+      demo::script::approvals(),
+      selected(demo::script::REJECT),
+    ),
+    (
+      tool(ToolCallStatus::Completed, "Run gh release list"),
+      "Publish the notes",
+      command("gh release create v0.1.0 --notes-file NOTES.md"),
+      demo::script::approvals(),
+      None,
+    ),
+  ];
+
+  let mut items = Vec::new();
+
+  for (item, title, (kind, input), options, response) in steps {
+    apply(
+      s,
+      &Event::ItemUpdated {
+        index: items.len(),
+        item: item.clone(),
+        run,
+      },
+    );
+
+    items.push(item);
+
+    let id = ApprovalId::generate();
+
+    apply(
+      s,
+      &Event::ApprovalRequested {
+        detail: ToolDetail {
+          input: Some(input.to_string()),
+          kind,
+          ..ToolDetail::default()
+        },
+        id,
+        input: false,
+        options,
+        session,
+        title: title.into(),
+      },
+    );
+
+    if let Some(response) = response {
+      apply(s, &Event::ApprovalResolved { id, response });
+    }
+
+    if items.len() == 1 {
+      s.expanded.insert(format!("approval-{id}/asked"));
+    }
+  }
+
+  items.push(message(
+    "The notes carry the tag's date. I left the tag and the release for you.",
+  ));
+
+  apply(
+    s,
+    &Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::EndTurn,
+      transcript: items.into(),
+    },
+  );
+
+  s.timings.insert(
+    run,
+    Timing {
+      ended: Some(unix_ms() - 2 * MINUTE),
+      started: unix_ms() - 3 * MINUTE,
+    },
+  );
+
+  s.expanded.insert(format!("run-{run}/fold"));
+
+  s.expanded.insert(format!("run-{run}/group-0"));
+}
+
 pub(crate) fn stress(s: &mut State) {
   stress_thread(s);
 }
@@ -2633,6 +2763,31 @@ fn populate(s: &mut State) -> Demo {
   )
   .play(s, now);
 
+  let items = vec![
+    thought("The test sleeps 100ms and hopes the listener is bound."),
+    tool(
+      ToolCallStatus::Completed,
+      "Read crates/mikage-server/tests/reconnect.rs",
+    ),
+    tool(
+      ToolCallStatus::Completed,
+      "Edit crates/mikage-server/tests/reconnect.rs",
+    ),
+  ];
+
+  for (index, item) in items.iter().cloned().enumerate() {
+    apply(
+      s,
+      &Event::ItemUpdated {
+        index,
+        item,
+        run: reconnect_run,
+      },
+    );
+  }
+
+  s.streams.insert(reconnect_run, items.into());
+
   apply(
     s,
     &Event::ApprovalRequested {
@@ -2705,22 +2860,6 @@ fn populate(s: &mut State) -> Demo {
     4 * MINUTE + 12 * SECOND,
   )
   .play(s, now);
-
-  s.streams.insert(
-    reconnect_run,
-    vec![
-      thought("The test sleeps 100ms and hopes the listener is bound."),
-      tool(
-        ToolCallStatus::Completed,
-        "Read crates/mikage-server/tests/reconnect.rs",
-      ),
-      tool(
-        ToolCallStatus::Completed,
-        "Edit crates/mikage-server/tests/reconnect.rs",
-      ),
-    ]
-    .into(),
-  );
 
   s.streams.insert(
     bench_run,
