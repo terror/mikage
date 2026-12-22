@@ -10,7 +10,7 @@ use {
     snapshot::Snapshot, start::Start, step_group::StepGroup, stream::Stream,
     streams::Streams, summaries::Summaries, summarizing::Summarizing,
     summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
-    worktrees::Worktrees,
+    waiter::Waiter, waiting::Waiting, worktrees::Worktrees,
   },
   camino::{Utf8Component, Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -116,6 +116,8 @@ mod timing;
 mod title_prompt;
 mod tool_server;
 mod verdict;
+mod waiter;
+mod waiting;
 mod worktrees;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

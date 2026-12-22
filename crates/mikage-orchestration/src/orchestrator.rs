@@ -16,7 +16,7 @@ struct Inner {
   summaries: Summaries,
   timing: Timing,
   tools: OnceLock<Option<Arc<dyn ToolServer>>>,
-  waiting: Mutex<Vec<TaskId>>,
+  waiting: Mutex<Vec<Waiter>>,
   worktrees: Worktrees,
 }
 
@@ -1248,7 +1248,7 @@ impl Orchestrator {
   fn finish_task(
     state: &State,
     id: TaskId,
-    waiting: &[TaskId],
+    waiting: &[Waiter],
   ) -> Option<Commit> {
     let task = state
       .tasks()
@@ -1275,7 +1275,11 @@ impl Orchestrator {
       .threads()
       .get(&task.parent)
       .filter(|parent| {
-        !task.acknowledged && !waiting.contains(&id) && parent.is_open()
+        !task.acknowledged
+          && parent.is_open()
+          && !waiting
+            .iter()
+            .any(|waiter| waiter.task == id && waiter.present(state))
       })
       .and_then(|parent| parent.harness.clone());
 
@@ -3380,28 +3384,29 @@ impl Orchestrator {
   }
 
   pub async fn wait_task(&self, id: TaskId, timeout: Duration) -> Result<bool> {
-    self.0.waiting.lock().unwrap().push(id);
+    let waiter = Waiter::new(&self.log().read(), id)?;
+
+    let waiting = Waiting::new(waiter, &self.0.waiting);
 
     tokio::time::timeout(
       timeout,
       self.log().until(|state| {
-        state
-          .tasks()
-          .get(&id)
-          .is_none_or(|task| task.outcome.is_some())
+        !waiter.present(state)
+          || state
+            .tasks()
+            .get(&id)
+            .is_none_or(|task| task.outcome.is_some())
       }),
     )
     .await
     .ok();
 
+    drop(waiting);
+
     let finished = {
-      let mut waiting = self.0.waiting.lock().unwrap();
+      let state = self.log().read();
 
-      if let Some(index) = waiting.iter().position(|waiting| *waiting == id) {
-        waiting.swap_remove(index);
-      }
-
-      self.log().read().task(id)?.outcome.is_some()
+      state.task(id)?.outcome.is_some() && waiter.present(&state)
     };
 
     if finished {
@@ -9551,7 +9556,11 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (parent, _) = delegation(&fixture, "foo", "foo").await;
+    let (parent, run) = delegation(&fixture, "foo", "foo").await;
+
+    fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await;
 
     let (waiting, _, _) = delegate(orchestrator, parent, "wait").unwrap();
 
@@ -9580,6 +9589,44 @@ mod tests {
     assert!(task.acknowledged);
 
     assert_eq!(task.wake, None);
+  }
+
+  #[tokio::test]
+  async fn wait_task_after_turn() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (parent, turn) = delegation(&fixture, "foo", "wait").await;
+
+    let (task, _, run) = delegate(orchestrator, parent, "wait").unwrap();
+
+    let (finished, ()) = tokio::join!(
+      orchestrator.wait_task(task, Duration::from_secs(5)),
+      async {
+        for run in [turn, run] {
+          fixture
+            .wait(|state| state.runs()[&run].state == RunState::Running)
+            .await;
+
+          orchestrator.cancel(run).await.unwrap();
+
+          fixture
+            .wait(|state| !state.runs()[&run].state.is_active())
+            .await;
+        }
+      },
+    );
+
+    assert!(!finished.unwrap());
+
+    let state = fixture
+      .wait(|state| state.tasks()[&task].outcome.is_some())
+      .await;
+
+    assert!(!state.tasks()[&task].acknowledged);
+
+    assert!(state.tasks()[&task].wake.is_some());
   }
 
   fn crashing<F: Future<Output = ()> + Send + 'static>(
