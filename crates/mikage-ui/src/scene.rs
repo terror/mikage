@@ -1012,6 +1012,8 @@ pub(crate) fn picker(s: &mut State) {
     );
 
     apply(s, &Event::SessionConfigured { id, options });
+
+    apply(s, &Event::SessionEnded { id });
   }
 
   s.select(Selection::Project(demo.project));
