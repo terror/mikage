@@ -72,16 +72,6 @@ impl Ids {
     }
   }
 
-  fn config() -> ConfigOption {
-    ConfigOption {
-      category: None,
-      current: "bar".into(),
-      id: "foo".into(),
-      name: "baz".into(),
-      values: Vec::new(),
-    }
-  }
-
   fn item_updated(&self, index: usize, item: Item) -> Event {
     Event::ItemUpdated {
       index,
@@ -231,203 +221,75 @@ impl Ids {
       title: "bar".into(),
     }
   }
+}
 
-  fn usage_recorded(&self, at: i64) -> Event {
-    Event::UsageRecorded {
-      at: Timestamp::from(at),
-      run: self.run,
-      usage: Usage {
-        context: None,
-        cost: None,
-        model: Some("foo".into()),
-        tokens: Tokens {
-          input: 1,
-          ..Tokens::default()
-        },
-      },
-    }
+fn cancelled(history: &History) -> Event {
+  Event::RunCancelled { id: history.run }
+}
+
+fn closed(history: &History) -> Event {
+  Event::ThreadClosed { id: history.thread }
+}
+
+fn ended(history: &History) -> Event {
+  Event::SessionEnded {
+    id: history.session,
   }
 }
 
-#[test]
-fn apply() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  for event in ids.session([
-    ids.run_started(),
-    Event::ItemUpdated {
-      index: 0,
-      item: Item::Message { text: "foo".into() },
-      run: ids.run,
-    },
-    ids.approval_requested(),
-  ]) {
-    state.apply(&event).unwrap();
+fn paused(history: &History) -> Event {
+  Event::AutomationPaused {
+    id: history.automation,
   }
+}
 
-  assert_eq!(
-    state
-      .pending_approvals()
-      .map(|(id, _)| id)
-      .collect::<Vec<_>>(),
-    [ids.approval],
-  );
+fn pinned(history: &History) -> Event {
+  Event::ThreadPinned { id: history.thread }
+}
 
-  for event in [
-    ids.approval_resolved(),
-    ids.run_completed(),
-    Event::SessionCommands {
-      commands: vec![SlashCommand {
-        description: "foo".into(),
-        hint: Some("bar".into()),
-        name: "baz".into(),
-      }],
-      id: ids.session,
-    },
-    Event::SessionConfigured {
-      id: ids.session,
-      options: vec![Ids::config()],
-    },
-    Event::SessionJobs {
-      id: ids.session,
-      jobs: vec![Job {
-        id: "foo".into(),
-        kind: JobKind::Command,
-        started: None,
-        title: "bar".into(),
-      }],
-    },
-    Event::ThreadConfigured {
-      id: ids.thread,
+fn requested(history: &History) -> Event {
+  Event::ApprovalRequested {
+    detail: ToolDetail::default(),
+    id: history.approval,
+    input: false,
+    options: Vec::new(),
+    session: history.session,
+    title: "foo".into(),
+  }
+}
+
+fn resolved(history: &History) -> Event {
+  Event::ApprovalResolved {
+    id: history.approval,
+    response: ApprovalResponse::Selected {
       option: "foo".into(),
-      value: "bar".into(),
     },
-    Event::ThreadRenamed {
-      id: ids.thread,
-      title: "qux".into(),
-    },
-    ids.thread_pinned(),
-    Event::ThreadUnpinned { id: ids.thread },
-    ids.session_ended(),
-    ids.thread_closed(),
-  ] {
-    state.apply(&event).unwrap();
   }
+}
 
-  assert_eq!(state.pending_approvals().count(), 0);
+fn summarized(first: usize, summary: &str) -> impl Fn(&History) -> Event {
+  move |history| Event::StepsSummarized {
+    first,
+    run: history.run,
+    summary: summary.into(),
+  }
+}
 
-  assert_eq!(
-    state,
-    State {
-      approvals: [(
-        ids.approval,
-        Approval {
-          detail: ToolDetail {
-            input: Some("foo".into()),
-            kind: ToolKind::Execute,
-            ..ToolDetail::default()
-          },
-          index: 1,
-          input: false,
-          options: vec![Ids::option()],
-          run: Some(ids.run),
-          session: ids.session,
-          state: ApprovalState::Resolved {
-            response: ApprovalResponse::Selected {
-              option: "qux".into(),
-            },
-          },
-          title: "baz".into(),
-        },
-      )]
-      .into_iter()
-      .collect(),
-      automations: BTreeMap::new(),
-      cleanup: None,
-      contexts: BTreeMap::new(),
-      harnesses: BTreeMap::new(),
-      projects: [(
-        ids.project,
-        Project {
-          name: "foo".into(),
-          root: "/foo".into(),
-          scratch: false,
-        },
-      )]
-      .into(),
-      quotas: BTreeMap::new(),
-      runs: [(
-        ids.run,
-        Run {
-          attachments: Vec::new(),
-          changes: Vec::new(),
-          checkpoint: None,
-          end: None,
-          origin: Origin::User,
-          prompt: "foo".into(),
-          rewound: false,
-          session: Some(ids.session),
-          state: RunState::Completed {
-            stop_reason: StopReason::EndTurn,
-          },
-          steer: false,
-          summaries: BTreeMap::new(),
-          thread: ids.thread,
-          transcript: vec![Item::Message { text: "bar".into() }].into(),
-        },
-      )]
-      .into_iter()
-      .collect(),
-      sessions: [(
-        ids.session,
-        Session {
-          capabilities: [Capability::Steer].into_iter().collect(),
-          commands: vec![SlashCommand {
-            description: "foo".into(),
-            hint: Some("bar".into()),
-            name: "baz".into(),
-          }],
-          harness: "bar".parse().unwrap(),
-          jobs: Vec::new(),
-          native: Some("foo".into()),
-          options: vec![Ids::config()],
-          state: SessionState::Ended,
-          thread: ids.thread,
-        },
-      )]
-      .into(),
-      settings: Settings::default(),
-      tasks: BTreeMap::new(),
-      threads: [(
-        ids.thread,
-        Thread {
-          archived: false,
-          base: None,
-          branch: None,
-          changes: Vec::new(),
-          commit: None,
-          config: [("foo".into(), "bar".into())].into(),
-          fork: None,
-          harness: Some("bar".parse().unwrap()),
-          parent: None,
-          project: ids.project,
-          pull_request: None,
-          remote: None,
-          renamed: true,
-          state: ThreadState::Closed,
-          title: "qux".into(),
-          uncommitted: false,
-          viewed: None,
-          worktree: "/baz".into(),
-          worktree_state: WorktreeState::Ready,
-        },
-      )]
-      .into(),
-      usage: Vec::new(),
-    },
-  );
+fn tool() -> Item {
+  Item::ToolCall {
+    detail: ToolDetail::default(),
+    id: "foo".into(),
+    status: ToolCallStatus::Completed,
+    title: "bar".into(),
+  }
+}
+
+fn updated(index: usize, item: Item) -> impl FnOnce(&History) -> Event {
+  move |history| Event::ItemUpdated {
+    index,
+    item,
+    run: history.run,
+  }
 }
 
 #[track_caller]
@@ -448,31 +310,213 @@ fn assert_rejected(events: &[Event], expected: &str) {
 }
 
 #[test]
-fn automation() {
-  let ids = Ids::new();
-
-  let id = ids.automation;
-
-  let mut state = State::default();
-
-  for event in
-    ids.thread([ids.automation_created(None), Event::AutomationPaused { id }])
-  {
-    state.apply(&event).unwrap();
-  }
+fn apply() {
+  let history = History::default()
+    .thread("foo")
+    .session()
+    .runs("foo")
+    .event(updated(0, Item::Message { text: "foo".into() }))
+    .asks();
 
   assert_eq!(
-    state.automations()[&id],
+    history
+      .state()
+      .pending_approvals()
+      .map(|(id, _)| id)
+      .collect::<Vec<_>>(),
+    [history.approval],
+  );
+
+  let history = history
+    .event(resolved)
+    .completes("bar")
+    .event(|history| Event::SessionCommands {
+      commands: vec![SlashCommand {
+        description: "foo".into(),
+        hint: Some("bar".into()),
+        name: "baz".into(),
+      }],
+      id: history.session,
+    })
+    .event(|history| Event::SessionConfigured {
+      id: history.session,
+      options: vec![ConfigOption {
+        category: None,
+        current: "bar".into(),
+        id: "foo".into(),
+        name: "baz".into(),
+        values: Vec::new(),
+      }],
+    })
+    .event(|history| Event::SessionJobs {
+      id: history.session,
+      jobs: vec![Job {
+        id: "foo".into(),
+        kind: JobKind::Command,
+        started: None,
+        title: "bar".into(),
+      }],
+    })
+    .event(|history| Event::ThreadConfigured {
+      id: history.thread,
+      option: "foo".into(),
+      value: "bar".into(),
+    })
+    .event(|history| Event::ThreadRenamed {
+      id: history.thread,
+      title: "qux".into(),
+    })
+    .event(pinned)
+    .event(|history| Event::ThreadUnpinned { id: history.thread })
+    .event(ended)
+    .event(closed);
+
+  assert_eq!(history.state().pending_approvals().count(), 0);
+
+  assert_eq!(
+    *history.state(),
+    State {
+      approvals: [(
+        history.approval,
+        Approval {
+          detail: ToolDetail {
+            input: Some("foo".into()),
+            kind: ToolKind::Execute,
+            ..ToolDetail::default()
+          },
+          index: 1,
+          input: false,
+          options: vec![ApprovalOption {
+            id: "foo".into(),
+            kind: ApprovalOptionKind::AllowOnce,
+            name: "bar".into(),
+          }],
+          run: Some(history.run),
+          session: history.session,
+          state: ApprovalState::Resolved {
+            response: ApprovalResponse::Selected {
+              option: "foo".into(),
+            },
+          },
+          title: "foo".into(),
+        },
+      )]
+      .into_iter()
+      .collect(),
+      automations: BTreeMap::new(),
+      cleanup: None,
+      contexts: BTreeMap::new(),
+      harnesses: BTreeMap::new(),
+      projects: [(
+        history.project,
+        Project {
+          name: "foo".into(),
+          root: "/foo".into(),
+          scratch: false,
+        },
+      )]
+      .into(),
+      quotas: BTreeMap::new(),
+      runs: [(
+        history.run,
+        Run {
+          attachments: vec!["/foo".parse().unwrap()],
+          changes: Vec::new(),
+          checkpoint: None,
+          end: None,
+          origin: Origin::User,
+          prompt: "foo".into(),
+          rewound: false,
+          session: Some(history.session),
+          state: RunState::Completed {
+            stop_reason: StopReason::EndTurn,
+          },
+          steer: false,
+          summaries: BTreeMap::new(),
+          thread: history.thread,
+          transcript: vec![Item::Message { text: "bar".into() }].into(),
+        },
+      )]
+      .into_iter()
+      .collect(),
+      sessions: [(
+        history.session,
+        Session {
+          capabilities: [Capability::Steer].into_iter().collect(),
+          commands: vec![SlashCommand {
+            description: "foo".into(),
+            hint: Some("bar".into()),
+            name: "baz".into(),
+          }],
+          harness: "foo".parse().unwrap(),
+          jobs: Vec::new(),
+          native: Some("bar".into()),
+          options: vec![ConfigOption {
+            category: None,
+            current: "bar".into(),
+            id: "foo".into(),
+            name: "baz".into(),
+            values: Vec::new(),
+          }],
+          state: SessionState::Ended,
+          thread: history.thread,
+        },
+      )]
+      .into(),
+      settings: Settings::default(),
+      tasks: BTreeMap::new(),
+      threads: [(
+        history.thread,
+        Thread {
+          archived: false,
+          base: None,
+          branch: None,
+          changes: Vec::new(),
+          commit: None,
+          config: [("foo".into(), "bar".into())].into(),
+          fork: None,
+          harness: Some("foo".parse().unwrap()),
+          parent: None,
+          project: history.project,
+          pull_request: None,
+          remote: None,
+          renamed: true,
+          state: ThreadState::Closed,
+          title: "qux".into(),
+          uncommitted: false,
+          viewed: None,
+          worktree: format!("/{}", history.thread).into(),
+          worktree_state: WorktreeState::Ready,
+        },
+      )]
+      .into(),
+      usage: Vec::new(),
+    },
+  );
+}
+
+#[test]
+fn automation() {
+  let history = History::default()
+    .thread("foo")
+    .automates("bar")
+    .event(paused);
+
+  let (id, spec, thread) =
+    (history.automation, history.spec("bar"), history.thread);
+
+  assert_eq!(
+    history.state().automations()[&id],
     Automation {
       runs: Vec::new(),
       skipped: None,
-      spec: ids.spec(),
+      spec: spec.clone(),
       state: AutomationState::Paused,
       thread: None,
     },
   );
 
-  for event in [
+  let history = history.events([
     Event::AutomationResumed {
       id,
       next: Some(Timestamp::from(2)),
@@ -482,60 +526,52 @@ fn automation() {
       next: Some(Timestamp::from(3)),
       reason: "foo".into(),
     },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  ]);
 
   assert_eq!(
-    state.automations()[&id],
+    history.state().automations()[&id],
     Automation {
       runs: Vec::new(),
       skipped: Some("foo".into()),
-      spec: ids.spec(),
+      spec: spec.clone(),
       state: AutomationState::Active {
-        next: Some(Timestamp::from(3))
+        next: Some(Timestamp::from(3)),
       },
       thread: None,
     },
   );
 
-  for event in [
-    Event::AutomationThreaded {
-      id,
-      thread: ids.thread,
-    },
-    ids.run_queued(),
-    Event::AutomationTriggered {
+  let history = history
+    .event(|_| Event::AutomationThreaded { id, thread })
+    .queues("foo")
+    .event(|history| Event::AutomationTriggered {
       id,
       next: Some(Timestamp::from(4)),
-      run: ids.run,
-      thread: ids.thread,
-    },
-    Event::AutomationUpdated {
+      run: history.run,
+      thread,
+    })
+    .event(|_| Event::AutomationUpdated {
       id,
       next: Some(Timestamp::from(5)),
-      spec: ids.spec(),
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
+      spec: spec.clone(),
+    });
 
   assert_eq!(
-    state.automations()[&id],
+    history.state().automations()[&id],
     Automation {
-      runs: vec![ids.run],
+      runs: vec![history.run],
       skipped: None,
-      spec: ids.spec(),
+      spec,
       state: AutomationState::Active {
-        next: Some(Timestamp::from(5))
+        next: Some(Timestamp::from(5)),
       },
-      thread: Some(ids.thread),
+      thread: Some(thread),
     },
   );
 
-  state.apply(&Event::AutomationDeleted { id }).unwrap();
+  let history = history.event(|_| Event::AutomationDeleted { id });
 
-  assert!(state.automations().is_empty());
+  assert!(history.state().automations().is_empty());
 }
 
 #[test]
@@ -769,311 +805,245 @@ fn reopen() {
 
 #[test]
 fn delete() {
-  let ids = Ids::new();
+  let history = History::default().thread("bar").queues("foo");
 
-  let (child, other, task, work) = (
-    ThreadId::generate(),
-    ThreadId::generate(),
-    TaskId::generate(),
-    RunId::generate(),
-  );
+  let other = history.thread;
 
-  let (inbound, inbound_run) = (TaskId::generate(), RunId::generate());
-
-  let mut state = State::default();
-
-  for event in ids.session([
-    Event::ThreadCreated {
-      id: child,
-      parent: Some(ids.thread),
-      pending: false,
-      project: ids.project,
-      title: "foo".into(),
-      worktree: "/foo".into(),
-    },
-    Event::ThreadCreated {
-      id: other,
-      parent: None,
-      pending: false,
-      project: ids.project,
-      title: "bar".into(),
-      worktree: "/bar".into(),
-    },
-    ids.automation_created(Some(ids.thread)),
-    ids.run_queued(),
-    Event::AutomationTriggered {
-      id: ids.automation,
+  let history = history
+    .thread("foo")
+    .automates("foo")
+    .event(|history| Event::AutomationThreaded {
+      id: history.automation,
+      thread: history.thread,
+    })
+    .queues("foo")
+    .event(|history| Event::AutomationTriggered {
+      id: history.automation,
       next: None,
-      run: ids.run,
-      thread: ids.thread,
-    },
-    ids.run_started(),
-    ids.approval_requested(),
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: RunId::generate(),
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread: other,
-    },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: work,
-      origin: Origin::Task { task },
-      prompt: "foo".into(),
-      steer: false,
-      thread: child,
-    },
-    Event::TaskCreated {
-      child,
-      id: task,
-      parent: ids.thread,
-      parent_run: Some(ids.run),
-      run: work,
-      title: "foo".into(),
-    },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: inbound_run,
-      origin: Origin::Task { task: inbound },
-      prompt: "foo".into(),
-      steer: false,
-      thread: ids.thread,
-    },
-    Event::TaskCreated {
-      child: ids.thread,
+      run: history.run,
+      thread: history.thread,
+    })
+    .session()
+    .starts()
+    .asks();
+
+  let (run, thread) = (history.run, history.thread);
+
+  let history = history.delegates("foo", "foo");
+
+  let child = history.thread;
+
+  let inbound = TaskId::generate();
+
+  let history = history
+    .on(thread)
+    .enqueues(Origin::Task { task: inbound }, "foo", false)
+    .event(|history| Event::TaskCreated {
+      child: thread,
       id: inbound,
       parent: other,
       parent_run: None,
-      run: inbound_run,
+      run: history.run,
       title: "foo".into(),
-    },
-    Event::RunCancelled { id: inbound_run },
-  ]) {
-    state
-      .apply(&event)
-      .unwrap_or_else(|error| panic!("{event:?}: {error}"));
-  }
+    })
+    .event(cancelled);
 
-  let expected = {
-    let mut expected = state.clone();
-    expected.approvals = Approvals::default();
-    expected.runs = state
-      .runs()
-      .iter()
-      .filter(|(_, run)| run.thread != ids.thread)
-      .map(|(id, run)| (*id, run.clone()))
-      .collect();
-    expected.sessions.clear();
-    expected.tasks.clear();
-    expected.threads.remove(&ids.thread);
-    expected.threads.get_mut(&child).unwrap().parent = None;
-    let automation = expected.automations.get_mut(&ids.automation).unwrap();
-    automation.runs.clear();
-    automation.thread = None;
-    expected
-  };
+  let mut expected = history.state().clone();
 
-  for event in [
-    ids.run_completed(),
-    ids.session_ended(),
-    Event::ThreadDeleted { id: ids.thread },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  expected.approvals = Approvals::default();
 
-  assert_eq!(state, expected);
+  expected.runs = history
+    .state()
+    .runs()
+    .iter()
+    .filter(|(_, run)| run.thread != thread)
+    .map(|(id, run)| (*id, run.clone()))
+    .collect();
+
+  expected.sessions.clear();
+
+  expected.tasks.clear();
+
+  expected.threads.remove(&thread);
+
+  expected.threads.get_mut(&child).unwrap().parent = None;
+
+  let automation = expected.automations.get_mut(&history.automation).unwrap();
+
+  automation.runs.clear();
+
+  automation.thread = None;
+
+  let history = history
+    .event(|_| Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::EndTurn,
+      transcript: Transcript::default(),
+    })
+    .event(ended)
+    .event(|_| Event::ThreadDeleted { id: thread });
+
+  assert_eq!(*history.state(), expected);
 }
 
 #[test]
 fn queue() {
   #[track_caller]
-  fn case(events: &[fn(&Ids) -> Event], state: RunState, started: bool) {
-    let ids = Ids::new();
+  fn case(finish: fn(History) -> History, state: &RunState, started: bool) {
+    let history = History::default().thread("foo").session();
 
-    let mut actual = State::default();
+    let origin = Origin::Agent {
+      thread: history.thread,
+    };
 
-    for event in [
-      Ids::project_created,
-      Ids::thread_created,
-      Ids::session_started,
-      Ids::run_queued,
-    ]
-    .iter()
-    .chain(events)
-    {
-      actual.apply(&event(&ids)).unwrap();
-    }
+    let history = finish(history.enqueues(origin, "foo", false));
 
     assert_eq!(
-      actual.runs()[&ids.run],
+      history.state().runs()[&history.run],
       Run {
         attachments: vec!["/foo".parse().unwrap()],
         changes: Vec::new(),
         checkpoint: None,
         end: None,
-        origin: Origin::Agent { thread: ids.thread },
+        origin,
         prompt: "foo".into(),
         rewound: false,
-        session: started.then_some(ids.session),
-        state,
+        session: started.then_some(history.session),
+        state: state.clone(),
         steer: false,
         summaries: BTreeMap::new(),
-        thread: ids.thread,
+        thread: history.thread,
         transcript: Transcript::default(),
       },
     );
   }
 
-  case(&[], RunState::Queued, false);
+  fn failed(history: &History) -> Event {
+    Event::RunFailed {
+      id: history.run,
+      message: "bar".into(),
+      transcript: Transcript::default(),
+    }
+  }
 
-  case(&[Ids::run_cancelled], RunState::Cancelled, false);
+  let failure = RunState::Failed {
+    message: "bar".into(),
+  };
+
+  case(|history| history, &RunState::Queued, false);
 
   case(
-    &[Ids::run_failed],
-    RunState::Failed {
-      message: "bar".into(),
-    },
+    |history| history.event(cancelled),
+    &RunState::Cancelled,
     false,
   );
 
-  case(&[Ids::run_started], RunState::Running, true);
+  case(|history| history.event(failed), &failure, false);
 
-  case(
-    &[Ids::run_started, Ids::run_failed],
-    RunState::Failed {
-      message: "bar".into(),
-    },
-    true,
-  );
+  case(History::starts, &RunState::Running, true);
+
+  case(|history| history.starts().event(failed), &failure, true);
 }
 
 #[test]
 fn remove_project() {
-  let ids = Ids::new();
-
-  let other = ProjectId::generate();
-
-  let setting = |scope| Event::SettingChanged {
+  let configured = |history: &History| Event::SettingChanged {
     key: SettingKey::Harness,
-    scope,
+    scope: Scope::Project(history.project),
     value: Some(SettingKey::Harness.value("foo")),
   };
 
-  let kept = [
-    Event::ProjectCreated {
-      id: other,
-      name: "bar".into(),
-      root: "/bar".into(),
-    },
-    setting(Scope::Project(other)),
-  ];
+  let kept = History::default().event(configured);
 
-  let mut expected = State::default();
+  let removed =
+    kept
+      .clone()
+      .project("bar")
+      .event(configured)
+      .event(|history| Event::ProjectRemoved {
+        id: history.project,
+      });
 
-  for event in &kept {
-    expected.apply(event).unwrap();
-  }
+  assert_eq!(removed.state(), kept.state());
 
-  let mut state = State::default();
+  let recreated = removed.event(|history| Event::ProjectCreated {
+    id: history.project,
+    name: "bar".into(),
+    root: "/bar".into(),
+  });
 
-  for event in [ids.project_created()].into_iter().chain(kept).chain([
-    setting(Scope::Project(ids.project)),
-    Event::ProjectRemoved { id: ids.project },
-  ]) {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(state, expected);
-
-  state.apply(&ids.project_created()).unwrap();
+  assert_eq!(recreated.state().projects().len(), 2);
 }
 
 #[test]
 fn rewind() {
-  let earlier = RunId::generate();
+  let history = History::default()
+    .thread("foo")
+    .session()
+    .runs("foo")
+    .fails("bar", "baz");
 
-  let ids = Ids::new();
+  let History {
+    run: earlier,
+    session,
+    thread,
+    ..
+  } = history;
 
-  let later = Ids {
-    run: RunId::generate(),
-    ..ids
-  };
+  let files = vec![FileChange {
+    additions: 1,
+    deletions: 2,
+    path: "foo".into(),
+  }];
 
-  let elsewhere = Ids {
-    run: RunId::generate(),
-    session: SessionId::generate(),
-    thread: ThreadId::generate(),
-    ..ids
-  };
-
-  let mut state = State::default();
-
-  for event in ids.session([
-    Event::RunStarted {
-      id: earlier,
-      prompt: "foo".into(),
-      session: ids.session,
-    },
-    Event::RunFailed {
-      id: earlier,
-      message: "bar".into(),
-      transcript: Transcript::default(),
-    },
-    ids.run_queued(),
-    Event::RunCheckpointed {
+  let history = history
+    .enqueues(Origin::Agent { thread }, "foo", false)
+    .event(|history| Event::RunCheckpointed {
       checkpoint: "baz".into(),
-      id: ids.run,
-    },
-    ids.run_started(),
-    Event::RunDiffed {
+      id: history.run,
+    })
+    .starts()
+    .event(|history| Event::RunDiffed {
       checkpoint: "qux".into(),
-      files: vec![FileChange {
-        additions: 1,
-        deletions: 2,
-        path: "foo".into(),
-      }],
-      id: ids.run,
-    },
-    ids.run_completed(),
-    later.run_started(),
-    later.run_completed(),
-    elsewhere.thread_created(),
-    elsewhere.session_started(),
-    elsewhere.run_started(),
-    elsewhere.run_completed(),
-    Event::ThreadRewound {
-      run: ids.run,
-      thread: ids.thread,
-    },
-  ]) {
-    state.apply(&event).unwrap();
-  }
+      files: files.clone(),
+      id: history.run,
+    })
+    .completes("bar");
 
-  assert_eq!(state.forkable(ids.thread), Some(earlier));
+  let run = history.run;
+
+  let history = history.runs("foo").completes("bar");
+
+  let later = history.run;
+
+  let history = history
+    .thread("bar")
+    .session()
+    .runs("foo")
+    .completes("bar")
+    .event(|_| Event::ThreadRewound { run, thread });
+
+  let state = history.state();
+
+  assert_eq!(state.forkable(thread), Some(earlier));
 
   assert_eq!(
-    state.runs()[&ids.run],
+    state.runs()[&run],
     Run {
       attachments: vec!["/foo".parse().unwrap()],
-      changes: vec![FileChange {
-        additions: 1,
-        deletions: 2,
-        path: "foo".into(),
-      }],
+      changes: files,
       checkpoint: Some("baz".into()),
       end: Some("qux".into()),
-      origin: Origin::Agent { thread: ids.thread },
+      origin: Origin::Agent { thread },
       prompt: "foo".into(),
       rewound: true,
-      session: Some(ids.session),
+      session: Some(session),
       state: RunState::Completed {
         stop_reason: StopReason::EndTurn,
       },
       steer: false,
       summaries: BTreeMap::new(),
-      thread: ids.thread,
+      thread,
       transcript: vec![Item::Message { text: "bar".into() }].into(),
     },
   );
@@ -1086,167 +1056,152 @@ fn rewind() {
       .collect::<Vec<(RunId, bool)>>(),
     [
       (earlier, false),
-      (ids.run, true),
-      (later.run, true),
-      (elsewhere.run, false),
+      (run, true),
+      (later, true),
+      (history.run, false),
     ],
   );
 
-  assert_eq!(state.sessions()[&ids.session].native, None);
+  assert_eq!(state.sessions()[&session].native, None);
 
   assert_eq!(
-    state.sessions()[&elsewhere.session].native,
-    Some("foo".into()),
+    state.sessions()[&history.session].native,
+    Some("bar".into()),
   );
 }
 
 #[test]
 fn fork() {
-  let ids = Ids::new();
-
-  let [earlier, rewound, run, later] = [(); 4].map(|()| RunId::generate());
-
-  let child = Ids {
-    run: RunId::generate(),
-    session: SessionId::generate(),
-    thread: ThreadId::generate(),
-    ..ids
-  };
-
-  let grandchild = ThreadId::generate();
-
-  let finished = |ids: Ids, id: RunId| {
-    [
-      Event::RunStarted {
-        id,
-        prompt: "foo".into(),
-        session: ids.session,
-      },
-      Event::RunCompleted {
-        id,
-        stop_reason: StopReason::EndTurn,
-        transcript: Transcript::default(),
-      },
-    ]
-  };
-
-  let forked = |id: ThreadId, run: RunId| {
-    [
-      Event::ThreadCreated {
-        id,
-        parent: None,
-        pending: false,
-        project: ids.project,
-        title: "foo".into(),
-        worktree: "/foo".into(),
-      },
-      Event::ThreadForked { id, run },
-    ]
-  };
-
-  let mut state = State::default();
-
-  for event in ids.session(
-    [Event::ThreadConfigured {
-      id: ids.thread,
-      option: "foo".into(),
-      value: "bar".into(),
-    }]
-    .into_iter()
-    .chain(finished(ids, earlier))
-    .chain(finished(ids, rewound))
-    .chain([Event::ThreadRewound {
-      run: rewound,
-      thread: ids.thread,
-    }])
-    .chain(finished(ids, run))
-    .chain(finished(ids, later))
-    .chain(forked(child.thread, run))
-    .chain([child.session_started()])
-    .chain(finished(child, child.run))
-    .chain(forked(grandchild, child.run)),
-  ) {
-    state.apply(&event).unwrap();
+  fn forked(history: History, run: RunId) -> History {
+    history.thread("foo").event(|history| Event::ThreadForked {
+      id: history.thread,
+      run,
+    })
   }
 
-  let thread = &state.threads()[&child.thread];
-
-  assert_eq!(
-    thread.fork,
-    Some(Fork {
-      runs: vec![earlier, run],
-      thread: ids.thread,
-    }),
-  );
-
-  assert_eq!(thread.config, [("foo".into(), "bar".into())].into());
-
-  assert_eq!(thread.harness, Some("bar".parse().unwrap()));
-
-  let conversation = |state: &State, thread| {
-    state
-      .conversation(thread)
+  let conversation = |history: &History| {
+    history
+      .state()
+      .conversation(history.thread)
       .into_iter()
       .map(|(id, _)| id)
       .collect::<Vec<RunId>>()
   };
 
-  assert_eq!(conversation(&state, grandchild), [earlier, run, child.run],);
+  let history = History::default()
+    .thread("foo")
+    .event(|history| Event::ThreadConfigured {
+      id: history.thread,
+      option: "foo".into(),
+      value: "bar".into(),
+    })
+    .session()
+    .runs("foo")
+    .completes("bar");
 
-  for event in [
-    Event::ThreadRewound {
-      run: earlier,
-      thread: ids.thread,
-    },
-    ids.session_ended(),
-    Event::ThreadDeleted { id: ids.thread },
-  ] {
-    state.apply(&event).unwrap();
+  let History {
+    run: earlier,
+    session,
+    thread,
+    ..
+  } = history;
 
-    assert_eq!(conversation(&state, grandchild).last(), Some(&child.run));
-  }
+  let history = history
+    .runs("foo")
+    .completes("bar")
+    .event(|history| Event::ThreadRewound {
+      run: history.run,
+      thread,
+    })
+    .runs("foo")
+    .completes("bar");
 
-  assert_eq!(state.threads()[&child.thread].fork, None);
+  let run = history.run;
+
+  let history = forked(history.runs("foo").completes("bar"), run)
+    .session()
+    .runs("foo")
+    .completes("bar");
+
+  let (child, child_run) = (history.thread, history.run);
+
+  let history = forked(history, child_run);
+
+  let fork = &history.state().threads()[&child];
 
   assert_eq!(
-    state.threads()[&grandchild].fork,
+    fork.fork,
     Some(Fork {
-      runs: vec![child.run],
-      thread: child.thread,
+      runs: vec![earlier, run],
+      thread,
+    }),
+  );
+
+  assert_eq!(fork.config, [("foo".into(), "bar".into())].into());
+
+  assert_eq!(fork.harness, Some("foo".parse().unwrap()));
+
+  assert_eq!(conversation(&history), [earlier, run, child_run]);
+
+  let history = [
+    Event::ThreadRewound {
+      run: earlier,
+      thread,
+    },
+    Event::SessionEnded { id: session },
+    Event::ThreadDeleted { id: thread },
+  ]
+  .into_iter()
+  .fold(history, |history, event| {
+    let history = history.event(|_| event);
+
+    assert_eq!(conversation(&history).last(), Some(&child_run));
+
+    history
+  });
+
+  let threads = history.state().threads();
+
+  assert_eq!(threads[&child].fork, None);
+
+  assert_eq!(
+    threads[&history.thread].fork,
+    Some(Fork {
+      runs: vec![child_run],
+      thread: child,
     }),
   );
 }
 
 #[test]
 fn spent() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  let used = |amount, currency: &str| Event::UsageRecorded {
-    at: Timestamp::from(0),
-    run: ids.run,
-    usage: Usage {
-      cost: Some(Cost {
-        amount,
-        currency: currency.into(),
-      }),
-      ..Usage::default()
-    },
+  let used = |amount, currency: &'static str| {
+    move |history: &History| Event::UsageRecorded {
+      at: Timestamp::from(0),
+      run: history.run,
+      usage: Usage {
+        cost: Some(Cost {
+          amount,
+          currency: currency.into(),
+        }),
+        ..Usage::default()
+      },
+    }
   };
 
-  for event in ids.session([
-    ids.run_started(),
-    used(4.0, "bar"),
-    used(1.0, "foo"),
-    used(2.0, "foo"),
-  ]) {
-    state.apply(&event).unwrap();
-  }
+  let history = History::default()
+    .thread("foo")
+    .session()
+    .runs("foo")
+    .event(used(4.0, "bar"))
+    .event(used(1.0, "foo"))
+    .event(used(2.0, "foo"));
+
+  let state = history.state();
 
   assert_eq!(state.spent("qux"), None);
 
-  let native = state.sessions()[&ids.session].native.clone().unwrap();
+  let native = state.sessions()[&history.session].native.clone().unwrap();
 
   assert_eq!(
     state.spent(&native),
@@ -1259,38 +1214,27 @@ fn spent() {
 
 #[test]
 fn steer() {
-  let ids = Ids::new();
+  let history = History::default().thread("foo").session().runs("foo");
 
-  let (queued, steered) = (RunId::generate(), RunId::generate());
+  let History {
+    run,
+    session,
+    thread,
+    ..
+  } = history;
 
-  let mut state = State::default();
+  let history = history.queues("foo");
 
-  for event in ids.session([
-    ids.run_queued(),
-    ids.run_started(),
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: queued,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread: ids.thread,
-    },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: steered,
-      origin: Origin::User,
-      prompt: "bar".into(),
-      steer: true,
-      thread: ids.thread,
-    },
-  ]) {
-    state.apply(&event).unwrap();
-  }
+  let queued = history.run;
+
+  let history = history.steers("bar");
+
+  let steered = history.run;
 
   assert_eq!(
-    state
-      .queue(ids.thread)
+    history
+      .state()
+      .queue(thread)
       .into_iter()
       .map(|(id, run)| (id, run.steer))
       .collect::<Vec<(RunId, bool)>>(),
@@ -1300,7 +1244,7 @@ fn steer() {
   let started = |id| Event::RunStarted {
     id,
     prompt: "foo".into(),
-    session: ids.session,
+    session,
   };
 
   let completed = |id| Event::RunCompleted {
@@ -1309,166 +1253,129 @@ fn steer() {
     transcript: Transcript::default(),
   };
 
-  let viewed = |run| Event::ThreadViewed {
-    run,
-    thread: ids.thread,
-  };
+  let viewed = |run| Event::ThreadViewed { run, thread };
 
-  let rewound = |run| Event::ThreadRewound {
-    run,
-    thread: ids.thread,
-  };
+  let rewound = |run| Event::ThreadRewound { run, thread };
 
-  for event in [
-    ids.run_completed(),
-    started(steered),
-    completed(steered),
-    viewed(steered),
-    started(queued),
-    completed(queued),
-    viewed(ids.run),
-  ] {
-    state.apply(&event).unwrap();
-  }
-
-  let runs = |state: &State| {
-    state
-      .conversation(ids.thread)
+  let runs = |history: &History| {
+    history
+      .state()
+      .conversation(thread)
       .into_iter()
       .map(|(id, _)| id)
       .collect::<Vec<RunId>>()
   };
 
-  assert_eq!(runs(&state), [ids.run, steered, queued]);
+  let history = history.events([
+    completed(run),
+    started(steered),
+    completed(steered),
+    viewed(steered),
+    started(queued),
+    completed(queued),
+    viewed(run),
+  ]);
 
-  assert_eq!(state.threads()[&ids.thread].viewed, Some(steered));
+  assert_eq!(runs(&history), [run, steered, queued]);
 
-  assert_eq!(state.unread(ids.thread), Some(queued));
+  assert_eq!(history.state().threads()[&thread].viewed, Some(steered));
 
-  let mut later = state.clone();
-
-  later.apply(&rewound(queued)).unwrap();
-
-  assert_eq!(runs(&later), [ids.run, steered]);
-
-  let fork = Ids {
-    thread: ThreadId::generate(),
-    ..ids
-  };
-
-  for event in [
-    rewound(steered),
-    rewound(queued),
-    fork.thread_created(),
-    Event::ThreadForked {
-      id: fork.thread,
-      run: queued,
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(runs(&state), [ids.run]);
+  assert_eq!(history.state().unread(thread), Some(queued));
 
   assert_eq!(
-    state.threads()[&fork.thread].fork.as_ref().unwrap().runs,
-    [ids.run],
+    runs(&history.clone().events([rewound(queued)])),
+    [run, steered],
+  );
+
+  let history = history
+    .events([rewound(steered), rewound(queued)])
+    .thread("bar")
+    .event(|history| Event::ThreadForked {
+      id: history.thread,
+      run: queued,
+    });
+
+  assert_eq!(runs(&history), [run]);
+
+  assert_eq!(
+    history.state().threads()[&history.thread]
+      .fork
+      .as_ref()
+      .unwrap()
+      .runs,
+    [run],
   );
 }
 
 #[test]
 fn steps_summarized() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  for event in ids.session([
-    ids.run_started(),
-    ids.item_updated(0, Ids::tool()),
-    ids.item_updated(1, Item::Message { text: "foo".into() }),
-    ids.item_updated(2, Ids::tool()),
-    ids.steps_summarized(0, "foo"),
-    Event::RunCompleted {
-      id: ids.run,
+  let history = History::default()
+    .thread("foo")
+    .session()
+    .runs("foo")
+    .event(updated(0, tool()))
+    .event(updated(1, Item::Message { text: "foo".into() }))
+    .event(updated(2, tool()))
+    .event(summarized(0, "foo"))
+    .event(|history| Event::RunCompleted {
+      id: history.run,
       stop_reason: StopReason::EndTurn,
       transcript: Transcript::default(),
-    },
-    ids.steps_summarized(2, &"a".repeat(Run::SUMMARY_LEN)),
-  ]) {
-    state.apply(&event).unwrap();
-  }
+    })
+    .event(summarized(2, &"a".repeat(Run::SUMMARY_LEN)));
 
   assert_eq!(
-    state.runs()[&ids.run].summaries,
+    history.state().runs()[&history.run].summaries,
     [(0, "foo".into()), (2, "a".repeat(60))].into(),
   );
 }
 
 #[test]
 fn task() {
-  let ids = Ids::new();
+  let history = History::default().thread("foo");
 
-  let (child, task, wake) =
-    (ThreadId::generate(), TaskId::generate(), RunId::generate());
+  let parent = history.thread;
 
-  let (steered, later) = (RunId::generate(), RunId::generate());
+  let history = history.delegates("foo", "foo");
 
-  let mut state = State::default();
+  let History {
+    run,
+    task,
+    thread: child,
+    ..
+  } = history;
 
-  for event in ids.thread([
-    Event::ThreadCreated {
-      id: child,
-      parent: Some(ids.thread),
-      pending: false,
-      project: ids.project,
-      title: "foo".into(),
-      worktree: "/baz".into(),
-    },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: ids.run,
-      origin: Origin::Task { task },
-      prompt: "foo".into(),
-      steer: false,
-      thread: child,
-    },
-    Event::TaskCreated {
-      child,
-      id: task,
-      parent: ids.thread,
-      parent_run: None,
-      run: ids.run,
-      title: "foo".into(),
-    },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: steered,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: true,
-      thread: child,
-    },
-    Event::RunQueued {
-      attachments: Vec::new(),
-      id: later,
-      origin: Origin::User,
-      prompt: "foo".into(),
-      steer: false,
-      thread: child,
-    },
+  let history = history.steers("foo");
+
+  let steered = history.run;
+
+  let wake = RunId::generate();
+
+  let outcome = TaskOutcome::Completed {
+    result: "bar".into(),
+  };
+
+  let history = history.queues("foo").events([
     Event::TaskEnded {
       id: task,
-      state: TaskOutcome::Completed {
-        result: "bar".into(),
-      },
+      state: outcome.clone(),
       wake: Some(wake),
     },
     Event::TaskAcknowledged { id: task },
-  ]) {
-    state.apply(&event).unwrap();
-  }
+  ]);
 
-  assert_eq!(state.threads()[&child].parent, Some(ids.thread));
+  history.rejects(
+    |_| Event::TaskEnded {
+      id: task,
+      state: TaskOutcome::Cancelled,
+      wake: None,
+    },
+    &format!("task `{task}` already ended"),
+  );
+
+  let state = history.state();
+
+  assert_eq!(state.threads()[&child].parent, Some(parent));
 
   assert_eq!(
     state.task_run(&state.tasks()[&task]).map(|(id, _)| id),
@@ -1479,94 +1386,67 @@ fn task() {
     state.tasks()[&task],
     Task {
       child,
-      parent: ids.thread,
+      parent,
       parent_run: None,
-      run: ids.run,
+      run,
       state: TaskState::Ended {
         delivery: Delivery::Acknowledged,
-        outcome: TaskOutcome::Completed {
-          result: "bar".into(),
-        },
+        outcome,
       },
       title: "foo".into(),
     },
-  );
-
-  assert_eq!(
-    state
-      .apply(&Event::TaskEnded {
-        id: task,
-        state: TaskOutcome::Cancelled,
-        wake: None,
-      })
-      .unwrap_err()
-      .to_string(),
-    format!("task `{task}` already ended"),
   );
 }
 
 #[test]
 fn triage() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
-  let snoozed = Event::ThreadSnoozed {
-    id: ids.thread,
-    until: Timestamp::from(1),
+  let snoozed = |until: i64| {
+    move |history: &History| Event::ThreadSnoozed {
+      id: history.thread,
+      until: Timestamp::from(until),
+    }
   };
 
-  for event in ids.thread([Event::ThreadArchived { id: ids.thread }]) {
-    state.apply(&event).unwrap();
-  }
+  let current = |history: &History| {
+    let thread = &history.state().threads()[&history.thread];
 
-  assert!(state.threads()[&ids.thread].archived);
+    (thread.archived, thread.snoozed())
+  };
 
-  for event in [
-    Event::ThreadUnarchived { id: ids.thread },
-    snoozed.clone(),
-    Event::ThreadSnoozed {
-      id: ids.thread,
-      until: Timestamp::from(2),
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  let history = History::default()
+    .thread("foo")
+    .event(|history| Event::ThreadArchived { id: history.thread });
 
-  assert!(!state.threads()[&ids.thread].archived);
+  assert_eq!(current(&history), (true, None));
 
-  assert_eq!(
-    state.threads()[&ids.thread].snoozed(),
-    Some(Timestamp::from(2))
-  );
+  let history = history
+    .event(|history| Event::ThreadUnarchived { id: history.thread })
+    .event(snoozed(1))
+    .event(snoozed(2));
 
-  state.apply(&Event::ThreadWoke { id: ids.thread }).unwrap();
+  assert_eq!(current(&history), (false, Some(Timestamp::from(2))));
 
-  assert_eq!(state.threads()[&ids.thread].snoozed(), None);
+  let history =
+    history.event(|history| Event::ThreadWoke { id: history.thread });
 
-  for event in [snoozed.clone(), ids.session_started(), ids.run_queued()] {
-    state.apply(&event).unwrap();
-  }
+  assert_eq!(current(&history), (false, None));
 
-  assert!(state.threads()[&ids.thread].snoozed().is_some());
+  let history = history.event(snoozed(1)).session().queues("foo");
 
-  for event in [ids.run_started(), ids.approval_requested()] {
-    state.apply(&event).unwrap();
-  }
+  assert_eq!(current(&history), (false, Some(Timestamp::from(1))));
 
-  assert_eq!(state.threads()[&ids.thread].snoozed(), None);
+  let history = history.starts().asks();
 
-  for event in [
-    snoozed,
-    ids.approval_resolved(),
-    ids.run_completed(),
-    ids.session_ended(),
-    ids.thread_closed(),
-  ] {
-    state.apply(&event).unwrap();
-  }
+  assert_eq!(current(&history), (false, None));
 
-  assert_eq!(state.threads()[&ids.thread].snoozed(), None);
+  let history = history
+    .event(snoozed(1))
+    .event(resolved)
+    .completes("bar")
+    .event(ended)
+    .event(closed);
+
+  assert_eq!(current(&history), (false, None));
 }
 
 #[test]
@@ -1583,22 +1463,18 @@ fn unread() {
 
   let other = RunId::generate();
 
-  let history = history
-    .rejects(
-      |_| Event::ThreadViewed { run: other, thread },
-      &format!("run `{other}` not found"),
-    )
-    .event(|_| Event::ThreadViewed { run, thread });
+  history.rejects(
+    |_| Event::ThreadViewed { run: other, thread },
+    &format!("run `{other}` not found"),
+  );
+
+  let history = history.event(|_| Event::ThreadViewed { run, thread });
 
   assert_eq!(history.state().unread(thread), None);
 }
 
 #[test]
 fn quota() {
-  let ids = Ids::new();
-
-  let mut state = State::default();
-
   let quota = |used: f64| Quota {
     pools: vec![QuotaPool {
       description: None,
@@ -1617,87 +1493,88 @@ fn quota() {
     }],
   };
 
-  for event in ids.session([
-    Event::QuotaUpdated {
-      at: Timestamp::from(1),
-      quota: quota(1.0),
-      session: ids.session,
-    },
-    Event::QuotaUpdated {
-      at: Timestamp::from(2),
-      quota: quota(2.0),
-      session: ids.session,
-    },
-  ]) {
-    state.apply(&event).unwrap();
-  }
+  let updated = |at: i64, used: f64| {
+    move |history: &History| Event::QuotaUpdated {
+      at: Timestamp::from(at),
+      quota: quota(used),
+      session: history.session,
+    }
+  };
+
+  let history = History::default().thread("foo");
+
+  history.rejects(
+    updated(1, 1.0),
+    &format!("session `{}` not found", history.session),
+  );
+
+  let history = history
+    .session()
+    .event(updated(1, 1.0))
+    .event(updated(2, 2.0));
 
   assert_eq!(
-    state.quotas(),
+    history.state().quotas(),
     &BTreeMap::from([(
-      "bar".parse().unwrap(),
+      "foo".parse().unwrap(),
       QuotaEntry {
         at: Timestamp::from(2),
         quota: quota(2.0),
       },
     )]),
   );
-
-  let session = SessionId::generate();
-
-  assert_rejected(
-    &[Event::QuotaUpdated {
-      at: Timestamp::from(1),
-      quota: quota(1.0),
-      session,
-    }],
-    &format!("session `{session}` not found"),
-  );
 }
 
 #[test]
 fn usage() {
-  let ids = Ids::new();
+  let usage = Usage {
+    model: Some("foo".into()),
+    tokens: Tokens {
+      input: 1,
+      ..Tokens::default()
+    },
+    ..Usage::default()
+  };
 
-  let mut state = State::default();
+  let recorded = |at: i64| {
+    let usage = usage.clone();
 
-  for event in ids.session([
-    ids.run_started(),
-    Event::UsageRecorded {
+    move |history: &History| Event::UsageRecorded {
+      at: Timestamp::from(at),
+      run: history.run,
+      usage,
+    }
+  };
+
+  let context = ContextWindow { size: 4, used: 2 };
+
+  let history = History::default()
+    .thread("foo")
+    .session()
+    .runs("foo")
+    .event(|history| Event::UsageRecorded {
       at: Timestamp::from(0),
-      run: ids.run,
+      run: history.run,
       usage: Usage {
-        context: Some(ContextWindow { size: 4, used: 2 }),
+        context: Some(context),
         ..Usage::default()
       },
-    },
-    ids.usage_recorded(3),
-    ids.usage_recorded(1),
-    ids.usage_recorded(2),
-  ]) {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(
-    state.context(ids.thread),
-    Some(ContextWindow { size: 4, used: 2 })
-  );
+    })
+    .event(recorded(3))
+    .event(recorded(1))
+    .event(recorded(2));
 
   let entry = |at: i64| UsageEntry {
     at: Timestamp::from(at),
-    harness: "bar".parse().unwrap(),
-    run: ids.run,
-    session: ids.session,
-    usage: Usage {
-      context: None,
-      cost: None,
-      model: Some("foo".into()),
-      tokens: Tokens {
-        input: 1,
-        ..Tokens::default()
-      },
-    },
+    harness: "foo".parse().unwrap(),
+    run: history.run,
+    session: history.session,
+    usage: usage.clone(),
   };
+
+  let state = history.state();
+
+  assert_eq!(state.context(history.thread), Some(context));
 
   assert_eq!(state.usage()[1..], [entry(1), entry(2), entry(3)]);
 
@@ -1706,26 +1583,20 @@ fn usage() {
     [entry(2)],
   );
 
-  for event in [
-    ids.run_completed(),
-    ids.session_ended(),
-    Event::ThreadDeleted { id: ids.thread },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  let history = history.completes("bar");
 
-  assert_eq!(state.context(ids.thread), None);
-
-  assert_eq!(state.usage().len(), 4);
-
-  assert_rejected(
-    &ids.session([
-      ids.run_started(),
-      ids.run_completed(),
-      ids.usage_recorded(1),
-    ]),
-    &format!("run `{}` already finished", ids.run),
+  history.rejects(
+    recorded(1),
+    &format!("run `{}` already finished", history.run),
   );
+
+  let history = history
+    .event(ended)
+    .event(|history| Event::ThreadDeleted { id: history.thread });
+
+  assert_eq!(history.state().context(history.thread), None);
+
+  assert_eq!(history.state().usage().len(), 4);
 }
 
 #[test]
@@ -1742,7 +1613,9 @@ fn worktree() {
 
     assert_eq!(state(&history), WorktreeState::Adding);
 
-    let history = history.event(event).rejects(
+    let history = history.event(event);
+
+    history.rejects(
       event,
       &format!("thread `{thread}` has no worktree being added"),
     );
@@ -1819,8 +1692,8 @@ fn worktree() {
 #[test]
 fn check() {
   #[track_caller]
-  fn case(events: &[Event], expected: Option<&str>) {
-    let mut state = State::default();
+  fn case(history: &History, events: &[Event], expected: Option<&str>) {
+    let mut state = history.state().clone();
 
     for event in events {
       state.apply(event).unwrap();
@@ -1836,176 +1709,178 @@ fn check() {
     );
   }
 
-  let ids = Ids::new();
+  let history = History::default().thread("foo").session();
 
-  let other = Ids {
-    run: RunId::generate(),
-    session: SessionId::generate(),
-    ..ids
+  let running = history.clone().runs("foo");
+
+  let session = SessionId::generate();
+
+  let started = Event::SessionStarted {
+    capabilities: Capabilities::default(),
+    harness: "foo".parse().unwrap(),
+    id: session,
+    native: None,
+    thread: history.thread,
   };
 
-  case(
-    &ids.session([ids.run_started(), ids.approval_requested()]),
-    None,
-  );
+  case(&running, &[requested(&running)], None);
 
   case(
-    &ids.session([ids.approval_requested()]),
+    &history,
+    &[requested(&history)],
     Some(&format!(
       "approval `{}` is pending outside a running run",
-      ids.approval,
+      history.approval,
     )),
   );
 
   case(
-    &ids.session([
-      other.session_started(),
-      ids.run_started(),
-      other.run_started(),
-    ]),
+    &running,
+    &[
+      started.clone(),
+      Event::RunStarted {
+        id: RunId::generate(),
+        prompt: "foo".into(),
+        session,
+      },
+    ],
     Some(&format!(
       "thread `{}` has more than one running run",
-      ids.thread,
+      history.thread,
     )),
   );
 
   case(
-    &ids.session([other.session_started()]),
+    &history,
+    &[started],
     Some(&format!(
       "thread `{}` has more than one running session",
-      ids.thread,
+      history.thread,
     )),
   );
 }
 
 #[test]
 fn cleanup() {
-  let ids = Ids::new();
+  let (cleanup, other) = (CleanupId::generate(), CleanupId::generate());
 
-  let cleanup = CleanupId::generate();
-
-  let started = |id| Event::CleanupStarted {
-    entries: Vec::new(),
-    id,
-    threads: vec![ids.thread],
+  let started = |id| {
+    move |history: &History| Event::CleanupStarted {
+      entries: Vec::new(),
+      id,
+      threads: vec![history.thread],
+    }
   };
 
-  let cleaned = |cleanup, thread| Event::WorktreeCleaned {
-    cleanup,
-    entry: CleanupEntry {
-      outcome: CleanupOutcome::Removed { bytes: 1 },
-      path: "/baz".into(),
-      thread,
-    },
+  let cleaned = |cleanup| {
+    move |history: &History| Event::WorktreeCleaned {
+      cleanup,
+      entry: CleanupEntry {
+        outcome: CleanupOutcome::Removed { bytes: 1 },
+        path: "/baz".into(),
+        thread: history.thread,
+      },
+    }
   };
 
-  let other = CleanupId::generate();
+  let worktree = |history: &History| {
+    history.state().threads()[&history.thread]
+      .worktree_state
+      .clone()
+  };
 
-  assert_rejected(
-    &ids.thread([started(cleanup), started(other)]),
-    &format!("cleanup `{cleanup}` is still running"),
-  );
+  let history = History::default().thread("foo").event(started(cleanup));
 
-  assert_rejected(
-    &ids.thread([cleaned(other, ids.thread)]),
-    &format!("cleanup `{other}` not found"),
-  );
+  let missing = ThreadId::generate();
 
-  let thread = ThreadId::generate();
+  history
+    .rejects(
+      started(other),
+      &format!("cleanup `{cleanup}` is still running"),
+    )
+    .rejects(cleaned(other), &format!("cleanup `{other}` not found"))
+    .clone()
+    .on(missing)
+    .rejects(
+      cleaned(cleanup),
+      &format!("cleanup `{cleanup}` is not waiting on thread `{missing}`"),
+    );
 
-  assert_rejected(
-    &ids.thread([started(cleanup), cleaned(cleanup, thread)]),
-    &format!("cleanup `{cleanup}` is not waiting on thread `{thread}`"),
-  );
-
-  let mut state = State::default();
-
-  for event in ids.thread([started(cleanup), cleaned(cleanup, ids.thread)]) {
-    state.apply(&event).unwrap();
-  }
-
-  assert_eq!(state.cleanup().unwrap().summary(), "1 removed, 0 kept",);
+  let history = history.event(cleaned(cleanup));
 
   assert_eq!(
-    state.threads()[&ids.thread].worktree_state,
-    WorktreeState::Removed,
+    history.state().cleanup().unwrap().summary(),
+    "1 removed, 0 kept",
   );
 
-  for event in [
-    started(other),
-    Event::WorktreeAdded {
-      base: None,
-      branch: None,
-      remote: None,
-      thread: ids.thread,
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  assert_eq!(worktree(&history), WorktreeState::Removed);
 
-  assert_eq!(
-    state.threads()[&ids.thread].worktree_state,
-    WorktreeState::Ready,
-  );
+  let history =
+    history
+      .event(started(other))
+      .event(|history| Event::WorktreeAdded {
+        base: None,
+        branch: None,
+        remote: None,
+        thread: history.thread,
+      });
+
+  assert_eq!(worktree(&history), WorktreeState::Ready);
 }
 
 #[test]
 fn commit() {
-  let ids = Ids::new();
+  let history = History::default().thread("foo");
+
+  let thread = history.thread;
 
   let other = ThreadId::generate();
 
-  let mut state = State::default();
+  let history = history.event(|history| Event::ThreadCreated {
+    id: other,
+    parent: Some(thread),
+    pending: false,
+    project: history.project,
+    title: "qux".into(),
+    worktree: history.state().threads()[&thread].worktree.clone(),
+  });
+
+  let changed = |thread| Event::WorktreeChanged {
+    files: Vec::new(),
+    thread,
+    uncommitted: true,
+  };
 
   let committing = Event::WorktreeCommitting {
     message: None,
     publish: Publish::PullRequest,
-    thread: ids.thread,
+    thread,
   };
 
-  for event in ids.thread([
-    Event::ThreadCreated {
-      id: other,
-      parent: Some(ids.thread),
-      pending: false,
-      project: ids.project,
-      title: "qux".into(),
-      worktree: "/baz".into(),
-    },
-    Event::WorktreeChanged {
-      files: Vec::new(),
-      thread: ids.thread,
-      uncommitted: true,
-    },
-    Event::WorktreeChanged {
-      files: Vec::new(),
-      thread: other,
-      uncommitted: true,
-    },
-    committing.clone(),
-  ]) {
-    state.apply(&event).unwrap();
-  }
+  let commit = |history: &History| {
+    history.state().threads()[&thread].commit.clone().unwrap()
+  };
+
+  let history =
+    history.events([changed(thread), changed(other), committing.clone()]);
 
   assert_eq!(
-    state.threads()[&ids.thread].commit,
-    Some(CommitState::Committing {
+    commit(&history),
+    CommitState::Committing {
       phase: CommitPhase::Queued,
-    }),
+    },
   );
 
-  state
-    .apply(&Event::WorktreeCommitPhase {
-      phase: CommitPhase::Opening,
-      thread: ids.thread,
-    })
-    .unwrap();
+  let history = history.event(|_| Event::WorktreeCommitPhase {
+    phase: CommitPhase::Opening,
+    thread,
+  });
 
   assert_eq!(
-    state.threads()[&ids.thread].commit,
-    Some(CommitState::Committing {
+    commit(&history),
+    CommitState::Committing {
       phase: CommitPhase::Opening,
-    }),
+    },
   );
 
   let pull_request = PullRequest {
@@ -2014,35 +1889,34 @@ fn commit() {
     url: "bar".into(),
   };
 
-  for event in [
+  let history = history.events([
     Event::WorktreeCommitted {
       commit: "bar".into(),
       pushed: true,
-      thread: ids.thread,
+      thread,
     },
     Event::PullRequestOpened {
       pull_request: pull_request.clone(),
-      thread: ids.thread,
+      thread,
     },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  ]);
 
   assert_eq!(
-    state.threads()[&ids.thread].pull_request,
+    history.state().threads()[&thread].pull_request,
     Some(pull_request),
   );
 
   assert_eq!(
-    state.threads()[&ids.thread].commit,
-    Some(CommitState::Committed {
+    commit(&history),
+    CommitState::Committed {
       commit: "bar".into(),
       pushed: true,
-    }),
+    },
   );
 
   assert_eq!(
-    state
+    history
+      .state()
       .threads()
       .values()
       .map(|thread| thread.uncommitted)
@@ -2050,29 +1924,23 @@ fn commit() {
     [false, false],
   );
 
-  for event in [
-    Event::WorktreeChanged {
-      files: Vec::new(),
-      thread: other,
-      uncommitted: true,
-    },
+  let history = history.events([
+    changed(other),
     committing,
     Event::WorktreeCommitFailed {
       commit: Some("qux".into()),
       message: "baz".into(),
-      thread: ids.thread,
+      thread,
     },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  ]);
 
-  assert!(!state.threads()[&other].uncommitted);
+  assert!(!history.state().threads()[&other].uncommitted);
 
   assert_eq!(
-    state.threads()[&ids.thread].commit,
-    Some(CommitState::Failed {
+    commit(&history),
+    CommitState::Failed {
       message: "baz".into(),
-    }),
+    },
   );
 }
 
@@ -2775,11 +2643,15 @@ fn settings() {
       .collect()
   }
 
-  let ids = Ids::new();
+  let history = History::default();
 
-  let other = ProjectId::generate();
+  let id = history.project;
 
-  let (global, project) = (Scope::Global, Scope::Project(ids.project));
+  let history = history.project("bar");
+
+  let other = history.project;
+
+  let (global, project) = (Scope::Global, Scope::Project(id));
 
   let (foo, bar) = (
     "foo".parse::<HarnessName>().unwrap(),
@@ -2807,37 +2679,23 @@ fn settings() {
     option(&bar, "baz"),
   );
 
-  let mut state = State::default();
-
-  for event in [
-    ids.project_created(),
-    Event::ProjectCreated {
-      id: other,
-      name: "bar".into(),
-      root: "/bar".into(),
-    },
-  ] {
-    state.apply(&event).unwrap();
-  }
+  let mut state = history.state().clone();
 
   let settings = state.settings();
 
-  assert_eq!(
-    settings.harness(Some(ids.project)),
-    "claude-code".parse().unwrap()
-  );
+  assert_eq!(settings.harness(Some(id)), "claude-code".parse().unwrap());
 
-  assert_eq!(settings.config(Some(ids.project), &foo), BTreeMap::new());
+  assert_eq!(settings.config(Some(id), &foo), BTreeMap::new());
 
   assert_eq!(settings.reprobe(), Duration::from_mins(5));
 
-  assert!(settings.summaries(Some(ids.project)));
+  assert!(settings.summaries(Some(id)));
 
-  assert!(settings.titles(Some(ids.project)));
+  assert!(settings.titles(Some(id)));
 
-  assert_eq!(settings.text_harness(Some(ids.project)), None);
+  assert_eq!(settings.text_harness(Some(id)), None);
 
-  assert_eq!(settings.text_model(Some(ids.project), &foo), None);
+  assert_eq!(settings.text_model(Some(id), &foo), None);
 
   assert_eq!(settings.resolve(project, &foo_baz), None);
 
@@ -2872,12 +2730,12 @@ fn settings() {
 
   assert_eq!(settings.harness(None), foo);
 
-  assert_eq!(settings.harness(Some(ids.project)), bar);
+  assert_eq!(settings.harness(Some(id)), bar);
 
   assert_eq!(settings.harness(Some(other)), foo);
 
   assert_eq!(
-    settings.config(Some(ids.project), &foo),
+    settings.config(Some(id), &foo),
     [("baz".into(), "a".into()), ("qux".into(), "d".into())].into(),
   );
 
@@ -2887,7 +2745,7 @@ fn settings() {
   );
 
   assert_eq!(
-    settings.config(Some(ids.project), &bar),
+    settings.config(Some(id), &bar),
     [("baz".into(), "c".into())].into(),
   );
 
@@ -2950,52 +2808,45 @@ fn settings() {
 
   let settings = state.settings();
 
-  assert!(!settings.titles(Some(ids.project)));
+  assert!(!settings.titles(Some(id)));
 
-  assert!(!settings.summaries(Some(ids.project)));
+  assert!(!settings.summaries(Some(id)));
 
   assert!(settings.summaries(None));
 
   assert_eq!(settings.text_harness(None), None);
 
-  assert_eq!(settings.text_harness(Some(ids.project)), Some(foo.clone()));
+  assert_eq!(settings.text_harness(Some(id)), Some(foo.clone()));
 
   assert_eq!(settings.text_model(None, &foo), None);
 
-  assert_eq!(
-    settings.text_model(Some(ids.project), &foo),
-    Some("baz".into()),
-  );
+  assert_eq!(settings.text_model(Some(id), &foo), Some("baz".into()),);
 
-  assert_eq!(settings.text_model(Some(ids.project), &bar), None);
+  assert_eq!(settings.text_model(Some(id), &bar), None);
 }
 
 #[test]
 fn rules() {
   #[track_caller]
   fn case(changes: &[(Scope, SettingKey, &str)], expected: Option<Rules>) {
-    let ids = Ids::new();
-
-    let mut state = State::default();
-
-    state.apply(&ids.project_created()).unwrap();
-
-    for (scope, key, value) in changes {
-      let scope = match scope {
-        Scope::Global => Scope::Global,
-        Scope::Project(_) => Scope::Project(ids.project),
-      };
-
-      state
-        .apply(&Event::SettingChanged {
+    let history = changes.iter().fold(
+      History::default(),
+      |history, (scope, key, value)| {
+        history.event(|history| Event::SettingChanged {
           key: key.clone(),
-          scope,
+          scope: match scope {
+            Scope::Global => Scope::Global,
+            Scope::Project(_) => Scope::Project(history.project),
+          },
           value: Some(key.value(value)),
         })
-        .unwrap();
-    }
+      },
+    );
 
-    assert_eq!(state.settings().rules(Some(ids.project)), expected);
+    assert_eq!(
+      history.state().settings().rules(Some(history.project)),
+      expected,
+    );
   }
 
   let project = Scope::Project(ProjectId::generate());
