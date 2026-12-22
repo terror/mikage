@@ -56,6 +56,14 @@ pub(crate) enum Effect {
 }
 
 impl Effect {
+  pub(crate) fn enqueue(&self, command: CommandId) -> Enqueue {
+    Enqueue {
+      command,
+      effect: serde_json::to_string(self).unwrap(),
+      thread: self.lane(),
+    }
+  }
+
   pub(crate) fn failed(&self, message: &str) -> Vec<Event> {
     match self {
       Self::AddWorktree { thread, .. } => vec![Event::WorktreeFailed {

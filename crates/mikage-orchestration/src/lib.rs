@@ -31,7 +31,7 @@ use {
     Opened, Process, ProviderEvent, Resume, Session, SpawnExt, TurnInput,
     TurnOutcome, Versions,
   },
-  mikage_storage::{Claim, Commit, Enqueue, Receipt, Settle, Store},
+  mikage_storage::{Claim, Commit, Enqueue, Settle, Store},
   serde::{Deserialize, Serialize},
   serde_json::Value,
   serde_with::DeserializeFromStr,

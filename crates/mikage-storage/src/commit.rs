@@ -10,17 +10,24 @@ pub struct Commit {
 
 impl Commit {
   #[must_use]
-  pub fn enqueue(
-    mut self,
-    command: CommandId,
-    thread: ThreadId,
-    effect: &impl Serialize,
-  ) -> Self {
-    self.enqueue.push(Enqueue {
-      command,
-      effect: serde_json::to_string(effect).unwrap(),
-      thread: Some(thread),
-    });
+  pub fn and(self, other: Self) -> Self {
+    Self {
+      enqueue: [self.enqueue, other.enqueue].concat(),
+      events: [self.events, other.events].concat(),
+      receipt: self.receipt.or(other.receipt),
+      settle: self.settle.or(other.settle),
+    }
+  }
+
+  #[must_use]
+  pub fn effect(mut self, effect: Enqueue) -> Self {
+    self.enqueue.push(effect);
+    self
+  }
+
+  #[must_use]
+  pub fn effects(mut self, effects: impl IntoIterator<Item = Enqueue>) -> Self {
+    self.enqueue.extend(effects);
     self
   }
 
