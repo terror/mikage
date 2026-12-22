@@ -528,11 +528,7 @@ fn typed(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   let mods = event.mods;
 
-  if mods.alt
-    || mods.cmd
-    || mods.ctrl
-    || tx.text_focused()
-    || !s.compose(text)
+  if mods.alt || mods.cmd || mods.ctrl || tx.text_focused() || !s.compose(text)
   {
     return false;
   }
@@ -2492,7 +2488,9 @@ mod tests {
       .ignores(Key::Up, Mods::default());
 
     assert_eq!(composed(&app), "Then write up the numbers.foo");
-||||||| parent of b1dc2fd (Send typing and pastes to the composer when nothing has focus)
+  }
+
+  #[test]
   fn type_to_focus() {
     fn composed(app: &TestApp) -> &str {
       &app.state().composed().text.text

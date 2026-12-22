@@ -4283,7 +4283,7 @@ last prompt); press Down, read `composer` (empty).
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::recall`
-||||||| parent of b1dc2fd (Send typing and pastes to the composer when nothing has focus)
+
 **`app.composer.type`** Type or paste from anywhere into the composer.
 
 Behaviour: when a thread or the new-thread hero is showing, no text field has

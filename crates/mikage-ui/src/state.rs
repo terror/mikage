@@ -648,22 +648,6 @@ impl State {
     Some(completions.into_iter().map(Completion::Command).collect())
   }
 
-  pub(crate) fn compose_commit(&mut self, publish: Publish) {
-    let Some(thread) = self.thread() else {
-      return;
-    };
-
-    self.popover = None;
-
-    if self
-      .commits
-      .get(&thread)
-      .is_none_or(|form| form.phase == FormPhase::Editing)
-    {
-      self.commits.insert(thread, CommitForm::new(publish));
-    }
-  }
-
   pub(crate) fn compose(&mut self, text: &str) -> bool {
     let shown = match self.selection {
       Selection::Automations | Selection::Inbox => false,
@@ -678,6 +662,22 @@ impl State {
     self.composed_mut().text.insert(text);
 
     true
+  }
+
+  pub(crate) fn compose_commit(&mut self, publish: Publish) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.popover = None;
+
+    if self
+      .commits
+      .get(&thread)
+      .is_none_or(|form| form.phase == FormPhase::Editing)
+    {
+      self.commits.insert(thread, CommitForm::new(publish));
+    }
   }
 
   pub(crate) fn composed(&self) -> &Draft {
