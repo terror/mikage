@@ -2046,16 +2046,17 @@ mod tests {
 
     app
       .press("delete-inactive-days")
+      .update(|s, _| {
+        s.cleanup_days
+          .set(mikage_protocol::Scope::Project(first), TextEdit::new("15"));
+      })
       .press("worktrees-scope")
       .pick(second)
+      .press("delete-inactive-days")
       .press("settings-general")
-      .requests([days(first, 10), days(second, 20), days(second, 20)].map(
-        |change| {
-          Request::Command(Command::ConfigureSettings {
-            changes: vec![change],
-          })
-        },
-      ));
+      .requests([Request::Command(Command::ConfigureSettings {
+        changes: vec![days(first, 15)],
+      })]);
   }
 
   #[test]

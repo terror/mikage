@@ -19,7 +19,16 @@ fn commit(s: &mut State, scope: mikage_protocol::Scope) {
 
   let value = SettingKey::DeleteInactive.value(edit.text.trim());
 
-  if SettingKey::DeleteInactive.definition().kind.accepts(&value) {
+  let current = s
+    .model
+    .settings()
+    .worktree_rules(scope)
+    .inactive
+    .map(SettingValue::Integer);
+
+  if current.as_ref() != Some(&value)
+    && SettingKey::DeleteInactive.definition().kind.accepts(&value)
+  {
     set(s, scope, SettingKey::DeleteInactive, Some(value));
   }
 }
