@@ -263,6 +263,13 @@ fn accessors() {
     version: None,
   };
 
+  let jobs = [Job {
+    id: "foo".into(),
+    kind: JobKind::Command,
+    started: None,
+    title: "bar".into(),
+  }];
+
   let mut state = State::default();
 
   for event in [
@@ -275,6 +282,10 @@ fn accessors() {
     ids.session_started(),
     ids.run_started(),
     ids.approval_requested(),
+    Event::SessionJobs {
+      id: ids.session,
+      jobs: jobs.to_vec(),
+    },
   ] {
     state.apply(&event).unwrap();
   }
@@ -285,6 +296,10 @@ fn accessors() {
   );
 
   assert_eq!(state.harnesses(), &[("foo".parse().unwrap(), probe)].into(),);
+
+  assert_eq!(state.jobs(ids.thread), Some((ids.session, jobs.as_slice())));
+
+  assert_eq!(state.jobs(ThreadId::generate()), None);
 
   assert_eq!(state.projects().keys().collect::<Vec<_>>(), [&ids.project]);
 
