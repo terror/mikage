@@ -17,7 +17,7 @@ fn approve() {
 
     server.wait(run, &Turn::stopped("ask", stop));
 
-    server.shows(thread, &format!("> ask\nask\n[{stop:?}]\n"));
+    server.shows(thread, "foo", &format!("> ask\nask\n[{stop:?}]\n"));
 
     approve()
       .stderr(format!(

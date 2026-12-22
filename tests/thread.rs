@@ -4,7 +4,7 @@ use super::*;
 fn attach() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
   let attachment = server.repository.join("bar.rs");
 
@@ -12,10 +12,21 @@ fn attach() {
 
   let attachment = attachment.to_str().unwrap();
 
-  server.thread(&["send", &thread, "link", "--attach", "bar.rs"]);
+  let run = server
+    .cli("thread")
+    .arg("send")
+    .arg(&thread)
+    .args(["link", "--attach", "bar.rs"])
+    .read()
+    .trim()
+    .parse::<RunId>()
+    .unwrap();
 
-  server.assert_show(
-    &thread,
+  server.wait(run, &Turn::completed(&format!("file://{attachment}")));
+
+  server.shows(
+    thread,
+    "foo",
     &format!("> link\n+ {attachment}\nfile://{attachment}\n[EndTurn]\n"),
   );
 }
@@ -24,25 +35,28 @@ fn attach() {
 fn cancel() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "wait"]);
+  let run = server.send(thread, "wait");
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  running  foo\n")
-  );
+  server.wait(run, &Turn::running("wait"));
 
-  server.show(&thread, "> wait\nwait\n[running]");
+  server.lists(&format!("{thread}  running  foo\n"));
 
-  server.thread(&["cancel", &thread]);
+  server.cli("thread").arg("cancel").arg(&thread).success();
 
-  server.assert_show(&thread, "> wait\nwait\n[Cancelled]\n");
+  server.wait(run, &Turn::stopped("wait", StopReason::Cancelled));
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  stopped  foo\n")
-  );
+  server
+    .cli("thread")
+    .arg("watch")
+    .arg(&thread)
+    .stdout("\n")
+    .success();
+
+  server.shows(thread, "foo", "> wait\nwait\n[Cancelled]\n");
+
+  server.lists(&format!("{thread}  stopped  foo\n"));
 }
 
 #[test]
@@ -68,13 +82,13 @@ fn commit() {
     Server::git(repository, args);
   }
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
+  server.wait(run, &Turn::completed("bar"));
 
-  let worktree = server.worktree(&thread);
+  let worktree = server.worktree(thread);
 
   let git = |args: &[&str]| {
     let output = Command::new("git")
@@ -88,19 +102,20 @@ fn commit() {
 
   fs::write(worktree.join("foo"), "bar\n").unwrap();
 
-  assert_eq!(
-    server.thread(&["commit", &thread]),
-    git(&["rev-parse", "HEAD"])
-  );
+  let commit = server.cli("thread").arg("commit").arg(&thread).read();
+
+  assert_eq!(commit, git(&["rev-parse", "HEAD"]));
 
   assert_eq!(git(&["log", "-1", "--format=%B"]), "Foo bar\n\n- baz\n\n");
 
   fs::write(worktree.join("bar"), "baz\n").unwrap();
 
-  assert_eq!(
-    server.thread(&["pr", &thread]),
-    "https://github.com/foo/bar/pull/1\n",
-  );
+  server
+    .cli("thread")
+    .arg("pr")
+    .arg(&thread)
+    .stdout("https://github.com/foo/bar/pull/1\n")
+    .success();
 }
 
 #[test]
@@ -126,47 +141,52 @@ fn concurrent() {
 
     server.wait(run, &Turn::completed("bar"));
 
-    server.shows(thread, "> baz\nbar\n[EndTurn]\n");
+    server.shows(thread, "foo", "> baz\nbar\n[EndTurn]\n");
   }
 
   for run in runs {
     server.wait(run, &Turn::completed("bar"));
   }
 
-  server.shows(first, "> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n");
+  server.shows(
+    first,
+    "foo",
+    "> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n",
+  );
 }
 
 #[test]
 fn config() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.thread(&["watch", &thread]);
+  server.wait(run, &Turn::completed("bar"));
 
-  assert_eq!(server.thread(&["config", &thread]), "foo\tfoo\tfoo baz\n");
+  let config = || server.cli("thread").arg("config").arg(&thread);
 
-  server.thread(&["config", &thread, "foo", "baz"]);
+  config().stdout("foo\tfoo\tfoo baz\n").success();
 
-  assert_eq!(server.thread(&["config", &thread]), "foo\tbaz\tfoo baz\n");
+  config().args(["foo", "baz"]).success();
+
+  config().stdout("foo\tbaz\tfoo baz\n").success();
 }
 
 #[test]
 fn triage() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["rename", &thread, "bar"]);
+  let command = |name: &str| server.cli("thread").arg(name).arg(&thread);
 
-  server.thread(&["pin", &thread]);
+  command("rename").arg("bar").success();
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  idle     bar\n")
-  );
+  command("pin").success();
+
+  server.lists(&format!("{thread}  idle     bar\n"));
 
   let pinned = || {
     server.cli("thread").args(["list", "--json"]).json()[0]["pinned"].clone()
@@ -174,27 +194,23 @@ fn triage() {
 
   assert_eq!(pinned(), json!(true));
 
-  server.thread(&["unpin", &thread]);
+  command("unpin").success();
 
   assert_eq!(pinned(), json!(false));
 
-  server.thread(&["snooze", &thread, "--until", "2100-01-01T00:00:00Z"]);
+  command("snooze")
+    .args(["--until", "2100-01-01T00:00:00Z"])
+    .success();
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  snoozed  bar\n")
-  );
+  server.lists(&format!("{thread}  snoozed  bar\n"));
 
-  server.thread(&["wake", &thread]);
+  command("wake").success();
 
-  server.thread(&["archive", &thread]);
+  command("archive").success();
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  archived  bar\n")
-  );
+  server.lists(&format!("{thread}  archived  bar\n"));
 
-  server.thread(&["unarchive", &thread]);
+  command("unarchive").success();
 
   let project = server.cli("project").args(["list", "--json"]).json()[0]["id"]
     .as_str()
@@ -210,45 +226,51 @@ fn triage() {
     ))
     .failure();
 
-  server.thread(&["delete", &thread]);
+  command("delete").success();
 
-  assert_eq!(server.thread(&["list"]), "");
+  server.lists("");
 
   server
     .cli("project")
     .args(["remove", server.repository.to_str().unwrap()])
     .success();
 
-  server.cli("project").args(["list"]).stdout("").success();
+  server.cli("project").arg("list").success();
 }
 
 #[test]
 fn fork() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  let run = server.thread(&["send", &thread, "tool"]).trim().to_owned();
+  let run = server.send(thread, "tool");
 
-  server.show(&thread, "[EndTurn]");
+  server.wait(run, &Turn::completed(""));
 
   let fork = server
-    .thread(&["fork", &thread, "--run", &run])
+    .cli("thread")
+    .arg("fork")
+    .arg(&thread)
+    .arg("--run")
+    .arg(&run)
+    .read()
     .trim()
-    .to_owned();
+    .parse::<ThreadId>()
+    .unwrap();
 
-  server.thread(&["send", &fork, "baz"]);
+  let run = server.send(fork, "baz");
 
-  assert_eq!(
-    server.show(&fork, "> baz\nbar\n[EndTurn]"),
-    format!(
-      "foo fork\n{}\n\n> tool\n[EndTurn]\n\n> baz\nbar\n[EndTurn]\n",
-      server.worktree(&fork).display(),
-    ),
+  server.wait(run, &Turn::completed("bar"));
+
+  server.shows(
+    fork,
+    "foo fork",
+    "> tool\n[EndTurn]\n\n> baz\nbar\n[EndTurn]\n",
   );
 
   assert_eq!(
-    fs::read_to_string(server.worktree(&fork).join("foo")).unwrap(),
+    fs::read_to_string(server.worktree(fork).join("foo")).unwrap(),
     "bar\n",
   );
 }
@@ -257,28 +279,30 @@ fn fork() {
 fn rewind() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "baz"]);
+  server.send(thread, "baz");
 
-  server.show(&thread, "[EndTurn]");
+  let run = server.send(thread, "tool");
 
-  let run = server.thread(&["send", &thread, "tool"]).trim().to_owned();
+  server.wait(run, &Turn::completed(""));
 
-  server.show(&thread, "> tool\n[EndTurn]");
-
-  let worktree = server.worktree(&thread);
+  let worktree = server.worktree(thread);
 
   assert_eq!(fs::read_to_string(worktree.join("foo")).unwrap(), "bar\n");
 
-  assert_eq!(
-    server.thread(&["rewind", &thread, &run, "--files"]),
-    "tool\n",
-  );
+  server
+    .cli("thread")
+    .arg("rewind")
+    .arg(&thread)
+    .arg(&run)
+    .arg("--files")
+    .stdout("tool\n")
+    .success();
 
   assert!(!worktree.join("foo").exists());
 
-  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
+  server.shows(thread, "foo", "> baz\nbar\n[EndTurn]\n");
 }
 
 #[test]
@@ -294,11 +318,7 @@ fn title() {
   server
     .until(|state| (state.threads()[&thread].title == "Foo bar").then_some(()));
 
-  server
-    .cli("thread")
-    .arg("list")
-    .stdout(format!("{thread}  idle     Foo bar\n"))
-    .success();
+  server.lists(&format!("{thread}  idle     Foo bar\n"));
 }
 
 #[test]
@@ -360,9 +380,12 @@ fn lifecycle() {
   fs::create_dir(server.repository.join("bar")).unwrap();
 
   let thread = server
-    .thread(&["new", "--repository", "bar", "foo"])
+    .cli("thread")
+    .args(["new", "--repository", "bar", "foo"])
+    .read()
     .trim()
-    .to_owned();
+    .parse::<ThreadId>()
+    .unwrap();
 
   let mut command = Command::new(env!("CARGO_BIN_EXE_mikage"));
 
@@ -375,23 +398,19 @@ fn lifecycle() {
     .stdout(format!("{thread}  idle     foo\n"))
     .success();
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.assert_show(&thread, "> baz\nbar\n[EndTurn]\n");
+  server.wait(run, &Turn::completed("bar"));
 
-  server.thread(&["close", &thread]);
+  server.shows(thread, "foo", "> baz\nbar\n[EndTurn]\n");
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  closed   foo\n")
-  );
+  server.cli("thread").arg("close").arg(&thread).success();
 
-  server.thread(&["reopen", &thread]);
+  server.lists(&format!("{thread}  closed   foo\n"));
 
-  assert_eq!(
-    server.thread(&["list"]),
-    format!("{thread}  idle     foo\n")
-  );
+  server.cli("thread").arg("reopen").arg(&thread).success();
+
+  server.lists(&format!("{thread}  idle     foo\n"));
 }
 
 #[test]
