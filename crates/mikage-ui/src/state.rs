@@ -1194,18 +1194,6 @@ impl State {
     }
   }
 
-  pub(crate) fn folds(&self, picker: &Picker) -> bool {
-    if !picker.search.text.trim().is_empty() || picker.rail == Rail::Favorites {
-      return false;
-    }
-
-    let models = self.listing(picker);
-
-    let len = models.len();
-
-    self.shown(models).len() < len
-  }
-
   pub(crate) fn follow_link(&self, target: &str, tx: &mut Tx) {
     if Hyperlink::url(target) {
       tx.open_url(target).ok();
@@ -1442,52 +1430,6 @@ impl State {
     listed
   }
 
-  fn listing(
-    &self,
-    picker: &Picker,
-  ) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
-    let query = picker.search.text.trim();
-
-    let tab = self.tab(picker);
-
-    let fold = Fold::default();
-
-    let favorites = picker.favorites();
-
-    let mut models = self
-      .listed()
-      .into_iter()
-      .filter(|harness| match self.locked() {
-        Some(locked) => *harness == locked,
-        None => favorites || !query.is_empty() || **harness == tab,
-      })
-      .filter(|harness| self.unready(harness).is_none())
-      .filter_map(|harness| {
-        let option = Category::Model.find(self.catalog(harness))?;
-
-        Some(
-          option
-            .values
-            .iter()
-            .map(move |value| (harness, option, value)),
-        )
-      })
-      .flatten()
-      .filter(|(harness, _, value)| {
-        !favorites || self.favorite(harness, &value.value)
-      })
-      .filter(|(harness, _, value)| !self.hidden(harness, &value.value))
-      .filter(|(_, _, value)| {
-        query.is_empty() || !fold.find(&value.name, query).is_empty()
-      })
-      .collect::<Vec<(&HarnessName, &ConfigOption, &ConfigValue)>>();
-
-    models
-      .sort_by_key(|(harness, _, value)| !self.favorite(harness, &value.value));
-
-    models
-  }
-
   pub(crate) fn locate(&self, url: &str) -> Option<Utf8PathBuf> {
     let path = Utf8Path::new(transcript::local(url)?);
 
@@ -1573,17 +1515,67 @@ impl State {
     text.rsplit(char::is_whitespace).next()?.strip_prefix('@')
   }
 
-  pub(crate) fn models(
-    &self,
-    picker: &Picker,
-  ) -> Vec<(&HarnessName, &ConfigOption, &ConfigValue)> {
-    let models = self.listing(picker);
+  pub(crate) fn models(&self, picker: &Picker) -> Models<'_> {
+    let query = picker.search.text.trim();
 
-    if picker.more || !self.folds(picker) {
-      return models;
+    let tab = self.tab(picker);
+
+    let fold = Fold::default();
+
+    let favorites = picker.favorites();
+
+    let mut models = self
+      .listed()
+      .into_iter()
+      .filter(|harness| match self.locked() {
+        Some(locked) => *harness == locked,
+        None => favorites || !query.is_empty() || **harness == tab,
+      })
+      .filter(|harness| self.unready(harness).is_none())
+      .filter_map(|harness| {
+        let option = Category::Model.find(self.catalog(harness))?;
+
+        Some(
+          option
+            .values
+            .iter()
+            .map(move |value| (harness, option, value)),
+        )
+      })
+      .flatten()
+      .filter(|(harness, _, value)| {
+        !favorites || self.favorite(harness, &value.value)
+      })
+      .filter(|(harness, _, value)| !self.hidden(harness, &value.value))
+      .filter(|(_, _, value)| {
+        query.is_empty() || !fold.find(&value.name, query).is_empty()
+      })
+      .collect::<Vec<(&HarnessName, &ConfigOption, &ConfigValue)>>();
+
+    models
+      .sort_by_key(|(harness, _, value)| !self.favorite(harness, &value.value));
+
+    let selected = self.selected();
+
+    let short = models
+      .iter()
+      .enumerate()
+      .filter(|(index, (harness, _, value))| {
+        *index < Self::SHOWN
+          || self.favorite(harness, &value.value)
+          || selected.as_ref().is_some_and(|(active, model)| {
+            active == *harness && *model == value.value
+          })
+      })
+      .map(|(_, model)| *model)
+      .collect::<Vec<(&HarnessName, &ConfigOption, &ConfigValue)>>();
+
+    let folds = query.is_empty() && !favorites && short.len() < models.len();
+
+    Models {
+      folds,
+      shown: if folds && !picker.more { short } else { models },
     }
-
-    self.shown(models)
   }
 
   fn nested(&self, thread: &Thread) -> bool {
@@ -3095,26 +3087,6 @@ impl State {
       }
       _ => self.toggle_terminal(),
     }
-  }
-
-  fn shown<'a>(
-    &self,
-    models: Vec<(&'a HarnessName, &'a ConfigOption, &'a ConfigValue)>,
-  ) -> Vec<(&'a HarnessName, &'a ConfigOption, &'a ConfigValue)> {
-    let selected = self.selected();
-
-    models
-      .into_iter()
-      .enumerate()
-      .filter(|(index, (harness, _, value))| {
-        *index < Self::SHOWN
-          || self.favorite(harness, &value.value)
-          || selected.as_ref().is_some_and(|(active, model)| {
-            active == *harness && *model == value.value
-          })
-      })
-      .map(|(_, model)| model)
-      .collect()
   }
 
   pub(crate) fn sign_in(&mut self, harness: HarnessName, method: String) {
