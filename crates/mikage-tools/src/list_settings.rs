@@ -45,7 +45,7 @@ pub(crate) struct Setting {
   value: SettingValue,
 }
 
-pub struct ListSettings(pub Orchestrator);
+pub struct ListSettings(pub Gate);
 
 impl ListSettings {
   fn list(&self, caller: &Caller) -> Output {

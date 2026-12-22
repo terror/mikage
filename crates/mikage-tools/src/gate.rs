@@ -1,0 +1,291 @@
+use super::*;
+
+#[derive(Clone)]
+pub struct Gate(Orchestrator);
+
+impl Gate {
+  pub(crate) fn acknowledge(
+    &self,
+    caller: &Caller,
+    task: TaskId,
+  ) -> Result<(), ToolError> {
+    ensure! {
+      self
+        .state()
+        .borrow()
+        .tasks()
+        .get(&task)
+        .is_some_and(|task| task.parent == caller.thread),
+      tool_error::TaskNotOwned { task },
+    }
+
+    Ok(self.0.acknowledge(task)?)
+  }
+
+  pub(crate) async fn cancel_task(
+    &self,
+    caller: &Caller,
+    task: TaskId,
+  ) -> Result<(), ToolError> {
+    let owned = {
+      let state = self.state();
+      let state = state.borrow();
+
+      state
+        .tasks()
+        .get(&task)
+        .is_some_and(|task| descends(&state, task.parent, caller.thread))
+    };
+
+    ensure!(owned, tool_error::TaskNotOwned { task });
+
+    Ok(self.0.cancel_task(task).await?)
+  }
+
+  pub(crate) async fn execute(
+    &self,
+    caller: &Caller,
+    request: Option<CommandId>,
+    command: Command,
+  ) -> Result<Response, ToolError> {
+    Self::permit(&self.state().borrow(), caller, &command)?;
+
+    Ok(self.0.execute(request, command).await?)
+  }
+
+  pub(crate) fn harness_infos(&self) -> Vec<HarnessInfo> {
+    self.0.harness_infos()
+  }
+
+  #[must_use]
+  pub fn new(orchestrator: &Orchestrator) -> Self {
+    Self(orchestrator.clone())
+  }
+
+  fn permit(
+    state: &State,
+    caller: &Caller,
+    command: &Command,
+  ) -> Result<(), ToolError> {
+    let ceiling = Ceiling::of(state, caller.session);
+
+    let automation = |id: AutomationId| {
+      state
+        .automations()
+        .get(&id)
+        .filter(|automation| automation.spec.project == caller.project)
+        .context(tool_error::AutomationNotFound { id })
+    };
+
+    match command {
+      Command::ArchiveThread { thread, .. }
+      | Command::CloseThread { thread }
+      | Command::DeleteThread { thread }
+      | Command::ForkThread { thread, .. }
+      | Command::SnoozeThread { thread, .. } => {
+        ensure! {
+          state
+            .threads()
+            .get(thread)
+            .is_some_and(|thread| thread.project == caller.project),
+          tool_error::ThreadNotFound {
+            id: thread.to_string(),
+          },
+        }
+      }
+      Command::Commit { thread, .. }
+      | Command::Delegate { parent: thread, .. } => {
+        ensure! {
+          *thread == caller.thread,
+          tool_error::ThreadNotRelated { thread: *thread },
+        }
+      }
+      Command::ConfigureSettings { changes } => {
+        for Change { key, scope, .. } in changes {
+          match Self::risk(state, key) {
+            Risk::Ask => {
+              return tool_error::SettingApproval { key: key.clone() }.fail();
+            }
+            Risk::Free => {}
+            Risk::Owner => {
+              return tool_error::SettingOwner { key: key.clone() }.fail();
+            }
+          }
+
+          ensure! {
+            matches!(scope, Scope::Global)
+              || *scope == Scope::Project(caller.project),
+            tool_error::PersonOnly,
+          }
+        }
+      }
+      Command::CreateAutomation { spec, thread } => {
+        ensure! {
+          spec.project == caller.project && *thread == Some(caller.thread),
+          tool_error::PersonOnly,
+        }
+
+        if let Some(ceiling) = ceiling {
+          ceiling.config(&spec.config)?;
+        }
+      }
+      Command::Message { from, thread, .. } => {
+        let parent = state
+          .threads()
+          .get(&caller.thread)
+          .and_then(|thread| thread.parent);
+
+        ensure! {
+          *from == caller.thread
+            && state
+              .threads()
+              .get(thread)
+              .is_some_and(|target| target.project == caller.project)
+            && (Some(*thread) == parent
+              || (*thread != caller.thread
+                && descends(state, *thread, caller.thread))),
+          tool_error::ThreadNotRelated { thread: *thread },
+        }
+      }
+      Command::PauseAutomation {
+        automation: id,
+        paused,
+      } => {
+        let automation = automation(*id)?;
+
+        if let Some(ceiling) = ceiling
+          && !paused
+        {
+          ceiling.automation(state, *id, automation)?;
+          ceiling.config(&automation.spec.config)?;
+        }
+      }
+      Command::RemoveProject { .. } => {}
+      Command::UpdateAutomation {
+        automation: id,
+        spec,
+      } => {
+        let automation = automation(*id)?;
+
+        ensure!(spec.project == caller.project, tool_error::PersonOnly);
+
+        if let Some(ceiling) = ceiling {
+          ceiling.automation(state, *id, automation)?;
+          ceiling.config(&spec.config)?;
+        }
+      }
+      Command::Branches { .. }
+      | Command::Cancel { .. }
+      | Command::Cleanup
+      | Command::Configure { .. }
+      | Command::CreateThread { .. }
+      | Command::DeleteAutomation { .. }
+      | Command::Diff { .. }
+      | Command::EndSession { .. }
+      | Command::Files { .. }
+      | Command::Harnesses
+      | Command::Machine
+      | Command::OpenAutomation { .. }
+      | Command::OpenProject { .. }
+      | Command::OpenScratch
+      | Command::PinThread { .. }
+      | Command::Probe { .. }
+      | Command::RenameThread { .. }
+      | Command::ReopenThread { .. }
+      | Command::Resolve { .. }
+      | Command::Resume { .. }
+      | Command::Rewind { .. }
+      | Command::RunAutomation { .. }
+      | Command::Send { .. }
+      | Command::SignIn { .. }
+      | Command::Stop { .. }
+      | Command::ViewThread { .. } => return tool_error::PersonOnly.fail(),
+    }
+
+    Ok(())
+  }
+
+  fn risk(state: &State, key: &SettingKey) -> Risk {
+    let SettingKey::Option { harness, option } = key else {
+      return key.definition().risk;
+    };
+
+    let probed = state
+      .harnesses()
+      .get(harness)
+      .into_iter()
+      .flat_map(|probe| &probe.options);
+
+    let mut options = state
+      .sessions()
+      .values()
+      .filter(|session| session.harness == *harness)
+      .flat_map(|session| &session.options)
+      .chain(probed)
+      .filter(|candidate| candidate.id == *option)
+      .peekable();
+
+    if options.peek().is_some()
+      && options.all(|option| option.category != Some(Category::Mode))
+    {
+      Risk::Free
+    } else {
+      Risk::Ask
+    }
+  }
+
+  pub(crate) fn settle_after_turn(
+    &self,
+    caller: &Caller,
+  ) -> Result<(), ToolError> {
+    Ok(
+      self
+        .0
+        .close_thread_after_turn(CommandId::generate(), caller.thread)?,
+    )
+  }
+
+  pub(crate) fn state(&self) -> watch::Receiver<State> {
+    self.0.state()
+  }
+
+  pub(crate) async fn wait_task(
+    &self,
+    task: TaskId,
+    timeout: Duration,
+  ) -> Result<bool, ToolError> {
+    Ok(self.0.wait_task(task, timeout).await?)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {
+    super::*,
+    mikage_orchestration::Fixture,
+    mikage_protocol::{ApprovalId, ApprovalResponse},
+  };
+
+  #[tokio::test]
+  async fn person_only() {
+    let fixture = Fixture::default();
+
+    let caller = parent(&fixture).await;
+
+    assert_eq!(
+      Gate::new(&fixture.orchestrator)
+        .execute(
+          &caller,
+          None,
+          Command::Resolve {
+            approval: ApprovalId::generate(),
+            response: ApprovalResponse::Declined,
+          },
+        )
+        .await
+        .unwrap_err()
+        .to_string(),
+      "only a person can do that",
+    );
+  }
+}

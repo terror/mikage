@@ -39,7 +39,7 @@ pub struct Output {
   thread_id: String,
 }
 
-pub struct SendMessage(pub Orchestrator);
+pub struct SendMessage(pub Gate);
 
 impl TypedTool for SendMessage {
   const DESCRIPTION: &'static str = "Send a message to a thread started from \
@@ -61,31 +61,12 @@ impl TypedTool for SendMessage {
   ) -> Result<Output, ToolError> {
     let thread = arguments.thread_id;
 
-    let (allowed, busy) = {
-      let state = self.0.state();
-      let state = state.borrow();
-
-      let parent = state
-        .threads()
-        .get(&caller.thread)
-        .and_then(|thread| thread.parent);
-
-      let allowed = state
-        .threads()
-        .get(&thread)
-        .is_some_and(|target| target.project == caller.project)
-        && (Some(thread) == parent
-          || (thread != caller.thread
-            && descends(&state, thread, caller.thread)));
-
-      (allowed, state.active(thread))
-    };
-
-    ensure!(allowed, tool_error::ThreadNotRelated { thread });
+    let busy = self.0.state().borrow().active(thread);
 
     let response = self
       .0
       .execute(
+        &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::Message {
           from: caller.thread,
@@ -150,7 +131,7 @@ mod tests {
       .wait(|state| state.runs()[&run].state == RunState::Running)
       .await;
 
-    let tool = SendMessage(orchestrator.clone());
+    let tool = SendMessage(Gate::new(orchestrator));
 
     let send = |caller: Caller, thread: ThreadId| {
       call(

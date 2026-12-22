@@ -4,10 +4,10 @@ use {
   mikage_prompts::Template,
   mikage_protocol::{
     Access, Automation, AutomationId, AutomationSpec, Category, Change,
-    Command, CommandId, CronError, Exposure, HarnessName, Item, Kind,
-    ProjectId, PromptText, Publish, Response, Risk, RunId, RunState, Schedule,
-    Scope, ScopeKind, SessionId, SettingKey, SettingKeyError, SettingValue,
-    State, TaskId, TaskOutcome, ThreadId, ThreadState, Timestamp,
+    Command, CommandId, CronError, Exposure, HarnessInfo, HarnessName, Item,
+    Kind, ProjectId, PromptText, Publish, Response, Risk, RunId, RunState,
+    Schedule, Scope, ScopeKind, SessionId, SettingKey, SettingKeyError,
+    SettingValue, State, TaskId, TaskOutcome, ThreadId, ThreadState, Timestamp,
     TimestampError,
   },
   rmcp::{
@@ -31,7 +31,7 @@ pub use self::{
   cancel_task::CancelTask, commit_changes::CommitChanges,
   configure_settings::ConfigureSettings, create_automation::CreateAutomation,
   create_pull_request::CreatePullRequest, delegate_task::DelegateTask,
-  fork_thread::ForkThread, list_automations::ListAutomations,
+  fork_thread::ForkThread, gate::Gate, list_automations::ListAutomations,
   list_projects::ListProjects, list_settings::ListSettings,
   list_threads::ListThreads, read_thread::ReadThread,
   remove_project::RemoveProject, send_message::SendMessage,
@@ -56,6 +56,7 @@ mod create_automation;
 mod create_pull_request;
 mod delegate_task;
 mod fork_thread;
+mod gate;
 mod instructions;
 mod list_automations;
 mod list_projects;
@@ -98,24 +99,26 @@ fn descends(state: &State, thread: ThreadId, ancestor: ThreadId) -> bool {
 }
 
 pub fn registry(orchestrator: &Orchestrator) -> Registry {
+  let gate = Gate::new(orchestrator);
+
   Registry::default()
     .with_instructions(&instructions(Exposure::Direct))
-    .register(Arc::new(CancelTask(orchestrator.clone())))
-    .register(Arc::new(CommitChanges(orchestrator.clone())))
-    .register(Arc::new(ConfigureSettings(orchestrator.clone())))
-    .register(Arc::new(CreateAutomation(orchestrator.clone())))
-    .register(Arc::new(CreatePullRequest(orchestrator.clone())))
-    .register(Arc::new(DelegateTask(orchestrator.clone())))
-    .register(Arc::new(ForkThread(orchestrator.clone())))
+    .register(Arc::new(CancelTask(gate.clone())))
+    .register(Arc::new(CommitChanges(gate.clone())))
+    .register(Arc::new(ConfigureSettings(gate.clone())))
+    .register(Arc::new(CreateAutomation(gate.clone())))
+    .register(Arc::new(CreatePullRequest(gate.clone())))
+    .register(Arc::new(DelegateTask(gate.clone())))
+    .register(Arc::new(ForkThread(gate.clone())))
     .register(Arc::new(ListAutomations(orchestrator.state())))
     .register(Arc::new(ListProjects(orchestrator.state())))
-    .register(Arc::new(ListSettings(orchestrator.clone())))
+    .register(Arc::new(ListSettings(gate.clone())))
     .register(Arc::new(ListThreads(orchestrator.state())))
-    .register(Arc::new(ReadThread(orchestrator.clone())))
-    .register(Arc::new(RemoveProject(orchestrator.clone())))
-    .register(Arc::new(SendMessage(orchestrator.clone())))
-    .register(Arc::new(TriageThread(orchestrator.clone())))
-    .register(Arc::new(UpdateAutomation(orchestrator.clone())))
+    .register(Arc::new(ReadThread(gate.clone())))
+    .register(Arc::new(RemoveProject(gate.clone())))
+    .register(Arc::new(SendMessage(gate.clone())))
+    .register(Arc::new(TriageThread(gate.clone())))
+    .register(Arc::new(UpdateAutomation(gate.clone())))
 }
 
 #[cfg(test)]

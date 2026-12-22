@@ -24,7 +24,7 @@ pub struct Arguments {
   title: Option<String>,
 }
 
-pub struct CreateAutomation(pub Orchestrator);
+pub struct CreateAutomation(pub Gate);
 
 impl TypedTool for CreateAutomation {
   const DESCRIPTION: &'static str = "Schedule a prompt in this project: on a \
@@ -52,18 +52,19 @@ impl TypedTool for CreateAutomation {
     let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session);
 
     let config = match ceiling {
-      Some(ceiling) => ceiling.apply(arguments.options)?,
+      Some(ceiling) => ceiling.fill(arguments.options),
       None => arguments.options,
     };
 
     let response = self
       .0
       .execute(
+        &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::CreateAutomation {
           spec: AutomationSpec {
             config,
-            harness: caller.harness,
+            harness: caller.harness.clone(),
             project: caller.project,
             prompt: arguments.prompt,
             schedule: arguments.schedule.schedule()?,
@@ -124,7 +125,7 @@ mod tests {
 
     assert_eq!(
       call(
-        &CreateAutomation(orchestrator.clone()),
+        &CreateAutomation(Gate::new(orchestrator)),
         caller.clone(),
         serde_json::json!({
           "options": {"mode": "bypassPermissions"},
@@ -138,7 +139,7 @@ mod tests {
     );
 
     let created = call(
-      &CreateAutomation(orchestrator.clone()),
+      &CreateAutomation(Gate::new(orchestrator)),
       caller.clone(),
       serde_json::json!({
         "prompt": "bar",
@@ -150,7 +151,7 @@ mod tests {
 
     assert_eq!(created["options"], serde_json::json!({"mode": "plan"}));
 
-    let tool = UpdateAutomation(orchestrator.clone());
+    let tool = UpdateAutomation(Gate::new(orchestrator));
 
     let update =
       |arguments: serde_json::Value| call(&tool, caller.clone(), arguments);
@@ -244,7 +245,7 @@ mod tests {
 
     let caller = parent(&fixture).await;
 
-    let tool = CreateAutomation(orchestrator.clone());
+    let tool = CreateAutomation(Gate::new(orchestrator));
 
     let create =
       |arguments: serde_json::Value| call(&tool, caller.clone(), arguments);

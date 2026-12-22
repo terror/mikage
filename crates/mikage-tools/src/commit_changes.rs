@@ -24,7 +24,7 @@ pub struct Output {
   thread_id: String,
 }
 
-pub struct CommitChanges(pub Orchestrator);
+pub struct CommitChanges(pub Gate);
 
 impl TypedTool for CommitChanges {
   const DESCRIPTION: &'static str = "Commit this thread's worktree changes, \
@@ -48,6 +48,7 @@ impl TypedTool for CommitChanges {
     self
       .0
       .execute(
+        &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::Commit {
           message: arguments.message,
@@ -78,7 +79,7 @@ mod tests {
 
     let caller = parent(&fixture).await;
 
-    let tool = CommitChanges(fixture.orchestrator.clone());
+    let tool = CommitChanges(Gate::new(&fixture.orchestrator));
 
     assert_eq!(
       call(&tool, caller.clone(), serde_json::json!({"push": true}))

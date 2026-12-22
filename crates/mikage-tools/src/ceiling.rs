@@ -10,26 +10,7 @@ impl Ceiling {
     mode == self.mode || Access::within(mode, &self.mode)
   }
 
-  pub(crate) fn apply(
-    &self,
-    mut config: BTreeMap<String, String>,
-  ) -> Result<BTreeMap<String, String>, ToolError> {
-    let mode = config
-      .entry(self.option.clone())
-      .or_insert_with(|| self.mode.clone());
-
-    ensure! {
-      self.admits(mode),
-      tool_error::ModeAboveSession {
-        ceiling: self.mode.clone(),
-        mode: mode.clone(),
-      },
-    }
-
-    Ok(config)
-  }
-
-  pub(crate) fn check(
+  pub(crate) fn automation(
     &self,
     state: &State,
     id: AutomationId,
@@ -62,6 +43,34 @@ impl Ceiling {
     }
 
     Ok(())
+  }
+
+  pub(crate) fn config(
+    &self,
+    config: &BTreeMap<String, String>,
+  ) -> Result<(), ToolError> {
+    let mode = config.get(&self.option).map_or("", String::as_str);
+
+    ensure! {
+      self.admits(mode),
+      tool_error::ModeAboveSession {
+        ceiling: self.mode.clone(),
+        mode,
+      },
+    }
+
+    Ok(())
+  }
+
+  pub(crate) fn fill(
+    &self,
+    mut config: BTreeMap<String, String>,
+  ) -> BTreeMap<String, String> {
+    config
+      .entry(self.option.clone())
+      .or_insert_with(|| self.mode.clone());
+
+    config
   }
 
   pub(crate) fn of(state: &State, session: SessionId) -> Option<Self> {

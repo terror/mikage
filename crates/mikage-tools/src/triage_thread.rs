@@ -40,7 +40,7 @@ pub struct Output {
   thread_id: String,
 }
 
-pub struct TriageThread(pub Orchestrator);
+pub struct TriageThread(pub Gate);
 
 impl TypedTool for TriageThread {
   const DESCRIPTION: &'static str = "Triage a thread in this project the way \
@@ -67,19 +67,6 @@ impl TypedTool for TriageThread {
     arguments: Arguments,
   ) -> Result<Output, ToolError> {
     let thread = arguments.thread_id;
-
-    ensure!(
-      self
-        .0
-        .state()
-        .borrow()
-        .threads()
-        .get(&thread)
-        .is_some_and(|thread| thread.project == caller.project),
-      tool_error::ThreadNotFound {
-        id: thread.to_string(),
-      },
-    );
 
     let until = match (arguments.until, arguments.minutes) {
       (Some(until), _) => until.parse()?,
@@ -112,11 +99,9 @@ impl TypedTool for TriageThread {
     };
 
     if arguments.action == Action::Settle && thread == caller.thread {
-      self
-        .0
-        .close_thread_after_turn(CommandId::generate(), thread)?;
+      self.0.settle_after_turn(&caller)?;
     } else {
-      self.0.execute(None, command).await?;
+      self.0.execute(&caller, None, command).await?;
     }
 
     Ok(Output {
@@ -145,7 +130,7 @@ mod tests {
       .await
       .unwrap();
 
-    let tool = TriageThread(orchestrator.clone());
+    let tool = TriageThread(Gate::new(orchestrator));
 
     let stranger = Caller {
       project: ProjectId::generate(),

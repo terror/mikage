@@ -31,7 +31,7 @@ pub struct Arguments {
   title: Option<String>,
 }
 
-pub struct UpdateAutomation(pub Orchestrator);
+pub struct UpdateAutomation(pub Gate);
 
 impl UpdateAutomation {
   fn find(
@@ -100,28 +100,22 @@ impl TypedTool for UpdateAutomation {
 
     let resumed = automation.paused && arguments.paused == Some(false);
 
-    let spec = if spec != automation.spec || resumed {
-      let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session);
+    let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session)
+      .filter(|_| spec != automation.spec || resumed);
 
-      match ceiling {
-        Some(ceiling) => {
-          ceiling.check(&self.0.state().borrow(), id, &automation)?;
-
-          AutomationSpec {
-            config: ceiling.apply(spec.config)?,
-            ..spec
-          }
-        }
-        None => spec,
-      }
-    } else {
-      spec
+    let spec = match ceiling {
+      Some(ceiling) => AutomationSpec {
+        config: ceiling.fill(spec.config),
+        ..spec
+      },
+      None => spec,
     };
 
     if spec != automation.spec {
       self
         .0
         .execute(
+          &caller,
           None,
           Command::UpdateAutomation {
             automation: id,
@@ -137,6 +131,7 @@ impl TypedTool for UpdateAutomation {
       self
         .0
         .execute(
+          &caller,
           None,
           Command::PauseAutomation {
             automation: id,
@@ -170,7 +165,7 @@ mod tests {
     let caller = parent(&fixture).await;
 
     let created = call(
-      &CreateAutomation(orchestrator.clone()),
+      &CreateAutomation(Gate::new(orchestrator)),
       caller.clone(),
       serde_json::json!({
         "prompt": "bar",
@@ -182,7 +177,7 @@ mod tests {
 
     let id = created["automation_id"].as_str().unwrap().to_owned();
 
-    let tool = UpdateAutomation(orchestrator.clone());
+    let tool = UpdateAutomation(Gate::new(orchestrator));
 
     let update = |caller: Caller, arguments: serde_json::Value| {
       call(&tool, caller, arguments)

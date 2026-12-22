@@ -56,7 +56,7 @@ pub struct Output {
   timed_out: bool,
 }
 
-pub struct DelegateTask(pub Orchestrator);
+pub struct DelegateTask(pub Gate);
 
 impl DelegateTask {
   const NEXT: &str = "The result arrives in this thread as a new message \
@@ -92,9 +92,10 @@ impl TypedTool for DelegateTask {
     let response = self
       .0
       .execute(
+        &caller,
         command::<Self>(&caller, arguments.request_id),
         Command::Delegate {
-          harness: arguments.harness.unwrap_or(caller.harness),
+          harness: arguments.harness.unwrap_or_else(|| caller.harness.clone()),
           parent: caller.thread,
           prompt: arguments.task,
           title,
@@ -152,7 +153,7 @@ mod tests {
 
     let caller = parent(&fixture).await;
 
-    let tool = DelegateTask(fixture.orchestrator.clone());
+    let tool = DelegateTask(Gate::new(&fixture.orchestrator));
 
     let delegate = || {
       call(

@@ -22,7 +22,7 @@ pub struct Output {
   thread_id: String,
 }
 
-pub struct ForkThread(pub Orchestrator);
+pub struct ForkThread(pub Gate);
 
 impl TypedTool for ForkThread {
   const DESCRIPTION: &'static str = "Fork a thread in this project into a \
@@ -45,22 +45,10 @@ impl TypedTool for ForkThread {
   ) -> Result<Output, ToolError> {
     let thread = arguments.thread_id.unwrap_or(caller.thread);
 
-    ensure!(
-      self
-        .0
-        .state()
-        .borrow()
-        .threads()
-        .get(&thread)
-        .is_some_and(|thread| thread.project == caller.project),
-      tool_error::ThreadNotFound {
-        id: thread.to_string(),
-      },
-    );
-
     let response = self
       .0
       .execute(
+        &caller,
         None,
         Command::ForkThread {
           run: arguments.run_id,
@@ -89,7 +77,7 @@ mod tests {
 
     let caller = parent(&fixture).await;
 
-    let tool = ForkThread(fixture.orchestrator.clone());
+    let tool = ForkThread(Gate::new(&fixture.orchestrator));
 
     let stranger = Caller {
       project: ProjectId::generate(),

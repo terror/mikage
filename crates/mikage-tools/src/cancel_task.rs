@@ -16,7 +16,7 @@ pub struct Output {
   task_id: String,
 }
 
-pub struct CancelTask(pub Orchestrator);
+pub struct CancelTask(pub Gate);
 
 impl TypedTool for CancelTask {
   const DESCRIPTION: &'static str = "Cancel a task started with delegate_task, \
@@ -43,19 +43,7 @@ impl TypedTool for CancelTask {
   ) -> Result<Output, ToolError> {
     let task = arguments.task_id;
 
-    let owned = {
-      let state = self.0.state();
-      let state = state.borrow();
-
-      state
-        .tasks()
-        .get(&task)
-        .is_some_and(|task| descends(&state, task.parent, caller.thread))
-    };
-
-    ensure!(owned, tool_error::TaskNotOwned { task });
-
-    self.0.cancel_task(task).await?;
+    self.0.cancel_task(&caller, task).await?;
 
     let status = self
       .0
@@ -103,7 +91,7 @@ mod tests {
       unreachable!()
     };
 
-    let tool = CancelTask(orchestrator.clone());
+    let tool = CancelTask(Gate::new(orchestrator));
 
     let arguments = serde_json::json!({"task_id": task.to_string()});
 

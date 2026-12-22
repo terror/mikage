@@ -20,7 +20,7 @@ pub struct Output {
   project_id: String,
 }
 
-pub struct RemoveProject(pub Orchestrator);
+pub struct RemoveProject(pub Gate);
 
 impl TypedTool for RemoveProject {
   const DESCRIPTION: &'static str = "Remove a project from mikage the way the \
@@ -41,12 +41,13 @@ impl TypedTool for RemoveProject {
 
   async fn run(
     &self,
-    _caller: Caller,
+    caller: Caller,
     arguments: Arguments,
   ) -> Result<Output, ToolError> {
     self
       .0
       .execute(
+        &caller,
         None,
         Command::RemoveProject {
           force: arguments.force,
@@ -107,7 +108,7 @@ mod tests {
       }),
     );
 
-    let tool = RemoveProject(orchestrator.clone());
+    let tool = RemoveProject(Gate::new(orchestrator));
 
     assert_eq!(
       call(

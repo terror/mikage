@@ -34,42 +34,7 @@ pub(crate) enum ScopeArgument {
   Project,
 }
 
-pub struct ConfigureSettings(pub Orchestrator);
-
-impl ConfigureSettings {
-  fn risk(&self, key: &SettingKey) -> Risk {
-    let SettingKey::Option { harness, option } = key else {
-      return key.definition().risk;
-    };
-
-    let state = self.0.state();
-
-    let state = state.borrow();
-
-    let probed = state
-      .harnesses()
-      .get(harness)
-      .into_iter()
-      .flat_map(|probe| &probe.options);
-
-    let mut options = state
-      .sessions()
-      .values()
-      .filter(|session| session.harness == *harness)
-      .flat_map(|session| &session.options)
-      .chain(probed)
-      .filter(|candidate| candidate.id == *option)
-      .peekable();
-
-    if options.peek().is_some()
-      && options.all(|option| option.category != Some(Category::Mode))
-    {
-      Risk::Free
-    } else {
-      Risk::Ask
-    }
-  }
-}
+pub struct ConfigureSettings(pub Gate);
 
 impl TypedTool for ConfigureSettings {
   const DESCRIPTION: &'static str = "Change mikage's settings the way the \
@@ -102,12 +67,6 @@ impl TypedTool for ConfigureSettings {
         let key = change.key.parse::<SettingKey>()?;
 
         let definition = key.definition();
-
-        match self.risk(&key) {
-          Risk::Ask => return tool_error::SettingApproval { key }.fail(),
-          Risk::Free => {}
-          Risk::Owner => return tool_error::SettingOwner { key }.fail(),
-        }
 
         let project = definition.scopes.contains(&ScopeKind::Project);
 
@@ -145,7 +104,7 @@ impl TypedTool for ConfigureSettings {
 
     self
       .0
-      .execute(None, Command::ConfigureSettings { changes })
+      .execute(&caller, None, Command::ConfigureSettings { changes })
       .await?;
 
     Ok(Output { applied })
@@ -175,7 +134,7 @@ mod tests {
 
     let caller = parent(&fixture).await;
 
-    let tool = ConfigureSettings(fixture.orchestrator.clone());
+    let tool = ConfigureSettings(Gate::new(&fixture.orchestrator));
 
     assert_eq!(
       call(
