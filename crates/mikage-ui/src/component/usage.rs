@@ -9,10 +9,6 @@ const FIGURE: TextStyle = TextStyle::new(36.0, 600.0)
   .tracking(-0.5)
   .features("'tnum' 1");
 
-const INSET: f32 = 40.0;
-
-const MAX_WIDTH: f32 = 1280.0;
-
 const NUMBERS: TextStyle = typography::UI.features("'tnum' 1");
 
 const OVERVIEW: f32 = 288.0;
@@ -237,8 +233,6 @@ fn figure(metric: Metric, total: &UsageTotal) -> String {
 }
 
 fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
-  let p = theme.palette;
-
   let periods = Period::ALL.map(|period| {
     segment(
       theme,
@@ -283,36 +277,20 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
     }
   });
 
-  row()
-    .key("usage-header")
-    .w_full()
-    .h(48.0)
-    .pl(space::SPACE_5)
-    .pr(space::SPACE_2_5)
-    .gap(space::SPACE_2)
-    .center_y()
-    .child(
-      text("Usage")
-        .font(typography::ROW_STRONG)
-        .color(p.ink_secondary),
-    )
-    .child(text("/").font(typography::ROW_STRONG).color(p.ink_tertiary))
-    .child(providers(s, view, theme))
-    .child(el().grow(1.0))
-    .children(
-      (view.limits == Visibility::Hidden).then(|| segmented(theme, periods)),
-    )
-    .child(segmented(theme, metrics.into_iter().chain([limits])))
-    .child(
-      icon_button::icon_button(
-        theme,
-        "usage-close",
-        &glyph::CROSS,
-        28.0,
-        "Close",
-      )
-      .on_press(|s: &mut State| s.modal = None),
-    )
+  let periods =
+    (view.limits == Visibility::Hidden).then(|| segmented(theme, periods));
+
+  let metrics = segmented(theme, metrics.into_iter().chain([limits]));
+
+  modal::header(
+    theme,
+    "usage",
+    "Usage",
+    [providers(s, view, theme), el().grow(1.0)]
+      .into_iter()
+      .chain(periods)
+      .chain([metrics]),
+  )
 }
 
 fn harnesses(
@@ -1158,45 +1136,15 @@ pub(crate) fn usage(
       .child(breakdown(s, &report, view, theme, offset))
   };
 
-  let (inset, corner) = if narrow {
-    (0.0, 0.0)
-  } else {
-    (INSET, radius::XL)
-  };
-
-  let card_width = (width - inset * 2.0).clamp(0.0, MAX_WIDTH);
-
-  let card = col()
-    .key("usage-dialog")
-    .role("dialog")
-    .on_press(|_: &mut State| {})
-    .w(card_width)
-    .h((height - inset * 2.0).max(0.0))
-    .radius(corner)
-    .fill(p.bg_page)
-    .elevate(&shadow::overlay(theme.dark))
-    .pin(Some((width - card_width) / 2.0), Some(inset), None, None)
-    .clip_rounded(corner)
-    .child(header(s, view, theme))
-    .child(hairline(p.line))
-    .child(
-      col()
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .px(if narrow {
-          space::SPACE_4
-        } else {
-          space::SPACE_12
-        })
-        .py(space::SPACE_8)
-        .items_center()
-        .child(content)
-        .scroll(ScrollSpec::default()),
-    );
-
-  Some(modal::modal(theme, "usage", |s| s.modal = None, card))
+  Some(modal::page(
+    theme,
+    "usage",
+    [width, height],
+    col()
+      .child(header(s, view, theme))
+      .child(hairline(p.line))
+      .child(modal::body(narrow, space::SPACE_8, content)),
+  ))
 }
 
 #[cfg(test)]

@@ -2,11 +2,7 @@ use super::*;
 
 const HEADING: TextStyle = TextStyle::new(16.0, 600.0).lh(28.0);
 
-const INSET: f32 = 40.0;
-
 const LABEL: f32 = 200.0;
-
-const MAX_WIDTH: f32 = 1280.0;
 
 const NAV: f32 = 240.0;
 
@@ -407,36 +403,15 @@ pub(crate) fn settings(
       .on_press(move |s: &mut State| s.modal = Some(Modal::Settings(item)))
     }));
 
-  let header = row()
-    .key("settings-header")
-    .w_full()
-    .h(48.0)
-    .pl(space::SPACE_5)
-    .pr(space::SPACE_2_5)
-    .gap(space::SPACE_2)
-    .center_y()
-    .child(
-      text("Settings")
-        .font(typography::ROW_STRONG)
-        .color(p.ink_secondary),
-    )
-    .child(text("/").font(typography::ROW_STRONG).color(p.ink_tertiary))
-    .child(
-      text(pane.name())
-        .font(typography::ROW_STRONG)
-        .color(p.ink)
-        .grow(1.0),
-    )
-    .child(
-      icon_button::icon_button(
-        theme,
-        "settings-close",
-        &glyph::CROSS,
-        28.0,
-        "Close",
-      )
-      .on_press(|s: &mut State| s.modal = None),
-    );
+  let header = modal::header(
+    theme,
+    "settings",
+    "Settings",
+    [text(pane.name())
+      .font(typography::ROW_STRONG)
+      .color(p.ink)
+      .grow(1.0)],
+  );
 
   let content = match pane {
     Pane::Appearance => appearance(s, theme),
@@ -448,59 +423,27 @@ pub(crate) fn settings(
     Pane::Worktrees => worktrees::worktrees(s, theme, now),
   };
 
-  let (inset, corner) = if narrow {
-    (0.0, 0.0)
-  } else {
-    (INSET, radius::XL)
-  };
+  let content = el()
+    .w_full()
+    .max_w(848.0)
+    .child(content.key(format!("pane-{}", pane.name().to_lowercase())));
 
-  let card_width = (width - inset * 2.0).clamp(0.0, MAX_WIDTH);
-
-  let card = el()
-    .key("settings-dialog")
-    .role("dialog")
-    .on_press(|_: &mut State| {})
-    .w(card_width)
-    .h((height - inset * 2.0).max(0.0))
-    .radius(corner)
-    .fill(p.bg_page)
-    .elevate(&shadow::overlay(theme.dark))
-    .pin(Some((width - card_width) / 2.0), Some(inset), None, None)
-    .child(
-      row()
-        .w_full()
-        .h_full()
-        .clip_rounded(corner)
-        .child(nav)
-        .child(el().w(1.0).h_full().fill(p.line))
-        .child(
-          col()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .h_full()
-            .child(header)
-            .child(hairline(p.line))
-            .child(
-              col()
-                .w_full()
-                .grow(1.0)
-                .shrink()
-                .min_h(0.0)
-                .px(if narrow {
-                  space::SPACE_4
-                } else {
-                  space::SPACE_12
-                })
-                .py(space::SPACE_6)
-                .items_center()
-                .child(el().w_full().max_w(848.0).child(
-                  content.key(format!("pane-{}", pane.name().to_lowercase())),
-                ))
-                .scroll(ScrollSpec::default()),
-            ),
-        ),
-    );
-
-  Some(modal::modal(theme, "settings", |s| s.modal = None, card))
+  Some(modal::page(
+    theme,
+    "settings",
+    [width, height],
+    row()
+      .child(nav)
+      .child(el().w(1.0).h_full().fill(p.line))
+      .child(
+        col()
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .h_full()
+          .child(header)
+          .child(hairline(p.line))
+          .child(modal::body(narrow, space::SPACE_6, content)),
+      ),
+  ))
 }
