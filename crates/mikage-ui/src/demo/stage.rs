@@ -206,20 +206,21 @@ impl Stage {
     );
   }
 
-  fn create(
-    &mut self,
-    base: Option<String>,
-    config: BTreeMap<String, String>,
-    harness: HarnessName,
-    project: ProjectId,
-    prompt: Prompt,
-    now: i64,
-  ) -> Option<Wake> {
+  fn create(&mut self, new: NewThread, now: i64) -> Option<Wake> {
+    let NewThread {
+      base,
+      config,
+      draft,
+      harness,
+      project,
+      prompt,
+    } = new;
+
     let title = PromptText::title(&prompt.text);
 
     let thread = self.thread(base, config, &harness, project, title, now)?;
 
-    self.outbox.send(Message::Select(Selection::Thread(thread)));
+    self.outbox.send(Message::Created { draft, thread });
 
     self.start(thread, harness, prompt, Origin::User, false, now)
   }
@@ -355,13 +356,7 @@ impl Stage {
 
     match request {
       Request::Command(command) => self.run(command, now),
-      Request::Create {
-        base,
-        config,
-        harness,
-        project,
-        prompt,
-      } => self.create(base, config, harness, project, prompt, now),
+      Request::Create(new) => self.create(new, now),
       Request::Scratch { select } => {
         self.scratch(select, now);
         None
