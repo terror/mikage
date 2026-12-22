@@ -4,7 +4,6 @@ use super::*;
 pub(crate) struct Instance {
   pub(crate) args: Vec<TextEdit>,
   pub(crate) error: Option<String>,
-  pub(crate) harness: Option<HarnessName>,
   pub(crate) label: TextEdit,
   pub(crate) program: TextEdit,
   pub(crate) text_model: TextEdit,
@@ -169,7 +168,6 @@ impl Instance {
     Self {
       args: info.args.iter().map(TextEdit::new).collect(),
       error: None,
-      harness: Some(info.name.clone()),
       label: TextEdit::new(&info.label),
       program: TextEdit::new(&info.program),
       text_model: TextEdit::new(text_model.unwrap_or_default()),

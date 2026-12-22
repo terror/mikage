@@ -42,7 +42,7 @@ pub(crate) struct State {
   pub(crate) files: HashMap<(ProjectId, Option<ThreadId>), Option<Vec<String>>>,
   pub(crate) find: Option<Find>,
   pub(crate) harnesses: Vec<HarnessInfo>,
-  pub(crate) instance: Option<Instance>,
+  pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) launched: i64,
   pub(crate) machine: Option<Machine>,
   pub(crate) modal: Option<Modal>,
@@ -144,7 +144,7 @@ impl State {
 
     if self.configure_settings(changes) {
       self.provider = Some(harness);
-      self.instance = None;
+      self.instance.clear();
       self.dialog = None;
     }
   }
@@ -753,7 +753,7 @@ impl State {
       })
       .collect::<Vec<mikage_protocol::Change>>();
 
-    self.instance = None;
+    self.instance.clear();
 
     if action == ProviderAction::Remove {
       self.provider = None;
@@ -829,13 +829,6 @@ impl State {
     self.error = Some(error.into());
     self.machine = None;
     self.viewing = None;
-  }
-
-  pub(crate) fn draft(&self, harness: &HarnessName) -> Option<&Instance> {
-    self
-      .instance
-      .as_ref()
-      .filter(|instance| instance.harness.as_ref() == Some(harness))
   }
 
   fn draft_key(&self) -> DraftKey {
@@ -915,8 +908,8 @@ impl State {
     &mut self,
     harness: &HarnessName,
   ) -> &mut Instance {
-    if self.draft(harness).is_none() {
-      let instance = self
+    self.instance.entry(harness.clone(), || {
+      self
         .harnesses
         .iter()
         .find(|info| info.name == *harness)
@@ -925,12 +918,8 @@ impl State {
             info,
             self.model.settings().text_model(None, harness).as_deref(),
           )
-        });
-
-      self.instance = Some(instance);
-    }
-
-    self.instance.get_or_insert_default()
+        })
+    })
   }
 
   pub(crate) fn editor(&self) -> Option<Editor> {
@@ -1611,7 +1600,7 @@ impl State {
       expanded: HashSet::new(),
       files: HashMap::new(),
       find: None,
-      instance: None,
+      instance: Slot::default(),
       launched: 0,
       machine: None,
       modal: None,
@@ -2821,7 +2810,7 @@ impl State {
 
     let text_model = self.model.settings().text_model(None, &info.name);
 
-    let Some(instance) = &mut self.instance else {
+    let Some(instance) = self.instance.get_mut(&info.name) else {
       return;
     };
 
@@ -2833,7 +2822,7 @@ impl State {
           return;
         }
 
-        if let Some(instance) = &mut self.instance {
+        if let Some(instance) = self.instance.get_mut(&info.name) {
           for variable in &mut instance.variables {
             variable.hidden = SecretInput::empty();
           }
@@ -2927,7 +2916,7 @@ impl State {
 
   pub(crate) fn select_provider(&mut self, harness: HarnessName) {
     if self.provider.as_ref() != Some(&harness) {
-      self.instance = None;
+      self.instance.clear();
     }
 
     self.provider = Some(harness);

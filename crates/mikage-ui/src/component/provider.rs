@@ -102,7 +102,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
 
   let fresh;
 
-  let draft = if let Some(draft) = s.draft(&harness) {
+  let draft = if let Some(draft) = s.instance.get(&harness) {
     draft
   } else {
     fresh = Instance::new(info, text_model.as_deref());
@@ -257,7 +257,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
     )
   };
 
-  let dirty = s.draft(&harness).is_some_and(|draft| {
+  let dirty = s.instance.get(&harness).is_some_and(|draft| {
     draft.error.is_some()
       || draft
         .changes(info, text_model.as_deref())
@@ -287,7 +287,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
           .size(ButtonSize::Sm)
           .variant(ButtonVariant::Quiet)
           .build(theme)
-          .on_press(|s: &mut State| s.instance = None),
+          .on_press(|s: &mut State| s.instance.clear()),
       )
       .child(
         Button::new("instance-save", "Save")
