@@ -30,21 +30,21 @@ Summary
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Navigation](#navigation) | 16 | 27 | 32 | 1 | 6 | 82 |
-| [Composer](#composer) | 10 | 30 | 38 | 1 | 3 | 82 |
+| [Composer](#composer) | 11 | 30 | 37 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 22 | 30 | 25 | 0 | 5 | 82 |
 | [Providers](#providers) | 8 | 44 | 30 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
 | [Settings](#settings) | 2 | 27 | 83 | 8 | 0 | 120 |
 | [Platform](#platform) | 9 | 21 | 51 | 10 | 15 | 106 |
-| **Total** | 106 | 266 | 528 | 25 | 35 | 960 |
+| **Total** | 107 | 266 | 527 | 25 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 27 | 85 | 267 | 7 | 10 | 396 |
+| common | 28 | 85 | 266 | 7 | 10 | 396 |
 | niche | 10 | 8 | 126 | 8 | 22 | 174 |
 
 Navigation
@@ -265,7 +265,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 
 ### Recall, suggestions and stash
 
-- `missing` **Prompt history recall** (common). Up in the composer only moves through an open completion menu (crates/mikage-ui/src/view.rs).
+- `done` **Prompt history recall** (common). In an empty composer Up brings back the last prompt sent in the thread and Up again older ones; Down walks forward and past the newest empties the composer. An edited recall is a draft, and the arrows move the caret again (`State::recall`, crates/mikage-ui/src/view.rs; flow `app.composer.recall`).
 - `missing` **Suggested next prompt** (common). Adapters surface no next-prompt prediction (ACP has none).
 - `missing` **Prompt stash** (common). No stash.
 

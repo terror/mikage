@@ -363,6 +363,15 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     }
   }
 
+  if !mods.cmd
+    && tx.focus_within("composer")
+    && matches!(event.key, Key::Down | Key::Up)
+    && s.recall(event.key == Key::Up)
+  {
+    tx.focus("composer", false);
+    return true;
+  }
+
   match (&event.key, mods.cmd) {
     (Key::Backspace, true) => {
       !typing
@@ -2421,6 +2430,40 @@ mod tests {
         })]
       },
     );
+  }
+
+  #[test]
+  fn recall() {
+    fn composed(app: &TestApp) -> &str {
+      &app.state().composed().text.text
+    }
+
+    let mut app = TestApp::scene(|s| {
+      scene::queued(s);
+      *s.composed_mut() = Draft::default();
+    });
+
+    app
+      .press("composer")
+      .ignores(Key::Down, Mods::default())
+      .key(Key::Up);
+
+    assert_eq!(composed(&app), "Then write up the numbers.");
+
+    app.key(Key::Up);
+
+    assert_eq!(composed(&app), "Also cover the empty log.");
+
+    app.key(Key::Down).key(Key::Down);
+
+    assert_eq!(composed(&app), "");
+
+    app
+      .key(Key::Up)
+      .types(Key::Text("foo".into()), Mods::default())
+      .ignores(Key::Up, Mods::default());
+
+    assert_eq!(composed(&app), "Then write up the numbers.foo");
   }
 
   #[test]

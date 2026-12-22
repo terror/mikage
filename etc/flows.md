@@ -4249,6 +4249,25 @@ Coverage:
   and quit, restore, dropping a missing thread's draft, a broken file)
 - `tests/ui.rs::draft` (a thread's draft survives a relaunch)
 
+**`app.composer.recall`** Bring back an earlier prompt.
+
+Behaviour: with the composer focused and empty, Up fills it with the last
+prompt a person sent in the selected thread, with the caret at the end, and Up
+again with the one before it; at the oldest it stays. Down walks forward, and
+past the newest it empties the composer. Prompts from agents, tasks and
+automations, and prompts of rewound runs, are skipped; a fork recalls the
+prompts it inherited. Attachments are not recalled. Once the recalled text is
+edited it is a draft like any other, and Up and Down move the caret again. A
+composer that already holds text, the hero and an open completion menu keep
+the arrows.
+
+Verify: UI script: tap `composer`, press Up, read `composer` (the thread's
+last prompt); press Down, read `composer` (empty).
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::recall`
+
 **`app.composer.attach`** Attach files to a prompt.
 
 Behaviour: `attach` (a paperclip at the bottom left of the card) opens the
