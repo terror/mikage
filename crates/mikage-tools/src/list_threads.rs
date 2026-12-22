@@ -141,7 +141,7 @@ impl TypedTool for ListThreads {
 mod tests {
   use {
     super::*,
-    mikage_protocol::{Event, History, ProjectId},
+    mikage_protocol::{Event, History},
   };
 
   #[test]
@@ -172,77 +172,43 @@ mod tests {
       );
     }
 
-    let project = ProjectId::generate();
+    let history = History::default()
+      .thread("baz")
+      .project("bar")
+      .thread("foo");
 
-    let [foo, bar, baz, qux, archived] = [
-      ThreadId::generate(),
-      ThreadId::generate(),
-      ThreadId::generate(),
-      ThreadId::generate(),
-      ThreadId::generate(),
-    ];
+    let caller = caller(history.project, history.thread);
 
-    let other = ProjectId::generate();
+    let history = history
+      .child("qux")
+      .thread("bar")
+      .event(|history| Event::ThreadClosed { id: history.thread })
+      .thread("quux")
+      .event(|history| Event::ThreadArchived { id: history.thread });
 
-    let mut state = State::default();
-
-    let mut events = vec![
-      Event::ProjectCreated {
-        id: project,
-        name: "foo".into(),
-        root: "/foo".into(),
-      },
-      Event::ProjectCreated {
-        id: other,
-        name: "bar".into(),
-        root: "/bar".into(),
-      },
-    ];
-
-    for (thread, project, title, parent) in [
-      (foo, project, "foo", None),
-      (bar, project, "bar", None),
-      (baz, other, "baz", None),
-      (qux, project, "qux", Some(foo)),
-      (archived, project, "quux", None),
-    ] {
-      events.push(Event::ThreadCreated {
-        id: thread,
-        parent,
-        pending: false,
-        project,
-        title: title.into(),
-        worktree: "/foo".into(),
-      });
-    }
-
-    events.push(Event::ThreadClosed { id: bar });
-
-    events.push(Event::ThreadArchived { id: archived });
-
-    for event in events {
-      state.apply(&event).unwrap();
-    }
-
-    let caller = caller(project, foo);
+    let state = history.state();
 
     case(
-      &state,
+      state,
       &caller,
       Scope::Project,
       Filter::Open,
       &["qux", "foo"],
     );
-    case(&state, &caller, Scope::Project, Filter::Closed, &["bar"]);
+
+    case(state, &caller, Scope::Project, Filter::Closed, &["bar"]);
+
     case(
-      &state,
+      state,
       &caller,
       Scope::Project,
       Filter::Any,
-      &["quux", "qux", "bar", "foo"],
+      &["quux", "bar", "qux", "foo"],
     );
-    case(&state, &caller, Scope::Project, Filter::Archived, &["quux"]);
-    case(&state, &caller, Scope::Children, Filter::Any, &["qux"]);
+
+    case(state, &caller, Scope::Project, Filter::Archived, &["quux"]);
+
+    case(state, &caller, Scope::Children, Filter::Any, &["qux"]);
   }
 
   #[test]
