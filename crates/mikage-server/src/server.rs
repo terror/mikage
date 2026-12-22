@@ -39,6 +39,9 @@ impl Server {
     loop {
       let accepted = tokio::select! {
         accepted = self.listener.accept() => accepted,
+        () = self.peer.orchestrator.failed() => {
+          return error::DatabaseFailed.fail();
+        }
         () = self.peer.shutdown.notified() => return Ok(()),
       };
 

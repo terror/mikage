@@ -23,6 +23,23 @@ impl Server {
     );
   }
 
+  pub(crate) fn cap(&mut self, blocks: u32) {
+    self.child.kill().unwrap();
+
+    self.child.wait().unwrap();
+
+    let mut command = Command::new("sh");
+
+    command
+      .args(["-c", "trap '' XFSZ; ulimit -f \"$0\"; exec \"$@\""])
+      .arg(blocks.to_string())
+      .arg(env!("CARGO_BIN_EXE_mikage"));
+
+    self.child = Self::serve(command, &self.data, &self.log, &self.address);
+
+    self.listen();
+  }
+
   pub(crate) fn cli(&self, group: &str) -> Cli {
     let mut command = Command::new(env!("CARGO_BIN_EXE_mikage"));
 
@@ -33,6 +50,18 @@ impl Server {
       .current_dir(&self.repository);
 
     Cli::new(command)
+  }
+
+  pub(crate) fn exit(&mut self) -> (Option<i32>, String) {
+    (
+      self.child.wait().unwrap().code(),
+      fs::read_to_string(&self.log)
+        .unwrap()
+        .lines()
+        .last()
+        .unwrap()
+        .to_owned(),
+    )
   }
 
   pub(crate) fn git(repository: &Path, args: &[&str]) {
@@ -182,7 +211,12 @@ impl Server {
     let mut server = Self {
       _dir: dir,
       _port: reservation,
-      child: Self::serve(&data, &log, &address),
+      child: Self::serve(
+        Command::new(env!("CARGO_BIN_EXE_mikage")),
+        &data,
+        &log,
+        &address,
+      ),
       address,
       data,
       log,
@@ -246,7 +280,12 @@ impl Server {
 
     self.child.wait().unwrap();
 
-    self.child = Self::serve(&self.data, &self.log, &self.address);
+    self.child = Self::serve(
+      Command::new(env!("CARGO_BIN_EXE_mikage")),
+      &self.data,
+      &self.log,
+      &self.address,
+    );
 
     self.listen();
   }
@@ -260,8 +299,13 @@ impl Server {
       .success()
   }
 
-  fn serve(data: &Path, log: &Path, address: &str) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_mikage"))
+  fn serve(
+    mut command: Command,
+    data: &Path,
+    log: &Path,
+    address: &str,
+  ) -> Child {
+    command
       .arg("--data")
       .arg(data)
       .args([

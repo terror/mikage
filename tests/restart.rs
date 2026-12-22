@@ -1,6 +1,41 @@
 use super::*;
 
 #[test]
+fn full_disk() {
+  let mut server = Server::new();
+
+  let thread = server.new_thread("foo");
+
+  server.cap(4096);
+
+  let title = "a".repeat(1 << 16);
+
+  let error = (0..64)
+    .find_map(|_| {
+      let output = server
+        .cli("thread")
+        .args(["rename", &thread, &title])
+        .output();
+      (!output.status.success())
+        .then(|| String::from_utf8(output.stderr).unwrap())
+    })
+    .unwrap();
+
+  assert_eq!(
+    error,
+    "error: server error: failed to access the database: I/O error: File too large (os error 27)\n",
+  );
+
+  assert_eq!(
+    server.exit(),
+    (
+      Some(1),
+      "error: the database can no longer be written: free some disk space or check the disk, then start mikage again".into(),
+    ),
+  );
+}
+
+#[test]
 fn orphans() {
   let mut server = Server::new();
 

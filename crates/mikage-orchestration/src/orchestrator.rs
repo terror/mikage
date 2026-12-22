@@ -8,6 +8,7 @@ struct Inner {
   data: Utf8PathBuf,
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
+  failed: Notify,
   gh: Mutex<Utf8PathBuf>,
   harnesses: Harnesses,
   monitor: Monitor,
@@ -1978,6 +1979,10 @@ impl Orchestrator {
     }
   }
 
+  pub async fn failed(&self) {
+    self.0.failed.notified().await;
+  }
+
   fn finish_tasks(&self) {
     let waiting = self.0.waiting.lock().unwrap();
 
@@ -2411,6 +2416,7 @@ impl Orchestrator {
       data: data.into(),
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
+      failed: Notify::new(),
       gh: Mutex::new("gh".into()),
       harnesses,
       monitor: Monitor::default(),
@@ -4698,7 +4704,8 @@ impl Orchestrator {
         }
         Err(error) => {
           eprintln!("error: failed to claim effect: {}", ErrorChain(&error));
-          tokio::time::sleep(self.0.timing.poll).await;
+          self.0.failed.notify_one();
+          break;
         }
       }
     }
