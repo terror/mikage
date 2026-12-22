@@ -34,8 +34,13 @@ fn approvals() {
 #[test]
 fn errors() {
   #[track_caller]
-  fn case(server: &Server, args: &[&str], expected: &str) {
-    server.cli("run").args(args).stderr(expected).failure();
+  fn case(server: &Server, args: &[&str], stdout: &str, stderr: &str) {
+    server
+      .cli("run")
+      .args(args)
+      .stdout(stdout)
+      .stderr(stderr)
+      .failure();
   }
 
   let server = Server::new();
@@ -43,10 +48,16 @@ fn errors() {
   case(
     &server,
     &["--harness", "nope", "foo"],
+    "",
     "error: server error: harness `nope` not found\n",
   );
 
-  case(&server, &[" "], "error: server error: prompt is empty\n");
+  case(
+    &server,
+    &[" "],
+    "",
+    "error: server error: prompt is empty\n",
+  );
 
   server
     .cli("config")
@@ -56,16 +67,23 @@ fn errors() {
   case(
     &server,
     &["--harness", "codex", "foo"],
+    "",
     "error: run failed: failed to open session with `codex`: failed to spawn agent `/foo`: No such file or directory (os error 2)\n",
   );
 
   assert_eq!(server.thread(&["list"]), "");
 
-  case(&server, &["crash"], "error: run failed: session ended\n");
+  case(
+    &server,
+    &["crash"],
+    "bar\n",
+    "error: run failed: session ended\n",
+  );
 
   case(
     &server,
     &["fail"],
+    "",
     "error: run failed: agent returned error for `session/prompt`: foo\n",
   );
 }

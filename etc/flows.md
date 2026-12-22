@@ -1077,7 +1077,7 @@ Behaviour:
   elsewhere stops waiting for its answer.
 - When the run ends it ends the session and prints `STOP_REASON: WORKTREE` (for
   example `EndTurn: DIR/worktrees/ID`) or `cancelled`. A failed run prints
-  `error: run failed: MESSAGE` and exits 1.
+  `error: run failed: MESSAGE` on its own line and exits 1.
 - When the prompt is refused (``error: server error: harness `NAME` not
   found``, `error: server error: prompt is empty`) or the session cannot start,
   it deletes the thread it created and exits 1.

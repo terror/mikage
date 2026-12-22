@@ -204,7 +204,19 @@ impl Run {
       (None, _) => Ok(()),
     };
 
-    let report = Self::report(&run.state, &state.threads()[&thread].worktree)?;
+    let report = Self::report(&run.state, &state.threads()[&thread].worktree);
+
+    if report.is_err()
+      && run
+        .transcript
+        .items()
+        .iter()
+        .any(|item| matches!(item, Item::Message { .. }))
+    {
+      println!();
+    }
+
+    let report = report?;
 
     finished?;
 
