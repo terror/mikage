@@ -439,6 +439,12 @@ pub enum Error {
     path: PathBuf,
     source: io::Error,
   },
+  #[snafu(display("failed to move the files left at `{path}`"))]
+  WorktreeLeftovers {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display(
     "thread `{id}` shares its worktree with a queued or running run"
   ))]

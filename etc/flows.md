@@ -3360,13 +3360,17 @@ open thread shares the path. The thread's checkpoint refs stay
 (`run.checkpoint`). A worktree with uncommitted changes (modified tracked
 files or untracked, non-ignored ones) is kept, and `serve.log` says so. So is one with commits that would be lost: commits on no
 branch, remote branch or tag (a detached `HEAD`), or commits in a checked-out
-submodule that are on none of its remotes. A missing path is a no-op.
+submodule that are on none of its remotes. A missing path is a no-op. Files that
+turn up at the path once git no longer has a worktree there, for example from a
+process still writing as it is removed, are moved to `PATH.ID` beside it, so
+reopening the thread works and nothing is lost.
 
 Verify: `cli.thread-close`; with an untracked file in the worktree, the
 worktree stays and `serve.log` has a `keeping worktree` line.
 
 Coverage:
 
+- `crates/mikage-orchestration/src/orchestrator.rs::leftovers`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delete_worktree` (commits on

@@ -23,6 +23,8 @@ impl Worktrees {
   ) -> Result<bool> {
     let _changing = self.changing.lock().await;
 
+    Self::vacate(worktree)?;
+
     repository.clear_worktree(worktree).await?;
 
     if worktree.exists() {
@@ -68,6 +70,8 @@ impl Worktrees {
 
     let worktree = lease.path();
 
+    Self::vacate(worktree)?;
+
     if !worktree.exists() {
       repository.clear_worktree(worktree).await?;
 
@@ -77,7 +81,13 @@ impl Worktrees {
     let unsaved = Self::unsaved(worktree, keep).await?;
 
     if unsaved.is_none() {
-      repository.remove_worktree(lease).await?;
+      let removed = repository.remove_worktree(lease).await;
+
+      Self::vacate(worktree)?;
+
+      if worktree.exists() {
+        removed?;
+      }
     }
 
     Ok(unsaved)
@@ -173,5 +183,20 @@ impl Worktrees {
     }
 
     Repository::stranded(worktree).await
+  }
+
+  fn vacate(worktree: &Utf8Path) -> Result {
+    if !worktree.exists() || worktree.join(".git").exists() {
+      return Ok(());
+    }
+
+    std::fs::remove_dir(worktree)
+      .or_else(|_| {
+        std::fs::rename(
+          worktree,
+          worktree.with_added_extension(CommandId::generate().to_string()),
+        )
+      })
+      .context(error::WorktreeLeftovers { path: worktree })
   }
 }
