@@ -3944,8 +3944,10 @@ Behaviour:
   or `send`, does what the setting says; the alternate key in `composer` does
   the opposite for that message. Steering sends with `interrupt`
   (`run.steer`), queueing without (`run.queue`). Either clears the composer.
+- A steer goes into the transcript at once (`app.transcript`). While the queue
+  is paused, one the agent has not read is listed with the queued runs.
 - The thread's queued runs are listed above the composer in the order they
-  will run, steers first (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
+  will run (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued` and the prompt's
   first line. `queued-RUN/remove` cancels that run (`run.cancel`).
 - When the queue is paused (`run.resume`), the list starts with `paused`:
   `Paused · N queued` and `resume`, which resumes it. Sending a prompt also
@@ -3963,6 +3965,8 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::queue` (`remove` and `resume`)
 - `crates/mikage-ui/src/view.rs::send_key` (steer and queue with each send
   key and setting)
+- `crates/mikage-ui/src/view.rs::steer` (a steer is in the transcript, or in the
+  list while paused)
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
@@ -4690,8 +4694,10 @@ Behaviour:
   model declined`; `Run interrupted` comes with `run-ID/retry`
   (`app.retry`). Failed runs show
   `run-ID/failed` (`Failed after DURATION`) with `run-ID/retry` and
-  `run-ID/copy`. Cancelled runs show `run-ID/note`; queued runs are left
-  out of the transcript and listed above the composer (`app.composer.queue`).
+  `run-ID/copy`. Cancelled runs show `run-ID/note`. A steer the agent has not
+  read yet shows `run-ID/waiting` (`Waiting for the agent`); other queued runs
+  are left out of the transcript and listed above the composer
+  (`app.composer.queue`).
 - Hovering a user bubble reveals `run-ID/actions`: the time it was sent
   (`stamp`, the full date on hover), `run-ID/edit` (`Edit from here`,
   `app.rewind`) and `run-ID/copy-prompt`. Rewound runs are hidden. Hovering a finished run's last message reveals

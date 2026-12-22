@@ -795,7 +795,13 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
         note(theme, "Cancelled").key(format!("run-{id}/note")),
       ));
     }
-    RunState::Queued | RunState::Running => {}
+    RunState::Queued => {
+      blocks.push((
+        Block::Row,
+        note(theme, "Waiting for the agent").key(format!("run-{id}/waiting")),
+      ));
+    }
+    RunState::Running => {}
   }
 
   let body = col()
@@ -845,7 +851,7 @@ fn runs(s: &State, thread: ThreadId) -> Vec<(RunId, &Run)> {
   s.model
     .conversation(thread)
     .into_iter()
-    .filter(|(_, run)| run.state != RunState::Queued)
+    .filter(|(_, run)| run.state != RunState::Queued || s.steering(run))
     .collect()
 }
 
