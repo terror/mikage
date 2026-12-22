@@ -7,6 +7,8 @@ import { Ghost } from './ghost';
 
 type Step = { html: string; until?: string };
 
+const WIDTH = 1256;
+
 const BUTTON =
   'text-ink-2 hover:text-ink flex h-11 items-center px-3 text-[14px] transition-colors';
 
@@ -82,6 +84,8 @@ function Coach({
 function Live({ onLeave, steps }: { onLeave: () => void; steps: Step[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
   const [{ at, take }, setProgress] = useState({ at: 0, take: 0 });
 
   const skip = () => setProgress(({ at, take }) => ({ at: at + 1, take }));
@@ -93,6 +97,18 @@ function Live({ onLeave, steps }: { onLeave: () => void; steps: Step[] }) {
     return () => {
       document.documentElement.style.overflow = '';
     };
+  }, []);
+
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+
+    const observer = new ResizeObserver(() =>
+      setScale(Math.min(1, element.clientWidth / WIDTH))
+    );
+
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -125,14 +141,24 @@ function Live({ onLeave, steps }: { onLeave: () => void; steps: Step[] }) {
         steps={steps}
       />
       <div className='min-h-0 grow px-0 sm:px-3 sm:pb-3'>
-        <iframe
-          key={take}
-          ref={frame}
-          title='mikage, with a pretend agent'
-          src={BASE + 'demo/index.html'}
-          onLoad={() => frame.current?.focus()}
-          className='size-full bg-black shadow-[0_0_0_1px_#ffffff1a] sm:rounded-[14px]'
-        />
+        <div
+          ref={stage}
+          className='size-full overflow-hidden shadow-[0_0_0_1px_#ffffff1a] sm:rounded-[14px]'
+        >
+          <iframe
+            key={take}
+            ref={frame}
+            title='mikage, with a pretend agent'
+            src={BASE + 'demo/index.html'}
+            onLoad={() => frame.current?.focus()}
+            style={{
+              height: `${100 / scale}%`,
+              transform: `scale(${scale})`,
+              width: `${100 / scale}%`,
+            }}
+            className='max-w-none origin-top-left bg-black'
+          />
+        </div>
       </div>
     </dialog>
   );
@@ -145,13 +171,18 @@ export function Lesson({ steps, title }: { steps: Step[]; title: string }) {
 
   return (
     <>
-      <ol className={live ? 'xl:hidden' : undefined}>
+      <ol className={live ? 'lg:hidden' : undefined}>
         {steps.map((step) => (
           <li key={step.html} dangerouslySetInnerHTML={{ __html: step.html }} />
         ))}
       </ol>
       {live && (
-        <div className='hidden xl:block'>
+        <p className='lg:hidden'>
+          On a wider screen, you can try this in the real app.
+        </p>
+      )}
+      {live && (
+        <div className='hidden lg:block'>
           <button
             type='button'
             onClick={() => setOpen(true)}
