@@ -98,10 +98,12 @@ impl TypedTool for UpdateAutomation {
       title: arguments.title.unwrap_or(current.title),
     };
 
-    if spec != automation.spec {
+    let resumed = automation.paused && arguments.paused == Some(false);
+
+    let spec = if spec != automation.spec || resumed {
       let ceiling = Ceiling::of(&self.0.state().borrow(), caller.session);
 
-      let spec = match ceiling {
+      match ceiling {
         Some(ceiling) => {
           ceiling.check(&self.0.state().borrow(), id, &automation)?;
 
@@ -111,8 +113,12 @@ impl TypedTool for UpdateAutomation {
           }
         }
         None => spec,
-      };
+      }
+    } else {
+      spec
+    };
 
+    if spec != automation.spec {
       self
         .0
         .execute(
