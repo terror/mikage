@@ -2858,8 +2858,8 @@ MCP tools
 
 Every agent session gets a `mikage` MCP server whose tools act on behalf of the
 session's thread (the caller). Tool failures are returned as MCP tool errors
-with the message shown; arguments are checked strictly and unknown fields are
-rejected.
+with the message shown and its causes; arguments are checked strictly and
+unknown fields are rejected.
 
 **`mcp.listener`** Serve MCP to local agents only.
 
