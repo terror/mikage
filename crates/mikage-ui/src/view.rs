@@ -2711,6 +2711,34 @@ mod tests {
   }
 
   #[test]
+  fn slash_files_refused() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    state.composed_mut().text = TextEdit::new("@");
+
+    let (project, thread) = state.scope().unwrap();
+
+    state.receive(
+      Message::Reply {
+        command: Command::Files { project, thread },
+        result: Err("foo".into()),
+      },
+      0,
+    );
+
+    let runtime = runtime(state);
+
+    assert!(
+      runtime
+        .elements()
+        .into_iter()
+        .any(|element| element.text.as_deref() == Some("Could not list files."))
+    );
+  }
+
+  #[test]
   fn queue() {
     #[track_caller]
     fn case(

@@ -406,17 +406,14 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
 
   let empty = completions.is_empty().then(|| {
     el().w_full().h(30.0).px(space::SPACE_2).center_y().child(
-      text(match s.mention() {
-        None => "No matching command.",
-        Some(_)
-          if s
-            .scope()
-            .and_then(|scope| s.files.get(&scope))
-            .is_some_and(Option::is_some) =>
-        {
-          "No matching files."
+      text(if s.mention().is_none() {
+        "No matching command."
+      } else {
+        match s.scope().and_then(|scope| s.files.get(&scope)) {
+          Some(Listing::Failed) => "Could not list files.",
+          Some(Listing::Loading) | None => "Searching workspace files...",
+          Some(Listing::Ready(_)) => "No matching files.",
         }
-        Some(_) => "Searching workspace files...",
       })
       .font(typography::CAPTION)
       .color(p.ink_secondary),
