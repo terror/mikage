@@ -339,10 +339,7 @@ pub(crate) fn palette(
 
   let entries = s.entries();
 
-  let choice = palette
-    .choice
-    .get(&palette.query.text)
-    .min(entries.len().saturating_sub(1));
+  let choice = palette.choice.at(&palette.query.text, entries.len());
 
   let top = (height * 0.25)
     .min(height * 0.9 - MAX_HEIGHT)
