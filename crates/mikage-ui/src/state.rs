@@ -2530,6 +2530,27 @@ impl State {
       }
       (Command::Machine, Err(_)) => self.machine = None,
       (
+        Command::Resolve {
+          approval,
+          response: ApprovalResponse::Answered { text },
+        },
+        Err(error),
+      ) => {
+        let thread = self
+          .model
+          .approvals()
+          .get(&approval)
+          .and_then(|approval| self.model.sessions().get(&approval.session))
+          .map(|session| session.thread);
+
+        let prompt = Prompt {
+          attachments: Vec::new(),
+          text,
+        };
+
+        self.unsent(thread, prompt, &error);
+      }
+      (
         Command::Send {
           attachments,
           text,
@@ -2704,13 +2725,17 @@ impl State {
   pub(crate) fn rewind(&mut self, run: RunId, files: bool, tx: &mut Tx) {
     self.dialog = None;
 
-    let Some(prompt) =
-      self.model.runs().get(&run).map(|run| run.prompt.clone())
+    let Some((attachments, prompt)) = self
+      .model
+      .runs()
+      .get(&run)
+      .map(|run| (run.attachments.clone(), run.prompt.clone()))
     else {
       return;
     };
 
     if self.run(Command::Rewind { files, run }) {
+      self.attachments.splice(0..0, attachments);
       self.prefill(&prompt);
       tx.focus("composer", false);
     }
@@ -2997,10 +3022,8 @@ impl State {
 
         let config = self.config.clone();
 
-        let base = self.base.take();
-
         self.request(Request::Create {
-          base,
+          base: self.base.clone(),
           config,
           harness,
           project,
@@ -3249,8 +3272,15 @@ impl State {
     if let Some((question, approval)) = self.question()
       && approval.input
     {
-      self.resolve(question, ApprovalResponse::Answered { text });
-      self.composer = TextEdit::default();
+      let answered = self.run(Command::Resolve {
+        approval: question,
+        response: ApprovalResponse::Answered { text },
+      });
+
+      if answered {
+        self.composer = TextEdit::default();
+      }
+
       return;
     }
 
@@ -4739,6 +4769,14 @@ pub(crate) mod tests {
     assert_eq!(state.composer.text, "foo");
 
     assert_eq!(state.attachments, [attachment]);
+
+    recorded(&mut state);
+
+    state.base = Some("foo".into());
+
+    state.submit(false);
+
+    assert_eq!(state.base.as_deref(), Some("foo"));
   }
 
   #[test]
@@ -4794,6 +4832,30 @@ pub(crate) mod tests {
       *requests.lock().unwrap(),
       [Request::Command(Command::Rewind { files: true, run })],
     );
+
+    let attached = RunId::generate();
+
+    for event in [
+      Event::RunQueued {
+        attachments: vec!["/foo".parse().unwrap()],
+        id: attached,
+        origin: Origin::User,
+        prompt: "bar".into(),
+        steer: false,
+        thread,
+      },
+      Event::RunFailed {
+        id: attached,
+        message: "bar".into(),
+        transcript: Transcript::default(),
+      },
+    ] {
+      state.model.apply(&event).unwrap();
+    }
+
+    state.rewind(attached, false, &mut Tx::default());
+
+    assert_eq!(state.attachments, ["/foo".parse().unwrap()]);
   }
 
   #[test]
@@ -5558,13 +5620,31 @@ pub(crate) mod tests {
 
     assert_eq!(state.composer.text, "");
 
+    let answer = Command::Resolve {
+      approval: question,
+      response: ApprovalResponse::Answered { text: "foo".into() },
+    };
+
     assert_eq!(
       *requests.lock().unwrap(),
-      [Request::Command(Command::Resolve {
-        approval: question,
-        response: ApprovalResponse::Answered { text: "foo".into() },
-      })],
+      [Request::Command(answer.clone())],
     );
+
+    state.receive(
+      Message::Reply {
+        command: answer,
+        result: Err("bar".into()),
+      },
+      0,
+    );
+
+    assert_eq!(state.composer.text, "foo");
+
+    state.receive(Message::Disconnected, 0);
+
+    state.submit(false);
+
+    assert_eq!(state.composer.text, "foo");
 
     let mut state = State::new();
 
