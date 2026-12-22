@@ -10,8 +10,6 @@ const MAX_WIDTH: f32 = 1280.0;
 
 const NAV: f32 = 240.0;
 
-const NAV_ITEM: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 fn appearance(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -240,7 +238,7 @@ fn keybindings(theme: &Theme) -> El {
             .label(spec.title)
             .child(
               text(spec.title)
-                .font(NAV_ITEM)
+                .font(typography::ROW_STRONG)
                 .color(p.ink)
                 .grow(1.0)
                 .wrap(),
@@ -344,7 +342,12 @@ pub(crate) fn setting(
         .grow(1.0)
         .min_w(LABEL)
         .gap(space::SPACE_1)
-        .child(text(title.to_owned()).font(NAV_ITEM).color(p.ink).wrap())
+        .child(
+          text(title.to_owned())
+            .font(typography::ROW_STRONG)
+            .color(p.ink)
+            .wrap(),
+        )
         .child(
           text(description.to_owned())
             .font(typography::CAPTION)
@@ -411,11 +414,9 @@ pub(crate) fn settings(
           p.ink_secondary
         }))
         .children((!narrow).then(|| {
-          text(item.name()).font(NAV_ITEM).color(if chosen {
-            p.ink
-          } else {
-            p.ink_secondary
-          })
+          text(item.name())
+            .font(typography::ROW_STRONG)
+            .color(if chosen { p.ink } else { p.ink_secondary })
         }))
         .label(item.name())
         .on_press(move |s: &mut State| s.modal = Some(Modal::Settings(item)))
@@ -429,9 +430,18 @@ pub(crate) fn settings(
     .pr(space::SPACE_2_5)
     .gap(space::SPACE_2)
     .center_y()
-    .child(text("Settings").font(NAV_ITEM).color(p.ink_secondary))
-    .child(text("/").font(NAV_ITEM).color(p.ink_tertiary))
-    .child(text(pane.name()).font(NAV_ITEM).color(p.ink).grow(1.0))
+    .child(
+      text("Settings")
+        .font(typography::ROW_STRONG)
+        .color(p.ink_secondary),
+    )
+    .child(text("/").font(typography::ROW_STRONG).color(p.ink_tertiary))
+    .child(
+      text(pane.name())
+        .font(typography::ROW_STRONG)
+        .color(p.ink)
+        .grow(1.0),
+    )
     .child(
       icon_button::icon_button(
         theme,

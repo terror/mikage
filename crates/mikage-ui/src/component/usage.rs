@@ -22,11 +22,7 @@ const NUMBERS: TextStyle = typography::UI.features("'tnum' 1");
 
 const OVERVIEW: f32 = 288.0;
 
-pub(crate) const SECTION: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 const STRONG_NUMBERS: TextStyle = typography::UI_STRONG.features("'tnum' 1");
-
-const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
 fn bar_chart(
   report: &Report,
@@ -183,7 +179,12 @@ fn breakdown(
       row()
         .w_full()
         .center_y()
-        .child(text("Breakdown").font(SECTION).color(p.ink).grow(1.0))
+        .child(
+          text("Breakdown")
+            .font(typography::ROW_STRONG)
+            .color(p.ink)
+            .grow(1.0),
+        )
         .child(segmented(theme, options)),
     )
     .child(table)
@@ -299,8 +300,12 @@ fn header(s: &State, view: &UsageView, theme: &Theme) -> El {
     .pr(space::SPACE_2_5)
     .gap(space::SPACE_2)
     .center_y()
-    .child(text("Usage").font(TITLE).color(p.ink_secondary))
-    .child(text("/").font(TITLE).color(p.ink_tertiary))
+    .child(
+      text("Usage")
+        .font(typography::ROW_STRONG)
+        .color(p.ink_secondary),
+    )
+    .child(text("/").font(typography::ROW_STRONG).color(p.ink_tertiary))
     .child(providers(s, view, theme))
     .child(el().grow(1.0))
     .children(
@@ -707,7 +712,7 @@ fn overview(
         .grow(1.0)
         .min_w(0.0)
         .gap(space::SPACE_3)
-        .child(text(heading).font(SECTION).color(p.ink))
+        .child(text(heading).font(typography::ROW_STRONG).color(p.ink))
         .child(bar_chart(report, view, theme, offset)),
     )
 }
@@ -761,7 +766,7 @@ fn providers(s: &State, view: &UsageView, theme: &Theme) -> El {
     .press_fill(p.fill_press)
     .hover_motion(Anim::INSTANT, Anim::INSTANT)
     .label(label.clone())
-    .child(text(label).font(TITLE).color(p.ink))
+    .child(text(label).font(typography::ROW_STRONG).color(p.ink))
     .child(icon(&glyph::CHEVRON_DOWN, 14.0).color(p.ink_tertiary))
     .on_press(|s: &mut State| {
       if let Some(view) = s.usage_mut() {
@@ -1048,14 +1053,18 @@ fn totals(report: &Report, theme: &Theme) -> El {
       .min_w(0.0)
       .gap(space::SPACE_1)
       .child(text(label).font(typography::CAPTION).color(p.ink_secondary))
-      .child(text(compact(value)).font(SECTION).color(p.ink))
+      .child(
+        text(compact(value))
+          .font(typography::ROW_STRONG)
+          .color(p.ink),
+      )
   };
 
   col()
     .key("usage-totals")
     .w_full()
     .gap(space::SPACE_2)
-    .child(text("Totals").font(SECTION).color(p.ink))
+    .child(text("Totals").font(typography::ROW_STRONG).color(p.ink))
     .child(
       row()
         .w_full()
@@ -1122,7 +1131,11 @@ fn types(report: &Report, theme: &Theme) -> Option<El> {
       .key("usage-types")
       .w_full()
       .gap(space::SPACE_2_5)
-      .child(text("Tokens by type").font(SECTION).color(p.ink))
+      .child(
+        text("Tokens by type")
+          .font(typography::ROW_STRONG)
+          .color(p.ink),
+      )
       .child(row().w_full().h(8.0).gap(2.0).children(bar))
       .child(row().w_full().gap(space::SPACE_4).children(legend)),
   )

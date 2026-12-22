@@ -256,6 +256,8 @@ text in dark mode; it replaces the bundled Inter, so it is a deliberate change, 
 | `title` | 15 / 22 | 600 | −0.1 | sans | approval sentence, dialog and palette titles, Inbox section titles, markdown h1 |
 | `heading` | 14 / 22 | 600 | 0 | sans | markdown h2 and h3 |
 | `body` | 14 / 22.75 | 400 | 0 | sans | assistant prose, user bubble, composer |
+| `row` | 14 / 20 | 400 | 0 | sans | thread titles in the sidebar, dialog text and descriptions |
+| `row-strong` | 14 / 20 | 500 | 0 | sans | selected and unread thread titles, settings rows, page headers, section titles |
 | `ui` | 13 / 16 | 400 | 0 | sans | sidebar rows, work rows, thoughts, menus, Inbox rows |
 | `ui-strong` | 13 / 16 | 500 | 0 | sans | buttons, chips, header title, selected and needs-you row titles |
 | `label` | 12 / 16 | 500 | 0 | sans | project headers, section headers, small buttons, count pills |

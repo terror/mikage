@@ -6,12 +6,6 @@ const ICON: f32 = 16.0;
 
 const INDENT: f32 = 12.0;
 
-const META: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
-
-const ROW: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
-
-const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 pub(crate) const COLLAPSE: f32 = 0.25;
 
 pub(crate) const MIN_WIDTH: f32 = 208.0;
@@ -69,16 +63,16 @@ fn compact_row(
     && !matches!(status, Status::NeedsYou | Status::Working);
 
   let (font, color) = if selected {
-    (TITLE, p.ink_strong)
+    (typography::ROW_STRONG, p.ink_strong)
   } else if shelved {
-    (ROW, p.ink_tertiary)
+    (typography::ROW, p.ink_tertiary)
   } else if matches!(
     status,
     Status::Failed | Status::NeedsYou | Status::Stopped | Status::Unread
   ) {
-    (TITLE, p.ink)
+    (typography::ROW_STRONG, p.ink)
   } else {
-    (ROW, p.ink_secondary)
+    (typography::ROW, p.ink_secondary)
   };
 
   let title = if let Some(title) = s.renaming(id, Place::Sidebar) {
@@ -310,7 +304,7 @@ fn meta(
       .child(icon(&glyph::CLOCK, 12.0).color(p.ink_tertiary))
       .child(
         text(SnoozeChoice::remaining(until, now))
-          .font(META)
+          .font(typography::CAPTION)
           .color(p.ink_tertiary),
       );
   }
@@ -339,7 +333,7 @@ fn meta(
   if matches!(status, Status::NeedsYou | Status::Working) {
     text(meta).font(typography::MONO_SM).color(color)
   } else {
-    text(meta).font(META).color(color)
+    text(meta).font(typography::CAPTION).color(color)
   }
 }
 
@@ -889,7 +883,12 @@ pub(crate) fn sidebar(
         .center_y()
         .window_drag()
         .child(logo::logo(16.0, p.ink_strong, p.bg_sidebar, p.logo_cheek))
-        .child(text("mikage").font(TITLE).color(p.ink_secondary).grow(1.0))
+        .child(
+          text("mikage")
+            .font(typography::ROW_STRONG)
+            .color(p.ink_secondary)
+            .grow(1.0),
+        )
         .child(scope(s, theme))
         .child(
           icon_button::icon_button(
@@ -997,11 +996,11 @@ pub(crate) fn thread_row(
   });
 
   let title = if let Some(title) = s.renaming(id, Place::Sidebar) {
-    thread_menu::title(theme, title, TITLE)
+    thread_menu::title(theme, title, typography::ROW_STRONG)
   } else {
     text(line::flatten(&thread.title))
       .key(format!("{prefix}-{id}/title/{}", thread.title))
-      .font(TITLE)
+      .font(typography::ROW_STRONG)
       .color(if selected { p.ink_strong } else { p.ink })
       .truncate()
   };
@@ -1044,7 +1043,7 @@ pub(crate) fn thread_row(
           .children(pin)
           .child(
             text(name.to_owned())
-              .font(META)
+              .font(typography::CAPTION)
               .color(p.ink_secondary)
               .truncate()
               .grow(1.0)
@@ -1072,7 +1071,7 @@ pub(crate) fn thread_row(
           )
           .child(
             text(word)
-              .font(META)
+              .font(typography::CAPTION)
               .color(p.ink_secondary)
               .truncate()
               .grow(1.0)

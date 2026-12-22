@@ -4,8 +4,6 @@ const INPUT: f32 = 280.0;
 
 const NAME: f32 = 160.0;
 
-const TITLE: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 fn add(theme: &Theme, key: String, label: &'static str) -> El {
   Button::new(key, label)
     .size(ButtonSize::Sm)
@@ -80,7 +78,11 @@ pub(crate) fn block(
     .px(space::SPACE_4)
     .py(space::SPACE_3)
     .gap(space::SPACE_2)
-    .child(text(title.to_owned()).font(TITLE).color(p.ink))
+    .child(
+      text(title.to_owned())
+        .font(typography::ROW_STRONG)
+        .color(p.ink),
+    )
     .child(
       text(description.to_owned())
         .font(typography::CAPTION)
@@ -190,7 +192,7 @@ pub(crate) fn card(s: &State, theme: &Theme, info: &HarnessInfo) -> El {
     .px(space::SPACE_4)
     .py(space::SPACE_3)
     .gap(space::SPACE_1)
-    .child(text("Status").font(TITLE).color(p.ink))
+    .child(text("Status").font(typography::ROW_STRONG).color(p.ink))
     .child(
       text(probe.map_or_else(
         || "Waiting for the server".to_owned(),

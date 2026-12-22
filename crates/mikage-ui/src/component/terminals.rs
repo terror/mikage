@@ -12,8 +12,6 @@ const LIST: f32 = 144.0;
 
 const PROBE: usize = 100;
 
-const ROW: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
-
 fn action(theme: &Theme, key: &str, glyph: &'static Icon, help: &str) -> El {
   let p = theme.palette;
 
@@ -338,7 +336,7 @@ fn list(theme: &Theme, drawer: &Drawer) -> El {
         )
         .child(
           text(format!("Terminal {id}"))
-            .font(ROW)
+            .font(typography::CAPTION)
             .color(ink)
             .grow(1.0)
             .truncate(),
@@ -399,7 +397,11 @@ fn jump(theme: &Theme, id: u32) -> El {
     .press_fill(p.fill_press)
     .label("Jump to bottom")
     .child(icon(&glyph::ARROW_DOWN, 12.0).color(p.ink))
-    .child(text("Jump to bottom").font(ROW).color(p.ink))
+    .child(
+      text("Jump to bottom")
+        .font(typography::CAPTION)
+        .color(p.ink),
+    )
     .on_press(move |s: &mut State| {
       if let Some(terminal) = s.terminal_mut(id) {
         terminal.bottom();

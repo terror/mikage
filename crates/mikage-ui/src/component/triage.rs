@@ -1,7 +1,5 @@
 use super::*;
 
-const NAV_ITEM: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-
 pub(crate) fn archive(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -31,7 +29,11 @@ pub(crate) fn archive(s: &State, theme: &Theme) -> El {
       .gap(space::SPACE_2)
       .items_center()
       .child(icon(&glyph::ARCHIVE, 24.0).color(p.ink_tertiary))
-      .child(text("No archived threads").font(NAV_ITEM).color(p.ink))
+      .child(
+        text("No archived threads")
+          .font(typography::ROW_STRONG)
+          .color(p.ink),
+      )
       .child(
         text("Threads you archive stay here and can be restored at any time.")
           .font(typography::CAPTION)
@@ -100,7 +102,12 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
         .shrink()
         .min_w(0.0)
         .gap(space::SPACE_1)
-        .child(text(title).font(NAV_ITEM).color(p.ink).truncate())
+        .child(
+          text(title)
+            .font(typography::ROW_STRONG)
+            .color(p.ink)
+            .truncate(),
+        )
         .child(
           text(created)
             .font(typography::CAPTION)
