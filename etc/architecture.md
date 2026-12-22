@@ -147,5 +147,5 @@ protocol, prompts, client <- ui <- desktop, web
 ```
 
 The root binary wires everything together. Orchestration's `fixture` feature
-and the tests add the edges `tests/layers.rs` lists; no other dependency
-between crates is allowed.
+and the tests add a few more edges, listed in [AGENTS.md](../AGENTS.md); no
+other dependency between crates is allowed.
