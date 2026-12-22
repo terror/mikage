@@ -44,27 +44,15 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
 
   let uncommitted = thread.uncommitted && phase.is_none();
 
-  let (label, press): (&str, Option<fn(&mut State)>) = match phase {
+  let (label, publish) = match phase {
     Some(phase) => (phase_label(phase), None),
-    None if uncommitted && pr => (
-      "Commit, push & PR",
-      Some(|s: &mut State| s.commit(None, Publish::PullRequest)),
-    ),
-    None if uncommitted && push => (
-      "Commit & push",
-      Some(|s: &mut State| s.commit(None, Publish::Push)),
-    ),
-    None if uncommitted => (
-      "Commit",
-      Some(|s: &mut State| s.commit(None, Publish::Commit)),
-    ),
-    None if pr && committed => (
-      "Create PR",
-      Some(|s: &mut State| s.commit(None, Publish::PullRequest)),
-    ),
-    None if push && !pr && !pushed => {
-      ("Push", Some(|s: &mut State| s.commit(None, Publish::Push)))
+    None if uncommitted && pr => {
+      ("Commit, push & PR", Some(Publish::PullRequest))
     }
+    None if uncommitted && push => ("Commit & push", Some(Publish::Push)),
+    None if uncommitted => ("Commit", Some(Publish::Commit)),
+    None if pr && committed => ("Create PR", Some(Publish::PullRequest)),
+    None if push && !pr && !pushed => ("Push", Some(Publish::Push)),
     None => ("Commit", None),
   };
 
@@ -91,7 +79,7 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
     &glyph::COMMIT,
     text(label)
       .font(typography::UI_STRONG)
-      .color(if press.is_some() {
+      .color(if publish.is_some() {
         p.ink.alpha(0.8)
       } else {
         p.ink_tertiary
@@ -103,8 +91,10 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
   .min_w(0.0)
   .corners([radius::MD, 0.0, 0.0, radius::MD]);
 
-  let action = match (press, phase) {
-    (Some(press), _) => action.on_press(press),
+  let action = match (publish, phase) {
+    (Some(publish), _) => {
+      action.on_press(move |s: &mut State| s.commit(None, publish))
+    }
     (None, Some(_)) => action.help("Git action in progress."),
     (None, None) => {
       action.help("Worktree is clean. Make changes before committing.")
