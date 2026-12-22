@@ -3087,12 +3087,6 @@ impl State {
       Err(error) => self.error = Some(error.to_string()),
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    match Drafts::path() {
-      Ok(path) => self.restore_drafts(path),
-      Err(error) => self.error = Some(error.to_string()),
-    }
-
     self.connection = Connection::Booting(Boot::Connecting);
     self.launched = unix_ms();
 
@@ -3105,6 +3099,11 @@ impl State {
     if env::var_os("MIKAGE_DEMO").is_some() {
       Demo::start(outbox);
     } else {
+      match Drafts::path() {
+        Ok(path) => self.restore_drafts(path),
+        Err(error) => self.error = Some(error.to_string()),
+      }
+
       Backend { outbox }.start();
     }
   }
