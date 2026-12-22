@@ -63,12 +63,7 @@ fn confirm(
     Confirm::RemoveProject(id) => {
       let project = s.model.projects().get(id)?;
 
-      let threads = s
-        .model
-        .threads()
-        .values()
-        .filter(|thread| thread.project == *id)
-        .count();
+      let threads = s.model.threads_of(*id).count();
 
       let name = &project.name;
 

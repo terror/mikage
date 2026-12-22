@@ -3056,19 +3056,15 @@ impl Orchestrator {
 
     let threads = |state: &State| {
       state
-        .threads()
-        .iter()
-        .filter(|(_, thread)| thread.project == id)
-        .map(|(thread, _)| *thread)
+        .threads_of(id)
+        .map(|(thread, _)| thread)
         .collect::<Vec<ThreadId>>()
     };
 
     let automations = |state: &State| {
       state
-        .automations()
-        .iter()
-        .filter(|(_, automation)| automation.spec.project == id)
-        .map(|(automation, _)| Event::AutomationDeleted { id: *automation })
+        .automations_of(id)
+        .map(|(automation, _)| Event::AutomationDeleted { id: automation })
         .collect::<Vec<Event>>()
     };
 

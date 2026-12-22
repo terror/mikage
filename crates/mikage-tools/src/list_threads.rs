@@ -62,9 +62,7 @@ impl ListThreads {
 
   fn list(state: &State, caller: &Caller, arguments: &Arguments) -> Output {
     let mut threads = state
-      .threads()
-      .iter()
-      .filter(|(_, thread)| thread.project == caller.project)
+      .threads_of(caller.project)
       .filter(|(_, thread)| {
         arguments.scope == Scope::Project
           || thread.parent == Some(caller.thread)
@@ -77,7 +75,7 @@ impl ListThreads {
       })
       .map(|(id, thread)| {
         let last_message = state
-          .runs_of(*id)
+          .runs_of(id)
           .rev()
           .filter(|(_, run)| !run.rewound)
           .flat_map(|(_, run)| run.transcript.items().iter().rev())
@@ -91,14 +89,14 @@ impl ListThreads {
         let task = state
           .tasks()
           .iter()
-          .find(|(_, task)| task.child == *id)
+          .find(|(_, task)| task.child == id)
           .map(|(task, _)| task.to_string());
 
         Summary {
           harness: thread.harness.as_ref().map(ToString::to_string),
           last_message,
           parent_thread_id: thread.parent.map(|parent| parent.to_string()),
-          status: Status::of(state, *id),
+          status: Status::of(state, id),
           task_id: task,
           thread_id: id.to_string(),
           title: thread.title.clone(),

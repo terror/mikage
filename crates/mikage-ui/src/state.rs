@@ -2049,13 +2049,7 @@ impl State {
 
   pub(crate) fn projects(&self) -> Vec<ProjectId> {
     let latest = |project: ProjectId| {
-      self
-        .model
-        .threads()
-        .iter()
-        .filter(|(_, thread)| thread.project == project)
-        .map(|(id, _)| *id)
-        .max()
+      self.model.threads_of(project).next_back().map(|(id, _)| id)
     };
 
     let mut projects =
@@ -2454,9 +2448,10 @@ impl State {
 
   pub(crate) fn removable(&self, project: ProjectId) -> bool {
     self.model.projects().contains_key(&project)
-      && !self.model.threads().iter().any(|(id, thread)| {
-        thread.project == project && self.model.running(*id).is_some()
-      })
+      && !self
+        .model
+        .threads_of(project)
+        .any(|(id, _)| self.model.running(id).is_some())
   }
 
   fn removed(&mut self, project: ProjectId) {
@@ -3248,14 +3243,11 @@ impl State {
   }
 
   pub(crate) fn threads(&self, project: ProjectId) -> Vec<(ThreadId, Status)> {
-    let threads = self.model.threads();
-
-    let mut roots = threads
-      .iter()
-      .filter(|(_, thread)| {
-        thread.project == project && !thread.archived && !self.nested(thread)
-      })
-      .map(|(id, _)| (*id, Status::of_thread(self, *id)))
+    let mut roots = self
+      .model
+      .threads_of(project)
+      .filter(|(_, thread)| !thread.archived && !self.nested(thread))
+      .map(|(id, _)| (id, Status::of_thread(self, id)))
       .collect::<Vec<(ThreadId, Status)>>();
 
     roots.sort_by_key(|(thread, _)| {

@@ -39,24 +39,21 @@ impl UpdateAutomation {
     caller: &Caller,
     id: Option<AutomationId>,
   ) -> Result<(AutomationId, Automation), ToolError> {
-    let mut candidates = state
-      .automations()
-      .iter()
-      .filter(|(_, automation)| automation.spec.project == caller.project);
+    let mut candidates = state.automations_of(caller.project);
 
     if let Some(id) = id {
       return candidates
-        .find(|(candidate, _)| **candidate == id)
-        .map(|(id, automation)| (*id, automation.clone()))
+        .find(|(candidate, _)| *candidate == id)
+        .map(|(id, automation)| (id, automation.clone()))
         .context(tool_error::AutomationNotFound { id });
     }
 
     let here = candidates
       .filter(|(_, automation)| automation.thread == Some(caller.thread))
-      .collect::<Vec<(&AutomationId, &Automation)>>();
+      .collect::<Vec<(AutomationId, &Automation)>>();
 
     match here.as_slice() {
-      [(id, automation)] => Ok((**id, (*automation).clone())),
+      [(id, automation)] => Ok((*id, (*automation).clone())),
       _ => tool_error::ThreadAutomations { count: here.len() }.fail(),
     }
   }

@@ -542,6 +542,17 @@ impl State {
     &self.automations
   }
 
+  pub fn automations_of(
+    &self,
+    project: ProjectId,
+  ) -> impl Iterator<Item = (AutomationId, &Automation)> {
+    self
+      .automations
+      .iter()
+      .filter(move |(_, automation)| automation.spec.project == project)
+      .map(|(id, automation)| (*id, automation))
+  }
+
   pub fn check(&self) -> Result<(), StateError> {
     for (id, approval) in self.pending_approvals() {
       ensure! {
@@ -881,11 +892,8 @@ impl State {
     self.project(id)?;
 
     ensure! {
-      !self.threads.values().any(|thread| thread.project == id)
-        && !self
-          .automations
-          .values()
-          .any(|automation| automation.spec.project == id),
+      self.threads_of(id).next().is_none()
+        && self.automations_of(id).next().is_none(),
       state_error::ProjectNotEmpty { id },
     }
 
@@ -1869,6 +1877,17 @@ impl State {
 
   pub fn threads(&self) -> &BTreeMap<ThreadId, Thread> {
     &self.threads
+  }
+
+  pub fn threads_of(
+    &self,
+    project: ProjectId,
+  ) -> impl DoubleEndedIterator<Item = (ThreadId, &Thread)> {
+    self
+      .threads
+      .iter()
+      .filter(move |(_, thread)| thread.project == project)
+      .map(|(id, thread)| (*id, thread))
   }
 
   pub fn unread(&self, id: ThreadId) -> Option<RunId> {

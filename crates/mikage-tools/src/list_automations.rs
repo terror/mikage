@@ -15,10 +15,8 @@ impl ListAutomations {
   fn list(state: &State, caller: &Caller) -> Output {
     Output {
       automations: state
-        .automations()
-        .iter()
-        .filter(|(_, automation)| automation.spec.project == caller.project)
-        .map(|(id, automation)| Summary::new(*id, automation))
+        .automations_of(caller.project)
+        .map(|(id, automation)| Summary::new(id, automation))
         .collect(),
     }
   }
