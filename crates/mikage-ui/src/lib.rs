@@ -1,6 +1,7 @@
 use {
   self::{
     action::Action,
+    action_spec::ActionSpec,
     add_provider::AddProvider,
     add_step::AddStep,
     alert::Alert,
@@ -183,6 +184,7 @@ use {
 };
 
 mod action;
+mod action_spec;
 mod add_provider;
 mod add_step;
 mod alert;
