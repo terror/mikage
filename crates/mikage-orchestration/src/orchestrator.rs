@@ -554,7 +554,7 @@ impl Orchestrator {
     self.cancel_queued(id)?;
 
     if let Some(run) = self.active(id) {
-      self.cancel(run).await?;
+      self.cancel(run).await.ok();
 
       tokio::time::timeout(
         self.0.timing.stop,
@@ -569,37 +569,23 @@ impl Orchestrator {
       .ok();
     }
 
-    self.end_sessions(id).await?;
-
-    let (queued, shared) = {
-      let state = self.0.state.borrow();
-
-      let shared = state.threads().iter().any(|(other, open)| {
-        *other != id
-          && open.state == ThreadState::Open
-          && open.worktree == thread.worktree
-      });
-
-      (Self::cancel_queue(&state, id), shared)
-    };
-
-    let enqueue = if shared {
-      Vec::new()
-    } else {
-      vec![Self::enqueue(
-        command,
-        &Effect::RemoveWorktree { thread: id },
-      )]
-    };
-
-    self.commit(Commit {
-      enqueue,
-      events: queued
-        .into_iter()
-        .chain([Event::ThreadClosed { id }])
-        .collect(),
-      ..Commit::default()
-    })
+    self
+      .end_threads(
+        |_| vec![id],
+        |state, _| Commit {
+          enqueue: if Self::shared(state, id, &thread.worktree) {
+            Vec::new()
+          } else {
+            vec![Self::enqueue(
+              command,
+              &Effect::RemoveWorktree { thread: id },
+            )]
+          },
+          events: vec![Event::ThreadClosed { id }],
+          ..Commit::default()
+        },
+      )
+      .await
   }
 
   pub fn close_thread_after_turn(
@@ -1192,43 +1178,29 @@ impl Orchestrator {
       error::ThreadRunning { id },
     }
 
-    self.cancel_queued(id)?;
+    let root = self.project(thread.project)?.root;
 
-    self.end_sessions(id).await?;
-
-    let (queued, shared) = {
-      let state = self.0.state.borrow();
-
-      let shared = state.threads().iter().any(|(other, open)| {
-        *other != id
-          && open.state == ThreadState::Open
-          && open.worktree == thread.worktree
-      });
-
-      (Self::cancel_queue(&state, id), shared)
-    };
-
-    let enqueue = if shared {
-      Vec::new()
-    } else {
-      vec![Self::enqueue(
-        command,
-        &Effect::DeleteWorktree {
-          root: self.project(thread.project)?.root,
-          thread: id,
-          worktree: thread.worktree,
+    self
+      .end_threads(
+        |_| vec![id],
+        |state, _| Commit {
+          enqueue: if Self::shared(state, id, &thread.worktree) {
+            Vec::new()
+          } else {
+            vec![Self::enqueue(
+              command,
+              &Effect::DeleteWorktree {
+                root: root.clone(),
+                thread: id,
+                worktree: thread.worktree.clone(),
+              },
+            )]
+          },
+          events: vec![Event::ThreadDeleted { id }],
+          ..Commit::default()
         },
-      )]
-    };
-
-    self.commit(Commit {
-      enqueue,
-      events: queued
-        .into_iter()
-        .chain([Event::ThreadDeleted { id }])
-        .collect(),
-      ..Commit::default()
-    })
+      )
+      .await
   }
 
   async fn deliver(
@@ -1616,8 +1588,8 @@ impl Orchestrator {
         Ok(Vec::new())
       }
       Effect::Rewind { checkpoint, .. } => {
-        if let Some(session) = self.live(id) {
-          self.end_session(session).await?;
+        for session in self.running_sessions(id) {
+          self.ended(session).await?;
         }
 
         if let Some(checkpoint) = checkpoint {
@@ -1664,16 +1636,51 @@ impl Orchestrator {
     self.session_over(id)
   }
 
-  async fn end_sessions(&self, thread: ThreadId) -> Result {
+  async fn end_threads(
+    &self,
+    threads: impl Fn(&State) -> Vec<ThreadId>,
+    build: impl Fn(&State, &[ThreadId]) -> Commit,
+  ) -> Result {
     loop {
-      let sessions = self.running_sessions(thread);
+      let mut running = Vec::new();
 
-      if sessions.is_empty() {
+      self.decide(|state| {
+        let threads = threads(state);
+
+        running.extend(
+          state
+            .sessions()
+            .iter()
+            .filter(|(_, session)| {
+              session.state == SessionState::Running
+                && threads.contains(&session.thread)
+            })
+            .map(|(id, _)| *id),
+        );
+
+        let commit = if running.is_empty() {
+          build(state, &threads)
+        } else {
+          Commit::new()
+        };
+
+        let queued = threads
+          .iter()
+          .flat_map(|thread| Self::cancel_queue(state, *thread))
+          .collect::<Vec<Event>>();
+
+        Commit {
+          events: [queued, commit.events].concat(),
+          ..commit
+        }
+      })?;
+
+      if running.is_empty() {
         return Ok(());
       }
 
-      for session in sessions {
-        self.end_session(session).await?;
+      for session in running {
+        self.ended(session).await?;
       }
     }
   }
@@ -1691,6 +1698,29 @@ impl Orchestrator {
         ErrorChain(&error)
       );
     }
+  }
+
+  async fn ended(&self, id: SessionId) -> Result {
+    let Err(error) = self.end_session(id).await else {
+      return Ok(());
+    };
+
+    if !matches!(error, Error::SessionNotLive { .. }) {
+      return Err(error);
+    }
+
+    self
+      .state()
+      .wait_for(|state| {
+        state
+          .sessions()
+          .get(&id)
+          .is_none_or(|session| session.state == SessionState::Ended)
+      })
+      .await
+      .ok();
+
+    Ok(())
   }
 
   fn enqueue(command: CommandId, effect: &Effect) -> Enqueue {
@@ -2947,86 +2977,73 @@ impl Orchestrator {
   ) -> Result {
     let root = self.project(id)?.root;
 
-    let (threads, automations) = {
-      let state = self.0.state.borrow();
-
-      let threads = state
+    let threads = |state: &State| {
+      state
         .threads()
         .iter()
         .filter(|(_, thread)| thread.project == id)
-        .map(|(thread, found)| (*thread, found.worktree.clone()))
-        .collect::<Vec<(ThreadId, Utf8PathBuf)>>();
+        .map(|(thread, _)| *thread)
+        .collect::<Vec<ThreadId>>()
+    };
 
-      let automations = state
+    let automations = |state: &State| {
+      state
         .automations()
         .iter()
         .filter(|(_, automation)| automation.spec.project == id)
         .map(|(automation, _)| Event::AutomationDeleted { id: *automation })
-        .collect::<Vec<Event>>();
-
-      (threads, automations)
-    };
-
-    ensure! {
-      force || threads.is_empty() && automations.is_empty(),
-      error::ProjectNotEmpty { id },
-    }
-
-    for (thread, _) in &threads {
-      ensure! {
-        self.active(*thread).is_none(),
-        error::ThreadRunning { id: *thread },
-      }
-    }
-
-    for (thread, _) in &threads {
-      self.cancel_queued(*thread)?;
-    }
-
-    for (thread, _) in &threads {
-      self.end_sessions(*thread).await?;
-    }
-
-    let queued = {
-      let state = self.0.state.borrow();
-
-      threads
-        .iter()
-        .flat_map(|(thread, _)| Self::cancel_queue(&state, *thread))
         .collect::<Vec<Event>>()
     };
 
-    let worktrees = threads
-      .iter()
-      .map(|(thread, worktree)| (worktree.clone(), *thread))
-      .collect::<BTreeMap<Utf8PathBuf, ThreadId>>();
+    {
+      let state = self.0.state.borrow();
 
-    self.commit(Commit {
-      enqueue: worktrees
-        .into_iter()
-        .map(|(worktree, thread)| {
-          Self::enqueue(
-            command,
-            &Effect::DeleteWorktree {
-              root: root.clone(),
-              thread,
-              worktree,
-            },
-          )
-        })
-        .collect(),
-      events: queued
-        .into_iter()
-        .chain(
-          threads
+      let threads = threads(&state);
+
+      ensure! {
+        force || threads.is_empty() && automations(&state).is_empty(),
+        error::ProjectNotEmpty { id },
+      }
+
+      for thread in threads {
+        ensure! {
+          state.running(thread).is_none(),
+          error::ThreadRunning { id: thread },
+        }
+      }
+    }
+
+    self
+      .end_threads(threads, |state, threads| {
+        let worktrees = threads
+          .iter()
+          .map(|thread| (state.threads()[thread].worktree.clone(), *thread))
+          .collect::<BTreeMap<Utf8PathBuf, ThreadId>>();
+
+        Commit {
+          enqueue: worktrees
             .into_iter()
-            .map(|(thread, _)| Event::ThreadDeleted { id: thread }),
-        )
-        .chain(automations)
-        .chain([Event::ProjectRemoved { id }])
-        .collect(),
-      ..Commit::default()
-    })
+            .map(|(worktree, thread)| {
+              Self::enqueue(
+                command,
+                &Effect::DeleteWorktree {
+                  root: root.clone(),
+                  thread,
+                  worktree,
+                },
+              )
+            })
+            .collect(),
+          events: threads
+            .iter()
+            .map(|thread| Event::ThreadDeleted { id: *thread })
+            .chain(automations(state))
+            .chain([Event::ProjectRemoved { id }])
+            .collect(),
+          ..Commit::default()
+        }
+      })
+      .await
   }
 
   pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
@@ -3467,6 +3484,14 @@ impl Orchestrator {
     Ok(())
   }
 
+  fn shared(state: &State, thread: ThreadId, worktree: &Utf8Path) -> bool {
+    state.threads().iter().any(|(other, open)| {
+      *other != thread
+        && open.state == ThreadState::Open
+        && open.worktree == worktree
+    })
+  }
+
   fn sign_in(&self, name: &HarnessName, method: &str) -> Result {
     let harness = self.harness(name)?;
 
@@ -3704,14 +3729,26 @@ impl Orchestrator {
       session,
     } = opened?;
 
+    let session = Arc::<dyn Session>::from(session);
+
     self
-      .append(Event::SessionStarted {
-        capabilities: session.capabilities().clone(),
-        harness: harness.name.clone(),
+      .0
+      .sessions
+      .start(
         id,
-        native: Some(native),
-        thread,
-      })
+        if resumed { None } else { history },
+        session.clone(),
+        self.clone().supervise(id, events, session.clone()),
+        || {
+          self.append(Event::SessionStarted {
+            capabilities: session.capabilities().clone(),
+            harness: harness.name.clone(),
+            id,
+            native: Some(native),
+            thread,
+          })
+        },
+      )
       .inspect_err(|_| self.revoke(id))?;
 
     let stale = self
@@ -3725,15 +3762,6 @@ impl Orchestrator {
     if stale {
       self.probe_harness(harness.clone());
     }
-
-    let session = Arc::<dyn Session>::from(session);
-
-    self.0.sessions.start(
-      id,
-      if resumed { None } else { history },
-      session.clone(),
-      self.clone().supervise(id, events, session),
-    );
 
     if !options.is_empty() {
       self.append(Event::SessionConfigured {
@@ -4850,6 +4878,31 @@ mod tests {
         .to_string(),
       "harness `baz` not found",
     );
+  }
+
+  #[tokio::test]
+  async fn close_while_ending() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, run) = delegation(&fixture, "foo", "baz").await;
+
+    let session = fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await
+      .runs()[&run]
+      .session
+      .unwrap();
+
+    let (ended, closed) = tokio::join!(
+      orchestrator.end_session(session),
+      orchestrator.close_thread(CommandId::generate(), thread),
+    );
+
+    ended.unwrap();
+
+    closed.unwrap();
   }
 
   #[tokio::test]
@@ -10922,10 +10975,14 @@ mod tests {
 
     let command = CommandId::generate();
 
-    orchestrator
-      .remove_project(command, project, true)
-      .await
-      .unwrap();
+    let (removed, created) = tokio::join!(
+      orchestrator.remove_project(command, project, true),
+      orchestrator.create_thread(CommandId::generate(), project, "bar", None),
+    );
+
+    removed.unwrap();
+
+    created.unwrap();
 
     let state = orchestrator.state().borrow().clone();
 
@@ -10959,7 +11016,7 @@ mod tests {
         .attempts(command)
         .unwrap()
         .len(),
-      1,
+      2,
     );
   }
 
