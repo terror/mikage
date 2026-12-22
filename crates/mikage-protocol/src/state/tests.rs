@@ -1686,41 +1686,26 @@ fn triage() {
 
 #[test]
 fn unread() {
-  let ids = Ids::new();
+  let history = History::default().thread("foo").session().runs("foo");
 
-  let mut state = State::default();
+  let (run, thread) = (history.run, history.thread);
 
-  for event in ids.session([ids.run_started()]) {
-    state.apply(&event).unwrap();
-  }
+  assert_eq!(history.state().unread(thread), None);
 
-  assert_eq!(state.unread(ids.thread), None);
+  let history = history.completes("bar");
 
-  state.apply(&ids.run_completed()).unwrap();
-
-  assert_eq!(state.unread(ids.thread), Some(ids.run));
+  assert_eq!(history.state().unread(thread), Some(run));
 
   let other = RunId::generate();
 
-  assert_eq!(
-    state
-      .apply(&Event::ThreadViewed {
-        run: other,
-        thread: ids.thread,
-      })
-      .unwrap_err()
-      .to_string(),
-    format!("run `{other}` not found"),
-  );
+  let history = history
+    .rejects(
+      |_| Event::ThreadViewed { run: other, thread },
+      &format!("run `{other}` not found"),
+    )
+    .event(|_| Event::ThreadViewed { run, thread });
 
-  state
-    .apply(&Event::ThreadViewed {
-      run: ids.run,
-      thread: ids.thread,
-    })
-    .unwrap();
-
-  assert_eq!(state.unread(ids.thread), None);
+  assert_eq!(history.state().unread(thread), None);
 }
 
 #[test]
