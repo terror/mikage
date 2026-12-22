@@ -2863,11 +2863,13 @@ impl Orchestrator {
       return;
     }
 
-    let commit = Commit::new().enqueue(
-      CommandId::generate(),
-      thread,
-      &Effect::Summarize { run: id, thread },
-    );
+    let commit = Commit {
+      enqueue: vec![Self::enqueue(
+        CommandId::generate(),
+        &Effect::Summarize { run: id, thread },
+      )],
+      ..Commit::default()
+    };
 
     if let Err(error) = self.decide(|_| Ok(((), commit))) {
       eprintln!(
@@ -12370,6 +12372,8 @@ mod tests {
     let thread = fixture.thread().await;
 
     let run = fixture.send(thread, "steps").await;
+
+    fixture.send(thread, "wait").await;
 
     let state = fixture
       .wait(|state| !state.runs()[&run].summaries.is_empty())
