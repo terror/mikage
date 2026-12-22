@@ -54,7 +54,7 @@ impl Answer {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, serde_json::json};
+  use super::*;
 
   #[test]
   fn usage() {

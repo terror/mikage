@@ -1,8 +1,8 @@
 use {
   self::{
     acp_session::AcpSession, damaged::Damaged, envelope::Envelope,
-    one_shot::OneShot, pending::Pending, pump::Pump, throwaway::Throwaway,
-    writer::Writer,
+    notice::Notice, one_shot::OneShot, pending::Pending, pump::Pump,
+    throwaway::Throwaway, writer::Writer,
   },
   agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, Request, RequestId, Response,
@@ -25,7 +25,7 @@ use {
     Deserialize, Serialize,
     de::{DeserializeOwned, IgnoredAny},
   },
-  serde_json::Value,
+  serde_json::{Value, json},
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
@@ -72,6 +72,7 @@ mod inbox;
 mod incoming;
 mod method;
 mod normalize;
+mod notice;
 mod notification;
 mod one_shot;
 mod pending;

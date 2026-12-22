@@ -12,6 +12,7 @@ pub(crate) struct Pump {
   pub(crate) instructions: Option<String>,
   pub(crate) interrupted: Option<RunId>,
   pub(crate) modes: Modes,
+  pub(crate) notices: Vec<String>,
   pub(crate) pending: Option<(RunId, PromptFuture)>,
   pub(crate) permissions: Permissions,
   pub(crate) unprompted: bool,
@@ -160,6 +161,12 @@ impl Pump {
       .is_some_and(|run| self.interrupted == Some(run))
   }
 
+  fn notice(&mut self, notice: String) {
+    if self.current().is_none() {
+      self.notices.push(notice);
+    }
+  }
+
   fn permission(&mut self, permission: Permission) {
     if self.interrupting() {
       tokio::spawn(permission.respond(v1::RequestPermissionOutcome::Cancelled));
@@ -202,6 +209,7 @@ impl Pump {
       tokio::select! {
         biased;
         incoming = self.agent.inbox.recv() => match incoming {
+          Some(Incoming::Notice(notice)) => self.notice(notice),
           Some(Incoming::Permission(permission)) => self.permission(permission),
           Some(Incoming::Quota(notification)) => {
             self
@@ -278,6 +286,8 @@ impl Pump {
         return;
       }
     };
+
+    self.notices.clear();
 
     let client = self.agent.client.clone();
 
@@ -364,6 +374,12 @@ impl Pump {
 
     self.woken = Some(run);
 
-    self.events.send(ProviderEvent::TurnStarted { run }).ok();
+    let notice = Some(mem::take(&mut self.notices).join("; "))
+      .filter(|notice| !notice.is_empty());
+
+    self
+      .events
+      .send(ProviderEvent::TurnStarted { notice, run })
+      .ok();
   }
 }

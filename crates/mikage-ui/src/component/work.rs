@@ -413,6 +413,27 @@ pub(crate) fn lane(glyph: &'static Icon, color: Color) -> El {
     .child(icon(glyph, 14.0).color(color))
 }
 
+pub(crate) fn notice(theme: &Theme, key: String, label: &str) -> El {
+  let p = theme.palette;
+
+  row()
+    .key(key)
+    .w_full()
+    .h(ROW)
+    .gap(space::SPACE_1_5)
+    .center_y()
+    .help(label.to_owned())
+    .child(lane(&glyph::TERMINAL, p.ink_tertiary))
+    .child(
+      text(line::flatten(label))
+        .font(typography::BODY)
+        .color(p.ink_secondary)
+        .truncate_middle()
+        .shrink()
+        .min_w(0.0),
+    )
+}
+
 fn output(
   s: &State,
   theme: &Theme,

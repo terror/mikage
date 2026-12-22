@@ -55,6 +55,7 @@ if [ -n "${FAKE_AGENT_AUTH:-}" ]; then
   initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true},"auth":{"status":{}}},"authMethods":[{"id":"foo","name":"Foo","description":"bar"},{"type":"terminal","id":"baz","name":"Baz","args":["login"]}]}'
 fi
 model=foo
+notices=
 prompt=
 session="foo-$$"
 stuck=
@@ -122,6 +123,9 @@ settle() {
 woken() {
   update '{"sessionUpdate":"tool_call_update","toolCallId":"bar","status":"completed"}'
   chunk notice
+  if [ -n "$notices" ]; then
+    send '{"jsonrpc":"2.0","method":"_claude/sdkMessage","params":{"sessionId":"foo","message":{"type":"system","subtype":"task_notification","summary":"baz"}}}'
+  fi
   printf 'bar\n' > "$cwd/foo"
   update '{"sessionUpdate":"tool_call","toolCallId":"foo","title":"Read foo","kind":"read","status":"completed"}'
   if [ "$wake" = once ]; then
@@ -282,6 +286,9 @@ while IFS= read -r line; do
       ;;
     session/new)
       cwd=$(field cwd)
+      case $line in
+        *'"subtype":"task_notification"'*) notices=1 ;;
+      esac
       url=$(field url)
       token=$(printf '%s\n' "$line" | sed -n 's/.*"Bearer \([^"]*\)".*/\1/p')
       if [ -n "${FAKE_AGENT_ERROR:-}" ]; then

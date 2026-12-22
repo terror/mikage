@@ -84,7 +84,7 @@ word of the prompt picks what it does:
 | --- | --- |
 | anything else | message `bar`, `end_turn` |
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
-| `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: a late update for tool call `bar`, a notice without a message id, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
+| `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: a late update for tool call `bar`, a notice without a message id, finished work named `baz` if the session asked for it, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
 | `hang` | starts `sleep 60` in the background, message `hang PID CHILD` with both process ids, then waits for the child without reading its input |
 | `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
 | `late` | message `late`, then on `session/cancel` asks permission `bar`; ends `cancelled` once declined |
@@ -1660,8 +1660,10 @@ Behaviour:
 
 - When background work finishes or a scheduled wake-up fires, Claude Code and Pi
   carry on by themselves after their turn has ended. mikage records that as a
-  run of its own, with origin `harness` and an empty prompt, queued,
-  checkpointed and started in one commit. From then on it is an ordinary run:
+  run of its own, with origin `harness`, queued, checkpointed and started in
+  one commit. In place of a prompt it names what finished, such as `Background
+  command "Run the tests" completed (exit code 0)`, or says `Continued on its
+  own` when the agent does not tell. From then on it is an ordinary run:
   it streams, asks for approval, records usage, is unread when it ends, and can
   be stopped, steered or rewound.
 - Its `checkpoint` is the `end` of the thread's previous run, so its changes
@@ -1671,7 +1673,10 @@ Behaviour:
   `usage_update` that carries the session's cost ends it and names its model.
   Late tool call updates and notices, which have no message id, do not start
   one. Other ACP agents, whose `initialize` answer has no `claudeCode`
-  metadata, never start one: their output between turns is dropped.
+  metadata, never start one: their output between turns is dropped. Claude Code
+  names finished work in `_claude/sdkMessage` notifications, which mikage asks
+  for when it opens the session. Those that arrive while nothing runs name the
+  next run; sending a prompt first forgets them.
 - Pi: `agent_start` with no turn running starts the run and `agent_settled`
   ends it.
 - Prompts sent meanwhile wait for the run, or steer it, as for any run. A
@@ -1679,8 +1684,8 @@ Behaviour:
 - Stopping it sends Claude Code `session/cancel`, and the run completes with
   stop reason `cancelled` when Claude Code reports the end. If that never comes,
   stopping it again ends it at once.
-- The run has no prompt, so handoffs and pull request descriptions leave the
-  prompt out.
+- Nobody wrote that text, so handoffs and pull request descriptions leave it
+  out, and `t show` prints it after `*` instead of `>`.
 
 Verify: ask Claude Code to run `sleep 10` in the background, end its turn, and
 write a file when the command finishes; `t show --json $THREAD` then lists a
@@ -4725,7 +4730,7 @@ Behaviour:
 - Each run (`run-ID`) shows the prompt in a user bubble, rendered as
   Markdown; agent-sent runs show `From TITLE`; task runs show the task line
   and the result; runs the agent started (`run.wake`) show `run-ID/woken`,
-  `Continued on its own`, and are exported without a `## You` section. A prompt of about 16 wrapped lines or more clips with a fade
+  a row that names what finished, and are exported without a `## You` section. A prompt of about 16 wrapped lines or more clips with a fade
   and `run-ID/more` toggles `Show full message` and `Show less`.
 - Clicking an image above the bubble (`run-ID/attachment-N`) opens it in a
   viewer (`viewer-dialog`) under its name, at its own size or as large as the

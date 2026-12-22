@@ -27,6 +27,7 @@ pub enum ProviderEvent {
     run: RunId,
   },
   TurnStarted {
+    notice: Option<String>,
     run: RunId,
   },
   TurnSteered {
