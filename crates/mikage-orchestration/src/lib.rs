@@ -61,7 +61,10 @@ use {
 };
 
 #[cfg(any(test, feature = "fixture"))]
-pub use self::{checkout::Checkout, fixture::Fixture, setup::Setup};
+pub use self::{
+  checkout::Checkout, fixture::Fixture, prompt_builder::PromptBuilder,
+  run_handle::RunHandle, setup::Setup, thread_handle::ThreadHandle,
+};
 
 pub use self::{
   delegation::Delegation, error::Error, failure::Failure, notice::Notice,
@@ -98,9 +101,13 @@ mod orchestrator;
 mod owed;
 mod project_file;
 mod prompt;
+#[cfg(any(test, feature = "fixture"))]
+mod prompt_builder;
 mod pull_request_prompt;
 mod reply;
 mod repository;
+#[cfg(any(test, feature = "fixture"))]
+mod run_handle;
 mod secrets;
 mod sessions;
 #[cfg(any(test, feature = "fixture"))]
@@ -115,6 +122,8 @@ mod subscription;
 mod summaries;
 mod summarizing;
 mod summary_prompt;
+#[cfg(any(test, feature = "fixture"))]
+mod thread_handle;
 mod timing;
 mod title_prompt;
 mod tool_server;

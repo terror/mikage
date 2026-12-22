@@ -8,12 +8,37 @@ pub struct Fixture {
   pub data: Utf8PathBuf,
   pub orchestrator: Orchestrator,
   pub repository: Utf8PathBuf,
+  runs: Mutex<BTreeMap<RunId, bool>>,
 }
 
 impl Fixture {
   pub const AGENT: &str = include_str!("../../../tests/fake-agent.sh");
 
-  const DEADLINE: Duration = Duration::from_secs(5);
+  pub(crate) const DEADLINE: Duration = Duration::from_secs(5);
+
+  pub async fn create(
+    &self,
+    project: ProjectId,
+    title: &str,
+  ) -> ThreadHandle<'_> {
+    let thread = self
+      .orchestrator
+      .create_thread(CommandId::generate(), project, title, None)
+      .await
+      .unwrap();
+
+    self.handle(thread)
+  }
+
+  pub(crate) fn expect(&self, run: RunId, state: &RunState) {
+    if let RunState::Failed { .. } = state {
+      self.runs.lock().unwrap().insert(run, true);
+    }
+  }
+
+  pub fn handle(&self, id: ThreadId) -> ThreadHandle<'_> {
+    ThreadHandle::new(self, id)
+  }
 
   pub fn harness(name: &str, env: &[(&str, &str)]) -> Harness {
     Harness {
@@ -72,6 +97,12 @@ impl Fixture {
     run
   }
 
+  pub fn run(&self, id: RunId) -> RunHandle<'_> {
+    self.runs.lock().unwrap().entry(id).or_default();
+
+    RunHandle::new(self, id)
+  }
+
   pub async fn send(&self, thread: ThreadId, text: &str) -> RunId {
     self
       .orchestrator
@@ -114,6 +145,7 @@ impl Fixture {
       orchestrator,
       data,
       repository,
+      runs: Mutex::default(),
     }
   }
 
@@ -121,12 +153,17 @@ impl Fixture {
     Setup::default()
   }
 
+  pub async fn start(&self) -> ThreadHandle<'_> {
+    self.create(self.project().await, "foo").await
+  }
+
+  #[must_use]
+  pub fn state(&self) -> State {
+    self.orchestrator.state().borrow().clone()
+  }
+
   pub async fn thread(&self) -> ThreadId {
-    self
-      .orchestrator
-      .create_thread(CommandId::generate(), self.project().await, "foo", None)
-      .await
-      .unwrap()
+    self.start().await.id
   }
 
   pub(crate) async fn until(
@@ -140,7 +177,7 @@ impl Fixture {
         .await
         .map(|state| state.unwrap().clone());
 
-    reached.map_err(|_| self.orchestrator.state().borrow().clone())
+    reached.map_err(|_| self.state())
   }
 
   #[track_caller]
@@ -177,5 +214,17 @@ impl Drop for Fixture {
     let (live, replayed) = self.orchestrator.log().replay();
 
     assert_eq!(replayed, live, "replaying the event log changed the state");
+
+    for (id, expected) in self.runs.lock().unwrap().iter() {
+      if let Some(run) = live.runs().get(id)
+        && let RunState::Failed { message } = &run.state
+      {
+        assert!(
+          expected,
+          "run `{}` failed and the test never said so: {message}",
+          run.prompt,
+        );
+      }
+    }
   }
 }

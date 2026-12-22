@@ -3503,14 +3503,22 @@ mod tests {
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
       AutomationState, Capabilities, Cleanup, CommitState, ConfigOption,
-      ConfigValue, ContextWindow, Cost, Exposure, Fork, Open, Quota,
-      QuotaMeter, QuotaPool, Run, Scope, SettingValue, SlashCommand, Support,
-      ThreadState, Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
+      ConfigValue, ContextWindow, Cost, Fork, Open, Quota, QuotaMeter,
+      QuotaPool, Run, Scope, SettingValue, SlashCommand, Support, ThreadState,
+      Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
-    mikage_provider::{DriverKind, Instructions, Versions},
+    mikage_provider::{DriverKind, Versions},
     mikage_provider_acp::Acp,
     mikage_provider_pi::Pi,
     tempfile::TempDir,
+  };
+
+  const CANCELLED: RunState = RunState::Completed {
+    stop_reason: StopReason::Cancelled,
+  };
+
+  const COMPLETED: RunState = RunState::Completed {
+    stop_reason: StopReason::EndTurn,
   };
 
   #[tokio::test]
@@ -3519,78 +3527,45 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = fixture.thread().await;
+    let run = fixture.start().await.send("wait").await;
 
-    let session = orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
-      .await
-      .unwrap();
+    run.says("wait").await;
 
-    let run = fixture.prompt(session, "wait");
+    run.cancel().await;
 
-    fixture
-      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
-      .await;
-
-    orchestrator.cancel(run).await.unwrap();
-
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
-
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Completed {
-        stop_reason: StopReason::Cancelled,
-      },
-    );
-
-    assert_eq!(
-      orchestrator.cancel(run).await.unwrap_err().to_string(),
-      format!("run `{run}` is not running"),
-    );
+    run.cancelled().await;
 
     let missing = RunId::generate();
 
-    assert_eq!(
-      orchestrator.cancel(missing).await.unwrap_err().to_string(),
-      format!("run `{missing}` not found"),
-    );
+    for (id, expected) in [
+      (run.id, format!("run `{}` is not running", run.id)),
+      (missing, format!("run `{missing}` not found")),
+    ] {
+      assert_eq!(
+        orchestrator.cancel(id).await.unwrap_err().to_string(),
+        expected,
+      );
+    }
 
-    orchestrator.end_session(session).await.unwrap();
+    orchestrator.end_session(run.session()).await.unwrap();
   }
 
   #[tokio::test]
   async fn cancel_declines_approvals() {
     let fixture = Fixture::default();
 
-    let (_, run) = delegation(&fixture, "foo", "ask").await;
+    let run = fixture.start().await.send("ask").await;
 
-    let approval = fixture
-      .wait(|state| state.pending_approvals().count() > 0)
-      .await
-      .pending_approvals()
-      .next()
-      .unwrap()
-      .0;
+    let approval = run.asks().await;
 
-    fixture.orchestrator.cancel(run).await.unwrap();
+    run.cancel().await;
 
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    run.cancelled().await;
 
     assert_eq!(
-      state.approvals()[&approval].state,
+      fixture.state().approvals()[&approval].state,
       ApprovalState::Resolved {
         response: ApprovalResponse::Declined,
-      },
-    );
-
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Completed {
-        stop_reason: StopReason::Cancelled,
       },
     );
   }
@@ -3599,34 +3574,29 @@ mod tests {
   async fn send_declines_approvals() {
     let fixture = Fixture::default();
 
-    let (thread, run) = delegation(&fixture, "foo", "ask").await;
+    let thread = fixture.start().await;
 
-    fixture
-      .wait(|state| state.pending_approvals().count() > 0)
-      .await;
+    let run = thread.send("ask").await;
 
-    let next = fixture.send(thread, "foo").await;
+    let approval = run.asks().await;
 
-    let state = fixture
-      .wait(|state| !state.runs()[&next].state.is_active())
-      .await;
+    thread.send("foo").await.completes().await;
+
+    run.is(&CANCELLED);
 
     assert_eq!(
-      state
+      fixture
+        .state()
         .approvals()
-        .values()
-        .map(|approval| approval.state.clone())
-        .collect::<Vec<ApprovalState>>(),
-      [ApprovalState::Resolved {
-        response: ApprovalResponse::Declined,
-      }],
-    );
-
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Completed {
-        stop_reason: StopReason::Cancelled,
-      },
+        .iter()
+        .map(|(id, approval)| (*id, approval.state.clone()))
+        .collect::<Vec<(ApprovalId, ApprovalState)>>(),
+      [(
+        approval,
+        ApprovalState::Resolved {
+          response: ApprovalResponse::Declined,
+        },
+      )],
     );
   }
 
@@ -3723,54 +3693,43 @@ mod tests {
   async fn close_while_ending() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let (thread, run) = delegation(&fixture, "foo", "baz").await;
+    let run = thread.send("baz").await;
 
-    let session = fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
-      .await
-      .runs()[&run]
-      .session
-      .unwrap();
+    run.completes().await;
 
-    let (ended, closed) = tokio::join!(
-      orchestrator.end_session(session),
-      orchestrator.close_thread(CommandId::generate(), thread),
+    let (ended, ()) = tokio::join!(
+      fixture.orchestrator.end_session(run.session()),
+      thread.close(),
     );
 
     ended.unwrap();
-
-    closed.unwrap();
   }
 
   #[tokio::test]
   async fn close_after_turn() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let thread = fixture.thread().await;
+    let run = thread.send("wait").await;
 
-    let run = fixture.send(thread, "wait").await;
+    run.starts().await;
 
     fixture
-      .wait(|state| state.runs()[&run].state == RunState::Running)
-      .await;
-
-    orchestrator
-      .close_thread_after_turn(CommandId::generate(), thread)
+      .orchestrator
+      .close_thread_after_turn(CommandId::generate(), thread.id)
       .unwrap();
 
-    assert_eq!(
-      orchestrator.state().borrow().threads()[&thread].state,
-      ThreadState::Open(Open::default()),
-    );
+    assert_eq!(thread.thread().state, ThreadState::Open(Open::default()));
 
-    orchestrator.cancel(run).await.unwrap();
+    run.cancel().await;
+
+    run.cancelled().await;
 
     fixture
-      .wait(|state| state.threads()[&thread].state == ThreadState::Closed)
+      .wait(|state| state.threads()[&thread.id].state == ThreadState::Closed)
       .await;
   }
 
@@ -4459,25 +4418,20 @@ mod tests {
         .success()
     );
 
-    let fixture = Fixture::open(
-      Acp,
-      vec![Harness {
-        args: vec![
-          "-c".into(),
-          format!(
-            "[ -e {ready} ] || {{ echo > {fifo}; exec sleep 60; }}\n{}",
-            Fixture::AGENT,
-          ),
-        ],
-        ..Fixture::harness("foo", &[])
-      }],
-      Timing::default(),
-    );
+    let fixture = Fixture::with_harnesses(vec![Harness {
+      args: vec![
+        "-c".into(),
+        format!(
+          "[ -e {ready} ] || {{ echo > {fifo}; exec sleep 60; }}\n{}",
+          Fixture::AGENT,
+        ),
+      ],
+      ..Fixture::harness("foo", &[])
+    }]);
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let thread = fixture.thread().await;
-    let first = fixture.send(thread, "baz").await;
+    let first = thread.send("baz").await;
 
     tokio::task::spawn_blocking(move || std::fs::read(fifo))
       .await
@@ -4486,27 +4440,11 @@ mod tests {
 
     std::fs::write(&ready, "").unwrap();
 
-    orchestrator.cancel(first).await.unwrap();
+    first.cancel().await;
 
-    let second = fixture.send(thread, "baz").await;
+    thread.send("baz").await.completes().await;
 
-    let state = fixture
-      .wait(|state| {
-        !matches!(
-          state.runs()[&second].state,
-          RunState::Queued | RunState::Running
-        )
-      })
-      .await;
-
-    assert_eq!(state.runs()[&first].state, RunState::Cancelled);
-
-    assert_eq!(
-      state.runs()[&second].state,
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-    );
+    first.is(&RunState::Cancelled);
   }
 
   #[tokio::test]
@@ -4637,7 +4575,7 @@ mod tests {
     assert_eq!(orchestrator.open_scratch().await.unwrap(), project);
 
     assert_eq!(
-      orchestrator.state().borrow().projects()[&project],
+      fixture.state().projects()[&project],
       Project {
         name: "No project".into(),
         root: fixture.data.join("scratch"),
@@ -4645,19 +4583,7 @@ mod tests {
       },
     );
 
-    let thread = orchestrator
-      .create_thread(CommandId::generate(), project, "foo", None)
-      .await
-      .unwrap();
-
-    let state = fixture
-      .wait(|state| !state.threads()[&thread].worktree_state.pending())
-      .await;
-
-    assert_eq!(
-      state.threads()[&thread].worktree_state,
-      WorktreeState::Ready
-    );
+    fixture.create(project, "foo").await.checkout().await;
   }
 
   #[tokio::test]
@@ -4954,85 +4880,49 @@ mod tests {
 
   #[tokio::test]
   async fn send_while_ending() {
-    let fixture = Fixture::open(
-      Acp,
-      vec![Harness {
-        args: vec![
-          "-c".into(),
-          format!("trap '' TERM\n{}\nsleep 60", Fixture::AGENT),
-        ],
-        ..Fixture::harness("foo", &[])
-      }],
-      Timing::default(),
-    );
+    let fixture = Fixture::with_harnesses(vec![Harness {
+      args: vec![
+        "-c".into(),
+        format!("trap '' TERM\n{}\nsleep 60", Fixture::AGENT),
+      ],
+      ..Fixture::harness("foo", &[])
+    }]);
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let (thread, run) = delegation(&fixture, "foo", "baz").await;
+    let run = thread.send("baz").await;
 
-    let session = fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
-      .await
-      .runs()[&run]
-      .session
-      .unwrap();
+    run.completes().await;
 
     let (ended, sent) = tokio::join!(
-      orchestrator.end_session(session),
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        "foo".into(),
-        Vec::new(),
-        false,
-      ),
+      fixture.orchestrator.end_session(run.session()),
+      thread.send("foo"),
     );
 
     ended.unwrap();
 
-    let sent = sent.unwrap();
-
-    let state = fixture
-      .wait(|state| !state.runs()[&sent].state.is_active())
-      .await;
-
-    assert_eq!(
-      state.runs()[&sent].state,
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-    );
+    sent.completes().await;
   }
 
   #[tokio::test]
   async fn session_over() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let run = fixture.start().await.send("ask").await;
 
-    let (_, run) = delegation(&fixture, "foo", "ask").await;
+    run.asks().await;
 
-    let state = fixture
-      .wait(|state| state.pending_approvals().next().is_some())
-      .await;
+    fixture.orchestrator.session_over(run.session()).unwrap();
 
-    let session = state.runs()[&run].session.unwrap();
+    run.is(&RunState::Failed {
+      message: "session ended".into(),
+    });
 
-    orchestrator.session_over(session).unwrap();
-
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
     assert_eq!(state.pending_approvals().count(), 0);
 
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Failed {
-        message: "session ended".into(),
-      },
-    );
-
-    assert_eq!(state.sessions()[&session].state, SessionState::Ended);
+    assert_eq!(state.sessions()[&run.session()].state, SessionState::Ended);
   }
 
   #[tokio::test]
@@ -5041,77 +4931,55 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = fixture.thread().await;
+    let thread = fixture.start().await;
 
-    let worktree = fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await
-      .threads()[&thread]
-      .worktree
-      .clone();
+    let checkout = thread.checkout().await;
 
-    std::fs::write(worktree.join("foo"), "bar").unwrap();
+    checkout.write("foo", "bar");
 
-    orchestrator
-      .log()
-      .append(Event::ThreadClosed { id: thread })
-      .unwrap();
+    let foo = checkout.path().join("foo");
 
-    let effect = Effect::RemoveWorktree { thread };
+    closed(orchestrator, thread.id);
+
+    let effect = Effect::RemoveWorktree { thread: thread.id };
 
     orchestrator.effect(&effect).await.unwrap();
 
-    assert_eq!(
-      std::fs::read_to_string(worktree.join("foo")).unwrap(),
-      "bar"
-    );
+    assert_eq!(std::fs::read_to_string(&foo).unwrap(), "bar");
 
-    std::fs::remove_file(worktree.join("foo")).unwrap();
+    std::fs::remove_file(foo).unwrap();
 
     orchestrator.effect(&effect).await.unwrap();
 
-    assert!(!worktree.exists());
+    assert!(!checkout.path().exists());
   }
 
   #[tokio::test]
   async fn reopen() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let thread = fixture.thread().await;
+    let checkout = thread.checkout().await;
 
-    fixture
-      .wait(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
-      })
-      .await;
+    thread.close().await;
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    thread.send("bar").await.completes().await;
 
-    let run = fixture.send(thread, "bar").await;
-
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&run].state, RunState::Completed { .. })
-      })
-      .await;
-
-    let reopened = &state.threads()[&thread];
+    let Thread {
+      state,
+      worktree_state,
+      ..
+    } = thread.thread();
 
     assert_eq!(
-      (reopened.state, &reopened.worktree_state),
-      (ThreadState::Open(Open::default()), &WorktreeState::Ready),
+      (state, worktree_state),
+      (ThreadState::Open(Open::default()), WorktreeState::Ready),
     );
 
     assert_eq!(
-      Repository::branch(&reopened.worktree).await.unwrap(),
-      Some(format!("mikage/{thread}")),
+      checkout.git(&["branch", "--show-current"]),
+      format!("mikage/{}", thread.id),
     );
   }
 
@@ -5238,35 +5106,21 @@ mod tests {
   async fn settle_cancels_queue() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let thread = fixture.thread().await;
-    let first = fixture.send(thread, "wait").await;
+    let first = thread.send("wait").await;
 
-    let second = fixture.send(thread, "bar").await;
+    let second = thread.send("bar").await;
 
-    fixture
-      .wait(|state| !state.runs()[&first].transcript.items().is_empty())
-      .await;
+    first.says("wait").await;
 
-    orchestrator
-      .close_thread(CommandId::generate(), thread)
-      .await
-      .unwrap();
+    thread.close().await;
 
-    let state = orchestrator.state().borrow().clone();
+    first.is(&CANCELLED);
 
-    assert_eq!(
-      [first, second].map(|run| state.runs()[&run].state.clone()),
-      [
-        RunState::Completed {
-          stop_reason: StopReason::Cancelled,
-        },
-        RunState::Cancelled,
-      ],
-    );
+    second.is(&RunState::Cancelled);
 
-    assert_eq!(state.threads()[&thread].state, ThreadState::Closed);
+    assert_eq!(thread.thread().state, ThreadState::Closed);
   }
 
   #[tokio::test]
@@ -6996,21 +6850,14 @@ mod tests {
   async fn unauthenticated() {
     let fixture = Fixture::default();
 
-    let (_, run) = delegation(&fixture, "auth", "foo").await;
+    let thread = fixture.start().await;
 
-    let state = fixture
-      .wait(|state| matches!(state.runs()[&run].state, RunState::Failed { .. }))
-      .await;
+    let run = thread.prompt("foo").harness("auth").send().await;
 
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Failed {
-        message: "`auth` is not signed in".into(),
-      },
-    );
+    run.fails("`auth` is not signed in").await;
 
     assert_eq!(
-      state.harnesses()[&"auth".parse::<HarnessName>().unwrap()],
+      fixture.state().harnesses()[&"auth".parse::<HarnessName>().unwrap()],
       Probe {
         account: None,
         auth: Vec::new(),
@@ -7025,29 +6872,21 @@ mod tests {
 
   #[tokio::test]
   async fn open_failure() {
-    let fixture = Fixture::open(
-      Acp,
-      vec![Fixture::harness(
-        "foo",
-        &[("FAKE_AGENT_ERROR", r#"{"code":-32603,"message":"bar"}"#)],
-      )],
-      Timing::default(),
-    );
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[("FAKE_AGENT_ERROR", r#"{"code":-32603,"message":"bar"}"#)],
+    )]);
 
-    let (_, run) = delegation(&fixture, "foo", "foo").await;
-
-    let state = fixture
-      .wait(|state| matches!(state.runs()[&run].state, RunState::Failed { .. }))
+    fixture
+      .start()
+      .await
+      .send("foo")
+      .await
+      .fails(
+        "failed to open session with `foo`: agent returned error for \
+         `session/new`: bar",
+      )
       .await;
-
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Failed {
-        message: "failed to open session with `foo`: agent returned error \
-                  for `session/new`: bar"
-          .into(),
-      },
-    );
   }
 
   #[tokio::test]
@@ -7056,21 +6895,21 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, run) = delegation(&fixture, "foo", "foo").await;
+    let thread = fixture.start().await;
 
-    let state = fixture.wait(|state| state.unread(thread).is_some()).await;
+    let run = thread.send("foo").await;
 
-    assert_eq!(state.unread(thread), Some(run));
+    run.completes().await;
 
-    orchestrator.view_thread(run, thread).unwrap();
+    assert_eq!(fixture.state().unread(thread.id), Some(run.id));
 
-    orchestrator.view_thread(run, thread).unwrap();
+    orchestrator.view_thread(run.id, thread.id).unwrap();
 
-    let state = orchestrator.state().borrow().clone();
+    orchestrator.view_thread(run.id, thread.id).unwrap();
 
-    assert_eq!(state.unread(thread), None);
+    assert_eq!(fixture.state().unread(thread.id), None);
 
-    assert_eq!(state.threads()[&thread].viewed, Some(run));
+    assert_eq!(thread.thread().viewed, Some(run.id));
   }
 
   #[tokio::test]
@@ -8393,74 +8232,35 @@ mod tests {
   async fn queue() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let thread = fixture.thread().await;
+    let first = thread.send("wait").await;
 
-    let send = |text: &str, interrupt: bool| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        interrupt,
-      )
-    };
+    let second = thread.send("bar").await;
 
-    let first = send("wait", false).await.unwrap();
+    let third = thread.send("baz").await;
 
-    let second = send("bar", false).await.unwrap();
+    first.starts().await;
 
-    let third = send("baz", false).await.unwrap();
+    second.is(&RunState::Queued);
 
-    fixture
-      .wait(|state| state.runs()[&first].state == RunState::Running)
-      .await;
+    second.cancel().await;
 
-    assert_eq!(
-      orchestrator.state().borrow().runs()[&second].state,
-      RunState::Queued,
-    );
+    let fourth = thread.prompt("wait").interrupt().send().await;
 
-    orchestrator.cancel(second).await.unwrap();
+    fourth.starts().await;
 
-    let fourth = send("wait", true).await.unwrap();
+    first.is(&CANCELLED);
 
-    let state = fixture
-      .wait(|state| state.runs()[&fourth].state == RunState::Running)
-      .await;
+    second.is(&RunState::Cancelled);
 
-    assert_eq!(
-      [first, second, third].map(|run| state.runs()[&run].state.clone()),
-      [
-        RunState::Completed {
-          stop_reason: StopReason::Cancelled,
-        },
-        RunState::Cancelled,
-        RunState::Queued,
-      ],
-    );
+    third.is(&RunState::Queued);
 
-    orchestrator.cancel(fourth).await.unwrap();
+    fourth.cancel().await;
 
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&third].state, RunState::Completed { .. })
-      })
-      .await;
+    third.completes().await;
 
-    assert_eq!(
-      [third, fourth].map(|run| state.runs()[&run].state.clone()),
-      [
-        RunState::Completed {
-          stop_reason: StopReason::EndTurn,
-        },
-        RunState::Completed {
-          stop_reason: StopReason::Cancelled,
-        },
-      ],
-    );
+    fourth.is(&CANCELLED);
   }
 
   #[tokio::test]
@@ -8469,52 +8269,29 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = fixture.thread().await;
-    let first = fixture.send(thread, "stuck").await;
+    let thread = fixture.start().await;
 
-    let second = fixture.send(thread, "bar").await;
+    let first = thread.send("stuck").await;
 
-    let state = fixture
-      .wait(|state| !state.runs()[&first].transcript.items().is_empty())
-      .await;
+    let second = thread.send("bar").await;
 
-    orchestrator.stop(first).await.unwrap();
+    first.says("stuck").await;
+
+    orchestrator.stop(first.id).await.unwrap();
+
+    orchestrator.end_session(first.session()).await.unwrap();
+
+    first.fails("session ended").await;
+
+    second.is(&RunState::Queued);
+
+    assert!(thread.thread().paused());
 
     orchestrator
-      .end_session(state.runs()[&first].session.unwrap())
-      .await
+      .resume(CommandId::generate(), thread.id)
       .unwrap();
 
-    let state = fixture
-      .wait(|state| state.runs()[&first].state != RunState::Running)
-      .await;
-
-    assert_eq!(
-      [first, second].map(|run| state.runs()[&run].state.clone()),
-      [
-        RunState::Failed {
-          message: "session ended".into(),
-        },
-        RunState::Queued,
-      ],
-    );
-
-    assert!(state.threads()[&thread].paused());
-
-    orchestrator.resume(CommandId::generate(), thread).unwrap();
-
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&second].state, RunState::Completed { .. })
-      })
-      .await;
-
-    assert_eq!(
-      state.runs()[&second].state,
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-    );
+    second.completes().await;
   }
 
   #[tokio::test]
@@ -8523,89 +8300,60 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let thread = fixture.thread().await;
-    let stop = async |run: RunId| {
-      fixture
-        .wait(|state| state.runs()[&run].state == RunState::Running)
-        .await;
+    let thread = fixture.start().await;
 
-      orchestrator.stop(run).await.unwrap();
+    let stop = async |run: RunHandle<'_>| {
+      run.starts().await;
 
-      let paused = orchestrator.state().borrow().threads()[&thread].paused();
+      orchestrator.stop(run.id).await.unwrap();
 
-      let state = fixture
-        .wait(|state| state.runs()[&run].state != RunState::Running)
-        .await;
+      let paused = thread.thread().paused();
 
-      assert_eq!(
-        state.runs()[&run].state,
-        RunState::Completed {
-          stop_reason: StopReason::Cancelled,
-        },
-      );
+      run.cancelled().await;
 
       paused
     };
 
-    let ended = |run: RunId| {
-      fixture.wait(move |state| {
-        matches!(state.runs()[&run].state, RunState::Completed { .. })
-      })
-    };
+    let resume = || orchestrator.resume(CommandId::generate(), thread.id);
 
-    let first = fixture.send(thread, "wait").await;
+    let first = thread.send("wait").await;
 
-    let second = fixture.send(thread, "bar").await;
+    let second = thread.send("bar").await;
 
     assert!(stop(first).await);
 
-    assert_eq!(
-      orchestrator.state().borrow().runs()[&second].state,
-      RunState::Queued,
-    );
+    second.is(&RunState::Queued);
 
-    orchestrator.resume(CommandId::generate(), thread).unwrap();
+    resume().unwrap();
 
-    let state = ended(second).await;
+    second.completes().await;
 
-    assert!(!state.threads()[&thread].paused());
+    assert!(!thread.thread().paused());
 
-    let third = fixture.send(thread, "wait").await;
+    let third = thread.send("wait").await;
 
-    let fourth = fixture.send(thread, "bar").await;
+    let fourth = thread.send("bar").await;
 
     assert!(stop(third).await);
 
-    let fifth = fixture.send(thread, "bar").await;
+    thread.send("bar").await.completes().await;
 
-    let state = ended(fifth).await;
+    fourth.is(&COMPLETED);
 
-    assert_eq!(
-      [second, fourth, fifth].map(|run| state.runs()[&run].state.clone()),
-      [const {
-        RunState::Completed {
-          stop_reason: StopReason::EndTurn,
-        }
-      }; 3],
-    );
+    assert!(!thread.thread().paused());
 
-    assert!(!state.threads()[&thread].paused());
+    let fifth = thread.send("wait").await;
 
-    let sixth = fixture.send(thread, "wait").await;
-
-    assert!(!stop(sixth).await);
+    assert!(!stop(fifth).await);
 
     assert_eq!(
-      orchestrator.stop(sixth).await.unwrap_err().to_string(),
-      format!("run `{sixth}` is not running"),
+      orchestrator.stop(fifth.id).await.unwrap_err().to_string(),
+      format!("run `{}` is not running", fifth.id),
     );
 
     assert_eq!(
-      orchestrator
-        .resume(CommandId::generate(), thread)
-        .unwrap_err()
-        .to_string(),
-      format!("thread `{thread}` queue is not paused"),
+      resume().unwrap_err().to_string(),
+      format!("thread `{}` queue is not paused", thread.id),
     );
   }
 
@@ -8620,88 +8368,44 @@ mod tests {
           "pi".into(),
         ],
         driver: DriverKind::Pi,
-        enabled: true,
-        env: BTreeMap::new(),
-        exposure: Exposure::Direct,
-        instructions: Instructions::Prompt,
-        label: "foo".into(),
-        name: "foo".parse().unwrap(),
-        program: "sh".into(),
         text: None,
-        versions: Versions::default(),
+        ..Fixture::harness("foo", &[])
       }],
       Timing::default(),
     );
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let thread = fixture.thread().await;
+    let first = thread.send("wait").await;
 
-    let send = |text: &str, interrupt: bool| {
-      orchestrator.send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        interrupt,
-      )
-    };
+    let second = thread.send("bar").await;
 
-    let first = send("wait", false).await.unwrap();
+    first.starts().await;
 
-    let second = send("bar", false).await.unwrap();
+    let third = thread.prompt("wait").interrupt().send().await;
 
-    fixture
-      .wait(|state| state.runs()[&first].state == RunState::Running)
-      .await;
+    third.starts().await;
 
-    let third = send("wait", true).await.unwrap();
+    first.is(&COMPLETED);
 
-    let state = fixture
-      .wait(|state| state.runs()[&third].state == RunState::Running)
-      .await;
+    second.is(&RunState::Queued);
 
     assert_eq!(
-      [first, second].map(|run| {
-        (
-          state.runs()[&run].state.clone(),
-          state.runs()[&run].transcript.clone(),
-        )
-      }),
+      [first, second].map(|run| run.run().transcript),
       [
-        (
-          RunState::Completed {
-            stop_reason: StopReason::EndTurn,
-          },
-          vec![Item::Message {
-            text: "wait".into(),
-          }]
-          .into(),
-        ),
-        (RunState::Queued, Transcript::default()),
+        vec![Item::Message {
+          text: "wait".into(),
+        }]
+        .into(),
+        Transcript::default(),
       ],
     );
 
-    orchestrator.cancel(third).await.unwrap();
+    third.cancel().await;
 
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&second].state, RunState::Completed { .. })
-      })
-      .await;
+    second.completes().await;
 
-    assert_eq!(
-      [second, third].map(|run| state.runs()[&run].state.clone()),
-      [
-        RunState::Completed {
-          stop_reason: StopReason::EndTurn,
-        },
-        RunState::Completed {
-          stop_reason: StopReason::Cancelled,
-        },
-      ],
-    );
+    third.is(&CANCELLED);
   }
 
   #[test]
