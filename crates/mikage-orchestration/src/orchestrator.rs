@@ -1784,12 +1784,17 @@ impl Orchestrator {
   async fn ensure_worktree(&self, id: ThreadId) -> Result<Thread> {
     let thread = self.thread(id)?;
 
-    if thread.worktree_state == WorktreeState::Removed {
-      let events = self
-        .add_worktree(id, &thread, thread.base.as_deref(), None)
-        .await?;
+    match thread.worktree_state {
+      WorktreeState::Failed { .. } | WorktreeState::Ready => {}
+      WorktreeState::Adding
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. } => {
+        let events = self
+          .add_worktree(id, &thread, thread.base.as_deref(), None)
+          .await?;
 
-      self.decide(|_| Ok(((), Commit::new().events(events))))?;
+        self.decide(|_| Ok(((), Commit::new().events(events))))?;
+      }
     }
 
     let thread = self.thread(id)?;
@@ -3764,6 +3769,17 @@ impl Orchestrator {
     harness: &HarnessName,
   ) -> Result<SessionId> {
     self
+      .state()
+      .wait_for(|state| {
+        state
+          .threads()
+          .get(&thread)
+          .is_none_or(|thread| !thread.worktree_state.pending())
+      })
+      .await
+      .ok();
+
+    self
       .start_session_until(thread, harness, std::future::pending())
       .await
   }
@@ -3785,9 +3801,11 @@ impl Orchestrator {
 
         state
           .threads()
-          .values()
-          .filter(|other| other.worktree == current.worktree)
-          .all(|other| !other.worktree_state.pending())
+          .iter()
+          .filter(|(other, open)| {
+            **other != thread && open.worktree == current.worktree
+          })
+          .all(|(_, open)| !open.worktree_state.pending())
       })
       .await
       .ok();
@@ -5556,6 +5574,10 @@ mod tests {
 
     let run = RunId::generate();
 
+    let restored = ThreadId::generate();
+
+    let next = RunId::generate();
+
     Store::open(&data.join("mikage.redb"))
       .unwrap()
       .commit(
@@ -5571,6 +5593,11 @@ mod tests {
               base: None,
               checkpoint: None,
               thread,
+            },
+            Effect::StartTurn {
+              harness: "foo".parse().unwrap(),
+              run: next,
+              thread: restored,
             },
           ]
           .iter()
@@ -5599,6 +5626,26 @@ mod tests {
               thread,
             },
             Event::QueuePaused { thread },
+            Event::ThreadCreated {
+              id: restored,
+              parent: None,
+              pending: true,
+              project,
+              title: "baz".into(),
+              worktree: data.join("worktrees").join(restored.to_string()),
+            },
+            Event::WorktreeSetup {
+              command: "foo".into(),
+              thread: restored,
+            },
+            Event::RunQueued {
+              attachments: Vec::new(),
+              id: next,
+              origin: Origin::User,
+              prompt: "foo".into(),
+              steer: false,
+              thread: restored,
+            },
           ],
           ..Commit::default()
         },
@@ -5634,7 +5681,9 @@ mod tests {
       .unwrap()
       .state()
       .wait_for(|state| {
-        state.threads()[&thread].worktree_state == WorktreeState::Ready
+        [thread, restored].iter().all(|thread| {
+          state.threads()[thread].worktree_state == WorktreeState::Ready
+        })
       }),
     )
     .await

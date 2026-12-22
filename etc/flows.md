@@ -3246,7 +3246,9 @@ Behaviour:
 - A run in an open thread whose worktree cleanup removed (`worktree_state`
   `removed`, `worktree.cleanup`), whether from a person, an agent, an automation
   or a finished task, first restores the worktree from its branch
-  (`thread.reopen`), or from its base when the branch was deleted.
+  (`thread.reopen`), or from its base when the branch was deleted. When the
+  server stops while the restored worktree is being set up, the run sets it up
+  again after the restart.
 - Submodules are left uninitialized, since cloning them can need the network
   and credentials; a project that needs them initializes them in setup
   (`worktree.setup`), for example `setup = ["git submodule update --init"]`.
@@ -3259,7 +3261,7 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::base`
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
-  (a checkout that was cut off)
+  (a checkout that was cut off; a restored worktree whose setup was cut off)
 - `crates/mikage-orchestration/src/repository.rs::worktree` (a deleted
   directory; a locked worktree is left alone)
 - `crates/mikage-protocol/src/state/tests.rs::worktree`
