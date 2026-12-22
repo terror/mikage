@@ -2323,7 +2323,10 @@ impl Orchestrator {
 
       tokio::spawn(async move {
         if let Err(error) = orchestrator.0.worktrees.refresh(thread).await {
-          eprintln!("failed to diff thread `{thread}`: {}", ErrorChain(&error));
+          eprintln!(
+            "error: failed to diff thread `{thread}`: {}",
+            ErrorChain(&error)
+          );
         }
       });
     }
