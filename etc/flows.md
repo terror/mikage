@@ -1962,8 +1962,9 @@ Behaviour:
   currency when reported, and the context window's used and total tokens.
 - ACP: the context comes from the last `usage_update` of the turn and the cost
   from its `cost`, which agents report as the session's running total, so a
-  run's cost is the increase since the previous turn (the whole amount after a
-  restart or a change of currency). Tokens come from the prompt response's
+  run's cost is the increase since the previous turn, also in a session resumed
+  after a restart (`State::spent`), or the whole amount when the total fell or
+  changed currency. Tokens come from the prompt response's
   `usage`, whose uncached input is `totalTokens` less output and cache tokens,
   and the model from the response's `_meta.quota.model_usage` entry with the
   most tokens. One report per turn, when anything was reported.
@@ -1980,7 +1981,10 @@ Verify: `mikage run 'usage 0.5'`, then `mikage usage` (`cli.usage`).
 Coverage:
 
 - `crates/mikage-protocol/src/state/tests.rs::usage`
+- `crates/mikage-protocol/src/state/tests.rs::spent`
 - `crates/mikage-protocol/src/usage_total.rs::add`
+- `crates/mikage-orchestration/src/orchestrator.rs::resume` (the cost of a
+  resumed session)
 - `crates/mikage-provider-acp/src/answer.rs::usage`
 - `crates/mikage-provider-acp/src/acp.rs::usage` (running cost, a reset, no
   cost)

@@ -1264,6 +1264,46 @@ fn fork() {
 }
 
 #[test]
+fn spent() {
+  let ids = Ids::new();
+
+  let mut state = State::default();
+
+  let used = |amount, currency: &str| Event::UsageRecorded {
+    at: Timestamp::from(0),
+    run: ids.run,
+    usage: Usage {
+      cost: Some(Cost {
+        amount,
+        currency: currency.into(),
+      }),
+      ..Usage::default()
+    },
+  };
+
+  for event in ids.session([
+    ids.run_started(),
+    used(4.0, "bar"),
+    used(1.0, "foo"),
+    used(2.0, "foo"),
+  ]) {
+    state.apply(&event).unwrap();
+  }
+
+  assert_eq!(state.spent("qux"), None);
+
+  let native = state.sessions()[&ids.session].native.clone().unwrap();
+
+  assert_eq!(
+    state.spent(&native),
+    Some(Cost {
+      amount: 3.0,
+      currency: "foo".into(),
+    }),
+  );
+}
+
+#[test]
 fn steer() {
   let ids = Ids::new();
 

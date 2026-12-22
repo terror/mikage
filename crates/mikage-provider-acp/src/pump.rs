@@ -20,6 +20,8 @@ pub(crate) struct Pump {
 }
 
 impl Pump {
+  const ROUNDING: f64 = 1e-9;
+
   async fn answer(
     pending: &mut Option<(RunId, PromptFuture)>,
   ) -> Result<Answer> {
@@ -60,15 +62,13 @@ impl Pump {
 
   fn charge(&mut self, run: RunId, model: Option<String>, tokens: Tokens) {
     let cost = self.cost.take().map(|cost| {
-      let spent = match self.billed.replace(cost.clone()) {
-        Some(billed)
-          if billed.currency == cost.currency
-            && billed.amount <= cost.amount =>
-        {
-          cost.amount - billed.amount
-        }
-        _ => cost.amount,
-      };
+      let spent = self
+        .billed
+        .replace(cost.clone())
+        .filter(|billed| billed.currency == cost.currency)
+        .map(|billed| cost.amount - billed.amount)
+        .filter(|spent| *spent > -Self::ROUNDING)
+        .map_or(cost.amount, |spent| spent.max(0.0));
 
       Cost {
         amount: spent,

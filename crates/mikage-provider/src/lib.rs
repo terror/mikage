@@ -3,7 +3,7 @@ use {
   camino::Utf8PathBuf,
   mikage_protocol::{
     AgentEvent, ApprovalId, ApprovalOption, ApprovalResponse, Attachment,
-    Capabilities, ConfigOption, Exposure, HarnessName, Job, Probe, Quota,
+    Capabilities, ConfigOption, Cost, Exposure, HarnessName, Job, Probe, Quota,
     RunId, SlashCommand, StopReason, Support, ToolDetail, Usage,
   },
   serde::Deserialize,
@@ -37,10 +37,10 @@ pub use self::{
   driver::Driver, driver_kind::DriverKind, error::Error,
   generation::Generation, harness::Harness, instructions::Instructions,
   mcp::Mcp, open_session::OpenSession, opened::Opened, process::Process,
-  provider_event::ProviderEvent, session::Session, spawn_ext::SpawnExt,
-  text_command::TextCommand, turn_input::TurnInput, turn_outcome::TurnOutcome,
-  version::Version, version_error::VersionError, version_range::VersionRange,
-  versions::Versions, worker::Worker,
+  provider_event::ProviderEvent, resume::Resume, session::Session,
+  spawn_ext::SpawnExt, text_command::TextCommand, turn_input::TurnInput,
+  turn_outcome::TurnOutcome, version::Version, version_error::VersionError,
+  version_range::VersionRange, versions::Versions, worker::Worker,
 };
 
 mod command_line;
@@ -60,6 +60,7 @@ mod opened;
 mod process;
 mod process_group;
 mod provider_event;
+mod resume;
 mod session;
 mod spawn_ext;
 mod text_command;
