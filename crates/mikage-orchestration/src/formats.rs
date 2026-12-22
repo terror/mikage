@@ -132,7 +132,7 @@ fn formats() {
   );
 }
 
-fn id<T>(n: u8) -> T
+pub(crate) fn id<T>(n: u8) -> T
 where
   T: FromStr,
   T::Err: Debug,
@@ -159,7 +159,7 @@ fn responses() -> Vec<Response> {
   ]
 }
 
-fn samples() -> (Vec<Event>, Vec<Effect>) {
+pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
   let project = id::<ProjectId>(1);
 
   let session = id::<SessionId>(1);
