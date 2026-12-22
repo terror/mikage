@@ -8,7 +8,7 @@ use {
     ffi::OsStr,
     fmt::{self, Display, Formatter},
     fs::{self, File},
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
