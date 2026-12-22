@@ -409,11 +409,19 @@ impl Orchestrator {
     thread: ThreadId,
     path: &Utf8Path,
   ) -> Result<Vec<Event>> {
-    let outcome = match self.evaluate(thread, path).await? {
-      Verdict::Keep { reason } => CleanupOutcome::Kept { reason },
-      Verdict::Remove { branch } => {
-        let found = self.thread(thread).ok();
+    let found = self.thread(thread).ok();
 
+    let gone = !path.exists()
+      && found
+        .as_ref()
+        .is_none_or(|thread| !thread.worktree_state.pending());
+
+    let outcome = match self.evaluate(thread, path).await? {
+      Verdict::Keep { .. } | Verdict::Skip if gone => {
+        CleanupOutcome::Removed { bytes: 0 }
+      }
+      Verdict::Keep { reason } => CleanupOutcome::Kept { reason },
+      Verdict::Remove { branch, keep } => {
         let repository = match &found {
           Some(found) => {
             Repository::open(&self.project(found.project)?.root).await?
@@ -427,19 +435,23 @@ impl Orchestrator {
           .await
           .unwrap_or_default();
 
-        if path.exists() {
-          self.0.worktrees.remove(&repository, path).await?;
-        }
+        if let Some(unsaved) =
+          self.discard(&repository, thread, path, keep).await?
+        {
+          CleanupOutcome::Kept {
+            reason: format!("has {unsaved}"),
+          }
+        } else {
+          if let Some(branch) = branch {
+            repository.delete_branch(&branch).await?;
+          }
 
-        if let Some(branch) = branch {
-          repository.delete_branch(&branch).await?;
-        }
+          if found.is_none() {
+            Worktrees::forget(&repository, thread).await?;
+          }
 
-        if found.is_none() {
-          Worktrees::forget(&repository, thread).await?;
+          CleanupOutcome::Removed { bytes }
         }
-
-        CleanupOutcome::Removed { bytes }
       }
       Verdict::Skip => CleanupOutcome::Kept {
         reason: "no rules apply".into(),
@@ -1316,6 +1328,29 @@ impl Orchestrator {
     Ok(Some((worktree, base, snapshot)))
   }
 
+  async fn discard(
+    &self,
+    repository: &Repository,
+    thread: ThreadId,
+    worktree: &Utf8Path,
+    keep: Keep,
+  ) -> Result<Option<&'static str>> {
+    let lease = self.decide(|state| {
+      let lease = if Self::shared(state, thread, worktree) {
+        None
+      } else {
+        self.0.worktrees.lease(worktree)
+      };
+
+      Ok((lease, Commit::new()))
+    })?;
+
+    match lease {
+      Some(lease) => self.0.worktrees.discard(repository, &lease, keep).await,
+      None => Ok(Some("another open thread")),
+    }
+  }
+
   async fn dispatch(
     &self,
     command: CommandId,
@@ -1550,9 +1585,7 @@ impl Orchestrator {
     if let Effect::DeleteWorktree { root, worktree, .. } = effect {
       let repository = Repository::open(root).await?;
 
-      if !Self::shared(&self.0.state.borrow(), id, worktree) {
-        self.0.worktrees.delete(&repository, id, worktree).await?;
-      }
+      self.remove_worktree(&repository, id, worktree).await?;
 
       Worktrees::forget(&repository, id).await?;
 
@@ -1598,9 +1631,7 @@ impl Orchestrator {
           Repository::open(&self.project(thread.project)?.root).await?;
 
         self
-          .0
-          .worktrees
-          .delete(&repository, id, &thread.worktree)
+          .remove_worktree(&repository, id, &thread.worktree)
           .await?;
 
         Ok(Vec::new())
@@ -1794,28 +1825,19 @@ impl Orchestrator {
       return Ok(Verdict::Skip);
     };
 
-    let local = || async {
-      if !path.exists() {
-        return Ok::<Option<&str>, Error>(None);
-      }
-
-      if Repository::local(path, rules.keep).await? {
-        return Ok(Some("local changes"));
-      }
-
-      Repository::stranded(path).await
-    };
-
     let Some(thread) = thread else {
       if !path.join(".git").is_file() {
         return Ok(Verdict::Skip);
       }
 
-      return Ok(match local().await? {
+      return Ok(match Worktrees::unsaved(path, rules.keep).await? {
         Some(local) => Verdict::Keep {
           reason: format!("has {local}"),
         },
-        None => Verdict::Remove { branch: None },
+        None => Verdict::Remove {
+          branch: None,
+          keep: rules.keep,
+        },
       });
     };
 
@@ -1870,7 +1892,7 @@ impl Orchestrator {
       });
     }
 
-    if let Some(local) = local().await? {
+    if let Some(local) = Worktrees::unsaved(path, rules.keep).await? {
       return Ok(Verdict::Keep {
         reason: format!("has {local}"),
       });
@@ -1878,6 +1900,7 @@ impl Orchestrator {
 
     Ok(Verdict::Remove {
       branch: branch.filter(|branch| merged && Worktrees::owns(branch)),
+      keep: rules.keep,
     })
   }
 
@@ -3122,6 +3145,24 @@ impl Orchestrator {
         ..Commit::default()
       })
       .await
+  }
+
+  async fn remove_worktree(
+    &self,
+    repository: &Repository,
+    id: ThreadId,
+    worktree: &Utf8Path,
+  ) -> Result {
+    if let Some(unsaved) = self
+      .discard(repository, id, worktree, Keep::Uncommitted)
+      .await?
+    {
+      eprintln!(
+        "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
+      );
+    }
+
+    Ok(())
   }
 
   pub fn rename_thread(&self, id: ThreadId, title: &str) -> Result {
@@ -7111,6 +7152,27 @@ mod tests {
     cleaned(&fixture, &[]).await;
 
     assert!(!worktree.exists());
+
+    let cleanup = CleanupId::generate();
+
+    assert_eq!(
+      orchestrator
+        .effect(&Effect::CleanWorktree {
+          cleanup,
+          path: worktree.clone(),
+          thread,
+        })
+        .await
+        .unwrap(),
+      [Event::WorktreeCleaned {
+        cleanup,
+        entry: CleanupEntry {
+          outcome: CleanupOutcome::Removed { bytes: 0 },
+          path: worktree.clone(),
+          thread,
+        },
+      }],
+    );
 
     orchestrator.archive_thread(thread, false).unwrap();
 

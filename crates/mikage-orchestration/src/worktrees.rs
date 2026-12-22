@@ -58,32 +58,29 @@ impl Worktrees {
     .await
   }
 
-  pub(crate) async fn delete(
+  pub(crate) async fn discard(
     &self,
     repository: &Repository,
-    id: ThreadId,
-    worktree: &Utf8Path,
-  ) -> Result {
+    lease: &Lease,
+    keep: Keep,
+  ) -> Result<Option<&'static str>> {
     let _changing = self.changing.lock().await;
 
+    let worktree = lease.path();
+
     if !worktree.exists() {
-      return repository.clear_worktree(worktree).await;
+      repository.clear_worktree(worktree).await?;
+
+      return Ok(None);
     }
 
-    let unsaved = if Repository::dirty(worktree).await? {
-      Some("uncommitted changes")
-    } else {
-      Repository::stranded(worktree).await?
-    };
+    let unsaved = Self::unsaved(worktree, keep).await?;
 
-    if let Some(unsaved) = unsaved {
-      eprintln!(
-        "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
-      );
-      return Ok(());
+    if unsaved.is_none() {
+      repository.remove_worktree(lease).await?;
     }
 
-    repository.remove_worktree(worktree).await
+    Ok(unsaved)
   }
 
   pub(crate) async fn forget(
@@ -146,16 +143,6 @@ impl Worktrees {
       .ok();
   }
 
-  pub(crate) async fn remove(
-    &self,
-    repository: &Repository,
-    worktree: &Utf8Path,
-  ) -> Result {
-    let _changing = self.changing.lock().await;
-
-    repository.remove_worktree(worktree).await
-  }
-
   pub(crate) fn size(path: &Path) -> u64 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
       return 0;
@@ -171,5 +158,20 @@ impl Worktrees {
       .flatten()
       .map(|entry| Self::size(&entry.path()))
       .sum()
+  }
+
+  pub(crate) async fn unsaved(
+    worktree: &Utf8Path,
+    keep: Keep,
+  ) -> Result<Option<&'static str>> {
+    if !worktree.exists() {
+      return Ok(None);
+    }
+
+    if Repository::local(worktree, keep).await? {
+      return Ok(Some("local changes"));
+    }
+
+    Repository::stranded(worktree).await
   }
 }

@@ -931,10 +931,10 @@ impl Repository {
     .await
   }
 
-  pub(crate) async fn remove_worktree(&self, path: &Utf8Path) -> Result {
+  pub(crate) async fn remove_worktree(&self, lease: &Lease) -> Result {
     Self::git(
       &self.root,
-      &["worktree", "remove", "--force", path.as_str()],
+      &["worktree", "remove", "--force", lease.path().as_str()],
     )
     .await?;
 
@@ -1853,7 +1853,10 @@ mod tests {
       "bar\n",
     );
 
-    repository.remove_worktree(&path).await.unwrap();
+    repository
+      .remove_worktree(&Worktrees::new(&path).lease(&path).unwrap())
+      .await
+      .unwrap();
 
     assert!(!path.exists());
 
