@@ -394,7 +394,9 @@ impl Repository {
 
     for line in unified.split_inclusive(|byte| *byte == b'\n') {
       match chunks.last_mut() {
-        Some(chunk) if !line.starts_with(b"diff --git ") => {
+        Some(chunk)
+          if !line.starts_with(b"diff --git ") || chunk.starts_with(line) =>
+        {
           chunk.extend_from_slice(line);
         }
         _ => chunks.push(line.to_vec()),
@@ -1643,6 +1645,46 @@ mod tests {
     );
 
     assert_eq!(fixture.git(&["diff", "--cached", "--name-only"]), "");
+
+    std::fs::remove_file(fixture.path.join("foo")).unwrap();
+
+    std::os::unix::fs::symlink("bar", fixture.path.join("foo")).unwrap();
+
+    std::fs::write(fixture.path.join("qux"), "baz\n").unwrap();
+
+    let snapshot = Repository::snapshot(&fixture.path, base.trim_end())
+      .await
+      .unwrap();
+
+    let files = Repository::compare(
+      &fixture.path,
+      base.trim_end(),
+      &snapshot.tree,
+      false,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+      files
+        .iter()
+        .map(|file| {
+          (
+            file.path.as_str(),
+            file
+              .patch
+              .lines()
+              .filter(|line| line.starts_with("diff --git "))
+              .collect(),
+          )
+        })
+        .collect::<Vec<(&str, Vec<&str>)>>(),
+      [
+        ("bar", vec!["diff --git a/bar b/bar"]),
+        ("foo", vec!["diff --git a/foo b/foo"; 2]),
+        ("qux", vec!["diff --git a/qux b/qux"]),
+      ],
+    );
   }
 
   #[tokio::test]
