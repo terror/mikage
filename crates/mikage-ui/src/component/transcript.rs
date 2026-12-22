@@ -301,6 +301,7 @@ fn failed(
   run: RunId,
   message: &str,
   elapsed: Option<Elapsed>,
+  retry: bool,
 ) -> El {
   let p = theme.palette;
 
@@ -328,14 +329,14 @@ fn failed(
     .child(
       row()
         .gap(space::SPACE_2)
-        .child(
+        .children(retry.then(|| {
           Button::new(format!("run-{run}/retry"), "Retry")
             .variant(ButtonVariant::Outline)
             .size(ButtonSize::Sm)
             .keys(&["⌘", "R"])
             .build(theme)
-            .on_press(move |s: &mut State| s.retry(run)),
-        )
+            .on_press(move |s: &mut State| s.retry(run))
+        }))
         .child({
           let message = message.to_owned();
 
@@ -459,13 +460,13 @@ fn footer(theme: &Theme, id: RunId, run: &Run) -> Option<El> {
               .font(typography::UI)
               .color(p.ink_tertiary),
           )
-          .child(
+          .children((run.origin != Origin::Harness).then(|| {
             Button::new(format!("run-{id}/retry"), "Retry")
               .size(ButtonSize::Sm)
               .variant(ButtonVariant::Quiet)
               .build(theme)
-              .on_press(move |s: &mut State| s.retry(id)),
-          ),
+              .on_press(move |s: &mut State| s.retry(id))
+          })),
       );
     }
     StopReason::EndTurn => return None,
@@ -806,7 +807,10 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       );
     }
     RunState::Failed { message } => {
-      blocks.push((Block::Card, failed(theme, id, message, elapsed)));
+      blocks.push((
+        Block::Card,
+        failed(theme, id, message, elapsed, run.origin != Origin::Harness),
+      ));
     }
     RunState::Cancelled => {
       blocks.push((
@@ -847,7 +851,9 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       &run.prompt,
       now,
     ),
-    Origin::Harness => col(),
+    Origin::Harness => {
+      note(theme, "Continued on its own").key(format!("run-{id}/woken"))
+    }
     Origin::Task { task } => match s.model.tasks().get(&task) {
       Some(task) if task.parent == run.thread => {
         task::result(s, theme, id, task, now)
@@ -1075,7 +1081,7 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
         task::body(task),
         Vec::new(),
       ));
-    } else {
+    } else if run.origin != Origin::Harness {
       sites.push(Site {
         window: clip(&run.prompt).map(|end| (0..end, format!("run-{id}/more"))),
         ..Site::markdown(format!("run-{id}/prompt"), &run.prompt, Vec::new())

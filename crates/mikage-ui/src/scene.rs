@@ -179,6 +179,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("usage-details", |s| detached(s, usage_details)),
   ("usage-empty", |s| detached(s, usage_empty)),
   ("usage-limits", |s| detached(s, usage_limits)),
+  ("woken", |s| detached(s, woken)),
   ("worklog", |s| detached(s, worklog)),
   ("worktrees", |s| detached(s, worktrees)),
 ];
@@ -3340,6 +3341,89 @@ pub(crate) fn summary(s: &mut State) {
     .unwrap();
 
   s.expanded.remove(&format!("run-{run}/group-0"));
+}
+
+pub(crate) fn woken(s: &mut State) {
+  demo(s);
+
+  let (thread, session) = s
+    .model
+    .sessions()
+    .iter()
+    .map(|(id, session)| (session.thread, *id))
+    .find(|(thread, _)| {
+      s.model.threads()[thread].title == "Write release notes"
+    })
+    .unwrap();
+
+  s.select(Selection::Thread(thread));
+
+  let now = unix_ms();
+
+  run(
+    s,
+    now,
+    session,
+    "Run the full test suite in the background. When it finishes, add the \
+    result to the notes.",
+    Some((
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      vec![
+        tool(
+          ToolCallStatus::Completed,
+          "Run cargo nextest run --workspace",
+        ),
+        message(
+          "The suite is running in the background. I'll add the result to the \
+          notes when it finishes.",
+        ),
+      ],
+    )),
+    9 * MINUTE,
+    Some(8 * MINUTE),
+  );
+
+  let id = id_at(now - 4 * MINUTE);
+
+  for event in [
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id,
+      origin: Origin::Harness,
+      prompt: String::new(),
+      steer: false,
+      thread,
+    },
+    Event::RunStarted {
+      id,
+      prompt: String::new(),
+      session,
+    },
+    Event::RunCompleted {
+      id,
+      stop_reason: StopReason::EndTurn,
+      transcript: vec![
+        tool(ToolCallStatus::Completed, "Edit NOTES.md"),
+        message(
+          "The suite passed: 492 tests, none skipped. I added the result to \
+          NOTES.md.",
+        ),
+      ]
+      .into(),
+    },
+  ] {
+    apply(s, &event);
+  }
+
+  s.timings.insert(
+    id,
+    Timing {
+      ended: Some(now - 3 * MINUTE),
+      started: now - 4 * MINUTE,
+    },
+  );
 }
 
 pub(crate) fn worklog(s: &mut State) {
