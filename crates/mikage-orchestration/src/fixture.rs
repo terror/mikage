@@ -110,6 +110,17 @@ impl Fixture {
     }
   }
 
+  pub fn prompt(&self, session: SessionId, text: &str) -> RunId {
+    let run = RunId::generate();
+
+    self
+      .orchestrator
+      .start(session, run, text, Vec::new())
+      .unwrap();
+
+    run
+  }
+
   pub async fn wait(&self, predicate: impl FnMut(&State) -> bool) -> State {
     tokio::time::timeout(
       Self::DEADLINE,

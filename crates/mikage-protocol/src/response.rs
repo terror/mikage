@@ -41,12 +41,6 @@ pub enum Response {
   RunQueued {
     run: RunId,
   },
-  RunStarted {
-    run: RunId,
-  },
-  SessionStarted {
-    session: SessionId,
-  },
   ThreadCreated {
     thread: ThreadId,
   },

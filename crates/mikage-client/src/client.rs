@@ -234,18 +234,6 @@ impl Client {
       .await
   }
 
-  pub async fn prompt(&self, session: SessionId, text: &str) -> Result<RunId> {
-    self
-      .call(
-        Command::Prompt {
-          session,
-          text: text.into(),
-        },
-        pick!(Response::RunStarted { run } => run),
-      )
-      .await
-  }
-
   async fn read_hello<S: AsyncRead + AsyncWrite + Unpin>(
     address: SocketAddr,
     websocket: &mut WebSocketStream<S>,
@@ -334,19 +322,6 @@ impl Client {
       .request(
         |id| ClientMessage::Shutdown { id },
         pick!(Response::Done => ()),
-      )
-      .await
-  }
-
-  pub async fn start_session(
-    &self,
-    thread: ThreadId,
-    harness: Option<HarnessName>,
-  ) -> Result<SessionId> {
-    self
-      .call(
-        Command::StartSession { harness, thread },
-        pick!(Response::SessionStarted { session } => session),
       )
       .await
   }

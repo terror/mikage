@@ -104,6 +104,11 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     project: String,
   },
+  #[snafu(display("run failed: {message}"))]
+  RunFailed {
+    backtrace: Option<Backtrace>,
+    message: String,
+  },
   #[snafu(display("thread `{thread}` has no run `{id}`"))]
   RunNotFound {
     backtrace: Option<Backtrace>,

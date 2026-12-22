@@ -280,8 +280,8 @@ Behaviour:
   ``failed to invoke `git status`: No such file or directory (os error 2)``.
 - Command types: `branches`, `cancel`, `close-thread`, `commit`, `configure`,
   `configure-settings`, `create-thread`, `delegate`, `diff`, `end-session`, `files`, `harnesses`,
-  `message`, `open-project`, `pin-thread`, `prompt`, `rename-thread`, `resolve`,
-  `send`, `start-session` and `view-thread`. Each is described
+  `message`, `open-project`, `pin-thread`, `rename-thread`, `resolve`, `send` and
+  `view-thread`. Each is described
   under its flow.
 - A message that does not parse closes the connection; the server logs `error:
   connection from ADDRESS: failed to deserialize client message`.
@@ -1017,10 +1017,9 @@ Coverage:
 Behaviour:
 
 - Opens the project, creates a thread titled with PROMPT's first line, cut to
-  60 characters, waits for its worktree,
-  starts a session with NAME (default: the default harness,
-  `settings.configure`), sends PROMPT, and streams
-  assistant text to stdout. Each tool call prints `→ TITLE` on a new line.
+  60 characters, sends PROMPT to it (`run.send`) with NAME (default: the
+  default harness, `settings.configure`), and streams assistant text to stdout.
+  Each tool call prints `→ TITLE` on a new line.
 - When the session asks for approval it prints the title and numbered options,
   then `choice (blank to decline):` (or `answer (blank to decline):` for a
   question) and reads a line from stdin. A number in range selects that option;
@@ -1028,9 +1027,10 @@ Behaviour:
 - Ctrl-C cancels the run, also at the approval prompt. An approval answered
   elsewhere stops waiting for its answer.
 - When the run ends it ends the session and prints `STOP_REASON: WORKTREE` (for
-  example `EndTurn: DIR/worktrees/ID`), `failed: MESSAGE` or `cancelled`.
-- When the session cannot start or the prompt is refused (``error: server
-  error: harness `NAME` not found``, ``error: server error: prompt is empty``),
+  example `EndTurn: DIR/worktrees/ID`) or `cancelled`. A failed run prints
+  `error: run failed: MESSAGE` and exits 1.
+- When the prompt is refused (``error: server error: harness `NAME` not
+  found``, `error: server error: prompt is empty`) or the session cannot start,
   it deletes the thread it created and exits 1.
 
 Verify:
@@ -1043,7 +1043,7 @@ Coverage:
 
 - `tests/run.rs::run` (a turn with no approvals)
 - `tests/run.rs::interrupt` (Ctrl-C at the approval prompt)
-- `tests/run.rs::errors` (no thread left behind)
+- `tests/run.rs::errors` (no thread left behind, and a failed run)
 - `src/subcommand/run.rs::response` (parsing the answer typed at the approval
   prompt)
 - `src/subcommand/run.rs::report` (the line printed when the run ends)
@@ -1638,20 +1638,6 @@ Coverage:
 - `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo runs the steer
   next)
 
-**`run.prompt`** Start a turn in an explicit session.
-
-Behaviour: `prompt {session, text}` starts a run in a live session at once and
-answers `run-started`. It fails with ``session `ID` is not live`` for an unknown
-or ended session, with ``session `ID` has a running run`` when the session is
-busy, and with `prompt is empty` when TEXT is blank. `cli.run` uses this path.
-
-Verify: `cli.run`.
-
-Coverage:
-
-- `crates/mikage-orchestration/src/orchestrator.rs::session`
-- `crates/mikage-orchestration/src/orchestrator.rs::errors`
-
 **`run.stream`** Stream agent output into the transcript.
 
 Behaviour:
@@ -1808,8 +1794,7 @@ steered), before it completes, the server snapshots the worktree again to
 `refs/mikage/checkpoints/THREAD/RUN-end` and records the commit as `end`,
 with the files the turn changed (`path`, `additions`, `deletions`) as
 `changes` (`run-diffed`); a failed snapshot is logged and the run completes
-without one. Runs started with `prompt` (`run.prompt`), and runs failed by a
-restart, have no end checkpoint. Removing the worktree (`worktree.remove`)
+without one. Runs failed by a restart have no end checkpoint. Removing the worktree (`worktree.remove`)
 deletes the thread's checkpoint refs.
 
 Verify: `t send $THREAD foo`; `t show --json $THREAD` shows the run's
@@ -2087,11 +2072,10 @@ Coverage:
 
 Behaviour:
 
-- `start-session {thread, harness}` (also run implicitly by `run.send`) waits
+- Starting a turn on a thread with no live session (`run.send`) waits
   until no thread sharing the worktree is still adding or setting it up, then
   spawns the agent in the worktree, opens a session, records `session-started`
-  with the agent's native session id and the session's capabilities, and
-  answers `session-started`.
+  with the agent's native session id and the session's capabilities.
 - Capabilities say what the session can do: `configure` (it reports config
   options, `harness.config`), `steer` (native steering, `run.steer`),
   `load-session` (resume), `list-sessions`, `image-prompts`,
@@ -2221,7 +2205,7 @@ Behaviour:
   key's default: `claude-code`, the agent's own current value, five
   minutes. A harness's option defaults merge the same way, option by option.
   Resolution reports the scope a value came from, or none for the default.
-- New threads use them: the hero (`app.picker`), `send` and `start-session`
+- New threads use them: the hero (`app.picker`), `send`
   without a harness on a thread that has none (`cli.thread-send`, `cli.run`),
   `cli.automation`, and the first session of every thread, delegated children
   included (`harness.config`, `task.delegate`).

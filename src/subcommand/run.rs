@@ -16,7 +16,6 @@ impl Run {
   async fn follow(
     client: &Client,
     mut notifications: UnboundedReceiver<Notification>,
-    session: SessionId,
     run: RunId,
   ) -> Result<State> {
     let mut state = State::default();
@@ -77,7 +76,11 @@ impl Run {
                 continue;
               };
 
-              if requester != session {
+              if state
+                .runs()
+                .get(&run)
+                .is_none_or(|run| run.session != Some(requester))
+              {
                 continue;
               }
 
@@ -87,7 +90,7 @@ impl Run {
             }
             Notification::Tail(_) => {}
             Notification::Update(update) => {
-              if update.session == session {
+              if update.run == run {
                 Self::print(update);
               }
             }
@@ -126,13 +129,13 @@ impl Run {
     io::stdout().flush().ok();
   }
 
-  fn report(state: &RunState, worktree: &Utf8Path) -> String {
+  fn report(state: &RunState, worktree: &Utf8Path) -> Result<String> {
     match state {
-      RunState::Cancelled => "cancelled".into(),
+      RunState::Cancelled => Ok("cancelled".into()),
       RunState::Completed { stop_reason } => {
-        format!("{stop_reason:?}: {worktree}")
+        Ok(format!("{stop_reason:?}: {worktree}"))
       }
-      RunState::Failed { message } => format!("failed: {message}"),
+      RunState::Failed { message } => error::RunFailed { message }.fail(),
       RunState::Queued | RunState::Running => {
         unreachable!("follow returns once the run settles")
       }
@@ -173,36 +176,37 @@ impl Run {
       .create_thread(project, &PromptText::title(&self.prompt), None)
       .await?;
 
-    let started = async {
-      let session = client.start_session(thread, self.harness).await?;
+    client.subscribe(None).await?;
 
-      client.subscribe(None).await?;
+    let sent = client
+      .send(thread, self.harness, &self.prompt, Vec::new(), false)
+      .await;
 
-      let run = client.prompt(session, &self.prompt).await?;
-
-      Ok::<_, Error>((session, run))
-    }
-    .await;
-
-    let (session, run) = match started {
-      Ok(started) => started,
+    let run = match sent {
+      Ok(run) => run,
       Err(error) => {
         client.run(Command::DeleteThread { thread }).await.ok();
-        return Err(error);
+        return Err(error.into());
       }
     };
 
-    let state = Self::follow(&client, notifications, session, run).await?;
+    let state = Self::follow(&client, notifications, run).await?;
 
-    client.run(Command::EndSession { session }).await?;
+    let run = &state.runs()[&run];
 
-    println!(
-      "\n{}",
-      Self::report(
-        &state.runs()[&run].state,
-        &state.threads()[&thread].worktree
-      ),
-    );
+    let finished = match (run.session, &run.state) {
+      (Some(session), _) => client.run(Command::EndSession { session }).await,
+      (None, RunState::Failed { .. }) => {
+        client.run(Command::DeleteThread { thread }).await
+      }
+      (None, _) => Ok(()),
+    };
+
+    let report = Self::report(&run.state, &state.threads()[&thread].worktree)?;
+
+    finished?;
+
+    println!("\n{report}");
 
     Ok(())
   }
@@ -218,22 +222,26 @@ mod tests {
   #[test]
   fn report() {
     #[track_caller]
-    fn case(state: &RunState, expected: &str) {
-      assert_eq!(Run::report(state, Utf8Path::new("/foo")), expected);
+    fn case(state: &RunState, expected: Result<&str, &str>) {
+      assert_eq!(
+        Run::report(state, Utf8Path::new("/foo"))
+          .map_err(|error| error.to_string()),
+        expected.map(str::to_owned).map_err(str::to_owned),
+      );
     }
 
-    case(&RunState::Cancelled, "cancelled");
+    case(&RunState::Cancelled, Ok("cancelled"));
     case(
       &RunState::Completed {
         stop_reason: StopReason::EndTurn,
       },
-      "EndTurn: /foo",
+      Ok("EndTurn: /foo"),
     );
     case(
       &RunState::Failed {
         message: "bar".into(),
       },
-      "failed: bar",
+      Err("run failed: bar"),
     );
   }
 
