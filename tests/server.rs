@@ -137,6 +137,14 @@ impl Server {
 
     Self::git(&repository, &["commit", "-q", "--allow-empty", "-m", "foo"]);
 
+    let agent = Path::new(env!("CARGO_BIN_EXE_mikage"))
+      .with_file_name("examples/fake-agent");
+
+    assert!(
+      agent.exists(),
+      "build the fake agent first with `cargo build --example fake-agent`",
+    );
+
     fs::write(
       root.join("harnesses.toml"),
       include_str!("../harnesses.toml")
@@ -145,10 +153,8 @@ impl Server {
         .keys()
         .map(|name| {
           format!(
-            "[{name}]\nargs = ['{agent}']\nprogram = 'sh'\ntext = {{ args = ['{agent}', 'text'], program = 'sh' }}\n",
-            agent = Path::new(env!("CARGO_MANIFEST_DIR"))
-              .join("tests/fake-agent.sh")
-              .display(),
+            "[{name}]\nprogram = '{agent}'\ntext = {{ args = ['text'], program = '{agent}' }}\n",
+            agent = agent.display(),
           )
         })
         .collect::<Vec<String>>()

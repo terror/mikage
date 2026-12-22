@@ -2339,6 +2339,7 @@ dependencies = [
  "mikage-provider-pi",
  "mikage-server",
  "mikage-tools",
+ "rmcp",
  "serde",
  "serde_json",
  "snafu",

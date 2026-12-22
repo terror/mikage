@@ -131,12 +131,18 @@ lto = "thin"
 
 [dev-dependencies]
 indoc.workspace = true
+mikage-provider-acp = { workspace = true, features = ["fake"] }
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true
 
 [[bin]]
 name = "mikage"
 path = "src/main.rs"
 test = false
+
+[[example]]
+name = "fake-agent"
+path = "tests/fake_agent.rs"
 
 [[test]]
 name = "integration"

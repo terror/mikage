@@ -27,7 +27,7 @@ Map
 | `crates/mikage-web` | The browser build of the app against the demo `Remote`, built by `just web-demo` into `www/public/demo`. |
 | `crates/mikage-changelog` | Links `(#N)` pull request references in `CHANGELOG.md` to the pull request and its author. Standalone, unpublished, no mikage dependencies. |
 | `src/` | The `mikage` binary and composition root: `Drivers`, `Tools`, subcommands. The built-in harnesses are in `harnesses.toml`. |
-| `tests/` | End to end: real `mikage serve` and CLI against `fake-agent.sh`, the one fake ACP agent every layer uses (prompts pick scenarios; see `etc/flows.md`). `ui.rs` drives the app. |
+| `tests/` | End to end: real `mikage serve` and CLI against `fake_agent.rs`, the fake ACP agent of `mikage-provider-acp`'s `fake` module as a program (prompts pick scenarios; see `etc/flows.md`). `Fixture` still runs the older `fake-agent.sh`. `ui.rs` drives the app. |
 | `www/` | The site: Vite, React and Tailwind, deployed to GitHub Pages with the web demo. |
 | `docs/` | The public documentation, rendered at `/docs/`. `README.md` lists every page, in order. A numbered step ending in `<!-- until: SIGNAL -->` makes a live lesson: the step ends when the web demo reports that `Request` or `Selection` name. |
 | `etc/flows.md` | The behaviour contract: every flow, how to verify it, and which tests cover it. |
@@ -46,10 +46,11 @@ protocol, orchestration, prompts, mcp <- tools
 protocol, prompts, client <- ui <- desktop, web
 ```
 
-The root binary wires everything. Orchestration's `fixture` feature adds
-provider-acp for `Fixture`. Tests may also depend on orchestration with
-`fixture`, on server and on the adapters, and the adapters' tests use
-provider's `conformance`. No other edge between crates is allowed.
+The root binary wires everything. The root tests add provider-acp's `fake`
+feature, the fake agent. Orchestration's `fixture` feature adds provider-acp
+for `Fixture`. Tests may also depend on orchestration with `fixture`, on server
+and on the adapters, and the adapters' tests use provider's `conformance`. No
+other edge between crates is allowed.
 
 Invariants
 ----------
