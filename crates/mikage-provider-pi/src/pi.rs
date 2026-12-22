@@ -664,6 +664,62 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn steer_command() {
+    let dir = TempDir::new().unwrap();
+
+    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+
+    opened.events.recv().await.unwrap();
+
+    let (run, next) = (RunId::generate(), RunId::generate());
+
+    opened
+      .session
+      .start_turn(TurnInput::new(run, "/foo"))
+      .unwrap();
+
+    opened
+      .session
+      .configure(Pi::MODEL.into(), "bar/baz".into())
+      .await
+      .unwrap();
+
+    opened
+      .session
+      .steer(run, TurnInput::new(next, "foo"))
+      .unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::ended(),
+        run,
+      },
+    );
+
+    opened
+      .session
+      .start_turn(TurnInput::new(next, "foo"))
+      .unwrap();
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::ItemDelta {
+        event: AgentEvent::MessageChunk { text: "bar".into() },
+        run: next,
+      },
+    );
+
+    assert_eq!(
+      opened.events.recv().await.unwrap(),
+      ProviderEvent::TurnEnded {
+        outcome: TurnOutcome::ended(),
+        run: next,
+      },
+    );
+  }
+
+  #[tokio::test]
   async fn steer_cancelled() {
     let dir = TempDir::new().unwrap();
 
