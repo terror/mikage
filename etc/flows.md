@@ -3604,8 +3604,9 @@ longer exists has no files.
 
 So the answer fits a WebSocket frame, a file's patch is cut at the last line
 that fits in 1 MiB, and once the encoded patches reach 8 MiB later files keep
-only their header lines; either way `truncated` is true and `additions` and
-`deletions` still count every change.
+only their header lines. A patch is also cut before the first line that is not
+UTF-8. In each case `truncated` is true and `additions` and `deletions` still
+count every change. The app lists every file, also one without a patch.
 
 Verify: protocol `diff`; the app's diff panel (`app.inspector`).
 
@@ -3616,7 +3617,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::turn_diff`
 - `crates/mikage-orchestration/src/repository.rs::diff`
 - `crates/mikage-orchestration/src/repository.rs::cap` (per-file and whole
-  limits)
+  limits, text that is not UTF-8)
+- `crates/mikage-ui/src/diff_panel.rs::show_empty_patch`
 
 Desktop app
 -----------
