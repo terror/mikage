@@ -11688,6 +11688,57 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn leftovers() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, run) = delegation(&fixture, "foo", "echo").await;
+
+    fixture
+      .wait(|state| !state.runs()[&run].state.is_active())
+      .await;
+
+    let worktree = orchestrator.thread(thread).unwrap().worktree;
+
+    std::fs::remove_file(worktree.join(".git")).unwrap();
+    std::fs::write(worktree.join("foo"), "").unwrap();
+
+    orchestrator
+      .close_thread(CommandId::generate(), thread)
+      .await
+      .unwrap();
+
+    fixture.wait(|_| !worktree.exists()).await;
+
+    std::fs::create_dir(&worktree).unwrap();
+    std::fs::write(worktree.join("bar"), "").unwrap();
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), thread)
+      .unwrap();
+
+    let state = fixture
+      .wait(|state| !state.threads()[&thread].worktree_state.pending())
+      .await;
+
+    assert_eq!(
+      state.threads()[&thread].worktree_state,
+      WorktreeState::Ready,
+    );
+
+    let kept = std::fs::read_dir(worktree.parent().unwrap())
+      .unwrap()
+      .map(|entry| entry.unwrap().path())
+      .filter(|path| *path != worktree)
+      .flat_map(|path| std::fs::read_dir(path).unwrap())
+      .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+      .collect::<BTreeSet<String>>();
+
+    assert_eq!(kept, ["bar".into(), "foo".into()].into());
+  }
+
+  #[tokio::test]
   async fn wake() {
     async fn woken(fixture: &Fixture, thread: ThreadId) -> RunId {
       let before = fixture
