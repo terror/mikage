@@ -129,8 +129,9 @@ impl ReadThread {
       .filter(|(_, task)| {
         task.child == thread
           && task.parent == caller.thread
-          && task.outcome.is_some()
-          && !task.acknowledged
+          && task
+            .delivery()
+            .is_some_and(|delivery| delivery != Delivery::Acknowledged)
       })
       .map(|(id, _)| *id)
       .collect();

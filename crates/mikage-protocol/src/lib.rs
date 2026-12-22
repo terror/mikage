@@ -39,9 +39,9 @@ pub use self::{
   commit_phase::CommitPhase, commit_state::CommitState,
   config_option::ConfigOption, config_value::ConfigValue,
   context_window::ContextWindow, cost::Cost, cron::Cron, cron_error::CronError,
-  definition::Definition, diff_options::DiffOptions, diff_scope::DiffScope,
-  error_chain::ErrorChain, event::Event, exposure::Exposure,
-  file_change::FileChange, file_diff::FileDiff, fork::Fork,
+  definition::Definition, delivery::Delivery, diff_options::DiffOptions,
+  diff_scope::DiffScope, error_chain::ErrorChain, event::Event,
+  exposure::Exposure, file_change::FileChange, file_diff::FileDiff, fork::Fork,
   harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
@@ -61,9 +61,9 @@ pub use self::{
   setting_value::SettingValue, settings::Settings, skew::Skew,
   slash_command::SlashCommand, state::State, state_error::StateError,
   stop_reason::StopReason, support::Support, tail::Tail, task::Task,
-  task_id::TaskId, task_outcome::TaskOutcome, thread::Thread,
-  thread_id::ThreadId, thread_state::ThreadState, timestamp::Timestamp,
-  timestamp_error::TimestampError, tokens::Tokens,
+  task_id::TaskId, task_outcome::TaskOutcome, task_state::TaskState,
+  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
+  timestamp::Timestamp, timestamp_error::TimestampError, tokens::Tokens,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
   update::Update, usage::Usage, usage_entry::UsageEntry,
@@ -112,6 +112,7 @@ mod cost;
 mod cron;
 mod cron_error;
 mod definition;
+mod delivery;
 mod diff_options;
 mod diff_scope;
 mod error_chain;
@@ -181,6 +182,7 @@ mod tail;
 mod task;
 mod task_id;
 mod task_outcome;
+mod task_state;
 mod thread;
 mod thread_id;
 mod thread_state;

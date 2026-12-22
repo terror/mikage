@@ -17,11 +17,11 @@ use {
   mikage_prompts::Template,
   mikage_protocol::{
     Access, Automation, AutomationId, AutomationSpec, Category, Change,
-    Command, CommandId, CronError, Exposure, HarnessInfo, HarnessName, Item,
-    Kind, Progress, ProjectId, PromptText, Publish, Response, Risk, RunId,
-    RunState, Schedule, Scope, ScopeKind, SessionId, SettingKey,
-    SettingKeyError, SettingValue, State, TaskId, TaskOutcome, ThreadId,
-    Timestamp, TimestampError,
+    Command, CommandId, CronError, Delivery, Exposure, HarnessInfo,
+    HarnessName, Item, Kind, Progress, ProjectId, PromptText, Publish,
+    Response, Risk, RunId, RunState, Schedule, Scope, ScopeKind, SessionId,
+    SettingKey, SettingKeyError, SettingValue, State, TaskId, TaskOutcome,
+    ThreadId, Timestamp, TimestampError,
   },
   rmcp::{
     model::ToolAnnotations,

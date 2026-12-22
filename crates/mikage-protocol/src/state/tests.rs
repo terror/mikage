@@ -1577,16 +1577,17 @@ fn task() {
   assert_eq!(
     state.tasks()[&task],
     Task {
-      acknowledged: true,
       child,
-      outcome: Some(TaskOutcome::Completed {
-        result: "bar".into(),
-      }),
       parent: ids.thread,
       parent_run: None,
       run: ids.run,
+      state: TaskState::Ended {
+        delivery: Delivery::Acknowledged,
+        outcome: TaskOutcome::Completed {
+          result: "bar".into(),
+        },
+      },
       title: "foo".into(),
-      wake: Some(wake),
     },
   );
 

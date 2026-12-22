@@ -50,11 +50,11 @@ impl Orchestrator {
     self.log().commit(|state| {
       let task = state.task(id)?;
 
-      if task.acknowledged {
+      if matches!(task.delivery(), Some(Delivery::Acknowledged) | None) {
         return Ok(Commit::new());
       }
 
-      let wake = task.wake.filter(|run| {
+      let wake = task.wake().filter(|run| {
         state
           .runs()
           .get(run)
@@ -213,7 +213,7 @@ impl Orchestrator {
 
       tasks
         .into_iter()
-        .filter(|task| state.tasks()[task].outcome.is_none())
+        .filter(|task| state.tasks()[task].state == TaskState::Running)
         .map(|task| (task, state.tasks()[&task].child))
         .collect::<Vec<(TaskId, ThreadId)>>()
     };
@@ -620,7 +620,9 @@ impl Orchestrator {
       let running = state
         .tasks()
         .values()
-        .filter(|task| task.parent == parent && task.outcome.is_none())
+        .filter(|task| {
+          task.parent == parent && task.state == TaskState::Running
+        })
         .count();
 
       ensure! {
@@ -1253,7 +1255,7 @@ impl Orchestrator {
     let task = state
       .tasks()
       .get(&id)
-      .filter(|task| task.outcome.is_none())?;
+      .filter(|task| task.state == TaskState::Running)?;
 
     let (_, run) = state.task_run(task)?;
 
@@ -1275,8 +1277,7 @@ impl Orchestrator {
       .threads()
       .get(&task.parent)
       .filter(|parent| {
-        !task.acknowledged
-          && parent.is_open()
+        parent.is_open()
           && !waiting
             .iter()
             .any(|waiter| waiter.task == id && waiter.present(state))
@@ -1317,7 +1318,7 @@ impl Orchestrator {
       .read()
       .tasks()
       .iter()
-      .filter(|(_, task)| task.outcome.is_none())
+      .filter(|(_, task)| task.state == TaskState::Running)
       .map(|(id, _)| *id)
       .collect::<Vec<TaskId>>();
 
@@ -3395,7 +3396,7 @@ impl Orchestrator {
           || state
             .tasks()
             .get(&id)
-            .is_none_or(|task| task.outcome.is_some())
+            .is_none_or(|task| task.outcome().is_some())
       }),
     )
     .await
@@ -3406,7 +3407,7 @@ impl Orchestrator {
     let finished = {
       let state = self.log().read();
 
-      state.task(id)?.outcome.is_some() && waiter.present(&state)
+      state.task(id)?.outcome().is_some() && waiter.present(&state)
     };
 
     if finished {
@@ -7845,7 +7846,7 @@ mod tests {
 
     let state = fixture
       .wait(|state| {
-        state.tasks()[&task].wake.is_some_and(|wake| {
+        state.tasks()[&task].wake().is_some_and(|wake| {
           matches!(state.runs()[&wake].state, RunState::Completed { .. })
         })
       })
@@ -7865,13 +7866,13 @@ mod tests {
     assert_eq!(task_.parent_run, None);
 
     assert_eq!(
-      task_.outcome,
-      Some(TaskOutcome::Completed {
+      task_.outcome(),
+      Some(&TaskOutcome::Completed {
         result: "bar".into(),
       }),
     );
 
-    let wake = &state.runs()[&task_.wake.unwrap()];
+    let wake = &state.runs()[&task_.wake().unwrap()];
 
     assert_eq!(wake.origin, Origin::Task { task });
 
@@ -7939,12 +7940,12 @@ mod tests {
       .wait(|state| {
         [steered, stopped]
           .iter()
-          .all(|task| state.tasks()[task].outcome.is_some())
+          .all(|task| state.tasks()[task].outcome().is_some())
       })
       .await;
 
     assert_eq!(
-      [steered, stopped].map(|task| state.tasks()[&task].outcome.clone()),
+      [steered, stopped].map(|task| state.tasks()[&task].outcome().cloned()),
       [
         Some(TaskOutcome::Completed {
           result: "bar".into(),
@@ -8196,10 +8197,10 @@ mod tests {
     let (task, _, _) = delegate(orchestrator, parent, "foo").unwrap();
 
     let wake = fixture
-      .wait(|state| state.tasks()[&task].wake.is_some())
+      .wait(|state| state.tasks()[&task].wake().is_some())
       .await
       .tasks()[&task]
-      .wake
+      .wake()
       .unwrap();
 
     orchestrator.acknowledge(task).unwrap();
@@ -8208,7 +8209,10 @@ mod tests {
 
     let state = orchestrator.state().borrow().clone();
 
-    assert!(state.tasks()[&task].acknowledged);
+    assert_eq!(
+      state.tasks()[&task].delivery(),
+      Some(Delivery::Acknowledged),
+    );
 
     assert_eq!(state.runs()[&wake].state, RunState::Cancelled);
   }
@@ -8248,9 +8252,12 @@ mod tests {
     assert_eq!(state.tasks()[&task].parent_run, Some(busy));
 
     for (task, run) in [(task, run), (grandtask, grandrun)] {
-      assert_eq!(state.tasks()[&task].outcome, Some(TaskOutcome::Cancelled));
+      assert_eq!(
+        state.tasks()[&task].outcome(),
+        Some(&TaskOutcome::Cancelled)
+      );
 
-      assert_eq!(state.tasks()[&task].wake, None);
+      assert_eq!(state.tasks()[&task].wake(), None);
 
       assert_eq!(
         state.runs()[&run].state,
@@ -9659,9 +9666,7 @@ mod tests {
 
     let task = orchestrator.state().borrow().tasks()[&done].clone();
 
-    assert!(task.acknowledged);
-
-    assert_eq!(task.wake, None);
+    assert_eq!(task.delivery(), Some(Delivery::Acknowledged));
   }
 
   #[tokio::test]
@@ -9694,12 +9699,10 @@ mod tests {
     assert!(!finished.unwrap());
 
     let state = fixture
-      .wait(|state| state.tasks()[&task].outcome.is_some())
+      .wait(|state| state.tasks()[&task].outcome().is_some())
       .await;
 
-    assert!(!state.tasks()[&task].acknowledged);
-
-    assert!(state.tasks()[&task].wake.is_some());
+    assert!(state.tasks()[&task].wake().is_some());
   }
 
   fn crashing<F: Future<Output = ()> + Send + 'static>(
