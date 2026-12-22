@@ -712,8 +712,8 @@ impl Terminal {
     })
   }
 
-  fn write(&mut self, bytes: &[u8]) {
-    if let Some(pty) = &mut self.pty {
+  fn write(&self, bytes: &[u8]) {
+    if let Some(pty) = &self.pty {
       pty.write(bytes);
     }
   }
@@ -763,7 +763,7 @@ mod tests {
 
     terminal.key(&KeyEvent {
       key: Key::Text(
-        "sh -c \"printf '%s%s\\n' foo bar; exec sleep 5\"\r".into(),
+        "sh -c \"stty raw; printf '%s%s\\n' foo bar; exec sleep 60\"\r".into(),
       ),
       mods: Mods::default(),
     });
@@ -777,6 +777,8 @@ mod tests {
     });
 
     assert!(terminal.busy());
+
+    terminal.write(&vec![b'a'; 1 << 20]);
 
     assert!(!Terminal::canned(1, "").busy());
   }

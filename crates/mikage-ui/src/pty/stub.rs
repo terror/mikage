@@ -19,7 +19,7 @@ impl Pty {
     match *self {}
   }
 
-  pub(crate) fn write(&mut self, _: &[u8]) {
+  pub(crate) fn write(&self, _: &[u8]) {
     match *self {}
   }
 }

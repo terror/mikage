@@ -1,7 +1,10 @@
 use {
   super::*,
   portable_pty::{CommandBuilder, PtySize},
-  std::{io::Read, thread},
+  std::{
+    io::{Read, Write},
+    thread,
+  },
 };
 
 pub(crate) struct Pty {
@@ -9,7 +12,7 @@ pub(crate) struct Pty {
   exited: bool,
   master: Box<dyn portable_pty::MasterPty + Send>,
   receiver: mpsc::Receiver<Vec<u8>>,
-  writer: Box<dyn io::Write + Send>,
+  sender: mpsc::Sender<Vec<u8>>,
 }
 
 impl Pty {
@@ -91,11 +94,25 @@ impl Pty {
       .boxed_error()
       .context(error::PtyReader)?;
 
-    let writer = pair
+    let mut writer = pair
       .master
       .take_writer()
       .boxed_error()
       .context(error::PtyWriter)?;
+
+    let (input, inputs) = mpsc::channel::<Vec<u8>>();
+
+    thread::spawn(move || {
+      while let Ok(bytes) = inputs.recv() {
+        if writer
+          .write_all(&bytes)
+          .and_then(|()| writer.flush())
+          .is_err()
+        {
+          break;
+        }
+      }
+    });
 
     let (sender, receiver) = mpsc::channel();
 
@@ -124,14 +141,12 @@ impl Pty {
       exited: false,
       master: pair.master,
       receiver,
-      writer,
+      sender: input,
     })
   }
 
-  pub(crate) fn write(&mut self, bytes: &[u8]) {
-    if self.writer.write_all(bytes).is_ok() {
-      self.writer.flush().ok();
-    }
+  pub(crate) fn write(&self, bytes: &[u8]) {
+    self.sender.send(bytes.to_vec()).ok();
   }
 }
 

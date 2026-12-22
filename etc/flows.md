@@ -5112,7 +5112,8 @@ terminal queries; scenes show a canned session, and the web demo, which has no
 emulator, an empty one. The drawer is 280 tall, resizable by `terminal-resize`
 between 180 and 75% of the window. With the terminal focused, ⌘D splits side by
 side and ⇧⌘D stacked (at most 4 per group), ⌘N opens a terminal in a new group
-and ⌘W closes the active one; other keys and pastes go to the shell. With one
+and ⌘W closes the active one; other keys and pastes go to the shell, and wait there without holding up the
+app while a program is not reading. With one
 terminal the `terminal-toolbar` floats top right; with more, `terminal-list`
 lists groups (`Single`, `Side by side` or `Stacked`) and `terminal-tab-N` rows
 whose icon closes them. A shell that exits closes its terminal; closing the last
@@ -5141,7 +5142,7 @@ Coverage:
 - `crates/mikage-ui/src/drawer.rs::close`
 - `crates/mikage-ui/src/drawer.rs::split`
 - `crates/mikage-ui/src/hyperlink.rs::detect`
-- `crates/mikage-ui/src/terminal.rs::busy`
+- `crates/mikage-ui/src/terminal.rs::busy` (a program that does not read)
 - `crates/mikage-ui/src/terminal.rs::clear`
 - `crates/mikage-ui/src/terminal.rs::resize`
 - `crates/mikage-ui/src/terminal.rs::spawn`
