@@ -1204,127 +1204,131 @@ mod tests {
         .collect()
     }
 
-    let mut state = State::new();
+    #[track_caller]
+    fn case(
+      app: &mut TestApp,
+      key: &str,
+      was: &str,
+      id: &str,
+      base: Option<&str>,
+      scope: DiffScope,
+    ) {
+      app.press(key);
 
-    scene::inspector(&mut state);
+      assert_eq!(checked(app.runtime.popup_menu().unwrap().entries()), [was]);
 
-    let project = state.project().unwrap();
+      let thread = app.state().thread().unwrap();
 
-    state.branches.insert(
-      project,
-      Listing::Ready(Branches {
-        current: Some("foo".into()),
-        names: vec!["foo".into()],
-      }),
+      app.pick(id).requests([Request::Command(Command::Diff {
+        options: DiffOptions {
+          base: base.map(Into::into),
+          ignore_whitespace: false,
+          scope,
+        },
+        thread,
+      })]);
+    }
+
+    let mut app = TestApp::scene(|s| {
+      scene::inspector(s);
+
+      s.branches.insert(
+        s.project().unwrap(),
+        Listing::Ready(Branches {
+          current: Some("foo".into()),
+          names: vec!["foo".into()],
+        }),
+      );
+    });
+
+    let thread = app.state().thread().unwrap();
+
+    let turns = app.state().turns(thread);
+
+    assert_eq!(app.texts("inspector-stat"), ["+7", "-1"]);
+
+    app
+      .press("inspector-whitespace")
+      .requests([Request::Command(Command::Diff {
+        options: DiffOptions {
+          base: None,
+          ignore_whitespace: false,
+          scope: DiffScope::Changes,
+        },
+        thread,
+      })]);
+
+    case(
+      &mut app,
+      "inspector-scope",
+      "changes",
+      "uncommitted",
+      None,
+      DiffScope::Uncommitted,
     );
 
-    let mut runtime = runtime(state);
+    app.absent("inspector-base");
 
-    let pick = |runtime: &mut Runtime<State>, key: &str, id: &str| {
-      press(runtime, key);
-
-      let checked = checked(runtime.popup_menu().unwrap().entries());
-
-      runtime.resolve_popup(Some(id)).unwrap();
-      runtime.frame(1.0 / 60.0);
-
-      checked
-    };
-
-    assert_eq!(
-      runtime
-        .elements()
-        .into_iter()
-        .filter(|element| element.path.contains("inspector-stat"))
-        .filter_map(|element| element.text)
-        .collect::<Vec<String>>(),
-      ["+7", "-1"],
+    case(
+      &mut app,
+      "inspector-scope",
+      "uncommitted",
+      "changes",
+      None,
+      DiffScope::Changes,
     );
 
-    assert_eq!(
-      pick(&mut runtime, "inspector-scope", "uncommitted"),
-      ["changes"],
+    case(
+      &mut app,
+      "inspector-base",
+      "automatic",
+      "ref-foo",
+      Some("foo"),
+      DiffScope::Changes,
     );
 
-    assert_eq!(runtime.find("inspector-base"), None);
-
-    assert_eq!(
-      pick(&mut runtime, "inspector-scope", "changes"),
-      ["uncommitted"],
+    case(
+      &mut app,
+      "inspector-base",
+      "ref-foo",
+      "automatic",
+      None,
+      DiffScope::Changes,
     );
 
-    assert_eq!(
-      pick(&mut runtime, "inspector-base", "ref-foo"),
-      ["automatic"],
-    );
-
-    press(&mut runtime, "inspector-whitespace");
-
-    assert_eq!(
-      runtime.state.diff.options,
-      DiffOptions {
-        base: Some("foo".into()),
-        ignore_whitespace: false,
-        scope: DiffScope::Changes,
-      },
-    );
-
-    assert_eq!(
-      pick(&mut runtime, "inspector-base", "automatic"),
-      ["ref-foo"]
-    );
-
-    assert_eq!(runtime.state.diff.options.base, None);
-
-    let thread = runtime.state.thread().unwrap();
-
-    let turns = runtime.state.turns(thread);
-
-    let label = |runtime: &Runtime<State>| {
-      runtime
-        .elements()
-        .into_iter()
-        .filter(|element| element.path.contains("inspector-scope"))
-        .filter_map(|element| element.text)
-        .collect::<Vec<String>>()
-    };
-
-    assert_eq!(pick(&mut runtime, "inspector-scope", "latest"), ["changes"]);
-
-    assert_eq!(label(&runtime), ["Latest turn"]);
-
-    assert_eq!(runtime.find("inspector-base"), None);
-
-    assert_eq!(
-      runtime.state.diff.options.scope,
+    case(
+      &mut app,
+      "inspector-scope",
+      "changes",
+      "latest",
+      None,
       DiffScope::Turn {
         run: *turns.last().unwrap(),
       },
     );
 
-    assert_eq!(
-      pick(
-        &mut runtime,
-        "inspector-scope",
-        &format!("turn-{}", turns[0])
-      ),
-      ["latest"],
-    );
+    assert_eq!(app.texts("inspector-scope"), ["Latest turn"]);
 
-    assert_eq!(label(&runtime), ["Turn 1"]);
+    app.absent("inspector-base");
 
-    assert_eq!(
-      runtime.state.diff.options.scope,
+    case(
+      &mut app,
+      "inspector-scope",
+      "latest",
+      &format!("turn-{}", turns[0]),
+      None,
       DiffScope::Turn { run: turns[0] },
     );
 
-    press(&mut runtime, "inspector-scope");
+    assert_eq!(app.texts("inspector-scope"), ["Turn 1"]);
+
+    app.press("inspector-scope");
 
     let Some(PopupEntry::Submenu {
       enabled: true,
       menu,
       ..
-    }) = runtime.popup_menu().unwrap().entries().last().cloned()
+    }) = app.runtime.popup_menu().unwrap().entries().last()
     else {
       panic!("no enabled turn submenu");
     };
@@ -1352,13 +1356,13 @@ mod tests {
 
   #[test]
   fn open_diff() {
-    let mut state = State::new();
+    let mut app = TestApp::sized((1100.0, 1400.0), |s| {
+      scene::readme(s);
+      s.preferences.inspector = Visibility::Hidden;
+    });
 
-    scene::readme(&mut state);
-
-    let thread = state.thread().unwrap();
-
-    let (run, index) = state
+    let (run, index) = app
+      .state()
       .expanded
       .iter()
       .find_map(|key| {
@@ -1367,29 +1371,18 @@ mod tests {
       })
       .unwrap();
 
-    state.preferences.inspector = Visibility::Hidden;
+    app.press(format!("run-{run}/change-{index}/open"));
 
-    let mut runtime = Runtime::new(
-      state,
-      view,
-      (1100.0, 1400.0),
-      Env {
-        scale: 2.0,
-        system_dark: true,
-      },
-    );
-
-    runtime.frame(0.0);
-
-    press(&mut runtime, &format!("run-{run}/change-{index}/open"));
-
-    assert_eq!(runtime.state.preferences.inspector, Visibility::Shown);
-
-    assert_eq!(runtime.state.diff_scope(thread), Scope::Tool { index, run },);
+    assert_eq!(app.state().preferences.inspector, Visibility::Shown);
 
     assert_eq!(
-      runtime
-        .state
+      app.state().diff_scope(app.state().thread().unwrap()),
+      Scope::Tool { index, run },
+    );
+
+    assert_eq!(
+      app
+        .state()
         .diff
         .state
         .files()
@@ -1399,15 +1392,7 @@ mod tests {
       ["crates/mikage-ui/src/component/sidebar.rs"],
     );
 
-    assert_eq!(
-      runtime
-        .elements()
-        .into_iter()
-        .filter(|element| element.path.contains("inspector-scope"))
-        .filter_map(|element| element.text)
-        .collect::<Vec<String>>(),
-      ["Tool call"],
-    );
+    assert_eq!(app.texts("inspector-scope"), ["Tool call"]);
   }
 
   #[test]
@@ -1444,11 +1429,7 @@ mod tests {
   fn inspector_states() {
     #[track_caller]
     fn case(scene: fn(&mut State), expected: &[&str]) {
-      let mut state = State::new();
-
-      scene(&mut state);
-
-      let elements = runtime(state).elements();
+      let app = TestApp::scene(scene);
 
       assert_eq!(
         [
@@ -1458,18 +1439,10 @@ mod tests {
           "inspector-loading",
         ]
         .into_iter()
-        .filter_map(|key| {
-          let texts = elements
-            .iter()
-            .filter(|element| element.path.contains(key))
-            .filter_map(|element| element.text.clone())
-            .collect::<Vec<String>>();
-
-          match (key, texts.as_slice()) {
-            (_, []) => None,
-            ("inspector-files", _) => Some(key.to_owned()),
-            _ => Some(format!("{key}: {}", texts.join(" "))),
-          }
+        .filter_map(|key| match (key, app.texts(key).as_slice()) {
+          (_, []) => None,
+          ("inspector-files", _) => Some(key.to_owned()),
+          (_, texts) => Some(format!("{key}: {}", texts.join(" "))),
         })
         .collect::<Vec<String>>(),
         expected,
@@ -1526,45 +1499,38 @@ mod tests {
 
   #[test]
   fn resize() {
-    let mut state = State::new();
+    fn drag(
+      app: &mut TestApp,
+      key: &str,
+      dx: f32,
+    ) -> (f32, f32, Option<Divider>) {
+      let (x, y) = app.runtime.find(key).unwrap();
 
-    scene::inspector(&mut state);
+      app.runtime.pointer_down(x, y);
+      app.runtime.pointer_move(x + dx, y);
+      app.runtime.pointer_up(x + dx, y);
 
-    let mut runtime = runtime(state);
-
-    let drag = |runtime: &mut Runtime<State>, key: &str, dx: f32| {
-      let (x, y) = runtime.find(key).unwrap();
-
-      runtime.pointer_down(x, y);
-
-      runtime.pointer_move(x + dx, y);
-
-      runtime.pointer_up(x + dx, y);
-
-      runtime.frame(1.0 / 60.0);
+      app.runtime.frame(1.0 / 60.0);
 
       (
-        runtime.state.preferences.sidebar_width,
-        runtime.state.preferences.inspector_width,
-        runtime.state.resizing,
+        app.state().preferences.sidebar_width,
+        app.state().preferences.inspector_width,
+        app.state().resizing,
       )
-    };
+    }
+
+    let mut app = TestApp::scene(scene::inspector);
+
+    assert_eq!(drag(&mut app, "sidebar-resize", 40.0), (296.0, 540.0, None));
 
     assert_eq!(
-      drag(&mut runtime, "sidebar-resize", 40.0),
-      (296.0, 540.0, None)
-    );
-
-    assert_eq!(
-      drag(&mut runtime, "inspector-resize", 40.0),
+      drag(&mut app, "inspector-resize", 40.0),
       (296.0, 403.0, None),
     );
 
-    press(&mut runtime, "sidebar-resize");
+    app.press("sidebar-resize").press("sidebar-resize");
 
-    press(&mut runtime, "sidebar-resize");
-
-    assert_eq!(runtime.state.preferences.sidebar_width, 256.0);
+    assert_eq!(app.state().preferences.sidebar_width, 256.0);
   }
 
   #[test]
@@ -1615,155 +1581,118 @@ mod tests {
 
   #[test]
   fn nav() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::demo);
 
-    scene::demo(&mut state);
+    let site = app.project("site");
 
-    let mut runtime = runtime(state);
+    app.press("automations").shown("automation-request");
 
-    press(&mut runtime, "automations");
+    assert_eq!(app.state().selection, Selection::Automations);
 
-    assert_eq!(runtime.state.selection, Selection::Automations);
+    app
+      .press("model-picker")
+      .shown("model-menu")
+      .key(Key::Escape)
+      .press("inbox");
 
-    assert_ne!(runtime.find("automation-request"), None);
+    assert_eq!(app.state().selection, Selection::Inbox);
 
-    press(&mut runtime, "model-picker");
-
-    assert_ne!(runtime.find("model-menu"), None);
-
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
-
-    runtime.invalidate();
-
-    runtime.frame(1.0 / 60.0);
-
-    press(&mut runtime, "inbox");
-
-    assert_eq!(runtime.state.selection, Selection::Inbox);
-
-    press(&mut runtime, "new-thread");
+    app.press("new-thread");
 
     assert_eq!(
-      runtime.state.selection,
-      Selection::Project(runtime.state.project().unwrap()),
+      app.state().selection,
+      Selection::Project(app.state().project().unwrap()),
     );
 
-    let site = runtime
-      .state
-      .model
-      .projects()
-      .iter()
-      .find(|(_, project)| project.name == "site")
-      .map(|(id, _)| *id)
-      .unwrap();
-
-    press(&mut runtime, &format!("project-{site}"));
+    app.press(format!("project-{site}"));
 
     assert_eq!(
-      runtime.state.preferences.collapsed_projects,
-      BTreeSet::from([site])
+      app.state().preferences.collapsed_projects,
+      BTreeSet::from([site]),
     );
 
-    let (x, y) = runtime.find(&format!("project-{site}")).unwrap();
+    app
+      .secondary(format!("project-{site}"))
+      .menu(&["New thread", "Copy path", "-", "Remove project…"])
+      .pick("new-thread");
 
-    runtime.secondary_down(x, y);
+    assert_eq!(app.state().selection, Selection::Project(site));
 
-    runtime.secondary_up(x, y);
+    app.press(format!("new-thread-{site}"));
 
-    runtime.frame(1.0 / 60.0);
+    assert_eq!(app.state().selection, Selection::Project(site));
 
     assert_eq!(
-      runtime
-        .popup_menu()
-        .unwrap()
-        .entries()
-        .iter()
-        .filter_map(|entry| match entry {
-          PopupEntry::Item(item) => Some(item.title().to_owned()),
-          _ => None,
-        })
-        .collect::<Vec<String>>(),
-      ["New thread", "Copy path", "Remove project…"],
+      app.state().preferences.collapsed_projects,
+      BTreeSet::from([site]),
     );
 
-    runtime.resolve_popup(Some("new-thread")).unwrap();
+    app.press("search");
 
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.state.selection, Selection::Project(site));
-
-    press(&mut runtime, &format!("new-thread-{site}"));
-
-    assert_eq!(runtime.state.selection, Selection::Project(site));
-
-    assert_eq!(
-      runtime.state.preferences.collapsed_projects,
-      BTreeSet::from([site])
-    );
-
-    press(&mut runtime, "search");
-
-    assert_eq!(page(&runtime.state), None);
+    assert_eq!(page(app.state()), None);
   }
 
   #[test]
   fn palette() {
-    let mut state = State::new();
-
-    scene::demo(&mut state);
-
-    let title = |state: &State| {
-      state.model.threads()[&state.thread().unwrap()]
+    let title = |app: &TestApp| {
+      app.state().model.threads()[&app.state().thread().unwrap()]
         .title
         .clone()
     };
 
-    assert!(key(&mut state, Key::Command('k'), true, false));
+    let mut app = TestApp::scene(scene::demo);
 
-    assert_eq!(page(&state), None);
+    app.command('k');
 
-    search(&mut state, "og images");
+    assert_eq!(page(app.state()), None);
 
-    assert!(key(&mut state, Key::Down, false, false));
+    app
+      .types(Key::Text("og images".into()), Mods::default())
+      .key(Key::Down)
+      .key(Key::Enter);
 
-    assert!(key(&mut state, Key::Enter, false, false));
+    assert!(app.state().palette.is_none());
 
-    assert!(state.palette.is_none());
+    assert_eq!(title(&app), "Fix og images");
 
-    assert_eq!(title(&state), "Fix og images");
+    let thread = app.state().thread().unwrap();
 
-    assert!(key(&mut state, Key::Command('1'), true, false));
+    let (run, _) = app.state().model.last_run(thread).unwrap();
 
-    assert_eq!(title(&state), "Tidy error types");
+    app
+      .requests([Request::Command(Command::ViewThread { run, thread })])
+      .command('1');
 
-    assert!(key(&mut state, Key::Command('k'), true, false));
+    assert_eq!(title(&app), "Tidy error types");
 
-    search(&mut state, "zzz");
+    app
+      .command('k')
+      .types(Key::Text("zzz".into()), Mods::default());
 
-    assert_eq!(state.entries(), [Entry::Create]);
+    assert_eq!(app.state().entries(), [Entry::Create]);
 
-    state.drafts.insert(
-      DraftKey::Hero,
-      Draft {
-        attachments: Vec::new(),
-        text: TextEdit::new("foo"),
-      },
-    );
-
-    assert!(key(&mut state, Key::Enter, false, false));
+    app
+      .update(|s, _| {
+        s.drafts.insert(
+          DraftKey::Hero,
+          Draft {
+            attachments: Vec::new(),
+            text: TextEdit::new("foo"),
+          },
+        );
+      })
+      .key(Key::Enter);
 
     assert_eq!(
-      state.selection,
-      Selection::Project(state.project().unwrap())
+      app.state().selection,
+      Selection::Project(app.state().project().unwrap()),
     );
 
-    assert_eq!(state.composed().text.text, "zzz\n\nfoo");
+    assert_eq!(app.state().composed().text.text, "zzz\n\nfoo");
 
-    assert!(key(&mut state, Key::Command('k'), true, false));
+    app.command('k').key(Key::Escape);
 
-    assert!(key(&mut state, Key::Escape, false, false));
-
-    assert!(state.palette.is_none());
+    assert!(app.state().palette.is_none());
   }
 
   #[test]
@@ -1856,26 +1785,23 @@ mod tests {
   fn details() {
     #[track_caller]
     fn case(sidebar: Visibility, docked: bool) {
-      let mut state = State::new();
+      let mut app = TestApp::scene(|s| {
+        scene::demo(s);
+        s.preferences.sidebar = sidebar;
+      });
 
-      scene::demo(&mut state);
+      assert_eq!(app.runtime.find("details-machine").is_some(), docked);
 
-      state.preferences.sidebar = sidebar;
+      app
+        .press("toggle-details")
+        .absent("details")
+        .shown("toggle-details");
 
-      let mut runtime = runtime(state);
-
-      assert_eq!(runtime.find("details-machine").is_some(), docked);
-
-      press(&mut runtime, "toggle-details");
-
-      assert_eq!(runtime.state.preferences.details, Visibility::Hidden);
-
-      assert_eq!(runtime.find("details"), None);
-
-      assert_ne!(runtime.find("toggle-details"), None);
+      assert_eq!(app.state().preferences.details, Visibility::Hidden);
     }
 
     case(Visibility::Hidden, true);
+
     case(Visibility::Shown, false);
   }
 
@@ -2012,48 +1938,35 @@ mod tests {
 
   #[test]
   fn settings() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
 
-    scene::demo(&mut state);
+      s.editors = ["Foo", "Bar"].map(|name| Editor { app: name, name }).into();
+    });
 
-    assert!(key(&mut state, Key::Command(','), true, false));
+    app.command(',');
 
-    assert_eq!(state.modal, Some(Modal::Settings(Pane::General)));
+    assert_eq!(app.state().modal, Some(Modal::Settings(Pane::General)));
 
-    state.editors = vec![
-      Editor {
-        app: "Foo",
-        name: "Foo",
-      },
-      Editor {
-        app: "Bar",
-        name: "Bar",
-      },
-    ];
+    app
+      .press("settings-close")
+      .press("settings")
+      .press("editor-1")
+      .press("grouping-flat")
+      .press("settings-appearance")
+      .press("appearance-dark")
+      .press("settings-close");
 
-    state.modal = None;
+    assert_eq!(app.state().modal, None);
 
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "settings");
-
-    press(&mut runtime, "editor-1");
-
-    assert_eq!(runtime.state.preferences.editor.as_deref(), Some("Bar"));
-
-    press(&mut runtime, "grouping-flat");
-
-    assert_eq!(runtime.state.preferences.grouping, Grouping::Flat);
-
-    press(&mut runtime, "settings-appearance");
-
-    press(&mut runtime, "appearance-dark");
-
-    assert_eq!(runtime.state.preferences.appearance, Appearance::Dark);
-
-    press(&mut runtime, "settings-close");
-
-    assert_eq!(runtime.state.modal, None);
+    assert_eq!(
+      (
+        app.state().preferences.appearance,
+        app.state().preferences.editor.as_deref(),
+        app.state().preferences.grouping,
+      ),
+      (Appearance::Dark, Some("Bar"), Grouping::Flat),
+    );
   }
 
   #[test]
@@ -3962,6 +3875,7 @@ mod tests {
 
     assert_eq!(runtime.state.modal, None);
   }
+
   #[test]
   fn viewer() {
     let mut state = State::new();
