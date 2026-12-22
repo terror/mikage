@@ -4937,8 +4937,8 @@ pub(crate) mod tests {
     let adding = state.adding_mut();
 
     assert_eq!(
-      (adding.step, adding.instance.error.as_deref()),
-      (AddStep::Identity, Some("`foo` already exists.")),
+      (&adding.step, adding.instance.error.as_deref()),
+      (&AddStep::Identity, Some("`foo` already exists.")),
     );
 
     adding.id = TextEdit::new("bar");
