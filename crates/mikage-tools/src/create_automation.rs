@@ -209,15 +209,31 @@ mod tests {
     assert_eq!(
       update(serde_json::json!({
         "automation_id": automation,
-        "prompt": "qux",
+        "paused": true,
       }))
       .await
-      .unwrap_err(),
-      format!(
-        "automation `{automation}` runs in a thread with mode \
-         `bypassPermissions`, above this session's mode `plan`"
-      ),
+      .unwrap()["paused"],
+      true,
     );
+
+    for (key, value) in [("prompt", "qux".into()), ("paused", false.into())] {
+      assert_eq!(
+        update(serde_json::Value::Object(
+          [
+            ("automation_id".into(), automation.to_string().into()),
+            (key.into(), value),
+          ]
+          .into_iter()
+          .collect(),
+        ))
+        .await
+        .unwrap_err(),
+        format!(
+          "automation `{automation}` runs in a thread with mode \
+           `bypassPermissions`, above this session's mode `plan`"
+        ),
+      );
+    }
   }
 
   #[tokio::test]

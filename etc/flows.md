@@ -3176,8 +3176,8 @@ Behaviour: `automation_id` (default: the one automation whose thread is the
 caller's; with none or several it fails with ``N automations run in this
 thread: pass automation_id``), then any of `title`, `prompt`, `schedule`,
 `harness`, `options` (replaces them) and `paused`; fields left out keep
-their value. When the spec changes, it is capped at the caller's mode as in
-`mcp.create_automation`, and an automation whose thread has a mode ranked above
+their value. When the spec changes or the automation is resumed, it is capped at
+the caller's mode as in `mcp.create_automation`, and an automation whose thread has a mode ranked above
 the caller's fails with ``automation `ID` runs in a thread with mode `MODE`,
 above this session's mode `CEILING` ``; it can still be paused. It then runs `update-automation` (`automation.create`);
 then `pause-automation` runs when `paused` changes, and
