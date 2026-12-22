@@ -112,7 +112,22 @@ impl Pump {
     self.pending.as_ref().map(|(run, _)| *run).or(self.woken)
   }
 
+  fn decline(&self) -> JoinHandle<()> {
+    let permissions = mem::take(&mut *self.permissions.lock().unwrap());
+
+    tokio::spawn(async move {
+      for permission in permissions.into_values() {
+        permission
+          .respond(v1::RequestPermissionOutcome::Cancelled)
+          .await
+          .ok();
+      }
+    })
+  }
+
   fn end_turn(&self, run: RunId, outcome: TurnOutcome) {
+    self.decline();
+
     self
       .events
       .send(ProviderEvent::TurnEnded { outcome, run })
@@ -147,19 +162,14 @@ impl Pump {
       return;
     }
 
-    let permissions = mem::take(&mut *self.permissions.lock().unwrap());
+    let declined = self.decline();
 
     let client = self.agent.client.clone();
 
     let notification = v1::CancelNotification::new(self.acp.clone());
 
     tokio::spawn(async move {
-      for permission in permissions.into_values() {
-        permission
-          .respond(v1::RequestPermissionOutcome::Cancelled)
-          .await
-          .ok();
-      }
+      declined.await.ok();
 
       client.notify(notification).await
     });
