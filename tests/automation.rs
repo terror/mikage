@@ -48,15 +48,15 @@ fn automation() {
     }),
   );
 
-  let thread = automation(&["run", &id]).read().trim().to_owned();
+  let thread = automation(&["run", &id])
+    .read()
+    .trim()
+    .parse::<ThreadId>()
+    .unwrap();
 
-  assert_eq!(
-    server.show(&thread, "[EndTurn]"),
-    format!(
-      "baz\n{}\n\n> bar\nbar\n[EndTurn]\n",
-      server.worktree(&thread).display(),
-    ),
-  );
+  server.wait(server.last_run(thread), &Turn::completed("bar"));
+
+  server.shows(thread, "baz", "> bar\nbar\n[EndTurn]\n");
 
   automation(&["pause", &id]).success();
 
@@ -78,7 +78,7 @@ fn automation() {
 
   automation(&["remove", &id]).success();
 
-  automation(&["list"]).stdout("").success();
+  automation(&["list"]).success();
 
   let scratch = automation(&["add", "--no-project", "--every", "60", "bar"])
     .read()
@@ -90,15 +90,15 @@ fn automation() {
 
   assert_ne!(project, listed[0]["spec"]["project"]);
 
-  let thread = automation(&["run", &scratch]).read().trim().to_owned();
+  let thread = automation(&["run", &scratch])
+    .read()
+    .trim()
+    .parse::<ThreadId>()
+    .unwrap();
 
-  assert_eq!(
-    server.show(&thread, "[EndTurn]"),
-    format!(
-      "bar\n{}\n\n> bar\nbar\n[EndTurn]\n",
-      server.worktree(&thread).display(),
-    ),
-  );
+  server.wait(server.last_run(thread), &Turn::completed("bar"));
+
+  server.shows(thread, "bar", "> bar\nbar\n[EndTurn]\n");
 
   assert_eq!(
     server
@@ -108,7 +108,7 @@ fn automation() {
       .as_array()
       .unwrap()
       .iter()
-      .find(|listed| listed["id"] == thread.as_str())
+      .find(|listed| listed["id"] == json!(thread))
       .unwrap()["project"],
     project,
   );

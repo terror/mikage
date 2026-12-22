@@ -128,10 +128,9 @@ only the real app can show.
 
 Tests are deterministic:
 
-- Wait on state or an event (`Fixture::wait`, a committed sequence, a child's
-  exit), never on time. No sleeps, polling loops, `Instant::now` or
-  `.elapsed()` in test code. Only `tests/server.rs` may poll, since a child
-  process gives no completion signal.
+- Wait on state or an event (`Fixture::wait`, `Server::wait`, a committed
+  sequence, a child's exit or its next line), never on time. No sleeps, polling
+  loops, `Instant::now` or `.elapsed()` in test code.
 - Timers under test use paused Tokio time (`start_paused = true`) or injected
   intervals, not the wall clock.
 - Each test owns its state: port 0 (a process-harness server reserves a port

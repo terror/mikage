@@ -16,14 +16,6 @@ impl Server {
   const PORTS: u16 = 12000;
 
   #[track_caller]
-  pub(crate) fn assert_show(&self, thread: &str, transcript: &str) {
-    assert_eq!(
-      self.show(thread, transcript.lines().last().unwrap()),
-      format!("foo\n{}\n\n{transcript}", self.worktree(thread).display()),
-    );
-  }
-
-  #[track_caller]
   pub(crate) fn cap(&mut self, blocks: u32) {
     let mut command = Command::new("sh");
 
@@ -72,6 +64,11 @@ impl Server {
         .unwrap()
         .success()
     );
+  }
+
+  #[track_caller]
+  pub(crate) fn last_run(&self, thread: ThreadId) -> RunId {
+    self.until(|state| state.last_run(thread).map(|(id, _)| id))
   }
 
   #[track_caller]
@@ -175,11 +172,6 @@ impl Server {
       repository,
       watcher,
     }
-  }
-
-  #[track_caller]
-  pub(crate) fn new_thread(&self, title: &str) -> String {
-    self.thread(&["new", title]).trim().to_owned()
   }
 
   #[track_caller]
@@ -293,25 +285,6 @@ impl Server {
   }
 
   #[track_caller]
-  pub(crate) fn show(&self, thread: &str, last: &str) -> String {
-    let start = Instant::now();
-
-    let suffix = format!("{last}\n");
-
-    loop {
-      let show = self.thread(&["show", thread]);
-
-      if show.ends_with(&suffix) {
-        return show;
-      }
-
-      assert!(start.elapsed() < Duration::from_secs(5), "{show}");
-
-      std::thread::sleep(Duration::from_millis(10));
-    }
-  }
-
-  #[track_caller]
   pub(crate) fn shows(&self, thread: ThreadId, title: &str, transcript: &str) {
     self
       .cli("thread")
@@ -322,11 +295,6 @@ impl Server {
         self.worktree(thread).display(),
       ))
       .success();
-  }
-
-  #[track_caller]
-  pub(crate) fn thread(&self, args: &[&str]) -> String {
-    self.cli("thread").args(args).read()
   }
 
   #[track_caller]
