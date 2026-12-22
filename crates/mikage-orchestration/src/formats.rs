@@ -642,6 +642,14 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       thread,
     },
     Event::RunCancelled { id: id(11) },
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: id(12),
+      origin: Origin::Harness,
+      prompt: String::new(),
+      steer: false,
+      thread,
+    },
     Event::AutomationDeleted { id: id(2) },
   ]);
 

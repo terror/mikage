@@ -46,7 +46,11 @@ impl Show {
     println!("{}\n{}", thread.title, thread.worktree);
 
     for (_, run) in remote.state.conversation(self.thread) {
-      println!("\n> {}", run.prompt);
+      if run.origin == Origin::Harness {
+        println!();
+      } else {
+        println!("\n> {}", run.prompt);
+      }
 
       for attachment in &run.attachments {
         println!("+ {attachment}");

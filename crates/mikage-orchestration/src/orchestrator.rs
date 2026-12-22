@@ -2557,6 +2557,7 @@ impl Orchestrator {
       .state
       .borrow()
       .runs_of(id)
+      .filter(|(_, run)| run.origin != Origin::Harness)
       .map(|(_, run)| format!("USER: {}", run.prompt))
       .collect::<Vec<String>>()
       .join("\n\n")
@@ -3519,13 +3520,13 @@ impl Orchestrator {
   ) -> Result {
     let live = self.session(session)?;
 
-    let handoff = self.0.sessions.take_handoff(session);
-
     self.append(Event::RunStarted {
       id: run,
       prompt: text.into(),
       session,
     })?;
+
+    let handoff = self.0.sessions.take_handoff(session);
 
     if live
       .start_turn(TurnInput {
@@ -3721,69 +3722,78 @@ impl Orchestrator {
     thread: ThreadId,
     harness: &HarnessName,
   ) -> Vec<Event> {
-    self.idle(thread).await;
+    let run = loop {
+      self.idle(thread).await;
 
-    let first = {
-      let state = self.0.state.borrow();
+      let first = {
+        let state = self.0.state.borrow();
 
-      if state
-        .threads()
-        .get(&thread)
-        .is_some_and(|thread| thread.paused)
-      {
-        return Vec::new();
-      }
+        if state
+          .threads()
+          .get(&thread)
+          .is_some_and(|thread| thread.paused)
+        {
+          return Vec::new();
+        }
 
-      let Some(first) = state.queue(thread).first().map(|(id, _)| *id) else {
+        let Some(first) = state.queue(thread).first().map(|(id, _)| *id) else {
+          return Vec::new();
+        };
+
+        first
+      };
+
+      let session = match self.live(thread) {
+        Some(session) => Ok(session),
+        None => match self
+          .start_session_until(thread, harness, self.withdrawn(first))
+          .await
+        {
+          Err(Error::SessionAbandoned { .. }) => return Vec::new(),
+          session => session,
+        },
+      };
+
+      let Some((run, prompt, attachments)) = self
+        .0
+        .state
+        .borrow()
+        .queue(thread)
+        .first()
+        .map(|(id, run)| (*id, run.prompt.clone(), run.attachments.clone()))
+      else {
         return Vec::new();
       };
 
-      first
-    };
+      let started = match session {
+        Ok(session) => {
+          if let Err(error) = self.checkpoint(thread, run).await {
+            eprintln!(
+              "error: failed to checkpoint run `{run}`: {}",
+              ErrorChain(&error)
+            );
+          }
 
-    let session = match self.live(thread) {
-      Some(session) => Ok(session),
-      None => match self
-        .start_session_until(thread, harness, self.withdrawn(first))
-        .await
-      {
-        Err(Error::SessionAbandoned { .. }) => return Vec::new(),
-        session => session,
-      },
-    };
-
-    let Some((run, prompt, attachments)) = self
-      .0
-      .state
-      .borrow()
-      .queue(thread)
-      .first()
-      .map(|(id, run)| (*id, run.prompt.clone(), run.attachments.clone()))
-    else {
-      return Vec::new();
-    };
-
-    let started = match session {
-      Ok(session) => {
-        if let Err(error) = self.checkpoint(thread, run).await {
-          eprintln!(
-            "error: failed to checkpoint run `{run}`: {}",
-            ErrorChain(&error)
-          );
+          self.start(session, run, &prompt, attachments)
         }
+        Err(error) => Err(error),
+      };
 
-        self.start(session, run, &prompt, attachments)
+      match started {
+        Ok(()) => break run,
+        Err(Error::State {
+          source: StateError::SessionBusy { .. },
+          ..
+        }) => {}
+        Err(error) => {
+          return vec![Event::RunFailed {
+            id: run,
+            message: ErrorChain(&error).to_string(),
+            transcript: Transcript::default(),
+          }];
+        }
       }
-      Err(error) => Err(error),
     };
-
-    if let Err(error) = started {
-      return vec![Event::RunFailed {
-        id: run,
-        message: ErrorChain(&error).to_string(),
-        transcript: Transcript::default(),
-      }];
-    }
 
     self
       .0
@@ -4092,6 +4102,7 @@ impl Orchestrator {
 
           self.record(&Self::finished(run, outcome));
         }
+        ProviderEvent::TurnStarted { run } => self.wake(id, run),
         ProviderEvent::TurnSteered { next, outcome, run } => {
           self.end_turn(id, run).await;
 
@@ -4481,6 +4492,51 @@ impl Orchestrator {
       run.state == RunState::Queued
         && run.origin == Origin::Automation { automation: id }
     })
+  }
+
+  fn wake(&self, session: SessionId, run: RunId) {
+    let events = {
+      let state = self.0.state.borrow();
+
+      let Some(thread) =
+        state.sessions().get(&session).map(|session| session.thread)
+      else {
+        return;
+      };
+
+      let checkpoint = state
+        .runs_of(thread)
+        .rfind(|(_, run)| !run.rewound && !run.state.is_active())
+        .and_then(|(_, run)| run.end.clone())
+        .map(|checkpoint| Event::RunCheckpointed {
+          checkpoint,
+          id: run,
+        });
+
+      [Event::RunQueued {
+        attachments: Vec::new(),
+        id: run,
+        origin: Origin::Harness,
+        prompt: String::new(),
+        steer: false,
+        thread,
+      }]
+      .into_iter()
+      .chain(checkpoint)
+      .chain([Event::RunStarted {
+        id: run,
+        prompt: String::new(),
+        session,
+      }])
+      .collect()
+    };
+
+    if let Err(error) = self.commit(Commit {
+      events,
+      ..Commit::default()
+    }) {
+      eprintln!("error: failed to start run `{run}`: {}", ErrorChain(&error));
+    }
   }
 
   async fn withdrawn(&self, run: RunId) {
@@ -10453,6 +10509,115 @@ mod tests {
     assert!(task.acknowledged);
 
     assert_eq!(task.wake, None);
+  }
+
+  #[tokio::test]
+  async fn wake() {
+    async fn woken(fixture: &Fixture, thread: ThreadId) -> RunId {
+      let before = fixture
+        .wait(|state| state.running(thread).is_none())
+        .await
+        .last_run(thread)
+        .unwrap()
+        .0;
+
+      fixture
+        .orchestrator
+        .configure(thread, "foo".into(), "baz".into())
+        .await
+        .unwrap();
+
+      fixture
+        .wait(|state| state.last_run(thread).unwrap().0 != before)
+        .await
+        .last_run(thread)
+        .unwrap()
+        .0
+    }
+
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let (thread, first) = delegation(&fixture, "foo", "wake").await;
+
+    let run = woken(&fixture, thread).await;
+
+    let state = fixture
+      .wait(|state| state.runs()[&run].state != RunState::Running)
+      .await;
+
+    let actual = state.runs()[&run].clone();
+
+    assert_eq!(
+      actual,
+      Run {
+        changes: vec![FileChange {
+          additions: 1,
+          deletions: 0,
+          path: "foo".into(),
+        }],
+        checkpoint: state.runs()[&first].end.clone(),
+        end: actual.end.clone(),
+        origin: Origin::Harness,
+        session: state.runs()[&first].session,
+        state: RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
+        transcript: vec![
+          Item::ToolCall {
+            detail: ToolDetail {
+              kind: ToolKind::Read,
+              ..ToolDetail::default()
+            },
+            id: "foo".into(),
+            status: ToolCallStatus::Completed,
+            title: "Read foo".into(),
+          },
+          Item::Message {
+            text: "woken".into(),
+          },
+        ]
+        .into(),
+        ..Run::queued(thread, String::new())
+      },
+    );
+
+    let send = async |prompt: &str| {
+      orchestrator
+        .send(
+          CommandId::generate(),
+          thread,
+          "foo".parse().unwrap(),
+          prompt.into(),
+          Vec::new(),
+          false,
+        )
+        .await
+        .unwrap()
+    };
+
+    let hold = send("wake hold").await;
+
+    fixture
+      .wait(|state| !state.runs()[&hold].state.is_active())
+      .await;
+
+    let run = woken(&fixture, thread).await;
+
+    let next = send("foo").await;
+
+    orchestrator.cancel(run).await.unwrap();
+
+    let state = fixture
+      .wait(|state| !state.runs()[&next].state.is_active())
+      .await;
+
+    assert_eq!(
+      [run, next].map(|run| state.runs()[&run].state.clone()),
+      [StopReason::Cancelled, StopReason::EndTurn]
+        .map(|stop_reason| RunState::Completed { stop_reason }),
+    );
   }
 
   #[tokio::test]

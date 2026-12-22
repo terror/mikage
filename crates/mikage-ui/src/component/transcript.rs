@@ -847,6 +847,7 @@ fn run(s: &State, theme: &Theme, id: RunId, run: &Run, now: i64) -> El {
       &run.prompt,
       now,
     ),
+    Origin::Harness => col(),
     Origin::Task { task } => match s.model.tasks().get(&task) {
       Some(task) if task.parent == run.thread => {
         task::result(s, theme, id, task, now)
@@ -1062,7 +1063,10 @@ pub(crate) fn sites(s: &State, thread: ThreadId) -> Vec<Site> {
   for (id, run) in runs(s, thread) {
     let task = match run.origin {
       Origin::Task { task } => s.model.tasks().get(&task),
-      Origin::Agent { .. } | Origin::Automation { .. } | Origin::User => None,
+      Origin::Agent { .. }
+      | Origin::Automation { .. }
+      | Origin::Harness
+      | Origin::User => None,
     };
 
     if let Some(task) = task.filter(|task| task.parent == run.thread) {

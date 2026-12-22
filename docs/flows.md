@@ -84,6 +84,7 @@ word of the prompt picks what it does:
 | --- | --- |
 | anything else | message `bar`, `end_turn` |
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
+| `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: a late update for tool call `bar`, a notice without a message id, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
 | `hang` | starts `sleep 60` in the background, message `hang PID CHILD` with both process ids, then waits for the child without reading its input |
 | `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
 | `late` | message `late`, then on `session/cancel` asks permission `bar`; ends `cancelled` once declined |
@@ -118,7 +119,8 @@ command lists, `set_model`, `abort` (settling aborted), `clear_queue` and
 `get_last_assistant_text` (the last text it streamed). A `prompt` of `ask`
 opens a `confirm` dialog; `error` and `length` end the assistant message
 with that stop reason (`error` with the message `bar`) and settle; `model`
-streams the current model id and settles; `usage` streams `bar`, ends the
+streams the current model id and settles; `wake` streams `bar`, settles,
+then starts again unprompted, streams `woken` and settles; `usage` streams `bar`, ends the
 assistant message with the current model and usage of 2 input, 4 output,
 8 cache read, 16 cache write and 1 reasoning tokens costing 0.5, and
 settles; a `prompt` or `steer` of
@@ -1638,6 +1640,46 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::submit` (⌘Enter sends with `interrupt`)
 - `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo runs the steer
   next)
+
+**`run.wake`** Record work an agent starts without a prompt.
+
+Behaviour:
+
+- When background work finishes or a scheduled wake-up fires, Claude Code and Pi
+  carry on by themselves after their turn has ended. mikage records that as a
+  run of its own, with origin `harness` and an empty prompt, queued,
+  checkpointed and started in one commit. From then on it is an ordinary run:
+  it streams, asks for approval, records usage, is unread when it ends, and can
+  be stopped, steered or rewound.
+- Its `checkpoint` is the `end` of the thread's previous run, so its changes
+  include what a background command wrote since then.
+- Claude Code: with no prompt being answered, a thought, a new tool call, a
+  message with a message id or a permission request starts the run, and the
+  `usage_update` that carries the session's cost ends it and names its model.
+  Late tool call updates and notices, which have no message id, do not start
+  one. Other ACP agents, whose `initialize` answer has no `claudeCode`
+  metadata, never start one: their output between turns is dropped.
+- Pi: `agent_start` with no turn running starts the run and `agent_settled`
+  ends it.
+- Prompts sent meanwhile wait for the run, or steer it, as for any run. A
+  prompt about to start when the agent wakes stays queued and runs next.
+- Stopping it sends Claude Code `session/cancel`, and the run completes with
+  stop reason `cancelled` when Claude Code reports the end. If that never comes,
+  stopping it again ends it at once.
+- The run has no prompt, so handoffs and pull request descriptions leave the
+  prompt out.
+
+Verify: ask Claude Code to run `sleep 10` in the background, end its turn, and
+write a file when the command finishes; `t show --json $THREAD` then lists a
+second run with origin `harness` and the file in `changes`.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::wake` (the recorded run, a
+  prompt that waits for one, cancelling)
+- `crates/mikage-provider-acp/src/acp.rs::unprompted` (start, end, cost, stop, a
+  missing end)
+- `crates/mikage-provider-pi/src/pi.rs::unprompted`
 
 **`run.stream`** Stream agent output into the transcript.
 

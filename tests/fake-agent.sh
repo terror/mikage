@@ -49,7 +49,7 @@ fi
 
 current=foo
 cwd=
-initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}'
+initialize='{"protocolVersion":1,"agentCapabilities":{"_meta":{"claudeCode":{}},"mcpCapabilities":{"http":true}}}'
 late=
 if [ -n "${FAKE_AGENT_AUTH:-}" ]; then
   initialize='{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true},"auth":{"status":{}}},"authMethods":[{"id":"foo","name":"Foo","description":"bar"},{"type":"terminal","id":"baz","name":"Baz","args":["login"]}]}'
@@ -60,6 +60,7 @@ session="foo-$$"
 stuck=
 token=
 url=
+wake=
 
 send() {
   printf '%s\n' "$1"
@@ -111,6 +112,22 @@ mcp() {
       "$url"
   )
   chunk "$(printf '%s\n' "$response" | sed -nE 's/.*"text":"(([^"\\]|\\.)*)".*/\1/p')"
+}
+
+settle() {
+  wake=
+  update '{"sessionUpdate":"usage_update","used":53000,"size":200000,"cost":{"amount":0.5,"currency":"USD"},"_meta":{"_claude/model":"foo"}}'
+}
+
+woken() {
+  update '{"sessionUpdate":"tool_call_update","toolCallId":"bar","status":"completed"}'
+  chunk notice
+  printf 'bar\n' > "$cwd/foo"
+  update '{"sessionUpdate":"tool_call","toolCallId":"foo","title":"Read foo","kind":"read","status":"completed"}'
+  if [ "$wake" = once ]; then
+    update '{"sessionUpdate":"agent_message_chunk","messageId":"foo","content":{"type":"text","text":"woken"}}'
+    settle
+  fi
 }
 
 start() {
@@ -212,6 +229,11 @@ start() {
     wait)
       chunk wait
       ;;
+    wake)
+      wake=${argument:-once}
+      chunk bar
+      finish end_turn
+      ;;
     *)
       chunk bar
       finish end_turn
@@ -245,6 +267,9 @@ while IFS= read -r line; do
       if [ -n "$late" ]; then
         late=
         permission
+      elif [ "$wake" = hold ]; then
+        chunk stopped
+        settle
       elif [ -z "$stuck" ]; then
         finish cancelled
       fi
@@ -283,6 +308,9 @@ while IFS= read -r line; do
       else
         current=$value
         reply "$id" "{\"configOptions\":$(options "$current")}"
+        if [ -n "$wake" ]; then
+          woken
+        fi
       fi
       ;;
     session/set_mode)

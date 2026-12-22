@@ -14,6 +14,8 @@ pub(crate) struct Pump {
   pub(crate) modes: Modes,
   pub(crate) pending: Option<(RunId, PromptFuture)>,
   pub(crate) permissions: Permissions,
+  pub(crate) unprompted: bool,
+  pub(crate) woken: Option<RunId>,
 }
 
 impl Pump {
@@ -28,10 +30,34 @@ impl Pump {
 
     let answer = result.as_ref().ok();
 
-    let model = answer.and_then(Answer::model);
+    self.charge(
+      run,
+      answer.and_then(Answer::model),
+      answer.and_then(Answer::tokens).unwrap_or_default(),
+    );
 
-    let tokens = answer.and_then(Answer::tokens);
+    let outcome = match result {
+      Ok(answer) => TurnOutcome::Completed {
+        stop_reason: answer.stop_reason.normalize(),
+      },
+      Err(error) => TurnOutcome::Failed {
+        message: error.to_string(),
+      },
+    };
 
+    self.end_turn(run, outcome);
+  }
+
+  fn begins(update: &v1::SessionUpdate) -> bool {
+    match update {
+      v1::SessionUpdate::AgentMessageChunk(chunk) => chunk.message_id.is_some(),
+      v1::SessionUpdate::AgentThoughtChunk(_)
+      | v1::SessionUpdate::ToolCall(_) => true,
+      _ => false,
+    }
+  }
+
+  fn charge(&mut self, run: RunId, model: Option<String>, tokens: Tokens) {
     let cost = self.cost.take().map(|cost| {
       let spent = match self.billed.replace(cost.clone()) {
         Some(billed)
@@ -53,23 +79,12 @@ impl Pump {
       context: self.context.take(),
       cost,
       model,
-      tokens: tokens.unwrap_or_default(),
+      tokens,
     };
 
     if usage != Usage::default() {
       self.events.send(ProviderEvent::Used { run, usage }).ok();
     }
-
-    let outcome = match result {
-      Ok(answer) => TurnOutcome::Completed {
-        stop_reason: answer.stop_reason.normalize(),
-      },
-      Err(error) => TurnOutcome::Failed {
-        message: error.to_string(),
-      },
-    };
-
-    self.end_turn(run, outcome);
   }
 
   async fn closed(&mut self) {
@@ -88,6 +103,10 @@ impl Pump {
     }
   }
 
+  fn current(&self) -> Option<RunId> {
+    self.pending.as_ref().map(|(run, _)| *run).or(self.woken)
+  }
+
   fn end_turn(&self, run: RunId, outcome: TurnOutcome) {
     self
       .events
@@ -96,7 +115,7 @@ impl Pump {
   }
 
   async fn finish(mut self) {
-    if let Some((run, _)) = self.pending.take() {
+    if let Some(run) = self.current() {
       self.end_turn(run, TurnOutcome::session_ended());
     }
 
@@ -106,9 +125,14 @@ impl Pump {
   }
 
   fn interrupt(&mut self, run: RunId) {
-    self.interrupted = Some(run);
+    let repeated = self.interrupted.replace(run) == Some(run);
 
     if !self.interrupting() {
+      return;
+    }
+
+    if repeated && self.woken.take().is_some() {
+      self.end_turn(run, TurnOutcome::cancelled());
       return;
     }
 
@@ -132,17 +156,18 @@ impl Pump {
 
   fn interrupting(&self) -> bool {
     self
-      .pending
-      .as_ref()
-      .is_some_and(|(run, _)| self.interrupted == Some(*run))
+      .current()
+      .is_some_and(|run| self.interrupted == Some(run))
   }
 
-  fn permission(&self, permission: Permission) {
+  fn permission(&mut self, permission: Permission) {
     if self.interrupting() {
       tokio::spawn(permission.respond(v1::RequestPermissionOutcome::Cancelled));
 
       return;
     }
+
+    self.wake();
 
     let request = ApprovalId::generate();
 
@@ -195,7 +220,7 @@ impl Pump {
         result = Self::answer(&mut self.pending),
           if self.pending.is_some() => self.answered(result),
         Some(run) = self.controls.interrupts.recv() => self.interrupt(run),
-        turn = self.controls.turns.recv(), if self.pending.is_none() => {
+        turn = self.controls.turns.recv(), if self.current().is_none() => {
           let Some(turn) = turn else {
             break;
           };
@@ -207,6 +232,25 @@ impl Pump {
     }
 
     self.finish().await;
+  }
+
+  fn settled(&mut self, model: Option<String>) {
+    let stopped = self.interrupting();
+
+    let Some(run) = self.woken.take() else {
+      return;
+    };
+
+    self.charge(run, model, Tokens::default());
+
+    self.end_turn(
+      run,
+      if stopped {
+        TurnOutcome::cancelled()
+      } else {
+        TurnOutcome::ended()
+      },
+    );
   }
 
   fn turn(&mut self, turn: TurnInput) {
@@ -255,6 +299,10 @@ impl Pump {
   }
 
   fn update(&mut self, notification: v1::SessionNotification) {
+    if Self::begins(&notification.update) {
+      self.wake();
+    }
+
     let event = match notification.update {
       v1::SessionUpdate::AvailableCommandsUpdate(update) => {
         Some(ProviderEvent::Commands {
@@ -286,18 +334,36 @@ impl Pump {
             amount: cost.amount,
             currency: cost.currency,
           });
+
+          let model = update.meta.and_then(|meta| {
+            Some(meta.get("_claude/model")?.as_str()?.to_owned())
+          });
+
+          self.settled(model);
         }
 
         None
       }
       update => update
         .normalize()
-        .zip(self.pending.as_ref().map(|(run, _)| *run))
+        .zip(self.current())
         .map(|(event, run)| ProviderEvent::ItemDelta { event, run }),
     };
 
     if let Some(event) = event {
       self.events.send(event).ok();
     }
+  }
+
+  fn wake(&mut self) {
+    if !self.unprompted || self.current().is_some() {
+      return;
+    }
+
+    let run = RunId::generate();
+
+    self.woken = Some(run);
+
+    self.events.send(ProviderEvent::TurnStarted { run }).ok();
   }
 }

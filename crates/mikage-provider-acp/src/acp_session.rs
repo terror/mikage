@@ -31,6 +31,7 @@ impl AcpSession {
     acp: v1::SessionId,
     instructions: Option<String>,
     modes: Option<v1::SessionModeState>,
+    unprompted: bool,
   ) -> Self {
     let permissions = Permissions::default();
 
@@ -55,6 +56,8 @@ impl AcpSession {
         modes: modes.clone(),
         pending: None,
         permissions: permissions.clone(),
+        unprompted,
+        woken: None,
       }
       .run()
     });
@@ -200,6 +203,7 @@ mod tests {
       v1::SessionId::new("foo"),
       None,
       None,
+      false,
     );
 
     let run = RunId::generate();

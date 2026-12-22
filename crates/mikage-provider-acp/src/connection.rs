@@ -5,5 +5,6 @@ pub struct Connection {
   pub auth: Vec<AuthMethod>,
   pub capabilities: Capabilities,
   pub status: bool,
+  pub unprompted: bool,
   pub version: Option<String>,
 }
