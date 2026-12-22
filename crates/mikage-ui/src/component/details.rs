@@ -1,5 +1,7 @@
 use super::*;
 
+const FULL: f64 = 90.0;
+
 pub(crate) const WIDTH: f32 = 280.0;
 
 fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
@@ -378,55 +380,159 @@ pub(crate) fn details(s: &State, theme: &Theme, thread: &Thread) -> El {
   col()
     .key("details")
     .w(WIDTH)
-    .padding(space::SPACE_2)
-    .radius(radius::XL)
-    .fill(p.surface_float.alpha(0.84))
-    .box_shadow(shadow::well(p.line_strong))
-    .child(workspace)
-    .children(editor)
+    .h_full()
+    .min_h(0.0)
+    .fill(p.bg_sidebar)
     .child(
-      el()
+      row()
         .w_full()
-        .py(space::SPACE_2)
-        .px(space::SPACE_1)
-        .child(hairline(p.line)),
+        .h(header::HEIGHT)
+        .pl(space::SPACE_2 + space::SPACE_2_5)
+        .pr(space::SPACE_3)
+        .center_y()
+        .window_drag()
+        .child(
+          text("Details")
+            .font(typography::UI_STRONG)
+            .color(p.ink_secondary)
+            .grow(1.0),
+        )
+        .child(header::toggles(s, theme, false)),
     )
-    .children(branch)
-    .children(commit)
-    .child(changes)
-    .children(usage(s, theme, thread))
-}
-
-fn divider(theme: &Theme) -> El {
-  el()
-    .w_full()
-    .py(space::SPACE_2)
-    .px(space::SPACE_1)
-    .child(hairline(theme.palette.line))
-}
-
-fn meter(theme: &Theme, key: String, label: String, value: String) -> El {
-  let p = theme.palette;
-
-  row()
-    .key(key)
-    .w_full()
-    .gap(space::SPACE_2)
-    .center_y()
     .child(
-      text(label)
-        .font(typography::UI)
-        .color(p.ink_secondary)
-        .truncate_fade()
+      col()
+        .key("details-rows")
+        .w_full()
         .grow(1.0)
         .shrink()
-        .min_w(0.0),
+        .min_h(0.0)
+        .padding(space::SPACE_2)
+        .child(section(theme, "Workspace"))
+        .child(workspace)
+        .children(editor)
+        .child(section(theme, "Git").mt(space::SPACE_3))
+        .children(branch)
+        .child(changes)
+        .children(commit)
+        .scroll(ScrollSpec::default()),
     )
+    .children(s.machine.as_ref().map(|data| machine(theme, data)))
+}
+
+#[expect(clippy::cast_precision_loss)]
+fn gibibytes(bytes: u64) -> String {
+  format!("{:.1} GB", bytes as f64 / f64::from(1 << 30))
+}
+
+fn machine(theme: &Theme, machine: &Machine) -> El {
+  let p = theme.palette;
+
+  let Machine {
+    cores,
+    cpu,
+    disk,
+    host,
+    memory,
+  } = machine;
+
+  let tone = |capacity: &Capacity| {
+    if capacity.percent() >= FULL {
+      p.danger
+    } else {
+      p.ink
+    }
+  };
+
+  col()
+    .key("details-machine")
+    .w_full()
+    .child(hairline(p.line))
     .child(
-      text(value)
-        .font(typography::UI_STRONG.features("'tnum' 1"))
-        .color(p.ink),
+      col()
+        .w_full()
+        .px(space::SPACE_2 + space::SPACE_2_5)
+        .py(space::SPACE_4)
+        .gap(space::SPACE_3)
+        .child(
+          row()
+            .gap(space::SPACE_2_5)
+            .center_y()
+            .child(icon(&glyph::MONITOR, 16.0).color(p.ink_secondary))
+            .child(
+              text(host.clone())
+                .font(typography::UI_STRONG)
+                .color(p.ink.alpha(0.8))
+                .truncate_fade()
+                .shrink()
+                .min_w(0.0),
+            ),
+        )
+        .child(meter(
+          theme,
+          "CPU",
+          format!("{cpu:.0}%"),
+          &format!("{cores} cores"),
+          f64::from(*cpu),
+          p.ink,
+        ))
+        .child(meter(
+          theme,
+          "Memory",
+          gibibytes(memory.used),
+          &gibibytes(memory.total),
+          memory.percent(),
+          tone(memory),
+        ))
+        .child(meter(
+          theme,
+          "Disk",
+          Bytes(disk.used).to_string(),
+          &Bytes(disk.total).to_string(),
+          disk.percent(),
+          tone(disk),
+        )),
     )
+}
+
+fn meter(
+  theme: &Theme,
+  label: &str,
+  used: String,
+  total: &str,
+  percent: f64,
+  tone: Color,
+) -> El {
+  let p = theme.palette;
+
+  let digits = "'tnum' 1";
+
+  col()
+    .key(format!("details-{}", label.to_lowercase()))
+    .w_full()
+    .gap(space::SPACE_1_5)
+    .child(
+      row()
+        .w_full()
+        .gap(space::SPACE_1)
+        .center_y()
+        .child(
+          text(label.to_owned())
+            .font(typography::UI)
+            .color(p.ink_secondary)
+            .grow(1.0),
+        )
+        .child(
+          text(used)
+            .font(typography::UI_STRONG.features(digits))
+            .color(tone),
+        )
+        .child(
+          text(format!("of {total}"))
+            .font(typography::UI.features(digits))
+            .color(p.ink_tertiary),
+        ),
+    )
+    .child(limits::bar(theme, percent, None, tone, 3.0))
 }
 
 fn phase_label(phase: CommitPhase) -> &'static str {
@@ -439,111 +545,10 @@ fn phase_label(phase: CommitPhase) -> &'static str {
   }
 }
 
-fn usage(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
-  let p = theme.palette;
-
-  let now = unix_ms();
-
-  let context = s
-    .thread()
-    .and_then(|id| s.model.context(id))
-    .map(|context| {
-      #[expect(clippy::cast_precision_loss)]
-      let used = context.used as f64 / context.size.max(1) as f64 * 100.0;
-
-      col()
-        .key("details-context")
-        .w_full()
-        .px(space::SPACE_2_5)
-        .py(space::SPACE_1)
-        .help(format!(
-          "Context: {}% used\n{} of {} tokens",
-          limits::whole(used),
-          usage::compact(context.used),
-          usage::compact(context.size),
-        ))
-        .child(meter(
-          theme,
-          "details-context-value".into(),
-          "Context".into(),
-          format!(
-            "{} / {}",
-            usage::compact(context.used),
-            usage::compact(context.size),
-          ),
-        ))
-        .child(limits::bar(
-          theme,
-          used,
-          None,
-          if used >= 90.0 { p.danger } else { p.ink },
-          3.0,
-        ))
-    });
-
-  let quota = thread
-    .harness
-    .as_ref()
-    .and_then(|harness| Some((harness, s.model.quotas().get(harness)?)))
-    .map(|(harness, entry)| {
-      let meters = entry
-        .quota
-        .pools
-        .iter()
-        .flat_map(|pool| &pool.meters)
-        .filter(|meter| meter.used.is_some())
-        .map(|quota| {
-          let limit = Limit::new(quota, now);
-
-          let label = limits::label(quota);
-
-          col()
-            .w_full()
-            .help(limits::help(&label, limit, quota))
-            .child(meter(
-              theme,
-              format!("details-limit-{}", quota.id),
-              label,
-              limit.left.map_or_else(String::new, |left| {
-                format!("{}% left", limits::whole(left))
-              }),
-            ))
-            .child(limits::gauge(theme, limit, 3.0))
-        });
-
-      col()
-        .key("details-limits")
-        .w_full()
-        .px(space::SPACE_2_5)
-        .py(space::SPACE_1_5)
-        .gap(space::SPACE_1_5)
-        .radius(radius::MD)
-        .hover_fill(p.fill_hover)
-        .hover_motion(Anim::INSTANT, Anim::INSTANT)
-        .on_press(|s: &mut State| {
-          s.modal = Some(Modal::Usage(UsageView::default()));
-        })
-        .child(
-          row()
-            .gap(space::SPACE_2)
-            .center_y()
-            .child(brand::mark(theme, harness, 14.0))
-            .child(
-              text(s.label(harness))
-                .font(typography::UI_STRONG)
-                .color(p.ink.alpha(0.8)),
-            ),
-        )
-        .children(meters)
-    });
-
-  if context.is_none() && quota.is_none() {
-    return Vec::new();
-  }
-
-  [divider(theme)]
-    .into_iter()
-    .chain(quota)
-    .chain(context)
-    .collect()
+fn section(theme: &Theme, label: &str) -> El {
+  row().h(28.0).px(space::SPACE_2_5).center_y().child(
+    text(label.to_owned())
+      .font(typography::LABEL)
+      .color(theme.palette.ink_tertiary),
+  )
 }

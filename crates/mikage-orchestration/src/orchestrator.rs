@@ -10,6 +10,7 @@ struct Inner {
   driver: Box<dyn Driver>,
   gh: Mutex<Utf8PathBuf>,
   harnesses: Harnesses,
+  monitor: Monitor,
   notices: broadcast::Sender<Notice>,
   notify: Notify,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
@@ -1456,6 +1457,9 @@ impl Orchestrator {
       Command::Harnesses => Ok(Response::Harnesses {
         harnesses: self.0.harnesses.builtins(),
       }),
+      Command::Machine => Ok(Response::Machine {
+        machine: self.0.monitor.sample(&self.0.data).await?,
+      }),
       Command::Message {
         from,
         interrupt,
@@ -2277,6 +2281,7 @@ impl Orchestrator {
       driver: Box::new(driver),
       gh: Mutex::new("gh".into()),
       harnesses,
+      monitor: Monitor::default(),
       notices: notices.clone(),
       notify: Notify::new(),
       rewinding: Mutex::default(),
@@ -5015,6 +5020,26 @@ mod tests {
       std::fs::read_to_string(fixture.data.join("secrets.json")).unwrap(),
       "{}",
     );
+  }
+
+  #[tokio::test]
+  async fn machine() {
+    let fixture = Fixture::default();
+
+    let Response::Machine { machine } = fixture
+      .orchestrator
+      .execute(None, Command::Machine)
+      .await
+      .unwrap()
+    else {
+      panic!("unexpected response");
+    };
+
+    assert!(machine.cores > 0);
+    assert!((0.0..=100.0).contains(&machine.cpu));
+    assert!((1..=machine.disk.total).contains(&machine.disk.used));
+    assert!((1..=machine.memory.total).contains(&machine.memory.used));
+    assert_ne!(machine.host, "");
   }
 
   #[tokio::test]

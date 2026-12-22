@@ -734,6 +734,12 @@ impl Stage {
           self.reply(command, Response::ThreadCreated { thread });
         }
       }
+      Command::Machine => self.reply(
+        command,
+        Response::Machine {
+          machine: script::machine(),
+        },
+      ),
       Command::OpenAutomation { automation } => {
         if let Some(thread) = self.home(automation, now) {
           self.reply(command, Response::AutomationOpened { thread });

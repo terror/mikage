@@ -3,7 +3,7 @@ use {
     clone_path::ClonePath, commit_prompt::CommitPrompt, effect::Effect,
     git_error::GitError, github::GitHub, handoff::Handoff,
     handoff_turn::HandoffTurn, harnesses::Harnesses, live::Live,
-    project_file::ProjectFile, prompt::Prompt,
+    monitor::Monitor, project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
     secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
     snapshot::Snapshot, step_group::StepGroup, stream::Stream,
@@ -15,16 +15,16 @@ use {
   mikage_prompts::Template,
   mikage_protocol::{
     Access, AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind,
-    Automation, AutomationId, AutomationSpec, Capability, Category, Change,
-    CleanupEntry, CleanupId, CleanupOutcome, Command, CommandId, CommitPhase,
-    ConfigOption, DiffOptions, DiffScope, ErrorChain, Event, Exposure,
-    FileChange, FileDiff, HarnessInfo, HarnessName, Item, Keep, Origin, Probe,
-    ProbeStatus, Project, ProjectId, PromptText, Publish, PullRequest, Record,
-    Response, Run, RunId, RunState, Schedule, SessionId, SessionState,
-    SettingKey, SettingValue, Settings, State, StateError, StopReason, Tail,
-    Task, TaskId, TaskOutcome, Thread, ThreadId, ThreadState, Timestamp,
-    ToolContent, ToolDetail, ToolKind, Transcript, Update, Workspace,
-    WorktreeState,
+    Automation, AutomationId, AutomationSpec, Capability, Capacity, Category,
+    Change, CleanupEntry, CleanupId, CleanupOutcome, Command, CommandId,
+    CommitPhase, ConfigOption, DiffOptions, DiffScope, ErrorChain, Event,
+    Exposure, FileChange, FileDiff, HarnessInfo, HarnessName, Item, Keep,
+    Machine, Origin, Probe, ProbeStatus, Project, ProjectId, PromptText,
+    Publish, PullRequest, Record, Response, Run, RunId, RunState, Schedule,
+    SessionId, SessionState, SettingKey, SettingValue, Settings, State,
+    StateError, StopReason, Tail, Task, TaskId, TaskOutcome, Thread, ThreadId,
+    ThreadState, Timestamp, ToolContent, ToolDetail, ToolKind, Transcript,
+    Update, Workspace, WorktreeState,
   },
   mikage_provider::{
     Driver, DriverKind, Generation, Harness, Instructions, Mcp, OpenSession,
@@ -50,6 +50,7 @@ use {
     time::Duration,
   },
   strum::VariantNames,
+  sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System},
   tokio::{
     sync::{Notify, broadcast, mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
@@ -80,6 +81,7 @@ mod handoff;
 mod handoff_turn;
 mod harnesses;
 mod live;
+mod monitor;
 mod notice;
 mod orchestrator;
 mod project_file;

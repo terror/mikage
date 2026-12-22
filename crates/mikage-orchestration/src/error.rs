@@ -56,6 +56,12 @@ pub enum Error {
     max: usize,
     thread: ThreadId,
   },
+  #[snafu(display("failed to read disk usage of `{path}`"))]
+  Disk {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("no enabled harness can generate text"))]
   GeneratorMissing { backtrace: Option<Backtrace> },
   #[snafu(display("failed to invoke `gh {command}`"))]
@@ -146,6 +152,11 @@ pub enum Error {
   HarnessNotFound {
     backtrace: Option<Backtrace>,
     name: HarnessName,
+  },
+  #[snafu(display("failed to read machine usage"))]
+  Machine {
+    backtrace: Option<Backtrace>,
+    source: sysinfo::Error,
   },
   #[snafu(display("no common commit between `{base}` and HEAD"))]
   MergeBaseNotFound {

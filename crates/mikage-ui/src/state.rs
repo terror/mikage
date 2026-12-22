@@ -46,6 +46,7 @@ pub(crate) struct State {
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) instance: Option<Instance>,
   pub(crate) launched: i64,
+  pub(crate) machine: Option<Machine>,
   pub(crate) modal: Option<Modal>,
   pub(crate) mode: Mode,
   pub(crate) model: mikage_protocol::State,
@@ -59,6 +60,7 @@ pub(crate) struct State {
   pub(crate) receiver: mpsc::Receiver<Message>,
   pub(crate) renaming: Option<Rename>,
   pub(crate) resizing: Option<Divider>,
+  sampled: Option<i64>,
   pub(crate) scrolled: Live<f32>,
   pub(crate) selection: Selection,
   pub(crate) sender: mpsc::Sender<Message>,
@@ -91,6 +93,10 @@ impl State {
 
   const OLDER: &str = "The mikage server is an older build than this app. \
                        Restart it to connect.";
+
+  const SAMPLE: WakeKey = WakeKey::new(1);
+
+  const SAMPLE_INTERVAL: i64 = 2_000;
 
   const SHOWN: usize = 4;
 
@@ -1668,6 +1674,7 @@ impl State {
       find: None,
       instance: None,
       launched: 0,
+      machine: None,
       modal: None,
       mode: Mode::Live,
       harness: None,
@@ -1683,6 +1690,7 @@ impl State {
       receiver,
       renaming: None,
       resizing: None,
+      sampled: None,
       scrolled: Live::new(0.0),
       settled: Visibility::Hidden,
       selection: Selection::None,
@@ -2042,6 +2050,10 @@ impl State {
       self.list_files(scope);
     }
 
+    if let Some(wait) = self.sample(now) {
+      tx.wake_after_key(Self::SAMPLE, wait);
+    }
+
     for alert in self.alerts.drain(..) {
       alert.post();
     }
@@ -2176,6 +2188,7 @@ impl State {
     match message {
       Message::Connected(remote) => {
         self.connection = Connection::Live(remote);
+        self.sampled = None;
 
         self.drafts.retain(|thread, _| {
           thread.is_none_or(|thread| self.model.threads().contains_key(&thread))
@@ -2200,6 +2213,7 @@ impl State {
       }
       Message::Disconnected => {
         self.connection = Connection::Offline;
+        self.machine = None;
         self.viewing = None;
         self.error = Some(Self::LOST.into());
       }
@@ -2489,6 +2503,10 @@ impl State {
         self.files.insert((project, thread), Some(Vec::new()));
         self.error = Some(error);
       }
+      (Command::Machine, Ok(Response::Machine { machine })) => {
+        self.machine = Some(machine);
+      }
+      (Command::Machine, Err(_)) => self.machine = None,
       (
         Command::Send {
           attachments,
@@ -2759,6 +2777,30 @@ impl State {
 
   pub(crate) fn running(&self, thread: ThreadId) -> Option<RunId> {
     self.model.running(thread).map(|(id, _)| id)
+  }
+
+  fn sample(&mut self, now: i64) -> Option<Duration> {
+    if self.narrow
+      || self.preferences.details == Visibility::Hidden
+      || self.thread().is_none()
+      || self.connection.remote().is_none()
+    {
+      return None;
+    }
+
+    let elapsed = self
+      .sampled
+      .map(|sampled| now - sampled)
+      .filter(|elapsed| (0..Self::SAMPLE_INTERVAL).contains(elapsed));
+
+    if elapsed.is_none() {
+      self.sampled = Some(now);
+      self.run(Command::Machine);
+    }
+
+    let left = Self::SAMPLE_INTERVAL - elapsed.unwrap_or_default();
+
+    Some(Duration::from_millis(left.unsigned_abs()))
   }
 
   pub(crate) fn save_defaults(&mut self) {
@@ -3999,6 +4041,8 @@ pub(crate) mod tests {
 
     scene::slash(&mut state);
 
+    state.preferences.details = Visibility::Hidden;
+
     let names = |state: &State| {
       state.completions().map(|completions| {
         completions
@@ -4255,6 +4299,8 @@ pub(crate) mod tests {
     let mut state = State::new();
 
     scene::demo(&mut state);
+
+    state.preferences.details = Visibility::Hidden;
 
     let requests = recorded(&mut state);
 
@@ -4640,6 +4686,37 @@ pub(crate) mod tests {
       *requests.lock().unwrap(),
       [Request::Command(Command::Rewind { files: true, run })],
     );
+  }
+
+  #[test]
+  fn sample() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    assert_eq!(state.sample(0), None);
+
+    let requests = recorded(&mut state);
+
+    assert_eq!(state.sample(0), Some(Duration::from_millis(2000)));
+    assert_eq!(state.sample(500), Some(Duration::from_millis(1500)));
+    assert_eq!(state.sample(2000), Some(Duration::from_millis(2000)));
+
+    state.preferences.details = Visibility::Hidden;
+
+    assert_eq!(state.sample(4000), None);
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        Request::Command(Command::Machine),
+        Request::Command(Command::Machine),
+      ],
+    );
+
+    state.receive(Message::Disconnected, 0);
+
+    assert_eq!(state.machine, None);
   }
 
   #[test]

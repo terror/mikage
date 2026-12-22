@@ -214,7 +214,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `missing` **$ skills** (common). No skill discovery or `$` trigger.
 - `missing` **: skill expander** (niche). No skills.
 - `missing` **/model** (common). Typing `/model` sends it to the harness as text.
-- `missing` **/usage-limits** (niche). Codex's own `/usage-limits` passes through as a harness command; there is no panel above the composer, though limits are recorded (`run.quota`) and shown on the Usage page and in thread details.
+- `missing` **/usage-limits** (niche). Codex's own `/usage-limits` passes through as a harness command; there is no panel above the composer, though limits are recorded (`run.quota`) and shown on the Usage page.
 - `missing` **/goal** (niche). No standing-goal concept; a harness that advertises `/goal` gets it as plain prompt text.
 - `missing` **/side and /btw** (common). No side chats.
 - `missing` **/fork** (common). No built-in slash commands; the same fork is `Fork from last response` in the thread menu and palette (`app.fork`).
@@ -521,7 +521,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Manual and automatic compaction** (common). `/compact` works where the agent advertises it as an ACP command (claude-code; `--scene slash`); auto-compaction is the agent's own. No compaction timeline item with tokens before and after, no Claude threshold setting.
 - `missing` **Idle compaction (Claude)** (common). None.
 - `missing` **Background compaction (Labs)** (niche). None.
-- `partial` **Context window meter** (common). Each ACP turn's last `usage_update` is the thread's context window (`run.usage`, `run.quota`), shown in thread details (`app.details`). Missing: a meter in the composer, the auto-compaction tick and Pi's context (it reports none per message).
+- `partial` **Context window meter** (common). Each ACP turn's last `usage_update` is the thread's context window (`run.usage`, `run.quota`), which nothing shows. Missing: a meter in the composer, the auto-compaction tick and Pi's context (it reports none per message).
 
 ### Usage and rate limits
 
@@ -814,8 +814,8 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 
 ### Thread details card
 
-- `partial` **Thread details card** (core). 280-wide card docked 12 from the top right of the chat, `surface_float` at 84% with radius XL (crates/mikage-ui/src/component/details.rs; crates/mikage-ui/src/view.rs; flow `app.details`). Missing: popover fallback (it is simply hidden when the main column is under 996, view.rs), the "Workspace"/"Version Control" regions, rendering suppressed in embedded views (n/a today). Measured: 280 wide, 12 from the top right, radius 16, `#111` at 84%, a 10% ring, 32-tall 13/500 rows.
-- `partial` **Inline placement geometry** (core). width 280 (=17.5rem), 12 inset, chat lane shifted by card width + 24 (view.rs); shown only when the main column is ≥996. Missing: the 640-of-chat fit rule against real lane width, height cap with scrolling, fallback under 160 px, find-bar offset animation.
+- `partial` **Thread details card** (core). A full-height sidebar 280 wide between the chat and the diff panel, on `bg_sidebar` (crates/mikage-ui/src/component/details.rs; crates/mikage-ui/src/view.rs; flow `app.details`), a departure listed in design README §18. Missing: popover fallback (it is simply hidden when the main column is under 996, view.rs), rendering suppressed in embedded views (n/a today).
+- `partial` **Inline placement geometry** (core). width 280 (=17.5rem), docked, so the chat lane narrows by its width (view.rs); shown only when the main column is ≥996; the rows scroll when they do not fit. Missing: the 640-of-chat fit rule against real lane width.
 - `missing` **Popover placement** (core). below 996 the card is not shown at all (crates/mikage-ui/src/view.rs).
 - `partial` **Toggle thread details** (core). `toggle-details` button and palette "Toggle thread details" (crates/mikage-ui/src/component/header.rs, crates/mikage-ui/src/action.rs). Missing: ⇧⌘B (action.rs lists no keys), focusing the card on open and returning focus on close, tooltip with shortcut.
 - `partial` **Per-thread open state** (common). one global `details` visibility saved in `settings.json` (crates/mikage-ui/src/preferences.rs, crates/mikage-ui/src/state.rs). Not per thread.
@@ -823,7 +823,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Item visibility (16 items)** (core). fixed rows: worktree, editor, branch, commit, changes (details.rs).
 - `missing` **"Show in thread details" menu** (core). no context menu on the card.
 - `missing` **Drag to reorder blocks** (common). no reordering.
-- `done` **Card rows and sections styling** (niche). 32-tall rows with icon, hover and press fills, split rows with a 32px chevron, a hairline between groups (crates/mikage-ui/src/component/details.rs). No "Show N more" (no lists yet).
+- `done` **Card rows and sections styling** (niche). 32-tall rows with icon, hover and press fills, split rows with a 32px chevron, a label over each group (crates/mikage-ui/src/component/details.rs). No "Show N more" (no lists yet).
 - `missing` **Thread details settings row** (common). Settings has General and Appearance only (flow `app.settings`).
 - `missing` **Environment row ("Run on")** (core). mikage has one server per machine and no environment choice (AGENTS.md: `mikage serve` runs harnesses in git worktrees on its host).
 - `partial` **Checkout / worktree row** (core). `details-worktree` shows the worktree folder name and reveals it in Finder (crates/mikage-ui/src/component/details.rs). Missing: label "Current worktree"/"Local checkout", the Workspace menu (local vs new vs previous worktree), lock once started, full-path tooltip, ⇧⌘X. Every thread gets its own worktree (flow `thread.create`); `Workspace::Shared` exists only for delegated tasks (crates/mikage-protocol/src/workspace.rs).
@@ -839,8 +839,8 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Automations section** (common). no scheduled tasks (see [roadmap milestone 22](roadmap.md#22-scheduled-tasks-and-webhooks)).
 - `missing` **Lineage and Side chats sections** (common). child threads nest in the sidebar (crates/mikage-ui/src/state.rs `lineage`; flow `task.delegate`) but the card has no lineage section; no side chats.
 - `partial` **Agent tasks block** (niche). the agent's plan renders inline in the transcript ("Plan · 1 of 3 done", crates/mikage-ui/src/component/plan.rs), not in the card.
-- `partial` **Usage limits block** (common). Thread details show the thread's harness and each metered window, `N% left` with a bar and pace tick, and open Usage on Limits (`app.details`, `--scene usage-details`). Shown whenever limits exist, as details items have no visibility setting. Missing: collapsing, accounts, the trend icon, a warning tone at 20% (the palette has none) and the `% used` setting.
-- `partial` **Context window block** (common). `Context USED / SIZE` over a 3px bar, red from 90%, with a `Context: N% used` help (`app.details`). Shown once the thread has a snapshot. Missing: the compaction tick, the warning tone at 80% and the input and output lines in the help.
+- `missing` **Usage limits block** (common). Thread details show the machine's CPU, memory and disk instead (`app.details`, design README §18); limits are on the Usage page.
+- `missing` **Context window block** (common). The thread's context window is recorded (`State::context`) but not shown.
 - `missing` **Machine load block** (common). no host telemetry.
 - `missing` **Host pressure indicator and grading** (common). no host telemetry.
 - `missing` **Composer usage-limits banner** (niche). no usage data.

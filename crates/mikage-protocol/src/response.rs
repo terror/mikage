@@ -35,6 +35,9 @@ pub enum Response {
   Harnesses {
     harnesses: Vec<HarnessInfo>,
   },
+  Machine {
+    machine: Machine,
+  },
   ProjectOpened {
     project: ProjectId,
   },

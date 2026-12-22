@@ -74,6 +74,7 @@ pub enum Command {
     thread: ThreadId,
   },
   Harnesses,
+  Machine,
   Message {
     from: ThreadId,
     interrupt: bool,
