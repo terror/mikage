@@ -1234,6 +1234,12 @@ fn turns(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> Vec<El> {
     );
   }
 
+  turns.extend(
+    s.model
+      .jobs(thread)
+      .map(|(session, jobs)| Jobs::new(jobs).view(s, theme, session, now)),
+  );
+
   turns
 }
 

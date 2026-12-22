@@ -84,6 +84,12 @@ pub(crate) static CHEVRONS_UP_DOWN: Icon = Icon {
   body: r#"<path d="M7 15L12 20L17 15M7 9L12 4L17 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static CIRCLE_DASHED: Icon = Icon {
+  name: "mikage-circle-dashed",
+  view: 24.0,
+  body: r#"<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3.854" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static CLOCK: Icon = Icon {
   name: "mikage-clock",
   view: 16.0,

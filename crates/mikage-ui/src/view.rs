@@ -2577,6 +2577,10 @@ mod tests {
         .unwrap()
     }
 
+    fn background(s: &State) -> SessionId {
+      s.model.jobs(s.thread().unwrap()).unwrap().0
+    }
+
     fn stuck(s: &mut State) {
       scene::queued(s);
       let run = s.running(s.thread().unwrap()).unwrap();
@@ -2646,6 +2650,17 @@ mod tests {
         let run = s.running(s.thread().unwrap()).unwrap();
         vec![Request::Command(Command::EndSession {
           session: s.model.runs()[&run].session.unwrap(),
+        })]
+      },
+    );
+
+    case(
+      scene::jobs,
+      |s| format!("session-{}/jobs/stop", background(s)),
+      false,
+      |s| {
+        vec![Request::Command(Command::EndSession {
+          session: background(s),
         })]
       },
     );
