@@ -22,40 +22,30 @@ impl Drafts {
 
     state.drafts.extend(
       hero
-        .map(|prompt| (None, prompt))
+        .map(|prompt| (DraftKey::Hero, prompt))
         .into_iter()
         .chain(
           threads
             .into_iter()
-            .map(|(thread, prompt)| (Some(thread), prompt)),
+            .map(|(thread, prompt)| (DraftKey::Thread(thread), prompt)),
         )
-        .map(|(thread, prompt)| (thread, Draft::from(prompt))),
+        .map(|(key, prompt)| (key, Draft::from(prompt))),
     );
-
-    state.unstash();
   }
 
   pub(crate) fn of(state: &State) -> Self {
-    let current = Draft {
-      attachments: state.attachments.clone(),
-      text: state.composer.clone(),
-    };
-
-    let drafts = state
-      .drafts
-      .iter()
-      .map(|(thread, draft)| (*thread, draft.prompt()))
-      .chain((!current.is_empty()).then(|| (state.thread(), current.prompt())))
-      .collect::<Vec<(Option<ThreadId>, Prompt)>>();
+    let kept = state.drafts.iter().filter(|(_, draft)| !draft.is_empty());
 
     Self {
-      hero: drafts
-        .iter()
-        .find(|(thread, _)| thread.is_none())
-        .map(|(_, prompt)| prompt.clone()),
-      threads: drafts
-        .into_iter()
-        .filter_map(|(thread, prompt)| Some((thread?, prompt)))
+      hero: kept
+        .clone()
+        .find(|(key, _)| **key == DraftKey::Hero)
+        .map(|(_, draft)| draft.prompt()),
+      threads: kept
+        .filter_map(|(key, draft)| match key {
+          DraftKey::Automation | DraftKey::Hero => None,
+          DraftKey::Thread(thread) => Some((*thread, draft.prompt())),
+        })
         .collect(),
     }
   }

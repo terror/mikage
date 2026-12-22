@@ -368,7 +368,8 @@ pub(crate) fn attachments(s: &mut State) {
 
   s.attach([attachment]);
 
-  s.composer = TextEdit::new("Keep the spacing from the screenshot.");
+  s.composed_mut().text =
+    TextEdit::new("Keep the spacing from the screenshot.");
 }
 
 pub(crate) fn automation_setup(s: &mut State) {
@@ -879,7 +880,7 @@ pub(crate) fn slash(s: &mut State) {
 
   s.select(Selection::Thread(thread));
 
-  s.composer = TextEdit::new("/re");
+  s.composed_mut().text = TextEdit::new("/re");
 }
 
 pub(crate) fn paused(s: &mut State) {
@@ -900,7 +901,7 @@ pub(crate) fn paused(s: &mut State) {
 
   apply(s, &Event::QueuePaused { thread });
 
-  s.composer = TextEdit::default();
+  s.composed_mut().text = TextEdit::default();
 }
 
 pub(crate) fn permissions(s: &mut State) {
@@ -1116,7 +1117,7 @@ pub(crate) fn queued(s: &mut State) {
 
   s.select(Selection::Thread(demo.bench));
 
-  s.composer = TextEdit::new("Skip the warmup pass.");
+  s.composed_mut().text = TextEdit::new("Skip the warmup pass.");
 }
 
 pub(crate) fn reading(s: &mut State) {
@@ -2101,7 +2102,7 @@ fn stress_thread(s: &mut State) -> SessionId {
     .unwrap()
   }));
 
-  s.composer = TextEdit::new(format!(
+  s.composed_mut().text = TextEdit::new(format!(
     "{}\n{STRESS_WORD}\n{}",
     STRESS_TITLES[1], STRESS_TITLES[4]
   ));

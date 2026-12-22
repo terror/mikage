@@ -162,7 +162,7 @@ fn escape(s: &mut State, now: i64) -> bool {
     return true;
   }
 
-  if !s.composer.text.trim().is_empty() {
+  if !s.composed().text.text.trim().is_empty() {
     return false;
   }
 
@@ -371,11 +371,13 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   {
     let len = completions.len();
 
-    let chosen = s.slash.get(&s.composer.text).min(len.saturating_sub(1));
+    let text = s.composed().text.text.clone();
+
+    let chosen = s.slash.get(&text).min(len.saturating_sub(1));
 
     match &event.key {
       Key::Down => {
-        s.slash.step(&s.composer.text, len, true);
+        s.slash.step(&text, len, true);
         return true;
       }
       Key::Enter | Key::Tab => {
@@ -385,11 +387,11 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
         }
       }
       Key::Escape => {
-        s.dismissed = Some(s.composer.text.clone());
+        s.dismissed = Some(s.composed().text.text.clone());
         return true;
       }
       Key::Up => {
-        s.slash.step(&s.composer.text, len, false);
+        s.slash.step(&text, len, false);
         return true;
       }
       _ => {}
@@ -1071,7 +1073,7 @@ mod tests {
 
         runtime.frame(1.0);
 
-        runtime.state.composer.text.clone()
+        runtime.state.composed().text.text.clone()
       };
 
       assert_eq!(typed(Key::Text("foo".into())), "");
@@ -1915,7 +1917,7 @@ mod tests {
     assert_eq!(state.entries(), [Entry::Create]);
 
     state.drafts.insert(
-      None,
+      DraftKey::Hero,
       Draft {
         attachments: Vec::new(),
         text: TextEdit::new("foo"),
@@ -1929,7 +1931,7 @@ mod tests {
       Selection::Project(state.project().unwrap())
     );
 
-    assert_eq!(state.composer.text, "zzz\n\nfoo");
+    assert_eq!(state.composed().text.text, "zzz\n\nfoo");
 
     assert!(key(&mut state, Key::Command('k'), true, false));
 
@@ -2323,11 +2325,11 @@ mod tests {
 
     assert_eq!(state.error, None);
 
-    state.composer = TextEdit::new("foo");
+    state.composed_mut().text = TextEdit::new("foo");
 
     assert!(!key(&mut state, Key::Escape, false, false));
 
-    state.composer = TextEdit::default();
+    state.composed_mut().text = TextEdit::default();
 
     assert!(key(&mut state, Key::Escape, false, false));
 
@@ -2425,7 +2427,7 @@ mod tests {
 
       assert_eq!(runtime.state.thread(), None);
 
-      assert_eq!(runtime.state.composer.text, "foo");
+      assert_eq!(runtime.state.composed().text.text, "foo");
     }
 
     case('n', false, false);
@@ -2481,7 +2483,7 @@ mod tests {
 
     runtime.frame(1.0 / 60.0);
 
-    assert_eq!(runtime.state.composer.text, "foo");
+    assert_eq!(runtime.state.composed().text.text, "foo");
   }
 
   #[test]
@@ -2517,7 +2519,7 @@ mod tests {
 
     runtime.frame(1.0 / 60.0);
 
-    assert_eq!(runtime.state.composer.text, "foo");
+    assert_eq!(runtime.state.composed().text.text, "foo");
   }
 
   #[test]
@@ -2542,7 +2544,7 @@ mod tests {
         runtime.frame(1.0 / 60.0);
       }
 
-      assert_eq!(runtime.state.composer.text, "/review foo");
+      assert_eq!(runtime.state.composed().text.text, "/review foo");
     }
 
     case(Key::Enter);
@@ -2716,7 +2718,7 @@ mod tests {
 
       scene(&mut state);
 
-      state.composer = TextEdit::default();
+      state.composed_mut().text = TextEdit::default();
 
       state.preferences.send_key = send_key;
 
@@ -2751,7 +2753,7 @@ mod tests {
         runtime.frame(1.0 / 60.0);
       }
 
-      assert_eq!(runtime.state.composer.text, composer);
+      assert_eq!(runtime.state.composed().text.text, composer);
 
       assert_eq!(*requests.lock().unwrap(), expected);
     }

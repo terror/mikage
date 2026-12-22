@@ -408,7 +408,7 @@ fn templates(theme: &Theme) -> El {
           )
           .label(example.title())
           .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.automation_draft.prompt = TextEdit::new(example.text());
+            s.composed_mut().text = TextEdit::new(example.text());
             tx.focus("automation-request", false);
           })
         }),
