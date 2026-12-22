@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { type PointerEvent, forwardRef } from 'react';
 
 import { BASE, type Source } from '../lib/source';
 
@@ -22,6 +22,17 @@ function Lights() {
       }}
     />
   ));
+}
+
+function shine({ clientX, clientY, currentTarget }: PointerEvent<HTMLElement>) {
+  const { left, top } = currentTarget.getBoundingClientRect();
+  currentTarget.style.setProperty('--light-x', `${clientX - left}px`);
+  currentTarget.style.setProperty('--light-y', `${clientY - top}px`);
+}
+
+function rest({ currentTarget }: PointerEvent<HTMLElement>) {
+  currentTarget.style.removeProperty('--light-x');
+  currentTarget.style.removeProperty('--light-y');
 }
 
 export const Demo = forwardRef<
@@ -59,8 +70,10 @@ export const Demo = forwardRef<
           <button
             type='button'
             onClick={onStart}
+            onPointerMove={shine}
+            onPointerLeave={rest}
             disabled={source !== 'app'}
-            className='group absolute inset-0 flex items-center justify-center'
+            className='lit absolute inset-0 flex items-center justify-center'
           >
             <picture>
               {source === 'app' && (
@@ -75,9 +88,10 @@ export const Demo = forwardRef<
                   (source === 'app' ? 'media/live.png' : 'media/demo.png')
                 }
                 alt='The mikage app: a sidebar of threads, a conversation and the changes panel'
-                className='absolute inset-0 size-full object-cover object-top opacity-55 transition-opacity group-hover:opacity-45'
+                className='absolute inset-0 size-full object-cover object-top'
               />
             </picture>
+            <span aria-hidden='true' className='light absolute inset-0' />
             {source === 'app' && (
               <span className='bg-ink relative flex items-center gap-3 rounded-xl px-[22px] py-3.5 font-mono text-[14px] font-bold text-black shadow-[0_20px_60px_#000]'>
                 ▶ Start the app
