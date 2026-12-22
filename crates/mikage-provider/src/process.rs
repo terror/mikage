@@ -56,7 +56,11 @@ impl Process {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, std::os::unix::process::ExitStatusExt};
+  use {
+    super::*,
+    std::os::unix::process::ExitStatusExt,
+    tokio::io::{AsyncBufReadExt, BufReader},
+  };
 
   fn sleep() -> Process {
     Process::spawn(Command::new("sleep").arg("60"), Stdio::null()).unwrap()
@@ -68,15 +72,35 @@ mod tests {
 
     drop(group);
 
-    assert_eq!(child.wait().await.unwrap().signal(), Some(9));
+    assert_eq!(child.wait().await.unwrap().signal(), Some(15));
   }
 
   #[tokio::test]
   async fn kill() {
-    let mut process = sleep();
+    async fn case(script: &str) -> (Option<i32>, Option<i32>) {
+      let mut process =
+        Process::spawn(Command::new("sh").args(["-c", script]), Stdio::null())
+          .unwrap();
 
-    process.kill().await.unwrap();
+      let (_stdin, stdout) = process.pipes();
 
-    assert_eq!(process.child.try_wait().unwrap().unwrap().signal(), Some(9),);
+      BufReader::new(stdout)
+        .read_line(&mut String::new())
+        .await
+        .unwrap();
+
+      process.kill().await.unwrap();
+
+      let status = process.child.try_wait().unwrap().unwrap();
+
+      (status.code(), status.signal())
+    }
+
+    assert_eq!(
+      case("trap 'cat < /dev/null; exit 3' TERM; echo; sleep 60 & wait").await,
+      (Some(3), None),
+    );
+
+    assert_eq!(case("trap '' TERM; echo; cat").await, (None, Some(9)));
   }
 }

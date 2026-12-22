@@ -87,8 +87,9 @@ changes and open a pull request, and create, list and update automations.
 Recovery
 --------
 
-Each harness process runs in its own process group, killed when its session
-ends and when `serve` dies, even on `SIGKILL`. On the next start, runs that were running fail with
+Each harness process runs in its own process group. When its session ends or
+`serve` dies, even on `SIGKILL`, the group gets `SIGTERM`, and `SIGKILL` if any
+of it is left a second later. On the next start, runs that were running fail with
 `server restarted`, pending approvals expire and sessions end; queued effects
 resume from the outbox.
 

@@ -17,7 +17,7 @@ impl ProcessGroup {
   pub(crate) fn new() -> io::Result<Self> {
     Ok(Self {
       anchor: Command::new("sh")
-        .args(["-c", "read -r line; kill -s KILL 0"])
+        .args(["-c", include_str!("process_group.sh")])
         .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -43,7 +43,7 @@ mod tests {
 
     std::mem::drop(group);
 
-    assert_eq!(member.wait().await.unwrap().signal(), Some(9));
+    assert_eq!(member.wait().await.unwrap().signal(), Some(15));
   }
 
   #[tokio::test]
@@ -59,6 +59,6 @@ mod tests {
 
     group.kill().await.unwrap();
 
-    assert_eq!(member.wait().await.unwrap().signal(), Some(9));
+    assert_eq!(member.wait().await.unwrap().signal(), Some(15));
   }
 }
