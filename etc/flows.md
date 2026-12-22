@@ -4165,11 +4165,11 @@ Coverage:
 
 **`app.composer.draft`** Keep each thread's unsent prompt.
 
-Behaviour: each thread, and each project's hero, keeps its own composer text
-and attachments. Changing the selection stashes them under the thread or
-project they were added in and restores the ones stashed for the new one, or
-an empty composer. A draft of whitespace and no attachments is dropped instead
-of stashed.
+Behaviour: each thread, the hero, the `automations` page and each question
+answered in the Inbox keep their own text and attachments, and the composer
+shows the ones for what is selected. A draft of whitespace and no attachments
+is dropped when the selection changes. When a question expires or is answered
+elsewhere, an answer typed in the Inbox moves to its thread's draft.
 
 Drafts survive quitting: the app writes every thread's draft and the hero's,
 text and attachment paths, to `drafts.json` in the data directory
@@ -4187,6 +4187,7 @@ other thread and read `composer` (`bar`).
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::drafts`
+- `crates/mikage-ui/src/state.rs::question` (an answer in the Inbox)
 - `crates/mikage-ui/src/state.rs::persist_drafts` (debounce, flush on select
   and quit, restore, dropping a missing thread's draft, a broken file)
 - `tests/ui.rs::draft` (a thread's draft survives a relaunch)
