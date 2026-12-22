@@ -467,6 +467,24 @@ impl State {
           tx.focus_when_shown("composer", false);
         }
       }
+      Entry::Message(mention) => {
+        self.select(Selection::Thread(mention.thread));
+
+        if let Some(palette) = palette {
+          self.find = Some(Find {
+            current: None,
+            query: TextEdit::new(palette.query.text.trim()),
+          });
+
+          let hit = self
+            .hits()
+            .into_iter()
+            .find(|hit| hit.spot.site == mention.site);
+
+          self.open_find(tx);
+          self.reveal(hit, tx);
+        }
+      }
       Entry::Project(project) => {
         self.select(Selection::Project(project));
         tx.focus_when_shown("composer", false);
@@ -1089,12 +1107,7 @@ impl State {
 
     let query = palette.query.text.trim();
 
-    let matches = |text: &str| {
-      query.is_empty()
-        || !rune_kit::search::Fold::default()
-          .find(text, query)
-          .is_empty()
-    };
+    let matches = |text: &str| palette.matches(text);
 
     match palette.page {
       Some(Page::Appearance) => {
@@ -1164,14 +1177,9 @@ impl State {
     let projects = self.projects();
 
     let threads = projects.iter().flat_map(|project| {
-      let name = self.model.projects()[project].name.as_str();
-
-      self
-        .threads(*project)
-        .into_iter()
-        .filter(move |(thread, _)| {
-          matches(&self.model.threads()[thread].title) || matches(name)
-        })
+      self.threads(*project).into_iter().filter(|(thread, _)| {
+        self.titled(palette, &self.model.threads()[thread])
+      })
     });
 
     let mut threads = threads.collect::<Vec<(ThreadId, Status)>>();
@@ -1208,11 +1216,25 @@ impl State {
       )
       .collect::<Vec<Entry>>();
 
-    if entries.is_empty() && !query.is_empty() && self.project().is_some() {
-      return vec![Entry::Create];
-    }
+    let entries =
+      if entries.is_empty() && !query.is_empty() && self.project().is_some() {
+        vec![Entry::Create]
+      } else {
+        entries
+      };
+
+    let mentions = palette.mentions.iter().filter(|mention| {
+      self
+        .model
+        .threads()
+        .get(&mention.thread)
+        .is_some_and(|thread| !thread.archived)
+    });
 
     entries
+      .into_iter()
+      .chain(mentions.cloned().map(Entry::Message))
+      .collect()
   }
 
   pub(crate) fn failed(&self) -> Option<RunId> {
@@ -3159,6 +3181,32 @@ impl State {
     self.reveal(hit, tx);
   }
 
+  pub(crate) fn search_messages(&mut self) {
+    let Some(mut palette) = self.palette.take() else {
+      return;
+    };
+
+    palette.mentions =
+      if let Some(query) = palette.searched().map(str::to_owned) {
+        let listed = self
+          .model
+          .threads()
+          .iter()
+          .filter(|(_, thread)| self.titled(&palette, thread))
+          .map(|(id, _)| *id)
+          .collect::<HashSet<ThreadId>>();
+
+        palette
+          .passages
+          .get_or_insert_with(|| Passages::new(transcript::said(self)))
+          .search(&query, &listed)
+      } else {
+        Vec::new()
+      };
+
+    self.palette = Some(palette);
+  }
+
   pub(crate) fn seek(&mut self, forward: bool, tx: &mut Tx) {
     let hits = self.hits();
 
@@ -3630,6 +3678,11 @@ impl State {
       )
       .map(|start| now + 1000 - (now - start).rem_euclid(1000))
       .min()
+  }
+
+  fn titled(&self, palette: &CommandPalette, thread: &Thread) -> bool {
+    palette.matches(&thread.title)
+      || palette.matches(&self.model.projects()[&thread.project].name)
   }
 
   pub(crate) fn toggle(&mut self, key: &str) {

@@ -1098,6 +1098,9 @@ row.
 - Actions that open a page end in a chevron: "New thread in..." lists the current project
   first ("Current · ROOT"), then "No project  ⌥⌘N", then the other projects, each with its badge
   and root on a second line.
+- "In messages" comes last. A row is the thread's title over "You: …" or "Agent: …" in `caption`
+  `ink.secondary`, one line, matches in semibold and never tinted, with the message's age on the
+  right.
 
 ### 9.21 Inspector and diffs
 

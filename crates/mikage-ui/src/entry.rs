@@ -1,10 +1,11 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Entry {
   Action(Action),
   Appearance(Appearance),
   Create,
+  Message(Mention),
   Project(ProjectId),
   Scope(Option<ProjectId>),
   Scratch,

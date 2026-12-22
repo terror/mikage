@@ -63,6 +63,23 @@ impl TestApp {
   }
 
   #[track_caller]
+  pub(crate) fn in_view(&mut self, scope: &str, key: &str) -> &mut Self {
+    let (_, y) = self.runtime.find(key).unwrap();
+
+    let [_, top, _, height] = self
+      .runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.key.as_deref() == Some(scope))
+      .unwrap()
+      .rect;
+
+    assert!(top < y && y < top + height, "{y}");
+
+    self
+  }
+
+  #[track_caller]
   pub(crate) fn key(&mut self, key: Key) -> &mut Self {
     self.takes(key, Mods::default())
   }

@@ -228,7 +228,7 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     (Key::Enter, false) => {
       if let Some(entry) = entries.get(palette.choice.at(query, entries.len()))
       {
-        s.choose(*entry, tx);
+        s.choose(entry.clone(), tx);
       }
       true
     }
@@ -1813,6 +1813,72 @@ mod tests {
     app.command('k').key(Key::Escape);
 
     assert!(app.state().palette.is_none());
+  }
+
+  #[test]
+  fn palette_messages() {
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+
+      let thread = scene::titled(s, "Fix og images");
+
+      s.select(Selection::Thread(thread));
+    });
+
+    let thread = scene::titled(app.state(), "Port sidebar to SplitView");
+
+    app
+      .command('k')
+      .types(Key::Text("own glyph".into()), Mods::default());
+
+    let (run, prompt) = app
+      .state()
+      .model
+      .runs_of(thread)
+      .map(|(id, run)| (id, run.prompt.clone()))
+      .find(|(_, prompt)| prompt.contains("own glyph"))
+      .unwrap();
+
+    let site = format!("run-{run}/prompt");
+
+    let mention = Entry::Message(Mention {
+      at: run.unix_ms().unwrap(),
+      author: Author::You,
+      site: site.clone(),
+      snippet: Snippet::new(&prompt, "own glyph").unwrap(),
+      thread,
+    });
+
+    assert_eq!(app.state().entries(), [Entry::Create, mention]);
+
+    app
+      .says("You: …thread status with our own glyphs.")
+      .key(Key::Down)
+      .key(Key::Enter);
+
+    assert_eq!(app.state().selection, Selection::Thread(thread));
+
+    let find = app.state().find.as_ref().unwrap();
+
+    assert_eq!(find.query.text, "own glyph");
+
+    assert_eq!(find.current, Some(Spot { index: 0, site }));
+
+    app.runtime.frame(1.0);
+
+    app.in_view("transcript", Find::CURRENT);
+
+    app
+      .command('k')
+      .types(Key::Text("three sites".into()), Mods::default());
+
+    assert_eq!(app.state().entries().len(), 2);
+
+    app.event(Event::ThreadArchived {
+      id: scene::titled(app.state(), "Profile replay allocations"),
+    });
+
+    assert_eq!(app.state().entries(), [Entry::Create]);
   }
 
   #[test]
@@ -3429,17 +3495,7 @@ mod tests {
 
     app.runtime.frame(1.0);
 
-    let (_, y) = app.runtime.find(Find::CURRENT).unwrap();
-
-    let [_, top, _, height] = app
-      .runtime
-      .elements()
-      .into_iter()
-      .find(|element| element.key.as_deref() == Some("transcript"))
-      .unwrap()
-      .rect;
-
-    assert!(top < y && y < top + height, "{y}");
+    app.in_view("transcript", Find::CURRENT);
 
     search(&mut app, "qux");
 

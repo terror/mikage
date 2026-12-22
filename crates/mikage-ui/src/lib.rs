@@ -7,6 +7,7 @@ use {
     alert::Alert,
     appearance::Appearance,
     area::Area,
+    author::Author,
     automation_draft::AutomationDraft,
     automation_filter::AutomationFilter,
     automation_instructions::AutomationInstructions,
@@ -61,6 +62,7 @@ use {
     layer::Layer,
     limit::Limit,
     listing::Listing,
+    mention::Mention,
     message::Message,
     metric::Metric,
     minimap::Minimap,
@@ -72,6 +74,8 @@ use {
     outbox::Outbox,
     page::Page,
     pane::Pane,
+    passage::Passage,
+    passages::Passages,
     peek::Peek,
     period::Period,
     picker::Picker,
@@ -90,12 +94,14 @@ use {
     report::Report,
     request::Request,
     row::Row,
+    said::Said,
     scope::Scope,
     selection::Selection,
     send_key::SendKey,
     shelf::Shelf,
     site::Site,
     slot::Slot,
+    snippet::Snippet,
     snooze_choice::SnoozeChoice,
     source::Source,
     spent::Spent,
@@ -145,14 +151,15 @@ use {
     PointerEvent, PointerPress, PopupAnchor, PopupItem, PopupMenu, ScrollPos,
     ScrollSpec, SecretInput, Shadow, Shape, Shortcut, Side, Span, SurfaceFit,
     TextDecoration, TextEdit, TextHighlight, TextStyle, Transition, Tx,
-    WakeKey, Waker, WheelEvent, auto_grow, canvas, col, el, hairline, icon,
-    rich, row, secret_input, taskbar::AppBadge, text, text_input,
+    TxHandler, WakeKey, Waker, WheelEvent, auto_grow, canvas, col, el,
+    hairline, icon, rich, row, secret_input, taskbar::AppBadge, text,
+    text_input,
   },
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
     diff::{DiffLook, DiffMode, DiffState, DiffView, FileStatus, FoldRow},
     headless::{TooltipEffect, TooltipEvent, TooltipState},
-    markdown::{self, Case, CodeFrame},
+    markdown::{self, Case, CodeFrame, Rendered},
     search::Fold,
     syntax::{Syntax, SyntaxTheme},
   },
@@ -166,10 +173,11 @@ use {
     fmt::{self, Display, Formatter},
     iter::{self, Peekable},
     mem,
-    num::NonZeroU32,
+    num::{NonZero, NonZeroU32},
     ops::Range,
     path::PathBuf,
     sync::{Arc, LazyLock, Mutex, OnceLock, mpsc},
+    thread::{self, ScopedJoinHandle},
     time::Duration,
     vec,
   },
@@ -209,6 +217,7 @@ mod add_step;
 mod alert;
 mod appearance;
 mod area;
+mod author;
 mod automation_draft;
 mod automation_filter;
 mod automation_instructions;
@@ -263,6 +272,7 @@ mod layer;
 mod limit;
 mod listing;
 mod logo;
+mod mention;
 mod message;
 mod metric;
 mod minimap;
@@ -275,6 +285,8 @@ mod observer;
 mod outbox;
 mod page;
 mod pane;
+mod passage;
+mod passages;
 #[cfg(not(target_arch = "wasm32"))]
 mod pasted_text;
 mod peek;
@@ -299,6 +311,7 @@ mod rename;
 mod report;
 mod request;
 mod row;
+mod said;
 mod scene;
 mod scope;
 mod selection;
@@ -306,6 +319,7 @@ mod send_key;
 mod shelf;
 mod site;
 mod slot;
+mod snippet;
 mod snooze_choice;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
