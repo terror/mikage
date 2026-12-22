@@ -113,10 +113,13 @@ impl Fixture {
   pub fn prompt(&self, session: SessionId, text: &str) -> RunId {
     let run = RunId::generate();
 
-    self
-      .orchestrator
-      .start(session, run, text, Vec::new())
-      .unwrap();
+    assert_eq!(
+      self
+        .orchestrator
+        .start(session, run, text, Vec::new())
+        .unwrap(),
+      Start::Started,
+    );
 
     run
   }
