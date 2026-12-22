@@ -128,6 +128,37 @@ fn restart_mid_approval() {
 }
 
 #[test]
+fn tools() {
+  let mut server = Server::new();
+
+  let thread = server.new_thread("foo");
+
+  server.thread(&["send", &thread, "wait"]);
+
+  server.show(&thread, "> wait\nwait\n[running]");
+
+  server.thread(&["send", &thread, "mcp list_threads"]);
+
+  server.restart();
+
+  server.assert_show(
+    &thread,
+    &format!(
+      "> wait\nwait\n[failed: server restarted]\n\n> mcp list_threads\n{}\n[EndTurn]\n",
+      json!({
+        "threads": [{
+          "harness": "claude-code",
+          "last_message": "wait",
+          "status": "working",
+          "thread_id": thread,
+          "title": "foo",
+        }],
+      }),
+    ),
+  );
+}
+
+#[test]
 fn watch() {
   let mut server = Server::new();
 

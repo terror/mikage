@@ -15,7 +15,7 @@ struct Inner {
   streams: Streams,
   summaries: Summaries,
   timing: Timing,
-  tools: OnceLock<Arc<dyn ToolServer>>,
+  tools: OnceLock<Option<Arc<dyn ToolServer>>>,
   waiting: Mutex<Vec<TaskId>>,
   worktrees: Worktrees,
 }
@@ -1639,7 +1639,7 @@ impl Orchestrator {
 
     let harnesses = Harnesses::load(data, builtins, driver, log.clone())?;
 
-    let orchestrator = Self(Arc::new(Inner {
+    Ok(Self(Arc::new(Inner {
       data: data.into(),
       failed: watch::Sender::default(),
       gh: Mutex::new("gh".into()),
@@ -1654,17 +1654,7 @@ impl Orchestrator {
       tools: OnceLock::new(),
       waiting: Mutex::default(),
       worktrees: Worktrees::new(data, log),
-    }));
-
-    orchestrator.keep(orchestrator.clone().work());
-
-    orchestrator.keep(orchestrator.clone().react());
-
-    orchestrator.keep(orchestrator.clone().schedule());
-
-    orchestrator.keep(orchestrator.clone().sweep());
-
-    Ok(orchestrator)
+    })))
   }
 
   fn open_automation(
@@ -2456,8 +2446,16 @@ impl Orchestrator {
       .await
   }
 
-  pub fn serve_tools(&self, tools: Arc<dyn ToolServer>) {
-    self.0.tools.set(tools).ok();
+  pub fn serve(&self, tools: Option<Arc<dyn ToolServer>>) {
+    assert!(self.0.tools.set(tools).is_ok(), "already serving");
+
+    self.keep(self.clone().work());
+
+    self.keep(self.clone().react());
+
+    self.keep(self.clone().schedule());
+
+    self.keep(self.clone().sweep());
   }
 
   fn session(&self, id: SessionId) -> Result<Arc<dyn Session>> {
@@ -2653,6 +2651,7 @@ impl Orchestrator {
       .0
       .tools
       .get()
+      .and_then(Option::as_ref)
       .map(|tools| Grant::issue(tools, project, thread, id, &harness));
 
     let open = self.0.harnesses.open(OpenSession {
@@ -4342,17 +4341,19 @@ mod tests {
       ],
     );
 
+    let orchestrator = Orchestrator::open(
+      data,
+      mikage_provider_acp::Acp,
+      Vec::new(),
+      Timing::default(),
+    )
+    .unwrap();
+
+    orchestrator.serve(None);
+
     let state = tokio::time::timeout(
       Duration::from_secs(5),
-      Orchestrator::open(
-        data,
-        mikage_provider_acp::Acp,
-        Vec::new(),
-        Timing::default(),
-      )
-      .unwrap()
-      .state()
-      .wait_for(|state| {
+      orchestrator.state().wait_for(|state| {
         [thread, restored].iter().all(|thread| {
           state.threads()[thread].worktree_state == WorktreeState::Ready
         })
@@ -8862,13 +8863,11 @@ mod tests {
       }
     }
 
-    let fixture = Fixture::default();
-
-    let orchestrator = &fixture.orchestrator;
-
     let recorder = Arc::new(Recorder::default());
 
-    orchestrator.serve_tools(recorder.clone());
+    let fixture = Fixture::setup().tools(recorder.clone()).open();
+
+    let orchestrator = &fixture.orchestrator;
 
     let thread = fixture.thread().await;
 
@@ -9537,7 +9536,7 @@ mod tests {
     }
 
     let open = |data: &Utf8Path| {
-      Orchestrator::open(
+      let orchestrator = Orchestrator::open(
         data,
         Acp,
         Vec::new(),
@@ -9546,7 +9545,11 @@ mod tests {
           ..Timing::default()
         },
       )
-      .unwrap()
+      .unwrap();
+
+      orchestrator.serve(None);
+
+      orchestrator
     };
 
     let writes = (0..u64::from(u8::MAX))
@@ -11089,6 +11092,8 @@ mod tests {
       Timing::default(),
     )
     .unwrap();
+
+    orchestrator.serve(None);
 
     orchestrator.queue_summaries(run);
 
