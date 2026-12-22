@@ -29,7 +29,7 @@ use {
   },
 };
 
-use self::process_group::ProcessGroup;
+use self::{process_group::ProcessGroup, waiting::Waiting};
 
 #[cfg(feature = "conformance")]
 pub use self::conformance::conformance;
@@ -38,12 +38,13 @@ pub use self::{
   ask::Ask, command_line::command_line, content::Content, controls::Controls,
   driver::Driver, driver_kind::DriverKind, error::Error,
   generation::Generation, harness::Harness, instructions::Instructions,
-  mcp::Mcp, open_session::OpenSession, opened::Opened, process::Process,
-  provider_event::ProviderEvent, requests::Requests, resume::Resume,
-  session::Session, spawn_ext::SpawnExt, text_command::TextCommand, turn::Turn,
-  turn_input::TurnInput, turn_outcome::TurnOutcome, turns::Turns,
-  version::Version, version_error::VersionError, version_range::VersionRange,
-  versions::Versions, worker::Worker,
+  mcp::Mcp, open_session::OpenSession, opened::Opened, pending::Pending,
+  process::Process, provider_event::ProviderEvent, requests::Requests,
+  resume::Resume, session::Session, spawn_ext::SpawnExt,
+  text_command::TextCommand, turn::Turn, turn_input::TurnInput,
+  turn_outcome::TurnOutcome, turns::Turns, version::Version,
+  version_error::VersionError, version_range::VersionRange, versions::Versions,
+  worker::Worker,
 };
 
 mod ask;
@@ -61,6 +62,7 @@ mod instructions;
 mod mcp;
 mod open_session;
 mod opened;
+mod pending;
 mod process;
 mod process_group;
 mod provider_event;
@@ -77,6 +79,7 @@ mod version;
 mod version_error;
 mod version_range;
 mod versions;
+mod waiting;
 mod worker;
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
