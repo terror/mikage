@@ -120,14 +120,14 @@ impl Agent {
   async fn hang(path: Utf8PathBuf) -> Result {
     let mut file = File::options().write(true).open(path)?;
 
-    writeln!(file, "hang")?;
-
-    Command::new("sleep")
+    let mut child = Command::new("sleep")
       .arg("60")
       .stdout(file.try_clone()?)
-      .spawn()?
-      .wait()
-      .await?;
+      .spawn()?;
+
+    writeln!(file, "hang")?;
+
+    child.wait().await?;
 
     Ok(())
   }

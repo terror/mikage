@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Default)]
 pub struct Acp {
-  pub(crate) spawner: Spawner,
+  spawner: Spawner,
 }
 
 impl Acp {
@@ -222,6 +222,11 @@ impl Acp {
           v1::EnvVariable::new(Mcp::URL, mcp.url),
         ]),
     )
+  }
+
+  #[must_use]
+  pub fn new(spawner: Spawner) -> Self {
+    Self { spawner }
   }
 
   async fn ready(&self, harness: Harness) -> Probe {

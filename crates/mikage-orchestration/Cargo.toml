@@ -15,7 +15,7 @@ version.workspace = true
 workspace = true
 
 [features]
-fixture = ["dep:mikage-provider-acp", "dep:tempfile", "mikage-protocol/fixture"]
+fixture = ["dep:mikage-provider-acp", "dep:tempfile", "mikage-protocol/fixture", "mikage-provider-acp/fake"]
 
 [dependencies]
 camino.workspace = true
@@ -39,6 +39,6 @@ toml.workspace = true
 
 [dev-dependencies]
 indoc.workspace = true
-mikage-provider-acp.workspace = true
+mikage-provider-acp = { workspace = true, features = ["fake"] }
 mikage-provider-pi.workspace = true
 tempfile.workspace = true

@@ -35,6 +35,9 @@ use self::{
 };
 
 #[cfg(feature = "conformance")]
+use self::held::Held;
+
+#[cfg(feature = "conformance")]
 pub use self::{conformance::conformance, exchange::Exchange};
 
 pub use self::{
@@ -64,6 +67,8 @@ pub mod error;
 mod exchange;
 mod generation;
 mod harness;
+#[cfg(feature = "conformance")]
+mod held;
 mod instructions;
 mod mcp;
 #[cfg(feature = "conformance")]

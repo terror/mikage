@@ -1,6 +1,6 @@
 use {
-  super::*, mikage_provider::TextCommand, std::panic::Location,
-  tempfile::TempDir,
+  super::*, mikage_provider::TextCommand, mikage_provider_acp::fake::Fake,
+  std::panic::Location, tempfile::TempDir,
 };
 
 pub struct Fixture {
@@ -12,8 +12,6 @@ pub struct Fixture {
 }
 
 impl Fixture {
-  pub const AGENT: &str = include_str!("../../../tests/fake-agent.sh");
-
   pub(crate) const DEADLINE: Duration = Duration::from_secs(5);
 
   pub async fn create(
@@ -42,7 +40,7 @@ impl Fixture {
 
   pub fn harness(name: &str, env: &[(&str, &str)]) -> Harness {
     Harness {
-      args: vec!["-c".into(), Self::AGENT.into()],
+      args: Vec::new(),
       driver: DriverKind::Acp,
       enabled: true,
       env: env
@@ -53,11 +51,11 @@ impl Fixture {
       instructions: Instructions::Prompt,
       label: name.into(),
       name: name.parse().unwrap(),
-      program: "sh".into(),
+      program: Fake::PROGRAM.into(),
       text: Some(TextCommand {
-        args: vec!["-c".into(), Self::AGENT.into(), "text".into()],
+        args: vec!["text".into()],
         model: None,
-        program: "sh".into(),
+        program: Fake::PROGRAM.into(),
       }),
       versions: Versions::default(),
     }

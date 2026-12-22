@@ -65,10 +65,9 @@ The fake ACP agent is the `fake` module of `mikage-provider-acp`, built only
 with that crate's `fake` feature. `tests/fake_agent.rs` makes it a program, the
 example `fake-agent`, which the e2e and UI layers point harnesses at. `cargo
 nextest run --workspace` and `-p mikage` build it; `cargo build --example
-fake-agent` builds it alone. The ACP adapter tests run it as a task in the test's
-process, over in-memory pipes (`Fake::acp`). `Fixture` still runs the older
-script `tests/fake-agent.sh` with `sh -c`. It answers `initialize`,
-`session/new` (reporting a `select` option `foo` with values `foo` and `baz`),
+fake-agent` builds it alone. `Fixture` and the ACP adapter tests run it as a task
+in the test's process, over in-memory pipes (`Fake::acp`). It answers
+`initialize`, `session/new` (reporting a `select` option `foo` with values `foo` and `baz`),
 `session/load` (replaying a message `history` and the slash command `foo`),
 `session/set_config_option` and `session/cancel`, and logs each method it
 receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
@@ -92,7 +91,7 @@ last text of the prompt picks what it does:
 | anything else | answers the prompt with the JSON-RPC error `` unknown scenario `PROMPT` `` |
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
 | `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: background command `baz` in the list of running work from the prompt until then, a late update for tool call `bar`, a notice without a message id, finished work named `baz` if the session asked for it, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
-| `hang FIFO` | opens FIFO, writes `hang` to it, starts `sleep 60` holding it too, then waits for that child without reading its input; FIFO reaches its end once both are gone. The script also takes `hang` alone, message `hang PID CHILD` with both process ids |
+| `hang FIFO` | opens FIFO, starts `sleep 60` holding it too, writes `hang` to it, then waits for that child without reading its input; FIFO reaches its end once both are gone |
 | `ask [TEXT]` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined. With TEXT, asks a second permission at once, then message TEXT, and ends after both answers |
 | `late` | message `late`, then on `session/cancel` asks permission `bar`; ends `cancelled` once declined |
 | `expire` | permission `bar`, then `end_turn` without waiting |
@@ -1307,8 +1306,8 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::close_while_ending`
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_cancels_queue` (a
   running run is stopped, a queued one is cancelled)
-- `crates/mikage-orchestration/src/orchestrator.rs::settle_kills_harness` (a
-  run that ignores the stop fails, and the harness and its child are gone)
+- `tests/thread.rs::settle_kills_harness` (a run that ignores the stop fails, and
+  the harness process and its child are gone)
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_keeps_uncommitted_worktree`
 - `crates/mikage-orchestration/src/orchestrator.rs::delegate_wakes_parent`
   (shared worktree kept)
@@ -2277,7 +2276,8 @@ sessions.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::send_while_ending`
+- `crates/mikage-orchestration/src/orchestrator.rs::send_while_ending` (a
+  prompt waits while the old agent is held open; other threads go on)
 - `tests/run.rs::run`
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session`

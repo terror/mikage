@@ -1,4 +1,4 @@
-use {super::*, mikage_provider_acp::Acp};
+use {super::*, mikage_provider_acp::fake::Fake};
 
 #[must_use]
 pub struct Setup {
@@ -14,7 +14,7 @@ impl Setup {
 
   #[must_use]
   pub fn open(self) -> Fixture {
-    Fixture::serve(Acp::default(), self.harnesses, self.timing, self.tools)
+    Fixture::serve(Fake::acp(), self.harnesses, self.timing, self.tools)
   }
 
   pub fn timing(self, timing: Timing) -> Self {

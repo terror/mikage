@@ -59,7 +59,7 @@ jobs:
       run: bin/forbid
 
     - name: Check Scripts
-      run: shellcheck bin/* tests/fake-agent.sh tests/fake-pi.sh crates/mikage-provider/src/process_group.sh
+      run: shellcheck bin/* tests/fake-pi.sh crates/mikage-provider/src/process_group.sh
 
   mutants:
     if: github.event_name == 'push'
