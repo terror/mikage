@@ -1,10 +1,7 @@
 use super::*;
 
-type Pending = Arc<Mutex<HashMap<String, oneshot::Sender<Response>>>>;
-
 pub(crate) struct Rpc {
-  next: AtomicU64,
-  pending: Pending,
+  pending: Pending<Response>,
   process: tokio::sync::Mutex<Process>,
   stdin: tokio::sync::Mutex<ChildStdin>,
 }
@@ -16,7 +13,7 @@ impl Rpc {
 
   async fn read(
     stdout: ChildStdout,
-    pending: Pending,
+    pending: Pending<Response>,
     records: mpsc::UnboundedSender<Record>,
   ) {
     let mut reader = BufReader::new(stdout);
@@ -40,7 +37,7 @@ impl Rpc {
           let sender = response
             .id
             .as_ref()
-            .and_then(|id| pending.lock().unwrap().remove(id));
+            .and_then(|id| pending.remove(id.parse().ok()?));
 
           match sender {
             Some(sender) => {
@@ -56,26 +53,28 @@ impl Rpc {
       records.send(record).ok();
     }
 
-    pending.lock().unwrap().clear();
+    pending.close();
   }
 
   pub(crate) async fn request<C: PiCommand>(
     &self,
     command: C,
   ) -> Result<C::Response> {
-    let id = self.next.fetch_add(1, Ordering::Relaxed).to_string();
+    let (id, receiver) = self
+      .pending
+      .register()
+      .context(error::ConnectionClosed { command: C::NAME })?;
 
-    let (sender, receiver) = oneshot::channel();
+    let envelope = Envelope {
+      command,
+      id: Some(id.to_string()),
+      kind: C::NAME,
+    };
 
-    self.pending.lock().unwrap().insert(id.clone(), sender);
-
-    self
-      .write(Envelope {
-        command,
-        id: Some(id),
-        kind: C::NAME,
-      })
-      .await?;
+    if let Err(error) = self.write(envelope).await {
+      self.pending.remove(id);
+      return Err(error);
+    }
 
     let response = receiver
       .await
@@ -136,7 +135,6 @@ impl Rpc {
 
     Ok((
       Self {
-        next: AtomicU64::new(0),
         pending,
         process: tokio::sync::Mutex::new(process),
         stdin: tokio::sync::Mutex::new(stdin),

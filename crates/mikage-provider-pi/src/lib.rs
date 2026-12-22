@@ -28,8 +28,8 @@ use {
   },
   mikage_provider::{
     Ask, BoxError, BoxFuture, Controls, Driver, Generation, Harness,
-    OpenSession, Opened, Process, Requests, Session, SpawnExt, Turn, TurnInput,
-    TurnOutcome, Turns, Worker, command_line,
+    OpenSession, Opened, Pending, Process, Requests, Session, SpawnExt, Turn,
+    TurnInput, TurnOutcome, Turns, Worker, command_line,
   },
   serde::{
     Deserialize, Serialize,
@@ -39,17 +39,14 @@ use {
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, VecDeque},
     fs::File,
     future, io, mem,
     path::Path,
     pin::Pin,
     process::Stdio,
     str::FromStr,
-    sync::{
-      Arc, Mutex,
-      atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::Duration,
   },
   strum::{Display, EnumIter, EnumString, IntoEnumIterator},
@@ -57,7 +54,7 @@ use {
   tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{ChildStdin, ChildStdout, Command},
-    sync::{mpsc, oneshot},
+    sync::mpsc,
     task::JoinHandle,
   },
 };
