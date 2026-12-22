@@ -175,11 +175,7 @@ pub(crate) fn limits(s: &State, view: &UsageView, theme: &Theme) -> El {
             .child(
               text(format!(
                 "Updated {}",
-                match Elapsed::between(i64::from(entry.at), now).ago().as_str()
-                {
-                  "now" => "just now".to_owned(),
-                  ago => format!("{ago} ago"),
-                }
+                Elapsed::between(i64::from(entry.at), now).since(),
               ))
               .font(typography::CAPTION)
               .color(p.ink_tertiary),

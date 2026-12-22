@@ -70,7 +70,7 @@ impl<'a> Jobs<'a> {
     })
     .collect::<Vec<String>>();
 
-    format!("Running {}", counts.join(" and "))
+    format!("Running {}", List(counts))
   }
 
   pub(crate) fn view(
@@ -203,6 +203,10 @@ mod tests {
     case(
       &[JobKind::Command, JobKind::Subagent, JobKind::Command],
       "Running 1 subagent and 2 commands",
+    );
+    case(
+      &[JobKind::Command, JobKind::Subagent, JobKind::Other],
+      "Running 1 subagent, 1 command, and 1 task",
     );
   }
 }

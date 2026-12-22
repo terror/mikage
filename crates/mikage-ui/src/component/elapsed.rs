@@ -44,6 +44,13 @@ impl Elapsed {
       format!("{seconds}s")
     }
   }
+
+  pub(crate) fn since(self) -> String {
+    match self.0 {
+      0..60 => "just now".into(),
+      _ => format!("{} ago", self.ago()),
+    }
+  }
 }
 
 #[cfg(test)]
@@ -93,5 +100,11 @@ mod tests {
     case(12, "12s");
     case(64, "1m 04s");
     case(3720, "1h 02m");
+  }
+
+  #[test]
+  fn since() {
+    assert_eq!(Elapsed(59).since(), "just now");
+    assert_eq!(Elapsed(60).since(), "1m ago");
   }
 }

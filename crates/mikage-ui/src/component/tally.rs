@@ -119,12 +119,7 @@ impl Display for Tally {
       clause[..1].make_ascii_lowercase();
     }
 
-    match clauses.as_slice() {
-      [] => Ok(()),
-      [one] => write!(f, "{one}"),
-      [first, second] => write!(f, "{first} and {second}"),
-      [rest @ .., last] => write!(f, "{}, and {last}", rest.join(", ")),
-    }
+    write!(f, "{}", List(clauses))
   }
 }
 

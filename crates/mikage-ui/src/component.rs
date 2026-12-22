@@ -31,6 +31,7 @@ pub(crate) mod keycap;
 pub(crate) mod layout;
 pub(crate) mod limits;
 pub(crate) mod line;
+pub(crate) mod list;
 pub(crate) mod loading;
 pub(crate) mod palette;
 pub(crate) mod part;
