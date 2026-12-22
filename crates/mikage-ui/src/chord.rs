@@ -20,6 +20,14 @@ impl Chord {
     }
   }
 
+  pub(crate) fn held(mods: Mods, key: char) -> Self {
+    Self {
+      alt: mods.alt,
+      key,
+      shift: mods.shift,
+    }
+  }
+
   pub(crate) fn keys(self) -> Vec<String> {
     [(self.alt, "⌥"), (self.shift, "⇧"), (true, "⌘")]
       .into_iter()
@@ -34,11 +42,9 @@ impl Chord {
       return None;
     };
 
-    let Mods {
-      alt, cmd, shift, ..
-    } = event.mods;
+    let mods = event.mods;
 
-    (cmd || !alt).then_some(Self { alt, key, shift })
+    (mods.cmd || !mods.alt).then(|| Self::held(mods, key))
   }
 
   pub(crate) const fn shift(self) -> Self {

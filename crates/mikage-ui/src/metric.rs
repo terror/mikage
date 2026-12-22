@@ -16,10 +16,10 @@ impl Metric {
     }
   }
 
-  pub(crate) fn keys(self) -> &'static [&'static str] {
+  pub(crate) fn letter(self) -> &'static str {
     match self {
-      Self::Cost => &["c"],
-      Self::Tokens => &["t"],
+      Self::Cost => "c",
+      Self::Tokens => "t",
     }
   }
 
