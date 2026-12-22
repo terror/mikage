@@ -1449,8 +1449,8 @@ Behaviour:
   automations forget it. The log keeps the events.
 - The same commit queues removing the worktree, as settling does
   (`thread.close`): a worktree another open thread shares is kept, and one
-  with uncommitted changes is kept with `` keeping worktree `PATH` of thread
-  `ID`: it has uncommitted changes ``. The branch is kept; the thread's
+  with local changes is kept with `` keeping worktree `PATH` of thread
+  `ID`: it has local changes ``. The branch is kept; the thread's
   checkpoint refs are always deleted.
 - A thread with a running run fails with ``thread `ID` has a running run``.
 
@@ -3381,9 +3381,12 @@ Behaviour:
   and queue one `clean-worktree {cleanup, path, thread}` effect per removal on
   the thread's lane, so it runs in order with the thread's other worktree
   effects and is retried like them (`server.effects`). Each effect checks the
-  rules again, removes the worktree (`git worktree remove --force`), deletes a
+  rules again, checks for local changes again just before it removes the
+  worktree (`git worktree remove --force`), deletes a
   merged branch and records `worktree-cleaned {cleanup, entry}` with
-  `removed {bytes}`, `kept {reason}` or `failed {message}`. A removed thread's
+  `removed {bytes}`, `kept {reason}` or `failed {message}`. When it runs again
+  because the server stopped right after removing the worktree, it records
+  `removed` with 0 bytes. A removed thread's
   `worktree_state` is `removed` until it is restored (`worktree.add`). A sweep
   that removes nothing records nothing; a cleanup still running is reused.
 - State rejects a second `cleanup-started` while one is running (``cleanup `ID`
@@ -3396,6 +3399,8 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (each keep
   setting, commits on no branch)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (run
+  again after the worktree is gone)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (each rule,
   open threads, a branch mikage did not make)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
