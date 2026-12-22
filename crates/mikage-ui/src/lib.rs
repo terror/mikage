@@ -94,6 +94,7 @@ use {
     undo::Undo,
     usage_view::UsageView,
     variable::Variable,
+    viewer::Viewer,
     visibility::Visibility,
     vt::Vt,
     window_focus::WindowFocus,
@@ -272,6 +273,7 @@ mod undo;
 mod usage_view;
 mod variable;
 mod view;
+mod viewer;
 mod visibility;
 mod vt;
 mod window_focus;

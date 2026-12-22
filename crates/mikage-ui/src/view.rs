@@ -286,6 +286,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     Some(Modal::Settings(_)) => chord(s, event, tx),
     Some(Modal::Usage(_)) => usage::key(s, event, tx) || chord(s, event, tx),
+    Some(Modal::Viewer(_)) => component::viewer::key(s, event),
     None => shell(s, event, tx),
   }
 }
@@ -522,6 +523,12 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
       cx.unix_ms(),
     ))
     .children(usage::usage(
+      s,
+      theme,
+      cx.window_width(),
+      cx.window_height(),
+    ))
+    .children(component::viewer::viewer(
       s,
       theme,
       cx.window_width(),
@@ -3715,6 +3722,67 @@ mod tests {
     press(&mut runtime, "usage-providers-scrim");
 
     press(&mut runtime, "usage-close");
+
+    assert_eq!(runtime.state.modal, None);
+  }
+  #[test]
+  fn viewer() {
+    let mut state = State::new();
+
+    scene::attachments(&mut state);
+
+    state.thumbnails = Thumbnails::new(Arc::new(|| {}));
+
+    let run = *state
+      .model
+      .runs()
+      .iter()
+      .find(|(_, run)| !run.attachments.is_empty())
+      .unwrap()
+      .0;
+
+    let image = state.model.runs()[&run].attachments[0].clone();
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, &format!("run-{run}/attachment-0"));
+
+    assert_eq!(
+      runtime.state.modal,
+      Some(Modal::Viewer(Viewer {
+        images: vec![image.clone()],
+        index: 0,
+      })),
+    );
+
+    press(&mut runtime, "viewer-close");
+
+    assert_eq!(runtime.state.modal, None);
+
+    let images = vec![image, "/foo.png".parse::<Attachment>().unwrap()];
+
+    runtime.state.modal = Some(Modal::Viewer(Viewer {
+      images: images.clone(),
+      index: 0,
+    }));
+
+    let mut case = |pressed: Key, index: usize| {
+      assert!(key(&mut runtime.state, pressed, false, false));
+
+      assert_eq!(
+        runtime.state.modal,
+        Some(Modal::Viewer(Viewer {
+          images: images.clone(),
+          index,
+        })),
+      );
+    };
+
+    case(Key::Right, 1);
+    case(Key::Right, 0);
+    case(Key::Left, 1);
+
+    assert!(key(&mut runtime.state, Key::Escape, false, false));
 
     assert_eq!(runtime.state.modal, None);
   }
