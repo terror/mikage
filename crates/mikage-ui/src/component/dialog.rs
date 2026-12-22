@@ -18,7 +18,7 @@ fn confirm(
   confirm: &Confirm,
 ) -> Option<El> {
   let (key, width, title, body, action) = match confirm {
-    Confirm::CloseTerminal(id) => {
+    Confirm::CloseTerminal { id, .. } => {
       s.drawer()?.terminal(*id)?;
 
       (

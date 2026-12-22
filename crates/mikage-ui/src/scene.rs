@@ -2289,9 +2289,12 @@ pub(crate) fn terminal(s: &mut State) {
 pub(crate) fn terminal_close(s: &mut State) {
   terminal(s);
 
-  s.dialog = s
-    .drawer()
-    .map(|drawer| Dialog::Confirm(Confirm::CloseTerminal(drawer.active)));
+  s.dialog = s.thread().zip(s.drawer()).map(|(thread, drawer)| {
+    Dialog::Confirm(Confirm::CloseTerminal {
+      id: drawer.active,
+      thread,
+    })
+  });
 }
 
 pub(crate) fn terminal_scrollback(s: &mut State) {

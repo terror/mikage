@@ -506,8 +506,11 @@ impl State {
   }
 
   pub(crate) fn close_terminal(&mut self, id: u32) -> Option<u32> {
+    let thread = self.thread()?;
+
     if self.terminal_mut(id)?.busy() {
-      self.dialog = Some(Dialog::Confirm(Confirm::CloseTerminal(id)));
+      self.dialog =
+        Some(Dialog::Confirm(Confirm::CloseTerminal { id, thread }));
       return None;
     }
 
@@ -695,7 +698,7 @@ impl State {
     self.dialog = None;
 
     match confirm {
-      Confirm::CloseTerminal(id) => {
+      Confirm::CloseTerminal { id, .. } => {
         if let Some(id) = self.end_terminal(id) {
           terminals::focus(tx, id);
         }
@@ -783,8 +786,6 @@ impl State {
   }
 
   fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
-    self.withdraw(&Confirm::DeleteThread(thread));
-
     self.drafts.remove(&DraftKey::Thread(thread));
     self.drawers.remove(&thread);
 
@@ -1928,14 +1929,7 @@ impl State {
       changed |= drawer.pump();
     }
 
-    if let Some(Dialog::Confirm(Confirm::CloseTerminal(id))) = self.dialog
-      && self
-        .drawer()
-        .and_then(|drawer| drawer.terminal(id))
-        .is_none()
-    {
-      self.dialog = None;
-    }
+    self.settle_dialog();
 
     #[cfg(not(target_arch = "wasm32"))]
     self.persist();
@@ -2179,6 +2173,8 @@ impl State {
         if let Event::ProjectRemoved { id } = record.event {
           self.removed(id);
         }
+
+        self.settle_dialog();
 
         if self.selection == Selection::Inbox {
           self.settle_cursor();
@@ -2449,8 +2445,6 @@ impl State {
   }
 
   fn removed(&mut self, project: ProjectId) {
-    self.withdraw(&Confirm::RemoveProject(project));
-
     if self.preferences.project_scope == Some(project) {
       self.preferences.project_scope = None;
     }
@@ -2886,13 +2880,6 @@ impl State {
   }
 
   pub(crate) fn select(&mut self, selection: Selection) {
-    if matches!(
-      self.dialog,
-      Some(Dialog::Confirm(Confirm::CloseTerminal(_)) | Dialog::Rewind(_))
-    ) {
-      self.dialog = None;
-    }
-
     self.base.clear();
     self.sheet = Visibility::Hidden;
     self.find = None;
@@ -2904,6 +2891,8 @@ impl State {
     }
 
     self.selection = selection;
+
+    self.settle_dialog();
 
     if self.selection == Selection::Inbox {
       self.settle_cursor();
@@ -3025,6 +3014,16 @@ impl State {
     };
 
     self.cursor = next.copied();
+  }
+
+  fn settle_dialog(&mut self) {
+    if self
+      .dialog
+      .as_ref()
+      .is_some_and(|dialog| !dialog.stands(self))
+    {
+      self.dialog = None;
+    }
   }
 
   pub(crate) fn setup(&mut self, waker: Waker) {
@@ -3572,12 +3571,6 @@ impl State {
       .map(|(id, _)| *id)
       .filter(|thread| self.pending(*thread).is_some())
       .collect()
-  }
-
-  fn withdraw(&mut self, confirm: &Confirm) {
-    if matches!(&self.dialog, Some(Dialog::Confirm(open)) if open == confirm) {
-      self.dialog = None;
-    }
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -4561,8 +4554,17 @@ pub(crate) mod tests {
       );
     };
 
+    let mut drawer = Drawer::default();
+
+    drawer.add(Terminal::canned(1, ""));
+
+    state.drawers.insert(second, drawer);
+
     for dialog in [
-      Dialog::Confirm(Confirm::CloseTerminal(1)),
+      Dialog::Confirm(Confirm::CloseTerminal {
+        id: 1,
+        thread: first,
+      }),
       Dialog::Rewind(RunId::generate()),
     ] {
       state.dialog = Some(dialog);
@@ -4782,6 +4784,31 @@ pub(crate) mod tests {
     state.rewind(attached, false, &mut Tx::default());
 
     assert_eq!(state.composed().attachments, ["/foo".parse().unwrap()]);
+  }
+
+  #[test]
+  fn rewind_dialog_closes_with_its_turn() {
+    let mut state = State::new();
+
+    let (thread, runs) = turned(&mut state, &[&["foo"], &["bar"]]);
+
+    state.edit(runs[1]);
+
+    assert_matches!(state.dialog, Some(Dialog::Rewind(run)) if run == runs[1]);
+
+    state.receive(
+      Message::Notification(Notification::Event(Record {
+        at: None,
+        event: Event::ThreadRewound {
+          run: runs[0],
+          thread,
+        },
+        sequence: 1,
+      })),
+      0,
+    );
+
+    assert_matches!(state.dialog, None);
   }
 
   #[test]
