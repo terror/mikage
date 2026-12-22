@@ -10,6 +10,7 @@ pub enum ProviderEvent {
   },
   ItemDelta {
     event: AgentEvent,
+    run: RunId,
   },
   Quota {
     quota: Quota,

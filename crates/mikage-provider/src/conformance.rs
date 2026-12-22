@@ -10,7 +10,7 @@ impl Conformance {
   async fn approval(&mut self) {
     let run = self.start("ask");
 
-    self.expect_chunk("ask").await;
+    self.expect_chunk(run, "ask").await;
 
     let Some(ProviderEvent::RequestOpened {
       options, request, ..
@@ -79,10 +79,11 @@ impl Conformance {
     assert_eq!(self.next().await.unwrap(), event);
   }
 
-  async fn expect_chunk(&mut self, text: &str) {
+  async fn expect_chunk(&mut self, run: RunId, text: &str) {
     self
       .expect(ProviderEvent::ItemDelta {
         event: AgentEvent::MessageChunk { text: text.into() },
+        run,
       })
       .await;
   }
@@ -95,7 +96,7 @@ impl Conformance {
     for close in [false, true] {
       let run = self.start("wait");
 
-      self.expect_chunk("wait").await;
+      self.expect_chunk(run, "wait").await;
 
       let outcome = if close {
         self.session.close().await;
@@ -160,7 +161,7 @@ impl Conformance {
   async fn prompt(&mut self) {
     let run = self.start("foo");
 
-    self.expect_chunk("bar").await;
+    self.expect_chunk(run, "bar").await;
 
     self.expect_ended(run, completed(StopReason::EndTurn)).await;
   }
@@ -181,15 +182,17 @@ impl Conformance {
 
     let mut resumed = Self::new(opened);
 
+    let run = RunId::generate();
+
     resumed
       .session
       .start_turn(TurnInput {
         handoff: Some("bar".into()),
-        ..TurnInput::new(RunId::generate(), "foo")
+        ..TurnInput::new(run, "foo")
       })
       .unwrap();
 
-    resumed.expect_chunk("bar").await;
+    resumed.expect_chunk(run, "bar").await;
 
     resumed.session.close().await;
   }
@@ -223,7 +226,7 @@ impl Conformance {
       .start_turn(TurnInput::new(run, "wait"))
       .unwrap();
 
-    self.expect_chunk("wait").await;
+    self.expect_chunk(run, "wait").await;
 
     self.session.steer(run, steer).unwrap();
 
@@ -235,7 +238,7 @@ impl Conformance {
       })
       .await;
 
-    self.expect_chunk("bar").await;
+    self.expect_chunk(steered, "bar").await;
 
     self
       .expect_ended(steered, completed(StopReason::EndTurn))

@@ -741,9 +741,9 @@ mod tests {
         .unwrap();
 
       for expected in expected {
-        session
-          .start_turn(TurnInput::new(RunId::generate(), "echo"))
-          .unwrap();
+        let run = RunId::generate();
+
+        session.start_turn(TurnInput::new(run, "echo")).unwrap();
 
         assert_eq!(
           events.recv().await.unwrap(),
@@ -751,6 +751,7 @@ mod tests {
             event: AgentEvent::MessageChunk {
               text: expected.into(),
             },
+            run,
           },
         );
 

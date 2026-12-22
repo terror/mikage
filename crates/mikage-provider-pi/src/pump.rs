@@ -148,7 +148,12 @@ impl Pump {
   }
 
   fn item(&self, event: AgentEvent) {
-    self.events.send(ProviderEvent::ItemDelta { event }).ok();
+    if let Some(run) = self.current {
+      self
+        .events
+        .send(ProviderEvent::ItemDelta { event, run })
+        .ok();
+    }
   }
 
   fn message_end(&mut self, message: Message) {

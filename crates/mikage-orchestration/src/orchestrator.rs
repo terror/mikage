@@ -3863,12 +3863,10 @@ impl Orchestrator {
     self.cancel(id).await
   }
 
-  fn stream(&self, session: SessionId, event: AgentEvent) {
-    let Some(run) = self.running(session) else {
-      return;
-    };
-
-    if self.0.streams.push(run, session, event) {
+  fn stream(&self, session: SessionId, run: RunId, event: AgentEvent) {
+    if self.running(session) == Some(run)
+      && self.0.streams.push(run, session, event)
+    {
       self.flush(run);
     }
   }
@@ -4044,7 +4042,7 @@ impl Orchestrator {
         ProviderEvent::Configured { options } => {
           self.record(&Event::SessionConfigured { id, options });
         }
-        ProviderEvent::ItemDelta { event } => self.stream(id, event),
+        ProviderEvent::ItemDelta { event, run } => self.stream(id, run, event),
         ProviderEvent::Quota { quota } => {
           let changed = {
             let state = self.0.state.borrow();
@@ -10320,11 +10318,15 @@ mod tests {
       .wait(|state| !state.runs()[&run].transcript.items().is_empty())
       .await;
 
-    orchestrator.0.streams.push(
-      run,
-      state.runs()[&run].session.unwrap(),
-      AgentEvent::MessageChunk { text: "foo".into() },
-    );
+    let session = state.runs()[&run].session.unwrap();
+
+    for (run, text) in [(RunId::generate(), "bar"), (run, "foo")] {
+      orchestrator.stream(
+        session,
+        run,
+        AgentEvent::MessageChunk { text: text.into() },
+      );
+    }
 
     let transcript = vec![Item::Message {
       text: "waitfoo".into(),
