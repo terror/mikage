@@ -502,10 +502,8 @@ impl Stage {
   fn remove(&mut self, project: ProjectId, now: i64) {
     let threads = self
       .model
-      .threads()
-      .iter()
-      .filter(|(_, thread)| thread.project == project)
-      .map(|(id, _)| *id)
+      .threads_of(project)
+      .map(|(id, _)| id)
       .collect::<Vec<ThreadId>>();
 
     for thread in threads {
@@ -514,10 +512,8 @@ impl Stage {
 
     let automations = self
       .model
-      .automations()
-      .iter()
-      .filter(|(_, automation)| automation.spec.project == project)
-      .map(|(id, _)| *id)
+      .automations_of(project)
+      .map(|(id, _)| id)
       .collect::<Vec<AutomationId>>();
 
     for id in automations {

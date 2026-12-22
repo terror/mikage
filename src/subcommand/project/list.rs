@@ -24,12 +24,7 @@ impl List {
       .map(|(id, project)| Listed {
         id: *id,
         project,
-        threads: remote
-          .state
-          .threads()
-          .values()
-          .filter(|thread| thread.project == *id)
-          .count(),
+        threads: remote.state.threads_of(*id).count(),
       })
       .collect::<Vec<Listed>>();
 

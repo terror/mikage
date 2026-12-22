@@ -31,11 +31,7 @@ impl ListProjects {
           name: project.name.clone(),
           project_id: id.to_string(),
           root: project.root.to_string(),
-          threads: state
-            .threads()
-            .values()
-            .filter(|thread| thread.project == *id)
-            .count(),
+          threads: state.threads_of(*id).count(),
         })
         .collect(),
     }

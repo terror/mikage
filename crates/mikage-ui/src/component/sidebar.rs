@@ -695,12 +695,7 @@ fn scoped_empty(s: &State, theme: &Theme, project: ProjectId) -> El {
     .get(&project)
     .map_or("", |project| project.name.as_str());
 
-  let message = if s
-    .model
-    .threads()
-    .values()
-    .any(|thread| thread.project == project)
-  {
+  let message = if s.model.threads_of(project).next().is_some() {
     format!("No active threads in {name}")
   } else {
     format!("No threads in {name} yet")
