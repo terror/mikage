@@ -3436,13 +3436,13 @@ impl Orchestrator {
     worktree: &Utf8Path,
     root: &Utf8Path,
   ) -> Result {
-    for command in Setup::load(worktree).await?.commands() {
+    for command in ProjectFile::load(worktree).await?.setup {
       self.append(Event::WorktreeSetup {
-        command: command.clone(),
+        command: command.0.clone(),
         thread,
       })?;
 
-      Setup::run(command, worktree, root).await?;
+      command.run(worktree, root).await?;
     }
 
     Ok(())

@@ -2,12 +2,13 @@ use {
   self::{
     commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
     github::GitHub, handoff::Handoff, handoff_turn::HandoffTurn,
-    harnesses::Harnesses, live::Live, prompt::Prompt,
-    pull_request_prompt::PullRequestPrompt, repository::Repository,
-    secrets::Secrets, sessions::Sessions, setup::Setup, snapshot::Snapshot,
-    step_group::StepGroup, stream::Stream, streams::Streams,
-    summarizing::Summarizing, summary_prompt::SummaryPrompt,
-    title_prompt::TitlePrompt, verdict::Verdict, worktrees::Worktrees,
+    harnesses::Harnesses, live::Live, project_file::ProjectFile,
+    prompt::Prompt, pull_request_prompt::PullRequestPrompt,
+    repository::Repository, secrets::Secrets, sessions::Sessions,
+    setup_command::SetupCommand, snapshot::Snapshot, step_group::StepGroup,
+    stream::Stream, streams::Streams, summarizing::Summarizing,
+    summary_prompt::SummaryPrompt, title_prompt::TitlePrompt, verdict::Verdict,
+    worktrees::Worktrees,
   },
   camino::{Utf8Path, Utf8PathBuf},
   chrono::Local,
@@ -78,13 +79,14 @@ mod harnesses;
 mod live;
 mod notice;
 mod orchestrator;
+mod project_file;
 mod prompt;
 mod pull_request_prompt;
 mod reply;
 mod repository;
 mod secrets;
 mod sessions;
-mod setup;
+mod setup_command;
 mod snapshot;
 mod step_group;
 mod stream;

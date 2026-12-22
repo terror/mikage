@@ -162,7 +162,7 @@ on completion and leaves verification to the agents.
 
 **Build.** `delegate_task` and `Command::Delegate` gain `check: Option<String>`
 and `attempts` (default 3). `Effect::RunCheck { attempt, task }` runs `sh -c` in
-the child's worktree with a timeout, reusing the runner from setup.rs, and
+the child's worktree with a timeout, reusing `SetupCommand`, and
 appends `Event::CheckFinished { attempt, output, passed, task }` with the output
 tail. On failure the orchestrator queues a run on the child with `Origin::Task`
 and a `<check_failed>` block; after the last attempt, `TaskEnded { state: Failed

@@ -3184,8 +3184,8 @@ Verify: commit a `.mikage.toml` with `setup = ["echo foo > bar"]`; after
 
 Coverage:
 
-- `crates/mikage-orchestration/src/setup.rs::load`
-- `crates/mikage-orchestration/src/setup.rs::run`
+- `crates/mikage-orchestration/src/project_file.rs::load`
+- `crates/mikage-orchestration/src/setup_command.rs::run`
 - `crates/mikage-orchestration/src/orchestrator.rs::base` (malformed file)
 
 **`worktree.remove`** Remove a closed thread's checkout.
