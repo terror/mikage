@@ -3168,16 +3168,20 @@ impl Orchestrator {
     let mut choices = self
       .thread(thread)?
       .config
-      .into_iter()
-      .collect::<Vec<(String, String)>>();
+      .into_keys()
+      .collect::<Vec<String>>();
 
-    choices.sort_by_key(|(choice, _)| {
+    choices.sort_by_key(|choice| {
       !options.iter().any(|option| {
         option.id == *choice && option.category == Some(Category::Model)
       })
     });
 
-    for (choice, value) in choices {
+    for choice in choices {
+      let Some(value) = self.thread(thread)?.config.remove(&choice) else {
+        continue;
+      };
+
       let Some((mode, value)) = options
         .iter()
         .find(|option| option.id == choice)
@@ -10292,6 +10296,60 @@ mod tests {
     fixture
       .wait(|state| state.sessions()[&session].options[0].current == "foo")
       .await;
+  }
+
+  #[tokio::test]
+  async fn configure_while_starting() {
+    let fixture = Fixture::with_harnesses(vec![Fixture::harness(
+      "foo",
+      &[("FAKE_AGENT_REJECT", "bar")],
+    )]);
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = orchestrator
+      .create_thread(
+        CommandId::generate(),
+        orchestrator
+          .open_project(&fixture.repository)
+          .await
+          .unwrap(),
+        "foo",
+        None,
+      )
+      .await
+      .unwrap();
+
+    for option in ["foo", "qux"] {
+      orchestrator
+        .configure(thread, option.into(), "baz".into())
+        .await
+        .unwrap();
+    }
+
+    let harness = "foo".parse::<HarnessName>().unwrap();
+
+    let (session, ()) =
+      tokio::join!(orchestrator.start_session(thread, &harness), async {
+        fixture.wait(|state| !state.sessions().is_empty()).await;
+
+        orchestrator
+          .append(Event::ThreadConfigured {
+            id: thread,
+            option: "foo".into(),
+            value: "foo".into(),
+          })
+          .unwrap();
+      });
+
+    assert_eq!(
+      orchestrator.state().borrow().sessions()[&session.unwrap()]
+        .options
+        .iter()
+        .map(|option| (option.id.as_str(), option.current.as_str()))
+        .collect::<Vec<(&str, &str)>>(),
+      [("qux", "baz"), ("foo", "foo")],
+    );
   }
 
   #[tokio::test]
