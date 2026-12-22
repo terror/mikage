@@ -24,6 +24,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: tungstenite::Error,
   },
+  #[snafu(display(
+    "a part of the server stopped unexpectedly: start mikage again; its log \
+    has the details"
+  ))]
+  Internal { backtrace: Option<Backtrace> },
   #[snafu(display("client fell behind"))]
   Lagged { backtrace: Option<Backtrace> },
   #[snafu(display("failed to get local address"))]

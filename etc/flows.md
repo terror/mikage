@@ -428,6 +428,11 @@ Behaviour:
   nothing more can be recorded, so within a second `serve` exits 1 with
   `error: the database can no longer be written: free some disk space or check
   the disk, then start mikage again`, which the app shows (`app.connect`).
+- When a part of the server that must keep running stops by itself (a panic in
+  the effect loop, the schedule, the cleanup sweep or the follow-up of ended
+  runs), `serve` exits 1 with `error: a part of the server stopped
+  unexpectedly: start mikage again; its log has the details`. A panic in one
+  effect fails that effect with `effect panicked`, and the thread goes on.
 
 Verify: `t send $THREAD ask`, kill `serve` while the approval waits, restart
 it, then `t show THREAD` ends with `[failed: server restarted]` and no
@@ -442,6 +447,9 @@ Coverage:
 - `tests/restart.rs::watch` (a run in flight fails with `server restarted`)
 - `tests/restart.rs::restart_mid_approval` (a run and approval in flight)
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
+- `crates/mikage-orchestration/src/orchestrator.rs::effect_panic`
+- `crates/mikage-orchestration/src/orchestrator.rs::crash_commit` (a panic while
+  recording ends the effect loop)
 - `crates/mikage-orchestration/src/orchestrator.rs::effects_resume_after_restart`
   (a paused run's turn does not start)
 - `crates/mikage-storage/src/store.rs::reopen`
