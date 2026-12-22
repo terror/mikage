@@ -243,7 +243,7 @@ impl Server {
       };
 
       assert!(
-        start.elapsed() < Duration::from_secs(8),
+        start.elapsed() < Duration::from_secs(5),
         "{context}\n{}",
         fs::read_to_string(&self.log).unwrap(),
       );
