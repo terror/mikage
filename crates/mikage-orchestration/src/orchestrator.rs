@@ -8,7 +8,7 @@ struct Inner {
   data: Utf8PathBuf,
   diffing: tokio::sync::Mutex<()>,
   driver: Box<dyn Driver>,
-  failed: Notify,
+  failed: watch::Sender<Option<Failure>>,
   #[cfg(test)]
   fuse: std::sync::atomic::AtomicU64,
   gh: Mutex<Utf8PathBuf>,
@@ -260,7 +260,6 @@ impl Orchestrator {
       .fetch_sub(1, std::sync::atomic::Ordering::Relaxed)
       == 0
     {
-      self.0.failed.notify_one();
       panic!("crashed");
     }
   }
@@ -1994,8 +1993,28 @@ impl Orchestrator {
     }
   }
 
-  pub async fn failed(&self) {
-    self.0.failed.notified().await;
+  fn fail(&self, failure: Failure) {
+    self.0.failed.send_if_modified(|failed| {
+      let first = failed.is_none();
+      failed.get_or_insert(failure);
+      first
+    });
+  }
+
+  pub async fn failed(&self) -> Failure {
+    let failed = self
+      .0
+      .failed
+      .subscribe()
+      .wait_for(Option::is_some)
+      .await
+      .ok()
+      .and_then(|failed| *failed);
+
+    match failed {
+      Some(failure) => failure,
+      None => std::future::pending().await,
+    }
   }
 
   fn finish_task(
@@ -2347,6 +2366,17 @@ impl Orchestrator {
     }
   }
 
+  fn keep(&self, task: impl Future<Output = ()> + Send + 'static) {
+    let orchestrator = self.clone();
+
+    let task = tokio::spawn(task);
+
+    tokio::spawn(async move {
+      task.await.ok();
+      orchestrator.fail(Failure::Internal);
+    });
+  }
+
   async fn lease(&self, id: ThreadId) -> Result<Lease> {
     loop {
       self.idle(id).await;
@@ -2460,7 +2490,7 @@ impl Orchestrator {
       data: data.into(),
       diffing: tokio::sync::Mutex::default(),
       driver: Box::new(driver),
-      failed: Notify::new(),
+      failed: watch::Sender::default(),
       #[cfg(test)]
       fuse: u64::MAX.into(),
       gh: Mutex::new("gh".into()),
@@ -2481,13 +2511,13 @@ impl Orchestrator {
       worktrees: Worktrees::new(data),
     }));
 
-    tokio::spawn(orchestrator.clone().work());
+    orchestrator.keep(orchestrator.clone().work());
 
-    tokio::spawn(orchestrator.clone().react());
+    orchestrator.keep(orchestrator.clone().react());
 
-    tokio::spawn(orchestrator.clone().schedule());
+    orchestrator.keep(orchestrator.clone().schedule());
 
-    tokio::spawn(orchestrator.clone().sweep());
+    orchestrator.keep(orchestrator.clone().sweep());
 
     Ok(orchestrator)
   }
@@ -2596,10 +2626,16 @@ impl Orchestrator {
     let effect = serde_json::from_str::<Effect>(&claim.effect);
 
     let outcome = match &effect {
-      Ok(effect) => self
-        .effect(effect)
-        .await
-        .map_err(|error| ErrorChain(&error).to_string()),
+      Ok(effect) => {
+        let (orchestrator, effect) = (self.clone(), effect.clone());
+
+        tokio::spawn(async move { orchestrator.effect(&effect).await })
+          .await
+          .map_or_else(
+            |_| Err("effect panicked".into()),
+            |outcome| outcome.map_err(|error| ErrorChain(&error).to_string()),
+          )
+      }
       Err(error) => Err(ErrorChain(error).to_string()),
     };
 
@@ -4862,7 +4898,7 @@ impl Orchestrator {
         }
         Err(error) => {
           eprintln!("error: failed to claim effect: {}", ErrorChain(&error));
-          self.0.failed.notify_one();
+          self.fail(Failure::Database);
           break;
         }
       }
@@ -5600,6 +5636,62 @@ mod tests {
     );
 
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
+  }
+
+  #[tokio::test]
+  async fn effect_panic() {
+    struct Foo;
+
+    impl Driver for Foo {
+      fn open(
+        &self,
+        _: OpenSession,
+      ) -> mikage_provider::BoxFuture<'_, mikage_provider::Result<Opened>>
+      {
+        panic!("foo");
+      }
+
+      fn probe(&self, _: &Harness) -> mikage_provider::BoxFuture<'_, Probe> {
+        Box::pin(async { Probe::new(ProbeStatus::Ready) })
+      }
+
+      fn sign_in(
+        &self,
+        _: Harness,
+        _: String,
+      ) -> mikage_provider::BoxFuture<'_, mikage_provider::Result> {
+        unreachable!();
+      }
+
+      fn text(
+        &self,
+        _: &Harness,
+        _: Generation,
+      ) -> mikage_provider::BoxFuture<
+        '_,
+        mikage_provider::Result<String, mikage_provider::BoxError>,
+      > {
+        unreachable!();
+      }
+    }
+
+    let fixture = Fixture::open(
+      Foo,
+      vec![Harness {
+        text: None,
+        ..Fixture::harness("foo", &[])
+      }],
+      Timing::default(),
+    );
+
+    let (_, run) = delegation(&fixture, "foo", "bar").await;
+
+    assert_eq!(
+      fixture.orchestrator.state().borrow().runs()[&run].state,
+      RunState::Failed {
+        message: "effect panicked".into(),
+      },
+    );
   }
 
   #[tokio::test]
@@ -11266,7 +11358,16 @@ mod tests {
     }
 
     let open = |data: &Utf8Path| {
-      Orchestrator::open(data, Acp, Vec::new(), Timing::default()).unwrap()
+      Orchestrator::open(
+        data,
+        Acp,
+        Vec::new(),
+        Timing {
+          poll: Duration::from_millis(10),
+          ..Timing::default()
+        },
+      )
+      .unwrap()
     };
 
     let writes = (0..u64::from(u8::MAX))
@@ -11326,7 +11427,9 @@ mod tests {
           let command = tokio::spawn(command(orchestrator.clone(), thread));
 
           let finish = async {
-            command.await.unwrap();
+            if command.await.is_err() {
+              std::future::pending::<()>().await;
+            }
 
             orchestrator
               .state()
@@ -11337,7 +11440,7 @@ mod tests {
 
           tokio::select! {
             biased;
-            () = orchestrator.failed() => (thread, false),
+            _ = orchestrator.failed() => (thread, false),
             () = finish => (thread, true),
           }
         });

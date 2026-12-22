@@ -62,7 +62,7 @@ use {
 pub use self::fixture::Fixture;
 
 pub use self::{
-  delegation::Delegation, error::Error, notice::Notice,
+  delegation::Delegation, error::Error, failure::Failure, notice::Notice,
   orchestrator::Orchestrator, reply::Reply, subscription::Subscription,
   timing::Timing, tool_server::ToolServer, worktree::Worktree,
 };
@@ -72,6 +72,7 @@ mod commit_prompt;
 mod delegation;
 mod effect;
 mod error;
+mod failure;
 #[cfg(any(test, feature = "fixture"))]
 mod fixture;
 #[cfg(test)]
