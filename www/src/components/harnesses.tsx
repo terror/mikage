@@ -201,7 +201,7 @@ export function Harnesses() {
   const reduced = useReducedMotion();
 
   return (
-    <div className='mt-8 flex items-center justify-center gap-2.5 sm:mt-11'>
+    <div className='relative mt-7 flex items-center justify-center gap-2.5'>
       <span className='sr-only'>
         Works with {HARNESSES.map(({ name }) => name).join(', ')}
       </span>
