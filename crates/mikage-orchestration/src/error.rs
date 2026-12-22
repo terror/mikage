@@ -248,11 +248,8 @@ pub enum Error {
     #[snafu(source(from(Error, Box::new)))]
     source: Box<Error>,
   },
-  #[snafu(display("git repository at `{path}` has no worktree"))]
-  RepositoryBare {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-  },
+  #[snafu(display("git repository has no worktree"))]
+  RepositoryBare { backtrace: Option<Backtrace> },
   #[snafu(display(
     "git repository `{path}` has no commits: commit once before opening it"
   ))]
