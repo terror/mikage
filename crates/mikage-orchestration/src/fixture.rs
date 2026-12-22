@@ -97,6 +97,26 @@ impl Fixture {
     run
   }
 
+  pub fn restart(
+    &mut self,
+    driver: impl Driver,
+    harnesses: Vec<Harness>,
+    timing: Timing,
+  ) {
+    let database = self.data.join("mikage.redb");
+
+    let copy = database.with_extension("copy");
+
+    std::fs::copy(&database, &copy).unwrap();
+
+    std::fs::rename(copy, database).unwrap();
+
+    self.orchestrator =
+      Orchestrator::open(&self.data, driver, harnesses, timing).unwrap();
+
+    self.orchestrator.serve(None);
+  }
+
   pub fn run(&self, id: RunId) -> RunHandle<'_> {
     self.runs.lock().unwrap().entry(id).or_default();
 
