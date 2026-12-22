@@ -24,205 +24,6 @@ impl FromIterator<(RunId, Run)> for Runs {
   }
 }
 
-#[derive(Clone, Copy)]
-struct Ids {
-  approval: ApprovalId,
-  automation: AutomationId,
-  project: ProjectId,
-  run: RunId,
-  session: SessionId,
-  thread: ThreadId,
-}
-
-impl Ids {
-  fn approval_requested(&self) -> Event {
-    Event::ApprovalRequested {
-      detail: ToolDetail {
-        input: Some("foo".into()),
-        kind: ToolKind::Execute,
-        ..ToolDetail::default()
-      },
-      id: self.approval,
-      input: false,
-      options: vec![Self::option()],
-      session: self.session,
-      title: "baz".into(),
-    }
-  }
-
-  fn approval_resolved(&self) -> Event {
-    self.approval_selected("qux")
-  }
-
-  fn approval_selected(&self, option: &str) -> Event {
-    Event::ApprovalResolved {
-      id: self.approval,
-      response: ApprovalResponse::Selected {
-        option: option.into(),
-      },
-    }
-  }
-
-  fn automation_created(&self, thread: Option<ThreadId>) -> Event {
-    Event::AutomationCreated {
-      id: self.automation,
-      next: Some(Timestamp::from(1)),
-      spec: self.spec(),
-      thread,
-    }
-  }
-
-  fn item_updated(&self, index: usize, item: Item) -> Event {
-    Event::ItemUpdated {
-      index,
-      item,
-      run: self.run,
-    }
-  }
-
-  fn new() -> Self {
-    Self {
-      approval: ApprovalId::generate(),
-      automation: AutomationId::generate(),
-      project: ProjectId::generate(),
-      run: RunId::generate(),
-      session: SessionId::generate(),
-      thread: ThreadId::generate(),
-    }
-  }
-
-  fn option() -> ApprovalOption {
-    ApprovalOption {
-      id: "qux".into(),
-      kind: ApprovalOptionKind::AllowOnce,
-      name: "quux".into(),
-    }
-  }
-
-  fn project_created(&self) -> Event {
-    Event::ProjectCreated {
-      id: self.project,
-      name: "foo".into(),
-      root: "/foo".into(),
-    }
-  }
-
-  fn run_cancelled(&self) -> Event {
-    Event::RunCancelled { id: self.run }
-  }
-
-  fn run_completed(&self) -> Event {
-    Event::RunCompleted {
-      id: self.run,
-      stop_reason: StopReason::EndTurn,
-      transcript: vec![Item::Message { text: "bar".into() }].into(),
-    }
-  }
-
-  fn run_failed(&self) -> Event {
-    Event::RunFailed {
-      id: self.run,
-      message: "bar".into(),
-      transcript: Transcript::default(),
-    }
-  }
-
-  fn run_queued(&self) -> Event {
-    Event::RunQueued {
-      attachments: vec!["/foo".parse().unwrap()],
-      id: self.run,
-      origin: Origin::Agent {
-        thread: self.thread,
-      },
-      prompt: "foo".into(),
-      steer: false,
-      thread: self.thread,
-    }
-  }
-
-  fn run_started(&self) -> Event {
-    Event::RunStarted {
-      id: self.run,
-      prompt: "foo".into(),
-      session: self.session,
-    }
-  }
-
-  fn session(&self, events: impl IntoIterator<Item = Event>) -> Vec<Event> {
-    self.thread([self.session_started()].into_iter().chain(events))
-  }
-
-  fn session_ended(&self) -> Event {
-    Event::SessionEnded { id: self.session }
-  }
-
-  fn session_started(&self) -> Event {
-    Event::SessionStarted {
-      capabilities: [Capability::Steer].into_iter().collect(),
-      harness: "bar".parse().unwrap(),
-      id: self.session,
-      native: Some("foo".into()),
-      thread: self.thread,
-    }
-  }
-
-  fn spec(&self) -> AutomationSpec {
-    AutomationSpec {
-      config: BTreeMap::new(),
-      harness: "foo".parse().unwrap(),
-      project: self.project,
-      prompt: "bar".into(),
-      schedule: Schedule::Once {
-        at: Timestamp::from(1),
-      },
-      title: "baz".into(),
-    }
-  }
-
-  fn steps_summarized(&self, first: usize, summary: &str) -> Event {
-    Event::StepsSummarized {
-      first,
-      run: self.run,
-      summary: summary.into(),
-    }
-  }
-
-  fn thread(&self, events: impl IntoIterator<Item = Event>) -> Vec<Event> {
-    [self.project_created(), self.thread_created()]
-      .into_iter()
-      .chain(events)
-      .collect()
-  }
-
-  fn thread_closed(&self) -> Event {
-    Event::ThreadClosed { id: self.thread }
-  }
-
-  fn thread_created(&self) -> Event {
-    Event::ThreadCreated {
-      id: self.thread,
-      parent: None,
-      pending: false,
-      project: self.project,
-      title: "bar".into(),
-      worktree: "/baz".into(),
-    }
-  }
-
-  fn thread_pinned(&self) -> Event {
-    Event::ThreadPinned { id: self.thread }
-  }
-
-  fn tool() -> Item {
-    Item::ToolCall {
-      detail: ToolDetail::default(),
-      id: "foo".into(),
-      status: ToolCallStatus::Completed,
-      title: "bar".into(),
-    }
-  }
-}
-
 fn cancelled(history: &History) -> Event {
   Event::RunCancelled { id: history.run }
 }
@@ -290,23 +91,6 @@ fn updated(index: usize, item: Item) -> impl FnOnce(&History) -> Event {
     item,
     run: history.run,
   }
-}
-
-#[track_caller]
-fn assert_rejected(events: &[Event], expected: &str) {
-  let mut state = State::default();
-
-  let (last, rest) = events.split_last().unwrap();
-
-  for event in rest {
-    state.apply(event).unwrap();
-  }
-
-  let before = state.clone();
-
-  assert_eq!(state.apply(last).unwrap_err().to_string(), expected);
-
-  assert_eq!(state, before);
 }
 
 #[test]
@@ -1946,671 +1730,548 @@ fn commit() {
 
 #[test]
 fn errors() {
-  let ids = Ids::new();
+  fn archived(history: &History) -> Event {
+    Event::ThreadArchived { id: history.thread }
+  }
 
-  let Ids {
+  fn committing(history: &History) -> Event {
+    Event::WorktreeCommitting {
+      message: Some("foo".into()),
+      publish: Publish::Commit,
+      thread: history.thread,
+    }
+  }
+
+  fn created(history: &History) -> Event {
+    Event::ThreadCreated {
+      id: history.thread,
+      parent: None,
+      pending: false,
+      project: history.project,
+      title: "foo".into(),
+      worktree: "/foo".into(),
+    }
+  }
+
+  fn deleted(history: &History) -> Event {
+    Event::ThreadDeleted { id: history.thread }
+  }
+
+  fn diffed(history: &History) -> Event {
+    Event::RunDiffed {
+      checkpoint: "foo".into(),
+      files: Vec::new(),
+      id: history.run,
+    }
+  }
+
+  fn failed(history: &History) -> Event {
+    Event::RunFailed {
+      id: history.run,
+      message: "foo".into(),
+      transcript: Transcript::default(),
+    }
+  }
+
+  fn forked(history: &History) -> Event {
+    Event::ThreadForked {
+      id: history.thread,
+      run: history.run,
+    }
+  }
+
+  fn halted(history: &History) -> Event {
+    Event::QueuePaused {
+      thread: history.thread,
+    }
+  }
+
+  fn opened(history: &History) -> Event {
+    Event::SessionStarted {
+      capabilities: Capabilities::default(),
+      harness: "foo".parse().unwrap(),
+      id: history.session,
+      native: None,
+      thread: history.thread,
+    }
+  }
+
+  fn queued(history: &History) -> Event {
+    Event::RunQueued {
+      attachments: Vec::new(),
+      id: history.run,
+      origin: Origin::User,
+      prompt: "foo".into(),
+      steer: false,
+      thread: history.thread,
+    }
+  }
+
+  fn removed(history: &History) -> Event {
+    Event::ProjectRemoved {
+      id: history.project,
+    }
+  }
+
+  fn rewound(history: &History) -> Event {
+    Event::ThreadRewound {
+      run: history.run,
+      thread: history.thread,
+    }
+  }
+
+  fn started(history: &History) -> Event {
+    Event::RunStarted {
+      id: history.run,
+      prompt: "foo".into(),
+      session: history.session,
+    }
+  }
+
+  fn triggered(history: &History) -> Event {
+    Event::AutomationTriggered {
+      id: history.automation,
+      next: None,
+      run: history.run,
+      thread: history.thread,
+    }
+  }
+
+  let automated = |title: &'static str, prompt: &'static str, threaded| {
+    move |history: &History| Event::AutomationCreated {
+      id: history.automation,
+      next: None,
+      spec: AutomationSpec {
+        prompt: prompt.into(),
+        ..history.spec(title)
+      },
+      thread: if threaded { Some(history.thread) } else { None },
+    }
+  };
+
+  let checkpointed = |history: &History| Event::RunCheckpointed {
+    checkpoint: "foo".into(),
+    id: history.run,
+  };
+
+  let completed = |history: &History| Event::RunCompleted {
+    id: history.run,
+    stop_reason: StopReason::EndTurn,
+    transcript: Transcript::default(),
+  };
+
+  let project = |id: ProjectId, root: &'static str| {
+    move |_: &History| Event::ProjectCreated {
+      id,
+      name: "foo".into(),
+      root: root.into(),
+    }
+  };
+
+  let renamed = |title: &'static str| {
+    move |history: &History| Event::ThreadRenamed {
+      id: history.thread,
+      title: title.into(),
+    }
+  };
+
+  let reprobe = |scope: Scope, value: Option<SettingValue>| {
+    move |_: &History| Event::SettingChanged {
+      key: SettingKey::Reprobe,
+      scope,
+      value,
+    }
+  };
+
+  let titled = |title: &'static str| {
+    move |history: &History| Event::ThreadTitled {
+      id: history.thread,
+      title: title.into(),
+    }
+  };
+
+  let unpinned =
+    |history: &History| Event::ThreadUnpinned { id: history.thread };
+
+  let empty = History::default();
+
+  let History {
     approval,
     automation,
-    project,
+    project: id,
     run,
     session,
     thread,
-  } = ids;
+    ..
+  } = empty;
 
-  let other = Ids {
-    project: ProjectId::generate(),
-    run: RunId::generate(),
-    ..ids
-  };
-
-  assert_rejected(
-    &[ids.project_created(), ids.project_created()],
-    &format!("project `{project}` already exists"),
-  );
-
-  assert_rejected(
-    &[ids.project_created(), other.project_created()],
-    "project already exists at `/foo`",
-  );
-
-  assert_rejected(
-    &[Event::ProjectRemoved { id: project }],
-    &format!("project `{project}` not found"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::ProjectRemoved { id: project }]),
-    &format!("project `{project}` still has threads or automations"),
-  );
-
-  assert_rejected(
-    &[
-      ids.project_created(),
-      ids.automation_created(None),
-      Event::ProjectRemoved { id: project },
-    ],
-    &format!("project `{project}` still has threads or automations"),
-  );
-
-  assert_rejected(
-    &[
-      Event::ScratchCreated {
-        id: ids.project,
-        root: "/foo".into(),
+  empty
+    .rejects(
+      project(id, "/foo"),
+      &format!("project `{id}` already exists"),
+    )
+    .rejects(
+      project(ProjectId::generate(), "/foo"),
+      "project already exists at `/foo`",
+    )
+    .rejects(
+      reprobe(Scope::Project(id), None),
+      &format!(
+        "setting `harness.reprobe` cannot be set in scope `project:{id}`"
+      ),
+    )
+    .rejects(
+      reprobe(Scope::Global, Some("foo".into())),
+      "setting `harness.reprobe` must be a whole number of minutes from 1, \
+      not `foo`",
+    )
+    .rejects(completed, &format!("run `{run}` not found"))
+    .rejects(resolved, &format!("approval `{approval}` not found"))
+    .rejects(requested, &format!("session `{session}` not found"))
+    .rejects(ended, &format!("session `{session}` not found"))
+    .rejects(opened, &format!("thread `{thread}` not found"))
+    .rejects(renamed("foo"), &format!("thread `{thread}` not found"))
+    .rejects(titled("foo"), &format!("thread `{thread}` not found"))
+    .rejects(unpinned, &format!("thread `{thread}` not found"))
+    .rejects(deleted, &format!("thread `{thread}` not found"))
+    .rejects(
+      automated(" ", "foo", false),
+      &format!("automation `{automation}` title is empty"),
+    )
+    .rejects(
+      automated("foo", " ", false),
+      &format!("automation `{automation}` prompt is empty"),
+    )
+    .rejects(
+      automated("foo", "foo", true),
+      &format!("thread `{thread}` not found"),
+    )
+    .rejects(paused, &format!("automation `{automation}` not found"))
+    .rejects(
+      |history| Event::AutomationUpdated {
+        id: automation,
+        next: None,
+        spec: history.spec("foo"),
       },
-      Event::ScratchCreated {
-        id: other.project,
-        root: "/bar".into(),
-      },
-    ],
-    &format!("scratch project `{project}` already exists"),
-  );
+      &format!("automation `{automation}` not found"),
+    )
+    .rejects(
+      |_| Event::AutomationDeleted { id: automation },
+      &format!("automation `{automation}` not found"),
+    )
+    .rejects(summarized(0, "foo"), &format!("run `{run}` not found"));
 
-  assert_rejected(
-    &[ids.thread_created()],
-    &format!("project `{project}` not found"),
-  );
+  let gone = empty.clone().event(removed);
 
-  assert_rejected(
-    &[Event::SettingChanged {
-      key: SettingKey::Harness,
-      scope: Scope::Project(project),
-      value: None,
-    }],
-    &format!("project `{project}` not found"),
-  );
-
-  assert_rejected(
-    &[
-      ids.project_created(),
-      Event::SettingChanged {
-        key: SettingKey::Reprobe,
-        scope: Scope::Project(project),
+  gone
+    .rejects(removed, &format!("project `{id}` not found"))
+    .rejects(created, &format!("project `{id}` not found"))
+    .rejects(
+      |_| Event::SettingChanged {
+        key: SettingKey::Harness,
+        scope: Scope::Project(id),
         value: None,
       },
-    ],
-    &format!(
-      "setting `harness.reprobe` cannot be set in scope `project:{project}`"
-    ),
-  );
+      &format!("project `{id}` not found"),
+    )
+    .rejects(
+      automated("foo", "foo", false),
+      &format!("project `{id}` not found"),
+    );
 
-  assert_rejected(
-    &[Event::SettingChanged {
-      key: SettingKey::Reprobe,
-      scope: Scope::Global,
-      value: Some("foo".into()),
-    }],
-    "setting `harness.reprobe` must be a whole number of minutes from 1, \
-    not `foo`",
-  );
-
-  assert_rejected(
-    &ids.session([ids.run_started(), ids.run_completed(), ids.run_started()]),
-    &format!("run `{run}` already exists"),
-  );
-
-  assert_rejected(
-    &ids.session([ids.run_started(), ids.run_completed(), ids.run_failed()]),
-    &format!("run `{run}` already finished"),
-  );
-
-  assert_rejected(&[ids.run_completed()], &format!("run `{run}` not found"));
-
-  assert_rejected(
-    &ids.thread([ids.run_queued(), ids.run_queued()]),
-    &format!("run `{run}` already exists"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.run_queued(), ids.run_cancelled(), ids.run_cancelled()]),
-    &format!("run `{run}` is not queued"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.run_queued(), ids.run_cancelled(), ids.run_failed()]),
-    &format!("run `{run}` already finished"),
-  );
-
-  let elsewhere = Ids {
-    thread: ThreadId::generate(),
-    ..ids
+  let scratch = |id: ProjectId, root: &'static str| {
+    move |_: &History| Event::ScratchCreated {
+      id,
+      root: root.into(),
+    }
   };
 
-  assert_rejected(
-    &ids.session([
-      elsewhere.thread_created(),
-      elsewhere.run_queued(),
-      ids.run_started(),
-    ]),
+  let scratched = gone.event(scratch(id, "/foo"));
+
+  scratched.rejects(
+    scratch(ProjectId::generate(), "/bar"),
+    &format!("scratch project `{id}` already exists"),
+  );
+
+  let automatic = empty.clone().automates("foo");
+
+  let automation = automatic.automation;
+
+  automatic
+    .rejects(
+      removed,
+      &format!("project `{id}` still has threads or automations"),
+    )
+    .rejects(
+      automated("foo", "foo", false),
+      &format!("automation `{automation}` already exists"),
+    )
+    .rejects(
+      |_| Event::AutomationResumed {
+        id: automation,
+        next: None,
+      },
+      &format!("automation `{automation}` is not paused"),
+    )
+    .rejects(
+      |history| Event::AutomationThreaded {
+        id: automation,
+        thread: history.thread,
+      },
+      &format!("thread `{thread}` not found"),
+    );
+
+  let stopped = automatic.event(paused);
+
+  stopped.rejects(
+    paused,
+    &format!("automation `{automation}` is already paused"),
+  );
+
+  let idle = empty.thread("foo");
+
+  let (automation, thread) = (idle.automation, idle.thread);
+
+  idle
+    .rejects(
+      removed,
+      &format!("project `{id}` still has threads or automations"),
+    )
+    .rejects(
+      |_| Event::ThreadReopened { id: thread },
+      &format!("thread `{thread}` is open"),
+    )
+    .rejects(created, &format!("thread `{thread}` already exists"))
+    .rejects(renamed(" "), &format!("thread `{thread}` title is empty"))
+    .rejects(titled(" "), &format!("thread `{thread}` title is empty"))
+    .rejects(
+      |_| Event::ThreadUnarchived { id: thread },
+      &format!("thread `{thread}` is not archived"),
+    )
+    .rejects(
+      |_| Event::ThreadWoke { id: thread },
+      &format!("thread `{thread}` is not snoozed"),
+    )
+    .rejects(unpinned, &format!("thread `{thread}` is not pinned"))
+    .rejects(
+      |_| Event::WorktreeCommitFailed {
+        commit: None,
+        message: "foo".into(),
+        thread,
+      },
+      &format!("thread `{thread}` has no commit in progress"),
+    );
+
+  let again = |event: fn(&History) -> Event, expected: &str| {
+    idle
+      .clone()
+      .event(event)
+      .rejects(event, &format!("thread `{thread}` {expected}"));
+  };
+
+  again(archived, "is already archived");
+
+  again(closed, "is closed");
+
+  again(committing, "already has a commit in progress");
+
+  again(halted, "queue is already paused");
+
+  again(pinned, "is already pinned");
+
+  idle
+    .clone()
+    .event(renamed("foo"))
+    .rejects(titled("bar"), &format!("thread `{thread}` was renamed"));
+
+  idle
+    .clone()
+    .event(closed)
+    .rejects(opened, &format!("thread `{thread}` is closed"))
+    .rejects(pinned, &format!("thread `{thread}` is closed"))
+    .rejects(
+      |_| Event::ThreadSnoozed {
+        id: thread,
+        until: Timestamp::from(1),
+      },
+      &format!("thread `{thread}` is closed"),
+    )
+    .rejects(
+      automated("foo", "foo", true),
+      &format!("thread `{thread}` is closed"),
+    );
+
+  let abroad = idle.clone().project("bar");
+
+  abroad.rejects(
+    automated("foo", "foo", true),
+    &format!("thread `{thread}` is not in project `{}`", abroad.project),
+  );
+
+  let pending = idle.clone().adds("bar");
+
+  pending.rejects(
+    committing,
+    &format!("thread `{}` has no ready worktree", pending.thread),
+  );
+
+  let waiting = idle.clone().queues("foo");
+
+  let run = waiting.run;
+
+  waiting
+    .rejects(queued, &format!("run `{run}` already exists"))
+    .rejects(
+      archived,
+      &format!("thread `{thread}` has a queued or running run"),
+    )
+    .rejects(
+      deleted,
+      &format!("thread `{thread}` has a queued or running run"),
+    )
+    .rejects(
+      rewound,
+      &format!("thread `{thread}` has a queued or running run"),
+    )
+    .rejects(triggered, &format!("automation `{automation}` not found"));
+
+  waiting
+    .clone()
+    .thread("bar")
+    .automates("foo")
+    .rejects(forked, &format!("run `{run}` is not finished"))
+    .rejects(triggered, &format!("run `{run}` not found"));
+
+  let dropped = waiting.event(cancelled);
+
+  dropped
+    .rejects(cancelled, &format!("run `{run}` is not queued"))
+    .rejects(failed, &format!("run `{run}` already finished"))
+    .rejects(
+      forked,
+      &format!("thread `{thread}` already has a conversation"),
+    );
+
+  dropped
+    .clone()
+    .event(closed)
+    .rejects(rewound, &format!("thread `{thread}` is closed"));
+
+  let beside = dropped.thread("bar");
+
+  beside.rejects(rewound, &format!("run `{run}` not found"));
+
+  let fork = beside.event(forked);
+
+  fork.rejects(
+    forked,
+    &format!("thread `{}` already has a conversation", fork.thread),
+  );
+
+  let live = idle.clone().session();
+
+  let session = live.session;
+
+  live
+    .rejects(opened, &format!("session `{session}` already exists"))
+    .rejects(closed, &format!("thread `{thread}` has running sessions"))
+    .rejects(deleted, &format!("thread `{thread}` has running sessions"));
+
+  live
+    .clone()
+    .event(ended)
+    .rejects(ended, &format!("session `{session}` already ended"))
+    .rejects(requested, &format!("session `{session}` already ended"));
+
+  let elsewhere = live.clone().thread("bar").queues("foo");
+
+  elsewhere.rejects(
+    started,
     &format!(
       "session `{session}` does not belong to thread `{}`",
       elsewhere.thread,
     ),
   );
 
-  assert_rejected(
-    &ids.session([ids.run_started(), other.run_started()]),
-    &format!("session `{session}` has a running run"),
+  let compared = live
+    .clone()
+    .queues("foo")
+    .event(checkpointed)
+    .starts()
+    .event(diffed);
+
+  compared.rejects(
+    diffed,
+    &format!("run `{}` already has an end checkpoint", compared.run),
   );
 
-  assert_rejected(
-    &ids.session([ids.approval_requested(), ids.approval_requested()]),
-    &format!("approval `{approval}` already exists"),
+  let busy = live.runs("foo");
+
+  let run = busy.run;
+
+  busy
+    .rejects(checkpointed, &format!("run `{run}` is not queued"))
+    .rejects(diffed, &format!("run `{run}` has no checkpoint"))
+    .rejects(
+      summarized(0, " "),
+      &format!("summary of run `{run}` must have 1 to 60 characters"),
+    )
+    .rejects(
+      summarized(0, &"a".repeat(Run::SUMMARY_LEN + 1)),
+      &format!("summary of run `{run}` must have 1 to 60 characters"),
+    )
+    .clone()
+    .queues("foo")
+    .rejects(started, &format!("session `{session}` has a running run"));
+
+  let working = busy.clone().event(updated(0, tool()));
+
+  working.rejects(
+    summarized(0, "foo"),
+    &format!("run `{run}` has no finished group of steps at item 0"),
   );
 
-  assert_rejected(
-    &[ids.approval_resolved()],
-    &format!("approval `{approval}` not found"),
-  );
+  working
+    .event(updated(1, tool()))
+    .event(updated(2, Item::Message { text: "foo".into() }))
+    .rejects(
+      summarized(1, "foo"),
+      &format!("run `{run}` has no finished group of steps at item 1"),
+    );
 
-  assert_rejected(
-    &ids.session([ids.approval_requested(), ids.approval_selected("foo")]),
-    &format!("approval `{approval}` has no option `foo`"),
-  );
+  busy
+    .clone()
+    .completes("foo")
+    .rejects(started, &format!("run `{run}` already exists"))
+    .rejects(failed, &format!("run `{run}` already finished"));
 
-  assert_rejected(
-    &ids.session([
-      ids.approval_requested(),
-      ids.approval_resolved(),
-      ids.approval_resolved(),
-    ]),
-    &format!("approval `{approval}` already resolved"),
-  );
+  let asking = busy.asks();
 
-  assert_rejected(
-    &ids.session([
-      ids.approval_requested(),
-      Event::ApprovalExpired {
-        id: ids.approval,
-        reason: "foo".into(),
-      },
-      ids.approval_resolved(),
-    ]),
-    &format!("approval `{approval}` expired"),
-  );
+  let approval = asking.approval;
 
-  assert_rejected(
-    &[ids.approval_requested()],
-    &format!("session `{session}` not found"),
-  );
-
-  assert_rejected(
-    &ids.session([ids.session_ended(), ids.approval_requested()]),
-    &format!("session `{session}` already ended"),
-  );
-
-  assert_rejected(
-    &[ids.session_ended()],
-    &format!("session `{session}` not found"),
-  );
-
-  assert_rejected(
-    &ids.session([ids.session_ended(), ids.session_ended()]),
-    &format!("session `{session}` already ended"),
-  );
-
-  assert_rejected(
-    &ids.session([ids.session_started()]),
-    &format!("session `{session}` already exists"),
-  );
-
-  assert_rejected(
-    &[ids.session_started()],
-    &format!("thread `{thread}` not found"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.thread_closed(), ids.session_started()]),
-    &format!("thread `{thread}` is closed"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.thread_closed(), ids.thread_closed()]),
-    &format!("thread `{thread}` is closed"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::ThreadReopened { id: thread }]),
-    &format!("thread `{thread}` is open"),
-  );
-
-  assert_rejected(
-    &ids.session([ids.thread_closed()]),
-    &format!("thread `{thread}` has running sessions"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.thread_created()]),
-    &format!("thread `{thread}` already exists"),
-  );
-
-  assert_rejected(
-    &[Event::ThreadRenamed {
-      id: thread,
-      title: "foo".into(),
-    }],
-    &format!("thread `{thread}` not found"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::ThreadRenamed {
-      id: thread,
-      title: " ".into(),
-    }]),
-    &format!("thread `{thread}` title is empty"),
-  );
-
-  assert_rejected(
-    &ids.thread([
-      Event::ThreadRenamed {
-        id: thread,
-        title: "foo".into(),
-      },
-      Event::ThreadTitled {
-        id: thread,
-        title: "bar".into(),
-      },
-    ]),
-    &format!("thread `{thread}` was renamed"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::ThreadTitled {
-      id: thread,
-      title: " ".into(),
-    }]),
-    &format!("thread `{thread}` title is empty"),
-  );
-
-  assert_rejected(
-    &[Event::ThreadTitled {
-      id: thread,
-      title: "foo".into(),
-    }],
-    &format!("thread `{thread}` not found"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.thread_closed(), ids.thread_pinned()]),
-    &format!("thread `{thread}` is closed"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.thread_pinned(), ids.thread_pinned()]),
-    &format!("thread `{thread}` is already pinned"),
-  );
-
-  assert_rejected(
-    &[Event::ThreadUnpinned { id: thread }],
-    &format!("thread `{thread}` not found"),
-  );
-
-  assert_rejected(
-    &ids.thread([
-      Event::ThreadArchived { id: thread },
-      Event::ThreadArchived { id: thread },
-    ]),
-    &format!("thread `{thread}` is already archived"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.run_queued(), Event::ThreadArchived { id: thread }]),
-    &format!("thread `{thread}` has a queued or running run"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::ThreadUnarchived { id: thread }]),
-    &format!("thread `{thread}` is not archived"),
-  );
-
-  assert_rejected(
-    &ids.thread([
-      ids.thread_closed(),
-      Event::ThreadSnoozed {
-        id: thread,
-        until: Timestamp::from(1),
-      },
-    ]),
-    &format!("thread `{thread}` is closed"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::ThreadWoke { id: thread }]),
-    &format!("thread `{thread}` is not snoozed"),
-  );
-
-  assert_rejected(
-    &[Event::ThreadDeleted { id: thread }],
-    &format!("thread `{thread}` not found"),
-  );
-
-  assert_rejected(
-    &ids.session([Event::ThreadDeleted { id: thread }]),
-    &format!("thread `{thread}` has running sessions"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.run_queued(), Event::ThreadDeleted { id: thread }]),
-    &format!("thread `{thread}` has a queued or running run"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::ThreadUnpinned { id: thread }]),
-    &format!("thread `{thread}` is not pinned"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::QueuePaused { thread }, Event::QueuePaused { thread }]),
-    &format!("thread `{thread}` queue is already paused"),
-  );
-
-  let rewound = Event::ThreadRewound { run, thread };
-
-  assert_rejected(
-    &ids.thread([
-      elsewhere.thread_created(),
-      elsewhere.run_queued(),
-      elsewhere.run_cancelled(),
-      rewound.clone(),
-    ]),
-    &format!("run `{run}` not found"),
-  );
-
-  assert_rejected(
-    &ids.thread([ids.run_queued(), rewound.clone()]),
-    &format!("thread `{thread}` has a queued or running run"),
-  );
-
-  assert_rejected(
-    &ids.thread([
-      ids.run_queued(),
-      ids.run_cancelled(),
-      ids.thread_closed(),
-      rewound.clone(),
-    ]),
-    &format!("thread `{thread}` is closed"),
-  );
-
-  let forked = Event::ThreadForked {
-    id: elsewhere.thread,
-    run,
-  };
-
-  assert_rejected(
-    &ids.thread([ids.run_queued(), elsewhere.thread_created(), forked.clone()]),
-    &format!("run `{run}` is not finished"),
-  );
-
-  assert_rejected(
-    &ids.thread([
-      ids.run_queued(),
-      ids.run_cancelled(),
-      Event::ThreadForked { id: thread, run },
-    ]),
-    &format!("thread `{thread}` already has a conversation"),
-  );
-
-  assert_rejected(
-    &ids.thread([
-      ids.run_queued(),
-      ids.run_cancelled(),
-      elsewhere.thread_created(),
-      forked.clone(),
-      forked,
-    ]),
-    &format!("thread `{}` already has a conversation", elsewhere.thread),
-  );
-
-  assert_rejected(
-    &ids.session([
-      ids.run_started(),
-      Event::RunCheckpointed {
-        checkpoint: "foo".into(),
-        id: run,
-      },
-    ]),
-    &format!("run `{run}` is not queued"),
-  );
-
-  let diffed = Event::RunDiffed {
-    checkpoint: "foo".into(),
-    files: Vec::new(),
-    id: run,
-  };
-
-  assert_rejected(
-    &ids.session([ids.run_started(), diffed.clone()]),
-    &format!("run `{run}` has no checkpoint"),
-  );
-
-  assert_rejected(
-    &ids.session([
-      ids.run_queued(),
-      Event::RunCheckpointed {
-        checkpoint: "foo".into(),
-        id: run,
-      },
-      ids.run_started(),
-      diffed.clone(),
-      diffed,
-    ]),
-    &format!("run `{run}` already has an end checkpoint"),
-  );
-
-  let committing = Event::WorktreeCommitting {
-    message: Some("foo".into()),
-    publish: Publish::Commit,
-    thread,
-  };
-
-  assert_rejected(
-    &ids.thread([committing.clone(), committing.clone()]),
-    &format!("thread `{thread}` already has a commit in progress"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::WorktreeCommitFailed {
-      commit: None,
-      message: "bar".into(),
-      thread,
-    }]),
-    &format!("thread `{thread}` has no commit in progress"),
-  );
-
-  assert_rejected(
-    &[
-      ids.project_created(),
-      Event::ThreadCreated {
-        id: thread,
-        parent: None,
-        pending: true,
-        project,
-        title: "bar".into(),
-        worktree: "/baz".into(),
-      },
-      committing,
-    ],
-    &format!("thread `{thread}` has no ready worktree"),
-  );
-  let elsewhere = Ids {
-    project: ProjectId::generate(),
-    thread: ThreadId::generate(),
-    ..ids
-  };
-
-  let sibling = Ids {
-    thread: ThreadId::generate(),
-    ..ids
-  };
-
-  let empty = |title: &str, prompt: &str| Event::AutomationCreated {
-    id: automation,
-    next: None,
-    spec: AutomationSpec {
-      prompt: prompt.into(),
-      title: title.into(),
-      ..ids.spec()
-    },
-    thread: None,
-  };
-
-  for (events, expected) in [
-    (
-      vec![
-        ids.project_created(),
-        ids.automation_created(None),
-        ids.automation_created(None),
-      ],
-      format!("automation `{automation}` already exists"),
-    ),
-    (
-      vec![ids.project_created(), empty(" ", "bar")],
-      format!("automation `{automation}` title is empty"),
-    ),
-    (
-      vec![ids.project_created(), empty("foo", " ")],
-      format!("automation `{automation}` prompt is empty"),
-    ),
-    (
-      vec![ids.automation_created(None)],
-      format!("project `{project}` not found"),
-    ),
-    (
-      vec![ids.project_created(), ids.automation_created(Some(thread))],
-      format!("thread `{thread}` not found"),
-    ),
-    (
-      ids.thread([ids.thread_closed(), ids.automation_created(Some(thread))]),
-      format!("thread `{thread}` is closed"),
-    ),
-    (
-      vec![
-        ids.project_created(),
-        Event::ProjectCreated {
-          id: elsewhere.project,
-          name: "foo".into(),
-          root: "/bar".into(),
+  asking
+    .rejects(requested, &format!("approval `{approval}` already exists"))
+    .rejects(
+      |_| Event::ApprovalResolved {
+        id: approval,
+        response: ApprovalResponse::Selected {
+          option: "bar".into(),
         },
-        elsewhere.thread_created(),
-        ids.automation_created(Some(elsewhere.thread)),
-      ],
-      format!(
-        "thread `{}` is not in project `{project}`",
-        elsewhere.thread,
-      ),
-    ),
-    (
-      vec![Event::AutomationPaused { id: automation }],
-      format!("automation `{automation}` not found"),
-    ),
-    (
-      vec![
-        ids.project_created(),
-        ids.automation_created(None),
-        Event::AutomationPaused { id: automation },
-        Event::AutomationPaused { id: automation },
-      ],
-      format!("automation `{automation}` is already paused"),
-    ),
-    (
-      vec![
-        ids.project_created(),
-        ids.automation_created(None),
-        Event::AutomationResumed {
-          id: automation,
-          next: None,
-        },
-      ],
-      format!("automation `{automation}` is not paused"),
-    ),
-    (
-      ids.thread([
-        sibling.thread_created(),
-        ids.run_queued(),
-        ids.automation_created(None),
-        Event::AutomationTriggered {
-          id: automation,
-          next: None,
-          run,
-          thread: sibling.thread,
-        },
-      ]),
-      format!("run `{run}` not found"),
-    ),
-    (
-      ids.thread([
-        ids.run_queued(),
-        Event::AutomationTriggered {
-          id: automation,
-          next: None,
-          run,
-          thread,
-        },
-      ]),
-      format!("automation `{automation}` not found"),
-    ),
-    (
-      vec![
-        ids.project_created(),
-        Event::AutomationUpdated {
-          id: automation,
-          next: None,
-          spec: ids.spec(),
-        },
-      ],
-      format!("automation `{automation}` not found"),
-    ),
-    (
-      vec![
-        ids.project_created(),
-        ids.automation_created(None),
-        Event::AutomationThreaded {
-          id: automation,
-          thread,
-        },
-      ],
-      format!("thread `{thread}` not found"),
-    ),
-    (
-      vec![Event::AutomationDeleted { id: automation }],
-      format!("automation `{automation}` not found"),
-    ),
-    (
-      vec![ids.steps_summarized(0, "foo")],
-      format!("run `{run}` not found"),
-    ),
-    (
-      ids.session([
-        ids.run_started(),
-        ids.item_updated(0, Ids::tool()),
-        ids.steps_summarized(0, "foo"),
-      ]),
-      format!("run `{run}` has no finished group of steps at item 0"),
-    ),
-    (
-      ids.session([
-        ids.run_started(),
-        ids.item_updated(0, Ids::tool()),
-        ids.item_updated(1, Ids::tool()),
-        ids.item_updated(2, Item::Message { text: "foo".into() }),
-        ids.steps_summarized(1, "foo"),
-      ]),
-      format!("run `{run}` has no finished group of steps at item 1"),
-    ),
-    (
-      ids.session([ids.run_started(), ids.steps_summarized(0, " ")]),
-      format!("summary of run `{run}` must have 1 to 60 characters"),
-    ),
-    (
-      ids.session([
-        ids.run_started(),
-        ids.steps_summarized(0, &"a".repeat(Run::SUMMARY_LEN + 1)),
-      ]),
-      format!("summary of run `{run}` must have 1 to 60 characters"),
-    ),
-  ] {
-    assert_rejected(&events, &expected);
-  }
+      },
+      &format!("approval `{approval}` has no option `bar`"),
+    );
+
+  asking
+    .clone()
+    .event(resolved)
+    .rejects(resolved, &format!("approval `{approval}` already resolved"));
+
+  asking
+    .event(|_| Event::ApprovalExpired {
+      id: approval,
+      reason: "foo".into(),
+    })
+    .rejects(resolved, &format!("approval `{approval}` expired"));
 }
 
 #[test]
