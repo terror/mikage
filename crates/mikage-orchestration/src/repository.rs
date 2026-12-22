@@ -43,7 +43,7 @@ impl Repository {
     path: &Utf8Path,
     branch: &str,
     base: Option<&str>,
-  ) -> Result<Worktree> {
+  ) -> Result {
     let reference = format!("refs/heads/{branch}");
 
     let exists = Self::blocking(&self.root, move |repository, path| {
@@ -68,10 +68,7 @@ impl Repository {
 
     Self::git(&self.root, &args).await?;
 
-    Ok(Worktree {
-      branch: branch.into(),
-      path: path.into(),
-    })
+    Ok(())
   }
 
   pub(crate) async fn ahead(&self, base: &str, head: &str) -> Result<u64> {
@@ -1890,15 +1887,7 @@ mod tests {
 
     let path = fixture.path.join("foo");
 
-    let worktree = repository.add_worktree(&path, "bar", None).await.unwrap();
-
-    assert_eq!(
-      worktree,
-      Worktree {
-        branch: "bar".into(),
-        path: path.clone(),
-      },
-    );
+    repository.add_worktree(&path, "bar", None).await.unwrap();
 
     assert_eq!(
       fixture.git(&["-C", "foo", "branch", "--show-current"]),
