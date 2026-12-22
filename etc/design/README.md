@@ -493,6 +493,11 @@ Rules:
 Each component lists anatomy, sizes, states, tokens and usage rules. Keys follow the
 `"kind-{id}"` and `"parent/child"` convention (`"thread-{id}"`, `"run-{id}/tool-{tool}"`).
 
+The cursor is a hand over everything that can be pressed: `view` sets it once
+with `press_cursor`, and anything disabled keeps the arrow. A scrim, and a card
+that only stops presses from reaching one, set `Cursor::Default`. The space
+around the composer's text shows the text cursor.
+
 ### 9.1 App shell
 
 - `rune_kit::shell::SplitView` with `.sidebar(..)`, `.inspector(..)`,

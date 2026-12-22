@@ -481,6 +481,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   let scrim = el()
     .key("picker-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+    .cursor(Cursor::Default)
     .on_press(|s: &mut State, tx: &mut Tx| s.toggle_picker(tx));
 
   container.portal("overlay", scrim).portal(

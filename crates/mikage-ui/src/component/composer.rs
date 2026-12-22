@@ -295,6 +295,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .children(images)
         .children(attachments)
         .child(auto_grow(field, 2, 9))
+        .cursor(Cursor::Text)
         .on_press(|s: &mut State, tx: &mut Tx| tx.focus(s.field(), false)),
     )
     .child(

@@ -70,6 +70,7 @@ pub(crate) fn modal(
         .key(format!("{key}-scrim"))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(theme.palette.scrim)
+        .cursor(Cursor::Default)
         .on_press(close),
     )
     .child(card)
@@ -96,6 +97,7 @@ pub(crate) fn page(
     el()
       .key(format!("{key}-dialog"))
       .role("dialog")
+      .cursor(Cursor::Default)
       .on_press(|_: &mut State| {})
       .w(card)
       .h((height - inset * 2.0).max(0.0))

@@ -508,6 +508,8 @@ fn scroll(s: &State, key: &Key, tx: &mut Tx) -> bool {
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   let theme = Theme::from_cx(cx, s.preferences.appearance);
 
+  cx.press_cursor(Cursor::Pointer);
+
   let now = cx.unix_ms();
 
   if let Connection::Booting(boot) = s.connection {
@@ -655,6 +657,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
             .key("inspector-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(theme.palette.scrim)
+            .cursor(Cursor::Default)
             .on_press(|s: &mut State| {
               s.preferences.inspector = Visibility::Hidden;
             }),
