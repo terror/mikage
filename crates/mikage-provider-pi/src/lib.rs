@@ -55,7 +55,7 @@ use {
   tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     process::{ChildStdin, ChildStdout, Command},
-    sync::mpsc,
+    sync::{mpsc, oneshot},
     task::JoinHandle,
   },
 };
@@ -116,3 +116,5 @@ mod update;
 type Accepting = Pin<Box<dyn Future<Output = Result<Option<Accepted>>> + Send>>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
+
+type Waiter = oneshot::Sender<Result<Response, serde_json::Error>>;

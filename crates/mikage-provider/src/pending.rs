@@ -8,13 +8,7 @@ impl<T> Pending<T> {
     self.0.lock().unwrap().take();
   }
 
-  pub fn complete(&self, id: i64, response: T) {
-    if let Some(sender) = self.remove(id) {
-      sender.send(response).ok();
-    }
-  }
-
-  pub fn register(&self) -> Option<(i64, oneshot::Receiver<T>)> {
+  pub fn register(&self, waiter: T) -> Option<i64> {
     let mut waiting = self.0.lock().unwrap();
 
     let waiting = waiting.as_mut()?;
@@ -23,15 +17,13 @@ impl<T> Pending<T> {
 
     waiting.next += 1;
 
-    let (sender, receiver) = oneshot::channel();
+    waiting.waiters.insert(id, waiter);
 
-    waiting.senders.insert(id, sender);
-
-    Some((id, receiver))
+    Some(id)
   }
 
-  pub fn remove(&self, id: i64) -> Option<oneshot::Sender<T>> {
-    self.0.lock().unwrap().as_mut()?.senders.remove(&id)
+  pub fn remove(&self, id: i64) -> Option<T> {
+    self.0.lock().unwrap().as_mut()?.waiters.remove(&id)
   }
 }
 
@@ -45,7 +37,7 @@ impl<T> Default for Pending<T> {
   fn default() -> Self {
     Self(Arc::new(Mutex::new(Some(Waiting {
       next: 0,
-      senders: HashMap::new(),
+      waiters: HashMap::new(),
     }))))
   }
 }
