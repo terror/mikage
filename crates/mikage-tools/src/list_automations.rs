@@ -2,14 +2,14 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {}
+pub(crate) struct Arguments {}
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   automations: Vec<Summary>,
 }
 
-pub struct ListAutomations(pub watch::Receiver<State>);
+pub(crate) struct ListAutomations(pub(crate) watch::Receiver<State>);
 
 impl ListAutomations {
   fn list(state: &State, caller: &Caller) -> Output {

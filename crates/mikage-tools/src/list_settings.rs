@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {}
+pub(crate) struct Arguments {}
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
 pub(crate) struct Definition {
@@ -31,7 +31,7 @@ pub(crate) struct HarnessSummary {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   definitions: Vec<Definition>,
   harnesses: Vec<HarnessSummary>,
   settings: Vec<Setting>,
@@ -45,7 +45,7 @@ pub(crate) struct Setting {
   value: SettingValue,
 }
 
-pub struct ListSettings(pub Gate);
+pub(crate) struct ListSettings(pub(crate) Gate);
 
 impl ListSettings {
   fn list(&self, caller: &Caller) -> Output {

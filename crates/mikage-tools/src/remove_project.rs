@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[serde(default)]
   #[schemars(description = "Also delete the project's threads, their \
                             worktrees and its automations. Without it, a \
@@ -16,11 +16,11 @@ pub struct Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   project_id: String,
 }
 
-pub struct RemoveProject(pub Gate);
+pub(crate) struct RemoveProject(pub(crate) Gate);
 
 impl TypedTool for RemoveProject {
   const DESCRIPTION: &'static str = "Remove a project from mikage the way the \

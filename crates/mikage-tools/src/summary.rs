@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Summary {
+pub(crate) struct Summary {
   automation_id: String,
   harness: String,
   next_run: Option<String>,

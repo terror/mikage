@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
-pub enum ToolError {
+pub(crate) enum ToolError {
   #[snafu(display(
     "automation `{id}` runs in a thread with mode `{mode}`, above this \
     session's mode `{ceiling}`"

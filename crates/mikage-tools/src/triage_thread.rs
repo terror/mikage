@@ -13,7 +13,7 @@ enum Action {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   action: Action,
   #[schemars(
     description = "With snooze, wake after this many minutes.",
@@ -33,14 +33,14 @@ pub struct Arguments {
 }
 
 #[derive(Debug, JsonSchema, PartialEq, Serialize)]
-pub struct Output {
+pub(crate) struct Output {
   action: Action,
   #[serde(skip_serializing_if = "Option::is_none")]
   snoozed_until: Option<String>,
   thread_id: String,
 }
 
-pub struct TriageThread(pub Gate);
+pub(crate) struct TriageThread(pub(crate) Gate);
 
 impl TypedTool for TriageThread {
   const DESCRIPTION: &'static str = "Triage a thread in this project the way \

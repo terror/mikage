@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Arguments {
+pub(crate) struct Arguments {
   #[schemars(
     description = "Harness options for the thread the automation starts when \
                    this one is closed, such as {\"effort\": \"high\"}. \
@@ -24,7 +24,7 @@ pub struct Arguments {
   title: Option<String>,
 }
 
-pub struct CreateAutomation(pub Gate);
+pub(crate) struct CreateAutomation(pub(crate) Gate);
 
 impl TypedTool for CreateAutomation {
   const DESCRIPTION: &'static str = "Schedule a prompt in this project: on a \
