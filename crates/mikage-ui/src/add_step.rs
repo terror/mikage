@@ -1,6 +1,8 @@
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+use super::*;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) enum AddStep {
-  Config,
+  Config(HarnessName),
   Identity,
   #[default]
   Provider,

@@ -13,9 +13,17 @@ impl AddProvider {
     self.instance.error = None;
 
     self.step = match self.step {
-      AddStep::Config => AddStep::Identity,
+      AddStep::Config(_) => AddStep::Identity,
       AddStep::Identity | AddStep::Provider => AddStep::Provider,
     };
+  }
+
+  fn builtin<'a>(
+    &self,
+    builtins: &'a [HarnessInfo],
+  ) -> Option<&'a HarnessInfo> {
+    let base = self.base.as_ref()?;
+    builtins.iter().find(|info| info.name == *base)
   }
 
   fn changes(
@@ -50,9 +58,9 @@ impl AddProvider {
     builtins: &[HarnessInfo],
     harnesses: &[HarnessInfo],
   ) -> Option<(HarnessName, Vec<mikage_protocol::Change>)> {
-    match self.step {
-      AddStep::Config => {
-        let template = self.template(builtins);
+    match &self.step {
+      AddStep::Config(name) => {
+        let template = self.template(name, builtins);
 
         match self.changes(&template) {
           Ok(changes) => return Some((template.name, changes)),
@@ -69,12 +77,11 @@ impl AddProvider {
           Ok(name) if harnesses.iter().any(|info| info.name == name) => {
             Some(format!("`{name}` already exists."))
           }
-          Ok(_) => None,
+          Ok(name) => {
+            self.step = AddStep::Config(name);
+            None
+          }
         };
-
-        if self.instance.error.is_none() {
-          self.step = AddStep::Config;
-        }
       }
       AddStep::Provider => {
         let base = self.base.take();
@@ -99,40 +106,31 @@ impl AddProvider {
           ..Self::default()
         };
 
-        let template = self.template(builtins);
-
-        self.instance = Instance::new(&template, None);
-
-        self.instance.label = TextEdit::new(
-          n.filter(|_| template.base.is_some())
-            .map_or_else(String::new, |n| format!("{} {n}", template.label)),
-        );
+        if let Some((builtin, n)) = self.builtin(builtins).zip(n) {
+          self.instance = Instance {
+            label: TextEdit::new(format!("{} {n}", builtin.label)),
+            ..Instance::new(builtin, None)
+          };
+        }
       }
     }
 
     None
   }
 
-  pub(crate) fn template(&self, builtins: &[HarnessInfo]) -> HarnessInfo {
-    let name = self
-      .id
-      .text
-      .trim()
-      .parse::<HarnessName>()
-      .unwrap_or_else(|_| "new".parse().unwrap());
-
-    self
-      .base
-      .as_ref()
-      .and_then(|base| builtins.iter().find(|info| info.name == *base))
-      .map_or_else(
-        || HarnessInfo::local(name.clone()),
-        |base| HarnessInfo {
-          base: Some(base.name.clone()),
-          builtin: false,
-          name: name.clone(),
-          ..base.clone()
-        },
-      )
+  pub(crate) fn template(
+    &self,
+    name: &HarnessName,
+    builtins: &[HarnessInfo],
+  ) -> HarnessInfo {
+    self.builtin(builtins).map_or_else(
+      || HarnessInfo::local(name.clone()),
+      |base| HarnessInfo {
+        base: Some(base.name.clone()),
+        builtin: false,
+        name: name.clone(),
+        ..base.clone()
+      },
+    )
   }
 }

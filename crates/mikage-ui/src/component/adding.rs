@@ -12,22 +12,19 @@ pub(crate) fn adding(
 ) -> El {
   let p = theme.palette;
 
-  let steps = [
-    (AddStep::Provider, "Provider"),
-    (AddStep::Identity, "Identity"),
-    (AddStep::Config, "Config"),
-  ];
+  let steps = ["Provider", "Identity", "Config"];
 
-  let current = steps
-    .iter()
-    .position(|(step, _)| *step == adding.step)
-    .unwrap_or_default();
+  let current = match adding.step {
+    AddStep::Provider => 0,
+    AddStep::Identity => 1,
+    AddStep::Config(_) => 2,
+  };
 
   let strip = row()
     .key("add-provider-steps")
     .w_full()
     .gap(space::SPACE_2)
-    .children(steps.iter().enumerate().map(|(index, (_, name))| {
+    .children(steps.into_iter().enumerate().map(|(index, name)| {
       let marker = if index < current {
         el()
           .size(20.0, 20.0)
@@ -62,7 +59,7 @@ pub(crate) fn adding(
           Color::TRANSPARENT
         })
         .child(marker)
-        .child(text(*name).font(typography::UI).color(if index == current {
+        .child(text(name).font(typography::UI).color(if index == current {
           p.ink
         } else {
           p.ink_secondary
@@ -71,7 +68,7 @@ pub(crate) fn adding(
 
   let lens = provider::lens(|s: &mut State| &mut s.adding_mut().instance);
 
-  let body = match adding.step {
+  let body = match &adding.step {
     AddStep::Provider => providers(s, theme, adding),
     AddStep::Identity => settings::group(
       theme,
@@ -105,14 +102,14 @@ pub(crate) fn adding(
         ),
       ],
     ),
-    AddStep::Config => settings::group(
+    AddStep::Config(name) => settings::group(
       theme,
       provider::fields(
         theme,
         "add-provider",
         &adding.instance,
         &lens,
-        &adding.template(&s.builtins),
+        &adding.template(name, &s.builtins),
       ),
     ),
   };
@@ -126,10 +123,9 @@ pub(crate) fn adding(
       .w_full()
   });
 
-  let next = if adding.step == AddStep::Config {
-    "Add provider"
-  } else {
-    "Next"
+  let next = match adding.step {
+    AddStep::Config(_) => "Add provider",
+    AddStep::Identity | AddStep::Provider => "Next",
   };
 
   let cancel = Button::new("add-provider-cancel", "Cancel")
