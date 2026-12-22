@@ -1,7 +1,7 @@
 use super::*;
 
 pub(crate) struct Rpc {
-  pending: Pending<Response>,
+  pending: Pending<Result<Response, serde_json::Error>>,
   process: tokio::sync::Mutex<Process>,
   stdin: tokio::sync::Mutex<ChildStdin>,
 }
@@ -13,7 +13,7 @@ impl Rpc {
 
   async fn read(
     stdout: ChildStdout,
-    pending: Pending<Response>,
+    pending: Pending<Result<Response, serde_json::Error>>,
     records: mpsc::UnboundedSender<Record>,
   ) {
     let mut reader = BufReader::new(stdout);
@@ -28,8 +28,17 @@ impl Rpc {
         Ok(_) => {}
       }
 
-      let Ok(record) = serde_json::from_slice::<Record>(&line) else {
-        continue;
+      let record = match serde_json::from_slice::<Record>(&line) {
+        Ok(record) => record,
+        Err(error) => {
+          if let Ok(Damaged::Response { id }) = serde_json::from_slice(&line)
+            && let Ok(id) = id.parse::<i64>()
+          {
+            pending.complete(id, Err(error));
+          }
+
+          continue;
+        }
       };
 
       let record = match record {
@@ -41,7 +50,7 @@ impl Rpc {
 
           match sender {
             Some(sender) => {
-              sender.send(response).ok();
+              sender.send(Ok(response)).ok();
               continue;
             }
             None => Record::Response(response),
@@ -79,7 +88,8 @@ impl Rpc {
     let response = receiver
       .await
       .ok()
-      .context(error::ConnectionClosed { command: C::NAME })?;
+      .context(error::ConnectionClosed { command: C::NAME })?
+      .context(error::Deserialize { command: C::NAME })?;
 
     ensure! {
       response.success,
