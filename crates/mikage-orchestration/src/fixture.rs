@@ -1,7 +1,4 @@
-use {
-  super::*, mikage_provider::TextCommand, mikage_provider_acp::Acp,
-  tempfile::TempDir,
-};
+use {super::*, mikage_provider::TextCommand, tempfile::TempDir};
 
 pub struct Fixture {
   _dir: TempDir,
@@ -39,27 +36,59 @@ impl Fixture {
   }
 
   pub fn new(timing: Timing) -> Self {
-    Self::open(
-      Acp,
-      vec![
-        Self::harness("foo", &[]),
-        Self::harness("bar", &[]),
-        Self::harness(
-          "auth",
-          &[(
-            "FAKE_AGENT_ERROR",
-            r#"{"code":-32000,"message":"Authentication required"}"#,
-          )],
-        ),
-      ],
-      timing,
-    )
+    Self::setup().timing(timing).open()
   }
 
   pub fn open(
     driver: impl Driver,
     harnesses: Vec<Harness>,
     timing: Timing,
+  ) -> Self {
+    Self::serve(driver, harnesses, timing, None)
+  }
+
+  pub async fn project(&self) -> ProjectId {
+    self
+      .orchestrator
+      .open_project(&self.repository)
+      .await
+      .unwrap()
+  }
+
+  pub fn prompt(&self, session: SessionId, text: &str) -> RunId {
+    let run = RunId::generate();
+
+    assert_eq!(
+      self
+        .orchestrator
+        .start(session, run, text, Vec::new())
+        .unwrap(),
+      Start::Started,
+    );
+
+    run
+  }
+
+  pub async fn send(&self, thread: ThreadId, text: &str) -> RunId {
+    self
+      .orchestrator
+      .send(
+        CommandId::generate(),
+        thread,
+        "foo".parse().unwrap(),
+        text.into(),
+        Vec::new(),
+        false,
+      )
+      .await
+      .unwrap()
+  }
+
+  pub(crate) fn serve(
+    driver: impl Driver,
+    harnesses: Vec<Harness>,
+    timing: Timing,
+    tools: Option<Arc<dyn ToolServer>>,
   ) -> Self {
     let dir = TempDir::new().unwrap();
 
@@ -102,6 +131,8 @@ impl Fixture {
     let orchestrator =
       Orchestrator::open(&data, driver, harnesses, timing).unwrap();
 
+    orchestrator.serve(tools);
+
     Self {
       _dir: dir,
       orchestrator,
@@ -110,41 +141,8 @@ impl Fixture {
     }
   }
 
-  pub async fn project(&self) -> ProjectId {
-    self
-      .orchestrator
-      .open_project(&self.repository)
-      .await
-      .unwrap()
-  }
-
-  pub fn prompt(&self, session: SessionId, text: &str) -> RunId {
-    let run = RunId::generate();
-
-    assert_eq!(
-      self
-        .orchestrator
-        .start(session, run, text, Vec::new())
-        .unwrap(),
-      Start::Started,
-    );
-
-    run
-  }
-
-  pub async fn send(&self, thread: ThreadId, text: &str) -> RunId {
-    self
-      .orchestrator
-      .send(
-        CommandId::generate(),
-        thread,
-        "foo".parse().unwrap(),
-        text.into(),
-        Vec::new(),
-        false,
-      )
-      .await
-      .unwrap()
+  pub fn setup() -> Setup {
+    Setup::default()
   }
 
   pub async fn thread(&self) -> ThreadId {
@@ -167,13 +165,13 @@ impl Fixture {
   }
 
   pub fn with_harnesses(harnesses: Vec<Harness>) -> Self {
-    Self::open(Acp, harnesses, Timing::default())
+    Self::setup().harnesses(harnesses).open()
   }
 }
 
 impl Default for Fixture {
   fn default() -> Self {
-    Self::new(Timing::default())
+    Self::setup().open()
   }
 }
 

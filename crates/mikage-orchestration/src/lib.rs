@@ -61,7 +61,7 @@ use {
 };
 
 #[cfg(any(test, feature = "fixture"))]
-pub use self::fixture::Fixture;
+pub use self::{fixture::Fixture, setup::Setup};
 
 pub use self::{
   delegation::Delegation, error::Error, failure::Failure, notice::Notice,
@@ -100,6 +100,8 @@ mod reply;
 mod repository;
 mod secrets;
 mod sessions;
+#[cfg(any(test, feature = "fixture"))]
+mod setup;
 mod setup_command;
 mod snapshot;
 mod start;

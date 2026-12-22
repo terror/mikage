@@ -423,7 +423,8 @@ Behaviour:
   stay queued, and a paused queue stays paused (`run.resume`).
 - Effects (`worktree.add`, `worktree.remove`, turn starts) that were in flight
   go back to pending and run again, so a thread created just before a crash
-  still gets its worktree.
+  still gets its worktree. Nothing runs until the MCP tools are being served,
+  so the agent of a turn that was queued has them.
 - `serve` starts every harness process (ACP agents, pi and text commands) in
   its own process group, held open by a watchdog `sh` that reads a pipe from
   `serve`. When `serve` exits for any reason, `SIGKILL` included, the pipe
@@ -451,6 +452,7 @@ Coverage:
 - `tests/restart.rs::full_disk`
 - `tests/restart.rs::restart` (state survives a restart and the thread takes new
   runs)
+- `tests/restart.rs::tools` (a queued run's agent has its MCP tools)
 - `tests/restart.rs::watch` (a run in flight fails with `server restarted`)
 - `tests/restart.rs::restart_mid_approval` (a run and approval in flight)
 - `crates/mikage-orchestration/src/orchestrator.rs::recover`
