@@ -8,6 +8,11 @@ pub(crate) struct Cli {
 }
 
 impl Cli {
+  pub(crate) fn arg(mut self, arg: &(impl ToString + ?Sized)) -> Self {
+    self.command.arg(arg.to_string());
+    self
+  }
+
   pub(crate) fn args(
     mut self,
     args: impl IntoIterator<Item = impl AsRef<OsStr>>,

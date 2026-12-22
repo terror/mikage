@@ -157,13 +157,13 @@ fn rename_and_pin() {
 fn rewind() {
   let server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "baz"]);
+  server.send(thread, "baz");
 
-  let run = server.thread(&["send", &thread, "tool"]).trim().to_owned();
+  let run = server.send(thread, "tool");
 
-  server.show(&thread, "> tool\n[EndTurn]");
+  server.wait(run, &Turn::completed(""));
 
   let tree = server.ui(
     &UiScript::new()
@@ -178,15 +178,11 @@ fn rewind() {
 
   assert_eq!(tree.transcript(), ["baz", "bar"]);
 
-  let file = server.worktree(&thread).join("foo");
+  let run = server.send(thread, "baz");
 
-  server.poll(|| {
-    if file.exists() {
-      Err(format!("`{}` still exists", file.display()))
-    } else {
-      Ok(())
-    }
-  });
+  server.wait(run, &Turn::completed("bar"));
+
+  assert!(!server.worktree(thread).join("foo").exists());
 }
 
 #[test]

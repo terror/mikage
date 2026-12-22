@@ -8,14 +8,12 @@ fn approvals() {
 
   let run = server
     .cli("run")
-    .args(["ask foo"])
+    .arg("ask foo")
     .spawn()
     .reads(&format!("ask{approval}foo"))
     .write("1\n1\n");
 
-  let list = server.thread(&["list"]);
-
-  let thread = list.split_whitespace().next().unwrap();
+  let thread = server.only_thread();
 
   run
     .reads(&format!(
@@ -65,7 +63,7 @@ fn errors() {
     "error: run failed: failed to open session with `codex`: failed to spawn agent `/foo`: No such file or directory (os error 2)\n",
   );
 
-  assert_eq!(server.thread(&["list"]), "");
+  server.cli("thread").arg("list").success();
 
   case(
     &server,
@@ -88,13 +86,11 @@ fn interrupt() {
 
   let run = server
     .cli("run")
-    .args(["ask"])
+    .arg("ask")
     .spawn()
     .reads("ask\nbar\n  1. Allow\n  2. Reject\nchoice (blank to decline): ");
 
-  let list = server.thread(&["list"]);
-
-  let thread = list.split_whitespace().next().unwrap();
+  let thread = server.only_thread();
 
   run
     .interrupt()
@@ -114,16 +110,18 @@ fn run() {
     .args(["set", "text.titles", "false"])
     .success();
 
-  let output = server.cli("run").args(["baz"]).read();
+  let output = server.cli("run").arg("baz").read();
 
-  let list = server.thread(&["list"]);
-
-  let thread = list.split_whitespace().next().unwrap();
+  let thread = server.only_thread();
 
   assert_eq!(
     output,
     format!("bar\nEndTurn: {}\n", server.worktree(thread).display()),
   );
 
-  assert_eq!(list, format!("{thread}  idle     baz\n"));
+  server
+    .cli("thread")
+    .arg("list")
+    .stdout(format!("{thread}  idle     baz\n"))
+    .success();
 }
