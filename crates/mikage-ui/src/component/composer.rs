@@ -576,7 +576,7 @@ fn project(s: &State, theme: &Theme) -> Option<El> {
 
   let (glyph, label, unplaced) = match project {
     Some(project) if Some(project) != scratch => {
-      (&glyph::FOLDER, automations::name(s, project), false)
+      (&glyph::FOLDER, s.project_name(project).to_owned(), false)
     }
     None if !s.automation_draft.scratch => return None,
     _ => (
@@ -592,7 +592,7 @@ fn project(s: &State, theme: &Theme) -> Option<El> {
     .filter(|id| Some(*id) != scratch)
     .fold(PopupMenu::new(), |menu, id| {
       menu.item(
-        PopupItem::new(id.to_string(), automations::name(s, id))
+        PopupItem::new(id.to_string(), s.project_name(id))
           .checked(Some(id) == project),
       )
     })

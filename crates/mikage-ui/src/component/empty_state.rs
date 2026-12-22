@@ -3,9 +3,7 @@ use super::*;
 fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
   let p = theme.palette;
 
-  let current = s.model.projects().get(&project);
-
-  if current.is_some_and(|project| project.scratch) {
+  if s.model.scratch() == Some(project) {
     return col()
       .w_full()
       .items_center()
@@ -46,7 +44,7 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
       );
   }
 
-  let name = current.map_or_else(String::new, |project| project.name.clone());
+  let name = s.project_name(project);
 
   col()
     .w_full()
@@ -73,7 +71,7 @@ fn heading(s: &State, theme: &Theme, project: ProjectId) -> El {
                 .label("Choose a project")
                 .help("Choose a project")
                 .child(
-                  text(name.clone())
+                  text(name)
                     .font(typography::DISPLAY)
                     .color(p.ink_strong)
                     .text_decoration(

@@ -151,7 +151,7 @@ fn entry(
       .skipped
       .as_ref()
       .map(|_| "Skipped the last run".to_owned()),
-    Some(name(s, spec.project)),
+    Some(s.project_name(spec.project).to_owned()),
   ]
   .into_iter()
   .flatten()
@@ -320,13 +320,6 @@ fn list(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {
         .into_iter()
         .chain([row])
     }))
-}
-
-pub(crate) fn name(s: &State, project: ProjectId) -> String {
-  s.model
-    .projects()
-    .get(&project)
-    .map_or_else(String::new, |project| project.name.clone())
 }
 
 fn scheduled(s: &State, theme: &Theme, now: i64) -> El {

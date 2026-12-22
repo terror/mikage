@@ -2047,6 +2047,14 @@ impl State {
     }
   }
 
+  pub(crate) fn project_name(&self, project: ProjectId) -> &str {
+    self
+      .model
+      .projects()
+      .get(&project)
+      .map_or("", |project| project.name.as_str())
+  }
+
   pub(crate) fn projects(&self) -> Vec<ProjectId> {
     let latest = |project: ProjectId| {
       self.model.threads_of(project).next_back().map(|(id, _)| id)
