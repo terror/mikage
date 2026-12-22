@@ -11,13 +11,14 @@ use {
   std::{
     backtrace::Backtrace,
     cmp::Ordering,
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap, HashSet},
     fs::{self, File},
     io::{self, Read, Seek},
+    mem,
     pin::Pin,
     process::{Output, Stdio},
     str::FromStr,
-    sync::{Mutex, PoisonError, RwLock},
+    sync::{Arc, Mutex, PoisonError, RwLock},
     time::Duration,
   },
   tokio::{
@@ -34,16 +35,18 @@ use self::process_group::ProcessGroup;
 pub use self::conformance::conformance;
 
 pub use self::{
-  command_line::command_line, content::Content, controls::Controls,
+  ask::Ask, command_line::command_line, content::Content, controls::Controls,
   driver::Driver, driver_kind::DriverKind, error::Error,
   generation::Generation, harness::Harness, instructions::Instructions,
   mcp::Mcp, open_session::OpenSession, opened::Opened, process::Process,
-  provider_event::ProviderEvent, resume::Resume, session::Session,
-  spawn_ext::SpawnExt, text_command::TextCommand, turn_input::TurnInput,
-  turn_outcome::TurnOutcome, version::Version, version_error::VersionError,
-  version_range::VersionRange, versions::Versions, worker::Worker,
+  provider_event::ProviderEvent, requests::Requests, resume::Resume,
+  session::Session, spawn_ext::SpawnExt, text_command::TextCommand, turn::Turn,
+  turn_input::TurnInput, turn_outcome::TurnOutcome, turns::Turns,
+  version::Version, version_error::VersionError, version_range::VersionRange,
+  versions::Versions, worker::Worker,
 };
 
+mod ask;
 mod command_line;
 #[cfg(feature = "conformance")]
 mod conformance;
@@ -61,12 +64,15 @@ mod opened;
 mod process;
 mod process_group;
 mod provider_event;
+mod requests;
 mod resume;
 mod session;
 mod spawn_ext;
 mod text_command;
+mod turn;
 mod turn_input;
 mod turn_outcome;
+mod turns;
 mod version;
 mod version_error;
 mod version_range;

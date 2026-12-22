@@ -5,7 +5,7 @@ pub(crate) struct AcpSession {
   capabilities: Capabilities,
   client: Client,
   modes: Modes,
-  permissions: Permissions,
+  requests: Requests<Permission>,
   worker: Worker,
 }
 
@@ -27,7 +27,7 @@ impl AcpSession {
   pub(crate) fn spawn(
     agent: Agent,
     capabilities: Capabilities,
-    events: mpsc::UnboundedSender<ProviderEvent>,
+    turns: Turns<Permission>,
     Resume { cost, native }: Resume,
     modes: Option<v1::SessionModeState>,
     preamble: Vec<String>,
@@ -35,7 +35,7 @@ impl AcpSession {
   ) -> Self {
     let acp = v1::SessionId::new(native);
 
-    let permissions = Permissions::default();
+    let requests = turns.requests();
 
     let modes = Arc::new(Mutex::new(modes));
 
@@ -51,12 +51,10 @@ impl AcpSession {
         context: None,
         controls,
         cost: None,
-        events,
         images,
-        interrupted: None,
         modes: modes.clone(),
-        permissions: permissions.clone(),
         preamble,
+        turns,
         unprompted,
         work: Work::default(),
       }
@@ -68,7 +66,7 @@ impl AcpSession {
       capabilities,
       client,
       modes,
-      permissions,
+      requests,
       worker,
     }
   }
@@ -140,12 +138,7 @@ impl Session for AcpSession {
     response: ApprovalResponse,
   ) -> BoxFuture<'_, mikage_provider::Result> {
     Box::pin(async move {
-      let permission = self
-        .permissions
-        .lock()
-        .unwrap()
-        .remove(&request)
-        .context(mikage_provider::error::RequestNotOpen { request })?;
+      let permission = self.requests.take(request)?;
 
       let outcome = match response {
         ApprovalResponse::Answered { .. } | ApprovalResponse::Declined => {
@@ -197,12 +190,12 @@ mod tests {
 
     (agent.client, agent.inbox) = Client::connect(reader, writer);
 
-    let (events, receiver) = mpsc::unbounded_channel();
+    let (turns, receiver) = Turns::new();
 
     let session = AcpSession::spawn(
       agent,
       Capabilities::default(),
-      events,
+      turns,
       Resume {
         cost: None,
         native: "foo".into(),

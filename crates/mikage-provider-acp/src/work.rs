@@ -1,9 +1,16 @@
 use super::*;
 
 pub(crate) enum Work {
-  Idle { notices: Vec<String> },
-  Prompted { answer: PromptFuture, run: RunId },
-  Woken { run: RunId },
+  Idle {
+    notices: Vec<String>,
+  },
+  Prompted {
+    answer: PromptFuture,
+    turn: Turn<Permission>,
+  },
+  Woken {
+    turn: Turn<Permission>,
+  },
 }
 
 impl Work {
@@ -14,10 +21,24 @@ impl Work {
     }
   }
 
-  pub(crate) fn run(&self) -> Option<RunId> {
+  pub(crate) fn finish(&mut self) -> Option<Turn<Permission>> {
+    match mem::take(self) {
+      Self::Idle { .. } => None,
+      Self::Prompted { turn, .. } | Self::Woken { turn } => Some(turn),
+    }
+  }
+
+  pub(crate) fn turn(&self) -> Option<&Turn<Permission>> {
     match self {
       Self::Idle { .. } => None,
-      Self::Prompted { run, .. } | Self::Woken { run } => Some(*run),
+      Self::Prompted { turn, .. } | Self::Woken { turn } => Some(turn),
+    }
+  }
+
+  pub(crate) fn turn_mut(&mut self) -> Option<&mut Turn<Permission>> {
+    match self {
+      Self::Idle { .. } => None,
+      Self::Prompted { turn, .. } | Self::Woken { turn } => Some(turn),
     }
   }
 }
