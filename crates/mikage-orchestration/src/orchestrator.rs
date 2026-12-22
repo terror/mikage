@@ -3413,7 +3413,15 @@ impl Orchestrator {
     worktree: &Utf8Path,
     root: &Utf8Path,
   ) -> Result {
-    for command in ProjectFile::load(worktree).await?.setup {
+    let file = ProjectFile::load(worktree).await?;
+
+    for path in file.clone {
+      if let Err(error) = path.clone_into(worktree, root).await {
+        eprintln!("error: {}", ErrorChain(&error));
+      }
+    }
+
+    for command in file.setup {
       self.append(Event::WorktreeSetup {
         command: command.0.clone(),
         thread,
@@ -5378,7 +5386,13 @@ mod tests {
     };
 
     for (branch, setup) in [
-      ("foo", r#"setup = ["echo $MIKAGE_ROOT > bar"]"#),
+      (
+        "foo",
+        indoc! {r#"
+          clone = ["garply", "waldo"]
+          setup = ["echo $MIKAGE_ROOT > bar", "cat garply/fred > plugh || true"]
+        "#},
+      ),
       ("baz", r#"setup = ["exit 3"]"#),
       ("corge", "grault = 1"),
     ] {
@@ -5388,6 +5402,9 @@ mod tests {
       git(&["commit", "-q", "-m", branch]);
       git(&["checkout", "-q", "-"]);
     }
+
+    std::fs::create_dir(repository.join("garply")).unwrap();
+    std::fs::write(repository.join("garply/fred"), "thud").unwrap();
 
     let project = orchestrator.open_project(repository).await.unwrap();
 
@@ -5421,6 +5438,15 @@ mod tests {
       format!("{repository}\n"),
     );
 
+    assert_eq!(
+      std::fs::read_to_string(thread.worktree.join("plugh")).unwrap(),
+      if cfg!(target_os = "macos") {
+        "thud"
+      } else {
+        ""
+      },
+    );
+
     let thread = settled(create(Some("baz")).await.unwrap()).await;
 
     assert_eq!(
@@ -5440,7 +5466,7 @@ mod tests {
             |
           1 | grault = 1
             | ^^^^^^
-          unknown field `grault`, expected `setup`
+          unknown field `grault`, expected `clone` or `setup`
         ", thread.worktree},
       },
     );

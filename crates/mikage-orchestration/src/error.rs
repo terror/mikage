@@ -27,6 +27,18 @@ pub enum Error {
     "no worktree cleanup rule is on: turn one on in Settings → Worktrees"
   ))]
   CleanupOff { backtrace: Option<Backtrace> },
+  #[snafu(display("failed to clone `{from}` to `{to}`"))]
+  ClonePathFailed {
+    backtrace: Option<Backtrace>,
+    from: Utf8PathBuf,
+    source: io::Error,
+    to: Utf8PathBuf,
+  },
+  #[snafu(display("clone path `{path}` is not a path inside the project"))]
+  ClonePathInvalid {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
   #[snafu(display("failed to create data directory `{path}`"))]
   DataDirectory {
     backtrace: Option<Backtrace>,

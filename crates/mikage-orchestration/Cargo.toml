@@ -28,6 +28,7 @@ mikage-provider-acp = { workspace = true, optional = true }
 mikage-storage.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_with.workspace = true
 snafu.workspace = true
 strum.workspace = true
 tempfile = { workspace = true, optional = true }
@@ -39,3 +40,6 @@ indoc.workspace = true
 mikage-provider-acp.workspace = true
 mikage-provider-pi.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }

@@ -1002,7 +1002,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Add/Edit Action dialog** (core). none.
 - `missing` **Running a script** (core). none.
 - `partial` **Setup and settle scripts** (common). `mikage.toml` `setup = [...]` runs with `sh -c` in each new worktree with `MIKAGE_ROOT`/`MIKAGE_WORKTREE`, before the worktree is ready, failing it on error (flow `worktree.setup`; crates/mikage-orchestration/src/setup_command.rs). Missing: settle scripts, stop-on-settle, async (agent in parallel), running in a visible terminal.
-- `partial` **Project file scripts import** (common). `mikage.toml` is mikage's project file but holds only `setup` (project_file.rs).
+- `partial` **Project file scripts import** (common). `mikage.toml` is mikage's project file but holds only `clone` and `setup` (project_file.rs).
 - `missing` **Project actions settings** (common). Settings has General and Appearance only.
 - `missing` **Local server discovery** (core). no port scanning.
 - `missing` **Servers list** (core). none.
@@ -1121,7 +1121,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 - `missing` **Project icon picker** (common). Projects show an automatic monogram chip only.
 - `partial` **Remove project** (core). See **Remove project** under Projects.
 - `missing` **Project actions (scripts)** (core). Only `mikage.toml` `setup` commands, which run once when a worktree is created (`worktree.setup`, `crates/mikage-orchestration/src/setup_command.rs`). No named actions, top-bar runner, keybindings, preview URL, run-on-settle or stop-on-settle.
-- `partial` **<cli>.json project file** (core). `mikage.toml` at the worktree root with `setup = [...]` only, rejecting unknown fields (`crates/mikage-orchestration/src/project_file.rs`, `worktree.setup`); a parse error fails the worktree. Missing: icon path, default workspace, submodules, sparse patterns, ignored repositories, worktree layout commands, scripts, and "Inherited from the repository's file" in settings.
+- `partial` **<cli>.json project file** (core). `mikage.toml` at the worktree root with `clone = [...]` and `setup = [...]` only, rejecting unknown fields (`crates/mikage-orchestration/src/project_file.rs`, `worktree.setup`); a parse error fails the worktree. Missing: icon path, default workspace, submodules, sparse patterns, ignored repositories, worktree layout commands, scripts, and "Inherited from the repository's file" in settings.
 - `missing` **Import actions from <cli>.json** (common). No actions to import into.
 
 ### Source control & issues
