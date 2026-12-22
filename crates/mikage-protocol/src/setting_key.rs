@@ -183,34 +183,22 @@ impl SettingKey {
 
 impl Display for SettingKey {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+    let key = self.definition().key;
+
+    let Some(harness) = self.harness() else {
+      return write!(f, "{key}");
+    };
+
+    let key = key.replace("{harness}", &harness.to_string());
+
     match self {
-      Self::Args { harness } => write!(f, "harness.{harness}.args"),
-      Self::Base { harness } => write!(f, "harness.{harness}.base"),
-      Self::Enabled { harness } => write!(f, "harness.{harness}.enabled"),
-      Self::Env { harness, variable } => {
-        write!(f, "harness.{harness}.env.{variable}")
+      Self::Env { variable, .. } | Self::Secret { variable, .. } => {
+        write!(f, "{}", key.replace("{variable}", variable))
       }
-      Self::Favorites { harness } => write!(f, "harness.{harness}.favorites"),
-      Self::Hidden { harness } => write!(f, "harness.{harness}.hidden"),
-      Self::Label { harness } => write!(f, "harness.{harness}.label"),
-      Self::Option { harness, option } => {
-        write!(f, "harness.{harness}.option.{option}")
+      Self::Option { option, .. } => {
+        write!(f, "{}", key.replace("{option}", option))
       }
-      Self::Program { harness } => write!(f, "harness.{harness}.program"),
-      Self::Secret { harness, variable } => {
-        write!(f, "harness.{harness}.secret.{variable}")
-      }
-      Self::TextModel { harness } => write!(f, "harness.{harness}.text-model"),
-      Self::Cleanup
-      | Self::DeleteInactive
-      | Self::DeleteMerged
-      | Self::DeleteUnchanged
-      | Self::Harness
-      | Self::Keep
-      | Self::Reprobe
-      | Self::Summaries
-      | Self::TextHarness
-      | Self::Titles => write!(f, "{}", self.definition().key),
+      _ => write!(f, "{key}"),
     }
   }
 }
