@@ -8,6 +8,24 @@ pub struct Store {
 impl Store {
   pub const SCHEMA_VERSION: u64 = migrations::MIGRATIONS.len() as u64;
 
+  pub fn any_effect(
+    &self,
+    mut predicate: impl FnMut(&str) -> bool,
+  ) -> Result<bool> {
+    for result in self
+      .database
+      .begin_read()?
+      .open_table(EFFECT_ID_TO_OUTBOX_ENTRY)?
+      .iter()?
+    {
+      if predicate(&result?.1.value().effect) {
+        return Ok(true);
+      }
+    }
+
+    Ok(false)
+  }
+
   pub fn attempts(&self, command: CommandId) -> Result<Vec<u32>> {
     let transaction = self.database.begin_read()?;
 

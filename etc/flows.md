@@ -421,7 +421,10 @@ Behaviour:
 - Every state change is an event in `DIR/mikage.redb`; restarting replays them.
 - On open, runs still `running` fail with `server restarted`, pending approvals
   expire with reason `server restarted`, and running sessions end. Queued runs
-  stay queued, and a paused queue stays paused (`run.resume`).
+  stay queued, and a paused queue stays paused (`run.resume`). Anything pending
+  that no effect is left to finish (a queued run, a worktree being added or set
+  up, a commit, a cleanup), which logs from older versions can hold, fails with
+  `server restarted` too.
 - Effects (`worktree.add`, `worktree.remove`, turn starts) that were in flight
   go back to pending and run again, so a thread created just before a crash
   still gets its worktree. Nothing runs until the MCP tools are being served,

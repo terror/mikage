@@ -3,7 +3,7 @@ use {
     clone_path::ClonePath, command_output::command_output,
     commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
     github::GitHub, grant::Grant, handoff::Handoff, handoff_turn::HandoffTurn,
-    harnesses::Harnesses, lease::Lease, log::Log, monitor::Monitor,
+    harnesses::Harnesses, lease::Lease, log::Log, monitor::Monitor, owed::Owed,
     project_file::ProjectFile, prompt::Prompt,
     pull_request_prompt::PullRequestPrompt, repository::Repository,
     secrets::Secrets, sessions::Sessions, setup_command::SetupCommand,
@@ -93,6 +93,7 @@ mod log;
 mod monitor;
 mod notice;
 mod orchestrator;
+mod owed;
 mod project_file;
 mod prompt;
 mod pull_request_prompt;

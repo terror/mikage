@@ -4100,6 +4100,12 @@ mod tests {
 
     let thread = ThreadId::generate();
 
+    let (cleanup, forgotten, queued) = (
+      CleanupId::generate(),
+      ThreadId::generate(),
+      RunId::generate(),
+    );
+
     let mut store = Store::open(&data.join("mikage.redb")).unwrap();
 
     for event in [
@@ -4109,12 +4115,38 @@ mod tests {
         root: "/foo".into(),
       },
       Event::ThreadCreated {
+        id: forgotten,
+        parent: None,
+        pending: true,
+        project,
+        title: "foo".into(),
+        worktree: "/bar".into(),
+      },
+      Event::RunQueued {
+        attachments: Vec::new(),
+        id: queued,
+        origin: Origin::default(),
+        prompt: "foo".into(),
+        steer: false,
+        thread: forgotten,
+      },
+      Event::ThreadCreated {
         id: thread,
         parent: None,
         pending: false,
         project,
         title: "bar".into(),
         worktree: "/baz".into(),
+      },
+      Event::WorktreeCommitting {
+        message: None,
+        publish: Publish::Commit,
+        thread,
+      },
+      Event::CleanupStarted {
+        entries: Vec::new(),
+        id: cleanup,
+        threads: vec![thread],
       },
       Event::SessionStarted {
         capabilities: Capabilities::default(),
@@ -4174,6 +4206,42 @@ mod tests {
     );
 
     assert_eq!(state.sessions()[&session].state, SessionState::Ended);
+
+    let message = "server restarted".to_owned();
+
+    assert_eq!(
+      state.threads()[&forgotten].worktree_state,
+      WorktreeState::Failed {
+        message: message.clone(),
+      },
+    );
+
+    assert_eq!(
+      state.runs()[&queued].state,
+      RunState::Failed {
+        message: message.clone(),
+      },
+    );
+
+    assert_eq!(
+      state.threads()[&thread].commit,
+      Some(CommitState::Failed {
+        message: message.clone(),
+      }),
+    );
+
+    assert_eq!(
+      state.cleanup(),
+      Some(&Cleanup {
+        entries: vec![CleanupEntry {
+          outcome: CleanupOutcome::Failed { message },
+          path: "/baz".into(),
+          thread,
+        }],
+        id: cleanup,
+        pending: BTreeSet::new(),
+      }),
+    );
   }
 
   #[tokio::test]
@@ -9518,36 +9586,41 @@ mod tests {
     )
     .unwrap();
 
-    orchestrator
-      .log()
-      .append(Event::ThreadClosed { id })
-      .unwrap();
-
-    let add = async |event| {
-      orchestrator.log().append(event).unwrap();
-
-      let thread = orchestrator.log().thread(id).unwrap();
+    let add = async |command: Option<&str>| {
+      let add = Effect::AddWorktree {
+        base: None,
+        checkpoint: None,
+        thread: id,
+      };
 
       orchestrator
-        .0
-        .worktrees
-        .prepare(id, &thread, None, None)
-        .await
+        .log()
+        .commit(|_| {
+          Ok(
+            Commit::new()
+              .effect(add.enqueue(CommandId::generate()))
+              .event(Event::ThreadClosed { id })
+              .event(Event::ThreadReopened { id })
+              .events(command.map(|command| Event::WorktreeSetup {
+                command: command.into(),
+                thread: id,
+              })),
+          )
+        })
         .unwrap();
+
+      fixture
+        .wait(|state| {
+          state.threads()[&id].worktree_state == WorktreeState::Ready
+        })
+        .await;
 
       std::fs::read_to_string(worktree.join("bar")).ok()
     };
 
-    assert_eq!(add(Event::ThreadReopened { id }).await, None);
+    assert_eq!(add(None).await, None);
 
-    assert_eq!(
-      add(Event::WorktreeSetup {
-        command: "foo".into(),
-        thread: id,
-      })
-      .await,
-      Some("foo\n".into()),
-    );
+    assert_eq!(add(Some("foo")).await, Some("foo\n".into()));
   }
 
   #[tokio::test]
@@ -10063,6 +10136,8 @@ mod tests {
 
     let cancelled = RunId::generate();
 
+    let mut commit = Commit::new();
+
     for event in [
       Event::RunQueued {
         attachments: Vec::new(),
@@ -10074,8 +10149,10 @@ mod tests {
       },
       Event::RunCancelled { id: cancelled },
     ] {
-      orchestrator.log().append(event).unwrap();
+      commit = commit.event(event);
     }
+
+    orchestrator.log().commit(|_| Ok(commit)).unwrap();
 
     let run = woken(&fixture, thread).await;
 
