@@ -2723,6 +2723,9 @@ mod tests {
       )
       .requests([pin(true)])
       .secondary(format!("thread-{thread}"))
+      .pick("pin")
+      .requests([pin(true)])
+      .secondary(format!("thread-{thread}"))
       .menu(&[
         "Pin",
         "Snooze",
@@ -2740,6 +2743,20 @@ mod tests {
     assert!(app.state().renaming(thread, Place::Sidebar).is_some());
 
     app.key(Key::Escape);
+
+    assert!(app.state().renaming.is_none());
+
+    let (x, y) = app.runtime.find(&format!("thread-{thread}")).unwrap();
+
+    app
+      .tap(x, y)
+      .tap(x, y)
+      .types(Key::Text("bar".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([Request::Command(Command::RenameThread {
+        thread,
+        title: "bar".into(),
+      })]);
 
     assert!(app.state().renaming.is_none());
 
@@ -2789,8 +2806,14 @@ mod tests {
   }
 
   #[test]
-  fn unsettle() {
+  fn settle() {
     let mut app = TestApp::scene(scene::settled);
+
+    let (thread, _) = app.state().recent(Shelf::Active)[0];
+
+    app
+      .press(format!("settle-{thread}"))
+      .requests([Request::Command(Command::CloseThread { thread })]);
 
     let (thread, _) = app.state().recent(Shelf::Settled)[0];
 
@@ -2822,6 +2845,34 @@ mod tests {
       ])
       .pick("unsettle")
       .requests(reopen());
+  }
+
+  #[test]
+  fn cleanup() {
+    let mut app = TestApp::scene(scene::demo);
+
+    let unchanged = mikage_protocol::Change {
+      key: SettingKey::DeleteUnchanged,
+      scope: mikage_protocol::Scope::Global,
+      value: Some(SettingValue::Bool(true)),
+    };
+
+    app
+      .press("settings")
+      .press("settings-worktrees")
+      .press("worktree.delete-unchanged")
+      .requests([Request::Command(Command::ConfigureSettings {
+        changes: vec![unchanged.clone()],
+      })])
+      .event(unchanged.into())
+      .press("cleanup-now")
+      .requests([Request::Command(Command::Cleanup)])
+      .event(Event::CleanupStarted {
+        entries: Vec::new(),
+        id: CleanupId::generate(),
+        threads: Vec::new(),
+      })
+      .says("0 removed, 0 kept");
   }
 
   #[test]

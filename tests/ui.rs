@@ -130,30 +130,6 @@ fn settings() {
 
 #[test]
 #[ignore = "drives the desktop app; run with `just e2e`"]
-fn rename_and_pin() {
-  let server = Server::new();
-
-  let thread = server.open("foo");
-
-  server.ui(
-    &UiScript::new()
-      .double_click(format!("thread-{thread}"))
-      .text("bar")
-      .key("Enter")
-      .secondary_click(format!("thread-{thread}"))
-      .pick("pin"),
-  );
-
-  server.lists(&format!("{thread}  idle     bar\n"));
-
-  assert_eq!(
-    server.cli("thread").args(["list", "--json"]).json()[0]["pinned"],
-    json!(true),
-  );
-}
-
-#[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn rewind() {
   let server = Server::new();
 
@@ -242,27 +218,6 @@ fn send() {
 
 #[test]
 #[ignore = "drives the desktop app; run with `just e2e`"]
-fn settle() {
-  let server = Server::new();
-
-  let thread = server.open("foo");
-
-  let run = server.send(thread, "baz");
-
-  server.wait(run, &Turn::completed("bar"));
-
-  server.ui(
-    &UiScript::new()
-      .hover(format!("thread-{thread}"))
-      .pause(100)
-      .tap(format!("settle-{thread}")),
-  );
-
-  server.lists(&format!("{thread}  closed   foo\n"));
-}
-
-#[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
 fn terminal() {
   let server = Server::new();
 
@@ -307,22 +262,4 @@ fn transcript() {
   assert_eq!(tree.texts("stamp").len(), 2);
 
   assert_eq!(tree.transcript(), ["baz", "bar"]);
-}
-
-#[test]
-#[ignore = "drives the desktop app; run with `just e2e`"]
-fn worktrees() {
-  let server = Server::new();
-
-  let tree = server.ui(
-    &UiScript::new()
-      .tap("settings")
-      .tap("settings-worktrees")
-      .tap("worktree.delete-unchanged")
-      .tap("cleanup-now")
-      .hover("cleanup-summary")
-      .wait(5),
-  );
-
-  assert_eq!(tree.texts("cleanup-summary"), ["0 removed, 0 kept"]);
 }

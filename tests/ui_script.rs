@@ -6,8 +6,6 @@ pub(crate) struct UiScript {
 }
 
 impl UiScript {
-  const DOUBLE_CLICK: Duration = Duration::from_millis(210);
-
   const DRAG: Duration = Duration::from_millis(300);
 
   const KEYSTROKE: Duration = Duration::from_millis(35);
@@ -29,13 +27,6 @@ impl UiScript {
     self.event(
       Duration::ZERO,
       json!({"type": "key", "name": name, "cmd": true}),
-    )
-  }
-
-  pub(crate) fn double_click(self, key: impl Display) -> Self {
-    self.event(
-      Self::DOUBLE_CLICK,
-      json!({"type": "double-click", "key": key.to_string()}),
     )
   }
 
@@ -101,17 +92,6 @@ impl UiScript {
   pub(crate) fn pause(mut self, millis: u64) -> Self {
     self.clock += Duration::from_millis(millis);
     self
-  }
-
-  pub(crate) fn pick(self, id: &str) -> Self {
-    self.event(Duration::ZERO, json!({"type": "menu-pick", "id": id}))
-  }
-
-  pub(crate) fn secondary_click(self, key: impl Display) -> Self {
-    self.event(
-      Duration::ZERO,
-      json!({"type": "secondary-click", "key": key.to_string()}),
-    )
   }
 
   pub(crate) fn shift(self, name: &str) -> Self {

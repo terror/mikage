@@ -1293,7 +1293,7 @@ Verify: `cli.thread-close`; `test ! -e $DATA/worktrees/$THREAD`.
 Coverage:
 
 - `tests/thread.rs::lifecycle`
-- `tests/ui.rs::settle`
+- `crates/mikage-ui/src/view.rs::settle`
 - `crates/mikage-orchestration/src/orchestrator.rs::session` (worktree removed)
 - `crates/mikage-orchestration/src/orchestrator.rs::close_while_ending`
 - `crates/mikage-orchestration/src/orchestrator.rs::settle_cancels_queue` (a
@@ -3930,10 +3930,10 @@ shows it `idle`. Scene: `mikage-desktop --scene settled`.
 
 Coverage:
 
-- `tests/ui.rs::settle` (a thread with a live session)
+- `crates/mikage-orchestration/src/orchestrator.rs::session` (a thread with a live session)
 - `crates/mikage-ui/src/state.rs::rows` (a settled child or parent)
-- `crates/mikage-ui/src/view.rs::unsettle` (⇧⌘S, `unsettle-ID` and the row
-  menu send `reopen-thread`)
+- `crates/mikage-ui/src/view.rs::settle` (`settle-ID`; ⇧⌘S, `unsettle-ID` and
+  the row menu send `reopen-thread`)
 
 **`app.sidebar.triage`** Snooze, archive and delete threads, with undo.
 
@@ -4035,9 +4035,9 @@ Verify: UI script: secondary-click `thread-ID`, `menu-pick` `pin`; `t list
 
 Coverage:
 
-- `tests/ui.rs::rename_and_pin`
+- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
 - `crates/mikage-ui/src/state.rs::pin`
-- `crates/mikage-ui/src/view.rs::thread_menu` (⇧⌘P)
+- `crates/mikage-ui/src/view.rs::thread_menu` (⇧⌘P, `pin`)
 
 **`app.sidebar.rename`** Rename a thread inline.
 
@@ -4055,9 +4055,9 @@ Verify: UI script: double-click `thread-ID`, type `bar`, Enter; `t list` shows
 
 Coverage:
 
-- `tests/ui.rs::rename_and_pin`
+- `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
 - `crates/mikage-ui/src/state.rs::rename`
-- `crates/mikage-ui/src/view.rs::thread_menu` (Enter, Escape)
+- `crates/mikage-ui/src/view.rs::thread_menu` (double-click, Enter, Escape)
 
 **`app.thread-menu`** Act on a thread from its menu.
 
@@ -4077,9 +4077,8 @@ Verify: UI script: secondary-click `thread-ID` or tap `crumb-title`, then
 
 Coverage:
 
-- `tests/ui.rs::rename_and_pin` (`pin`)
-- `crates/mikage-ui/src/view.rs::thread_menu` (`find`, `branch-off`)
-- `crates/mikage-ui/src/view.rs::unsettle` (`unsettle`)
+- `crates/mikage-ui/src/view.rs::thread_menu` (`pin`, `find`, `branch-off`)
+- `crates/mikage-ui/src/view.rs::settle` (`unsettle`)
 
 **`app.hero`** Start a thread in a project.
 
@@ -4722,7 +4721,7 @@ removed, 0 kept`.
 
 Coverage:
 
-- `tests/ui.rs::worktrees`
+- `crates/mikage-ui/src/view.rs::cleanup`
 - `crates/mikage-ui/src/view.rs::cleanup_days_stay_with_scope`
 - `crates/mikage-protocol/src/state/tests.rs::rules`
 
