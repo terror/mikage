@@ -2166,7 +2166,12 @@ impl State {
   }
 
   pub(crate) fn queued(&self, thread: ThreadId) -> Vec<(RunId, &Run)> {
-    self.model.queue(thread)
+    self
+      .model
+      .queue(thread)
+      .into_iter()
+      .filter(|(_, run)| !self.steering(run))
+      .collect()
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -3143,6 +3148,10 @@ impl State {
         self.request(Request::Scratch { select: true });
       }
     }
+  }
+
+  pub(crate) fn steering(&self, run: &Run) -> bool {
+    run.state == RunState::Queued && run.steer && !self.paused(run.thread)
   }
 
   pub(crate) fn stop(&mut self, run: RunId, now: i64) {

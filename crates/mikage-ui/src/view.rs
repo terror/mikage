@@ -2684,6 +2684,48 @@ mod tests {
   }
 
   #[test]
+  fn steer() {
+    #[track_caller]
+    fn case(paused: bool) {
+      let mut state = State::new();
+
+      scene::queued(&mut state);
+
+      let run = RunId::generate();
+
+      let thread = state.thread().unwrap();
+
+      state
+        .model
+        .apply(&Event::RunQueued {
+          attachments: Vec::new(),
+          id: run,
+          origin: Origin::User,
+          prompt: "foo".into(),
+          steer: true,
+          thread,
+        })
+        .unwrap();
+
+      if paused {
+        state.model.apply(&Event::QueuePaused { thread }).unwrap();
+      }
+
+      let runtime = runtime(state);
+
+      assert_eq!(
+        runtime.find(&format!("run-{run}/waiting")).is_some(),
+        !paused
+      );
+
+      assert_eq!(runtime.find(&format!("queued-{run}")).is_some(), paused);
+    }
+
+    case(false);
+    case(true);
+  }
+
+  #[test]
   fn narrow() {
     let mut state = State::new();
 

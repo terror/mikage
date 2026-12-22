@@ -437,7 +437,8 @@ column on each side so the editor's text lines up with the prose. Bottom to top:
 2. **Status strip**, attached to the composer's top edge as one surface while there is a
    harness notice or worktree progress (9.9). A working run never shows here: its status is
    the run's header in the transcript (10.4), and a waiting approval is its card (9.11).
-3. **Queued list**, the thread's queued prompts oldest first, 8 above the composer and inset
+3. **Queued list**, the thread's queued prompts oldest first (a steer goes into the
+   transcript instead), 8 above the composer and inset
    12: rows 28 tall with a hollow `ink.tertiary` ring, "Queued" in `caption`
    `ink.secondary`, the prompt's first line in `ui` `ink` (`truncate_fade`) and a 24 ×
    remove button. No surface and no colour. While a run is live the queue and steer keys are
