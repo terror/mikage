@@ -9,6 +9,68 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.3.0',
+    date: '2026-12-21',
+    summary:
+      'Keep an eye on usage, let mikage tidy up, and lose less along the way.',
+    changes: [
+      {
+        title: 'See what you’ve used',
+        detail:
+          'Open Usage to see the cost and tokens your agents report, by day and by model, and how much of your limits is left.',
+      },
+      {
+        title: 'Tidy up on its own',
+        detail:
+          'mikage can remove copies of your project you’re done with, like ones already merged. You choose the rules in settings, and it’s off until you do.',
+      },
+      {
+        title: 'Changed your mind?',
+        detail:
+          'Un-settle a conversation to put it back in your list and carry on, without having to send a message.',
+      },
+      {
+        title: 'Steer or wait your turn',
+        detail:
+          'Choose whether a message sent while an agent works steers it or waits in line. Messages that steer now show in the conversation right away.',
+      },
+      {
+        title: 'Pictures you can see',
+        detail:
+          'Drop files straight onto the message box. Images show as previews, and a click in the conversation opens them full size.',
+      },
+      {
+        title: 'Follow work that’s handed off',
+        detail:
+          'When one agent passes a job to another, see who has it, what they’re doing and how long it has taken.',
+      },
+      {
+        title: 'Agents stay within bounds',
+        detail:
+          'An agent can no longer schedule work with more access than it has, or change the access new conversations start with.',
+      },
+      {
+        title: 'Your work is safer',
+        detail:
+          'Settling a conversation stops its agent first, and keeps its copy of your project if it holds commits saved nowhere else.',
+      },
+      {
+        title: 'Fewer stuck conversations',
+        detail:
+          'Stopping, steering and retrying are more dependable, and sending work to GitHub gives up after 10 minutes instead of hanging.',
+      },
+      {
+        title: 'Windows that stay put',
+        detail:
+          'A click on an empty part of settings no longer closes it, and typing there no longer ends up in your message.',
+      },
+      {
+        title: 'Every shortcut in one place',
+        detail: 'Settings now has a page that lists the keyboard shortcuts.',
+      },
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-12-21',
     summary: 'A small one, mostly tidying behind the scenes.',
