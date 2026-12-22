@@ -54,7 +54,7 @@ pub(crate) fn approval(
 
       Button::new(format!("approval-{id}-{}", option.id), "Approve")
         .variant(ButtonVariant::Primary)
-        .keys(&["↩"])
+        .keys(["↩"])
         .build(theme)
         .on_press(move |s: &mut State| s.resolve(id, response.clone()))
     });
@@ -99,7 +99,7 @@ pub(crate) fn approval(
         .child(
           Button::new(format!("approval-{id}-decline"), "Decline")
             .variant(ButtonVariant::Outline)
-            .keys(&["⌘", "⌫"])
+            .keys(["⌘", "⌫"])
             .build(theme)
             .on_press(move |s: &mut State| s.resolve(id, decline.clone())),
         )
@@ -373,7 +373,7 @@ fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
       row().w_full().justify_end().child(
         Button::new(format!("question-{id}/submit"), "Submit")
           .variant(ButtonVariant::Primary)
-          .keys(&["↩"])
+          .keys(["↩"])
           .build(theme)
           .on_press(|s: &mut State| s.submit(false)),
       ),

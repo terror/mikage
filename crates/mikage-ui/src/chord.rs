@@ -47,4 +47,14 @@ impl Chord {
       ..self
     }
   }
+
+  pub(crate) fn shortcut(self) -> Shortcut {
+    let alt = if self.alt { "alt+" } else { "" };
+
+    let shift = if self.shift { "shift+" } else { "" };
+
+    format!("mod+{alt}{shift}{}", self.key)
+      .parse::<Shortcut>()
+      .unwrap()
+  }
 }

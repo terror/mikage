@@ -284,7 +284,7 @@ fn quiet(theme: &Theme) -> El {
         .child(
           Button::new("quiet-new-thread", "New thread")
             .variant(ButtonVariant::Ghost)
-            .keys(&["⌘", "N"])
+            .keys(["⌘", "N"])
             .build(theme)
             .mt(space::SPACE_6)
             .on_press(|s: &mut State, tx: &mut Tx| {

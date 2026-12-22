@@ -247,7 +247,7 @@ fn footer(s: &State, theme: &Theme) -> El {
           "usage",
           &glyph::CHART,
           28.0,
-          "Usage  ⌘U",
+          &Action::OpenUsage.help("Usage"),
         )
         .size(32.0, 32.0)
         .radius(radius::MD)
@@ -902,7 +902,7 @@ pub(crate) fn sidebar(
             "hide-sidebar",
             &glyph::SIDEBAR,
             28.0,
-            "Hide sidebar  ⌘B",
+            &Action::ToggleSidebar.help("Hide sidebar"),
           )
           .radius(radius::MD)
           .on_press(|s: &mut State| s.toggle_sidebar()),

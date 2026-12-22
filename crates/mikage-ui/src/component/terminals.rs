@@ -77,10 +77,15 @@ fn actions(theme: &Theme, drawer: &Drawer) -> Vec<El> {
           focus(tx, id);
         }
       }),
-    action(theme, "terminal-hide", &glyph::CROSS, "Hide terminal  ⌘J")
-      .on_press(|s: &mut State| {
-        s.toggle_terminal();
-      }),
+    action(
+      theme,
+      "terminal-hide",
+      &glyph::CROSS,
+      &Action::ToggleTerminal.help("Hide terminal"),
+    )
+    .on_press(|s: &mut State| {
+      s.toggle_terminal();
+    }),
   ]
 }
 

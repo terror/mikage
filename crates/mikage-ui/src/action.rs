@@ -206,6 +206,22 @@ impl Action {
     Some(s.model.threads().get(&s.thread()?)?.title.clone())
   }
 
+  pub(crate) fn help(self, label: &str) -> String {
+    match self.spec().chords.first() {
+      Some(chord) => format!("{label}  {}", chord.keys().concat()),
+      None => label.into(),
+    }
+  }
+
+  pub(crate) fn item(self, id: &str, title: &str) -> PopupItem {
+    let item = PopupItem::new(id, title);
+
+    match self.spec().chords.first() {
+      Some(chord) => item.key_equivalent(chord.shortcut()),
+      None => item,
+    }
+  }
+
   pub(crate) fn keys(self) -> Vec<String> {
     self
       .spec()

@@ -333,7 +333,7 @@ fn failed(
           Button::new(format!("run-{run}/retry"), "Retry")
             .variant(ButtonVariant::Outline)
             .size(ButtonSize::Sm)
-            .keys(&["⌘", "R"])
+            .keys(Action::Retry.keys())
             .build(theme)
             .on_press(move |s: &mut State| s.retry(run))
         }))
