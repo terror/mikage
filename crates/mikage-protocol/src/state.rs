@@ -116,9 +116,14 @@ impl State {
       Event::ItemUpdated { index, item, run } => {
         self.item_updated(*index, item, *run)?;
       }
-      Event::ProjectCreated { id, name, root } => {
-        self.project_created(*id, name, root)?;
-      }
+      Event::ProjectCreated { id, name, root } => self.create_project(
+        *id,
+        Project {
+          name: name.clone(),
+          root: root.clone(),
+          scratch: false,
+        },
+      )?,
       Event::ProjectRemoved { id } => self.project_removed(*id)?,
       Event::PullRequestOpened {
         pull_request,
@@ -632,10 +637,7 @@ impl State {
     project: ProjectId,
     thread: ThreadId,
   ) -> Result<(), StateError> {
-    let candidate = self
-      .threads
-      .get(&thread)
-      .context(state_error::ThreadNotFound { id: thread })?;
+    let candidate = self.thread(thread)?;
 
     ensure! {
       candidate.is_open(),
@@ -778,10 +780,7 @@ impl State {
   }
 
   fn idle_thread(&self, id: ThreadId) -> Result<(), StateError> {
-    ensure! {
-      self.threads.contains_key(&id),
-      state_error::ThreadNotFound { id },
-    }
+    self.thread(id)?;
 
     ensure! {
       !self.active(id),
@@ -916,22 +915,6 @@ impl State {
       .projects
       .get(&id)
       .context(state_error::ProjectNotFound { id })
-  }
-
-  fn project_created(
-    &mut self,
-    id: ProjectId,
-    name: &str,
-    root: &Utf8Path,
-  ) -> Result<(), StateError> {
-    self.create_project(
-      id,
-      Project {
-        name: name.into(),
-        root: root.into(),
-        scratch: false,
-      },
-    )
   }
 
   fn project_removed(&mut self, id: ProjectId) -> Result<(), StateError> {
