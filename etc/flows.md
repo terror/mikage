@@ -44,8 +44,7 @@ Verification layers
    or through `rune::Runtime`, seeded from the scenes in
    `crates/mikage-ui/src/scene.rs`.
 2. **e2e**: the `integration` test binary in the root crate's `tests/` directory
-   (`cargo test -p mikage --test integration`, also part of `cargo test
-   --workspace` and CI). `Server` in `tests/server.rs` creates a temporary data
+   (part of `just test` and CI). `Server` in `tests/server.rs` creates a temporary data
    directory and git repository, starts the real `mikage serve` on port 0
    (`Server::restart` kills it and starts it again on the same address), and
    drives it with the `mikage` CLI. It sets `MIKAGE_HARNESSES` to a
@@ -54,9 +53,11 @@ Verification layers
 3. **UI script**: the desktop app run headlessly, `mikage-desktop --realtime --script
    FILE.json`, optionally with `--video OUT.mp4` and `--tree OUT.json`, against
    a live server. `tests/ui.rs` does this through `Server::ui` and reads the
-   `--tree` output with `Tree::texts(KEY)`. These tests are `#[ignore]`d because
-   they are slow; run them locally with `just e2e`, which builds `mikage-desktop`
-   first. They do not run in CI.
+   `--tree` output with `Tree::texts(KEY)`. These tests are slow, so only the
+   `e2e` nextest profile runs them; run them locally with `just e2e`, which
+   builds `mikage-desktop` first. They do not run in CI. An event that names a
+   key waits for it, and `UiScript::hold` keeps the app open until
+   `Server::release`.
 
 ### Fake agent
 

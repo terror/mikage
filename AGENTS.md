@@ -136,7 +136,8 @@ Tests are deterministic:
 - Each test owns its state: port 0 (a process-harness server reserves a port
   outside the ephemeral range, so a restart can rebind it), a temporary data
   directory, no shared globals and no environment mutation.
-- `#[ignore]` is only for tests `just e2e` runs and for quarantines.
+- `#[ignore]` is only for quarantines. The tests in `tests/ui.rs` are left out
+  of every nextest profile but `e2e`, which `just e2e` uses.
 
 A failure is a defect until shown otherwise:
 
@@ -155,7 +156,8 @@ A failure is a defect until shown otherwise:
 
 Budgets, measured with several agents loading the machine: the warm suite
 takes about 8 s of wall time and stays under 12 s; every test finishes within
-4 s (nextest reports it `SLOW` past that) and is killed at 8 s.
+4 s (nextest reports it `SLOW` past that) and is killed at 8 s. In `just e2e`
+those limits are 15 s and 45 s.
 
 Verification time is a metric. Measure the suite (`cargo nextest run
 --workspace` prints per-test times) before and after any change meant to speed

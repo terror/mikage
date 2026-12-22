@@ -43,17 +43,7 @@ fn orphans() {
 
   let held = server.repository.with_file_name("held");
 
-  let mut command = Command::new("mkfifo");
-
-  command.arg(&held);
-
-  Cli::new(command).success();
-
-  let mut command = Command::new("cat");
-
-  command.arg(&held);
-
-  let holders = Cli::new(command).spawn();
+  let holders = Process::fifo(&held);
 
   let thread = server.open("foo");
 

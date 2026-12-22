@@ -18,6 +18,21 @@ impl Process {
   }
 
   #[track_caller]
+  pub(crate) fn fifo(path: &Path) -> Self {
+    let mut command = Command::new("mkfifo");
+
+    command.arg(path);
+
+    Cli::new(command).success();
+
+    let mut command = Command::new("cat");
+
+    command.arg(path);
+
+    Cli::new(command).spawn()
+  }
+
+  #[track_caller]
   pub(crate) fn finish(mut self) -> String {
     let (code, stdout, stderr) = self.end();
 
