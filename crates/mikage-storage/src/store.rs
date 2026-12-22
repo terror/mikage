@@ -395,6 +395,14 @@ impl Store {
 mod tests {
   use {super::*, mikage_protocol::ProjectId, tempfile::TempDir};
 
+  fn effect(command: CommandId, thread: ThreadId, effect: &str) -> Enqueue {
+    Enqueue {
+      command,
+      effect: serde_json::to_string(effect).unwrap(),
+      thread: Some(thread),
+    }
+  }
+
   fn tempdir() -> (TempDir, Utf8PathBuf) {
     let dir = TempDir::new().unwrap();
 
@@ -469,7 +477,7 @@ mod tests {
             name: "foo".into(),
             root: "/foo".into(),
           })
-          .enqueue(CommandId::generate(), ThreadId::generate(), &"foo"),
+          .effect(effect(CommandId::generate(), ThreadId::generate(), "foo")),
         &State::default(),
       )
       .unwrap();
@@ -539,8 +547,8 @@ mod tests {
       .commit(
         Timestamp::from(1),
         Commit::new()
-          .enqueue(command, foo, &"foo")
-          .enqueue(command, foo, &"bar"),
+          .effect(effect(command, foo, "foo"))
+          .effect(effect(command, foo, "bar")),
         &State::default(),
       )
       .unwrap();
@@ -548,7 +556,7 @@ mod tests {
     store
       .commit(
         Timestamp::from(1),
-        Commit::new().enqueue(command, ThreadId::generate(), &"baz"),
+        Commit::new().effect(effect(command, ThreadId::generate(), "baz")),
         &State::default(),
       )
       .unwrap();

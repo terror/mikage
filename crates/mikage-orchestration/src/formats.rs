@@ -7,6 +7,7 @@ use {
     SlashCommand, StopReason, Support, Tokens, ToolCallStatus, ToolContent,
     ToolDetail, ToolKind, Usage,
   },
+  mikage_storage::Receipt,
   std::{env, fmt::Debug, fs, num::NonZeroU32, str::FromStr},
 };
 
