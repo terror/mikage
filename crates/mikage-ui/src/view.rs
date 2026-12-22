@@ -199,21 +199,19 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     return false;
   };
 
+  let query = &palette.query.text;
+
+  if !event.mods.cmd && palette.choice.key(&event.key, query, entries.len()) {
+    return true;
+  }
+
   match (&event.key, event.mods.cmd) {
-    (Key::Backspace, false)
-      if palette.page.is_some() && palette.query.text.is_empty() =>
-    {
+    (Key::Backspace, false) if palette.page.is_some() && query.is_empty() => {
       s.open_palette(None, tx);
       true
     }
     (Key::Command('k'), true) => {
       s.palette = None;
-      true
-    }
-    (Key::Down, false) => {
-      palette
-        .choice
-        .step(&palette.query.text, entries.len(), true);
       true
     }
     (Key::Escape, false) => {
@@ -225,20 +223,10 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
       true
     }
     (Key::Enter, false) => {
-      if let Some(entry) = entries.get(
-        palette
-          .choice
-          .get(&palette.query.text)
-          .min(entries.len().saturating_sub(1)),
-      ) {
+      if let Some(entry) = entries.get(palette.choice.at(query, entries.len()))
+      {
         s.choose(*entry, tx);
       }
-      true
-    }
-    (Key::Up, false) => {
-      palette
-        .choice
-        .step(&palette.query.text, entries.len(), false);
       true
     }
     _ => false,
@@ -331,26 +319,19 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
 
     let len = models.len();
 
-    let chosen = models
-      .get(
-        picker
-          .pick
-          .get(&picker.search.text)
-          .min(len.saturating_sub(1)),
-      )
-      .map(|(harness, option, value)| {
+    let chosen = models.get(picker.pick.at(&picker.search.text, len)).map(
+      |(harness, option, value)| {
         ((*harness).clone(), option.id.clone(), value.value.clone())
-      });
+      },
+    );
+
+    if let Some(picker) = s.picker_mut()
+      && picker.pick.key(&event.key, &picker.search.text, len)
+    {
+      return true;
+    }
 
     match &event.key {
-      Key::Down | Key::Up => {
-        if let Some(picker) = s.picker_mut() {
-          picker
-            .pick
-            .step(&picker.search.text, len, event.key == Key::Down);
-        }
-        return true;
-      }
       Key::Enter => {
         if let Some((harness, option, value)) = chosen {
           s.choose_model(harness, option, value);
@@ -373,13 +354,13 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
 
     let text = s.composed().text.text.clone();
 
-    let chosen = s.slash.get(&text).min(len.saturating_sub(1));
+    let chosen = s.slash.at(&text, len);
+
+    if s.slash.key(&event.key, &text, len) {
+      return true;
+    }
 
     match &event.key {
-      Key::Down => {
-        s.slash.step(&text, len, true);
-        return true;
-      }
       Key::Enter | Key::Tab => {
         if s.complete(chosen) {
           tx.focus("composer", false);
@@ -388,10 +369,6 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
       }
       Key::Escape => {
         s.dismissed = Some(s.composed().text.text.clone());
-        return true;
-      }
-      Key::Up => {
-        s.slash.step(&text, len, false);
         return true;
       }
       _ => {}

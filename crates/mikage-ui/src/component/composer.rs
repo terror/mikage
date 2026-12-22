@@ -333,10 +333,7 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
 
   let completions = s.completions()?;
 
-  let chosen = s
-    .slash
-    .get(&s.composed().text.text)
-    .min(completions.len().saturating_sub(1));
+  let chosen = s.slash.at(&s.composed().text.text, completions.len());
 
   let start = chosen.saturating_sub(ROWS - 1);
 

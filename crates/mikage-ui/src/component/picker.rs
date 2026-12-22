@@ -197,10 +197,7 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
 
   let models = s.models(picker);
 
-  let highlighted = picker
-    .pick
-    .get(&picker.search.text)
-    .min(models.len().saturating_sub(1));
+  let highlighted = picker.pick.at(&picker.search.text, models.len());
 
   let active = s.active();
 
