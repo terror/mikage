@@ -279,6 +279,129 @@ struct Demo {
   project: ProjectId,
 }
 
+struct Turn<'a> {
+  end: Option<(i64, RunState, Vec<Item>)>,
+  prompt: &'a str,
+  session: SessionId,
+  started: i64,
+}
+
+impl<'a> Turn<'a> {
+  fn completed(self, ended: i64, items: Vec<Item>) -> Self {
+    self.ended(
+      ended,
+      RunState::Completed {
+        stop_reason: StopReason::EndTurn,
+      },
+      items,
+    )
+  }
+
+  fn ended(self, ended: i64, state: RunState, items: Vec<Item>) -> Self {
+    Self {
+      end: Some((ended, state, items)),
+      ..self
+    }
+  }
+
+  fn new(session: SessionId, prompt: &'a str, started: i64) -> Self {
+    Self {
+      end: None,
+      prompt,
+      session,
+      started,
+    }
+  }
+
+  fn play(self, s: &mut State, now: i64) -> RunId {
+    let started = now - self.started;
+
+    let id = id_at(started);
+
+    let thread = s.model.sessions()[&self.session].thread;
+
+    for event in [
+      Event::RunQueued {
+        attachments: Vec::new(),
+        id,
+        origin: Origin::User,
+        prompt: self.prompt.into(),
+        steer: false,
+        thread,
+      },
+      Event::RunCheckpointed {
+        checkpoint: id.to_string(),
+        id,
+      },
+      Event::RunStarted {
+        id,
+        prompt: self.prompt.into(),
+        session: self.session,
+      },
+    ] {
+      apply(s, &event);
+    }
+
+    s.timings.insert(
+      id,
+      Timing {
+        ended: self.end.as_ref().map(|(ended, ..)| now - ended),
+        started,
+      },
+    );
+
+    let Some((_, state, items)) = self.end else {
+      return id;
+    };
+
+    let content = items
+      .iter()
+      .flat_map(|item| match item {
+        Item::ToolCall { detail, .. } => detail.content.clone(),
+        Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => {
+          Vec::new()
+        }
+      })
+      .collect::<Vec<ToolContent>>();
+
+    let files = Change::files(&content, &s.model.threads()[&thread].worktree)
+      .iter()
+      .map(FileDiff::change)
+      .collect();
+
+    let transcript = items.into();
+
+    let end = match state {
+      RunState::Completed { stop_reason } => Event::RunCompleted {
+        id,
+        stop_reason,
+        transcript,
+      },
+      RunState::Failed { message } => Event::RunFailed {
+        id,
+        message,
+        transcript,
+      },
+      RunState::Cancelled | RunState::Queued | RunState::Running => {
+        unreachable!("a played turn completes or fails")
+      }
+    };
+
+    for event in [
+      Event::RunDiffed {
+        checkpoint: format!("{id}-end"),
+        files,
+        id,
+      },
+      end,
+    ] {
+      apply(s, &event);
+    }
+
+    id
+  }
+}
+
 pub(crate) fn approval(s: &mut State) {
   let demo = populate(s);
   s.select(Selection::Thread(demo.approval));
@@ -304,7 +427,7 @@ fn ask(s: &mut State, input: bool, options: Vec<ApprovalOption>) {
     },
   );
 
-  let run = running(s, session);
+  let (run, _) = s.model.session_run(session).unwrap();
 
   let items = s.streams[&run].items().to_vec();
 
@@ -382,31 +505,27 @@ pub(crate) fn automation_setup(s: &mut State) {
   let (thread, session) =
     thread(s, ThreadId::generate(), project, request, None);
 
-  run(
-    s,
-    unix_ms(),
+  Turn::new(
     session,
     &AutomationDraft::setup(
       request,
       &s.model.settings().harness(Some(project)),
       &BTreeMap::new(),
     ),
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![
-        tool(ToolCallStatus::Completed, "create_automation"),
-        message(
-          "Done. “Summarise yesterday's commits” runs on weekdays at 9:00 AM \
-           server time and posts in this thread. Tell me here to change it; \
-           pause or delete it from Scheduled.",
-        ),
-      ],
-    )),
     2 * MINUTE,
-    Some(MINUTE),
-  );
+  )
+  .completed(
+    MINUTE,
+    vec![
+      tool(ToolCallStatus::Completed, "create_automation"),
+      message(
+        "Done. “Summarise yesterday's commits” runs on weekdays at 9:00 AM \
+         server time and posts in this thread. Tell me here to change it; \
+         pause or delete it from Scheduled.",
+      ),
+    ],
+  )
+  .play(s, unix_ms());
 
   s.select(Selection::Thread(thread));
 }
@@ -619,23 +738,19 @@ pub(crate) fn fork(s: &mut State) {
     },
   );
 
-  run(
-    s,
-    unix_ms(),
+  Turn::new(
     session,
     "Now sketch the migration that adds a column to the event table.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![message(
-        "Add a `Migration::Events` entry that rewrites each stored event, \
-         then run `just bless` so the fixture records the new shape.",
-      )],
-    )),
     2 * MINUTE,
-    Some(MINUTE),
-  );
+  )
+  .completed(
+    MINUTE,
+    vec![message(
+      "Add a `Migration::Events` entry that rewrites each stored event, \
+       then run `just bless` so the fixture records the new shape.",
+    )],
+  )
+  .play(s, unix_ms());
 
   s.select(Selection::Thread(fork));
 }
@@ -1064,15 +1179,9 @@ pub(crate) fn reading(s: &mut State) {
     None,
   );
 
-  run(
-    s,
-    unix_ms(),
-    session,
-    READING_PROMPT,
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
+  let run = Turn::new(session, READING_PROMPT, 6 * MINUTE)
+    .completed(
+      5 * MINUTE,
       vec![
         Item::Plan {
           entries: vec![
@@ -1096,14 +1205,10 @@ pub(crate) fn reading(s: &mut State) {
         ),
         message(READING_ANSWER),
       ],
-    )),
-    6 * MINUTE,
-    Some(5 * MINUTE),
-  );
+    )
+    .play(s, unix_ms());
 
   s.select(Selection::Thread(thread));
-
-  let run = s.model.runs_of(thread).next().unwrap().0;
 
   s.expanded.insert(format!("run-{run}/plan-0"));
 }
@@ -1663,29 +1768,21 @@ fn stress_thread(s: &mut State) -> SessionId {
     let (thread, session) = stressed(s, index, project, None);
 
     match index % 5 {
-      0 => run(
-        s,
-        now,
-        session,
-        STRESS_TITLES[index % STRESS_TITLES.len()],
-        None,
-        MINUTE,
-        None,
-      ),
-      1 => run(
-        s,
-        now,
-        session,
-        STRESS_WORD,
-        Some((
-          RunState::Failed {
-            message: format!("harness exited with status 101: {STRESS_PATH}"),
-          },
-          Vec::new(),
-        )),
-        3 * MINUTE,
-        Some(2 * MINUTE),
-      ),
+      0 => {
+        Turn::new(session, STRESS_TITLES[index % STRESS_TITLES.len()], MINUTE)
+          .play(s, now);
+      }
+      1 => {
+        Turn::new(session, STRESS_WORD, 3 * MINUTE)
+          .ended(
+            2 * MINUTE,
+            RunState::Failed {
+              message: format!("harness exited with status 101: {STRESS_PATH}"),
+            },
+            Vec::new(),
+          )
+          .play(s, now);
+      }
       _ => {}
     }
 
@@ -1779,30 +1876,20 @@ fn stress_thread(s: &mut State) -> SessionId {
 
   items.push(message(STRESS_MARKDOWN));
 
-  run(
-    s,
-    now,
+  Turn::new(
     session,
     &format!(
       "{}\n\n{STRESS_WORD}\n{}",
       STRESS_TITLES[1], STRESS_TITLES[7]
     ),
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      items,
-    )),
     90 * MINUTE,
-    Some(30 * MINUTE),
-  );
+  )
+  .completed(30 * MINUTE, items)
+  .play(s, now);
 
-  run(
-    s,
-    now,
-    session,
-    "",
-    Some((
+  Turn::new(session, "", 20 * MINUTE)
+    .ended(
+      19 * MINUTE,
       RunState::Failed {
         message: format!(
           "harness exited with status 1:\n{STRESS_PATH}\n{}",
@@ -1810,14 +1897,10 @@ fn stress_thread(s: &mut State) -> SessionId {
         ),
       },
       vec![tool(ToolCallStatus::Failed, STRESS_TITLES[1])],
-    )),
-    20 * MINUTE,
-    Some(19 * MINUTE),
-  );
+    )
+    .play(s, now);
 
-  run(s, now, session, STRESS_TITLES[4], None, 5 * MINUTE, None);
-
-  let live = running(s, session);
+  let live = Turn::new(session, STRESS_TITLES[4], 5 * MINUTE).play(s, now);
 
   s.streams.insert(
     live,
@@ -1853,15 +1936,12 @@ fn stress_thread(s: &mut State) -> SessionId {
     .into_iter()
     .enumerate()
   {
-    run(
-      s,
-      now,
+    let run = Turn::new(
       child_session,
       STRESS_TITLES[index % STRESS_TITLES.len()],
-      None,
       4 * MINUTE,
-      None,
-    );
+    )
+    .play(s, now);
 
     let task = TaskId::generate();
 
@@ -1872,7 +1952,7 @@ fn stress_thread(s: &mut State) -> SessionId {
         id: task,
         parent: main,
         parent_run: Some(live),
-        run: running(s, child_session),
+        run,
         title: STRESS_TITLES[index % STRESS_TITLES.len()].into(),
       },
     );
@@ -2021,100 +2101,90 @@ pub(crate) fn tasks(s: &mut State) {
     None,
   );
 
-  run(
-    s,
-    now,
+  let parent_run = Turn::new(
     session,
     "Split the replay work across agents, one per bottleneck.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![message(
-        "Started five tasks, one per bottleneck. I'll pick up each result \
-         as it lands.",
-      )],
-    )),
     8 * MINUTE,
-    Some(7 * MINUTE + 40 * SECOND),
-  );
-
-  let last = |s: &State, thread: ThreadId| s.model.last_run(thread).unwrap().0;
-
-  let parent_run = last(s, parent);
-
-  let completed =
-    |stop_reason, items| Some((RunState::Completed { stop_reason }, items));
-
-  let failed = |message: &str, items| {
-    Some((
-      RunState::Failed {
-        message: message.into(),
-      },
-      items,
-    ))
-  };
+  )
+  .completed(
+    7 * MINUTE + 40 * SECOND,
+    vec![message(
+      "Started five tasks, one per bottleneck. I'll pick up each result \
+       as it lands.",
+    )],
+  )
+  .play(s, now);
 
   let children = [
     (
       "Profile replay allocations",
       "claude-code",
-      None,
-      None,
       7 * MINUTE + 30 * SECOND,
+      None,
       None,
     ),
     (
       "Benchmark the redb flush",
       "codex",
-      None,
-      None,
       7 * MINUTE + 20 * SECOND,
+      None,
       None,
     ),
     (
       "Drop the state clone per commit",
       "claude-code",
-      completed(
-        StopReason::EndTurn,
+      7 * MINUTE + 10 * SECOND,
+      Some((
+        3 * MINUTE,
+        RunState::Completed {
+          stop_reason: StopReason::EndTurn,
+        },
         vec![message(
           "`Store::commit` now applies each event to the live state in \
            place and only clones on rollback. Replaying 10k events drops \
            from 412 ms to 96 ms.",
         )],
-      ),
+      )),
       Some(TaskOutcome::Completed {
         result: "`Store::commit` now applies each event to the live state \
                  in place and only clones on rollback. Replaying 10k events \
                  drops from 412 ms to 96 ms."
           .into(),
       }),
-      7 * MINUTE + 10 * SECOND,
-      Some(3 * MINUTE),
     ),
     (
       "Port the fixtures to v3",
       "codex",
-      failed("3 fixtures no longer parse", Vec::new()),
+      7 * MINUTE,
+      Some((
+        5 * MINUTE + 48 * SECOND,
+        RunState::Failed {
+          message: "3 fixtures no longer parse".into(),
+        },
+        Vec::new(),
+      )),
       Some(TaskOutcome::Failed {
         message: "3 fixtures no longer parse".into(),
       }),
-      7 * MINUTE,
-      Some(5 * MINUTE + 48 * SECOND),
     ),
     (
       "Rewrite the snapshot format",
       "codex",
-      completed(StopReason::Cancelled, Vec::new()),
-      Some(TaskOutcome::Cancelled),
       6 * MINUTE + 50 * SECOND,
-      Some(6 * MINUTE + 9 * SECOND),
+      Some((
+        6 * MINUTE + 9 * SECOND,
+        RunState::Completed {
+          stop_reason: StopReason::Cancelled,
+        },
+        Vec::new(),
+      )),
+      Some(TaskOutcome::Cancelled),
     ),
   ];
 
   let mut ids = Vec::new();
 
-  for (title, harness, end, state, started, ended) in children {
+  for (title, harness, started, end, state) in children {
     let (child, session) = thread_on(
       s,
       ThreadId::generate(),
@@ -2124,7 +2194,11 @@ pub(crate) fn tasks(s: &mut State) {
       harness.parse().unwrap(),
     );
 
-    run(s, now, session, title, end, started, ended);
+    let run = Turn {
+      end,
+      ..Turn::new(session, title, started)
+    }
+    .play(s, now);
 
     let id = TaskId::generate();
 
@@ -2135,7 +2209,7 @@ pub(crate) fn tasks(s: &mut State) {
         id,
         parent,
         parent_run: Some(parent_run),
-        run: last(s, child),
+        run,
         title: title.into(),
       },
     );
@@ -2151,13 +2225,13 @@ pub(crate) fn tasks(s: &mut State) {
       );
     }
 
-    ids.push((id, child, session));
+    ids.push((id, run, session));
   }
 
   let (_, working, _) = ids[0];
 
   s.streams.insert(
-    last(s, working),
+    working,
     vec![
       thought("Replay spends most of its time in allocation."),
       tool(
@@ -2513,91 +2587,75 @@ fn populate(s: &mut State) -> Demo {
   let (profile, profile_session) =
     thread(s, mikage, "Profile replay allocations", Some(bench));
 
-  run(
-    s,
-    now,
+  let profile_run = Turn::new(
     profile_session,
     "Profile allocations during log replay and report the top three sites.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![message("Most allocations come from cloning transcripts.")],
-    )),
     20 * MINUTE,
-    Some(14 * MINUTE),
-  );
+  )
+  .completed(
+    14 * MINUTE,
+    vec![message("Most allocations come from cloning transcripts.")],
+  )
+  .play(s, now);
 
-  run(
-    s,
-    now,
+  Turn::new(
     tidy_session,
     "Collapse the error variants that only wrap io::Error.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![
-        tool(
-          ToolCallStatus::Completed,
-          "Read crates/mikage-ui/src/error.rs",
-        ),
-        tool(
-          ToolCallStatus::Completed,
-          "Edit crates/mikage-ui/src/error.rs",
-        ),
-        message("Merged three variants into `Io` with a path context."),
-      ],
-    )),
     125 * MINUTE,
-    Some(122 * MINUTE),
-  );
+  )
+  .completed(
+    122 * MINUTE,
+    vec![
+      tool(
+        ToolCallStatus::Completed,
+        "Read crates/mikage-ui/src/error.rs",
+      ),
+      tool(
+        ToolCallStatus::Completed,
+        "Edit crates/mikage-ui/src/error.rs",
+      ),
+      message("Merged three variants into `Io` with a path context."),
+    ],
+  )
+  .play(s, now);
 
-  run(
-    s,
-    now,
+  Turn::new(
     blog_session,
     "Move the blog posts from HTML to markdown.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::Cancelled,
-      },
-      vec![
-        thought("There are 41 posts, most with inline styles."),
-        tool(ToolCallStatus::Completed, "Read posts/index.html"),
-        tool(ToolCallStatus::Completed, "Edit posts/first.md"),
-      ],
-    )),
     9 * MINUTE,
-    Some(3 * MINUTE),
-  );
+  )
+  .ended(
+    3 * MINUTE,
+    RunState::Completed {
+      stop_reason: StopReason::Cancelled,
+    },
+    vec![
+      thought("There are 41 posts, most with inline styles."),
+      tool(ToolCallStatus::Completed, "Read posts/index.html"),
+      tool(ToolCallStatus::Completed, "Edit posts/first.md"),
+    ],
+  )
+  .play(s, now);
 
-  run(
-    s,
-    now,
+  Turn::new(
     og_session,
     "The og images render blank on Safari. Fix them.",
-    Some((
-      RunState::Failed {
-        message: "harness exited with status 1: could not find Cargo.toml \
-                  in /src/site"
-          .into(),
-      },
-      vec![tool(ToolCallStatus::Failed, "Run cargo build")],
-    )),
     25 * MINUTE,
-    Some(25 * MINUTE - 12 * SECOND),
-  );
+  )
+  .ended(
+    25 * MINUTE - 12 * SECOND,
+    RunState::Failed {
+      message: "harness exited with status 1: could not find Cargo.toml \
+                in /src/site"
+        .into(),
+    },
+    vec![tool(ToolCallStatus::Failed, "Run cargo build")],
+  )
+  .play(s, now);
 
-  run(
-    s,
-    now,
-    notes_session,
-    "Write release notes for 0.1.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
+  Turn::new(notes_session, "Write release notes for 0.1.", 14 * MINUTE)
+    .completed(
+      12 * MINUTE,
       vec![
         tool(
           ToolCallStatus::Completed,
@@ -2605,30 +2663,22 @@ fn populate(s: &mut State) -> Demo {
         ),
         message("Drafted NOTES.md with 12 changes grouped by crate."),
       ],
-    )),
-    14 * MINUTE,
-    Some(12 * MINUTE),
-  );
+    )
+    .play(s, now);
 
-  run(
-    s,
-    now,
+  let bench_run = Turn::new(
     bench_session,
     "Benchmark replaying a 50k event log.",
-    None,
     48 * SECOND,
-    None,
-  );
+  )
+  .play(s, now);
 
-  run(
-    s,
-    now,
+  let reconnect_run = Turn::new(
     reconnect_session,
     "The reconnect test is flaky on CI. Make it deterministic.",
-    None,
     61 * SECOND,
-    None,
-  );
+  )
+  .play(s, now);
 
   apply(
     s,
@@ -2649,65 +2699,62 @@ fn populate(s: &mut State) -> Demo {
     },
   );
 
-  run(
-    s,
-    now,
+  Turn::new(
     sidebar_session,
     "Port the sidebar to SplitView and draw thread status with our own \
      glyphs.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![
-        thought(
-          "The sidebar is a hand-rolled column. SplitView gives \
-                 resizing and peeking for free.",
-        ),
-        tool(
-          ToolCallStatus::Completed,
-          "Read crates/rune-kit-core/src/shell/split_view.rs",
-        ),
-        tool(
-          ToolCallStatus::Completed,
-          "Read crates/mikage-ui/src/view.rs",
-        ),
-        tool(ToolCallStatus::Completed, "grep RowStatus"),
-        message(
-          "`RowStatus::Other` already takes a custom glyph, so the rows \
-           can keep their layout.",
-        ),
-        tool(
-          ToolCallStatus::Completed,
-          "Edit crates/mikage-ui/src/view.rs",
-        ),
-        tool(ToolCallStatus::Completed, "Run cargo test -p mikage-ui"),
-        message(
-          "Done. [sidebar.rs](crates/mikage-ui/src/sidebar.rs) is a `SplitView` now, and rows draw their \
-           status through `RowStatus::Other`, so the glyphs match the rest \
-           of the app.\n\n```rust\nSplitView::new(main)\n  \
-           .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))\n  \
-           .build(&k)\n```\n\nThe pane springs open on `GLIDE` and keeps \
-           its width between launches.",
-        ),
-      ],
-    )),
     10 * MINUTE,
-    Some(7 * MINUTE - 5 * SECOND),
-  );
+  )
+  .completed(
+    7 * MINUTE - 5 * SECOND,
+    vec![
+      thought(
+        "The sidebar is a hand-rolled column. SplitView gives \
+         resizing and peeking for free.",
+      ),
+      tool(
+        ToolCallStatus::Completed,
+        "Read crates/rune-kit-core/src/shell/split_view.rs",
+      ),
+      tool(
+        ToolCallStatus::Completed,
+        "Read crates/mikage-ui/src/view.rs",
+      ),
+      tool(ToolCallStatus::Completed, "grep RowStatus"),
+      message(
+        "`RowStatus::Other` already takes a custom glyph, so the rows \
+         can keep their layout.",
+      ),
+      tool(
+        ToolCallStatus::Completed,
+        "Edit crates/mikage-ui/src/view.rs",
+      ),
+      tool(ToolCallStatus::Completed, "Run cargo test -p mikage-ui"),
+      message(
+        "Done. [sidebar.rs](crates/mikage-ui/src/sidebar.rs) is a \
+         `SplitView` now, and rows draw their status through \
+         `RowStatus::Other`, so the glyphs match the rest of the app.\n\n\
+         ```rust\n\
+         SplitView::new(main)\n  \
+           .sidebar(&s.sidebar, |s| &mut s.sidebar, sidebar(s, &k))\n  \
+           .build(&k)\n\
+         ```\n\n\
+         The pane springs open on `GLIDE` and keeps its width between \
+         launches.",
+      ),
+    ],
+  )
+  .play(s, now);
 
-  run(
-    s,
-    now,
+  let sidebar_run = Turn::new(
     sidebar_session,
     "Now make rows re-sort when a thread starts waiting, with a spring.",
-    None,
     4 * MINUTE + 12 * SECOND,
-    None,
-  );
+  )
+  .play(s, now);
 
   s.streams.insert(
-    running(s, reconnect_session),
+    reconnect_run,
     vec![
       thought("The test sleeps 100ms and hopes the listener is bound."),
       tool(
@@ -2723,12 +2770,12 @@ fn populate(s: &mut State) -> Demo {
   );
 
   s.streams.insert(
-    running(s, bench_session),
+    bench_run,
     vec![thought("A 50k log should replay in well under a second.")].into(),
   );
 
   s.streams.insert(
-    running(s, sidebar_session),
+    sidebar_run,
     vec![
       thought("Rows need a stable key per thread so Reorder can track them."),
       Item::Plan {
@@ -2777,8 +2824,6 @@ fn populate(s: &mut State) -> Demo {
     .into(),
   );
 
-  let profile_run = s.model.runs_of(profile).next().map(|(id, _)| id).unwrap();
-
   let task = TaskId::generate();
 
   apply(
@@ -2787,7 +2832,7 @@ fn populate(s: &mut State) -> Demo {
       child: profile,
       id: task,
       parent: bench,
-      parent_run: Some(running(s, bench_session)),
+      parent_run: Some(bench_run),
       run: profile_run,
       title: "Profile replay allocations".into(),
     },
@@ -2857,110 +2902,6 @@ fn populate(s: &mut State) -> Demo {
     main: sidebar,
     project: mikage,
   }
-}
-
-fn run(
-  s: &mut State,
-  now: i64,
-  session: SessionId,
-  prompt: &str,
-  end: Option<(RunState, Vec<Item>)>,
-  started: i64,
-  ended: Option<i64>,
-) {
-  let id = id_at(now - started);
-
-  let thread = s.model.sessions()[&session].thread;
-
-  apply(
-    s,
-    &Event::RunQueued {
-      attachments: Vec::new(),
-      id,
-      origin: Origin::User,
-      prompt: prompt.into(),
-      steer: false,
-      thread,
-    },
-  );
-
-  apply(
-    s,
-    &Event::RunCheckpointed {
-      checkpoint: id.to_string(),
-      id,
-    },
-  );
-
-  apply(
-    s,
-    &Event::RunStarted {
-      id,
-      prompt: prompt.into(),
-      session,
-    },
-  );
-
-  if let Some((RunState::Completed { .. } | RunState::Failed { .. }, items)) =
-    &end
-  {
-    let content = items
-      .iter()
-      .flat_map(|item| match item {
-        Item::ToolCall { detail, .. } => detail.content.clone(),
-        Item::Message { .. } | Item::Plan { .. } | Item::Thought { .. } => {
-          Vec::new()
-        }
-      })
-      .collect::<Vec<ToolContent>>();
-
-    let files = Change::files(&content, &s.model.threads()[&thread].worktree)
-      .iter()
-      .map(FileDiff::change)
-      .collect();
-
-    apply(
-      s,
-      &Event::RunDiffed {
-        checkpoint: format!("{id}-end"),
-        files,
-        id,
-      },
-    );
-  }
-
-  match end {
-    Some((RunState::Completed { stop_reason }, items)) => apply(
-      s,
-      &Event::RunCompleted {
-        id,
-        stop_reason,
-        transcript: items.into(),
-      },
-    ),
-    Some((RunState::Failed { message }, items)) => apply(
-      s,
-      &Event::RunFailed {
-        id,
-        message,
-        transcript: items.into(),
-      },
-    ),
-    Some((RunState::Cancelled | RunState::Queued | RunState::Running, _))
-    | None => {}
-  }
-
-  s.timings.insert(
-    id,
-    Timing {
-      ended: ended.map(|ended| now - ended),
-      started: now - started,
-    },
-  );
-}
-
-fn running(s: &State, session: SessionId) -> RunId {
-  s.model.session_run(session).map(|(id, _)| id).unwrap()
 }
 
 fn session(s: &State, thread: ThreadId) -> SessionId {
@@ -3270,30 +3211,26 @@ pub(crate) fn woken(s: &mut State) {
 
   let now = unix_ms();
 
-  run(
-    s,
-    now,
+  Turn::new(
     session,
     "Run the full test suite in the background. When it finishes, add the \
     result to the notes.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![
-        tool(
-          ToolCallStatus::Completed,
-          "Run cargo nextest run --workspace",
-        ),
-        message(
-          "The suite is running in the background. I'll add the result to the \
-          notes when it finishes.",
-        ),
-      ],
-    )),
     9 * MINUTE,
-    Some(8 * MINUTE),
-  );
+  )
+  .completed(
+    8 * MINUTE,
+    vec![
+      tool(
+        ToolCallStatus::Completed,
+        "Run cargo nextest run --workspace",
+      ),
+      message(
+        "The suite is running in the background. I'll add the result to the \
+        notes when it finishes.",
+      ),
+    ],
+  )
+  .play(s, now);
 
   let id = id_at(now - 4 * MINUTE);
 
@@ -3350,59 +3287,48 @@ pub(crate) fn worklog(s: &mut State) {
 
   let now = unix_ms();
 
-  run(
-    s,
-    now,
+  let run = Turn::new(
     session,
     "Link the notes from the README, then check every link.",
-    Some((
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-      vec![
-        thought("The README has no changelog section yet."),
-        Item::ToolCall {
-          detail: ToolDetail {
-            kind: ToolKind::Read,
-            locations: vec!["README.md".into()],
-            ..ToolDetail::default()
-          },
-          id: "read".into(),
-          status: ToolCallStatus::Completed,
-          title: "Read README.md".into(),
-        },
-        Item::ToolCall {
-          detail: ToolDetail {
-            content: vec![ToolContent::Diff {
-              new: "# mikage\n\n## Changelog\n\nSee [NOTES.md](NOTES.md).\n"
-                .into(),
-              old: Some("# mikage\n".into()),
-              path: "/data/worktrees/write-release-notes/README.md".into(),
-            }],
-            kind: ToolKind::Edit,
-            ..ToolDetail::default()
-          },
-          id: "edit".into(),
-          status: ToolCallStatus::Completed,
-          title: "Edit README.md".into(),
-        },
-        tool(ToolCallStatus::Completed, "Run lychee README.md NOTES.md"),
-        tool(ToolCallStatus::Completed, "notify"),
-        message(
-          "README.md links NOTES.md under **Changelog**; all 14 links resolve.",
-        ),
-      ],
-    )),
     3 * MINUTE,
-    Some(2 * MINUTE),
-  );
-
-  let run = s
-    .model
-    .runs_of(thread)
-    .next_back()
-    .map(|(id, _)| id)
-    .unwrap();
+  )
+  .completed(
+    2 * MINUTE,
+    vec![
+      thought("The README has no changelog section yet."),
+      Item::ToolCall {
+        detail: ToolDetail {
+          kind: ToolKind::Read,
+          locations: vec!["README.md".into()],
+          ..ToolDetail::default()
+        },
+        id: "read".into(),
+        status: ToolCallStatus::Completed,
+        title: "Read README.md".into(),
+      },
+      Item::ToolCall {
+        detail: ToolDetail {
+          content: vec![ToolContent::Diff {
+            new: "# mikage\n\n## Changelog\n\nSee [NOTES.md](NOTES.md).\n"
+              .into(),
+            old: Some("# mikage\n".into()),
+            path: "/data/worktrees/write-release-notes/README.md".into(),
+          }],
+          kind: ToolKind::Edit,
+          ..ToolDetail::default()
+        },
+        id: "edit".into(),
+        status: ToolCallStatus::Completed,
+        title: "Edit README.md".into(),
+      },
+      tool(ToolCallStatus::Completed, "Run lychee README.md NOTES.md"),
+      tool(ToolCallStatus::Completed, "notify"),
+      message(
+        "README.md links NOTES.md under **Changelog**; all 14 links resolve.",
+      ),
+    ],
+  )
+  .play(s, now);
 
   s.expanded.insert(format!("run-{run}/fold"));
 
