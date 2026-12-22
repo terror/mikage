@@ -3663,6 +3663,7 @@ impl Orchestrator {
     Ok(())
   }
 
+  #[cfg(any(test, feature = "fixture"))]
   pub async fn start_session(
     &self,
     thread: ThreadId,
@@ -4544,7 +4545,8 @@ impl Orchestrator {
     Ok(())
   }
 
-  pub fn use_gh(&self, program: Utf8PathBuf) {
+  #[cfg(test)]
+  fn use_gh(&self, program: Utf8PathBuf) {
     *self.0.gh.lock().unwrap() = program;
   }
 

@@ -3123,10 +3123,10 @@ Coverage:
 Behaviour: arguments `prompt`, `schedule` (`{"type": "cron", "expression":
 EXPR}`, `{"type": "interval", "minutes": N}` or `{"type": "once", "at":
 RFC3339}`), `title` (default: the prompt's first line, cut to 60
-characters), `harness` (default: the caller's), `options` (harness options
-for a thread the automation starts after the caller's is closed; default:
-none, so the settings apply) and `request_id`. When the caller's session has
-a mode option, the options are capped at that mode: a missing mode becomes
+characters), `options` (harness options for a thread the automation starts
+after the caller's is closed; default: none, so the settings apply) and
+`request_id`. It runs with the caller's harness, since its thread is locked to
+that one. When the caller's session has a mode option, the options are capped at that mode: a missing mode becomes
 the caller's, and one ranked above it fails with ``mode `MODE` is above this
 session's mode `CEILING` ``. Runs `automation.create` in
 the caller's project with the caller's thread as the automation's, and returns
