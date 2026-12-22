@@ -138,7 +138,11 @@ while IFS= read -r line; do
           chunk woken
           settled false
           ;;
-        *) chunk bar; settled false ;;
+        *'"message":"foo"'* | *'"message":"bar"'* | *'"message":"baz"'*) chunk bar; settled false ;;
+        *)
+          printf '{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"unknown scenario"}}\n'
+          settled false
+          ;;
       esac
       ;;
     *'"type":"steer"'*)
@@ -157,7 +161,8 @@ while IFS= read -r line; do
           ;;
         *'"message":"hold"'*) queue '"foo"'; reply "$id" '{"disposition":"queued"}' ;;
         *'"message":"wait"'*) steered "$id"; chunk wait ;;
-        *) steered "$id"; chunk bar; settled false ;;
+        *'"message":"foo"'* | *'"message":"bar"'* | *'"message":"baz"'*) steered "$id"; chunk bar; settled false ;;
+        *) reply "$id" '{"disposition":"unknown scenario"}' ;;
       esac
       ;;
   esac

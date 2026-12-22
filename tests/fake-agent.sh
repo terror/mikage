@@ -261,9 +261,13 @@ start() {
       jobs '[{"task_id":"foo","task_type":"local_bash","description":"baz","start_time":1},{"task_id":"bar","task_type":"local_bash","description":"bar","ambient":true}]'
       finish end_turn
       ;;
-    *)
+    foo | bar | baz | '<task_result')
       chunk bar
       finish end_turn
+      ;;
+    *)
+      send "{\"jsonrpc\":\"2.0\",\"id\":$prompt,\"error\":{\"code\":-32603,\"message\":\"unknown scenario \`$scenario\`\"}}"
+      prompt=
       ;;
   esac
 }
