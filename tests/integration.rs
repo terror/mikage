@@ -1,7 +1,9 @@
 use {
   cli::Cli,
+  desktop::Desktop,
   indoc::{formatdoc, indoc},
   mikage_protocol::Exposure,
+  process::Process,
   serde_json::{Value, json},
   server::Server,
   std::{
@@ -9,10 +11,13 @@ use {
     ffi::OsStr,
     fmt::{self, Display, Formatter},
     fs::{self, File},
-    io::{BufRead, BufReader, Read, Write},
+    io::{Read, Write},
+    mem,
     net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    thread::JoinHandle,
     time::{Duration, Instant},
   },
   tempfile::TempDir,
@@ -24,8 +29,10 @@ mod approval;
 mod automation;
 mod cli;
 mod config;
+mod desktop;
 mod layers;
 mod mcp;
+mod process;
 mod restart;
 mod run;
 mod server;

@@ -7,7 +7,7 @@ fn automation() {
   let automation = |args: &[&str]| server.cli("automation").args(args);
 
   let id = automation(&["add", "--every", "60", "--title", "foo", "bar"])
-    .success()
+    .read()
     .trim()
     .to_owned();
 
@@ -48,7 +48,7 @@ fn automation() {
     }),
   );
 
-  let thread = automation(&["run", &id]).success().trim().to_owned();
+  let thread = automation(&["run", &id]).read().trim().to_owned();
 
   assert_eq!(
     server.show(&thread, "[EndTurn]"),
@@ -81,7 +81,7 @@ fn automation() {
   automation(&["list"]).stdout("").success();
 
   let scratch = automation(&["add", "--no-project", "--every", "60", "bar"])
-    .success()
+    .read()
     .trim()
     .to_owned();
 
@@ -90,7 +90,7 @@ fn automation() {
 
   assert_ne!(project, listed[0]["spec"]["project"]);
 
-  let thread = automation(&["run", &scratch]).success().trim().to_owned();
+  let thread = automation(&["run", &scratch]).read().trim().to_owned();
 
   assert_eq!(
     server.show(&thread, "[EndTurn]"),

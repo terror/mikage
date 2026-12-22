@@ -4,15 +4,15 @@ use super::*;
 fn usage() {
   let server = Server::new();
 
-  server.cli("run").args(["usage 0.5"]).success();
+  server.cli("run").args(["usage 0.5"]).read();
 
   server
     .cli("run")
     .args(["--harness", "codex", "usage"])
-    .success();
+    .read();
 
-  assert_eq!(
-    server.cli("usage").success(),
-    "claude-code  foo  30  0.50 USD\ncodex  foo  30  -\n",
-  );
+  server
+    .cli("usage")
+    .stdout("claude-code  foo  30  0.50 USD\ncodex  foo  30  -\n")
+    .success();
 }

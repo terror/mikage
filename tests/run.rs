@@ -4,31 +4,25 @@ use super::*;
 fn approvals() {
   let server = Server::new();
 
-  let mut child = server.cli("run").args(["ask foo"]).spawn();
+  let approval = "\nbar\n  1. Allow\n  2. Reject\nchoice (blank to decline): ";
 
-  let mut stdout = child.stdout.take().unwrap();
-
-  let mut output = read_until(&mut stdout, "foo");
-
-  child.stdin.take().unwrap().write_all(b"1\n1\n").unwrap();
-
-  stdout.read_to_string(&mut output).unwrap();
-
-  assert!(child.wait().unwrap().success());
+  let run = server
+    .cli("run")
+    .args(["ask foo"])
+    .spawn()
+    .reads(&format!("ask{approval}foo"))
+    .write("1\n1\n");
 
   let list = server.thread(&["list"]);
 
   let thread = list.split_whitespace().next().unwrap();
 
-  let approval = "\nbar\n  1. Allow\n  2. Reject\nchoice (blank to decline): ";
-
-  assert_eq!(
-    output,
-    format!(
-      "ask{approval}foo{approval}\nEndTurn: {}\n",
+  run
+    .reads(&format!(
+      "{approval}\nEndTurn: {}\n",
       server.worktree(thread).display(),
-    ),
-  );
+    ))
+    .success();
 }
 
 #[test]
@@ -92,47 +86,23 @@ fn errors() {
 fn interrupt() {
   let server = Server::new();
 
-  let mut child = server.cli("run").args(["ask"]).spawn();
-
-  let mut stdout = child.stdout.take().unwrap();
-
-  let mut output = read_until(&mut stdout, "choice (blank to decline): ");
-
-  assert!(
-    Command::new("kill")
-      .args(["-INT", &child.id().to_string()])
-      .status()
-      .unwrap()
-      .success()
-  );
-
-  stdout.read_to_string(&mut output).unwrap();
-
-  assert!(child.wait().unwrap().success());
+  let run = server
+    .cli("run")
+    .args(["ask"])
+    .spawn()
+    .reads("ask\nbar\n  1. Allow\n  2. Reject\nchoice (blank to decline): ");
 
   let list = server.thread(&["list"]);
 
   let thread = list.split_whitespace().next().unwrap();
 
-  assert_eq!(
-    output,
-    format!(
-      "ask\nbar\n  1. Allow\n  2. Reject\nchoice (blank to decline): \nCancelled: {}\n",
+  run
+    .interrupt()
+    .reads(&format!(
+      "\nCancelled: {}\n",
       server.worktree(thread).display(),
-    ),
-  );
-}
-
-fn read_until(stdout: &mut impl Read, end: &str) -> String {
-  let mut output = Vec::new();
-
-  while !output.ends_with(end.as_bytes()) {
-    let mut byte = [0];
-    stdout.read_exact(&mut byte).unwrap();
-    output.push(byte[0]);
-  }
-
-  String::from_utf8(output).unwrap()
+    ))
+    .success();
 }
 
 #[test]
@@ -144,7 +114,7 @@ fn run() {
     .args(["set", "text.titles", "false"])
     .success();
 
-  let output = server.cli("run").args(["baz"]).success();
+  let output = server.cli("run").args(["baz"]).read();
 
   let list = server.thread(&["list"]);
 

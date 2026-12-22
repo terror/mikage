@@ -84,7 +84,8 @@ impl Server {
     );
   }
 
-  pub(crate) fn launch(&self, script: &UiScript) -> (Child, PathBuf) {
+  #[track_caller]
+  pub(crate) fn launch(&self, script: &UiScript) -> Desktop {
     let ui =
       Path::new(env!("CARGO_BIN_EXE_mikage")).with_file_name("mikage-desktop");
 
@@ -96,7 +97,9 @@ impl Server {
 
     fs::write(&path, script.to_string()).unwrap();
 
-    let child = Command::new(ui)
+    let mut command = Command::new(ui);
+
+    command
       .env("MIKAGE_ADDRESS", &self.address)
       .env("MIKAGE_CONFIG", &self.data)
       .env("MIKAGE_DATA", &self.data)
@@ -111,13 +114,9 @@ impl Server {
         "1280x720",
       ])
       .arg("--tree")
-      .arg(&tree)
-      .stdout(Stdio::piped())
-      .stderr(Stdio::piped())
-      .spawn()
-      .unwrap();
+      .arg(&tree);
 
-    (child, tree)
+    Desktop::new(Process::new(command, Duration::from_secs(30)), tree)
   }
 
   fn listen(&mut self) {
@@ -136,26 +135,6 @@ impl Server {
         Err(String::new())
       }
     });
-  }
-
-  pub(crate) fn mark(child: &mut Child, name: &str) {
-    let mut stdout = BufReader::new(child.stdout.take().unwrap());
-
-    let prefix = format!("rune-mark {name} ");
-
-    let mut line = String::new();
-
-    while !line.starts_with(&prefix) {
-      line.clear();
-
-      assert_ne!(
-        stdout.read_line(&mut line).unwrap(),
-        0,
-        "the app exited before mark `{name}`",
-      );
-    }
-
-    child.stdout = Some(stdout.into_inner());
   }
 
   pub(crate) fn new() -> Self {
@@ -228,6 +207,7 @@ impl Server {
     server
   }
 
+  #[track_caller]
   pub(crate) fn new_thread(&self, title: &str) -> String {
     self.thread(&["new", title]).trim().to_owned()
   }
@@ -330,6 +310,7 @@ impl Server {
       .unwrap()
   }
 
+  #[track_caller]
   pub(crate) fn settings(&self) -> Value {
     serde_json::from_str(
       &fs::read_to_string(self.data.join("settings.json")).unwrap(),
@@ -337,31 +318,22 @@ impl Server {
     .unwrap()
   }
 
+  #[track_caller]
   pub(crate) fn show(&self, thread: &str, last: &str) -> String {
     self.until(thread, &format!("{last}\n"))
   }
 
+  #[track_caller]
   pub(crate) fn thread(&self, args: &[&str]) -> String {
-    self.cli("thread").args(args).success()
+    self.cli("thread").args(args).read()
   }
 
-  pub(crate) fn tree(child: Child, tree: &Path) -> Tree {
-    let output = child.wait_with_output().unwrap();
-
-    assert!(
-      output.status.success(),
-      "{}",
-      String::from_utf8(output.stderr).unwrap(),
-    );
-
-    Tree::new(serde_json::from_str(&fs::read_to_string(tree).unwrap()).unwrap())
-  }
-
+  #[track_caller]
   pub(crate) fn ui(&self, script: &UiScript) -> Tree {
-    let (child, tree) = self.launch(script);
-    Self::tree(child, &tree)
+    self.launch(script).finish()
   }
 
+  #[track_caller]
   fn until(&self, thread: &str, suffix: &str) -> String {
     self.poll(|| {
       let show = self.thread(&["show", thread]);

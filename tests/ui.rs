@@ -198,16 +198,16 @@ fn reconnect() {
 
   let other = server.new_thread("qux");
 
-  let (mut child, tree) = server.launch(
-    &UiScript::new()
-      .tap(format!("thread-{thread}"))
-      .wait(5)
-      .mark("connected")
-      .mark_at("settled", "settled")
-      .wait(20),
-  );
-
-  Server::mark(&mut child, "connected");
+  let app = server
+    .launch(
+      &UiScript::new()
+        .tap(format!("thread-{thread}"))
+        .wait(5)
+        .mark("connected")
+        .mark_at("settled", "settled")
+        .wait(20),
+    )
+    .mark("connected");
 
   server.restart();
 
@@ -217,7 +217,7 @@ fn reconnect() {
 
   server.thread(&["close", &other]);
 
-  let tree = Server::tree(child, &tree);
+  let tree = app.finish();
 
   assert_eq!(tree.label("connection"), Some("Connected"));
 
