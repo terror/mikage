@@ -569,10 +569,10 @@ impl Repository {
   }
 
   async fn git(dir: &Utf8Path, args: &[&str]) -> Result<String> {
-    let command = args.join(" ");
+    let command = format!("git {}", args.join(" "));
 
     String::from_utf8(Self::output(dir, args).await?)
-      .context(error::GitUtf8 { command: &command })
+      .context(error::CommandUtf8 { command })
   }
 
   pub(crate) async fn head(path: &Utf8Path) -> Result<String> {
@@ -768,8 +768,8 @@ impl Repository {
         Ok(FileChange {
           additions,
           deletions,
-          path: String::from_utf8(path).context(error::GitUtf8 {
-            command: "diff --numstat",
+          path: String::from_utf8(path).context(error::CommandUtf8 {
+            command: "git diff --numstat",
           })?,
         })
       })
@@ -781,8 +781,6 @@ impl Repository {
   }
 
   async fn output(dir: &Utf8Path, args: &[&str]) -> Result<Vec<u8>> {
-    let command = args.join(" ");
-
     let output = Command::new("git")
       .arg("-C")
       .arg(dir)
@@ -790,20 +788,9 @@ impl Repository {
       .env("GIT_CEILING_DIRECTORIES", dir.parent().unwrap_or(dir))
       .env("GIT_TERMINAL_PROMPT", "0")
       .output_shared()
-      .await
-      .context(error::GitInvoke { command: &command })?;
+      .await;
 
-    ensure! {
-      output.status.success(),
-      error::GitStatus {
-        command: &command,
-        stderr: String::from_utf8(output.stderr)
-          .context(error::GitUtf8 { command: &command })?
-          .trim_end(),
-      },
-    }
-
-    Ok(output.stdout)
+    command_output(&format!("git {}", args.join(" ")), output)
   }
 
   async fn patch(dir: &Utf8Path, args: &[&str]) -> Result<Option<String>> {

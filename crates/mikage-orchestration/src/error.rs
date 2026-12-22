@@ -34,6 +34,24 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
+  #[snafu(display("failed to invoke `{command}`"))]
+  CommandInvoke {
+    backtrace: Option<Backtrace>,
+    command: String,
+    source: io::Error,
+  },
+  #[snafu(display("`{command}` failed: {stderr}"))]
+  CommandStatus {
+    backtrace: Option<Backtrace>,
+    command: String,
+    stderr: String,
+  },
+  #[snafu(display("`{command}` output is not valid UTF-8"))]
+  CommandUtf8 {
+    backtrace: Option<Backtrace>,
+    command: String,
+    source: FromUtf8Error,
+  },
   #[snafu(display("failed to create data directory `{path}`"))]
   DataDirectory {
     backtrace: Option<Backtrace>,
@@ -65,12 +83,6 @@ pub enum Error {
     #[snafu(source(from(gix::Error, GitError::from)))]
     source: GitError,
   },
-  #[snafu(display("failed to invoke `gh {command}`"))]
-  GitHubInvoke {
-    backtrace: Option<Backtrace>,
-    command: String,
-    source: io::Error,
-  },
   #[snafu(display("failed to parse `gh` output `{output}`"))]
   GitHubJson {
     backtrace: Option<Backtrace>,
@@ -92,42 +104,12 @@ pub enum Error {
     remote: String,
     url: String,
   },
-  #[snafu(display("`gh {command}` failed: {stderr}"))]
-  GitHubStatus {
-    backtrace: Option<Backtrace>,
-    command: String,
-    stderr: String,
-  },
   #[snafu(display(
     "GitHub is not authenticated on this server. Sign in or configure \
      credentials using the `gh` tool on the server host to enable change \
      request features."
   ))]
   GitHubUnauthenticated { backtrace: Option<Backtrace> },
-  #[snafu(display("`gh {command}` output is not valid UTF-8"))]
-  GitHubUtf8 {
-    backtrace: Option<Backtrace>,
-    command: String,
-    source: FromUtf8Error,
-  },
-  #[snafu(display("failed to invoke `git {command}`"))]
-  GitInvoke {
-    backtrace: Option<Backtrace>,
-    command: String,
-    source: io::Error,
-  },
-  #[snafu(display("`git {command}` failed: {stderr}"))]
-  GitStatus {
-    backtrace: Option<Backtrace>,
-    command: String,
-    stderr: String,
-  },
-  #[snafu(display("`git {command}` output is not valid UTF-8"))]
-  GitUtf8 {
-    backtrace: Option<Backtrace>,
-    command: String,
-    source: FromUtf8Error,
-  },
   #[snafu(display("harness `{name}` is built in"))]
   HarnessBuiltIn {
     backtrace: Option<Backtrace>,
