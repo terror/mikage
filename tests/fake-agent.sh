@@ -47,6 +47,7 @@ if [ "$0" = text ] || [ "${1:-}" = text ]; then
   exit 0
 fi
 
+asked=1
 current=foo
 cwd=
 initialize='{"protocolVersion":1,"agentCapabilities":{"_meta":{"claudeCode":{}},"mcpCapabilities":{"http":true}}}'
@@ -151,6 +152,11 @@ start() {
     ask)
       chunk ask
       permission
+      if [ -n "$argument" ]; then
+        asked=2
+        permission
+        chunk "$argument"
+      fi
       ;;
     commands)
       update '{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"foo","description":"bar"}]}'
@@ -333,11 +339,14 @@ while IFS= read -r line; do
       reply "$id" '{}'
       ;;
     '')
-      case $(field optionId) in
-        allow*) finish end_turn ;;
-        '') finish cancelled ;;
-        *) finish refusal ;;
-      esac
+      asked=$((asked - 1))
+      if [ "$asked" -le 0 ]; then
+        case $(field optionId) in
+          allow*) finish end_turn ;;
+          '') finish cancelled ;;
+          *) finish refusal ;;
+        esac
+      fi
       ;;
   esac
 done

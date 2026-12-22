@@ -1043,6 +1043,7 @@ Behaviour:
   then `choice (blank to decline):` (or `answer (blank to decline):` for a
   question) and reads a line from stdin. A number in range selects that option;
   a question takes the text; anything else, including a blank line, declines.
+  Several approvals open at once are asked one after another, oldest first.
 - Ctrl-C cancels the run, also at the approval prompt. An approval answered
   elsewhere stops waiting for its answer.
 - When the run ends it ends the session and prints `STOP_REASON: WORKTREE` (for
@@ -1060,6 +1061,7 @@ mikage --data $DATA run --server $ADDR --repository $REPO foo
 
 Coverage:
 
+- `tests/run.rs::approvals` (two open at once)
 - `tests/run.rs::run` (a turn with no approvals)
 - `tests/run.rs::interrupt` (Ctrl-C at the approval prompt)
 - `tests/run.rs::errors` (no thread left behind, and a failed run)

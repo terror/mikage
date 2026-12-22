@@ -24,7 +24,7 @@ impl Run {
 
     let mut interrupt = pin!(tokio::signal::ctrl_c());
 
-    let mut pending = None::<(ApprovalId, bool, Vec<ApprovalOption>)>;
+    let mut pending = VecDeque::<ApprovalId>::new();
 
     loop {
       tokio::select! {
@@ -33,28 +33,32 @@ impl Run {
           interrupt.set(tokio::signal::ctrl_c());
           client.run(Command::Cancel { run }).await?;
         }
-        line = stdin.next_line(), if pending.is_some() => {
+        line = stdin.next_line(), if !pending.is_empty() => {
           let answer = line.context(error::Stdin)?.unwrap_or_default();
 
-          if let Some((id, input, options)) = pending.take() {
+          if let Some(id) = pending.pop_front() {
+            let approval = &state.approvals()[&id];
+
             client
               .run(Command::Resolve {
                 approval: id,
-                response: Self::response(input, &options, &answer),
+                response: Self::response(
+                  approval.input,
+                  &approval.options,
+                  &answer,
+                ),
               })
               .await?;
+          }
+
+          if let Some(id) = pending.front() {
+            Self::prompt(&state.approvals()[id]);
           }
         }
         notification = notifications.recv() => {
           match notification.context(error::ConnectionClosed)? {
             Notification::Event(record) => {
               state.apply(&record.event)?;
-
-              if pending.as_ref().is_some_and(|(id, _, _)| {
-                state.pending_approvals().all(|(other, _)| other != *id)
-              }) {
-                pending = None;
-              }
 
               if state
                 .runs()
@@ -64,29 +68,27 @@ impl Run {
                 return Ok(state);
               }
 
-              let Event::ApprovalRequested {
-                id,
-                input,
-                options,
-                session: requester,
-                title,
-                ..
-              } = record.event
-              else {
-                continue;
-              };
+              let front = pending.front().copied();
 
-              if state
-                .runs()
-                .get(&run)
-                .is_none_or(|run| run.session != Some(requester))
+              if let Event::ApprovalRequested { id, session, .. } =
+                record.event
+                && state
+                  .runs()
+                  .get(&run)
+                  .is_some_and(|run| run.session == Some(session))
               {
-                continue;
+                pending.push_back(id);
               }
 
-              Self::prompt(&title, input, &options);
+              pending.retain(|id| {
+                state.pending_approvals().any(|(other, _)| other == *id)
+              });
 
-              pending = Some((id, input, options));
+              if let Some(id) = pending.front()
+                && front != Some(*id)
+              {
+                Self::prompt(&state.approvals()[id]);
+              }
             }
             Notification::Tail(_) => {}
             Notification::Update(update) => {
@@ -113,14 +115,14 @@ impl Run {
     }
   }
 
-  fn prompt(title: &str, input: bool, options: &[ApprovalOption]) {
-    println!("\n{title}");
+  fn prompt(approval: &Approval) {
+    println!("\n{}", approval.title);
 
-    for (i, option) in options.iter().enumerate() {
+    for (i, option) in approval.options.iter().enumerate() {
       println!("  {}. {}", i + 1, option.name);
     }
 
-    if input {
+    if approval.input {
       print!("answer (blank to decline): ");
     } else {
       print!("choice (blank to decline): ");
