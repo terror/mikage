@@ -497,18 +497,38 @@ impl Orchestrator {
     self.log().append(Event::ThreadConfigured {
       id: thread,
       option: option.clone(),
-      value: value.clone(),
+      value,
     })?;
 
-    if let Some(id) = self.live(thread) {
-      let options = self.session(id)?.configure(option, value).await?;
+    let Some(id) = self.live(thread) else {
+      return Ok(());
+    };
 
-      self
-        .log()
-        .append(Event::SessionConfigured { id, options })?;
-    }
+    let (_guard, session) = self.configuring(id).await?;
+
+    let Some(value) = self.log().thread(thread)?.config.remove(&option) else {
+      return Ok(());
+    };
+
+    let options = session.configure(option, value).await?;
+
+    self
+      .log()
+      .append(Event::SessionConfigured { id, options })?;
 
     Ok(())
+  }
+
+  async fn configuring(
+    &self,
+    id: SessionId,
+  ) -> Result<(OwnedMutexGuard<()>, Arc<dyn Session>)> {
+    self
+      .0
+      .sessions
+      .configure(id)
+      .await
+      .context(error::SessionNotLive { id })
   }
 
   fn create_automation(
@@ -2199,10 +2219,8 @@ impl Orchestrator {
     &self,
     id: SessionId,
     thread: ThreadId,
-    mut options: Vec<ConfigOption>,
+    options: &[ConfigOption],
   ) -> Result {
-    let session = self.session(id)?;
-
     let mut choices = self
       .log()
       .thread(thread)?
@@ -2217,8 +2235,18 @@ impl Orchestrator {
     });
 
     for choice in choices {
-      let Some(value) = self.log().thread(thread)?.config.remove(&choice)
-      else {
+      let (_guard, session) = self.configuring(id).await?;
+
+      let (value, options) = {
+        let state = self.log().read();
+
+        (
+          state.thread(thread)?.config.get(&choice).cloned(),
+          state.sessions()[&id].options.clone(),
+        )
+      };
+
+      let Some(value) = value else {
         continue;
       };
 
@@ -2245,13 +2273,10 @@ impl Orchestrator {
             ErrorChain(&error)
           );
         }
-        Ok(configured) => {
-          self.log().append(Event::SessionConfigured {
-            id,
-            options: configured.clone(),
-          })?;
-
-          options = configured;
+        Ok(options) => {
+          self
+            .log()
+            .append(Event::SessionConfigured { id, options })?;
         }
       }
     }
@@ -2718,7 +2743,7 @@ impl Orchestrator {
       self.defaults(thread, &harness.name)?;
     }
 
-    if let Err(error) = self.restore_choices(id, thread, options).await {
+    if let Err(error) = self.restore_choices(id, thread, &options).await {
       self.end(id).await;
       return Err(error);
     }
@@ -8285,12 +8310,8 @@ mod tests {
         fixture.wait(|state| !state.sessions().is_empty()).await;
 
         orchestrator
-          .log()
-          .append(Event::ThreadConfigured {
-            id: thread,
-            option: "foo".into(),
-            value: "foo".into(),
-          })
+          .configure(thread, "foo".into(), "foo".into())
+          .await
           .unwrap();
       });
 
