@@ -60,6 +60,9 @@ use {
   },
 };
 
+#[cfg(test)]
+use self::gate::Gate;
+
 #[cfg(any(test, feature = "fixture"))]
 pub use self::{
   checkout::Checkout, fixture::Fixture, prompt_builder::PromptBuilder,
@@ -85,6 +88,8 @@ mod failure;
 mod fixture;
 #[cfg(test)]
 mod formats;
+#[cfg(test)]
+mod gate;
 mod git_error;
 mod github;
 mod grant;
