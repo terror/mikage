@@ -58,10 +58,12 @@ impl Orchestrator {
   const WRITE_TIMEOUT: Duration = Duration::from_secs(60);
 
   pub fn acknowledge(&self, id: TaskId) -> Result {
-    let (acknowledged, wake) = {
-      let state = self.0.state.borrow();
-
+    self.decide(|state| {
       let task = state.tasks().get(&id).context(error::TaskNotFound { id })?;
+
+      if task.acknowledged {
+        return Ok(((), Commit::new()));
+      }
 
       let wake = task.wake.filter(|run| {
         state
@@ -70,23 +72,13 @@ impl Orchestrator {
           .is_some_and(|run| run.state == RunState::Queued)
       });
 
-      (task.acknowledged, wake)
-    };
-
-    if acknowledged {
-      return Ok(());
-    }
-
-    let mut events = vec![Event::TaskAcknowledged { id }];
-
-    events.extend(wake.map(|id| Event::RunCancelled { id }));
-
-    self
-      .commit(Commit {
-        events,
-        ..Commit::default()
-      })
-      .or_else(|_| self.append(Event::TaskAcknowledged { id }))
+      Ok((
+        (),
+        Commit::new()
+          .event(Event::TaskAcknowledged { id })
+          .events(wake.map(|id| Event::RunCancelled { id })),
+      ))
+    })
   }
 
   fn active(&self, thread: ThreadId) -> Option<RunId> {
@@ -181,7 +173,7 @@ impl Orchestrator {
     self.harness(&spec.harness)?;
 
     if let Some(thread) = thread {
-      self.lock(thread, &spec.harness)?;
+      Self::lock(&self.0.state.borrow(), thread, &spec.harness)?;
     }
 
     Ok(())
@@ -255,18 +247,27 @@ impl Orchestrator {
   }
 
   pub async fn cancel(&self, id: RunId) -> Result {
-    let run = self
-      .0
-      .state
-      .borrow()
-      .runs()
-      .get(&id)
-      .cloned()
-      .context(error::RunNotFound { id })?;
+    let run = self.decide(|state| {
+      let run = state
+        .runs()
+        .get(&id)
+        .cloned()
+        .context(error::RunNotFound { id })?;
+
+      let commit = match run.state {
+        RunState::Cancelled
+        | RunState::Completed { .. }
+        | RunState::Failed { .. } => {
+          return error::RunNotRunning { id }.fail();
+        }
+        RunState::Queued => Commit::new().event(Event::RunCancelled { id }),
+        RunState::Running => Commit::new(),
+      };
+
+      Ok((run, commit))
+    })?;
 
     if run.state == RunState::Queued {
-      self.append(Event::RunCancelled { id })?;
-
       if run.steer
         && let Some(session) = self.live(run.thread)
       {
@@ -274,11 +275,6 @@ impl Orchestrator {
       }
 
       return Ok(());
-    }
-
-    ensure! {
-      run.state == RunState::Running,
-      error::RunNotRunning { id },
     }
 
     let session = run.session.context(error::RunNotRunning { id })?;
@@ -628,7 +624,7 @@ impl Orchestrator {
   }
 
   fn commit(&self, commit: Commit) -> Result {
-    self.decide(|_| commit)
+    self.decide(|_| Ok(((), commit)))
   }
 
   pub fn commit_changes(
@@ -969,10 +965,17 @@ impl Orchestrator {
     Ok(id)
   }
 
-  fn decide(&self, build: impl FnOnce(&State) -> Commit) -> Result {
+  fn decide<T>(
+    &self,
+    build: impl FnOnce(&State) -> Result<(T, Commit)>,
+  ) -> Result<T> {
     let mut store = self.0.store.lock().unwrap();
 
-    let commit = build(&self.0.state.borrow());
+    let (value, commit) = build(&self.0.state.borrow())?;
+
+    if commit == Commit::new() {
+      return Ok(value);
+    }
 
     let enqueued = !commit.enqueue.is_empty();
 
@@ -998,7 +1001,7 @@ impl Orchestrator {
       self.0.notify.notify_one();
     }
 
-    Ok(())
+    Ok(value)
   }
 
   async fn decline(&self, session: SessionId) {
@@ -1020,15 +1023,13 @@ impl Orchestrator {
   }
 
   fn defaults(&self, thread: ThreadId, harness: &HarnessName) -> Result {
-    let events = {
-      let state = self.0.state.borrow();
-
+    self.decide(|state| {
       let current = state
         .threads()
         .get(&thread)
         .context(error::ThreadNotFound { id: thread })?;
 
-      state
+      let events = state
         .settings()
         .config(Some(current.project), harness)
         .into_iter()
@@ -1042,13 +1043,9 @@ impl Orchestrator {
           id: thread,
           option,
           value,
-        })
-        .collect::<Vec<Event>>()
-    };
+        });
 
-    self.commit(Commit {
-      events,
-      ..Commit::default()
+      Ok(((), Commit::new().events(events)))
     })
   }
 
@@ -1067,12 +1064,8 @@ impl Orchestrator {
 
     self.harness(&harness)?;
 
-    let (project, worktree, depth, running, parent_run, mode) = {
-      let state = self.0.state.borrow();
-
-      let parent_run = state.running(parent).map(|(id, _)| id);
-
-      let thread = state
+    self.decide(|state| {
+      let current = state
         .threads()
         .get(&parent)
         .context(error::ThreadNotFound { id: parent })?;
@@ -1083,107 +1076,86 @@ impl Orchestrator {
         .filter(|task| task.parent == parent && task.outcome.is_none())
         .count();
 
+      ensure! {
+        Self::depth(state, parent) < Self::MAX_DEPTH,
+        error::DelegationDepth { max: Self::MAX_DEPTH },
+      }
+
+      ensure! {
+        running < Self::MAX_CHILDREN,
+        error::DelegationLimit { max: Self::MAX_CHILDREN, thread: parent },
+      }
+
       let mode = state
         .live_sessions(parent)
         .flat_map(|(_, session)| &session.options)
-        .find(|option| option.category == Some(Category::Mode))
-        .map(|option| (option.id.clone(), option.current.clone()));
+        .find(|option| option.category == Some(Category::Mode));
 
-      (
-        thread.project,
-        thread.worktree.clone(),
-        Self::depth(&state, parent),
-        running,
-        parent_run,
-        mode,
-      )
-    };
+      let (task, thread) = (TaskId::generate(), ThreadId::generate());
 
-    ensure! {
-      depth < Self::MAX_DEPTH,
-      error::DelegationDepth { max: Self::MAX_DEPTH },
-    }
+      let isolated = workspace == Workspace::Worktree;
 
-    ensure! {
-      running < Self::MAX_CHILDREN,
-      error::DelegationLimit { max: Self::MAX_CHILDREN, thread: parent },
-    }
+      let worktree = if isolated {
+        self.0.worktrees.path(thread)
+      } else {
+        current.worktree.clone()
+      };
 
-    let (task, thread, run) =
-      (TaskId::generate(), ThreadId::generate(), RunId::generate());
+      let add = isolated.then(|| {
+        Self::enqueue(
+          command,
+          &Effect::AddWorktree {
+            base: None,
+            checkpoint: None,
+            thread,
+          },
+        )
+      });
 
-    let isolated = workspace == Workspace::Worktree;
-
-    let worktree = if isolated {
-      self.0.worktrees.path(thread)
-    } else {
-      worktree
-    };
-
-    let mut enqueue = Vec::new();
-
-    if isolated {
-      enqueue.push(Self::enqueue(
+      let (run, queued) = Self::queued(
         command,
-        &Effect::AddWorktree {
-          base: None,
-          checkpoint: None,
-          thread,
-        },
-      ));
-    }
-
-    enqueue.push(Self::enqueue(
-      command,
-      &Effect::StartTurn {
-        harness,
-        run,
         thread,
-      },
-    ));
+        harness,
+        Prompt {
+          attachments: Vec::new(),
+          origin: Origin::Task { task },
+          steer: false,
+          text: prompt,
+        },
+      );
 
-    let response = Response::Delegated { run, task, thread };
+      let response = Response::Delegated { run, task, thread };
 
-    self.commit(Commit {
-      enqueue,
-      events: [Event::ThreadCreated {
+      let commit = Commit {
+        enqueue: add.into_iter().chain(queued.enqueue).collect(),
+        ..Commit::new()
+      }
+      .event(Event::ThreadCreated {
         id: thread,
         parent: Some(parent),
         pending: isolated,
-        project,
+        project: current.project,
         title: title.clone(),
         worktree,
-      }]
-      .into_iter()
-      .chain(mode.map(|(option, value)| Event::ThreadConfigured {
+      })
+      .events(mode.map(|option| Event::ThreadConfigured {
         id: thread,
-        option,
-        value,
+        option: option.id.clone(),
+        value: option.current.clone(),
       }))
-      .chain([
-        Event::RunQueued {
-          attachments: Vec::new(),
-          id: run,
-          origin: Origin::Task { task },
-          prompt,
-          steer: false,
-          thread,
-        },
-        Event::TaskCreated {
-          child: thread,
-          id: task,
-          parent,
-          parent_run,
-          run,
-          title,
-        },
-      ])
-      .collect(),
-      receipt: Some(Receipt::new(command, &response)),
-      ..Commit::default()
-    })?;
+      .events(queued.events)
+      .event(Event::TaskCreated {
+        child: thread,
+        id: task,
+        parent,
+        parent_run: state.running(parent).map(|(id, _)| id),
+        run,
+        title,
+      })
+      .receipt(command, &response);
 
-    Ok(response)
+      Ok((response, commit))
+    })
   }
 
   pub fn delete_automation(&self, id: AutomationId) -> Result {
@@ -1723,10 +1695,13 @@ impl Orchestrator {
           .flat_map(|thread| Self::cancel_queue(state, *thread))
           .collect::<Vec<Event>>();
 
-        Commit {
-          events: [queued, commit.events].concat(),
-          ..commit
-        }
+        Ok((
+          (),
+          Commit {
+            events: [queued, commit.events].concat(),
+            ..commit
+          },
+        ))
       })?;
 
       if running.is_empty() {
@@ -1972,85 +1947,87 @@ impl Orchestrator {
     self.0.failed.notified().await;
   }
 
+  fn finish_task(
+    state: &State,
+    id: TaskId,
+    waiting: &[TaskId],
+  ) -> Option<Commit> {
+    let task = state
+      .tasks()
+      .get(&id)
+      .filter(|task| task.outcome.is_none())?;
+
+    let (_, run) = state.task_run(task)?;
+
+    let outcome = match &run.state {
+      RunState::Cancelled
+      | RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      } => TaskOutcome::Cancelled,
+      RunState::Completed { .. } => TaskOutcome::Completed {
+        result: Self::answer(run),
+      },
+      RunState::Failed { message } => TaskOutcome::Failed {
+        message: message.clone(),
+      },
+      RunState::Queued | RunState::Running => return None,
+    };
+
+    let harness = state
+      .threads()
+      .get(&task.parent)
+      .filter(|parent| {
+        !task.acknowledged
+          && !waiting.contains(&id)
+          && parent.state == ThreadState::Open
+      })
+      .and_then(|parent| parent.harness.clone());
+
+    let (wake, commit) = harness.map_or_else(
+      || (None, Commit::new()),
+      |harness| {
+        let (run, commit) = Self::queued(
+          CommandId::derive(&[&id.to_string(), "wake"]),
+          task.parent,
+          harness,
+          Prompt {
+            attachments: Vec::new(),
+            origin: Origin::Task { task: id },
+            steer: false,
+            text: Self::report(id, task, &outcome),
+          },
+        );
+
+        (Some(run), commit)
+      },
+    );
+
+    Some(commit.event(Event::TaskEnded {
+      id,
+      state: outcome,
+      wake,
+    }))
+  }
+
   fn finish_tasks(&self) {
     let waiting = self.0.waiting.lock().unwrap();
 
-    let finished = {
-      let state = self.0.state.borrow();
+    let running = self
+      .0
+      .state
+      .borrow()
+      .tasks()
+      .iter()
+      .filter(|(_, task)| task.outcome.is_none())
+      .map(|(id, _)| *id)
+      .collect::<Vec<TaskId>>();
 
-      state
-        .tasks()
-        .iter()
-        .filter(|(_, task)| task.outcome.is_none())
-        .filter_map(|(id, task)| {
-          let (_, run) = state.task_run(task)?;
-
-          let ended = match &run.state {
-            RunState::Cancelled
-            | RunState::Completed {
-              stop_reason: StopReason::Cancelled,
-            } => TaskOutcome::Cancelled,
-            RunState::Completed { .. } => TaskOutcome::Completed {
-              result: Self::answer(run),
-            },
-            RunState::Failed { message } => TaskOutcome::Failed {
-              message: message.clone(),
-            },
-            RunState::Queued | RunState::Running => return None,
-          };
-
-          let waited = waiting.contains(id);
-
-          let harness = state
-            .threads()
-            .get(&task.parent)
-            .filter(|parent| {
-              !task.acknowledged && !waited && parent.state == ThreadState::Open
-            })
-            .and_then(|parent| parent.harness.clone());
-
-          Some((*id, task.clone(), ended, harness))
-        })
-        .collect::<Vec<_>>()
-    };
-
-    for (id, task, ended, harness) in finished {
-      let wake = harness.map(|harness| (RunId::generate(), harness));
-
-      let mut events = Vec::new();
-
-      let mut enqueue = Vec::new();
-
-      if let Some((run, harness)) = &wake {
-        events.push(Event::RunQueued {
-          attachments: Vec::new(),
-          id: *run,
-          origin: Origin::Task { task: id },
-          prompt: Self::report(id, &task, &ended),
-          steer: false,
-          thread: task.parent,
-        });
-
-        enqueue.push(Self::enqueue(
-          CommandId::derive(&[&id.to_string(), "wake"]),
-          &Effect::StartTurn {
-            harness: harness.clone(),
-            run: *run,
-            thread: task.parent,
-          },
-        ));
-      }
-
-      events.push(Event::TaskEnded {
-        id,
-        state: ended,
-        wake: wake.map(|(run, _)| run),
-      });
-
-      if let Err(error) = self.commit(Commit {
-        enqueue,
-        events,
-        ..Commit::default()
+    for id in running {
+      if let Err(error) = self.decide(|state| {
+        Ok((
+          (),
+          Self::finish_task(state, id, &waiting).unwrap_or_default(),
+        ))
       }) {
         eprintln!(
           "error: failed to finish task `{id}`: {}",
@@ -2094,7 +2071,7 @@ impl Orchestrator {
 
     let (thread, mut commit) = match self.home(&automation) {
       Some(thread) => {
-        self.lock(thread, &automation.spec.harness)?;
+        Self::lock(&self.0.state.borrow(), thread, &automation.spec.harness)?;
         (thread, Commit::default())
       }
       None => self.adopt(command, id, &automation.spec),
@@ -2330,12 +2307,17 @@ impl Orchestrator {
       .find(|id| self.0.sessions.contains(*id))
   }
 
-  fn lock(&self, thread: ThreadId, harness: &HarnessName) -> Result {
-    if let Some(locked) = self.thread(thread)?.harness
-      && locked != *harness
+  fn lock(state: &State, thread: ThreadId, harness: &HarnessName) -> Result {
+    let current = state
+      .threads()
+      .get(&thread)
+      .context(error::ThreadNotFound { id: thread })?;
+
+    if let Some(locked) = &current.harness
+      && locked != harness
     {
       return error::HarnessLocked {
-        harness: locked,
+        harness: locked.clone(),
         thread,
       }
       .fail();
@@ -2744,43 +2726,49 @@ impl Orchestrator {
   ) -> Result<RunId> {
     self.harness(&harness)?;
 
-    self.lock(thread, &harness)?;
+    self.decide(|state| {
+      Self::lock(state, thread, &harness)?;
 
-    let reopened = self.reopened(command, thread)?;
+      let reopened = Self::reopened(state, command, thread)?;
 
-    let resumed = if prompt.origin.is_user() && self.thread(thread)?.paused {
-      self.resumed(command, thread)?
-    } else {
-      Commit::default()
-    };
+      let user = prompt.origin.is_user();
 
-    let titled = prompt.origin.is_user() && self.untitled(thread, &prompt.text);
+      let resumed = if user && state.threads()[&thread].paused {
+        Self::resumed(state, command, thread)?
+      } else {
+        Commit::new()
+      };
 
-    let (run, queued) = Self::queued(command, thread, harness.clone(), prompt);
+      let titled = user && Self::untitled(state, thread, &prompt.text);
 
-    let title = titled.then(|| {
-      Self::enqueue(
-        command,
-        &Effect::Title {
-          harness,
-          run,
-          thread,
+      let (run, queued) =
+        Self::queued(command, thread, harness.clone(), prompt);
+
+      let title = titled.then(|| {
+        Self::enqueue(
+          command,
+          &Effect::Title {
+            harness,
+            run,
+            thread,
+          },
+        )
+      });
+
+      Ok((
+        run,
+        Commit {
+          enqueue: [reopened.enqueue, resumed.enqueue, queued.enqueue]
+            .into_iter()
+            .flatten()
+            .chain(title)
+            .collect(),
+          events: [reopened.events, resumed.events, queued.events].concat(),
+          receipt: Some(Receipt::new(command, &Response::RunQueued { run })),
+          ..Commit::new()
         },
-      )
-    });
-
-    self.commit(Commit {
-      enqueue: [reopened.enqueue, resumed.enqueue, queued.enqueue]
-        .into_iter()
-        .flatten()
-        .chain(title)
-        .collect(),
-      events: [reopened.events, resumed.events, queued.events].concat(),
-      receipt: Some(Receipt::new(command, &Response::RunQueued { run })),
-      ..Commit::default()
-    })?;
-
-    Ok(run)
+      ))
+    })
   }
 
   fn queue_summaries(&self, id: RunId) {
@@ -3119,19 +3107,36 @@ impl Orchestrator {
   }
 
   pub fn reopen_thread(&self, command: CommandId, id: ThreadId) -> Result {
-    self.commit(self.reopening(command, id)?)
+    self.decide(|state| Ok(((), Self::reopening(state, command, id)?)))
   }
 
-  fn reopened(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
-    if self.thread(thread)?.state == ThreadState::Open {
-      return Ok(Commit::default());
+  fn reopened(
+    state: &State,
+    command: CommandId,
+    thread: ThreadId,
+  ) -> Result<Commit> {
+    if state
+      .threads()
+      .get(&thread)
+      .is_some_and(|thread| thread.state == ThreadState::Open)
+    {
+      return Ok(Commit::new());
     }
 
-    self.reopening(command, thread)
+    Self::reopening(state, command, thread)
   }
 
-  fn reopening(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
-    let Thread { base, .. } = self.thread(thread)?;
+  fn reopening(
+    state: &State,
+    command: CommandId,
+    thread: ThreadId,
+  ) -> Result<Commit> {
+    let base = state
+      .threads()
+      .get(&thread)
+      .context(error::ThreadNotFound { id: thread })?
+      .base
+      .clone();
 
     Ok(Commit {
       enqueue: vec![Self::enqueue(
@@ -3285,13 +3290,19 @@ impl Orchestrator {
   }
 
   pub fn resume(&self, command: CommandId, thread: ThreadId) -> Result {
-    self.commit(self.resumed(command, thread)?)
+    self.decide(|state| Ok(((), Self::resumed(state, command, thread)?)))
   }
 
-  fn resumed(&self, command: CommandId, thread: ThreadId) -> Result<Commit> {
-    let harness = self.thread(thread)?.harness;
-
-    let state = self.0.state.borrow();
+  fn resumed(
+    state: &State,
+    command: CommandId,
+    thread: ThreadId,
+  ) -> Result<Commit> {
+    let harness = &state
+      .threads()
+      .get(&thread)
+      .context(error::ThreadNotFound { id: thread })?
+      .harness;
 
     Ok(Commit {
       enqueue: harness
@@ -3494,8 +3505,11 @@ impl Orchestrator {
         .session_run(id)
         .map(|(run, _)| Self::finished(run, TurnOutcome::session_ended()));
 
-      Commit::new()
-        .events(approvals.chain(run).chain([Event::SessionEnded { id }]))
+      Ok((
+        (),
+        Commit::new()
+          .events(approvals.chain(run).chain([Event::SessionEnded { id }])),
+      ))
     })
   }
 
@@ -3705,7 +3719,7 @@ impl Orchestrator {
       ..
     } = self.ensure_worktree(thread).await?;
 
-    self.lock(thread, harness)?;
+    Self::lock(&self.0.state.borrow(), thread, harness)?;
 
     let harness = self.harness(harness)?;
 
@@ -3952,9 +3966,7 @@ impl Orchestrator {
   }
 
   pub async fn stop(&self, id: RunId) -> Result {
-    let (thread, pause) = {
-      let state = self.0.state.borrow();
-
+    self.decide(|state| {
       let run = state.runs().get(&id).context(error::RunNotFound { id })?;
 
       ensure! {
@@ -3962,16 +3974,16 @@ impl Orchestrator {
         error::RunNotRunning { id },
       }
 
-      (
-        run.thread,
-        !state.queue(run.thread).is_empty()
-          && !state.threads()[&run.thread].paused,
-      )
-    };
+      let thread = run.thread;
 
-    if pause {
-      self.append(Event::QueuePaused { thread })?;
-    }
+      let pause =
+        !state.queue(thread).is_empty() && !state.threads()[&thread].paused;
+
+      Ok((
+        (),
+        Commit::new().events(pause.then_some(Event::QueuePaused { thread })),
+      ))
+    })?;
 
     self.cancel(id).await
   }
@@ -4501,9 +4513,7 @@ impl Orchestrator {
     })
   }
 
-  fn untitled(&self, id: ThreadId, prompt: &str) -> bool {
-    let state = self.0.state.borrow();
-
+  fn untitled(state: &State, id: ThreadId, prompt: &str) -> bool {
     state.threads().get(&id).is_some_and(|thread| {
       thread.title == PromptText::title(prompt)
         && state.settings().titles(Some(thread.project))
