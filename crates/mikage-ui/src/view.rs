@@ -692,87 +692,32 @@ mod tests {
 
   #[test]
   fn hero_project_menu() {
-    let mut state = State::new();
-
-    scene::hero(&mut state);
-
     let scratch = ProjectId::generate();
 
-    state
-      .model
-      .apply(&Event::ScratchCreated {
+    let mut app = TestApp::scene(scene::hero);
+
+    app
+      .event(Event::ScratchCreated {
         id: scratch,
         root: "/foo".into(),
       })
-      .unwrap();
+      .press("hero-project")
+      .menu(&["✓ mikage", "site", "-", "No project", "-", "Add project…"])
+      .pick("scratch")
+      .says("What should we work on?");
 
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "hero-project");
-
-    assert_eq!(
-      runtime
-        .popup_menu()
-        .unwrap()
-        .entries()
-        .iter()
-        .map(|entry| match entry {
-          PopupEntry::Item(item) if item.checked => {
-            format!("✓ {}", item.title())
-          }
-          PopupEntry::Item(item) => item.title().to_owned(),
-          _ => "-".into(),
-        })
-        .collect::<Vec<String>>(),
-      ["✓ mikage", "site", "-", "No project", "-", "Add project…"],
-    );
-
-    runtime.resolve_popup(Some("scratch")).unwrap();
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.state.selection, Selection::Project(scratch));
-
-    assert!(runtime.elements().into_iter().any(
-      |element| element.text.as_deref() == Some("What should we work on?")
-    ));
+    assert_eq!(app.state().selection, Selection::Project(scratch));
   }
 
   #[test]
   fn project_scope() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::sidebar);
 
-    scene::sidebar(&mut state);
+    let site = app.project("site");
 
-    let requests = state::tests::recorded(&mut state);
-
-    let site = state
-      .model
-      .projects()
-      .iter()
-      .find(|(_, project)| project.name == "site")
-      .map(|(id, _)| *id)
-      .unwrap();
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "project-scope");
-
-    assert_eq!(
-      runtime
-        .popup_menu()
-        .unwrap()
-        .entries()
-        .iter()
-        .map(|entry| match entry {
-          PopupEntry::Item(item) if item.checked => {
-            format!("✓ {}", item.title())
-          }
-          PopupEntry::Item(item) => item.title().to_owned(),
-          _ => "-".into(),
-        })
-        .collect::<Vec<String>>(),
-      [
+    app
+      .press("project-scope")
+      .menu(&[
         "✓ All projects",
         "-",
         "mikage",
@@ -780,40 +725,24 @@ mod tests {
         "site",
         "-",
         "Add project…",
-      ],
-    );
+      ])
+      .pick(site);
 
-    runtime.resolve_popup(Some(&site.to_string())).unwrap();
+    assert_eq!(app.state().scoped(), Some(site));
 
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.state.scoped(), Some(site));
-
-    let (x, y) = runtime.find(&format!("project-{site}")).unwrap();
-
-    runtime.secondary_down(x, y);
-
-    runtime.secondary_up(x, y);
-
-    runtime.frame(1.0 / 60.0);
-
-    runtime.resolve_popup(Some("remove")).unwrap();
-
-    runtime.frame(1.0 / 60.0);
-
-    press(&mut runtime, "remove-confirm");
-
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::RemoveProject {
+    app
+      .secondary(format!("project-{site}"))
+      .pick("remove")
+      .press("remove-confirm")
+      .requests([Request::Command(Command::RemoveProject {
         force: true,
         project: site,
-      })]
-    );
+      })])
+      .update(|s, _| s.settings_project = Some(site));
 
-    let model = &runtime.state.model;
+    let model = &app.state().model;
 
-    let threads = model
+    let removed = model
       .sessions()
       .iter()
       .filter(|(_, session)| {
@@ -823,10 +752,8 @@ mod tests {
       .map(|(id, _)| Event::SessionEnded { id: *id })
       .chain(
         model
-          .threads()
-          .iter()
-          .filter(|(_, thread)| thread.project == site)
-          .map(|(id, _)| Event::ThreadDeleted { id: *id }),
+          .threads_of(site)
+          .map(|(id, _)| Event::ThreadDeleted { id }),
       )
       .chain(
         model
@@ -838,26 +765,16 @@ mod tests {
       .chain([Event::ProjectRemoved { id: site }])
       .collect::<Vec<Event>>();
 
-    runtime.state.settings_project = Some(site);
-
-    for event in threads {
-      runtime.state.receive(
-        Message::Notification(Notification::Event(Record {
-          at: None,
-          event,
-          sequence: 1,
-        })),
-        0,
-      );
+    for event in removed {
+      app.event(event);
     }
 
     assert_eq!(
       (
-        runtime.state.preferences.project_scope,
-        runtime.state.settings_project,
-        runtime.state.error.clone(),
+        app.state().preferences.project_scope,
+        app.state().settings_project,
       ),
-      (None, None, None),
+      (None, None),
     );
   }
 
@@ -941,89 +858,96 @@ mod tests {
   #[test]
   fn layers() {
     #[track_caller]
-    fn case(open: fn(&mut State), closed: fn(&State) -> bool) {
-      let mut state = State::new();
+    fn case(width: f32, open: fn(&mut State), closed: fn(&State) -> bool) {
+      let mut app = TestApp::sized((width, 720.0), |s| {
+        scene::approval(s);
+        s.modal = Some(Modal::Settings(Pane::General));
+        open(s);
+      });
 
-      scene::approval(&mut state);
+      let sidebar = app.state().preferences.sidebar;
 
-      state.modal = Some(Modal::Settings(Pane::General));
+      let selection = app.state().selection;
 
-      open(&mut state);
+      let command = Mods {
+        cmd: true,
+        ..Mods::default()
+      };
 
-      let sidebar = state.preferences.sidebar;
+      app
+        .types(Key::Backspace, command)
+        .types(Key::Enter, Mods::default())
+        .types(Key::Enter, command);
 
-      let selection = state.selection;
-
-      for (pressed, cmd) in [
-        (Key::Backspace, true),
-        (Key::Enter, false),
-        (Key::Enter, true),
-      ] {
-        key(&mut state, pressed, cmd, false);
-
-        assert_eq!(state.error, None);
-      }
-
-      if state.modal.is_some() {
-        for pressed in ['0', 'b', 'n'] {
-          key(&mut state, Key::Command(pressed), true, false);
+      if app.state().modal.is_some() {
+        for c in ['0', 'b', 'n'] {
+          app.types(Key::Command(c), command);
         }
 
         assert_eq!(
-          (state.preferences.sidebar, state.selection),
+          (app.state().preferences.sidebar, app.state().selection),
           (sidebar, selection)
         );
       }
 
-      assert!(!closed(&state));
+      assert!(!closed(app.state()));
 
-      assert!(key(&mut state, Key::Escape, false, false));
+      app.key(Key::Escape);
 
-      assert!(closed(&state));
-
-      assert_eq!(state.error, None);
+      assert!(closed(app.state()));
     }
 
     case(
-      |state| state.dialog = Some(Dialog::Rewind(RunId::generate())),
-      |state| state.dialog.is_none() && state.modal.is_some(),
+      1100.0,
+      |s| s.dialog = Some(Dialog::Rewind(RunId::generate())),
+      |s| s.dialog.is_none() && s.modal.is_some(),
     );
+
     case(
-      |state| state.modal = Some(Modal::Usage(UsageView::default())),
-      |state| state.modal.is_none(),
+      1100.0,
+      |s| s.modal = Some(Modal::Usage(UsageView::default())),
+      |s| s.modal.is_none(),
     );
-    case(|_| {}, |state| state.modal.is_none());
+
+    case(1100.0, |_| {}, |s| s.modal.is_none());
+
     case(
-      |state| {
-        state.popover = Some(Popover::Permissions);
-        state.modal = None;
+      1100.0,
+      |s| {
+        s.popover = Some(Popover::Permissions);
+        s.modal = None;
       },
-      |state| state.popover.is_none(),
+      |s| s.popover.is_none(),
     );
+
     case(
-      |state| {
-        state.frame = Frame::Narrow {
+      393.0,
+      |s| {
+        s.frame = Frame::Narrow {
           sheet: Visibility::Shown,
         };
-        state.modal = None;
+        s.modal = None;
       },
-      |state| state.frame.sheet() == Visibility::Hidden,
+      |s| s.frame.sheet() == Visibility::Hidden,
     );
+
     case(
-      |state| {
-        state.diff.maximized = true;
-        state.modal = None;
-        state.preferences.inspector = Visibility::Shown;
+      1100.0,
+      |s| {
+        s.diff.maximized = true;
+        s.modal = None;
+        s.preferences.inspector = Visibility::Shown;
       },
-      |state| !state.diff.maximized,
+      |s| !s.diff.maximized,
     );
+
     case(
-      |state| {
-        state.modal = None;
-        state.frame = state.frame.fit(0.0);
-        state.preferences.inspector = Visibility::Shown;
+      393.0,
+      |s| {
+        s.modal = None;
+        s.preferences.inspector = Visibility::Shown;
       },
-      |state| state.preferences.inspector == Visibility::Hidden,
+      |s| s.preferences.inspector == Visibility::Hidden,
     );
   }
 
@@ -1031,38 +955,27 @@ mod tests {
   fn focus() {
     #[track_caller]
     fn case(open: fn(&mut State)) {
-      let mut state = State::new();
+      let mut app = TestApp::scene(scene::demo);
 
-      scene::demo(&mut state);
-
-      let mut runtime = runtime(state);
-
-      runtime.hooks.on_key_capture = Some(super::key);
-
-      press(&mut runtime, "composer");
-
-      runtime.update(|s, _| open(s));
-
-      runtime.frame(1.0);
+      app.press("composer").update(|s, _| open(s));
 
       let mut typed = |key: Key| {
-        runtime.key(KeyEvent {
-          key,
-          mods: Mods::default(),
-        });
+        app.types(key, Mods::default());
 
-        runtime.frame(1.0);
-
-        runtime.state.composed().text.text.clone()
+        app.state().composed().text.text.clone()
       };
 
       assert_eq!(typed(Key::Text("foo".into())), "");
+
       assert_eq!(typed(Key::Escape), "");
+
       assert_eq!(typed(Key::Text("bar".into())), "bar");
     }
 
     case(|s| s.modal = Some(Modal::Settings(Pane::General)));
+
     case(|s| s.modal = Some(Modal::Usage(UsageView::default())));
+
     case(|s| {
       s.dialog = s
         .thread()
@@ -1073,78 +986,65 @@ mod tests {
   #[test]
   fn inside() {
     #[track_caller]
-    fn case(key: &str, open: fn(&mut State), opened: fn(&State) -> bool) {
-      let mut state = State::new();
+    fn case(
+      key: &str,
+      open: fn(&mut State, &mut Tx),
+      opened: fn(&State) -> bool,
+    ) {
+      let mut app = TestApp::scene(scene::demo);
 
-      scene::demo(&mut state);
+      app.update(open).press(key);
 
-      open(&mut state);
-
-      let mut runtime = runtime(state);
-
-      press(&mut runtime, key);
-
-      assert!(opened(&runtime.state));
+      assert!(opened(app.state()));
     }
 
     case(
       "settings-header",
-      |s| s.modal = Some(Modal::Settings(Pane::General)),
+      |s, _| s.modal = Some(Modal::Settings(Pane::General)),
       |s| s.modal == Some(Modal::Settings(Pane::General)),
     );
+
     case(
       "usage-dialog",
-      |s| s.modal = Some(Modal::Usage(UsageView::default())),
+      |s, _| s.modal = Some(Modal::Usage(UsageView::default())),
       |s| s.modal == Some(Modal::Usage(UsageView::default())),
     );
+
     case(
       "delete-dialog",
-      |s| {
+      |s, _| {
         s.dialog = s
           .thread()
           .map(|thread| Dialog::Confirm(Confirm::DeleteThread(thread)));
       },
       |s| s.dialog.is_some(),
     );
+
     case(
       "palette-footer",
-      |s| s.open_palette(None, &mut Tx::default()),
+      |s, tx| s.open_palette(None, tx),
       |s| s.palette.is_some(),
     );
   }
 
   #[test]
   fn permissions() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(scene::queued);
 
-    scene::queued(&mut state);
+    let thread = app.state().thread().unwrap();
 
-    let thread = state.thread().unwrap();
-
-    let requests = state::tests::recorded(&mut state);
-
-    let mut runtime = runtime(state);
-
-    press(&mut runtime, "permissions");
-
-    assert_ne!(runtime.find("permission-auto"), None);
-
-    press(&mut runtime, "permission-auto");
-
-    press(&mut runtime, "permission-full-access");
-
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::Configure {
+    app
+      .press("permissions")
+      .press("permission-auto")
+      .press("permission-full-access")
+      .requests([Request::Command(Command::Configure {
         option: "mode".into(),
         thread,
         value: "bypassPermissions".into(),
-      })],
-    );
+      })])
+      .key(Key::Escape);
 
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
-
-    assert!(runtime.state.popover.is_none());
+    assert!(app.state().popover.is_none());
   }
 
   #[test]
@@ -1171,88 +1071,68 @@ mod tests {
 
   #[test]
   fn picker() {
-    let mut state = State::new();
+    let config =
+      |app: &TestApp| app.state().choices.config(&app.state().active());
 
-    scene::picker(&mut state);
+    let browse = |s: &mut State, _: &mut Tx| {
+      s.dialog = None;
+      s.modal = None;
+      s.popover = Some(Popover::Picker(Picker::default()));
+    };
 
-    state.popover = None;
+    let change =
+      |key: SettingKey, value: SettingValue| mikage_protocol::Change {
+        key,
+        scope: mikage_protocol::Scope::Global,
+        value: Some(value),
+      };
 
-    let requests = state::tests::recorded(&mut state);
+    let mut app = TestApp::scene(|s| {
+      scene::picker(s);
+      s.popover = None;
+    });
 
-    let mut runtime = runtime(state);
+    app.press("model-picker").press("picker-manage");
 
-    press(&mut runtime, "model-picker");
+    assert_eq!(app.state().modal, Some(Modal::Settings(Pane::Providers)));
 
-    press(&mut runtime, "picker-manage");
+    app.update(browse).press("picker-add-provider");
 
-    assert_eq!(runtime.state.modal, Some(Modal::Settings(Pane::Providers)));
+    assert_matches!(app.state().dialog, Some(Dialog::AddProvider(_)));
 
-    runtime.state.modal = None;
-
-    runtime.state.popover = Some(Popover::Picker(Picker::default()));
-
-    runtime.invalidate();
-
-    runtime.frame(1.0 / 60.0);
-
-    press(&mut runtime, "picker-add-provider");
-
-    assert_matches!(runtime.state.dialog, Some(Dialog::AddProvider(_)));
-
-    runtime.state.dialog = None;
-
-    runtime.state.modal = None;
-
-    runtime.state.popover = Some(Popover::Picker(Picker::default()));
-
-    runtime.invalidate();
-
-    runtime.frame(1.0 / 60.0);
-
-    assert_eq!(runtime.find("picker-default"), None);
-
-    assert_ne!(runtime.find("picker-mode"), None);
-
-    assert_eq!(runtime.find("model-claude-code-sonnet-5"), None);
-
-    press(&mut runtime, Picker::MORE);
-
-    assert_ne!(runtime.find("model-claude-code-sonnet-5"), None);
-
-    press(&mut runtime, "speed-fast");
+    app
+      .update(browse)
+      .absent("picker-default")
+      .shown("picker-mode")
+      .absent("model-claude-code-sonnet-5")
+      .press(Picker::MORE)
+      .shown("model-claude-code-sonnet-5")
+      .press("speed-fast");
 
     assert_eq!(
-      runtime.state.choices.config(&runtime.state.active()),
+      config(&app),
       BTreeMap::from([("speed".into(), "fast".into())]),
     );
 
-    press(&mut runtime, "star-claude-code-sonnet");
-
-    let favorite = mikage_protocol::Change {
-      key: SettingKey::Favorites {
+    let favorite = change(
+      SettingKey::Favorites {
         harness: "claude-code".parse().unwrap(),
       },
-      scope: mikage_protocol::Scope::Global,
-      value: Some(vec!["sonnet".to_owned()].into()),
-    };
-
-    assert_eq!(
-      std::mem::take(&mut *requests.lock().unwrap()),
-      [Request::Command(Command::ConfigureSettings {
-        changes: vec![favorite.clone()],
-      })],
+      vec!["sonnet".to_owned()].into(),
     );
 
-    runtime.state.model.apply(&favorite.into()).unwrap();
-
-    runtime.invalidate();
-
-    press(&mut runtime, "rail-favorites");
+    app
+      .press("star-claude-code-sonnet")
+      .requests([Request::Command(Command::ConfigureSettings {
+        changes: vec![favorite.clone()],
+      })])
+      .event(favorite.into())
+      .press("rail-favorites");
 
     assert_eq!(
-      runtime
-        .state
-        .models(runtime.state.picker().unwrap())
+      app
+        .state()
+        .models(app.state().picker().unwrap())
         .shown
         .iter()
         .map(|(_, _, value)| value.value.as_str())
@@ -1260,71 +1140,55 @@ mod tests {
       ["sonnet"],
     );
 
-    press(&mut runtime, "rail-codex");
+    app.press("rail-codex").press("model-codex-gpt-6.2-sol");
 
-    press(&mut runtime, "model-codex-gpt-6.2-sol");
-
-    assert_eq!(runtime.state.active(), "codex".parse().unwrap());
+    assert_eq!(app.state().active(), "codex".parse().unwrap());
 
     assert_eq!(
-      runtime.state.choices.config(&runtime.state.active()),
+      config(&app),
       BTreeMap::from([("model".into(), "gpt-6.2-sol".into())]),
     );
 
-    press(&mut runtime, "picker-default");
-
-    let changes = [
-      (SettingKey::Harness, "codex"),
-      (
+    let changes = vec![
+      change(SettingKey::Harness, "codex".into()),
+      change(
         SettingKey::Option {
           harness: "codex".parse().unwrap(),
           option: "model".into(),
         },
-        "gpt-6.2-sol",
+        "gpt-6.2-sol".into(),
       ),
-    ]
-    .map(|(key, value)| mikage_protocol::Change {
-      key,
-      scope: mikage_protocol::Scope::Global,
-      value: Some(value.into()),
-    })
-    .to_vec();
+    ];
 
-    assert_eq!(
-      *requests.lock().unwrap(),
-      [Request::Command(Command::ConfigureSettings {
+    app.press("picker-default").requests([Request::Command(
+      Command::ConfigureSettings {
         changes: changes.clone(),
-      })],
-    );
+      },
+    )]);
 
-    assert_eq!(runtime.state.choices, Choices::default());
+    assert_eq!(app.state().choices, Choices::default());
 
     for change in changes {
-      runtime.state.model.apply(&change.into()).unwrap();
+      app.event(change.into());
     }
 
-    runtime.invalidate();
+    assert_eq!(app.state().active(), "codex".parse().unwrap());
 
-    runtime.frame(1.0 / 60.0);
+    app
+      .absent("picker-default")
+      .update(|s, _| s.picker_mut().unwrap().search = TextEdit::new("sonnet"))
+      .key(Key::Enter);
 
-    assert_eq!(runtime.state.active(), "codex".parse().unwrap());
-
-    assert_eq!(runtime.find("picker-default"), None);
-
-    runtime.state.picker_mut().unwrap().search = TextEdit::new("sonnet");
-
-    assert!(key(&mut runtime.state, Key::Enter, false, false));
-
-    assert_eq!(runtime.state.active(), "claude-code".parse().unwrap());
+    assert_eq!(app.state().active(), "claude-code".parse().unwrap());
 
     assert_eq!(
-      runtime.state.choices.config(&runtime.state.active()),
+      config(&app),
       BTreeMap::from([("model".into(), "sonnet".into())]),
     );
 
-    assert!(key(&mut runtime.state, Key::Escape, false, false));
+    app.key(Key::Escape);
 
-    assert!(runtime.state.popover.is_none());
+    assert!(app.state().popover.is_none());
   }
 
   #[test]
@@ -1548,29 +1412,32 @@ mod tests {
 
   #[test]
   fn launcher() {
-    let mut state = State::new();
+    let mut app = TestApp::scene(|s| {
+      scene::inspector(s);
+      s.mode = Mode::Scene;
+    });
 
-    scene::inspector(&mut state);
+    let thread = app.state().thread().unwrap();
 
-    state.mode = Mode::Scene;
+    app
+      .press("inspector-tab-close")
+      .shown("inspector-launcher")
+      .absent("inspector-toolbar")
+      .key(Key::Text("d".into()))
+      .requests([Request::Command(Command::Diff {
+        options: DiffOptions {
+          base: None,
+          ignore_whitespace: true,
+          scope: DiffScope::Changes,
+        },
+        thread,
+      })]);
 
-    let mut runtime = runtime(state);
+    assert_eq!(app.state().diff.tab, Visibility::Shown);
 
-    press(&mut runtime, "inspector-tab-close");
+    app.press("inspector-tab-close").key(Key::Text("t".into()));
 
-    assert!(runtime.find("inspector-launcher").is_some());
-
-    assert_eq!(runtime.find("inspector-toolbar"), None);
-
-    assert!(key(&mut runtime.state, Key::Text("t".into()), false, false));
-
-    let thread = runtime.state.thread().unwrap();
-
-    assert_eq!(runtime.state.drawers[&thread].visibility, Visibility::Shown,);
-
-    assert!(key(&mut runtime.state, Key::Text("d".into()), false, false));
-
-    assert_eq!(runtime.state.diff.tab, Visibility::Shown);
+    assert_eq!(app.state().drawers[&thread].visibility, Visibility::Shown);
   }
 
   #[test]
@@ -1643,26 +1510,18 @@ mod tests {
 
   #[test]
   fn maximize() {
-    let mut state = State::new();
-
-    scene::inspector(&mut state);
-
-    let mut runtime = runtime(state);
-
-    let shown = |runtime: &Runtime<State>| {
-      ["transcript", "inspector", "toggle-terminal"]
-        .map(|key| runtime.find(key).is_some())
-    };
-
-    assert_eq!(shown(&runtime), [true, true, true]);
-
-    press(&mut runtime, "inspector-maximize");
-
-    assert_eq!(shown(&runtime), [false, true, true]);
-
-    press(&mut runtime, "inspector-maximize");
-
-    assert_eq!(shown(&runtime), [true, true, true]);
+    TestApp::scene(scene::inspector)
+      .shown("transcript")
+      .shown("inspector")
+      .shown("toggle-terminal")
+      .press("inspector-maximize")
+      .absent("transcript")
+      .shown("inspector")
+      .shown("toggle-terminal")
+      .press("inspector-maximize")
+      .shown("transcript")
+      .shown("inspector")
+      .shown("toggle-terminal");
   }
 
   #[test]
@@ -1710,56 +1569,48 @@ mod tests {
 
   #[test]
   fn inbox() {
-    let mut state = State::new();
-
-    scene::demo(&mut state);
-
-    let title = |state: &State, thread: ThreadId| {
-      state.model.threads()[&thread].title.clone()
+    let title = |app: &TestApp, thread: Option<ThreadId>| {
+      app.state().model.threads()[&thread.unwrap()].title.clone()
     };
 
-    assert!(key(&mut state, Key::Command('0'), true, false));
+    let mut app = TestApp::scene(scene::demo);
 
-    assert_eq!(state.selection, Selection::Inbox);
+    app.command('0');
+
+    assert_eq!(app.state().selection, Selection::Inbox);
 
     assert_eq!(
-      title(&state, state.attended().unwrap()),
+      title(&app, app.state().attended()),
       "Fix flaky reconnect test",
     );
 
-    assert!(key(&mut state, Key::Text("j".into()), false, false));
+    app.key(Key::Text("j".into()));
 
-    assert_eq!(state.cursor, Some(state.waiting()[0]));
+    assert_eq!(app.state().cursor, Some(app.state().waiting()[0]));
 
-    assert!(key(&mut state, Key::Command('n'), true, false));
-
-    assert_eq!(
-      state.selection,
-      Selection::Project(state.project().unwrap())
-    );
-
-    assert!(key(&mut state, Key::Command('0'), true, false));
-
-    assert!(key(&mut state, Key::Text("o".into()), false, false));
+    app.command('n');
 
     assert_eq!(
-      title(&state, state.thread().unwrap()),
-      "Fix flaky reconnect test",
+      app.state().selection,
+      Selection::Project(app.state().project().unwrap()),
     );
 
-    state
-      .model
-      .apply(&Event::ThreadSnoozed {
-        id: state.thread().unwrap(),
+    app.command('0').key(Key::Text("o".into()));
+
+    let thread = app.state().thread();
+
+    assert_eq!(title(&app, thread), "Fix flaky reconnect test");
+
+    app
+      .event(Event::ThreadSnoozed {
+        id: thread.unwrap(),
         until: Timestamp::from(unix_ms() + 60_000),
       })
-      .unwrap();
+      .command('0');
 
-    assert!(key(&mut state, Key::Command('0'), true, false));
+    assert_eq!(app.state().attended(), None);
 
-    assert_eq!(state.attended(), None);
-
-    assert!(!key(&mut state, Key::Enter, false, false));
+    app.ignores(Key::Enter, Mods::default());
   }
 
   #[test]

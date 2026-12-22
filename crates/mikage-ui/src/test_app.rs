@@ -1,14 +1,20 @@
 use {
   super::*,
-  rune::{Env, Runtime},
+  rune::{Env, PopupEntry, Runtime},
 };
 
 pub(crate) struct TestApp {
   requests: Arc<Mutex<Vec<Request>>>,
-  runtime: Runtime<State>,
+  pub(crate) runtime: Runtime<State>,
 }
 
 impl TestApp {
+  #[track_caller]
+  pub(crate) fn absent(&mut self, key: &str) -> &mut Self {
+    assert_eq!(self.runtime.find(key), None, "`{key}` is shown");
+    self
+  }
+
   #[track_caller]
   fn capture(&mut self, key: Key, mods: Mods, expected: bool) -> &mut Self {
     let event = KeyEvent { key, mods };
@@ -24,6 +30,30 @@ impl TestApp {
     self.frame()
   }
 
+  #[track_caller]
+  pub(crate) fn command(&mut self, c: char) -> &mut Self {
+    self.takes(
+      Key::Command(c),
+      Mods {
+        cmd: true,
+        ..Mods::default()
+      },
+    )
+  }
+
+  pub(crate) fn event(&mut self, event: Event) -> &mut Self {
+    self.update(|s, _| {
+      s.receive(
+        Message::Notification(Notification::Event(Record {
+          at: None,
+          event,
+          sequence: 1,
+        })),
+        0,
+      );
+    })
+  }
+
   fn frame(&mut self) -> &mut Self {
     self.runtime.invalidate();
     self.runtime.frame(1.0 / 60.0);
@@ -35,22 +65,57 @@ impl TestApp {
     self.capture(key, mods, false)
   }
 
-  pub(crate) fn new(mut state: State) -> Self {
-    let requests = state::tests::recorded(&mut state);
+  #[track_caller]
+  pub(crate) fn key(&mut self, key: Key) -> &mut Self {
+    self.takes(key, Mods::default())
+  }
 
-    let mut runtime = Runtime::new(
-      state,
-      view::view,
-      (1100.0, 720.0),
-      Env {
-        scale: 2.0,
-        system_dark: true,
-      },
+  #[track_caller]
+  pub(crate) fn menu(&mut self, expected: &[&str]) -> &mut Self {
+    let menu = self.runtime.popup_menu().expect("no menu is open");
+
+    assert_eq!(
+      menu
+        .entries()
+        .iter()
+        .map(|entry| match entry {
+          PopupEntry::Item(item) if item.checked => {
+            format!("✓ {}", item.title())
+          }
+          PopupEntry::Item(item) => item.title().to_owned(),
+          PopupEntry::Submenu { title, .. } => title.clone(),
+          PopupEntry::Separator => "-".into(),
+          entry => panic!("unexpected menu entry: {entry:?}"),
+        })
+        .collect::<Vec<String>>(),
+      expected,
     );
 
-    runtime.frame(0.0);
+    self
+  }
 
-    Self { requests, runtime }
+  #[track_caller]
+  pub(crate) fn pick(&mut self, id: impl Display) -> &mut Self {
+    self.runtime.resolve_popup(Some(&id.to_string())).unwrap();
+    self.frame()
+  }
+
+  #[track_caller]
+  pub(crate) fn press(&mut self, key: impl Display) -> &mut Self {
+    self.runtime.click(&key.to_string());
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn project(&self, name: &str) -> ProjectId {
+    *self
+      .state()
+      .model
+      .projects()
+      .iter()
+      .find(|(_, project)| project.name == name)
+      .unwrap()
+      .0
   }
 
   #[track_caller]
@@ -65,12 +130,68 @@ impl TestApp {
     self
   }
 
-  pub(crate) fn scene(scene: fn(&mut State)) -> Self {
+  #[track_caller]
+  pub(crate) fn says(&mut self, text: &str) -> &mut Self {
+    assert!(
+      self
+        .runtime
+        .elements()
+        .iter()
+        .any(|element| element.text.as_deref() == Some(text)),
+      "`{text}` is not shown",
+    );
+
+    self
+  }
+
+  pub(crate) fn scene(scene: impl FnOnce(&mut State)) -> Self {
+    Self::sized((1100.0, 720.0), scene)
+  }
+
+  #[track_caller]
+  pub(crate) fn secondary(&mut self, key: impl Display) -> &mut Self {
+    let key = key.to_string();
+
+    let Some((x, y)) = self.runtime.find(&key) else {
+      panic!("`{key}` is not shown");
+    };
+
+    self.runtime.secondary_down(x, y);
+    self.runtime.secondary_up(x, y);
+    self.frame()
+  }
+
+  #[track_caller]
+  pub(crate) fn shown(&mut self, key: &str) -> &mut Self {
+    assert_ne!(self.runtime.find(key), None, "`{key}` is not shown");
+    self
+  }
+
+  pub(crate) fn sized(
+    size: (f32, f32),
+    scene: impl FnOnce(&mut State),
+  ) -> Self {
     let mut state = State::new();
 
     scene(&mut state);
 
-    Self::new(state)
+    let requests = state::tests::recorded(&mut state);
+
+    let mut runtime = Runtime::new(
+      state,
+      view::view,
+      size,
+      Env {
+        scale: 2.0,
+        system_dark: true,
+      },
+    );
+
+    runtime.hooks.on_key_capture = Some(view::key);
+
+    runtime.frame(0.0);
+
+    Self { requests, runtime }
   }
 
   pub(crate) fn state(&self) -> &State {
@@ -80,6 +201,19 @@ impl TestApp {
   #[track_caller]
   pub(crate) fn takes(&mut self, key: Key, mods: Mods) -> &mut Self {
     self.capture(key, mods, true)
+  }
+
+  pub(crate) fn types(&mut self, key: Key, mods: Mods) -> &mut Self {
+    self.runtime.key(KeyEvent { key, mods });
+    self.frame()
+  }
+
+  pub(crate) fn update(
+    &mut self,
+    f: impl FnOnce(&mut State, &mut Tx),
+  ) -> &mut Self {
+    self.runtime.update(f);
+    self.frame()
   }
 }
 
