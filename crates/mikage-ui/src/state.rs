@@ -2417,9 +2417,12 @@ impl State {
     }
   }
 
-  pub(crate) fn relative(&self, path: &Utf8Path) -> Utf8PathBuf {
-    self
-      .thread()
+  pub(crate) fn relative(
+    &self,
+    thread: Option<ThreadId>,
+    path: &Utf8Path,
+  ) -> Utf8PathBuf {
+    thread
       .and_then(|thread| self.model.threads().get(&thread))
       .and_then(|thread| path.strip_prefix(&thread.worktree).ok())
       .unwrap_or(path)
@@ -5087,9 +5090,10 @@ pub(crate) mod tests {
     #[track_caller]
     fn case(state: &State, url: &str, expected: Option<(&str, &str)>) {
       assert_eq!(
-        state
-          .locate(url)
-          .map(|path| (path.to_string(), state.relative(&path).to_string())),
+        state.locate(url).map(|path| (
+          path.to_string(),
+          state.relative(state.thread(), &path).to_string()
+        )),
         expected.map(|(full, relative)| (full.into(), relative.into())),
       );
     }

@@ -929,7 +929,7 @@ fn options(s: &mut State, url: &str, at: PointerPress, tx: &mut Tx) {
 
   let editor = s.editor();
 
-  let relative = s.relative(&path);
+  let relative = s.relative(s.thread(), &path);
 
   let turn = s.turn_of(&url);
 

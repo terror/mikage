@@ -383,6 +383,12 @@ fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
 fn subject(s: &State, approval: &Approval) -> Option<String> {
   let detail = &approval.detail;
 
+  let thread = s
+    .model
+    .sessions()
+    .get(&approval.session)
+    .map(|session| session.thread);
+
   match detail.kind {
     ToolKind::Delete | ToolKind::Edit | ToolKind::Move | ToolKind::Read => {
       Some(if detail.locations.is_empty() {
@@ -391,7 +397,7 @@ fn subject(s: &State, approval: &Approval) -> Option<String> {
         detail
           .locations
           .iter()
-          .map(|path| s.relative(path).to_string())
+          .map(|path| s.relative(thread, path).to_string())
           .collect::<Vec<String>>()
           .join("\n")
       })
@@ -407,5 +413,32 @@ fn subject(s: &State, approval: &Approval) -> Option<String> {
     ToolKind::Fetch | ToolKind::Other | ToolKind::Search | ToolKind::Think => {
       None
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn subject_in_inbox() {
+    let mut state = State::new();
+
+    scene::inbox(&mut state);
+
+    let (_, approval) = state.model.pending_approvals().next().unwrap();
+
+    let thread = state.model.sessions()[&approval.session].thread;
+
+    let approval = Approval {
+      detail: ToolDetail {
+        kind: ToolKind::Edit,
+        locations: vec![state.model.threads()[&thread].worktree.join("foo")],
+        ..ToolDetail::default()
+      },
+      ..approval.clone()
+    };
+
+    assert_eq!(subject(&state, &approval), Some("foo".into()));
   }
 }
