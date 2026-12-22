@@ -426,6 +426,10 @@ Behaviour:
   group is empty or a second has passed. That second lets Claude Code stop the
   background commands it runs in groups of their own. Ending a session ends its
   group the same way.
+- Once a write to `DIR/mikage.redb` fails, for example because the disk is full,
+  nothing more can be recorded, so within a second `serve` exits 1 with
+  `error: the database can no longer be written: free some disk space or check
+  the disk, then start mikage again`, which the app shows (`app.connect`).
 
 Verify: `t send $THREAD ask`, kill `serve` while the approval waits, restart
 it, then `t show THREAD` ends with `[failed: server restarted]` and no
@@ -434,6 +438,7 @@ the `hang` message are gone.
 
 Coverage:
 
+- `tests/restart.rs::full_disk`
 - `tests/restart.rs::restart` (state survives a restart and the thread takes new
   runs)
 - `tests/restart.rs::watch` (a run in flight fails with `server restarted`)

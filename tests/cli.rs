@@ -33,6 +33,10 @@ impl Cli {
     }
   }
 
+  pub(crate) fn output(mut self) -> Output {
+    self.command.output().unwrap()
+  }
+
   #[track_caller]
   fn run(mut self, success: bool) -> (String, String) {
     let output = self.command.output().unwrap();

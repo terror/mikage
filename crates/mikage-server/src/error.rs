@@ -14,6 +14,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: serde_json::Error,
   },
+  #[snafu(display(
+    "the database can no longer be written: free some disk space or check the \
+    disk, then start mikage again"
+  ))]
+  DatabaseFailed { backtrace: Option<Backtrace> },
   #[snafu(display("websocket handshake failed"))]
   Handshake {
     backtrace: Option<Backtrace>,
