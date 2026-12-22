@@ -865,6 +865,32 @@ impl State {
     self.approvals.pending()
   }
 
+  #[must_use]
+  pub fn progress(&self, thread: ThreadId) -> Progress {
+    if self.pending(thread).next().is_some() {
+      return Progress::Waiting;
+    }
+
+    let Some((_, last)) = self.last_run(thread) else {
+      return Progress::Idle;
+    };
+
+    match last.state {
+      RunState::Cancelled
+      | RunState::Completed {
+        stop_reason: StopReason::Cancelled,
+      } => Progress::Stopped,
+      RunState::Completed { .. } => Progress::Done,
+      RunState::Failed { .. } => Progress::Failed,
+      RunState::Queued
+        if self.threads.get(&thread).is_some_and(Thread::paused) =>
+      {
+        Progress::Paused
+      }
+      RunState::Queued | RunState::Running => Progress::Working,
+    }
+  }
+
   pub fn project(&self, id: ProjectId) -> Result<&Project, StateError> {
     self
       .projects

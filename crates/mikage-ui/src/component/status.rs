@@ -13,25 +13,17 @@ pub(crate) enum Status {
 
 impl Status {
   fn of(s: &State, thread: ThreadId, unseen: bool) -> Self {
-    if s.pending(thread).is_some() {
-      return Self::NeedsYou;
-    }
-
-    let Some((_, last)) = s.model.last_run(thread) else {
-      return Self::Idle;
-    };
-
-    match last.state {
-      RunState::Queued | RunState::Running if s.offline() => Self::Unknown,
-      RunState::Queued if s.paused(thread) => Self::Stopped,
-      RunState::Queued | RunState::Running => Self::Working,
-      _ if !unseen => Self::Idle,
-      RunState::Cancelled
-      | RunState::Completed {
-        stop_reason: StopReason::Cancelled,
-      } => Self::Stopped,
-      RunState::Completed { .. } => Self::Unread,
-      RunState::Failed { .. } => Self::Failed,
+    match s.model.progress(thread) {
+      Progress::Done | Progress::Failed | Progress::Stopped if !unseen => {
+        Self::Idle
+      }
+      Progress::Paused | Progress::Working if s.offline() => Self::Unknown,
+      Progress::Done => Self::Unread,
+      Progress::Failed => Self::Failed,
+      Progress::Idle => Self::Idle,
+      Progress::Paused | Progress::Stopped => Self::Stopped,
+      Progress::Waiting => Self::NeedsYou,
+      Progress::Working => Self::Working,
     }
   }
 
