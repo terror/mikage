@@ -65,7 +65,7 @@ pub use self::fixture::Fixture;
 pub use self::{
   delegation::Delegation, error::Error, failure::Failure, notice::Notice,
   orchestrator::Orchestrator, reply::Reply, subscription::Subscription,
-  timing::Timing, tool_server::ToolServer, worktree::Worktree,
+  timing::Timing, tool_server::ToolServer,
 };
 
 mod clone_path;
@@ -112,7 +112,6 @@ mod timing;
 mod title_prompt;
 mod tool_server;
 mod verdict;
-mod worktree;
 mod worktrees;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
