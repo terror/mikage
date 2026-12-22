@@ -203,6 +203,16 @@ impl TestApp {
     self.capture(key, mods, true)
   }
 
+  pub(crate) fn texts(&self, path: &str) -> Vec<String> {
+    self
+      .runtime
+      .elements()
+      .into_iter()
+      .filter(|element| element.path.contains(path))
+      .filter_map(|element| element.text)
+      .collect()
+  }
+
   pub(crate) fn types(&mut self, key: Key, mods: Mods) -> &mut Self {
     self.runtime.key(KeyEvent { key, mods });
     self.frame()
