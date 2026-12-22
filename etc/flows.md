@@ -5184,6 +5184,8 @@ Verify: `--scene inbox`; UI script: ⌘0, j, Enter.
 
 Coverage:
 
+- `crates/mikage-ui/src/component/approval.rs::subject_in_inbox` (paths are
+  relative to the thread's worktree)
 - `crates/mikage-ui/src/view.rs::inbox` (a snoozed thread is out of reach)
 - `crates/mikage-ui/src/view.rs::nav` (`inbox`)
 - `crates/mikage-ui/src/state.rs::cursor` (the cursor stays on its thread)
