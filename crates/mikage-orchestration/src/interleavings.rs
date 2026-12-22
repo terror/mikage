@@ -411,21 +411,9 @@ async fn interleavings() {
 
   let orchestrator = &fixture.orchestrator;
 
-  for args in [
-    ["config", "user.name", "foo"],
-    ["config", "user.email", "foo@bar"],
-    ["config", "commit.gpgsign", "false"],
-  ] {
-    assert!(
-      process::Command::new("git")
-        .arg("-C")
-        .arg(&fixture.repository)
-        .args(args)
-        .status()
-        .unwrap()
-        .success()
-    );
-  }
+  let checkout = Checkout::new(&fixture.repository);
+
+  checkout.identify();
 
   let project = fixture.project().await;
 
@@ -532,13 +520,9 @@ async fn interleavings() {
       }
     }
 
-    let half = process::Command::new("git")
-      .arg("-C")
-      .arg(&fixture.repository)
-      .args(["log", "--branches", "--format=%H", "--", "half-*"])
-      .output()
-      .unwrap();
-
-    assert_eq!(String::from_utf8(half.stdout).unwrap(), "");
+    assert_eq!(
+      checkout.git(&["log", "--branches", "--format=%H", "--", "half-*"]),
+      "",
+    );
   }
 }

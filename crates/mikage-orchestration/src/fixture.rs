@@ -97,34 +97,7 @@ impl Fixture {
 
     let repository = root.join("repository");
 
-    std::fs::create_dir(&repository).unwrap();
-
-    for args in [
-      &["init", "-q"][..],
-      &[
-        "-c",
-        "user.name=foo",
-        "-c",
-        "user.email=foo@bar",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "foo",
-      ],
-    ] {
-      assert!(
-        std::process::Command::new("git")
-          .arg("-C")
-          .arg(&repository)
-          .args(args)
-          .status()
-          .unwrap()
-          .success()
-      );
-    }
+    Checkout::init(&repository).commit("foo");
 
     let data = root.join("data");
 

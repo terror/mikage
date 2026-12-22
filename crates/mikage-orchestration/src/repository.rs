@@ -1177,180 +1177,114 @@ impl Repository {
 mod tests {
   use {super::*, indoc::indoc, std::process, tempfile::TempDir};
 
-  struct Fixture {
-    _dir: TempDir,
-    path: Utf8PathBuf,
-  }
+  fn repository() -> (TempDir, Checkout) {
+    let dir = TempDir::new().unwrap();
 
-  impl Fixture {
-    fn git(&self, args: &[&str]) -> String {
-      let output = process::Command::new("git")
-        .arg("-C")
-        .arg(&self.path)
-        .args(args)
-        .output()
-        .unwrap();
+    let path =
+      Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
 
-      assert!(output.status.success());
+    let checkout = Checkout::init(&path);
 
-      String::from_utf8(output.stdout).unwrap()
-    }
+    checkout.commit("foo");
 
-    fn new() -> Self {
-      let dir = TempDir::new().unwrap();
-
-      let path =
-        Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
-
-      Self { _dir: dir, path }
-    }
-
-    fn repository() -> Self {
-      let fixture = Self::new();
-
-      fixture.git(&["init", "-q"]);
-
-      fixture.git(&[
-        "-c",
-        "user.name=foo",
-        "-c",
-        "user.email=foo@bar",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "foo",
-      ]);
-
-      fixture
-    }
+    (dir, checkout)
   }
 
   #[tokio::test]
   async fn checkpoint() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    let commit = |message| {
-      fixture.git(&[
-        "-c",
-        "user.name=foo",
-        "-c",
-        "user.email=foo@bar",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "-a",
-        "-m",
-        message,
-      ])
-    };
+    checkout
+      .write(".gitignore", "qux\n")
+      .write("foo", "a\n")
+      .write("corge", "g\n")
+      .commit("foo")
+      .write("foo", "b\n")
+      .write("bar/grault", "c\n");
 
-    std::fs::write(fixture.path.join(".gitignore"), "qux\n").unwrap();
+    std::fs::remove_file(checkout.path().join("corge")).unwrap();
 
-    std::fs::write(fixture.path.join("foo"), "a\n").unwrap();
-
-    std::fs::write(fixture.path.join("corge"), "g\n").unwrap();
-
-    fixture.git(&["add", "."]);
-
-    commit("foo");
-
-    std::fs::write(fixture.path.join("foo"), "b\n").unwrap();
-
-    std::fs::remove_file(fixture.path.join("corge")).unwrap();
-
-    std::fs::create_dir(fixture.path.join("bar")).unwrap();
-
-    std::fs::write(fixture.path.join("bar/grault"), "c\n").unwrap();
-
-    let checkpoint =
-      Repository::checkpoint(&fixture.path, "refs/mikage/checkpoints/foo/bar")
-        .await
-        .unwrap();
+    let checkpoint = Repository::checkpoint(
+      checkout.path(),
+      "refs/mikage/checkpoints/foo/bar",
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
-      fixture.git(&["rev-parse", "refs/mikage/checkpoints/foo/bar"]),
-      format!("{checkpoint}\n"),
+      checkout.git(&["rev-parse", "refs/mikage/checkpoints/foo/bar"]),
+      checkpoint,
     );
 
     assert_eq!(
-      fixture.git(&["ls-tree", "-r", "--name-only", &checkpoint]),
-      ".gitignore\nbar/grault\nfoo\n",
+      checkout.git(&["ls-tree", "-r", "--name-only", &checkpoint]),
+      ".gitignore\nbar/grault\nfoo",
     );
 
     assert_eq!(
-      fixture.git(&["status", "--porcelain"]),
-      " D corge\n M foo\n?? bar/\n",
+      checkout.git(&["status", "--porcelain"]),
+      " D corge\n M foo\n?? bar/",
     );
 
-    std::fs::write(fixture.path.join("foo"), "d\n").unwrap();
+    checkout.write("foo", "d\n");
 
-    commit("bar");
+    checkout.git(&["commit", "--quiet", "--all", "--message", "bar"]);
 
-    let head = fixture.git(&["rev-parse", "HEAD"]);
+    let head = checkout.git(&["rev-parse", "HEAD"]);
 
-    std::fs::remove_dir_all(fixture.path.join("bar")).unwrap();
+    std::fs::remove_dir_all(checkout.path().join("bar")).unwrap();
 
-    std::fs::write(fixture.path.join("baz"), "e\n").unwrap();
-
-    std::fs::write(fixture.path.join("qux"), "f\n").unwrap();
+    checkout.write("baz", "e\n").write("qux", "f\n");
 
     Repository::restore(
-      &Lease::new(&Arc::default(), &fixture.path).unwrap(),
+      &Lease::new(&Arc::default(), checkout.path()).unwrap(),
       &checkpoint,
     )
     .await
     .unwrap();
 
     assert_eq!(
-      std::fs::read_to_string(fixture.path.join("foo")).unwrap(),
+      std::fs::read_to_string(checkout.path().join("foo")).unwrap(),
       "b\n",
     );
 
     assert_eq!(
-      std::fs::read_to_string(fixture.path.join("bar/grault")).unwrap(),
+      std::fs::read_to_string(checkout.path().join("bar/grault")).unwrap(),
       "c\n",
     );
 
-    assert!(!fixture.path.join("baz").exists());
+    assert!(!checkout.path().join("baz").exists());
 
-    assert!(fixture.path.join("qux").exists());
+    assert!(checkout.path().join("qux").exists());
 
-    assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(checkout.git(&["rev-parse", "HEAD"]), head);
 
-    assert_eq!(fixture.git(&["status", "--porcelain"]), " M foo\n?? bar/\n");
+    assert_eq!(checkout.git(&["status", "--porcelain"]), " M foo\n?? bar/");
 
-    Repository::discover(&fixture.path)
+    Repository::discover(checkout.path())
       .await
       .unwrap()
       .delete_refs("refs/mikage/checkpoints/foo")
       .await
       .unwrap();
 
-    assert_eq!(fixture.git(&["for-each-ref", "refs/mikage"]), "");
+    assert_eq!(checkout.git(&["for-each-ref", "refs/mikage"]), "");
   }
 
   #[tokio::test]
   async fn files() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    std::fs::write(fixture.path.join(".gitignore"), "baz\n").unwrap();
+    checkout
+      .write(".gitignore", "baz\n")
+      .write("foo", "")
+      .write("baz", "")
+      .write("bar/qux", "");
 
-    std::fs::write(fixture.path.join("foo"), "").unwrap();
-
-    std::fs::write(fixture.path.join("baz"), "").unwrap();
-
-    std::fs::create_dir(fixture.path.join("bar")).unwrap();
-
-    std::fs::write(fixture.path.join("bar/qux"), "").unwrap();
-
-    fixture.git(&["add", "foo"]);
+    checkout.git(&["add", "foo"]);
 
     assert_eq!(
-      Repository::discover(&fixture.path)
+      Repository::discover(checkout.path())
         .await
         .unwrap()
         .files()
@@ -1362,27 +1296,25 @@ mod tests {
 
   #[tokio::test]
   async fn discover() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    let subdirectory = fixture.path.join("foo");
+    let subdirectory = checkout.path().join("foo");
 
     std::fs::create_dir(&subdirectory).unwrap();
 
     assert_eq!(
       Repository::discover(&subdirectory).await.unwrap().root(),
-      fixture.path,
+      checkout.path(),
     );
   }
 
   #[tokio::test]
   async fn open() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    let subdirectory = fixture.path.join("foo");
+    let subdirectory = checkout.path().join("foo");
 
-    std::fs::create_dir(&subdirectory).unwrap();
-
-    std::fs::write(subdirectory.join("bar"), "").unwrap();
+    checkout.write("foo/bar", "");
 
     assert_eq!(
       ErrorChain(&Repository::open(&subdirectory).await.unwrap_err())
@@ -1405,14 +1337,15 @@ mod tests {
 
   #[tokio::test]
   async fn discover_error() {
-    let fixture = Fixture::new();
+    let dir = TempDir::new().unwrap();
+
+    let path =
+      Utf8PathBuf::try_from(dir.path().canonicalize().unwrap()).unwrap();
 
     assert_eq!(
-      ErrorChain(&Repository::discover(&fixture.path).await.unwrap_err())
-        .to_string(),
+      ErrorChain(&Repository::discover(&path).await.unwrap_err()).to_string(),
       format!(
-        "failed to open git repository: Could not find a git repository in \"{}\" or in any of its parents",
-        fixture.path,
+        "failed to open git repository: Could not find a git repository in \"{path}\" or in any of its parents",
       ),
     );
   }
@@ -1461,19 +1394,13 @@ mod tests {
 
   #[tokio::test]
   async fn commit_hook() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    for args in [
-      ["config", "user.name", "foo"],
-      ["config", "user.email", "foo@bar"],
-      ["config", "commit.gpgsign", "false"],
-    ] {
-      fixture.git(&args);
-    }
+    checkout.identify();
 
-    let hook = fixture.path.join(".git/hooks/post-commit");
+    let hook = checkout.path().join(".git/hooks/post-commit");
 
-    let fifo = fixture.path.join(".git/foo");
+    let fifo = checkout.path().join(".git/foo");
 
     assert!(
       process::Command::new("mkfifo")
@@ -1487,10 +1414,10 @@ mod tests {
 
     std::fs::set_permissions(&hook, PermissionsExt::from_mode(0o755)).unwrap();
 
-    std::fs::write(fixture.path.join("bar"), "baz").unwrap();
+    checkout.write("bar", "baz");
 
     Repository::commit(
-      &Lease::new(&Arc::default(), &fixture.path).unwrap(),
+      &Lease::new(&Arc::default(), checkout.path()).unwrap(),
       "qux",
     )
     .await
@@ -1498,39 +1425,20 @@ mod tests {
 
     std::fs::write(fifo, "").unwrap();
 
-    assert_eq!(fixture.git(&["log", "-1", "--format=%s"]), "qux\n");
+    assert_eq!(checkout.git(&["log", "-1", "--format=%s"]), "qux");
   }
 
   #[tokio::test]
   async fn diff() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    std::fs::write(fixture.path.join("foo"), "a\nb\n").unwrap();
+    checkout.write("foo", "a\nb\n").commit("bar");
 
-    fixture.git(&["add", "foo"]);
+    let base = checkout.git(&["rev-parse", "HEAD"]);
 
-    fixture.git(&[
-      "-c",
-      "user.name=foo",
-      "-c",
-      "user.email=foo@bar",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-q",
-      "-m",
-      "bar",
-    ]);
+    checkout.write("foo", "a\nc\n").write("bar", "baz\n");
 
-    let base = fixture.git(&["rev-parse", "HEAD"]);
-
-    std::fs::write(fixture.path.join("foo"), "a\nc\n").unwrap();
-
-    std::fs::write(fixture.path.join("bar"), "baz\n").unwrap();
-
-    let snapshot = Repository::snapshot(&fixture.path, base.trim_end())
-      .await
-      .unwrap();
+    let snapshot = Repository::snapshot(checkout.path(), &base).await.unwrap();
 
     assert_eq!(
       snapshot.changes,
@@ -1550,14 +1458,10 @@ mod tests {
 
     assert!(snapshot.dirty);
 
-    let files = Repository::compare(
-      &fixture.path,
-      base.trim_end(),
-      &snapshot.tree,
-      false,
-    )
-    .await
-    .unwrap();
+    let files =
+      Repository::compare(checkout.path(), &base, &snapshot.tree, false)
+        .await
+        .unwrap();
 
     assert_eq!(
       files,
@@ -1598,26 +1502,20 @@ mod tests {
       ],
     );
 
-    assert_eq!(fixture.git(&["diff", "--cached", "--name-only"]), "");
+    assert_eq!(checkout.git(&["diff", "--cached", "--name-only"]), "");
 
-    std::fs::remove_file(fixture.path.join("foo")).unwrap();
+    std::fs::remove_file(checkout.path().join("foo")).unwrap();
 
-    std::os::unix::fs::symlink("bar", fixture.path.join("foo")).unwrap();
+    std::os::unix::fs::symlink("bar", checkout.path().join("foo")).unwrap();
 
-    std::fs::write(fixture.path.join("qux"), "baz\n").unwrap();
+    checkout.write("qux", "baz\n");
 
-    let snapshot = Repository::snapshot(&fixture.path, base.trim_end())
-      .await
-      .unwrap();
+    let snapshot = Repository::snapshot(checkout.path(), &base).await.unwrap();
 
-    let files = Repository::compare(
-      &fixture.path,
-      base.trim_end(),
-      &snapshot.tree,
-      false,
-    )
-    .await
-    .unwrap();
+    let files =
+      Repository::compare(checkout.path(), &base, &snapshot.tree, false)
+        .await
+        .unwrap();
 
     assert_eq!(
       files
@@ -1643,30 +1541,25 @@ mod tests {
 
   #[tokio::test]
   async fn diff_submodule() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    fixture.git(&["config", "diff.submodule", "log"]);
+    checkout.git(&["config", "diff.submodule", "log"]);
 
-    let head = fixture.git(&["rev-parse", "HEAD"]);
+    let head = checkout.git(&["rev-parse", "HEAD"]);
 
-    let submodule = format!("160000,{},bar", head.trim_end());
+    let submodule = format!("160000,{head},bar");
 
-    fixture.git(&["update-index", "--add", "--cacheinfo", &submodule]);
+    checkout.git(&["update-index", "--add", "--cacheinfo", &submodule]);
 
-    std::fs::write(fixture.path.join("foo"), "bar\n").unwrap();
+    checkout.write("foo", "bar\n");
 
-    fixture.git(&["add", "foo"]);
+    checkout.git(&["add", "foo"]);
 
-    let tree = fixture.git(&["write-tree"]);
+    let tree = checkout.git(&["write-tree"]);
 
-    let files = Repository::compare(
-      &fixture.path,
-      head.trim_end(),
-      tree.trim_end(),
-      false,
-    )
-    .await
-    .unwrap();
+    let files = Repository::compare(checkout.path(), &head, &tree, false)
+      .await
+      .unwrap();
 
     assert_eq!(
       files
@@ -1682,47 +1575,49 @@ mod tests {
 
   #[tokio::test]
   async fn dirty() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    let foo = fixture.path.join("foo");
+    let foo = checkout.path().join("foo");
 
     std::fs::write(&foo, "bar").unwrap();
 
-    fixture.git(&["add", "foo"]);
+    checkout.git(&["add", "foo"]);
 
     std::fs::remove_file(&foo).unwrap();
 
     std::fs::write(&foo, "bar").unwrap();
 
-    let index = std::fs::read(fixture.path.join(".git/index")).unwrap();
+    let index = std::fs::read(checkout.path().join(".git/index")).unwrap();
 
-    assert!(Repository::dirty(&fixture.path).await.unwrap());
+    assert!(Repository::dirty(checkout.path()).await.unwrap());
 
     assert_eq!(
-      std::fs::read(fixture.path.join(".git/index")).unwrap(),
+      std::fs::read(checkout.path().join(".git/index")).unwrap(),
       index,
     );
   }
 
   #[tokio::test]
   async fn linked() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    let other = Fixture::repository();
+    let (_other, other) = repository();
 
-    fixture.git(&[
+    checkout.git(&[
       "-c",
       "protocol.file.allow=always",
       "submodule",
       "--quiet",
       "add",
-      other.path.as_str(),
+      other.path().as_str(),
       "foo",
     ]);
 
-    let repository = Repository::open(&fixture.path.join("foo")).await.unwrap();
+    let repository = Repository::open(&checkout.path().join("foo"))
+      .await
+      .unwrap();
 
-    let path = fixture.path.join("bar");
+    let path = checkout.path().join("bar");
 
     repository.add_worktree(&path, "baz", None).await.unwrap();
 
@@ -1731,30 +1626,24 @@ mod tests {
 
   #[tokio::test]
   async fn stranded() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    let other = Fixture::repository();
+    let (_other, other) = repository();
 
-    for (key, value) in [
-      ("user.name", "foo"),
-      ("user.email", "foo@bar"),
-      ("commit.gpgsign", "false"),
-    ] {
-      fixture.git(&["config", key, value]);
-    }
+    checkout.identify();
 
     let stranded = || async {
-      assert!(!Repository::dirty(&fixture.path).await.unwrap());
-      Repository::stranded(&fixture.path).await.unwrap()
+      assert!(!Repository::dirty(checkout.path()).await.unwrap());
+      Repository::stranded(checkout.path()).await.unwrap()
     };
 
-    let commit = || fixture.git(&["commit", "-qm", "foo", "--allow-empty"]);
+    let commit = || checkout.commit("foo");
 
     commit();
 
     assert_eq!(stranded().await, None);
 
-    fixture.git(&["switch", "-q", "--detach"]);
+    checkout.git(&["switch", "-q", "--detach"]);
 
     assert_eq!(stranded().await, None);
 
@@ -1762,15 +1651,15 @@ mod tests {
 
     assert_eq!(stranded().await, Some("commits on no branch"));
 
-    fixture.git(&["switch", "-qc", "foo"]);
+    checkout.git(&["switch", "-qc", "foo"]);
 
-    fixture.git(&[
+    checkout.git(&[
       "-c",
       "protocol.file.allow=always",
       "submodule",
       "--quiet",
       "add",
-      other.path.as_str(),
+      other.path().as_str(),
       "bar",
     ]);
 
@@ -1778,22 +1667,7 @@ mod tests {
 
     assert_eq!(stranded().await, None);
 
-    fixture.git(&[
-      "-C",
-      "bar",
-      "-c",
-      "user.name=foo",
-      "-c",
-      "user.email=foo@bar",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-qm",
-      "foo",
-      "--allow-empty",
-    ]);
-
-    fixture.git(&["add", "bar"]);
+    Checkout::new(&checkout.path().join("bar")).commit("foo");
 
     commit();
 
@@ -1802,17 +1676,17 @@ mod tests {
 
   #[tokio::test]
   async fn worktree() {
-    let fixture = Fixture::repository();
+    let (_dir, checkout) = repository();
 
-    let repository = Repository::discover(&fixture.path).await.unwrap();
+    let repository = Repository::discover(checkout.path()).await.unwrap();
 
-    let path = fixture.path.join("foo");
+    let path = checkout.path().join("foo");
 
     repository.add_worktree(&path, "bar", None).await.unwrap();
 
     assert_eq!(
-      fixture.git(&["-C", "foo", "branch", "--show-current"]),
-      "bar\n",
+      checkout.git(&["-C", "foo", "branch", "--show-current"]),
+      "bar",
     );
 
     repository.unlock_worktree(&path).await.unwrap();
@@ -1840,15 +1714,15 @@ mod tests {
 
     repository.unlock_worktree(&path).await.unwrap();
 
-    fixture.git(&["worktree", "lock", "foo"]);
+    checkout.git(&["worktree", "lock", "foo"]);
 
     repository.clear_worktree(&path).await.unwrap();
 
     assert!(path.exists());
 
     assert_eq!(
-      fixture.git(&["-C", "foo", "branch", "--show-current"]),
-      "bar\n",
+      checkout.git(&["-C", "foo", "branch", "--show-current"]),
+      "bar",
     );
   }
 }
