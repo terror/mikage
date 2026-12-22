@@ -4250,14 +4250,13 @@ mod tests {
       Timing::default(),
     );
 
-    let (_, run) = delegation(&fixture, "foo", "bar").await;
-
-    assert_eq!(
-      fixture.orchestrator.state().borrow().runs()[&run].state,
-      RunState::Failed {
-        message: "effect panicked".into(),
-      },
-    );
+    fixture
+      .start()
+      .await
+      .send("bar")
+      .await
+      .fails("effect panicked")
+      .await;
   }
 
   #[tokio::test]
@@ -8204,23 +8203,12 @@ mod tests {
 
     let run = send().await.unwrap();
 
-    let state = fixture
-      .wait(|state| {
-        matches!(state.runs()[&run].state, RunState::Completed { .. })
-      })
-      .await;
+    let run = fixture.run(run).completes().await;
 
-    assert_eq!(state.runs()[&run].attachments, vec![attachment]);
+    assert_eq!(run.attachments, vec![attachment]);
 
     assert_eq!(
-      state.runs()[&run].state,
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
-    );
-
-    assert_eq!(
-      state.runs()[&run].transcript,
+      run.transcript,
       vec![Item::Message {
         text: format!("file://{path}"),
       }]
@@ -8521,30 +8509,23 @@ mod tests {
   async fn expire() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
+    let run = fixture.start().await.send("expire").await;
 
-    let thread = fixture.thread().await;
-
-    let session = orchestrator
-      .start_session(thread, &"foo".parse().unwrap())
-      .await
-      .unwrap();
-
-    let run = fixture.prompt(session, "expire");
-
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    run.completes().await;
 
     assert_eq!(
-      state
+      fixture
+        .state()
         .approvals()
         .values()
-        .map(|approval| approval.state.clone())
-        .collect::<Vec<ApprovalState>>(),
-      [ApprovalState::Expired {
-        reason: "turn ended".into(),
-      }],
+        .map(|approval| (approval.run, approval.state.clone()))
+        .collect::<Vec<(Option<RunId>, ApprovalState)>>(),
+      [(
+        Some(run.id),
+        ApprovalState::Expired {
+          reason: "turn ended".into(),
+        },
+      )],
     );
   }
 
@@ -8552,23 +8533,19 @@ mod tests {
   async fn title() {
     let fixture = Fixture::default();
 
-    let orchestrator = &fixture.orchestrator;
-
     let project = fixture.project().await;
 
     let send = async |title: &str, prompt: &str| {
-      let thread = orchestrator
-        .create_thread(CommandId::generate(), project, title, None)
-        .await
-        .unwrap();
+      let thread = fixture.create(project, title).await;
 
-      fixture.send(thread, prompt).await;
+      thread.send(prompt).await;
 
       thread
     };
 
     let configure = |value| {
-      orchestrator
+      fixture
+        .orchestrator
         .0
         .harnesses
         .configure(vec![Change {
@@ -8579,7 +8556,13 @@ mod tests {
         .unwrap();
     };
 
-    let failed = send("fail", "fail").await;
+    let failed = fixture.create(project, "fail").await;
+
+    failed
+      .send("fail")
+      .await
+      .fails("agent returned error for `session/prompt`: foo")
+      .await;
 
     let explicit = send("foo", "bar").await;
 
@@ -8591,13 +8574,12 @@ mod tests {
 
     let titled = send("wait", "wait").await;
 
-    let state = fixture
-      .wait(|state| state.threads()[&titled].title == "Foo bar")
+    fixture
+      .wait(|state| state.threads()[&titled.id].title == "Foo bar")
       .await;
 
     assert_eq!(
-      [failed, explicit, off]
-        .map(|thread| state.threads()[&thread].title.clone()),
+      [failed, explicit, off].map(|thread| thread.thread().title),
       ["fail", "foo", "baz"],
     );
   }
@@ -8687,19 +8669,12 @@ mod tests {
   async fn commands() {
     let fixture = Fixture::default();
 
-    let (thread, run) = delegation(&fixture, "foo", "commands").await;
+    let run = fixture.start().await.send("commands").await;
 
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    run.completes().await;
 
     assert_eq!(
-      state
-        .sessions()
-        .values()
-        .find(|session| session.thread == thread)
-        .unwrap()
-        .commands,
+      fixture.state().sessions()[&run.session()].commands,
       [SlashCommand {
         description: "bar".into(),
         hint: None,
@@ -8712,14 +8687,13 @@ mod tests {
   async fn usage() {
     let fixture = Fixture::default();
 
-    let (_, run) = delegation(&fixture, "foo", "usage 0.5").await;
+    let run = fixture.start().await.send("usage 0.5").await;
 
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    run.completes().await;
 
     assert_eq!(
-      state
+      fixture
+        .state()
         .usage()
         .iter()
         .map(|entry| (
@@ -8730,7 +8704,7 @@ mod tests {
         .collect::<Vec<(String, RunId, Usage)>>(),
       [(
         "foo".into(),
-        run,
+        run.id,
         Usage {
           context: Some(ContextWindow {
             size: 200_000,
@@ -8757,11 +8731,7 @@ mod tests {
   async fn quota() {
     let fixture = Fixture::default();
 
-    let (_, run) = delegation(&fixture, "foo", "quota").await;
-
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    fixture.start().await.send("quota").await.completes().await;
 
     let quota = |used: f64| Quota {
       pools: vec![QuotaPool {
@@ -8782,7 +8752,8 @@ mod tests {
     };
 
     assert_eq!(
-      state
+      fixture
+        .state()
         .quotas()
         .iter()
         .map(|(harness, entry)| (harness.to_string(), entry.quota.clone()))
@@ -8926,40 +8897,23 @@ mod tests {
   async fn crash() {
     let fixture = Fixture::default();
 
-    let (thread, run) = delegation(&fixture, "foo", "crash").await;
+    let thread = fixture.start().await;
 
-    let queued = fixture.send(thread, "baz").await;
+    let run = thread.send("crash").await;
 
-    let state = fixture
-      .wait(|state| {
-        !state.runs()[&run].state.is_active()
-          && !state.runs()[&queued].state.is_active()
-      })
-      .await;
+    let queued = thread.send("baz").await;
 
     assert_eq!(
-      state.runs()[&queued].state,
-      RunState::Completed {
-        stop_reason: StopReason::EndTurn,
-      },
+      run.fails("session ended").await.transcript,
+      vec![Item::Message { text: "bar".into() }].into(),
     );
 
     assert_eq!(
-      state.sessions()[&state.runs()[&run].session.unwrap()].state,
+      fixture.state().sessions()[&run.session()].state,
       SessionState::Ended,
     );
 
-    assert_eq!(
-      state.runs()[&run].state,
-      RunState::Failed {
-        message: "session ended".into(),
-      },
-    );
-
-    assert_eq!(
-      state.runs()[&run].transcript,
-      vec![Item::Message { text: "bar".into() }].into(),
-    );
+    queued.completes().await;
   }
 
   #[tokio::test]
@@ -8977,7 +8931,7 @@ mod tests {
       })
       .unwrap();
 
-    delegation(&fixture, "foo", "foo").await;
+    fixture.start().await.send("foo").await.completes().await;
 
     fixture
       .wait(|state| state.harnesses()[&harness].status == ProbeStatus::Ready)
@@ -8996,40 +8950,26 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let mut threads = Vec::new();
-
-    for _ in 0..2 {
-      threads.push(fixture.thread().await);
-    }
+    let [thread, other] = [fixture.start().await, fixture.start().await];
 
     let harness = "foo".parse::<HarnessName>().unwrap();
 
-    let first = orchestrator
-      .start_session(threads[0], &harness)
-      .await
-      .unwrap();
+    let start = |thread: ThreadHandle<'_>| {
+      orchestrator.start_session(thread.id, &harness)
+    };
 
     let used = async |text: &str| {
-      let run = orchestrator
-        .send(
-          CommandId::generate(),
-          threads[0],
-          harness.clone(),
-          text.into(),
-          Vec::new(),
-          false,
-        )
-        .await
-        .unwrap();
+      let run = thread.send(text).await;
 
-      let state = orchestrator
-        .state()
-        .wait_for(|state| !state.runs()[&run].state.is_active())
-        .await
-        .unwrap()
-        .clone();
+      run.completes().await;
 
-      state.usage().last().unwrap().usage.cost.clone()
+      let state = fixture.state();
+
+      let entry = state.usage().last().unwrap();
+
+      assert_eq!(entry.run, run.id);
+
+      entry.usage.cost.clone()
     };
 
     let cost = |amount| {
@@ -9039,6 +8979,8 @@ mod tests {
       })
     };
 
+    let first = start(thread).await.unwrap();
+
     assert_eq!(used("usage 0.5").await, cost(0.5));
 
     assert_eq!(used("usage 0.75").await, cost(0.25));
@@ -9047,38 +8989,28 @@ mod tests {
 
     assert_eq!(used("usage 1").await, cost(0.25));
 
-    let resumed = orchestrator.live(threads[0]).unwrap();
+    let resumed = orchestrator.live(thread.id).unwrap();
 
     orchestrator.end_session(resumed).await.unwrap();
 
-    let other = orchestrator
-      .start_session(threads[1], &harness)
-      .await
-      .unwrap();
+    let other = start(other).await.unwrap();
 
-    let second = orchestrator
-      .start_session(threads[0], &harness)
-      .await
-      .unwrap();
+    let second = start(thread).await.unwrap();
 
-    let state = orchestrator.state().borrow().clone();
+    let state = fixture.state();
 
-    assert_eq!(
-      state.sessions()[&second].native,
-      state.sessions()[&first].native,
-    );
+    let native = |session| state.sessions()[&session].native.clone();
 
-    assert_ne!(
-      state.sessions()[&other].native,
-      state.sessions()[&first].native,
-    );
+    assert_eq!(native(second), native(first));
+
+    assert_ne!(native(other), native(first));
   }
 
   #[tokio::test]
   async fn replay() {
     let fixture = Fixture::default();
 
-    delegation(&fixture, "foo", "foo").await;
+    fixture.start().await.send("foo").await.completes().await;
 
     let (live, replayed) = fixture.orchestrator.log().replay();
 
@@ -9107,25 +9039,21 @@ mod tests {
       .await
       .unwrap();
 
-    let state = fixture
-      .wait(|state| !state.threads()[&thread].worktree_state.pending())
-      .await;
-
-    assert_eq!(
-      orchestrator.log().store().attempts(command).unwrap(),
-      [Timing::ATTEMPTS - 1],
-    );
-
-    assert_eq!(
-      state.threads()[&thread].worktree_state,
-      WorktreeState::Failed {
+    fixture
+      .handle(thread)
+      .becomes(WorktreeState::Failed {
         message: format!(
           "failed to open git repository: \"{0}\" does not appear to be a git \
            repository: Could not retrieve metadata of \"{0}\": No such file \
            or directory (os error 2)",
           fixture.repository,
         ),
-      },
+      })
+      .await;
+
+    assert_eq!(
+      orchestrator.log().store().attempts(command).unwrap(),
+      [Timing::ATTEMPTS - 1],
     );
   }
 
@@ -9136,16 +9064,12 @@ mod tests {
       ..Timing::default()
     });
 
-    let (thread, _) = delegation(&fixture, "foo", "foo").await;
+    let thread = fixture.start().await;
 
-    let run = fixture.send(thread, "wait").await;
-
-    let state = fixture
-      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
-      .await;
+    thread.send("foo").await;
 
     assert_eq!(
-      state.runs()[&run].transcript,
+      thread.send("wait").await.says("wait").await.transcript,
       vec![Item::Message {
         text: "wait".into(),
       }]
@@ -9160,47 +9084,42 @@ mod tests {
       ..Timing::default()
     });
 
-    let orchestrator = &fixture.orchestrator;
+    let thread = fixture.start().await;
 
-    let (thread, _) = delegation(&fixture, "foo", "foo").await;
+    thread.send("foo").await;
 
-    let run = fixture.send(thread, "wait").await;
+    let run = thread.send("wait").await;
 
-    let state = fixture
-      .wait(|state| !state.runs()[&run].transcript.items().is_empty())
-      .await;
+    run.says("wait").await;
 
-    let session = state.runs()[&run].session.unwrap();
-
-    for (run, text) in [(RunId::generate(), "bar"), (run, "foo")] {
-      orchestrator.stream(
-        session,
-        run,
+    for (id, text) in [(RunId::generate(), "bar"), (run.id, "foo")] {
+      fixture.orchestrator.stream(
+        run.session(),
+        id,
         AgentEvent::MessageChunk { text: text.into() },
       );
     }
 
-    let transcript = vec![Item::Message {
-      text: "waitfoo".into(),
-    }]
-    .into();
-
-    fixture
-      .wait(|state| state.runs()[&run].transcript == transcript)
-      .await;
+    assert_eq!(
+      run.says("waitfoo").await.transcript,
+      vec![Item::Message {
+        text: "waitfoo".into(),
+      }]
+      .into(),
+    );
   }
 
   #[tokio::test]
   async fn generator() {
     let fixture = Fixture::default();
 
-    let (thread, _) = delegation(&fixture, "foo", "foo").await;
+    let thread = fixture.start().await;
 
-    let state = fixture.orchestrator.state().borrow().clone();
+    thread.send("foo").await.completes().await;
 
     let thread = Thread {
       harness: Some("bar".parse().unwrap()),
-      ..state.threads()[&thread].clone()
+      ..thread.thread()
     };
 
     assert_eq!(
@@ -9208,7 +9127,7 @@ mod tests {
         .orchestrator
         .0
         .harnesses
-        .generator(state.settings(), &thread)
+        .generator(fixture.state().settings(), &thread)
         .unwrap()
         .name,
       thread.harness.unwrap(),
@@ -9640,63 +9559,54 @@ mod tests {
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, _) = delegation(&fixture, "foo", "wake hold").await;
+    let thread = fixture.start().await;
 
-    fixture.wait(|state| state.running(thread).is_none()).await;
+    thread.send("wake hold").await.completes().await;
 
     orchestrator
-      .configure(thread, "foo".into(), "baz".into())
+      .configure(thread.id, "foo".into(), "baz".into())
       .await
       .unwrap();
 
-    let (woken, _) = fixture
-      .wait(|state| state.running(thread).is_some())
+    let woken = fixture
+      .wait(|state| state.running(thread.id).is_some())
       .await
-      .running(thread)
-      .map(|(id, run)| (id, run.clone()))
+      .running(thread.id)
+      .map(|(id, _)| id)
       .unwrap();
 
     tokio::select! {
       biased;
-      _ = orchestrator.0.worktrees.lease(thread) => panic!("leased a running worktree"),
+      _ = orchestrator.0.worktrees.lease(thread.id) => {
+        panic!("leased a running worktree")
+      }
       () = std::future::ready(()) => {}
     }
 
-    assert_eq!(
+    let start = || {
       orchestrator
         .start(
-          orchestrator.live(thread).unwrap(),
+          orchestrator.live(thread.id).unwrap(),
           RunId::generate(),
           "foo",
           Vec::new(),
         )
-        .unwrap(),
-      Start::Busy,
-    );
+        .unwrap()
+    };
 
-    orchestrator.cancel(woken).await.unwrap();
+    assert_eq!(start(), Start::Busy);
 
-    let lease = orchestrator.0.worktrees.lease(thread).await.unwrap();
+    fixture.run(woken).cancel().await;
 
-    assert_eq!(
-      orchestrator
-        .start(
-          orchestrator.live(thread).unwrap(),
-          RunId::generate(),
-          "foo",
-          Vec::new(),
-        )
-        .unwrap(),
-      Start::Leased(lease.path().into()),
-    );
+    let lease = orchestrator.0.worktrees.lease(thread.id).await.unwrap();
 
-    let run = fixture.send(thread, "foo").await;
+    assert_eq!(start(), Start::Leased(lease.path().into()));
+
+    let run = thread.send("foo").await;
 
     drop(lease);
 
-    fixture
-      .wait(|state| !state.runs()[&run].state.is_active())
-      .await;
+    run.completes().await;
   }
 
   #[tokio::test]
@@ -9752,52 +9662,52 @@ mod tests {
 
   #[tokio::test]
   async fn wake() {
-    async fn woken(fixture: &Fixture, thread: ThreadId) -> RunId {
-      let before = fixture
-        .wait(|state| state.running(thread).is_none())
-        .await
-        .last_run(thread)
-        .unwrap()
-        .0;
+    async fn woken<'a>(
+      fixture: &'a Fixture,
+      thread: ThreadHandle<'_>,
+    ) -> RunHandle<'a> {
+      let last =
+        |state: &State| state.last_run(thread.id).map(|(id, _)| id).unwrap();
+
+      let idle = fixture
+        .wait(|state| state.running(thread.id).is_none())
+        .await;
 
       fixture
         .orchestrator
-        .configure(thread, "foo".into(), "baz".into())
+        .configure(thread.id, "foo".into(), "baz".into())
         .await
         .unwrap();
 
-      fixture
-        .wait(|state| state.last_run(thread).unwrap().0 != before)
-        .await
-        .last_run(thread)
-        .unwrap()
-        .0
+      let before = last(&idle);
+
+      let state = fixture.wait(|state| last(state) != before).await;
+
+      fixture.run(last(&state))
     }
 
     let fixture = Fixture::default();
 
     let orchestrator = &fixture.orchestrator;
 
-    let (thread, first) = delegation(&fixture, "foo", "wake").await;
+    let thread = fixture.start().await;
+
+    let first = thread.send("wake").await;
 
     fixture
       .wait(|state| {
-        state.running(thread).is_none()
+        state.running(thread.id).is_none()
           && state
-            .jobs(thread)
+            .jobs(thread.id)
             .is_some_and(|(_, jobs)| jobs[0].title == "baz")
       })
       .await;
 
     let run = woken(&fixture, thread).await;
 
-    let state = fixture
-      .wait(|state| state.runs()[&run].state != RunState::Running)
-      .await;
+    let actual = run.completes().await;
 
-    assert_eq!(state.jobs(thread), None);
-
-    let actual = state.runs()[&run].clone();
+    assert_eq!(fixture.state().jobs(thread.id), None);
 
     assert_eq!(
       actual,
@@ -9807,10 +9717,10 @@ mod tests {
           deletions: 0,
           path: "foo".into(),
         }],
-        checkpoint: state.runs()[&first].end.clone(),
+        checkpoint: first.run().end,
         end: actual.end.clone(),
         origin: Origin::Harness,
-        session: state.runs()[&first].session,
+        session: first.run().session,
         state: RunState::Completed {
           stop_reason: StopReason::EndTurn,
         },
@@ -9829,17 +9739,13 @@ mod tests {
           },
         ]
         .into(),
-        ..Run::queued(thread, "baz".into())
+        ..Run::queued(thread.id, "baz".into())
       },
     );
 
-    let send = async |prompt: &str| fixture.send(thread, prompt).await;
+    let hold = thread.send("wake hold").await;
 
-    let hold = send("wake hold").await;
-
-    fixture
-      .wait(|state| !state.runs()[&hold].state.is_active())
-      .await;
+    hold.completes().await;
 
     let cancelled = RunId::generate();
 
@@ -9852,7 +9758,7 @@ mod tests {
         origin: Origin::User,
         prompt: "foo".into(),
         steer: false,
-        thread,
+        thread: thread.id,
       },
       Event::RunCancelled { id: cancelled },
     ] {
@@ -9863,21 +9769,15 @@ mod tests {
 
     let run = woken(&fixture, thread).await;
 
-    let next = send("foo").await;
+    let next = thread.send("foo").await;
 
-    orchestrator.cancel(run).await.unwrap();
+    run.cancel().await;
 
-    let state = fixture
-      .wait(|state| !state.runs()[&next].state.is_active())
-      .await;
+    next.completes().await;
 
-    assert_eq!(
-      [run, next].map(|run| state.runs()[&run].state.clone()),
-      [StopReason::Cancelled, StopReason::EndTurn]
-        .map(|stop_reason| RunState::Completed { stop_reason }),
-    );
+    run.is(&CANCELLED);
 
-    assert_eq!(state.runs()[&run].checkpoint, state.runs()[&hold].end);
+    assert_eq!(run.run().checkpoint, hold.run().end);
   }
 
   #[tokio::test]
@@ -11008,17 +10908,20 @@ mod tests {
   async fn summarize() {
     let fixture = Fixture::default();
 
-    let thread = fixture.thread().await;
+    let thread = fixture.start().await;
 
-    let run = fixture.send(thread, "steps").await;
+    let run = thread.send("steps").await;
 
-    fixture.send(thread, "wait").await;
+    thread.send("wait").await;
 
-    let state = fixture
-      .wait(|state| !state.runs()[&run].summaries.is_empty())
+    fixture
+      .wait(|state| !state.runs()[&run.id].summaries.is_empty())
       .await;
 
-    assert_eq!(state.runs()[&run].summaries, [(0, "Foo 1".into())].into());
+    assert_eq!(
+      run.completes().await.summaries,
+      [(0, "Foo 1".into())].into(),
+    );
   }
 
   #[test]
