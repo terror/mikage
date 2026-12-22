@@ -4098,13 +4098,13 @@ an empty composer. A draft of whitespace and no attachments is dropped instead
 of stashed.
 
 Drafts survive quitting: the app writes every thread's draft and the hero's,
-text and attachment paths, to `drafts.json` beside `settings.json` in
-`MIKAGE_CONFIG`, 300 ms after the last change, on every selection change and
+text and attachment paths, to `drafts.json` in the data directory
+(`MIKAGE_DATA`), 300 ms after the last change, on every selection change and
 on quit, and restores them at launch (the caret goes to the end). Once the app
 has caught up with the server, drafts of threads that no longer exist are
 dropped. A file that does not parse shows ``failed to parse drafts `PATH` ``
-and is replaced on the next change. Scenes and the web demo keep drafts in
-memory.
+and is replaced on the next change. Scenes, the web demo and
+`MIKAGE_DEMO=1` keep drafts in memory.
 
 Verify: UI script: type `foo` in one thread, click another thread's row, type
 `bar`, click back; read `composer` (`foo`). Quit and relaunch; select the

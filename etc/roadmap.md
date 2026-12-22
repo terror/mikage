@@ -259,7 +259,7 @@ Features:
 - [Per-thread and per-project drafts](parity.md#drafts-and-persistence) with their model, options and
   base, then [Draft persistence](parity.md#drafts-and-persistence) across quits. Persistence is
   done: text and attachments per thread and for the hero, in `drafts.json`
-  beside `settings.json`; left: the model, options and base in each draft.
+  in the data directory; left: the model, options and base in each draft.
 - [Thread notifications](parity.md#general) and [Thread notification mode](parity.md#notifications-and-badges).
 
 Flows: add `settings.configure` and `cli.config` (done), `mcp.settings`,

@@ -10,6 +10,10 @@ impl ConfigFile for Drafts {
   const FILE: &'static str = "drafts.json";
 
   const NAME: &'static str = "drafts";
+
+  fn path() -> Result<Utf8PathBuf> {
+    Ok(mikage_client::data_dir()?.join(Self::FILE))
+  }
 }
 
 impl Drafts {
