@@ -102,10 +102,10 @@ fn settings() {
   let tree = server.ui(
     &UiScript::new()
       .drag("sidebar-resize", 64)
-      .tap("settings")
+      .command("b")
+      .command(",")
       .tap("settings-appearance")
-      .tap("appearance-light")
-      .command("b"),
+      .tap("appearance-light"),
   );
 
   assert_eq!(
