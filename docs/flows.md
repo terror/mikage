@@ -4642,6 +4642,13 @@ Behaviour:
   Markdown; agent-sent runs show `From TITLE`; task runs show the task line
   and the result. A prompt of about 16 wrapped lines or more clips with a fade
   and `run-ID/more` toggles `Show full message` and `Show less`.
+- Clicking an image above the bubble (`run-ID/attachment-N`) opens it in a
+  viewer (`viewer-dialog`) under its name, at its own size or as large as the
+  window allows. When the message has several, the name is followed by
+  `(N/M)`, and `viewer-previous` and `viewer-next`, or Left and Right, step
+  through them, wrapping. `viewer-close`, Escape or a click outside closes it.
+  An image that can no longer be read says `Image unavailable. The file may
+  have been moved or deleted.`.
 - A running run starts with `run-ID/working`, `Working for DURATION` ticking
   each second, over a rule (`app.stop` words it while stopping); then
   `run-ID/thinking` (`Thinking`) until the agent's first output, and its live
@@ -4738,6 +4745,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::tool_detail`
 - `crates/mikage-ui/src/view.rs::prompt`
 - `crates/mikage-ui/src/view.rs::scroll`
+- `crates/mikage-ui/src/view.rs::viewer`
 - `crates/mikage-ui/src/component/transcript.rs::clip`
 - `crates/mikage-ui/src/component/plan.rs::label`
 - `crates/mikage-ui/src/component/task.rs::label`

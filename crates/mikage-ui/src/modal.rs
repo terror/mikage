@@ -4,4 +4,5 @@ use super::*;
 pub(crate) enum Modal {
   Settings(Pane),
   Usage(UsageView),
+  Viewer(Viewer),
 }

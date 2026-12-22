@@ -630,6 +630,11 @@ impl State {
     self.end_terminal(id)
   }
 
+  pub(crate) fn close_viewer(&mut self) {
+    self.modal = None;
+    self.thumbnails.release();
+  }
+
   pub(crate) fn commit(&mut self, message: Option<String>, publish: Publish) {
     let Some(thread) = self.thread() else {
       return;
@@ -3121,6 +3126,12 @@ impl State {
     run.state == RunState::Queued && run.steer && !self.paused(run.thread)
   }
 
+  pub(crate) fn step_viewer(&mut self, forward: bool) {
+    if let Some(Modal::Viewer(viewer)) = &mut self.modal {
+      viewer.step(forward);
+    }
+  }
+
   pub(crate) fn stop(&mut self, run: RunId, now: i64) {
     if self.stopping(run, now) {
       return;
@@ -3525,7 +3536,7 @@ impl State {
   pub(crate) fn usage_mut(&mut self) -> Option<&mut UsageView> {
     match &mut self.modal {
       Some(Modal::Usage(view)) => Some(view),
-      Some(Modal::Settings(_)) | None => None,
+      Some(Modal::Settings(_) | Modal::Viewer(_)) | None => None,
     }
   }
 

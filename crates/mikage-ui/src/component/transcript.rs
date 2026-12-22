@@ -128,15 +128,34 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
     .map(|data| data.attachments.as_slice())
     .filter(|attachments| !attachments.is_empty())
     .map(|attachments| {
+      let images = attachments
+        .iter()
+        .filter(|attachment| s.thumbnails.get(attachment).is_some())
+        .cloned()
+        .collect::<Vec<Attachment>>();
+
       row()
         .key(format!("run-{run}/attachments"))
         .max_w_frac(0.8)
         .flex_wrap()
         .justify_end()
         .gap(space::SPACE_1_5)
-        .children(attachments.iter().map(|attachment| {
+        .children(attachments.iter().enumerate().map(|(index, attachment)| {
           if let Some(image) = s.thumbnails.get(attachment) {
-            return picture(theme, attachment, &image);
+            let viewer = Viewer {
+              images: images.clone(),
+              index: images
+                .iter()
+                .position(|image| image == attachment)
+                .unwrap_or_default(),
+            };
+
+            return picture(theme, attachment, &image)
+              .key(format!("run-{run}/attachment-{index}"))
+              .cursor(Cursor::Pointer)
+              .on_press(move |s: &mut State| {
+                s.modal = Some(Modal::Viewer(viewer.clone()));
+              });
           }
 
           row()
