@@ -5,7 +5,7 @@ pub(crate) struct Peer {
   pub(crate) build: Arc<str>,
   pub(crate) heartbeat: Duration,
   pub(crate) orchestrator: Orchestrator,
-  pub(crate) shutdown: Arc<Notify>,
+  pub(crate) stopping: watch::Sender<bool>,
   pub(crate) token: Arc<Token>,
 }
 
@@ -97,11 +97,15 @@ impl Peer {
     >,
     sender: mpsc::Sender<ServerMessage>,
   ) -> Result {
-    let mut tasks = JoinSet::<Result>::new();
+    let mut replies = JoinSet::<()>::new();
+
+    let mut subscriptions = JoinSet::<Result>::new();
 
     loop {
       tokio::select! {
-        Some(result) = tasks.join_next() => {
+        () = self.stopped() => break,
+        Some(_) = replies.join_next() => {}
+        Some(result) = subscriptions.join_next() => {
           if let Ok(Err(error)) = result {
             return Err(error);
           }
@@ -139,7 +143,7 @@ impl Peer {
                 orchestrator.execute(None, command).await
               });
 
-              tasks.spawn(Self::reply(command, id, sender.clone()));
+              replies.spawn(Self::reply(command, id, sender.clone()));
             }
             ClientMessage::Shutdown { id } => {
               sender
@@ -149,10 +153,10 @@ impl Peer {
                 })
                 .ok();
 
-              self.shutdown.notify_one();
+              self.stopping.send_replace(true);
             }
             ClientMessage::Subscribe { after, id } => {
-              tasks.spawn(Self::forward(
+              subscriptions.spawn(Self::forward(
                 self.orchestrator.clone(),
                 after.unwrap_or_default(),
                 id,
@@ -163,13 +167,19 @@ impl Peer {
         }
       }
     }
+
+    drop((sender, subscriptions));
+
+    replies.join_all().await;
+
+    std::future::pending().await
   }
 
   async fn reply(
     command: JoinHandle<Result<Response, mikage_orchestration::Error>>,
     id: u64,
     sender: mpsc::Sender<ServerMessage>,
-  ) -> Result {
+  ) {
     let message = match command.await {
       Ok(Ok(response)) => ServerMessage::Response { id, response },
       Ok(Err(error)) => Self::error(id, &error),
@@ -180,8 +190,6 @@ impl Peer {
     };
 
     sender.send(message).await.ok();
-
-    Ok(())
   }
 
   pub(crate) async fn serve(
@@ -213,6 +221,15 @@ impl Peer {
       result = Self::write(sink, receiver, self.heartbeat) => result,
       result = self.read(stream, sender) => result,
     }
+  }
+
+  pub(crate) async fn stopped(&self) {
+    self
+      .stopping
+      .subscribe()
+      .wait_for(|stopping| *stopping)
+      .await
+      .ok();
   }
 
   async fn write(

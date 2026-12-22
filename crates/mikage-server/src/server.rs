@@ -8,6 +8,8 @@ pub struct Server {
 impl Server {
   const ACCEPT_DELAY: Duration = Duration::from_millis(100);
 
+  const GRACE: Duration = Duration::from_secs(1);
+
   pub async fn bind(
     orchestrator: Orchestrator,
     address: SocketAddr,
@@ -25,7 +27,7 @@ impl Server {
         build: build.into(),
         heartbeat,
         orchestrator,
-        shutdown: Arc::new(Notify::new()),
+        stopping: watch::Sender::default(),
         token: Arc::new(token),
       },
     })
@@ -36,16 +38,19 @@ impl Server {
   }
 
   pub async fn run(self) -> Result {
-    loop {
+    let mut connections = JoinSet::new();
+
+    let result = loop {
       let accepted = tokio::select! {
         accepted = self.listener.accept() => accepted,
         failure = self.peer.orchestrator.failed() => {
-          return match failure {
+          break match failure {
             Failure::Database => error::DatabaseFailed.fail(),
             Failure::Internal => error::Internal.fail(),
           };
         }
-        () = self.peer.shutdown.notified() => return Ok(()),
+        Some(_) = connections.join_next() => continue,
+        () = self.peer.stopped() => break Ok(()),
       };
 
       let (stream, address) = match accepted {
@@ -59,12 +64,22 @@ impl Server {
 
       let peer = self.peer.clone();
 
-      tokio::spawn(async move {
+      connections.spawn(async move {
         if let Err(error) = peer.serve(stream).await {
           eprintln!("error: connection from {address}: {}", ErrorChain(&error));
         }
       });
-    }
+    };
+
+    drop(self.listener);
+
+    self.peer.stopping.send_replace(true);
+
+    tokio::time::timeout(Self::GRACE, connections.join_all())
+      .await
+      .ok();
+
+    result
   }
 }
 
@@ -77,7 +92,8 @@ mod tests {
       Command, CommandId, Event, HEARTBEAT, Hello, Record, ThreadState,
       WorktreeState,
     },
-    tokio::net::TcpStream,
+    std::assert_matches,
+    tokio::{net::TcpStream, runtime::Runtime},
     tokio_tungstenite::{
       MaybeTlsStream, tungstenite::client::IntoClientRequest,
     },
@@ -156,12 +172,72 @@ mod tests {
   async fn shutdown() {
     let fixture = Fixture::default();
 
-    let (address, token, running) = server(&fixture).await;
+    let token = Token::load_or_generate(&fixture.data).unwrap();
 
-    connect(address, &token)
-      .await
-      .send(&ClientMessage::Shutdown { id: 0 })
+    let server = Server::bind(
+      fixture.orchestrator.clone(),
+      "127.0.0.1:0".parse().unwrap(),
+      Token::load_or_generate(&fixture.data).unwrap(),
+      "foo",
+      HEARTBEAT,
+    )
+    .await
+    .unwrap();
+
+    let address = server.local_addr().unwrap();
+
+    let running = tokio::task::spawn_blocking(move || {
+      Runtime::new().unwrap().block_on(server.run())
+    });
+
+    let mut client = connect(address, &token).await;
+
+    client
+      .send(&ClientMessage::Command {
+        command: Command::OpenProject {
+          root: fixture.repository.clone(),
+        },
+        id: 0,
+      })
       .await;
+
+    client.send(&ClientMessage::Shutdown { id: 1 }).await;
+
+    let mut replies = Vec::new();
+
+    for _ in 0..2 {
+      replies.push(client.recv().await);
+    }
+
+    replies.sort_by_key(|reply| match reply {
+      ServerMessage::Response { id, .. } => *id,
+      _ => u64::MAX,
+    });
+
+    let project = *fixture
+      .orchestrator
+      .state()
+      .borrow()
+      .projects()
+      .keys()
+      .next()
+      .unwrap();
+
+    assert_eq!(
+      replies,
+      [
+        ServerMessage::Response {
+          id: 0,
+          response: Response::ProjectOpened { project },
+        },
+        ServerMessage::Response {
+          id: 1,
+          response: Response::Done,
+        },
+      ],
+    );
+
+    assert_matches!(client.0.next().await, Some(Ok(Message::Close(_))));
 
     running.await.unwrap().unwrap();
   }
@@ -258,7 +334,7 @@ mod tests {
         build: "foo".into(),
         heartbeat: HEARTBEAT,
         orchestrator: orchestrator.clone(),
-        shutdown: Arc::new(Notify::new()),
+        stopping: watch::Sender::default(),
         token: Arc::new(token),
       }
       .serve(stream),

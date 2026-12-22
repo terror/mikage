@@ -398,13 +398,17 @@ Coverage:
 
 Behaviour: `{"type":"shutdown","id":N}` is answered with `done` and the server
 stops accepting connections and exits `serve`. The desktop app uses this to
-replace a stale server (`app.connect`).
+replace a stale server (`app.connect`). However it stops, the server first
+answers the commands it was sent, for up to a second, and closes each
+connection.
 
 Verify: send `shutdown`; the `serve` process exits 0.
 
 Coverage:
 
-- `crates/mikage-server/src/server.rs::shutdown`
+- `crates/mikage-server/src/server.rs::shutdown` (a command still running is
+  answered)
+- `tests/restart.rs::full_disk`
 
 **`server.recover`** Restart without losing state.
 
