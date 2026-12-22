@@ -160,6 +160,18 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: FromUtf8Error,
   },
+  #[snafu(display("failed to parse `{path}`"))]
+  ProjectFileParse {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: toml::de::Error,
+  },
+  #[snafu(display("failed to read `{path}`"))]
+  ProjectFileRead {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display(
     "project `{id}` has threads or automations: remove it with force to \
      delete them"
@@ -320,23 +332,11 @@ pub enum Error {
     key: SettingKey,
   },
   #[snafu(display("setup command `{command}` failed with {status}\n{output}"))]
-  SetupCommand {
+  SetupFailed {
     backtrace: Option<Backtrace>,
     command: String,
     output: String,
     status: process::ExitStatus,
-  },
-  #[snafu(display("failed to parse `{path}`"))]
-  SetupParse {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: toml::de::Error,
-  },
-  #[snafu(display("failed to read `{path}`"))]
-  SetupRead {
-    backtrace: Option<Backtrace>,
-    path: Utf8PathBuf,
-    source: io::Error,
   },
   #[snafu(display("failed to run setup command `{command}`"))]
   SetupSpawn {
