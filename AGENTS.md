@@ -6,8 +6,8 @@ harnesses (Claude Code, Codex, pi) in git worktrees, records everything in an
 event log, and serves the desktop app and CLI over a WebSocket. It has no users
 yet: no backwards compatibility and no fallbacks, but stored data migrates
 forward so the log survives upgrades. Why it exists is in
-[docs/vision.md](docs/vision.md); how it fits together is in
-[docs/architecture.md](docs/architecture.md).
+[etc/vision.md](etc/vision.md); how it fits together is in
+[etc/architecture.md](etc/architecture.md).
 
 Map
 ---
@@ -27,11 +27,11 @@ Map
 | `crates/mikage-web` | The browser build of the app against the demo `Remote`, built by `just web-demo` into `www/public/demo`. |
 | `crates/mikage-changelog` | Links `(#N)` pull request references in `CHANGELOG.md` to the pull request and its author. Standalone, unpublished, no mikage dependencies. |
 | `src/` | The `mikage` binary and composition root: `Drivers`, `Tools`, subcommands. The built-in harnesses are in `harnesses.toml`. |
-| `tests/` | End to end: real `mikage serve` and CLI against `fake-agent.sh`, the one fake ACP agent every layer uses (prompts pick scenarios; see `docs/flows.md`). `ui.rs` drives the app. |
+| `tests/` | End to end: real `mikage serve` and CLI against `fake-agent.sh`, the one fake ACP agent every layer uses (prompts pick scenarios; see `etc/flows.md`). `ui.rs` drives the app. |
 | `www/` | The site: Vite, React and Tailwind, deployed to GitHub Pages with the web demo. |
-| `docs/flows.md` | The behaviour contract: every flow, how to verify it, and which tests cover it. |
-| `docs/design/` | The design system. `tokens.json` is the source of the UI theme. |
-| `docs/spec/` | The spec of the reference app, by area. A dated snapshot; the code wins. |
+| `etc/flows.md` | The behaviour contract: every flow, how to verify it, and which tests cover it. |
+| `etc/design/` | The design system. `tokens.json` is the source of the UI theme. |
+| `etc/spec/` | The spec of the reference app, by area. A dated snapshot; the code wins. |
 
 Layers
 ------
@@ -91,10 +91,10 @@ Scale rigour to risk:
 | Change | Do |
 | --- | --- |
 | Docs, www, tooling | `just forbid` (and shellcheck for `bin/`); no cargo; GitHub CI gates the push |
-| UI copy, styling | `just ci` once at the end; a scene or screenshot; `just e2e` only if a `tests/ui.rs` flow covers the view; layout follows the reference app unless `docs/design/README.md` §18 lists a departure |
-| UI behaviour or a UI flow | Update its `docs/flows.md` entry in the same commit; `just ci` and `just e2e` once at the end; `cargo check -p mikage-web --target wasm32-unknown-unknown` |
-| A flow's behaviour (server side) | Update its `docs/flows.md` entry in the same commit; add or change the test it cites; `just e2e` if client, server or protocol changed |
-| Renaming or removing a test | Update every `docs/flows.md` citation of it in the same commit |
+| UI copy, styling | `just ci` once at the end; a scene or screenshot; `just e2e` only if a `tests/ui.rs` flow covers the view; layout follows the reference app unless `etc/design/README.md` §18 lists a departure |
+| UI behaviour or a UI flow | Update its `etc/flows.md` entry in the same commit; `just ci` and `just e2e` once at the end; `cargo check -p mikage-web --target wasm32-unknown-unknown` |
+| A flow's behaviour (server side) | Update its `etc/flows.md` entry in the same commit; add or change the test it cites; `just e2e` if client, server or protocol changed |
+| Renaming or removing a test | Update every `etc/flows.md` citation of it in the same commit |
 | `State`, `Store`, `Orchestrator`, adapters, protocol | Failing test first; `just ci` and `just e2e`. Mutants run per batch, not per change: `just mutants BASE` (orchestration, protocol and storage; timeouts count as caught), and CI on every push to master, not on pull requests; fix or justify survivors in a follow-up |
 | A stored type (`Event` and what it contains, `Effect`, a `Response` kept in a receipt, the redb tables) | Add a sample to `mikage-orchestration/src/formats.rs`; when `formats` fails against `fixtures/vN.jsonl`, add a migration to `mikage-storage/src/migrations.rs` and run `just bless` |
 | A new crate or dependency edge | Update Layers; ask first |
@@ -115,7 +115,7 @@ hold:
   the existing tests would miss.
 - It guards something that matters: the event log and `State`, approvals and
   credentials, git and worktree safety, lost or stuck runs, protocol and
-  adapter correctness, or a flow in `docs/flows.md`.
+  adapter correctness, or a flow in `etc/flows.md`.
 
 Leave out tests for what types already guarantee, for copy and styling (a
 scene or screenshot proves those), for glue, and for rows that take the same

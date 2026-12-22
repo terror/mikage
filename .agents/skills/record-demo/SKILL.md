@@ -37,7 +37,7 @@ Keep timelines and videos in a temporary directory; never commit them.
 - `zoom` moves the camera to `key` over 0.7 s and back out at `until`. `scale`
   overrides the fit. A zoom that starts within 0.7 s of the last one's `until`
   pans straight to it.
-- Every other step is a UI script event (`docs/flows.md`, UI script setup):
+- Every other step is a UI script event (`etc/flows.md`, UI script setup):
   `tap`, `double-click`, `secondary-click`, `move`, `drag` (`dx`, `dy`, `dur`),
   `type`, `key`. The cursor glides to each target, clicks ripple, and keys show
   as keycaps.
@@ -53,7 +53,7 @@ Keep timelines and videos in a temporary directory; never commit them.
 | `size`, `theme` | `[1200, 750]`, `dark` | |
 
 With `realtime`, start `mikage serve` on a temporary data directory with a fake
-agent (`docs/flows.md`, e2e setup). Never record the real data directory.
+agent (`etc/flows.md`, e2e setup). Never record the real data directory.
 
 ## Make it good
 

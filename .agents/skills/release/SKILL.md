@@ -41,7 +41,7 @@ Add the release at the top of `RELEASES`: a one-sentence `summary`, and a
 - **Leave out** refactors, tests, CI, dependencies, docs, and fixes to
   anything that never shipped.
 - **Read the change, not its subject line.** A commit that sounds like a fix
-  may only touch a test. Check behaviour against `docs/flows.md`.
+  may only touch a test. Check behaviour against `etc/flows.md`.
 - **Say what people can do now**, not what was built. No worktree, harness,
   MCP, event log, flag, file or crate names. Say "conversation" for thread,
   "agent" for harness and "its own copy of your project" for worktree.
@@ -52,7 +52,7 @@ Add the release at the top of `RELEASES`: a one-sentence `summary`, and a
 - **Group and rank.** Several commits are often one change. Put what matters
   most first, and stop at about a dozen.
 - Titles are a few words in sentence case; details are one or two short
-  sentences. The voice is in `docs/design/README.md` §3.
+  sentences. The voice is in `etc/design/README.md` §3.
 - If nothing is noticeable, say so in the `summary` and leave `changes` empty.
   Never pad.
 

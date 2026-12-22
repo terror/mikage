@@ -4,7 +4,7 @@ This is the guide every change to the mikage desktop app follows. It covers what
 should feel like, the exact numbers, every component, and how all of it maps to Rust in
 `crates/mikage-ui`.
 
-- **Tokens:** `docs/design/tokens.json` is the source of truth for colour, type, spacing, radius,
+- **Tokens:** `etc/design/tokens.json` is the source of truth for colour, type, spacing, radius,
   shadow and motion. The Rust constants in `crates/mikage-ui/src/theme/` mirror it one to one, and a unit test
   keeps them in sync (see [Rust mapping](#16-rust-mapping)).
 - **Units:** every size here is in points (Rune logical units), written `px` in `tokens.json`.
@@ -1596,7 +1596,7 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 
 ### 16.5 Tests and scenes
 
-- `theme::tests::tokens` parses `docs/design/tokens.json` (`include_str!("../../../docs/design/tokens.json")`)
+- `theme::tests::tokens` parses `etc/design/tokens.json` (`include_str!("../../../etc/design/tokens.json")`)
   and asserts every colour, type, spacing, radius, shadow and motion token equals its Rust
   constant, and that no constant is missing from the file. Shadow strings go through
   `rune_kit::css::box_shadows` and compare to the arrays, ignoring empty layers.

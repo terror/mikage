@@ -38,7 +38,7 @@ to tests that already exist.
 4. Keep, even when slow or static: the event log and `State` rules,
    invariants in AGENTS.md, protocol and adapter contracts (`conformance`),
    storage, credentials and approvals, git and worktree safety, and every test
-   cited in `docs/flows.md`.
+   cited in `etc/flows.md`.
 
 ## Before deleting
 
@@ -47,7 +47,7 @@ to tests that already exist.
 - Prove the guarantee survives: name the test that still fails if the
   behaviour breaks, and check it with a deliberate break when unsure.
 - Remove a production seam together with the only test that needed it.
-- If `docs/flows.md` cites the test, update the citation.
+- If `etc/flows.md` cites the test, update the citation.
 
 ## Report
 
