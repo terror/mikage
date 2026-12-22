@@ -134,7 +134,9 @@ fn escape(s: &mut State, now: i64) -> bool {
     }
     Layer::Page => {}
     Layer::Picker | Layer::Popover => {
-      s.popover = None;
+      if s.popover.take().is_none() {
+        s.put_away_commit();
+      }
       return true;
     }
     Layer::Sheet => {
@@ -1929,20 +1931,16 @@ mod tests {
 
     assert!(key(&mut runtime.state, Key::Escape, false, false));
 
-    assert!(runtime.state.popover.is_none());
+    assert!(runtime.state.commits.is_empty());
 
     let mut state = runtime.state;
 
     state.compose_commit(Publish::Push);
 
-    if let Some(Popover::Commit { message, .. }) = &mut state.popover {
-      *message = TextEdit::new("foo");
-    }
+    state.commit_form_mut().unwrap().message = TextEdit::new("foo");
 
-    let message = |state: &State| match &state.popover {
-      Some(Popover::Commit { message, .. }) => Some(message.text.clone()),
-      Some(Popover::Permissions | Popover::Picker(_)) | None => None,
-    };
+    let message =
+      |state: &State| state.commit_form().map(|form| form.message.text.clone());
 
     state.submit_commit();
 
@@ -1952,23 +1950,50 @@ mod tests {
 
     state.submit_commit();
 
-    assert_eq!(message(&state), None);
+    state.submit_commit();
 
-    let Some(Request::Command(command)) = requests.lock().unwrap().pop() else {
-      panic!("expected a command");
+    assert_eq!(state.front(), Layer::Page);
+
+    let command = Command::Commit {
+      message: Some("foo".into()),
+      publish: Publish::Push,
+      thread: state.thread().unwrap(),
     };
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [Request::Command(command.clone())],
+    );
+
+    let selection = state.selection;
+
+    state.select(Selection::Inbox);
 
     state.receive(
       Message::Reply {
-        command,
+        command: command.clone(),
         result: Err("bar".into()),
       },
       0,
     );
 
+    assert_eq!(state.error.as_deref(), Some("bar"));
+
+    state.select(selection);
+
     assert_eq!(message(&state), Some("foo".into()));
 
-    assert_eq!(state.error.as_deref(), Some("bar"));
+    state.submit_commit();
+
+    state.receive(
+      Message::Reply {
+        command,
+        result: Ok(Response::Done),
+      },
+      0,
+    );
+
+    assert_eq!(message(&state), None);
   }
 
   #[test]

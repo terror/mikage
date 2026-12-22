@@ -22,6 +22,7 @@ pub(crate) struct State {
   pub(crate) checked: Option<i64>,
   pub(crate) choices: Choices,
   pub(crate) cleanup_days: Slot<mikage_protocol::Scope, TextEdit>,
+  pub(crate) commits: HashMap<ThreadId, CommitForm>,
   pub(crate) connection: Connection,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: Option<ThreadId>,
@@ -525,9 +526,18 @@ impl State {
       thread,
     });
 
-    if sent {
-      self.popover = None;
+    if sent && let Some(form) = self.commits.get_mut(&thread) {
+      form.phase = FormPhase::Sent;
     }
+  }
+
+  pub(crate) fn commit_form(&self) -> Option<&CommitForm> {
+    self.commits.get(&self.thread()?)
+  }
+
+  pub(crate) fn commit_form_mut(&mut self) -> Option<&mut CommitForm> {
+    let thread = self.thread()?;
+    self.commits.get_mut(&thread)
   }
 
   pub(crate) fn commit_rename(&mut self) {
@@ -638,10 +648,19 @@ impl State {
   }
 
   pub(crate) fn compose_commit(&mut self, publish: Publish) {
-    self.popover = Some(Popover::Commit {
-      message: TextEdit::default(),
-      publish,
-    });
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    self.popover = None;
+
+    if self
+      .commits
+      .get(&thread)
+      .is_none_or(|form| form.phase == FormPhase::Editing)
+    {
+      self.commits.insert(thread, CommitForm::new(publish));
+    }
   }
 
   pub(crate) fn composed(&self) -> &Draft {
@@ -778,6 +797,7 @@ impl State {
   }
 
   fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
+    self.commits.remove(&thread);
     self.drafts.remove(&DraftKey::Thread(thread));
     self.drawers.remove(&thread);
 
@@ -1231,11 +1251,16 @@ impl State {
     }
 
     match self.popover {
-      Some(Popover::Commit { .. } | Popover::Permissions) => {
-        return Layer::Popover;
-      }
+      Some(Popover::Permissions) => return Layer::Popover,
       Some(Popover::Picker(_)) => return Layer::Picker,
       None => {}
+    }
+
+    if self
+      .commit_form()
+      .is_some_and(|form| form.phase == FormPhase::Editing)
+    {
+      return Layer::Popover;
     }
 
     if self.thread().is_some()
@@ -1590,6 +1615,7 @@ impl State {
       checked: None,
       choices: Choices::default(),
       cleanup_days: Slot::default(),
+      commits: HashMap::new(),
       connection: Connection::Pending,
       copied: None,
       cursor: None,
@@ -1882,14 +1908,14 @@ impl State {
   pub(crate) fn picker(&self) -> Option<&Picker> {
     match &self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Commit { .. } | Popover::Permissions) | None => None,
+      Some(Popover::Permissions) | None => None,
     }
   }
 
   pub(crate) fn picker_mut(&mut self) -> Option<&mut Picker> {
     match &mut self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Commit { .. } | Popover::Permissions) | None => None,
+      Some(Popover::Permissions) | None => None,
     }
   }
 
@@ -2075,6 +2101,14 @@ impl State {
     });
 
     projects
+  }
+
+  pub(crate) fn put_away_commit(&mut self) {
+    if let Some(thread) = self.thread() {
+      self.commits.retain(|other, form| {
+        *other != thread || form.phase == FormPhase::Sent
+      });
+    }
   }
 
   pub(crate) fn question(&self) -> Option<(ApprovalId, &Approval)> {
@@ -2341,19 +2375,9 @@ impl State {
         self.stopping.remove(&run);
         self.error = Some(error);
       }
-      Command::Commit {
-        message,
-        publish,
-        thread,
-      } => {
-        if let Some(message) = message
-          && self.thread() == Some(thread)
-          && self.popover.is_none()
-        {
-          self.popover = Some(Popover::Commit {
-            message: TextEdit::new(message),
-            publish,
-          });
+      Command::Commit { thread, .. } => {
+        if let Some(form) = self.commits.get_mut(&thread) {
+          form.phase = FormPhase::Editing;
         }
 
         self.error = Some(error);
@@ -2534,6 +2558,11 @@ impl State {
             names: branches,
           }),
         );
+      }
+      (Command::Commit { thread, .. }, _) => {
+        self.commits.retain(|other, form| {
+          *other != thread || form.phase == FormPhase::Editing
+        });
       }
       (Command::Diff { options, thread }, Response::Diff { files }) => {
         self.diff.load(thread, &options, Ok(&files));
@@ -2902,6 +2931,8 @@ impl State {
     self.cursor = None;
     self.popover = None;
 
+    self.put_away_commit();
+
     if self.composed().is_empty() {
       self.drafts.remove(&self.draft_key());
     }
@@ -3223,7 +3254,12 @@ impl State {
   }
 
   pub(crate) fn submit_commit(&mut self) {
-    let Some(Popover::Commit { message, publish }) = &self.popover else {
+    let Some(CommitForm {
+      message,
+      phase: FormPhase::Editing,
+      publish,
+    }) = self.commit_form()
+    else {
       return;
     };
 
@@ -4609,7 +4645,7 @@ pub(crate) mod tests {
 
     assert_eq!(state.selection, Selection::Thread(first));
 
-    assert!(state.popover.is_none());
+    assert!(state.commits.is_empty());
 
     assert!(!state.drafts.contains_key(&DraftKey::Thread(second)));
 
