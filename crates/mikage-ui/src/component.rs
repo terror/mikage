@@ -50,6 +50,7 @@ pub(crate) mod settings;
 pub(crate) mod shimmer;
 pub(crate) mod sidebar;
 pub(crate) mod stamp;
+pub(crate) mod star;
 pub(crate) mod status;
 pub(crate) mod status_glyph;
 pub(crate) mod step;

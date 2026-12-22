@@ -251,7 +251,21 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
       .map(|(index, (harness, option, value))| {
         let selected = **harness == active && current == Some(&value.value);
 
-        let star = star(s, theme, harness, &value.value, index == highlighted);
+        let star = star::star(
+          s,
+          theme,
+          format!("star-{harness}-{}", value.value),
+          harness,
+          &value.value,
+          20.0,
+        );
+
+        let star = if index == highlighted || s.favorite(harness, &value.value)
+        {
+          star
+        } else {
+          star.group_opacity(0.0, 1.0)
+        };
 
         let harness = (*harness).clone();
 
@@ -812,57 +826,6 @@ fn speed(
           })
       })),
   )
-}
-
-fn star(
-  s: &State,
-  theme: &Theme,
-  harness: &HarnessName,
-  model: &str,
-  highlighted: bool,
-) -> El {
-  let p = theme.palette;
-
-  let favorite = s.favorite(harness, model);
-
-  let label = if favorite {
-    "Remove from favorites"
-  } else {
-    "Add to favorites"
-  };
-
-  let glyph = if favorite {
-    &glyph::STAR_FILLED
-  } else {
-    &glyph::STAR
-  };
-
-  let harness = harness.clone();
-
-  let model = model.to_owned();
-
-  let star = el()
-    .key(format!("star-{harness}-{model}"))
-    .size(20.0, 20.0)
-    .center()
-    .radius(radius::XS)
-    .hover_fill(p.fill_hover)
-    .label(label)
-    .help(label)
-    .child(icon(glyph, 14.0).color(if favorite {
-      p.ink
-    } else {
-      p.ink_tertiary
-    }))
-    .on_press(move |s: &mut State| {
-      s.toggle_favorite(harness.clone(), model.clone());
-    });
-
-  if favorite || highlighted {
-    return star;
-  }
-
-  star.group_opacity(0.0, 1.0)
 }
 
 fn tile(theme: &Theme, key: &str, selected: bool) -> El {
