@@ -26,7 +26,7 @@ pub(crate) struct Send {
 
 impl Send {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.thread(self.thread)?;
+    remote.state.thread(self.thread)?;
 
     let attachments = self
       .attachments

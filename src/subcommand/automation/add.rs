@@ -43,7 +43,7 @@ impl Add {
     };
 
     let (project, locked) = if let Some(id) = self.thread {
-      let thread = remote.thread(id)?;
+      let thread = remote.state.thread(id)?;
 
       (thread.project, thread.harness.clone())
     } else if self.no_project {

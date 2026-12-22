@@ -58,11 +58,7 @@ impl Config {
 
   fn check(remote: &Remote, scope: Scope) -> Result {
     if let Scope::Project(id) = scope {
-      remote
-        .state
-        .projects()
-        .get(&id)
-        .context(error::ProjectNotFound { id })?;
+      remote.state.project(id)?;
     }
 
     Ok(())

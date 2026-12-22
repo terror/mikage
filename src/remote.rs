@@ -13,14 +13,6 @@ impl Remote {
     self.state.pending(thread).next().map(|(id, _)| id)
   }
 
-  pub(crate) fn automation(&self, id: AutomationId) -> Result<&Automation> {
-    self
-      .state
-      .automations()
-      .get(&id)
-      .context(error::AutomationNotFound { id })
-  }
-
   pub(crate) async fn connect(
     server: SocketAddr,
     data: &Utf8Path,
@@ -103,14 +95,6 @@ impl Remote {
       .map(|(id, _)| id)
   }
 
-  pub(crate) fn thread(&self, id: ThreadId) -> Result<&Thread> {
-    self
-      .state
-      .threads()
-      .get(&id)
-      .context(error::ThreadNotFound { id })
-  }
-
   pub(crate) async fn wait_commit(&mut self, id: ThreadId) -> Result<&Thread> {
     let mut started = false;
 
@@ -136,12 +120,14 @@ impl Remote {
         continue;
       }
 
-      match &self.thread(id)?.commit {
+      match &self.state.thread(id)?.commit {
         Some(CommitState::Committing { .. }) => {}
         Some(CommitState::Failed { message }) => {
           return error::CommitFailed { message }.fail();
         }
-        Some(CommitState::Committed { .. }) | None => return self.thread(id),
+        Some(CommitState::Committed { .. }) | None => {
+          return Ok(self.state.thread(id)?);
+        }
       }
     }
   }

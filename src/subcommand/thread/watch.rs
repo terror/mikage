@@ -9,7 +9,7 @@ pub(crate) struct Watch {
 
 impl Watch {
   pub(crate) async fn run(self, mut remote: Remote) -> Result {
-    remote.thread(self.thread)?;
+    remote.state.thread(self.thread)?;
 
     for tail in std::mem::take(&mut remote.tails) {
       if !remote.owns(self.thread, tail.session) {

@@ -11,7 +11,7 @@ pub(crate) struct Snooze {
 
 impl Snooze {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.thread(self.thread)?;
+    remote.state.thread(self.thread)?;
 
     let until = match (self.until, self.minutes) {
       (Some(until), _) => until,

@@ -8,11 +8,6 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: AttachmentError,
   },
-  #[snafu(display("automation `{id}` not found"))]
-  AutomationNotFound {
-    backtrace: Option<Backtrace>,
-    id: AutomationId,
-  },
   #[snafu(transparent)]
   Client {
     backtrace: Option<Backtrace>,
@@ -94,11 +89,6 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_orchestration::Error,
   },
-  #[snafu(display("project `{id}` not found"))]
-  ProjectNotFound {
-    backtrace: Option<Backtrace>,
-    id: ProjectId,
-  },
   #[snafu(display("project `{project}` not found"))]
   ProjectUnknown {
     backtrace: Option<Backtrace>,
@@ -152,11 +142,6 @@ pub(crate) enum Error {
   },
   #[snafu(display("thread `{id}` has no pending approval"))]
   ThreadNoApproval {
-    backtrace: Option<Backtrace>,
-    id: ThreadId,
-  },
-  #[snafu(display("thread `{id}` not found"))]
-  ThreadNotFound {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },

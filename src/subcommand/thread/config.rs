@@ -14,7 +14,7 @@ pub(crate) struct Config {
 
 impl Config {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.thread(self.thread)?;
+    remote.state.thread(self.thread)?;
 
     if let (Some(option), Some(value)) = (self.option, self.value) {
       return Ok(

@@ -10,7 +10,7 @@ pub(crate) struct Approve {
 
 impl Approve {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    remote.thread(self.thread)?;
+    remote.state.thread(self.thread)?;
 
     let approval = remote
       .approval(self.thread)

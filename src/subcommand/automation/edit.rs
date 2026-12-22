@@ -15,7 +15,7 @@ pub(crate) struct Edit {
 
 impl Edit {
   pub(crate) async fn run(self, remote: Remote) -> Result {
-    let spec = remote.automation(self.automation)?.spec.clone();
+    let spec = remote.state.automation(self.automation)?.spec.clone();
 
     let schedule = self.cadence.schedule().unwrap_or(spec.schedule);
 
