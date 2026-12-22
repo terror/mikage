@@ -19,4 +19,5 @@ fi
   --color always \
   --ignore-case \
   --glob !bin/forbid \
-  'dbg!|fixme|todo|xxx'
+  'dbg!|fixme|todo|xxx' \
+  .
