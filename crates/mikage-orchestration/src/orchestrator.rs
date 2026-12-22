@@ -3985,14 +3985,7 @@ impl Orchestrator {
             });
           }
         }
-        ProviderEvent::RequestOpened {
-          detail,
-          input,
-          options,
-          request,
-          run,
-          title,
-        } => {
+        ProviderEvent::RequestOpened { ask, request, run } => {
           let requested = self.log().commit(|state| {
             ensure! {
               state
@@ -4002,12 +3995,12 @@ impl Orchestrator {
             }
 
             Ok(Commit::new().event(Event::ApprovalRequested {
-              detail,
+              detail: ask.detail,
               id: request,
-              input,
-              options,
+              input: ask.input,
+              options: ask.options,
               session: id,
-              title,
+              title: ask.title,
             }))
           });
 
