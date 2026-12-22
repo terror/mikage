@@ -683,7 +683,9 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
           .size(ButtonSize::Sm)
           .variant(ButtonVariant::Outline)
           .build(theme)
-          .on_press(move |s: &mut State| s.resume(thread)),
+          .on_press(move |s: &mut State| {
+            s.run(Command::Resume { thread });
+          }),
       )
   });
 

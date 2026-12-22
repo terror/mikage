@@ -484,7 +484,7 @@ impl State {
     match result {
       Ok(Some(path)) => {
         if let Ok(root) = Utf8PathBuf::try_from(path) {
-          self.open_root(root);
+          self.run(Command::OpenProject { root });
         }
       }
       Ok(None) => {}
@@ -510,10 +510,6 @@ impl State {
     let config = self.model.settings().config(self.project(), &tab);
 
     (tab.clone(), self.catalog(&tab), config)
-  }
-
-  pub(crate) fn cancel_rename(&mut self) {
-    self.renaming = None;
   }
 
   pub(crate) fn catalog(&self, harness: &HarnessName) -> &[ConfigOption] {
@@ -618,16 +614,6 @@ impl State {
     }
 
     self.configure(option, value);
-  }
-
-  pub(crate) fn cleanup(&mut self) {
-    self.run(Command::Cleanup);
-  }
-
-  pub(crate) fn clear_terminal(&mut self, id: u32) {
-    if let Some(terminal) = self.terminal_mut(id) {
-      terminal.clear();
-    }
   }
 
   pub(crate) fn close(&mut self, thread: ThreadId) {
@@ -958,10 +944,6 @@ impl State {
     }
   }
 
-  pub(crate) fn discard_instance(&mut self) {
-    self.instance = None;
-  }
-
   fn disconnected(&mut self, error: &str) {
     self.connection = Connection::Offline;
     self.error = Some(error.into());
@@ -1031,7 +1013,7 @@ impl State {
       .filter(|drawer| drawer.visibility == Visibility::Shown)
   }
 
-  fn drawer_mut(&mut self) -> Option<&mut Drawer> {
+  pub(crate) fn drawer_mut(&mut self) -> Option<&mut Drawer> {
     let thread = self.thread()?;
     self.drawers.get_mut(&thread)
   }
@@ -1475,13 +1457,6 @@ impl State {
       .is_some_and(|at| now - at >= STOP_TIMEOUT)
   }
 
-  pub(crate) fn input(&mut self, id: u32, event: &KeyEvent) -> bool {
-    self
-      .drawer_mut()
-      .and_then(|drawer| drawer.terminal_mut(id))
-      .is_some_and(|terminal| terminal.key(event))
-  }
-
   pub(crate) fn inspect(&mut self) {
     self.preferences.inspector = self.preferences.inspector.toggle();
 
@@ -1867,10 +1842,6 @@ impl State {
     tx.focus_when_shown("palette-input", false);
   }
 
-  pub(crate) fn open_root(&mut self, root: Utf8PathBuf) {
-    self.run(Command::OpenProject { root });
-  }
-
   pub(crate) fn open_terminal(&mut self, split: Option<Split>) -> Option<u32> {
     let thread = self.thread()?;
 
@@ -1937,12 +1908,6 @@ impl State {
       && let Some(terminal) =
         self.drawer_mut().and_then(|drawer| drawer.terminal_mut(id))
     {
-      terminal.paste(text);
-    }
-  }
-
-  pub(crate) fn paste_terminal(&mut self, id: u32, text: &str) {
-    if let Some(terminal) = self.terminal_mut(id) {
       terminal.paste(text);
     }
   }
@@ -2725,12 +2690,6 @@ impl State {
     true
   }
 
-  pub(crate) fn resize_drawer(&mut self, height: f32) {
-    if let Some(drawer) = self.drawer_mut() {
-      drawer.height = height;
-    }
-  }
-
   pub(crate) fn resize_inspector(&mut self, width: f32, window: f32) {
     self.preferences.inspector_width = width;
     self.preferences.inspector_width = self.fit_inspector(window);
@@ -2808,10 +2767,6 @@ impl State {
     }
 
     self.drafts_saved = Some((path, Drafts::of(self)));
-  }
-
-  pub(crate) fn resume(&mut self, thread: ThreadId) {
-    self.run(Command::Resume { thread });
   }
 
   pub(crate) fn retry(&mut self, run: RunId) {
