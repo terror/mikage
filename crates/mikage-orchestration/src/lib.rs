@@ -61,7 +61,7 @@ use {
 };
 
 #[cfg(any(test, feature = "fixture"))]
-pub use self::{fixture::Fixture, setup::Setup};
+pub use self::{checkout::Checkout, fixture::Fixture, setup::Setup};
 
 pub use self::{
   delegation::Delegation, error::Error, failure::Failure, notice::Notice,
@@ -69,6 +69,8 @@ pub use self::{
   timing::Timing, tool_server::ToolServer,
 };
 
+#[cfg(any(test, feature = "fixture"))]
+mod checkout;
 mod clone_path;
 mod command_output;
 mod commit_prompt;
