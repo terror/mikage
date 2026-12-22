@@ -50,6 +50,10 @@ impl Show {
 
     println!("{}\n{}", thread.title, thread.worktree);
 
+    if let WorktreeState::Failed { message } = &thread.worktree_state {
+      println!("[worktree failed: {message}]");
+    }
+
     for (_, run) in remote.state.conversation(self.thread) {
       if run.origin == Origin::Harness {
         println!("\n* {}", run.prompt);

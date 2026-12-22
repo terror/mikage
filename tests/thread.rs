@@ -38,6 +38,11 @@ fn cancel() {
   server.thread(&["cancel", &thread]);
 
   server.assert_show(&thread, "> wait\nwait\n[Cancelled]\n");
+
+  assert_eq!(
+    server.thread(&["list"]),
+    format!("{thread}  stopped  foo\n")
+  );
 }
 
 #[test]

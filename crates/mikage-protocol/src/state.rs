@@ -891,6 +891,12 @@ impl State {
       return Progress::Waiting;
     }
 
+    if self.threads.get(&thread).is_some_and(|thread| {
+      matches!(thread.worktree_state, WorktreeState::Failed { .. })
+    }) {
+      return Progress::Failed;
+    }
+
     let Some((_, last)) = self.last_run(thread) else {
       return Progress::Idle;
     };
