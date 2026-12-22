@@ -1859,6 +1859,7 @@ Behaviour:
   across a restart (`server.recover`). A running run is not affected.
 - `resume {thread}` records `queue-resumed` and starts the queued runs in
   `run.queue` order. It fails with ``thread `ID` queue is not paused``.
+- Closing a thread (`thread.close`) ends the pause.
 - A user `send` to a paused thread resumes it in the same commit: the queued
   runs go first, then the new prompt. `message` from an agent does not.
 - Force stop: when the harness ignores a stop, `end-session` fails the run with

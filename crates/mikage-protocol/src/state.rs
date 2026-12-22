@@ -905,14 +905,7 @@ impl State {
   }
 
   fn queue_resumed(&mut self, id: ThreadId) -> Result<(), StateError> {
-    let thread = self.open_thread(id)?;
-
-    ensure! {
-      thread.paused,
-      state_error::QueueNotPaused { id },
-    }
-
-    thread.paused = false;
+    self.open_thread(id)?.paused = false;
 
     Ok(())
   }
@@ -1456,6 +1449,8 @@ impl State {
     }
 
     let thread = self.open_thread(id)?;
+
+    thread.paused = false;
 
     thread.pinned = false;
 
