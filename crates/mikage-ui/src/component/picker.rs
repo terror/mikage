@@ -14,6 +14,32 @@ const ROW: f32 = 32.0;
 
 const TOP: f32 = 44.0;
 
+fn choose(
+  harness: &HarnessName,
+  option: &ConfigOption,
+  anchor: String,
+) -> impl Fn(&mut State, &mut Tx) + 'static {
+  let menu = option.values.iter().fold(PopupMenu::new(), |menu, value| {
+    menu.item(PopupItem::new(value.value.clone(), value.name.clone()))
+  });
+
+  let harness = harness.clone();
+
+  let id = option.id.clone();
+
+  move |_, tx| {
+    let harness = harness.clone();
+
+    let id = id.clone();
+
+    tx.popup_menu(menu.clone(), &anchor, move |s: &mut State, picked, _| {
+      if let Some(picked) = picked.map(ToString::to_string) {
+        s.choose_model(harness.clone(), id.clone(), picked);
+      }
+    });
+  }
+}
+
 fn chosen<'a>(
   options: &'a [ConfigOption],
   config: &'a BTreeMap<String, String>,
@@ -369,14 +395,6 @@ pub(crate) fn mode(
 
   let label = chosen(options, config, &Category::Mode)?.to_owned();
 
-  let menu = option.values.iter().fold(PopupMenu::new(), |menu, value| {
-    menu.item(PopupItem::new(value.value.clone(), value.name.clone()))
-  });
-
-  let id = option.id.clone();
-
-  let anchor = key.to_owned();
-
   Some(
     row()
       .key(key)
@@ -391,21 +409,7 @@ pub(crate) fn mode(
       .label(option.name.clone())
       .help(option.name.clone())
       .child(text(label).font(typography::CAPTION).color(p.ink_tertiary))
-      .on_press(move |_: &mut State, tx: &mut Tx| {
-        let harness = harness.clone();
-
-        let id = id.clone();
-
-        tx.popup_menu(
-          menu.clone(),
-          &anchor,
-          move |s: &mut State, picked, _| {
-            if let Some(picked) = picked.map(ToString::to_string) {
-              s.choose_model(harness.clone(), id.clone(), picked);
-            }
-          },
-        );
-      }),
+      .on_press(choose(&harness, option, key.to_owned())),
   )
 }
 
@@ -649,18 +653,8 @@ fn setting(
 
   let key = format!("setting-{}", option.id);
 
-  let menu = option.values.iter().fold(PopupMenu::new(), |menu, value| {
-    menu.item(PopupItem::new(value.value.clone(), value.name.clone()))
-  });
-
-  let harness = harness.clone();
-
-  let id = option.id.clone();
-
-  let anchor = key.clone();
-
   row()
-    .key(key)
+    .key(key.clone())
     .w_full()
     .py(space::SPACE_1)
     .px(space::SPACE_2)
@@ -689,17 +683,7 @@ fn setting(
         ),
     )
     .child(icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary))
-    .on_press(move |_: &mut State, tx: &mut Tx| {
-      let harness = harness.clone();
-
-      let id = id.clone();
-
-      tx.popup_menu(menu.clone(), &anchor, move |s: &mut State, picked, _| {
-        if let Some(picked) = picked.map(ToString::to_string) {
-          s.choose_model(harness.clone(), id.clone(), picked);
-        }
-      });
-    })
+    .on_press(choose(harness, option, key))
 }
 
 fn setup(s: &State, theme: &Theme, harness: &HarnessName, probe: &Probe) -> El {
