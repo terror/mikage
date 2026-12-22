@@ -152,47 +152,58 @@ impl Effect {
 mod tests {
   use super::*;
 
+  fn matching(predicate: fn(&Effect) -> bool) -> BTreeSet<String> {
+    let (_, effects) = formats::samples();
+
+    effects
+      .iter()
+      .filter(|effect| predicate(effect))
+      .map(|effect| {
+        serde_json::to_value(effect).unwrap()["type"]
+          .as_str()
+          .unwrap()
+          .to_owned()
+      })
+      .collect()
+  }
+
   #[test]
   fn lane() {
-    let thread = ThreadId::generate();
-
-    assert_eq!(Effect::RemoveWorktree { thread }.lane(), Some(thread));
+    assert_eq!(
+      matching(|effect| effect.lane().is_none()),
+      ["summarize", "title"].map(str::to_owned).into(),
+    );
 
     assert_eq!(
-      Effect::Summarize {
-        run: RunId::generate(),
-        thread,
-      }
-      .lane(),
-      None,
+      matching(|effect| effect.lane() == Some(formats::id(1))),
+      [
+        "add-worktree",
+        "clean-worktree",
+        "close-thread",
+        "commit",
+        "delete-worktree",
+        "remove-worktree",
+        "rewind",
+        "start-turn",
+      ]
+      .map(str::to_owned)
+      .into(),
     );
   }
 
   #[test]
   fn retryable() {
-    #[track_caller]
-    fn case(effect: &Effect, expected: bool) {
-      assert_eq!(effect.retryable(), expected);
-    }
-
-    let thread = ThreadId::generate();
-
-    case(
-      &Effect::AddWorktree {
-        base: None,
-        checkpoint: None,
-        thread,
-      },
-      true,
-    );
-
-    case(
-      &Effect::Commit {
-        message: Some("foo".into()),
-        publish: Publish::Commit,
-        thread,
-      },
-      false,
+    assert_eq!(
+      matching(Effect::retryable),
+      [
+        "add-worktree",
+        "clean-worktree",
+        "delete-worktree",
+        "remove-worktree",
+        "rewind",
+      ]
+      .map(str::to_owned)
+      .into(),
     );
   }
 }
