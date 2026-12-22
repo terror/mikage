@@ -152,7 +152,10 @@ mod tests {
       Status::Working,
     );
 
-    state.connection = Connection::Offline;
+    state.connection = Connection::Offline {
+      notice: Visibility::Shown,
+      reason: Reason::Lost,
+    };
 
     assert_eq!(Status::of_thread(&state, thread), Status::Unknown);
 

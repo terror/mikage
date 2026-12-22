@@ -3,9 +3,9 @@ use super::*;
 pub(crate) fn banner(s: &State, theme: &Theme) -> Option<El> {
   let p = theme.palette;
 
-  let error = s.error.as_ref()?;
+  let notice = s.notice()?;
 
-  let glyph = if s.offline() {
+  let glyph = if s.outage().is_some() {
     el()
       .size(8.0, 8.0)
       .radius(radius::FULL)
@@ -41,7 +41,7 @@ pub(crate) fn banner(s: &State, theme: &Theme) -> Option<El> {
           .fill(p.surface_soft)
           .child(glyph)
           .child(
-            text(error.clone())
+            text(notice.to_owned())
               .font(typography::CAPTION)
               .color(p.ink_secondary)
               .wrap_anywhere()
@@ -53,7 +53,7 @@ pub(crate) fn banner(s: &State, theme: &Theme) -> Option<El> {
             Button::new("error-dismiss", "Dismiss")
               .size(ButtonSize::Sm)
               .build(theme)
-              .on_press(|s: &mut State| s.error = None),
+              .on_press(State::dismiss),
           ),
       ),
   )

@@ -83,14 +83,6 @@ impl State {
   #[cfg(not(target_arch = "wasm32"))]
   const DEBOUNCE: i64 = 300;
 
-  const LOST: &str = "Lost connection to the mikage server.";
-
-  const NEWER: &str = "The mikage server is a newer build than this app. \
-                       Update the app to connect.";
-
-  const OLDER: &str = "The mikage server is an older build than this app. \
-                       Restart it to connect.";
-
   const SAMPLE: WakeKey = WakeKey::new(1);
 
   const SAMPLE_INTERVAL: i64 = 2_000;
@@ -824,11 +816,27 @@ impl State {
     }
   }
 
-  fn disconnected(&mut self, error: &str) {
-    self.connection = Connection::Offline;
-    self.error = Some(error.into());
+  fn disconnected(&mut self, reason: Reason) {
+    self.connection = Connection::Offline {
+      notice: Visibility::Shown,
+      reason,
+    };
     self.machine = None;
     self.viewing = None;
+  }
+
+  pub(crate) fn dismiss(&mut self) {
+    match &mut self.connection {
+      Connection::Offline {
+        notice: notice @ Visibility::Shown,
+        ..
+      } => *notice = Visibility::Hidden,
+      Connection::Booting(_)
+      | Connection::Live(_)
+      | Connection::Offline { .. }
+      | Connection::Pending
+      | Connection::Unreachable => self.error = None,
+    }
   }
 
   fn draft_key(&self) -> DraftKey {
@@ -1637,6 +1645,10 @@ impl State {
     }
   }
 
+  pub(crate) fn notice(&self) -> Option<&str> {
+    self.outage().map(Reason::text).or(self.error.as_deref())
+  }
+
   pub(crate) fn numbered(&self, index: usize) -> Option<ThreadId> {
     self
       .rows()
@@ -1649,7 +1661,7 @@ impl State {
   }
 
   pub(crate) fn offline(&self) -> bool {
-    matches!(self.connection, Connection::Offline)
+    matches!(self.connection, Connection::Offline { .. })
   }
 
   pub(crate) fn open_automation(&mut self, id: AutomationId) {
@@ -1758,6 +1770,20 @@ impl State {
     };
 
     (options, config)
+  }
+
+  pub(crate) fn outage(&self) -> Option<Reason> {
+    match self.connection {
+      Connection::Offline {
+        notice: Visibility::Shown,
+        reason,
+      } => Some(reason),
+      Connection::Booting(_)
+      | Connection::Live(_)
+      | Connection::Offline { .. }
+      | Connection::Pending
+      | Connection::Unreachable => None,
+    }
   }
 
   fn outbox(&self) -> Outbox {
@@ -2100,12 +2126,6 @@ impl State {
           .scopes
           .retain(|thread, _| self.model.threads().contains_key(thread));
 
-        if let Some(Self::LOST | Self::NEWER | Self::OLDER | OFFLINE) =
-          self.error.as_deref()
-        {
-          self.error = None;
-        }
-
         self.view();
 
         if self.preferences.inspector == Visibility::Shown {
@@ -2117,7 +2137,7 @@ impl State {
           self.select(Selection::Thread(thread));
         }
       }
-      Message::Disconnected => self.disconnected(Self::LOST),
+      Message::Disconnected => self.disconnected(Reason::Lost),
       Message::Error(error) => self.error = Some(error),
       Message::Failed(error) => {
         self.connection = Connection::Unreachable;
@@ -2127,10 +2147,7 @@ impl State {
         self.builtins = harnesses;
         self.list_harnesses();
       }
-      Message::Mismatch(skew) => self.disconnected(match skew {
-        Skew::Newer => Self::NEWER,
-        Skew::Older => Self::OLDER,
-      }),
+      Message::Mismatch(skew) => self.disconnected(skew.into()),
       Message::Notification(Notification::Event(record)) => {
         self.record(&record, now);
 
@@ -2540,11 +2557,13 @@ impl State {
   }
 
   fn request(&mut self, request: Request) -> bool {
-    let Some(remote) = self.connection.remote() else {
-      if !self.offline() {
+    let remote = match &self.connection {
+      Connection::Booting(_) | Connection::Offline { .. } => return false,
+      Connection::Live(remote) => remote,
+      Connection::Pending | Connection::Unreachable => {
         self.error = Some(OFFLINE.into());
+        return false;
       }
-      return false;
     };
 
     observer::notify(|| request.name());
@@ -5137,7 +5156,7 @@ pub(crate) mod tests {
 
     state.stop(RunId::generate(), 0);
 
-    assert_eq!(state.error.as_deref(), Some(OFFLINE));
+    assert_eq!(state.error, None);
 
     state.receive(Message::Connected(Arc::new(Foo)), 0);
 
@@ -5193,8 +5212,8 @@ pub(crate) mod tests {
     );
 
     assert_eq!(
-      state.error.as_deref(),
-      Some(format!("session `{session}` not found").as_str()),
+      state.error.take(),
+      Some(format!("session `{session}` not found")),
     );
 
     state.receive(Message::Select(Selection::Thread(thread)), 0);
@@ -5204,7 +5223,7 @@ pub(crate) mod tests {
     state.receive(Message::Disconnected, 0);
 
     assert_eq!(
-      state.error.as_deref(),
+      state.notice(),
       Some("Lost connection to the mikage server."),
     );
 
@@ -5219,7 +5238,7 @@ pub(crate) mod tests {
     state.receive(Message::Mismatch(Skew::Newer), 0);
 
     assert_eq!(
-      state.error.as_deref(),
+      state.notice(),
       Some(
         "The mikage server is a newer build than this app. Update the app to \
          connect."
@@ -5229,7 +5248,7 @@ pub(crate) mod tests {
     state.receive(Message::Mismatch(Skew::Older), 0);
 
     assert_eq!(
-      state.error.as_deref(),
+      state.notice(),
       Some(
         "The mikage server is an older build than this app. Restart it to \
          connect."
@@ -5241,6 +5260,30 @@ pub(crate) mod tests {
     state.receive(Message::Connected(Arc::new(Foo)), 0);
 
     assert_eq!(state.error, None);
+  }
+
+  #[test]
+  fn error_outlives_an_outage() {
+    let mut state = State::new();
+
+    state.receive(Message::Connected(Arc::new(Foo)), 0);
+
+    state.receive(Message::Error("foo".into()), 0);
+
+    state.receive(Message::Disconnected, 0);
+
+    assert_eq!(
+      state.notice(),
+      Some("Lost connection to the mikage server."),
+    );
+
+    state.dismiss();
+
+    assert_eq!(state.notice(), Some("foo"));
+
+    state.receive(Message::Connected(Arc::new(Foo)), 0);
+
+    assert_eq!(state.notice(), Some("foo"));
   }
 
   #[test]

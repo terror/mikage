@@ -200,7 +200,7 @@ fn footer(s: &State, theme: &Theme) -> El {
 
   let (dot, word) = match s.connection {
     _ if connected => (dot.fill(p.signal_connected), "Connected"),
-    Connection::Offline => (dot.fill(p.danger), "Offline"),
+    Connection::Offline { .. } => (dot.fill(p.danger), "Offline"),
     Connection::Unreachable => (dot.fill(p.danger), "Not connected"),
     Connection::Booting(_) | Connection::Live(_) | Connection::Pending => (
       dot.fill(p.signal_connecting).looping(LoopSpec::opacity(
