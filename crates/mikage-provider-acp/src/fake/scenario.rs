@@ -1,0 +1,65 @@
+use super::*;
+
+pub(crate) enum Scenario {
+  Ask(Option<String>),
+  Commands,
+  Config,
+  Crash,
+  Echo,
+  Expire,
+  Fail,
+  Flood(usize),
+  Hang(Utf8PathBuf),
+  Hold(OnCancel),
+  Link,
+  Mcp(String),
+  Mode(String),
+  Option,
+  Quota,
+  Reply,
+  Steps,
+  Tool,
+  Usage(Option<f64>),
+  Wake(Wake),
+}
+
+impl FromStr for Scenario {
+  type Err = Error;
+
+  fn from_str(prompt: &str) -> Result<Self> {
+    let (word, argument) = prompt
+      .split_once(' ')
+      .map_or((prompt, None), |(word, argument)| (word, Some(argument)));
+
+    let scenario = match (word, argument) {
+      ("<task_result", _) | ("bar" | "baz" | "foo", None) => Some(Self::Reply),
+      ("ask", text) => Some(Self::Ask(text.map(Into::into))),
+      ("commands", None) => Some(Self::Commands),
+      ("config", None) => Some(Self::Config),
+      ("crash", None) => Some(Self::Crash),
+      ("echo", None) => Some(Self::Echo),
+      ("expire", None) => Some(Self::Expire),
+      ("fail", None) => Some(Self::Fail),
+      ("flood", Some(count)) => count.parse().ok().map(Self::Flood),
+      ("hang", Some(path)) => Some(Self::Hang(path.into())),
+      ("late", None) => Some(Self::Hold(OnCancel::Ask)),
+      ("link", _) => Some(Self::Link),
+      ("mcp", Some(tool)) => Some(Self::Mcp(tool.into())),
+      ("mode", Some(mode)) => Some(Self::Mode(mode.into())),
+      ("option", None) => Some(Self::Option),
+      ("quota", None) => Some(Self::Quota),
+      ("steps", None) => Some(Self::Steps),
+      ("stuck", None) => Some(Self::Hold(OnCancel::Ignore)),
+      ("tool", None) => Some(Self::Tool),
+      ("usage", None) => Some(Self::Usage(None)),
+      ("usage", Some(cost)) => cost.parse().ok().map(Some).map(Self::Usage),
+      ("wait", None) => Some(Self::Hold(OnCancel::Finish)),
+      ("wake", None | Some("once")) => Some(Self::Wake(Wake::Once)),
+      ("wake", Some("hold")) => Some(Self::Wake(Wake::Hold)),
+      ("wake", Some("stuck")) => Some(Self::Wake(Wake::Stuck)),
+      _ => None,
+    };
+
+    scenario.context(error::UnknownScenario { prompt })
+  }
+}

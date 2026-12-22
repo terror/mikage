@@ -68,6 +68,8 @@ mod connection;
 mod damaged;
 mod envelope;
 mod error;
+#[cfg(feature = "fake")]
+pub mod fake;
 mod inbox;
 mod incoming;
 mod method;

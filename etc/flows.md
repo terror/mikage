@@ -61,11 +61,14 @@ Verification layers
 
 ### Fake agent
 
-`tests/fake-agent.sh` is the one fake ACP agent every layer uses: `Fixture`
-and the ACP adapter tests run it with `sh -c`, and the e2e and UI layers point
-harnesses at it. It answers `initialize`, `session/new` (reporting a `select`
-option `foo` with values `foo` and `baz`), `session/load` (replaying a message
-`history` and the slash command `foo`),
+The fake ACP agent is the `fake` module of `mikage-provider-acp`, built only
+with that crate's `fake` feature. `tests/fake_agent.rs` makes it a program, the
+example `fake-agent`, which the e2e and UI layers point harnesses at. `cargo
+nextest run --workspace` and `-p mikage` build it; `cargo build --example
+fake-agent` builds it alone. `Fixture` and the ACP adapter tests still run the
+older script `tests/fake-agent.sh` with `sh -c`. It answers `initialize`,
+`session/new` (reporting a `select` option `foo` with values `foo` and `baz`),
+`session/load` (replaying a message `history` and the slash command `foo`),
 `session/set_config_option` and `session/cancel`, and logs each method it
 receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `FAKE_AGENT_ERROR` makes `session/new` fail with that error, and
@@ -78,16 +81,18 @@ receives to stderr. `FAKE_AGENT_INITIALIZE` replaces its `initialize` result,
 `authenticated` with the accounts `bar` and `foo` (active), `session/new` fails
 with `auth_required`, and `authenticate`, or running it with the argument
 `login`, creates `PATH`; an `authenticate` that cannot create `PATH` fails
-with `foo`. The first
-word of the prompt picks what it does:
+with `foo`. A method it does not know gets the JSON-RPC error `Method not
+found`; an unknown setting, argument or notification makes it exit 1. The
+last text of the prompt picks what it does:
 
 | Prompt | Agent does |
 | --- | --- |
-| anything else | message `bar`, `end_turn` |
+| `foo`, `bar`, `baz`, `<task_result ...` | message `bar`, `end_turn` |
+| anything else | answers the prompt with the JSON-RPC error `` unknown scenario `PROMPT` `` |
 | `wait` | message `wait`, then holds until `session/cancel`, answering `cancelled` |
 | `wake [once\|hold\|stuck]` | message `bar`, `end_turn`; the next `session/set_config_option` then makes it work unprompted: background command `baz` in the list of running work from the prompt until then, a late update for tool call `bar`, a notice without a message id, finished work named `baz` if the session asked for it, `bar` written to `foo` in its working directory and a finished `Read foo`. `once` (the default) adds message `woken` and a session cost of 0.50 USD, which ends it; `hold` waits for `session/cancel`, then sends message `stopped` and the cost; `stuck` ignores it |
-| `hang` | starts `sleep 60` in the background, message `hang PID CHILD` with both process ids, then waits for the child without reading its input |
-| `ask` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined |
+| `hang FIFO` | opens FIFO, writes `hang` to it, starts `sleep 60` holding it too, then waits for that child without reading its input; FIFO reaches its end once both are gone. The script also takes `hang` alone, message `hang PID CHILD` with both process ids |
+| `ask [TEXT]` | message `ask`, permission `bar` with options `allow` and `reject`; ends `end_turn` for `allow`, `refusal` for `reject`, `cancelled` when declined. With TEXT, asks a second permission at once, then message TEXT, and ends after both answers |
 | `late` | message `late`, then on `session/cancel` asks permission `bar`; ends `cancelled` once declined |
 | `expire` | permission `bar`, then `end_turn` without waiting |
 | `tool` | writes `bar` to `foo` in its working directory, reports an edit tool call with the diff, `end_turn` |
@@ -98,7 +103,7 @@ word of the prompt picks what it does:
 | `option` | message of option `foo`'s current value, `end_turn` |
 | `echo` | one message of every text block of the prompt joined by spaces, `end_turn` |
 | `flood N` | N messages `bar`, `end_turn` |
-| `link` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
+| `link [TEXT]` | one message of every `resource_link` URI of the prompt joined by spaces, `end_turn` |
 | `crash` | message `bar`, then exits |
 | `fail` | answers the prompt with the JSON-RPC error `foo` |
 | `stuck` | message `stuck`, then ignores `session/cancel`; the turn ends only with its session |
@@ -128,7 +133,8 @@ then starts again unprompted, streams `woken` and settles; `usage` streams `bar`
 assistant message with the current model and usage of 2 input, 4 output,
 8 cache read, 16 cache write and 1 reasoning tokens costing 0.5, and
 settles; a `prompt` or `steer` of
-`wait` streams `wait` and holds, and anything else streams `bar` and settles. A `steer` is
+`wait` streams `wait` and holds, and `foo`, `bar` or `baz` streams `bar` and
+settles. Anything else fails with `` unknown scenario ``. A `steer` is
 queued and read at once, with a `queue_update` for each, except `hold`, which
 stays queued. A `prompt` of `/foo` is answered `handled` once a `steer` is
 queued.
@@ -140,13 +146,15 @@ builds: `MIKAGE_HARNESSES` names a `harnesses.toml` that points the built-in
 harness names at the fake agent (see `server.harness-config`).
 
 ```sh
+cargo build --example fake-agent
+AGENT=$PWD/target/debug/examples/fake-agent
 DATA=$(mktemp -d) REPO=$(mktemp -d) ADDR=127.0.0.1:7399
 git -C $REPO init -q
 git -C $REPO -c user.name=foo -c user.email=foo@bar \
   commit -q --allow-empty -m foo
 for h in antigravity claude-code codex cursor fx kiro opencode pi; do
-  printf '[%s]\nprogram = "sh"\nargs = ["%s"]\ntext = { program = "sh", args = ["%s", "text"] }\n' \
-    $h $PWD/tests/fake-agent.sh $PWD/tests/fake-agent.sh
+  printf '[%s]\nprogram = "%s"\ntext = { program = "%s", args = ["text"] }\n' \
+    $h $AGENT $AGENT
 done > $REPO.toml
 MIKAGE_HARNESSES=$REPO.toml mikage --data $DATA serve --address $ADDR &
 t() { mikage --data $DATA thread --server $ADDR "$@"; }
@@ -449,8 +457,8 @@ Behaviour:
 
 Verify: `t send $THREAD ask`, kill `serve` while the approval waits, restart
 it, then `t show THREAD` ends with `[failed: server restarted]` and no
-approval line. `t send $THREAD hang`, `kill -9` `serve`; both process ids in
-the `hang` message are gone.
+approval line. `mkfifo held; cat held &`, `t send $THREAD "hang $PWD/held"`,
+`kill -9` `serve`; `cat` prints `hang` and ends, so nothing holds `held`.
 
 Coverage:
 
@@ -595,8 +603,7 @@ Behaviour:
   with `` error: `DIR/harnesses.toml` is no longer read: import it with
   `mikage config import DIR/harnesses.toml`, then remove it `` (`cli.config`).
 
-Verify: `mikage config set harness.foo.program sh`, then `mikage config set
-harness.foo.args '["tests/fake-agent.sh"]'`; `foo` turns `ready` in
+Verify: `mikage config set harness.foo.program $AGENT`; `foo` turns `ready` in
 Settings → Providers without a restart.
 
 Coverage:
@@ -4704,8 +4711,8 @@ Behaviour:
 Verify: `--scene providers` (every status, a harness turned off),
 `--scene provider-edit` (an edited card with a secret and models),
 `--scene provider-add`; in the app, Refresh turns each card to `Checking
-provider status` and back, and adding a local ACP command running
-`sh tests/fake-agent.sh` lists it as `Ready`.
+provider status` and back, and adding a local ACP command running `$AGENT`
+lists it as `Ready`.
 
 Coverage:
 
