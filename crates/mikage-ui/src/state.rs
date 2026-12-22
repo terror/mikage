@@ -2484,6 +2484,91 @@ impl State {
     }
   }
 
+  fn refused(&mut self, command: Command, error: String) {
+    match command {
+      Command::Cancel { run } | Command::Stop { run } => {
+        self.stopping.remove(&run);
+        self.error = Some(error);
+      }
+      Command::Diff { options, thread } => {
+        self.diff.load(thread, &options, Err(&error));
+      }
+      Command::EndSession { session } => {
+        self.ending.remove(&session);
+        self.error = Some(error);
+      }
+      Command::Files { project, thread } => {
+        self.files.insert((project, thread), Some(Vec::new()));
+        self.error = Some(error);
+      }
+      Command::Machine => self.machine = None,
+      Command::Resolve {
+        approval,
+        response: ApprovalResponse::Answered { text },
+      } => {
+        let answer = DraftKey::Answer(approval);
+
+        let key = if self.draft_key() == answer {
+          answer
+        } else {
+          self.asker(approval)
+        };
+
+        let prompt = Prompt {
+          attachments: Vec::new(),
+          text,
+        };
+
+        self.unsent(key, prompt, &error);
+      }
+      Command::Send {
+        attachments,
+        text,
+        thread,
+        ..
+      } => {
+        let prompt = Prompt {
+          attachments,
+          text: text.to_string(),
+        };
+
+        self.unsent(DraftKey::Thread(thread), prompt, &error);
+      }
+      Command::ArchiveThread { .. }
+      | Command::Branches { .. }
+      | Command::Cleanup
+      | Command::CloseThread { .. }
+      | Command::Commit { .. }
+      | Command::Configure { .. }
+      | Command::ConfigureSettings { .. }
+      | Command::CreateAutomation { .. }
+      | Command::CreateThread { .. }
+      | Command::Delegate { .. }
+      | Command::DeleteAutomation { .. }
+      | Command::DeleteThread { .. }
+      | Command::ForkThread { .. }
+      | Command::Harnesses
+      | Command::Message { .. }
+      | Command::OpenAutomation { .. }
+      | Command::OpenProject { .. }
+      | Command::OpenScratch
+      | Command::PauseAutomation { .. }
+      | Command::PinThread { .. }
+      | Command::Probe { .. }
+      | Command::RemoveProject { .. }
+      | Command::RenameThread { .. }
+      | Command::ReopenThread { .. }
+      | Command::Resolve { .. }
+      | Command::Resume { .. }
+      | Command::Rewind { .. }
+      | Command::RunAutomation { .. }
+      | Command::SignIn { .. }
+      | Command::SnoozeThread { .. }
+      | Command::UpdateAutomation { .. }
+      | Command::ViewThread { .. } => self.error = Some(error),
+    }
+  }
+
   pub(crate) fn relative(
     &self,
     thread: Option<ThreadId>,
@@ -2567,89 +2652,40 @@ impl State {
   }
 
   fn reply(&mut self, command: Command, result: Result<Response, String>) {
-    match (command, result) {
+    let response = match result {
+      Err(error) => {
+        self.refused(command, error);
+        return;
+      }
+      Ok(response) => response,
+    };
+
+    match (command, response) {
       (
         Command::Branches { project },
-        Ok(Response::Branches { branches, current }),
+        Response::Branches { branches, current },
       ) => {
         self.branches.insert(project, (branches, current));
       }
-      (Command::Cancel { run } | Command::Stop { run }, Err(error)) => {
-        self.stopping.remove(&run);
-        self.error = Some(error);
-      }
-      (Command::EndSession { session }, Err(error)) => {
-        self.ending.remove(&session);
-        self.error = Some(error);
-      }
-      (Command::Diff { options, thread }, Ok(Response::Diff { files })) => {
+      (Command::Diff { options, thread }, Response::Diff { files }) => {
         self.diff.load(thread, &options, Ok(&files));
       }
-      (Command::Diff { options, thread }, Err(error)) => {
-        self.diff.load(thread, &options, Err(&error));
-      }
-      (Command::Files { project, thread }, Ok(Response::Files { files })) => {
+      (Command::Files { project, thread }, Response::Files { files }) => {
         self.files.insert((project, thread), Some(files));
       }
-      (Command::Files { project, thread }, Err(error)) => {
-        self.files.insert((project, thread), Some(Vec::new()));
-        self.error = Some(error);
-      }
-      (Command::Machine, Ok(Response::Machine { machine })) => {
+      (Command::Machine, Response::Machine { machine }) => {
         self.machine = Some(machine);
       }
-      (Command::Machine, Err(_)) => self.machine = None,
-      (
-        Command::Resolve {
-          approval,
-          response: ApprovalResponse::Answered { text },
-        },
-        Err(error),
-      ) => {
-        let answer = DraftKey::Answer(approval);
-
-        let key = if self.draft_key() == answer {
-          answer
-        } else {
-          self.asker(approval)
-        };
-
-        let prompt = Prompt {
-          attachments: Vec::new(),
-          text,
-        };
-
-        self.unsent(key, prompt, &error);
-      }
-      (
-        Command::Send {
-          attachments,
-          text,
-          thread,
-          ..
-        },
-        Err(error),
-      ) => {
-        let prompt = Prompt {
-          attachments,
-          text: text.to_string(),
-        };
-
-        self.unsent(DraftKey::Thread(thread), prompt, &error);
-      }
-      (_, Err(error)) => self.error = Some(error),
       (
         _,
-        Ok(
-          Response::AutomationOpened { thread }
-          | Response::AutomationTriggered { thread, .. }
-          | Response::ThreadCreated { thread },
-        ),
+        Response::AutomationOpened { thread }
+        | Response::AutomationTriggered { thread, .. }
+        | Response::ThreadCreated { thread },
       ) => self.select(Selection::Thread(thread)),
-      (_, Ok(Response::ProjectOpened { project })) => {
+      (_, Response::ProjectOpened { project }) => {
         self.select(Selection::Project(project));
       }
-      (_, Ok(_)) => {}
+      _ => {}
     }
   }
 
