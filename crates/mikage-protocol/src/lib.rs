@@ -3,7 +3,7 @@ use {
   chrono::{DateTime, SecondsFormat, TimeZone, Utc},
   croner::parser::{CronParser, Seconds, Year},
   serde::{Deserialize, Serialize},
-  serde_with::{DeserializeFromStr, SerializeDisplay},
+  serde_with::{DeserializeFromStr, SerializeDisplay, skip_serializing_none},
   snafu::{OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::Backtrace,

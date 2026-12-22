@@ -1,5 +1,6 @@
 use super::*;
 
+#[skip_serializing_none]
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, VariantNames)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 #[strum(serialize_all = "kebab-case")]
@@ -23,10 +24,8 @@ pub enum Event {
   },
   AutomationCreated {
     id: AutomationId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     next: Option<Timestamp>,
     spec: AutomationSpec,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     thread: Option<ThreadId>,
   },
   AutomationDeleted {
@@ -37,12 +36,10 @@ pub enum Event {
   },
   AutomationResumed {
     id: AutomationId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     next: Option<Timestamp>,
   },
   AutomationSkipped {
     id: AutomationId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     next: Option<Timestamp>,
     reason: String,
   },
@@ -52,14 +49,12 @@ pub enum Event {
   },
   AutomationTriggered {
     id: AutomationId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     next: Option<Timestamp>,
     run: RunId,
     thread: ThreadId,
   },
   AutomationUpdated {
     id: AutomationId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     next: Option<Timestamp>,
     spec: AutomationSpec,
   },
@@ -165,14 +160,12 @@ pub enum Event {
     capabilities: Capabilities,
     harness: HarnessName,
     id: SessionId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     native: Option<String>,
     thread: ThreadId,
   },
   SettingChanged {
     key: SettingKey,
     scope: Scope,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     value: Option<SettingValue>,
   },
   StepsSummarized {
@@ -187,7 +180,6 @@ pub enum Event {
     child: ThreadId,
     id: TaskId,
     parent: ThreadId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     parent_run: Option<RunId>,
     run: RunId,
     title: String,
@@ -195,7 +187,6 @@ pub enum Event {
   TaskEnded {
     id: TaskId,
     state: TaskOutcome,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     wake: Option<RunId>,
   },
   ThreadArchived {
@@ -211,7 +202,6 @@ pub enum Event {
   },
   ThreadCreated {
     id: ThreadId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     parent: Option<ThreadId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pending: bool,
@@ -267,17 +257,14 @@ pub enum Event {
     usage: Usage,
   },
   WorktreeAdded {
+    #[serialize_always]
     base: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     remote: Option<String>,
     thread: ThreadId,
   },
   WorktreeBranched {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     remote: Option<String>,
     thread: ThreadId,
   },
@@ -292,7 +279,6 @@ pub enum Event {
     entry: CleanupEntry,
   },
   WorktreeCommitFailed {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     commit: Option<String>,
     message: String,
     thread: ThreadId,
@@ -307,7 +293,6 @@ pub enum Event {
     thread: ThreadId,
   },
   WorktreeCommitting {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     message: Option<String>,
     #[serde(flatten)]
     publish: Publish,

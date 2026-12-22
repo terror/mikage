@@ -1,5 +1,6 @@
 use super::*;
 
+#[skip_serializing_none]
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "type")]
 pub enum Command {
@@ -18,7 +19,6 @@ pub enum Command {
     thread: ThreadId,
   },
   Commit {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     message: Option<String>,
     #[serde(flatten)]
     publish: Publish,
@@ -34,11 +34,9 @@ pub enum Command {
   },
   CreateAutomation {
     spec: AutomationSpec,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     thread: Option<ThreadId>,
   },
   CreateThread {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
     project: ProjectId,
     title: String,
@@ -65,11 +63,9 @@ pub enum Command {
   },
   Files {
     project: ProjectId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     thread: Option<ThreadId>,
   },
   ForkThread {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     run: Option<RunId>,
     thread: ThreadId,
   },
@@ -97,7 +93,6 @@ pub enum Command {
     thread: ThreadId,
   },
   Probe {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     harness: Option<HarnessName>,
   },
   RemoveProject {
@@ -129,7 +124,6 @@ pub enum Command {
   Send {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     harness: Option<HarnessName>,
     interrupt: bool,
     text: PromptText,
@@ -141,7 +135,6 @@ pub enum Command {
   },
   SnoozeThread {
     thread: ThreadId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     until: Option<Timestamp>,
   },
   Stop {

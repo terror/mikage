@@ -1,10 +1,10 @@
 use super::*;
 
+#[skip_serializing_none]
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct ToolDetail {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub content: Vec<ToolContent>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub input: Option<String>,
   pub kind: ToolKind,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]

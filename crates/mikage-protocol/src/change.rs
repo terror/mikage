@@ -1,10 +1,10 @@
 use super::*;
 
+#[skip_serializing_none]
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Change {
   pub key: SettingKey,
   pub scope: Scope,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
   pub value: Option<SettingValue>,
 }
 
