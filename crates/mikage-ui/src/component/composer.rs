@@ -91,7 +91,8 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
 
   let label = s
     .base
-    .clone()
+    .get(&project)
+    .cloned()
     .or_else(|| current.clone())
     .unwrap_or_else(|| "HEAD".into());
 
@@ -121,7 +122,11 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
 
       tx.popup_menu(menu.clone(), "branch", move |s: &mut State, picked, _| {
         if let Some(picked) = picked.map(ToString::to_string) {
-          s.base = (Some(&picked) != current.as_ref()).then_some(picked);
+          if Some(&picked) == current.as_ref() {
+            s.base.clear();
+          } else {
+            s.base.set(project, picked);
+          }
         }
       });
     }),

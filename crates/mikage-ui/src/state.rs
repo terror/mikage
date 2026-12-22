@@ -15,7 +15,7 @@ pub(crate) struct State {
   pub(crate) automation_draft: AutomationDraft,
   pub(crate) automation_filter: AutomationFilter,
   pub(crate) badge: u32,
-  pub(crate) base: Option<String>,
+  pub(crate) base: Slot<ProjectId, String>,
   pub(crate) behind: bool,
   pub(crate) branches: HashMap<ProjectId, (Vec<String>, Option<String>)>,
   pub(crate) builtins: Vec<HarnessInfo>,
@@ -361,7 +361,9 @@ impl State {
 
     self.select(Selection::Project(project));
 
-    self.base = branch;
+    if let Some(branch) = branch {
+      self.base.set(project, branch);
+    }
   }
 
   pub(crate) fn browse(tx: &mut Tx) {
@@ -1584,7 +1586,7 @@ impl State {
       automation_draft: AutomationDraft::default(),
       automation_filter: AutomationFilter::default(),
       badge: 0,
-      base: None,
+      base: Slot::default(),
       behind: false,
       branches: HashMap::new(),
       builtins: Vec::new(),
@@ -2897,7 +2899,7 @@ impl State {
       self.dialog = None;
     }
 
-    self.base = None;
+    self.base.clear();
     self.sheet = Visibility::Hidden;
     self.find = None;
     self.cursor = None;
@@ -2973,7 +2975,7 @@ impl State {
         };
 
         self.request(Request::Create(NewThread {
-          base: self.base.clone(),
+          base: self.base.get(&project).cloned(),
           config: self.choices().config(&harness),
           draft: self.draft_key(),
           harness,
@@ -4665,11 +4667,13 @@ pub(crate) mod tests {
 
     recorded(&mut state);
 
-    state.base = Some("foo".into());
+    let project = state.hero().unwrap();
+
+    state.base.set(project, "foo".into());
 
     state.submit(false);
 
-    assert_eq!(state.base.as_deref(), Some("foo"));
+    assert_eq!(state.base.get(&project).map(String::as_str), Some("foo"));
 
     let created = || Message::Created {
       draft: DraftKey::Hero,
