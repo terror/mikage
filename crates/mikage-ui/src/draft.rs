@@ -7,6 +7,24 @@ pub(crate) struct Draft {
 }
 
 impl Draft {
+  pub(crate) fn before(self, later: Self) -> Self {
+    let text = [&self.text.text, &later.text.text]
+      .into_iter()
+      .filter(|text| !text.trim().is_empty())
+      .map(String::as_str)
+      .collect::<Vec<&str>>()
+      .join("\n\n");
+
+    Self {
+      attachments: self
+        .attachments
+        .into_iter()
+        .chain(later.attachments)
+        .collect(),
+      text: TextEdit::new(text),
+    }
+  }
+
   pub(crate) fn is_empty(&self) -> bool {
     self.attachments.is_empty() && self.text.text.trim().is_empty()
   }
