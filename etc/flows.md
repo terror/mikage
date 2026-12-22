@@ -1445,8 +1445,8 @@ Behaviour:
 - The same commit queues removing the worktree, as settling does
   (`thread.close`): a worktree another open thread shares is kept, and one
   with uncommitted changes is kept with `` keeping worktree `PATH` of thread
-  `ID`: it has uncommitted changes ``. The branch is kept; the checkpoint refs
-  go with the worktree (`worktree.remove`).
+  `ID`: it has uncommitted changes ``. The branch is kept; the thread's
+  checkpoint refs are always deleted.
 - A thread with a running run fails with ``thread `ID` has a running run``.
 
 Verify: `cli.thread-triage`.
@@ -1895,8 +1895,9 @@ steered), before it completes, the server snapshots the worktree again to
 `refs/mikage/checkpoints/THREAD/RUN-end` and records the commit as `end`,
 with the files the turn changed (`path`, `additions`, `deletions`) as
 `changes` (`run-diffed`); a failed snapshot is logged and the run completes
-without one. Runs failed by a restart have no end checkpoint. Removing the worktree (`worktree.remove`)
-deletes the thread's checkpoint refs.
+without one. Runs failed by a restart have no end checkpoint. Deleting the
+thread (`thread.delete`) deletes its checkpoint refs; closing it keeps them, so
+a reopened thread can still be rewound.
 
 Verify: `t send $THREAD foo`; `t show --json $THREAD` shows the run's
 `checkpoint`, `end` and `changes`, and `git for-each-ref
@@ -3317,10 +3318,9 @@ Coverage:
 **`worktree.remove`** Remove a closed thread's checkout.
 
 Behaviour: closing a thread runs `git worktree remove --force PATH` unless an
-open thread shares the path, then deletes the thread's checkpoint refs
+open thread shares the path. The thread's checkpoint refs stay
 (`run.checkpoint`). A worktree with uncommitted changes (modified tracked
-files or untracked, non-ignored ones) is kept with its checkpoint refs, and
-`serve.log` says so. So is one with commits that would be lost: commits on no
+files or untracked, non-ignored ones) is kept, and `serve.log` says so. So is one with commits that would be lost: commits on no
 branch, remote branch or tag (a detached `HEAD`), or commits in a checked-out
 submodule that are on none of its remotes. A missing path is a no-op.
 

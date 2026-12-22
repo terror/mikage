@@ -53,32 +53,30 @@ impl Worktrees {
 
   pub(crate) async fn delete(
     &self,
+    repository: &Repository,
     id: ThreadId,
-    root: &Utf8Path,
     worktree: &Utf8Path,
   ) -> Result {
-    let repository = Repository::open(root).await?;
+    let _changing = self.changing.lock().await;
 
-    if worktree.exists() {
-      let unsaved = if Repository::dirty(worktree).await? {
-        Some("uncommitted changes")
-      } else {
-        Repository::stranded(worktree).await?
-      };
-
-      if let Some(unsaved) = unsaved {
-        eprintln!(
-          "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
-        );
-        return Ok(());
-      }
-
-      self.remove(&repository, worktree).await?;
-    } else {
-      repository.clear_worktree(worktree).await?;
+    if !worktree.exists() {
+      return repository.clear_worktree(worktree).await;
     }
 
-    Self::forget(&repository, id).await
+    let unsaved = if Repository::dirty(worktree).await? {
+      Some("uncommitted changes")
+    } else {
+      Repository::stranded(worktree).await?
+    };
+
+    if let Some(unsaved) = unsaved {
+      eprintln!(
+        "keeping worktree `{worktree}` of thread `{id}`: it has {unsaved}",
+      );
+      return Ok(());
+    }
+
+    repository.remove_worktree(worktree).await
   }
 
   pub(crate) async fn forget(
