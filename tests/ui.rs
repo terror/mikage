@@ -161,7 +161,9 @@ fn rewind() {
       .hold(),
   );
 
-  server.until(|state| state.runs()[&run].rewound.then_some(()));
+  server.until(|state| {
+    state.runs().get(&run).filter(|run| run.rewound).map(|_| ())
+  });
 
   let tree = server.release(app, held);
 
