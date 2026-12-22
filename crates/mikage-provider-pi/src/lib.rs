@@ -45,6 +45,7 @@ use {
     path::Path,
     pin::Pin,
     process::Stdio,
+    str::FromStr,
     sync::{
       Arc, Mutex,
       atomic::{AtomicU64, Ordering},

@@ -185,16 +185,7 @@ impl Pi {
     prompt: String,
   ) -> Result<String> {
     if let Some(model) = model {
-      let (provider, id) = model
-        .split_once('/')
-        .context(error::ModelFormat { model: &model })?;
-
-      rpc
-        .request(SetModel {
-          model_id: id.into(),
-          provider: provider.into(),
-        })
-        .await?;
+      rpc.request(model.parse::<SetModel>()?).await?;
     }
 
     rpc.request(Prompt::new(prompt, Vec::new())).await?;
