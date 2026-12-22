@@ -134,7 +134,7 @@ fn concurrent() {
       .spawn()
   });
 
-  let runs = ["baz", "qux"].map(|prompt| server.send(first, prompt));
+  let runs = ["baz", "foo"].map(|prompt| server.send(first, prompt));
 
   for (thread, send) in threads.into_iter().zip(sends) {
     let run = send.finish().trim().parse::<RunId>().unwrap();
@@ -151,7 +151,7 @@ fn concurrent() {
   server.shows(
     first,
     "foo",
-    "> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n",
+    "> baz\nbar\n[EndTurn]\n\n> foo\nbar\n[EndTurn]\n",
   );
 }
 
