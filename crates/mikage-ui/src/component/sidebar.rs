@@ -469,7 +469,7 @@ fn project_row(
 
   let project = s.model.projects().get(&id);
 
-  let name = project.map_or("", |project| project.name.as_str());
+  let name = s.project_name(id);
 
   let help = format!("New thread in {name}");
 
@@ -683,11 +683,7 @@ fn scope(s: &State, theme: &Theme) -> El {
 fn scoped_empty(s: &State, theme: &Theme, project: ProjectId) -> El {
   let p = theme.palette;
 
-  let name = s
-    .model
-    .projects()
-    .get(&project)
-    .map_or("", |project| project.name.as_str());
+  let name = s.project_name(project);
 
   let message = if s.model.threads_of(project).next().is_some() {
     format!("No active threads in {name}")
@@ -962,7 +958,7 @@ pub(crate) fn thread_row(
 
   let project = s.model.projects().get(&thread.project);
 
-  let name = project.map_or("", |project| project.name.as_str());
+  let name = s.project_name(thread.project);
 
   let open = thread.is_open();
 

@@ -47,10 +47,6 @@ pub(crate) fn archive(s: &State, theme: &Theme) -> El {
     .child(settings::heading(theme, Pane::Archive.setting()))
     .children(projects.into_iter().enumerate().map(
       |(index, (project, threads))| {
-        let found = s.model.projects().get(&project);
-
-        let name = found.map_or_else(String::new, |found| found.name.clone());
-
         col()
           .key(format!("archive-{project}"))
           .w_full()
@@ -61,9 +57,9 @@ pub(crate) fn archive(s: &State, theme: &Theme) -> El {
               .px(space::SPACE_4)
               .gap(space::SPACE_2)
               .center_y()
-              .child(sidebar::badge(theme, found))
+              .child(sidebar::badge(theme, s.model.projects().get(&project)))
               .child(
-                text(name)
+                text(s.project_name(project))
                   .font(typography::UI_STRONG)
                   .color(p.ink_secondary),
               ),

@@ -46,12 +46,6 @@ fn item(
 
   let data = &s.model.threads()[&thread];
 
-  let project = s
-    .model
-    .projects()
-    .get(&data.project)
-    .map_or_else(String::new, |project| project.name.clone());
-
   let caption = row()
     .w(CAPTION)
     .gap(space::SPACE_1_5)
@@ -63,7 +57,7 @@ fn item(
         .child(brand::mark(theme, harness, 12.0))
     }))
     .child(
-      text(project)
+      text(s.project_name(data.project))
         .font(typography::CAPTION)
         .color(p.ink_tertiary)
         .truncate_fade()

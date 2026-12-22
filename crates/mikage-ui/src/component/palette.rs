@@ -208,7 +208,7 @@ fn item(
 
       let project = s.model.projects().get(&thread.project);
 
-      let name = project.map_or("", |project| project.name.as_str());
+      let name = s.project_name(thread.project);
 
       let word = match status {
         Status::Idle if thread.harness.is_none() => "New",
