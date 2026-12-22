@@ -62,6 +62,12 @@ fn errors() {
   assert_eq!(server.thread(&["list"]), "");
 
   case(&server, &["crash"], "error: run failed: session ended\n");
+
+  case(
+    &server,
+    &["fail"],
+    "error: run failed: agent returned error for `session/prompt`: foo\n",
+  );
 }
 
 #[test]

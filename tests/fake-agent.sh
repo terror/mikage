@@ -178,6 +178,10 @@ start() {
       permission
       finish end_turn
       ;;
+    fail)
+      send "{\"jsonrpc\":\"2.0\",\"id\":$prompt,\"error\":{\"code\":-32603,\"message\":\"foo\"}}"
+      prompt=
+      ;;
     flood)
       i=0
       while [ "$i" -lt "$argument" ]; do

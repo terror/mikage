@@ -4562,7 +4562,13 @@ impl Orchestrator {
               (),
               Commit::new().events(Self::due(state, id, due).map(
                 |automation| {
-                  Self::skipped(id, automation, due, now, error.to_string())
+                  Self::skipped(
+                    id,
+                    automation,
+                    due,
+                    now,
+                    ErrorChain(&error).to_string(),
+                  )
                 },
               )),
             ))

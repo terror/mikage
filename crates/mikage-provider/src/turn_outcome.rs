@@ -19,6 +19,12 @@ impl TurnOutcome {
     }
   }
 
+  pub fn failed(error: &dyn std::error::Error) -> Self {
+    Self::Failed {
+      message: ErrorChain(error).to_string(),
+    }
+  }
+
   pub fn session_ended() -> Self {
     Self::Failed {
       message: "session ended".into(),

@@ -37,9 +37,7 @@ impl Pump {
       Ok(answer) => TurnOutcome::Completed {
         stop_reason: answer.stop_reason.normalize(),
       },
-      Err(error) => TurnOutcome::Failed {
-        message: error.to_string(),
-      },
+      Err(error) => TurnOutcome::failed(&error),
     };
 
     self.end_turn(run, outcome);
@@ -288,12 +286,7 @@ impl Pump {
     let attachments = match Content::read_all(&attachments, self.images) {
       Ok(attachments) => attachments,
       Err(error) => {
-        self.end_turn(
-          run,
-          TurnOutcome::Failed {
-            message: ErrorChain(&error).to_string(),
-          },
-        );
+        self.end_turn(run, TurnOutcome::failed(&error));
         return;
       }
     };
