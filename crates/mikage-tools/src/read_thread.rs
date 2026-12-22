@@ -87,12 +87,11 @@ impl ReadThread {
           text
         };
 
-        let prompt = take(&run.prompt);
-
-        let messages = run
+        let mut messages = run
           .transcript
           .items()
           .iter()
+          .rev()
           .filter_map(|item| match item {
             Item::Message { text } => Some(take(text)),
             Item::Plan { .. }
@@ -100,7 +99,11 @@ impl ReadThread {
             | Item::ToolCall { .. } => None,
           })
           .filter(|text| !text.is_empty())
-          .collect();
+          .collect::<Vec<String>>();
+
+        messages.reverse();
+
+        let prompt = take(&run.prompt);
 
         Turn {
           messages,
@@ -252,9 +255,12 @@ mod tests {
       Event::RunCompleted {
         id: run,
         stop_reason: StopReason::EndTurn,
-        transcript: vec![Item::Message {
-          text: "quxquux".into(),
-        }]
+        transcript: vec![
+          Item::Message { text: "bob".into() },
+          Item::Message {
+            text: "quxquux".into(),
+          },
+        ]
         .into(),
       },
       Event::TaskEnded {
@@ -283,12 +289,12 @@ mod tests {
     };
 
     assert_eq!(
-      read(task.to_string(), 6, &caller).unwrap(),
+      read(task.to_string(), 8, &caller).unwrap(),
       (
         Output {
           runs: vec![Turn {
-            messages: vec!["qux".into()],
-            prompt: "baz".into(),
+            messages: vec!["b".into(), "quxquux".into()],
+            prompt: String::new(),
             run_id: run.to_string(),
             status: "completed".into(),
           }],
