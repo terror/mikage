@@ -420,13 +420,10 @@ mod tests {
 
   #[tokio::test]
   async fn commands() {
-    let dir = TempDir::new().unwrap();
+    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
 
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
-
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::Commands {
+    exchange
+      .expect([ProviderEvent::Commands {
         commands: vec![
           SlashCommand {
             description: "bar".into(),
@@ -439,8 +436,10 @@ mod tests {
             name: "baz".into(),
           },
         ],
-      },
-    );
+      }])
+      .await;
+
+    exchange.close([]).await;
   }
 
   #[tokio::test]
@@ -667,142 +666,109 @@ mod tests {
 
   #[tokio::test]
   async fn steer_command() {
-    let dir = TempDir::new().unwrap();
+    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
 
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+    exchange.commands(&["foo", "baz"]).await;
 
-    opened.events.recv().await.unwrap();
+    let run = exchange.prompt("/foo");
 
-    let (run, next) = (RunId::generate(), RunId::generate());
-
-    opened
-      .session
-      .start_turn(TurnInput::new(run, "/foo"))
-      .unwrap();
-
-    opened
+    exchange
       .session
       .configure(Pi::MODEL.into(), "bar/baz".into())
       .await
       .unwrap();
 
-    opened
+    let next = RunId::generate();
+
+    exchange
       .session
       .steer(run, TurnInput::new(next, "foo"))
       .unwrap();
 
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::TurnEnded {
-        outcome: TurnOutcome::ended(),
-        run,
-      },
-    );
+    exchange
+      .expect([Exchange::ended(run, TurnOutcome::ended())])
+      .await;
 
-    opened
+    exchange
       .session
       .start_turn(TurnInput::new(next, "foo"))
       .unwrap();
 
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::ItemDelta {
-        event: AgentEvent::MessageChunk { text: "bar".into() },
-        run: next,
-      },
-    );
+    exchange
+      .expect([
+        Exchange::says(next, "bar"),
+        Exchange::ended(next, TurnOutcome::ended()),
+      ])
+      .await;
 
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::TurnEnded {
-        outcome: TurnOutcome::ended(),
-        run: next,
-      },
-    );
+    exchange.close([]).await;
   }
 
   #[tokio::test]
   async fn steer_cancelled() {
-    let dir = TempDir::new().unwrap();
+    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
 
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+    exchange.commands(&["foo", "baz"]).await;
 
-    opened.events.recv().await.unwrap();
+    let run = exchange.prompt("wait");
 
-    let (run, held, cancelled) =
-      (RunId::generate(), RunId::generate(), RunId::generate());
+    exchange.expect([Exchange::says(run, "wait")]).await;
 
-    opened
+    exchange
       .session
-      .start_turn(TurnInput::new(run, "wait"))
+      .steer(run, TurnInput::new(RunId::generate(), "hold"))
       .unwrap();
 
-    opened.events.recv().await.unwrap();
+    let cancelled = RunId::generate();
 
-    opened
-      .session
-      .steer(run, TurnInput::new(held, "hold"))
-      .unwrap();
-
-    opened
+    exchange
       .session
       .steer(run, TurnInput::new(cancelled, "foo"))
       .unwrap();
 
-    opened.session.interrupt(cancelled).unwrap();
+    exchange.session.interrupt(cancelled).unwrap();
 
-    opened
+    exchange
       .session
       .configure(Pi::MODEL.into(), "bar/baz".into())
       .await
       .unwrap();
 
-    opened.session.interrupt(run).unwrap();
+    exchange.session.interrupt(run).unwrap();
 
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::TurnEnded {
-        outcome: TurnOutcome::cancelled(),
-        run,
-      },
-    );
+    exchange
+      .expect([Exchange::ended(run, TurnOutcome::cancelled())])
+      .await;
+
+    exchange.close([]).await;
   }
 
   #[tokio::test]
   async fn steer_asks() {
-    async fn steer(opened: &mut Opened, run: RunId, next: RunId) -> ApprovalId {
-      opened
-        .session
-        .start_turn(TurnInput::new(run, "wait"))
-        .unwrap();
+    async fn steer(exchange: &mut Exchange) -> (RunId, RunId, ApprovalId) {
+      let run = exchange.prompt("wait");
 
-      opened.events.recv().await.unwrap();
+      exchange.expect([Exchange::says(run, "wait")]).await;
 
-      opened
+      let next = RunId::generate();
+
+      exchange
         .session
         .steer(run, TurnInput::new(next, "ask"))
         .unwrap();
 
-      let ProviderEvent::RequestOpened { request, .. } =
-        opened.events.recv().await.unwrap()
-      else {
-        panic!("expected a request");
-      };
+      let (request, _) = exchange.asks(run).await;
 
-      request
+      (run, next, request)
     }
 
-    let dir = TempDir::new().unwrap();
+    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
 
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+    exchange.commands(&["foo", "baz"]).await;
 
-    opened.events.recv().await.unwrap();
+    let (run, next, request) = steer(&mut exchange).await;
 
-    let (run, next) = (RunId::generate(), RunId::generate());
-
-    let request = steer(&mut opened, run, next).await;
-
-    opened
+    exchange
       .session
       .respond(
         request,
@@ -813,81 +779,52 @@ mod tests {
       .await
       .unwrap();
 
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::TurnSteered {
-        next,
-        outcome: TurnOutcome::ended(),
-        run,
-      },
-    );
+    exchange
+      .expect([
+        ProviderEvent::TurnSteered {
+          next,
+          outcome: TurnOutcome::ended(),
+          run,
+        },
+        Exchange::says(next, "bar"),
+        Exchange::ended(next, TurnOutcome::ended()),
+      ])
+      .await;
 
-    opened.events.recv().await.unwrap();
+    let (run, _, _) = steer(&mut exchange).await;
 
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::TurnEnded {
-        outcome: TurnOutcome::ended(),
-        run: next,
-      },
-    );
-
-    let run = RunId::generate();
-
-    steer(&mut opened, run, RunId::generate()).await;
-
-    opened.session.close().await;
-
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::TurnEnded {
-        outcome: TurnOutcome::session_ended(),
-        run,
-      },
-    );
+    exchange
+      .close([Exchange::ended(run, TurnOutcome::session_ended())])
+      .await;
   }
 
   #[tokio::test]
   async fn stop_reason() {
-    async fn case(opened: &mut Opened, text: &str, outcome: TurnOutcome) {
-      let run = RunId::generate();
+    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
 
-      opened
-        .session
-        .start_turn(TurnInput::new(run, text))
-        .unwrap();
+    exchange.commands(&["foo", "baz"]).await;
 
-      assert_eq!(
-        opened.events.recv().await.unwrap(),
-        ProviderEvent::TurnEnded { outcome, run },
-      );
+    for (text, outcome) in [
+      (
+        "error",
+        TurnOutcome::Failed {
+          message: "bar".into(),
+        },
+      ),
+      (
+        "length",
+        TurnOutcome::Completed {
+          stop_reason: StopReason::MaxTokens,
+        },
+      ),
+      ("retry", TurnOutcome::ended()),
+    ] {
+      let run = exchange.prompt(text);
+
+      exchange.expect([Exchange::ended(run, outcome)]).await;
     }
 
-    let dir = TempDir::new().unwrap();
-
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
-
-    opened.events.recv().await.unwrap();
-
-    case(
-      &mut opened,
-      "error",
-      TurnOutcome::Failed {
-        message: "bar".into(),
-      },
-    )
-    .await;
-
-    case(
-      &mut opened,
-      "length",
-      TurnOutcome::Completed {
-        stop_reason: StopReason::MaxTokens,
-      },
-    )
-    .await;
-
-    case(&mut opened, "retry", TurnOutcome::ended()).await;
+    exchange.close([]).await;
   }
 
   #[tokio::test]
@@ -919,41 +856,37 @@ mod tests {
 
   #[tokio::test]
   async fn usage() {
-    let dir = TempDir::new().unwrap();
+    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
 
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+    exchange.commands(&["foo", "baz"]).await;
 
-    opened.events.recv().await.unwrap();
+    let run = exchange.prompt("usage");
 
-    let run = RunId::generate();
-
-    opened
-      .session
-      .start_turn(TurnInput::new(run, "usage"))
-      .unwrap();
-
-    opened.events.recv().await.unwrap();
-
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::Used {
-        run,
-        usage: Usage {
-          context: None,
-          cost: Some(Cost {
-            amount: 0.5,
-            currency: "USD".into(),
-          }),
-          model: Some("foo".into()),
-          tokens: Tokens {
-            cache_read: 8,
-            cache_write: 16,
-            input: 2,
-            output: 4,
-            reasoning: 1,
+    exchange
+      .expect([
+        Exchange::says(run, "bar"),
+        ProviderEvent::Used {
+          run,
+          usage: Usage {
+            context: None,
+            cost: Some(Cost {
+              amount: 0.5,
+              currency: "USD".into(),
+            }),
+            model: Some("foo".into()),
+            tokens: Tokens {
+              cache_read: 8,
+              cache_write: 16,
+              input: 2,
+              output: 4,
+              reasoning: 1,
+            },
           },
         },
-      },
-    );
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange.close([]).await;
   }
 }
