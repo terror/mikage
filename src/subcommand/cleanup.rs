@@ -25,17 +25,7 @@ impl Cleanup {
         return Ok(());
       }
 
-      match remote.subscription.next().await {
-        Feed::Disconnected | Feed::Mismatch(_) => {
-          return error::ConnectionClosed.fail();
-        }
-        Feed::Connected(_)
-        | Feed::Notification(Notification::Tail(_) | Notification::Update(_)) =>
-          {}
-        Feed::Notification(Notification::Event(record)) => {
-          remote.state.apply(&record.event)?;
-        }
-      }
+      remote.next().await?;
     }
   }
 }

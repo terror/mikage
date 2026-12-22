@@ -56,6 +56,24 @@ impl Remote {
     })
   }
 
+  pub(crate) async fn next(&mut self) -> Result<Record> {
+    loop {
+      match self.subscription.next().await {
+        Feed::Disconnected | Feed::Mismatch(_) => {
+          return error::ConnectionClosed.fail();
+        }
+        Feed::Connected(_)
+        | Feed::Notification(Notification::Tail(_) | Notification::Update(_)) =>
+          {}
+        Feed::Notification(Notification::Event(record)) => {
+          self.state.apply(&record.event)?;
+
+          return Ok(record);
+        }
+      }
+    }
+  }
+
   pub(crate) fn owns(&self, thread: ThreadId, session: SessionId) -> bool {
     self
       .state
@@ -99,22 +117,12 @@ impl Remote {
     let mut started = false;
 
     loop {
-      match self.subscription.next().await {
-        Feed::Disconnected | Feed::Mismatch(_) => {
-          return error::ConnectionClosed.fail();
-        }
-        Feed::Connected(_)
-        | Feed::Notification(Notification::Tail(_) | Notification::Update(_)) =>
-          {}
-        Feed::Notification(Notification::Event(record)) => {
-          self.state.apply(&record.event)?;
+      let record = self.next().await?;
 
-          started |= matches!(
-            record.event,
-            Event::WorktreeCommitting { thread, .. } if thread == id
-          );
-        }
-      }
+      started |= matches!(
+        record.event,
+        Event::WorktreeCommitting { thread, .. } if thread == id
+      );
 
       if !started {
         continue;
