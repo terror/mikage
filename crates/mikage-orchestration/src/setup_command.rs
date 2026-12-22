@@ -11,13 +11,19 @@ impl SetupCommand {
     worktree: &Utf8Path,
     root: &Utf8Path,
   ) -> Result {
-    let output = process::Command::new("sh")
-      .arg("-c")
-      .arg(&self.0)
-      .current_dir(worktree)
-      .env("MIKAGE_ROOT", root)
-      .env("MIKAGE_WORKTREE", worktree)
-      .output_shared()
+    let process = Process::spawn(
+      process::Command::new("sh")
+        .arg("-c")
+        .arg(&self.0)
+        .current_dir(worktree)
+        .env("MIKAGE_ROOT", root)
+        .env("MIKAGE_WORKTREE", worktree),
+      Stdio::piped(),
+    )
+    .context(error::SetupSpawn { command: &self.0 })?;
+
+    let output = process
+      .output(&[])
       .await
       .context(error::SetupSpawn { command: &self.0 })?;
 
@@ -57,6 +63,11 @@ mod tests {
       .unwrap();
 
     assert_eq!(std::fs::read_to_string(path.join("foo")).unwrap(), "/bar\n");
+
+    SetupCommand("sleep 60 &".into())
+      .run(path, "/bar".into())
+      .await
+      .unwrap();
 
     assert_eq!(
       SetupCommand("echo baz; exit 3".into())

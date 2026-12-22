@@ -3291,7 +3291,8 @@ Behaviour:
 - If the new worktree contains `mikage.toml` with `setup = ["COMMAND", ...]`,
   each command runs in order with `sh -c` in the worktree, with stdin closed and
   `MIKAGE_ROOT` (the project root) and `MIKAGE_WORKTREE` set. Each records
-  `worktree-setup {command}` first.
+  `worktree-setup {command}` first. Processes a command leaves running are
+  ended when it exits.
 - A failing command stops setup and marks the worktree `failed` with ``setup
   command `COMMAND` failed with exit status: N`` followed by the last 20 lines
   of its output. Setup failures are not retried.
