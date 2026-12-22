@@ -14,6 +14,7 @@ impl PiSession {
     rpc: Arc<Rpc>,
     records: mpsc::UnboundedReceiver<Record>,
     events: mpsc::UnboundedSender<ProviderEvent>,
+    history: Option<String>,
     mode: PiMode,
   ) -> Self {
     let (steers, steered) = mpsc::unbounded_channel();
@@ -27,6 +28,7 @@ impl PiSession {
         current: None,
         dialogs: dialogs.clone(),
         events,
+        history,
         interrupted: None,
         last: TurnOutcome::ended(),
         records,

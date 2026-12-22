@@ -264,7 +264,11 @@ impl Acp {
       ..
     } = self.connect(&request.harness, log).await?;
 
-    let instructions = request.mcp.as_ref().map(|mcp| mcp.instructions.clone());
+    let instructions = request
+      .mcp
+      .as_ref()
+      .filter(|_| request.harness.instructions == Instructions::Prompt)
+      .map(|mcp| mcp.instructions.clone());
 
     let servers = request
       .mcp
@@ -307,7 +311,11 @@ impl Acp {
 
     agent.inbox.skip_history();
 
-    let resumed = loaded.is_some();
+    let preamble = if loaded.is_some() {
+      Vec::new()
+    } else {
+      instructions.into_iter().chain(request.history).collect()
+    };
 
     let (resume, options, modes) = if let Some(loaded) = loaded {
       loaded
@@ -344,16 +352,13 @@ impl Acp {
       events: receiver,
       native: resume.native.clone(),
       options,
-      resumed,
       session: Box::new(AcpSession::spawn(
         agent,
         capabilities,
         events,
         resume,
-        instructions.filter(|_| {
-          !resumed && request.harness.instructions == Instructions::Prompt
-        }),
         modes,
+        preamble,
         unprompted,
       )),
     })
@@ -536,6 +541,7 @@ mod tests {
     OpenSession {
       cwd: Utf8PathBuf::try_from(dir.path().to_path_buf()).unwrap(),
       harness,
+      history: None,
       log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
       mcp: None,
       resume: None,
@@ -551,7 +557,7 @@ mod tests {
       open(
         &dir,
         initialize(
-          r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
+          r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}}}"#,
         ),
       ),
     )
@@ -748,6 +754,7 @@ mod tests {
             instructions,
             ..initialize(r#"{"protocolVersion":1}"#)
           },
+          history: None,
           log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
           mcp: Some(Mcp {
             bridge: "/foo".into(),
@@ -901,6 +908,7 @@ mod tests {
       .open(OpenSession {
         cwd: "/".into(),
         harness: fake("FAKE_AGENT_ERROR", r#"{"code":-32000,"message":"foo"}"#),
+        history: None,
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
         mcp: None,
         resume: None,
@@ -1060,6 +1068,7 @@ mod tests {
       .open(OpenSession {
         cwd: "/".into(),
         harness: initialize(r#"{"protocolVersion":0}"#),
+        history: None,
         log: Utf8PathBuf::try_from(dir.path().join("log")).unwrap(),
         mcp: None,
         resume: None,

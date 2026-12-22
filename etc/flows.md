@@ -1854,9 +1854,9 @@ Coverage:
 **`run.handoff`** Carry context into a session that could not resume.
 
 Behaviour: when a thread starts a new session that did not resume the agent's
-previous one, the first turn is prefixed with `This conversation continues from
-an earlier session that could not be resumed. The conversation so far:` followed
-by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run
+previous one, the first prompt that reaches the agent is prefixed with `This
+conversation continues from an earlier session that could not be resumed. The
+conversation so far:` followed by `User: PROMPT` and `Assistant: MESSAGES` for every completed or failed run
 of the thread's conversation (a fork's inherited runs first, `thread.fork`)
 that is not rewound (`thread.rewind`), and `Continue from here.`. A thread with
 no finished runs gets no prefix.
@@ -1872,8 +1872,9 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::rewind` (rewound runs left
   out)
 - `crates/mikage-orchestration/src/orchestrator.rs::fork` (inherited runs)
-- `crates/mikage-provider-acp/src/acp.rs::conformance` (handoff text reaches the
-  agent)
+- `crates/mikage-provider-acp/src/acp.rs::conformance` and
+  `crates/mikage-provider-pi/src/pi.rs::conformance` (handoff text reaches the
+  agent once, also after a prompt whose attachment is missing)
 
 **`run.checkpoint`** Snapshot the worktree when a run starts and ends.
 

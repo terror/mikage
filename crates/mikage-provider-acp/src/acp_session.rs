@@ -29,8 +29,8 @@ impl AcpSession {
     capabilities: Capabilities,
     events: mpsc::UnboundedSender<ProviderEvent>,
     Resume { cost, native }: Resume,
-    instructions: Option<String>,
     modes: Option<v1::SessionModeState>,
+    preamble: Vec<String>,
     unprompted: bool,
   ) -> Self {
     let acp = v1::SessionId::new(native);
@@ -53,12 +53,12 @@ impl AcpSession {
         cost: None,
         events,
         images,
-        instructions,
         interrupted: None,
         modes: modes.clone(),
         notices: Vec::new(),
         pending: None,
         permissions: permissions.clone(),
+        preamble,
         unprompted,
         woken: None,
       }
@@ -210,7 +210,7 @@ mod tests {
         native: "foo".into(),
       },
       None,
-      None,
+      Vec::new(),
       false,
     );
 

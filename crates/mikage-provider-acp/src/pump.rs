@@ -9,12 +9,12 @@ pub(crate) struct Pump {
   pub(crate) cost: Option<Cost>,
   pub(crate) events: mpsc::UnboundedSender<ProviderEvent>,
   pub(crate) images: bool,
-  pub(crate) instructions: Option<String>,
   pub(crate) interrupted: Option<RunId>,
   pub(crate) modes: Modes,
   pub(crate) notices: Vec<String>,
   pub(crate) pending: Option<(RunId, PromptFuture)>,
   pub(crate) permissions: Permissions,
+  pub(crate) preamble: Vec<String>,
   pub(crate) unprompted: bool,
   pub(crate) woken: Option<RunId>,
 }
@@ -287,7 +287,6 @@ impl Pump {
   fn turn(&mut self, turn: TurnInput) {
     let TurnInput {
       attachments,
-      handoff,
       run,
       text,
     } = turn;
@@ -316,11 +315,8 @@ impl Pump {
 
     let request = v1::PromptRequest::new(
       self.acp.clone(),
-      self
-        .instructions
-        .take()
+      mem::take(&mut self.preamble)
         .into_iter()
-        .chain(handoff)
         .chain([text])
         .map(|text| v1::ContentBlock::Text(v1::TextContent::new(text)))
         .chain(attachments.into_iter().map(AcpSession::block))

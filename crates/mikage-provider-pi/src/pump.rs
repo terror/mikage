@@ -6,6 +6,7 @@ pub(crate) struct Pump {
   pub(crate) current: Option<RunId>,
   pub(crate) dialogs: Dialogs,
   pub(crate) events: mpsc::UnboundedSender<ProviderEvent>,
+  pub(crate) history: Option<String>,
   pub(crate) interrupted: Option<RunId>,
   pub(crate) last: TurnOutcome,
   pub(crate) records: mpsc::UnboundedReceiver<Record>,
@@ -349,7 +350,6 @@ impl Pump {
   fn turn(&mut self, turn: TurnInput) {
     let TurnInput {
       attachments,
-      handoff,
       run,
       text,
     } = turn;
@@ -373,8 +373,8 @@ impl Pump {
         }
       };
 
-    let message = match handoff {
-      Some(handoff) => format!("{handoff}\n\n{text}"),
+    let message = match self.history.take() {
+      Some(history) => format!("{history}\n\n{text}"),
       None => text,
     };
 
