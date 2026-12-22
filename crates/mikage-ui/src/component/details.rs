@@ -146,29 +146,22 @@ fn commit(s: &State, theme: &Theme, thread: &Thread) -> Vec<El> {
   };
 
   let field = message.map(|message| {
-    row()
-      .w_full()
-      .h(32.0)
-      .px(space::SPACE_2_5)
-      .center_y()
-      .radius(radius::MD)
-      .fill(p.fill_hover)
-      .focus_within_ring(0.5, -0.5, p.focus)
-      .child(
-        text_input(message, typography::UI)
-          .key("commit-message")
-          .label("Commit message")
-          .placeholder("Leave empty to auto-generate", p.ink_tertiary)
-          .color(p.ink)
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0)
-          .on_edit_opt(|s: &mut State| match &mut s.popover {
-            Some(Popover::Commit { message, .. }) => Some(message),
-            Some(Popover::Permissions | Popover::Picker(_)) | None => None,
-          })
-          .on_submit(|s: &mut State, _| s.submit_commit()),
-      )
+    field::field(theme).w_full().child(
+      text_input(message, typography::UI)
+        .single_line()
+        .key("commit-message")
+        .label("Commit message")
+        .placeholder("Leave empty to auto-generate", p.ink_tertiary)
+        .color(p.ink)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .on_edit_opt(|s: &mut State| match &mut s.popover {
+          Some(Popover::Commit { message, .. }) => Some(message),
+          Some(Popover::Permissions | Popover::Picker(_)) | None => None,
+        })
+        .on_submit(|s: &mut State, _| s.submit_commit()),
+    )
   });
 
   let failure = match &thread.commit {

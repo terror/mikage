@@ -2,7 +2,7 @@ use super::*;
 
 const INPUT: f32 = 280.0;
 
-const NAME: f32 = 160.0;
+const NAME: f32 = 176.0;
 
 fn add(theme: &Theme, key: String, label: &'static str) -> El {
   Button::new(key, label)
@@ -343,25 +343,18 @@ pub(crate) fn input(
 ) -> El {
   let p = theme.palette;
 
-  row()
-    .w(INPUT)
-    .h(32.0)
-    .px(space::SPACE_2_5)
-    .center_y()
-    .radius(radius::MD)
-    .fill(p.fill_hover)
-    .focus_within_ring(0.5, -0.5, p.focus)
-    .child(
-      text_input(edit, typography::UI)
-        .key(key)
-        .label(label.to_owned())
-        .placeholder(placeholder.to_owned(), p.ink_tertiary)
-        .color(p.ink)
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .on_edit(lens),
-    )
+  field::field(theme).w(INPUT).child(
+    text_input(edit, typography::UI)
+      .single_line()
+      .key(key)
+      .label(label.to_owned())
+      .placeholder(placeholder.to_owned(), p.ink_tertiary)
+      .color(p.ink)
+      .grow(1.0)
+      .shrink()
+      .min_w(0.0)
+      .on_edit(lens),
+  )
 }
 
 pub(crate) fn lens<L>(lens: L) -> L
@@ -530,29 +523,19 @@ where
     let value = if variable.secret {
       let lens = lens.clone();
 
-      row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .h(32.0)
-        .px(space::SPACE_2_5)
-        .center_y()
-        .radius(radius::MD)
-        .fill(p.fill_hover)
-        .focus_within_ring(0.5, -0.5, p.focus)
-        .child(
-          secret_input(&variable.hidden, typography::UI)
-            .key(format!("{prefix}/variable-{index}/secret"))
-            .label("Secret value")
-            .placeholder("Stored on the server".to_owned(), p.ink_tertiary)
-            .color(p.ink)
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .on_secret_edit(move |s: &mut State| {
-              &mut lens(s).variable(index).hidden
-            }),
-        )
+      field::field(theme).grow(1.0).shrink().min_w(0.0).child(
+        secret_input(&variable.hidden, typography::UI)
+          .key(format!("{prefix}/variable-{index}/secret"))
+          .label("Secret value")
+          .placeholder("Stored on the server".to_owned(), p.ink_tertiary)
+          .color(p.ink)
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .on_secret_edit(move |s: &mut State| {
+            &mut lens(s).variable(index).hidden
+          }),
+      )
     } else {
       let lens = lens.clone();
 
@@ -566,6 +549,7 @@ where
       )
       .grow(1.0)
       .shrink()
+      .min_w(0.0)
     };
 
     let secret = {
