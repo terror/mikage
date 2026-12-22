@@ -383,7 +383,9 @@ mod tests {
   use {
     super::*,
     mikage_protocol::Exposure,
-    mikage_provider::{DriverKind, Instructions, ProviderEvent, Versions},
+    mikage_provider::{
+      DriverKind, Exchange, Instructions, ProviderEvent, Versions,
+    },
     tempfile::TempDir,
   };
 
@@ -890,46 +892,29 @@ mod tests {
 
   #[tokio::test]
   async fn unprompted() {
-    let dir = TempDir::new().unwrap();
+    let mut exchange = Exchange::open(&Pi, fake("foo")).await;
 
-    let mut opened = Pi.open(open(&dir, "foo")).await.unwrap();
+    exchange.commands(&["foo", "baz"]).await;
 
-    opened.events.recv().await.unwrap();
+    let run = exchange.prompt("wake");
 
-    let run = RunId::generate();
+    exchange
+      .expect([
+        Exchange::says(run, "bar"),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
 
-    opened
-      .session
-      .start_turn(TurnInput::new(run, "wake"))
-      .unwrap();
+    let run = exchange.wakes(None).await;
 
-    opened.events.recv().await.unwrap();
+    exchange
+      .expect([
+        Exchange::says(run, "woken"),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
 
-    opened.events.recv().await.unwrap();
-
-    let ProviderEvent::TurnStarted { notice: None, run } =
-      opened.events.recv().await.unwrap()
-    else {
-      panic!("expected a turn");
-    };
-
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::ItemDelta {
-        event: AgentEvent::MessageChunk {
-          text: "woken".into(),
-        },
-        run,
-      },
-    );
-
-    assert_eq!(
-      opened.events.recv().await.unwrap(),
-      ProviderEvent::TurnEnded {
-        outcome: TurnOutcome::ended(),
-        run,
-      },
-    );
+    exchange.close([]).await;
   }
 
   #[tokio::test]

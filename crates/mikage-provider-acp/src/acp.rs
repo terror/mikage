@@ -460,7 +460,7 @@ mod tests {
     super::*,
     camino::Utf8PathBuf,
     mikage_protocol::Exposure,
-    mikage_provider::{DriverKind, Versions},
+    mikage_provider::{DriverKind, Exchange, Versions},
     tempfile::TempDir,
   };
 
@@ -784,56 +784,34 @@ mod tests {
 
   #[tokio::test]
   async fn interrupt() {
-    let dir = TempDir::new().unwrap();
+    let mut exchange =
+      Exchange::open(&Acp, initialize(r#"{"protocolVersion":1}"#)).await;
 
-    let Opened {
-      mut events,
-      session,
-      ..
-    } = Acp
-      .open(open(&dir, initialize(r#"{"protocolVersion":1}"#)))
-      .await
-      .unwrap();
+    let run = exchange.prompt("ask");
 
-    let run = RunId::generate();
+    exchange.expect([Exchange::says(run, "ask")]).await;
 
-    session.start_turn(TurnInput::new(run, "ask")).unwrap();
+    let (request, _) = exchange.asks(run).await;
 
-    events.recv().await.unwrap();
+    exchange.session.interrupt(run).unwrap();
 
-    let ProviderEvent::RequestOpened { request, .. } =
-      events.recv().await.unwrap()
-    else {
-      panic!("expected a request");
-    };
+    exchange
+      .expect([Exchange::ended(run, TurnOutcome::cancelled())])
+      .await;
 
-    session.interrupt(run).unwrap();
+    exchange.refuses(request).await;
 
-    let ended = |run| ProviderEvent::TurnEnded {
-      outcome: TurnOutcome::cancelled(),
-      run,
-    };
+    let run = exchange.prompt("late");
 
-    assert_eq!(events.recv().await.unwrap(), ended(run));
+    exchange.expect([Exchange::says(run, "late")]).await;
 
-    assert_eq!(
-      session
-        .respond(request, ApprovalResponse::Declined)
-        .await
-        .unwrap_err()
-        .to_string(),
-      format!("request `{request}` is not open"),
-    );
+    exchange.session.interrupt(run).unwrap();
 
-    let run = RunId::generate();
+    exchange
+      .expect([Exchange::ended(run, TurnOutcome::cancelled())])
+      .await;
 
-    session.start_turn(TurnInput::new(run, "late")).unwrap();
-
-    events.recv().await.unwrap();
-
-    session.interrupt(run).unwrap();
-
-    assert_eq!(events.recv().await.unwrap(), ended(run));
+    exchange.close([]).await;
   }
 
   #[tokio::test]

@@ -32,7 +32,7 @@ use {
 use self::{process_group::ProcessGroup, waiting::Waiting};
 
 #[cfg(feature = "conformance")]
-pub use self::conformance::conformance;
+pub use self::{conformance::conformance, exchange::Exchange};
 
 pub use self::{
   ask::Ask, command_line::command_line, content::Content, controls::Controls,
@@ -56,6 +56,8 @@ mod controls;
 mod driver;
 mod driver_kind;
 pub mod error;
+#[cfg(feature = "conformance")]
+mod exchange;
 mod generation;
 mod harness;
 mod instructions;
