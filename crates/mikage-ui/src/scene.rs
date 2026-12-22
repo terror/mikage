@@ -331,6 +331,7 @@ struct Turn<'a> {
   prompt: &'a str,
   session: SessionId,
   started: i64,
+  usage: Option<Usage>,
 }
 
 impl<'a> Turn<'a> {
@@ -366,6 +367,7 @@ impl<'a> Turn<'a> {
       prompt,
       session,
       started,
+      usage: None,
     }
   }
 
@@ -400,6 +402,17 @@ impl<'a> Turn<'a> {
       },
     ] {
       apply(s, &event);
+    }
+
+    if let Some(usage) = self.usage {
+      apply(
+        s,
+        &Event::UsageRecorded {
+          at: Timestamp::from(started),
+          run: id,
+          usage,
+        },
+      );
     }
 
     s.timings.insert(
@@ -459,6 +472,21 @@ impl<'a> Turn<'a> {
     }
 
     id
+  }
+
+  fn used(self, context: ContextWindow, cost: f64, tokens: Tokens) -> Self {
+    Self {
+      usage: Some(Usage {
+        context: Some(context),
+        cost: Some(Cost {
+          amount: cost,
+          currency: "USD".into(),
+        }),
+        model: None,
+        tokens,
+      }),
+      ..self
+    }
   }
 }
 
@@ -996,16 +1024,6 @@ pub(crate) fn slash(s: &mut State) {
   demo(s);
 
   let thread = titled(s, "Write release notes");
-
-  let session = session(s, thread);
-
-  apply(
-    s,
-    &Event::SessionCommands {
-      commands: demo::script::commands(),
-      id: session,
-    },
-  );
 
   s.select(Selection::Thread(thread));
 
@@ -2827,7 +2845,29 @@ fn populate(s: &mut State) -> Demo {
         message("Drafted NOTES.md with 12 changes grouped by crate."),
       ],
     )
+    .used(
+      ContextWindow {
+        size: 200_000,
+        used: 164_000,
+      },
+      1.84,
+      Tokens {
+        cache_read: 148_200,
+        cache_write: 12_400,
+        input: 1_300,
+        output: 2_100,
+        reasoning: 0,
+      },
+    )
     .play(s, now);
+
+  apply(
+    s,
+    &Event::SessionCommands {
+      commands: demo::script::commands(),
+      id: notes_session,
+    },
+  );
 
   let bench_run = Turn::new(
     bench_session,
@@ -2931,6 +2971,20 @@ fn populate(s: &mut State) -> Demo {
          launches.",
       ),
     ],
+  )
+  .used(
+    ContextWindow {
+      size: 200_000,
+      used: 68_000,
+    },
+    0.42,
+    Tokens {
+      cache_read: 57_600,
+      cache_write: 6_900,
+      input: 1_100,
+      output: 2_400,
+      reasoning: 0,
+    },
   )
   .play(s, now);
 

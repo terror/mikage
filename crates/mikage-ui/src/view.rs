@@ -772,6 +772,65 @@ mod tests {
   };
 
   #[test]
+  fn context() {
+    let mut app = TestApp::scene(scene::slash);
+
+    let (x, y) = app.runtime.find("context").unwrap();
+
+    app.press("composer").tap(x, y).absent("context-card");
+
+    app.types(Key::Text("w".into()), Mods::default());
+
+    assert_eq!(app.state().composed().text.text, "/rew");
+
+    app.runtime.pointer_move(x, y);
+
+    app.update(|s, tx| {
+      s.poll(tx.clock() + 1.0, tx);
+    });
+
+    app.requests([Request::Command(Command::Machine)]);
+
+    assert_eq!(
+      app.texts("context-card"),
+      [
+        "Context",
+        "82%",
+        "Used",
+        "164K",
+        " tokens",
+        "Left",
+        "36K",
+        " tokens",
+        "Window",
+        "200K",
+        " tokens",
+        "Last turn",
+        "Input",
+        "13.7K",
+        " tokens",
+        "Cached",
+        "148K",
+        " tokens",
+        "Output",
+        "2.1K",
+        " tokens",
+        "Thread cost",
+        "$1.84",
+        "Send /compact to free up space.",
+      ],
+    );
+
+    app.runtime.pointer_move(0.0, 0.0);
+
+    app.frame().absent("context-card");
+
+    app
+      .update(|s, _| s.select(Selection::None))
+      .absent("context");
+  }
+
+  #[test]
   fn hero_project_menu() {
     let scratch = ProjectId::generate();
 

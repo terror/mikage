@@ -1730,6 +1730,8 @@ impl State {
       state_error::ThreadRunning { id: thread },
     }
 
+    self.contexts.remove(&thread);
+
     self.runs.rewind(thread, run);
 
     for session in self.sessions.values_mut() {
@@ -1797,6 +1799,18 @@ impl State {
     }
 
     Ok(())
+  }
+
+  pub fn thread_usage(
+    &self,
+    thread: ThreadId,
+  ) -> impl DoubleEndedIterator<Item = &UsageEntry> {
+    self.usage.iter().filter(move |entry| {
+      self
+        .sessions
+        .get(&entry.session)
+        .is_some_and(|session| session.thread == thread)
+    })
   }
 
   fn thread_viewed(

@@ -98,6 +98,7 @@ use {
     slot::Slot,
     snooze_choice::SnoozeChoice,
     source::Source,
+    spent::Spent,
     split::Split,
     spot::Spot,
     state::State,
@@ -150,6 +151,7 @@ use {
   rune_kit::{
     FindBar, Kit, Markdown, MarkdownStyle, PaletteFocus, PaletteSeed,
     diff::{DiffLook, DiffMode, DiffState, DiffView, FileStatus, FoldRow},
+    headless::{TooltipEffect, TooltipEvent, TooltipState},
     markdown::{self, Case, CodeFrame},
     search::Fold,
     syntax::{Syntax, SyntaxTheme},
@@ -160,7 +162,7 @@ use {
     cell::RefCell,
     cmp::{Ordering, Reverse},
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
-    f32::consts::FRAC_PI_2,
+    f32::consts::{FRAC_PI_2, TAU},
     fmt::{self, Display, Formatter},
     iter::{self, Peekable},
     mem,
@@ -308,6 +310,7 @@ mod snooze_choice;
 #[cfg(not(target_arch = "wasm32"))]
 mod socket;
 mod source;
+mod spent;
 mod split;
 mod spot;
 mod state;

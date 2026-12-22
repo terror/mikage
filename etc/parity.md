@@ -34,17 +34,17 @@ Summary
 | [Transcript](#transcript) | 24 | 30 | 23 | 0 | 5 | 82 |
 | [Providers](#providers) | 9 | 44 | 29 | 4 | 1 | 87 |
 | [Git](#git) | 10 | 41 | 148 | 1 | 4 | 204 |
-| [Panels](#panels) | 29 | 46 | 121 | 0 | 1 | 197 |
+| [Panels](#panels) | 29 | 46 | 120 | 1 | 1 | 197 |
 | [Settings](#settings) | 3 | 27 | 82 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 115 | 266 | 519 | 25 | 35 | 960 |
+| **Total** | 115 | 266 | 518 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 68 | 171 | 139 | 9 | 3 | 390 |
-| common | 35 | 85 | 259 | 7 | 10 | 396 |
+| common | 35 | 85 | 258 | 8 | 10 | 396 |
 | niche | 11 | 8 | 125 | 8 | 22 | 174 |
 
 Navigation
@@ -521,7 +521,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 - `partial` **Manual and automatic compaction** (common). `/compact` works where the agent advertises it as an ACP command (claude-code; `--scene slash`); auto-compaction is the agent's own. No compaction timeline item with tokens before and after, no Claude threshold setting.
 - `missing` **Idle compaction (Claude)** (common). None.
 - `missing` **Background compaction (Labs)** (niche). None.
-- `partial` **Context window meter** (common). Each ACP turn's last `usage_update` is the thread's context window (`run.usage`, `run.quota`), which nothing shows. Missing: a meter in the composer, the auto-compaction tick and Pi's context (it reports none per message).
+- `partial` **Context window meter** (common). Each ACP turn's last `usage_update` is the thread's context window (`run.usage`, `run.quota`), shown by a ring between the model and permission buttons that turns yellow at 80% and red at 90%, with the tokens used and left, the last turn and the thread's cost in a card on hover or focus (component/context.rs, flow `app.composer.context`). Missing: updates during a turn, the auto-compaction tick and Pi's context (it reports none per message).
 
 ### Usage and rate limits
 
@@ -840,7 +840,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Lineage and Side chats sections** (common). child threads nest in the sidebar (crates/mikage-ui/src/state.rs `lineage`; flow `task.delegate`) but the card has no lineage section; no side chats.
 - `partial` **Agent tasks block** (niche). the agent's plan renders inline in the transcript ("Plan · 1 of 3 done", crates/mikage-ui/src/component/plan.rs), not in the card.
 - `missing` **Usage limits block** (common). Thread details show the machine's CPU, memory and disk instead (`app.details`, design README §18); limits are on the Usage page.
-- `missing` **Context window block** (common). The thread's context window is recorded (`State::context`) but not shown.
+- `different` **Context window block** (common). The thread's context window is a ring in the composer, beside the model, instead of a row in the details (flow `app.composer.context`).
 - `missing` **Machine load block** (common). no host telemetry.
 - `missing` **Host pressure indicator and grading** (common). no host telemetry.
 - `missing` **Composer usage-limits banner** (niche). no usage data.

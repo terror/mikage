@@ -1,5 +1,7 @@
 use super::*;
 
+const ICON: f32 = 36.0;
+
 const WIDTH: f32 = 264.0;
 
 fn menu(
@@ -131,6 +133,8 @@ pub(crate) fn permissions(
   let trigger = row()
     .key("permissions")
     .h(28.0)
+    .min_w(ICON)
+    .shrink()
     .px(space::SPACE_2)
     .gap(space::SPACE_1_5)
     .center_y()
@@ -152,13 +156,15 @@ pub(crate) fn permissions(
         .font(font)
         .color(ink)
         .truncate_fade()
-        .max_w(160.0),
+        .max_w(160.0)
+        .min_w(0.0)
+        .shrink(),
     )
     .on_press(move |s: &mut State| {
       s.popover = (!open).then_some(Popover::Permissions);
     });
 
-  let container = el().child(trigger);
+  let container = el().min_w(ICON).shrink().child(trigger);
 
   if !open {
     return Some(container);
