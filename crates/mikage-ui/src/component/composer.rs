@@ -354,47 +354,41 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
         }
       };
 
-      row()
-        .key(format!("slash-{index}"))
-        .w_full()
-        .h(30.0)
-        .px(space::SPACE_2)
-        .gap(space::SPACE_2)
-        .center_y()
-        .radius(radius::MD)
-        .fill(if index == chosen {
-          p.fill_selected
-        } else {
-          Color::TRANSPARENT
-        })
-        .hover_fill(if index == chosen {
-          p.fill_selected
-        } else {
-          p.fill_hover
-        })
-        .children(glyph)
-        .child(
-          text(name)
-            .font(typography::LABEL)
-            .color(p.ink)
-            .truncate_fade()
-            .max_w(240.0)
-            .shrink(),
-        )
-        .child(
-          text(detail.clone())
-            .font(typography::CAPTION)
-            .color(p.ink_secondary)
-            .truncate_fade()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .help(detail),
-        )
-        .on_press(move |s: &mut State, tx: &mut Tx| {
-          s.complete(index);
-          tx.focus("composer", false);
-        })
+      selectable::selectable(
+        row()
+          .key(format!("slash-{index}"))
+          .w_full()
+          .h(30.0)
+          .px(space::SPACE_2)
+          .gap(space::SPACE_2)
+          .center_y()
+          .radius(radius::MD),
+        p,
+        index == chosen,
+      )
+      .children(glyph)
+      .child(
+        text(name)
+          .font(typography::LABEL)
+          .color(p.ink)
+          .truncate_fade()
+          .max_w(240.0)
+          .shrink(),
+      )
+      .child(
+        text(detail.clone())
+          .font(typography::CAPTION)
+          .color(p.ink_secondary)
+          .truncate_fade()
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .help(detail),
+      )
+      .on_press(move |s: &mut State, tx: &mut Tx| {
+        s.complete(index);
+        tx.focus("composer", false);
+      })
     },
   );
 

@@ -121,38 +121,32 @@ fn compact_row(
   });
 
   interact(
-    row()
-      .key(format!("thread-{id}"))
-      .w_full()
-      .h(36.0)
-      .pl(if chip {
-        space::SPACE_2_5
-      } else {
-        space::SPACE_2_5 + ICON + space::SPACE_2_5
-      })
-      .pr(space::SPACE_2_5)
-      .gap(space::SPACE_2_5)
-      .center_y()
-      .radius(radius::SM)
-      .fill(if selected {
-        p.fill_selected
-      } else {
-        Color::TRANSPARENT
-      })
-      .hover_fill(if selected {
-        p.fill_selected
-      } else {
-        p.fill_hover
-      })
-      .press_fill(p.fill_press)
-      .hover_group()
-      .children(leading)
-      .child(title.grow(1.0).shrink().min_w(0.0))
-      .child(if open {
-        swap(trailing, actions(theme, id, thread))
-      } else {
-        swap(trailing, unsettle(theme, id))
-      }),
+    selectable::selectable(
+      row()
+        .key(format!("thread-{id}"))
+        .w_full()
+        .h(36.0)
+        .pl(if chip {
+          space::SPACE_2_5
+        } else {
+          space::SPACE_2_5 + ICON + space::SPACE_2_5
+        })
+        .pr(space::SPACE_2_5)
+        .gap(space::SPACE_2_5)
+        .center_y()
+        .radius(radius::SM),
+      p,
+      selected,
+    )
+    .press_fill(p.fill_press)
+    .hover_group()
+    .children(leading)
+    .child(title.grow(1.0).shrink().min_w(0.0))
+    .child(if open {
+      swap(trailing, actions(theme, id, thread))
+    } else {
+      swap(trailing, unsettle(theme, id))
+    }),
     id,
   )
 }
@@ -390,43 +384,37 @@ fn nav_row(
 ) -> El {
   let p = theme.palette;
 
-  row()
-    .key(key)
-    .w_full()
-    .h(32.0)
-    .px(space::SPACE_2)
-    .gap(space::SPACE_2)
-    .center_y()
-    .radius(radius::SM)
-    .fill(if selected {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if selected {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .press_fill(p.fill_press)
-    .label(label)
-    .help(help)
-    .child(icon(glyph, 16.0).color(if selected {
-      p.ink_strong
-    } else {
-      p.ink_secondary
-    }))
-    .child(
-      text(label)
-        .font(if selected {
-          typography::UI_STRONG
-        } else {
-          typography::UI
-        })
-        .color(if selected { p.ink_strong } else { p.ink })
-        .grow(1.0),
-    )
-    .children(trailing)
+  selectable::selectable(
+    row()
+      .key(key)
+      .w_full()
+      .h(32.0)
+      .px(space::SPACE_2)
+      .gap(space::SPACE_2)
+      .center_y()
+      .radius(radius::SM),
+    p,
+    selected,
+  )
+  .press_fill(p.fill_press)
+  .label(label)
+  .help(help)
+  .child(icon(glyph, 16.0).color(if selected {
+    p.ink_strong
+  } else {
+    p.ink_secondary
+  }))
+  .child(
+    text(label)
+      .font(if selected {
+        typography::UI_STRONG
+      } else {
+        typography::UI
+      })
+      .color(if selected { p.ink_strong } else { p.ink })
+      .grow(1.0),
+  )
+  .children(trailing)
 }
 
 fn project_menu(s: &State, id: ProjectId, press: PointerPress, tx: &mut Tx) {
@@ -995,79 +983,73 @@ pub(crate) fn thread_row(
   };
 
   interact(
-    col()
-      .key(format!("{prefix}-{id}"))
-      .w_full()
-      .pt(space::SPACE_2_5)
-      .pb(space::SPACE_2)
-      .pl(space::SPACE_2_5 + INDENT * f32::from(depth))
-      .pr(space::SPACE_2_5)
-      .gap(space::SPACE_1)
-      .radius(radius::SM)
-      .fill(if selected {
-        p.fill_selected
-      } else {
-        Color::TRANSPARENT
-      })
-      .hover_fill(if selected {
-        p.fill_selected
-      } else {
-        p.fill_hover
-      })
-      .press_fill(p.fill_press)
-      .hover_group()
-      .child(
-        row()
-          .w_full()
-          .h(16.0)
-          .gap(space::SPACE_2)
-          .center_y()
-          .child(badge(theme, project))
-          .children(pin)
-          .child(
-            text(name.to_owned())
-              .font(typography::CAPTION)
-              .color(p.ink_secondary)
-              .truncate()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
-          )
-          .child(if open {
-            swap(meta, actions(theme, id, thread))
-          } else {
-            swap(meta, unsettle(theme, id))
-          }),
-      )
-      .child(title.w_full())
-      .child(
-        row()
-          .w_full()
-          .h(16.0)
-          .gap(space::SPACE_1_5)
-          .center_y()
-          .child(
-            el()
-              .size(14.0, 14.0)
-              .center()
-              .child(status_glyph::status_glyph(theme, status)),
-          )
-          .child(
-            text(word)
-              .font(typography::CAPTION)
-              .color(p.ink_secondary)
-              .truncate()
-              .grow(1.0)
-              .shrink()
-              .min_w(0.0),
-          )
-          .children(
-            thread
-              .harness
-              .as_ref()
-              .map(|harness| brand::mark(theme, harness, 12.0)),
-          ),
-      ),
+    selectable::selectable(
+      col()
+        .key(format!("{prefix}-{id}"))
+        .w_full()
+        .pt(space::SPACE_2_5)
+        .pb(space::SPACE_2)
+        .pl(space::SPACE_2_5 + INDENT * f32::from(depth))
+        .pr(space::SPACE_2_5)
+        .gap(space::SPACE_1)
+        .radius(radius::SM),
+      p,
+      selected,
+    )
+    .press_fill(p.fill_press)
+    .hover_group()
+    .child(
+      row()
+        .w_full()
+        .h(16.0)
+        .gap(space::SPACE_2)
+        .center_y()
+        .child(badge(theme, project))
+        .children(pin)
+        .child(
+          text(name.to_owned())
+            .font(typography::CAPTION)
+            .color(p.ink_secondary)
+            .truncate()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0),
+        )
+        .child(if open {
+          swap(meta, actions(theme, id, thread))
+        } else {
+          swap(meta, unsettle(theme, id))
+        }),
+    )
+    .child(title.w_full())
+    .child(
+      row()
+        .w_full()
+        .h(16.0)
+        .gap(space::SPACE_1_5)
+        .center_y()
+        .child(
+          el()
+            .size(14.0, 14.0)
+            .center()
+            .child(status_glyph::status_glyph(theme, status)),
+        )
+        .child(
+          text(word)
+            .font(typography::CAPTION)
+            .color(p.ink_secondary)
+            .truncate()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0),
+        )
+        .children(
+          thread
+            .harness
+            .as_ref()
+            .map(|harness| brand::mark(theme, harness, 12.0)),
+        ),
+    ),
     id,
   )
 }

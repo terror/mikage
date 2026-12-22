@@ -13,11 +13,6 @@ const INSET: f32 = 40.0;
 
 const MAX_WIDTH: f32 = 1280.0;
 
-const MONTHS: [&str; 12] = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
-  "Dec",
-];
-
 const NUMBERS: TextStyle = typography::UI.features("'tnum' 1");
 
 const OVERVIEW: f32 = 288.0;
@@ -194,17 +189,13 @@ fn bucket_label(start: i64, period: Period, offset: i32) -> String {
   let local = LocalTime::at_offset(start, offset);
 
   if period.hourly() {
-    let hour = local.hour % 12;
+    let (hour, meridiem) = clock::twelve_hour(local.hour);
 
-    format!(
-      "{} {}",
-      if hour == 0 { 12 } else { hour },
-      if local.hour < 12 { "AM" } else { "PM" },
-    )
+    format!("{hour} {meridiem}")
   } else {
     format!(
       "{} {}",
-      MONTHS[(local.month as usize).saturating_sub(1)],
+      &clock::MONTHS[(local.month as usize).saturating_sub(1)][..3],
       local.day
     )
   }
@@ -841,29 +832,23 @@ fn segment(
 ) -> El {
   let p = theme.palette;
 
-  let segment = el()
-    .key(key)
-    .h(24.0)
-    .px(space::SPACE_2)
-    .center()
-    .radius(radius::SM)
-    .fill(if chosen {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if chosen {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .press_fill(p.fill_press)
-    .label(name)
-    .child(text(name).font(typography::UI).color(if chosen {
-      p.ink
-    } else {
-      p.ink_secondary
-    }));
+  let segment = selectable::selectable(
+    el()
+      .key(key)
+      .h(24.0)
+      .px(space::SPACE_2)
+      .center()
+      .radius(radius::SM),
+    p,
+    chosen,
+  )
+  .press_fill(p.fill_press)
+  .label(name)
+  .child(text(name).font(typography::UI).color(if chosen {
+    p.ink
+  } else {
+    p.ink_secondary
+  }));
 
   match keys {
     Some(keys) => {

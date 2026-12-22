@@ -1,15 +1,5 @@
 use super::*;
 
-const DAYS: [&str; 7] = [
-  "Sundays",
-  "Mondays",
-  "Tuesdays",
-  "Wednesdays",
-  "Thursdays",
-  "Fridays",
-  "Saturdays",
-];
-
 const WIDTH: f32 = 720.0;
 
 pub(crate) fn automations(s: &State, theme: &Theme) -> El {
@@ -60,17 +50,6 @@ pub(crate) fn automations(s: &State, theme: &Theme) -> El {
     .min_h(0.0)
 }
 
-fn clock(hour: u32, minute: u32) -> String {
-  let meridiem = if hour < 12 { "AM" } else { "PM" };
-
-  let hour = match hour % 12 {
-    0 => 12,
-    hour => hour,
-  };
-
-  format!("{hour}:{minute:02} {meridiem}")
-}
-
 fn cron(expression: &str) -> String {
   let number = |field: &str| field.parse::<u32>().ok();
 
@@ -80,7 +59,7 @@ fn cron(expression: &str) -> String {
     }
     [minute, hour, "*", "*", day] => {
       number(minute).zip(number(hour)).and_then(|(minute, hour)| {
-        let clock = clock(hour, minute);
+        let clock = clock::clock(hour, minute);
 
         match *day {
           "*" => Some(format!("Daily at {clock}")),
@@ -102,11 +81,11 @@ fn days(field: &str) -> Option<String> {
     .collect::<Option<Vec<usize>>>()?;
 
   match days.as_slice() {
-    [day] => Some(DAYS[day % 7].into()),
+    [day] => Some(format!("{}s", clock::WEEKDAYS[day % 7])),
     days => Some(
       days
         .iter()
-        .map(|day| &DAYS[day % 7][..3])
+        .map(|day| &clock::WEEKDAYS[day % 7][..3])
         .collect::<Vec<&str>>()
         .join(", "),
     ),
@@ -230,28 +209,26 @@ fn filters(s: &State, theme: &Theme) -> El {
     .children(AutomationFilter::ALL.map(|filter| {
       let selected = s.automation_filter == filter;
 
-      let (font, ink, fill) = if selected {
-        (typography::UI_STRONG, p.ink, p.fill_selected)
+      let (font, ink) = if selected {
+        (typography::UI_STRONG, p.ink)
       } else {
-        (typography::UI, p.ink_secondary, Color::TRANSPARENT)
+        (typography::UI, p.ink_secondary)
       };
 
-      el()
-        .key(format!("automation-filter-{}", filter.key()))
-        .h(28.0)
-        .px(space::SPACE_3)
-        .center()
-        .radius(radius::FULL)
-        .fill(fill)
-        .hover_fill(if selected {
-          p.fill_selected
-        } else {
-          p.fill_hover
-        })
-        .press_fill(p.fill_press)
-        .label(filter.name())
-        .child(text(filter.name()).font(font).color(ink))
-        .on_press(move |s: &mut State| s.automation_filter = filter)
+      selectable::selectable(
+        el()
+          .key(format!("automation-filter-{}", filter.key()))
+          .h(28.0)
+          .px(space::SPACE_3)
+          .center()
+          .radius(radius::FULL),
+        p,
+        selected,
+      )
+      .press_fill(p.fill_press)
+      .label(filter.name())
+      .child(text(filter.name()).font(font).color(ink))
+      .on_press(move |s: &mut State| s.automation_filter = filter)
     }))
 }
 

@@ -268,62 +268,56 @@ fn item(
   }
   .map(|_| icon(&glyph::CHEVRON, 14.0).color(p.ink_tertiary));
 
-  row()
-    .key(format!("palette-{index}"))
-    .w_full()
-    .h(row_height(palette.page, entry))
-    .px(space::SPACE_2)
-    .gap(space::SPACE_2_5)
-    .center_y()
-    .radius(radius::MD)
-    .fill(if chosen {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if chosen {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .children(
-      leading.map(|leading| el().size(16.0, 16.0).center().child(leading)),
-    )
-    .child(
-      col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .gap(space::SPACE_0_5)
-        .child(
-          row()
-            .w_full()
-            .gap(space::SPACE_1_5)
-            .center_y()
-            .child(
-              text(title)
-                .font(typography::BODY)
-                .color(p.ink)
-                .truncate_fade()
-                .shrink()
-                .min_w(0.0),
-            )
-            .children(inline.map(|inline| {
-              text(inline)
-                .font(typography::CAPTION)
-                .color(p.ink_tertiary)
-                .truncate_fade()
-                .flex_basis(0.0)
-                .grow(1.0)
-                .min_w(0.0)
-            })),
-        )
-        .children(detail),
-    )
-    .children(trailing)
-    .children((!keys.is_empty()).then(|| keycap::keycap(theme, &keys)))
-    .children(chevron)
-    .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry, tx))
+  selectable::selectable(
+    row()
+      .key(format!("palette-{index}"))
+      .w_full()
+      .h(row_height(palette.page, entry))
+      .px(space::SPACE_2)
+      .gap(space::SPACE_2_5)
+      .center_y()
+      .radius(radius::MD),
+    p,
+    chosen,
+  )
+  .children(
+    leading.map(|leading| el().size(16.0, 16.0).center().child(leading)),
+  )
+  .child(
+    col()
+      .grow(1.0)
+      .shrink()
+      .min_w(0.0)
+      .gap(space::SPACE_0_5)
+      .child(
+        row()
+          .w_full()
+          .gap(space::SPACE_1_5)
+          .center_y()
+          .child(
+            text(title)
+              .font(typography::BODY)
+              .color(p.ink)
+              .truncate_fade()
+              .shrink()
+              .min_w(0.0),
+          )
+          .children(inline.map(|inline| {
+            text(inline)
+              .font(typography::CAPTION)
+              .color(p.ink_tertiary)
+              .truncate_fade()
+              .flex_basis(0.0)
+              .grow(1.0)
+              .min_w(0.0)
+          })),
+      )
+      .children(detail),
+  )
+  .children(trailing)
+  .children((!keys.is_empty()).then(|| keycap::keycap(theme, &keys)))
+  .children(chevron)
+  .on_press(move |s: &mut State, tx: &mut Tx| s.choose(entry, tx))
 }
 
 pub(crate) fn palette(

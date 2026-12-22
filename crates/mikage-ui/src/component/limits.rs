@@ -99,13 +99,9 @@ pub(crate) fn help(label: &str, limit: Limit, meter: &QuotaMeter) -> String {
   if let (Some(resets), Some(resets_in)) = (meter.resets, limit.resets_in()) {
     let local = LocalTime::at(i64::from(resets));
 
-    let hour = local.hour % 12;
-
     lines.push(format!(
-      "Resets {}:{:02} {} · in {resets_in}",
-      if hour == 0 { 12 } else { hour },
-      local.minute,
-      if local.hour < 12 { "AM" } else { "PM" },
+      "Resets {} · in {resets_in}",
+      clock::clock(local.hour, local.minute),
     ));
   }
 

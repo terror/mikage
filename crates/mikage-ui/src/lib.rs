@@ -22,7 +22,7 @@ use {
     component::{
       activity::Activity, automations, banner, block::Block, button::Button,
       button_size::ButtonSize, button_variant::ButtonVariant, call::Call,
-      change::Change, composer, count::Count, detail::Detail, details,
+      change::Change, clock, composer, count::Count, detail::Detail, details,
       elapsed::Elapsed, empty_state, finder, header, inbox, inspector,
       jobs::Jobs, layout::Layout, list::List, loading, palette, part::Part,
       permission::Permission, send_state::SendState, settings, sidebar,

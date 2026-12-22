@@ -8,32 +8,8 @@ pub(crate) struct Stamp {
 }
 
 impl Stamp {
-  const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ];
-
   fn clock(self) -> String {
-    let LocalTime { hour, minute, .. } = self.then;
-
-    let meridiem = if hour < 12 { "AM" } else { "PM" };
-
-    let hour = match hour % 12 {
-      0 => 12,
-      hour => hour,
-    };
-
-    format!("{hour}:{minute:02} {meridiem}")
+    clock::clock(self.then.hour, self.then.minute)
   }
 
   fn day(time: LocalTime) -> i64 {
@@ -63,7 +39,7 @@ impl Stamp {
       _ => "th",
     };
 
-    let month = Self::MONTHS[usize::try_from(month - 1).unwrap_or_default()];
+    let month = clock::MONTHS[usize::try_from(month - 1).unwrap_or_default()];
 
     format!("{}, {day}{suffix} {month} {year}", self.clock())
   }

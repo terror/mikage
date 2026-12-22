@@ -259,40 +259,34 @@ fn list(s: &State, theme: &Theme, picker: &Picker) -> El {
 
         let target = value.value.clone();
 
-        row()
-          .key(format!("model-{harness}-{}", value.value))
-          .w_full()
-          .h(ROW)
-          .px(space::SPACE_2)
-          .gap(space::SPACE_2)
-          .center_y()
-          .radius(radius::XS)
-          .fill(if index == highlighted {
-            p.fill_selected
-          } else {
-            Color::TRANSPARENT
-          })
-          .hover_fill(if index == highlighted {
-            p.fill_selected
-          } else {
-            p.fill_hover
-          })
-          .hover_group()
-          .child(brand::mark(theme, &harness, 16.0))
-          .child(
-            text(value.name.clone())
-              .font(typography::BODY)
-              .color(p.ink)
-              .truncate_fade()
-              .shrink()
-              .min_w(0.0),
-          )
-          .children(selected.then(|| icon(&glyph::CHECK, 14.0).color(p.ink)))
-          .child(el().grow(1.0))
-          .child(star)
-          .on_press(move |s: &mut State| {
-            s.choose_model(harness.clone(), id.clone(), target.clone());
-          })
+        selectable::selectable(
+          row()
+            .key(format!("model-{harness}-{}", value.value))
+            .w_full()
+            .h(ROW)
+            .px(space::SPACE_2)
+            .gap(space::SPACE_2)
+            .center_y()
+            .radius(radius::XS),
+          p,
+          index == highlighted,
+        )
+        .hover_group()
+        .child(brand::mark(theme, &harness, 16.0))
+        .child(
+          text(value.name.clone())
+            .font(typography::BODY)
+            .color(p.ink)
+            .truncate_fade()
+            .shrink()
+            .min_w(0.0),
+        )
+        .children(selected.then(|| icon(&glyph::CHECK, 14.0).color(p.ink)))
+        .child(el().grow(1.0))
+        .child(star)
+        .on_press(move |s: &mut State| {
+          s.choose_model(harness.clone(), id.clone(), target.clone());
+        })
       });
 
   let favorites = picker.favorites();

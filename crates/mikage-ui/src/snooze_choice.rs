@@ -10,17 +10,13 @@ pub(crate) struct SnoozeChoice {
 impl SnoozeChoice {
   const DAY: i64 = 86_400;
 
-  const WEEKDAYS: [&str; 7] = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-  ];
-
   pub(crate) fn all(now: i64, offset: i32) -> Vec<Self> {
+    let clock = |ms: i64| {
+      let local = LocalTime::at_offset(ms, offset);
+
+      clock::clock(local.hour, local.minute)
+    };
+
     let offset = i64::from(offset);
 
     let local = now.div_euclid(1000) + offset;
@@ -31,27 +27,12 @@ impl SnoozeChoice {
 
     let day = |ms: i64| (ms.div_euclid(1000) + offset).div_euclid(Self::DAY);
 
-    let clock = |ms: i64| {
-      let seconds = (ms.div_euclid(1000) + offset).rem_euclid(Self::DAY);
-
-      let (hour, minute) = (seconds / 3600, seconds % 3600 / 60);
-
-      let meridiem = if hour < 12 { "AM" } else { "PM" };
-
-      let hour = match hour % 12 {
-        0 => 12,
-        hour => hour,
-      };
-
-      format!("{hour}:{minute:02} {meridiem}")
-    };
-
     let dated = |ms: i64| {
       if day(ms) == day(now) {
         clock(ms)
       } else {
         let weekday = usize::try_from((day(ms) + 4).rem_euclid(7)).unwrap_or(0);
-        format!("{} {}", &Self::WEEKDAYS[weekday][..3], clock(ms))
+        format!("{} {}", &clock::WEEKDAYS[weekday][..3], clock(ms))
       }
     };
 
@@ -84,7 +65,7 @@ impl SnoozeChoice {
         0 => "This evening".to_owned(),
         1 => "Tomorrow".to_owned(),
         _ if monday => "Next week".to_owned(),
-        _ => Self::WEEKDAYS
+        _ => clock::WEEKDAYS
           [usize::try_from((weekday + days).rem_euclid(7)).unwrap_or(0)]
         .to_owned(),
       };

@@ -68,47 +68,41 @@ fn card(s: &State, theme: &Theme, info: &HarnessInfo, selected: bool) -> El {
 
   let select = harness.clone();
 
-  row()
-    .key(format!("provider-{harness}"))
-    .w_full()
-    .px(space::SPACE_4)
-    .py(space::SPACE_3)
-    .gap(space::SPACE_3)
-    .center_y()
-    .fill(if selected {
-      p.fill_selected
-    } else {
-      Color::TRANSPARENT
-    })
-    .hover_fill(if selected {
-      p.fill_selected
-    } else {
-      p.fill_hover
-    })
-    .on_press(move |s: &mut State| s.select_provider(select.clone()))
-    .child(brand::mark(
-      theme,
-      info.base.as_ref().unwrap_or(harness),
-      20.0,
-    ))
-    .child(
-      col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .gap(space::SPACE_1)
-        .child(title)
-        .child(
-          text(line.clone())
-            .key(format!("provider-{harness}/status"))
-            .font(typography::CAPTION)
-            .color(p.ink_secondary)
-            .w_full()
-            .truncate_fade()
-            .help(line),
-        ),
-    )
-    .child(toggle)
+  selectable::selectable(
+    row()
+      .key(format!("provider-{harness}"))
+      .w_full()
+      .px(space::SPACE_4)
+      .py(space::SPACE_3)
+      .gap(space::SPACE_3)
+      .center_y(),
+    p,
+    selected,
+  )
+  .on_press(move |s: &mut State| s.select_provider(select.clone()))
+  .child(brand::mark(
+    theme,
+    info.base.as_ref().unwrap_or(harness),
+    20.0,
+  ))
+  .child(
+    col()
+      .grow(1.0)
+      .shrink()
+      .min_w(0.0)
+      .gap(space::SPACE_1)
+      .child(title)
+      .child(
+        text(line.clone())
+          .key(format!("provider-{harness}/status"))
+          .font(typography::CAPTION)
+          .color(p.ink_secondary)
+          .w_full()
+          .truncate_fade()
+          .help(line),
+      ),
+  )
+  .child(toggle)
 }
 
 pub(crate) fn providers(s: &State, theme: &Theme) -> El {
