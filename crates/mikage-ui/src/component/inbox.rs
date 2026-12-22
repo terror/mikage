@@ -10,18 +10,6 @@ const TIME: f32 = 56.0;
 
 const WIDTH: f32 = 880.0;
 
-fn ago(elapsed: i64) -> String {
-  let minutes = elapsed / 60_000;
-
-  if minutes < 1 {
-    "now".into()
-  } else if minutes < 60 {
-    format!("{minutes}m")
-  } else {
-    format!("{}h", minutes / 60)
-  }
-}
-
 pub(crate) fn fresh(s: &State, thread: ThreadId, now: i64) -> bool {
   s.model
     .last_run(thread)
@@ -110,7 +98,7 @@ fn item(
       run
         .and_then(|(id, _)| s.timings.get(&id))
         .and_then(|timing| timing.ended)
-        .map(|ended| ago(now - ended)),
+        .map(|ended| Elapsed::between(ended, now).ago()),
     ),
   };
 

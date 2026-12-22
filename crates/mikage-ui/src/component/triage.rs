@@ -84,7 +84,7 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
     .map_or_else(String::new, |thread| line::flatten(&thread.title));
 
   let created = id.unix_ms().map_or_else(String::new, |at| {
-    format!("Created {}", Elapsed::between(at, now).ago())
+    format!("Created {}", Elapsed::between(at, now).since())
   });
 
   row()

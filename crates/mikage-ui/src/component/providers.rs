@@ -122,10 +122,7 @@ pub(crate) fn providers(s: &State, theme: &Theme) -> El {
     "Checking…".to_owned()
   } else {
     s.checked.map_or_else(String::new, |checked| {
-      match Elapsed::between(checked, now).ago().as_str() {
-        "now" => "Updated just now".to_owned(),
-        ago => format!("Updated {ago} ago"),
-      }
+      format!("Updated {}", Elapsed::between(checked, now).since())
     })
   };
 
