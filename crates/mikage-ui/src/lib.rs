@@ -50,6 +50,7 @@ use {
     ink::Ink,
     instance::Instance,
     lane::Lane,
+    layer::Layer,
     limit::Limit,
     message::Message,
     metric::Metric,
@@ -228,6 +229,7 @@ mod hyperlink;
 mod ink;
 mod instance;
 mod lane;
+mod layer;
 mod limit;
 mod logo;
 mod message;

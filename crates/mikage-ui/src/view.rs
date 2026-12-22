@@ -105,13 +105,6 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 }
 
-fn covered(s: &State) -> bool {
-  matches!(
-    s.popover,
-    Some(Popover::Commit { .. } | Popover::Permissions)
-  ) || (s.narrow && s.sheet == Visibility::Shown)
-}
-
 fn divider(
   theme: &Theme,
   key: &str,
@@ -143,13 +136,25 @@ fn divider(
 }
 
 fn escape(s: &mut State, now: i64) -> bool {
-  if s.narrow && s.sheet == Visibility::Shown {
-    s.sheet = Visibility::Hidden;
-    return true;
-  }
-
-  if s.popover.take().is_some() {
-    return true;
+  match s.front() {
+    Layer::Dialog | Layer::Modal | Layer::Palette => return false,
+    Layer::Inspector => {
+      if s.diff.maximized {
+        s.diff.maximized = false;
+      } else {
+        s.preferences.inspector = Visibility::Hidden;
+      }
+      return true;
+    }
+    Layer::Page => {}
+    Layer::Picker | Layer::Popover => {
+      s.popover = None;
+      return true;
+    }
+    Layer::Sheet => {
+      s.sheet = Visibility::Hidden;
+      return true;
+    }
   }
 
   if s.find.is_some() {
@@ -172,6 +177,19 @@ fn escape(s: &mut State, now: i64) -> bool {
   s.stop(run, now);
 
   true
+}
+
+fn modal(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+  match s.modal {
+    Some(Modal::Settings(_)) if event.key == Key::Escape => {
+      s.modal = None;
+      true
+    }
+    Some(Modal::Settings(_)) => chord(s, event, tx),
+    Some(Modal::Usage(_)) => usage::key(s, event, tx) || chord(s, event, tx),
+    Some(Modal::Viewer(_)) => component::viewer::key(s, event),
+    None => false,
+  }
 }
 
 fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -228,31 +246,20 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-  if s.dialog.is_some() {
-    return event.key == Key::Escape && s.dialog.take().is_some();
-  }
-
-  if s.palette.is_some() {
-    return if event.mods.alt || event.mods.shift {
-      chord(s, event, tx)
-    } else {
-      palette(s, event, tx)
-    };
-  }
-
-  match s.modal {
-    Some(Modal::Settings(_)) if event.key == Key::Escape => {
-      s.modal = None;
-      true
-    }
-    Some(Modal::Settings(_)) => chord(s, event, tx),
-    Some(Modal::Usage(_)) => usage::key(s, event, tx) || chord(s, event, tx),
-    Some(Modal::Viewer(_)) => component::viewer::key(s, event),
-    None => shell(s, event, tx),
+  match s.front() {
+    Layer::Dialog => event.key == Key::Escape && s.dialog.take().is_some(),
+    Layer::Modal => modal(s, event, tx),
+    Layer::Palette if event.mods.alt || event.mods.shift => chord(s, event, tx),
+    Layer::Palette => palette(s, event, tx),
+    front @ (Layer::Inspector
+    | Layer::Page
+    | Layer::Picker
+    | Layer::Popover
+    | Layer::Sheet) => shell(s, event, front, tx),
   }
 }
 
-fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   let mods = event.mods;
 
   if s.renaming.is_some() {
@@ -269,7 +276,9 @@ fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
   }
 
-  if covered(s) && !matches!(event.key, Key::Command(_) | Key::Escape) {
+  if matches!(front, Layer::Popover | Layer::Sheet)
+    && !matches!(event.key, Key::Command(_) | Key::Escape)
+  {
     return false;
   }
 
@@ -291,7 +300,7 @@ fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
   if mods.alt
     && !mods.cmd
-    && s.picker().is_none()
+    && front == Layer::Page
     && let Some(index) = tx
       .key_base()
       .or_else(|| match &event.key {
@@ -390,12 +399,12 @@ fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match (&event.key, mods.cmd) {
     (Key::Backspace, true) => {
       !typing
-        && s.picker().is_none()
+        && front == Layer::Page
         && s.respond(ApprovalOptionKind::RejectOnce)
     }
     (Key::Enter, true) => {
       !typing
-        && s.picker().is_none()
+        && front == Layer::Page
         && s.respond(ApprovalOptionKind::AllowAlways)
     }
     (Key::Enter, false) => {
@@ -403,7 +412,8 @@ fn shell(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         .approval()
         .is_some_and(|id| tx.focus_within(&format!("approval-{id}")));
 
-      (tx.focused().is_none() || focused)
+      front == Layer::Page
+        && (tx.focused().is_none() || focused)
         && s.respond(ApprovalOptionKind::AllowOnce)
     }
     (Key::End | Key::Home | Key::PageDown | Key::PageUp, false) => {
@@ -1016,6 +1026,22 @@ mod tests {
         state.sheet = Visibility::Shown;
       },
       |state| state.sheet == Visibility::Hidden,
+    );
+    case(
+      |state| {
+        state.diff.maximized = true;
+        state.modal = None;
+        state.preferences.inspector = Visibility::Shown;
+      },
+      |state| !state.diff.maximized,
+    );
+    case(
+      |state| {
+        state.modal = None;
+        state.narrow = true;
+        state.preferences.inspector = Visibility::Shown;
+      },
+      |state| state.preferences.inspector == Visibility::Hidden,
     );
   }
 
