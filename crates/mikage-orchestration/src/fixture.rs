@@ -1,4 +1,7 @@
-use {super::*, mikage_provider::TextCommand, tempfile::TempDir};
+use {
+  super::*, mikage_provider::TextCommand, std::panic::Location,
+  tempfile::TempDir,
+};
 
 pub struct Fixture {
   _dir: TempDir,
@@ -126,15 +129,32 @@ impl Fixture {
       .unwrap()
   }
 
-  pub async fn wait(&self, predicate: impl FnMut(&State) -> bool) -> State {
-    tokio::time::timeout(
-      Self::DEADLINE,
-      self.orchestrator.state().wait_for(predicate),
-    )
-    .await
-    .expect("timed out waiting for state")
-    .unwrap()
-    .clone()
+  pub(crate) async fn until(
+    &self,
+    predicate: impl FnMut(&State) -> bool,
+  ) -> Result<State, State> {
+    let mut state = self.orchestrator.state();
+
+    let reached =
+      tokio::time::timeout(Self::DEADLINE, state.wait_for(predicate))
+        .await
+        .map(|state| state.unwrap().clone());
+
+    reached.map_err(|_| self.orchestrator.state().borrow().clone())
+  }
+
+  #[track_caller]
+  pub fn wait(
+    &self,
+    predicate: impl FnMut(&State) -> bool,
+  ) -> impl Future<Output = State> {
+    let caller = Location::caller();
+
+    async move {
+      self.until(predicate).await.unwrap_or_else(|state| {
+        panic!("{caller}: timed out waiting for state, last {state:#?}")
+      })
+    }
   }
 
   pub fn with_harnesses(harnesses: Vec<Harness>) -> Self {
