@@ -769,6 +769,10 @@ fn pause() {
   for (event, paused) in [
     (Event::QueuePaused { thread: ids.thread }, true),
     (Event::QueueResumed { thread: ids.thread }, false),
+    (Event::QueuePaused { thread: ids.thread }, true),
+    (ids.thread_closed(), false),
+    (Event::ThreadReopened { id: ids.thread }, false),
+    (Event::QueueResumed { thread: ids.thread }, false),
   ] {
     state.apply(&event).unwrap();
     assert_eq!(state.threads()[&ids.thread].paused, paused);
@@ -2580,11 +2584,6 @@ fn errors() {
   assert_rejected(
     &ids.thread([Event::QueuePaused { thread }, Event::QueuePaused { thread }]),
     &format!("thread `{thread}` queue is already paused"),
-  );
-
-  assert_rejected(
-    &ids.thread([Event::QueueResumed { thread }]),
-    &format!("thread `{thread}` queue is not paused"),
   );
 
   let rewound = Event::ThreadRewound { run, thread };

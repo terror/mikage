@@ -235,6 +235,11 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` queue is not paused"))]
+  QueueNotPaused {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("failed to deserialize command receipt"))]
   ReceiptDeserialize {
     backtrace: Option<Backtrace>,

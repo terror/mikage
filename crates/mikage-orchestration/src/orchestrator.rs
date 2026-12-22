@@ -3434,14 +3434,16 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
   ) -> Result<Commit> {
-    let harness = &state
+    let current = state
       .threads()
       .get(&thread)
-      .context(error::ThreadNotFound { id: thread })?
-      .harness;
+      .context(error::ThreadNotFound { id: thread })?;
+
+    ensure!(current.paused, error::QueueNotPaused { id: thread });
 
     Ok(Commit {
-      enqueue: harness
+      enqueue: current
+        .harness
         .iter()
         .flat_map(|harness| {
           state.queue(thread).into_iter().map(|(run, _)| {
