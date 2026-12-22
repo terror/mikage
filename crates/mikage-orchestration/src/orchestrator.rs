@@ -16,7 +16,7 @@ struct Inner {
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
   sessions: Sessions,
   streams: Streams,
-  summarizing: Mutex<HashMap<RunId, Summarizing>>,
+  summaries: Summaries,
   timing: Timing,
   tools: OnceLock<Arc<dyn ToolServer>>,
   waiting: Mutex<Vec<TaskId>>,
@@ -2335,7 +2335,7 @@ impl Orchestrator {
       rewinding: Mutex::default(),
       sessions: Sessions::default(),
       streams: Streams::new(log),
-      summarizing: Mutex::default(),
+      summaries: Summaries::default(),
       timing,
       tools: OnceLock::new(),
       waiting: Mutex::default(),
@@ -2695,15 +2695,7 @@ impl Orchestrator {
       state.runs()[&id].thread
     };
 
-    if !self
-      .0
-      .summarizing
-      .lock()
-      .unwrap()
-      .entry(id)
-      .or_default()
-      .enqueue()
-    {
+    if !self.0.summaries.enqueue(id) {
       return;
     }
 
@@ -2717,14 +2709,7 @@ impl Orchestrator {
         ErrorChain(&error)
       );
 
-      self
-        .0
-        .summarizing
-        .lock()
-        .unwrap()
-        .entry(id)
-        .or_default()
-        .dequeue();
+      self.0.summaries.dequeue(id);
     }
   }
 
@@ -3846,14 +3831,7 @@ impl Orchestrator {
   }
 
   async fn summarize(&self, id: RunId) -> Result<Vec<Event>> {
-    self
-      .0
-      .summarizing
-      .lock()
-      .unwrap()
-      .entry(id)
-      .or_default()
-      .dequeue();
+    self.0.summaries.dequeue(id);
 
     let (firsts, harness, generation) = {
       let state = self.log().read();
@@ -3908,15 +3886,7 @@ impl Orchestrator {
       )
     };
 
-    if !self
-      .0
-      .summarizing
-      .lock()
-      .unwrap()
-      .entry(id)
-      .or_default()
-      .request()
-    {
+    if !self.0.summaries.request(id) {
       return Ok(Vec::new());
     }
 
