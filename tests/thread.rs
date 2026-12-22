@@ -421,7 +421,7 @@ async fn settle_kills_harness() {
   let fixture = Fixture::open(
     Acp::default(),
     vec![Harness {
-      program: Server::agent(),
+      program: Server::example("fake-agent"),
       ..Fixture::harness("foo", &[])
     }],
     Timing {

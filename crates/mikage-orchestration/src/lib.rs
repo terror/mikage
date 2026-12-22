@@ -1,7 +1,7 @@
 use {
   self::{
     clone_path::ClonePath, command_output::command_output,
-    commit_prompt::CommitPrompt, effect::Effect, git_error::GitError,
+    commit_prompt::CommitPrompt, effect::Effect, gh::Gh, git_error::GitError,
     github::GitHub, grant::Grant, handoff::Handoff, handoff_turn::HandoffTurn,
     harnesses::Harnesses, lease::Lease, live::Live, log::Log, monitor::Monitor,
     owed::Owed, project_file::ProjectFile, prompt::Prompt,
@@ -29,9 +29,9 @@ use {
     Transcript, Update, Workspace, WorktreeState,
   },
   mikage_provider::{
-    Driver, DriverKind, Generation, Harness, Instructions, Mcp, OpenSession,
-    Opened, Process, ProviderEvent, Resume, Session, SpawnExt, TurnInput,
-    TurnOutcome, Versions,
+    BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,
+    OpenSession, Opened, Process, ProviderEvent, Resume, Session, SpawnExt,
+    TurnInput, TurnOutcome, Versions,
   },
   mikage_storage::{Claim, Commit, Enqueue, Settle, Store},
   serde::{Deserialize, Serialize},
@@ -65,8 +65,9 @@ use self::gate::Gate;
 
 #[cfg(any(test, feature = "fixture"))]
 pub use self::{
-  checkout::Checkout, fixture::Fixture, prompt_builder::PromptBuilder,
-  run_handle::RunHandle, setup::Setup, thread_handle::ThreadHandle,
+  checkout::Checkout, fake_gh::FakeGh, fixture::Fixture,
+  prompt_builder::PromptBuilder, run_handle::RunHandle, setup::Setup,
+  thread_handle::ThreadHandle,
 };
 
 pub use self::{
@@ -85,11 +86,14 @@ mod effect;
 mod error;
 mod failure;
 #[cfg(any(test, feature = "fixture"))]
+mod fake_gh;
+#[cfg(any(test, feature = "fixture"))]
 mod fixture;
 #[cfg(test)]
 mod formats;
 #[cfg(test)]
 mod gate;
+mod gh;
 mod git_error;
 mod github;
 mod grant;

@@ -146,6 +146,14 @@ A `steer` of `foo`, `bar`, `baz` or `wait` is queued and read at once, with a
 `queue_update` for each, and then does what the prompt does. `hold` stays
 queued. `ask` opens a dialog and is read once it is answered.
 
+The fake `gh` is `FakeGh` in `mikage-orchestration`, built only for tests and
+with that crate's `fixture` feature. It is signed in to `github.com` only,
+answers the exact commands mikage runs, and remembers the pull request it
+created; any other command exits 1 with `` unknown command `gh COMMAND` ``.
+`Fixture` tests give it to the orchestrator in memory. `tests/fake_gh.rs` makes
+it a program, the example `fake-gh`, which `Server::new` puts on `PATH` as `gh`
+and which keeps its pull request in the file `FAKE_GH` names.
+
 ### e2e setup
 
 Verify blocks for the server and CLI assume a setup like the one `Server::new`

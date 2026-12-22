@@ -16,19 +16,6 @@ impl Server {
   const PORTS: u16 = 12000;
 
   #[track_caller]
-  pub(crate) fn agent() -> String {
-    let agent = Path::new(env!("CARGO_BIN_EXE_mikage"))
-      .with_file_name("examples/fake-agent");
-
-    assert!(
-      agent.exists(),
-      "build the fake agent first with `cargo build --example fake-agent`",
-    );
-
-    agent.into_os_string().into_string().unwrap()
-  }
-
-  #[track_caller]
   pub(crate) fn cap(&mut self, blocks: u32) {
     let mut command = Command::new("sh");
 
@@ -50,6 +37,20 @@ impl Server {
       .current_dir(&self.repository);
 
     Cli::new(command)
+  }
+
+  #[track_caller]
+  pub(crate) fn example(name: &str) -> String {
+    let example = Path::new(env!("CARGO_BIN_EXE_mikage"))
+      .with_file_name("examples")
+      .join(name);
+
+    assert!(
+      example.exists(),
+      "build it first with `cargo build --example {name}`",
+    );
+
+    example.into_os_string().into_string().unwrap()
   }
 
   #[track_caller]
@@ -140,17 +141,14 @@ impl Server {
 
     fs::create_dir(root.join("bin")).unwrap();
 
-    std::os::unix::fs::symlink(
-      Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-gh.sh"),
-      root.join("bin/gh"),
-    )
-    .unwrap();
+    std::os::unix::fs::symlink(Self::example("fake-gh"), root.join("bin/gh"))
+      .unwrap();
 
     Self::git(&repository, &["init", "-q"]);
 
     Self::git(&repository, &["commit", "-q", "--allow-empty", "-m", "foo"]);
 
-    let agent = Self::agent();
+    let agent = Self::example("fake-agent");
 
     fs::write(
       root.join("harnesses.toml"),
@@ -270,6 +268,7 @@ impl Server {
         "--mcp-address",
         "127.0.0.1:0",
       ])
+      .env("FAKE_GH", data.with_file_name("gh.json"))
       .env("MIKAGE_HARNESSES", data.with_file_name("harnesses.toml"))
       .env(
         "PATH",
