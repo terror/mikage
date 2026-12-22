@@ -1938,7 +1938,7 @@ fn worktree() {
   assert_eq!(
     state.threads()[&ids.thread].worktree_state,
     WorktreeState::Setup {
-      command: "foo".into(),
+      command: Some("foo".into()),
     },
   );
 

@@ -1673,7 +1673,14 @@ impl State {
 
     thread.state = ThreadState::Open;
 
-    thread.worktree_state = WorktreeState::Adding;
+    thread.worktree_state = match thread.worktree_state {
+      WorktreeState::Adding | WorktreeState::Ready | WorktreeState::Removed => {
+        WorktreeState::Adding
+      }
+      WorktreeState::Failed { .. } | WorktreeState::Setup { .. } => {
+        WorktreeState::Setup { command: None }
+      }
+    };
 
     Ok(())
   }
@@ -2047,7 +2054,7 @@ impl State {
     thread: ThreadId,
   ) -> Result<(), StateError> {
     self.adding_worktree(thread)?.worktree_state = WorktreeState::Setup {
-      command: command.into(),
+      command: Some(command.into()),
     };
 
     Ok(())
