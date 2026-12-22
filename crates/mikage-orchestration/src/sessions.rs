@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Default)]
-pub(crate) struct Sessions(Mutex<HashMap<SessionId, Live>>);
+pub(crate) struct Sessions(Mutex<HashMap<SessionId, Arc<dyn Session>>>);
 
 impl Sessions {
   pub(crate) fn contains(&self, id: SessionId) -> bool {
@@ -9,10 +9,10 @@ impl Sessions {
   }
 
   pub(crate) fn get(&self, id: SessionId) -> Option<Arc<dyn Session>> {
-    Some(self.0.lock().unwrap().get(&id)?.session.clone())
+    self.0.lock().unwrap().get(&id).cloned()
   }
 
-  pub(crate) fn remove(&self, id: SessionId) -> Option<Live> {
+  pub(crate) fn remove(&self, id: SessionId) -> Option<Arc<dyn Session>> {
     self.0.lock().unwrap().remove(&id)
   }
 
@@ -27,13 +27,9 @@ impl Sessions {
 
     record()?;
 
-    sessions.insert(
-      id,
-      Live {
-        session,
-        supervisor: tokio::spawn(supervise),
-      },
-    );
+    sessions.insert(id, session);
+
+    tokio::spawn(supervise);
 
     Ok(())
   }
