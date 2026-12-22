@@ -8,15 +8,18 @@ pub(crate) struct Desktop {
 
 impl Desktop {
   #[track_caller]
-  pub(crate) fn finish(self) -> Tree {
-    let (_, stderr) = self.process.output();
+  pub(crate) fn finish(mut self) -> Tree {
+    let (code, _, stderr) = self.process.end();
 
     assert_eq!(
-      stderr
-        .lines()
-        .filter(|line| !line.starts_with("rune: "))
-        .collect::<Vec<&str>>(),
-      Vec::<&str>::new(),
+      (
+        code,
+        stderr
+          .lines()
+          .filter(|line| !line.starts_with("rune: "))
+          .collect::<Vec<&str>>(),
+      ),
+      (Some(0), Vec::new()),
     );
 
     Tree::new(

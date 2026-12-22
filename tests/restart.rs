@@ -4,7 +4,7 @@ use super::*;
 fn full_disk() {
   let mut server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
   server.cap(4096);
 
@@ -14,7 +14,9 @@ fn full_disk() {
     .find_map(|_| {
       let output = server
         .cli("thread")
-        .args(["rename", &thread, &title])
+        .arg("rename")
+        .arg(&thread)
+        .arg(&title)
         .output();
       (!output.status.success())
         .then(|| String::from_utf8(output.stderr).unwrap())
@@ -39,72 +41,63 @@ fn full_disk() {
 fn orphans() {
   let mut server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let held = server.repository.with_file_name("held");
 
-  server.thread(&["send", &thread, "hang"]);
+  let mut command = Command::new("mkfifo");
 
-  let pids = server.poll(|| {
-    let show = server.thread(&["show", &thread]);
+  command.arg(&held);
 
-    show
-      .lines()
-      .find_map(|line| {
-        line.strip_prefix("hang ").map(|pids| {
-          pids.split(' ').map(str::to_owned).collect::<Vec<String>>()
-        })
-      })
-      .ok_or(show)
-  });
+  Cli::new(command).success();
 
-  assert_eq!(pids.len(), 2);
+  let mut command = Command::new("cat");
 
-  assert!(pids.iter().all(|pid| Server::running(pid)));
+  command.arg(&held);
+
+  let holders = Cli::new(command).spawn();
+
+  let thread = server.open("foo");
+
+  server.send(thread, &format!("hang {}", held.display()));
+
+  let holders = holders.line("hang");
 
   server.restart();
 
-  server.poll(|| {
-    (!pids.iter().any(|pid| Server::running(pid)))
-      .then_some(())
-      .ok_or(pids.join(" "))
-  });
+  holders.success();
 }
 
 #[test]
 fn restart() {
   let mut server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.thread(&["watch", &thread]);
+  server.wait(run, &Turn::completed("bar"));
 
   server.restart();
 
-  server.thread(&["send", &thread, "echo"]);
-
-  server.thread(&["watch", &thread]);
+  let run = server.send(thread, "echo");
 
   let instructions = mikage_tools::instructions(Exposure::Direct);
 
-  server.assert_show(
-    &thread,
-    &formatdoc! {"
-      > baz
-      bar
-      [EndTurn]
+  let echo = formatdoc! {"
+    {instructions} This conversation continues from an earlier session that could \
+    not be resumed. The conversation so far:
 
-      > echo
-      {instructions} This conversation continues from an earlier session that could \
-      not be resumed. The conversation so far:
+    User: baz
 
-      User: baz
+    Assistant: bar
 
-      Assistant: bar
+    Continue from here. echo"
+  };
 
-      Continue from here. echo
-      [EndTurn]
-    "},
+  server.wait(run, &Turn::completed(&echo));
+
+  server.shows(
+    thread,
+    &format!("> baz\nbar\n[EndTurn]\n\n> echo\n{echo}\n[EndTurn]\n"),
   );
 }
 
@@ -112,48 +105,53 @@ fn restart() {
 fn restart_mid_approval() {
   let mut server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "ask"]);
+  let run = server.send(thread, "ask");
 
-  server.show(&thread, "? bar: allow, reject");
+  server.wait(run, &Turn::running("ask").asks("bar"));
 
   server.restart();
 
-  server.assert_show(&thread, "> ask\nask\n[failed: server restarted]\n");
+  server.wait(run, &Turn::failed("ask", "server restarted"));
 
-  server.thread(&["send", &thread, "baz"]);
+  server.shows(thread, "> ask\nask\n[failed: server restarted]\n");
 
-  server.show(&thread, "> baz\nbar\n[EndTurn]");
+  let run = server.send(thread, "baz");
+
+  server.wait(run, &Turn::completed("bar"));
 }
 
 #[test]
 fn tools() {
   let mut server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  server.thread(&["send", &thread, "wait"]);
+  let wait = server.send(thread, "wait");
 
-  server.show(&thread, "> wait\nwait\n[running]");
+  server.wait(wait, &Turn::running("wait"));
 
-  server.thread(&["send", &thread, "mcp list_threads"]);
+  let mcp = server.send(thread, "mcp list_threads");
 
   server.restart();
 
-  server.assert_show(
-    &thread,
+  let threads = json!({
+    "threads": [{
+      "harness": "claude-code",
+      "last_message": "wait",
+      "status": "working",
+      "thread_id": thread,
+      "title": "foo",
+    }],
+  });
+
+  server.wait(mcp, &Turn::completed(&threads.to_string()));
+
+  server.shows(
+    thread,
     &format!(
-      "> wait\nwait\n[failed: server restarted]\n\n> mcp list_threads\n{}\n[EndTurn]\n",
-      json!({
-        "threads": [{
-          "harness": "claude-code",
-          "last_message": "wait",
-          "status": "working",
-          "thread_id": thread,
-          "title": "foo",
-        }],
-      }),
+      "> wait\nwait\n[failed: server restarted]\n\n> mcp list_threads\n{threads}\n[EndTurn]\n",
     ),
   );
 }
@@ -162,15 +160,16 @@ fn tools() {
 fn watch() {
   let mut server = Server::new();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  let run = server.thread(&["send", &thread, "wait"]).trim().to_owned();
+  let run = server.send(thread, "wait");
 
-  server.show(&thread, "> wait\nwait\n[running]");
+  server.wait(run, &Turn::running("wait"));
 
   let watch = server
     .cli("thread")
-    .args(["watch", "--json", &thread])
+    .args(["watch", "--json"])
+    .arg(&thread)
     .spawn()
     .line("{");
 

@@ -4,10 +4,10 @@ pub(crate) struct Server {
   _dir: TempDir,
   _port: File,
   pub(crate) address: String,
-  child: Child,
   pub(crate) data: PathBuf,
-  log: PathBuf,
+  process: Process,
   pub(crate) repository: PathBuf,
+  watcher: Watcher,
 }
 
 impl Server {
@@ -23,11 +23,8 @@ impl Server {
     );
   }
 
+  #[track_caller]
   pub(crate) fn cap(&mut self, blocks: u32) {
-    self.child.kill().unwrap();
-
-    self.child.wait().unwrap();
-
     let mut command = Command::new("sh");
 
     command
@@ -35,9 +32,7 @@ impl Server {
       .arg(blocks.to_string())
       .arg(env!("CARGO_BIN_EXE_mikage"));
 
-    self.child = Self::serve(command, &self.data, &self.log, &self.address);
-
-    self.listen();
+    self.serve_again(command);
   }
 
   pub(crate) fn cli(&self, group: &str) -> Cli {
@@ -52,16 +47,11 @@ impl Server {
     Cli::new(command)
   }
 
+  #[track_caller]
   pub(crate) fn exit(&mut self) -> (Option<i32>, String) {
-    (
-      self.child.wait().unwrap().code(),
-      fs::read_to_string(&self.log)
-        .unwrap()
-        .lines()
-        .last()
-        .unwrap()
-        .to_owned(),
-    )
+    let (code, _, log) = self.process.end();
+
+    (code, log.lines().last().unwrap().into())
   }
 
   pub(crate) fn git(repository: &Path, args: &[&str]) {
@@ -91,9 +81,9 @@ impl Server {
 
     assert!(ui.exists(), "build mikage-desktop first with `just e2e`");
 
-    let path = self.log.with_file_name("script.json");
+    let path = self.data.with_file_name("script.json");
 
-    let tree = self.log.with_file_name("tree.json");
+    let tree = self.data.with_file_name("tree.json");
 
     fs::write(&path, script.to_string()).unwrap();
 
@@ -117,24 +107,6 @@ impl Server {
       .arg(&tree);
 
     Desktop::new(Process::new(command, Duration::from_secs(30)), tree)
-  }
-
-  fn listen(&mut self) {
-    self.address = self.poll(|| {
-      let log = fs::read_to_string(&self.log).unwrap();
-
-      if log.contains("serving MCP on") {
-        Ok(
-          log
-            .lines()
-            .find_map(|line| line.strip_prefix("listening on ws://"))
-            .unwrap()
-            .to_owned(),
-        )
-      } else {
-        Err(String::new())
-      }
-    });
   }
 
   pub(crate) fn new() -> Self {
@@ -181,30 +153,22 @@ impl Server {
     )
     .unwrap();
 
-    let log = root.join("log");
-
     let (port, reservation) = Self::reserve();
 
     let address = format!("127.0.0.1:{port}");
 
-    let mut server = Self {
+    let (process, watcher) =
+      Self::serve(Command::new(env!("CARGO_BIN_EXE_mikage")), &data, &address);
+
+    Self {
       _dir: dir,
       _port: reservation,
-      child: Self::serve(
-        Command::new(env!("CARGO_BIN_EXE_mikage")),
-        &data,
-        &log,
-        &address,
-      ),
       address,
       data,
-      log,
+      process,
       repository,
-    };
-
-    server.listen();
-
-    server
+      watcher,
+    }
   }
 
   #[track_caller]
@@ -213,23 +177,23 @@ impl Server {
   }
 
   #[track_caller]
-  pub(crate) fn poll<T>(&self, mut f: impl FnMut() -> Result<T, String>) -> T {
-    let start = Instant::now();
+  pub(crate) fn only_thread(&self) -> ThreadId {
+    self.until(|state| {
+      let mut threads = state.threads().keys();
 
-    loop {
-      let context = match f() {
-        Ok(value) => return value,
-        Err(context) => context,
-      };
+      threads.next().filter(|_| threads.next().is_none()).copied()
+    })
+  }
 
-      assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{context}\n{}",
-        fs::read_to_string(&self.log).unwrap(),
-      );
-
-      std::thread::sleep(Duration::from_millis(10));
-    }
+  #[track_caller]
+  pub(crate) fn open(&self, title: &str) -> ThreadId {
+    self
+      .cli("thread")
+      .args(["new", title])
+      .read()
+      .trim()
+      .parse()
+      .unwrap()
   }
 
   fn reserve() -> (u16, File) {
@@ -255,36 +219,30 @@ impl Server {
       .expect("no free port to reserve")
   }
 
+  #[track_caller]
   pub(crate) fn restart(&mut self) {
-    self.child.kill().unwrap();
-
-    self.child.wait().unwrap();
-
-    self.child = Self::serve(
-      Command::new(env!("CARGO_BIN_EXE_mikage")),
-      &self.data,
-      &self.log,
-      &self.address,
-    );
-
-    self.listen();
+    self.serve_again(Command::new(env!("CARGO_BIN_EXE_mikage")));
   }
 
-  pub(crate) fn running(pid: &str) -> bool {
-    Command::new("kill")
-      .args(["-0", pid])
-      .stderr(Stdio::null())
-      .status()
+  #[track_caller]
+  pub(crate) fn send(&self, thread: ThreadId, prompt: &str) -> RunId {
+    self
+      .cli("thread")
+      .arg("send")
+      .arg(&thread)
+      .arg(prompt)
+      .read()
+      .trim()
+      .parse()
       .unwrap()
-      .success()
   }
 
+  #[track_caller]
   fn serve(
     mut command: Command,
     data: &Path,
-    log: &Path,
     address: &str,
-  ) -> Child {
+  ) -> (Process, Watcher) {
     command
       .arg("--data")
       .arg(data)
@@ -303,11 +261,21 @@ impl Server {
           data.with_file_name("bin").display(),
           std::env::var("PATH").unwrap(),
         ),
-      )
-      .stdout(Stdio::null())
-      .stderr(File::create(log).unwrap())
-      .spawn()
-      .unwrap()
+      );
+
+    let process = Process::new(command, Duration::from_secs(5))
+      .logs(&format!("listening on ws://{address}"))
+      .logs("serving MCP on ");
+
+    (process, Watcher::new(address, data))
+  }
+
+  #[track_caller]
+  fn serve_again(&mut self, command: Command) {
+    self.process.kill();
+
+    (self.process, self.watcher) =
+      Self::serve(command, &self.data, &self.address);
   }
 
   #[track_caller]
@@ -320,7 +288,34 @@ impl Server {
 
   #[track_caller]
   pub(crate) fn show(&self, thread: &str, last: &str) -> String {
-    self.until(thread, &format!("{last}\n"))
+    let start = Instant::now();
+
+    let suffix = format!("{last}\n");
+
+    loop {
+      let show = self.thread(&["show", thread]);
+
+      if show.ends_with(&suffix) {
+        return show;
+      }
+
+      assert!(start.elapsed() < Duration::from_secs(5), "{show}");
+
+      std::thread::sleep(Duration::from_millis(10));
+    }
+  }
+
+  #[track_caller]
+  pub(crate) fn shows(&self, thread: ThreadId, transcript: &str) {
+    self
+      .cli("thread")
+      .arg("show")
+      .arg(&thread)
+      .stdout(format!(
+        "foo\n{}\n\n{transcript}",
+        self.worktree(thread).display(),
+      ))
+      .success();
   }
 
   #[track_caller]
@@ -334,26 +329,30 @@ impl Server {
   }
 
   #[track_caller]
-  fn until(&self, thread: &str, suffix: &str) -> String {
-    self.poll(|| {
-      let show = self.thread(&["show", thread]);
-
-      if show.ends_with(suffix) {
-        Ok(show)
-      } else {
-        Err(show)
-      }
-    })
+  pub(crate) fn until<T>(&self, f: impl FnMut(&State) -> Option<T>) -> T {
+    self
+      .watcher
+      .until(f)
+      .expect("the log never reached the expected state")
   }
 
-  pub(crate) fn worktree(&self, thread: &str) -> PathBuf {
-    self.data.join("worktrees").join(thread)
-  }
-}
+  #[track_caller]
+  pub(crate) fn wait(&self, run: RunId, expected: &Turn) {
+    let mut last = None;
 
-impl Drop for Server {
-  fn drop(&mut self) {
-    self.child.kill().ok();
-    self.child.wait().ok();
+    self.watcher.until(|state| {
+      last = Turn::of(state, run);
+
+      last
+        .as_ref()
+        .filter(|turn| *turn == expected || turn.is_over())
+        .map(|_| ())
+    });
+
+    assert_eq!(last.as_ref(), Some(expected));
+  }
+
+  pub(crate) fn worktree(&self, thread: impl Display) -> PathBuf {
+    self.data.join("worktrees").join(thread.to_string())
   }
 }

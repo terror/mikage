@@ -191,6 +191,10 @@ start() {
       finish end_turn
       ;;
     hang)
+      if [ -n "$argument" ]; then
+        exec 3> "$argument"
+        echo hang >&3
+      fi
       sleep 60 &
       chunk "hang $$ $!"
       wait

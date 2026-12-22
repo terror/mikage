@@ -107,31 +107,33 @@ fn commit() {
 fn concurrent() {
   let server = Server::new();
 
-  let threads = (0..8)
-    .map(|_| server.new_thread("foo"))
-    .collect::<Vec<String>>();
+  let [first, threads @ ..] =
+    std::array::from_fn::<ThreadId, 8, _>(|_| server.open("foo"));
 
-  std::thread::scope(|scope| {
-    for thread in &threads[1..] {
-      scope.spawn(|| server.thread(&["send", thread, "baz"]));
-    }
-
-    scope.spawn(|| {
-      server.thread(&["send", &threads[0], "baz"]);
-      server.thread(&["send", &threads[0], "qux"]);
-    });
+  let sends = threads.map(|thread| {
+    server
+      .cli("thread")
+      .arg("send")
+      .arg(&thread)
+      .arg("baz")
+      .spawn()
   });
 
-  for thread in &threads[1..] {
-    server.assert_show(thread, "> baz\nbar\n[EndTurn]\n");
+  let runs = ["baz", "qux"].map(|prompt| server.send(first, prompt));
+
+  for (thread, send) in threads.into_iter().zip(sends) {
+    let run = send.finish().trim().parse::<RunId>().unwrap();
+
+    server.wait(run, &Turn::completed("bar"));
+
+    server.shows(thread, "> baz\nbar\n[EndTurn]\n");
   }
 
-  server.show(&threads[0], "> qux\nbar\n[EndTurn]");
+  for run in runs {
+    server.wait(run, &Turn::completed("bar"));
+  }
 
-  server.assert_show(
-    &threads[0],
-    "> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n",
-  );
+  server.shows(first, "> baz\nbar\n[EndTurn]\n\n> qux\nbar\n[EndTurn]\n");
 }
 
 #[test]
@@ -283,19 +285,20 @@ fn rewind() {
 fn title() {
   let server = Server::new();
 
-  let thread = server.new_thread("baz");
+  let thread = server.open("baz");
 
-  server.thread(&["send", &thread, "baz"]);
+  let run = server.send(thread, "baz");
 
-  server.poll(|| {
-    let list = server.thread(&["list"]);
+  server.wait(run, &Turn::completed("bar"));
 
-    if list == format!("{thread}  idle     Foo bar\n") {
-      Ok(())
-    } else {
-      Err(list)
-    }
-  });
+  server
+    .until(|state| (state.threads()[&thread].title == "Foo bar").then_some(()));
+
+  server
+    .cli("thread")
+    .arg("list")
+    .stdout(format!("{thread}  idle     Foo bar\n"))
+    .success();
 }
 
 #[test]
@@ -323,24 +326,16 @@ fn cleanup() {
     )
     .failure();
 
-  let thread = server.new_thread("foo");
+  let thread = server.open("foo");
 
-  let worktree = server.worktree(&thread);
+  let worktree = server.worktree(thread);
 
-  server.poll(|| {
-    let list = server.thread(&["list", "--json"]);
-
-    let state =
-      serde_json::from_str::<Value>(&list).unwrap()[0]["worktree_state"].take();
-
-    if state == json!({ "type": "ready" }) {
-      Ok(())
-    } else {
-      Err(state.to_string())
-    }
+  server.until(|state| {
+    (state.threads()[&thread].worktree_state == WorktreeState::Ready)
+      .then_some(())
   });
 
-  server.thread(&["archive", &thread]);
+  server.cli("thread").arg("archive").arg(&thread).success();
 
   server
     .cli("config")

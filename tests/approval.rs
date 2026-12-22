@@ -3,20 +3,23 @@ use super::*;
 #[test]
 fn approve() {
   #[track_caller]
-  fn case(server: &Server, option: &str, stop: &str) {
-    let thread = server.new_thread("foo");
+  fn case(server: &Server, option: &str, stop: StopReason) {
+    let thread = server.open("foo");
 
-    server.thread(&["send", &thread, "ask"]);
+    let run = server.send(thread, "ask");
 
-    server.show(&thread, "? bar: allow, reject");
+    server.wait(run, &Turn::running("ask").asks("bar"));
 
-    server.thread(&["approve", &thread, option]);
+    let approve =
+      || server.cli("thread").arg("approve").arg(&thread).arg(option);
 
-    server.assert_show(&thread, &format!("> ask\nask\n[{stop}]\n"));
+    approve().success();
 
-    server
-      .cli("thread")
-      .args(["approve", &thread, option])
+    server.wait(run, &Turn::stopped("ask", stop));
+
+    server.shows(thread, &format!("> ask\nask\n[{stop:?}]\n"));
+
+    approve()
       .stderr(format!(
         "error: thread `{thread}` has no pending approval\n"
       ))
@@ -25,7 +28,7 @@ fn approve() {
 
   let server = Server::new();
 
-  case(&server, "allow", "EndTurn");
+  case(&server, "allow", StopReason::EndTurn);
 
-  case(&server, "reject", "Refusal");
+  case(&server, "reject", StopReason::Refusal);
 }
