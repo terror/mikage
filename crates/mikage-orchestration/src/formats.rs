@@ -253,6 +253,11 @@ fn samples() -> (Vec<Event>, Vec<Effect>) {
       message: "foo".into(),
       thread: id(3),
     },
+    Event::WorktreeBranched {
+      branch: Some("foo".into()),
+      remote: Some("bar".into()),
+      thread,
+    },
     Event::WorktreeChanged {
       files: vec![FileChange {
         additions: 1,

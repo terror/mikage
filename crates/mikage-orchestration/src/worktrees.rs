@@ -6,6 +6,8 @@ pub(crate) struct Worktrees {
 }
 
 impl Worktrees {
+  const BRANCHES: &str = "mikage/";
+
   const CHECKPOINTS: &str = "refs/mikage/checkpoints";
 
   const DIRECTORY: &str = "worktrees";
@@ -13,7 +15,7 @@ impl Worktrees {
   pub(crate) async fn add(
     &self,
     repository: &Repository,
-    id: ThreadId,
+    branch: &str,
     worktree: &Utf8Path,
     base: Option<&str>,
     parent: Option<&Utf8Path>,
@@ -33,10 +35,14 @@ impl Worktrees {
     };
 
     repository
-      .add_worktree(worktree, &format!("mikage/{id}"), base.as_deref())
+      .add_worktree(worktree, branch, base.as_deref())
       .await?;
 
     Ok(true)
+  }
+
+  pub(crate) fn branch(thread: ThreadId) -> String {
+    format!("{}{thread}", Self::BRANCHES)
   }
 
   pub(crate) async fn checkpoint(
@@ -111,6 +117,10 @@ impl Worktrees {
         (!threads.contains_key(&thread)).then_some((thread, path))
       })
       .collect()
+  }
+
+  pub(crate) fn owns(branch: &str) -> bool {
+    branch.starts_with(Self::BRANCHES)
   }
 
   pub(crate) fn path(&self, thread: ThreadId) -> Utf8PathBuf {

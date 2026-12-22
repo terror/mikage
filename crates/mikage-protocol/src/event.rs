@@ -274,6 +274,13 @@ pub enum Event {
     remote: Option<String>,
     thread: ThreadId,
   },
+  WorktreeBranched {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remote: Option<String>,
+    thread: ThreadId,
+  },
   WorktreeChanged {
     files: Vec<FileChange>,
     thread: ThreadId,

@@ -888,8 +888,7 @@ Coverage:
 **`cli.thread-reopen`** `mikage thread reopen THREAD`
 
 Behaviour: reopens a closed thread (`thread.reopen`). Afterwards `t list` shows
-it as `idle` and its worktree is restored from the `mikage/THREAD` branch. An
-open thread exits 1 with ``thread `ID` is open``.
+it as `idle` and its worktree is restored from its kept branch. An open thread exits 1 with ``thread `ID` is open``.
 
 Verify: `t close $THREAD && t reopen $THREAD && t list` shows `ID  idle     foo`.
 
@@ -1253,7 +1252,7 @@ Behaviour:
   no new sessions, configuration or tasks (``thread `ID` is closed``).
 - Sending to a closed thread (`run.send`, or an agent's message) reopens it
   (`thread.reopen`) in the same commit as the run: the thread is `open` again and its worktree pending
-  while it is restored from the kept `mikage/THREAD` branch (`worktree.add`),
+  while it is restored from its kept branch (`worktree.add`),
   before the run starts.
 - The state rejects closing a thread with a running session (``thread `ID` has
   running sessions``).
@@ -1287,9 +1286,11 @@ Coverage:
 Behaviour:
 
 - `reopen-thread {thread}` marks the thread `open` and queues restoring its
-  worktree from the kept `mikage/THREAD` branch (`worktree.add`) in one
-  commit; the worktree is pending until it is ready, with the branch's
-  committed contents. It keeps its base, so the diff still shows the thread's
+  worktree from its kept branch (`worktree.add`) in one commit; the worktree
+  is pending until it is ready, with the branch's committed contents. That is
+  the branch the worktree was last seen on (`diff.changes`), for a thread that
+  shared a worktree the branch of the thread it shared with, or else
+  `mikage/THREAD`. It keeps its base, so the diff still shows the thread's
   committed work.
 - Reopening an open thread fails with ``thread `ID` is open`` and commits
   nothing; an unknown thread fails with ``thread `ID` not found``.
@@ -1300,7 +1301,9 @@ Coverage:
 
 - `tests/thread.rs::lifecycle`
 - `crates/mikage-orchestration/src/orchestrator.rs::reopen_thread` (worktree
-  restored with a committed file and the same base, `is open`)
+  restored on the branch the agent switched to, with a committed file and the
+  same base, `is open`)
+- `crates/mikage-orchestration/src/orchestrator.rs::reopen_shared`
 - `crates/mikage-protocol/src/state/tests.rs::errors` (`is open`)
 
 **`thread.rename`** Rename a thread.
@@ -3237,8 +3240,8 @@ Behaviour:
   failed: MESSAGE``.
 - A run in an open thread whose worktree cleanup removed (`worktree_state`
   `removed`, `worktree.cleanup`), whether from a person, an agent, an automation
-  or a finished task, first restores the worktree from the `mikage/THREAD`
-  branch, or from its base when the branch was deleted.
+  or a finished task, first restores the worktree from its branch
+  (`thread.reopen`), or from its base when the branch was deleted.
 - Submodules are left uninitialized, since cloning them can need the network
   and credentials; a project that needs them initializes them in setup
   (`worktree.setup`), for example `setup = ["git submodule update --init"]`.
@@ -3341,8 +3344,8 @@ Coverage:
 Behaviour:
 
 - Settings (`settings.configure`), all off by default:
-  `worktree.delete-merged` removes a worktree and deletes its `mikage/THREAD`
-  branch once merging the branch into the default branch would change nothing
+  `worktree.delete-merged` removes a worktree, and deletes its branch if that is
+  a `mikage/...` one, once merging the branch into the default branch would change nothing
   (its commits, or their squashed equivalent, are in it); an open thread's
   branch counts only when it has commits beyond the thread's base.
   `worktree.delete-inactive` (1 to 3650 days) removes the worktree of a thread
@@ -3389,7 +3392,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (each keep
   setting, commits on no branch)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (each rule,
-  open threads)
+  open threads, a branch mikage did not make)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
   left by threads the log does not have)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_sweeps_inactive`
@@ -3502,7 +3505,9 @@ the thread's base (or the base of a thread sharing the worktree, else `HEAD`),
 counting committed, staged, unstaged and untracked (not ignored) changes. If the
 per-file `{path, additions, deletions}` list or `uncommitted` (whether `git
 status` lists anything) differs from the stored one, `worktree-changed` is
-recorded for every open thread on that worktree.
+recorded for every open thread on that worktree. So is `worktree-branched
+{branch, remote}` when the worktree is on another branch or the repository's
+remote has changed; a thread in a checkout mikage did not make has no branch.
 
 Verify: `t send $THREAD tool`; after the run `t list --json` shows `changes`
 with path `foo` and `additions` 1.
