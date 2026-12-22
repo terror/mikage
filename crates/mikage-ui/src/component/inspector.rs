@@ -68,7 +68,8 @@ fn base(s: &State, theme: &Theme, thread: ThreadId) -> El {
     .threads()
     .get(&thread)
     .and_then(|thread| s.branches.get(&thread.project))
-    .map_or(&[][..], |(branches, _)| branches.as_slice());
+    .and_then(Listing::ready)
+    .map_or(&[][..], |branches| branches.names.as_slice());
 
   let menu = branches.iter().take(40).fold(
     PopupMenu::new()

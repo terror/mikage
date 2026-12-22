@@ -87,25 +87,7 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
     return None;
   }
 
-  let (branches, current) = s.branches.get(&project)?;
-
-  let label = s
-    .base
-    .get(&project)
-    .cloned()
-    .or_else(|| current.clone())
-    .unwrap_or_else(|| "HEAD".into());
-
-  let menu = branches
-    .iter()
-    .take(40)
-    .fold(PopupMenu::new(), |menu, branch| {
-      menu.item(PopupItem::new(branch.clone(), branch))
-    });
-
-  let current = current.clone();
-
-  Some(
+  let chip = |label| {
     chip::chip(
       theme,
       Some(&glyph::BRANCH),
@@ -115,9 +97,39 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
     )
     .key("branch")
     .max_w(200.0)
-    .help("Branch to start from")
     .hover_fill(p.fill_hover)
-    .on_press(move |_: &mut State, tx: &mut Tx| {
+  };
+
+  let Branches { current, names } = match s.branches.get(&project)? {
+    Listing::Failed => {
+      return Some(
+        chip("List branches again".into())
+          .help("Branches could not be listed")
+          .on_press(move |s: &mut State| s.list_branches(project)),
+      );
+    }
+    Listing::Loading => return None,
+    Listing::Ready(branches) => branches,
+  };
+
+  let label = s
+    .base
+    .get(&project)
+    .cloned()
+    .or_else(|| current.clone())
+    .unwrap_or_else(|| "HEAD".into());
+
+  let menu = names
+    .iter()
+    .take(40)
+    .fold(PopupMenu::new(), |menu, branch| {
+      menu.item(PopupItem::new(branch.clone(), branch))
+    });
+
+  let current = current.clone();
+
+  Some(chip(label).help("Branch to start from").on_press(
+    move |_: &mut State, tx: &mut Tx| {
       let current = current.clone();
 
       tx.popup_menu(menu.clone(), "branch", move |s: &mut State, picked, _| {
@@ -129,8 +141,8 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
           }
         }
       });
-    }),
-  )
+    },
+  ))
 }
 
 fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {

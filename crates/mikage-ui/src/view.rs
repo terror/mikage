@@ -1338,9 +1338,13 @@ mod tests {
 
     let project = state.project().unwrap();
 
-    state
-      .branches
-      .insert(project, (vec!["foo".into()], Some("foo".into())));
+    state.branches.insert(
+      project,
+      Listing::Ready(Branches {
+        current: Some("foo".into()),
+        names: vec!["foo".into()],
+      }),
+    );
 
     let mut runtime = runtime(state);
 
@@ -2434,7 +2438,10 @@ mod tests {
 
       state.branches.insert(
         state.hero().unwrap(),
-        (vec!["foo".into()], current.map(Into::into)),
+        Listing::Ready(Branches {
+          current: current.map(Into::into),
+          names: vec!["foo".into()],
+        }),
       );
 
       let runtime = runtime(state);
@@ -2477,9 +2484,13 @@ mod tests {
       .find(|project| *project != hero)
       .unwrap();
 
-    state
-      .branches
-      .insert(hero, (vec!["foo".into()], Some("main".into())));
+    state.branches.insert(
+      hero,
+      Listing::Ready(Branches {
+        current: Some("main".into()),
+        names: vec!["foo".into()],
+      }),
+    );
 
     let mut runtime = runtime(state);
 
@@ -2508,6 +2519,39 @@ mod tests {
       requests.lock().unwrap().last(),
       Some(Request::Create(NewThread { base: None, project, .. }))
         if *project == other
+    );
+  }
+
+  #[test]
+  fn branches_listed_again() {
+    let mut state = State::new();
+
+    scene::hero(&mut state);
+
+    let requests = state::tests::recorded(&mut state);
+
+    let project = state.hero().unwrap();
+
+    state.poll(0.0, &mut Tx::default());
+
+    state.receive(
+      Message::Reply {
+        command: Command::Branches { project },
+        result: Err("foo".into()),
+      },
+      0,
+    );
+
+    let mut runtime = runtime(state);
+
+    press(&mut runtime, "branch");
+
+    assert_eq!(
+      *requests.lock().unwrap(),
+      [
+        Request::Command(Command::Branches { project }),
+        Request::Command(Command::Branches { project }),
+      ],
     );
   }
 
