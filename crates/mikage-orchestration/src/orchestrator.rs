@@ -17,7 +17,6 @@ struct Inner {
   notices: broadcast::Sender<Notice>,
   notify: Notify,
   rewinding: Mutex<HashMap<CommandId, oneshot::Sender<Result<(), String>>>>,
-  schedule: Notify,
   sessions: Sessions,
   state: watch::Sender<State>,
   store: Mutex<Store>,
@@ -930,7 +929,7 @@ impl Orchestrator {
     spec: AutomationSpec,
     thread: Option<ThreadId>,
   ) -> Result<AutomationId> {
-    let id = self.decide(|state| {
+    self.decide(|state| {
       self.admit(state, &spec, thread)?;
 
       let id = AutomationId::generate();
@@ -946,11 +945,7 @@ impl Orchestrator {
           })
           .receipt(command, &Response::AutomationCreated { automation: id }),
       ))
-    })?;
-
-    self.0.schedule.notify_one();
-
-    Ok(id)
+    })
   }
 
   pub async fn create_thread(
@@ -2413,6 +2408,16 @@ impl Orchestrator {
       .await
   }
 
+  fn next(state: &State) -> Option<Timestamp> {
+    state
+      .automations()
+      .values()
+      .filter(|automation| !automation.paused)
+      .filter_map(|automation| automation.next)
+      .chain(state.threads().values().filter_map(Thread::snoozed))
+      .min()
+  }
+
   pub fn open(
     data: &Utf8Path,
     driver: impl Driver,
@@ -2448,7 +2453,6 @@ impl Orchestrator {
       notices: notices.clone(),
       notify: Notify::new(),
       rewinding: Mutex::default(),
-      schedule: Notify::new(),
       sessions: Sessions::default(),
       state,
       store: Mutex::new(store),
@@ -2564,11 +2568,7 @@ impl Orchestrator {
         (),
         Commit::new().event(Event::AutomationResumed { id, next }),
       ))
-    })?;
-
-    self.0.schedule.notify_one();
-
-    Ok(())
+    })
   }
 
   async fn perform(self, claim: Claim) {
@@ -3491,22 +3491,14 @@ impl Orchestrator {
   }
 
   async fn schedule(self) {
+    let mut state = self.state();
+
     loop {
       let now = Timestamp::now();
 
       self.tick(now);
 
-      let next = {
-        let state = self.0.state.borrow();
-
-        state
-          .automations()
-          .values()
-          .filter(|automation| !automation.paused)
-          .filter_map(|automation| automation.next)
-          .chain(state.threads().values().filter_map(Thread::snoozed))
-          .min()
-      };
+      let next = Self::next(&state.borrow());
 
       let delay = match next {
         Some(next) if next <= now => self.0.timing.poll,
@@ -3514,9 +3506,12 @@ impl Orchestrator {
         None => Self::TICK,
       };
 
-      tokio::time::timeout(delay, self.0.schedule.notified())
-        .await
-        .ok();
+      tokio::time::timeout(
+        delay,
+        state.wait_for(|state| Self::next(state) != next),
+      )
+      .await
+      .ok();
     }
   }
 
@@ -3699,15 +3694,10 @@ impl Orchestrator {
     id: ThreadId,
     until: Option<Timestamp>,
   ) -> Result {
-    let Some(until) = until else {
-      return self.append(Event::ThreadWoke { id });
-    };
-
-    self.append(Event::ThreadSnoozed { id, until })?;
-
-    self.0.schedule.notify_one();
-
-    Ok(())
+    self.append(match until {
+      Some(until) => Event::ThreadSnoozed { id, until },
+      None => Event::ThreadWoke { id },
+    })
   }
 
   pub(crate) fn start(
@@ -4672,11 +4662,7 @@ impl Orchestrator {
         (),
         Commit::new().event(Event::AutomationUpdated { id, next, spec }),
       ))
-    })?;
-
-    self.0.schedule.notify_one();
-
-    Ok(())
+    })
   }
 
   #[cfg(test)]
@@ -12026,6 +12012,14 @@ mod tests {
       orchestrator.state().borrow().threads()[&thread].snoozed(),
       None
     );
+
+    orchestrator
+      .snooze_thread(thread, Some(Timestamp::from(1)))
+      .unwrap();
+
+    fixture
+      .wait(|state| state.threads()[&thread].snoozed().is_none())
+      .await;
 
     orchestrator.archive_thread(thread, true).unwrap();
 
