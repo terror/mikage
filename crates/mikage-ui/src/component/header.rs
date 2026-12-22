@@ -1,7 +1,5 @@
 use super::*;
 
-const BADGE: TextStyle = TextStyle::new(8.5, 700.0).lh(10.0);
-
 const CRUMB: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 
 pub(crate) const HEIGHT: f32 = 52.0;
@@ -47,20 +45,7 @@ pub(crate) fn header(
   }
 
   if let Some(project) = project.and_then(|id| s.model.projects().get(&id)) {
-    let initial = project
-      .name
-      .chars()
-      .next()
-      .map_or_else(String::new, |initial| initial.to_uppercase().to_string());
-
-    crumb = crumb.child(
-      el()
-        .size(14.0, 14.0)
-        .center()
-        .radius(3.5)
-        .fill(p.fill_selected)
-        .child(text(initial).font(BADGE).color(p.ink_secondary)),
-    );
+    crumb = crumb.child(sidebar::badge(theme, Some(project)));
 
     crumb = if thread.is_some() {
       crumb
