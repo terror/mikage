@@ -724,7 +724,7 @@ impl Orchestrator {
     let dirty = Repository::dirty(worktree).await?;
 
     ensure! {
-      dirty || publish == Publish::PullRequest,
+      dirty || publish != Publish::Commit,
       error::NothingToCommit { path: worktree },
     }
 
@@ -8660,6 +8660,28 @@ mod tests {
     );
 
     assert!(!thread.uncommitted);
+
+    git(
+      repository,
+      &["remote", "set-url", "origin", remote.as_str()],
+    );
+
+    commit(pushed, None, Publish::Push).await.unwrap();
+
+    let head = git(&worktree, &["rev-parse", "HEAD"]);
+
+    assert_eq!(
+      committed(pushed).await.commit,
+      Some(CommitState::Committed {
+        commit: head.clone(),
+        pushed: true,
+      }),
+    );
+
+    assert_eq!(
+      git(&remote, &["rev-parse", &format!("mikage/{pushed}")]),
+      head,
+    );
   }
 
   #[tokio::test]
