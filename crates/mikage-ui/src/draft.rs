@@ -1,5 +1,7 @@
 use super::*;
 
+static EMPTY: LazyLock<Draft> = LazyLock::new(Draft::default);
+
 #[derive(Default)]
 pub(crate) struct Draft {
   pub(crate) attachments: Vec<Attachment>,
@@ -23,6 +25,10 @@ impl Draft {
         .collect(),
       text: TextEdit::new(text),
     }
+  }
+
+  pub(crate) fn empty() -> &'static Self {
+    &EMPTY
   }
 
   pub(crate) fn is_empty(&self) -> bool {

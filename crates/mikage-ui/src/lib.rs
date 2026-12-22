@@ -34,6 +34,7 @@ use {
     diff_panel::DiffPanel,
     divider::Divider,
     draft::Draft,
+    draft_key::DraftKey,
     drawer::Drawer,
     editor::Editor,
     entry::Entry,
@@ -209,6 +210,7 @@ mod dialog;
 mod diff_panel;
 mod divider;
 mod draft;
+mod draft_key;
 #[cfg(not(target_arch = "wasm32"))]
 mod drafts;
 mod drawer;

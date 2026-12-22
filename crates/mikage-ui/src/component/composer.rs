@@ -134,28 +134,24 @@ fn branch(s: &State, theme: &Theme) -> Option<El> {
   )
 }
 
-fn edited(s: &mut State) -> &mut TextEdit {
-  if s.selection == Selection::Automations {
-    &mut s.automation_draft.prompt
-  } else {
-    &mut s.composer
-  }
-}
-
 fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
   let p = theme.palette;
 
   let automating = s.selection == Selection::Automations;
 
-  let (edit, label, verb, key) = if automating {
+  let Draft {
+    attachments: staged,
+    text: edit,
+  } = s.composed();
+
+  let (label, verb, key) = if automating {
     (
-      &s.automation_draft.prompt,
       "Describe a scheduled task",
       "Set up scheduled task",
       "automation-submit",
     )
   } else {
-    (&s.composer, "Prompt", "Send", "send")
+    ("Prompt", "Send", "send")
   };
 
   let draft = !edit.text.trim().is_empty();
@@ -172,8 +168,6 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     (false, false, None, Some(_)) => "Send feedback to decline this request",
     (false, false, None, None) => PLACEHOLDER,
   };
-
-  let staged = s.staged();
 
   let mut images = Vec::new();
 
@@ -255,7 +249,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     .w_full()
     .wrap_anywhere()
     .return_inserts_newline(s.preferences.send_key == SendKey::CommandEnter)
-    .on_edit(edited)
+    .on_edit(|s: &mut State| &mut s.composed_mut().text)
     .on_submit(|s: &mut State, tx: &mut Tx| submit(s, tx));
 
   let answering = question.is_some_and(|(_, input)| input);
@@ -341,7 +335,7 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
 
   let chosen = s
     .slash
-    .get(&s.composer.text)
+    .get(&s.composed().text.text)
     .min(completions.len().saturating_sub(1));
 
   let start = chosen.saturating_sub(ROWS - 1);
@@ -869,7 +863,7 @@ fn submit(s: &mut State, tx: &mut Tx) {
     return;
   }
 
-  if s.composer.text.trim().is_empty() {
+  if s.composed().text.text.trim().is_empty() {
     return;
   }
 

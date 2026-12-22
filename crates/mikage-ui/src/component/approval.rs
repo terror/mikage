@@ -355,13 +355,13 @@ pub(crate) fn question(
 fn answer(s: &State, theme: &Theme, id: ApprovalId) -> El {
   let p = theme.palette;
 
-  let field = text_input(&s.composer, typography::BODY)
+  let field = text_input(&s.composed().text, typography::BODY)
     .key("composer")
     .label("Answer")
     .placeholder("Type your answer", p.ink_tertiary)
     .color(p.ink)
     .w_full()
-    .on_edit(|s: &mut State| &mut s.composer)
+    .on_edit(|s: &mut State| &mut s.composed_mut().text)
     .on_submit(|s: &mut State, _| s.submit(false));
 
   col()

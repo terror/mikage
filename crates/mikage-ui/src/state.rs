@@ -12,7 +12,6 @@ const UNTITLED: &str = "Thread title cannot be empty.";
 pub(crate) struct State {
   pub(crate) alerts: Vec<Alert>,
   pub(crate) asked: HashMap<ApprovalId, i64>,
-  pub(crate) attachments: Vec<Attachment>,
   pub(crate) automation_draft: AutomationDraft,
   pub(crate) automation_filter: AutomationFilter,
   pub(crate) badge: u32,
@@ -22,7 +21,6 @@ pub(crate) struct State {
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
   pub(crate) cleanup_days: Option<TextEdit>,
-  pub(crate) composer: TextEdit,
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Connection,
   pub(crate) copied: Option<(String, i64)>,
@@ -30,7 +28,7 @@ pub(crate) struct State {
   pub(crate) dialog: Option<Dialog>,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
-  pub(crate) drafts: HashMap<Option<ThreadId>, Draft>,
+  pub(crate) drafts: BTreeMap<DraftKey, Draft>,
   #[cfg(not(target_arch = "wasm32"))]
   pub(crate) drafts_saved: Option<(Utf8PathBuf, Drafts)>,
   #[cfg(not(target_arch = "wasm32"))]
@@ -356,7 +354,7 @@ impl State {
     &mut self,
     attachments: impl IntoIterator<Item = Attachment>,
   ) {
-    let staged = self.staged_mut();
+    let staged = &mut self.composed_mut().attachments;
 
     for attachment in attachments {
       if !staged.contains(&attachment) {
@@ -689,7 +687,7 @@ impl State {
   }
 
   pub(crate) fn complete(&mut self, index: usize) -> bool {
-    let text = &self.composer.text;
+    let text = &self.composed().text.text;
 
     let completed = match self
       .completions()
@@ -703,14 +701,14 @@ impl State {
       None => return false,
     };
 
-    self.composer = TextEdit::new(completed);
+    self.composed_mut().text = TextEdit::new(completed);
     self.slash = Highlight::default();
 
     true
   }
 
   pub(crate) fn completions(&self) -> Option<Vec<Completion<'_>>> {
-    if self.dismissed.as_deref() == Some(self.composer.text.as_str()) {
+    if self.dismissed.as_deref() == Some(self.composed().text.text.as_str()) {
       return None;
     }
 
@@ -729,7 +727,7 @@ impl State {
       );
     }
 
-    let query = self.composer.text.strip_prefix('/')?;
+    let query = self.composed().text.text.strip_prefix('/')?;
 
     if query.contains(char::is_whitespace) {
       return None;
@@ -770,6 +768,17 @@ impl State {
       message: TextEdit::default(),
       publish,
     });
+  }
+
+  pub(crate) fn composed(&self) -> &Draft {
+    self
+      .drafts
+      .get(&self.draft_key())
+      .unwrap_or_else(|| Draft::empty())
+  }
+
+  pub(crate) fn composed_mut(&mut self) -> &mut Draft {
+    self.drafts.entry(self.draft_key()).or_default()
   }
 
   pub(crate) fn configure(&mut self, option: String, value: String) {
@@ -894,15 +903,12 @@ impl State {
   fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
     self.withdraw(&Confirm::DeleteThread(thread));
 
-    self.drafts.remove(&Some(thread));
+    self.drafts.remove(&DraftKey::Thread(thread));
     self.drawers.remove(&thread);
 
     if self.selection != Selection::Thread(thread) {
       return;
     }
-
-    self.attachments.clear();
-    self.composer = TextEdit::default();
 
     let next = self
       .roots(Shelf::Active)
@@ -919,7 +925,8 @@ impl State {
 
   pub(crate) fn detach(&mut self, attachment: &Attachment) {
     self
-      .staged_mut()
+      .composed_mut()
+      .attachments
       .retain(|candidate| candidate != attachment);
   }
 
@@ -951,6 +958,16 @@ impl State {
       .instance
       .as_ref()
       .filter(|instance| instance.harness.as_ref() == Some(harness))
+  }
+
+  fn draft_key(&self) -> DraftKey {
+    match self.selection {
+      Selection::Automations => DraftKey::Automation,
+      Selection::Inbox | Selection::None | Selection::Project(_) => {
+        DraftKey::Hero
+      }
+      Selection::Thread(thread) => DraftKey::Thread(thread),
+    }
   }
 
   pub(crate) fn drag_terminal(&mut self, id: u32, drag: &Drag, tx: &mut Tx) {
@@ -1658,7 +1675,7 @@ impl State {
   }
 
   pub(crate) fn mention(&self) -> Option<&str> {
-    let text = &self.composer.text;
+    let text = &self.composed().text.text;
 
     if text.ends_with(char::is_whitespace) {
       return None;
@@ -1693,7 +1710,6 @@ impl State {
     Self {
       alerts: Vec::new(),
       asked: HashMap::new(),
-      attachments: Vec::new(),
       automation_draft: AutomationDraft::default(),
       automation_filter: AutomationFilter::default(),
       badge: 0,
@@ -1703,7 +1719,6 @@ impl State {
       builtins: Vec::new(),
       checked: None,
       cleanup_days: None,
-      composer: TextEdit::default(),
       config: BTreeMap::new(),
       connection: Connection::Pending,
       copied: None,
@@ -1711,7 +1726,7 @@ impl State {
       dialog: None,
       diff: DiffPanel::default(),
       dismissed: None,
-      drafts: HashMap::new(),
+      drafts: BTreeMap::new(),
       #[cfg(not(target_arch = "wasm32"))]
       drafts_saved: None,
       #[cfg(not(target_arch = "wasm32"))]
@@ -2126,12 +2141,14 @@ impl State {
   }
 
   fn prefill(&mut self, text: &str) {
-    let draft = self.composer.text.trim();
+    let draft = &mut self.composed_mut().text;
 
-    self.composer = TextEdit::new(if draft.is_empty() {
+    let typed = draft.text.trim();
+
+    *draft = TextEdit::new(if typed.is_empty() {
       text.to_owned()
     } else {
-      format!("{text}\n\n{draft}")
+      format!("{text}\n\n{typed}")
     });
   }
 
@@ -2224,9 +2241,9 @@ impl State {
       .collect::<Vec<String>>()
       .join("\n");
 
-    let draft = self.composer.text.trim();
+    let draft = &mut self.composed_mut().text;
 
-    self.composer = TextEdit::new(format!("{quote}\n\n{draft}"));
+    *draft = TextEdit::new(format!("{quote}\n\n{}", draft.text.trim()));
   }
 
   pub(crate) fn receive(&mut self, message: Message, now: i64) {
@@ -2235,8 +2252,9 @@ impl State {
         self.connection = Connection::Live(remote);
         self.sampled = None;
 
-        self.drafts.retain(|thread, _| {
-          thread.is_none_or(|thread| self.model.threads().contains_key(&thread))
+        self.drafts.retain(|key, _| match key {
+          DraftKey::Automation | DraftKey::Hero => true,
+          DraftKey::Thread(thread) => self.model.threads().contains_key(thread),
         });
 
         self
@@ -2763,7 +2781,7 @@ impl State {
     };
 
     if self.run(Command::Rewind { files, run }) {
-      self.attachments.splice(0..0, attachments);
+      self.composed_mut().attachments.splice(0..0, attachments);
       self.prefill(&prompt);
       tx.focus("composer", false);
     }
@@ -2968,15 +2986,8 @@ impl State {
     self.cursor = None;
     self.popover = None;
 
-    let draft = Draft {
-      attachments: mem::take(&mut self.attachments),
-      text: mem::take(&mut self.composer),
-    };
-
-    if draft.is_empty() {
-      self.drafts.remove(&self.thread());
-    } else {
-      self.drafts.insert(self.thread(), draft);
+    if self.composed().is_empty() {
+      self.drafts.remove(&self.draft_key());
     }
 
     self.selection = selection;
@@ -2986,8 +2997,6 @@ impl State {
     }
 
     observer::notify(|| selection.name().into());
-
-    self.unstash();
 
     #[cfg(not(target_arch = "wasm32"))]
     self.flush_drafts();
@@ -3068,7 +3077,7 @@ impl State {
   }
 
   pub(crate) fn set_up_automation(&mut self) {
-    let request = self.automation_draft.prompt.text.trim().to_owned();
+    let request = self.composed().text.text.trim().to_owned();
 
     if request.is_empty() {
       return;
@@ -3095,14 +3104,13 @@ impl State {
       harness,
       project,
       prompt: Prompt {
-        attachments: self.automation_draft.attachments.clone(),
+        attachments: self.composed().attachments.clone(),
         text,
       },
     });
 
     if created {
-      self.automation_draft.attachments.clear();
-      self.automation_draft.prompt = TextEdit::default();
+      *self.composed_mut() = Draft::default();
     }
   }
 
@@ -3236,22 +3244,6 @@ impl State {
     }
   }
 
-  pub(crate) fn staged(&self) -> &[Attachment] {
-    if self.selection == Selection::Automations {
-      &self.automation_draft.attachments
-    } else {
-      &self.attachments
-    }
-  }
-
-  fn staged_mut(&mut self) -> &mut Vec<Attachment> {
-    if self.selection == Selection::Automations {
-      &mut self.automation_draft.attachments
-    } else {
-      &mut self.attachments
-    }
-  }
-
   pub(crate) fn start_scratch(&mut self) {
     match self.model.scratch() {
       Some(project) => self.select(Selection::Project(project)),
@@ -3289,7 +3281,7 @@ impl State {
   }
 
   pub(crate) fn submit(&mut self, alternate: bool) {
-    let text = self.composer.text.trim().to_owned();
+    let text = self.composed().text.text.trim().to_owned();
 
     if text.is_empty() {
       return;
@@ -3304,14 +3296,14 @@ impl State {
       });
 
       if answered {
-        self.composer = TextEdit::default();
+        self.composed_mut().text = TextEdit::default();
       }
 
       return;
     }
 
     let prompt = Prompt {
-      attachments: self.attachments.clone(),
+      attachments: self.composed().attachments.clone(),
       text,
     };
 
@@ -3332,8 +3324,7 @@ impl State {
       return;
     }
 
-    self.attachments.clear();
-    self.composer = TextEdit::default();
+    *self.composed_mut() = Draft::default();
   }
 
   pub(crate) fn submit_commit(&mut self) {
@@ -3647,34 +3638,15 @@ impl State {
   fn unsent(&mut self, thread: Option<ThreadId>, prompt: Prompt, error: &str) {
     self.error = Some(Self::unsent_notice(error));
 
-    let draft = Draft::from(prompt);
+    let key = thread.map_or(DraftKey::Hero, DraftKey::Thread);
 
-    if thread == self.thread() {
-      let Draft { attachments, text } = draft.before(Draft {
-        attachments: mem::take(&mut self.attachments),
-        text: mem::take(&mut self.composer),
-      });
+    let later = self.drafts.remove(&key).unwrap_or_default();
 
-      self.attachments = attachments;
-      self.composer = text;
-    } else {
-      let later = self.drafts.remove(&thread).unwrap_or_default();
-
-      self.drafts.insert(thread, draft.before(later));
-    }
+    self.drafts.insert(key, Draft::from(prompt).before(later));
   }
 
   fn unsent_notice(error: impl Display) -> String {
     format!("Message not sent: {error}")
-  }
-
-  pub(crate) fn unstash(&mut self) {
-    let Draft { attachments, text } =
-      self.drafts.remove(&self.thread()).unwrap_or_default();
-
-    self.attachments = attachments;
-
-    self.composer = text;
   }
 
   pub(crate) fn usage_mut(&mut self) -> Option<&mut UsageView> {
@@ -4214,58 +4186,58 @@ pub(crate) mod tests {
       Some(vec!["review".into(), "release-notes".into()]),
     );
 
-    state.composer = TextEdit::new("/zzz");
+    state.composed_mut().text = TextEdit::new("/zzz");
 
     assert_eq!(names(&state), Some(Vec::new()));
 
-    state.composer = TextEdit::new("/review foo");
+    state.composed_mut().text = TextEdit::new("/review foo");
 
     assert_eq!(names(&state), None);
 
-    state.composer = TextEdit::new("review");
+    state.composed_mut().text = TextEdit::new("review");
 
     assert_eq!(names(&state), None);
 
-    state.composer = TextEdit::new("/");
+    state.composed_mut().text = TextEdit::new("/");
 
     state.dismissed = Some("/".into());
 
     assert_eq!(names(&state), None);
 
-    state.composer = TextEdit::new("/re");
+    state.composed_mut().text = TextEdit::new("/re");
 
     assert!(state.complete(1));
 
-    assert_eq!(state.composer.text, "/release-notes ");
+    assert_eq!(state.composed().text.text, "/release-notes ");
 
     state.files.insert(
       state.scope().unwrap(),
       Some(vec!["bar/foo.rs".into(), "foo/bar.rs".into(), "baz".into()]),
     );
 
-    state.composer = TextEdit::new("see @");
+    state.composed_mut().text = TextEdit::new("see @");
 
     assert_eq!(
       names(&state),
       Some(vec!["bar/foo.rs".into(), "foo/bar.rs".into(), "baz".into()]),
     );
 
-    state.composer = TextEdit::new("see @ba");
+    state.composed_mut().text = TextEdit::new("see @ba");
 
     assert_eq!(
       names(&state),
       Some(vec!["foo/bar.rs".into(), "baz".into(), "bar/foo.rs".into()]),
     );
 
-    state.composer = TextEdit::new("see @ba ");
+    state.composed_mut().text = TextEdit::new("see @ba ");
 
     assert_eq!(names(&state), None);
 
-    state.composer = TextEdit::new("see @ba");
+    state.composed_mut().text = TextEdit::new("see @ba");
 
     assert!(state.complete(2));
 
-    assert_eq!(state.composer.text, "see @bar/foo.rs ");
+    assert_eq!(state.composed().text.text, "see @bar/foo.rs ");
 
     assert!(!state.complete(0));
 
@@ -4273,7 +4245,7 @@ pub(crate) mod tests {
 
     state.poll(0.0, &mut Tx::default());
 
-    state.composer = TextEdit::new("@");
+    state.composed_mut().text = TextEdit::new("@");
 
     state.poll(0.0, &mut Tx::default());
 
@@ -4335,11 +4307,11 @@ pub(crate) mod tests {
 
     state.choose_model("foo".parse().unwrap(), "mode".into(), "baz".into());
 
-    state.automation_draft.prompt = TextEdit::new(" foo ");
+    state.composed_mut().text = TextEdit::new(" foo ");
 
     state.set_up_automation();
 
-    assert_eq!(state.automation_draft.prompt.text, "");
+    assert_eq!(state.composed().text.text, "");
 
     assert_eq!(
       (state.harness.clone(), state.config.clone()),
@@ -4526,11 +4498,14 @@ pub(crate) mod tests {
 
     state.attach([attachment("/foo"), attachment("/bar"), attachment("/foo")]);
 
-    assert_eq!(state.attachments, [attachment("/foo"), attachment("/bar")]);
+    assert_eq!(
+      state.composed().attachments,
+      [attachment("/foo"), attachment("/bar")]
+    );
 
     state.detach(&attachment("/foo"));
 
-    assert_eq!(state.attachments, [attachment("/bar")]);
+    assert_eq!(state.composed().attachments, [attachment("/bar")]);
   }
 
   #[test]
@@ -4541,7 +4516,10 @@ pub(crate) mod tests {
 
     state.attached(Ok(None));
 
-    assert_eq!(state.attachments, ["/foo".parse::<Attachment>().unwrap()]);
+    assert_eq!(
+      state.composed().attachments,
+      ["/foo".parse::<Attachment>().unwrap()]
+    );
 
     assert_eq!(state.error, None);
 
@@ -4570,7 +4548,7 @@ pub(crate) mod tests {
       .find(|thread| *thread != main)
       .unwrap();
 
-    state.composer = TextEdit::new("foo");
+    state.composed_mut().text = TextEdit::new("foo");
 
     let attachment = "/foo".parse::<Attachment>().unwrap();
 
@@ -4578,39 +4556,39 @@ pub(crate) mod tests {
 
     state.select(Selection::Thread(other));
 
-    assert_eq!(state.composer.text, "");
+    assert_eq!(state.composed().text.text, "");
 
-    assert_eq!(state.attachments, []);
+    assert_eq!(state.composed().attachments, []);
 
-    state.composer = TextEdit::new("bar");
+    state.composed_mut().text = TextEdit::new("bar");
 
     state.select(Selection::Thread(main));
 
-    assert_eq!(state.composer.text, "foo");
+    assert_eq!(state.composed().text.text, "foo");
 
-    assert_eq!(state.attachments, [attachment]);
+    assert_eq!(state.composed().attachments, [attachment]);
 
-    state.attachments.clear();
+    state.composed_mut().attachments.clear();
 
-    state.composer = TextEdit::new(" ");
+    state.composed_mut().text = TextEdit::new(" ");
 
     state.select(Selection::Thread(other));
 
-    assert_eq!(state.composer.text, "bar");
+    assert_eq!(state.composed().text.text, "bar");
 
     state.select(Selection::Thread(main));
 
-    assert_eq!(state.composer.text, "");
+    assert_eq!(state.composed().text.text, "");
 
     let projects = state.projects();
 
     state.select(Selection::Project(projects[0]));
 
-    state.composer = TextEdit::new("baz");
+    state.composed_mut().text = TextEdit::new("baz");
 
     state.select(Selection::Project(projects[1]));
 
-    assert_eq!(state.composer.text, "baz");
+    assert_eq!(state.composed().text.text, "baz");
   }
 
   #[test]
@@ -4704,7 +4682,7 @@ pub(crate) mod tests {
 
     state.compose_commit(Publish::Push);
 
-    state.composer = TextEdit::new("foo");
+    state.composed_mut().text = TextEdit::new("foo");
 
     state.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(second)));
 
@@ -4718,7 +4696,7 @@ pub(crate) mod tests {
 
     assert!(state.popover.is_none());
 
-    assert!(!state.drafts.contains_key(&Some(second)));
+    assert!(!state.drafts.contains_key(&DraftKey::Thread(second)));
 
     assert!(state.drawers.is_empty());
 
@@ -4762,19 +4740,19 @@ pub(crate) mod tests {
 
     assert_eq!(state.error.as_deref(), Some("Message not sent: bar"));
 
-    assert_eq!(state.composer.text, "foo");
+    assert_eq!(state.composed().text.text, "foo");
 
-    assert_eq!(state.attachments, vec![attachment.clone()]);
+    assert_eq!(state.composed().attachments, vec![attachment.clone()]);
 
-    state.attachments.clear();
+    state.composed_mut().attachments.clear();
 
-    state.composer = TextEdit::new("baz");
+    state.composed_mut().text = TextEdit::new("baz");
 
     state.receive(unsent("foo", Some(main)), 0);
 
-    assert_eq!(state.composer.text, "foo\n\nbaz");
+    assert_eq!(state.composed().text.text, "foo\n\nbaz");
 
-    assert_eq!(state.attachments, vec![attachment.clone()]);
+    assert_eq!(state.composed().attachments, vec![attachment.clone()]);
 
     state.receive(unsent("foo", None), 0);
 
@@ -4782,9 +4760,12 @@ pub(crate) mod tests {
 
     state.select(Selection::None);
 
-    assert_eq!(state.composer.text, "qux\n\nfoo");
+    assert_eq!(state.composed().text.text, "qux\n\nfoo");
 
-    assert_eq!(state.attachments, [attachment.clone(), attachment]);
+    assert_eq!(
+      state.composed().attachments,
+      [attachment.clone(), attachment]
+    );
 
     recorded(&mut state);
 
@@ -4813,7 +4794,7 @@ pub(crate) mod tests {
 
     let requests = recorded(&mut state);
 
-    state.composer = TextEdit::new("foo");
+    state.composed_mut().text = TextEdit::new("foo");
 
     state.edit(run);
 
@@ -4842,7 +4823,7 @@ pub(crate) mod tests {
 
     assert!(state.dialog.is_none());
 
-    assert_eq!(state.composer.text, format!("{prompt}\n\nfoo"));
+    assert_eq!(state.composed().text.text, format!("{prompt}\n\nfoo"));
 
     assert_eq!(
       *requests.lock().unwrap(),
@@ -4871,7 +4852,7 @@ pub(crate) mod tests {
 
     state.rewind(attached, false, &mut Tx::default());
 
-    assert_eq!(state.attachments, ["/foo".parse().unwrap()]);
+    assert_eq!(state.composed().attachments, ["/foo".parse().unwrap()]);
   }
 
   #[test]
@@ -5475,7 +5456,7 @@ pub(crate) mod tests {
 
     assert!(!saved.persist_drafts(0));
 
-    saved.composer = TextEdit::new("fo");
+    saved.composed_mut().text = TextEdit::new("fo");
 
     let attachment = "/bar".parse::<Attachment>().unwrap();
 
@@ -5483,7 +5464,7 @@ pub(crate) mod tests {
 
     assert!(saved.persist_drafts(0));
 
-    saved.composer = TextEdit::new("foo");
+    saved.composed_mut().text = TextEdit::new("foo");
 
     assert!(saved.persist_drafts(200));
 
@@ -5512,10 +5493,10 @@ pub(crate) mod tests {
 
     saved.select(Selection::None);
 
-    saved.composer = TextEdit::new("baz");
+    saved.composed_mut().text = TextEdit::new("baz");
 
     saved.drafts.insert(
-      Some(ThreadId::generate()),
+      DraftKey::Thread(ThreadId::generate()),
       Draft::from(Prompt {
         attachments: Vec::new(),
         text: "qux".into(),
@@ -5530,23 +5511,19 @@ pub(crate) mod tests {
 
     restored.restore_drafts(path.clone());
 
-    assert_eq!(restored.composer.text, "baz");
+    assert_eq!(restored.composed().text.text, "baz");
 
     restored.receive(Message::Connected(Arc::new(Foo)), 0);
 
     restored.select(Selection::Thread(thread));
 
-    assert_eq!(restored.composer.text, "foo");
+    assert_eq!(restored.composed().text.text, "foo");
 
-    assert_eq!(restored.attachments, [attachment]);
+    assert_eq!(restored.composed().attachments, [attachment]);
 
     assert_eq!(
-      restored
-        .drafts
-        .keys()
-        .copied()
-        .collect::<Vec<Option<ThreadId>>>(),
-      [None],
+      restored.drafts.keys().copied().collect::<Vec<DraftKey>>(),
+      [DraftKey::Hero, DraftKey::Thread(thread)],
     );
 
     std::fs::write(&path, "foo").unwrap();
@@ -5631,11 +5608,11 @@ pub(crate) mod tests {
 
     let (question, _) = state.question().unwrap();
 
-    state.composer = TextEdit::new("foo");
+    state.composed_mut().text = TextEdit::new("foo");
 
     state.submit(false);
 
-    assert_eq!(state.composer.text, "");
+    assert_eq!(state.composed().text.text, "");
 
     let answer = Command::Resolve {
       approval: question,
@@ -5655,13 +5632,13 @@ pub(crate) mod tests {
       0,
     );
 
-    assert_eq!(state.composer.text, "foo");
+    assert_eq!(state.composed().text.text, "foo");
 
     state.receive(Message::Disconnected, 0);
 
     state.submit(false);
 
-    assert_eq!(state.composer.text, "foo");
+    assert_eq!(state.composed().text.text, "foo");
 
     let mut state = State::new();
 
@@ -5678,13 +5655,13 @@ pub(crate) mod tests {
 
     state.quote("foo\n\nbar  \n");
 
-    assert_eq!(state.composer.text, "> foo\n>\n> bar\n\n");
+    assert_eq!(state.composed().text.text, "> foo\n>\n> bar\n\n");
 
-    state.composer = TextEdit::new(" baz ");
+    state.composed_mut().text = TextEdit::new(" baz ");
 
     state.quote("foo");
 
-    assert_eq!(state.composer.text, "> foo\n\nbaz");
+    assert_eq!(state.composed().text.text, "> foo\n\nbaz");
   }
 
   #[test]
@@ -5914,11 +5891,11 @@ pub(crate) mod tests {
 
     scene::hero(&mut state);
 
-    state.composer = TextEdit::new("foo");
+    state.composed_mut().text = TextEdit::new("foo");
 
     state.submit(false);
 
-    assert_eq!(state.composer.text, "foo");
+    assert_eq!(state.composed().text.text, "foo");
 
     assert_eq!(state.error.as_deref(), Some(OFFLINE));
 
@@ -5938,11 +5915,11 @@ pub(crate) mod tests {
 
     let long = "a".repeat(PromptText::MAX + 1);
 
-    state.composer = TextEdit::new(&long);
+    state.composed_mut().text = TextEdit::new(&long);
 
     state.submit(false);
 
-    assert_eq!(state.composer.text.len(), long.len());
+    assert_eq!(state.composed().text.text.len(), long.len());
 
     assert_eq!(
       state.error.as_deref(),
@@ -5957,9 +5934,9 @@ pub(crate) mod tests {
       ("baz", FollowUp::Steer, true),
     ] {
       state.preferences.follow_up = follow_up;
-      state.composer = TextEdit::new(text);
+      state.composed_mut().text = TextEdit::new(text);
       state.submit(alternate);
-      assert_eq!(state.composer.text, "");
+      assert_eq!(state.composed().text.text, "");
     }
 
     state.dequeue(queued[0].0);
