@@ -26,7 +26,7 @@ pub(crate) struct State {
   pub(crate) config: BTreeMap<String, String>,
   pub(crate) connection: Connection,
   pub(crate) copied: Option<(String, i64)>,
-  pub(crate) cursor: usize,
+  pub(crate) cursor: Option<ThreadId>,
   pub(crate) dialog: Option<Dialog>,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
@@ -301,13 +301,20 @@ impl State {
   }
 
   pub(crate) fn advance(&mut self, forward: bool) {
-    let last = self.waiting().len().saturating_sub(1);
+    let waiting = self.waiting();
 
-    self.cursor = if forward {
-      (self.cursor + 1).min(last)
+    let index = waiting
+      .iter()
+      .position(|thread| Some(*thread) == self.cursor)
+      .unwrap_or_default();
+
+    let next = if forward {
+      index + 1
     } else {
-      self.cursor.min(last).saturating_sub(1)
+      index.saturating_sub(1)
     };
+
+    self.cursor = waiting.get(next).copied().or(self.cursor);
   }
 
   pub(crate) fn approval(&self) -> Option<ApprovalId> {
@@ -394,12 +401,7 @@ impl State {
   pub(crate) fn attended(&self) -> Option<ThreadId> {
     match self.selection {
       Selection::Automations | Selection::None | Selection::Project(_) => None,
-      Selection::Inbox => {
-        let waiting = self.waiting();
-        waiting
-          .get(self.cursor.min(waiting.len().saturating_sub(1)))
-          .copied()
-      }
+      Selection::Inbox => self.cursor,
       Selection::Thread(thread) => Some(thread),
     }
   }
@@ -1663,7 +1665,7 @@ impl State {
       config: BTreeMap::new(),
       connection: Connection::Pending,
       copied: None,
-      cursor: 0,
+      cursor: None,
       dialog: None,
       diff: DiffPanel::default(),
       dismissed: None,
@@ -2270,6 +2272,10 @@ impl State {
 
         if let Event::ProjectRemoved { id } = record.event {
           self.removed(id);
+        }
+
+        if self.selection == Selection::Inbox {
+          self.settle_cursor();
         }
 
         self.view();
@@ -2906,7 +2912,7 @@ impl State {
     self.base = None;
     self.sheet = Visibility::Hidden;
     self.find = None;
-    self.cursor = 0;
+    self.cursor = None;
     self.popover = None;
 
     let draft = Draft {
@@ -2921,6 +2927,10 @@ impl State {
     }
 
     self.selection = selection;
+
+    if self.selection == Selection::Inbox {
+      self.settle_cursor();
+    }
 
     observer::notify(|| selection.name().into());
 
@@ -3045,6 +3055,21 @@ impl State {
       self.automation_draft.attachments.clear();
       self.automation_draft.prompt = TextEdit::default();
     }
+  }
+
+  fn settle_cursor(&mut self) {
+    let waiting = self.waiting();
+
+    let next = match self.cursor {
+      Some(cursor) if waiting.contains(&cursor) => return,
+      Some(cursor) => waiting
+        .iter()
+        .find(|thread| **thread < cursor)
+        .or(waiting.last()),
+      None => waiting.first(),
+    };
+
+    self.cursor = next.copied();
   }
 
   pub(crate) fn setup(&mut self, waker: Waker) {
@@ -3847,6 +3872,62 @@ pub(crate) mod tests {
     state.connection = Connection::Live(Arc::new(Recorder(requests.clone())));
 
     requests
+  }
+
+  #[test]
+  fn cursor() {
+    let mut state = State::new();
+
+    scene::demo(&mut state);
+
+    state.select(Selection::Inbox);
+
+    let older = state.attended().unwrap();
+
+    let (approval, _) = state.pending(older).unwrap();
+
+    let (newer, session) = state
+      .model
+      .sessions()
+      .iter()
+      .filter(|(_, session)| session.thread > older)
+      .filter(|(id, _)| state.model.session_run(**id).is_some())
+      .map(|(id, session)| (session.thread, *id))
+      .next_back()
+      .unwrap();
+
+    let mut receive = |event| {
+      state.receive(
+        Message::Notification(Notification::Event(Record {
+          at: None,
+          event,
+          sequence: 0,
+        })),
+        0,
+      );
+
+      state.attended()
+    };
+
+    assert_eq!(
+      receive(Event::ApprovalRequested {
+        detail: ToolDetail::default(),
+        id: ApprovalId::generate(),
+        input: false,
+        options: Vec::new(),
+        session,
+        title: "foo".into(),
+      }),
+      Some(older),
+    );
+
+    assert_eq!(
+      receive(Event::ApprovalExpired {
+        id: approval,
+        reason: "foo".into(),
+      }),
+      Some(newer),
+    );
   }
 
   #[test]
