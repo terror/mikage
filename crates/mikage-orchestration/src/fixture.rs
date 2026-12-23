@@ -160,7 +160,7 @@ impl Fixture {
 
     let repository = root.join("repository");
 
-    Checkout::init(&repository).commit("foo");
+    Checkout::create(&repository);
 
     let data = root.join("data");
 

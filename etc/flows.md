@@ -4337,8 +4337,8 @@ Coverage:
   thread records no name)
 - `crates/mikage-orchestration/src/orchestrator.rs::legacy_branch` (a thread
   from an older log reopens, commits, opens a pull request and is cleaned up)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (a branch
-  mikage did not make is kept)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_unchanged` (a
+  branch mikage did not make is kept)
 - `crates/mikage-protocol/src/kind.rs::accepts` (a trailing `/` is dropped)
 - `crates/mikage-ui/src/view.rs::worktree_creation` (the field)
 
@@ -4501,12 +4501,16 @@ Verify: `cli.cleanup`.
 
 Coverage:
 
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (each keep
-  setting, commits on no branch)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps` (untracked
+  files, and the `tracked` setting)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_keeps_any` (the
+  `any` setting, commits on no branch)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_restores` (run
   again after the worktree is gone)
-- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_rules` (each rule,
-  open threads, a branch mikage did not make)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_merged` (the
+  merged rule, open threads)
+- `crates/mikage-orchestration/src/orchestrator.rs::cleanup_unchanged` (the
+  unchanged rule, a branch mikage did not make)
 - `crates/mikage-orchestration/src/orchestrator.rs::cleanup_orphans` (worktrees
   left by threads the log does not have)
 - `crates/mikage-orchestration/src/repository.rs::linked` (the repository of an
