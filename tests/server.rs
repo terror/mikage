@@ -137,6 +137,9 @@ impl Server {
 
     fs::create_dir(&data).unwrap();
 
+    fs::write(data.join("settings.json"), r#"{"update-check": "manual"}"#)
+      .unwrap();
+
     fs::create_dir(&repository).unwrap();
 
     fs::create_dir(root.join("bin")).unwrap();

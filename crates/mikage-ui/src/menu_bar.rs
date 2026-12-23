@@ -102,6 +102,8 @@ mod tests {
       scene::demo,
       indoc! {"
         mikage
+          (Check for updates)
+          -
           Settings…  ⌘,
         File
           New thread in mikage  ⌘N
@@ -178,6 +180,8 @@ mod tests {
       },
       indoc! {"
         mikage
+          (Check for updates)
+          -
           Settings…  ⌘,
         File
           (New thread in mikage)  ⌘N

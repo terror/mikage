@@ -34,6 +34,13 @@ brew install terror/tap/mikage
 mikage-desktop
 ```
 
+## Updates
+
+Once a day the app asks GitHub whether a newer release exists, and shows
+**Update** at the bottom of the sidebar when one does. The request says nothing
+about you or your work. **Settings → About** has the version you are running,
+a **Check for updates** button, and a switch to turn the daily check off.
+
 ## Just the command line
 
 ```sh

@@ -114,6 +114,17 @@ pub(crate) enum Error {
     backtrace: Option<Backtrace>,
     source: Box<dyn std::error::Error + Send + Sync>,
   },
+  #[snafu(display("failed to ask `{url}` for the latest release"))]
+  ReleaseRequest {
+    backtrace: Option<Backtrace>,
+    source: reqwest::Error,
+    url: String,
+  },
+  #[snafu(display("release feed `{url}` names no version"))]
+  ReleaseTag {
+    backtrace: Option<Backtrace>,
+    url: String,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

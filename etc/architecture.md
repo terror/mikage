@@ -127,6 +127,11 @@ server is running, the app starts one and reports why if it stops. The same
 views render headlessly for scenes, scripts and screenshots
 (`--scene`, `--script`, `--snap`, `--tree`).
 
+The app makes one request of its own: once a day, and when asked, the desktop
+build asks GitHub's releases API for the latest release through a `Releases`
+(`github.rs`, over `reqwest` with rustls). Scenes, the demo and the web build
+have none, so they never ask.
+
 The data directory
 ------------------
 

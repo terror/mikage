@@ -150,6 +150,7 @@ const READ_OUTPUT: &str = "\
 ```";
 
 pub(crate) const SCENES: &[Scene] = &[
+  ("about", |s| detached(s, about)),
   ("add-project", |s| detached(s, add_project)),
   ("approval", |s| detached(s, approval)),
   ("archive", |s| detached(s, archive)),
@@ -1048,6 +1049,19 @@ pub(crate) fn diff_error(s: &mut State) {
   s.diff.show(thread, Scope::Changes, &[]);
 
   s.diff.error = Some("no common commit between `origin/main` and HEAD".into());
+}
+
+pub(crate) fn about(s: &mut State) {
+  demo(s);
+
+  s.releases = Some(Arc::new(Canned(Some(s.version.next()))));
+
+  s.folders = Some(Folders {
+    config: "/config".into(),
+    data: "/data".into(),
+  });
+
+  s.modal = Some(Modal::Settings(Pane::About));
 }
 
 pub(crate) fn add_project(s: &mut State) {
