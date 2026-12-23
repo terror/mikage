@@ -671,6 +671,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       session,
     },
     Event::ThreadViewed { run: id(9), thread },
+    Event::ThreadUnread { id: thread },
     Event::ThreadRewound { run: id(9), thread },
     Event::ThreadForked {
       id: id(3),

@@ -465,10 +465,13 @@ reopening a settled thread from its kept branch.
 
 Features:
 
-- [Settle](parity.md#triage-pin-settle-snooze-archive-delete): reopen, and go to the next thread after settling.
+- [Settle](parity.md#triage-pin-settle-snooze-archive-delete): reopen, and go to the next thread after settling. Done
+  (`app.sidebar.settle`).
 - [Toasts region](parity.md#notifications-and-badges), then [Undo for triage](parity.md#triage-pin-settle-snooze-archive-delete).
 - [Snooze menu](parity.md#triage-pin-settle-snooze-archive-delete), [Snoozed state and wake](parity.md#triage-pin-settle-snooze-archive-delete),
   [Custom snooze](parity.md#triage-pin-settle-snooze-archive-delete) and [Snooze options setting](parity.md#triage-pin-settle-snooze-archive-delete).
+  Done: a date and a time (`app.sidebar.triage`). Left: a duration, and the
+  options setting.
 - [Archive](parity.md#triage-pin-settle-snooze-archive-delete), [Archive page](parity.md#triage-pin-settle-snooze-archive-delete) and
   [Archived threads](parity.md#archive).
 - [Inbox sections](parity.md#thread-list-sidebar-inbox) and [Sort order](parity.md#thread-list-sidebar-inbox): a thread that
@@ -899,7 +902,8 @@ Size: L.
 Goal: the common features no milestone above needed, roughly by value per
 cost.
 
-- Navigation: [Row hover card](parity.md#thread-list-sidebar-inbox), [Unread state](parity.md#thread-list-sidebar-inbox),
+- Navigation: [Row hover card](parity.md#thread-list-sidebar-inbox), [Unread state](parity.md#thread-list-sidebar-inbox)
+  (done: the card, and `Mark unread`; left: the bold title),
   [In-app notifications](parity.md#notifications-and-badges), [Actions-only filter](parity.md#command-palette),
   [Recent searches](parity.md#search-and-filters), [Multi-select and bulk actions](parity.md#thread-list-sidebar-inbox),
   [Drag and drop in the list](parity.md#thread-list-sidebar-inbox),

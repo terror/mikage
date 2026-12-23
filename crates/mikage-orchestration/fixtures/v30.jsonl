@@ -94,6 +94,7 @@
 {"type":"quota-updated","at":1,"quota":{"pools":[{"description":"foo","id":"bar","label":"baz","meters":[{"id":"qux","label":"quux","remaining":1.5,"resets":2,"unit":"corge","used":2.5,"window":3}],"state":"available"},{"description":"foo","id":"bar","label":"baz","meters":[{"id":"qux","label":"quux","remaining":1.5,"resets":2,"unit":"corge","used":2.5,"window":3}],"state":"exhausted"},{"description":"foo","id":"bar","label":"baz","meters":[{"id":"qux","label":"quux","remaining":1.5,"resets":2,"unit":"corge","used":2.5,"window":3}],"state":"unavailable"},{"description":"foo","id":"bar","label":"baz","meters":[{"id":"qux","label":"quux","remaining":1.5,"resets":2,"unit":"corge","used":2.5,"window":3}]}]},"session":"00000000-0000-0000-0000-000000000001"}
 {"type":"quota-updated","at":2,"quota":{"pools":[]},"session":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-viewed","run":"00000000-0000-0000-0000-000000000009","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"thread-unread","id":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-rewound","run":"00000000-0000-0000-0000-000000000009","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"thread-forked","id":"00000000-0000-0000-0000-000000000003","run":"00000000-0000-0000-0000-000000000008"}
 {"type":"side-chat-started","id":"00000000-0000-0000-0000-000000000003"}

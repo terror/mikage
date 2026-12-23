@@ -2,6 +2,8 @@ use super::*;
 
 const BADGE: f32 = 14.0;
 
+const CARD: f32 = 280.0;
+
 const DRAFT: &str = "Unsent draft";
 
 const ICON: f32 = 16.0;
@@ -15,6 +17,8 @@ pub(crate) const MIN_WIDTH: f32 = 208.0;
 pub(crate) const NARROW: f32 = 768.0;
 
 const PEEK: f32 = 12.0;
+
+const REST: Duration = Duration::from_millis(600);
 
 pub(crate) const ROOM: f32 = 640.0;
 
@@ -43,6 +47,101 @@ pub(crate) fn badge(theme: &Theme, project: Option<&Project>) -> El {
         .font(TextStyle::new(8.5, 700.0).lh(10.0))
         .color(p.ink_secondary),
     )
+}
+
+fn card(s: &State, theme: &Theme, id: ThreadId) -> Option<El> {
+  let p = theme.palette;
+
+  let thread = s.model.threads().get(&id)?;
+
+  let line = |label: &'static str, mark: El, value: String| {
+    row()
+      .w_full()
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(
+        text(label)
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+          .w(56.0),
+      )
+      .child(el().size(ICON, ICON).center().child(mark))
+      .child(
+        text(value)
+          .font(typography::CAPTION)
+          .color(p.ink_secondary)
+          .truncate_middle()
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0),
+      )
+  };
+
+  let status = Status::of_thread(s, id);
+
+  let quiet = |glyph: &'static Icon, word: &'static str| {
+    (icon(glyph, 12.0).color(p.ink_tertiary), word)
+  };
+
+  let (mark, word) = match (status, &thread.state) {
+    (Status::Idle, ThreadState::Closed) => quiet(&glyph::CHECK, "Settled"),
+    (Status::Idle, ThreadState::Open(_)) if thread.snoozed().is_some() => {
+      quiet(&glyph::CLOCK, "Snoozed")
+    }
+    (Status::Idle, ThreadState::Open(_)) => quiet(&glyph::MESSAGE, "Idle"),
+    (
+      Status::Failed
+      | Status::Limited
+      | Status::NeedsYou
+      | Status::Stopped
+      | Status::Unknown
+      | Status::Unread
+      | Status::Working,
+      _,
+    ) => (status_glyph::status_glyph(theme, status), status.word()),
+  };
+
+  let project = line(
+    "Project",
+    badge(theme, s.model.projects().get(&thread.project)),
+    s.project_name(thread.project).to_owned(),
+  );
+
+  let branch = thread.branch.clone().map(|branch| {
+    line(
+      "Branch",
+      icon(&glyph::BRANCH, 12.0).color(p.ink_tertiary),
+      branch,
+    )
+  });
+
+  let model = s.model_of(id).map(|(harness, model)| {
+    line("Model", brand::mark(theme, &harness, 12.0), model)
+  });
+
+  Some(
+    col()
+      .key("thread-card")
+      .w(CARD)
+      .padding(space::SPACE_3)
+      .gap(space::SPACE_2)
+      .radius(radius::LG)
+      .fill(p.surface_float)
+      .elevate(&shadow::pop(theme.palette))
+      .anchored(row_key(id), Side::Right, Align::Start, space::SPACE_2)
+      .inert()
+      .child(
+        text(line::flatten(&thread.title))
+          .font(typography::ROW_STRONG)
+          .color(p.ink)
+          .wrap()
+          .w_full(),
+      )
+      .child(project)
+      .children(branch)
+      .children(model)
+      .child(line("Status", mark, word.to_owned())),
+  )
 }
 
 fn compact_row(
@@ -158,8 +257,8 @@ fn compact_row(
     .child(title.grow(1.0).shrink().min_w(0.0))
     .child(match number {
       Some(_) => trailing,
-      None if open => swap(trailing, actions(theme, id, thread)),
-      None => swap(trailing, unsettle(theme, id)),
+      None if open => swap(id, trailing, actions(theme, id, thread)),
+      None => swap(id, trailing, unsettle(theme, id)),
     }),
     theme,
     id,
@@ -302,11 +401,16 @@ fn hint(theme: &Theme, id: ThreadId, number: usize) -> El {
 fn interact(row: El, theme: &Theme, id: ThreadId, selected: bool) -> El {
   focus(row, theme)
     .focus_selected(selected)
+    .hover_delays(REST, Duration::ZERO)
+    .on_hover_change(move |s: &mut State, inside, _: &mut Tx| {
+      s.card = s.card.rest(id, inside);
+    })
     .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
     .on_double_press(move |s: &mut State, tx: &mut Tx| {
       s.rename(id, Place::Sidebar, tx);
     })
     .on_secondary_press(move |s: &mut State, press, tx| {
+      s.card = Card::Hidden;
       thread_menu::open(s, id, Place::Sidebar, press, tx);
     })
 }
@@ -626,9 +730,9 @@ fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
       tx.popup_menu(
         triage::snooze_menu(unix_ms()),
         &anchor,
-        move |s: &mut State, picked, _| {
-          if let Some(until) = picked.and_then(triage::snooze) {
-            s.snooze(id, Some(until));
+        move |s: &mut State, picked, tx| {
+          if let Some(picked) = picked {
+            triage::pick(s, id, picked, tx);
           }
         },
       );
@@ -959,9 +1063,21 @@ pub(crate) fn sidebar(
         .min_h(0.0),
     )
     .child(footer(s, theme))
+    .children(
+      s.card
+        .thread()
+        .filter(|_| {
+          s.dialog.is_none()
+            && s.palette.is_none()
+            && s.renaming.is_none()
+            && !s.frame.narrow()
+        })
+        .and_then(|id| card(s, theme, id))
+        .map(|card| el().portal("overlay", card)),
+    )
 }
 
-fn swap(rest: El, actions: El) -> El {
+fn swap(id: ThreadId, rest: El, actions: El) -> El {
   el()
     .equal_columns(1)
     .mr(-4.0)
@@ -974,7 +1090,17 @@ fn swap(rest: El, actions: El) -> El {
         .group_opacity(1.0, 0.0)
         .child(rest),
     )
-    .child(row().grid_cell(0).justify_end().center_y().child(actions))
+    .child(
+      row()
+        .grid_cell(0)
+        .justify_end()
+        .center_y()
+        .hover_delays(Duration::ZERO, Duration::ZERO)
+        .on_hover_change(move |s: &mut State, inside, _: &mut Tx| {
+          s.card = s.card.act(id, inside);
+        })
+        .child(actions),
+    )
 }
 
 pub(crate) fn thread_row(
@@ -1084,8 +1210,8 @@ pub(crate) fn thread_row(
         )
         .child(match number {
           Some(number) => hint(theme, id, number),
-          None if open => swap(meta, actions(theme, id, thread)),
-          None => swap(meta, unsettle(theme, id)),
+          None if open => swap(id, meta, actions(theme, id, thread)),
+          None => swap(id, meta, unsettle(theme, id)),
         }),
     )
     .child(title.w_full())

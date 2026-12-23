@@ -1135,6 +1135,10 @@ impl Orchestrator {
       Command::Machine => Ok(Response::Machine {
         machine: self.0.monitor.sample(&self.0.data).await?,
       }),
+      Command::MarkUnread { thread } => {
+        self.mark_unread(thread)?;
+        Ok(Response::Done)
+      }
       Command::Message {
         from,
         interrupt,
@@ -2128,6 +2132,14 @@ impl Orchestrator {
 
   pub(crate) fn log(&self) -> &Arc<Log> {
     &self.0.log
+  }
+
+  fn mark_unread(&self, thread: ThreadId) -> Result {
+    if self.log().thread(thread)?.viewed.is_none() {
+      return Ok(());
+    }
+
+    self.log().append(Event::ThreadUnread { id: thread })
   }
 
   async fn message(
@@ -9000,6 +9012,12 @@ mod tests {
     assert_eq!(fixture.state().unread(thread.id), None);
 
     assert_eq!(thread.thread().viewed, Some(run.id));
+
+    orchestrator.mark_unread(thread.id).unwrap();
+
+    orchestrator.mark_unread(thread.id).unwrap();
+
+    assert_eq!(fixture.state().unread(thread.id), Some(run.id));
   }
 
   #[tokio::test]

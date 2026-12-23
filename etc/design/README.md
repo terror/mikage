@@ -608,8 +608,9 @@ in its project with "Change the automation “TITLE” " in the composer. There 
 | Line 2 | title, 14/500 `ink` (`ink.strong` when selected), truncated with an ellipsis; double-click renames inline |
 | Line 3 | the status word from section 8: `Waiting for you`, `Working`, `Failed`, `Limited`, `New answer`, `Stopped`, `Offline`; idle threads show their harness, or `New` before the first session |
 | Hover | `fill.hover`; the time fades out and two 20 icon buttons take its place: a 12 clock (`Snooze thread`) and a 14 check (`Settle thread`), labelled by their tooltips |
+| Rest | after 600 ms on a row, grouped or flat, a 280 card to its right, 8 away, top edges aligned: `surface.float`, `radius-lg`, the pop shadow, padding 12, gap 8. The whole title in `row-strong` `ink`, wrapping, then `caption` lines of a 56 label in `ink.tertiary`, a 16 slot for a mark, and the value in `ink.secondary`, truncated in the middle: `Project` (chip), `Branch` (12 branch glyph), `Model` (the harness's mark) and `Status` (the section 8 glyph and word, or a quiet `Idle`, `Snoozed` or `Settled`). It takes no pointer events, hides over the row's buttons, whose tooltips would cross it, and is left out of a narrow window |
 | Selected | `fill.selected`; no accent bar |
-| Secondary click | the thread menu (pin, settle, rename, copy other: thread ID, branch, path) |
+| Secondary click | the thread menu (pin, settle, mark unread, rename, copy other: thread ID, branch, path) |
 
 **Shelves.** "Snoozed  2" and "Settled  14" headers at the foot of the list, pushed down
 to the footer when the list is short and scrolling with it when long: 32 tall, padding 0×10,

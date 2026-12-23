@@ -287,7 +287,14 @@ fn palette(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   match s.front() {
-    Layer::Dialog => event.key == Key::Escape && s.dialog.take().is_some(),
+    Layer::Dialog => match (&event.key, &s.dialog) {
+      (Key::Escape, _) => s.dialog.take().is_some(),
+      (Key::Enter, Some(Dialog::Snooze(_))) => {
+        s.snooze_until();
+        true
+      }
+      _ => false,
+    },
     Layer::Modal => modal(s, event, tx),
     Layer::Palette => palette(s, event, tx),
     front @ (Layer::Inspector
@@ -4144,6 +4151,51 @@ mod tests {
   }
 
   #[test]
+  fn snooze() {
+    let mut app = TestApp::scene(scene::demo);
+
+    let (thread, _) = app.state().recent(Shelf::Active)[0];
+
+    let edit = |app: &mut TestApp, date: &str| {
+      let date = TextEdit::new(date);
+
+      app.update(|s, _| match &mut s.dialog {
+        Some(Dialog::Snooze(form)) => form.date = date,
+        _ => panic!("no snooze dialog"),
+      });
+    };
+
+    app
+      .secondary(format!("thread-{thread}"))
+      .pick("snooze-custom")
+      .shown("snooze-preview");
+
+    edit(&mut app, "foo");
+
+    app
+      .types(Key::Enter, Mods::default())
+      .requests([])
+      .says(SnoozeForm::ERROR);
+
+    edit(&mut app, "2999-01-01");
+
+    let until = match &app.state().dialog {
+      Some(Dialog::Snooze(form)) => {
+        form.until(0, |at| LocalTime::at(at).offset)
+      }
+      _ => None,
+    };
+
+    assert!(until.is_some());
+
+    app
+      .types(Key::Enter, Mods::default())
+      .requests([Request::Command(Command::SnoozeThread { thread, until })]);
+
+    assert!(app.state().dialog.is_none());
+  }
+
+  #[test]
   fn thread_menu() {
     let mut app = TestApp::scene(scene::demo);
 
@@ -4171,6 +4223,7 @@ mod tests {
         "Pin",
         "Snooze",
         "Settle",
+        "Mark unread",
         "-",
         "Rename…",
         "-",
@@ -4212,6 +4265,7 @@ mod tests {
         "Settle thread",
         "-",
         "Rename thread",
+        "Mark unread",
         "-",
         "Copy other",
         "-",
@@ -4229,6 +4283,19 @@ mod tests {
     app.press("crumb-title").pick("find");
 
     assert!(app.state().find().is_some());
+
+    let run = app.state().model.threads()[&thread].viewed.unwrap();
+
+    app
+      .press("crumb-title")
+      .pick("unread")
+      .requests([Request::Command(Command::MarkUnread { thread })])
+      .event(Event::ThreadUnread { id: thread })
+      .requests([])
+      .update(|s, _| s.select(Selection::Inbox))
+      .update(|s, _| s.select(Selection::Thread(thread)))
+      .requests([Request::Command(Command::ViewThread { run, thread })])
+      .event(Event::ThreadViewed { run, thread });
 
     app.press("crumb-title").pick("branch-off");
 
@@ -4275,6 +4342,7 @@ mod tests {
       .secondary(format!("thread-{thread}"))
       .menu(&[
         "Un-settle",
+        "Mark unread",
         "-",
         "Rename…",
         "-",

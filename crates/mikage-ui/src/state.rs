@@ -20,6 +20,7 @@ pub(crate) struct State {
   pub(crate) behind: bool,
   pub(crate) branches: HashMap<ProjectId, Listing<Branches>>,
   pub(crate) builtins: Vec<HarnessInfo>,
+  pub(crate) card: Card,
   pub(crate) checked: Option<i64>,
   pub(crate) choices: Choices,
   pub(crate) cite: Option<String>,
@@ -267,6 +268,23 @@ impl State {
     self.cursor = waiting.get(next).copied().or(self.cursor);
   }
 
+  fn after(&self, thread: ThreadId) -> Selection {
+    let threads = self.row_threads();
+
+    let next = match threads.iter().position(|row| *row == thread) {
+      Some(index) => threads
+        .get(index + 1)
+        .or_else(|| threads.get(index.checked_sub(1)?)),
+      None => threads.first(),
+    };
+
+    match (next, self.model.threads().get(&thread)) {
+      (Some(next), _) => Selection::Thread(*next),
+      (None, Some(thread)) => Selection::Project(thread.project),
+      (None, None) => Selection::None,
+    }
+  }
+
   fn answering(&self) -> Option<ApprovalId> {
     self
       .question()
@@ -297,6 +315,7 @@ impl State {
     }) && !archived
     {
       self.undo = Some((Undo::Archived(thread), unix_ms()));
+      self.leave(thread);
     }
   }
 
@@ -618,6 +637,11 @@ impl State {
           tx.focus_when_shown("composer", false);
         }
       }
+      Entry::CustomSnooze => {
+        if let Some(thread) = self.thread() {
+          self.snooze_custom(thread, tx);
+        }
+      }
       Entry::Message(mention) => {
         self.select(Selection::Thread(mention.thread));
 
@@ -713,7 +737,9 @@ impl State {
   }
 
   pub(crate) fn close(&mut self, thread: ThreadId) {
-    self.run(Command::CloseThread { thread });
+    if self.run(Command::CloseThread { thread }) {
+      self.leave(thread);
+    }
   }
 
   pub(crate) fn close_find(&mut self) {
@@ -1049,7 +1075,9 @@ impl State {
         thread,
       } => self.send_commit(Some(branch), message, publish, thread),
       Confirm::DeleteThread(thread) => {
-        self.run(Command::DeleteThread { thread });
+        if self.run(Command::DeleteThread { thread }) {
+          self.leave(thread);
+        }
       }
       Confirm::Provider { action, harness } => {
         self.confirm_provider(action, &harness);
@@ -1526,6 +1554,7 @@ impl State {
           .into_iter()
           .filter(|choice| matches(&choice.label))
           .map(|choice| Entry::Snooze(choice.until))
+          .chain(matches("Custom…").then_some(Entry::CustomSnooze))
           .collect();
       }
       Some(Page::Sources) => {
@@ -2054,6 +2083,12 @@ impl State {
     ))
   }
 
+  fn leave(&mut self, thread: ThreadId) {
+    if self.selection == Selection::Thread(thread) {
+      self.select(self.after(thread));
+    }
+  }
+
   fn lineage(&self, thread: ThreadId) -> Vec<(ThreadId, Status)> {
     std::iter::once((thread, Status::of_thread(self, thread)))
       .chain(
@@ -2149,6 +2184,10 @@ impl State {
       .unwrap_or_else(|| gallery::ink(tone))
   }
 
+  pub(crate) fn mark_unread(&mut self, thread: ThreadId) {
+    self.run(Command::MarkUnread { thread });
+  }
+
   pub(crate) fn markdown(&self, thread: ThreadId) -> String {
     let title = self
       .model
@@ -2212,6 +2251,29 @@ impl State {
     }
 
     text.rsplit(char::is_whitespace).next()?.strip_prefix('@')
+  }
+
+  pub(crate) fn model_of(&self, id: ThreadId) -> Option<(HarnessName, String)> {
+    let thread = self.model.threads().get(&id)?;
+
+    let harness = thread.harness.clone()?;
+
+    let options = self
+      .model
+      .sessions()
+      .values()
+      .rev()
+      .find(|session| session.thread == id && !session.options.is_empty())
+      .map_or_else(
+        || self.catalog(&harness),
+        |session| session.options.as_slice(),
+      );
+
+    let option = Category::Model.find(options)?;
+
+    let model = option.label(option.chosen(&thread.config)).to_owned();
+
+    Some((harness, model))
   }
 
   pub(crate) fn models(&self, picker: &Picker) -> Models<'_> {
@@ -2326,6 +2388,7 @@ impl State {
       behind: false,
       branches: HashMap::new(),
       builtins: Vec::new(),
+      card: Card::Hidden,
       checked: None,
       choices: Choices::default(),
       cite: None,
@@ -3150,6 +3213,15 @@ impl State {
     }
   }
 
+  pub(crate) fn read(&self, thread: ThreadId) -> bool {
+    self
+      .model
+      .threads()
+      .get(&thread)
+      .is_some_and(|data| data.viewed.is_some())
+      && Status::of_thread(self, thread) == Status::Idle
+  }
+
   pub(crate) fn rebind_key(&mut self, event: &KeyEvent) -> bool {
     let Some(rebind) = self.rebind else {
       return false;
@@ -3324,6 +3396,16 @@ impl State {
 
         if self.selection == Selection::Inbox {
           self.settle_cursor();
+        }
+
+        if let Event::ThreadUnread { id } = record.event
+          && let Some(run) = self.model.unread(id)
+        {
+          if [self.thread(), self.side_chat()].contains(&Some(id)) {
+            self.viewing.insert(run);
+          } else {
+            self.viewing.remove(&run);
+          }
         }
 
         self.view();
@@ -3623,6 +3705,7 @@ impl State {
       | Command::ResumeLimited { .. }
       | Command::Rewind { .. }
       | Command::RunAutomation { .. }
+      | Command::MarkUnread { .. }
       | Command::SignIn { .. }
       | Command::UpdateAutomation { .. }
       | Command::ViewThread { .. } => self.error = Some(error),
@@ -4559,6 +4642,13 @@ impl State {
   }
 
   fn show(&mut self, selection: Selection) {
+    for thread in [self.thread(), self.side_chat()].into_iter().flatten() {
+      if let Some(run) = self.model.unread(thread) {
+        self.viewing.remove(&run);
+      }
+    }
+
+    self.card = Card::Hidden;
     self.placement.clear();
     self.frame = self.frame.put_away();
     self.find = None;
@@ -4651,6 +4741,36 @@ impl State {
     if self.run(Command::SnoozeThread { thread, until }) && until.is_some() {
       self.undo = Some((Undo::Snoozed { previous, thread }, unix_ms()));
     }
+  }
+
+  pub(crate) fn snooze_custom(&mut self, thread: ThreadId, tx: &mut Tx) {
+    let now = unix_ms();
+
+    self.dialog = Some(Dialog::Snooze(SnoozeForm::new(
+      thread,
+      now,
+      LocalTime::at(now).offset,
+    )));
+
+    tx.focus_when_shown("snooze-date", false);
+  }
+
+  pub(crate) fn snooze_until(&mut self) {
+    let Some(Dialog::Snooze(form)) = &mut self.dialog else {
+      return;
+    };
+
+    let Some(until) = form.until(unix_ms(), |at| LocalTime::at(at).offset)
+    else {
+      form.error = true;
+      return;
+    };
+
+    let thread = form.thread;
+
+    self.dialog = None;
+
+    self.snooze(thread, Some(until));
   }
 
   pub(crate) fn source(&self, thread: ThreadId) -> Source {
@@ -6521,7 +6641,11 @@ pub(crate) mod tests {
 
     let [first, second] = threads;
 
+    state.select(Selection::Thread(first));
+
     state.archive(first);
+
+    assert_eq!(state.selection, Selection::Thread(second));
 
     let (_, at) = state.undo.unwrap();
 

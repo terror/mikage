@@ -6,6 +6,7 @@ pub(crate) enum Dialog {
   AddProvider(AddProvider),
   Confirm(Confirm),
   Rewind(RunId),
+  Snooze(SnoozeForm),
 }
 
 impl Dialog {
@@ -39,6 +40,7 @@ impl Dialog {
       Self::Rewind(run) => s
         .thread()
         .is_some_and(|thread| s.turns(thread).contains(run)),
+      Self::Snooze(form) => s.model.threads().contains_key(&form.thread),
     }
   }
 }

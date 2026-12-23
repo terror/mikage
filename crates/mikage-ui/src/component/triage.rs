@@ -1,5 +1,7 @@
 use super::*;
 
+pub(crate) const CUSTOM: &str = "snooze-custom";
+
 pub(crate) fn archive(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -134,6 +136,109 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
     )
 }
 
+pub(crate) fn custom(theme: &Theme, window: f32, form: &SnoozeForm) -> El {
+  let p = theme.palette;
+
+  let now = unix_ms();
+
+  let note = match form.until(now, |at| LocalTime::at(at).offset) {
+    Some(until) => Some(
+      text(SnoozeForm::preview(
+        until,
+        LocalTime::at(i64::from(until)).offset,
+      ))
+      .key("snooze-preview")
+      .font(typography::CAPTION)
+      .color(p.ink_secondary),
+    ),
+    None if form.error => Some(
+      text(SnoozeForm::ERROR)
+        .key("snooze-error")
+        .font(typography::CAPTION)
+        .color(p.danger),
+    ),
+    None => None,
+  };
+
+  let date = entry(theme, "snooze-date", "Date", &form.date, "2026-12-31")
+    .on_edit_opt(|s: &mut State| match &mut s.dialog {
+      Some(Dialog::Snooze(form)) => Some(&mut form.date),
+      _ => None,
+    });
+
+  let time = entry(theme, "snooze-time", "Time", &form.time, "9:00 AM")
+    .on_edit_opt(|s: &mut State| match &mut s.dialog {
+      Some(Dialog::Snooze(form)) => Some(&mut form.time),
+      _ => None,
+    });
+
+  let labelled = |label: &'static str, input: El| {
+    col()
+      .grow(1.0)
+      .flex_basis(0.0)
+      .min_w(0.0)
+      .gap(space::SPACE_1_5)
+      .child(text(label).font(typography::UI_STRONG).color(p.ink))
+      .child(field::field(theme).w_full().child(input))
+  };
+
+  dialog::shell(
+    theme,
+    "snooze",
+    [dialog::CONFIRM, window],
+    col()
+      .gap(space::SPACE_4)
+      .child(dialog::heading(
+        theme,
+        "Custom snooze",
+        "Choose when this thread returns to your inbox.",
+      ))
+      .child(
+        row()
+          .w_full()
+          .gap(space::SPACE_3)
+          .child(labelled("Date", date))
+          .child(labelled("Time", time)),
+      )
+      .children(note),
+    [
+      dialog::cancel(theme, "snooze"),
+      Button::new("snooze-confirm", "Snooze")
+        .variant(ButtonVariant::Primary)
+        .build(theme)
+        .on_press(|s: &mut State| s.snooze_until()),
+    ],
+  )
+}
+
+fn entry(
+  theme: &Theme,
+  key: &str,
+  label: &str,
+  edit: &TextEdit,
+  placeholder: &str,
+) -> El {
+  let p = theme.palette;
+
+  text_input(edit, typography::UI)
+    .single_line()
+    .key(key)
+    .label(label.to_owned())
+    .placeholder(placeholder.to_owned(), p.ink_tertiary)
+    .color(p.ink)
+    .grow(1.0)
+    .shrink()
+    .min_w(0.0)
+}
+
+pub(crate) fn pick(s: &mut State, id: ThreadId, picked: &str, tx: &mut Tx) {
+  if picked == CUSTOM {
+    s.snooze_custom(id, tx);
+  } else if let Some(until) = snooze(picked) {
+    s.snooze(id, Some(until));
+  }
+}
+
 pub(crate) fn snooze(picked: &str) -> Option<Timestamp> {
   picked
     .strip_prefix("snooze:")?
@@ -157,6 +262,8 @@ pub(crate) fn snooze_menu(now: i64) -> PopupMenu {
         title,
       ))
     })
+    .separator()
+    .item(PopupItem::new(CUSTOM, "Custom…"))
 }
 
 pub(crate) fn undo(s: &State, theme: &Theme, now: i64) -> Option<El> {

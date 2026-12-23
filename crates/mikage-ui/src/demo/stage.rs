@@ -879,6 +879,9 @@ impl Stage {
           machine: script::machine(),
         },
       ),
+      Command::MarkUnread { thread } => {
+        self.emit(Event::ThreadUnread { id: thread }, now);
+      }
       Command::OpenAutomation { automation } => {
         if let Some(thread) = self.home(automation, now) {
           self.reply(command, Response::AutomationOpened { thread });
