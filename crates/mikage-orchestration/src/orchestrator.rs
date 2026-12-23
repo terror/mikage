@@ -12382,11 +12382,13 @@ mod tests {
         .unwrap();
     }
 
+    let now = orchestrator.log().read().sessions()[&ended].ended.unwrap();
+
     let found = |days: u64| {
       OldLog::find(
         &orchestrator.log().read(),
         &fixture.data,
-        Timestamp::now() + Duration::from_hours(days * 24),
+        now + Duration::from_hours(days * 24),
       )
       .unwrap()
     };
@@ -12422,7 +12424,7 @@ mod tests {
 
     set(SettingValue::Integer(1));
 
-    orchestrator.tidy(Timestamp::now() + Duration::from_hours(2 * 24));
+    orchestrator.tidy(now + Duration::from_hours(2 * 24));
 
     let mut left = directory
       .read_dir_utf8()

@@ -216,7 +216,7 @@ pub(crate) fn dialog(
       Some(mcp_servers::form(theme, [window, height], form))
     }
     Dialog::Rewind(run) => rewind::rewind(s, theme, window, *run),
-    Dialog::Snooze(form) => Some(triage::custom(theme, window, form)),
+    Dialog::Snooze(form) => Some(triage::custom(s, theme, window, form)),
   }
 }
 

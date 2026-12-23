@@ -43,8 +43,14 @@ impl SnoozeForm {
       - 719_469
   }
 
-  pub(crate) fn new(threads: Vec<ThreadId>, now: i64, offset: i32) -> Self {
-    let local = LocalTime::at_offset(now + Self::LATER, offset);
+  pub(crate) fn new(
+    threads: Vec<ThreadId>,
+    now: i64,
+    offset: impl Fn(i64) -> i32,
+  ) -> Self {
+    let later = now + Self::LATER;
+
+    let local = LocalTime::at_offset(later, offset(later));
 
     Self {
       date: TextEdit::new(format!(
@@ -123,25 +129,74 @@ impl SnoozeForm {
 
     let at = |offset: i32| local - i64::from(offset) * 1000;
 
-    let until = at(offset(at(offset(now))));
+    let resolve = |guess: i64| {
+      let until = at(offset(guess));
 
-    let shown = LocalTime::at_offset(until, offset(until));
+      let shown = LocalTime::at_offset(until, offset(until));
 
-    let valid = (
-      i64::from(shown.year),
-      i64::from(shown.month),
-      i64::from(shown.day),
-      i64::from(shown.hour),
-      i64::from(shown.minute),
-    ) == (year, month, day, hour, minute);
+      let valid = (
+        i64::from(shown.year),
+        i64::from(shown.month),
+        i64::from(shown.day),
+        i64::from(shown.hour),
+        i64::from(shown.minute),
+      ) == (year, month, day, hour, minute);
 
-    (valid && until > now).then(|| Timestamp::from(until))
+      (valid && until > now).then(|| Timestamp::from(until))
+    };
+
+    let guess = at(offset(now));
+
+    resolve(guess).or_else(|| resolve(guess + Self::LATER))
   }
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn new() {
+    #[track_caller]
+    fn case(now: &str, expected: (&str, &str, &str)) {
+      fn offset(at: i64) -> i32 {
+        let summer = ["2027-03-14T07:00:00Z", "2027-11-07T06:00:00Z"]
+          .map(|at| i64::from(at.parse::<Timestamp>().unwrap()));
+
+        if (summer[0]..summer[1]).contains(&at) {
+          -4 * 3600
+        } else {
+          -5 * 3600
+        }
+      }
+
+      let now = i64::from(now.parse::<Timestamp>().unwrap());
+
+      let form = SnoozeForm::new(Vec::new(), now, offset);
+
+      assert_eq!(
+        (
+          form.date.text.as_str(),
+          form.time.text.as_str(),
+          form.until(now, offset),
+        ),
+        (
+          expected.0,
+          expected.1,
+          Some(expected.2.parse::<Timestamp>().unwrap()),
+        ),
+      );
+    }
+
+    case(
+      "2027-03-14T01:30:00-05:00",
+      ("2027-03-14", "3:30 AM", "2027-03-14T03:30:00-04:00"),
+    );
+    case(
+      "2027-11-07T01:30:00-04:00",
+      ("2027-11-07", "1:30 AM", "2027-11-07T01:30:00-05:00"),
+    );
+  }
 
   #[test]
   fn until() {
@@ -153,7 +208,7 @@ mod tests {
       let form = SnoozeForm {
         date: TextEdit::new(date),
         time: TextEdit::new(time),
-        ..SnoozeForm::new(vec![ThreadId::generate()], now, -5 * 3600)
+        ..SnoozeForm::new(vec![ThreadId::generate()], now, |_| -5 * 3600)
       };
 
       let until = form.until(now, |_| -5 * 3600);

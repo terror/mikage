@@ -136,16 +136,19 @@ fn archived(s: &State, theme: &Theme, id: ThreadId, now: i64) -> El {
     )
 }
 
-pub(crate) fn custom(theme: &Theme, window: f32, form: &SnoozeForm) -> El {
+pub(crate) fn custom(
+  s: &State,
+  theme: &Theme,
+  window: f32,
+  form: &SnoozeForm,
+) -> El {
   let p = theme.palette;
 
-  let now = unix_ms();
-
-  let note = match form.until(now, |at| LocalTime::at(at).offset) {
+  let note = match form.until(s.clock.now(), s.clock.offset) {
     Some(until) => Some(
       text(SnoozeForm::preview(
         until,
-        LocalTime::at(i64::from(until)).offset,
+        (s.clock.offset)(i64::from(until)),
       ))
       .key("snooze-preview")
       .font(typography::CAPTION)

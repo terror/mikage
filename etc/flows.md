@@ -226,7 +226,9 @@ from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
 server. The scenes are the rows of `scene::SCENES` in
 `crates/mikage-ui/src/scene.rs`, each a name and the function that seeds it,
-such as `approval`, `demo`, `inspector` and `welcome`. `MIKAGE_THEME=ID`
+such as `approval`, `demo`, `inspector` and `welcome`. A scene lists the same
+rows in the same order every time it is built
+(`crates/mikage-ui/src/scene.rs::deterministic`). `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
 still takes its mode from `--theme dark` or `--theme light`.
 
@@ -5309,7 +5311,8 @@ Behaviour:
   and `snooze-time` (`9:00 AM`, `9am` or `21:00`), filled in with an hour
   from now, in local time. `snooze-preview` reads the time back (`Wakes
   Thursday, December 17 at 9:00 AM`) while both fields make a time in the
-  future. `snooze-confirm` or Enter snoozes until then; with anything else they
+  future; a time the clocks show twice means the second once the first has
+  passed. `snooze-confirm` or Enter snoozes until then; with anything else they
   show `snooze-error`, `Choose a valid date and time in the future.`
   `snooze-cancel`, Escape or `snooze-scrim` close it.
 - The thread menu (`app.thread-menu`) adds `Snooze` (the same choices) or
@@ -5345,6 +5348,8 @@ Coverage:
 - `crates/mikage-ui/src/snooze_choice.rs::all`
 - `crates/mikage-ui/src/snooze_choice.rs::remaining`
 - `crates/mikage-ui/src/component/triage.rs::snooze`
+- `crates/mikage-ui/src/snooze_form.rs::new` (the hour before the clocks
+  change)
 - `crates/mikage-ui/src/snooze_form.rs::until` (what the fields accept)
 - `crates/mikage-ui/src/view.rs::snooze` (`Custom…`, the error, Enter)
 - `crates/mikage-ui/src/view.rs::thread_menu` (a delete confirmed after a run
@@ -5405,8 +5410,7 @@ Coverage:
 
 - `crates/mikage-ui/src/batch.rs::toggle`
 - `crates/mikage-ui/src/batch.rs::extend` (a range, a second range from the
-  same anchor, a row that is not listed)
-- `crates/mikage-ui/src/batch.rs::retain`
+  same anchor, a row that is not listed, a range after its last row has gone)
 - `crates/mikage-ui/src/state.rs::bulk` (commands in order, the next thread,
   the undo count, refusals reported together, a deleted thread leaves the
   selection)
@@ -7283,8 +7287,7 @@ Coverage:
 - `crates/mikage-ui/src/component/transcript.rs::runnable`
 - `crates/mikage-ui/src/view.rs::viewer`
 - `crates/mikage-ui/src/viewer.rs::step`
-- `crates/mikage-ui/src/component/clock.rs::timecode`
-- `crates/mikage-protocol/src/attachment.rs::video`
+- `crates/mikage-protocol/src/attachment.rs::media`
 - `crates/mikage-ui/src/view.rs::queue` (stopping background work)
 - `crates/mikage-ui/src/component/transcript.rs::clip`
 - `crates/mikage-ui/src/component/plan.rs::label`
@@ -7380,7 +7383,6 @@ the tree shows `setup-stage-1`; tap `setup-cancel`, and `setup-header` reads
 
 Coverage:
 
-- `crates/mikage-ui/src/component/setup.rs::duration`
 - `crates/mikage-ui/src/component/setup.rs::tail` (the tail is kept until the
   stage changes; the action is offered only while setup runs)
 

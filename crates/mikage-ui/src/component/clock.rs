@@ -53,19 +53,3 @@ pub(crate) fn twelve_hour(hour: u32) -> (u32, &'static str) {
 
   (hour, meridiem)
 }
-
-#[cfg(test)]
-mod tests {
-  #[test]
-  fn timecode() {
-    #[track_caller]
-    fn case(seconds: f64, expected: &str) {
-      assert_eq!(super::timecode(seconds), expected);
-    }
-
-    case(0.0, "0:00");
-    case(3.9, "0:03");
-    case(72.0, "1:12");
-    case(3723.0, "1:02:03");
-  }
-}

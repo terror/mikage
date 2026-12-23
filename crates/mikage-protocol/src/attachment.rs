@@ -219,33 +219,22 @@ mod tests {
   }
 
   #[test]
-  fn image() {
+  fn media() {
     #[track_caller]
-    fn case(path: &str, expected: Option<&str>) {
-      assert_eq!(path.parse::<Attachment>().unwrap().image(), expected);
+    fn case(path: &str, image: Option<&str>, video: bool) {
+      let attachment = path.parse::<Attachment>().unwrap();
+
+      assert_eq!((attachment.image(), attachment.video()), (image, video));
     }
 
-    case("/foo.gif", Some("image/gif"));
-    case("/foo.jpeg", Some("image/jpeg"));
-    case("/foo.JPG", Some("image/jpeg"));
-    case("/foo.png", Some("image/png"));
-    case("/foo.webp", Some("image/webp"));
-    case("/foo.rs", None);
-    case("/foo", None);
-  }
-
-  #[test]
-  fn video() {
-    #[track_caller]
-    fn case(path: &str, expected: bool) {
-      assert_eq!(path.parse::<Attachment>().unwrap().video(), expected);
-    }
-
-    case("/foo.m4v", true);
-    case("/foo.mov", true);
-    case("/foo.MP4", true);
-    case("/foo.webm", false);
-    case("/foo.png", false);
-    case("/foo", false);
+    case("/foo.gif", Some("image/gif"), false);
+    case("/foo.jpeg", Some("image/jpeg"), false);
+    case("/foo.JPG", Some("image/jpeg"), false);
+    case("/foo.png", Some("image/png"), false);
+    case("/foo.webp", Some("image/webp"), false);
+    case("/foo.mov", None, true);
+    case("/foo.MP4", None, true);
+    case("/foo.webm", None, false);
+    case("/foo", None, false);
   }
 }

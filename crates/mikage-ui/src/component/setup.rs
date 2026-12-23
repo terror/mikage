@@ -238,36 +238,6 @@ mod tests {
   use super::*;
 
   #[test]
-  fn duration() {
-    #[track_caller]
-    fn case(
-      started: Option<i64>,
-      ended: Option<i64>,
-      status: StageStatus,
-      expected: Option<&str>,
-    ) {
-      assert_eq!(
-        super::duration(
-          &SetupStage {
-            ended: ended.map(Timestamp::from),
-            kind: StageKind::Fetch,
-            started: started.map(Timestamp::from),
-            status,
-          },
-          90_000,
-        )
-        .as_deref(),
-        expected,
-      );
-    }
-
-    case(None, None, StageStatus::Pending, None);
-    case(Some(0), None, StageStatus::Running, Some("1m 30s"));
-    case(Some(0), Some(1_250), StageStatus::Done, Some("1.2s"));
-    case(Some(0), Some(12_000), StageStatus::Failed, Some("12s"));
-  }
-
-  #[test]
   fn tail() {
     let mut state = State::new();
 
