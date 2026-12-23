@@ -1409,7 +1409,7 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 | Diff inspector / inspector | ⌘D / ⌥⌘I |
 | Open worktree in editor / copy path | ⌘E / ⌘⇧C |
 | Retry failed run | ⌘R |
-| Close thread | ⌘W (undo toast for 5s) |
+| Settle thread | ⇧⌘S |
 | Toggle sidebar | ⌘B |
 | Zoom in / zoom out / actual size | ⌘= / ⌘- / ⌘0 |
 | Keyboard sheet | ? (outside text fields) |
