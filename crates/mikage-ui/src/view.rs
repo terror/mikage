@@ -531,7 +531,7 @@ fn main(
 fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
   let [top, right, bottom, left] = cx.safe_area();
 
-  el()
+  let root = el()
     .w_full()
     .h_full()
     .pt(top)
@@ -573,7 +573,13 @@ fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
     .children(component::dialog::dialog(s, theme, cx.window_width()))
     .children(transcript::cite(s, theme, cx))
     .on_window_focus(|s: &mut State, focused, _| s.focus(focused))
-    .on_paste_content(paste)
+    .on_paste_content(paste);
+
+  if cfg!(target_arch = "wasm32") {
+    root
+  } else {
+    root.on_drop_files(|s: &mut State, paths, _| s.drop_folders(paths))
+  }
 }
 
 fn paste(s: &mut State, content: &ClipboardContent, tx: &mut Tx) {
@@ -887,6 +893,89 @@ mod tests {
     app
       .update(|s, _| s.select(Selection::None))
       .absent("context");
+  }
+
+  #[test]
+  fn add_project() {
+    let clone = CloneId::generate();
+
+    let command = Command::CloneProject {
+      root: "/src/bar".into(),
+      url: "https://foo/bar.git".parse().unwrap(),
+    };
+
+    let mut app = TestApp::scene(scene::hero);
+
+    app.command('o');
+
+    assert_eq!(
+      app.state().entries(),
+      [
+        Entry::Source(ProjectSource::Form(AddKind::New)),
+        Entry::Source(ProjectSource::Folder),
+        Entry::Source(ProjectSource::Form(AddKind::Clone)),
+      ],
+    );
+
+    app
+      .press("palette-2")
+      .frame()
+      .types(Key::Enter, Mods::default())
+      .says("Enter a Git clone URL.")
+      .types(Key::Text("https://foo/bar.git".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .says("Cloning\u{2026}")
+      .requests([Request::Command(command.clone())])
+      .reply(command.clone(), Err("baz".into()))
+      .says("baz")
+      .press("add-project-confirm")
+      .requests([Request::Command(command.clone())])
+      .reply(command, Ok(Response::CloneStarted { clone }))
+      .absent("add-project")
+      .event(Event::CloneStarted {
+        id: clone,
+        root: "/src/bar".into(),
+        url: "https://foo/bar.git".parse().unwrap(),
+      })
+      .says("Cloning bar \u{b7} Connecting")
+      .press("clone-0-cancel")
+      .requests([Request::Command(Command::CancelClone { clone })]);
+
+    let finish = |app: &mut TestApp, name: &str| {
+      let (clone, project) = (CloneId::generate(), ProjectId::generate());
+
+      let root = Utf8PathBuf::from(format!("/{name}"));
+
+      app
+        .event(Event::CloneStarted {
+          id: clone,
+          root: root.clone(),
+          url: "https://foo/bar.git".parse().unwrap(),
+        })
+        .event(Event::ProjectCreated {
+          id: project,
+          name: name.into(),
+          root,
+        })
+        .event(Event::CloneFinished { id: clone, project });
+
+      project
+    };
+
+    let project = finish(&mut app, "baz");
+
+    assert_eq!(app.state().selection, Selection::Project(project));
+
+    app.update(|s, _| s.select(Selection::Inbox));
+
+    let project = finish(&mut app, "qux");
+
+    app
+      .says("Cloned qux")
+      .press("cloned-0-open")
+      .absent("cloned-0");
+
+    assert_eq!(app.state().selection, Selection::Project(project));
   }
 
   #[test]

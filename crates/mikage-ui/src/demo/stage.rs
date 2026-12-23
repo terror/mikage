@@ -10,12 +10,23 @@ pub(crate) struct Stage {
   pub(crate) outbox: Outbox,
   pub(crate) scripts: HashMap<RunId, VecDeque<(u64, Beat)>>,
   pub(crate) sequence: u64,
+  pub(crate) started: Option<CloneId>,
   pub(crate) streams: HashMap<RunId, Transcript>,
   pub(crate) summaries: HashMap<RunId, Vec<(usize, String)>>,
   pub(crate) turns: HashMap<RunId, Vec<FileDiff>>,
 }
 
 impl Stage {
+  const CLONE: [(CloneStage, Option<u8>); 5] = [
+    (CloneStage::Counting, None),
+    (CloneStage::Receiving, Some(25)),
+    (CloneStage::Receiving, Some(70)),
+    (CloneStage::Resolving, Some(100)),
+    (CloneStage::CheckingOut, Some(100)),
+  ];
+
+  pub(crate) const CLONE_STEP: u64 = 400;
+
   fn active(&self, thread: ThreadId) -> Option<RunId> {
     self.model.running(thread).map(|(id, _)| id)
   }
@@ -435,6 +446,7 @@ impl Stage {
       outbox,
       scripts: HashMap::new(),
       sequence: 0,
+      started: None,
       streams: HashMap::new(),
       summaries: HashMap::new(),
       turns: HashMap::new(),
@@ -517,6 +529,42 @@ impl Stage {
     for (harness, probe) in probes {
       self.emit(Event::HarnessProbed { harness, probe }, now);
     }
+  }
+
+  pub(crate) fn progress(&mut self, clone: CloneId) -> bool {
+    let now = unix_ms();
+
+    let Some(data) = self.model.clones().get(&clone) else {
+      return false;
+    };
+
+    let CloneState::Cloning { percent, stage } = data.state else {
+      return false;
+    };
+
+    let root = data.root.clone();
+
+    let next = Self::CLONE
+      .iter()
+      .position(|step| *step == (stage, percent))
+      .map_or(0, |at| at + 1);
+
+    let Some((stage, percent)) = Self::CLONE.get(next).copied() else {
+      if let Some(project) = self.open(root, now) {
+        self.emit(Event::CloneFinished { id: clone, project }, now);
+      }
+
+      return false;
+    };
+
+    self.emit(
+      Event::CloneProgressed {
+        id: clone,
+        percent,
+        stage,
+      },
+      now,
+    )
   }
 
   fn promote(&mut self, thread: ThreadId, now: i64) -> Option<Wake> {
@@ -808,6 +856,12 @@ impl Stage {
         text,
       } => self.edit(attachments, run, text.to_string(), now),
       Command::EndSession { session } => return self.end(session, now),
+      Command::CancelClone { clone } => {
+        self.emit(Event::CloneCancelled { id: clone }, now);
+      }
+      Command::CloneProject { root, url } => {
+        self.start_clone(command, root, url, now);
+      }
       Command::Files { .. } => self.reply(
         command,
         Response::Files {
@@ -830,7 +884,7 @@ impl Stage {
           self.reply(command, Response::AutomationOpened { thread });
         }
       }
-      Command::OpenProject { root } => {
+      Command::CreateProject { root } | Command::OpenProject { root } => {
         if let Some(project) = self.open(root, now) {
           self.reply(command, Response::ProjectOpened { project });
         }
@@ -1213,6 +1267,55 @@ impl Stage {
     self.scripts.insert(run, script);
 
     self.promote(thread, now)
+  }
+
+  fn start_clone(
+    &mut self,
+    command: Command,
+    root: Utf8PathBuf,
+    url: CloneUrl,
+    now: i64,
+  ) {
+    let refusal = if !url
+      .transport()
+      .is_some_and(|transport| Transport::REMOTE.contains(&transport))
+    {
+      Some(format!(
+        "`{url}` cannot be cloned: only https, ssh and git URLs are allowed"
+      ))
+    } else if self
+      .model
+      .projects()
+      .values()
+      .any(|project| project.root == root)
+    {
+      Some(format!("`{root}` already exists and is not empty"))
+    } else {
+      None
+    };
+
+    if let Some(refusal) = refusal {
+      self.outbox.send(Message::Reply {
+        command,
+        result: Err(refusal),
+      });
+
+      return;
+    }
+
+    let clone = CloneId::generate();
+
+    if self.emit(
+      Event::CloneStarted {
+        id: clone,
+        root,
+        url,
+      },
+      now,
+    ) {
+      self.reply(command, Response::CloneStarted { clone });
+      self.started = Some(clone);
+    }
   }
 
   fn start_side_chat(

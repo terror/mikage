@@ -148,6 +148,7 @@ fn responses() -> Vec<Response> {
       run: id(1),
       thread: id(2),
     },
+    Response::CloneStarted { clone: id(1) },
     Response::Delegated {
       run: id(1),
       task: id(2),
@@ -1038,6 +1039,30 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     },
   ]);
 
+  events.extend([
+    Event::CloneStarted {
+      id: id(1),
+      root: "/foo".into(),
+      url: "https://bar/baz".parse().unwrap(),
+    },
+    Event::CloneProgressed {
+      id: id(1),
+      percent: Some(5),
+      stage: CloneStage::Receiving,
+    },
+    Event::CloneFailed {
+      id: id(1),
+      message: "foo".into(),
+    },
+    Event::CloneCancelled { id: id(1) },
+    Event::CloneStarted {
+      id: id(2),
+      root: "/foo".into(),
+      url: "https://bar/baz".parse().unwrap(),
+    },
+    Event::CloneFinished { id: id(2), project },
+  ]);
+
   let effects = vec![
     Effect::AddWorktree {
       base: Some("foo".into()),
@@ -1062,6 +1087,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       path: "/foo".into(),
       thread,
     },
+    Effect::Clone { clone: id(1) },
     Effect::CloseThread { thread },
     Effect::Commit {
       branch: Some("bar".into()),

@@ -18,6 +18,9 @@ pub(crate) enum Effect {
     path: Utf8PathBuf,
     thread: ThreadId,
   },
+  Clone {
+    clone: CloneId,
+  },
   CloseThread {
     thread: ThreadId,
   },
@@ -98,6 +101,10 @@ impl Effect {
           thread: *thread,
         },
       }],
+      Self::Clone { clone } => vec![Event::CloneFailed {
+        id: *clone,
+        message: message.into(),
+      }],
       Self::Commit { thread, .. } | Self::Sync { thread, .. } => {
         vec![Event::WorktreeCommitFailed {
           commit: None,
@@ -130,10 +137,11 @@ impl Effect {
       | Self::RemoveWorktree { .. }
       | Self::Rewind { .. }
       | Self::StartTurn { .. }
-      | Self::Sync { .. } => Some(self.thread()),
-      Self::Suggest { .. } | Self::Summarize { .. } | Self::Title { .. } => {
-        None
-      }
+      | Self::Sync { .. } => self.thread(),
+      Self::Clone { .. }
+      | Self::Suggest { .. }
+      | Self::Summarize { .. }
+      | Self::Title { .. } => None,
     }
   }
 
@@ -144,7 +152,8 @@ impl Effect {
       | Self::DeleteWorktree { .. }
       | Self::RemoveWorktree { .. }
       | Self::Rewind { .. } => true,
-      Self::CloseThread { .. }
+      Self::Clone { .. }
+      | Self::CloseThread { .. }
       | Self::Commit { .. }
       | Self::StartTurn { .. }
       | Self::Suggest { .. }
@@ -154,8 +163,9 @@ impl Effect {
     }
   }
 
-  pub(crate) fn thread(&self) -> ThreadId {
+  pub(crate) fn thread(&self) -> Option<ThreadId> {
     match self {
+      Self::Clone { .. } => None,
       Self::AddWorktree { thread, .. }
       | Self::CleanWorktree { thread, .. }
       | Self::CloseThread { thread }
@@ -167,7 +177,7 @@ impl Effect {
       | Self::Suggest { thread, .. }
       | Self::Summarize { thread, .. }
       | Self::Sync { thread, .. }
-      | Self::Title { thread, .. } => *thread,
+      | Self::Title { thread, .. } => Some(*thread),
     }
   }
 }
@@ -195,7 +205,9 @@ mod tests {
   fn lane() {
     assert_eq!(
       matching(|effect| effect.lane().is_none()),
-      ["suggest", "summarize", "title"].map(str::to_owned).into(),
+      ["clone", "suggest", "summarize", "title"]
+        .map(str::to_owned)
+        .into(),
     );
 
     assert_eq!(

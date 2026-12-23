@@ -150,6 +150,7 @@ const READ_OUTPUT: &str = "\
 ```";
 
 pub(crate) const SCENES: &[Scene] = &[
+  ("add-project", |s| detached(s, add_project)),
   ("approval", |s| detached(s, approval)),
   ("archive", |s| detached(s, archive)),
   ("attachments", |s| detached(s, attachments)),
@@ -162,6 +163,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("checkout-commit", |s| detached(s, checkout_commit)),
   ("checkout-rewind", |s| detached(s, checkout_rewind)),
   ("checkout-shared", |s| detached(s, checkout_shared)),
+  ("clone-project", |s| detached(s, clone_project)),
+  ("clones", |s| detached(s, clones)),
   ("commit", |s| detached(s, commit)),
   ("commit-generating", |s| detached(s, commit_generating)),
   ("compaction", |s| detached(s, compaction)),
@@ -189,6 +192,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("machine", |s| detached(s, machine)),
   ("minimap", |s| detached(s, minimap)),
   ("multiline", |s| detached(s, multiline)),
+  ("new-project", |s| detached(s, new_project)),
   ("no-turns", |s| detached(s, no_turns)),
   ("palette", |s| detached(s, palette)),
   ("palette-messages", |s| detached(s, palette_messages)),
@@ -975,6 +979,61 @@ pub(crate) fn diff_error(s: &mut State) {
   s.diff.error = Some("no common commit between `origin/main` and HEAD".into());
 }
 
+pub(crate) fn add_project(s: &mut State) {
+  demo(s);
+
+  s.palette = Some(CommandPalette {
+    page: Some(Page::Sources),
+    ..CommandPalette::default()
+  });
+}
+
+pub(crate) fn clone_project(s: &mut State) {
+  demo(s);
+
+  let mut form = AddProject::new(AddKind::Clone, &s.projects_folder());
+
+  form.subject = TextEdit::new("https://example.com/acme/rocket.git");
+
+  form.retarget();
+
+  s.dialog = Some(Dialog::AddProject(form));
+}
+
+pub(crate) fn clones(s: &mut State) {
+  hero(s);
+
+  let (cloning, failed) = (CloneId::generate(), CloneId::generate());
+
+  for event in [
+    Event::CloneStarted {
+      id: cloning,
+      root: "~/src/rocket".into(),
+      url: "https://example.com/acme/rocket.git".parse().unwrap(),
+    },
+    Event::CloneProgressed {
+      id: cloning,
+      percent: Some(40),
+      stage: CloneStage::Receiving,
+    },
+    Event::CloneStarted {
+      id: failed,
+      root: "~/src/lander".into(),
+      url: "https://example.com/acme/lander.git".parse().unwrap(),
+    },
+    Event::CloneFailed {
+      id: failed,
+      message: "fatal: repository 'https://example.com/acme/lander.git/' \
+                not found"
+        .into(),
+    },
+  ] {
+    apply(s, &event);
+  }
+
+  s.cloned = s.projects_by_name().into_iter().skip(1).collect();
+}
+
 fn detached(s: &mut State, scene: fn(&mut State)) {
   s.mode = Mode::Scene;
   scene(s);
@@ -1370,6 +1429,16 @@ pub(crate) fn palette_messages(s: &mut State) {
   });
 
   s.search_messages();
+}
+
+pub(crate) fn new_project(s: &mut State) {
+  demo(s);
+
+  let mut form = AddProject::new(AddKind::New, &s.projects_folder());
+
+  form.subject = TextEdit::new("rocket");
+
+  s.dialog = Some(Dialog::AddProject(form));
 }
 
 pub(crate) fn palette_projects(s: &mut State) {

@@ -169,13 +169,15 @@ pub(crate) fn no_projects(s: &State, theme: &Theme) -> El {
           .mt(space::SPACE_2),
         )
         .child(
-          Button::new("open-folder", "Open folder…")
+          Button::new("add-project", "Add project")
             .variant(ButtonVariant::Primary)
             .size(ButtonSize::Lg)
-            .keys(s.keymap.keys(Action::OpenFolder))
+            .keys(s.keymap.keys(Action::Page(Page::Sources)))
             .build(theme)
             .mt(space::SPACE_6)
-            .on_press(|_: &mut State, tx: &mut Tx| State::browse(tx)),
+            .on_press(|s: &mut State, tx: &mut Tx| {
+              s.open_palette(Some(Page::Sources), tx);
+            }),
         )
         .child(
           Button::new("start-scratch", "Start without a project")
@@ -213,7 +215,7 @@ fn switch(s: &State, current: ProjectId, tx: &mut Tx) {
     menu,
     "hero-project",
     |s: &mut State, picked, tx| match picked {
-      Some("add") => State::browse(tx),
+      Some("add") => s.open_palette(Some(Page::Sources), tx),
       Some("scratch") => s.start_scratch(),
       Some(id) => {
         if let Ok(project) = id.parse::<ProjectId>() {

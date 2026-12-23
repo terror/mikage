@@ -60,6 +60,7 @@ fn group(page: Option<Page>, entry: &Entry) -> &'static str {
     | Entry::Appearance(_)
     | Entry::Create
     | Entry::Snooze(_)
+    | Entry::Source(_)
     | Entry::Theme(..) => "Actions",
     Entry::Message(_) => "In messages",
     Entry::Project(_) | Entry::Scope(_) | Entry::Scratch => "Projects",
@@ -71,7 +72,7 @@ fn group(page: Option<Page>, entry: &Entry) -> &'static str {
 fn row_height(page: Option<Page>, entry: &Entry) -> f32 {
   match entry {
     Entry::Project(_) if page == Some(Page::Projects) => 46.0,
-    Entry::Message(_) | Entry::Thread(..) => 46.0,
+    Entry::Message(_) | Entry::Source(_) | Entry::Thread(..) => 46.0,
     Entry::Action(_)
     | Entry::Appearance(_)
     | Entry::Create
@@ -249,6 +250,21 @@ fn item(
         Vec::new(),
       )
     }
+    Entry::Source(source) => (
+      Some(icon(source.glyph(), 16.0).color(p.ink_secondary)),
+      source.name().to_owned(),
+      None,
+      Some(
+        text(source.detail())
+          .font(typography::CAPTION)
+          .color(p.ink_secondary)
+          .truncate_fade()
+          .shrink()
+          .min_w(0.0),
+      ),
+      None,
+      Vec::new(),
+    ),
     Entry::Theme(ref id, tone) => {
       let skin = s.gallery.skin(id);
 
@@ -346,6 +362,7 @@ fn item(
     | Entry::Scratch
     | Entry::Setting(_)
     | Entry::Snooze(_)
+    | Entry::Source(_)
     | Entry::Theme(..)
     | Entry::Thread(..) => None,
   };

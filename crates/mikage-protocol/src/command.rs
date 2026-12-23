@@ -14,7 +14,14 @@ pub enum Command {
   Cancel {
     run: RunId,
   },
+  CancelClone {
+    clone: CloneId,
+  },
   Cleanup,
+  CloneProject {
+    root: Utf8PathBuf,
+    url: CloneUrl,
+  },
   CloseThread {
     thread: ThreadId,
   },
@@ -36,6 +43,9 @@ pub enum Command {
   CreateAutomation {
     spec: AutomationSpec,
     thread: Option<ThreadId>,
+  },
+  CreateProject {
+    root: Utf8PathBuf,
   },
   CreateThread {
     placement: Placement,

@@ -85,6 +85,26 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: CleanupId,
   },
+  #[snafu(display("clone `{id}` already exists"))]
+  CloneExists {
+    backtrace: Option<Backtrace>,
+    id: CloneId,
+  },
+  #[snafu(display("clone `{id}` not found"))]
+  CloneNotFound {
+    backtrace: Option<Backtrace>,
+    id: CloneId,
+  },
+  #[snafu(display("clone `{id}` is not running"))]
+  CloneNotRunning {
+    backtrace: Option<Backtrace>,
+    id: CloneId,
+  },
+  #[snafu(display("a repository is already being cloned into `{root}`"))]
+  CloneRootTaken {
+    backtrace: Option<Backtrace>,
+    root: Utf8PathBuf,
+  },
   #[snafu(display("thread `{id}` has no commit in progress"))]
   CommitNotPending {
     backtrace: Option<Backtrace>,

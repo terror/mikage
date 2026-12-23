@@ -69,6 +69,13 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
   },
+  #[snafu(display(
+    "`{url}` cannot be cloned: only https, ssh and git URLs are allowed"
+  ))]
+  CloneTransport {
+    backtrace: Option<Backtrace>,
+    url: CloneUrl,
+  },
   #[snafu(display("failed to invoke `{command}`"))]
   CommandInvoke {
     backtrace: Option<Backtrace>,
@@ -106,6 +113,17 @@ pub enum Error {
   },
   #[snafu(display("failed to read disk usage of `{path}`"))]
   Disk {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
+  #[snafu(display("`{path}` already exists and is not empty"))]
+  FolderNotEmpty {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
+  #[snafu(display("failed to read `{path}`"))]
+  FolderRead {
     backtrace: Option<Backtrace>,
     path: Utf8PathBuf,
     source: io::Error,
@@ -171,6 +189,8 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     name: HarnessName,
   },
+  #[snafu(display("the home directory is unknown"))]
+  HomeMissing { backtrace: Option<Backtrace> },
   #[snafu(display("failed to read machine usage"))]
   Machine {
     backtrace: Option<Backtrace>,
@@ -209,6 +229,11 @@ pub enum Error {
   NothingToFork {
     backtrace: Option<Backtrace>,
     id: ThreadId,
+  },
+  #[snafu(display("`{path}` is not an absolute path"))]
+  PathRelative {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
   },
   #[snafu(display("path is not valid UTF-8"))]
   PathUtf8 {

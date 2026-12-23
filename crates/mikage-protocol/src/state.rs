@@ -8,6 +8,7 @@ pub struct State {
   approvals: Approvals,
   automations: BTreeMap<AutomationId, Automation>,
   cleanup: Option<Cleanup>,
+  clones: BTreeMap<CloneId, ProjectClone>,
   contexts: BTreeMap<ThreadId, ContextWindow>,
   harnesses: BTreeMap<HarnessName, Probe>,
   projects: BTreeMap<ProjectId, Project>,
@@ -116,6 +117,29 @@ impl State {
         id,
         threads,
       } => self.cleanup_started(entries, *id, threads)?,
+      Event::CloneCancelled { id } => {
+        self
+          .clones
+          .remove(id)
+          .context(state_error::CloneNotFound { id: *id })?;
+      }
+      Event::CloneFailed { id, message } => {
+        self.cloning(*id)?.state = CloneState::Failed {
+          message: message.clone(),
+        };
+      }
+      Event::CloneFinished { id, project } => {
+        self.clone_finished(*id, *project)?;
+      }
+      Event::CloneProgressed { id, percent, stage } => {
+        self.cloning(*id)?.state = CloneState::Cloning {
+          percent: *percent,
+          stage: *stage,
+        };
+      }
+      Event::CloneStarted { id, root, url } => {
+        self.clone_started(*id, root, url)?;
+      }
       Event::HarnessProbed { harness, probe } => {
         self.harnesses.insert(harness.clone(), probe.clone());
       }
@@ -806,6 +830,75 @@ impl State {
     });
 
     Ok(())
+  }
+
+  fn clone_finished(
+    &mut self,
+    id: CloneId,
+    project: ProjectId,
+  ) -> Result<(), StateError> {
+    self.cloning(id)?;
+
+    self.project(project)?;
+
+    self.clones.remove(&id);
+
+    Ok(())
+  }
+
+  fn clone_started(
+    &mut self,
+    id: CloneId,
+    root: &Utf8Path,
+    url: &CloneUrl,
+  ) -> Result<(), StateError> {
+    ensure! {
+      !self.clones.contains_key(&id),
+      state_error::CloneExists { id },
+    }
+
+    ensure! {
+      !self.projects.values().any(|project| project.root == root),
+      state_error::ProjectRootExists { root },
+    }
+
+    ensure! {
+      !self
+        .clones
+        .values()
+        .any(|clone| clone.cloning() && clone.root == root),
+      state_error::CloneRootTaken { root },
+    }
+
+    self.clones.insert(
+      id,
+      ProjectClone {
+        root: root.into(),
+        state: CloneState::Cloning {
+          percent: None,
+          stage: CloneStage::Connecting,
+        },
+        url: url.clone(),
+      },
+    );
+
+    Ok(())
+  }
+
+  #[must_use]
+  pub fn clones(&self) -> &BTreeMap<CloneId, ProjectClone> {
+    &self.clones
+  }
+
+  fn cloning(&mut self, id: CloneId) -> Result<&mut ProjectClone, StateError> {
+    let clone = self
+      .clones
+      .get_mut(&id)
+      .context(state_error::CloneNotFound { id })?;
+
+    ensure!(clone.cloning(), state_error::CloneNotRunning { id });
+
+    Ok(clone)
   }
 
   fn committed(&mut self, worktree: &Utf8Path) {

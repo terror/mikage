@@ -5,6 +5,7 @@ pub(crate) enum Page {
   Projects,
   Scope,
   Snooze,
+  Sources,
   Theme,
 }
 
@@ -16,6 +17,7 @@ impl Page {
       Self::Projects => "Projects",
       Self::Scope => "Scope sidebar",
       Self::Snooze => "Snooze thread",
+      Self::Sources => "Sources",
       Self::Theme => "Change theme",
     }
   }

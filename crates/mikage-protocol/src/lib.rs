@@ -41,26 +41,28 @@ pub use self::{
   check_state::CheckState, checks::Checks, cleanup::Cleanup,
   cleanup_entry::CleanupEntry, cleanup_id::CleanupId,
   cleanup_outcome::CleanupOutcome, client_message::ClientMessage,
-  command::Command, command_id::CommandId, commit_phase::CommitPhase,
-  commit_state::CommitState, compaction_state::CompactionState,
-  config_option::ConfigOption, config_value::ConfigValue,
-  context_window::ContextWindow, cost::Cost, cron::Cron, cron_error::CronError,
-  definition::Definition, delivery::Delivery, diff_options::DiffOptions,
-  diff_scope::DiffScope, error_chain::ErrorChain, event::Event,
-  exposure::Exposure, file_change::FileChange, file_diff::FileDiff, fork::Fork,
+  clone_id::CloneId, clone_stage::CloneStage, clone_state::CloneState,
+  clone_url::CloneUrl, clone_url_error::CloneUrlError, command::Command,
+  command_id::CommandId, commit_phase::CommitPhase, commit_state::CommitState,
+  compaction_state::CompactionState, config_option::ConfigOption,
+  config_value::ConfigValue, context_window::ContextWindow, cost::Cost,
+  cron::Cron, cron_error::CronError, definition::Definition,
+  delivery::Delivery, diff_options::DiffOptions, diff_scope::DiffScope,
+  error_chain::ErrorChain, event::Event, exposure::Exposure,
+  file_change::FileChange, file_diff::FileDiff, fork::Fork,
   harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
   job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
   notification::Notification, open::Open, origin::Origin, pane::Pane,
   placement::Placement, plan_entry::PlanEntry, plan_status::PlanStatus,
   probe::Probe, probe_status::ProbeStatus, progress::Progress,
-  project::Project, project_id::ProjectId, prompt_text::PromptText,
-  prompt_text_error::PromptTextError, publish::Publish,
-  pull_request::PullRequest, pull_request_state::PullRequestState,
-  pull_request_status::PullRequestStatus, queue_state::QueueState,
-  quota::Quota, quota_entry::QuotaEntry, quota_meter::QuotaMeter,
-  quota_pool::QuotaPool, quota_state::QuotaState, record::Record,
-  reduction::Reduction, resolved::Resolved, response::Response,
+  project::Project, project_clone::ProjectClone, project_id::ProjectId,
+  prompt_text::PromptText, prompt_text_error::PromptTextError,
+  publish::Publish, pull_request::PullRequest,
+  pull_request_state::PullRequestState, pull_request_status::PullRequestStatus,
+  queue_state::QueueState, quota::Quota, quota_entry::QuotaEntry,
+  quota_meter::QuotaMeter, quota_pool::QuotaPool, quota_state::QuotaState,
+  record::Record, reduction::Reduction, resolved::Resolved, response::Response,
   resume_when::ResumeWhen, retry::Retry, retry_state::RetryState,
   review_comment_id::ReviewCommentId, review_decision::ReviewDecision,
   risk::Risk, rules::Rules, run::Run, run_id::RunId, run_state::RunState,
@@ -77,9 +79,9 @@ pub use self::{
   timestamp_error::TimestampError, tokens::Tokens,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
-  update::Update, upstream::Upstream, usage::Usage, usage_entry::UsageEntry,
-  usage_limit::UsageLimit, usage_total::UsageTotal, workspace::Workspace,
-  worktree_state::WorktreeState,
+  transport::Transport, update::Update, upstream::Upstream, usage::Usage,
+  usage_entry::UsageEntry, usage_limit::UsageLimit, usage_total::UsageTotal,
+  workspace::Workspace, worktree_state::WorktreeState,
 };
 
 #[macro_use]
@@ -118,6 +120,11 @@ mod cleanup_entry;
 mod cleanup_id;
 mod cleanup_outcome;
 mod client_message;
+mod clone_id;
+mod clone_stage;
+mod clone_state;
+mod clone_url;
+mod clone_url_error;
 mod command;
 mod command_id;
 mod commit_phase;
@@ -162,6 +169,7 @@ mod probe;
 mod probe_status;
 mod progress;
 mod project;
+mod project_clone;
 mod project_id;
 mod prompt_text;
 mod prompt_text_error;
@@ -226,6 +234,7 @@ mod tool_content;
 mod tool_detail;
 mod tool_kind;
 mod transcript;
+mod transport;
 mod update;
 mod upstream;
 mod usage;
