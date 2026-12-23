@@ -224,11 +224,9 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 `--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
-`find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `linked-draft`, `linked-prompt`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
-`about`, `about-command`, `mcp-server-add`, `mcp-server-edit`, `mcp-server-refused`, `mcp-servers`, `mcp-servers-empty`, `provider-add`, `provider-edit`, `providers`, `question-answered`,
-`question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `setup`, `setup-failed`, `side-chat`,
-`side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes`, `thinking` and `welcome`. `MIKAGE_THEME=ID`
+server. The scenes are the rows of `scene::SCENES` in
+`crates/mikage-ui/src/scene.rs`, each a name and the function that seeds it,
+such as `approval`, `demo`, `inspector` and `welcome`. `MIKAGE_THEME=ID`
 shows any scene under a built-in theme (`app.settings`), such as `moss`; the scene
 still takes its mode from `--theme dark` or `--theme light`.
 
