@@ -1375,7 +1375,9 @@ Bound through `Keymap::new().bind(..).bind_when(.., context, ..)` with contexts 
 | Find in thread / next / previous match | ⌘F / ↩ or ⌘G / ⇧↩ or ⇧⌘G |
 | Inbox | ⌘0 |
 | Thread 1 to 9 in sidebar order | ⌘1 … ⌘9 |
-| Previous / next thread | ⌥↑ / ⌥↓ (j / k in Sidebar and Inbox) |
+| Previous / next thread | ⇧⌘[ / ⇧⌘] (↑ / ↓ move the focus ring in the Sidebar) |
+| Back / forward | ⌘[ / ⌘] |
+| Rename thread | F2 |
 | Next thing that needs you | ⌘⇧A |
 | New thread / in another project | ⌘N / ⌘⇧N |
 | Focus composer | ⌘L, or any printable key when nothing has focus |

@@ -50,6 +50,8 @@ pub(crate) struct State {
   pub(crate) frame: Frame,
   pub(crate) gallery: Gallery,
   pub(crate) harnesses: Vec<HarnessInfo>,
+  pub(crate) history: History,
+  pub(crate) hold: Hold,
   pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) keymap: Keymap,
   pub(crate) keymap_problems: Vec<String>,
@@ -105,6 +107,8 @@ impl State {
   const DEBOUNCE: i64 = 300;
 
   const HINT: WakeKey = WakeKey::new(2);
+
+  const HOLD: WakeKey = WakeKey::new(3);
 
   pub(crate) const NAME: &str = "mikage";
 
@@ -223,6 +227,27 @@ impl State {
 
     #[cfg(target_arch = "wasm32")]
     return String::new();
+  }
+
+  pub(crate) fn adjacent(&self, forward: bool) -> Option<ThreadId> {
+    let threads = self.row_threads();
+
+    let Some(index) = self
+      .thread()
+      .and_then(|open| threads.iter().position(|thread| *thread == open))
+    else {
+      return if forward {
+        threads.first().copied()
+      } else {
+        threads.last().copied()
+      };
+    };
+
+    let len = threads.len();
+
+    let step = if forward { 1 } else { len - 1 };
+
+    (len > 1).then(|| threads[(index + step) % len])
   }
 
   pub(crate) fn advance(&mut self, forward: bool) {
@@ -1410,6 +1435,20 @@ impl State {
     }
   }
 
+  pub(crate) fn end_rename(&mut self, commit: bool, tx: &mut Tx) {
+    let back = self.renaming.as_mut().and_then(|rename| rename.back.take());
+
+    if commit {
+      self.commit_rename();
+    } else {
+      self.renaming = None;
+    }
+
+    if let Some((key, ring)) = back {
+      tx.focus(key, ring);
+    }
+  }
+
   fn end_terminal(&mut self, id: u32) -> Option<u32> {
     let drawer = self.drawer_mut()?;
 
@@ -1715,6 +1754,7 @@ impl State {
     self.window = if focused {
       WindowFocus::Focused
     } else {
+      self.hold = Hold::Released;
       WindowFocus::Blurred
     };
 
@@ -1899,6 +1939,12 @@ impl State {
     self.context_hint.is_open() != open
   }
 
+  pub(crate) fn hinting(&self) -> bool {
+    self.hold == Hold::Hinting
+      && self.terminal.is_none()
+      && self.reaches(Area::Navigation)
+  }
+
   pub(crate) fn hits(&self) -> Vec<Hit> {
     let Some(find) = self.find() else {
       return Vec::new();
@@ -1911,6 +1957,20 @@ impl State {
       }
       (Searched::Thread, None) => Vec::new(),
     }
+  }
+
+  pub(crate) fn hold(&mut self, mods: Mods, tx: &mut Tx) {
+    self.hold = match (Chord::bare(mods), self.hold) {
+      (false, _) => Hold::Released,
+      (true, Hold::Released) => {
+        let due = tx.clock() + Hold::DELAY;
+
+        tx.wake_at_key(Self::HOLD, due);
+
+        Hold::Pressed(due)
+      }
+      (true, hold @ (Hold::Hinting | Hold::Pressed(_))) => hold,
+    };
   }
 
   pub(crate) fn hover_terminal(&mut self, id: u32, at: Option<[f32; 2]>) {
@@ -2306,6 +2366,8 @@ impl State {
       modal: None,
       mode: Mode::Live,
       harnesses: Vec::new(),
+      history: History::default(),
+      hold: Hold::default(),
       model: mikage_protocol::State::default(),
       palette: None,
       pasted: None,
@@ -2353,14 +2415,7 @@ impl State {
   }
 
   pub(crate) fn numbered(&self, index: usize) -> Option<ThreadId> {
-    self
-      .rows()
-      .into_iter()
-      .filter_map(|row| match row {
-        Row::Project { .. } => None,
-        Row::Thread(thread, _) => Some(thread),
-      })
-      .nth(index)
+    self.row_threads().get(index).copied()
   }
 
   pub(crate) fn offline(&self) -> bool {
@@ -2764,6 +2819,12 @@ impl State {
 
     self.settle_find();
 
+    let hold = self.hold.tick(clock);
+
+    changed |= hold != self.hold;
+
+    self.hold = hold;
+
     while let Ok(message) = self.receiver.try_recv() {
       let unasked = matches!(
         &message,
@@ -3072,7 +3133,6 @@ impl State {
     *draft = TextEdit::new(format!("{quote}\n\n{}", draft.text.trim()));
   }
 
-  #[cfg(not(target_arch = "wasm32"))]
   pub(crate) fn reaches(&self, area: Area) -> bool {
     match self.front() {
       Layer::Dialog | Layer::Palette => false,
@@ -3239,6 +3299,15 @@ impl State {
 
         if let Event::ProjectRemoved { id } = record.event {
           self.removed(id);
+        }
+
+        if matches!(
+          record.event,
+          Event::ProjectRemoved { .. } | Event::ThreadDeleted { .. }
+        ) {
+          let model = &self.model;
+
+          self.history.forget(|selection| selection.exists(model));
         }
 
         self.settle_dialog();
@@ -3628,7 +3697,13 @@ impl State {
 
     title.set_selection(0, len);
 
+    let back = tx
+      .focused()
+      .filter(|key| *key != "rename")
+      .map(|key| (key.to_owned(), tx.focus_visible()));
+
     self.renaming = Some(Rename {
+      back,
       place,
       thread,
       title,
@@ -3993,6 +4068,17 @@ impl State {
     roots
   }
 
+  pub(crate) fn row_threads(&self) -> Vec<ThreadId> {
+    self
+      .rows()
+      .into_iter()
+      .filter_map(|row| match row {
+        Row::Project { .. } => None,
+        Row::Thread(thread, _) => Some(thread),
+      })
+      .collect()
+  }
+
   pub(crate) fn rows(&self) -> Vec<Row> {
     let thread = |(thread, status)| Row::Thread(thread, status);
 
@@ -4197,51 +4283,9 @@ impl State {
   }
 
   pub(crate) fn select(&mut self, selection: Selection) {
-    self.placement.clear();
-    self.frame = self.frame.put_away();
-    self.find = None;
-    self.cursor = None;
-    self.popover = None;
-    self.context_hint.reset();
+    self.history.visit(self.selection, selection);
 
-    self.put_away_commit();
-
-    if self.composed().is_empty() {
-      self.drafts.remove(&self.draft_key());
-    }
-
-    self.selection = selection;
-
-    if let Selection::Project(project) = selection {
-      self.cloned.retain(|cloned| *cloned != project);
-    }
-
-    self
-      .sides
-      .retain(|_, side| Selection::Thread(*side) != selection);
-
-    self.settle_dialog();
-
-    if self.selection == Selection::Inbox {
-      self.settle_cursor();
-    }
-
-    observer::notify(|| selection.name().into());
-
-    #[cfg(not(target_arch = "wasm32"))]
-    self.flush_drafts();
-
-    if let Some(project) = self.hero() {
-      self.branches.remove(&project);
-    }
-
-    if self.preferences.inspector == Visibility::Shown {
-      self.refresh();
-    }
-
-    self.revisit();
-
-    self.view();
+    self.show(selection);
   }
 
   pub(crate) fn select_lines(&mut self, lines: Option<LineRange>, tx: &mut Tx) {
@@ -4512,6 +4556,54 @@ impl State {
 
       Backend { outbox }.start();
     }
+  }
+
+  fn show(&mut self, selection: Selection) {
+    self.placement.clear();
+    self.frame = self.frame.put_away();
+    self.find = None;
+    self.cursor = None;
+    self.popover = None;
+    self.context_hint.reset();
+
+    self.put_away_commit();
+
+    if self.composed().is_empty() {
+      self.drafts.remove(&self.draft_key());
+    }
+
+    self.selection = selection;
+
+    if let Selection::Project(project) = selection {
+      self.cloned.retain(|cloned| *cloned != project);
+    }
+
+    self
+      .sides
+      .retain(|_, side| Selection::Thread(*side) != selection);
+
+    self.settle_dialog();
+
+    if self.selection == Selection::Inbox {
+      self.settle_cursor();
+    }
+
+    observer::notify(|| selection.name().into());
+
+    #[cfg(not(target_arch = "wasm32"))]
+    self.flush_drafts();
+
+    if let Some(project) = self.hero() {
+      self.branches.remove(&project);
+    }
+
+    if self.preferences.inspector == Visibility::Shown {
+      self.refresh();
+    }
+
+    self.revisit();
+
+    self.view();
   }
 
   pub(crate) fn show_diff(&mut self) {
@@ -5105,6 +5197,16 @@ impl State {
       | Item::Retry(_)
       | Item::Thought { .. } => None,
     }
+  }
+
+  pub(crate) fn travel(&mut self, forward: bool) -> bool {
+    let Some(selection) = self.history.step(forward) else {
+      return false;
+    };
+
+    self.show(selection);
+
+    true
   }
 
   pub(crate) fn turn_of(&self, url: &str) -> Option<(RunId, String)> {

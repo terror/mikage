@@ -14,7 +14,10 @@ impl Display for Refusal {
         write!(f, "{} is reserved by mikage.", chord.keys().concat())
       }
       Self::Shape => {
-        write!(f, "A shortcut is ⌘ with a letter, digit or symbol.")
+        write!(
+          f,
+          "A shortcut is ⌘ with a letter, digit or symbol, or a function key.",
+        )
       }
       Self::System(chord) => {
         write!(f, "{} is reserved by the system.", chord.keys().concat())

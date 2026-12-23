@@ -24,6 +24,12 @@ pub(crate) static ARROW_LEFT: Icon = Icon {
   body: r#"<path d="M12 19L5 12L12 5M19 12H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static ARROW_RIGHT: Icon = Icon {
+  name: "mikage-arrow-right",
+  view: 24.0,
+  body: r#"<path d="M12 5L19 12L12 19M5 12H19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static ARROW_UP: Icon = Icon {
   name: "mikage-arrow-up",
   view: 16.0,

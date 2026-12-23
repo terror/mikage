@@ -60,7 +60,9 @@ use {
     grouping::Grouping,
     harness_usage::HarnessUsage,
     highlight::Highlight,
+    history::History,
     hit::Hit,
+    hold::Hold,
     hyperlink::Hyperlink,
     ink::Ink,
     instance::Instance,
@@ -130,6 +132,7 @@ use {
     split::Split,
     spot::Spot,
     state::State,
+    stroke::Stroke,
     target::Target,
     terminal::Terminal,
     terminal_link::TerminalLink,
@@ -331,7 +334,9 @@ mod group;
 mod grouping;
 mod harness_usage;
 mod highlight;
+mod history;
 mod hit;
+mod hold;
 mod hyperlink;
 mod ink;
 mod instance;
@@ -422,6 +427,7 @@ mod spent;
 mod split;
 mod spot;
 mod state;
+mod stroke;
 mod target;
 mod terminal;
 mod terminal_link;
@@ -458,6 +464,7 @@ pub fn run() {
     ..AppSpec::new(State::NAME, (1200.0, 800.0), State::new, view::view)
   })
   .on_key_capture(view::key)
+  .on_modifiers(State::hold)
   .settle_ready(Duration::from_secs(5), |s: &State| s.thumbnails.settled())
   .on_ready(|_| {
     if let Err(error) = rune::set_app_icon(ICON) {
