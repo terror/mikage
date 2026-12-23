@@ -4738,6 +4738,7 @@ mod tests {
         "-",
         "Rename…",
         "-",
+        "Copy link",
         "Copy other",
         "-",
         "Archive",
@@ -4778,6 +4779,7 @@ mod tests {
         "Rename thread",
         "Mark unread",
         "-",
+        "Copy link",
         "Copy other",
         "-",
         "Archive thread",
@@ -4824,6 +4826,71 @@ mod tests {
   }
 
   #[test]
+  fn links() {
+    #[track_caller]
+    fn case(app: &TestApp, selection: Selection, text: &str) {
+      assert_eq!(
+        (
+          app.state().selection,
+          app.state().composed().text.text.as_str()
+        ),
+        (selection, text),
+      );
+    }
+
+    let mut app = TestApp::scene(scene::demo);
+
+    let (thread, _) = app.state().recent(Shelf::Active)[1];
+
+    let project = app.project("mikage");
+
+    app
+      .update(|s, tx| {
+        s.open_link("mikage://new?prompt=foo&project=mikage", tx);
+      })
+      .says("Prompt added from a link. Read it before you send.");
+
+    case(&app, Selection::Project(project), "foo");
+
+    app
+      .update(|s, tx| s.open_link("mikage://new?prompt=bar%E2%80%8B", tx))
+      .says(
+        "This thread already has a draft. Replace it with the linked prompt?",
+      );
+
+    case(&app, Selection::Project(project), "foo");
+
+    app.press("linked-replace").says(
+      "Prompt added from a link. It had 1 hidden character, which mikage \
+       removed: it may be malicious. Read it before you send.",
+    );
+
+    case(&app, Selection::Project(project), "bar");
+
+    app
+      .update(|s, tx| s.open_link("mikage://new?prompt=baz&project=qux", tx))
+      .error("Could not open the link: mikage has no project named `qux`")
+      .update(|s, tx| s.open_link("mikage://settings", tx))
+      .error("Could not open the link: unknown link `settings`")
+      .requests([]);
+
+    case(&app, Selection::Project(project), "bar");
+
+    app.update(|s, tx| {
+      s.connection = Connection::Pending;
+      s.open_link(&format!("mikage://threads/{thread}"), tx);
+    });
+
+    case(&app, Selection::Project(project), "bar");
+
+    app
+      .message(Message::Connected(Arc::new(Recorder::default())))
+      .absent("linked");
+
+    case(&app, Selection::Thread(thread), "");
+  }
+
+  #[test]
   fn settle() {
     let mut app = TestApp::scene(scene::settled);
 
@@ -4857,6 +4924,7 @@ mod tests {
         "-",
         "Rename…",
         "-",
+        "Copy link",
         "Copy other",
         "-",
         "Archive",

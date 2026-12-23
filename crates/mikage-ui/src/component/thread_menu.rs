@@ -86,6 +86,7 @@ pub(crate) fn menu(s: &State, id: ThreadId, place: Place) -> PopupMenu {
 
   unread(menu.item(PopupItem::new("rename", rename)), Place::Header)
     .separator()
+    .item(PopupItem::new("link", "Copy link"))
     .submenu("Copy other", copy.item(PopupItem::new("path", "Path")))
     .separator()
     .item(
@@ -134,6 +135,9 @@ pub(crate) fn pick(
     }
     "find" => s.open_find(Searched::Thread, tx),
     "fork" => s.fork(id, None),
+    "link" => {
+      Action::CopyLink.perform(Some(id), s, tx);
+    }
     "path" => {
       Action::CopyPath.perform(Some(id), s, tx);
     }

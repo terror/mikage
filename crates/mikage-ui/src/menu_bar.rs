@@ -155,6 +155,7 @@ mod tests {
           (Mark unread)
           -
           Copy thread  ⇧⌘C
+          Copy link
           Copy other
             Thread ID
             Branch
@@ -230,6 +231,7 @@ mod tests {
           (Mark unread)
           -
           (Copy thread)  ⇧⌘C
+          (Copy link)
           (Copy other)
             (Thread ID)
             (Branch)

@@ -214,6 +214,7 @@ mod tests {
         "next-turn",
         "fork-thread",
         "copy-thread",
+        "copy-link",
         "rename-thread",
         "pin-thread",
         "settle-thread",

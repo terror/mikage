@@ -52,19 +52,20 @@ pub use self::{
   file_change::FileChange, file_contents::FileContents, file_diff::FileDiff,
   fork::Fork, harness_info::HarnessInfo, harness_name::HarnessName,
   harness_name_error::HarnessNameError, hello::Hello, item::Item, job::Job,
-  job_kind::JobKind, keep::Keep, kind::Kind, machine::Machine,
-  mcp_name::McpName, mcp_name_error::McpNameError,
-  mcp_server_info::McpServerInfo, mcp_transport::McpTransport,
-  notification::Notification, open::Open, origin::Origin, pane::Pane,
-  placement::Placement, plan_entry::PlanEntry, plan_status::PlanStatus,
-  probe::Probe, probe_status::ProbeStatus, progress::Progress,
-  project::Project, project_clone::ProjectClone, project_id::ProjectId,
-  prompt_text::PromptText, prompt_text_error::PromptTextError,
-  publish::Publish, pull_request::PullRequest,
-  pull_request_state::PullRequestState, pull_request_status::PullRequestStatus,
-  queue_state::QueueState, quota::Quota, quota_entry::QuotaEntry,
-  quota_meter::QuotaMeter, quota_pool::QuotaPool, quota_state::QuotaState,
-  record::Record, reduction::Reduction, resolved::Resolved, response::Response,
+  job_kind::JobKind, keep::Keep, kind::Kind, link::Link, link_error::LinkError,
+  linked_prompt::LinkedPrompt, machine::Machine, mcp_name::McpName,
+  mcp_name_error::McpNameError, mcp_server_info::McpServerInfo,
+  mcp_transport::McpTransport, notification::Notification, open::Open,
+  origin::Origin, pane::Pane, placement::Placement, plan_entry::PlanEntry,
+  plan_status::PlanStatus, probe::Probe, probe_status::ProbeStatus,
+  progress::Progress, project::Project, project_clone::ProjectClone,
+  project_id::ProjectId, prompt_text::PromptText,
+  prompt_text_error::PromptTextError, publish::Publish,
+  pull_request::PullRequest, pull_request_state::PullRequestState,
+  pull_request_status::PullRequestStatus, queue_state::QueueState,
+  quota::Quota, quota_entry::QuotaEntry, quota_meter::QuotaMeter,
+  quota_pool::QuotaPool, quota_state::QuotaState, record::Record,
+  reduction::Reduction, resolved::Resolved, response::Response,
   resume_when::ResumeWhen, retry::Retry, retry_state::RetryState,
   review_comment_id::ReviewCommentId, review_decision::ReviewDecision,
   risk::Risk, rules::Rules, run::Run, run_id::RunId, run_state::RunState,
@@ -163,6 +164,9 @@ mod job;
 mod job_kind;
 mod keep;
 mod kind;
+mod link;
+mod link_error;
+mod linked_prompt;
 mod machine;
 mod mcp_name;
 mod mcp_name_error;

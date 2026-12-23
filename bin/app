@@ -14,5 +14,7 @@ mkdir -p "$contents/MacOS"
 ln -f target/debug/mikage target/debug/mikage-desktop "$contents/MacOS"
 cp crates/mikage-desktop/assets/Info.plist "$contents"
 plutil -replace CFBundleIdentifier -string io.github.terror.mikage.dev "$contents/Info.plist"
+plutil -replace CFBundleURLTypes.0.CFBundleURLName -string io.github.terror.mikage.dev "$contents/Info.plist"
+plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes -json '["mikage-dev"]' "$contents/Info.plist"
 
 exec "$contents/MacOS/mikage-desktop" "$@"
