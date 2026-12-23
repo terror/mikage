@@ -9,6 +9,79 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.6.0',
+    date: '2026-12-23',
+    summary:
+      'Review and ship changes, read any file, and keep a long list of conversations in order, all without leaving mikage.',
+    changes: [
+      {
+        title: 'Review before you commit',
+        detail:
+          'Pick which files go into a commit and read or write its message first. Pull and Push have their own buttons, and a branch shows how far it’s ahead or behind.',
+      },
+      {
+        title: 'Pull requests and branches',
+        detail:
+          'A conversation’s details show its pull request: open or merged, whether its checks pass, and whether it’s approved. Create a branch or switch to another from the same place.',
+      },
+      {
+        title: 'Find your way',
+        detail:
+          'Press ⌘P to go to any file and read it beside the conversation, and ⌘F to search what the terminal printed. File names in replies open in your editor at the right line.',
+      },
+      {
+        title: 'A closer look at changes',
+        detail:
+          'The changes panel has a file tree and its own search. It can leave out tests, and copies a file’s path in a click.',
+      },
+      {
+        title: 'Start a project from anywhere',
+        detail:
+          'Add a project by cloning it from a link, or make a new empty one. If you’re new, mikage shows which agents it found and helps you add your first project.',
+      },
+      {
+        title: 'Keep the list in order',
+        detail:
+          'Select several conversations to pin, snooze, archive or delete them together. Mark one unread, pick exactly when a snoozed one comes back, and move through the list from the keyboard.',
+      },
+      {
+        title: 'More from the message box',
+        detail:
+          'Type /model to switch models and /fork to start a new conversation from the last reply. Messages waiting for a busy agent can be sent right away or put in another order.',
+      },
+      {
+        title: 'Watch setup happen',
+        detail:
+          'A new conversation shows each step while its own copy of your project is prepared. Cancel it if it takes too long, and press Retry to set it up again.',
+      },
+      {
+        title: 'Your tools for every agent',
+        detail:
+          'Add a tool server once in settings and every agent can use it.',
+      },
+      {
+        title: 'Make it comfortable',
+        detail:
+          'Make the text larger or smaller with ⌘= and ⌘-. Choose how mikage tells you an agent needs you: a notification, a sound, both or neither.',
+      },
+      {
+        title: 'Stay up to date',
+        detail:
+          'The new About page shows your version and checks once a day for a newer one, then tells you how to get it. On a Mac, Homebrew now installs the app itself instead of building it.',
+      },
+      {
+        title: 'Links and videos',
+        detail:
+          'A mikage:// link opens a conversation, or a new one with a message ready to send. A video from your computer that an agent puts in a reply plays in the conversation.',
+      },
+      {
+        title: 'Fewer snags',
+        detail:
+          'A link with a password in it is refused when you clone, so the password is never saved. Dialogs keep what you typed when something goes wrong, and a setup you cancelled no longer reads as a failure.',
+      },
+    ],
+  },
+  {
     version: '0.5.0',
     date: '2026-12-23',
     summary:
