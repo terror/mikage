@@ -65,6 +65,7 @@ pub(crate) mod switch;
 pub(crate) mod tally;
 pub(crate) mod task;
 pub(crate) mod terminals;
+pub(crate) mod themes;
 pub(crate) mod thread_menu;
 pub(crate) mod threads;
 pub(crate) mod transcript;

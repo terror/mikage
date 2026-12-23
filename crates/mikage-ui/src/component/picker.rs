@@ -495,7 +495,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
       .w(RAIL + LIST + LEVELS + 2.0)
       .radius(radius::LG)
       .fill(p.surface_float)
-      .elevate(&shadow::pop(theme.dark))
+      .elevate(&shadow::pop(theme.palette))
       .clip_x()
       .anchored("model-picker", Side::Top, Align::End, 6.0)
       .anchored_in("model-bounds")

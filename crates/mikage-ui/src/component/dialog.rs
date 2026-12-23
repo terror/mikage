@@ -214,7 +214,7 @@ pub(crate) fn shell(
     .w(width.min(window - space::SPACE_8))
     .radius(radius::XL)
     .fill(p.surface_float)
-    .elevate(&shadow::overlay(theme.dark))
+    .elevate(&shadow::overlay(theme.palette))
     .child(
       col()
         .w_full()

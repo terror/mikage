@@ -25,7 +25,7 @@ readable before the log opens stays in a file or a flag.
 | Keep awake while agents work | log | `agents.keep-awake` (global) | done |
 | Thread option choices (model, mode, reasoning) | log: `ThreadConfigured` | thread scope of `harness.NAME.option.ID` | C9, optional |
 | `appearance` (light, dark, system) | app `settings.json` | log, global, device override | C3 |
-| Theme and colours | fixed palette from `tokens.json` | log: `theme.light`, `theme.dark` and `theme.MODE.TOKEN` colour overrides | C10 |
+| Theme and colours | app `settings.json` (`light-theme`, `dark-theme`) and theme files in `themes` beside it | log: `theme.light`, `theme.dark` and `theme.MODE.TOKEN` colour overrides | C10 |
 | `send-key`, `follow-up`, diff `split`, `wrap`, `ignore-whitespace`, `scope` | app `settings.json` | log, global | C3 |
 | `editor` | app `settings.json` | log, **device** scope | C3 |
 | Keybindings | none yet | log, `keybindings` (command id to chord) | C6 |
@@ -156,7 +156,7 @@ Milestones
 | C7 | Harnesses as keys: `harness.NAME.*`, `secrets.json`, live reload and re-probe, `mikage config import harnesses.toml` (`serve` refuses to start while the file exists). Done | L | 5 | change `server.harness-config`, `app.settings.providers` | `orchestrator.rs::configure_harnesses`, `tests/config.rs::config` (import) |
 | C8 | History and undo: History pane, `config undo`, Revert on agent toasts | S | 4 | add `settings.undo` | `State`: undo refused after a newer change |
 | C9 | Optional: fold `ThreadConfigured` into thread-scope keys | M | 7 | change `harness.config` | the existing `configure` tests, moved |
-| C10 | Theme engine: `theme.light` and `theme.dark` pick a palette, `theme.MODE.TOKEN` overrides one colour from `tokens.json`, contrast checked on apply; the ink palette stays the default | M | 23 | change `app.settings` | `theme::tests::contrast` over every built-in palette; scene per palette |
+| C10 | Themes in the log, on the engine the app has: `theme.light` and `theme.dark` pick a palette, `theme.MODE.TOKEN` overrides one colour from `tokens.json`, contrast checked on apply; the ink palette stays the default | M | 23 | change `app.settings` | `theme::tests::contrast` over every built-in palette; scene per palette |
 
 Order: C1, then C2, C3 and C4 in parallel, then C5 (it needs C4 and
 milestone 1's ceiling) and C6, then C7, C8 and C10.

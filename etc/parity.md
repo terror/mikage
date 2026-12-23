@@ -35,16 +35,16 @@ Summary
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
-| [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
+| [Settings](#settings) | 5 | 31 | 76 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 294 | 483 | 26 | 35 | 960 |
+| **Total** | 123 | 295 | 481 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 185 | 122 | 9 | 3 | 390 |
-| common | 39 | 100 | 238 | 9 | 10 | 396 |
+| core | 71 | 186 | 121 | 9 | 3 | 390 |
+| common | 40 | 100 | 237 | 9 | 10 | 396 |
 | niche | 12 | 9 | 123 | 8 | 22 | 174 |
 
 Navigation
@@ -141,7 +141,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 ### Keyboard shortcuts and keybinding config
 
-- `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. Missing: ⌘[ ⌘], F6, ⌘P, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T, ⌘W outside the terminal, ⌥⌘A theme.
+- `partial` **Default shortcut table** (core). Bound in view.rs: ⌘K, ⌘B, ⌘N/⇧⌘N (new thread in project), ⌥⌘N, ⇧⌘S, ⇧⌘P, ⌘1–9, ⌘J terminal, ⌘D diff, ⌘, settings, ⌥⇧⌘A appearance, ⌥⌘A theme, Escape stop (flows `app.stop`), plus mikage's own ⌘0 Inbox, ⌘O add project, ⌘R retry and ⇧⌘A go to what needs you. Terminal ⌘D/⇧⌘D/⌘W/⌘N apply while focused (flows `app.terminal`). Conflicts with the reference: ⇧⌘C copies markdown rather than a link; ⇧⌘A is "needs you" rather than the mode picker; ⌘R retries rather than reloads. Missing: ⌘[ ⌘], F6, ⌘P, ⇧⌘F, ⌘U, ⇧⌘T, ⇧⌘[ / ⇧⌘], Ctrl+Tab, ⌘Z, ⌘F, the composer keys (⌘S stash, ⇧⌘M model picker, ⇧⌘E effort, ⇧⌘G branch, ⌘O favourite editor), ⌥⌘B, ⌥⌘E maximize, ⌘T, ⌘W outside the terminal.
 - `missing` **keybindings.json** (core). Shortcuts are hard-coded in view.rs:key and `Action::keys` (action.rs).
 - `missing` **When-clause variables** (common). No contexts. Ad-hoc checks in view.rs (`tx.focus_within("terminal-drawer")`, `typing`, `s.picker`) stand in for them.
 - `partial` **Keybindings settings page** (core). Settings → Keybindings lists every palette action with a shortcut, grouped under Navigation, Threads and General, from `Action::keys` (settings.rs, `--scene keybindings`). Read-only, with no search and no When column; ⌘1–9, ⌘G, ⌘Z and Escape are bound in view.rs outside `Action` and are not listed.
@@ -871,7 +871,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `missing` **Changed-files tree** (common). no tree (design plans `FileTree`, etc/design/README.md).
 - `partial` **Context expansion** (common). "N unmodified lines" fold rows (`FoldRow::LineInfo`, inspector.rs) open only the context inside the fetched patch; the DiffView `on_fetch_text` hook (rune-kit `diff/view/chrome.rs`) is not wired, so lines outside the patch cannot be loaded.
 - `done` **Intra-line (word) emphasis** (common). word washes from `DiffLook::added/removed(.., word(..))` (inspector.rs); visible in `--scene inspector`.
-- `done` **Syntax highlighting and theming** (core). `syntax_theme(syntax::get(theme.dark))` follows light/dark (inspector.rs). No "Blue & orange" diff colour setting.
+- `done` **Syntax highlighting and theming** (core). `syntax_theme(*theme.syntax)` follows the active theme (inspector.rs). No "Blue & orange" diff colour setting.
 - `missing` **Lazy per-file loading for large diffs** (core). `diff` answers every file's full patch in one response (flow `diff.files`), with no metadata-first pass, per-file or total size caps, or partial-preview status.
 - `done` **Refresh and live revalidation** (core). `inspector-refresh`; refetches when shown, on selection change and when the thread's changes change (state.rs; flow `app.inspector`). Event-driven, no polling.
 - `partial` **Banners, empty and error states** (core). `inspector-empty` "No net changes in this selection." or "No completed turns yet.", per-scope loading labels (`inspector-loading`) and inline red errors (`inspector-error`) (inspector.rs); "Binary file not shown". Missing: the size-limit banner and raw-patch fallback.
@@ -920,7 +920,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Shell selection** (core). `CommandBuilder::new_default_prog()` starts the user's login shell (pty.rs). No `MIKAGE_TERMINAL_SHELL` override or zsh `-o nopromptsp`.
 - `done` **PTY sizing** (common). fits the pane from a measured cell width and resizes the pty (terminal.rs, terminals.rs; test `terminal.rs::resize`). Multi-viewer sizing needs server terminals.
 - `missing` **Permissions** (common). terminals are local to the app; the server has one bearer token and no read/operate scopes (flow `server.auth`).
-- `partial` **Renderer, theme and font** (core). Ghostty's libghostty-vt (the `ghostty-vt` crate, native only: the web build shows an empty terminal) rendered as styled spans with VS Code-style ANSI palettes for dark and light, inverse/dim/bold/italic/underline and a cursor block (terminal.rs). Missing: cursor blink, a terminal font/size setting, bundled Nerd Font glyphs.
+- `partial` **Renderer, theme and font** (core). Ghostty's libghostty-vt (the `ghostty-vt` crate, native only: the web build shows an empty terminal) rendered as styled spans with an ANSI palette per theme and mode (`theme/ansi.rs`), inverse/dim/bold/italic/underline and a cursor block (terminal.rs). Missing: cursor blink, a terminal font/size setting, bundled Nerd Font glyphs.
 - `missing` **Server terminal RPCs** (core). no terminal commands in `Command` (crates/mikage-protocol/src/command.rs).
 
 ### File browser and file viewer/editor
@@ -1047,10 +1047,10 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### Appearance and themes
 
 - `done` **Color scheme** (core). System, Light and Dark cards with previews (`crates/mikage-ui/src/component/settings.rs`, `crates/mikage-ui/src/appearance.rs`), saved in `settings.json`, ⌥⇧⌘A opens the palette page with `Current` marked (`crates/mikage-ui/src/view.rs`; `app.settings`, `app.palette`). The shortcut opens the palette page instead of cycling, a minor difference.
-- `missing` **Theme gallery** (core). One built-in palette derived from `etc/design/tokens.json` (`crates/mikage-ui/src/theme/palette.rs`); no named themes or per-mode theme choice. Note the design system's "Ink, not colour" rule (`etc/design/README.md` §2.6), which a gallery would have to keep as the default theme.
-- `partial` **Theme picker from the keyboard** (common). The palette page for System / Light / Dark exists (`app.palette`, "Change appearance"). Missing: "Change theme" (⌥⌘A) listing themes with swatches, and the light/dark groups.
+- `partial` **Theme gallery** (core). `Themes` in Settings › Appearance has a card with a preview and swatches for Ink, the default built from `etc/design/tokens.json`, and five more built-in themes derived from a canvas and an accent (`crates/mikage-ui/src/theme/gallery.rs`, `crates/mikage-ui/src/component/themes.rs`, `--scene themes`). Each mode has its own theme, saved in `settings.json` (`app.settings`). Missing: "Create theme" and the card menu (Duplicate, Edit, Export theme file, Remove); a theme of your own is removed by deleting its file.
+- `done` **Theme picker from the keyboard** (common). ⌥⌘A or "Change theme" opens a palette page listing every theme with its swatches and `Current`, grouped "For light mode" and "For dark mode" when they differ (`app.palette`, `--scene palette-themes`).
 - `missing` **Theme editor** (common). No editor.
-- `missing` **Add theme: community search and file import** (common). No theme import.
+- `partial` **Add theme: community search and file import** (common). "Add theme" copies a mikage theme file into `themes` beside `settings.json` (`app.settings`). Missing: community search, VS Code themes, a drop zone and pasted JSON.
 - `missing` **Custom CSS** (niche). Rune has no CSS; would map to nothing.
 - `missing` **Environment themes** (niche). No server-side theme or `mikage theme` command.
 - `missing` **Background image** (niche). No background images or glass surfaces.

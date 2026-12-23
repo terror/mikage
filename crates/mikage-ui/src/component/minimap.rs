@@ -116,7 +116,7 @@ fn card(s: &State, theme: &Theme, peek: Peek) -> Option<El> {
       .center_y()
       .radius(radius::LG)
       .fill(p.surface_float)
-      .elevate(&shadow::pop(theme.dark))
+      .elevate(&shadow::pop(theme.palette))
       .anchored(
         format!("turn-{}", peek.tick),
         Side::Right,

@@ -19,24 +19,26 @@ const POP: [DropShadow; 2] = [
 const PRESS: DropShadow =
   DropShadow::new(1.0, 0.0, Swatch::new(0x0000_0033, 0x0000_0014));
 
-fn elevation(drops: [DropShadow; 2], dark: bool) -> [Shadow; 4] {
+fn elevation(drops: [DropShadow; 2], p: &Palette) -> [Shadow; 4] {
+  let dark = p.tone.dark();
+
   let [far, near] = drops.map(|shadow| shadow.resolve(dark));
 
   let top = if dark { top() } else { Shadow::default() };
 
-  [far, near, ring(color::LINE_STRONG.resolve(dark)), top]
+  [far, near, ring(p.line_strong), top]
 }
 
-pub(crate) fn float(dark: bool) -> [Shadow; 4] {
-  elevation(FLOAT, dark)
+pub(crate) fn float(p: &Palette) -> [Shadow; 4] {
+  elevation(FLOAT, p)
 }
 
-pub(crate) fn overlay(dark: bool) -> [Shadow; 4] {
-  elevation(OVERLAY, dark)
+pub(crate) fn overlay(p: &Palette) -> [Shadow; 4] {
+  elevation(OVERLAY, p)
 }
 
-pub(crate) fn pop(dark: bool) -> [Shadow; 4] {
-  elevation(POP, dark)
+pub(crate) fn pop(p: &Palette) -> [Shadow; 4] {
+  elevation(POP, p)
 }
 
 #[cfg(test)]

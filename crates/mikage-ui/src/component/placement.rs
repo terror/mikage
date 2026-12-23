@@ -68,7 +68,7 @@ fn menu(s: &State, theme: &Theme, project: ProjectId, checkout: bool) -> El {
     .gap(space::SPACE_0_5)
     .radius(radius::LG)
     .fill(p.surface_float)
-    .elevate(&shadow::pop(theme.dark))
+    .elevate(&shadow::pop(theme.palette))
     .anchored("placement", Side::Top, Align::Start, 6.0)
     .cursor(Cursor::Default)
     .on_press(|_: &mut State| {})

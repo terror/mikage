@@ -4,35 +4,50 @@ pub(crate) mod ansi;
 pub(crate) mod color;
 pub(crate) mod drop_shadow;
 pub(crate) mod elevate;
+pub(crate) mod gallery;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod hex_color;
 pub(crate) mod kit;
+pub(crate) mod look;
 pub(crate) mod motion;
 pub(crate) mod palette;
 pub(crate) mod radius;
+pub(crate) mod seed;
 pub(crate) mod shadow;
+pub(crate) mod skin;
 pub(crate) mod space;
 pub(crate) mod swatch;
 pub(crate) mod syntax;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod theme_file;
+pub(crate) mod tone;
 pub(crate) mod typography;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Theme {
+  pub(crate) ansi: &'static Ansi,
   pub(crate) dark: bool,
   pub(crate) kit: &'static Kit,
   pub(crate) palette: &'static Palette,
   pub(crate) reduced_motion: bool,
+  pub(crate) syntax: &'static SyntaxTheme,
 }
 
 impl Theme {
-  pub(crate) fn from_cx<S>(cx: &Cx<S>, appearance: Appearance) -> Self {
-    Self::new(appearance.dark(cx.system_dark()), cx.is_reduced_motion())
+  pub(crate) fn from_cx(cx: &Cx<State>, s: &State) -> Self {
+    let tone = Tone::of(s.preferences.appearance.dark(cx.system_dark()));
+
+    Self::new(s.look(tone), cx.is_reduced_motion())
   }
 
-  pub(crate) fn new(dark: bool, reduced_motion: bool) -> Self {
+  pub(crate) fn new(look: &'static Look, reduced_motion: bool) -> Self {
     Self {
-      dark,
-      kit: kit::get(dark),
-      palette: Palette::get(dark),
+      ansi: &look.ansi,
+      dark: look.palette.tone.dark(),
+      kit: &look.kit,
+      palette: &look.palette,
       reduced_motion,
+      syntax: &look.syntax,
     }
   }
 }
@@ -40,23 +55,12 @@ impl Theme {
 #[cfg(test)]
 mod tests {
   use {
-    super::*,
+    super::{swatch::composite, *},
     serde_json::Value,
     std::{fmt::Debug, str::FromStr},
   };
 
   const TOKENS: &str = include_str!("../../../etc/design/tokens.json");
-
-  fn composite(fg: u32, bg: u32) -> u32 {
-    let [r, g, b, a] = fg.to_be_bytes();
-    let [br, bgreen, bb, _] = bg.to_be_bytes();
-    let a = u32::from(a);
-    let mix = |f: u8, b: u8| {
-      u8::try_from((u32::from(f) * a + u32::from(b) * (255 - a) + 127) / 255)
-        .unwrap()
-    };
-    u32::from_be_bytes([mix(r, br), mix(g, bgreen), mix(b, bb), 255])
-  }
 
   fn contrast_ratio(a: u32, b: u32) -> f64 {
     let (a, b) = (luminance(a), luminance(b));
@@ -109,15 +113,15 @@ mod tests {
   }
 
   fn shadows(name: &str, dark: bool) -> Vec<Shadow> {
-    let line = |swatch: Swatch| swatch.resolve(dark);
+    let p = Palette::tokens(Tone::of(dark));
     let shadows = match name {
-      "shadow.float" => shadow::float(dark).to_vec(),
+      "shadow.float" => shadow::float(&p).to_vec(),
       "shadow.none" => Vec::new(),
-      "shadow.overlay" => shadow::overlay(dark).to_vec(),
-      "shadow.pop" => shadow::pop(dark).to_vec(),
+      "shadow.overlay" => shadow::overlay(&p).to_vec(),
+      "shadow.pop" => shadow::pop(&p).to_vec(),
       "shadow.press" => shadow::press(dark).to_vec(),
-      "shadow.ring" => vec![shadow::ring(line(color::LINE_STRONG))],
-      "shadow.well" => vec![shadow::well(line(color::LINE))],
+      "shadow.ring" => vec![shadow::ring(p.line_strong)],
+      "shadow.well" => vec![shadow::well(p.line)],
       _ => panic!("unknown shadow token `{name}`"),
     };
     shadows
@@ -137,19 +141,18 @@ mod tests {
       "surface.soft",
     ];
 
-    let swatch = |name: &str| {
-      color::ALL
-        .iter()
-        .find(|(candidate, _)| *candidate == name)
-        .unwrap()
-        .1
-    };
+    let packed = |color: Color| color.hex().parse::<HexColor>().unwrap().0;
 
-    for dark in [true, false] {
-      let resolve = |name: &str| {
-        let swatch = swatch(name);
-        if dark { swatch.dark } else { swatch.light }
-      };
+    for (name, look) in Gallery::default()
+      .skins
+      .iter()
+      .flat_map(|skin| skin.looks.iter().map(|look| (&skin.name, look)))
+    {
+      let mut palette = look.palette;
+
+      let tone = palette.tone;
+
+      let mut resolve = |token| packed(*palette.role(token).unwrap());
 
       let mut grounds = Vec::new();
 
@@ -178,12 +181,27 @@ mod tests {
           let ratio = contrast_ratio(resolve(text), *background);
           assert!(
             ratio >= 4.5,
-            "{text} on {ground} is {ratio:.2}:1 (dark: {dark})",
+            "{text} on {ground} is {ratio:.2}:1 ({name}, {tone:?})",
           );
         }
       }
 
-      assert!(contrast_ratio(resolve("on-primary"), resolve("primary")) >= 4.5);
+      for code in syntax::HUES {
+        let ratio =
+          contrast_ratio(packed(look.syntax.color(code)), resolve("bg.page"));
+        assert!(
+          ratio >= 4.5,
+          "{code:?} on bg.page is {ratio:.2}:1 ({name}, {tone:?})",
+        );
+      }
+
+      for primary in ["primary", "primary.hover", "primary.press"] {
+        let ratio = contrast_ratio(resolve("on-primary"), resolve(primary));
+        assert!(
+          ratio >= 4.5,
+          "on-primary on {primary} is {ratio:.2}:1 ({name}, {tone:?})",
+        );
+      }
     }
   }
 

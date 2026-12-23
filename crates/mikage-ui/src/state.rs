@@ -47,6 +47,7 @@ pub(crate) struct State {
     HashMap<(ProjectId, Option<ThreadId>), Listing<Vec<String>>>,
   pub(crate) find: Option<Find>,
   pub(crate) frame: Frame,
+  pub(crate) gallery: Gallery,
   pub(crate) harnesses: Vec<HarnessInfo>,
   pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) launched: i64,
@@ -398,6 +399,14 @@ impl State {
     });
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn browse_themes(tx: &mut Tx) {
+    tx.open_file(
+      FileDialogOptions::default().filter("Themes", &["json"]),
+      |s: &mut State, result, _| s.browsed_theme(result),
+    );
+  }
+
   fn browsed(&mut self, result: FileDialogResult) {
     match result {
       Ok(Some(path)) => {
@@ -407,6 +416,25 @@ impl State {
       }
       Ok(None) => {}
       Err(error) => self.error = Some(error.to_string()),
+    }
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  fn browsed_theme(&mut self, result: FileDialogResult) {
+    let path = match result {
+      Ok(path) => path.and_then(|path| Utf8PathBuf::try_from(path).ok()),
+      Err(error) => {
+        self.error = Some(error.to_string());
+        return;
+      }
+    };
+
+    if let Some(path) = path
+      && let Some((settings, _)) = &self.preferences_saved
+      && let Err(error) =
+        self.gallery.add(&settings.with_file_name("themes"), &path)
+    {
+      self.error = Some(error.to_string());
     }
   }
 
@@ -538,6 +566,7 @@ impl State {
           self.snooze(thread, Some(until));
         }
       }
+      Entry::Theme(id, tone) => self.choose_theme(&id, tone),
       Entry::Thread(thread, _) => {
         self.select(Selection::Thread(thread));
         tx.focus_when_shown("composer", false);
@@ -562,6 +591,18 @@ impl State {
     }
 
     self.configure(option, value);
+  }
+
+  pub(crate) fn choose_theme(&mut self, id: &str, tone: Option<Tone>) {
+    let Some(skin) = self.gallery.skin(id) else {
+      return;
+    };
+
+    for look in &skin.looks {
+      if tone.is_none_or(|tone| tone == look.palette.tone) {
+        *self.preferences.theme_mut(look.palette.tone) = id.into();
+      }
+    }
   }
 
   fn clearable(&self) -> bool {
@@ -1297,6 +1338,28 @@ impl State {
           .map(|choice| Entry::Snooze(choice.until))
           .collect();
       }
+      Some(Page::Theme) => {
+        let tones = if self.theme(Tone::Dark).id == self.theme(Tone::Light).id {
+          vec![None]
+        } else {
+          Tone::ALL.map(Some).to_vec()
+        };
+
+        return tones
+          .into_iter()
+          .flat_map(|tone| {
+            self
+              .gallery
+              .skins
+              .iter()
+              .filter(move |skin| {
+                tone.is_none_or(|tone| skin.look(tone).is_some())
+                  && matches(&skin.name)
+              })
+              .map(move |skin| Entry::Theme(skin.id.clone(), tone))
+          })
+          .collect();
+      }
       None => {}
     }
 
@@ -1772,6 +1835,13 @@ impl State {
       .and_then(|thread| thread.harness.as_ref())
   }
 
+  pub(crate) fn look(&self, tone: Tone) -> &'static Look {
+    self
+      .theme(tone)
+      .look(tone)
+      .unwrap_or_else(|| gallery::ink(tone))
+  }
+
   pub(crate) fn markdown(&self, thread: ThreadId) -> String {
     let title = self
       .model
@@ -1976,6 +2046,7 @@ impl State {
       files: HashMap::new(),
       find: None,
       frame: Frame::Wide,
+      gallery: Gallery::default(),
       instance: Slot::default(),
       launched: 0,
       machine: None,
@@ -3253,6 +3324,10 @@ impl State {
       Err(error) => self.error = Some(error.to_string()),
     }
 
+    if let Err(error) = self.gallery.load(&path.with_file_name("themes")) {
+      self.error.get_or_insert(error.to_string());
+    }
+
     self.preferences_saved = Some((path, self.preferences.clone()));
   }
 
@@ -3845,6 +3920,14 @@ impl State {
     self.waker = Some(waker);
 
     if self.mode == Mode::Scene {
+      #[cfg(not(target_arch = "wasm32"))]
+      if let Ok(theme) = env::var("MIKAGE_THEME") {
+        match self.gallery.skin(&theme) {
+          Some(_) => self.choose_theme(&theme, None),
+          None => self.error = Some(format!("no theme called `{theme}`")),
+        }
+      }
+
       return;
     }
 
@@ -4097,6 +4180,14 @@ impl State {
 
   pub(crate) fn terminal_mut(&mut self, id: u32) -> Option<&mut Terminal> {
     self.drawer_mut()?.terminal_mut(id)
+  }
+
+  pub(crate) fn theme(&self, tone: Tone) -> &Skin {
+    self
+      .gallery
+      .skin(self.preferences.theme(tone))
+      .filter(|skin| skin.look(tone).is_some())
+      .unwrap_or(&self.gallery.skins[0])
   }
 
   pub(crate) fn thread(&self) -> Option<ThreadId> {
@@ -6431,6 +6522,10 @@ pub(crate) mod tests {
 
     saved.preferences.appearance = Appearance::Light;
 
+    saved.choose_theme("dusk", None);
+
+    saved.choose_theme("paper", None);
+
     saved.preferences.editor = Some("Bar".into());
 
     saved.preferences.send_key = SendKey::CommandEnter;
@@ -6474,6 +6569,7 @@ pub(crate) mod tests {
       Preferences {
         appearance: Appearance::Light,
         collapsed_projects: [project].into(),
+        dark_theme: "dusk".into(),
         details: Visibility::Shown,
         editor: Some("Bar".into()),
         follow_up: FollowUp::Queue,
@@ -6481,6 +6577,7 @@ pub(crate) mod tests {
         ignore_whitespace: true,
         inspector: Visibility::Hidden,
         inspector_width: 400.0,
+        light_theme: "paper".into(),
         project_scope: None,
         scope: Scope::Latest,
         scopes: [(thread, Scope::Latest)].into(),
