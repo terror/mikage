@@ -312,6 +312,12 @@ pub(crate) static PIN_OFF: Icon = Icon {
   body: r#"<path d="M12 17v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m2 2 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+pub(crate) static PLAY: Icon = Icon {
+  name: "mikage-play",
+  view: 16.0,
+  body: r#"<path d="M5 3.2V12.8L12.5 8Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>"#,
+};
+
 pub(crate) static PLUS: Icon = Icon {
   name: "mikage-plus",
   view: 24.0,
@@ -430,6 +436,18 @@ pub(crate) static UNDO: Icon = Icon {
   name: "mikage-undo",
   view: 24.0,
   body: r#"<path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+pub(crate) static VOLUME: Icon = Icon {
+  name: "mikage-volume",
+  view: 16.0,
+  body: r#"<path d="M2.5 6.2H4.8L8 3.5V12.5L4.8 9.8H2.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10.4 6C11.3 7.1 11.3 8.9 10.4 10M12.3 4.2C14.2 6.3 14.2 9.7 12.3 11.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+};
+
+pub(crate) static VOLUME_OFF: Icon = Icon {
+  name: "mikage-volume-off",
+  view: 16.0,
+  body: r#"<path d="M2.5 6.2H4.8L8 3.5V12.5L4.8 9.8H2.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10.8 6.2L14.2 9.8M14.2 6.2L10.8 9.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
 };
 
 pub(crate) static WRAP: Icon = Icon {

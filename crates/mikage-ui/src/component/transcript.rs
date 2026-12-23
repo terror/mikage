@@ -129,7 +129,7 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
     .map(|data| data.attachments.as_slice())
     .filter(|attachments| !attachments.is_empty())
     .map(|attachments| {
-      let images = attachments
+      let media = attachments
         .iter()
         .filter(|attachment| s.thumbnails.get(attachment).is_some())
         .cloned()
@@ -143,19 +143,21 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         .gap(space::SPACE_1_5)
         .children(attachments.iter().enumerate().map(|(index, attachment)| {
           if let Some(image) = s.thumbnails.get(attachment) {
-            let viewer = Viewer {
-              images: images.clone(),
-              index: images
-                .iter()
-                .position(|image| image == attachment)
-                .unwrap_or_default(),
-            };
+            let media = media.clone();
+
+            let position = media
+              .iter()
+              .position(|item| item == attachment)
+              .unwrap_or_default();
 
             return picture(theme, attachment, &image)
               .key(format!("run-{run}/attachment-{index}"))
               .cursor(Cursor::Pointer)
+              .children(attachment.video().then(|| {
+                play_mark::play_mark(32.0, s.thumbnails.duration(attachment))
+              }))
               .on_press(move |s: &mut State| {
-                s.modal = Some(Modal::Viewer(viewer.clone()));
+                s.open_viewer(media.clone(), position);
               });
           }
 
@@ -675,11 +677,20 @@ fn markdown(
         return image;
       };
 
+      let image = if picture.video() {
+        let [width, _] = frame.image.intrinsic_size().unwrap_or_default();
+
+        el()
+          .w_full()
+          .max_w(width)
+          .child(image.cursor(Cursor::Pointer))
+          .child(play_mark::play_mark(48.0, None))
+      } else {
+        image
+      };
+
       image.on_press(move |s: &mut State| {
-        s.modal = Some(Modal::Viewer(Viewer {
-          images: vec![picture.clone()],
-          index: 0,
-        }));
+        s.open_viewer(vec![picture.clone()], 0);
       })
     })
     .missing_image(MissingImage::AltText)

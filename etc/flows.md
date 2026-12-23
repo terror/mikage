@@ -5090,13 +5090,17 @@ Behaviour: `attach` (a paperclip at the bottom left of the card) opens the
 system's file picker, which allows several files; files dropped on the card
 (`composer-card`, whose ring turns `focus` while they are over it) are
 attached the same way. Each chosen image (`.png`, `.jpg`, `.jpeg`, `.gif`,
-`.webp`) is shown above the text as a thumbnail (`attachment-N`, in
-`thumbnails`) whose remove button `attachment-N/remove` appears on hover; every
-other file, and an image that cannot be decoded, is listed (`attachment-N`:
-icon, name, directory, and a remove button `attachment-N/remove`); a file
-already attached is not added twice. Sending passes them as `send` attachments
-(`run.send`), and the user's message shows images as thumbnails and other files
-as chips (`run-ID/attachments`). Attachments are paths on this machine,
+`.webp`) or video (`.mov`, `.mp4`, `.m4v`) is shown above the text as a
+thumbnail (`attachment-N`, in `thumbnails`) whose remove button
+`attachment-N/remove` appears on hover; a video's thumbnail is its first frame
+under a play mark, with its length once that is known. Clicking a thumbnail
+opens the viewer on it, and Left and Right step through the draft's images and
+videos (`app.transcript`). Every other file, and an image or video that cannot
+be decoded, is listed (`attachment-N`: icon, name, directory, and a remove
+button `attachment-N/remove`); a file already attached is not added twice.
+Sending passes them as `send` attachments (`run.send`), and the user's message
+shows images and videos as thumbnails and other files as chips
+(`run-ID/attachments`). Attachments are paths on this machine,
 read by the server when the turn starts. A picker that cannot open shows its
 error in the banner. The browser demo has no file picker, so it shows no
 `attach` button and takes no drops.
@@ -5124,7 +5128,8 @@ in the log and no draft, in memory or in `drafts.json`, uses. It deletes
 nothing while another app has the same data directory open, when the drafts
 cannot be read, or while the banner shows an error.
 
-Verify: `--scene attachments`; or UI script: tap `attach`, answer the dialog
+Verify: `--scene attachments`, `--scene video --settle` (an image and a video
+in the draft and in a message; `--settle` waits for thumbnails to decode); or UI script: tap `attach`, answer the dialog
 with `{"type": "file-dialog", "paths": [PATH]}`, type, Enter; `t show` lists
 `+ PATH`. For a paste: tap `composer`, `{"type": "paste", "png": PATH}` or
 `{"type": "paste", "text": TEXT}`, Enter.
@@ -6128,13 +6133,24 @@ Behaviour:
   The harness's reason follows in a quieter colour, with `Retrying in 8s.`
   while it waits (`500ms` under a second), and the limit is left out when the
   harness gave none.
-- Clicking an image above the bubble (`run-ID/attachment-N`) opens it in a
-  viewer (`viewer-dialog`) under its name, at its own size or as large as the
-  window allows. When the message has several, the name is followed by
+- Clicking an image or a video above the bubble (`run-ID/attachment-N`) opens
+  it in a viewer (`viewer-dialog`) under its name, at its own size or as large
+  as the window allows. When the message has several, the name is followed by
   `(N/M)`, and `viewer-previous` and `viewer-next`, or Left and Right, step
-  through them, wrapping. `viewer-close`, Escape or a click outside closes it.
-  An image that can no longer be read says `Image unavailable. The file may
-  have been moved or deleted.`.
+  through them, images and videos together, wrapping. `viewer-close`, Escape
+  or a click outside closes it. An image that can no longer be read says
+  `Image unavailable. The file may have been moved or deleted.`.
+- A video (`.mov`, `.mp4`, `.m4v`) plays in the viewer (`viewer-video`) as
+  soon as it opens, muted. Under it, `viewer-controls` holds `viewer-play`
+  (`Pause`, `Play`), the time as `0:03 / 0:12` (`viewer-time`),
+  `viewer-scrubber`, which seeks, and, unless the video has no sound,
+  `viewer-mute` (`Unmute`, `Mute`). A click on the picture or Space pauses and
+  resumes, and a video that has ended plays again from the start. Closing the
+  viewer or stepping to another item stops it. A video that cannot be read or
+  played says `Video unavailable. The file may have been moved or deleted, or
+  its format cannot be played.`. Above a bubble, a video's thumbnail is its
+  first frame under a play mark, with its length; where that frame cannot be
+  decoded the video stays a chip.
 - A running run starts with `run-ID/working`, `Working for DURATION` ticking
   each second, over a rule (`app.stop` words it while stopping); then
   `run-ID/thinking` (`Thinking`) until the agent's first output, and its live
@@ -6203,8 +6219,10 @@ Behaviour:
   column.
 - A Markdown image that names a local GIF, JPEG, PNG or WebP file (absolute,
   `file://`, or relative to the worktree) draws in the message, at its own
-  size up to the column's width, and a click opens it in the viewer. Any other
-  image, one from the web included, shows its alt text; nothing is fetched.
+  size up to the column's width, and a click opens it in the viewer. One that
+  names a local MOV, MP4 or M4V video draws its first frame under a play mark
+  the same way, and a click plays it in the viewer. Any other image, one from
+  the web included, shows its alt text; nothing is fetched.
 - Selecting text in the transcript shows `cite` (`Cite`) above the
   selection's first line, or under its last line when the header is in the
   way. It puts the selection above the draft as a Markdown blockquote, clears
@@ -6228,7 +6246,7 @@ Behaviour:
 Verify: `--scene demo`, `--scene worklog` (an open fold with an open group),
 `--scene woken` (a run the agent started), `--scene jobs` (work still running),
 `--scene tasks` (a task in every state on claude-code and codex),
-`--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene shell` (a shell block to run), `--scene compaction` (a compaction in a folded run, one on its own and one
+`--scene tools` (an expanded failed command and a running one), `--scene reply-image` (an image in a reply), `--scene reply-video --settle` (a video in a reply), `--scene video-viewer --settle` (the viewer playing a video, which a script can pause with a tap on `viewer-video`), `--scene shell` (a shell block to run), `--scene compaction` (a compaction in a folded run, one on its own and one
 running), `--scene retry` (a retry that recovered in an open fold, one that
 gave up and one waiting), `--scene reading` (a folded prompt, a plan, a table, a code
 block and links); script on `--scene reading` tapping `composer` and
@@ -6259,6 +6277,9 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::terminal_chat`
 - `crates/mikage-ui/src/component/transcript.rs::runnable`
 - `crates/mikage-ui/src/view.rs::viewer`
+- `crates/mikage-ui/src/viewer.rs::step`
+- `crates/mikage-ui/src/component/clock.rs::timecode`
+- `crates/mikage-protocol/src/attachment.rs::video`
 - `crates/mikage-ui/src/view.rs::queue` (stopping background work)
 - `crates/mikage-ui/src/component/transcript.rs::clip`
 - `crates/mikage-ui/src/component/plan.rs::label`

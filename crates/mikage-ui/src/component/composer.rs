@@ -249,9 +249,25 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
 
   let mut files = Vec::new();
 
+  let media = staged
+    .iter()
+    .filter(|attachment| s.thumbnails.get(attachment).is_some())
+    .cloned()
+    .collect::<Vec<Attachment>>();
+
   for (index, attachment) in staged.iter().enumerate() {
     match s.thumbnails.get(attachment) {
-      Some(image) => images.push(thumbnail(theme, index, attachment, &image)),
+      Some(image) => {
+        let media = media.clone();
+
+        let position = images.len();
+
+        images.push(thumbnail(s, theme, index, attachment, &image).on_press(
+          move |s: &mut State| {
+            s.open_viewer(media.clone(), position);
+          },
+        ));
+      }
       None => files.push((index, attachment)),
     }
   }
@@ -1094,6 +1110,7 @@ fn suggested(theme: &Theme) -> El {
 }
 
 fn thumbnail(
+  s: &State,
   theme: &Theme,
   index: usize,
   attachment: &Attachment,
@@ -1108,8 +1125,15 @@ fn thumbnail(
     .clip_rounded(radius::LG)
     .fill(p.surface_soft)
     .pixels_fit(image.pixels(), SurfaceFit::Fill)
+    .label(attachment.name().to_owned())
     .help(attachment.to_string())
+    .cursor(Cursor::Pointer)
     .hover_group()
+    .children(
+      attachment
+        .video()
+        .then(|| play_mark::play_mark(24.0, s.thumbnails.duration(attachment))),
+    )
     .child(
       remove(theme, index, attachment)
         .size(20.0, 20.0)

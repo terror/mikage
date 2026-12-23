@@ -4828,8 +4828,9 @@ mod tests {
     assert_eq!(
       app.state().modal,
       Some(Modal::Viewer(Viewer {
-        images: vec![image.clone()],
         index: 0,
+        items: vec![image.clone()],
+        player: None,
       })),
     );
 
@@ -4837,14 +4838,9 @@ mod tests {
 
     assert_eq!(app.state().modal, None);
 
-    let images = vec![image, "/foo.png".parse::<Attachment>().unwrap()];
+    let items = vec![image, "/foo.png".parse::<Attachment>().unwrap()];
 
-    app.update(|s, _| {
-      s.modal = Some(Modal::Viewer(Viewer {
-        images: images.clone(),
-        index: 0,
-      }));
-    });
+    app.update(|s, _| s.open_viewer(items.clone(), 0));
 
     for (key, index) in [(Key::Right, 1), (Key::Right, 0), (Key::Left, 1)] {
       app.key(key);
@@ -4852,8 +4848,9 @@ mod tests {
       assert_eq!(
         app.state().modal,
         Some(Modal::Viewer(Viewer {
-          images: images.clone(),
           index,
+          items: items.clone(),
+          player: None,
         })),
       );
     }

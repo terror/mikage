@@ -30,6 +30,15 @@ impl Attachment {
   pub fn path(&self) -> &Utf8Path {
     &self.0
   }
+
+  pub fn video(&self) -> bool {
+    self.0.extension().is_some_and(|extension| {
+      matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "m4v" | "mov" | "mp4",
+      )
+    })
+  }
 }
 
 impl Display for Attachment {
@@ -94,5 +103,20 @@ mod tests {
     case("/foo.webp", Some("image/webp"));
     case("/foo.rs", None);
     case("/foo", None);
+  }
+
+  #[test]
+  fn video() {
+    #[track_caller]
+    fn case(path: &str, expected: bool) {
+      assert_eq!(path.parse::<Attachment>().unwrap().video(), expected);
+    }
+
+    case("/foo.m4v", true);
+    case("/foo.mov", true);
+    case("/foo.MP4", true);
+    case("/foo.webm", false);
+    case("/foo.png", false);
+    case("/foo", false);
   }
 }
