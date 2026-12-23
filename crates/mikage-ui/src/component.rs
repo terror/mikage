@@ -17,6 +17,7 @@ pub(crate) mod chip;
 pub(crate) mod clock;
 pub(crate) mod clones;
 pub(crate) mod comment;
+pub(crate) mod commit;
 pub(crate) mod composer;
 pub(crate) mod context;
 pub(crate) mod count;

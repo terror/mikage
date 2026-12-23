@@ -112,34 +112,14 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
     (None, Some(_), Some(_)) => Ok(()),
   };
 
-  let compose = |publish: Publish| -> fn(&mut State, &mut Tx) {
-    match publish {
-      Publish::Commit | Publish::PullRequest => |s, tx| {
-        s.compose_commit(Publish::Commit);
-        tx.focus_when_shown("commit-message", false);
-      },
-      Publish::Push => |s, tx| {
-        s.compose_commit(Publish::Push);
-        tx.focus_when_shown("commit-message", false);
-      },
-    }
-  };
-
   let options = [
     Some(option(
       theme,
       "git-commit",
       "Commit…",
-      committable.map(|()| compose(Publish::Commit)),
+      committable
+        .map(|()| -> fn(&mut State, &mut Tx) { |s, tx| s.open_commit(tx) }),
     )),
-    push.then(|| {
-      option(
-        theme,
-        "git-commit-push",
-        "Commit & push…",
-        committable.map(|()| compose(Publish::Push)),
-      )
-    }),
     Some(option(
       theme,
       "git-commit-branch",
@@ -177,7 +157,7 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
         unavailable
           .map_or(Ok(()), Err)
           .map(|()| -> fn(&mut State, &mut Tx) {
-            |s, _| s.commit(None, Publish::PullRequest)
+            |s, _| s.commit(Publish::PullRequest)
           }),
       )
     }),
@@ -205,8 +185,7 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
 
   let action = match (publish, phase) {
     (Some(publish), _) => {
-      let action =
-        action.on_press(move |s: &mut State| s.commit(None, publish));
+      let action = action.on_press(move |s: &mut State| s.commit(publish));
 
       if checkout {
         action.help("Includes every changed file in your checkout")
@@ -266,25 +245,6 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
     trigger
   };
 
-  let field = s.commit_form().map(|form| {
-    field::field(theme).w_full().child(
-      text_input(&form.message, typography::UI)
-        .single_line()
-        .key("commit-message")
-        .label("Commit message")
-        .placeholder("Leave empty to auto-generate", p.ink_tertiary)
-        .color(match form.phase {
-          FormPhase::Editing => p.ink,
-          FormPhase::Sent => p.ink_tertiary,
-        })
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .on_edit_opt(|s: &mut State| s.commit_form_mut()?.message_mut())
-        .on_submit(|s: &mut State, _| s.submit_commit()),
-    )
-  });
-
   let failure = match &thread.commit {
     Some(CommitState::Failed { message }) => Some(
       text(message.clone())
@@ -308,7 +268,6 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
   [
     pull_request,
     Some(row().w_full().child(action).child(options)),
-    field,
     failure,
   ]
   .into_iter()

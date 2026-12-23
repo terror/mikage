@@ -6,6 +6,7 @@ const TITLE_DELAY: u64 = 900;
 
 pub(crate) struct Stage {
   pub(crate) branches: Vec<String>,
+  pub(crate) committed: HashMap<ThreadId, BTreeSet<String>>,
   pub(crate) diffs: HashMap<ThreadId, Vec<FileDiff>>,
   pub(crate) model: mikage_protocol::State,
   pub(crate) outbox: Outbox,
@@ -69,6 +70,12 @@ impl Stage {
     };
 
     Self::merge(self.turns.entry(run).or_default(), diffs.clone());
+
+    if let Some(committed) = self.committed.get_mut(&thread) {
+      for diff in &diffs {
+        committed.remove(&diff.path);
+      }
+    }
 
     let current = self.diffs.entry(thread).or_default();
 
@@ -159,6 +166,7 @@ impl Stage {
 
   fn commit(
     &mut self,
+    files: Option<Vec<String>>,
     message: Option<String>,
     publish: Publish,
     thread: ThreadId,
@@ -177,6 +185,16 @@ impl Stage {
       return;
     }
 
+    let files = files.unwrap_or_else(|| {
+      self
+        .diff_files(thread, DiffScope::Uncommitted)
+        .into_iter()
+        .map(|diff| diff.path)
+        .collect()
+    });
+
+    self.committed.entry(thread).or_default().extend(files);
+
     self.emit(
       Event::WorktreeCommitted {
         commit: script::COMMIT.into(),
@@ -185,6 +203,23 @@ impl Stage {
       },
       now,
     );
+
+    if !self.diff_files(thread, DiffScope::Uncommitted).is_empty()
+      && let Some(files) = self
+        .model
+        .threads()
+        .get(&thread)
+        .map(|thread| thread.changes.clone())
+    {
+      self.emit(
+        Event::WorktreeChanged {
+          files,
+          thread,
+          uncommitted: true,
+        },
+        now,
+      );
+    }
 
     if publish == Publish::PullRequest {
       self.emit(
@@ -262,7 +297,19 @@ impl Stage {
       DiffScope::Changes | DiffScope::Uncommitted => self.diffs.get(&thread),
     };
 
-    diffs.cloned().unwrap_or_default()
+    let committed = self
+      .committed
+      .get(&thread)
+      .filter(|_| scope == DiffScope::Uncommitted);
+
+    diffs
+      .into_iter()
+      .flatten()
+      .filter(|diff| {
+        committed.is_none_or(|committed| !committed.contains(&diff.path))
+      })
+      .cloned()
+      .collect()
   }
 
   fn edit(
@@ -443,6 +490,7 @@ impl Stage {
   pub(crate) fn new(outbox: Outbox) -> Self {
     Self {
       branches: Vec::new(),
+      committed: HashMap::new(),
       diffs: HashMap::new(),
       model: mikage_protocol::State::default(),
       outbox,
@@ -797,6 +845,8 @@ impl Stage {
       uncommitted: !diffs.is_empty(),
     };
 
+    self.committed.remove(&thread);
+
     self.diffs.insert(thread, diffs);
 
     self.emit(changed, now);
@@ -847,11 +897,15 @@ impl Stage {
       Command::Cleanup => self.cleanup(now),
       Command::CloseThread { thread } => self.close(thread, now),
       Command::Commit {
+        files,
         message,
         publish,
         thread,
         ..
-      } => self.commit(message, publish, thread, now),
+      } => {
+        self.commit(files, message, publish, thread, now);
+        self.reply(command, Response::Done);
+      }
       Command::Configure {
         option,
         thread,
@@ -1916,6 +1970,7 @@ mod tests {
     assert_eq!(
       stage.handle(Request::Command(Command::Commit {
         branch: None,
+        files: None,
         message: None,
         publish: Publish::Push,
         thread,

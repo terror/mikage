@@ -4,6 +4,7 @@ use super::*;
 pub(crate) enum Dialog {
   AddProject(AddProject),
   AddProvider(AddProvider),
+  Commit(CommitDialog),
   Confirm(Confirm),
   Rewind(RunId),
   Snooze(SnoozeForm),
@@ -13,6 +14,14 @@ impl Dialog {
   pub(crate) fn stands(&self, s: &State) -> bool {
     match self {
       Self::AddProject(_) | Self::AddProvider(_) => true,
+      Self::Commit(CommitDialog { branch, thread, .. }) => {
+        s.thread() == Some(*thread)
+          && s
+            .model
+            .threads()
+            .get(thread)
+            .is_some_and(|thread| thread.branch == *branch)
+      }
       Self::Confirm(Confirm::CloseTerminal { id, thread }) => {
         s.thread() == Some(*thread)
           && s.drawer().and_then(|drawer| drawer.terminal(*id)).is_some()

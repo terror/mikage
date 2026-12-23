@@ -28,6 +28,7 @@ pub enum Command {
   },
   Commit {
     branch: Option<String>,
+    files: Option<Vec<String>>,
     message: Option<String>,
     #[serde(flatten)]
     publish: Publish,

@@ -366,7 +366,11 @@ impl Repository {
     command
   }
 
-  pub(crate) async fn commit(lease: &Lease, message: &str) -> Result<String> {
+  pub(crate) async fn commit(
+    lease: &Lease,
+    message: &str,
+    files: Option<&[String]>,
+  ) -> Result<String> {
     let path = lease.path();
 
     ensure! {
@@ -378,10 +382,37 @@ impl Repository {
 
     let saved = tokio::fs::read(&index).await.ok();
 
-    Self::git(path, &["add", "--all"]).await?;
+    let chosen = files.map(Self::pathspecs);
 
-    let committed =
-      Self::git(path, &["commit", "--quiet", "--message", message]).await;
+    let only = chosen.iter().flat_map(|chosen| {
+      ["--only", "--"]
+        .into_iter()
+        .chain(chosen.iter().map(String::as_str))
+    });
+
+    let commit = ["commit", "--quiet", "--message", message]
+      .into_iter()
+      .chain(only)
+      .collect::<Vec<&str>>();
+
+    let committed = async {
+      Self::stage(path, files, None).await?;
+
+      if let Some(chosen) = &chosen {
+        let chosen = ["diff", "--cached", "--name-only", "--"]
+          .into_iter()
+          .chain(chosen.iter().map(String::as_str))
+          .collect::<Vec<&str>>();
+
+        ensure! {
+          !Self::output(path, &chosen).await?.is_empty(),
+          error::NothingToCommit { path },
+        }
+      }
+
+      Self::git(path, &commit).await
+    }
+    .await;
 
     if let Err(error) = committed {
       if let Some(saved) = saved
@@ -955,6 +986,13 @@ impl Repository {
     })
   }
 
+  fn pathspecs(files: &[String]) -> Vec<String> {
+    files
+      .iter()
+      .map(|file| format!(":(top,literal){file}"))
+      .collect()
+  }
+
   fn peel<'repository>(
     repository: &'repository gix::Repository,
     revision: &str,
@@ -1132,8 +1170,76 @@ impl Repository {
     .await
   }
 
+  async fn stage(
+    path: &Utf8Path,
+    files: Option<&[String]>,
+    index: Option<&Path>,
+  ) -> Result {
+    let Some(files) = files else {
+      Self::output_with(path, &["add", "--all"], index).await?;
+
+      return Ok(());
+    };
+
+    let (present, missing) = Self::pathspecs(files)
+      .into_iter()
+      .zip(files)
+      .partition::<Vec<(String, &String)>, _>(|(_, file)| {
+        path.join(file).symlink_metadata().is_ok()
+      });
+
+    for (command, files) in [
+      (&["add", "--"][..], &present),
+      (
+        &["rm", "--cached", "--quiet", "--ignore-unmatch", "--"][..],
+        &missing,
+      ),
+    ] {
+      if files.is_empty() {
+        continue;
+      }
+
+      let files = files
+        .iter()
+        .map(|(file, _)| file.as_str())
+        .collect::<Vec<&str>>();
+
+      Self::output_with(path, &[command, &files[..]].concat(), index).await?;
+    }
+
+    if missing.is_empty() {
+      return Ok(());
+    }
+
+    let removed = [
+      "diff",
+      "--cached",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      "--",
+    ]
+    .into_iter()
+    .chain(missing.iter().map(|(file, _)| file.as_str()))
+    .collect::<Vec<&str>>();
+
+    let removed = Self::output_with(path, &removed, index).await?;
+
+    let removed = removed.split(|byte| *byte == 0).collect::<Vec<&[u8]>>();
+
+    if let Some((_, file)) = missing
+      .iter()
+      .find(|(_, file)| !removed.contains(&file.as_bytes()))
+    {
+      return error::FileGone { file: *file, path }.fail();
+    }
+
+    Ok(())
+  }
+
   pub(crate) async fn staged(
     lease: &Lease,
+    files: Option<&[String]>,
   ) -> Result<(String, Option<String>)> {
     let path = lease.path();
 
@@ -1148,18 +1254,33 @@ impl Repository {
       }
     }
 
+    let chosen = files.map_or_default(Self::pathspecs);
+
+    let chosen = ["--"]
+      .into_iter()
+      .chain(chosen.iter().map(String::as_str))
+      .collect::<Vec<&str>>();
+
     let staged = async {
-      let git = |args| Self::output_with(path, args, Some(&scratch));
+      Self::stage(path, files, Some(&scratch)).await?;
 
-      git(&["add", "--all"]).await?;
-
-      let stat = git(&["diff", "--cached", "--stat"]).await?;
+      let stat = Self::output_with(
+        path,
+        &[&["diff", "--cached", "--stat"], &chosen[..]].concat(),
+        Some(&scratch),
+      )
+      .await?;
 
       Ok((
         String::from_utf8(stat).context(error::CommandUtf8 {
           command: "git diff --cached --stat",
         })?,
-        Self::patch(path, &["--cached"], Some(&scratch)).await?,
+        Self::patch(
+          path,
+          &[&["--cached"], &chosen[..]].concat(),
+          Some(&scratch),
+        )
+        .await?,
       ))
     }
     .await;
@@ -1847,7 +1968,7 @@ mod tests {
 
     let lease = Lease::new(&Arc::default(), checkout.path()).unwrap();
 
-    let (stat, _) = Repository::staged(&lease).await.unwrap();
+    let (stat, _) = Repository::staged(&lease, None).await.unwrap();
 
     assert_eq!(
       stat,
@@ -1977,6 +2098,74 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn commit_files() {
+    let (_dir, checkout) = repository();
+
+    checkout
+      .identify()
+      .write("foo", "a\n")
+      .write("bar", "b\n")
+      .write("baz", "c\n")
+      .write("qux", "d\n")
+      .commit("foo");
+
+    checkout.git(&["mv", "foo", "f*o"]);
+
+    checkout
+      .write("bar", "e\n")
+      .write("baz", "f\n")
+      .write("fxo", "g\n")
+      .write("new", "h\n");
+
+    checkout.git(&["add", "baz"]);
+
+    std::fs::remove_file(checkout.path().join("qux")).unwrap();
+
+    let lease = Lease::new(&Arc::default(), checkout.path()).unwrap();
+
+    let files = ["foo", "f*o", "new", "qux"].map(String::from);
+
+    assert_eq!(
+      Repository::staged(&lease, Some(&files)).await.unwrap().0,
+      " foo => f*o | 0\n new        | 1 +\n qux        | 1 -\n 3 files changed, 1 \
+       insertion(+), 1 deletion(-)\n",
+    );
+
+    Repository::commit(&lease, "bar", Some(&files))
+      .await
+      .unwrap();
+
+    assert_eq!(
+      checkout.git(&["show", "--format=%s", "--name-status", "--no-renames"]),
+      "bar\n\nA\tf*o\nD\tfoo\nA\tnew\nD\tqux",
+    );
+
+    let status = " M bar\nM  baz\n?? fxo";
+
+    assert_eq!(checkout.git(&["status", "--porcelain"]), status);
+
+    for (files, message) in [
+      (&["new"][..], "no changes to commit in"),
+      (&["bar", "bob"][..], "no file `bob` to commit in"),
+    ] {
+      let files = files
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<String>>();
+
+      assert_eq!(
+        Repository::commit(&lease, "baz", Some(&files))
+          .await
+          .unwrap_err()
+          .to_string(),
+        format!("{message} `{}`", checkout.path()),
+      );
+
+      assert_eq!(checkout.git(&["status", "--porcelain"]), status);
+    }
+  }
+
+  #[tokio::test]
   async fn commit_hook() {
     let (_dir, checkout) = repository();
 
@@ -1995,6 +2184,7 @@ mod tests {
     Repository::commit(
       &Lease::new(&Arc::default(), checkout.path()).unwrap(),
       "qux",
+      None,
     )
     .await
     .unwrap();

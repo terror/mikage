@@ -25,7 +25,6 @@ pub(crate) struct State {
   pub(crate) choices: Choices,
   pub(crate) cite: Option<String>,
   pub(crate) cloned: Vec<ProjectId>,
-  pub(crate) commits: HashMap<ThreadId, CommitForm>,
   pub(crate) connection: Connection,
   pub(crate) context_hint: TooltipState,
   pub(crate) copied: Option<(String, i64)>,
@@ -933,7 +932,7 @@ impl State {
     self.resume_comment(tx);
   }
 
-  pub(crate) fn commit(&mut self, message: Option<String>, publish: Publish) {
+  pub(crate) fn commit(&mut self, publish: Publish) {
     let Some(thread) = self.thread() else {
       return;
     };
@@ -950,7 +949,6 @@ impl State {
     {
       self.dialog = Some(Dialog::Confirm(Confirm::Commit {
         branch,
-        message,
         publish,
         thread,
       }));
@@ -960,16 +958,32 @@ impl State {
 
     let branch = branch.filter(|_| self.model.in_checkout(thread));
 
-    self.send_commit(branch, message, publish, thread);
+    self.send_commit(branch, None, None, publish, thread);
   }
 
-  pub(crate) fn commit_form(&self) -> Option<&CommitForm> {
-    self.commits.get(&self.thread()?)
+  pub(crate) fn commit_dialog(&self) -> Option<&CommitDialog> {
+    let Some(Dialog::Commit(dialog)) = &self.dialog else {
+      return None;
+    };
+
+    Some(dialog)
   }
 
-  pub(crate) fn commit_form_mut(&mut self) -> Option<&mut CommitForm> {
-    let thread = self.thread()?;
-    self.commits.get_mut(&thread)
+  pub(crate) fn commit_dialog_mut(&mut self) -> Option<&mut CommitDialog> {
+    let Some(Dialog::Commit(dialog)) = &mut self.dialog else {
+      return None;
+    };
+
+    Some(dialog)
+  }
+
+  fn commit_dialog_of(
+    &mut self,
+    thread: ThreadId,
+  ) -> Option<&mut CommitDialog> {
+    self
+      .commit_dialog_mut()
+      .filter(|dialog| dialog.thread == thread)
   }
 
   pub(crate) fn commit_rename(&mut self) {
@@ -1110,22 +1124,6 @@ impl State {
     true
   }
 
-  pub(crate) fn compose_commit(&mut self, publish: Publish) {
-    let Some(thread) = self.thread() else {
-      return;
-    };
-
-    self.popover = None;
-
-    if self
-      .commits
-      .get(&thread)
-      .is_none_or(|form| form.phase == FormPhase::Editing)
-    {
-      self.commits.insert(thread, CommitForm::new(publish));
-    }
-  }
-
   pub(crate) fn composed(&self) -> &Draft {
     self
       .drafts
@@ -1179,10 +1177,9 @@ impl State {
       }
       Confirm::Commit {
         branch,
-        message,
         publish,
         thread,
-      } => self.send_commit(Some(branch), message, publish, thread),
+      } => self.send_commit(Some(branch), None, None, publish, thread),
       Confirm::DeleteThread(thread) => {
         if self.run(Command::DeleteThread { thread }) {
           self.leave(thread);
@@ -1274,7 +1271,6 @@ impl State {
   }
 
   fn deleted(&mut self, thread: ThreadId, project: ProjectId) {
-    self.commits.remove(&thread);
     self.drafts.remove(&DraftKey::Thread(thread));
     self.drawers.remove(&thread);
 
@@ -2028,13 +2024,6 @@ impl State {
       None => {}
     }
 
-    if self
-      .commit_form()
-      .is_some_and(|form| form.phase == FormPhase::Editing)
-    {
-      return Layer::Popover;
-    }
-
     let covering = if self.side_chat().is_some() {
       self.frame.narrow()
     } else {
@@ -2247,6 +2236,25 @@ impl State {
     });
   }
 
+  pub(crate) fn list_changes(&mut self) {
+    let Some(dialog) = self.commit_dialog_mut() else {
+      return;
+    };
+
+    dialog.files = Listing::Loading;
+
+    let thread = dialog.thread;
+
+    let listed = self.run(Command::Diff {
+      options: CommitDialog::options(),
+      thread,
+    });
+
+    if !listed && let Some(dialog) = self.commit_dialog_mut() {
+      dialog.files = Listing::Failed;
+    }
+  }
+
   fn list_files(&mut self, scope: (ProjectId, Option<ThreadId>)) {
     self.files.insert(scope, Listing::Loading);
 
@@ -2282,6 +2290,19 @@ impl State {
     listed.sort_by_key(|name| self.unready(name).is_some());
 
     listed
+  }
+
+  fn load_changes(
+    &mut self,
+    thread: ThreadId,
+    options: &DiffOptions,
+    files: Option<&[FileDiff]>,
+  ) {
+    if *options == CommitDialog::options()
+      && let Some(dialog) = self.commit_dialog_of(thread)
+    {
+      dialog.load(files);
+    }
   }
 
   pub(crate) fn locate(&self, url: &str) -> Option<Target> {
@@ -2530,7 +2551,6 @@ impl State {
       choices: Choices::default(),
       cite: None,
       cloned: Vec::new(),
-      commits: HashMap::new(),
       connection: Connection::Pending,
       context_hint: TooltipState::tooltip().open_delay(0.5).interactive(false),
       copied: None,
@@ -2720,6 +2740,26 @@ impl State {
     self.open_diff(scope, Some(path));
 
     self.reveal_comment(tx);
+  }
+
+  pub(crate) fn open_commit(&mut self, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let branch = self
+      .model
+      .threads()
+      .get(&thread)
+      .and_then(|thread| thread.branch.clone());
+
+    self.popover = None;
+
+    self.dialog = Some(Dialog::Commit(CommitDialog::new(branch, thread)));
+
+    self.list_changes();
+
+    tx.focus_when_shown(CommitDialog::FIELD, false);
   }
 
   pub(crate) fn open_diff(&mut self, scope: Scope, path: Option<String>) {
@@ -3367,14 +3407,6 @@ impl State {
     self.run(Command::Push { branch, thread });
   }
 
-  pub(crate) fn put_away_commit(&mut self) {
-    if let Some(thread) = self.thread() {
-      self.commits.retain(|other, form| {
-        *other != thread || form.phase == FormPhase::Sent
-      });
-    }
-  }
-
   pub(crate) fn question(&self) -> Option<(ApprovalId, &Approval)> {
     self
       .pending(self.attended()?)
@@ -3841,8 +3873,8 @@ impl State {
         self.error = Some(error);
       }
       Command::Commit { thread, .. } => {
-        if let Some(form) = self.commits.get_mut(&thread) {
-          form.phase = FormPhase::Editing;
+        if let Some(dialog) = self.commit_dialog_of(thread) {
+          dialog.phase = FormPhase::Editing;
         }
 
         self.error = Some(error);
@@ -3856,6 +3888,7 @@ impl State {
         self.error = Some(error);
       }
       Command::Diff { options, thread } => {
+        self.load_changes(thread, &options, None);
         self.diff.load(thread, &options, Err(&error));
         self.settle_review();
       }
@@ -4117,9 +4150,12 @@ impl State {
         }
       }
       (Command::Commit { thread, .. }, _) => {
-        self.commits.retain(|other, form| {
-          *other != thread || form.phase == FormPhase::Editing
-        });
+        if self
+          .commit_dialog_of(thread)
+          .is_some_and(|dialog| dialog.phase == FormPhase::Sent)
+        {
+          self.dialog = None;
+        }
       }
       (
         Command::CreateBranch { branch, thread }
@@ -4127,6 +4163,7 @@ impl State {
         _,
       ) => self.switched(branch, thread),
       (Command::Diff { options, thread }, Response::Diff { files }) => {
+        self.load_changes(thread, &options, Some(&files));
         self.diff.load(thread, &options, Ok(&files));
         self.settle_review();
       }
@@ -4773,19 +4810,21 @@ impl State {
   fn send_commit(
     &mut self,
     branch: Option<String>,
+    files: Option<Vec<String>>,
     message: Option<String>,
     publish: Publish,
     thread: ThreadId,
   ) {
     let sent = self.run(Command::Commit {
       branch,
+      files,
       message,
       publish,
       thread,
     });
 
-    if sent && let Some(form) = self.commits.get_mut(&thread) {
-      form.phase = FormPhase::Sent;
+    if sent && let Some(dialog) = self.commit_dialog_of(thread) {
+      dialog.phase = FormPhase::Sent;
     }
   }
 
@@ -4979,8 +5018,6 @@ impl State {
     self.cursor = None;
     self.popover = None;
     self.context_hint.reset();
-
-    self.put_away_commit();
 
     if self.composed().is_empty() {
       self.drafts.remove(&self.draft_key());
@@ -5289,17 +5326,22 @@ impl State {
     self.settle_review();
   }
 
-  pub(crate) fn submit_commit(&mut self) {
-    let Some(CommitForm {
-      message,
-      phase: FormPhase::Editing,
-      publish,
-    }) = self.commit_form()
+  pub(crate) fn submit_commit(&mut self, publish: Publish) {
+    let Some(dialog) = self.commit_dialog().filter(|dialog| dialog.ready())
     else {
       return;
     };
 
-    self.commit(Some(message.text.clone()), *publish);
+    let message = Some(dialog.message.text.clone())
+      .filter(|message| !message.trim().is_empty());
+
+    self.send_commit(
+      dialog.branch.clone(),
+      dialog.chosen(),
+      message,
+      publish,
+      dialog.thread,
+    );
   }
 
   pub(crate) fn submit_project(&mut self) {
@@ -5428,7 +5470,7 @@ impl State {
     self.popover = None;
 
     if commit {
-      self.send_commit(Some(branch), None, Publish::Commit, thread);
+      self.send_commit(Some(branch), None, None, Publish::Commit, thread);
     }
   }
 
@@ -7108,8 +7150,6 @@ pub(crate) mod tests {
       assert!(state.dialog.is_none());
     }
 
-    state.compose_commit(Publish::Push);
-
     state.composed_mut().text = TextEdit::new("foo");
 
     state.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(second)));
@@ -7121,8 +7161,6 @@ pub(crate) mod tests {
     assert!(state.dialog.is_none());
 
     assert_eq!(state.selection, Selection::Thread(first));
-
-    assert!(state.commits.is_empty());
 
     assert!(!state.drafts.contains_key(&DraftKey::Thread(second)));
 

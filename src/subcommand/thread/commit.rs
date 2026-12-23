@@ -22,6 +22,7 @@ impl Commit {
       .client
       .run(Command::Commit {
         branch: self.branch,
+        files: None,
         message: self.message,
         publish: if self.push {
           Publish::Push

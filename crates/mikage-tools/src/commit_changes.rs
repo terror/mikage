@@ -52,6 +52,7 @@ impl TypedTool for CommitChanges {
         command::<Self>(&caller, arguments.request_id),
         Command::Commit {
           branch: None,
+          files: None,
           message: arguments.message,
           publish: if arguments.push {
             Publish::Push

@@ -1092,12 +1092,14 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
     Effect::CloseThread { thread },
     Effect::Commit {
       branch: Some("bar".into()),
+      files: Some(vec!["baz".into()]),
       message: Some("foo".into()),
       publish: Publish::Push,
       thread,
     },
     Effect::Commit {
       branch: None,
+      files: None,
       message: None,
       publish: Publish::PullRequest,
       thread,
