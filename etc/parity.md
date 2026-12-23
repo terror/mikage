@@ -29,21 +29,21 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 16 | 35 | 24 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 17 | 35 | 23 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
-| [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
+| [Providers](#providers) | 12 | 51 | 19 | 4 | 1 | 87 |
 | [Git](#git) | 15 | 53 | 131 | 1 | 4 | 204 |
 | [Panels](#panels) | 33 | 54 | 108 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 137 | 309 | 453 | 26 | 35 | 960 |
+| **Total** | 138 | 310 | 451 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 192 | 115 | 9 | 3 | 390 |
+| core | 72 | 193 | 113 | 9 | 3 | 390 |
 | common | 51 | 108 | 218 | 9 | 10 | 396 |
 | niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
@@ -113,7 +113,7 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 - `partial` **Project identity in the list** (core). Each row and the breadcrumb show a 14 pt badge with the project's first letter and the project name (sidebar.rs, header.rs). Missing: two-letter monograms, a per-project tint, a chosen icon or favicon, and a dashed folder for no project (§18) (scratch threads show an "N" badge and "No project", flows `project.scratch`). Combining projects across machines does not apply.
 - `partial` **Project grouping and order settings** (common). Settings → General → Sidebar → `Group threads` picks By project or None (app-side `settings.json`; flows `app.settings`). Groups order by their most recent thread (`State::rows`). Missing: the "Project order" choice (Created at, Manual) and project drag reordering. Grouping across environments does not apply.
-- `partial` **Add project: sources** (core). ⌘O, the palette `Add project`, the empty state's `Add project` and `Add project…` in the hero's and the sidebar's project menus open the palette's `Sources` page: `New project` (Start a new Git repository from a name), `Open folder…` (Browse a folder on disk) and `Clone from URL` (page.rs, project_source.rs; flows `app.project.open`, `app.palette`). Missing: the GitHub repository source and the host picker; mikage has no host integration.
+- `partial` **Add project: sources** (core). ⌘O, the palette `Add project` and `Add project…` in the hero's and the sidebar's project menus open the palette's `Sources` page, and the welcome page lists the same sources (`app.welcome`): `New project` (Start a new Git repository from a name), `Open folder…` (Browse a folder on disk) and `Clone from URL` (page.rs, project_source.rs; flows `app.project.open`, `app.palette`). Missing: the GitHub repository source and the host picker; mikage has no host integration.
 - `partial` **Add project: browse local folder** (core). The native dialog does the same job: choosing a folder opens the project and selects its hero `What should we build in NAME?` (flows `app.project.open`, `app.hero`). Missing: a typed path field with directory completion in the palette (keyboard-only flow), and the "Add project starts in" setting. Errors go to the banner.
 - `partial` **Add project: clone and create** (common). `New project` asks for a name and a location and makes the folder, the repository and its first commit; `Clone from URL` asks for a URL and a destination that follows the URL, and clones in the background behind a row under the header with the stage, the percentage and `Cancel`, or the failure and `Dismiss` (add_project.rs, component/project_form.rs, component/clones.rs; flows `project.create`, `project.clone`, `app.project.open`). Only https, ssh and git URLs are cloned, and never over a folder that is not empty. Both are dialogs, not steps inside the palette. A finished clone is selected on a new thread page and otherwise leaves a `Cloned NAME` row with `Open project`. Missing: `Retry` on a failed clone, the credential prompt (git cannot ask), and path completion in the destination.
 - `partial` **Drop folders to add projects** (common). Folders dropped on the window, outside the composer, open as projects; files answer `Only folders can be added as projects.` in the banner (`State::drop_folders`, view.rs; flows `app.project.open`). Missing: the `Drop folders to add projects` overlay while dragging.
@@ -157,9 +157,9 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 ### Empty states and onboarding
 
-- `partial` **First-run gate** (core). With no projects the app shows the `Point me at a folder.` empty state (empty_state.rs). There is no welcome wizard gate and no record of onboarding completion. Connection states are in the footer and banner (flows `app.connect`).
-- `missing` **Welcome page** (core). No onboarding. Harness readiness shows in Settings → Providers and as notices in the composer strip (flows `app.settings.providers`, `app.composer.strip`, `harness.probe`).
-- `done` **No projects hero** (core). `Point me at a folder.` / `mikage runs coding agents in your projects. Each thread gets its own worktree.` with `Open folder…  ⌘O` and `Start without a project  ⌥⌘N` (empty_state.rs; flows `app.project.open`). The copy follows design §9.22. Not present: the sidebar "No projects yet"/"No threads yet" lines (the sidebar list is just empty).
+- `done` **First-run gate** (core). With no projects the app shows the welcome page (welcome.rs; flow `app.welcome`). It is derived from the projects in `State`, so there is no record of onboarding completion to keep, and it goes once a project exists. Connection states are in the footer and banner (flows `app.connect`).
+- `partial` **Welcome page** (core). With no projects: `Point me at a folder.`, then `You're set. N agents ready.` or `Set up your agents. Install one or sign in.`, an `Agents` list and a `Projects` list of New project, Open folder… and Clone from URL with `Start without a project` (welcome.rs; flow `app.welcome`; `--scene welcome`). Missing: `Set up all`, `Find my projects` and the usage-stats opt-in, the phone step, `Add to PATH`, the telemetry note, and the `Start` buttons (adding a project is what leaves the page).
+- `done` **No projects hero** (core). The welcome page: `Point me at a folder.` / `mikage runs coding agents in your projects. Each thread gets its own worktree.` with `New project`, `Open folder…`, `Clone from URL` and `Start without a project  ⌥⌘N` (welcome.rs; flows `app.welcome`, `app.project.open`). The copy follows design §9.22. Not present: the sidebar "No projects yet"/"No threads yet" lines (the sidebar list is just empty).
 - `done` **No active thread** (common). With nothing selected the main view falls back to the first project's hero (state.rs, flows `app.hero`). Drafts are local, so "Couldn't start a new thread" cannot happen.
 - `n/a` **Hosted empty states** (niche). No hosted relay. The app talks to a local `mikage serve` (flows `app.connect`).
 - `n/a` **Pairing page** (common). The app reads the bearer token from `MIKAGE_DATA/token` on the same machine (flows `server.auth`, `app.connect`). The browser build is the scripted demo only (AGENTS.md map, `crates/mikage-web`), so there are no remote browser clients to pair.
@@ -176,7 +176,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `partial` **Hero project combobox** (core). `hero-project` opens a native popup of projects (current checked), "No project" and "Add project…" (crates/mikage-ui/src/component/empty_state.rs; test crates/mikage-ui/src/view.rs `hero_project_menu`). Choosing another project keeps the draft, since the hero holds one draft for every project (a36cbdb). Missing: search field, favicons, pin toggles, "No matching projects.".
 - `partial` **Add project from the hero** (common). "Add project…" opens the palette's `Sources` page with New project, Open folder… and Clone from URL (empty_state.rs; flow `app.project.open`). Missing: the GitHub repository source and a path input with completion.
 - `partial` **Start without a project** (common). `start-scratch`, ⌥⌘N, the palette action and the "No project" row open the single scratch project (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/view.rs; flow `project.scratch`); headline "What should we work on?", chip "No project", branch chip hidden (crates/mikage-ui/src/component/composer.rs). Differences: one scratch repository with a worktree per thread instead of a folder per thread. The draft carries over (a36cbdb). Missing: turning a scratch thread into a project.
-- `done` **No-projects hero** (common). `empty`: "Point me at a folder." with "Open folder…" (⌘O) and "Start without a project" (⌥⌘N) (crates/mikage-ui/src/component/empty_state.rs; flow `app.project.open`). Copy follows mikage's voice (etc/design/README.md §3); the "No active thread" side-route state has no equivalent because a selection always resolves to a hero, the Inbox or Automations.
+- `done` **No-projects hero** (common). `empty`, the welcome page: "Point me at a folder." with "New project", "Open folder…", "Clone from URL" and "Start without a project" (⌥⌘N) (crates/mikage-ui/src/component/welcome.rs; flow `app.welcome`). Copy follows mikage's voice (etc/design/README.md §3); the "No active thread" side-route state has no equivalent because a selection always resolves to a hero, the Inbox or Automations.
 - `done` **Index route opens a draft** (common). With nothing selected the app shows the hero of the most recently active project (`State::hero`, crates/mikage-ui/src/state.rs, ordering crates/mikage-ui/src/state.rs).
 - `missing` **Triage hero** (niche). No problem-report entry point or "What went wrong?" headline.
 - `missing` **Multi-model draft (fan-out)** (common). The picker selects one model (crates/mikage-ui/src/state.rs); `Request::Create` makes one thread (crates/mikage-ui/src/socket.rs).
@@ -445,7 +445,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 ### Onboarding
 
-- `missing` **Welcome agent setup** (core). The empty state and hero (`app.hero`, `--scene empty`) list no agents; nothing reports "N agents ready" although every probe is in `State`.
+- `partial` **Welcome agent setup** (core). The welcome page reads "You're set. N agents ready." and lists every enabled harness: the account and "Ready", "Not signed in" with "Sign in" (or the terminal command), a failed check with "Details" (Settings → Providers), "Checking…", and, folded under "N not installed", the program missing from PATH (welcome.rs, readiness.rs; flow `app.welcome`; `--scene welcome`). Missing: installing from the app (the official installer, its progress and Retry) and any install command (mikage's documentation vouches for none), the stepped "Set up" with "Step N of TOTAL", "Add more agents" with "Turn on" (every built-in harness is on already) and the ACP Registry link.
 
 ### Authentication
 

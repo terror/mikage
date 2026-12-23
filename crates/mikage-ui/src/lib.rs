@@ -102,6 +102,7 @@ use {
     quote::Quote,
     quoted_line::QuotedLine,
     rail::Rail,
+    readiness::Readiness,
     reason::Reason,
     rebind::Rebind,
     refusal::Refusal,
@@ -386,6 +387,7 @@ mod pty;
 mod quote;
 mod quoted_line;
 mod rail;
+mod readiness;
 mod reason;
 mod rebind;
 #[cfg(test)]

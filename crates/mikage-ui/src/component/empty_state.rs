@@ -133,64 +133,6 @@ pub(crate) fn hero(
     .child(el().grow(66.0))
 }
 
-pub(crate) fn no_projects(s: &State, theme: &Theme) -> El {
-  let p = theme.palette;
-
-  col()
-    .w_full()
-    .grow(1.0)
-    .min_h(0.0)
-    .px(space::SPACE_6)
-    .items_center()
-    .child(el().grow(38.0))
-    .child(
-      col()
-        .key("empty")
-        .w_full()
-        .max_w(420.0)
-        .items_center()
-        .child(logo::logo(72.0, p.ink_strong, p.bg_page, p.logo_cheek))
-        .child(
-          text("Point me at a folder.")
-            .font(typography::DISPLAY)
-            .color(p.ink_strong)
-            .mt(space::SPACE_6),
-        )
-        .child(
-          text(
-            "mikage runs coding agents in your projects. \
-             Each thread gets its own worktree.",
-          )
-          .font(typography::BODY)
-          .color(p.ink_secondary)
-          .wrap()
-          .align(Align::Center)
-          .w_full()
-          .mt(space::SPACE_2),
-        )
-        .child(
-          Button::new("add-project", "Add project")
-            .variant(ButtonVariant::Primary)
-            .size(ButtonSize::Lg)
-            .keys(s.keymap.keys(Action::Page(Page::Sources)))
-            .build(theme)
-            .mt(space::SPACE_6)
-            .on_press(|s: &mut State, tx: &mut Tx| {
-              s.open_palette(Some(Page::Sources), tx);
-            }),
-        )
-        .child(
-          Button::new("start-scratch", "Start without a project")
-            .variant(ButtonVariant::Quiet)
-            .keys(s.keymap.keys(Action::NewScratchThread))
-            .build(theme)
-            .mt(space::SPACE_3)
-            .on_press(|s: &mut State| s.start_scratch()),
-        ),
-    )
-    .child(el().grow(62.0))
-}
-
 fn switch(s: &State, current: ProjectId, tx: &mut Tx) {
   let menu = s
     .projects()

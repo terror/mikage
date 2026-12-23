@@ -77,6 +77,7 @@ pub(crate) mod triage;
 pub(crate) mod usage;
 pub(crate) mod usage_limit;
 pub(crate) mod viewer;
+pub(crate) mod welcome;
 pub(crate) mod work;
 pub(crate) mod work_kind;
 pub(crate) mod worktrees;
