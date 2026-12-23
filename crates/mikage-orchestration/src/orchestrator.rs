@@ -1406,7 +1406,14 @@ impl Orchestrator {
       Effect::CloseThread { .. } => {
         self.idle(id).await;
 
-        if self.log().thread(id).is_ok_and(|thread| thread.is_open()) {
+        let settle = {
+          let state = self.log().read();
+
+          state.thread(id).is_ok_and(Thread::is_open)
+            && state.queue(id).is_empty()
+        };
+
+        if settle {
           self.close_thread(CommandId::generate(), id).await?;
         }
 

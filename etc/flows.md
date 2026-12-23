@@ -3895,9 +3895,11 @@ Behaviour: arguments `thread_id` (a thread in the caller's project, else
 when snoozed, `snoozed_until`. Settling the caller's own thread cannot end
 the turn that asks for it, so it queues a `close-thread` effect on the
 thread's lane instead: once no run on the thread is running, it closes the
-thread if it is still open (`thread.close`). The effect is in the outbox, so
-it survives a restart. Annotated as destructive. `list_threads` leaves archived
-threads out of `open` and `closed`; `state` `archived` lists them.
+thread if it is still open (`thread.close`). A run queued before then (a
+prompt sent while the turn was still running) wins: the thread stays open and
+runs it. The effect is in the outbox, so it survives a restart. Annotated as
+destructive. `list_threads` leaves archived threads out of `open` and
+`closed`; `state` `archived` lists them.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t list`.
@@ -3905,6 +3907,8 @@ Verify: a fake agent that calls the tool through the MCP endpoint it is given
 Coverage:
 
 - `crates/mikage-tools/src/triage_thread.rs::triage`
+- `crates/mikage-orchestration/src/orchestrator/tests.rs::close_after_turn`
+  (settling its own thread, and a prompt queued before the turn ends)
 - `crates/mikage-tools/src/list_threads.rs::list` (`archived`)
 
 **`mcp.list_projects`** Tool: list projects.
