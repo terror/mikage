@@ -24,6 +24,11 @@ a new one, and **Pull** brings in what the remote has when that needs no merge.
 The branch's row counts the commits you are ahead of and behind the remote, such
 as ↑2 ↓1, and an action that can't run says why.
 
+Click the branch's row to move the thread to another branch, or type a new name
+to start one from where you are. **Commit on new branch** does both at once.
+You can switch once the agent has finished its turn, and mikage never deletes a
+branch you chose or made.
+
 A thread in your current checkout commits every changed file there, yours too, to
 the branch you're on. If that's your main branch, mikage asks first.
 

@@ -159,6 +159,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("automations", |s| detached(s, automations)),
   ("automations-empty", |s| detached(s, automations_empty)),
   ("automations-picker", |s| detached(s, automations_picker)),
+  ("branches", |s| detached(s, branches)),
   ("checkout", |s| detached(s, checkout)),
   ("checkout-commit", |s| detached(s, checkout_commit)),
   ("checkout-rewind", |s| detached(s, checkout_rewind)),
@@ -722,6 +723,38 @@ pub(crate) fn automations_picker(s: &mut State) {
   automations(s);
 
   s.popover = Some(Popover::Picker(Picker::default()));
+}
+
+pub(crate) fn branches(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  let run = s.running(thread).unwrap();
+
+  apply(
+    s,
+    &Event::RunCompleted {
+      id: run,
+      stop_reason: StopReason::EndTurn,
+      transcript: s.model.runs()[&run].transcript.clone(),
+    },
+  );
+
+  let current = s.model.threads()[&thread].branch.clone();
+
+  s.popover = Some(Popover::Branches(BranchPicker {
+    listing: Listing::Ready(Branches {
+      current: current.clone(),
+      default: Some("main".into()),
+      names: current
+        .into_iter()
+        .chain(demo::script::BRANCHES.map(Into::into))
+        .collect(),
+      occupied: vec!["main".into()],
+    }),
+    ..BranchPicker::new(BranchIntent::Switch, thread)
+  }));
 }
 
 pub(crate) fn checkout(s: &mut State) {
@@ -3626,6 +3659,7 @@ pub(crate) fn list_branches(s: &mut State, project: ProjectId) {
       current: Some("main".into()),
       default: Some("main".into()),
       names: demo::script::BRANCHES.map(Into::into).to_vec(),
+      occupied: Vec::new(),
     }),
   );
 }

@@ -140,6 +140,19 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
         committable.map(|()| compose(Publish::Push)),
       )
     }),
+    Some(option(
+      theme,
+      "git-commit-branch",
+      "Commit on new branch\u{2026}",
+      match s.switch_blocked(id) {
+        Some(reason) => Err(reason),
+        None if thread.uncommitted => Ok(()),
+        None => Err(clean),
+      }
+      .map(|()| -> fn(&mut State, &mut Tx) {
+        |s, tx| s.open_branches(BranchIntent::Commit, tx)
+      }),
+    )),
     push.then(|| {
       option(
         theme,
@@ -408,25 +421,47 @@ pub(crate) fn details(
       )
   });
 
-  let detached = checkout
-    && thread.branch.is_none()
-    && thread.worktree_state == WorktreeState::Ready;
+  let ready = thread.worktree_state == WorktreeState::Ready;
 
-  let detached = detached.then(|| {
-    item(
-      theme,
+  let picker = s.branch_picker().filter(|picker| picker.thread == id);
+
+  let pick = |row: El, key: &str| {
+    let row = row.on_press(|s: &mut State, tx: &mut Tx| {
+      s.open_branches(BranchIntent::Switch, tx);
+    });
+
+    match picker {
+      Some(picker) => {
+        let [scrim, menu] = branches::menu(s, theme, picker, key);
+
+        row
+          .fill(p.fill_hover)
+          .portal("overlay", scrim)
+          .portal("overlay", menu)
+      }
+      None => row,
+    }
+  };
+
+  let detached = (thread.branch.is_none() && ready).then(|| {
+    pick(
+      item(
+        theme,
+        "details-detached",
+        &glyph::BRANCH,
+        text("Detached HEAD")
+          .font(typography::UI_STRONG)
+          .color(p.ink_tertiary),
+      )
+      .w_full()
+      .label("Branch: detached HEAD")
+      .help("The checkout is not on a branch"),
       "details-detached",
-      &glyph::BRANCH,
-      text("Detached HEAD")
-        .font(typography::UI_STRONG)
-        .color(p.ink_tertiary),
     )
-    .w_full()
-    .help("The checkout is not on a branch")
   });
 
   let branch = thread.branch.clone().map(|branch| {
-    item(
+    let row = item(
       theme,
       "details-branch",
       &glyph::BRANCH,
@@ -449,11 +484,16 @@ pub(crate) fn details(
         ),
     )
     .w_full()
-    .help("Copy branch name")
-    .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(branch.clone()))
+    .label(format!("Branch: {branch}"));
+
+    if ready {
+      pick(row.help("Switch branch"), "details-branch")
+    } else {
+      row
+    }
   });
 
-  let commit = if thread.worktree_state == WorktreeState::Ready {
+  let commit = if ready {
     commit(s, theme, id, thread)
   } else {
     Vec::new()

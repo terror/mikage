@@ -223,7 +223,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 `--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `add-project`, `approval`, `clone-project`, `clones`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
+server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
@@ -1345,7 +1345,8 @@ recently committed first, leaving out the branches mikage made for threads
 the `default` one: what the remote's `HEAD` names, else the first of
 `init.defaultBranch`, `main` and `master` that exists, else null. The app's
 branch chip (`app.composer.branch`) and its question before a commit
-(`app.details`) use it.
+(`app.details`) use it. With a `thread` it lists the branches that thread can
+switch to instead (`worktree.switch`).
 
 Verify: unit; in the app, click `branch` on the project hero and read the menu.
 
@@ -4069,7 +4070,8 @@ Behaviour:
   thread: reopening (`thread.reopen`), commits and pull requests
   (`worktree.commit`, `worktree.pull-request`) and cleanup
   (`worktree.cleanup`), which deletes only the branch mikage made for the
-  thread. Threads from older logs keep their `mikage/THREAD` branch.
+  thread, never one a person switched the worktree to or made there
+  (`worktree.switch`). Threads from older logs keep their `mikage/THREAD` branch.
 
 Verify: `t new --repository $REPO 'Foo bar'` twice, then `git -C $REPO branch
 --list 'mikage/*'` lists `mikage/foo-bar` and `mikage/foo-bar-2`; after
@@ -4433,6 +4435,50 @@ Coverage:
 - `crates/mikage-protocol/src/checks.rs::rollup`
 - `crates/mikage-protocol/src/state/tests.rs::commit`
 - `crates/mikage-ui/src/view.rs::details`
+
+**`worktree.switch`** Create and switch branches in a thread's worktree.
+
+Behaviour:
+
+- `branches {project, thread}` answers the local branches of the thread's
+  repository, most recently committed first and with the ones mikage made for
+  threads, the `current` branch of the thread's worktree, the `default` one
+  (`project.branches`) and, as `occupied`, the branches checked out in another
+  worktree, which git does not check out twice.
+- `switch-branch {branch, thread}` switches the thread's worktree to a local
+  branch (`git switch`), and `create-branch {branch, thread}` makes a branch
+  at the current commit and switches to it. The thread must be open with a
+  ready worktree (``thread `ID` has no ready worktree``). Only a person can send
+  them: the gate refuses both to tools. The answer comes after the worktree
+  was read again (`diff.changes`), so every open thread there has the new
+  `branch`, changes and upstream.
+- Uncommitted changes come along when the other branch does not touch the same
+  files; nothing is stashed. Otherwise the switch is refused, changing nothing,
+  with `Your local changes would be overwritten by switching branches. Commit,
+  stash, or discard them, then switch again.`. Any other failure is git's own
+  message: a name that is not a valid ref, a branch that exists already or is
+  checked out in another worktree.
+- Both are refused with `A run is queued or running in this worktree. Switch
+  branches when it finishes.` while the thread, or another thread in the same
+  worktree, has a queued or running run, and with `A git action is in progress
+  in this worktree. Switch branches when it finishes.` during a commit, pull
+  or push there (`worktree.commit`, `worktree.sync`).
+- A branch a person switched to or made is never the branch mikage made for
+  the thread (`worktree.branch-name`), so cleanup removes the worktree and
+  leaves that branch (`worktree.cleanup`). In a project's checkout the thread
+  follows the switch as it follows one made outside mikage
+  (`thread.checkout`).
+
+Verify: in the app, `app.branches`; then `git -C $DATA/worktrees/$THREAD branch
+--show-current` names the branch chosen.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::switch_branch` (a new
+  branch, the listing, a change that conflicts and one that comes along, a
+  running run, and cleanup leaving the branch made here)
+- `crates/mikage-protocol/src/state/tests.rs::named` (a branch found on a
+  worktree mikage did not name is not taken for mikage's own)
 
 **`worktree.sync`** Count commits ahead and behind, pull and push.
 
@@ -6827,9 +6873,9 @@ at least 996 points between them. Its bar takes the header's panel buttons. Unde
 `Workspace` and `Git`, `details-worktree` (with `Current checkout` beside the
 folder in a project's checkout) reveals the worktree in Finder, `details-editor` opens it in the chosen installed editor (`Open in
 NAME`; the editors of `app.editor`), `details-editors` chooses the
-editor, `details-branch` (the worktree's branch, such as `mikage/fix-login`) copies the
-branch name (`details-detached`, `Detached HEAD`, in a project's checkout on no
-branch) and, when the branch has an upstream, shows how many commits it is
+editor, `details-branch` (the worktree's branch, such as `mikage/fix-login`; `details-detached`,
+`Detached HEAD`, on no branch) opens the branch picker once the worktree is
+ready (`app.branches`) and, when the branch has an upstream, shows how many commits it is
 ahead (`details-ahead`, `↑N`) and behind (`details-behind`, `↓N`), leaving out
 a count of zero (`worktree.sync`), and `details-changes` (`Changes`, `Uncommitted` while
 `git status` lists anything or nothing has changed, else `Committed`, `+N
@@ -6852,12 +6898,15 @@ phase (`Generating commit message…`, `Committing…`, `Pushing…`,
 `Generating PR content…`, `Creating pull request…`) with the help `Git
 action in progress.`. `details-commit-options` (`Git action options`)
 opens `git-menu`: `git-commit` (`Commit…`) and, with a remote,
-`git-commit-push` (`Commit & push…`), `git-push` (`Push`, which pushes the
+`git-commit-push` (`Commit & push…`), then `git-commit-branch` (`Commit on
+new branch…`, which asks for the branch's name, `app.branches`) and, with a
+remote, `git-push` (`Push`, which pushes the
 commits there are and commits nothing) and `git-pull` (`Pull`), and, where a
 pull request can be opened, `git-pr` (`Create PR`). An item that cannot run is
 dimmed and says why under its name: `Git action in progress.`; for the commit
 items `Worktree is clean. Make changes before committing.` or what blocks the
-checkout; for Push `Detached HEAD: check out a branch before pushing.`, `Branch
+checkout, and for `Commit on new branch…` also `A run is queued or running in
+this worktree. Switch branches when it finishes.`; for Push `Detached HEAD: check out a branch before pushing.`, `Branch
 is behind upstream. Pull/rebase before pushing.` or `No local commits to
 push.`; for Pull `Detached HEAD: check out a branch before pulling.`, `Current
 branch has no upstream configured. Push with upstream first.`, `Commit or
@@ -6907,6 +6956,42 @@ Coverage:
   reads a pull request's status again)
 - `crates/mikage-ui/src/state.rs::sample`
 - `crates/mikage-ui/src/demo/stage.rs::script`
+
+**`app.branches`** Switch and create branches from thread details.
+
+Behaviour: `details-branch` (`app.details`) opens `branch-menu` under the row
+with `branch-search` (`Search branches...`) focused, and asks for the thread's
+branches (`worktree.switch`): `Loading branches...` meanwhile, `Branches could
+not be listed.` when that fails. Each branch is a row `branch-row-NAME`: the
+current one first (`current`), then the default one (`default`), then the rest,
+newest commit first; one checked out in another worktree is dimmed
+(`worktree`, with the help `Checked out in another worktree`). Typing filters
+the rows without regard to case, a space also matching `-`. Up and Down move
+the highlight and Enter chooses it, as a click does. The current branch closes
+the menu; another sends `switch-branch`, and the menu reads `Switching to
+NAME…` until the answer closes it. A refusal shows as an error and leaves the
+menu open. `branch-name` (`Create branch…`), the last row, turns the field
+into `New branch name`; once a name is typed, there or in the search,
+that no branch has, `branch-create` (`Create branch “NAME”`) sends
+`create-branch` (`Creating NAME…`). NAME is what was typed with every run of
+spaces as one `-`; a name a branch already has reads `A branch named “NAME”
+already exists.` instead. `git-commit-branch` (`Commit on new branch…`) in the
+Git options menu opens the same field, where `branch-create` reads `Commit on
+“NAME”`: when the branch is made, the app sends `commit {branch: NAME, publish:
+commit}`, which commits only while the worktree is still on it
+(`worktree.commit`), unless the menu was closed meanwhile. While switching is
+refused (`worktree.switch`) the rows are dimmed and `branch-status` says why. A
+click outside or Escape closes the menu.
+
+Verify: `--scene branches` shows the menu; in the web demo (`MIKAGE_DEMO=1`),
+select `Write release notes`, click `details-branch`, type `split` and press
+Enter: the row reads `split-view`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::switch_branch` (a running run, the keys, a
+  refusal, and a commit on a new branch)
+- `crates/mikage-ui/src/branch_picker.rs::choices` (order, filter, names)
 
 **`app.editor`** Open a file in an editor at its line.
 

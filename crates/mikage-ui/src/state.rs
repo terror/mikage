@@ -493,6 +493,41 @@ impl State {
     }
   }
 
+  pub(crate) fn branch_picker(&self) -> Option<&BranchPicker> {
+    match &self.popover {
+      Some(Popover::Branches(picker)) => Some(picker),
+      Some(
+        Popover::Git
+        | Popover::Permissions
+        | Popover::Picker(_)
+        | Popover::Placement,
+      )
+      | None => None,
+    }
+  }
+
+  pub(crate) fn branch_picker_mut(&mut self) -> Option<&mut BranchPicker> {
+    match &mut self.popover {
+      Some(Popover::Branches(picker)) => Some(picker),
+      Some(
+        Popover::Git
+        | Popover::Permissions
+        | Popover::Picker(_)
+        | Popover::Placement,
+      )
+      | None => None,
+    }
+  }
+
+  fn branch_picker_of(
+    &mut self,
+    thread: ThreadId,
+  ) -> Option<&mut BranchPicker> {
+    self
+      .branch_picker_mut()
+      .filter(|picker| picker.thread == thread)
+  }
+
   pub(crate) fn browse(tx: &mut Tx) {
     tx.open_folder(FileDialogOptions::default(), |s: &mut State, result, _| {
       s.browsed(result);
@@ -690,6 +725,50 @@ impl State {
     tx.open_files(FileDialogOptions::default(), |s: &mut State, result, _| {
       s.attached(result);
     });
+  }
+
+  pub(crate) fn choose_branch(&mut self, choice: BranchChoice, tx: &mut Tx) {
+    let Some(picker) = self.branch_picker() else {
+      return;
+    };
+
+    let thread = picker.thread;
+
+    if picker.sent.is_some() {
+      return;
+    }
+
+    let command = match &choice {
+      BranchChoice::Create(branch) => Command::CreateBranch {
+        branch: branch.clone(),
+        thread,
+      },
+      BranchChoice::Current(_) => {
+        self.popover = None;
+        return;
+      }
+      BranchChoice::Exists(_) | BranchChoice::Occupied(_) => return,
+      BranchChoice::Name => {
+        if let Some(picker) = self.branch_picker_mut() {
+          picker.intent = BranchIntent::Create;
+        }
+
+        tx.focus_when_shown(BranchPicker::FIELD, false);
+
+        return;
+      }
+      BranchChoice::Switch(branch) => Command::SwitchBranch {
+        branch: branch.clone(),
+        thread,
+      },
+    };
+
+    if self.switch_blocked(thread).is_none()
+      && self.run(command)
+      && let Some(picker) = self.branch_picker_mut()
+    {
+      picker.sent = Some(choice);
+    }
   }
 
   pub(crate) fn choose_location(tx: &mut Tx) {
@@ -1836,7 +1915,10 @@ impl State {
       && self.connection.remote().is_some()
       && let Some(project) = self.hero()
     {
-      self.run(Command::Branches { project });
+      self.run(Command::Branches {
+        project,
+        thread: None,
+      });
     }
 
     if focused {
@@ -1942,7 +2024,7 @@ impl State {
       Some(Popover::Git | Popover::Permissions | Popover::Placement) => {
         return Layer::Popover;
       }
-      Some(Popover::Picker(_)) => return Layer::Picker,
+      Some(Popover::Branches(_) | Popover::Picker(_)) => return Layer::Picker,
       None => {}
     }
 
@@ -2159,7 +2241,10 @@ impl State {
   pub(crate) fn list_branches(&mut self, project: ProjectId) {
     self.branches.insert(project, Listing::Loading);
 
-    self.run(Command::Branches { project });
+    self.run(Command::Branches {
+      project,
+      thread: None,
+    });
   }
 
   fn list_files(&mut self, scope: (ProjectId, Option<ThreadId>)) {
@@ -2572,6 +2657,36 @@ impl State {
     }
   }
 
+  pub(crate) fn open_branches(&mut self, intent: BranchIntent, tx: &mut Tx) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let Some(project) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| thread.project)
+    else {
+      return;
+    };
+
+    let mut picker = BranchPicker::new(intent, thread);
+
+    let listed = self.run(Command::Branches {
+      project,
+      thread: Some(thread),
+    });
+
+    if !listed {
+      picker.listing = Listing::Failed;
+    }
+
+    self.popover = Some(Popover::Branches(picker));
+
+    tx.focus_when_shown(BranchPicker::FIELD, false);
+  }
+
   pub(crate) fn open_comment(&mut self, id: ReviewCommentId, tx: &mut Tx) {
     let Some(thread) = self.thread() else {
       return;
@@ -2921,18 +3036,26 @@ impl State {
   pub(crate) fn picker(&self) -> Option<&Picker> {
     match &self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Git | Popover::Permissions | Popover::Placement) | None => {
-        None
-      }
+      Some(
+        Popover::Branches(_)
+        | Popover::Git
+        | Popover::Permissions
+        | Popover::Placement,
+      )
+      | None => None,
     }
   }
 
   pub(crate) fn picker_mut(&mut self) -> Option<&mut Picker> {
     match &mut self.popover {
       Some(Popover::Picker(picker)) => Some(picker),
-      Some(Popover::Git | Popover::Permissions | Popover::Placement) | None => {
-        None
-      }
+      Some(
+        Popover::Branches(_)
+        | Popover::Git
+        | Popover::Permissions
+        | Popover::Placement,
+      )
+      | None => None,
     }
   }
 
@@ -3696,7 +3819,20 @@ impl State {
         self.undo = self.undo.filter(|(undo, _)| undo.thread() != thread);
         self.error = Some(error);
       }
-      Command::Branches { project } => {
+      Command::Branches {
+        thread: Some(thread),
+        ..
+      } => {
+        if let Some(picker) = self.branch_picker_of(thread) {
+          picker.listing = Listing::Failed;
+        }
+
+        self.error = Some(error);
+      }
+      Command::Branches {
+        project,
+        thread: None,
+      } => {
         self.branches.insert(project, Listing::Failed);
         self.error = Some(error);
       }
@@ -3707,6 +3843,14 @@ impl State {
       Command::Commit { thread, .. } => {
         if let Some(form) = self.commits.get_mut(&thread) {
           form.phase = FormPhase::Editing;
+        }
+
+        self.error = Some(error);
+      }
+      Command::CreateBranch { thread, .. }
+      | Command::SwitchBranch { thread, .. } => {
+        if let Some(picker) = self.branch_picker_of(thread) {
+          picker.sent = None;
         }
 
         self.error = Some(error);
@@ -3946,27 +4090,42 @@ impl State {
 
     match (command, response) {
       (
-        Command::Branches { project },
+        Command::Branches { project, thread },
         Response::Branches {
           branches,
           current,
           default,
+          occupied,
         },
       ) => {
-        self.branches.insert(
-          project,
-          Listing::Ready(Branches {
-            current,
-            default,
-            names: branches,
-          }),
-        );
+        let listing = Listing::Ready(Branches {
+          current,
+          default,
+          names: branches,
+          occupied,
+        });
+
+        match thread {
+          Some(thread) => {
+            if let Some(picker) = self.branch_picker_of(thread) {
+              picker.listing = listing;
+            }
+          }
+          None => {
+            self.branches.insert(project, listing);
+          }
+        }
       }
       (Command::Commit { thread, .. }, _) => {
         self.commits.retain(|other, form| {
           *other != thread || form.phase == FormPhase::Editing
         });
       }
+      (
+        Command::CreateBranch { branch, thread }
+        | Command::SwitchBranch { branch, thread },
+        _,
+      ) => self.switched(branch, thread),
       (Command::Diff { options, thread }, Response::Diff { files }) => {
         self.diff.load(thread, &options, Ok(&files));
         self.settle_review();
@@ -5232,6 +5391,47 @@ impl State {
     }
   }
 
+  pub(crate) fn switch_blocked(
+    &self,
+    thread: ThreadId,
+  ) -> Option<&'static str> {
+    let worktree = &self.model.threads().get(&thread)?.worktree;
+
+    let committing = self.model.threads().values().any(|thread| {
+      thread.worktree == *worktree
+        && matches!(thread.commit, Some(CommitState::Committing { .. }))
+    });
+
+    if committing {
+      Some("Git action in progress.")
+    } else if self.model.active(thread) || self.model.worktree_busy(thread) {
+      Some(
+        "A run is queued or running in this worktree. Switch branches when it \
+         finishes.",
+      )
+    } else {
+      None
+    }
+  }
+
+  fn switched(&mut self, branch: String, thread: ThreadId) {
+    if let Some(thread) = self.model.threads().get(&thread) {
+      self.branches.remove(&thread.project);
+    }
+
+    let Some(picker) = self.branch_picker_of(thread) else {
+      return;
+    };
+
+    let commit = picker.intent == BranchIntent::Commit && picker.sent.is_some();
+
+    self.popover = None;
+
+    if commit {
+      self.send_commit(Some(branch), None, Publish::Commit, thread);
+    }
+  }
+
   #[cfg(not(target_arch = "wasm32"))]
   fn sync_menu(&mut self) {
     let Some((handle, shown)) = self.menu.take() else {
@@ -6468,7 +6668,10 @@ pub(crate) mod tests {
 
     state.poll(0.0, &mut Tx::default());
 
-    recording.requests([Request::Command(Command::Branches { project })]);
+    recording.requests([Request::Command(Command::Branches {
+      project,
+      thread: None,
+    })]);
   }
 
   #[test]

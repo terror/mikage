@@ -2098,6 +2098,25 @@ fn named() {
   case(|_| "/bar".into(), Some("Bar"));
   case(|history| format!("/{}", history.thread), None);
   case(|_| "/foo".into(), None);
+
+  let history = History::default().adds("foo");
+
+  let thread = history.thread;
+
+  let history = history
+    .event(|_| Event::WorktreeAdded {
+      base: None,
+      branch: None,
+      remote: None,
+      thread,
+    })
+    .event(|_| Event::WorktreeBranched {
+      branch: Some("foo".into()),
+      remote: None,
+      thread,
+    });
+
+  assert_eq!(history.state().threads()[&thread].named, None);
 }
 
 #[test]

@@ -1125,10 +1125,15 @@ impl State {
         *other != id && sharing.worktree == thread.worktree
       });
 
+    let adding = thread.worktree_state.pending()
+      || thread.worktree_state == WorktreeState::Removed;
+
+    let made = own && adding && thread.branch.is_none();
+
     thread
       .named
       .clone()
-      .or_else(|| branch.filter(|_| own).map(str::to_owned))
+      .or_else(|| branch.filter(|_| made).map(str::to_owned))
   }
 
   fn open(&mut self, id: ThreadId) -> Result<&mut Open, StateError> {

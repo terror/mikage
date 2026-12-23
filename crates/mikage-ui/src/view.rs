@@ -381,6 +381,32 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   let typing = tx.text_focused();
 
   if !mods.cmd
+    && let Some(picker) = s.branch_picker()
+  {
+    let choices = picker.choices();
+
+    let len = choices.len();
+
+    let chosen = choices
+      .get(picker.pick.at(&picker.query.text, len))
+      .cloned();
+
+    if let Some(picker) = s.branch_picker_mut()
+      && picker.pick.key(&event.key, &picker.query.text, len)
+    {
+      return true;
+    }
+
+    if event.key == Key::Enter {
+      if let Some(choice) = chosen {
+        s.choose_branch(choice, tx);
+      }
+
+      return true;
+    }
+  }
+
+  if !mods.cmd
     && let Some(picker) = s.picker()
   {
     let models = s.models(picker).shown;
@@ -1498,6 +1524,7 @@ mod tests {
           current: Some("foo".into()),
           default: None,
           names: vec!["foo".into()],
+          occupied: Vec::new(),
         }),
       );
     });
@@ -2336,6 +2363,89 @@ mod tests {
   }
 
   #[test]
+  fn switch_branch() {
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+      s.preferences.sidebar = Visibility::Hidden;
+    });
+
+    let thread = app.state().thread().unwrap();
+
+    let run = app.state().running(thread).unwrap();
+
+    let list = Command::Branches {
+      project: app.state().project().unwrap(),
+      thread: Some(thread),
+    };
+
+    let listed = Response::Branches {
+      branches: vec!["foo".into(), "bar".into(), "baz".into()],
+      current: Some("foo".into()),
+      default: None,
+      occupied: vec!["bar".into()],
+    };
+
+    let switch = Command::SwitchBranch {
+      branch: "baz".into(),
+      thread,
+    };
+
+    app
+      .press("details-branch")
+      .requests([Request::Command(list.clone())])
+      .says("Loading branches...")
+      .reply(list.clone(), Ok(listed.clone()))
+      .says(
+        "A run is queued or running in this worktree. Switch branches when it \
+         finishes.",
+      )
+      .press("branch-row-baz")
+      .event(Event::RunCompleted {
+        id: run,
+        stop_reason: StopReason::EndTurn,
+        transcript: Transcript::default(),
+      })
+      .requests([Request::Command(Command::ViewThread { run, thread })])
+      .key(Key::Down)
+      .key(Key::Enter)
+      .key(Key::Down)
+      .key(Key::Enter)
+      .requests([Request::Command(switch.clone())])
+      .says("Switching to baz\u{2026}")
+      .reply(switch.clone(), Err("qux".into()))
+      .error("qux")
+      .press("branch-row-baz")
+      .requests([Request::Command(switch.clone())])
+      .reply(switch, Ok(Response::Done))
+      .absent("branch-menu");
+
+    let create = Command::CreateBranch {
+      branch: "a-b".into(),
+      thread,
+    };
+
+    app
+      .press("details-commit-options")
+      .press("git-commit-branch")
+      .absent("git-menu")
+      .requests([Request::Command(list.clone())])
+      .reply(list, Ok(listed))
+      .update(|s, _| {
+        s.branch_picker_mut().unwrap().query = TextEdit::new("a b");
+      })
+      .key(Key::Enter)
+      .requests([Request::Command(create.clone())])
+      .reply(create, Ok(Response::Done))
+      .requests([Request::Command(Command::Commit {
+        branch: Some("a-b".into()),
+        message: None,
+        publish: Publish::Commit,
+        thread,
+      })])
+      .absent("branch-menu");
+  }
+
+  #[test]
   fn palette_pages() {
     fn text(app: &mut TestApp, text: &str) {
       app.types(Key::Text(text.into()), Mods::default());
@@ -2882,6 +2992,7 @@ mod tests {
             current: current.map(Into::into),
             default: None,
             names: vec!["foo".into()],
+            occupied: Vec::new(),
           }),
         );
       });
@@ -3000,6 +3111,7 @@ mod tests {
           current: Some("main".into()),
           default: None,
           names: vec!["foo".into()],
+          occupied: Vec::new(),
         }),
       );
     });
@@ -3048,6 +3160,7 @@ mod tests {
 
     let command = Command::Branches {
       project: app.state().hero().unwrap(),
+      thread: None,
     };
 
     app
@@ -3110,7 +3223,10 @@ mod tests {
           )
           .requests([Request::Scratch { select: true }])
           .message(Message::Select(Selection::Project(project)))
-          .requests([Request::Command(Command::Branches { project })]);
+          .requests([Request::Command(Command::Branches {
+            project,
+            thread: None,
+          })]);
       },
       "site",
     );
@@ -3124,7 +3240,10 @@ mod tests {
             },
             result: Ok(Response::ProjectOpened { project }),
           })
-          .requests([Request::Command(Command::Branches { project })]);
+          .requests([Request::Command(Command::Branches {
+            project,
+            thread: None,
+          })]);
       },
       "site",
     );

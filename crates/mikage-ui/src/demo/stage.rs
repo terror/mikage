@@ -5,6 +5,7 @@ const PAUSE: u64 = 600;
 const TITLE_DELAY: u64 = 900;
 
 pub(crate) struct Stage {
+  pub(crate) branches: Vec<String>,
   pub(crate) diffs: HashMap<ThreadId, Vec<FileDiff>>,
   pub(crate) model: mikage_protocol::State,
   pub(crate) outbox: Outbox,
@@ -441,6 +442,7 @@ impl Stage {
 
   pub(crate) fn new(outbox: Outbox) -> Self {
     Self {
+      branches: Vec::new(),
       diffs: HashMap::new(),
       model: mikage_protocol::State::default(),
       outbox,
@@ -812,14 +814,35 @@ impl Stage {
           now,
         );
       }
-      Command::Branches { .. } => self.reply(
-        command,
-        Response::Branches {
-          branches: script::BRANCHES.map(String::from).to_vec(),
-          current: Some(script::BRANCHES[0].into()),
-          default: Some(script::BRANCHES[0].into()),
-        },
-      ),
+      Command::Branches { thread, .. } => {
+        let branch = thread
+          .and_then(|thread| self.model.threads().get(&thread)?.branch.clone());
+
+        let default = script::BRANCHES[0].to_owned();
+
+        let branches = branch
+          .iter()
+          .cloned()
+          .chain(script::BRANCHES.map(String::from))
+          .chain(self.branches.iter().cloned())
+          .fold(Vec::new(), |mut branches, branch| {
+            if !branches.contains(&branch) {
+              branches.push(branch);
+            }
+
+            branches
+          });
+
+        self.reply(
+          command,
+          Response::Branches {
+            branches,
+            current: branch.or_else(|| Some(default.clone())),
+            default: Some(default.clone()),
+            occupied: thread.map(|_| default).into_iter().collect(),
+          },
+        );
+      }
       Command::Cancel { run } => return self.cancel(run, now),
       Command::Cleanup => self.cleanup(now),
       Command::CloseThread { thread } => self.close(thread, now),
@@ -835,6 +858,11 @@ impl Stage {
         value,
       } => self.configure(option, thread, value, now),
       Command::ConfigureSettings { changes } => self.settings(changes, now),
+      Command::CreateBranch { branch, thread }
+      | Command::SwitchBranch { branch, thread } => {
+        self.switch(branch, thread, now);
+        self.reply(command, Response::Done);
+      }
       Command::CreateAutomation { .. }
       | Command::CreateThread { .. }
       | Command::Delegate { .. }
@@ -1476,6 +1504,40 @@ impl Stage {
         now,
       );
     }
+  }
+
+  fn switch(&mut self, branch: String, thread: ThreadId, now: i64) {
+    let Some((previous, remote)) = self
+      .model
+      .threads()
+      .get(&thread)
+      .map(|thread| (thread.branch.clone(), thread.remote.clone()))
+    else {
+      return;
+    };
+
+    for branch in previous.iter().chain([&branch]) {
+      if !self.branches.contains(branch) {
+        self.branches.push(branch.clone());
+      }
+    }
+
+    self.emit(
+      Event::WorktreeBranched {
+        branch: Some(branch),
+        remote,
+        thread,
+      },
+      now,
+    );
+
+    self.emit(
+      Event::UpstreamChanged {
+        thread,
+        upstream: None,
+      },
+      now,
+    );
   }
 
   fn sync(&mut self, sync: SyncKind, thread: ThreadId, now: i64) {

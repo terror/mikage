@@ -1033,7 +1033,25 @@ impl Orchestrator {
         self.configure(thread, option, value).await?;
         Ok(Response::Done)
       }
-      Command::Branches { project } => {
+      Command::Branches {
+        thread: Some(thread),
+        ..
+      } => {
+        let worktree = self.log().thread(thread)?.worktree;
+
+        let (branches, occupied) = Repository::heads(&worktree).await?;
+
+        Ok(Response::Branches {
+          branches,
+          current: Repository::branch(&worktree).await?,
+          default: Repository::open(&worktree).await?.trunk().await?,
+          occupied,
+        })
+      }
+      Command::Branches {
+        project,
+        thread: None,
+      } => {
         let repository =
           Repository::open(&self.log().project(project)?.root).await?;
 
@@ -1054,6 +1072,7 @@ impl Orchestrator {
             .collect(),
           current,
           default: repository.trunk().await?,
+          occupied: Vec::new(),
         })
       }
       Command::ConfigureSettings { changes } => {
@@ -1064,6 +1083,10 @@ impl Orchestrator {
         Ok(Response::AutomationCreated {
           automation: self.create_automation(command, spec, thread)?,
         })
+      }
+      Command::CreateBranch { branch, thread } => {
+        self.switch_branch(thread, &branch, true).await?;
+        Ok(Response::Done)
       }
       Command::CreateProject { root } => Ok(Response::ProjectOpened {
         project: self.create_project(&root).await?,
@@ -1267,6 +1290,10 @@ impl Orchestrator {
       }),
       Command::Stop { run } => {
         self.stop(run).await?;
+        Ok(Response::Done)
+      }
+      Command::SwitchBranch { branch, thread } => {
+        self.switch_branch(thread, &branch, false).await?;
         Ok(Response::Done)
       }
       Command::UpdateAutomation { automation, spec } => {
@@ -4148,6 +4175,55 @@ impl Orchestrator {
     }
   }
 
+  async fn switch_branch(
+    &self,
+    id: ThreadId,
+    branch: &str,
+    create: bool,
+  ) -> Result {
+    let idle = || -> Result {
+      let state = self.log().read();
+
+      let thread = state.thread(id)?;
+
+      let worktree = &thread.worktree;
+
+      ensure! {
+        thread.is_open() && thread.worktree_state == WorktreeState::Ready,
+        error::WorktreeNotReady { id },
+      }
+
+      ensure! {
+        !state.active(id) && !state.worktree_busy(id),
+        error::SwitchRunning { id },
+      }
+
+      ensure! {
+        !state.threads().values().any(|thread| {
+          thread.worktree == *worktree
+            && matches!(thread.commit, Some(CommitState::Committing { .. }))
+        }),
+        error::SwitchCommitting { id },
+      }
+
+      Ok(())
+    };
+
+    idle()?;
+
+    let lease = self.0.worktrees.lease(id).await?;
+
+    idle()?;
+
+    let switched = Repository::switch(&lease, branch, create).await;
+
+    drop(lease);
+
+    self.0.worktrees.refresh(id).await?;
+
+    switched
+  }
+
   fn sync_changes(
     &self,
     command: CommandId,
@@ -5788,7 +5864,13 @@ mod tests {
     case("qux", "mikage/qux-2").await;
 
     let Response::Branches { mut branches, .. } = orchestrator
-      .execute(None, Command::Branches { project })
+      .execute(
+        None,
+        Command::Branches {
+          project,
+          thread: None,
+        },
+      )
       .await
       .unwrap()
     else {
@@ -13448,6 +13530,120 @@ mod tests {
         .unwrap_err()
         .to_string(),
       "A run is queued or running in this worktree. Pull when it finishes.",
+    );
+  }
+
+  #[tokio::test]
+  async fn switch_branch() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let repository = Checkout::new(&fixture.repository);
+
+    let (thread, checkout) = open(&fixture, "foo").await;
+
+    let trunk = repository.git(&["branch", "--show-current"]);
+
+    let execute = async |command: Command| {
+      orchestrator
+        .execute(None, command)
+        .await
+        .map_err(|error| error.to_string())
+    };
+
+    let switch = async |branch: &str| {
+      execute(Command::SwitchBranch {
+        branch: branch.into(),
+        thread: thread.id,
+      })
+      .await
+      .map(|_| thread.thread().branch)
+    };
+
+    execute(Command::CreateBranch {
+      branch: "bar".into(),
+      thread: thread.id,
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(thread.thread().branch.as_deref(), Some("bar"));
+
+    assert_eq!(checkout.git(&["branch", "--show-current"]), "bar");
+
+    assert_eq!(
+      execute(Command::Branches {
+        project: fixture.project().await,
+        thread: Some(thread.id),
+      })
+      .await,
+      Ok(Response::Branches {
+        branches: vec!["bar".into(), trunk.clone(), "mikage/foo".into()],
+        current: Some("bar".into()),
+        default: Some(trunk.clone()),
+        occupied: vec![trunk.clone()],
+      }),
+    );
+
+    checkout.write("foo", "bar\n").commit("foo");
+
+    checkout.write("foo", "baz\n").write("qux", "foo\n");
+
+    assert_eq!(
+      switch("mikage/foo").await,
+      Err(
+        "Your local changes would be overwritten by switching branches. \
+         Commit, stash, or discard them, then switch again."
+          .into(),
+      ),
+    );
+
+    assert_eq!(thread.thread().branch.as_deref(), Some("bar"));
+
+    checkout.git(&["checkout", "--quiet", "--", "foo"]);
+
+    assert_eq!(switch("mikage/foo").await, Ok(Some("mikage/foo".into())));
+
+    assert_eq!(checkout.git(&["status", "--porcelain"]), "?? qux");
+
+    assert_eq!(switch("bar").await, Ok(Some("bar".into())));
+
+    let run = thread.send("wait").await;
+
+    run.starts().await;
+
+    assert_eq!(
+      switch("mikage/foo").await,
+      Err(
+        "A run is queued or running in this worktree. Switch branches when \
+         it finishes."
+          .into(),
+      ),
+    );
+
+    orchestrator.end_session(run.session()).await.unwrap();
+
+    run.fails("session ended").await;
+
+    std::fs::remove_file(checkout.path().join("qux")).unwrap();
+
+    closed(orchestrator, thread.id);
+
+    repository.git(&["merge", "--quiet", "--ff-only", "bar"]);
+
+    assert_eq!(
+      cleaned(&fixture, &[(SettingKey::DeleteMerged, "true")])
+        .await
+        .summary(),
+      "1 removed, 0 kept",
+    );
+
+    assert!(!checkout.path().exists());
+
+    assert_eq!(
+      repository.git(&["branch", "--list", "--format=%(refname:short)"]),
+      format!("bar\n{trunk}\nmikage/foo"),
     );
   }
 
