@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a mikage release, from the version bump and changelog to the plain-language notes on the site's changelog page and the published tag. Use when asked to release, ship or publish a version, prepare a release, or write or edit the site's changelog.
+description: Cut a mikage release, from the version bump and changelog to the plain-language notes on the site's changelog page, the published tag and the Homebrew formula. Use when asked to release, ship or publish a version, prepare a release, or write or edit the site's changelog.
 ---
 
 # Release
@@ -82,3 +82,21 @@ this only when the user asked to publish, not just to prepare.
   failing job; do not move or delete the tag.
 - Done when `gh release view X.Y.Z` lists a `.dmg` for each Mac target and a
   `.tar.gz` for every target, and crates.io shows the version.
+
+## 6. Homebrew
+
+`brew install terror/tap/mikage` keeps installing the old version until
+[terror/homebrew-tap](https://github.com/terror/homebrew-tap) is updated, so do
+this for every release, once the tag exists.
+
+- Work in a fresh clone in a temporary directory, on a branch named
+  `mikage-X.Y.Z`.
+- In `Formula/mikage.rb`, set `url` to
+  `https://github.com/terror/mikage/archive/refs/tags/X.Y.Z.tar.gz` and
+  `sha256` to what `curl -fsSL URL | shasum -a 256` prints.
+- Check that `install` still builds every binary and names the right crate
+  paths, and that new build dependencies are listed.
+- Update the version in the `README.md` table.
+- Open a pull request titled `` Update `mikage` to X.Y.Z `` with a one-sentence
+  body. Its CI audits, builds and tests the formula; fix what fails.
+- Merge only when you were asked to. Report the link.
