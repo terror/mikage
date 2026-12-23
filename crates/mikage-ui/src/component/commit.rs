@@ -40,13 +40,7 @@ pub(crate) fn commit(
 
   let default = s.on_default(dialog.thread);
 
-  let busy = matches!(thread.commit, Some(CommitState::Committing { .. }));
-
-  let ready = dialog.ready() && !busy;
-
-  let push = thread.remote.is_some();
-
-  let pr = push && thread.pull_request.is_none() && !default;
+  let primary = GitAction::Commit(Publish::Commit);
 
   let summary = col()
     .key("commit-summary")
@@ -85,7 +79,7 @@ pub(crate) fn commit(
     .wrap_anywhere()
     .return_inserts_newline(true)
     .on_edit_opt(|s: &mut State| s.commit_dialog_mut()?.message_mut())
-    .on_submit(|s: &mut State, _| s.submit_commit(Publish::Commit));
+    .on_submit(move |s: &mut State, tx| primary.perform(s, tx));
 
   let message = col()
     .w_full()
@@ -105,8 +99,7 @@ pub(crate) fn commit(
     .child(dialog::heading(
       theme,
       "Commit changes",
-      "Review and confirm your commit. Leave the message blank to \
-       auto-generate one.",
+      "Review and confirm your commit.",
     ))
     .child(summary)
     .child(files(theme, dialog))
@@ -114,7 +107,7 @@ pub(crate) fn commit(
       col()
         .w_full()
         .gap(space::SPACE_1_5)
-        .child(label(theme, "Commit message (optional)"))
+        .child(label(theme, "Commit message"))
         .child(message),
     )
     .children(dialog.phase.refusal().map(|refusal| {
@@ -126,48 +119,33 @@ pub(crate) fn commit(
         .w_full()
     }));
 
-  let action = |key: &str, name: &str, variant, publish: Publish| {
-    let button = Button::new(key, name).variant(variant).build(theme);
+  let action = |action: GitAction| {
+    let variant = if action == primary {
+      ButtonVariant::Primary
+    } else {
+      ButtonVariant::Outline
+    };
 
-    if ready {
-      button.on_press(move |s: &mut State| s.submit_commit(publish))
+    let button = Button::new(action.key(), action.label())
+      .variant(variant)
+      .build(theme);
+
+    if dialog.ready() && action.blocked(s, dialog.thread).is_none() {
+      button.on_press(move |s: &mut State, tx: &mut Tx| action.perform(s, tx))
     } else {
       button.opacity(0.4)
     }
   };
 
-  let buttons = [
-    Some(dialog::cancel(theme, "commit-changes")),
-    pr.then(|| {
-      action(
-        "commit-changes-pr",
-        "Commit, push & PR",
-        ButtonVariant::Outline,
-        Publish::PullRequest,
-      )
-    }),
-    push.then(|| {
-      action(
-        "commit-changes-push",
-        "Commit & push",
-        ButtonVariant::Outline,
-        Publish::Push,
-      )
-    }),
-    Some(action(
-      "commit-changes-commit",
-      "Commit",
-      ButtonVariant::Primary,
-      Publish::Commit,
-    )),
-  ];
+  let buttons = iter::once(dialog::cancel(theme, "commit-changes"))
+    .chain(GitAction::reviewed(s, dialog.thread).map(action));
 
   Some(dialog::shell(
     theme,
     "commit-changes",
     [WIDTH, window],
     content,
-    buttons.into_iter().flatten(),
+    buttons,
   ))
 }
 
@@ -193,11 +171,11 @@ fn field(theme: &Theme, name: &str, value: &str, tag: Option<&str>) -> El {
         .shrink()
         .min_w(0.0),
     )
-    .children(
-      tag.map(|tag| {
-        text(tag.to_owned()).font(typography::LABEL).color(p.danger)
-      }),
-    )
+    .children(tag.map(|tag| {
+      text(tag.to_owned())
+        .font(typography::LABEL)
+        .color(p.ink_secondary)
+    }))
 }
 
 fn file(theme: &Theme, change: &FileChange, included: bool) -> El {
@@ -295,7 +273,10 @@ fn files(theme: &Theme, dialog: &CommitDialog) -> El {
         .w_full()
         .gap(space::SPACE_1_5)
         .child(label(theme, "Files"))
-        .child(note("commit-files-loading", "Loading changed files..."));
+        .child(note(
+          "commit-files-loading",
+          "Loading changed files\u{2026}",
+        ));
     }
     Listing::Ready(listed) => listed,
   };

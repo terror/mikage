@@ -280,7 +280,9 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     source: mikage_provider::Error,
   },
-  #[snafu(display("Branch has diverged from upstream. Rebase/merge first."))]
+  #[snafu(display(
+    "Branch has diverged from upstream. Rebase or merge first."
+  ))]
   PullDiverged { backtrace: Option<Backtrace> },
   #[snafu(display(
     "Cannot create a pull request from `{branch}`, the default branch."

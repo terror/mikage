@@ -1005,6 +1005,12 @@ impl State {
   }
 
   pub(crate) fn commit(&mut self, publish: Publish) {
+    if self.commit_dialog().is_some() {
+      self.submit_commit(publish);
+
+      return;
+    }
+
     let Some(thread) = self.thread() else {
       return;
     };
@@ -5905,7 +5911,7 @@ impl State {
     self.settle_review();
   }
 
-  pub(crate) fn submit_commit(&mut self, publish: Publish) {
+  fn submit_commit(&mut self, publish: Publish) {
     let Some(dialog) = self.commit_dialog().filter(|dialog| dialog.ready())
     else {
       return;

@@ -4751,7 +4751,7 @@ Behaviour:
 - A pull fails, changing nothing, with `Commit or discard your changes before
   pulling.` when `git status` lists anything, `Current branch has no upstream
   configured. Push with upstream first.`, `Branch has diverged from upstream.
-  Rebase/merge first.` when both sides have commits after the fetch, the
+  Rebase or merge first.` when both sides have commits after the fetch, the
   shared-worktree message of `worktree.commit`, or git's own message. A
   branch that is only ahead stays as it is.
 
@@ -7519,19 +7519,23 @@ ready (`app.branches`) and, when the branch has an upstream, shows how many comm
 ahead (`details-ahead`, `↑N`) and behind (`details-behind`, `↓N`), leaving out
 a count of zero (`worktree.sync`), and `details-changes` (`Changes`, `Uncommitted` while
 `git status` lists anything or nothing has changed, else `Committed`, `+N
-−N`) toggles the diff panel. Once the worktree is ready, `details-commit` reads
-`Commit, push & PR` when the thread has a remote, uncommitted changes and no
-pull request, `Commit & push` with a remote and `Commit` otherwise, and
-commits with a generated message (`worktree.commit`,
-`worktree.pull-request`); with a remote, a clean committed worktree and no pull
-request it reads `Create PR`, and with a pull request `Push` unless the last
-commit was pushed. Otherwise it is dimmed with the help `Worktree
+−N`) toggles the diff panel. Once the worktree is ready, `details-commit` is
+the first Git action that can run now, from the one table (`git_action.rs`)
+that also builds the menu beside it and the buttons of the commit dialog
+(`app.commit`). With uncommitted changes it reads `Commit, push & PR` when
+the thread has a remote and no pull request, `Commit & push` with a remote
+and `Commit` otherwise, and commits with a generated message
+(`worktree.commit`, `worktree.pull-request`). With none it reads `Create
+PR` once a commit was made and no pull request exists, else `Push` while the
+branch is ahead of its upstream or the last commit was not pushed, which sends
+`push` and commits nothing (`worktree.sync`). It never offers what the menu
+refuses: a branch that is behind its upstream has no `Push`. Otherwise it
+reads `Commit`, dimmed, with the help `Worktree
 is clean. Make changes before committing.`. On the default branch there is no
-pull request to offer, and committing or pushing first asks in `commit-dialog`:
+pull request to offer, and committing first asks in `commit-dialog`:
 `Commit to BRANCH?`, saying it goes straight to that branch and includes every
-changed file, also ones the agent didn't touch (`Push BRANCH?` when there is
-nothing to commit). `commit-confirm` commits to that branch only, and the
-question closes when the branch changes. In a project's checkout it also asks
+changed file, also ones the agent didn't touch. `commit-confirm` commits to
+that branch only, and the question closes when the branch changes. In a project's checkout it also asks
 while the default branch is unknown, and commits are off on a detached HEAD and
 while another thread there has a queued or running run. While a commit runs it shows the
 phase (`Generating commit message…`, `Committing…`, `Pushing…`,
@@ -7547,11 +7551,11 @@ dimmed and says why under its name: `Git action in progress.`; for the commit
 items `Worktree is clean. Make changes before committing.` or what blocks the
 checkout, and for `Commit on new branch…` also `A run is queued or running in
 this worktree. Switch branches when it finishes.`; for Push `Detached HEAD: check out a branch before pushing.`, `Branch
-is behind upstream. Pull/rebase before pushing.` or `No local commits to
+is behind upstream. Pull or rebase before pushing.` or `No local commits to
 push.`; for Pull `Detached HEAD: check out a branch before pulling.`, `Current
 branch has no upstream configured. Push with upstream first.`, `Commit or
 discard your changes before pulling.`, `Branch has diverged from upstream.
-Rebase/merge first.` or `A run is queued or running in this worktree. Pull when
+Rebase or merge first.` or `A run is queued or running in this worktree. Pull when
 it finishes.`. A click outside or Escape closes the menu, and so does anything
 that hides details (the toggle, a narrower window, a wider or maximized panel):
 a menu that is not drawn takes no keys. Push on the default
@@ -7590,6 +7594,8 @@ Coverage:
 
 - `crates/mikage-ui/src/view.rs::commit`
 - `crates/mikage-ui/src/view.rs::commit_in_checkout`
+- `crates/mikage-ui/src/view.rs::git_options` (the button pushes when the menu
+  would, and not while the branch is behind)
 - `crates/mikage-ui/src/view.rs::details` (hidden when too narrow; showing it
   reads a pull request's status again)
 - `crates/mikage-ui/src/state.rs::sample`
@@ -7642,7 +7648,7 @@ opens `commit-changes-dialog` (`Commit changes`) with `commit-message`
 the branch (`(detached HEAD)` on none); on the default branch it adds `Default
 branch` and `This commits straight to BRANCH.`, and no second question follows.
 The app asks for the uncommitted changes (`diff {scope: uncommitted}`,
-`worktree.diff`): `Loading changed files...` meanwhile, `Changed files could
+`worktree.diff`): `Loading changed files…` meanwhile, `Changed files could
 not be listed.` with `commit-files-retry` (`Retry`) when that fails. Each file
 is a row `commit-file-PATH` with a checkbox and its `+N −N`; a click leaves it
 out (`Excluded`) or takes it back in. A rename is two rows, the old path and
@@ -7652,7 +7658,9 @@ the `+N −N` of the chosen files, with `(N of M)` once some are left out.
 (`Commit & push`) and, where a pull request can be opened, `commit-changes-pr`
 (`Commit, push & PR`) send `commit` (`worktree.commit`,
 `worktree.pull-request`) with the branch shown, the message unless it is
-blank, and `files` only when some are left out; ⌘↩ in the message commits.
+blank, and `files` only when some are left out. `Commit` is the filled one,
+and ⌘↩ in the message sends it: nothing leaves the machine unless one of the
+other two is pressed.
 They are dimmed until the files are listed, while none is chosen and while a
 git action runs. The dialog closes when the server accepts the commit; when it
 refuses, `commit-changes-error` shows the refusal under the message and the
@@ -7668,7 +7676,7 @@ commit-default` the default branch; in the web demo (`MIKAGE_DEMO=1`), click
 Coverage:
 
 - `crates/mikage-ui/src/view.rs::commit` (a failed listing, a file left out, a
-  refusal)
+  refusal, ⌘↩ commits only)
 - `crates/mikage-ui/src/view.rs::commit_in_checkout` (the default branch)
 
 **`app.editor`** Open a file in an editor at its line.

@@ -1995,6 +1995,13 @@ pub(crate) fn push_failed(s: &mut State) {
       message: "fatal: unable to access 'https://github.com/example/mikage/': Could not resolve host: github.com".into(),
       thread,
     },
+    Event::UpstreamChanged {
+      thread,
+      upstream: Some(Upstream {
+        ahead: 1,
+        behind: 0,
+      }),
+    },
   ] {
     apply(s, &event);
   }

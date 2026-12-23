@@ -19,151 +19,12 @@ fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
 fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
   let p = theme.palette;
 
-  let phase = match &thread.commit {
-    Some(CommitState::Committing { phase, .. }) => Some(*phase),
-    Some(CommitState::Committed { .. } | CommitState::Failed { .. }) | None => {
-      None
-    }
+  let quick = GitAction::quick(s, id);
+
+  let label = match (quick, &thread.commit) {
+    (None, Some(CommitState::Committing { phase, .. })) => phase_label(*phase),
+    (quick, _) => quick.unwrap_or(GitAction::Commit(Publish::Commit)).label(),
   };
-
-  let committed = matches!(thread.commit, Some(CommitState::Committed { .. }));
-
-  let pushed = matches!(
-    thread.commit,
-    Some(CommitState::Committed { pushed: true, .. }),
-  );
-
-  let push = thread.remote.is_some();
-
-  let pr = push && thread.pull_request.is_none() && !s.on_default(id);
-
-  let checkout = s.model.in_checkout(id);
-
-  let blocked = if !checkout {
-    None
-  } else if thread.branch.is_none() {
-    Some("Switch to a branch before committing.")
-  } else if s.model.worktree_busy(id) {
-    Some("Another thread has unfinished work in this checkout.")
-  } else {
-    None
-  };
-
-  let idle = phase.is_none() && blocked.is_none();
-
-  let uncommitted = thread.uncommitted && idle;
-
-  let (label, publish) = match phase {
-    Some(phase) => (phase_label(phase), None),
-    None if blocked.is_some() => ("Commit", None),
-    None if uncommitted && pr => {
-      ("Commit, push & PR", Some(Publish::PullRequest))
-    }
-    None if uncommitted && push => ("Commit & push", Some(Publish::Push)),
-    None if uncommitted => ("Commit", Some(Publish::Commit)),
-    None if pr && committed => ("Create PR", Some(Publish::PullRequest)),
-    None if push && !pr && !pushed => ("Push", Some(Publish::Push)),
-    None => ("Commit", None),
-  };
-
-  let clean = if checkout {
-    "Checkout is clean. Make changes before committing."
-  } else {
-    "Worktree is clean. Make changes before committing."
-  };
-
-  let busy = phase.map(|_| "Git action in progress.");
-
-  let unavailable = busy.or(blocked);
-
-  let committable = match unavailable {
-    Some(reason) => Err(reason),
-    None if thread.uncommitted => Ok(()),
-    None => Err(clean),
-  };
-
-  let pushable = match (busy, &thread.branch, thread.upstream) {
-    (Some(reason), ..) => Err(reason),
-    (None, None, _) => Err("Detached HEAD: check out a branch before pushing."),
-    (None, Some(_), Some(upstream)) if upstream.behind > 0 => {
-      Err("Branch is behind upstream. Pull/rebase before pushing.")
-    }
-    (None, Some(_), Some(Upstream { ahead: 0, .. })) => {
-      Err("No local commits to push.")
-    }
-    (None, Some(_), Some(_) | None) => Ok(()),
-  };
-
-  let pullable = match (busy, &thread.branch, thread.upstream) {
-    (Some(reason), ..) => Err(reason),
-    (None, None, _) => Err("Detached HEAD: check out a branch before pulling."),
-    (None, Some(_), None) => Err(
-      "Current branch has no upstream configured. Push with upstream first.",
-    ),
-    (None, Some(_), Some(_)) if thread.uncommitted => {
-      Err("Commit or discard your changes before pulling.")
-    }
-    (None, Some(_), Some(upstream)) if upstream.diverged() => {
-      Err("Branch has diverged from upstream. Rebase/merge first.")
-    }
-    (None, Some(_), Some(_))
-      if s.model.active(id) || s.model.worktree_busy(id) =>
-    {
-      Err("A run is queued or running in this worktree. Pull when it finishes.")
-    }
-    (None, Some(_), Some(_)) => Ok(()),
-  };
-
-  let options = [
-    Some(option(
-      theme,
-      "git-commit",
-      "Commit…",
-      committable
-        .map(|()| -> fn(&mut State, &mut Tx) { |s, tx| s.open_commit(tx) }),
-    )),
-    Some(option(
-      theme,
-      "git-commit-branch",
-      "Commit on new branch\u{2026}",
-      match s.switch_blocked(id) {
-        Some(reason) => Err(reason),
-        None if thread.uncommitted => Ok(()),
-        None => Err(clean),
-      }
-      .map(|()| -> fn(&mut State, &mut Tx) {
-        |s, tx| s.open_branches(BranchIntent::Commit, tx)
-      }),
-    )),
-    push.then(|| {
-      option(
-        theme,
-        "git-push",
-        "Push",
-        pushable.map(|()| -> fn(&mut State, &mut Tx) { |s, _| s.push() }),
-      )
-    }),
-    push.then(|| {
-      option(
-        theme,
-        "git-pull",
-        "Pull",
-        pullable.map(|()| -> fn(&mut State, &mut Tx) { |s, _| s.pull() }),
-      )
-    }),
-    pr.then(|| {
-      option(
-        theme,
-        "git-pr",
-        "Create PR",
-        unavailable
-          .map_or(Ok(()), Err)
-          .map(|()| -> fn(&mut State, &mut Tx) {
-            |s, _| s.commit(Publish::PullRequest)
-          }),
-      )
-    }),
-  ];
 
   let open = matches!(s.popover(), Some(Popover::Git));
 
@@ -173,7 +34,7 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
     &glyph::COMMIT,
     text(label)
       .font(typography::UI_STRONG)
-      .color(if publish.is_some() {
+      .color(if quick.is_some() {
         p.ink.alpha(0.8)
       } else {
         p.ink_tertiary
@@ -185,18 +46,21 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
   .min_w(0.0)
   .corners([radius::MD, 0.0, 0.0, radius::MD]);
 
-  let action = match (publish, phase) {
-    (Some(publish), _) => {
-      let action = action.on_press(move |s: &mut State| s.commit(publish));
+  let action = match quick {
+    Some(quick) => {
+      let action =
+        action.on_press(move |s: &mut State, tx: &mut Tx| quick.perform(s, tx));
 
-      if checkout {
+      if matches!(quick, GitAction::Commit(_)) && s.model.in_checkout(id) {
         action.help("Includes every changed file in your checkout")
       } else {
         action
       }
     }
-    (None, Some(_)) => action.help("Git action in progress."),
-    (None, None) => action.help(blocked.unwrap_or(clean)),
+    None => match GitAction::Review.blocked(s, id) {
+      Some(reason) => action.help(reason),
+      None => action,
+    },
   };
 
   let trigger = el()
@@ -244,7 +108,12 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
       .anchored("details-commit-options", Side::Bottom, Align::End, 6.0)
       .cursor(Cursor::Default)
       .on_press(|_: &mut State| {})
-      .children(options.into_iter().flatten());
+      .children(
+        GitAction::MENU
+          .into_iter()
+          .filter(|action| action.offered(s, id))
+          .map(|action| option(theme, action, action.blocked(s, id))),
+      );
 
     trigger.portal("overlay", scrim).portal("overlay", menu)
   } else {
@@ -679,40 +548,39 @@ fn meter(
 
 fn option(
   theme: &Theme,
-  key: &str,
-  name: &str,
-  action: Result<fn(&mut State, &mut Tx), &'static str>,
+  action: GitAction,
+  blocked: Option<&'static str>,
 ) -> El {
   let p = theme.palette;
 
   let label =
-    |color: Color| text(name.to_owned()).font(typography::UI).color(color);
+    |color: Color| text(action.label()).font(typography::UI).color(color);
 
   let item = col()
-    .key(key)
+    .key(action.key())
     .w_full()
     .px(space::SPACE_2)
     .py(space::SPACE_1_5)
     .gap(space::SPACE_0_5)
     .radius(radius::MD)
-    .label(name);
+    .label(action.label());
 
-  match action {
-    Ok(action) => item
-      .hover_fill(p.fill_hover)
-      .press_fill(p.fill_press)
-      .child(label(p.ink))
-      .on_press(move |s: &mut State, tx: &mut Tx| {
-        s.close_popover();
-        action(s, tx);
-      }),
-    Err(reason) => item.child(label(p.ink_tertiary)).child(
+  match blocked {
+    Some(reason) => item.child(label(p.ink_tertiary)).child(
       text(reason)
         .font(typography::CAPTION)
         .color(p.ink_secondary)
         .wrap()
         .w_full(),
     ),
+    None => item
+      .hover_fill(p.fill_hover)
+      .press_fill(p.fill_press)
+      .child(label(p.ink))
+      .on_press(move |s: &mut State, tx: &mut Tx| {
+        s.close_popover();
+        action.perform(s, tx);
+      }),
   }
 }
 

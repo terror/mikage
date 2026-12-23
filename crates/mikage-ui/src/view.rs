@@ -2252,7 +2252,7 @@ mod tests {
       .press("git-commit")
       .absent("git-menu")
       .requests([Request::Command(list.clone())])
-      .says("Loading changed files...")
+      .says("Loading changed files\u{2026}")
       .press("commit-changes-commit")
       .reply(list.clone(), Err("qux".into()))
       .says("Changed files could not be listed.")
@@ -2270,7 +2270,13 @@ mod tests {
       .reply(reviewed(Publish::Push), Err("bob".into()))
       .shown("commit-changes-error")
       .says("bob")
-      .press("commit-changes-commit")
+      .types(
+        Key::Enter,
+        Mods {
+          cmd: true,
+          ..Mods::default()
+        },
+      )
       .requests([Request::Command(reviewed(Publish::Commit))])
       .reply(reviewed(Publish::Commit), Ok(Response::Done))
       .absent("commit-changes-dialog");
@@ -2383,31 +2389,43 @@ mod tests {
 
   #[test]
   fn git_options() {
-    TestApp::scene(|s| {
-      scene::git_options(s);
-      s.preferences.sidebar = Visibility::Hidden;
-    })
-    .says("Branch is behind upstream. Pull/rebase before pushing.")
-    .says("Branch has diverged from upstream. Rebase/merge first.");
-
     let mut app = TestApp::scene(|s| {
-      scene::pull_request(s);
+      scene::git_options(s);
       s.preferences.sidebar = Visibility::Hidden;
     });
 
     let thread = app.state().thread().unwrap();
 
+    let push = [Request::Command(Command::Push {
+      branch: None,
+      thread,
+    })];
+
+    let upstream =
+      |upstream: Option<Upstream>| Event::UpstreamChanged { thread, upstream };
+
     app
+      .says("Branch is behind upstream. Pull or rebase before pushing.")
+      .says("Branch has diverged from upstream. Rebase or merge first.")
+      .press("git-scrim")
+      .press("details-commit")
+      .requests([])
+      .event(upstream(Some(Upstream {
+        ahead: 1,
+        behind: 0,
+      })))
+      .press("details-commit")
+      .requests(push.clone())
+      .event(upstream(None))
+      .press("details-commit")
+      .requests([])
       .press("details-commit-options")
       .says(
         "Current branch has no upstream configured. Push with upstream first.",
       )
       .press("git-push")
       .absent("git-menu")
-      .requests([Request::Command(Command::Push {
-        branch: None,
-        thread,
-      })]);
+      .requests(push);
   }
 
   fn page(state: &State) -> Option<Page> {

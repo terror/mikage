@@ -68,6 +68,7 @@ use {
     follow_up::FollowUp,
     form_phase::FormPhase,
     frame::Frame,
+    git_action::GitAction,
     grid::Grid,
     group::Group,
     grouping::Grouping,
@@ -381,6 +382,7 @@ mod folders;
 mod follow_up;
 mod form_phase;
 mod frame;
+mod git_action;
 #[cfg(not(target_arch = "wasm32"))]
 mod github;
 mod grid;
