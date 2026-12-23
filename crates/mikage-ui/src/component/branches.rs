@@ -148,9 +148,10 @@ pub(crate) fn menu(
     .key(BranchPicker::FIELD)
     .label(label)
     .placeholder(placeholder, p.ink_tertiary)
-    .color(match picker.sent {
-      None => p.ink,
-      Some(_) => p.ink_tertiary,
+    .color(if picker.phase.editable() {
+      p.ink
+    } else {
+      p.ink_tertiary
     })
     .w_full()
     .on_edit_opt(|s: &mut State| s.branch_picker_mut()?.query_mut());
@@ -179,26 +180,17 @@ pub(crate) fn menu(
     (BranchIntent::Switch, Listing::Ready(_)) => None,
   };
 
-  let status = match (&picker.sent, blocked) {
-    (Some(BranchChoice::Create(name)), _) => {
-      Some(format!("Creating {name}\u{2026}"))
+  let status = match (picker.phase.sent(), blocked) {
+    (Some(Command::CreateBranch { branch, .. }), _) => {
+      Some(format!("Creating {branch}\u{2026}"))
     }
-    (Some(BranchChoice::Switch(name)), _) => {
-      Some(format!("Switching to {name}\u{2026}"))
+    (Some(Command::SwitchBranch { branch, .. }), _) => {
+      Some(format!("Switching to {branch}\u{2026}"))
     }
-    (
-      Some(
-        BranchChoice::Current(_)
-        | BranchChoice::Exists(_)
-        | BranchChoice::Name
-        | BranchChoice::Occupied(_),
-      )
-      | None,
-      blocked,
-    ) => blocked.map(Into::into),
+    (_, blocked) => blocked.map(Into::into),
   };
 
-  let dimmed = blocked.is_some() || picker.sent.is_some();
+  let dimmed = blocked.is_some() || !picker.phase.editable();
 
   let rows = choices.iter().enumerate().map(|(index, row)| {
     choice(theme, picker, row, index == highlighted, dimmed)

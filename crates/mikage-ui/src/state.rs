@@ -806,15 +806,12 @@ impl State {
 
     let thread = picker.thread;
 
-    if picker.sent.is_some() {
+    if !picker.phase.editable() {
       return;
     }
 
-    let command = match &choice {
-      BranchChoice::Create(branch) => Command::CreateBranch {
-        branch: branch.clone(),
-        thread,
-      },
+    let command = match choice {
+      BranchChoice::Create(branch) => Command::CreateBranch { branch, thread },
       BranchChoice::Current(_) => {
         self.popover = None;
         return;
@@ -829,17 +826,14 @@ impl State {
 
         return;
       }
-      BranchChoice::Switch(branch) => Command::SwitchBranch {
-        branch: branch.clone(),
-        thread,
-      },
+      BranchChoice::Switch(branch) => Command::SwitchBranch { branch, thread },
     };
 
     if self.switch_blocked(thread).is_none()
-      && self.run(command)
+      && self.run(command.clone())
       && let Some(picker) = self.branch_picker_mut()
     {
-      picker.sent = Some(choice);
+      picker.phase = FormPhase::Sent(command);
     }
   }
 
@@ -4312,24 +4306,6 @@ impl State {
         self.stopping.remove(&run);
         self.error = Some(error);
       }
-      Command::Commit { thread, .. } => {
-        if let Some(dialog) = self.commit_dialog_of(thread) {
-          dialog.phase = FormPhase::Editing;
-        }
-
-        self.error = Some(error);
-      }
-      Command::CreateBranch { branch, thread }
-      | Command::SwitchBranch { branch, thread } => {
-        if let Some(picker) = self
-          .branch_picker_of(thread)
-          .filter(|picker| picker.awaits(&branch))
-        {
-          picker.sent = None;
-        }
-
-        self.error = Some(error);
-      }
       Command::Diff { options, thread } => {
         self.load_changes(thread, &options, None);
         self.diff.load(thread, &options, Err(&error));
@@ -4412,22 +4388,17 @@ impl State {
 
         self.give_back(DraftKey::Thread(thread), Draft::from(prompt));
       }
-      Command::CloneProject { .. } | Command::CreateProject { .. } => {
-        match &mut self.dialog {
-          Some(Dialog::AddProject(form)) => {
-            form.error = Some(error);
-            form.phase = FormPhase::Editing;
-          }
-          _ => self.error = Some(error),
-        }
-      }
       Command::CancelClone { .. }
       | Command::CancelWorktree { .. }
       | Command::Cleanup
+      | Command::CloneProject { .. }
       | Command::CloseThread { .. }
+      | Command::Commit { .. }
       | Command::Configure { .. }
       | Command::ConfigureSettings { .. }
       | Command::CreateAutomation { .. }
+      | Command::CreateBranch { .. }
+      | Command::CreateProject { .. }
       | Command::CreateThread { .. }
       | Command::Delegate { .. }
       | Command::DeleteAutomation { .. }
@@ -4454,6 +4425,7 @@ impl State {
       | Command::MoveRun { .. }
       | Command::SignIn { .. }
       | Command::SteerRun { .. }
+      | Command::SwitchBranch { .. }
       | Command::UpdateAutomation { .. }
       | Command::ViewThread { .. } => self.error = Some(error),
     }
@@ -4575,9 +4547,14 @@ impl State {
 
     self.outcome.take_if(|outcome| outcome.finished());
 
+    let settled =
+      self.settle(&command, result.as_ref().err().map(String::as_str));
+
     let response = match result {
       Err(error) => {
-        self.refused(command, error);
+        if settled == Settled::NotMine {
+          self.refused(command, error);
+        }
 
         if let Some(report) = report {
           self.error = report;
@@ -4616,19 +4593,15 @@ impl State {
           }
         }
       }
-      (Command::Commit { thread, .. }, _) => {
-        if self
-          .commit_dialog_of(thread)
-          .is_some_and(|dialog| dialog.phase == FormPhase::Sent)
-        {
-          self.dialog = None;
+      (
+        Command::CreateBranch { thread, .. }
+        | Command::SwitchBranch { thread, .. },
+        _,
+      ) => {
+        if let Some(thread) = self.model.threads().get(&thread) {
+          self.branches.remove(&thread.project);
         }
       }
-      (
-        Command::CreateBranch { branch, thread }
-        | Command::SwitchBranch { branch, thread },
-        _,
-      ) => self.switched(branch, thread),
       (Command::Diff { options, thread }, Response::Diff { files }) => {
         self.load_changes(thread, &options, Some(&files));
         self.diff.load(thread, &options, Ok(&files));
@@ -4663,17 +4636,6 @@ impl State {
         | Response::AutomationTriggered { thread, .. }
         | Response::ThreadCreated { thread },
       ) => self.select(Selection::Thread(thread)),
-      (Command::CloneProject { .. }, Response::CloneStarted { .. }) => {
-        self
-          .dialog
-          .take_if(|dialog| matches!(dialog, Dialog::AddProject(_)));
-      }
-      (Command::CreateProject { .. }, Response::ProjectOpened { project }) => {
-        self
-          .dialog
-          .take_if(|dialog| matches!(dialog, Dialog::AddProject(_)));
-        self.select(Selection::Project(project));
-      }
       (_, Response::ProjectOpened { project }) => {
         self.select(Selection::Project(project));
       }
@@ -5110,15 +5072,24 @@ impl State {
       return;
     };
 
-    match form.changes(&servers) {
-      Ok(changes) => {
-        form.instance.error = None;
+    if !form.phase.editable() {
+      return;
+    }
 
-        if changes.is_empty() || self.configure_settings(changes) {
-          self.dialog = None;
+    match form.changes(&servers) {
+      Ok(changes) if changes.is_empty() => self.dialog = None,
+      Ok(changes) => {
+        form.phase = FormPhase::Editing;
+
+        let command = Command::ConfigureSettings {
+          changes: changes.clone(),
+        };
+
+        if self.configure_settings(changes) {
+          self.sent(command);
         }
       }
-      Err(error) => form.instance.error = Some(error),
+      Err(error) => form.phase = FormPhase::Refused(error),
     }
   }
 
@@ -5301,16 +5272,18 @@ impl State {
     publish: Publish,
     thread: ThreadId,
   ) {
-    let sent = self.run(Command::Commit {
+    let command = Command::Commit {
       branch,
       files,
       message,
       publish,
       thread,
-    });
+    };
 
-    if sent && let Some(dialog) = self.commit_dialog_of(thread) {
-      dialog.phase = FormPhase::Sent;
+    if self.run(command.clone())
+      && let Some(dialog) = self.commit_dialog_of(thread)
+    {
+      dialog.phase = FormPhase::Sent(command);
     }
   }
 
@@ -5322,6 +5295,56 @@ impl State {
     } else {
       draft.has_message()
     }
+  }
+
+  fn sent(&mut self, command: Command) {
+    if let Some(phase) = self.dialog.as_mut().and_then(Dialog::phase_mut) {
+      *phase = FormPhase::Sent(command);
+    }
+  }
+
+  fn settle(&mut self, command: &Command, refusal: Option<&str>) -> Settled {
+    let settled = self
+      .dialog
+      .as_mut()
+      .map_or(Settled::NotMine, |dialog| dialog.settle(command, refusal));
+
+    match settled {
+      Settled::Close => {
+        self.dialog = None;
+        return settled;
+      }
+      Settled::NotMine => {}
+      Settled::Stay => return settled,
+    }
+
+    let Some(picker) = self.branch_picker_mut() else {
+      return settled;
+    };
+
+    let settled = picker.phase.settle(command, refusal);
+
+    match settled {
+      Settled::Close => {
+        let commit = picker.intent == BranchIntent::Commit;
+
+        self.popover = None;
+
+        if commit && let Command::CreateBranch { branch, thread } = command {
+          self.send_commit(
+            Some(branch.clone()),
+            None,
+            None,
+            Publish::Commit,
+            *thread,
+          );
+        }
+      }
+      Settled::NotMine => {}
+      Settled::Stay => self.error = picker.phase.dismiss(),
+    }
+
+    settled
   }
 
   fn settle_answers(&mut self) {
@@ -5693,7 +5716,7 @@ impl State {
 
     let Some(until) = form.until(unix_ms(), |at| LocalTime::at(at).offset)
     else {
-      form.error = true;
+      form.phase = FormPhase::Refused(SnoozeForm::ERROR.into());
       return;
     };
 
@@ -5906,26 +5929,22 @@ impl State {
       return;
     };
 
-    if form.phase == FormPhase::Sent {
+    if !form.phase.editable() {
       return;
     }
 
     let command = match form.command() {
       Ok(command) => command,
       Err(error) => {
-        form.error = Some(error.into());
+        form.phase = FormPhase::Refused(error.into());
         return;
       }
     };
 
-    form.error = None;
+    form.phase = FormPhase::Editing;
 
-    form.phase = FormPhase::Sent;
-
-    if !self.run(command)
-      && let Some(Dialog::AddProject(form)) = &mut self.dialog
-    {
-      form.phase = FormPhase::Editing;
+    if self.run(command.clone()) {
+      self.sent(command);
     }
   }
 
@@ -6052,27 +6071,6 @@ impl State {
       && self.answering().is_none()
       && self.editing().is_none()
       && !pane
-  }
-
-  fn switched(&mut self, branch: String, thread: ThreadId) {
-    if let Some(thread) = self.model.threads().get(&thread) {
-      self.branches.remove(&thread.project);
-    }
-
-    let Some(picker) = self
-      .branch_picker_of(thread)
-      .filter(|picker| picker.awaits(&branch))
-    else {
-      return;
-    };
-
-    let commit = picker.intent == BranchIntent::Commit;
-
-    self.popover = None;
-
-    if commit {
-      self.send_commit(Some(branch), None, None, Publish::Commit, thread);
-    }
   }
 
   #[cfg(not(target_arch = "wasm32"))]

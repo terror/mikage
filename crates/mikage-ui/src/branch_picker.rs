@@ -4,22 +4,14 @@ use super::*;
 pub(crate) struct BranchPicker {
   pub(crate) intent: BranchIntent,
   pub(crate) listing: Listing<Branches>,
+  pub(crate) phase: FormPhase,
   pub(crate) pick: Highlight,
   pub(crate) query: TextEdit,
-  pub(crate) sent: Option<BranchChoice>,
   pub(crate) thread: ThreadId,
 }
 
 impl BranchPicker {
   pub(crate) const FIELD: &str = "branch-search";
-
-  pub(crate) fn awaits(&self, branch: &str) -> bool {
-    matches!(
-      &self.sent,
-      Some(BranchChoice::Create(sent) | BranchChoice::Switch(sent))
-        if sent == branch,
-    )
-  }
 
   pub(crate) fn choices(&self) -> Vec<BranchChoice> {
     let name = Self::name(&self.query.text);
@@ -98,18 +90,15 @@ impl BranchPicker {
     Self {
       intent,
       listing: Listing::Loading,
+      phase: FormPhase::Editing,
       pick: Highlight::default(),
       query: TextEdit::default(),
-      sent: None,
       thread,
     }
   }
 
   pub(crate) fn query_mut(&mut self) -> Option<&mut TextEdit> {
-    match self.sent {
-      None => Some(&mut self.query),
-      Some(_) => None,
-    }
+    self.phase.editable().then_some(&mut self.query)
   }
 }
 

@@ -41,10 +41,7 @@ impl CommitDialog {
   }
 
   pub(crate) fn message_mut(&mut self) -> Option<&mut TextEdit> {
-    match self.phase {
-      FormPhase::Editing => Some(&mut self.message),
-      FormPhase::Sent => None,
-    }
+    self.phase.editable().then_some(&mut self.message)
   }
 
   pub(crate) fn new(branch: Option<String>, thread: ThreadId) -> Self {
@@ -67,7 +64,7 @@ impl CommitDialog {
   }
 
   pub(crate) fn ready(&self) -> bool {
-    self.phase == FormPhase::Editing && self.selected().next().is_some()
+    self.phase.editable() && self.selected().next().is_some()
   }
 
   pub(crate) fn selected(&self) -> impl Iterator<Item = &FileChange> {

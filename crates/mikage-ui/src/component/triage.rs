@@ -151,13 +151,12 @@ pub(crate) fn custom(theme: &Theme, window: f32, form: &SnoozeForm) -> El {
       .font(typography::CAPTION)
       .color(p.ink_secondary),
     ),
-    None if form.error => Some(
-      text(SnoozeForm::ERROR)
+    None => form.phase.refusal().map(|refusal| {
+      text(refusal.to_owned())
         .key("snooze-error")
         .font(typography::CAPTION)
-        .color(p.danger),
-    ),
-    None => None,
+        .color(p.danger)
+    }),
   };
 
   let date = entry(theme, "snooze-date", "Date", &form.date, "2026-12-31")

@@ -3,7 +3,7 @@ use super::*;
 #[derive(Debug)]
 pub(crate) struct SnoozeForm {
   pub(crate) date: TextEdit,
-  pub(crate) error: bool,
+  pub(crate) phase: FormPhase,
   pub(crate) threads: Vec<ThreadId>,
   pub(crate) time: TextEdit,
 }
@@ -51,7 +51,7 @@ impl SnoozeForm {
         "{:04}-{:02}-{:02}",
         local.year, local.month, local.day,
       )),
-      error: false,
+      phase: FormPhase::Editing,
       threads,
       time: TextEdit::new(clock::clock(local.hour, local.minute)),
     }

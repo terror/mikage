@@ -144,6 +144,7 @@ use {
     searched::Searched,
     selection::Selection,
     send_key::SendKey,
+    settled::Settled,
     shelf::Shelf,
     site::Site,
     slot::Slot,
@@ -476,6 +477,7 @@ mod scope;
 mod searched;
 mod selection;
 mod send_key;
+mod settled;
 mod shelf;
 #[cfg(not(target_arch = "wasm32"))]
 mod shrunk;
