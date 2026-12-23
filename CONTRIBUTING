@@ -9,16 +9,34 @@ Releasing
 =========
 
 `just publish` checks the changelog, does a dry run and pushes the version tag.
-The tag starts the release workflow, which builds every target, attests the
-archives, creates the release and publishes the crates to crates.io with
-trusted publishing. Tags that are not `X.Y.Z`, like the one `just
-test-release-workflow` pushes, make a draft prerelease and publish no crates.
+The tag starts the release workflow, which builds every target, signs the
+update manifest, attests the archives, creates the release and then publishes
+the crates to crates.io with trusted publishing. The `test-release` tag, which
+`just test-release-workflow` pushes, makes a draft prerelease with no update
+manifest and publishes no crates. Any other tag that is not `X.Y.Z` fails
+before anything is published.
 
 A new crate must be published once by hand, then given a trusted publisher on
 crates.io for `terror/mikage` and `release.yaml`.
 
 Signing
 -------
+
+Each release carries an `.app.zip` of Mikage.app for both Macs and
+`latest.json`, the update manifest, which names the version and the size and
+SHA-256 of each zip. `bin/manifest` signs it with the Ed25519 seed in the
+`MIKAGE_UPDATE_KEY` secret, through `bin/sign`, which runs `rune-update-sign`
+built from the Rune revision in `Cargo.toml`. The manifest is never written
+unsigned: without the secret the release job fails before the release or the
+crates are published. Whoever holds the seed can sign an update, so it is
+never printed, passed on a command line or committed.
+
+There are two keys. The primary signs every release; the spare exists so the
+primary can be replaced.
+
+The manifest's sequence is `major * 1000000 + minor * 1000 + patch`, so it
+grows with every release. Never replace the assets of a published release: a
+manifest that differs from one already seen at the same sequence is refused.
 
 Mikage.app is signed ad hoc. To sign it with a Developer ID, add the
 certificate and an App Store Connect API key as secrets, import the
