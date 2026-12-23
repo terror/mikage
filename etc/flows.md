@@ -535,7 +535,9 @@ Behaviour:
 - `crates/mikage-orchestration/fixtures/vN.jsonl` holds one sample of every
   stored event and effect shape, as written at version N. A shape that differs
   from the current version's fixture fails until a migration bumps the version
-  and `just bless` writes the new fixture in place of the old one.
+  and `just bless` writes the new fixture in place of the old one. Every
+  migration has its own name, so two branches that each add one conflict
+  instead of merging into a single entry.
 - In debug builds, after every orchestrator commit `State::check` asserts that
   no approval is pending outside a running run of its session and that no
   thread has two running runs; a violation panics with `commit broke an
@@ -547,6 +549,7 @@ Coverage:
 
 - `crates/mikage-storage/src/store.rs::invalid_events_are_not_persisted`
 - `crates/mikage-storage/src/store.rs::migrate` (also a newer version)
+- `crates/mikage-storage/src/migration.rs::names` (no name is used twice)
 - `crates/mikage-storage/src/store.rs::schema_version_missing`
 - `crates/mikage-orchestration/src/formats.rs::formats`
 - `crates/mikage-protocol/src/state/tests.rs::errors`

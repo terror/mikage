@@ -505,12 +505,12 @@ mod tests {
     drop(store);
 
     let migrations = [
-      Migration::Additive,
-      Migration::Events(|event| {
+      Migration::Additive("foo"),
+      Migration::Events("bar", |event| {
         let name = format!("{}bar", event["name"].as_str().unwrap());
         event["name"] = name.into();
       }),
-      Migration::Effects(|effect| {
+      Migration::Effects("baz", |effect| {
         *effect = format!("{}bar", effect.as_str().unwrap()).into();
       }),
     ];

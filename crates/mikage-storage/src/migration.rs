@@ -5,12 +5,21 @@ use super::*;
   expect(dead_code, reason = "no stored shape has changed yet")
 )]
 pub(crate) enum Migration {
-  Additive,
-  Effects(fn(&mut Value)),
-  Events(fn(&mut Value)),
+  Additive(&'static str),
+  Effects(&'static str, fn(&mut Value)),
+  Events(&'static str, fn(&mut Value)),
 }
 
 impl Migration {
+  #[cfg(test)]
+  pub(crate) fn name(&self) -> &'static str {
+    match self {
+      Self::Additive(name) | Self::Effects(name, _) | Self::Events(name, _) => {
+        name
+      }
+    }
+  }
+
   fn rewrite(
     json: &str,
     key: u64,
@@ -29,8 +38,8 @@ impl Migration {
 
   pub(crate) fn run(&self, transaction: &WriteTransaction) -> Result {
     match self {
-      Self::Additive => {}
-      Self::Effects(rewrite) => {
+      Self::Additive(_) => {}
+      Self::Effects(_, rewrite) => {
         for definition in
           [EFFECT_ID_TO_OUTBOX_ENTRY, EFFECT_ID_TO_SETTLED_ENTRY]
         {
@@ -52,7 +61,7 @@ impl Migration {
           }
         }
       }
-      Self::Events(rewrite) => {
+      Self::Events(_, rewrite) => {
         let mut events = transaction.open_table(SEQUENCE_NUMBER_TO_EVENT)?;
 
         let rows = events
@@ -79,5 +88,24 @@ impl Migration {
     }
 
     Ok(())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn names() {
+    let mut seen = HashSet::new();
+
+    assert_eq!(
+      migrations::MIGRATIONS
+        .iter()
+        .map(Migration::name)
+        .filter(|name| !seen.insert(*name))
+        .collect::<Vec<&str>>(),
+      Vec::<&str>::new(),
+    );
   }
 }

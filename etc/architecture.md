@@ -110,8 +110,10 @@ version, which is the number of steps in
 `crates/mikage-storage/src/migrations.rs`. On open, an older database is
 migrated forward in the same write transaction that reads its version: an
 `Events` or `Effects` rewrite of each stored JSON value, or `Additive` when a
-change only adds new shapes. A failed migration commits nothing. A newer
-database is refused with `upgrade mikage`.
+change only adds new shapes. Each step is named for what it adds, so two
+branches that each add one conflict instead of merging into a single step. A
+failed migration commits nothing. A newer database is refused with `upgrade
+mikage`.
 `crates/mikage-orchestration/src/formats.rs` checks a sample of every stored
 shape against `crates/mikage-orchestration/fixtures/vN.jsonl`, the shapes
 written at the current version, so a change without a migration fails before

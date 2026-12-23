@@ -126,8 +126,9 @@ fn formats() {
   assert!(
     actual == expected,
     "stored formats differ from `{fixture}`: add a migration to \
-    `crates/mikage-storage/src/migrations.rs` (`Migration::Additive` when \
-    only adding variants), then run `just bless`\n{}",
+    `crates/mikage-storage/src/migrations.rs`, named for what it adds \
+    (`Migration::Additive(\"NAME\")` when only adding variants), then run \
+    `just bless`\n{}",
     diff(&expected, &actual),
   );
 }
