@@ -33,6 +33,29 @@ do instead. The keys leave you alone while you're typing.
 
 Not every agent has all four.
 
+## Hear about it
+
+mikage can tell you when a thread needs an answer, finishes, fails or runs into
+a usage limit. Open **Settings → General** and set **Thread notifications**:
+
+| Choice | What you get |
+| --- | --- |
+| Off | Nothing. This is how it starts |
+| Notifications only | A system notification, while mikage isn't the window in front |
+| Sound only | A sound, every time |
+| Notifications with sound | Both |
+
+Click a notification to go to its thread. Finishing has one sound and
+everything else another.
+
+The first time you pick notifications, your system asks whether to allow them.
+If it says no, the setting stays as it was: allow mikage in your system's
+notification settings, then pick again. Sound needs no permission, and still
+works where the system can't show notifications at all.
+
+The choice is for this computer only. Whatever it is, the Dock icon counts the
+threads waiting for an approval.
+
 > [!TIP]
 > Lost track of who's waiting? Press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> and
 > I'll take you to them.

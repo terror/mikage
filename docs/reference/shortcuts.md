@@ -23,7 +23,8 @@ next follow the order of the sidebar.
 
 In the sidebar, <kbd>Tab</kbd> reaches the thread list. <kbd>↑</kbd> and
 <kbd>↓</kbd> move between threads without opening them, <kbd>↩</kbd> or
-<kbd>Space</kbd> opens the one in the ring, and <kbd>F2</kbd> renames it.
+<kbd>Space</kbd> opens the one in the ring, <kbd>F2</kbd> renames it, and
+<kbd>⇧</kbd> <kbd>F10</kbd> opens its menu.
 
 To act on several threads at once, <kbd>⌘</kbd>-click each one, or
 <kbd>⇧</kbd>-click the last of a run; <kbd>⇧</kbd> <kbd>↑</kbd> and
@@ -35,14 +36,18 @@ of them. <kbd>Esc</kbd> lets them go.
 
 | Do this | Press |
 | --- | --- |
-| New thread | <kbd>⌘</kbd> <kbd>N</kbd> |
+| New thread | <kbd>⌘</kbd> <kbd>N</kbd> or <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>N</kbd> |
 | New thread without a project | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>N</kbd> |
 | Add a project | <kbd>⌘</kbd> <kbd>O</kbd> |
 | Rename a thread | <kbd>F2</kbd> |
 | Pin a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>P</kbd> |
 | Settle a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> |
 | Use the suggested message | <kbd>Tab</kbd> |
+| Undo a snooze, an archive or an unpin | <kbd>⌘</kbd> <kbd>Z</kbd> |
+| Stop the agent | <kbd>Esc</kbd> |
+| Bring back the last message you lined up | <kbd>⌥</kbd> <kbd>↑</kbd> |
 | Find in a thread, or in the changes or a terminal once you click in them | <kbd>⌘</kbd> <kbd>F</kbd> |
+| Next match, previous match | <kbd>⌘</kbd> <kbd>G</kbd>, <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>G</kbd> |
 | Copy a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> |
 | Retry a failed run | <kbd>⌘</kbd> <kbd>R</kbd> |
 
@@ -54,6 +59,22 @@ of them. <kbd>Esc</kbd> lets them go.
 | Terminal | <kbd>⌘</kbd> <kbd>J</kbd> |
 | Sidebar | <kbd>⌘</kbd> <kbd>B</kbd> |
 
+Once you click in a terminal, these go to it instead:
+
+| Do this | Press |
+| --- | --- |
+| Split side by side | <kbd>⌘</kbd> <kbd>D</kbd> |
+| Split stacked | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>D</kbd> |
+| New terminal | <kbd>⌘</kbd> <kbd>N</kbd> |
+| Close the terminal | <kbd>⌘</kbd> <kbd>W</kbd> |
+
+## Looks
+
+| Do this | Press |
+| --- | --- |
+| Change theme | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>A</kbd> |
+| Change appearance: light, dark or the system's | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> |
+
 ## Text size
 
 | Do this | Press |
@@ -62,8 +83,8 @@ of them. <kbd>Esc</kbd> lets them go.
 | Smaller | <kbd>⌘</kbd> <kbd>-</kbd> |
 | Actual size | <kbd>⌘</kbd> <kbd>0</kbd> |
 
-Everything in the window scales, the changes and the terminal too. The size is
-also in Settings, under Appearance, and mikage remembers it.
+Everything in the window scales, the changes and the terminal too, from 80% to
+150%. The size is also in Settings, under Appearance, and mikage remembers it.
 
 On macOS every command is also in the menu bar, with its shortcut beside it.
 

@@ -38,16 +38,22 @@ mikage-desktop
 
 Once a day the app asks GitHub whether a newer release exists, and shows
 **Update** at the bottom of the sidebar when one does. The request says nothing
-about you or your work. **Settings → About** has the version you are running,
-a **Check for updates** button, and a switch to turn the daily check off.
+about you or your work: not your version, not your machine, not an account.
+**Settings → About** has the version you are running and a **Check for updates**
+button. Turn **Check for updates automatically** off there to stop the daily
+check; the button still works.
 
-**Download** there opens the new release, which you install the same way as the
-first one. If Homebrew installed your copy, About shows the command to run
-instead:
+mikage never installs an update by itself. **Download** in About opens the new
+release, which you install the same way as the first one. If Homebrew or Cargo
+installed your copy, About shows the command to run instead, with a button that
+copies it:
 
 ```sh
 brew upgrade terror/tap/mikage
 ```
+
+About also opens this documentation, the changelog and the releases page, and
+shows where mikage keeps its data and its settings.
 
 ## Just the command line
 
