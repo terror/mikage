@@ -1100,6 +1100,18 @@ impl Orchestrator {
         self.snooze_thread(thread, until)?;
         Ok(Response::Done)
       }
+      Command::StartSideChat {
+        attachments,
+        text,
+        thread,
+      } => Ok(Response::ThreadCreated {
+        thread: self.start_side_chat(
+          command,
+          thread,
+          text.to_string(),
+          attachments,
+        )?,
+      }),
       Command::Stop { run } => {
         self.stop(run).await?;
         Ok(Response::Done)
@@ -1734,9 +1746,35 @@ impl Orchestrator {
     thread: ThreadId,
     since: Option<RunId>,
   ) -> Option<String> {
-    let turns = state
-      .conversation(thread)
+    let conversation = state.conversation(thread);
+
+    let inherited = conversation
+      .iter()
+      .take_while(|(_, run)| run.thread != thread)
+      .count();
+
+    let (inherited, own) = conversation.split_at(inherited);
+
+    let source = state
+      .threads()
+      .get(&thread)
+      .and_then(|thread| thread.fork.as_ref())
+      .filter(|fork| fork.side);
+
+    let since_forked = source
       .into_iter()
+      .flat_map(|fork| {
+        state
+          .runs_of(fork.thread)
+          .filter(|(id, run)| !run.rewound && !fork.runs.contains(id))
+      })
+      .collect::<Vec<(RunId, &Run)>>();
+
+    let turns = inherited
+      .iter()
+      .chain(&since_forked)
+      .chain(own)
+      .copied()
       .skip_while(|(id, _)| since.is_some_and(|since| since != *id))
       .map(|(_, run)| run)
       .filter(|run| {
@@ -1745,6 +1783,7 @@ impl Orchestrator {
           RunState::Completed { .. }
             | RunState::Failed { .. }
             | RunState::Limited { .. }
+            | RunState::Running
         )
       })
       .map(|run| HandoffTurn {
@@ -1764,6 +1803,7 @@ impl Orchestrator {
         } else {
           &run.prompt
         },
+        running: run.state == RunState::Running,
       })
       .collect::<Vec<HandoffTurn>>();
 
@@ -1771,7 +1811,13 @@ impl Orchestrator {
       return None;
     }
 
-    Some(Handoff { turns }.render())
+    Some(
+      Handoff {
+        side: source.is_some(),
+        turns,
+      }
+      .render(),
+    )
   }
 
   async fn idle(&self, thread: ThreadId) {
@@ -2706,6 +2752,11 @@ impl Orchestrator {
           error::WorktreeShared { id: thread },
         }
 
+        ensure! {
+          !files || !state.side_chat_conflict(thread),
+          error::WorktreeSideChat { id: thread },
+        }
+
         let path = &state.thread(thread)?.worktree;
 
         ensure! {
@@ -3197,6 +3248,95 @@ impl Orchestrator {
     }
 
     Ok(id)
+  }
+
+  fn start_side_chat(
+    &self,
+    command: CommandId,
+    source: ThreadId,
+    text: String,
+    attachments: Vec<Attachment>,
+  ) -> Result<ThreadId> {
+    let asked = !text.trim().is_empty() || !attachments.is_empty();
+
+    if asked {
+      Self::sendable(&text, &attachments)?;
+    }
+
+    self.log().decide(|state| {
+      let current = state.thread(source)?;
+
+      let harness = current
+        .harness
+        .clone()
+        .context(error::ThreadNotStarted { id: source })?;
+
+      self.0.harnesses.get(state.settings(), &harness)?;
+
+      let thread = ThreadId::generate();
+
+      let removed =
+        current.is_open() && current.worktree_state == WorktreeState::Removed;
+
+      let add = removed.then(|| {
+        Effect::AddWorktree {
+          base: current.base.clone(),
+          checkpoint: None,
+          thread,
+        }
+        .enqueue(command)
+      });
+
+      let title = if asked {
+        PromptText::title(&text, &attachments)
+      } else {
+        Thread::SIDE_CHAT.into()
+      };
+
+      let created = Self::reopened(state, command, source)?
+        .effects(add)
+        .event(Event::ThreadCreated {
+          id: thread,
+          parent: Some(source),
+          pending: removed,
+          project: current.project,
+          title,
+          worktree: current.worktree.clone(),
+        })
+        .event(Event::SideChatStarted { id: thread });
+
+      let asked = asked.then(|| {
+        let (run, queued) = Self::queued(
+          command,
+          thread,
+          harness.clone(),
+          Prompt {
+            attachments,
+            mode: SendMode::Queue,
+            origin: Origin::User,
+            text,
+          },
+        );
+
+        let title = state.settings().titles(Some(current.project)).then(|| {
+          Effect::Title {
+            harness,
+            run,
+            thread,
+          }
+          .enqueue(command)
+        });
+
+        queued.effects(title)
+      });
+
+      Ok((
+        thread,
+        created
+          .and(asked.unwrap_or_default())
+          .receipt(command, &Response::ThreadCreated { thread }),
+      ))
+    })
   }
 
   async fn start_turn(
@@ -3890,8 +4030,12 @@ impl Orchestrator {
 
   fn untitled(state: &State, id: ThreadId, prompt: &Prompt) -> bool {
     state.threads().get(&id).is_some_and(|thread| {
-      thread.title == PromptText::title(&prompt.text, &prompt.attachments)
-        && state.settings().titles(Some(thread.project))
+      let unasked = thread.side_chat() && thread.title == Thread::SIDE_CHAT;
+
+      let first =
+        thread.title == PromptText::title(&prompt.text, &prompt.attachments);
+
+      (unasked || first) && state.settings().titles(Some(thread.project))
     }) && state.runs_of(id).next().is_none()
   }
 
@@ -7413,6 +7557,7 @@ mod tests {
       origin,
       Some(Fork {
         runs: vec![first.id, second.id],
+        side: false,
         thread: thread.id,
       }),
     );
@@ -7471,6 +7616,7 @@ mod tests {
       again.thread().fork,
       Some(Fork {
         runs: vec![first.id, second.id, third.id],
+        side: false,
         thread: fork.id,
       }),
     );
@@ -7496,6 +7642,102 @@ mod tests {
         expected,
       );
     }
+  }
+
+  #[tokio::test]
+  async fn side_chat() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let parent = fixture.start().await;
+
+    let start = async |text: &str| {
+      let response = orchestrator
+        .execute(
+          Some(CommandId::generate()),
+          Command::StartSideChat {
+            attachments: Vec::new(),
+            text: text.parse().unwrap(),
+            thread: parent.id,
+          },
+        )
+        .await?;
+
+      let Response::ThreadCreated { thread } = response else {
+        unreachable!()
+      };
+
+      Ok::<ThreadId, Error>(thread)
+    };
+
+    assert_eq!(
+      start("foo").await.unwrap_err().to_string(),
+      format!("thread `{}` has not started", parent.id),
+    );
+
+    let finished = parent.send("baz").await;
+
+    finished.completes().await;
+
+    let running = parent.send("wait").await;
+
+    running.says("wait").await;
+
+    let side = fixture.handle(start("echo").await.unwrap());
+
+    let asked = fixture.state().runs_of(side.id).next().unwrap().0;
+
+    assert_eq!(
+      fixture.run(asked).completes().await.transcript,
+      Transcript::from(vec![Item::Message {
+        text: "This is a side chat about another conversation, which goes on \
+               without it in this same checkout. That conversation so far:\n\n\
+               User: baz\n\nAssistant: bar\n\nUser: wait\n\nAssistant \
+               (still working): wait\n\nAnswer the message below. Leave files, \
+               git and running processes as they are unless it asks you to \
+               change them. echo"
+          .into(),
+      }]),
+    );
+
+    running.is(&RunState::Running);
+
+    assert_eq!(side.thread().worktree, parent.thread().worktree);
+
+    running.cancel().await;
+
+    running.cancelled().await;
+
+    let empty = fixture.handle(start("").await.unwrap());
+
+    assert_eq!(empty.thread().title, "Side chat");
+
+    assert!(!fixture.state().active(empty.id));
+
+    let rewind =
+      || orchestrator.rewind(CommandId::generate(), finished.id, true);
+
+    side.send("tool").await.completes().await;
+
+    assert_eq!(
+      rewind().await.unwrap_err().to_string(),
+      format!(
+        "thread `{}` shares its worktree with a side chat, so its files \
+         cannot be restored; delete the side chat or rewind only the \
+         conversation",
+        parent.id,
+      ),
+    );
+
+    orchestrator
+      .delete_thread(CommandId::generate(), side.id)
+      .await
+      .unwrap();
+
+    rewind().await.unwrap();
+
+    parent.checkout().await;
   }
 
   #[tokio::test]

@@ -81,4 +81,11 @@ impl Run {
       transcript: Transcript::default(),
     }
   }
+
+  #[must_use]
+  pub fn writes(&self) -> bool {
+    self.transcript.items().iter().any(
+      |item| matches!(item, Item::ToolCall { detail, .. } if detail.kind.writes()),
+    )
+  }
 }

@@ -716,6 +716,38 @@ fn own(s: &State, run: RunId) -> bool {
     .is_some_and(|run| s.thread() == Some(run.thread))
 }
 
+pub(crate) fn pane(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  now: i64,
+) -> Option<El> {
+  let own = runs(s, thread)
+    .into_iter()
+    .filter(|(_, run)| run.thread == thread)
+    .collect::<Vec<(RunId, &Run)>>();
+
+  if own.is_empty() {
+    return None;
+  }
+
+  Some(
+    col()
+      .key("side-transcript")
+      .w_full()
+      .px(space::SPACE_4)
+      .pt(space::SPACE_4)
+      .pb(space::SPACE_10)
+      .gap(Block::TURN)
+      .children(turns(s, theme, thread, own, now))
+      .scroll(ScrollSpec::stick_bottom())
+      .clip_fade_linear(0.0, 0.0, 0.0, space::SPACE_10)
+      .grow(1.0)
+      .shrink()
+      .min_h(0.0),
+  )
+}
+
 fn picture(theme: &Theme, attachment: &Attachment, image: &Image) -> El {
   let width = image.intrinsic_size().map_or(PICTURE, |[width, height]| {
     (PICTURE * width / height).clamp(PICTURE / 2.0, PICTURE * 2.0)
@@ -1123,8 +1155,13 @@ fn meta(
           .on_press({
             let text = text.to_owned();
             move |s: &mut State, tx: &mut Tx| {
-              s.quote(&text);
-              tx.focus("composer", false);
+              let Some(thread) = s.model.runs().get(&id).map(|run| run.thread)
+              else {
+                return;
+              };
+
+              s.within(thread, |s| s.quote(&text));
+              tx.focus(s.field_of(thread), false);
             }
           })
         }))
@@ -1308,7 +1345,7 @@ pub(crate) fn transcript(
         .w_full()
         .max_w(COLUMN)
         .gap(Block::TURN)
-        .children(turns(s, theme, thread, now)),
+        .children(turns(s, theme, thread, runs(s, thread), now)),
     )
     .scroll(ScrollSpec::stick_bottom())
     .on_selection_change(|s: &mut State, change: &SelectionChange, _| {
@@ -1352,14 +1389,20 @@ const SHOWN: usize = 7;
 
 const WELL: f32 = 160.0;
 
-fn turns(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> Vec<El> {
+fn turns(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  runs: Vec<(RunId, &Run)>,
+  now: i64,
+) -> Vec<El> {
   let threads = s.model.threads();
 
   let origin = threads.get(&thread).and_then(|thread| thread.fork.as_ref());
 
   let mut turns = Vec::new();
 
-  for (index, (id, data)) in runs(s, thread).into_iter().enumerate() {
+  for (index, (id, data)) in runs.into_iter().enumerate() {
     if index > 0 && data.opens_session() {
       turns.push(boundary(theme, id));
     }
@@ -1381,7 +1424,7 @@ fn turns(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> Vec<El> {
         .iter()
         .filter(|(_, other)| {
           other.fork.as_ref().is_some_and(|fork| {
-            fork.thread == thread && fork.runs.last() == Some(&id)
+            !fork.side && fork.thread == thread && fork.runs.last() == Some(&id)
           })
         })
         .map(|(child, _)| {

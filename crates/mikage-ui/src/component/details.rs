@@ -419,7 +419,7 @@ pub(crate) fn details(
       ),
   )
   .w_full()
-  .fill(if s.preferences.inspector == Visibility::Shown {
+  .fill(if s.inspecting() {
     p.fill_selected
   } else {
     Color::TRANSPARENT

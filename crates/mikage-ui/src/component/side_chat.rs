@@ -1,0 +1,210 @@
+use super::*;
+
+pub(crate) const FIELD: &str = "side-composer";
+
+pub(crate) const KEY: &str = "side-chat";
+
+fn bar(theme: &Theme, thread: ThreadId) -> El {
+  row()
+    .w_full()
+    .h(header::HEIGHT)
+    .pl(space::SPACE_4)
+    .pr(space::SPACE_3)
+    .gap(space::SPACE_1)
+    .center_y()
+    .window_drag()
+    .child(
+      text("Side chat")
+        .font(typography::UI_STRONG)
+        .color(theme.palette.ink)
+        .grow(1.0),
+    )
+    .child(
+      icon_button::icon_button(
+        theme,
+        "side-chat-open",
+        &glyph::MAXIMIZE,
+        28.0,
+        "Open in main view",
+      )
+      .on_press(move |s: &mut State| s.select(Selection::Thread(thread))),
+    )
+    .child(
+      icon_button::icon_button(
+        theme,
+        "close-side-chat",
+        &glyph::CROSS,
+        28.0,
+        "Close side chat",
+      )
+      .on_press(|s: &mut State, tx: &mut Tx| {
+        s.close_side_chat();
+        tx.focus("composer", false);
+      }),
+    )
+}
+
+fn composer(s: &State, theme: &Theme, thread: ThreadId, now: i64) -> El {
+  let p = theme.palette;
+
+  let draft = s.draft_in(thread);
+
+  let editing = s.edited(thread).is_some();
+
+  let question = s
+    .pending(thread)
+    .filter(|(_, approval)| State::asks(approval) && !editing);
+
+  let running = s.running(thread);
+
+  let placeholder = match (s.offline(), question) {
+    (true, _) => "Offline. Your draft is kept.",
+    (false, Some((_, approval))) if approval.input => "Type your answer",
+    (false, Some(_)) => "Choose an option above",
+    (false, None) => "Ask a side question",
+  };
+
+  let state = match (s.offline(), editing, draft.has_message()) {
+    (true, ..) | (false, true, false) => SendState::Empty,
+    (false, true, true) => SendState::Update,
+    (false, false, written) => SendState::new(
+      written,
+      running.is_some(),
+      running.is_some_and(|run| s.stopping(run, now)),
+    ),
+  };
+
+  let send = composer::send(
+    theme,
+    state,
+    running,
+    s.preferences.send_key,
+    [s.follow_up(false), s.follow_up(true)],
+    "Send",
+    move |s: &mut State, tx: &mut Tx| submit(s, thread, tx),
+  );
+
+  let field = text_input(&draft.text, typography::BODY)
+    .key(FIELD)
+    .label("Side question")
+    .placeholder(placeholder, p.ink_tertiary)
+    .color(p.ink)
+    .w_full()
+    .wrap_anywhere()
+    .return_inserts_newline(s.preferences.send_key == SendKey::CommandEnter)
+    .on_edit(move |s: &mut State| &mut s.draft_in_mut(thread).text)
+    .on_submit(move |s: &mut State, tx: &mut Tx| submit(s, thread, tx));
+
+  let strip = composer::fresh(s, theme, Some(thread))
+    .into_iter()
+    .flat_map(|strip| [strip, hairline(p.line)]);
+
+  let question = question
+    .map(|(id, approval)| approval::question(s, theme, id, approval, false));
+
+  col()
+    .w_full()
+    .px(space::SPACE_4)
+    .pb(space::SPACE_4)
+    .children(composer::queued(s, theme, thread))
+    .children(question)
+    .child(
+      col()
+        .key("side-composer-card")
+        .w_full()
+        .radius(radius::XL)
+        .fill(p.surface_float)
+        .elevate(&shadow::float(theme.palette))
+        .children(strip)
+        .child(
+          row()
+            .w_full()
+            .pl(space::SPACE_4)
+            .pr(space::SPACE_2)
+            .py(space::SPACE_2)
+            .gap(space::SPACE_2)
+            .items_end()
+            .child(
+              col()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .py(space::SPACE_1)
+                .child(auto_grow(field, 1, 9))
+                .cursor(Cursor::Text)
+                .on_press(|_: &mut State, tx: &mut Tx| {
+                  tx.focus(FIELD, false);
+                }),
+            )
+            .child(send.key("side-send")),
+        ),
+    )
+}
+
+pub(crate) fn escape(
+  s: &mut State,
+  thread: ThreadId,
+  now: i64,
+  tx: &mut Tx,
+) -> bool {
+  if s.edited(thread).is_some() {
+    s.within(thread, State::cancel_edit);
+    return true;
+  }
+
+  if let Some(run) = s.running(thread).filter(|run| !s.stopping(*run, now)) {
+    s.stop(run, now);
+    return true;
+  }
+
+  s.close_side_chat();
+
+  tx.focus("composer", false);
+
+  true
+}
+
+pub(crate) fn side_chat(
+  s: &State,
+  theme: &Theme,
+  thread: ThreadId,
+  width: f32,
+  now: i64,
+) -> El {
+  let p = theme.palette;
+
+  let transcript =
+    transcript::pane(s, theme, thread, now).unwrap_or_else(|| {
+      col()
+        .key("side-chat-empty")
+        .w_full()
+        .grow(1.0)
+        .px(space::SPACE_6)
+        .center()
+        .child(
+          text(
+            "The agent knows this thread so far. Nothing here is added to it.",
+          )
+          .font(typography::CAPTION)
+          .color(p.ink_tertiary)
+          .align(Align::Center)
+          .wrap(),
+        )
+    });
+
+  col()
+    .key(KEY)
+    .w(width)
+    .h_full()
+    .min_h(0.0)
+    .fill(p.bg_page)
+    .child(bar(theme, thread))
+    .child(transcript)
+    .child(composer(s, theme, thread, now))
+}
+
+fn submit(s: &mut State, thread: ThreadId, tx: &mut Tx) {
+  s.within(thread, |s| s.submit(false));
+
+  tx.scroll_to_bottom("side-transcript");
+}

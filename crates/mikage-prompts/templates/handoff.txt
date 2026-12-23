@@ -1,11 +1,15 @@
+{% if side %}
+This is a side chat about another conversation, which goes on without it in this same checkout. That conversation so far:
+{% else %}
 This conversation continues from an earlier session that could not be resumed. The conversation so far:
+{% endif %}
 
 {% for turn in turns %}
 {% if turn.prompt %}
 User: {{ turn.prompt }}
 
 {% endif %}
-Assistant: {{ turn.messages|join("\n\n") }}
+Assistant{{ " (still working)" if turn.running }}: {{ turn.messages|join("\n\n") }}
 
 {% endfor %}
-Continue from here.
+{% if side %}Answer the message below. Leave files, git and running processes as they are unless it asks you to change them.{% else %}Continue from here.{% endif %}

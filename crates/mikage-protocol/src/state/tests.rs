@@ -1060,6 +1060,7 @@ fn fork() {
     fork.fork,
     Some(Fork {
       runs: vec![earlier, run],
+      side: false,
       thread,
     }),
   );
@@ -1095,9 +1096,111 @@ fn fork() {
     threads[&history.thread].fork,
     Some(Fork {
       runs: vec![child_run],
+      side: false,
       thread: child,
     }),
   );
+}
+
+#[test]
+fn side_chat() {
+  let started =
+    |history: &History| Event::SideChatStarted { id: history.thread };
+
+  let history = History::default().thread("foo");
+
+  let thread = history.thread;
+
+  let history = history.child("bar");
+
+  history.rejects(started, &format!("thread `{thread}` has not started"));
+
+  let history = history.on(thread).session().runs("foo").completes("bar");
+
+  let finished = history.run;
+
+  let history = history.runs("foo").child("bar").event(started);
+
+  let side = history.thread;
+
+  assert_eq!(
+    history.state().threads()[&side].fork,
+    Some(Fork {
+      runs: vec![finished],
+      side: true,
+      thread,
+    }),
+  );
+
+  history.rejects(
+    started,
+    &format!("thread `{side}` already has a conversation"),
+  );
+
+  let alone = history.clone().thread("baz");
+
+  alone.rejects(started, &format!("thread `{}` has no parent", alone.thread));
+}
+
+#[test]
+fn side_chat_conflict() {
+  #[track_caller]
+  fn case(kind: ToolKind, expected: bool) {
+    let history = History::default()
+      .thread("foo")
+      .session()
+      .runs("foo")
+      .completes("bar");
+
+    let (thread, worktree) = (
+      history.thread,
+      history.state().threads()[&history.thread].worktree.clone(),
+    );
+
+    let side = ThreadId::generate();
+
+    let project = history.project;
+
+    let history = history
+      .event(|_| Event::ThreadCreated {
+        id: side,
+        parent: Some(thread),
+        pending: false,
+        project,
+        title: "bar".into(),
+        worktree,
+      })
+      .event(|_| Event::SideChatStarted { id: side })
+      .on(side)
+      .session()
+      .runs("foo")
+      .event(|history| Event::RunCompleted {
+        id: history.run,
+        stop_reason: StopReason::EndTurn,
+        transcript: vec![Item::ToolCall {
+          detail: ToolDetail {
+            kind,
+            ..ToolDetail::default()
+          },
+          id: "foo".into(),
+          status: ToolCallStatus::Completed,
+          title: "bar".into(),
+        }]
+        .into(),
+      });
+
+    assert_eq!(history.state().side_chat_conflict(thread), expected);
+  }
+
+  case(ToolKind::Delete, true);
+  case(ToolKind::Edit, true);
+  case(ToolKind::Execute, true);
+  case(ToolKind::Fetch, false);
+  case(ToolKind::Move, true);
+  case(ToolKind::Other, true);
+  case(ToolKind::Read, false);
+  case(ToolKind::Search, false);
+  case(ToolKind::Think, false);
 }
 
 #[test]

@@ -215,6 +215,8 @@ pub(crate) const SCENES: &[Scene] = &[
   ("settings", |s| detached(s, settings)),
   ("settled", |s| detached(s, settled)),
   ("sheet", |s| detached(s, sheet)),
+  ("side-chat", |s| detached(s, side_chat)),
+  ("side-chat-main", |s| detached(s, side_chat_main)),
   ("sidebar", |s| detached(s, sidebar)),
   ("sidebar-flat", |s| detached(s, sidebar_flat)),
   ("sidebar-scoped", |s| detached(s, sidebar_scoped)),
@@ -1241,6 +1243,61 @@ pub(crate) fn signed_out(s: &mut State) {
     None,
     None,
   );
+}
+
+pub(crate) fn side_chat(s: &mut State) {
+  demo(s);
+
+  let source = s.thread().unwrap();
+
+  let Thread {
+    project, worktree, ..
+  } = s.model.threads()[&source].clone();
+
+  let (side, session) = (ThreadId::generate(), SessionId::generate());
+
+  for event in [
+    Event::ThreadCreated {
+      id: side,
+      parent: Some(source),
+      pending: false,
+      project,
+      title: "Why the log uses redb".into(),
+      worktree,
+    },
+    Event::SideChatStarted { id: side },
+    Event::SessionStarted {
+      capabilities: Capabilities::default(),
+      harness: HarnessName::default_harness(),
+      id: session,
+      native: None,
+      since: None,
+      thread: side,
+    },
+  ] {
+    apply(s, &event);
+  }
+
+  Turn::new(session, "why did you pick redb?", 2 * MINUTE)
+    .completed(
+      MINUTE,
+      vec![message(
+        "Because the log needs one transaction that covers events, their \
+         effects and the receipt. redb gives that in a single file, with no \
+         C library to build and no server to run.",
+      )],
+    )
+    .play(s, unix_ms());
+
+  s.sides.insert(source, side);
+}
+
+pub(crate) fn side_chat_main(s: &mut State) {
+  side_chat(s);
+
+  let side = s.side_chat().unwrap();
+
+  s.select(Selection::Thread(side));
 }
 
 pub(crate) fn slash(s: &mut State) {

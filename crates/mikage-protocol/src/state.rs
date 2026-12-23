@@ -253,6 +253,7 @@ impl State {
       Event::SettingChanged { key, scope, value } => {
         self.setting_changed(key, *scope, value.as_ref())?;
       }
+      Event::SideChatStarted { id } => self.side_chat_started(*id)?,
       Event::StepsSummarized {
         first,
         run,
@@ -886,6 +887,28 @@ impl State {
         .values()
         .any(|project| project.root == thread.worktree)
     })
+  }
+
+  fn inherit(&mut self, id: ThreadId, fork: Fork) -> Result<(), StateError> {
+    ensure! {
+      self.open_thread(id)?.fork.is_none()
+        && self.runs_of(id).next().is_none(),
+      state_error::ThreadNotEmpty { id },
+    }
+
+    let Thread {
+      config, harness, ..
+    } = self.threads[&fork.thread].clone();
+
+    let thread = self.thread_mut(id)?;
+
+    thread.config = config;
+
+    thread.fork = Some(fork);
+
+    thread.harness = harness;
+
+    Ok(())
   }
 
   fn item_updated(
@@ -1545,6 +1568,48 @@ impl State {
   }
 
   #[must_use]
+  pub fn side_chat_conflict(&self, thread: ThreadId) -> bool {
+    let Some(current) = self.threads.get(&thread) else {
+      return false;
+    };
+
+    self.threads.iter().any(|(id, other)| {
+      *id != thread
+        && other.worktree == current.worktree
+        && (other.side_chat() || current.side_chat())
+        && self.runs_of(*id).any(|(_, run)| run.writes())
+    })
+  }
+
+  fn side_chat_started(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let source = self
+      .thread(id)?
+      .parent
+      .context(state_error::ThreadNoParent { id })?;
+
+    ensure! {
+      self.thread(source)?.harness.is_some(),
+      state_error::ThreadNotStarted { id: source },
+    }
+
+    let runs = self
+      .conversation(source)
+      .into_iter()
+      .filter(|(_, run)| !run.state.is_active())
+      .map(|(id, _)| id)
+      .collect();
+
+    self.inherit(
+      id,
+      Fork {
+        runs,
+        side: true,
+        thread: source,
+      },
+    )
+  }
+
+  #[must_use]
   pub fn since(&self, thread: ThreadId) -> Option<RunId> {
     self
       .conversation(thread)
@@ -1875,12 +1940,6 @@ impl State {
 
     let source = target.thread;
 
-    ensure! {
-      self.open_thread(id)?.fork.is_none()
-        && self.runs_of(id).next().is_none(),
-      state_error::ThreadNotEmpty { id },
-    }
-
     let mut runs = self
       .conversation(source)
       .into_iter()
@@ -1891,22 +1950,14 @@ impl State {
       runs.truncate(position + 1);
     }
 
-    let Thread {
-      config, harness, ..
-    } = self.threads[&source].clone();
-
-    let thread = self.thread_mut(id)?;
-
-    thread.config = config;
-
-    thread.fork = Some(Fork {
-      runs,
-      thread: source,
-    });
-
-    thread.harness = harness;
-
-    Ok(())
+    self.inherit(
+      id,
+      Fork {
+        runs,
+        side: false,
+        thread: source,
+      },
+    )
   }
 
   fn thread_mut(&mut self, id: ThreadId) -> Result<&mut Thread, StateError> {

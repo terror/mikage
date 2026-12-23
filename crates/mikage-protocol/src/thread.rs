@@ -25,6 +25,8 @@ pub struct Thread {
 }
 
 impl Thread {
+  pub const SIDE_CHAT: &str = "Side chat";
+
   #[must_use]
   pub fn is_open(&self) -> bool {
     self.open().is_some()
@@ -59,6 +61,11 @@ impl Thread {
       QueueState::Flowing | QueueState::Paused => None,
       QueueState::Resuming { at } => Some(at),
     }
+  }
+
+  #[must_use]
+  pub fn side_chat(&self) -> bool {
+    self.fork.as_ref().is_some_and(|fork| fork.side)
   }
 
   #[must_use]

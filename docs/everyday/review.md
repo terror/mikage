@@ -39,6 +39,9 @@ Threads**.
   point. Your files can go back too.
 - **Fork from this response**, on any finished reply, starts a second thread from
   there. The first stays as it was.
+- **`/side`**, followed by a question, opens a side chat next to the thread. It
+  knows the conversation so far and answers while the agent keeps working, and
+  nothing you ask there is added to the thread. `/btw` does the same.
 - **`/clear`**, typed as a message, makes the agent forget the conversation. Your
   next message starts fresh, and you can still read everything above it.
 

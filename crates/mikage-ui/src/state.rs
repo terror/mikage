@@ -74,6 +74,7 @@ pub(crate) struct State {
   pub(crate) sender: mpsc::Sender<Message>,
   pub(crate) settings_project: Option<ProjectId>,
   pub(crate) settled: Visibility,
+  pub(crate) sides: HashMap<ThreadId, ThreadId>,
   pub(crate) skipped: HashSet<RunId>,
   pub(crate) slash: Highlight,
   pub(crate) snoozed: Visibility,
@@ -84,7 +85,7 @@ pub(crate) struct State {
   pub(crate) timings: HashMap<RunId, Timing>,
   pub(crate) title: String,
   pub(crate) undo: Option<(Undo, i64)>,
-  pub(crate) viewing: Option<RunId>,
+  pub(crate) viewing: HashSet<RunId>,
   pub(crate) waker: Option<Waker>,
   pub(crate) window: WindowFocus,
 }
@@ -258,6 +259,16 @@ impl State {
     {
       self.undo = Some((Undo::Archived(thread), unix_ms()));
     }
+  }
+
+  fn aside(text: &str) -> Option<&str> {
+    let (command, question) =
+      text.split_once(char::is_whitespace).unwrap_or((text, ""));
+
+    ["/btw", "/side"]
+      .iter()
+      .any(|name| command.eq_ignore_ascii_case(name))
+      .then(|| question.trim())
   }
 
   fn asker(&self, approval: ApprovalId) -> DraftKey {
@@ -634,6 +645,18 @@ impl State {
     self.find = None;
   }
 
+  pub(crate) fn close_panel(&mut self) {
+    if !self.close_side_chat() {
+      self.preferences.inspector = Visibility::Hidden;
+    }
+  }
+
+  pub(crate) fn close_side_chat(&mut self) -> bool {
+    self
+      .thread()
+      .is_some_and(|thread| self.sides.remove(&thread).is_some())
+  }
+
   pub(crate) fn close_terminal(&mut self, id: u32) -> Option<u32> {
     let thread = self.thread()?;
 
@@ -777,7 +800,11 @@ impl State {
         self.freshen();
         return true;
       }
-      Some(Completion::Command(command)) => format!("/{} ", command.name),
+      Some(
+        completion @ (Completion::Btw
+        | Completion::Command(_)
+        | Completion::Side),
+      ) => format!("/{} ", completion.name()),
       Some(Completion::File(path)) => {
         let query = self.mention().map_or(0, str::len);
         format!("{}@{path} ", &text[..text.len() - query - 1])
@@ -817,16 +844,23 @@ impl State {
       return None;
     }
 
-    let clear = self.clearable().then_some(Completion::Clear);
+    let builtins = if self.clearable() {
+      &[Completion::Side, Completion::Btw, Completion::Clear][..]
+    } else {
+      &[]
+    };
 
     let commands = self.commands().unwrap_or_default();
 
     let fold = rune_kit::search::Fold::default();
 
-    let mut completions = clear
-      .into_iter()
+    let mut completions = builtins
+      .iter()
+      .copied()
       .chain(commands.iter().map(Completion::Command).filter(|command| {
-        clear.is_none_or(|clear| command.name() != clear.name())
+        builtins
+          .iter()
+          .all(|builtin| command.name() != builtin.name())
       }))
       .filter(|completion| {
         completion.name().starts_with(query)
@@ -1023,6 +1057,10 @@ impl State {
     self.drafts.remove(&DraftKey::Thread(thread));
     self.drawers.remove(&thread);
 
+    self
+      .sides
+      .retain(|source, side| *source != thread && *side != thread);
+
     if self.selection != Selection::Thread(thread) {
       return;
     }
@@ -1065,7 +1103,7 @@ impl State {
       reason,
     };
     self.machine = None;
-    self.viewing = None;
+    self.viewing.clear();
   }
 
   pub(crate) fn dismiss(&mut self) {
@@ -1086,6 +1124,17 @@ impl State {
     }
   }
 
+  pub(crate) fn draft_in(&self, thread: ThreadId) -> &Draft {
+    self
+      .drafts
+      .get(&self.draft_of(thread))
+      .unwrap_or_else(|| Draft::empty())
+  }
+
+  pub(crate) fn draft_in_mut(&mut self, thread: ThreadId) -> &mut Draft {
+    self.drafts.entry(self.draft_of(thread)).or_default()
+  }
+
   fn draft_key(&self) -> DraftKey {
     match self.selection {
       Selection::Automations => DraftKey::Automation,
@@ -1093,10 +1142,14 @@ impl State {
         .question()
         .map_or(DraftKey::Hero, |(question, _)| DraftKey::Answer(question)),
       Selection::None | Selection::Project(_) => DraftKey::Hero,
-      Selection::Thread(thread) => self
-        .edited(thread)
-        .map_or(DraftKey::Thread(thread), DraftKey::Queued),
+      Selection::Thread(thread) => self.draft_of(thread),
     }
+  }
+
+  fn draft_of(&self, thread: ThreadId) -> DraftKey {
+    self
+      .edited(thread)
+      .map_or(DraftKey::Thread(thread), DraftKey::Queued)
   }
 
   pub(crate) fn drafted(&self, key: DraftKey) -> bool {
@@ -1238,7 +1291,7 @@ impl State {
     self.drafts.insert(DraftKey::Queued(run), draft);
   }
 
-  fn edited(&self, thread: ThreadId) -> Option<RunId> {
+  pub(crate) fn edited(&self, thread: ThreadId) -> Option<RunId> {
     self.drafts.keys().find_map(|key| match key {
       DraftKey::Queued(run) => self
         .model
@@ -1469,6 +1522,14 @@ impl State {
     }
   }
 
+  pub(crate) fn field_of(&self, thread: ThreadId) -> &'static str {
+    if self.side_chat() == Some(thread) {
+      side_chat::FIELD
+    } else {
+      self.field()
+    }
+  }
+
   pub(crate) fn fit_inspector(&self, window: f32) -> f32 {
     let sidebar = if self.preferences.sidebar == Visibility::Shown {
       self.fit_sidebar(window) + 1.0
@@ -1592,6 +1653,10 @@ impl State {
     self.composed().fresh && self.clearable()
   }
 
+  pub(crate) fn fresh_in(&self, thread: ThreadId) -> bool {
+    self.draft_in(thread).fresh && !self.model.conversation(thread).is_empty()
+  }
+
   fn freshen(&mut self) {
     let draft = self.composed_mut();
 
@@ -1636,10 +1701,13 @@ impl State {
       return Layer::Popover;
     }
 
-    if self.thread().is_some()
-      && self.preferences.inspector == Visibility::Shown
-      && (self.diff.maximized || self.frame.narrow())
-    {
+    let covering = if self.side_chat().is_some() {
+      self.frame.narrow()
+    } else {
+      self.inspecting() && (self.diff.maximized || self.frame.narrow())
+    };
+
+    if self.thread().is_some() && covering {
       return Layer::Inspector;
     }
 
@@ -1736,11 +1804,20 @@ impl State {
   }
 
   pub(crate) fn inspect(&mut self) {
-    self.preferences.inspector = self.preferences.inspector.toggle();
+    self.preferences.inspector = if self.close_side_chat() {
+      Visibility::Shown
+    } else {
+      self.preferences.inspector.toggle()
+    };
 
     if self.preferences.inspector == Visibility::Shown {
       self.show_diff();
     }
+  }
+
+  pub(crate) fn inspecting(&self) -> bool {
+    self.preferences.inspector == Visibility::Shown
+      && self.side_chat().is_none()
   }
 
   pub(crate) fn label(&self, harness: &HarnessName) -> String {
@@ -2086,6 +2163,7 @@ impl State {
       selection: Selection::None,
       sender,
       settings_project: None,
+      sides: HashMap::new(),
       skipped: HashSet::new(),
       slash: Highlight::default(),
       snoozed: Visibility::Hidden,
@@ -2096,7 +2174,7 @@ impl State {
       timings: HashMap::new(),
       title: Self::NAME.into(),
       undo: None,
-      viewing: None,
+      viewing: HashSet::new(),
       waker: None,
       window: WindowFocus::Focused,
     }
@@ -2175,6 +2253,19 @@ impl State {
   }
 
   pub(crate) fn open_diff(&mut self, scope: Scope, path: Option<String>) {
+    if let Scope::Tool { run, .. } | Scope::Turn { run } = scope
+      && let Some(side) = self.side_chat()
+      && self
+        .model
+        .runs()
+        .get(&run)
+        .is_some_and(|run| run.thread == side)
+    {
+      self.select(Selection::Thread(side));
+    }
+
+    self.close_side_chat();
+
     let Some(thread) = self.thread() else {
       return;
     };
@@ -2464,6 +2555,14 @@ impl State {
     let mut changed = self.hint(TooltipEvent::Tick { now: clock }, tx);
 
     while let Ok(message) = self.receiver.try_recv() {
+      let unasked = matches!(
+        &message,
+        Message::Reply {
+          command: Command::StartSideChat { attachments, text, .. },
+          result: Ok(_),
+        } if attachments.is_empty() && text.to_string().is_empty(),
+      );
+
       if let Message::Notification(Notification::Event(Record {
         event: Event::StepsSummarized { .. } | Event::ThreadTitled { .. },
         ..
@@ -2484,6 +2583,10 @@ impl State {
 
       if hero {
         tx.focus_when_shown("composer", false);
+      }
+
+      if unasked {
+        tx.focus_when_shown(side_chat::FIELD, false);
       }
 
       changed = true;
@@ -3073,6 +3176,21 @@ impl State {
 
         self.unsent(DraftKey::Thread(thread), prompt, &error);
       }
+      Command::StartSideChat {
+        attachments,
+        text,
+        thread,
+      } => {
+        self.error = Some(format!("Could not start a side chat: {error}"));
+
+        let prompt = Prompt {
+          attachments,
+          fresh: false,
+          text: format!("/side {text}").trim_end().into(),
+        };
+
+        self.give_back(DraftKey::Thread(thread), Draft::from(prompt));
+      }
       Command::Cleanup
       | Command::CloseThread { .. }
       | Command::Configure { .. }
@@ -3236,6 +3354,13 @@ impl State {
       }
       (Command::Machine, Response::Machine { machine }) => {
         self.machine = Some(machine);
+      }
+      (
+        Command::StartSideChat { thread, .. },
+        Response::ThreadCreated { thread: side },
+      ) => {
+        self.sides.insert(thread, side);
+        self.view();
       }
       (
         _,
@@ -3703,6 +3828,10 @@ impl State {
 
     self.selection = selection;
 
+    self
+      .sides
+      .retain(|_, side| Selection::Thread(*side) != selection);
+
     self.settle_dialog();
 
     if self.selection == Selection::Inbox {
@@ -3994,6 +4123,13 @@ impl State {
     }
   }
 
+  pub(crate) fn side_chat(&self) -> Option<ThreadId> {
+    self
+      .thread()
+      .and_then(|thread| self.sides.get(&thread).copied())
+      .filter(|side| self.model.threads().contains_key(side))
+  }
+
   pub(crate) fn sign_in(&mut self, harness: HarnessName, method: String) {
     self.run(Command::SignIn { harness, method });
   }
@@ -4039,6 +4175,44 @@ impl State {
         self.request(Request::Scratch { select: true });
       }
     }
+  }
+
+  fn start_side_chat(&mut self, question: &str) {
+    let Some(thread) = self.thread() else {
+      return;
+    };
+
+    let source = self
+      .sides
+      .iter()
+      .find(|(_, side)| **side == thread)
+      .map_or(thread, |(source, _)| *source);
+
+    let text = match question.parse::<PromptText>() {
+      Ok(text) => text,
+      Err(error) => {
+        self.error = Some(Self::unsent_notice(&error));
+        return;
+      }
+    };
+
+    let started = self.run(Command::StartSideChat {
+      attachments: self.composed().attachments.clone(),
+      text,
+      thread: source,
+    });
+
+    if !started {
+      return;
+    }
+
+    let draft = self.composed_mut();
+
+    let focused = draft.text.focused;
+
+    draft.attachments.clear();
+    draft.text = TextEdit::default();
+    draft.text.focused = focused;
   }
 
   pub(crate) fn steering(&self, run: &Run) -> bool {
@@ -4095,6 +4269,13 @@ impl State {
 
     if text.eq_ignore_ascii_case("/clear") && self.clearable() {
       self.freshen();
+      return;
+    }
+
+    if self.thread().is_some()
+      && let Some(question) = Self::aside(&text)
+    {
+      self.start_side_chat(question);
       return;
     }
 
@@ -4602,21 +4783,13 @@ impl State {
       return;
     }
 
-    let Some(thread) = self.thread() else {
-      return;
-    };
-
-    let Some(run) = self.model.unread(thread) else {
-      return;
-    };
-
-    if self.viewing == Some(run) {
-      return;
+    for thread in [self.thread(), self.side_chat()].into_iter().flatten() {
+      if let Some(run) = self.model.unread(thread)
+        && self.viewing.insert(run)
+      {
+        self.run(Command::ViewThread { run, thread });
+      }
     }
-
-    self.viewing = Some(run);
-
-    self.run(Command::ViewThread { run, thread });
   }
 
   pub(crate) fn waiting(&self) -> Vec<ThreadId> {
@@ -4631,6 +4804,27 @@ impl State {
       .map(|(id, _)| *id)
       .filter(|thread| self.pending(*thread).is_some())
       .collect()
+  }
+
+  pub(crate) fn within<T>(
+    &mut self,
+    thread: ThreadId,
+    act: impl FnOnce(&mut Self) -> T,
+  ) -> T {
+    if self.side_chat() != Some(thread) {
+      return act(self);
+    }
+
+    let selection =
+      mem::replace(&mut self.selection, Selection::Thread(thread));
+
+    let result = act(self);
+
+    self.selection = selection;
+
+    self.settle_review();
+
+    result
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -5155,6 +5349,15 @@ pub(crate) mod tests {
         id: session,
       })
       .unwrap();
+
+    state.composed_mut().text = TextEdit::new("/");
+
+    state.dismissed = None;
+
+    assert_eq!(
+      names(&state),
+      Some(vec!["side".into(), "btw".into(), "clear".into()]),
+    );
 
     state.composed_mut().text = TextEdit::new("/cl");
 

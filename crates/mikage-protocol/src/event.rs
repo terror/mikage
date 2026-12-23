@@ -192,6 +192,9 @@ pub enum Event {
     scope: Scope,
     value: Option<SettingValue>,
   },
+  SideChatStarted {
+    id: ThreadId,
+  },
   StepsSummarized {
     first: usize,
     run: RunId,

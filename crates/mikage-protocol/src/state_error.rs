@@ -269,6 +269,11 @@ pub enum StateError {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
+  #[snafu(display("thread `{id}` has no parent"))]
+  ThreadNoParent {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
   #[snafu(display("thread `{id}` is not archived"))]
   ThreadNotArchived {
     backtrace: Option<Backtrace>,
@@ -296,6 +301,11 @@ pub enum StateError {
   },
   #[snafu(display("thread `{id}` is not snoozed"))]
   ThreadNotSnoozed {
+    backtrace: Option<Backtrace>,
+    id: ThreadId,
+  },
+  #[snafu(display("thread `{id}` has not started"))]
+  ThreadNotStarted {
     backtrace: Option<Backtrace>,
     id: ThreadId,
   },
