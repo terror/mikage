@@ -1,9 +1,11 @@
 use super::*;
 
 pub(crate) struct DiffPanel {
+  asked: Option<String>,
   pub(crate) error: Option<String>,
   pub(crate) expanded: BTreeSet<String>,
   pub(crate) fetched: Option<DiffOptions>,
+  files: Vec<diff::FileDiff>,
   pub(crate) maximized: bool,
   pub(crate) options: DiffOptions,
   pub(crate) pending: Option<ThreadId>,
@@ -11,15 +13,19 @@ pub(crate) struct DiffPanel {
   pub(crate) state: DiffState,
   pub(crate) tab: Visibility,
   pub(crate) target: Option<ReviewCommentId>,
+  test_files: Visibility,
   pub(crate) thread: Option<ThreadId>,
+  pub(crate) tree: TreeModel<FileNode<FileStatus>>,
 }
 
 impl Default for DiffPanel {
   fn default() -> Self {
     let mut panel = Self {
+      asked: None,
       error: None,
       expanded: BTreeSet::new(),
       fetched: None,
+      files: Vec::new(),
       maximized: false,
       options: DiffOptions::default(),
       pending: None,
@@ -27,7 +33,9 @@ impl Default for DiffPanel {
       state: DiffState::default(),
       tab: Visibility::Shown,
       target: None,
+      test_files: Visibility::Shown,
       thread: None,
+      tree: TreeModel::new().key(Self::TREE),
     };
 
     panel.configure(&Preferences::default());
@@ -37,6 +45,23 @@ impl Default for DiffPanel {
 }
 
 impl DiffPanel {
+  pub(crate) const TREE: &'static str = "inspector-tree-files";
+
+  pub(crate) fn ask(&mut self, thread: ThreadId, path: Option<String>) {
+    self.enter(thread);
+
+    let Some(path) = path else {
+      return;
+    };
+
+    self.expanded.insert(path.clone());
+
+    if self.asked.as_ref() != Some(&path) {
+      self.asked = Some(path);
+      self.present();
+    }
+  }
+
   pub(crate) fn collapsed(&self) -> bool {
     (0..self.state.files().len()).all(|file| self.state.collapsed(file))
   }
@@ -51,10 +76,75 @@ impl DiffPanel {
     });
 
     self.state.set_wrap(preferences.wrap);
+
+    if self.test_files != preferences.test_files {
+      self.test_files = preferences.test_files;
+      self.present();
+    }
+  }
+
+  fn enter(&mut self, thread: ThreadId) {
+    if self.thread != Some(thread) {
+      self.asked = None;
+      self.expanded.clear();
+      self.thread = Some(thread);
+      self.tree.clear();
+    }
+  }
+
+  pub(crate) fn files(&self) -> &[diff::FileDiff] {
+    &self.files
+  }
+
+  pub(crate) fn folders(&self) -> Vec<String> {
+    self
+      .tree
+      .children(None)
+      .flat_map(|id| self.tree.subtree(id))
+      .filter(|node| node.dir)
+      .map(|node| node.path.clone())
+      .collect()
+  }
+
+  fn hides(&self, path: &str) -> bool {
+    self.test_files == Visibility::Hidden
+      && self.asked.as_deref() != Some(path)
+      && FileKind::of(path).test()
   }
 
   pub(crate) fn holds(&self, comment: ReviewCommentId) -> bool {
     self.note(comment).is_some()
+  }
+
+  pub(crate) fn jump(&mut self, path: &str, tx: &mut Tx) {
+    let Some(file) = self.state.file_index(path) else {
+      return;
+    };
+
+    let path = self.paths().nth(file);
+
+    self.expanded.extend(path);
+
+    self.sync();
+
+    self.state.scroll_to_file(file, tx);
+  }
+
+  fn lines(file: &diff::FileDiff) -> impl Iterator<Item = (LineRef, &str)> {
+    file
+      .hunks
+      .iter()
+      .flat_map(|hunk| &hunk.lines)
+      .filter_map(|line| {
+        let at = match line.kind {
+          LineKind::Added | LineKind::Context => {
+            LineRef::new(diff::Side::New, line.new?)
+          }
+          LineKind::Removed => LineRef::new(diff::Side::Old, line.old?),
+        };
+
+        Some((at, line.text.as_str()))
+      })
   }
 
   pub(crate) fn load(
@@ -108,6 +198,43 @@ impl DiffPanel {
     self.state.set_selection(selection);
   }
 
+  fn plant(&mut self) {
+    let closed = self
+      .folders()
+      .into_iter()
+      .filter(|folder| !self.tree.is_expanded(folder))
+      .collect::<Vec<String>>();
+
+    self.tree = FileTree::new().key(Self::TREE).build(
+      self
+        .state
+        .files()
+        .iter()
+        .map(|file| (file.path(), file.status)),
+    );
+
+    self.tree.expand_all();
+
+    for folder in closed {
+      self.tree.set_expanded(&folder, false);
+    }
+  }
+
+  fn present(&mut self) {
+    self.state.set_files(
+      self
+        .files
+        .iter()
+        .filter(|file| !self.hides(file.path()))
+        .cloned()
+        .collect(),
+    );
+
+    self.sync();
+
+    self.plant();
+  }
+
   pub(crate) fn request(&mut self, thread: ThreadId, options: DiffOptions) {
     self.options = options;
 
@@ -124,16 +251,37 @@ impl DiffPanel {
     self.state.scroll_to_line(note.file, note.at, tx);
   }
 
+  pub(crate) fn seek(&mut self, hit: &Hit, tx: &mut Tx) {
+    let found =
+      self
+        .state
+        .files()
+        .iter()
+        .enumerate()
+        .find_map(|(index, file)| {
+          Self::lines(file)
+            .find(|(at, _)| Self::site(index, *at) == hit.spot.site)
+            .map(|(at, _)| (index, at))
+        });
+
+    let Some((file, at)) = found else {
+      return;
+    };
+
+    self.expanded.extend(hit.opens.iter().cloned());
+
+    self.sync();
+
+    self.state.scroll_to_line(file, at, tx);
+  }
+
   pub(crate) fn show(
     &mut self,
     thread: ThreadId,
     scope: Scope,
     files: &[FileDiff],
   ) {
-    if self.thread != Some(thread) {
-      self.expanded.clear();
-      self.thread = Some(thread);
-    }
+    self.enter(thread);
 
     self.error = None;
 
@@ -143,22 +291,43 @@ impl DiffPanel {
 
     self.shown = Some((thread, scope));
 
-    self.state.set_files(
-      files
-        .iter()
-        .flat_map(|file| {
-          let files = diff::parse(&file.patch);
+    self.files = files
+      .iter()
+      .flat_map(|file| {
+        let files = diff::parse(&file.patch);
 
-          if files.is_empty() {
-            diff::parse(&format!("diff --git a/{0} b/{0}", file.path))
-          } else {
-            files
-          }
+        if files.is_empty() {
+          diff::parse(&format!("diff --git a/{0} b/{0}", file.path))
+        } else {
+          files
+        }
+      })
+      .collect();
+
+    self.present();
+  }
+
+  pub(crate) fn site(file: usize, at: LineRef) -> String {
+    let side = match at.side {
+      diff::Side::New => '+',
+      diff::Side::Old => '-',
+    };
+
+    format!("change-{file}/{side}{}", at.line)
+  }
+
+  pub(crate) fn sites(&self) -> Vec<Site> {
+    self
+      .state
+      .files()
+      .iter()
+      .enumerate()
+      .flat_map(|(index, file)| {
+        Self::lines(file).map(move |(at, text)| {
+          Site::text(Self::site(index, at), text, vec![file.path().to_owned()])
         })
-        .collect(),
-    );
-
-    self.sync();
+      })
+      .collect()
   }
 
   fn sync(&mut self) {
@@ -169,6 +338,14 @@ impl DiffPanel {
         .state
         .set_collapsed(file, !self.expanded.contains(path));
     }
+  }
+
+  pub(crate) fn tests(&self) -> usize {
+    self
+      .files
+      .iter()
+      .filter(|file| FileKind::of(file.path()).test())
+      .count()
   }
 
   pub(crate) fn toggle(&mut self, file: usize) {
@@ -193,6 +370,14 @@ impl DiffPanel {
     self.sync();
   }
 
+  pub(crate) fn toggle_folders(&mut self) {
+    if self.unfolded() {
+      self.tree.collapse_all();
+    } else {
+      self.tree.expand_all();
+    }
+  }
+
   pub(crate) fn unfold(&mut self, comment: ReviewCommentId) {
     let path = self
       .note(comment)
@@ -201,6 +386,13 @@ impl DiffPanel {
     self.expanded.extend(path);
 
     self.sync();
+  }
+
+  pub(crate) fn unfolded(&self) -> bool {
+    self
+      .folders()
+      .iter()
+      .all(|folder| self.tree.is_expanded(folder))
   }
 }
 
@@ -302,6 +494,38 @@ mod tests {
     );
 
     assert_eq!(panel.paths().collect::<Vec<String>>(), ["foo"]);
+  }
+
+  #[test]
+  fn test_files() {
+    let mut panel = DiffPanel::default();
+
+    let thread = ThreadId::generate();
+
+    let paths = |panel: &DiffPanel| panel.paths().collect::<Vec<String>>();
+
+    panel.show(
+      thread,
+      Scope::Changes,
+      &[file("foo"), file("foo.test.ts"), file("bar_test.go")],
+    );
+
+    panel.configure(&Preferences {
+      test_files: Visibility::Hidden,
+      ..Preferences::default()
+    });
+
+    assert_eq!(paths(&panel), ["foo"]);
+
+    assert_eq!(panel.tests(), 2);
+
+    panel.ask(thread, Some("bar_test.go".into()));
+
+    assert_eq!(paths(&panel), ["foo", "bar_test.go"]);
+
+    panel.show(thread, Scope::Changes, &[file("foo.test.ts")]);
+
+    assert_eq!(paths(&panel), Vec::<String>::new());
   }
 
   #[test]

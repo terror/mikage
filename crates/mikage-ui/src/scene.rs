@@ -172,6 +172,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("drafts", |s| detached(s, drafts)),
   ("empty", |s| detached(s, empty)),
   ("failed", |s| detached(s, failed)),
+  ("file-tree", |s| detached(s, file_tree)),
   ("find", |s| detached(s, find)),
   ("fork", |s| detached(s, fork)),
   ("fork-source", |s| detached(s, fork_source)),
@@ -998,17 +999,61 @@ pub(crate) fn failed(s: &mut State) {
   s.select(Selection::Thread(demo.failed));
 }
 
+pub(crate) fn file_tree(s: &mut State) {
+  demo(s);
+
+  let thread = s.thread().unwrap();
+
+  s.preferences.inspector = Visibility::Shown;
+
+  s.preferences.file_tree = Visibility::Shown;
+
+  s.diff.show(
+    thread,
+    Scope::Changes,
+    &[
+      FileDiff {
+        additions: 3,
+        deletions: 1,
+        patch: "diff --git a/crates/mikage-ui/src/component/sidebar.rs b/crates/mikage-ui/src/component/sidebar.rs\n--- a/crates/mikage-ui/src/component/sidebar.rs\n+++ b/crates/mikage-ui/src/component/sidebar.rs\n@@ -40,7 +40,9 @@ pub fn sidebar(s: &State) -> El {\n   col()\n-    .w(WIDTH)\n+    .split(SplitView::new(\"sidebar\"))\n+    .min_w(MIN)\n+    .max_w(MAX)\n     .children(rows)\n".into(),
+        path: "crates/mikage-ui/src/component/sidebar.rs".into(),
+        truncated: false,
+      },
+      FileDiff {
+        additions: 4,
+        deletions: 0,
+        patch: "diff --git a/crates/mikage-ui/src/split_view.rs b/crates/mikage-ui/src/split_view.rs\nnew file mode 100644\n--- /dev/null\n+++ b/crates/mikage-ui/src/split_view.rs\n@@ -0,0 +1,4 @@\n+pub struct SplitView {\n+  key: &'static str,\n+  width: f32,\n+}\n".into(),
+        path: "crates/mikage-ui/src/split_view.rs".into(),
+        truncated: false,
+      },
+      FileDiff {
+        additions: 5,
+        deletions: 0,
+        patch: "diff --git a/crates/mikage-ui/tests/split_view.rs b/crates/mikage-ui/tests/split_view.rs\nnew file mode 100644\n--- /dev/null\n+++ b/crates/mikage-ui/tests/split_view.rs\n@@ -0,0 +1,5 @@\n+#[test]\n+fn clamps() {\n+  let view = SplitView::new(\"sidebar\");\n+  assert_eq!(view.resize(0.0), MIN);\n+}\n".into(),
+        path: "crates/mikage-ui/tests/split_view.rs".into(),
+        truncated: false,
+      },
+      FileDiff {
+        additions: 1,
+        deletions: 1,
+        patch: "diff --git a/etc/flows.md b/etc/flows.md\n--- a/etc/flows.md\n+++ b/etc/flows.md\n@@ -12,3 +12,3 @@\n Behaviour: the sidebar lists projects and threads.\n-Its width is fixed.\n+Dragging its edge resizes it through a SplitView.\n \n".into(),
+        path: "etc/flows.md".into(),
+        truncated: false,
+      },
+    ],
+  );
+
+  s.diff.toggle(0);
+}
+
 pub(crate) fn find(s: &mut State) {
   demo(s);
 
-  s.find = Some(Find {
-    current: None,
-    query: TextEdit::new("spring"),
-  });
+  s.find_text(Searched::Thread, "spring");
 
   let hit = s.hits().pop();
 
-  if let Some(find) = &mut s.find {
+  if let Some(find) = s.find_mut() {
     find.current = hit.map(|hit| hit.spot);
   }
 }

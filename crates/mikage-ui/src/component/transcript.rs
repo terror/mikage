@@ -299,7 +299,7 @@ fn code(
     )
 }
 
-fn copy(
+pub(crate) fn copy(
   theme: &Theme,
   key: String,
   text: &str,

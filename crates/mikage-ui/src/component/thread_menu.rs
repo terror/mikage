@@ -125,7 +125,7 @@ pub(crate) fn pick(
       s.branch_off(id);
       tx.focus_when_shown("composer", false);
     }
-    "find" => s.open_find(tx),
+    "find" => s.open_find(Searched::Thread, tx),
     "fork" => s.fork(id, None),
     "path" => {
       Action::CopyPath.perform(Some(id), s, tx);

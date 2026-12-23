@@ -54,7 +54,7 @@ fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
           ),
       )
       .children(drawer)
-      .children(finder::finder(s, theme).map(|bar| {
+      .children(finder::finder(s, theme, Searched::Thread).map(|bar| {
         bar.pin(None, Some(space::SPACE_3), Some(space::SPACE_3), None)
       }));
   }
@@ -91,7 +91,7 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         s.select(Selection::Thread(thread));
         true
       }),
-    ('g', false, shift) if mods.cmd && s.find.is_some() => {
+    ('g', false, shift) if mods.cmd && s.find().is_some() => {
       s.seek(!shift, tx);
       true
     }
@@ -154,7 +154,9 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
   match s.front() {
     Layer::Dialog | Layer::Modal | Layer::Palette => return false,
     Layer::Inspector => {
-      if s.diff.maximized {
+      if s.find().is_some_and(|find| find.searched == Searched::Diff) {
+        s.close_find();
+      } else if s.diff.maximized {
         s.diff.maximized = false;
       } else {
         s.preferences.inspector = Visibility::Hidden;
@@ -174,7 +176,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     }
   }
 
-  if s.find.is_some() {
+  if s.find().is_some() {
     s.close_find();
     return true;
   }
@@ -824,7 +826,7 @@ mod tests {
     super::{review_comment::tests::comment, *},
     indoc::indoc,
     mikage_protocol::SessionState,
-    rune::{Mods, PopupEntry},
+    rune::{Mods, PathAction, PathRequest, PopupEntry},
     std::assert_matches,
   };
 
@@ -1553,6 +1555,116 @@ mod tests {
   }
 
   #[test]
+  fn diff_tools() {
+    let mut app = TestApp::scene(|s| {
+      scene::file_tree(s);
+      s.editors = Vec::new();
+    });
+
+    let paths = |app: &TestApp| {
+      app
+        .state()
+        .diff
+        .state
+        .files()
+        .iter()
+        .map(|file| file.path().to_owned())
+        .collect::<Vec<String>>()
+    };
+
+    assert_eq!(app.texts("inspector-tree-count"), ["4"]);
+
+    app.press("etc/flows.md");
+
+    assert!(!app.state().diff.state.collapsed(3));
+
+    app.press("inspector-tests");
+
+    assert_eq!(
+      paths(&app),
+      [
+        "crates/mikage-ui/src/component/sidebar.rs",
+        "crates/mikage-ui/src/split_view.rs",
+        "etc/flows.md",
+      ],
+    );
+
+    assert_eq!(app.texts("inspector-tree-count"), ["3"]);
+
+    app
+      .press("inspector-tree")
+      .absent("inspector-tree-pane")
+      .update(|_, tx| tx.focus("inspector-files", true))
+      .command('f')
+      .update(|s, tx| {
+        s.find_mut().unwrap().query = TextEdit::new("split");
+        s.search(tx);
+      });
+
+    assert_eq!(
+      app
+        .state()
+        .hits()
+        .into_iter()
+        .map(|hit| hit.spot.site)
+        .collect::<Vec<String>>(),
+      [
+        "change-0/+41",
+        "change-0/+41",
+        "change-1/+1",
+        "change-2/+13"
+      ],
+    );
+
+    assert!(app.state().diff.state.collapsed(1));
+
+    app.command('g').command('g');
+
+    assert!(!app.state().diff.state.collapsed(1));
+
+    app.key(Key::Escape).absent("find");
+
+    let clipboard = rune::clipboard::memory();
+
+    app.runtime.use_clipboard(&clipboard);
+
+    app.press("change-etc/flows.md/copy");
+
+    assert_eq!(
+      clipboard.text().as_deref().map(String::as_str),
+      Some("etc/flows.md"),
+    );
+
+    app
+      .secondary("change-etc/flows.md")
+      .menu(&["Reveal in Finder", "-", "Copy path", "Copy relative path"])
+      .pick("reveal")
+      .press("change-etc/flows.md/open");
+
+    let request = PathRequest {
+      action: PathAction::Reveal,
+      path: "/data/worktrees/port-sidebar-to-splitview/etc/flows.md".into(),
+    };
+
+    assert_eq!(app.runtime.take_path_requests(), [request.clone(), request]);
+
+    app
+      .update(|_, tx| tx.focus("inspector-files", true))
+      .command('f')
+      .shown("find")
+      .press("close-inspector");
+
+    assert!(app.state().find().is_none());
+
+    app
+      .poll()
+      .requests([Request::Command(Command::Machine)])
+      .update(|s, _| s.preferences.inspector = Visibility::Shown)
+      .shown("inspector-files")
+      .absent("find");
+  }
+
+  #[test]
   fn launcher() {
     let mut app = TestApp::scene(|s| {
       scene::inspector(s);
@@ -1916,7 +2028,7 @@ mod tests {
 
     assert_eq!(app.state().selection, Selection::Thread(thread));
 
-    let find = app.state().find.as_ref().unwrap();
+    let find = app.state().find().unwrap();
 
     assert_eq!(find.query.text, "own glyph");
 
@@ -3902,7 +4014,7 @@ mod tests {
 
     app.press("crumb-title").pick("find");
 
-    assert!(app.state().find.is_some());
+    assert!(app.state().find().is_some());
 
     app.press("crumb-title").pick("branch-off");
 
@@ -4103,22 +4215,13 @@ mod tests {
 
     let search = |app: &mut TestApp, query: &str| {
       app.update(|s, tx| {
-        s.find.as_mut().unwrap().query = TextEdit::new(query);
+        s.find_mut().unwrap().query = TextEdit::new(query);
         s.search(tx);
       });
     };
 
-    let current = |app: &TestApp| {
-      app
-        .state()
-        .find
-        .as_ref()
-        .unwrap()
-        .current
-        .clone()
-        .unwrap()
-        .site
-    };
+    let current =
+      |app: &TestApp| app.state().find().unwrap().current.clone().unwrap().site;
 
     let status = |app: &TestApp| {
       app
@@ -4244,7 +4347,7 @@ mod tests {
 
     app.key(Key::Escape);
 
-    assert!(app.state().find.is_none());
+    assert!(app.state().find().is_none());
 
     app.absent(Find::CURRENT);
 

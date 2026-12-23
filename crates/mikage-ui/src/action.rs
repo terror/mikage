@@ -99,7 +99,15 @@ impl Action {
       Self::DeleteThread => {
         s.dialog = Some(Dialog::Confirm(Confirm::DeleteThread(thread?)));
       }
-      Self::FindInThread => s.open_find(tx),
+      Self::FindInThread => {
+        let searched = if s.diffing() && tx.focus_within(inspector::KEY) {
+          Searched::Diff
+        } else {
+          Searched::Thread
+        };
+
+        s.open_find(searched, tx);
+      }
       Self::ForkThread => s.fork(thread?, None),
       Self::NewScratchThread => {
         s.start_scratch();

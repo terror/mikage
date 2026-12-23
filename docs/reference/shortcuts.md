@@ -24,7 +24,7 @@ else.
 | Pin a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>P</kbd> |
 | Settle a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> |
 | Use the suggested message | <kbd>Tab</kbd> |
-| Find in a thread | <kbd>⌘</kbd> <kbd>F</kbd> |
+| Find in a thread, or in the changes once you click in them | <kbd>⌘</kbd> <kbd>F</kbd> |
 | Copy a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> |
 | Retry a failed run | <kbd>⌘</kbd> <kbd>R</kbd> |
 

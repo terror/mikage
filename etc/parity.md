@@ -33,19 +33,19 @@ Summary
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
-| [Git](#git) | 13 | 52 | 134 | 1 | 4 | 204 |
-| [Panels](#panels) | 30 | 52 | 113 | 1 | 1 | 197 |
+| [Git](#git) | 15 | 53 | 131 | 1 | 4 | 204 |
+| [Panels](#panels) | 33 | 54 | 108 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 132 | 304 | 463 | 26 | 35 | 960 |
+| **Total** | 137 | 307 | 455 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 192 | 115 | 9 | 3 | 390 |
-| common | 47 | 103 | 227 | 9 | 10 | 396 |
-| niche | 14 | 9 | 121 | 8 | 22 | 174 |
+| common | 51 | 106 | 220 | 9 | 10 | 396 |
+| niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
 Navigation
 ----------
@@ -654,14 +654,14 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **Base ref ("compare against") picker** (common). `inspector-base` menu of `Automatic` plus up to 40 branches and remotes; a chosen ref is compared from its merge base (inspector.rs, orchestrator.rs, `diff.files`). Missing: search, "head → base" label, Branch/Remote columns and remote switch, per-thread memory.
 - `missing` **Repository picker** (niche). Single-repo projects only.
 - `partial` **Header toolbar controls** (core). `inspector-stat`, `inspector-refresh`, `inspector-expand`, stacked/split, `inspector-wrap`, `inspector-whitespace` (inspector.rs, `app.inspector`). Missing: hide-test-files and file-tree toggles.
-- `partial` **Per-file collapse and header actions** (core). `change-PATH` header toggles its hunks; collapsed by default; expansion survives refreshes (inspector.rs, diff_panel.rs). Missing: click file name to open it, "Copy path", context menu (Open, Reveal, Open with).
-- `missing` **File tree** (common). No file tree in the inspector (design README §9.21 plans a `FileTree`).
-- `missing` **Hide test files** (common). Not supported.
+- `partial` **Per-file collapse and header actions** (core). `change-PATH` header toggles its hunks; collapsed by default; expansion survives refreshes (inspector.rs, diff_panel.rs). Pressing the name (`change-PATH/open`) opens the file in the preferred editor, `change-PATH/copy` is "Copy path", then "Copied", and a right-click offers "Open in EDITOR", "Reveal in Finder", "Copy path" and "Copy relative path" (flow `app.inspector`; test `view.rs::diff_tools`). Missing: the "Open with" submenu.
+- `partial` **File tree** (common). `inspector-tree` shows `inspector-tree-pane` beside the patches: "Files", a count, "Collapse all folders" / "Expand all folders", single-child folders merged, and a press that expands the file and scrolls to it; the choice is `file-tree` in `settings.json` (inspector.rs, diff_panel.rs; `--scene file-tree`; test `view.rs::diff_tools`). Missing: resizing the pane, which is 40% of the panel between 160 and 280.
+- `done` **Hide test files** (common). `inspector-tests`, shown when the diff has test files: "Hide test files", then "Show N hidden test file(s)"; a file a link asked for stays shown, and a diff of only tests reads "N test file(s) hidden" with "Show test files"; kept as `test-files` in `settings.json` (file_kind.rs, diff_panel.rs; tests `file_kind.rs::of`, `diff_panel.rs::test_files`).
 - `missing` **Large diffs, lazy loading and limits** (common). `diff.files` returns every patch at once with no size caps (repository.rs).
 - `done` **Diff pane empty, loading and error states** (core). `inspector-empty` reads `No net changes in this selection.` or, for `Latest turn` without turns, `No completed turns yet.`; `inspector-loading` reads `Loading changes…`, `Loading uncommitted changes…`, `Loading checkpoint diff…` or `Loading tool call diff…`; a failed fetch shows its error in red (`inspector-error`) above the files (inspector.rs, diff_panel.rs; `diff_panel.rs::load`). Differences: loading is a line of text, not a skeleton, and there is no raw-patch fallback.
 - `done` **Tool-call diff** (common). A file-change tool row expands to an inline unified diff built from the ACP diff content, and "Open diff" shows the same edits in the pane under scope "Tool call", with paths relative to the worktree (work.rs, change.rs; `change.rs::files`, `view.rs::open_diff`).
 - `missing` **Image previews in diffs** (niche). Binary files read `Binary file not shown` (`app.inspector`).
-- `missing` **Find in diff** (common). No find in the inspector.
+- `done` **Find in diff** (common). ⌘F with the focus in the diff panel opens the find bar over the patches as "Find in diff", with a count, next and previous; a file unfolds when a match in it becomes the current one, as in the transcript (flow `app.find`; test `view.rs::diff_tools`).
 - `partial` **Live refresh** (common). The inspector refetches when shown, on selection change, when the thread's `changes` change and on refresh (`app.inspector`); `changes` are recomputed only after a run ends (`diff.changes`). Missing: refresh on workspace/git status change mid-run.
 - `done` **No revert-file or discard-hunk actions** (niche). Matches: the inspector has no per-file revert, discard or staging; undo is rewind (`app.inspector`, `app.rewind`).
 - `done` **File links in assistant messages open the turn diff** (common). A file link's menu offers "Open diff" (`open-diff`) when the newest turn that changed a matching file is unambiguous, by worktree-relative path or a bare name matching one of its files, and opens that `Turn N` with the file expanded (transcript.rs, `state.rs::turn_of`; `app.transcript`). The file is expanded but not scrolled to.
@@ -847,7 +847,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 
 ### Diff panel
 
-- `done` **Diff surface** (core). `inspector` with bar and `inspector-toolbar`: scope, vs base, +N −N, refresh, expand/collapse all, stacked/split, wrap, whitespace (crates/mikage-ui/src/component/inspector.rs; flow `app.inspector`; test `view.rs::inspector`). The bar is a window drag region (inspector.rs). Test-file toggle and file tree are separate rows below.
+- `done` **Diff surface** (core). `inspector` with bar and `inspector-toolbar`: scope, vs base, +N −N, refresh, expand/collapse all, stacked/split, wrap, whitespace, test-file toggle, file tree toggle (crates/mikage-ui/src/component/inspector.rs; flow `app.inspector`; test `view.rs::inspector`). The bar is a window drag region (inspector.rs). A panel too narrow for the toolbar wraps it onto two rows.
 - `done` **Opening the diff** (core). ⌘D, `toggle-panel`, `details-changes` and the palette, "Open diff" on file change rows and in the chat file link menu (crates/mikage-ui/src/view.rs, header.rs, details.rs, work.rs, transcript.rs). Toggling always closes, since Diff is the only panel.
 - `missing` **Proactive diff open** (common). see Proactive panels.
 - `partial` **Scope picker** (core). `inspector-scope` with "Changes", "Uncommitted", "Latest turn" and "Turn ›"; picking one of the first three saves it as the default scope (inspector.rs; `DiffScope` in crates/mikage-protocol/src/diff_scope.rs, `Scope` in crates/mikage-ui/src/scope.rs). Missing: "Commits ›". Measured: a 28-tall toolbar; the scope menu is 24 tall, radius 8, 12/500; the stacked/split segment is 32×24, radius 6.
@@ -862,13 +862,13 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `done` **Stacked / split layout** (core). `inspector-stacked`/`inspector-split` segment (inspector.rs), saved as `split` in `settings.json` (preferences.rs).
 - `done` **Line wrapping toggle** (common). `inspector-wrap`, on by default (diff_panel.rs, inspector.rs); persisted, where the reference only keeps a session override.
 - `done` **Whitespace toggle** (common). `inspector-whitespace`, whitespace ignored by default, git `--ignore-all-space` (inspector.rs; flow `diff.files`).
-- `missing` **Hide test files toggle** (common). no file classification.
+- `done` **Hide test files toggle** (common). `inspector-tests`, shown only when the diff has test or mock files; "Hide test files", then "Show N hidden test file(s)"; an all-test diff reads "N test file(s) hidden" with "Show test files"; kept as `test-files` in `settings.json`. Classification by path, as the reference app does (`FileKind`, file_kind.rs; tests `file_kind.rs::of`, `diff_panel.rs::test_files`).
 - `done` **Collapse / expand all files** (common). `inspector-expand` "Expand all files"/"Collapse all files" (inspector.rs, diff_panel.rs; test `diff_panel.rs::toggle_all`).
 - `done` **Per-file collapse** (core). `change-PATH` rows collapsed by default, kept expanded by path across refreshes of the same thread (diff_panel.rs; test `diff_panel.rs::load`). No default-state setting.
-- `partial` **File header** (core). 32-tall row: chevron, a status glyph (`change-PATH/status`: file-plus in `diff.add` for added, file-minus in `diff.del` for deleted, file-diff in `ink.secondary` otherwise, with `Added`/`Deleted`/`Modified` tooltips), path (middle-truncated), +N −N (inspector.rs; `--scene inspector`). The reference app's square badges (green plus, blue dot) become file glyphs, by the no-square-placeholder and no-blue rules (design §4.5, §18). Missing: renamed files' old name, start-ellipsis, sticky header, copy button, clicking the path to open the file. Measured: 32-tall file rows; 13/20 mono lines with one line-number column, 4px change bars. mikage uses two line-number columns in stacked view and 3px bars.
-- `missing` **Copy file path** (common). no copy button on file headers.
-- `missing` **File header context menu** (common). no context menu.
-- `missing` **Changed-files tree** (common). no tree (design plans `FileTree`, etc/design/README.md).
+- `partial` **File header** (core). 32-tall row: chevron, a status glyph (`change-PATH/status`: file-plus in `diff.add` for added, file-minus in `diff.del` for deleted, file-diff in `ink.secondary` otherwise, with `Added`/`Deleted`/`Modified` tooltips), path (middle-truncated), +N −N (inspector.rs; `--scene inspector`). The reference app's square badges (green plus, blue dot) become file glyphs, by the no-square-placeholder and no-blue rules (design §4.5, §18). Missing: renamed files' old name, start-ellipsis, sticky header. Measured: 32-tall file rows; 13/20 mono lines with one line-number column, 4px change bars. mikage uses two line-number columns in stacked view and 3px bars.
+- `done` **Copy file path** (common). `change-PATH/copy` on each file header: "Copy path", then "Copied"; copies the worktree-relative path (inspector.rs; test `view.rs::diff_tools`). No error toast.
+- `partial` **File header context menu** (common). Right-clicking a file header: "Open in EDITOR" (the preferred editor, when there is one), "Reveal in Finder", "Copy path" (absolute), "Copy relative path" (inspector.rs; test `view.rs::diff_tools`). Missing: "Open" in the default app, the "Open with" submenu, error toasts.
+- `partial` **Changed-files tree** (common). `inspector-tree` ("Show file tree" / "Hide file tree", kept as `file-tree`, off by default) shows a pane at the right: "Files", count, "Collapse all folders" / "Expand all folders", folders first, and a press that expands and scrolls to the file (rune-kit `Tree` over `FileTree`; `--scene file-tree`). Status letters become the header's file glyphs (design §4.5, §18). Missing: the resize handle; the pane is 40% of the panel between 160 and 280.
 - `partial` **Context expansion** (common). "N unmodified lines" fold rows (`FoldRow::LineInfo`, inspector.rs) open only the context inside the fetched patch; the DiffView `on_fetch_text` hook (rune-kit `diff/view/chrome.rs`) is not wired, so lines outside the patch cannot be loaded.
 - `done` **Intra-line (word) emphasis** (common). word washes from `DiffLook::added/removed(.., word(..))` (inspector.rs); visible in `--scene inspector`.
 - `done` **Syntax highlighting and theming** (core). `syntax_theme(*theme.syntax)` follows the active theme (inspector.rs). No "Blue & orange" diff colour setting.
@@ -879,7 +879,7 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `partial` **Line review comments** (core). A plus on hover, click, drag and Shift-click in the gutter, an inline box, and cards under the lines, in every scope, stacked and split (inspector.rs, component/comment.rs; flow `app.review-comment`). Missing: `Quote` and dictation.
 - `partial` **Review comment payload** (core). Path, lines, the quoted diff and the comment go into the prompt as Markdown (mikage-prompts `review-comment.txt`; flow `app.review-comment`). Missing: the scope's name, limits on the comment and the quote, and a card in the sent message.
 - `missing` **Scroll restore and reveal** (common). no per-scope scroll memory or file/line reveal.
-- `missing` **Find in diff** (niche). no find.
+- `done` **Find in diff** (niche). ⌘F inside the diff panel searches the shown files, Enter and ⇧Enter move between matches, and the current match's file unfolds (flow `app.find`). Space and ⇧Space do not page.
 - `partial` **Diffs settings page** (core). layout, wrap and whitespace persist from the toolbar (preferences.rs; flow `app.settings`) but Settings has only General and Appearance (crates/mikage-ui/src/pane.rs). Missing: Diffs page, default file state, diff colours, proactive panels switch.
 - `done` **Not present: stage/unstage/revert** (niche). mikage has no per-file or per-hunk stage/revert either; commit lives in `details-commit` (flow `worktree.commit`).
 
