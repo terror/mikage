@@ -578,9 +578,29 @@ fn markdown(
 
   let prefix = key.clone();
 
+  let root = s
+    .thread()
+    .and_then(|thread| s.model.threads().get(&thread))
+    .map(|thread| thread.worktree.clone());
+
   Markdown::new(source)
     .key(key)
     .style(style)
+    .images(s.thumbnails.inline(root.clone()))
+    .image_frame(move |image, frame| {
+      let Some(picture) = Thumbnails::picture(root.as_deref(), frame.src)
+      else {
+        return image;
+      };
+
+      image.on_press(move |s: &mut State| {
+        s.modal = Some(Modal::Viewer(Viewer {
+          images: vec![picture.clone()],
+          index: 0,
+        }));
+      })
+    })
+    .missing_image(MissingImage::AltText)
     .link_style(move |url| {
       local(url).map(|_| {
         (

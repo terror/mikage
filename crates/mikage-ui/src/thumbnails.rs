@@ -2,9 +2,10 @@ use super::*;
 
 #[derive(Default)]
 pub(crate) struct Thumbnails {
-  cache: Option<ImageCache>,
+  cache: Option<Rc<ImageCache>>,
   full: RefCell<Option<(Attachment, Image)>>,
   images: RefCell<BTreeMap<Attachment, Image>>,
+  inline: Rc<RefCell<BTreeMap<Attachment, Image>>>,
 }
 
 impl Thumbnails {
@@ -52,15 +53,83 @@ impl Thumbnails {
     image.error().is_none().then_some(image)
   }
 
+  pub(crate) fn inline(
+    &self,
+    root: Option<Utf8PathBuf>,
+  ) -> impl Fn(&str) -> Option<Image> + 'static {
+    let cache = self.cache.clone();
+
+    let inline = self.inline.clone();
+
+    move |source| {
+      let cache = cache.as_ref()?;
+
+      let picture = Self::picture(root.as_deref(), source)?;
+
+      Some(
+        inline
+          .borrow_mut()
+          .entry(picture)
+          .or_insert_with_key(|picture| {
+            cache.file(picture.path(), transcript::COLUMN, Self::SCALE)
+          })
+          .clone(),
+      )
+    }
+  }
+
   pub(crate) fn new(waker: Waker) -> Self {
     Self {
-      cache: Some(ImageCache::new(waker)),
+      cache: Some(Rc::new(ImageCache::new(waker))),
       full: RefCell::default(),
       images: RefCell::default(),
+      inline: Rc::default(),
     }
+  }
+
+  pub(crate) fn picture(
+    root: Option<&Utf8Path>,
+    source: &str,
+  ) -> Option<Attachment> {
+    let path = Utf8Path::new(transcript::local(source)?);
+
+    let path = if path.is_absolute() {
+      path.to_owned()
+    } else {
+      root?.join(path)
+    };
+
+    path
+      .as_str()
+      .parse::<Attachment>()
+      .ok()
+      .filter(|picture| picture.image().is_some())
   }
 
   pub(crate) fn release(&self) {
     self.full.take();
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn picture() {
+    #[track_caller]
+    fn case(root: Option<&str>, source: &str, expected: Option<&str>) {
+      assert_eq!(
+        Thumbnails::picture(root.map(Utf8Path::new), source),
+        expected.map(|path| path.parse::<Attachment>().unwrap()),
+      );
+    }
+
+    case(None, "/foo/bar.png", Some("/foo/bar.png"));
+    case(None, "file:///foo/bar.png", Some("/foo/bar.png"));
+    case(Some("/foo"), "bar.png", Some("/foo/bar.png"));
+    case(None, "bar.png", None);
+    case(Some("/foo"), "bar.txt", None);
+    case(Some("/foo"), "https://foo/bar.png", None);
   }
 }

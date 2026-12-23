@@ -207,6 +207,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("readme", |s| detached(s, readme)),
   ("receipts", |s| detached(s, receipts)),
   ("remove-confirm", |s| detached(s, remove_confirm)),
+  ("reply-image", |s| detached(s, reply_image)),
   ("review", |s| detached(s, review)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
@@ -1626,6 +1627,28 @@ pub(crate) fn remove_confirm(s: &mut State) {
   demo(s);
   s.dialog = named(s, "site")
     .map(|project| Dialog::Confirm(Confirm::RemoveProject(project)));
+}
+
+pub(crate) fn reply_image(s: &mut State) {
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let (thread, session) =
+    thread(s, ThreadId::generate(), project, "Draw the app icon", None);
+
+  Turn::new(session, "Draw the app icon and show it to me.", MINUTE)
+    .completed(
+      20 * SECOND,
+      vec![message(concat!(
+        "Here is the icon at 512 pixels:\n\n![The app icon](<",
+        env!("CARGO_MANIFEST_DIR"),
+        "/assets/icon.png>)\n\nIt keeps the ghost centred on a dark square.",
+      ))],
+    )
+    .play(s, unix_ms());
+
+  s.select(Selection::Thread(thread));
 }
 
 pub(crate) fn review(s: &mut State) {
