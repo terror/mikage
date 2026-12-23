@@ -4123,7 +4123,9 @@ impl State {
       | Command::Rewind { .. }
       | Command::RunAutomation { .. }
       | Command::MarkUnread { .. }
+      | Command::MoveRun { .. }
       | Command::SignIn { .. }
+      | Command::SteerRun { .. }
       | Command::UpdateAutomation { .. }
       | Command::ViewThread { .. } => self.error = Some(error),
     }
@@ -5131,6 +5133,32 @@ impl State {
 
       Backend { outbox }.start();
     }
+  }
+
+  pub(crate) fn shift(&self, run: RunId, down: bool) -> Option<Command> {
+    let thread = self.model.runs().get(&run)?.thread;
+
+    let queued = self.queued(thread);
+
+    let index = queued.iter().position(|(id, _)| *id == run)?;
+
+    let steer = queued[index].1.steer;
+
+    let peer = |index: usize| {
+      queued
+        .get(index)
+        .filter(|(_, run)| run.steer == steer)
+        .map(|(id, _)| *id)
+    };
+
+    let before = if down {
+      peer(index + 1)?;
+      peer(index + 2)
+    } else {
+      Some(peer(index.checked_sub(1)?)?)
+    };
+
+    Some(Command::MoveRun { before, run })
   }
 
   fn show(&mut self, selection: Selection) {

@@ -204,6 +204,7 @@ impl Gate {
       | Command::Harnesses
       | Command::Machine
       | Command::MarkUnread { .. }
+      | Command::MoveRun { .. }
       | Command::OpenAutomation { .. }
       | Command::OpenScratch
       | Command::PinThread { .. }
@@ -222,6 +223,7 @@ impl Gate {
       | Command::Send { .. }
       | Command::SignIn { .. }
       | Command::StartSideChat { .. }
+      | Command::SteerRun { .. }
       | Command::Stop { .. }
       | Command::SwitchBranch { .. }
       | Command::ViewThread { .. } => return tool_error::PersonOnly.fail(),

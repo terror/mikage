@@ -168,6 +168,10 @@ pub enum Event {
     #[serde(default, skip_serializing_if = "Transcript::is_empty")]
     transcript: Transcript,
   },
+  RunMoved {
+    before: Option<RunId>,
+    id: RunId,
+  },
   RunQueued {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Attachment>,
@@ -184,6 +188,9 @@ pub enum Event {
     id: RunId,
     prompt: String,
     session: SessionId,
+  },
+  RunSteered {
+    id: RunId,
   },
   ScratchCreated {
     id: ProjectId,

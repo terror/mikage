@@ -1372,6 +1372,78 @@ fn since() {
 }
 
 #[test]
+fn reorder() {
+  let history = History::default().thread("foo").session().runs("foo");
+
+  let thread = history.thread;
+
+  let history = history.queues("foo");
+
+  let first = history.run;
+
+  let history = history.queues("bar");
+
+  let second = history.run;
+
+  let history = history.queues("baz");
+
+  let third = history.run;
+
+  let history = history.steers("qux");
+
+  let steer = history.run;
+
+  let history = history.freshens("quux");
+
+  let fresh = history.run;
+
+  let queue = |history: &History| {
+    history
+      .state()
+      .queue(thread)
+      .into_iter()
+      .map(|(id, _)| id)
+      .collect::<Vec<RunId>>()
+  };
+
+  let moved = |id, before| move |_: &History| Event::RunMoved { before, id };
+
+  let steered = |id| move |_: &History| Event::RunSteered { id };
+
+  let history = history.event(moved(third, Some(first)));
+
+  assert_eq!(queue(&history), [steer, third, first, second, fresh]);
+
+  let history = history.event(moved(third, None));
+
+  assert_eq!(queue(&history), [steer, first, second, fresh, third]);
+
+  let history = history.event(steered(second));
+
+  assert_eq!(queue(&history), [steer, second, first, fresh, third]);
+
+  assert!(history.state().runs()[&second].steer);
+
+  history
+    .rejects(
+      moved(first, Some(first)),
+      &format!("run `{first}` cannot move before run `{first}`"),
+    )
+    .rejects(
+      moved(first, Some(steer)),
+      &format!("run `{first}` cannot move before run `{steer}`"),
+    )
+    .rejects(
+      steered(fresh),
+      &format!("run `{fresh}` starts a new session"),
+    )
+    .rejects(
+      steered(second),
+      &format!("run `{second}` is already a steer"),
+    );
+}
+
+#[test]
 fn steer() {
   let history = History::default().thread("foo").session().runs("foo");
 

@@ -1972,7 +1972,9 @@ Behaviour: a run sent while another run of the same thread is queued or running
 stays `queued` until the runs ahead of it end, then starts in the same session,
 or in a new one if it is fresh (`run.fresh`).
 Queued runs start in the order `State::queue` gives: steers first
-(`run.steer`), then the rest, each group oldest first. Each queued run's
+(`run.steer`), then the rest, each group oldest first unless a run was moved
+(`run.move`) or sent now (`run.steer`); the runs that were not moved keep
+their order. Each queued run's
 `StartTurn` effect waits until no run of the thread is running, then starts
 the thread's next queued run, so one queued later can start first. A thread's
 runs are kept in the order they ran, the queued ones last. Threads run in
@@ -2015,6 +2017,34 @@ Coverage:
   holds)
 - `crates/mikage-protocol/src/state/tests.rs::steer` (keeps its place)
 - `crates/mikage-protocol/src/state/tests.rs::errors`
+
+**`run.move`** Move a queued run within its thread's queue.
+
+Behaviour:
+
+- `move-run {run, before}` puts a queued run just ahead of the queued run
+  BEFORE, or last when `before` is null (`run-moved`), and answers `done`.
+  Only that run changes place; the thread still runs one run at a time, in
+  the order `State::queue` gives (`run.queue`).
+- Steers stay ahead of the runs queued without one, so RUN and BEFORE must be
+  queued the same way.
+- Fails with ``run `ID` not found``, ``run `ID` is not queued`` (either run),
+  ``run `ID` cannot move before run `OTHER` `` (itself, a run of another
+  thread, or across the steers), or ``run `ID` is steering the running run``
+  for a steer the agent may already hold (`run.steer`).
+- Only a person can move a queued run: the gate refuses the command to tools.
+
+Verify: `app.composer.queue`; `t show --json` lists the queued runs in the new
+order, and they run in it.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::reorder` (the moved run
+  starts first)
+- `crates/mikage-protocol/src/state/tests.rs::reorder` (ahead of a run, last,
+  and the moves it rejects)
+- `crates/mikage-orchestration/src/interleavings.rs::interleavings` (moves
+  among generated sends, steers and stops)
 
 **`run.fresh`** Start a new session that knows nothing of the earlier messages.
 
@@ -2083,6 +2113,15 @@ Behaviour:
   has no way to add to a running turn, so steering is cancel and resend.
 - Once the prompt is queued the command succeeds, even if the running run ends
   before it can be steered or cancelled.
+- `steer-run {run}` makes a run that is already queued a steer
+  (`run-steered`) and answers `done`: the app's `Send now`
+  (`app.composer.queue`). The run takes its place after the steers queued
+  before it, ahead of the rest, and then steers the running run as above. With
+  no running run and a paused queue, the queue resumes (`run.resume`) and the
+  run starts next. Fails with ``run `ID` not found``, ``run `ID` is not
+  queued``, ``run `ID` starts a new session`` for a fresh run (`run.fresh`)
+  or ``run `ID` is already a steer``. Only a person can send it: the gate
+  refuses the command to tools.
 
 Verify: `t send $THREAD wait`, `t send $THREAD bar`, then `t send --steer
 $THREAD wait`; `t show --json` lists the first run cancelled, the steered run
@@ -2090,10 +2129,14 @@ running and `bar` still queued.
 
 Coverage:
 
+- `crates/mikage-orchestration/src/orchestrator.rs::reorder` (`steer-run`:
+  cancel and resend, ahead of the queued runs; a paused queue resumes)
+- `crates/mikage-protocol/src/state/tests.rs::reorder` (`run-steered`: after
+  the earlier steers; fresh and already steering rejected)
 - `crates/mikage-orchestration/src/orchestrator.rs::queue` (cancel and resend,
   ahead of a queued run)
 - `crates/mikage-orchestration/src/orchestrator.rs::steer` (Pi steers natively,
-  against the fake Pi)
+  against the fake Pi, a new prompt and a queued run sent now)
 - `crates/mikage-orchestration/src/orchestrator.rs::message`
 - `crates/mikage-protocol/src/state/tests.rs::steer` (queue order)
 - `crates/mikage-provider-pi/src/pi.rs::conformance`
@@ -5384,10 +5427,21 @@ Behaviour:
 - A steer goes into the transcript at once (`app.transcript`). While the queue
   is paused, one the agent has not read is listed with the queued runs.
 - The thread's queued runs are listed above the composer in the order they
-  will run (`run.queue`; `queued`, rows `queued-RUN`): a hollow ring, `Queued`
-  (`Queued · New session` for a fresh one) and the prompt's first line, or its
-  attachments' names when it has no text. `queued-RUN/remove` cancels that run
-  (`run.cancel`).
+  will run (`run.queue`; `queued`). The list starts with `queued-count`,
+  `3 queued`, and shows the first 3 rows; with more, `queued-more` reads
+  `Show more` and shows them all (scrolling past 8), then `Show fewer`. A row
+  (`queued-RUN`) is a hollow ring, `New session` for a fresh run, and the
+  prompt's first line, or its attachments' names when it has no text.
+  `queued-RUN/remove` cancels that run (`run.cancel`).
+- `queued-RUN/now`, `Send now`, sends that message at once (`steer-run`,
+  `run.steer`): into the running turn (`Send into the current turn`), where
+  it moves to the transcript like any steer, or, with the queue paused, as the
+  next turn (`Start a turn with this message`). A fresh run and a steer have
+  no `Send now`.
+- With two or more queued, hovering a row shows `queued-RUN/up` and
+  `queued-RUN/down` (`Move up`, `Move down`), which swap it with its
+  neighbour (`move-run`, `run.move`); the one that cannot move is disabled.
+  The row being edited has neither these nor `Send now`.
 - `queued-RUN/edit`, or ⌥↑ in `composer` for the last one listed, loads that
   run's prompt and attachments into the composer. The card starts with `editing`,
   `Editing in the composer` and `editing-cancel`, and `send` is a check labelled
@@ -5400,24 +5454,29 @@ Behaviour:
   update the server rejects reads `Message not sent: REASON` and goes back to
   editing, or into the draft if the run is no longer queued. An edit is not kept
   across a relaunch.
-- When the queue is paused (`run.resume`), the list starts with `paused`:
-  `Paused · N queued` and `resume`, which resumes it. Sending a prompt also
-  resumes it.
+- When the queue is paused (`run.resume`), the list starts with `paused` in
+  place of `queued-count`: `Paused · N queued` and `resume`, which resumes
+  it. Sending a prompt also resumes it.
 - The browser demo queues the same way: a queued run starts when the one
   before it ends, and a stop pauses the queue.
 
-Verify: `--scene queued`, `--scene paused`; or UI script: send `wait`, type
-`foo`, Enter, read `queued`, press ⌥↑, type `bar`, Enter; `t show` lists the run
-as `foobar`. Tap `queued-RUN/remove`; `t show` lists it `[Cancelled]`.
+Verify: `--scene queued`, `--scene queued-many`, `--scene paused`; or UI
+script: send `wait`, type `foo`, Enter, read `queued`, press ⌥↑, type `bar`,
+Enter; `t show` lists the run as `foobar`. Tap `queued-RUN/remove`; `t show`
+lists it `[Cancelled]`. Queue `foo` and `bar`, tap `queued-RUN/up` on `bar`,
+then `queued-RUN/now` on `foo`: `t show` lists `wait` cancelled, then `foo`,
+then `bar`.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::submit`
-- `crates/mikage-ui/src/view.rs::queue` (`remove` and `resume`)
+- `crates/mikage-ui/src/view.rs::queue` (`remove`, `resume`, `now`, `up` and
+  `down`)
+- `crates/mikage-ui/src/view.rs::queue_folds` (the count, `Show more`)
 - `crates/mikage-ui/src/view.rs::edit_queued` (⌥↑, the pencil, cancel, update, a
   rejected update, and a run removed during the edit)
-- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo edits a queued
-  run)
+- `crates/mikage-ui/src/demo/stage.rs::script` (the browser demo edits, moves
+  and sends now a queued run)
 - `crates/mikage-ui/src/view.rs::send_key` (steer and queue with each send
   key and setting)
 - `crates/mikage-ui/src/view.rs::steer` (a steer is in the transcript, or in the

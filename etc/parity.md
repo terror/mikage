@@ -32,18 +32,18 @@ Summary
 | [Navigation](#navigation) | 19 | 37 | 19 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
-| [Providers](#providers) | 12 | 51 | 19 | 4 | 1 | 87 |
+| [Providers](#providers) | 13 | 50 | 19 | 4 | 1 | 87 |
 | [Git](#git) | 18 | 55 | 126 | 1 | 4 | 204 |
 | [Panels](#panels) | 36 | 60 | 99 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 146 | 320 | 433 | 26 | 35 | 960 |
+| **Total** | 147 | 319 | 433 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 76 | 198 | 104 | 9 | 3 | 390 |
+| core | 77 | 197 | 104 | 9 | 3 | 390 |
 | common | 55 | 113 | 209 | 9 | 10 | 396 |
 | niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
@@ -257,7 +257,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `done` **Stop** (core). Escape (picker closed, composer empty, not in a terminal), `stop` and the stop state of `send` cancel the run; "Stopping…" for up to 10 s; the transcript footer reads "Stopped" (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/state.rs; flows `app.stop`, `run.cancel`).
 - `done` **Follow-up behavior: steer vs queue** (core). While a run is running, the send key steers (`run.steer`) or queues (`run.queue`) as the setting says, Steer by default; the alternate key does the opposite for one message. Steers go natively on Pi, by interrupt-and-restart on ACP, and run ahead of queued prompts (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/follow_up.rs; flow `app.composer.queue`). The alternate key follows the send shortcut: ⌘Enter, or ⇧⌘Enter when ⌘Enter sends (crates/mikage-ui/src/send_key.rs; test crates/mikage-ui/src/view.rs `send_key`).
 - `missing` **Send variants** (common). ⌘Enter in the composer only answers approvals (Allow always, when not typing, crates/mikage-ui/src/view.rs).
-- `partial` **Queued messages panel** (core). Queued runs already render in the transcript with a "Queued" note (crates/mikage-ui/src/component/transcript.rs) and a queued run can be cancelled over the CLI (flow `run.cancel`). Rows above the composer have Edit and Remove (`app.composer.queue`). Missing: the "{n} queued" count, Send now, Show more, Ctrl+Enter and ⇧⌘Enter.
+- `partial` **Queued messages panel** (core). Queued runs already render in the transcript with a "Queued" note (crates/mikage-ui/src/component/transcript.rs) and a queued run can be cancelled over the CLI (flow `run.cancel`). The control above the composer starts with `N queued`, shows the first 3 rows then `Show more`/`Show fewer`, and each row has `Send now`, Move up and Move down on hover, Edit and Remove (`app.composer.queue`). Missing: Ctrl+Enter and ⇧⌘Enter, and the source label on messages queued by automations or agents.
 - `done` **Edit a queued message** (common). ⌥↑ in the composer or the pencil on a queued row loads the message into the composer under "Editing in the composer" with Cancel; the send button becomes "Update queued message" and rewrites the run in place (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/component/composer.rs; flows `run.edit`, `app.composer.queue`).
 - `done` **Paused queue and resume** (common). A user stop pauses the thread's queue (`queue-paused`); the queued list above the composer starts with "Paused · N queued" and Resume, and sending a prompt also resumes. A paused queue stays paused across a restart (crates/mikage-ui/src/component/composer.rs; flows `run.resume`, `app.composer.queue`, `server.recover`).
 - `missing` **Compact before send** (niche). No compaction control (a harness's own `/compact` passes through as text).
@@ -497,7 +497,7 @@ Harnesses, their settings and sign-in, models, sessions, turns, recovery, compac
 
 - `done` **Send and stream** (core). `run.send`, `run.stream`, `app.composer.submit`, `app.transcript` (working timer, thoughts, streamed text, send turns into stop, `app.stop`). Replies offer copy, reply, fork and time.
 - `partial` **Steer while running** (core). ⌘Enter in the composer (`app.composer.queue`), `t send --steer` and `send_message` with `delivery: interrupt` steer the running run (`run.steer`), and the steered prompt runs next, ahead of queued ones. Pi steers natively: the prompt goes into the running turn and the steered run takes over when the agent reads it. ACP agents, which cannot, restart: the running run is cancelled and the prompt sent (`orchestrator.rs`, chosen by the session's `Steer` capability). A steer shows in the transcript as soon as it is sent, with "Waiting for the agent" until it is read. Missing: the "Steer" tag, the curved-arrow send icon, and backgrounding long shells or subagents.
-- `partial` **Queue while running** (core). The server queues a run sent while another runs (`run.queue`, `orchestrator.rs`), the CLI can do it (`t send`), and queued runs can be cancelled (`run.cancel`) and show a note (`app.transcript`). The app lists queued runs above the composer, where they can be edited or removed (`app.composer.queue`). Missing: reorder and send-now.
+- `done` **Queue while running** (core). The server queues a run sent while another runs (`run.queue`, `orchestrator.rs`), the CLI can do it (`t send`), and queued runs can be cancelled (`run.cancel`) and show a note (`app.transcript`). The app lists queued runs above the composer, where they can be edited, removed, moved up or down (`move-run`, `run.move`) and sent now (`steer-run`, `run.steer`; `app.composer.queue`).
 - `done` **Stop and resume** (core). Stop by Escape or the stop button (`app.stop`, `run.cancel`), footer `Stopped` (`app.transcript`). A stop pauses the runs queued behind it until Resume or the next send (`run.resume`, `app.composer.queue`).
 - `done` **Force stop** (common). A stop the harness ignores for 10 s turns the run's working header into "Not responding to stop" with Force stop, which ends the session (`end-session`): the turn fails with `session ended` and the queue stays paused (`app.stop`, `harness.session-end`, `run.resume`; the fake agent's `stuck` prompt).
 - `partial` **Retry a failed run** (common). `app.retry` resends the prompt and attachments of a failed or stopped run (`crates/mikage-ui/src/state.rs`, ⌘R for failed runs, `run-ID/retry`). No attempt reasons, failure classes or reset times: `RunState::Failed { message }` only (`crates/mikage-protocol/src/run_state.rs`).
@@ -1224,7 +1224,7 @@ The server process, transport, CLI, storage, access control, remote access, desk
 
 - `done` **WebSocket RPC at /ws** (core). One WebSocket per client authenticated by `Authorization: Bearer` on the upgrade (`server.auth`, crates/mikage-server/src/peer.rs), carrying commands, subscribe and shutdown (`server.commands`, `server.subscribe`). No cookie or ticket flow because there are no browser clients; per-method scopes are tracked under Authorization scopes.
 - `partial` **Every RPC method** (core). 21 command types plus `subscribe` and `shutdown` (`server.commands`) against 281 methods. Present in kind: orchestration dispatch, diff, files, branches, harnesses. Absent namespaces: server/config, auth and access, projects fs read/write/search, vcs/git, provider install/auth, terminal (mikage runs terminals in the app, crates/mikage-ui/src/pty.rs), preview, device, PRs, issues.
-- `partial` **Orchestration commands** (core). Receipted commands exist (`server.receipts`, Invariant 1): create/close/rename/pin/view/archive/snooze/delete/fork thread, send/prompt/cancel, resolve, configure, delegate, message, commit, rewind, open-project, start/end-session. Missing: mark-unread, pin reorder, tags/groups, provider switch, queue resume, PR/issue link and watch, force-stop, workspace move.
+- `partial` **Orchestration commands** (core). Receipted commands exist (`server.receipts`, Invariant 1): create/close/rename/pin/view/archive/snooze/delete/fork thread, send/prompt/cancel, edit/move/steer a queued run, resolve, configure, delegate, message, commit, rewind, open-project, start/end-session. Missing: mark-unread, pin reorder, tags/groups, provider switch, queue resume, PR/issue link and watch, force-stop, workspace move.
 - `partial` **HTTP routes** (core). The WS listener answers only the upgrade; MCP has its own loopback port with `/mcp` (`mcp.listener`, crates/mikage-mcp/src/listener.rs). Most reference routes serve its web app, OAuth, Connect, guests and voice; the ones mikage needs are a pre-auth environment descriptor, a pairing exchange and (later) attachment upload.
 - `missing` **Environment descriptor** (common). Identity is only the `hello` (build, pid, version) sent after a successful bearer handshake (peer.rs, `server.auth`); no stable environment id or name.
 - `different` **Static web app and dev proxy** (common). AGENTS.md: mikage is a native control plane whose server "serves the desktop app and CLI over a WebSocket"; the browser build runs only against the demo `Remote` (AGENTS.md, `crates/mikage-web`).

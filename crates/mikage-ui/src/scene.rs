@@ -219,6 +219,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("question-answered", |s| detached(s, question_answered)),
   ("question-input", |s| detached(s, question_input)),
   ("queued", |s| detached(s, queued)),
+  ("queued-many", |s| detached(s, queued_many)),
   ("reading", |s| detached(s, reading)),
   ("readme", |s| detached(s, readme)),
   ("receipts", |s| detached(s, receipts)),
@@ -1923,6 +1924,33 @@ pub(crate) fn queued(s: &mut State) {
   s.select(Selection::Thread(demo.bench));
 
   s.composed_mut().text = TextEdit::new("Skip the warmup pass.");
+}
+
+pub(crate) fn queued_many(s: &mut State) {
+  queued(s);
+
+  let thread = s.thread().unwrap();
+
+  for (index, prompt) in
+    ["Check the numbers on a cold cache.", "Open a pull request."]
+      .into_iter()
+      .enumerate()
+  {
+    apply(
+      s,
+      &Event::RunQueued {
+        attachments: Vec::new(),
+        fresh: false,
+        id: id_at(unix_ms() - MINUTE / 2 + i64::try_from(index).unwrap()),
+        origin: Origin::User,
+        prompt: prompt.into(),
+        steer: false,
+        thread,
+      },
+    );
+  }
+
+  s.composed_mut().text = TextEdit::default();
 }
 
 pub(crate) fn reading(s: &mut State) {

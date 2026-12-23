@@ -4,9 +4,13 @@ const ATTACHED: f32 = 110.0;
 
 const DESCRIBE: &str = "Describe what should run and when…";
 
+const FEW: usize = 3;
+
+const LONG: usize = 8;
+
 const PLACEHOLDER: &str = "Ask anything. @ files, / commands";
 
-const QUEUE: f32 = 104.0;
+const QUEUE: f32 = 254.0;
 
 const SHELF: usize = 4;
 
@@ -852,36 +856,111 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
     return None;
   }
 
-  let paused = s.paused(thread).then(|| {
-    row()
-      .key("paused")
-      .w_full()
-      .h(28.0)
-      .pl(space::SPACE_2)
-      .gap(space::SPACE_2)
-      .center_y()
-      .child(icon(&glyph::PAUSE, 14.0).color(p.ink_tertiary))
-      .child(
-        text(format!("Paused · {} queued", queued.len()))
-          .font(typography::UI)
-          .color(p.ink_secondary)
-          .grow(1.0),
-      )
-      .child(
-        Button::new("resume", "Resume")
-          .size(ButtonSize::Sm)
-          .variant(ButtonVariant::Outline)
-          .build(theme)
-          .on_press(move |s: &mut State| {
-            s.run(Command::Resume { thread });
-          }),
-      )
-  });
-
   let count = queued.len();
 
-  let rows = queued.into_iter().map(|(run, data)| {
+  let paused = s.paused(thread);
+
+  let fold = format!("queued-{thread}");
+
+  let whole = s.expanded.contains(&fold);
+
+  let editing = s.edited(thread);
+
+  let toggle = (count > FEW).then(|| {
+    Button::new(
+      "queued-more",
+      if whole { "Show fewer" } else { "Show more" },
+    )
+    .size(ButtonSize::Sm)
+    .variant(ButtonVariant::Quiet)
+    .build(theme)
+    .on_press(move |s: &mut State| s.toggle(&fold))
+  });
+
+  let resume = paused.then(|| {
+    Button::new("resume", "Resume")
+      .size(ButtonSize::Sm)
+      .variant(ButtonVariant::Outline)
+      .build(theme)
+      .on_press(move |s: &mut State| {
+        s.run(Command::Resume { thread });
+      })
+  });
+
+  let header = row()
+    .key(if paused { "paused" } else { "queued-count" })
+    .w_full()
+    .h(28.0)
+    .pl(space::SPACE_2)
+    .gap(space::SPACE_2)
+    .center_y()
+    .children(paused.then(|| icon(&glyph::PAUSE, 14.0).color(p.ink_tertiary)))
+    .child(
+      text(if paused {
+        format!("Paused · {count} queued")
+      } else {
+        format!("{count} queued")
+      })
+      .font(if paused {
+        typography::UI
+      } else {
+        typography::CAPTION
+      })
+      .color(p.ink_secondary)
+      .grow(1.0),
+    )
+    .children(toggle)
+    .children(resume);
+
+  let shown = if whole { count } else { FEW };
+
+  let rows = queued.into_iter().take(shown).map(|(run, data)| {
     let message = data.message();
+
+    let free = editing != Some(run);
+
+    let now = (free && !data.fresh && !data.steer).then(|| {
+      Button::new(format!("queued-{run}/now"), "Send now")
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Quiet)
+        .build(theme)
+        .help(if paused {
+          "Start a turn with this message"
+        } else {
+          "Send into the current turn"
+        })
+        .on_press(move |s: &mut State| {
+          s.run(Command::SteerRun { run });
+        })
+    });
+
+    let moves = [
+      (false, "up", &glyph::CHEVRON_UP, "Move up"),
+      (true, "down", &glyph::CHEVRON_DOWN, "Move down"),
+    ]
+    .into_iter()
+    .filter(|_| free && count > 1)
+    .map(|(down, name, glyph, help)| {
+      let button = icon_button::tinted(
+        theme,
+        format!("queued-{run}/{name}"),
+        (glyph, 12.0, p.ink_secondary),
+        24.0,
+        help,
+      );
+
+      match s.shift(run, down) {
+        Some(command) => {
+          button
+            .group_opacity(0.0, 1.0)
+            .on_press(move |s: &mut State| {
+              s.run(command.clone());
+            })
+        }
+        None => button.group_opacity(0.0, 0.4).disabled(true),
+      }
+    })
+    .collect::<Vec<El>>();
 
     row()
       .key(format!("queued-{run}"))
@@ -890,6 +969,7 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       .pl(space::SPACE_2)
       .gap(space::SPACE_2)
       .center_y()
+      .hover_group()
       .child(
         canvas(Shape::new().view_box(14.0, 14.0).stroke_svg(
           &status_glyph::circle(7.0, 7.0, 4.5),
@@ -899,15 +979,11 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
         ))
         .size(14.0, 14.0),
       )
-      .child(
-        text(if data.fresh {
-          "Queued · New session"
-        } else {
-          "Queued"
-        })
-        .font(typography::CAPTION)
-        .color(p.ink_secondary),
-      )
+      .children(data.fresh.then(|| {
+        text("New session")
+          .font(typography::CAPTION)
+          .color(p.ink_secondary)
+      }))
       .child(
         text(line::flatten(&message))
           .font(typography::UI)
@@ -918,6 +994,8 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
           .min_w(0.0)
           .help(message),
       )
+      .children(now)
+      .child(row().children(moves))
       .child(
         icon_button::tinted(
           theme,
@@ -951,7 +1029,7 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
     .gap(space::SPACE_0_5)
     .children(rows);
 
-  let rows = if count > SHELF {
+  let rows = if shown > LONG {
     rows
       .h(QUEUE)
       .scroll(ScrollSpec::default())
@@ -967,7 +1045,7 @@ pub(crate) fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
       .px(space::SPACE_3)
       .mb(space::SPACE_2)
       .gap(space::SPACE_0_5)
-      .children(paused)
+      .child(header)
       .child(rows),
   )
 }
