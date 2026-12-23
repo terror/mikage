@@ -79,12 +79,20 @@ fn chord(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
   }
 
   if let Some(action) = action {
-    return action.perform(s.thread(), s, tx);
+    let focused = (action == Action::RenameThread)
+      .then(|| sidebar::focused(tx))
+      .flatten();
+
+    return action.perform(focused.or(s.thread()), s, tx);
   }
 
   let mods = event.mods;
 
-  match (chord.key, mods.alt, mods.shift) {
+  let Stroke::Command(key) = chord.key else {
+    return false;
+  };
+
+  match (key, mods.alt, mods.shift) {
     (digit @ '1'..='9', false, false) => s
       .numbered(digit.to_digit(10).unwrap() as usize - 1)
       .is_some_and(|thread| {
@@ -296,11 +304,11 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
   if s.renaming.is_some() {
     match event.key {
       Key::Enter => {
-        s.commit_rename();
+        s.end_rename(true, tx);
         return true;
       }
       Key::Escape => {
-        s.renaming = None;
+        s.end_rename(false, tx);
         return true;
       }
       _ => {}
@@ -345,7 +353,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     return true;
   }
 
-  if matches!(event.key, Key::Command(_)) {
+  if matches!(event.key, Key::Command(_) | Key::Function(_)) {
     return chord(s, event, tx);
   }
 
@@ -2524,7 +2532,7 @@ mod tests {
     let chords =
       |app: &TestApp, action: Action| app.state().keymap.chords(action);
 
-    let mut app = TestApp::scene(scene::keybindings);
+    let mut app = TestApp::sized((1100.0, 900.0), scene::keybindings);
 
     app
       .press("keybinding-key-toggle-sidebar")
@@ -2541,7 +2549,9 @@ mod tests {
       .command('q')
       .says("⌘Q is reserved by the system.")
       .key(Key::Text("a".into()))
-      .says("A shortcut is ⌘ with a letter, digit or symbol.")
+      .says(
+        "A shortcut is ⌘ with a letter, digit or symbol, or a function key.",
+      )
       .command('d')
       .says("Conflicts with Toggle diff panel.");
 
@@ -4016,6 +4026,121 @@ mod tests {
         run: Some(run),
         thread,
       })]);
+  }
+
+  #[test]
+  fn keyboard_navigation() {
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+      s.preferences.details = Visibility::Hidden;
+      s.preferences.grouping = Grouping::Flat;
+    });
+
+    let threads = app.state().row_threads();
+
+    let (first, second, last) =
+      (threads[0], threads[1], threads[threads.len() - 1]);
+
+    let command = Mods {
+      cmd: true,
+      ..Mods::default()
+    };
+
+    let shifted = Mods {
+      shift: true,
+      ..command
+    };
+
+    let hint = format!("thread-{first}/hint");
+
+    let viewed = [second, first, last]
+      .into_iter()
+      .filter_map(|thread| {
+        let run = app.state().model.unread(thread)?;
+
+        Some(Request::Command(Command::ViewThread { run, thread }))
+      })
+      .collect::<Vec<Request>>();
+
+    app
+      .update(|_, tx| tx.focus(format!("thread-{first}"), true))
+      .types(Key::Function(2), Mods::default());
+
+    assert!(app.state().renaming(first, Place::Sidebar).is_some());
+
+    app
+      .types(Key::Text("bar".into()), Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([Request::Command(Command::RenameThread {
+        thread: first,
+        title: "bar".into(),
+      })])
+      .types(Key::Down, Mods::default())
+      .types(Key::Enter, Mods::default());
+
+    assert_eq!(app.state().selection, Selection::Thread(second));
+
+    app
+      .types(Key::Up, Mods::default())
+      .types(Key::Text(" ".into()), Mods::default());
+
+    assert_eq!(app.state().selection, Selection::Thread(first));
+
+    app
+      .types(
+        Key::Function(10),
+        Mods {
+          shift: true,
+          ..Mods::default()
+        },
+      )
+      .pick("rename");
+
+    assert!(app.state().renaming(first, Place::Sidebar).is_some());
+
+    app
+      .key(Key::Escape)
+      .update(|_, tx| tx.blur())
+      .takes(Key::Function(2), Mods::default());
+
+    assert!(app.state().renaming(first, Place::Header).is_some());
+
+    app
+      .key(Key::Escape)
+      .update(|s, _| s.select(Selection::Inbox))
+      .takes(Key::Command('['), command);
+
+    assert_eq!(app.state().selection, Selection::Thread(first));
+
+    app
+      .takes(Key::Command(']'), command)
+      .ignores(Key::Command(']'), command);
+
+    assert_eq!(app.state().selection, Selection::Inbox);
+
+    app.takes(Key::Command('}'), shifted);
+
+    assert_eq!(app.state().selection, Selection::Thread(first));
+
+    app
+      .ignores(Key::Command(']'), command)
+      .takes(Key::Command('{'), shifted);
+
+    assert_eq!(app.state().selection, Selection::Thread(last));
+
+    app
+      .update(|s, tx| s.hold(command, tx))
+      .update(|s, tx| {
+        s.poll(tx.clock() + 0.1, tx);
+      })
+      .absent(&hint)
+      .update(|s, tx| {
+        s.poll(tx.clock() + 0.2, tx);
+      })
+      .shown(&hint)
+      .update(|s, tx| s.hold(shifted, tx))
+      .absent(&hint)
+      .requests(viewed);
   }
 
   #[test]

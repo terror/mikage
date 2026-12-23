@@ -29,7 +29,7 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 17 | 35 | 23 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 17 | 36 | 22 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 51 | 19 | 4 | 1 | 87 |
@@ -37,14 +37,14 @@ Summary
 | [Panels](#panels) | 33 | 54 | 108 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 138 | 310 | 451 | 26 | 35 | 960 |
+| **Total** | 138 | 311 | 450 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 72 | 193 | 113 | 9 | 3 | 390 |
-| common | 51 | 108 | 218 | 9 | 10 | 396 |
+| common | 51 | 109 | 217 | 9 | 10 | 396 |
 | niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
 Navigation
@@ -55,13 +55,13 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 ### Window chrome and layout
 
 - `partial` **Three-column layout** (core). Sidebar, main view and right panel (inspector) exist; the breadcrumb is `project / title` and the title is a button labelled `Thread actions for TITLE` that opens the thread menu (component/header.rs); the three top-right toggles are details, terminal and right panel (header.rs, flows `app.details`, `app.inspector`, `app.terminal`). Missing: the project half of the breadcrumb is plain text, not a project switcher popover (search, pin per row, "Add project"). The hero has a project menu (`hero-project`, component/empty_state.rs) but the thread header does not. Measured at 1280 wide: black page, `#040404` sidebar, 1px border at 8% white; header 52 tall with 20 side padding, a 14px project badge, `project / title` at 14/500 and 28px toggles (radius 8). mikage matches.
-- `partial` **Sidebar header** (core). Sidebar toggle `hide-sidebar` and the logo with "mikage" (component/sidebar.rs), a `search` magnifier button beside the toggle (opens the palette), then the nav rows `new-thread`, `inbox` and `automations` (flows `app.sidebar`). By design (etc/design/README.md §9.2) the reference app's `Search` row, filter and new-thread icons give way to the magnifier and the `New thread` / `Inbox` / `Automations` rows, and there is no add-project button (⌘O, the palette and the hero's project menu add projects). `project-scope` beside the magnifier scopes the list to a project (flows `app.sidebar.scope`). Missing: the brand is not a link home, and there are no back and forward buttons. A dev-build environment pill does not apply. Measured: 28px title-bar buttons and 32-tall nav rows (16 icon, 13px).
+- `partial` **Sidebar header** (core). Sidebar toggle `hide-sidebar` and the logo with "mikage" (component/sidebar.rs), a `search` magnifier button beside the toggle (opens the palette), then the nav rows `new-thread`, `inbox` and `automations` (flows `app.sidebar`). By design (etc/design/README.md §9.2) the reference app's `Search` row, filter and new-thread icons give way to the magnifier and the `New thread` / `Inbox` / `Automations` rows, and there is no add-project button (⌘O, the palette and the hero's project menu add projects). `project-scope` beside the magnifier scopes the list to a project (flows `app.sidebar.scope`). Missing: the brand is not a link home, and there are no back and forward buttons (⌘[ and ⌘] do it, flow `app.keyboard`). A dev-build environment pill does not apply. Measured: 28px title-bar buttons and 32-tall nav rows (16 icon, 13px).
 - `partial` **Sidebar footer** (core). The footer has the `Settings  ⌘,` and `Usage  ⌘U` buttons, a connection indicator (Connected, Connecting…, Offline, Not connected), and, between them, the triage undo notice (`Snoozed,`/`Archived,`/`Unpinned,` then an undo arrow and `⌘Z to undo`) for 5 seconds (sidebar.rs, component/triage.rs; flows `app.connect`, `app.offline`, `app.sidebar.triage`). Missing: an update pill and an MCP-failure warning dot on Settings. Pull requests and Issues have no mikage feature behind them. Host pressure does not apply to a local server. Measured: a 44-tall row (4 top, 8 sides and bottom) of 32px icon buttons, radius 8, 16px `#8b8b8b` icons, 4 apart. mikage matches the settings button and puts a connection dot at the right.
 - `done` **Collapse and resize the sidebar** (core). ⌘B, `hide-sidebar` and `show-sidebar` toggle it (view.rs, header.rs). Dragging `sidebar-resize` resizes from 208 to the window less 640, double-click resets, and a drag below 52 hides it (view.rs, state.rs). Visibility and width persist in `settings.json` (flows `app.sidebar`, `app.settings`). Measured: 256 wide, dragged from 208 to the window less 640 on a 16-wide rail with a 2px line on hover; double-click resets. mikage matches with a 9-wide handle.
 - `partial` **Window title** (common). `Project / Thread` for an open thread, `No project / Thread` outside a project, and the page's name elsewhere (`State::title`; flows `app.title`). Missing: the screen-reader status prefix and its setting.
 - `partial` **Desktop application menu** (common). The menus are generated from the action table (`Action::menu`, crates/mikage-ui/src/menu_bar.rs; flow `app.menu`): `Settings…` (⌘,) in the app menu beside Rune's About, Services, Hide, Hide Others, Show All and Quit; File; Rune's Edit and Window (Minimize ⌘M, Zoom, Close ⌘W, Bring All to Front); View, where AppKit adds its own Enter Full Screen; Thread; Help. Missing: Check for Updates, Paste as Text, Delete, Speech, and Actual Size, Zoom In and Zoom Out. Reload, Developer Tools and Custom Frontend are Electron-only.
 - `missing` **Quit confirmation** (niche). Cmd+Q quits at once through the default menu.
-- `missing` **History navigation** (common). Selection is a single `Selection` value (state.rs). There is no history stack, no ⌘[ or ⌘], and no buttons.
+- `partial` **History navigation** (common). `Go back` (⌘[) and `Go forward` (⌘]) move through the threads and pages that were open (`History`, crates/mikage-ui/src/history.rs: the last 50, with a cursor, forgetting deleted threads and removed projects; flow `app.keyboard`), from the keyboard, the palette and the View menu, and both can be rebound. Missing: the back and forward buttons in the sidebar header.
 - `missing` **Focus cycling between areas** (niche). No F6 handling in view.rs.
 - `missing` **Pop-out thread windows** (niche). The app has one window.
 
@@ -77,10 +77,10 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 - `partial` **Row status labels** (core). The third line shows `Waiting for you`, `Working` (with a live clock in the time slot), `Failed`, `Limited`, `New answer`, `Stopped`, `Offline`, or `New` before the first session (component/status.rs, sidebar.rs; flows `app.sidebar`). Missing: `Setting up` (the worktree state exists, `WorktreeSetup`), a separate `Input` for questions versus approvals, `Unsent draft` (drafts exist, flows `app.composer.draft`, but the row does not show them), `Woke` and `Done`. Hand-off labels do not apply yet.
 - `missing` **Status pill (header and title)** (common). The thread header shows no status (component/header.rs). Design §9.3 specifies a session chip that is not built.
 - `partial` **Unread state** (common). Unread is tracked: `view-thread` is sent on select (flows `thread.view`, `app.unread`), and the row shows `New answer` with a dot. Missing: the title is not bold when unread (sidebar.rs always uses weight 500, although design §9.2 says `ui-strong` when unread), and there is no "Mark unread" command. `ThreadViewed` only moves forward (flows `thread.view`).
-- `partial` **Row keyboard and mouse** (core). Click selects, double-click renames inline with the empty-title error (flows `app.sidebar.rename`), and secondary click opens the row menu (sidebar.rs). Missing: F2 rename, Enter/Space on a focused row, Up/Down between rows, Left/Right on shelves, Shift+F10 or the ContextMenu key. Design §12 also lists ⌥↑/⌥↓ for previous/next thread, which is not bound. Measured: the rename field has radius 4, 4 padding and a 1px ring, with the text selected; an empty title warns `Thread title cannot be empty`. mikage matches except F2.
+- `partial` **Row keyboard and mouse** (core). Click selects, double-click renames inline with the empty-title error (flows `app.sidebar.rename`), and secondary click opens the row menu (sidebar.rs). The list is one Tab stop: Up and Down move a focus ring between rows and headers, Enter or Space opens the row, F2 (`Rename thread`, rebindable) renames it and gives the ring back, and ⇧F10 or the ContextMenu key opens its menu (flow `app.keyboard`, test `view.rs::keyboard_navigation`). Missing: Left/Right to collapse and expand shelves and groups (Enter or Space on a header folds it). Measured: the rename field has radius 4, 4 padding and a 1px ring, with the text selected; an empty title warns `Thread title cannot be empty`. mikage matches.
 - `missing` **Multi-select and bulk actions** (common). Rows select one thread only.
-- `partial` **Jump to thread by number** (core). ⌘1–⌘9 select the first nine rows of the sidebar's flat list, pinned first and then by recent activity (`State::numbered` over `State::recent`, fixed in f225673), and the palette shows the ⌘N keycap on thread rows (component/palette.rs). Missing: number hints while ⌘ is held, ⇧⌘[ / ⇧⌘] and Ctrl+Tab cycling.
-- `missing` **Recent thread switcher** (niche). No visit history (see **History navigation**).
+- `partial` **Jump to thread by number** (core). ⌘1–⌘9 select the first nine rows of the sidebar's flat list, pinned first and then by recent activity (`State::numbered` over `State::recent`, fixed in f225673), and the palette shows the ⌘N keycap on thread rows (component/palette.rs). Holding ⌘ alone for 200 ms shows a `⌘N` keycap in place of the time on the first nine rows (`Hold`, sidebar.rs), and `Previous thread` (⇧⌘[) and `Next thread` (⇧⌘]) step through the same order, wrapping (flow `app.keyboard`). Missing: Ctrl+Tab and Ctrl+Shift+Tab cycling.
+- `missing` **Recent thread switcher** (niche). The visit history exists (see **History navigation**), but nothing lists it.
 - `missing` **Drag and drop in the list** (common). Rows have no drag handlers. Pinned order is not draggable. Files dropped on a row are not attached.
 - `partial` **Subagent threads** (niche). Delegated child threads (`task.delegate`) follow their parent in the sidebar, with the same one-line row in project groups and indented in the flat list (sidebar.rs, `lineage` in state.rs) and open from `task-ID` rows. Missing: collapsing them under the parent, a subagent count on the parent row, and a palette "Show subagents".
 

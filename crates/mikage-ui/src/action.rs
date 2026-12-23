@@ -1,6 +1,6 @@
 use {
   super::*,
-  component::{glyph, minimap},
+  component::{glyph, minimap, sidebar},
 };
 
 const DOCUMENTATION: &str = "https://terror.github.io/mikage/docs/";
@@ -15,8 +15,11 @@ pub(crate) enum Action {
   DeleteThread,
   FindInThread,
   ForkThread,
+  GoBack,
+  GoForward,
   NewScratchThread,
   NewThread,
+  NextThread,
   NextTurn,
   OpenAutomations,
   OpenDocumentation,
@@ -28,8 +31,10 @@ pub(crate) enum Action {
   OpenUsage,
   Page(Page),
   PinThread,
+  PreviousThread,
   PreviousTurn,
   RemoveProject,
+  RenameThread,
   Retry,
   Review,
   SettleThread,
@@ -42,7 +47,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 35] = [
+  pub(crate) const ALL: [Self; 40] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -53,6 +58,7 @@ impl Action {
     Self::NextTurn,
     Self::ForkThread,
     Self::CopyThread,
+    Self::RenameThread,
     Self::PinThread,
     Self::SettleThread,
     Self::Page(Page::Snooze),
@@ -64,6 +70,10 @@ impl Action {
     Self::OpenEditor,
     Self::Page(Page::Sources),
     Self::OpenPalette,
+    Self::GoBack,
+    Self::GoForward,
+    Self::PreviousThread,
+    Self::NextThread,
     Self::OpenInbox,
     Self::OpenAutomations,
     Self::OpenUsage,
@@ -108,6 +118,8 @@ impl Action {
         s.open_find(searched, tx);
       }
       Self::ForkThread => s.fork(thread?, None),
+      Self::GoBack => return s.travel(false).then_some(()),
+      Self::GoForward => return s.travel(true).then_some(()),
       Self::NewScratchThread => {
         s.start_scratch();
         tx.focus_when_shown("composer", false);
@@ -116,6 +128,7 @@ impl Action {
         s.select(Selection::Project(s.project()?));
         tx.focus_when_shown("composer", false);
       }
+      Self::NextThread => s.select(Selection::Thread(s.adjacent(true)?)),
       Self::NextTurn => minimap::jump(s, minimap::step(s, true)?, tx),
       Self::OpenAutomations => s.select(Selection::Automations),
       Self::OpenDocumentation => tx.open_url(DOCUMENTATION).ok()?,
@@ -135,10 +148,24 @@ impl Action {
       Self::OpenUsage => s.modal = Some(Modal::Usage(UsageView::default())),
       Self::Page(page) => s.open_palette(Some(page), tx),
       Self::PinThread => s.pin(thread?),
+      Self::PreviousThread => {
+        s.select(Selection::Thread(s.adjacent(false)?));
+      }
       Self::PreviousTurn => minimap::jump(s, minimap::step(s, false)?, tx),
       Self::RemoveProject => {
         let project = Self::removal(s)?;
         s.dialog = Some(Dialog::Confirm(Confirm::RemoveProject(project)));
+      }
+      Self::RenameThread => {
+        let thread = thread?;
+
+        let place = if tx.focus_within(&sidebar::row_key(thread)) {
+          Place::Sidebar
+        } else {
+          Place::Header
+        };
+
+        s.rename(thread, place, tx);
       }
       Self::Retry => s.retry(s.failed()?),
       Self::Review => return s.attend().then_some(()),
@@ -199,7 +226,10 @@ impl Action {
       Self::ForkThread => {
         thread.is_some_and(|thread| s.model.forkable(thread).is_some())
       }
+      Self::GoBack => s.history.peek(false).is_some(),
+      Self::GoForward => s.history.peek(true).is_some(),
       Self::NewThread => s.project().is_some(),
+      Self::NextThread => s.adjacent(true).is_some(),
       Self::NextTurn => minimap::step(s, true).is_some(),
       Self::OpenEditor => thread.is_some() && s.editor().is_some(),
       Self::OpenPalette => s.palette.is_none(),
@@ -207,6 +237,7 @@ impl Action {
       Self::Page(Page::Snooze) => data
         .is_some_and(|thread| thread.is_open() && thread.snoozed().is_none()),
       Self::PinThread => data.is_some_and(Thread::is_open),
+      Self::PreviousThread => s.adjacent(false).is_some(),
       Self::PreviousTurn => minimap::step(s, false).is_some(),
       Self::RemoveProject => Self::removal(s).is_some(),
       Self::Retry => s.failed().is_some(),
@@ -215,7 +246,7 @@ impl Action {
           .into_iter()
           .any(|(_, status)| status == Status::NeedsYou)
       }),
-      Self::SettleThread => data.is_some(),
+      Self::RenameThread | Self::SettleThread => data.is_some(),
       Self::WakeThread => data.is_some_and(|thread| thread.snoozed().is_some()),
     }
   }
@@ -252,8 +283,11 @@ impl Action {
       Self::DeleteThread => "delete-thread",
       Self::FindInThread => "find-in-thread",
       Self::ForkThread => "fork-thread",
+      Self::GoBack => "go-back",
+      Self::GoForward => "go-forward",
       Self::NewScratchThread => "new-thread-without-project",
       Self::NewThread => "new-thread",
+      Self::NextThread => "next-thread",
       Self::NextTurn => "next-turn",
       Self::OpenAutomations => "open-scheduled-tasks",
       Self::OpenDocumentation => "open-documentation",
@@ -271,8 +305,10 @@ impl Action {
       Self::Page(Page::Sources) => "add-project",
       Self::Page(Page::Theme) => "change-theme",
       Self::PinThread => "pin-thread",
+      Self::PreviousThread => "previous-thread",
       Self::PreviousTurn => "previous-turn",
       Self::RemoveProject => "remove-project",
+      Self::RenameThread => "rename-thread",
       Self::Retry => "retry-failed-run",
       Self::Review => "go-to-what-needs-you",
       Self::SettleThread => "settle-thread",
@@ -300,20 +336,25 @@ impl Action {
       Self::NewScratchThread | Self::NewThread | Self::Page(Page::Projects) => {
         Some((Menu::File, 0))
       }
+      Self::GoBack
+      | Self::GoForward
+      | Self::NextThread
+      | Self::PreviousThread => Some((Menu::View, 3)),
       Self::OpenAutomations
       | Self::OpenInbox
       | Self::OpenUsage
-      | Self::Review => Some((Menu::View, 3)),
+      | Self::Review => Some((Menu::View, 4)),
       Self::OpenDocumentation | Self::OpenKeybindings => Some((Menu::Help, 0)),
       Self::OpenPalette => Some((Menu::View, 2)),
       Self::OpenSettings => Some((Menu::App, 0)),
-      Self::Page(Page::Appearance | Page::Theme) => Some((Menu::View, 4)),
+      Self::Page(Page::Appearance | Page::Theme) => Some((Menu::View, 5)),
       Self::Page(Page::Scope) | Self::ToggleGrouping | Self::ToggleSidebar => {
         Some((Menu::View, 0))
       }
       Self::Page(Page::Sources) => Some((Menu::File, 1)),
       Self::Page(Page::Snooze)
       | Self::PinThread
+      | Self::RenameThread
       | Self::SettleThread
       | Self::WakeThread => Some((Menu::Thread, 2)),
       Self::RemoveProject => Some((Menu::File, 2)),
@@ -405,6 +446,14 @@ impl Action {
       Self::ForkThread => {
         ActionSpec::new(Area::Threads, &glyph::FORK, "Fork from last response")
       }
+      Self::GoBack => {
+        ActionSpec::new(Area::Navigation, &glyph::ARROW_LEFT, "Go back")
+          .chords(const { &[Chord::command('[')] })
+      }
+      Self::GoForward => {
+        ActionSpec::new(Area::Navigation, &glyph::ARROW_RIGHT, "Go forward")
+          .chords(const { &[Chord::command(']')] })
+      }
       Self::NewScratchThread => ActionSpec::new(
         Area::Threads,
         &glyph::COMPOSE,
@@ -414,6 +463,10 @@ impl Action {
       Self::NewThread => {
         ActionSpec::new(Area::Threads, &glyph::COMPOSE, "New thread")
           .chords(const { &[Chord::command('n'), Chord::command('n').shift()] })
+      }
+      Self::NextThread => {
+        ActionSpec::new(Area::Navigation, &glyph::ARROW_DOWN, "Next thread")
+          .chords(const { &[Chord::command(']').shift()] })
       }
       Self::NextTurn => {
         ActionSpec::new(Area::Navigation, &glyph::CHEVRON_DOWN, "Next turn")
@@ -478,11 +531,19 @@ impl Action {
         ActionSpec::new(Area::Threads, &glyph::PIN, "Pin thread")
           .chords(const { &[Chord::command('p').shift()] })
       }
+      Self::PreviousThread => {
+        ActionSpec::new(Area::Navigation, &glyph::ARROW_UP, "Previous thread")
+          .chords(const { &[Chord::command('[').shift()] })
+      }
       Self::PreviousTurn => {
         ActionSpec::new(Area::Navigation, &glyph::CHEVRON_UP, "Previous turn")
       }
       Self::RemoveProject => {
         ActionSpec::new(Area::Threads, &glyph::TRASH, "Remove project")
+      }
+      Self::RenameThread => {
+        ActionSpec::new(Area::Threads, &glyph::PENCIL, "Rename thread")
+          .chords(const { &[Chord::function(2)] })
       }
       Self::Retry => {
         ActionSpec::new(Area::Threads, &glyph::ARROW_UP, "Retry failed run")

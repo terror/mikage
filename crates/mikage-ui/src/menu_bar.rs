@@ -124,6 +124,11 @@ mod tests {
           -
           Search  ⌘K
           -
+          Go back  ⌘[
+          (Go forward)  ⌘]
+          Previous thread  ⇧⌘[
+          Next thread  ⇧⌘]
+          -
           Go to what needs you  ⇧⌘A
           Open inbox  ⌘0
           Open scheduled tasks
@@ -139,6 +144,7 @@ mod tests {
           Previous turn
           (Next turn)
           -
+          Rename thread  F2
           Pin thread  ⇧⌘P
           Settle thread  ⇧⌘S
           Snooze thread
@@ -187,6 +193,11 @@ mod tests {
           -
           Search  ⌘K
           -
+          (Go back)  ⌘[
+          (Go forward)  ⌘]
+          (Previous thread)  ⇧⌘[
+          (Next thread)  ⇧⌘]
+          -
           (Go to what needs you)  ⇧⌘A
           (Open inbox)  ⌘0
           Open scheduled tasks
@@ -202,6 +213,7 @@ mod tests {
           (Previous turn)
           (Next turn)
           -
+          (Rename thread)  F2
           (Pin thread)  ⇧⌘P
           (Settle thread)  ⇧⌘S
           (Snooze thread)
@@ -233,7 +245,7 @@ mod tests {
       if let Some(chord) = row.chord.filter(|_| row.enabled) {
         TestApp::scene(scene::demo)
           .update(|s, _| s.connection = Connection::Pending)
-          .takes(Key::Command(chord.key), chord.mods())
+          .takes(chord.key.key(), chord.mods())
           .update(|s, _| s.error = None);
       }
     }

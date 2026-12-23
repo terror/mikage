@@ -597,7 +597,8 @@ Features:
 - [Panel keybindings (defaults)](parity.md#keybindings-and-usage) and [Focus areas (F6)](parity.md#keybindings-and-usage).
 - [History navigation](parity.md#window-chrome-and-layout), [Window title](parity.md#window-chrome-and-layout),
   [Status pill (header and title)](parity.md#thread-list-sidebar-inbox) and
-  [Application menu](parity.md#desktop-shell).
+  [Application menu](parity.md#desktop-shell). Done: ⌘[ and ⌘]
+  (`app.keyboard`), without the header buttons.
 
 Flows: add `app.keybindings`; change `app.palette` and every flow whose
 shortcut moves.

@@ -52,6 +52,7 @@ fn compact_row(
   status: Status,
   now: i64,
   chip: bool,
+  number: Option<usize>,
 ) -> El {
   let p = theme.palette;
 
@@ -105,7 +106,10 @@ fn compact_row(
       (status != Status::Idle && !snoozed)
         .then(|| status_glyph::status_glyph(theme, status)),
     )
-    .child(meta(s, theme, id, status, now));
+    .child(match number {
+      Some(number) => hint(theme, id, number),
+      None => meta(s, theme, id, status, now),
+    });
 
   let leading = chip.then(|| {
     let badge = badge(theme, s.model.projects().get(&thread.project));
@@ -133,7 +137,7 @@ fn compact_row(
   interact(
     selectable::selectable(
       row()
-        .key(format!("thread-{id}"))
+        .key(row_key(id))
         .w_full()
         .h(36.0)
         .pl(if chip {
@@ -152,12 +156,14 @@ fn compact_row(
     .hover_group()
     .children(leading)
     .child(title.grow(1.0).shrink().min_w(0.0))
-    .child(if open {
-      swap(trailing, actions(theme, id, thread))
-    } else {
-      swap(trailing, unsettle(theme, id))
+    .child(match number {
+      Some(_) => trailing,
+      None if open => swap(trailing, actions(theme, id, thread)),
+      None => swap(trailing, unsettle(theme, id)),
     }),
+    theme,
     id,
+    selected,
   )
 }
 
@@ -199,6 +205,18 @@ fn count(s: &State, theme: &Theme) -> Option<El> {
   } else {
     None
   }
+}
+
+fn focus(row: El, theme: &Theme) -> El {
+  row
+    .focusable(true)
+    .keyboard_focus_only()
+    .press_on_return()
+    .focus_ring(2.0, -2.0, theme.palette.focus)
+}
+
+pub(crate) fn focused(tx: &Tx) -> Option<ThreadId> {
+  tx.focused()?.strip_prefix("thread-")?.parse().ok()
 }
 
 fn footer(s: &State, theme: &Theme) -> El {
@@ -276,8 +294,14 @@ fn footer(s: &State, theme: &Theme) -> El {
   )
 }
 
-fn interact(row: El, id: ThreadId) -> El {
-  row
+fn hint(theme: &Theme, id: ThreadId, number: usize) -> El {
+  keycap::keycap(theme, &["⌘".to_owned(), number.to_string()])
+    .key(format!("thread-{id}/hint"))
+}
+
+fn interact(row: El, theme: &Theme, id: ThreadId, selected: bool) -> El {
+  focus(row, theme)
+    .focus_selected(selected)
     .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
     .on_double_press(move |s: &mut State, tx: &mut Tx| {
       s.rename(id, Place::Sidebar, tx);
@@ -509,52 +533,55 @@ fn project_row(
   };
 
   col().key(format!("group-{id}")).w_full().child(
-    row()
-      .key(format!("project-{id}"))
-      .w_full()
-      .h(32.0)
-      .px(space::SPACE_2_5)
-      .gap(space::SPACE_2_5)
-      .center_y()
-      .radius(radius::SM)
-      .hover_fill(p.fill_hover)
-      .press_fill(p.fill_press)
-      .hover_group()
-      .label(name)
-      .help(if collapsed {
-        "Show threads"
-      } else {
-        "Hide threads"
-      })
-      .child(el().size(ICON, ICON).center().child(badge(theme, project)))
-      .child(
-        text(name.to_owned())
-          .font(typography::UI_STRONG)
-          .color(p.ink)
-          .truncate_fade()
-          .grow(1.0)
-          .shrink()
-          .min_w(0.0),
-      )
-      .children(waiting)
-      .child(
-        el().min_w(20.0).h(20.0).center().children(count).child(
-          action(
-            theme,
-            format!("new-thread-{id}"),
-            (&glyph::PLUS, 12.0),
-            &help,
-          )
-          .group_opacity(0.0, 1.0)
-          .on_press(move |s: &mut State| s.select(Selection::Project(id)))
-          .pin(None, Some(0.0), Some(0.0), None),
-        ),
-      )
-      .child(chevron)
-      .on_press(move |s: &mut State| s.fold(id))
-      .on_secondary_press(move |s: &mut State, press, tx| {
-        project_menu(s, id, press, tx);
-      }),
+    focus(
+      row()
+        .key(format!("project-{id}"))
+        .w_full()
+        .h(32.0)
+        .px(space::SPACE_2_5)
+        .gap(space::SPACE_2_5)
+        .center_y()
+        .radius(radius::SM)
+        .hover_fill(p.fill_hover)
+        .press_fill(p.fill_press)
+        .hover_group()
+        .label(name)
+        .help(if collapsed {
+          "Show threads"
+        } else {
+          "Hide threads"
+        })
+        .child(el().size(ICON, ICON).center().child(badge(theme, project)))
+        .child(
+          text(name.to_owned())
+            .font(typography::UI_STRONG)
+            .color(p.ink)
+            .truncate_fade()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0),
+        )
+        .children(waiting)
+        .child(
+          el().min_w(20.0).h(20.0).center().children(count).child(
+            action(
+              theme,
+              format!("new-thread-{id}"),
+              (&glyph::PLUS, 12.0),
+              &help,
+            )
+            .group_opacity(0.0, 1.0)
+            .on_press(move |s: &mut State| s.select(Selection::Project(id)))
+            .pin(None, Some(0.0), Some(0.0), None),
+          ),
+        )
+        .child(chevron),
+      theme,
+    )
+    .on_press(move |s: &mut State| s.fold(id))
+    .on_secondary_press(move |s: &mut State, press, tx| {
+      project_menu(s, id, press, tx);
+    }),
   )
 }
 
@@ -623,6 +650,10 @@ fn actions(theme: &Theme, id: ThreadId, thread: &Thread) -> El {
       action(theme, format!("settle-{id}"), (&glyph::CHECK, 14.0), settle)
         .on_press(move |s: &mut State| s.close(id)),
     )
+}
+
+pub(crate) fn row_key(id: ThreadId) -> String {
+  format!("thread-{id}")
 }
 
 fn scope(s: &State, theme: &Theme) -> El {
@@ -729,31 +760,34 @@ fn shelf(
 
   let chevron = icon(&glyph::CHEVRON, 12.0).color(p.ink_tertiary);
 
-  row()
-    .key(key)
-    .w_full()
-    .h(32.0)
-    .px(space::SPACE_2_5)
-    .gap(space::SPACE_1_5)
-    .center_y()
-    .radius(radius::SM)
-    .hover_fill(p.fill_hover)
-    .child(
-      text(name.to_owned())
-        .font(typography::LABEL)
-        .color(p.ink_secondary)
-        .grow(1.0),
-    )
-    .child(
-      text(count.to_string())
-        .font(typography::CAPTION)
-        .color(p.ink_secondary),
-    )
-    .child(if shown == Visibility::Shown {
-      chevron.rotate(FRAC_PI_2)
-    } else {
-      chevron
-    })
+  focus(
+    row()
+      .key(key)
+      .w_full()
+      .h(32.0)
+      .px(space::SPACE_2_5)
+      .gap(space::SPACE_1_5)
+      .center_y()
+      .radius(radius::SM)
+      .hover_fill(p.fill_hover),
+    theme,
+  )
+  .child(
+    text(name.to_owned())
+      .font(typography::LABEL)
+      .color(p.ink_secondary)
+      .grow(1.0),
+  )
+  .child(
+    text(count.to_string())
+      .font(typography::CAPTION)
+      .color(p.ink_secondary),
+  )
+  .child(if shown == Visibility::Shown {
+    chevron.rotate(FRAC_PI_2)
+  } else {
+    chevron
+  })
 }
 
 pub(crate) fn sheet(
@@ -789,16 +823,20 @@ pub(crate) fn sidebar(
 ) -> El {
   let p = theme.palette;
 
+  let hinting = s.hinting();
+
   let list = col()
     .key("threads")
+    .role("list")
+    .focus_group()
     .w_full()
     .px(space::SPACE_2)
     .pt(space::SPACE_2)
     .pb(space::SPACE_4)
     .gap(space::SPACE_0_5)
     .children(s.rows().into_iter().enumerate().scan(
-      false,
-      |grouped, (index, row)| {
+      (false, 0),
+      |(grouped, threads), (index, row)| {
         Some(match row {
           Row::Project {
             collapsed,
@@ -813,10 +851,15 @@ pub(crate) fn sidebar(
             })
           }
           Row::Thread(thread, status) => {
+            *threads += 1;
+
+            let number =
+              Some(*threads).filter(|number| hinting && *number <= 9);
+
             if s.preferences.grouping == Grouping::Flat {
-              thread_row(s, theme, "thread", thread, status, now)
+              thread_row(s, theme, "thread", thread, status, now, number)
             } else {
-              compact_row(s, theme, thread, status, now, !*grouped)
+              compact_row(s, theme, thread, status, now, !*grouped, number)
             }
           }
         })
@@ -845,7 +888,7 @@ pub(crate) fn sidebar(
         .into_iter()
         .flatten()
         .map(|(thread, status)| {
-          compact_row(s, theme, thread, status, now, true)
+          compact_row(s, theme, thread, status, now, true, None)
         }),
     )
     .children((!settled.is_empty()).then(|| {
@@ -858,7 +901,7 @@ pub(crate) fn sidebar(
         .into_iter()
         .flatten()
         .map(|(thread, status)| {
-          compact_row(s, theme, thread, status, now, true)
+          compact_row(s, theme, thread, status, now, true, None)
         }),
     );
 
@@ -941,6 +984,7 @@ pub(crate) fn thread_row(
   id: ThreadId,
   status: Status,
   now: i64,
+  number: Option<usize>,
 ) -> El {
   let p = theme.palette;
 
@@ -1038,10 +1082,10 @@ pub(crate) fn thread_row(
             .shrink()
             .min_w(0.0),
         )
-        .child(if open {
-          swap(meta, actions(theme, id, thread))
-        } else {
-          swap(meta, unsettle(theme, id))
+        .child(match number {
+          Some(number) => hint(theme, id, number),
+          None if open => swap(meta, actions(theme, id, thread)),
+          None => swap(meta, unsettle(theme, id)),
         }),
     )
     .child(title.w_full())
@@ -1073,7 +1117,9 @@ pub(crate) fn thread_row(
             .map(|harness| brand::mark(theme, harness, 12.0)),
         ),
     ),
+    theme,
     id,
+    selected,
   )
 }
 

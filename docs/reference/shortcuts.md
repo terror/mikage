@@ -11,8 +11,18 @@ else.
 | Go to what needs you | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd> |
 | Open the inbox | <kbd>⌘</kbd> <kbd>0</kbd> |
 | Open one of the first nine threads | <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
+| Go back, go forward | <kbd>⌘</kbd> <kbd>[</kbd>, <kbd>⌘</kbd> <kbd>]</kbd> |
+| Previous thread, next thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>[</kbd>, <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>]</kbd> |
 | Open usage | <kbd>⌘</kbd> <kbd>U</kbd> |
 | Open settings | <kbd>⌘</kbd> <kbd>,</kbd> |
+
+Hold <kbd>⌘</kbd> for a moment and the first nine threads show their numbers.
+Back and forward go through the threads and pages you had open; previous and
+next follow the order of the sidebar.
+
+In the sidebar, <kbd>Tab</kbd> reaches the thread list. <kbd>↑</kbd> and
+<kbd>↓</kbd> move between threads without opening them, <kbd>↩</kbd> or
+<kbd>Space</kbd> opens the one in the ring, and <kbd>F2</kbd> renames it.
 
 ## Threads
 
@@ -21,6 +31,7 @@ else.
 | New thread | <kbd>⌘</kbd> <kbd>N</kbd> |
 | New thread without a project | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>N</kbd> |
 | Add a project | <kbd>⌘</kbd> <kbd>O</kbd> |
+| Rename a thread | <kbd>F2</kbd> |
 | Pin a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>P</kbd> |
 | Settle a thread | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>S</kbd> |
 | Use the suggested message | <kbd>Tab</kbd> |
@@ -48,13 +59,15 @@ the shortcut and press the keys you want instead. <kbd>esc</kbd> cancels.
 - The ⋯ menu on a row resets it to its default or removes its shortcut. Reset
   all brings every default back.
 - A shortcut is <kbd>⌘</kbd> with a letter, digit or symbol, and any of
-  <kbd>⌃</kbd>, <kbd>⌥</kbd> and <kbd>⇧</kbd>. Keys macOS keeps for itself,
-  like <kbd>⌘</kbd> <kbd>Q</kbd>, and the editing keys, like <kbd>⌘</kbd>
-  <kbd>C</kbd>, stay as they are.
+  <kbd>⌃</kbd>, <kbd>⌥</kbd> and <kbd>⇧</kbd>, or a function key such as
+  <kbd>F2</kbd>, alone or with <kbd>⌥</kbd> or <kbd>⇧</kbd>. Keys macOS keeps
+  for itself, like <kbd>⌘</kbd> <kbd>Q</kbd>, and the editing keys, like
+  <kbd>⌘</kbd> <kbd>C</kbd>, stay as they are.
 
 Your changes are saved in `keybindings.json`, and the Keybindings page says
 where. The file holds only what you changed: a command and its shortcut, or
-`null` for none. `mod` is <kbd>⌘</kbd>.
+`null` for none. `mod` is <kbd>⌘</kbd>; a function key is written without it,
+as in `shift+f2`.
 
 ```json
 {

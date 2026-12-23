@@ -4819,7 +4819,8 @@ Behaviour:
   (`new-thread/draft`) while the new thread page holds one and another page
   is open.
 - Clicking a row selects the thread. ⌘1 to ⌘9 select the first nine rows
-  shown, in the order shown, skipping threads hidden in collapsed groups. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
+  shown, in the order shown, skipping threads hidden in collapsed groups; the
+  rest of the keyboard is `app.keyboard`. ⌘B, `hide-sidebar` and `show-sidebar` toggle the sidebar.
 - Dragging `sidebar-resize`, its right edge, sets its width from 208 up to
   the window less 640 (256 by default); a double-click restores 256 and a
   drag below 52 hides the sidebar.
@@ -4846,6 +4847,52 @@ Coverage:
   order, flat, each thread on its own shelf)
 - `crates/mikage-ui/src/view.rs::nav` (`project-ID`, `new-thread-ID`, the
   project menu)
+
+**`app.keyboard`** Move through threads and history from the keyboard.
+
+Behaviour:
+
+- `Go back` (⌘[) and `Go forward` (⌘]) move through what was open: threads,
+  a project's new thread page, the inbox and scheduled tasks. `History` keeps
+  the last 50 with a cursor; opening something after going back drops what was
+  ahead, and opening what is already open adds nothing. A thread that is
+  deleted, or a project that is removed, is forgotten. Each command is
+  unavailable at its end of the history.
+- `Previous thread` (⇧⌘[) and `Next thread` (⇧⌘]) open the thread before or
+  after the open one in the order the sidebar shows, which is the order ⌘1 to
+  ⌘9 count in, and wrap at the ends. With no thread open they open the last
+  and the first; with one thread they are unavailable.
+- The thread list is one Tab stop, which lands on the open thread's row. Up
+  and Down move a focus ring between rows, project headers and the `Snoozed`
+  and `Settled` headers, stopping at the ends, without opening anything.
+  Enter or Space does what a click does: it opens the thread, or folds the
+  header. ⇧F10 opens the focused row's menu (`app.thread-menu`). A click does
+  not move the ring.
+- `Rename thread` (F2) renames the focused row in place, and otherwise the
+  open thread in the header (`app.sidebar.rename`).
+- Holding ⌘ alone for 200 ms shows `thread-ID/hint`, a `⌘N` keycap, in place
+  of the time and the hover buttons on the first nine rows. Releasing ⌘,
+  holding another modifier with it, or the window losing focus hides them.
+  They do not show while the terminal has focus or while Settings, the
+  palette or a dialog is open.
+- All five commands are in the action table, so they are in the palette, the
+  menu bar (`app.menu`) and Settings → Keybindings (`app.keybindings`).
+
+Verify: UI script: tap two threads, then `{"type": "key", "name": "[", "cmd":
+true}`; `crumb` reads the first thread's title. `{"hold": "cmd"}` shows
+`thread-ID/hint` 200 ms later and `{"hold": ""}` hides it. Key `Tab`, `Down`,
+`F2`, type `bar`, `Enter` renames the second row.
+
+Coverage:
+
+- `crates/mikage-ui/src/history.rs::travel` (back, forward, a new visit drops
+  what was ahead)
+- `crates/mikage-ui/src/history.rs::bounded`
+- `crates/mikage-ui/src/history.rs::forget`
+- `crates/mikage-ui/src/view.rs::keyboard_navigation` (F2 on a row and in the
+  header, Up, Down, Enter, Space, ⇧F10, ⌘[ and ⌘], ⇧⌘[ and ⇧⌘] wrapping, the
+  hints after 200 ms)
+- `crates/mikage-ui/src/chord.rs::shifted` (⇧⌘[ arrives as `{`)
 
 **`app.narrow`** Use the app in a narrow window or on a phone.
 
@@ -5021,12 +5068,15 @@ Coverage:
 
 Behaviour:
 
-- Double-clicking a row, or `Rename…` in its menu, swaps its title for the
-  `rename` field with the title selected; `Rename thread` in the header menu
-  does the same in the breadcrumb.
+- Double-clicking a row, F2 on a focused row (`app.keyboard`), or `Rename…`
+  in its menu, swaps its title for the `rename` field with the title selected;
+  `Rename thread` in the header menu, or F2 with no row focused, does the same
+  in the breadcrumb.
 - Enter or moving focus away sends `rename-thread` with the trimmed title
   (`thread.rename`), unless it is unchanged; Escape cancels. An empty title
-  sends nothing and shows `Thread title cannot be empty.`
+  sends nothing and shows `Thread title cannot be empty.` Enter and Escape
+  give keyboard focus back to what had it, so a row renamed with F2 keeps its
+  focus ring.
 
 Verify: UI script: double-click `thread-ID`, type `bar`, Enter; `t list` shows
 `bar`.
@@ -5036,6 +5086,7 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::rename_and_pin`
 - `crates/mikage-ui/src/state.rs::rename`
 - `crates/mikage-ui/src/view.rs::thread_menu` (double-click, Enter, Escape)
+- `crates/mikage-ui/src/view.rs::keyboard_navigation` (F2, focus returns)
 
 **`app.thread-menu`** Act on a thread from its menu.
 
@@ -5811,14 +5862,16 @@ Behaviour:
   Emoji & Symbols (⌃⌘Space).
 - `View`: `Toggle sidebar` (⌘B), `Scope sidebar to a project`, `Ungroup
   sidebar threads`; `Toggle thread details`, `Toggle diff panel` (⌘D),
-  `Toggle terminal` (⌘J); `Search` (⌘K); `Go to what needs you` (⇧⌘A),
+  `Toggle terminal` (⌘J); `Search` (⌘K); `Go back` (⌘[), `Go forward` (⌘]),
+  `Previous thread` (⇧⌘[), `Next thread` (⇧⌘]); `Go to what needs you` (⇧⌘A),
   `Open inbox` (⌘0), `Open scheduled tasks`, `Open usage` (⌘U); `Change
   appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A). mikage adds no full screen item:
   AppKit puts its own Enter Full Screen, and its tab bar items, in a menu
   titled View, and an item of mikage's would be a second one.
 - `Thread`: what the palette offers for the open thread. `Retry failed run`
   (⌘R), `Fork from last response`; `Find in thread` (⌘F), `Previous turn`,
-  `Next turn`; `Pin thread` (⇧⌘P), `Settle thread` (⇧⌘S), `Snooze thread`,
+  `Next turn`; `Rename thread` (F2), `Pin thread` (⇧⌘P), `Settle thread`
+  (⇧⌘S), `Snooze thread`,
   `Wake thread`; `Copy thread` (⇧⌘C), `Copy other` (a submenu: `Thread ID`,
   `Branch`, `Path`), `Open in EDITOR`; `Archive thread`, `Delete thread`.
 - `Window` is Rune's: Minimize (⌘M), Zoom, Close (⌘W) and Bring All to Front.
@@ -5975,12 +6028,15 @@ Behaviour:
   Escape cancels and leaves Settings open. Recording is one state, the command
   being recorded, and ends when Settings shows another pane or closes.
 - A shortcut is ⌘ (Ctrl off macOS) with a letter, digit or symbol, and any of
-  ⌃, ⌥ and ⇧. Anything else reads `A shortcut is ⌘ with a letter, digit or
-  symbol.` ⌘Q with any modifier, ⌘H, ⌥⌘H, ⌘M, ⌘W, ⌃⌘F, ⌘Space and ⌘` read
+  ⌃, ⌥ and ⇧, or a function key, F1 to F24, without ⌘ and with any of ⌥ and
+  ⇧ (`Stroke`). A symbol typed with ⇧ is kept as its key, so ⇧⌘[ is `[` with
+  ⇧, on a US layout. Anything else reads `A shortcut is ⌘ with a letter, digit
+  or symbol, or a function key.` ⌘Q with any modifier, ⌘H, ⌥⌘H, ⌘M, ⌘W, ⌃⌘F,
+  ⌘Space, ⌘`, F11 and ⌃ with a function key read
   `KEYS is reserved by the system.`: they belong to macOS and to the items
   Rune and AppKit put in the menu bar (`app.menu`), which would go on acting.
   The editing keys ⌘A, ⌘C, ⌘V, ⌘X, ⌘Z and ⇧⌘Z and
-  the fixed ⌘1 to ⌘9, ⌘G, ⇧⌘G and ⇧⌘V read `KEYS is reserved by mikage.`
+  the fixed ⌘1 to ⌘9, ⌘G, ⇧⌘G, ⇧⌘V and ⇧F10 read `KEYS is reserved by mikage.`
   Recording goes on after a refusal.
 - A combination another command has reads `Conflicts with OTHER.` under the
   row, which shows the combination, beside `keybinding-replace` (`Replace`)
@@ -5997,7 +6053,8 @@ Behaviour:
   beside `settings.json`, whenever the keymap changes, and reads it at launch.
   The pane names the path. The file is an object from command id to a
   shortcut, `mod` then any of `ctrl`, `alt` and `shift` then one key, joined
-  with `+` (`"toggle-sidebar": "mod+shift+b"`), or to `null` for no shortcut.
+  with `+` (`"toggle-sidebar": "mod+shift+b"`), or a function key without
+  `mod` (`"rename-thread": "shift+f2"`), or to `null` for no shortcut.
   It holds only what differs from the defaults.
 - A file that cannot be read or parsed, an unknown command, a key that is not
   a shortcut or is reserved, and a key another command has each fall back to
@@ -6018,11 +6075,13 @@ Coverage:
   unassign, reset all)
 - `crates/mikage-ui/src/keymap.rs::ids` (the command ids, a file format)
 - `crates/mikage-ui/src/keymap.rs::defaults` (no default conflicts or is
-  reserved)
+  reserved, and each has a menu key equivalent)
 - `crates/mikage-ui/src/keymap.rs::load` (overrides, unknown command, bad key,
   reserved key, conflict)
 - `crates/mikage-ui/src/chord.rs::parse`
 - `crates/mikage-ui/src/chord.rs::refusal`
+- `crates/mikage-ui/src/chord.rs::shifted` (function keys, symbols typed with
+  ⇧)
 - `crates/mikage-ui/src/state.rs::persist_keymap` (saved only when changed,
   restored, a file that does not parse)
 

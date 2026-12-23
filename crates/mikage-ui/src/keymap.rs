@@ -191,6 +191,8 @@ mod tests {
         assert_eq!(chord.refusal(), None);
 
         assert_eq!(chord.to_string().parse::<Chord>().unwrap(), chord);
+
+        assert!(chord.shortcut().is_some());
       }
     }
   }
@@ -210,6 +212,7 @@ mod tests {
         "next-turn",
         "fork-thread",
         "copy-thread",
+        "rename-thread",
         "pin-thread",
         "settle-thread",
         "snooze-thread",
@@ -221,6 +224,10 @@ mod tests {
         "open-in-editor",
         "add-project",
         "search",
+        "go-back",
+        "go-forward",
+        "previous-thread",
+        "next-thread",
         "open-inbox",
         "open-scheduled-tasks",
         "open-usage",

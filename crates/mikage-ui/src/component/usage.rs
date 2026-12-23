@@ -407,7 +407,7 @@ pub(crate) fn key(s: &mut State, event: &KeyEvent, tx: &Tx) -> bool {
       _ => None,
     })
     .filter(|_| mods.cmd)
-    .map(|key| Chord::held(mods, key))
+    .map(|key| Chord::held(mods, Stroke::Command(key)))
     .and_then(|chord| {
       Period::ALL
         .into_iter()
