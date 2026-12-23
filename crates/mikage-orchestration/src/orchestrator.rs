@@ -2918,11 +2918,23 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
   ) -> Result<Commit> {
-    if state.threads().get(&thread).is_some_and(Thread::is_open) {
-      return Ok(Commit::new());
+    let current = state.thread(thread)?;
+
+    if !current.is_open() {
+      return Self::reopening(state, command, thread);
     }
 
-    Self::reopening(state, command, thread)
+    match current.worktree_state {
+      WorktreeState::Adding
+      | WorktreeState::Ready
+      | WorktreeState::Removed
+      | WorktreeState::Setup { .. } => Ok(Commit::new()),
+      WorktreeState::Failed { .. } => Ok(
+        Commit::new()
+          .effect(Self::adding(state, command, thread)?)
+          .event(Event::WorktreeRetried { thread }),
+      ),
+    }
   }
 
   fn reopening(
@@ -12300,17 +12312,28 @@ mod tests {
 
     assert!(!worktree.exists());
 
+    let retried = thread.send("foo").await;
+
+    fixture
+      .wait(|_| stages() == expected(StageStatus::Running)[1..])
+      .await;
+
+    retried.is(&RunState::Queued);
+
+    assert_eq!(cancel().await.unwrap(), Response::Done);
+
+    retried
+      .fails(&format!(
+        "worktree for thread `{}` failed: setup was cancelled",
+        thread.id,
+      ))
+      .await;
+
     repository.write("baz", "");
 
-    thread.close().await;
+    thread.send("foo").await.completes().await;
 
-    orchestrator
-      .reopen_thread(CommandId::generate(), thread.id)
-      .unwrap();
-
-    thread.becomes(WorktreeState::Ready).await;
-
-    assert_eq!(stages(), expected(StageStatus::Done));
+    assert_eq!(stages(), expected(StageStatus::Done)[1..]);
   }
 
   #[tokio::test]

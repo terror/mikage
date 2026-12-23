@@ -1145,6 +1145,7 @@ pub(crate) fn samples() -> (Vec<Event>, Vec<Effect>) {
       thread: id(20),
     },
     Event::WorktreeCancelled { thread: id(20) },
+    Event::WorktreeRetried { thread: id(20) },
   ]);
 
   let effects = vec![

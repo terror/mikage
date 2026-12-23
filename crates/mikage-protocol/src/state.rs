@@ -438,6 +438,7 @@ impl State {
       Event::WorktreeRequested { request, thread } => {
         self.adding_worktree(*thread)?.request.clone_from(request);
       }
+      Event::WorktreeRetried { thread } => self.worktree_retried(*thread)?,
       Event::WorktreeSetup { command, thread } => {
         let thread = self.adding_worktree(*thread)?;
         thread.setup.begin(StageKind::Command {
@@ -2636,6 +2637,21 @@ impl State {
     thread.commit = Some(CommitState::Committing {
       phase: CommitPhase::Queued,
     });
+
+    Ok(())
+  }
+
+  fn worktree_retried(&mut self, id: ThreadId) -> Result<(), StateError> {
+    let thread = self.open_thread(id)?;
+
+    ensure! {
+      matches!(thread.worktree_state, WorktreeState::Failed { .. }),
+      state_error::WorktreeNotFailed { id },
+    }
+
+    thread.setup = Setup::default();
+
+    thread.worktree_state = WorktreeState::Setup { command: None };
 
     Ok(())
   }

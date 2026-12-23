@@ -198,6 +198,7 @@
 {"type":"worktree-progressed","stage":"checking-out","thread":"00000000-0000-0000-0000-000000000020"}
 {"type":"worktree-planned","commands":["foo"],"thread":"00000000-0000-0000-0000-000000000020"}
 {"type":"worktree-cancelled","thread":"00000000-0000-0000-0000-000000000020"}
+{"type":"worktree-retried","thread":"00000000-0000-0000-0000-000000000020"}
 {"type":"add-worktree","base":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","base":"foo","checkpoint":"bar","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","fetch":"foo","thread":"00000000-0000-0000-0000-000000000001"}
