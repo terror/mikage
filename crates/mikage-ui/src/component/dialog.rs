@@ -30,41 +30,33 @@ fn confirm(
       )
     }
     Confirm::Commit {
-      branch,
-      publish,
-      thread,
-      ..
+      branch, publish, ..
     } => {
-      let pushed = *publish != Publish::Commit;
-
-      let (title, body, action) = if !s.model.threads().get(thread)?.uncommitted
-      {
+      let (body, action) = if *publish == Publish::Commit {
         (
-          format!("Push {branch}?"),
-          format!("This pushes your commits straight to {branch}."),
-          "Push",
-        )
-      } else if pushed {
-        (
-          format!("Commit to {branch}?"),
-          format!(
-            "This commits and pushes straight to {branch}. It includes every \
-             changed file, also ones the agent didn\u{2019}t touch."
-          ),
-          "Commit and push",
-        )
-      } else {
-        (
-          format!("Commit to {branch}?"),
           format!(
             "This commits straight to {branch}. It includes every changed \
              file, also ones the agent didn\u{2019}t touch."
           ),
           "Commit",
         )
+      } else {
+        (
+          format!(
+            "This commits and pushes straight to {branch}. It includes every \
+             changed file, also ones the agent didn\u{2019}t touch."
+          ),
+          "Commit and push",
+        )
       };
 
-      ("commit", CONFIRM, title, body, action)
+      (
+        "commit",
+        CONFIRM,
+        format!("Commit to {branch}?"),
+        body,
+        action,
+      )
     }
     Confirm::Push { branch, .. } => (
       "commit",

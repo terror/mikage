@@ -14269,7 +14269,7 @@ mod tests {
 
     assert_eq!(
       pulled.commit,
-      failed("Branch has diverged from upstream. Rebase/merge first."),
+      failed("Branch has diverged from upstream. Rebase or merge first."),
     );
 
     assert_eq!(
