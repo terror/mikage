@@ -25,6 +25,12 @@ In the sidebar, <kbd>Tab</kbd> reaches the thread list. <kbd>↑</kbd> and
 <kbd>↓</kbd> move between threads without opening them, <kbd>↩</kbd> or
 <kbd>Space</kbd> opens the one in the ring, and <kbd>F2</kbd> renames it.
 
+To act on several threads at once, <kbd>⌘</kbd>-click each one, or
+<kbd>⇧</kbd>-click the last of a run; <kbd>⇧</kbd> <kbd>↑</kbd> and
+<kbd>⇧</kbd> <kbd>↓</kbd> do the same from the ring. Pin, snooze, settle,
+archive or delete them all from the bar under the list or from the menu on any
+of them. <kbd>Esc</kbd> lets them go.
+
 ## Threads
 
 | Do this | Press |

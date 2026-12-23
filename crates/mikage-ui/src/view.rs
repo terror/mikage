@@ -140,6 +140,12 @@ fn divider(
 }
 
 fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
+  if matches!(s.front(), Layer::Inspector | Layer::Page | Layer::Sheet)
+    && s.batch.clear()
+  {
+    return true;
+  }
+
   if let Some(side) = s.side_chat()
     && matches!(s.front(), Layer::Inspector | Layer::Page)
     && (s.front() == Layer::Inspector || tx.focus_within(side_chat::KEY))
@@ -369,6 +375,17 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     && s.edit_last_queued()
   {
     tx.focus("composer", false);
+    return true;
+  }
+
+  if mods == Mods::SHIFT
+    && matches!(event.key, Key::Down | Key::Up)
+    && let Some(focused) = sidebar::focused(tx)
+  {
+    let beside = s.pick_beside(focused, event.key == Key::Down);
+
+    tx.focus(sidebar::row_key(beside), true);
+
     return true;
   }
 
@@ -4488,6 +4505,78 @@ mod tests {
       .requests([Request::Command(Command::SnoozeThread { thread, until })]);
 
     assert!(app.state().dialog.is_none());
+  }
+
+  #[test]
+  fn multi_select() {
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+      s.preferences.grouping = Grouping::Flat;
+      s.select(Selection::Thread(s.row_threads()[0]));
+    });
+
+    let threads = app.state().row_threads();
+
+    let open = app.state().thread().unwrap();
+
+    let row = |index: usize| format!("thread-{}", threads[index]);
+
+    let hold = |app: &mut TestApp, mods: Mods| {
+      app
+        .runtime
+        .physical_input(rune::PhysicalInput::Modifiers(mods));
+    };
+
+    assert_eq!(open, threads[0]);
+
+    hold(&mut app, Mods::CMD);
+
+    app.press(row(2)).shown("bulk-bar").says("2 selected");
+
+    assert_eq!(app.state().picked(), [threads[0], threads[2]]);
+
+    hold(&mut app, Mods::SHIFT);
+
+    app.press(row(4));
+
+    assert_eq!(
+      app.state().picked(),
+      [threads[0], threads[2], threads[3], threads[4]]
+    );
+
+    hold(&mut app, Mods::NONE);
+
+    app.key(Key::Escape).absent("bulk-bar");
+
+    assert_eq!(app.state().selection, Selection::Thread(open));
+
+    app
+      .update(|_, tx| tx.focus(row(1), true))
+      .types(Key::Down, Mods::SHIFT)
+      .types(Key::Down, Mods::SHIFT)
+      .types(Key::Up, Mods::SHIFT);
+
+    assert_eq!(app.state().picked(), [threads[1], threads[2]]);
+
+    app
+      .types(Key::Function(10), Mods::SHIFT)
+      .menu(&[
+        "Pin (2)",
+        "Snooze (2)",
+        "Settle (2)",
+        "-",
+        "Archive (2)",
+        "Delete (2)…",
+      ])
+      .pick("delete")
+      .shown("delete-dialog")
+      .says("Delete 2 threads?")
+      .press("delete-confirm")
+      .requests(
+        [threads[1], threads[2]]
+          .map(|thread| Request::Command(Command::DeleteThread { thread })),
+      )
+      .absent("bulk-bar");
   }
 
   #[test]

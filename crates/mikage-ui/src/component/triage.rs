@@ -191,7 +191,10 @@ pub(crate) fn custom(theme: &Theme, window: f32, form: &SnoozeForm) -> El {
       .child(dialog::heading(
         theme,
         "Custom snooze",
-        "Choose when this thread returns to your inbox.",
+        match form.threads.len() {
+          1 => "Choose when this thread returns to your inbox.",
+          _ => "Choose when these threads return to your inbox.",
+        },
       ))
       .child(
         row()
@@ -233,7 +236,7 @@ fn entry(
 
 pub(crate) fn pick(s: &mut State, id: ThreadId, picked: &str, tx: &mut Tx) {
   if picked == CUSTOM {
-    s.snooze_custom(id, tx);
+    s.snooze_custom(vec![id], tx);
   } else if let Some(until) = snooze(picked) {
     s.snooze(id, Some(until));
   }

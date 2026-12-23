@@ -14,6 +14,7 @@ use {
     automation_filter::AutomationFilter,
     automation_instructions::AutomationInstructions,
     automation_setup::AutomationSetup,
+    batch::Batch,
     binding::Binding,
     boot::Boot,
     branch_choice::BranchChoice,
@@ -22,6 +23,7 @@ use {
     branches::Branches,
     breakdown::Breakdown,
     bucket::Bucket,
+    bulk::Bulk,
     card::Card,
     cell::Cell,
     choices::Choices,
@@ -90,6 +92,7 @@ use {
     models::Models,
     new_thread::NewThread,
     outbox::Outbox,
+    outcome::Outcome,
     page::Page,
     pane::Pane,
     passage::Passage,
@@ -299,6 +302,7 @@ mod automation_instructions;
 mod automation_setup;
 #[cfg(not(target_arch = "wasm32"))]
 mod backend;
+mod batch;
 mod binding;
 mod boot;
 mod branch_choice;
@@ -307,6 +311,7 @@ mod branch_picker;
 mod branches;
 mod breakdown;
 mod bucket;
+mod bulk;
 mod card;
 mod cell;
 mod choices;
@@ -382,6 +387,7 @@ mod models;
 mod new_thread;
 mod observer;
 mod outbox;
+mod outcome;
 mod page;
 mod pane;
 mod passage;

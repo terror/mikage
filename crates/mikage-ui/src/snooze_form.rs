@@ -4,7 +4,7 @@ use super::*;
 pub(crate) struct SnoozeForm {
   pub(crate) date: TextEdit,
   pub(crate) error: bool,
-  pub(crate) thread: ThreadId,
+  pub(crate) threads: Vec<ThreadId>,
   pub(crate) time: TextEdit,
 }
 
@@ -43,7 +43,7 @@ impl SnoozeForm {
       - 719_469
   }
 
-  pub(crate) fn new(thread: ThreadId, now: i64, offset: i32) -> Self {
+  pub(crate) fn new(threads: Vec<ThreadId>, now: i64, offset: i32) -> Self {
     let local = LocalTime::at_offset(now + Self::LATER, offset);
 
     Self {
@@ -52,7 +52,7 @@ impl SnoozeForm {
         local.year, local.month, local.day,
       )),
       error: false,
-      thread,
+      threads,
       time: TextEdit::new(clock::clock(local.hour, local.minute)),
     }
   }
@@ -153,7 +153,7 @@ mod tests {
       let form = SnoozeForm {
         date: TextEdit::new(date),
         time: TextEdit::new(time),
-        ..SnoozeForm::new(ThreadId::generate(), now, -5 * 3600)
+        ..SnoozeForm::new(vec![ThreadId::generate()], now, -5 * 3600)
       };
 
       let until = form.until(now, |_| -5 * 3600);

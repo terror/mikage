@@ -40,6 +40,9 @@ impl Dialog {
       Self::Confirm(Confirm::DeleteThread(thread)) => {
         s.model.threads().contains_key(thread)
       }
+      Self::Confirm(Confirm::DeleteThreads(threads)) => threads
+        .iter()
+        .any(|thread| s.model.threads().contains_key(thread)),
       Self::Confirm(Confirm::Provider { harness, .. }) => {
         s.harnesses.iter().any(|info| info.name == *harness)
       }
@@ -49,7 +52,10 @@ impl Dialog {
       Self::Rewind(run) => s
         .thread()
         .is_some_and(|thread| s.turns(thread).contains(run)),
-      Self::Snooze(form) => s.model.threads().contains_key(&form.thread),
+      Self::Snooze(form) => form
+        .threads
+        .iter()
+        .any(|thread| s.model.threads().contains_key(thread)),
     }
   }
 }

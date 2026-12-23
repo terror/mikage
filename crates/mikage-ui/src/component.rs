@@ -58,6 +58,7 @@ pub(crate) mod providers;
 pub(crate) mod receipt;
 pub(crate) mod rewind;
 pub(crate) mod selectable;
+pub(crate) mod selected;
 pub(crate) mod send_state;
 pub(crate) mod settings;
 pub(crate) mod shimmer;

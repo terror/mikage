@@ -249,7 +249,7 @@ fn compact_row(
         .center_y()
         .radius(radius::SM),
       p,
-      selected,
+      s.lit(id),
     )
     .press_fill(p.fill_press)
     .hover_group()
@@ -406,12 +406,22 @@ fn interact(row: El, theme: &Theme, id: ThreadId, selected: bool) -> El {
       s.card = s.card.rest(id, inside);
     })
     .on_press(move |s: &mut State| s.select(Selection::Thread(id)))
+    .on_press_with(Mods::CMD, move |s: &mut State| s.pick_one(id))
+    .on_press_with(Mods::SHIFT, move |s: &mut State| s.pick_through(id))
     .on_double_press(move |s: &mut State, tx: &mut Tx| {
       s.rename(id, Place::Sidebar, tx);
     })
     .on_secondary_press(move |s: &mut State, press, tx| {
       s.card = Card::Hidden;
-      thread_menu::open(s, id, Place::Sidebar, press, tx);
+
+      let picked = s.picked();
+
+      if picked.len() > 1 && picked.contains(&id) {
+        selected::open(s, picked, press, tx);
+      } else {
+        s.batch.clear();
+        thread_menu::open(s, id, Place::Sidebar, press, tx);
+      }
     })
 }
 
@@ -1062,12 +1072,14 @@ pub(crate) fn sidebar(
         .shrink()
         .min_h(0.0),
     )
+    .children(selected::bar(s, theme, width))
     .child(footer(s, theme))
     .children(
       s.card
         .thread()
         .filter(|_| {
-          s.dialog.is_none()
+          s.batch.is_empty()
+            && s.dialog.is_none()
             && s.palette.is_none()
             && s.renaming.is_none()
             && !s.frame.narrow()
@@ -1187,7 +1199,7 @@ pub(crate) fn thread_row(
         .gap(space::SPACE_1)
         .radius(radius::SM),
       p,
-      selected,
+      s.lit(id),
     )
     .press_fill(p.fill_press)
     .hover_group()
