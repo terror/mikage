@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.6.0](https://github.com/terror/mikage/releases/tag/0.6.0) - 2026-12-23
+
+### Added
+
+- Add an About page with an update check ([#418](https://github.com/terror/mikage/pull/418) by [terror](https://github.com/terror))
+- Show how to update the app for the way it was installed ([#419](https://github.com/terror/mikage/pull/419) by [terror](https://github.com/terror))
+- Add /model and /fork to the composer ([#414](https://github.com/terror/mikage/pull/414) by [terror](https://github.com/terror))
+- Open threads and prefilled prompts from links ([#413](https://github.com/terror/mikage/pull/413) by [terror](https://github.com/terror))
+- Give every agent your own MCP servers ([#412](https://github.com/terror/mikage/pull/412) by [terror](https://github.com/terror))
+- Let the text size be changed ([#411](https://github.com/terror/mikage/pull/411) by [terror](https://github.com/terror))
+- Choose how mikage notifies you ([#410](https://github.com/terror/mikage/pull/410) by [terror](https://github.com/terror))
+- Remove old logs ([#409](https://github.com/terror/mikage/pull/409) by [terror](https://github.com/terror))
+- Show worktree setup as it happens, with Cancel ([#408](https://github.com/terror/mikage/pull/408) by [terror](https://github.com/terror))
+- Send queued messages now, and reorder them ([#407](https://github.com/terror/mikage/pull/407) by [terror](https://github.com/terror))
+- Select several threads and act on them at once ([#406](https://github.com/terror/mikage/pull/406) by [terror](https://github.com/terror))
+- Review files and the message before committing ([#405](https://github.com/terror/mikage/pull/405) by [terror](https://github.com/terror))
+- Create and switch branches from thread details ([#404](https://github.com/terror/mikage/pull/404) by [terror](https://github.com/terror))
+- Go to a file and read it in the right panel ([#403](https://github.com/terror/mikage/pull/403) by [terror](https://github.com/terror))
+- Find text in the terminal ([#402](https://github.com/terror/mikage/pull/402) by [terror](https://github.com/terror))
+- Mark threads unread, pick a snooze time, and keep triage moving ([#401](https://github.com/terror/mikage/pull/401) by [terror](https://github.com/terror))
+- Move through threads and history from the keyboard ([#400](https://github.com/terror/mikage/pull/400) by [terror](https://github.com/terror))
+- Welcome new users with their agents and a first project ([#399](https://github.com/terror/mikage/pull/399) by [terror](https://github.com/terror))
+- Add a project by cloning a repository or creating a new one ([#398](https://github.com/terror/mikage/pull/398) by [terror](https://github.com/terror))
+- Add a file tree, find, and file actions to the diff panel ([#397](https://github.com/terror/mikage/pull/397) by [terror](https://github.com/terror))
+- Open file links in the editor at their line ([#396](https://github.com/terror/mikage/pull/396) by [terror](https://github.com/terror))
+- Show ahead and behind counts, and add Pull and Push ([#395](https://github.com/terror/mikage/pull/395) by [terror](https://github.com/terror))
+- Show a pull request's state, checks and review in thread details ([#394](https://github.com/terror/mikage/pull/394) by [terror](https://github.com/terror))
+- Limit attachments and shrink large images ([#415](https://github.com/terror/mikage/pull/415) by [terror](https://github.com/terror))
+- Play videos in the app ([#388](https://github.com/terror/mikage/pull/388) by [terror](https://github.com/terror))
+
+### Fixed
+
+- Keep the provider dialogs open when the server refuses ([#430](https://github.com/terror/mikage/pull/430) by [terror](https://github.com/terror))
+- Show a cancelled worktree setup as stopped, not failed ([#429](https://github.com/terror/mikage/pull/429) by [terror](https://github.com/terror))
+- Keep clone credentials out of the log and give a switched branch its base ([#428](https://github.com/terror/mikage/pull/428) by [terror](https://github.com/terror))
+- Fix clipped, wrapped and misworded bits of the new screens ([#424](https://github.com/terror/mikage/pull/424) by [terror](https://github.com/terror))
+- Ignore keys and replies meant for something that is gone ([#420](https://github.com/terror/mikage/pull/420) by [terror](https://github.com/terror))
+- Let Retry set the worktree up again after setup failed or was cancelled ([#417](https://github.com/terror/mikage/pull/417) by [terror](https://github.com/terror))
+- Keep the base, fetch and fork point when a worktree is added again ([#416](https://github.com/terror/mikage/pull/416) by [terror](https://github.com/terror))
+
+### Misc
+
+- Move the Homebrew install to a cask ([#432](https://github.com/terror/mikage/pull/432) by [terror](https://github.com/terror))
+- Name each migration so two branches cannot merge into one ([#431](https://github.com/terror/mikage/pull/431) by [terror](https://github.com/terror))
+- Run single-thread triage through the bulk path ([#427](https://github.com/terror/mikage/pull/427) by [terror](https://github.com/terror))
+- Build the Git button, its menu and the commit dialog from one table ([#426](https://github.com/terror/mikage/pull/426) by [terror](https://github.com/terror))
+- Make scenes and time-dependent tests deterministic ([#425](https://github.com/terror/mikage/pull/425) by [terror](https://github.com/terror))
+- Document what the last week added ([#423](https://github.com/terror/mikage/pull/423) by [terror](https://github.com/terror))
+- Bring the parity record and flow notes up to date ([#422](https://github.com/terror/mikage/pull/422) by [terror](https://github.com/terror))
+- Give dialogs one submit machine ([#421](https://github.com/terror/mikage/pull/421) by [terror](https://github.com/terror))
+- Remove the Tab marker from the composer ([#393](https://github.com/terror/mikage/pull/393) by [terror](https://github.com/terror))
+
 ## [0.5.0](https://github.com/terror/mikage/releases/tag/0.5.0) - 2026-12-23
 
 ### Added
