@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug)]
 pub(crate) enum Dialog {
+  AddProject(AddProject),
   AddProvider(AddProvider),
   Confirm(Confirm),
   Rewind(RunId),
@@ -10,7 +11,7 @@ pub(crate) enum Dialog {
 impl Dialog {
   pub(crate) fn stands(&self, s: &State) -> bool {
     match self {
-      Self::AddProvider(_) => true,
+      Self::AddProject(_) | Self::AddProvider(_) => true,
       Self::Confirm(Confirm::CloseTerminal { id, thread }) => {
         s.thread() == Some(*thread)
           && s.drawer().and_then(|drawer| drawer.terminal(*id)).is_some()

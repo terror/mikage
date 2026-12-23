@@ -16,6 +16,7 @@ struct Inner {
   summaries: Summaries,
   timing: Timing,
   tools: OnceLock<Option<Arc<dyn ToolServer>>>,
+  transports: OnceLock<&'static [Transport]>,
   waiting: Mutex<Vec<Waiter>>,
   worktrees: Worktrees,
 }
@@ -123,6 +124,11 @@ impl Orchestrator {
     (thread, commit)
   }
 
+  #[cfg(test)]
+  fn allow_local_clones(&self) {
+    self.0.transports.set(&[Transport::File]).ok();
+  }
+
   fn answer(run: &Run) -> Option<&str> {
     run
       .transcript
@@ -182,6 +188,10 @@ impl Orchestrator {
     self.session(session)?.interrupt(id).ok();
 
     Ok(())
+  }
+
+  fn cancel_clone(&self, id: CloneId) -> Result {
+    self.log().append(Event::CloneCancelled { id })
   }
 
   fn cancel_queue(state: &State, thread: ThreadId) -> Vec<Event> {
@@ -250,6 +260,78 @@ impl Orchestrator {
     }
 
     Ok(())
+  }
+
+  async fn clone_project(
+    &self,
+    command: CommandId,
+    root: &Utf8Path,
+    url: CloneUrl,
+  ) -> Result<CloneId> {
+    ensure! {
+      url
+        .transport()
+        .is_some_and(|transport| self.transports().contains(&transport)),
+      error::CloneTransport { url },
+    }
+
+    let root = Self::expand(root)?;
+
+    Self::vacant(&root).await?;
+
+    let id = CloneId::generate();
+
+    self.log().commit(|_| {
+      Ok(
+        Commit::new()
+          .event(Event::CloneStarted { id, root, url })
+          .effect(Effect::Clone { clone: id }.enqueue(command)),
+      )
+    })?;
+
+    Ok(id)
+  }
+
+  async fn clone_repository(&self, id: CloneId) -> Result<Vec<Event>> {
+    let cloning = |state: &State| {
+      state.clones().get(&id).is_some_and(ProjectClone::cloning)
+    };
+
+    let Some(clone) = self.log().read().clones().get(&id).cloned() else {
+      return Ok(Vec::new());
+    };
+
+    if !clone.cloning() {
+      return Ok(Vec::new());
+    }
+
+    let outcome = CloneJob {
+      root: &clone.root,
+      transports: self.transports(),
+      url: &clone.url,
+    }
+    .run(
+      self.log().until(|state| !cloning(state)),
+      |stage, percent| {
+        if cloning(&self.log().read()) {
+          self
+            .log()
+            .record(&Event::CloneProgressed { id, percent, stage });
+        }
+      },
+    )
+    .await?;
+
+    match outcome {
+      CloneOutcome::Cancelled => Ok(Vec::new()),
+      CloneOutcome::Cloned => Ok(vec![Event::CloneFinished {
+        id,
+        project: self.open_project(&clone.root).await?,
+      }]),
+      CloneOutcome::Failed { message } => {
+        Ok(vec![Event::CloneFailed { id, message }])
+      }
+    }
   }
 
   pub(crate) async fn close_thread(
@@ -634,6 +716,16 @@ impl Orchestrator {
     })
   }
 
+  async fn create_project(&self, root: &Utf8Path) -> Result<ProjectId> {
+    let root = Self::expand(root)?;
+
+    Self::vacant(&root).await?;
+
+    Repository::init(&root).await?;
+
+    self.open_project(&root).await
+  }
+
   pub async fn create_thread(
     &self,
     command: CommandId,
@@ -904,8 +996,15 @@ impl Orchestrator {
         self.cancel(run).await?;
         Ok(Response::Done)
       }
+      Command::CancelClone { clone } => {
+        self.cancel_clone(clone)?;
+        Ok(Response::Done)
+      }
       Command::Cleanup => Ok(Response::CleanupStarted {
         cleanup: self.0.worktrees.clean(command).await?,
+      }),
+      Command::CloneProject { root, url } => Ok(Response::CloneStarted {
+        clone: self.clone_project(command, &root, url).await?,
       }),
       Command::CloseThread { thread } => {
         self.close_thread(command, thread).await?;
@@ -966,6 +1065,9 @@ impl Orchestrator {
           automation: self.create_automation(command, spec, thread)?,
         })
       }
+      Command::CreateProject { root } => Ok(Response::ProjectOpened {
+        project: self.create_project(&root).await?,
+      }),
       Command::CreateThread {
         placement,
         project,
@@ -1200,7 +1302,13 @@ impl Orchestrator {
   }
 
   async fn effect(&self, effect: &Effect) -> Result<Vec<Event>> {
-    let id = effect.thread();
+    if let Effect::Clone { clone } = effect {
+      return self.clone_repository(*clone).await;
+    }
+
+    let Some(id) = effect.thread() else {
+      return Ok(Vec::new());
+    };
 
     if let Effect::CleanWorktree { cleanup, path, .. } = effect {
       return self.0.worktrees.clean_one(*cleanup, id, path).await;
@@ -1239,9 +1347,9 @@ impl Orchestrator {
           )
           .await
       }
-      Effect::CleanWorktree { .. } | Effect::DeleteWorktree { .. } => {
-        Ok(Vec::new())
-      }
+      Effect::CleanWorktree { .. }
+      | Effect::Clone { .. }
+      | Effect::DeleteWorktree { .. } => Ok(Vec::new()),
       Effect::CloseThread { .. } => {
         self.idle(id).await;
 
@@ -1439,6 +1547,23 @@ impl Orchestrator {
     debug_assert!(result.is_err() || self.log().receipt(request)?.is_some());
 
     result
+  }
+
+  fn expand(path: &Utf8Path) -> Result<Utf8PathBuf> {
+    let path = match path.strip_prefix("~") {
+      Ok(rest) => std::env::home_dir()
+        .and_then(|home| Utf8PathBuf::try_from(home).ok())
+        .context(error::HomeMissing)?
+        .join(rest),
+      Err(_) => path.to_owned(),
+    };
+
+    ensure! {
+      path.is_absolute(),
+      error::PathRelative { path },
+    }
+
+    Ok(path)
   }
 
   fn expire(&self, run: RunId) {
@@ -2076,6 +2201,7 @@ impl Orchestrator {
       summaries: Summaries::default(),
       timing,
       tools: OnceLock::new(),
+      transports: OnceLock::new(),
       waiting: Mutex::default(),
       worktrees: Worktrees::new(data, log, timing),
     })))
@@ -4314,6 +4440,15 @@ impl Orchestrator {
     Ok(vec![Event::ThreadTitled { id, title }])
   }
 
+  fn transports(&self) -> &'static [Transport] {
+    self
+      .0
+      .transports
+      .get()
+      .copied()
+      .unwrap_or(Transport::REMOTE)
+  }
+
   fn untitled(state: &State, id: ThreadId, prompt: &Prompt) -> bool {
     state.threads().get(&id).is_some_and(|thread| {
       let unasked = thread.side_chat() && thread.title == Thread::SIDE_CHAT;
@@ -4361,6 +4496,24 @@ impl Orchestrator {
   #[cfg(test)]
   fn use_gh(&self, gh: Gh) {
     *self.0.gh.lock().unwrap() = gh;
+  }
+
+  async fn vacant(path: &Utf8Path) -> Result {
+    let mut entries = match tokio::fs::read_dir(path).await {
+      Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+      entries => entries.context(error::FolderRead { path })?,
+    };
+
+    ensure! {
+      entries
+        .next_entry()
+        .await
+        .context(error::FolderRead { path })?
+        .is_none(),
+      error::FolderNotEmpty { path },
+    }
+
+    Ok(())
   }
 
   fn view_thread(&self, run: RunId, thread: ThreadId) -> Result {
@@ -4490,11 +4643,11 @@ mod tests {
     indoc::{formatdoc, indoc},
     mikage_protocol::{
       Approval, ApprovalOption, ApprovalOptionKind, ApprovalState,
-      AutomationState, Capabilities, Cleanup, CommitState, CompactionState,
-      ConfigOption, ConfigValue, ContextWindow, Cost, Fork, Open, QueueState,
-      Quota, QuotaMeter, QuotaPool, Reduction, Retry, RetryState, Run, Scope,
-      SettingValue, SlashCommand, Support, ThreadState, Tokens, ToolCallStatus,
-      ToolDetail, ToolKind, Usage,
+      AutomationState, Capabilities, Cleanup, CloneState, CommitState,
+      CompactionState, ConfigOption, ConfigValue, ContextWindow, Cost, Fork,
+      Open, QueueState, Quota, QuotaMeter, QuotaPool, Reduction, Retry,
+      RetryState, Run, Scope, SettingValue, SlashCommand, Support, ThreadState,
+      Tokens, ToolCallStatus, ToolDetail, ToolKind, Usage,
     },
     mikage_provider::{DriverKind, Process, Spawner, Stderr, Versions},
     mikage_provider_acp::{Acp, fake::Fake},
@@ -5828,6 +5981,127 @@ mod tests {
       .unwrap();
 
     case(Some("foo"), &head("foo")).await;
+  }
+
+  #[tokio::test]
+  async fn clone_project() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let root = fixture.data.join("foo");
+
+    let url = format!("file://{}", fixture.repository)
+      .parse::<CloneUrl>()
+      .unwrap();
+
+    let start = |root: &Utf8Path, url: &CloneUrl| {
+      orchestrator.execute(
+        None,
+        Command::CloneProject {
+          root: root.into(),
+          url: url.clone(),
+        },
+      )
+    };
+
+    assert_eq!(
+      start(&root, &url).await.unwrap_err().to_string(),
+      format!(
+        "`{url}` cannot be cloned: only https, ssh and git URLs are allowed"
+      ),
+    );
+
+    orchestrator.allow_local_clones();
+
+    start(&root, &url).await.unwrap();
+
+    let state = fixture.wait(|state| state.clones().is_empty()).await;
+
+    assert_eq!(
+      state.projects().values().cloned().collect::<Vec<Project>>(),
+      [Project {
+        name: "foo".into(),
+        root: root.clone(),
+        scratch: false,
+      }],
+    );
+
+    assert_eq!(
+      start(&root, &url).await.unwrap_err().to_string(),
+      format!("`{root}` already exists and is not empty"),
+    );
+
+    let missing = fixture.data.join("bar");
+
+    let Response::CloneStarted { clone } = start(
+      &fixture.data.join("baz"),
+      &format!("file://{missing}").parse().unwrap(),
+    )
+    .await
+    .unwrap() else {
+      panic!("the clone did not start");
+    };
+
+    let state = fixture
+      .wait(|state| !state.clones()[&clone].cloning())
+      .await;
+
+    assert_eq!(
+      state.clones()[&clone].state,
+      CloneState::Failed {
+        message: formatdoc! {"
+          fatal: '{missing}' does not appear to be a git repository
+          fatal: Could not read from remote repository.
+          Please make sure you have the correct access rights
+          and the repository exists."
+        },
+      },
+    );
+
+    orchestrator.cancel_clone(clone).unwrap();
+
+    assert_eq!(
+      orchestrator.cancel_clone(clone).unwrap_err().to_string(),
+      format!("clone `{clone}` not found"),
+    );
+  }
+
+  #[tokio::test]
+  async fn create_project() {
+    #[track_caller]
+    fn case(result: Result<ProjectId>, expected: &str) {
+      assert_eq!(result.unwrap_err().to_string(), expected);
+    }
+
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let root = fixture.data.join("foo");
+
+    let project = orchestrator.create_project(&root).await.unwrap();
+
+    assert_eq!(
+      fixture.state().projects()[&project],
+      Project {
+        name: "foo".into(),
+        root: root.clone(),
+        scratch: false,
+      },
+    );
+
+    fixture.create(project, "bar").await.checkout().await;
+
+    case(
+      orchestrator.create_project(&root).await,
+      &format!("`{root}` already exists and is not empty"),
+    );
+
+    case(
+      orchestrator.create_project("foo".into()).await,
+      "`foo` is not an absolute path",
+    );
   }
 
   #[tokio::test]

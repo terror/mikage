@@ -6,6 +6,9 @@ pub(crate) enum Owed {
     cleanup: CleanupId,
     thread: ThreadId,
   },
+  Clone {
+    clone: CloneId,
+  },
   Commit {
     thread: ThreadId,
   },
@@ -43,7 +46,13 @@ impl Owed {
       [commit, turn, worktree].into_iter().flatten()
     });
 
-    cleanups.chain(threads).collect()
+    let clones = state
+      .clones()
+      .iter()
+      .filter(|(_, clone)| clone.cloning())
+      .map(|(id, _)| Self::Clone { clone: *id });
+
+    cleanups.chain(clones).chain(threads).collect()
   }
 
   pub(crate) fn failed(self, state: &State, message: &str) -> Vec<Event> {
@@ -60,6 +69,10 @@ impl Owed {
             .map_or_default(|thread| thread.worktree.clone()),
           thread,
         },
+      }],
+      Self::Clone { clone } => vec![Event::CloneFailed {
+        id: clone,
+        message: message.into(),
       }],
       Self::Commit { thread } => vec![Event::WorktreeCommitFailed {
         commit: None,
@@ -87,14 +100,18 @@ impl Owed {
       Self::Cleanup { cleanup, thread } => matches!(
         effect,
         Effect::CleanWorktree { cleanup: id, .. }
-          if *id == cleanup && effect.thread() == thread
+          if *id == cleanup && effect.thread() == Some(thread)
       ),
+      Self::Clone { clone } => {
+        matches!(effect, Effect::Clone { clone: id } if *id == clone)
+      }
       Self::Commit { thread } => {
         matches!(effect, Effect::Commit { .. } | Effect::Sync { .. })
-          && effect.thread() == thread
+          && effect.thread() == Some(thread)
       }
       Self::Turn { thread } => {
-        matches!(effect, Effect::StartTurn { .. }) && effect.thread() == thread
+        matches!(effect, Effect::StartTurn { .. })
+          && effect.thread() == Some(thread)
       }
       Self::Worktree { thread } => {
         matches!(
@@ -102,7 +119,7 @@ impl Owed {
           Effect::AddWorktree { .. }
             | Effect::Rewind { .. }
             | Effect::StartTurn { .. }
-        ) && effect.thread() == thread
+        ) && effect.thread() == Some(thread)
       }
     }
   }

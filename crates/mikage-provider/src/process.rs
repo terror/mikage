@@ -65,4 +65,12 @@ impl Process {
       running: Box::new(process),
     })
   }
+
+  pub fn stderr(&mut self) -> Reader {
+    self.stderr.take().unwrap()
+  }
+
+  pub async fn wait(&mut self) -> io::Result<ExitStatus> {
+    self.running.wait().await
+  }
 }

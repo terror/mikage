@@ -14,9 +14,11 @@ finish.
 
 ## On your own project
 
-Press <kbd>⌘</kbd> <kbd>O</kbd> and choose a folder. It has to be a git
-repository with at least one commit. No project in mind? Press <kbd>⌥</kbd>
-<kbd>⌘</kbd> <kbd>N</kbd> to start without one.
+Press <kbd>⌘</kbd> <kbd>O</kbd> and say where the project comes from. **Open
+folder…** takes a git repository you already have, with at least one commit.
+**Clone from URL** fetches one over https, ssh or git, and **New project**
+starts an empty one. No project in mind? Press <kbd>⌥</kbd> <kbd>⌘</kbd>
+<kbd>N</kbd> to start without one.
 
 Every thread gets its own copy of your project, on its own branch. Agents can't
 trip over each other, or over you. The copy starts from the newest commit of

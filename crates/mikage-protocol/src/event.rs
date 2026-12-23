@@ -63,6 +63,27 @@ pub enum Event {
     id: CleanupId,
     threads: Vec<ThreadId>,
   },
+  CloneCancelled {
+    id: CloneId,
+  },
+  CloneFailed {
+    id: CloneId,
+    message: String,
+  },
+  CloneFinished {
+    id: CloneId,
+    project: ProjectId,
+  },
+  CloneProgressed {
+    id: CloneId,
+    percent: Option<u8>,
+    stage: CloneStage,
+  },
+  CloneStarted {
+    id: CloneId,
+    root: Utf8PathBuf,
+    url: CloneUrl,
+  },
   HarnessProbed {
     harness: HarnessName,
     probe: Probe,

@@ -175,10 +175,17 @@
 {"type":"setting-changed","key":"worktree.start-from-remote","scope":"global","value":false}
 {"type":"cleanup-started","entries":[{"outcome":{"type":"failed","message":"foo"},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"},{"outcome":{"type":"kept","reason":"bar"},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}],"id":"00000000-0000-0000-0000-000000000001","threads":["00000000-0000-0000-0000-000000000001"]}
 {"type":"worktree-cleaned","cleanup":"00000000-0000-0000-0000-000000000001","entry":{"outcome":{"type":"removed","bytes":1},"path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}}
+{"type":"clone-started","id":"00000000-0000-0000-0000-000000000001","root":"/foo","url":"https://bar/baz"}
+{"type":"clone-progressed","id":"00000000-0000-0000-0000-000000000001","percent":5,"stage":"receiving"}
+{"type":"clone-failed","id":"00000000-0000-0000-0000-000000000001","message":"foo"}
+{"type":"clone-cancelled","id":"00000000-0000-0000-0000-000000000001"}
+{"type":"clone-started","id":"00000000-0000-0000-0000-000000000002","root":"/foo","url":"https://bar/baz"}
+{"type":"clone-finished","id":"00000000-0000-0000-0000-000000000002","project":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","base":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","base":"foo","checkpoint":"bar","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"add-worktree","fetch":"foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"clean-worktree","cleanup":"00000000-0000-0000-0000-000000000001","path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"clone","clone":"00000000-0000-0000-0000-000000000001"}
 {"type":"close-thread","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","branch":"bar","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","pr":true,"push":true,"thread":"00000000-0000-0000-0000-000000000001"}
@@ -194,6 +201,7 @@
 {"type":"automation-created","automation":"00000000-0000-0000-0000-000000000001"}
 {"type":"automation-opened","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"automation-triggered","run":"00000000-0000-0000-0000-000000000001","thread":"00000000-0000-0000-0000-000000000002"}
+{"type":"clone-started","clone":"00000000-0000-0000-0000-000000000001"}
 {"type":"delegated","run":"00000000-0000-0000-0000-000000000001","task":"00000000-0000-0000-0000-000000000002","thread":"00000000-0000-0000-0000-000000000003"}
 {"type":"done"}
 {"type":"run-queued","run":"00000000-0000-0000-0000-000000000001"}

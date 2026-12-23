@@ -21,6 +21,9 @@ pub enum Response {
   CleanupStarted {
     cleanup: CleanupId,
   },
+  CloneStarted {
+    clone: CloneId,
+  },
   Delegated {
     run: RunId,
     task: TaskId,

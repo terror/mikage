@@ -43,7 +43,7 @@ impl Repository {
 
   const PATCH_BYTES: usize = 64 * 1024;
 
-  const UNATTENDED: [(&str, &str); 4] = [
+  pub(crate) const UNATTENDED: [(&str, &str); 4] = [
     ("GCM_INTERACTIVE", "never"),
     ("GIT_ASKPASS", ""),
     ("SSH_ASKPASS", "false"),

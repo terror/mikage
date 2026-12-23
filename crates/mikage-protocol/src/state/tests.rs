@@ -211,6 +211,7 @@ fn apply() {
       .collect(),
       automations: BTreeMap::new(),
       cleanup: None,
+      clones: BTreeMap::new(),
       contexts: BTreeMap::new(),
       harnesses: BTreeMap::new(),
       projects: [(
@@ -2280,6 +2281,110 @@ fn check() {
       format!("run `{}` ended with an unsettled item", ended.run),
     );
   }
+}
+
+#[test]
+fn clones() {
+  let (clone, other) = (CloneId::generate(), CloneId::generate());
+
+  let started = |id, root: &'static str| {
+    move |_: &History| Event::CloneStarted {
+      id,
+      root: root.into(),
+      url: "https://foo/bar".parse().unwrap(),
+    }
+  };
+
+  let failed = |id| {
+    move |_: &History| Event::CloneFailed {
+      id,
+      message: "baz".into(),
+    }
+  };
+
+  let finished = |history: &History| Event::CloneFinished {
+    id: clone,
+    project: history.project,
+  };
+
+  let progressed = |_: &History| Event::CloneProgressed {
+    id: clone,
+    percent: Some(5),
+    stage: CloneStage::Receiving,
+  };
+
+  let state = |history: &History| {
+    history
+      .state()
+      .clones()
+      .values()
+      .map(|clone| clone.state.clone())
+      .collect::<Vec<CloneState>>()
+  };
+
+  let history = History::default().event(started(clone, "/bar"));
+
+  let missing = ProjectId::generate();
+
+  history
+    .rejects(
+      started(clone, "/baz"),
+      &format!("clone `{clone}` already exists"),
+    )
+    .rejects(started(other, "/foo"), "project already exists at `/foo`")
+    .rejects(
+      started(other, "/bar"),
+      "a repository is already being cloned into `/bar`",
+    )
+    .rejects(failed(other), &format!("clone `{other}` not found"))
+    .rejects(
+      |_| Event::CloneFinished {
+        id: clone,
+        project: missing,
+      },
+      &format!("project `{missing}` not found"),
+    );
+
+  assert_eq!(
+    state(&history.clone().event(progressed)),
+    [CloneState::Cloning {
+      percent: Some(5),
+      stage: CloneStage::Receiving,
+    }],
+  );
+
+  assert_eq!(state(&history.clone().event(finished)), []);
+
+  let history = history.event(failed(clone));
+
+  assert_eq!(
+    state(&history),
+    [CloneState::Failed {
+      message: "baz".into(),
+    }],
+  );
+
+  history
+    .rejects(failed(clone), &format!("clone `{clone}` is not running"))
+    .rejects(progressed, &format!("clone `{clone}` is not running"))
+    .rejects(finished, &format!("clone `{clone}` is not running"));
+
+  let history = history
+    .event(started(other, "/bar"))
+    .event(|_| Event::CloneCancelled { id: clone });
+
+  assert_eq!(
+    state(&history),
+    [CloneState::Cloning {
+      percent: None,
+      stage: CloneStage::Connecting,
+    }],
+  );
+
+  history.rejects(
+    |_| Event::CloneCancelled { id: clone },
+    &format!("clone `{clone}` not found"),
+  );
 }
 
 #[test]

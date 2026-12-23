@@ -23,6 +23,7 @@ pub(crate) struct State {
   pub(crate) checked: Option<i64>,
   pub(crate) choices: Choices,
   pub(crate) cite: Option<String>,
+  pub(crate) cloned: Vec<ProjectId>,
   pub(crate) commits: HashMap<ThreadId, CommitForm>,
   pub(crate) connection: Connection,
   pub(crate) context_hint: TooltipState,
@@ -621,6 +622,7 @@ impl State {
           self.snooze(thread, Some(until));
         }
       }
+      Entry::Source(source) => source.open(self, tx),
       Entry::Theme(id, tone) => self.choose_theme(&id, tone),
       Entry::Thread(thread, _) => {
         self.select(Selection::Thread(thread));
@@ -632,6 +634,22 @@ impl State {
   pub(crate) fn choose_attachments(tx: &mut Tx) {
     tx.open_files(FileDialogOptions::default(), |s: &mut State, result, _| {
       s.attached(result);
+    });
+  }
+
+  pub(crate) fn choose_location(tx: &mut Tx) {
+    tx.open_folder(FileDialogOptions::default(), |s: &mut State, result, _| {
+      match result {
+        Ok(Some(path)) => {
+          if let Ok(path) = Utf8PathBuf::try_from(path)
+            && let Some(Dialog::AddProject(form)) = &mut s.dialog
+          {
+            form.relocate(path.as_str());
+          }
+        }
+        Ok(None) => {}
+        Err(error) => s.error = Some(error.to_string()),
+      }
     });
   }
 
@@ -1252,6 +1270,26 @@ impl State {
     self.drawers.get_mut(&thread)
   }
 
+  pub(crate) fn drop_folders(&mut self, paths: &[PathBuf]) {
+    let (folders, files) = paths
+      .iter()
+      .partition::<Vec<&PathBuf>, _>(|path| path.is_dir());
+
+    for folder in folders {
+      if let Ok(root) = Utf8PathBuf::try_from(folder.clone()) {
+        self.run(Command::OpenProject { root });
+      }
+    }
+
+    if !files.is_empty() {
+      self.error = Some(
+        "Only folders can be added as projects. Drop files on the composer \
+         to attach them."
+          .into(),
+      );
+    }
+  }
+
   pub(crate) fn edit(&mut self, run: RunId) {
     let Some(thread) = self.model.runs().get(&run).map(|run| run.thread) else {
       return;
@@ -1448,6 +1486,13 @@ impl State {
           .into_iter()
           .filter(|choice| matches(&choice.label))
           .map(|choice| Entry::Snooze(choice.until))
+          .collect();
+      }
+      Some(Page::Sources) => {
+        return ProjectSource::ALL
+          .into_iter()
+          .filter(|source| matches(source.name()))
+          .map(Entry::Source)
           .collect();
       }
       Some(Page::Theme) => {
@@ -2223,6 +2268,7 @@ impl State {
       checked: None,
       choices: Choices::default(),
       cite: None,
+      cloned: Vec::new(),
       commits: HashMap::new(),
       connection: Connection::Pending,
       context_hint: TooltipState::tooltip().open_delay(0.5).interactive(false),
@@ -2941,6 +2987,17 @@ impl State {
     projects
   }
 
+  pub(crate) fn projects_folder(&self) -> String {
+    self
+      .project()
+      .into_iter()
+      .chain(self.projects())
+      .filter_map(|project| self.model.projects().get(&project))
+      .find(|project| !project.scratch)
+      .and_then(|project| project.root.parent())
+      .map_or_else(|| "~".into(), ToString::to_string)
+  }
+
   pub(crate) fn pull(&mut self) {
     if let Some(thread) = self.thread() {
       self.run(Command::Pull { thread });
@@ -3183,6 +3240,16 @@ impl State {
         }
 
         self.settle_dialog();
+
+        if let Event::CloneFinished { project, .. } = record.event
+          && self.connection.remote().is_some()
+        {
+          if matches!(self.selection, Selection::None | Selection::Project(_)) {
+            self.select(Selection::Project(project));
+          } else {
+            self.cloned.push(project);
+          }
+        }
 
         if self.selection == Selection::Inbox {
           self.settle_cursor();
@@ -3448,7 +3515,17 @@ impl State {
 
         self.give_back(DraftKey::Thread(thread), Draft::from(prompt));
       }
-      Command::Cleanup
+      Command::CloneProject { .. } | Command::CreateProject { .. } => {
+        match &mut self.dialog {
+          Some(Dialog::AddProject(form)) => {
+            form.error = Some(error);
+            form.phase = FormPhase::Editing;
+          }
+          _ => self.error = Some(error),
+        }
+      }
+      Command::CancelClone { .. }
+      | Command::Cleanup
       | Command::CloseThread { .. }
       | Command::Configure { .. }
       | Command::ConfigureSettings { .. }
@@ -3525,6 +3602,8 @@ impl State {
     }
 
     self.preferences.collapsed_projects.remove(&project);
+
+    self.cloned.retain(|cloned| *cloned != project);
 
     if self.selection == Selection::Project(project) {
       self.select(Selection::None);
@@ -3627,6 +3706,17 @@ impl State {
         | Response::AutomationTriggered { thread, .. }
         | Response::ThreadCreated { thread },
       ) => self.select(Selection::Thread(thread)),
+      (Command::CloneProject { .. }, Response::CloneStarted { .. }) => {
+        self
+          .dialog
+          .take_if(|dialog| matches!(dialog, Dialog::AddProject(_)));
+      }
+      (Command::CreateProject { .. }, Response::ProjectOpened { project }) => {
+        self
+          .dialog
+          .take_if(|dialog| matches!(dialog, Dialog::AddProject(_)));
+        self.select(Selection::Project(project));
+      }
       (_, Response::ProjectOpened { project }) => {
         self.select(Selection::Project(project));
       }
@@ -4119,6 +4209,10 @@ impl State {
     }
 
     self.selection = selection;
+
+    if let Selection::Project(project) = selection {
+      self.cloned.retain(|cloned| *cloned != project);
+    }
 
     self
       .sides
@@ -4659,6 +4753,34 @@ impl State {
     };
 
     self.commit(Some(message.text.clone()), *publish);
+  }
+
+  pub(crate) fn submit_project(&mut self) {
+    let Some(Dialog::AddProject(form)) = &mut self.dialog else {
+      return;
+    };
+
+    if form.phase == FormPhase::Sent {
+      return;
+    }
+
+    let command = match form.command() {
+      Ok(command) => command,
+      Err(error) => {
+        form.error = Some(error.into());
+        return;
+      }
+    };
+
+    form.error = None;
+
+    form.phase = FormPhase::Sent;
+
+    if !self.run(command)
+      && let Some(Dialog::AddProject(form)) = &mut self.dialog
+    {
+      form.phase = FormPhase::Editing;
+    }
   }
 
   pub(crate) fn suggestion(&self) -> Option<(RunId, &str)> {

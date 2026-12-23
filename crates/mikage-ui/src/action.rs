@@ -21,7 +21,6 @@ pub(crate) enum Action {
   OpenAutomations,
   OpenDocumentation,
   OpenEditor,
-  OpenFolder,
   OpenInbox,
   OpenKeybindings,
   OpenPalette,
@@ -63,7 +62,7 @@ impl Action {
     Self::RemoveProject,
     Self::Page(Page::CopyOther),
     Self::OpenEditor,
-    Self::OpenFolder,
+    Self::Page(Page::Sources),
     Self::OpenPalette,
     Self::OpenInbox,
     Self::OpenAutomations,
@@ -125,7 +124,6 @@ impl Action {
           s.model.threads().get(&thread?)?.worktree.clone(),
         ));
       }
-      Self::OpenFolder => State::browse(tx),
       Self::OpenInbox => s.select(Selection::Inbox),
       Self::OpenKeybindings => {
         s.modal = Some(Modal::Settings(Pane::Keybindings));
@@ -180,12 +178,13 @@ impl Action {
       Self::NewScratchThread
       | Self::OpenAutomations
       | Self::OpenDocumentation
-      | Self::OpenFolder
       | Self::OpenInbox
       | Self::OpenKeybindings
       | Self::OpenSettings
       | Self::OpenUsage
-      | Self::Page(Page::Appearance | Page::Projects | Page::Theme)
+      | Self::Page(
+        Page::Appearance | Page::Projects | Page::Sources | Page::Theme,
+      )
       | Self::ToggleGrouping
       | Self::ToggleSidebar => true,
       Self::CopyBranch => data.is_some_and(|thread| thread.branch.is_some()),
@@ -259,7 +258,6 @@ impl Action {
       Self::OpenAutomations => "open-scheduled-tasks",
       Self::OpenDocumentation => "open-documentation",
       Self::OpenEditor => "open-in-editor",
-      Self::OpenFolder => "add-project",
       Self::OpenInbox => "open-inbox",
       Self::OpenKeybindings => "open-keyboard-shortcuts",
       Self::OpenPalette => "search",
@@ -270,6 +268,7 @@ impl Action {
       Self::Page(Page::Projects) => "new-thread-in",
       Self::Page(Page::Scope) => "scope-sidebar",
       Self::Page(Page::Snooze) => "snooze-thread",
+      Self::Page(Page::Sources) => "add-project",
       Self::Page(Page::Theme) => "change-theme",
       Self::PinThread => "pin-thread",
       Self::PreviousTurn => "previous-turn",
@@ -306,13 +305,13 @@ impl Action {
       | Self::OpenUsage
       | Self::Review => Some((Menu::View, 3)),
       Self::OpenDocumentation | Self::OpenKeybindings => Some((Menu::Help, 0)),
-      Self::OpenFolder => Some((Menu::File, 1)),
       Self::OpenPalette => Some((Menu::View, 2)),
       Self::OpenSettings => Some((Menu::App, 0)),
       Self::Page(Page::Appearance | Page::Theme) => Some((Menu::View, 4)),
       Self::Page(Page::Scope) | Self::ToggleGrouping | Self::ToggleSidebar => {
         Some((Menu::View, 0))
       }
+      Self::Page(Page::Sources) => Some((Menu::File, 1)),
       Self::Page(Page::Snooze)
       | Self::PinThread
       | Self::SettleThread
@@ -428,10 +427,6 @@ impl Action {
       Self::OpenEditor => {
         ActionSpec::new(Area::Threads, &glyph::PENCIL, "Open in editor")
       }
-      Self::OpenFolder => {
-        ActionSpec::new(Area::General, &glyph::FOLDER, "Add project")
-          .chords(const { &[Chord::command('o')] })
-      }
       Self::OpenInbox => {
         ActionSpec::new(Area::Navigation, &glyph::INBOX, "Open inbox")
           .chords(const { &[Chord::command('0')] })
@@ -470,6 +465,10 @@ impl Action {
       ),
       Self::Page(Page::Snooze) => {
         ActionSpec::new(Area::Threads, &glyph::CLOCK, "Snooze thread")
+      }
+      Self::Page(Page::Sources) => {
+        ActionSpec::new(Area::General, &glyph::FOLDER, "Add project")
+          .chords(const { &[Chord::command('o')] })
       }
       Self::Page(Page::Theme) => {
         ActionSpec::new(Area::General, &glyph::PALETTE, "Change theme")

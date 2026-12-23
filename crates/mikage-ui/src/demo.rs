@@ -26,6 +26,21 @@ impl Demo {
     .ok();
   }
 
+  fn schedule_clone(&self, clone: CloneId) {
+    let demo = self.clone();
+
+    rune::task::spawn_after(
+      "demo",
+      Duration::from_millis(Stage::CLONE_STEP),
+      move || {
+        if demo.0.lock().unwrap().progress(clone) {
+          demo.schedule_clone(clone);
+        }
+      },
+    )
+    .ok();
+  }
+
   pub(crate) fn start(outbox: Outbox) {
     let mut stage = Stage::new(outbox);
 
@@ -55,10 +70,18 @@ impl Remote for Demo {
   }
 
   fn request(&self, request: Request, _: Outbox) {
-    let next = self.0.lock().unwrap().handle(request);
+    let (next, clone) = {
+      let mut stage = self.0.lock().unwrap();
+
+      (stage.handle(request), stage.started.take())
+    };
 
     if let Some(wake) = next {
       self.schedule(wake);
+    }
+
+    if let Some(clone) = clone {
+      self.schedule_clone(clone);
     }
   }
 }

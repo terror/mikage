@@ -189,8 +189,11 @@ impl Gate {
       }
       Command::Branches { .. }
       | Command::Cancel { .. }
+      | Command::CancelClone { .. }
       | Command::Cleanup
+      | Command::CloneProject { .. }
       | Command::Configure { .. }
+      | Command::CreateProject { .. }
       | Command::CreateThread { .. }
       | Command::DeleteAutomation { .. }
       | Command::Diff { .. }
@@ -281,7 +284,7 @@ mod tests {
   use {
     super::*,
     mikage_orchestration::Fixture,
-    mikage_protocol::{ApprovalId, ApprovalResponse},
+    mikage_protocol::{ApprovalId, ApprovalResponse, CloneId},
   };
 
   #[tokio::test]
@@ -290,20 +293,30 @@ mod tests {
 
     let caller = parent(&fixture).await;
 
-    assert_eq!(
-      Gate::new(&fixture.orchestrator)
-        .execute(
-          &caller,
-          None,
-          Command::Resolve {
-            approval: ApprovalId::generate(),
-            response: ApprovalResponse::Declined,
-          },
-        )
-        .await
-        .unwrap_err()
-        .to_string(),
-      "only a person can do that",
-    );
+    for command in [
+      Command::CancelClone {
+        clone: CloneId::generate(),
+      },
+      Command::CloneProject {
+        root: "/foo".into(),
+        url: "https://foo/bar".parse().unwrap(),
+      },
+      Command::CreateProject {
+        root: "/foo".into(),
+      },
+      Command::Resolve {
+        approval: ApprovalId::generate(),
+        response: ApprovalResponse::Declined,
+      },
+    ] {
+      assert_eq!(
+        Gate::new(&fixture.orchestrator)
+          .execute(&caller, None, command)
+          .await
+          .unwrap_err()
+          .to_string(),
+        "only a person can do that",
+      );
+    }
   }
 }

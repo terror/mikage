@@ -29,7 +29,7 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 16 | 33 | 26 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 16 | 35 | 24 | 1 | 6 | 82 |
 | [Composer](#composer) | 18 | 31 | 29 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 26 | 33 | 18 | 0 | 5 | 82 |
 | [Providers](#providers) | 12 | 50 | 20 | 4 | 1 | 87 |
@@ -37,14 +37,14 @@ Summary
 | [Panels](#panels) | 33 | 54 | 108 | 1 | 1 | 197 |
 | [Settings](#settings) | 7 | 31 | 74 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 22 | 49 | 10 | 15 | 106 |
-| **Total** | 137 | 307 | 455 | 26 | 35 | 960 |
+| **Total** | 137 | 309 | 453 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 192 | 115 | 9 | 3 | 390 |
-| common | 51 | 106 | 220 | 9 | 10 | 396 |
+| common | 51 | 108 | 218 | 9 | 10 | 396 |
 | niche | 15 | 9 | 120 | 8 | 22 | 174 |
 
 Navigation
@@ -113,10 +113,10 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 - `partial` **Project identity in the list** (core). Each row and the breadcrumb show a 14 pt badge with the project's first letter and the project name (sidebar.rs, header.rs). Missing: two-letter monograms, a per-project tint, a chosen icon or favicon, and a dashed folder for no project (§18) (scratch threads show an "N" badge and "No project", flows `project.scratch`). Combining projects across machines does not apply.
 - `partial` **Project grouping and order settings** (common). Settings → General → Sidebar → `Group threads` picks By project or None (app-side `settings.json`; flows `app.settings`). Groups order by their most recent thread (`State::rows`). Missing: the "Project order" choice (Created at, Manual) and project drag reordering. Grouping across environments does not apply.
-- `partial` **Add project: sources** (core). ⌘O, the palette `Add project` and the empty state's `Open folder…` open a native folder dialog (flows `app.project.open`). Missing: the source chooser with New project, Git URL and GitHub repository.
+- `partial` **Add project: sources** (core). ⌘O, the palette `Add project`, the empty state's `Add project` and `Add project…` in the hero's and the sidebar's project menus open the palette's `Sources` page: `New project` (Start a new Git repository from a name), `Open folder…` (Browse a folder on disk) and `Clone from URL` (page.rs, project_source.rs; flows `app.project.open`, `app.palette`). Missing: the GitHub repository source and the host picker; mikage has no host integration.
 - `partial` **Add project: browse local folder** (core). The native dialog does the same job: choosing a folder opens the project and selects its hero `What should we build in NAME?` (flows `app.project.open`, `app.hero`). Missing: a typed path field with directory completion in the palette (keyboard-only flow), and the "Add project starts in" setting. Errors go to the banner.
-- `missing` **Add project: clone and create** (common). See **Add project: sources**.
-- `missing` **Drop folders to add projects** (common). No drop target. Design §9.22 planned "or drop a folder anywhere" on the empty state but it is not built (empty_state.rs).
+- `partial` **Add project: clone and create** (common). `New project` asks for a name and a location and makes the folder, the repository and its first commit; `Clone from URL` asks for a URL and a destination that follows the URL, and clones in the background behind a row under the header with the stage, the percentage and `Cancel`, or the failure and `Dismiss` (add_project.rs, component/project_form.rs, component/clones.rs; flows `project.create`, `project.clone`, `app.project.open`). Only https, ssh and git URLs are cloned, and never over a folder that is not empty. Both are dialogs, not steps inside the palette. A finished clone is selected on a new thread page and otherwise leaves a `Cloned NAME` row with `Open project`. Missing: `Retry` on a failed clone, the credential prompt (git cannot ask), and path completion in the destination.
+- `partial` **Drop folders to add projects** (common). Folders dropped on the window, outside the composer, open as projects; files answer `Only folders can be added as projects.` in the banner (`State::drop_folders`, view.rs; flows `app.project.open`). Missing: the `Drop folders to add projects` overlay while dragging.
 - `partial` **Project context menu** (common). Secondary click on a `project-ID` header opens `New thread`, `Copy path` and `Remove project…` (sidebar.rs, `view.rs::nav`, flows `app.project.remove`). Pin project and Project settings are left out: mikage has neither project pinning nor project settings.
 - `missing` **Project settings page** (core). The settings dialog has only General and Appearance (pane.rs). Per-project setup is only `mikage.toml` in the repository (flows `worktree.setup`).
 - `partial` **Remove project** (core). `Remove project…` in the project menu and the palette open a confirm naming the thread count; confirming deletes the project's threads, their worktrees (those with uncommitted changes are kept) and its automations, drops its settings overrides and leaves the folder on disk (flows `project.remove`, `app.project.remove`, `cli.project`, `mcp.remove_project`). Departure: like `thread.delete`, removal is refused while one of its threads is running instead of cancelling the run. Missing: a stale-list guard (the expected thread ids).
@@ -174,7 +174,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `partial` **New thread entry** (core). ⌘N, ⇧⌘N, the sidebar's `New thread` row (`new-thread`) and the palette's "New thread in NAME" select the current project's hero (crates/mikage-ui/src/view.rs, crates/mikage-ui/src/view.rs, crates/mikage-ui/src/action.rs; flow `app.hero`); the hero keeps one draft across projects (crates/mikage-ui/src/state.rs). Missing: the "Projects" palette picker when several projects exist (⌘N always uses the current project, i.e. the shift-click path), and inheriting the current thread's model and options (the hero keeps its own global `config`, crates/mikage-ui/src/state.rs).
 - `partial` **Draft hero headline** (core). "What should we build in NAME?" with NAME as `hero-project`, "What should we work on?" for scratch, and "or start without a project" with the ⌥⌘N tip (crates/mikage-ui/src/component/empty_state.rs; flow `app.project.open`). Missing: the collapse-and-slide transition on send (the hero is swapped for the thread at once when `Message::Select` lands, crates/mikage-ui/src/socket.rs); thread-group line (mikage has no groups).
 - `partial` **Hero project combobox** (core). `hero-project` opens a native popup of projects (current checked), "No project" and "Add project…" (crates/mikage-ui/src/component/empty_state.rs; test crates/mikage-ui/src/view.rs `hero_project_menu`). Choosing another project keeps the draft, since the hero holds one draft for every project (a36cbdb). Missing: search field, favicons, pin toggles, "No matching projects.".
-- `partial` **Add project from the hero** (common). "Add project…" opens the native folder dialog (`State::browse`, crates/mikage-ui/src/state.rs; flow `app.project.open`). Missing: the source palette (New project, Git URL, GitHub repository, path input with completion, "Create & Add").
+- `partial` **Add project from the hero** (common). "Add project…" opens the palette's `Sources` page with New project, Open folder… and Clone from URL (empty_state.rs; flow `app.project.open`). Missing: the GitHub repository source and a path input with completion.
 - `partial` **Start without a project** (common). `start-scratch`, ⌥⌘N, the palette action and the "No project" row open the single scratch project (crates/mikage-ui/src/state.rs, crates/mikage-ui/src/view.rs; flow `project.scratch`); headline "What should we work on?", chip "No project", branch chip hidden (crates/mikage-ui/src/component/composer.rs). Differences: one scratch repository with a worktree per thread instead of a folder per thread. The draft carries over (a36cbdb). Missing: turning a scratch thread into a project.
 - `done` **No-projects hero** (common). `empty`: "Point me at a folder." with "Open folder…" (⌘O) and "Start without a project" (⌥⌘N) (crates/mikage-ui/src/component/empty_state.rs; flow `app.project.open`). Copy follows mikage's voice (etc/design/README.md §3); the "No active thread" side-route state has no equivalent because a selection always resolves to a hero, the Inbox or Automations.
 - `done` **Index route opens a draft** (common). With nothing selected the app shows the hero of the most recently active project (`State::hero`, crates/mikage-ui/src/state.rs, ordering crates/mikage-ui/src/state.rs).

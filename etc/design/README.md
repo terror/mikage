@@ -1122,7 +1122,14 @@ row.
   0.98; filtering is instant. Empty: "Nothing called "foo"." and "New thread "foo"  ↩".
 - Actions that open a page end in a chevron: "New thread in..." lists the current project
   first ("Current · ROOT"), then "No project  ⌥⌘N", then the other projects, each with its badge
-  and root on a second line.
+  and root on a second line. "Add project" lists Sources, each a 16 glyph, a name and a line
+  of `caption` `ink.secondary`: "New project", "Open folder…" and "Clone from URL". The first
+  and the last are dialogs (480 wide, the Add provider fields): Name and Location, or Git URL and
+  Destination, with "Choose…" beside the path, a `caption` line under them ("Creates PATH",
+  or the refusal in `danger`), Cancel and "Create" or "Clone" ("Creating…", "Cloning…").
+- A clone is a banner row under the header: the breathing ring, "Cloning NAME · Receiving
+  objects · 40%" and Cancel; a failed one a `danger` cross, "Failed to clone NAME: MESSAGE"
+  and Dismiss; a finished one a check, "Cloned NAME", Dismiss and "Open project".
 - "In messages" comes last. A row is the thread's title over "You: …" or "Agent: …" in `caption`
   `ink.secondary`, one line, matches in semibold and never tinted, with the message's age on the
   right.
@@ -1163,7 +1170,7 @@ action, one keyboard hint. No illustrations, no starter-prompt grids.
 
 | Where | Logo | Headline | Line | Action |
 |---|---|---|---|---|
-| No projects | 72, awake, blinking | Point me at a folder. | mikage runs coding agents in your projects. Each thread gets its own worktree. | Open folder…  ⌘O (lg primary); "or drop a folder anywhere" in `caption` |
+| No projects | 72, awake, blinking | Point me at a folder. | mikage runs coding agents in your projects. Each thread gets its own worktree. | Add project  ⌘O (lg primary), which opens the sources (9.20) |
 | Inbox, nothing going on | 40, asleep | All quiet. | Nothing running, nothing waiting. | New thread  ⌘N |
 | New thread / nothing selected | none | the hero (10.2) | | the composer |
 | Inspector, no changes | none | No changes yet | The diff appears when an agent edits a file. | |
@@ -1216,8 +1223,9 @@ the rules they follow.
 ### 10.1 No projects
 
 Sidebar shows the title bar, the nav rows and the footer. Main pane: the "No projects"
-empty state (9.22). Folder picker through `Tx::open_folders` **[ok]**; dropping a folder on the
-window (`El::on_drop_files` **[verify]**) shows a 2pt dashed `ink.tertiary` outline inset 8.
+empty state (9.22). "Add project" opens the palette's Sources (9.20). Dropping a folder on the
+window (`El::on_drop_files` **[ok]**) adds it; the 2pt dashed `ink.tertiary` outline inset 8
+while dragging is not built.
 
 ### 10.2 New thread (hero)
 

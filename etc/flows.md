@@ -223,8 +223,8 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 `--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `approval`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
-`find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
+server: `add-project`, `approval`, `clone-project`, `clones`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
+`find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
 `side-chat-main`, `slash`, `terminal`, `terminal-split`, `themes` and `thinking`. `MIKAGE_THEME=ID`
@@ -1266,6 +1266,75 @@ Coverage:
 
 - `crates/mikage-orchestration/src/orchestrator.rs::scratch`
 - `crates/mikage-protocol/src/state/tests.rs::errors`
+
+**`project.create`** Create a new repository as a project.
+
+Behaviour:
+
+- `create-project {root}` makes the folder ROOT, with its parents, starts a
+  git repository in it with one empty commit, the way the scratch project
+  starts (`project.scratch`), opens it (`project.open`) and answers
+  `project-opened`.
+- A leading `~` in ROOT is the home directory of the server. Any other
+  relative path fails with `` `ROOT` is not an absolute path ``.
+- A ROOT that exists and is not an empty folder fails with `` `ROOT`
+  already exists and is not empty ``; nothing in it is touched.
+- Tools may not send it (`mcp.add_project`).
+
+Verify: in the app, ⌘O, `New project`, a name, Enter; `git -C ROOT log`
+shows the one commit.
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::create_project`
+- `crates/mikage-tools/src/gate.rs::person_only`
+
+**`project.clone`** Clone a repository as a project.
+
+Behaviour:
+
+- `clone-project {root, url}` records `clone-started`, answers
+  `clone-started` with the clone id and clones in the background, as the
+  `clone` effect. ROOT follows the rules of `project.create`; a project or
+  a running clone already at ROOT is refused too.
+- Only `https://`, `ssh://` (and `user@host:path`) and `git://` URLs are
+  cloned. Anything else, including `http://`, `file://`, a local path and
+  remote helpers such as `ext::`, fails with `` `URL` cannot be cloned:
+  only https, ssh and git URLs are allowed ``. A URL that is empty, starts
+  with `-` or holds whitespace is not a URL at all (`` invalid clone URL
+  `URL` ``).
+- Git runs as `git clone --progress --no-recurse-submodules -- URL ROOT` with
+  `GIT_ALLOW_PROTOCOL=git:https:ssh`, which also binds redirects, and cannot
+  prompt: `GIT_TERMINAL_PROMPT=0`, no askpass and no credential helper
+  window. A repository that needs a password it does not have fails.
+- Progress is recorded as `clone-progressed` with a stage (`connecting`,
+  `counting`, `receiving`, `resolving`, `checking-out`) and a percentage in
+  steps of 5.
+- When git succeeds the folder is opened (`project.open`) and
+  `clone-finished` removes the clone. When it fails, `clone-failed` keeps
+  git's message until the clone is dismissed.
+- `cancel-clone {clone}` records `clone-cancelled`: a running clone's git
+  is ended, and git removes what it had downloaded; a failed one is
+  dismissed. An unknown id fails with `` clone `ID` not found ``.
+- A clone that a restart interrupted runs again (invariant 4), and fails if
+  the first attempt left files behind.
+- Tools may not send it (`mcp.add_project`), and there is no CLI command.
+
+Verify: in the app, ⌘O, `Clone from URL`, a URL, Enter (`app.project.open`).
+
+Coverage:
+
+- `crates/mikage-orchestration/src/orchestrator.rs::clone_project` (a refused
+  transport, a clone, a folder that is not empty, a failure, a cancel)
+- `crates/mikage-orchestration/src/clone_job.rs::command` (the arguments and
+  environment)
+- `crates/mikage-orchestration/src/clone_job.rs::progress`
+- `crates/mikage-orchestration/src/clone_job.rs::cancel` (nothing is left
+  behind)
+- `crates/mikage-protocol/src/clone_url.rs::from_str`
+- `crates/mikage-protocol/src/clone_url.rs::transport`
+- `crates/mikage-protocol/src/state/tests.rs::clones`
+- `crates/mikage-tools/src/gate.rs::person_only`
 
 **`project.branches`** List branches to start a thread from.
 
@@ -3601,7 +3670,9 @@ Coverage:
 Behaviour: argument `path`, an absolute path; a relative one fails with
 `` project path `PATH` must be absolute ``. Runs `project.open` and returns
 `project_id`, the existing one for a repository mikage already knows. Any
-session may add a project, without approval.
+session may add a project, without approval. Agents can only add a folder
+that exists: `clone-project`, `create-project` and `cancel-clone` are a
+person's commands, refused to every tool.
 
 Verify: a fake agent that calls the tool through the MCP endpoint it is given
 (`mcp.listener`), then `t project list`.
@@ -4586,11 +4657,40 @@ Coverage:
 Behaviour:
 
 - With no projects the main area shows `empty` with `Point me at a folder.` and
-  `open-folder` (⌘O), which opens a folder dialog.
-- ⌘O and the `Add project` palette action open the same native folder
-  dialog. Choosing a folder opens the project
-  (`project.open`), selects it and focuses its composer. A dialog that cannot
-  open shows its error in the banner.
+  `add-project` (⌘O).
+- ⌘O, that button, the `Add project` palette action, and `Add project…` in
+  the hero's and the sidebar's project menus open the palette's `Sources`
+  page (`app.palette`): `New project`, `Open folder…` and `Clone from URL`.
+- `Open folder…` opens a native folder dialog. Choosing a folder opens the
+  project (`project.open`), selects it and focuses its composer. A dialog
+  that cannot open shows its error in the banner.
+- `New project` opens the `add-project` dialog with `Name` (focused) and
+  `Location`, which starts as the folder holding the current project, else
+  `~`; `Choose…` picks it in a folder dialog. A line under the fields reads
+  `Creates LOCATION/NAME`. Enter or `Create` sends `create-project`
+  (`project.create`), the button reading `Creating` meanwhile; the project
+  is selected when it opens. A name that is empty or holds a slash is refused
+  in the dialog.
+- `Clone from URL` opens the same dialog with `Git URL` and `Destination`.
+  The destination follows the URL (the location plus the repository's name
+  without `.git`) until it is edited by hand. Enter or `Clone` sends
+  `clone-project` (`project.clone`) and the dialog closes when the clone
+  starts.
+- A refusal from the server shows in the dialog, in red under the fields, and
+  the dialog stays open for another try.
+- Each clone has a row under the header (`clone-N`): `Cloning NAME · STAGE ·
+  PERCENT%` with `Cancel`, or `Failed to clone NAME: MESSAGE` with
+  `Dismiss`; both send `cancel-clone`. When a clone finishes its row goes.
+  If the main area shows a new thread page the project is selected;
+  otherwise a row `cloned-N` reads `Cloned NAME` with `Dismiss` and `Open
+  project`, which selects it. The row is this window's own and goes when
+  the project is selected or removed.
+- Dropping folders on the window, outside the composer, opens each as a
+  project. Dropped files show `Only folders can be added as projects. Drop
+  files on the composer to attach them.` in the banner. The web build takes no
+  drops.
+- The browser demo creates and clones in memory: a clone takes about two
+  seconds and only the transport is checked.
 - `start-scratch` on the empty screen, `or start without a project` under the
   hero, ⌥⌘N and the `New thread without a project` palette action open the
   scratch project (`project.scratch`) and select it, focusing its composer
@@ -4600,11 +4700,21 @@ Behaviour:
   project (the current one checked), `No project` and `Add project…`. Choosing
   one selects it; the composer's draft stays.
 
-Verify: UI script: ⌘O; the headless runner answers the dialog
-with a folder and the tree shows the hero `What should we build in NAME?`.
+Verify: UI script on the demo: ⌘O, tap `palette-2`, type a URL, Enter; the
+tree shows `clone-0`, then `cloned-0`; tap `cloned-0-open` and the hero
+reads `What should we build in NAME?`. `--scene add-project`,
+`--scene new-project`, `--scene clone-project`, `--scene clones`.
 
 Coverage:
 
+- `tests/ui.rs::new_project` (the app creates a project on a real server)
+- `crates/mikage-ui/src/view.rs::add_project` (the sources, the clone dialog,
+  a refusal, the row and its `Cancel`, a finished clone on a new thread page
+  and elsewhere)
+- `crates/mikage-ui/src/add_project.rs::command` (what each form sends or
+  refuses)
+- `crates/mikage-ui/src/add_project.rs::retarget` (the destination follows
+  the URL)
 - `crates/mikage-ui/src/view.rs::hero_project_menu`
 - `crates/mikage-ui/src/view.rs::new_thread` (focus after a project or the
   scratch project opens)
@@ -5582,13 +5692,15 @@ Behaviour:
   sidebar threads` or `Group sidebar threads by project`.
 - The keycaps beside an action are its shortcut in the keymap
   (`app.keybindings`); the ones above are the defaults.
-- `New thread in...`, `Copy other`, `Change appearance` and `Change theme` end in a chevron and
+- `New thread in...`, `Copy other`, `Add project`, `Change appearance` and `Change theme` end in a chevron and
   open a page in the palette: the placeholder becomes `Search...`,
   `palette-back` replaces the search icon and the footer reads `Backspace Back`
   and `Esc Back`. `New thread in...` lists `Projects`: the current project
   (`Current · ROOT`), `No project` (⌥⌘N, `project.scratch`), then the other
   projects with their roots; choosing one opens its hero (`app.hero`).
   `Copy other` offers `Thread ID`, `Branch` and `Path` (the worktree);
+  `Add project` lists `Sources`, each with a line of description: `New
+  project`, `Open folder…` and `Clone from URL` (`app.project.open`);
   `Change appearance` offers `System`, `Light` and `Dark`, marking the
   `Current` one. Backspace on an empty query, Escape or
   `palette-back` return to the actions; ⌥⇧⌘A opens the appearance page directly.

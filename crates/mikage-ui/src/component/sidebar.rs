@@ -672,7 +672,7 @@ fn scope(s: &State, theme: &Theme) -> El {
         menu.clone(),
         "project-scope",
         |s: &mut State, picked, tx| match picked {
-          Some("add") => State::browse(tx),
+          Some("add") => s.open_palette(Some(Page::Sources), tx),
           Some("all") => s.scope_sidebar(None),
           Some(picked) => {
             if let Ok(project) = picked.parse::<ProjectId>() {

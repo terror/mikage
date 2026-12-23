@@ -1,10 +1,11 @@
 use {
   self::{
-    clone_path::ClonePath, command_output::command_output,
-    commit_prompt::CommitPrompt, effect::Effect, gh::Gh, git_error::GitError,
-    github::GitHub, grant::Grant, handoff::Handoff, handoff_turn::HandoffTurn,
-    harnesses::Harnesses, lease::Lease, live::Live, log::Log, monitor::Monitor,
-    owed::Owed, owned::Owned, position::Position, project_file::ProjectFile,
+    clone_job::CloneJob, clone_outcome::CloneOutcome, clone_path::ClonePath,
+    command_output::command_output, commit_prompt::CommitPrompt,
+    effect::Effect, gh::Gh, git_error::GitError, github::GitHub, grant::Grant,
+    handoff::Handoff, handoff_turn::HandoffTurn, harnesses::Harnesses,
+    lease::Lease, live::Live, log::Log, monitor::Monitor, owed::Owed,
+    owned::Owned, position::Position, project_file::ProjectFile,
     prompt::Prompt, pull_request_prompt::PullRequestPrompt,
     repository::Repository, secrets::Secrets, sessions::Sessions,
     setup_command::SetupCommand, snapshot::Snapshot, start::Start,
@@ -21,16 +22,17 @@ use {
     Access, AgentEvent, ApprovalId, ApprovalResponse, Attachment, AuthKind,
     Automation, AutomationId, AutomationSpec, Capability, Capacity, Category,
     Change, CheckState, Checks, CleanupEntry, CleanupId, CleanupOutcome,
-    Command, CommandId, CommitPhase, CommitState, ConfigOption, Delivery,
-    DiffOptions, DiffScope, ErrorChain, Event, Exposure, FileChange, FileDiff,
-    HarnessInfo, HarnessName, Item, Keep, Machine, Origin, Placement, Probe,
-    ProbeStatus, Project, ProjectId, PromptText, Publish, PullRequest,
+    CloneId, CloneStage, CloneUrl, Command, CommandId, CommitPhase,
+    CommitState, ConfigOption, Delivery, DiffOptions, DiffScope, ErrorChain,
+    Event, Exposure, FileChange, FileDiff, HarnessInfo, HarnessName, Item,
+    Keep, Machine, Origin, Placement, Probe, ProbeStatus, Project,
+    ProjectClone, ProjectId, PromptText, Publish, PullRequest,
     PullRequestState, PullRequestStatus, Record, Response, ResumeWhen,
     ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
     SessionState, SettingKey, SettingValue, Settings, State, StateError,
     StopReason, SyncKind, Tail, Task, TaskId, TaskOutcome, TaskState, Thread,
-    ThreadId, Timestamp, ToolContent, ToolDetail, ToolKind, Transcript, Update,
-    Upstream, UsageLimit, Workspace, WorktreeState,
+    ThreadId, Timestamp, ToolContent, ToolDetail, ToolKind, Transcript,
+    Transport, Update, Upstream, UsageLimit, Workspace, WorktreeState,
   },
   mikage_provider::{
     BoxFuture, Driver, DriverKind, Generation, Harness, Instructions, Mcp,
@@ -82,6 +84,8 @@ pub use self::{
 
 #[cfg(any(test, feature = "fixture"))]
 mod checkout;
+mod clone_job;
+mod clone_outcome;
 mod clone_path;
 mod command_output;
 mod commit_prompt;

@@ -93,6 +93,36 @@ fn menu() {
 }
 
 #[test]
+fn new_project() {
+  let server = Server::new();
+
+  server.open("foo");
+
+  server.ui(
+    &UiScript::new()
+      .command("o")
+      .tap("palette-0")
+      .text("bar")
+      .key("Enter"),
+  );
+
+  let root = |state: &State, name: &str| {
+    state
+      .projects()
+      .values()
+      .find(|project| project.name == name)
+      .map(|project| project.root.clone())
+  };
+
+  let (created, repository) =
+    server.until(|state| root(state, "bar").zip(root(state, "repository")));
+
+  assert_eq!(created, repository.with_file_name("bar"));
+
+  assert!(created.join(".git").is_dir());
+}
+
+#[test]
 fn palette() {
   let server = Server::new();
 

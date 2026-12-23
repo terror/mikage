@@ -176,6 +176,9 @@ fn confirm(
 
 pub(crate) fn dialog(s: &State, theme: &Theme, window: f32) -> Option<El> {
   match s.dialog.as_ref()? {
+    Dialog::AddProject(form) => {
+      Some(project_form::project_form(theme, window, form))
+    }
     Dialog::AddProvider(adding) => {
       Some(adding::adding(s, theme, window, adding))
     }

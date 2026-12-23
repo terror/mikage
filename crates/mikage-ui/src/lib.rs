@@ -2,6 +2,8 @@ use {
   self::{
     action::Action,
     action_spec::ActionSpec,
+    add_kind::AddKind,
+    add_project::AddProject,
     add_provider::AddProvider,
     add_step::AddStep,
     alert::Alert,
@@ -93,6 +95,7 @@ use {
     position::Position,
     poster::Poster,
     preferences::Preferences,
+    project_source::ProjectSource,
     prompt::Prompt,
     provider_action::ProviderAction,
     pty::Pty,
@@ -164,19 +167,20 @@ use {
     ApprovalOptionKind, ApprovalResponse, ApprovalState, Attachment, AuthKind,
     AuthMethod, Automation, AutomationId, AutomationSpec, AutomationState,
     Bytes, Capabilities, Capacity, Category, CheckState, Checks, CleanupEntry,
-    CleanupId, CleanupOutcome, Command, CommitPhase, CommitState,
-    CompactionState, ConfigOption, ConfigValue, ContextWindow, Cost,
-    DiffOptions, DiffScope, Event, FileChange, FileDiff, HarnessInfo,
-    HarnessName, Item, Job, JobKind, Keep, Machine, Notification, Origin,
-    Placement, PlanEntry, PlanStatus, Probe, ProbeStatus, Progress, Project,
-    ProjectId, PromptText, Publish, PullRequest, PullRequestState,
-    PullRequestStatus, Quota, QuotaMeter, QuotaPool, QuotaState, Record,
-    Reduction, Response, ResumeWhen, Retry, RetryState, ReviewCommentId,
-    ReviewDecision, Run, RunId, RunState, Schedule, SendMode, SessionId,
-    SettingKey, SettingValue, Skew, SlashCommand, StopReason, Support,
-    SyncKind, Tail, Task, TaskId, TaskOutcome, Thread, ThreadId, ThreadState,
-    Timestamp, Tokens, ToolCallStatus, ToolContent, ToolDetail, ToolKind,
-    Transcript, Update, Upstream, Usage, UsageLimit, UsageTotal, WorktreeState,
+    CleanupId, CleanupOutcome, CloneId, CloneStage, CloneState, CloneUrl,
+    Command, CommitPhase, CommitState, CompactionState, ConfigOption,
+    ConfigValue, ContextWindow, Cost, DiffOptions, DiffScope, Event,
+    FileChange, FileDiff, HarnessInfo, HarnessName, Item, Job, JobKind, Keep,
+    Machine, Notification, Origin, Placement, PlanEntry, PlanStatus, Probe,
+    ProbeStatus, Progress, Project, ProjectId, PromptText, Publish,
+    PullRequest, PullRequestState, PullRequestStatus, Quota, QuotaMeter,
+    QuotaPool, QuotaState, Record, Reduction, Response, ResumeWhen, Retry,
+    RetryState, ReviewCommentId, ReviewDecision, Run, RunId, RunState,
+    Schedule, SendMode, SessionId, SettingKey, SettingValue, Skew,
+    SlashCommand, StopReason, Support, SyncKind, Tail, Task, TaskId,
+    TaskOutcome, Thread, ThreadId, ThreadState, Timestamp, Tokens,
+    ToolCallStatus, ToolContent, ToolDetail, ToolKind, Transcript, Transport,
+    Update, Upstream, Usage, UsageLimit, UsageTotal, WorktreeState,
   },
   rune::{
     Align, Anim, App, AppSpec, Chrome, ClipboardContent, Color, Cursor, Cx,
@@ -267,6 +271,8 @@ use self::{recorder::Recorder, recording::Recording, test_app::TestApp};
 
 mod action;
 mod action_spec;
+mod add_kind;
+mod add_project;
 mod add_provider;
 mod add_step;
 mod alert;
@@ -373,6 +379,7 @@ mod popover;
 mod position;
 mod poster;
 mod preferences;
+mod project_source;
 mod prompt;
 mod provider_action;
 mod pty;
