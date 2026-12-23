@@ -10,7 +10,11 @@ pub(crate) struct AddProvider {
 
 impl AddProvider {
   pub(crate) fn back(&mut self) {
-    self.instance.error = None;
+    if !self.instance.phase.editable() {
+      return;
+    }
+
+    self.instance.phase = FormPhase::Editing;
 
     self.step = match self.step {
       AddStep::Config(_) => AddStep::Identity,
@@ -57,29 +61,34 @@ impl AddProvider {
     &mut self,
     builtins: &[HarnessInfo],
     harnesses: &[HarnessInfo],
-  ) -> Option<(HarnessName, Vec<mikage_protocol::Change>)> {
+  ) -> Option<Vec<mikage_protocol::Change>> {
+    if !self.instance.phase.editable() {
+      return None;
+    }
+
     match &self.step {
       AddStep::Config(name) => {
-        let template = self.template(name, builtins);
-
-        match self.changes(&template) {
-          Ok(changes) => return Some((template.name, changes)),
-          Err(error) => self.instance.error = Some(error),
+        match self.changes(&self.template(name, builtins)) {
+          Ok(changes) => {
+            self.instance.phase = FormPhase::Editing;
+            return Some(changes);
+          }
+          Err(error) => self.instance.phase = FormPhase::Refused(error),
         }
       }
       AddStep::Identity => {
-        self.instance.error = match self.id.text.trim().parse::<HarnessName>() {
-          Err(_) => Some(
+        self.instance.phase = match self.id.text.trim().parse::<HarnessName>() {
+          Err(_) => FormPhase::Refused(
             "Use lowercase letters and digits, with single hyphens between \
              words."
               .into(),
           ),
           Ok(name) if harnesses.iter().any(|info| info.name == name) => {
-            Some(format!("`{name}` already exists."))
+            FormPhase::Refused(format!("`{name}` already exists."))
           }
           Ok(name) => {
             self.step = AddStep::Config(name);
-            None
+            FormPhase::Editing
           }
         };
       }

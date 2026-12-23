@@ -201,15 +201,16 @@ impl State {
       return;
     };
 
-    let Some((harness, changes)) = adding.next(&self.builtins, &self.harnesses)
-    else {
+    let Some(changes) = adding.next(&self.builtins, &self.harnesses) else {
       return;
     };
 
+    let command = Command::ConfigureSettings {
+      changes: changes.clone(),
+    };
+
     if self.configure_settings(changes) {
-      self.provider = Some(harness);
-      self.instance.clear();
-      self.dialog = None;
+      self.sent(command);
     }
   }
 
@@ -5009,21 +5010,29 @@ impl State {
       return;
     };
 
+    if !instance.phase.editable() {
+      return;
+    }
+
     match instance.changes(&info, text_model.as_deref()) {
       Ok(changes) => {
-        instance.error = None;
+        instance.phase = FormPhase::Editing;
 
-        if changes.is_empty() || !self.configure_settings(changes) {
+        if changes.is_empty() {
           return;
         }
 
-        if let Some(instance) = self.instance.get_mut(&info.name) {
-          for variable in &mut instance.variables {
-            variable.hidden = SecretInput::empty();
-          }
+        let command = Command::ConfigureSettings {
+          changes: changes.clone(),
+        };
+
+        if self.configure_settings(changes)
+          && let Some(instance) = self.instance.get_mut(&info.name)
+        {
+          instance.phase = FormPhase::Sent(command);
         }
       }
-      Err(error) => instance.error = Some(error),
+      Err(error) => instance.phase = FormPhase::Refused(error),
     }
   }
 
@@ -5034,14 +5043,14 @@ impl State {
       return;
     };
 
-    if !form.phase.editable() {
+    if !form.instance.phase.editable() {
       return;
     }
 
     match form.changes(&servers) {
       Ok(changes) if changes.is_empty() => self.dialog = None,
       Ok(changes) => {
-        form.phase = FormPhase::Editing;
+        form.instance.phase = FormPhase::Editing;
 
         let command = Command::ConfigureSettings {
           changes: changes.clone(),
@@ -5051,7 +5060,7 @@ impl State {
           self.sent(command);
         }
       }
-      Err(error) => form.phase = FormPhase::Refused(error),
+      Err(error) => form.instance.phase = FormPhase::Refused(error),
     }
   }
 
@@ -5273,11 +5282,31 @@ impl State {
 
     match settled {
       Settled::Close => {
-        self.dialog = None;
+        if let Some(Dialog::AddProvider(AddProvider {
+          step: AddStep::Config(harness),
+          ..
+        })) = self.dialog.take()
+        {
+          self.provider = Some(harness);
+          self.instance.clear();
+        }
+
         return settled;
       }
       Settled::NotMine => {}
       Settled::Stay => return settled,
+    }
+
+    let settled = self
+      .selected_provider()
+      .map(|info| info.name.clone())
+      .and_then(|harness| self.instance.get_mut(&harness))
+      .map_or(Settled::NotMine, |instance| {
+        instance.settle(command, refusal)
+      });
+
+    if settled != Settled::NotMine {
+      return settled;
     }
 
     let Some(picker) = self.branch_picker_mut() else {
@@ -8508,7 +8537,7 @@ pub(crate) mod tests {
     let adding = state.adding_mut();
 
     assert_eq!(
-      (&adding.step, adding.instance.error.as_deref()),
+      (&adding.step, adding.instance.phase.refusal()),
       (&AddStep::Identity, Some("`foo` already exists.")),
     );
 
@@ -8532,11 +8561,28 @@ pub(crate) mod tests {
       change("harness.bar.enabled", Some(SettingValue::Bool(true))),
     ];
 
+    let add = Command::ConfigureSettings {
+      changes: added.clone(),
+    };
+
+    state.reply(add.clone(), Err("baz".into()));
+
+    let adding = state.adding_mut();
+
+    assert_eq!(
+      (adding.id.text.as_str(), adding.instance.phase.refusal()),
+      ("bar", Some("baz")),
+    );
+
+    state.add_next();
+
+    state.reply(add.clone(), Ok(Response::Done));
+
     assert!(state.dialog.is_none());
 
-    recording.requests([Request::Command(Command::ConfigureSettings {
-      changes: added.clone(),
-    })]);
+    let bar = "bar".parse::<HarnessName>().unwrap();
+
+    assert_eq!(state.provider, Some(bar.clone()));
 
     for change in added
       .into_iter()
@@ -8546,6 +8592,46 @@ pub(crate) mod tests {
     }
 
     state.list_harnesses();
+
+    *state.edit_instance(&bar).variable(0) = Variable {
+      hidden: SecretInput::new("quux"),
+      ..Variable::stored("QUX")
+    };
+
+    state.save_instance();
+
+    let save = Command::ConfigureSettings {
+      changes: vec![change("harness.bar.secret.QUX", Some("quux".into()))],
+    };
+
+    state.reply(save.clone(), Err("foo".into()));
+
+    let instance = state.edit_instance(&bar);
+
+    assert_eq!(
+      (
+        instance.phase.refusal(),
+        instance.variables[0].hidden.expose_secret(str::to_owned),
+      ),
+      (Some("foo"), "quux".into()),
+    );
+
+    state.save_instance();
+
+    state.reply(save.clone(), Ok(Response::Done));
+
+    let instance = state.edit_instance(&bar);
+
+    assert_eq!(
+      (
+        &instance.phase,
+        instance.variables[0].hidden.expose_secret(str::to_owned),
+      ),
+      (&FormPhase::Editing, String::new()),
+    );
+
+    recording
+      .requests([add.clone(), add, save.clone(), save].map(Request::Command));
 
     state.toggle_enabled(&"foo".parse().unwrap());
 

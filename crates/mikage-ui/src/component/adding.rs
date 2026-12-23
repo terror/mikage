@@ -114,8 +114,8 @@ pub(crate) fn adding(
     ),
   };
 
-  let error = adding.instance.error.clone().map(|error| {
-    text(error)
+  let error = adding.instance.phase.refusal().map(|refusal| {
+    text(refusal.to_owned())
       .key("add-provider-error")
       .font(typography::CAPTION)
       .color(p.danger)
