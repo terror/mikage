@@ -139,7 +139,7 @@ impl Action {
 
         s.open_find(searched, tx);
       }
-      Self::ForkThread => s.fork(thread?, None),
+      Self::ForkThread => return s.fork(thread?, None).then_some(()),
       Self::GoBack => return s.travel(false).then_some(()),
       Self::GoForward => return s.travel(true).then_some(()),
       Self::MarkUnread => s.mark_unread(thread?),

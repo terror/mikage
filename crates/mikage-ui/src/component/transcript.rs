@@ -1236,7 +1236,9 @@ fn meta(
             24.0,
             "Fork from this response",
           )
-          .on_press(move |s: &mut State| s.fork(thread, Some(id)))
+          .on_press(move |s: &mut State| {
+            s.fork(thread, Some(id));
+          })
         })),
     )
     .children(at.map(|at| stamp(theme, at, now)))

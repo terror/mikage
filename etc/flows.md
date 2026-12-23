@@ -5936,11 +5936,35 @@ Behaviour:
 
 - Typing `/` at the start of the composer lists the session's slash commands
   matching the text up to the first space (`slash-menu`, rows `slash-N`); with
-  none, `No matching command.` In a thread with messages `/side` (`Ask a side
-  question in a new side chat`), `/btw` (`Same as /side`, `app.side-chat`) and
-  `/clear` (`Start a fresh session; earlier messages stay visible`,
-  `app.composer.fresh`) come first, for every harness and before a session
-  exists, in place of the harness's own.
+  none, `No matching command.` mikage's own commands come first, for every
+  harness and before a session exists. They are one table (`Builtin`) that the
+  menu, the reading of a sent message and the list in
+  `docs/reference/shortcuts.md` share:
+
+  | Command | Detail | Offered | An agent's command of that name |
+  | --- | --- | --- | --- |
+  | `/model [NAME]` | `Switch response model for this thread` | In a thread's composer and the new-thread one | Listed after ours |
+  | `/side [QUESTION]` | `Ask a side question in a new side chat` | In a thread with messages | Hidden while ours is offered |
+  | `/btw [QUESTION]` | `Same as /side` | As `/side` | Hidden while ours is offered |
+  | `/fork` | `Fork from the last response` | In a thread with a finished run | Always hidden |
+  | `/clear` | `Start a fresh session; earlier messages stay visible` | In a thread with messages | Hidden while ours is offered |
+
+  None is offered while a text question waits for an answer or a queued
+  message is edited (`app.composer.queue`). A command that is not offered is
+  not ours: its text is sent as typed.
+- A sent message is one of these commands when it starts with the name, in any
+  case; `/fork` and `/clear` must be the whole message. `/side` and `/btw`
+  start a side chat (`app.side-chat`), `/clear` arms a fresh session
+  (`app.composer.fresh`), and `/fork` forks from the last response
+  (`app.fork`) and empties the text once the request is sent, leaving
+  attachments and review comments in the composer.
+- `/model` empties the text and opens the model picker (`app.picker`) with
+  `model-search` focused. `/model NAME` chooses the model whose name or id is
+  NAME, or else the only model the picker's search finds for NAME, as choosing
+  it in the picker does; when none or several match, the picker opens on that
+  search. When the agent publishes its own `/model`, the menu lists both, ours
+  first, and a `/model` that is sent as a message goes to the agent: only
+  choosing our row opens the picker.
 - Typing `@` starts a file mention: the app fetches `project.files` for the
   thread (or project) once per mention, so files added since the last one
   are listed, and lists up to 50 matches, showing `Searching
@@ -5948,16 +5972,24 @@ Behaviour:
   match. A failed fetch, such as in a settled thread whose worktree is gone,
   reads `Could not list files.` and shows its error in the banner.
 - Up and Down move, Enter or Tab insert `/NAME` or `@PATH` followed by a space
-  (or act on `/clear`), Escape dismisses the menu for the current text. Clicking a row inserts it.
-  Either way the composer keeps focus, so typing goes on after the insert.
+  (or act on `/model`, `/fork` and `/clear`, which take the text away), Escape
+  dismisses the menu for the current text. Clicking a row does the same.
+  After an insert the composer keeps focus, so typing goes on.
 
-Verify: `--scene slash`; or UI script: type `@`, wait, Tab; read `composer`.
+Verify: `--scene slash`; or UI script: type `@`, wait, Tab; read `composer`;
+type `/model`, Enter; `model-menu` is shown.
 
 Coverage:
 
 - `crates/mikage-ui/src/state.rs::completions` (a new mention fetches again;
-  mikage's own commands first, one `/clear`)
+  mikage's own commands first, one `/clear` and one `/fork`, the agent's
+  `/model` after ours)
 - `crates/mikage-ui/src/view.rs::slash` (typing goes on after Enter or Tab)
+- `crates/mikage-ui/src/view.rs::builtins` (`/model` from the menu, with a
+  name that one model and that several match, `/fork`, and a `/model` the
+  agent owns)
+- `crates/mikage-ui/src/builtin.rs::documented` (the documentation lists the
+  table)
 - `crates/mikage-ui/src/view.rs::slash_files_refused`
 
 **`app.composer.strip`** Show harness problems.
@@ -6026,7 +6058,8 @@ Coverage:
 
 Behaviour:
 
-- `model-picker` opens `model-menu` above the chip, never below it: with no
+- `model-picker`, or `/model` in the composer (`app.composer.slash`), opens
+  `model-menu` above the chip, never below it: with no
   room above, it stays above and slides down inside the window. It has a rail
   (`rail-favorites`, then `rail-NAME` per harness, then `picker-add-provider`),
   a search field (`model-search`), models (`model-NAME-VALUE`), reasoning
@@ -7254,8 +7287,9 @@ Coverage:
 
 Behaviour: `run-ID/fork` (`Fork from this response`) on a finished run of
 the selected thread, `Fork from last response` in the thread menu
-(`app.thread-menu`) and the palette (`app.palette`) fork the thread
-(`thread.fork`) and select the fork. A fork's transcript shows the inherited
+(`app.thread-menu`) and the palette (`app.palette`), and `/fork` in the
+composer (`app.composer.slash`) fork the thread (`thread.fork`) and select
+the fork. A fork's transcript shows the inherited
 runs, then `forked-from` (`Forked from conversation`) with
 `forked-from/open` (`Open source conversation`), then its own runs; the
 source shows `fork-ID` (`Conversation fork`) with `fork-ID/open` (`Open
@@ -7269,6 +7303,7 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::thread_menu` (the menu item)
 - `crates/mikage-ui/src/view.rs::fork` (the button on a run with only tool
   calls)
+- `crates/mikage-ui/src/view.rs::builtins` (`/fork`)
 - the lineage rows: none (scenes only)
 
 **`app.side-chat`** Ask a side question beside a thread.

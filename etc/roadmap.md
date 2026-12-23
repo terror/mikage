@@ -377,8 +377,8 @@ Features:
   [Fork from this response](parity.md#checkpoints-rewind-and-fork) and [/fork](parity.md#trigger-menus-mentions-pull-requests-commands-skills): a new thread whose
   worktree starts from the run's checkpoint and whose first session gets the
   kept turns as a handoff (`run.handoff`). Needs milestone 6. Done
-  (`thread.fork`, `app.fork`, `mcp.fork_thread`) but for /fork, which waits
-  for built-in slash commands.
+  (`thread.fork`, `app.fork`, `mcp.fork_thread`, and /fork in
+  `app.composer.slash`).
 - [Fork titles](parity.md#thread-titles) and the lineage rows in
   [Lifecycle rows](parity.md#layout-and-timeline-structure). Done.
 - [Fresh session (/clear)](parity.md#session-lifecycle) and [/clear (fresh session)](parity.md#trigger-menus-mentions-pull-requests-commands-skills).
