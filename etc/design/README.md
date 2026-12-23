@@ -1136,6 +1136,12 @@ row.
   `TextRoles.added/removed` **[ok]**; line fills from the kit **[verify]**, fallback: tinted
   mode). Empty: "No changes yet" in `title` and "The diff appears when an agent edits a file." in
   `ui` `ink.secondary`. **[protocol]** per-worktree diffs.
+- **Comments**: pointing at a line shows a 16 plus in the gutter (`primary`, `on-primary`);
+  selected lines fill with `surface.soft`. The box sits under them, 12 in from the sides:
+  `surface.float`, `radius-md`, a `line.strong` ring that turns `focus` while typing, two to nine
+  lines of `ui`, then "⌘↩ to add" in `caption` `ink.tertiary`, Cancel and Comment. A saved comment
+  is the same card with a 14 message glyph and a remove cross on hover. In the composer each is a
+  28 row like a file's: glyph, file name in `row-strong`, lines in `caption`, remove.
 - **Run**: the selected run as a two-column list, keys in `caption` `ink.tertiary`, values in
   `mono-sm` `ink`: session, harness, started, duration, steps, stop reason, tool call ids.
 
@@ -1644,7 +1650,7 @@ Pure logic is unit-tested without Rune: `Status::of_thread`, `Status::rank`,
 - Each component gets a scene for the headless tooling, in both themes:
   `hero`, `thread`, `running`, `thinking`, `approval`, `question`, `question-input`,
   `question-answered`, `failed`, `limited`,
-  `offline`, `inbox`, `automations`, `automations-picker`, `loading`, `no-projects`, `palette`, `inspector`, `launcher`, `worklog`,
+  `offline`, `inbox`, `automations`, `automations-picker`, `loading`, `no-projects`, `palette`, `inspector`, `review`, `launcher`, `worklog`,
   `picker`, `picker-setup`,
   `sidebar` (grouped, one project collapsed) and `sidebar-flat`.
   Check them with `mikage --snap out.png --scene NAME --theme dark --settle`.

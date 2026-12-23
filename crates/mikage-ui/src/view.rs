@@ -131,7 +131,19 @@ fn divider(
     )
 }
 
-fn escape(s: &mut State, now: i64) -> bool {
+fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
+  if matches!(s.front(), Layer::Inspector | Layer::Page) {
+    if tx.focus_within(comment::BOX) {
+      s.cancel_comment(tx);
+      return true;
+    }
+
+    if tx.focus_within("inspector-files") && s.diff.state.selection().is_some()
+    {
+      return false;
+    }
+  }
+
   match s.front() {
     Layer::Dialog | Layer::Modal | Layer::Palette => return false,
     Layer::Inspector => {
@@ -165,7 +177,7 @@ fn escape(s: &mut State, now: i64) -> bool {
     return true;
   }
 
-  if !s.composed().is_empty() {
+  if s.sendable() {
     return false;
   }
 
@@ -422,7 +434,7 @@ fn shell(s: &mut State, event: &KeyEvent, front: Layer, tx: &mut Tx) -> bool {
     (Key::End | Key::Home | Key::PageDown | Key::PageUp, false) => {
       scroll(s, &event.key, tx)
     }
-    (Key::Escape, false) => escape(s, unix_ms()),
+    (Key::Escape, false) => escape(s, unix_ms(), tx),
     (Key::Text(text), false)
       if !typing
         && s.thread().is_some()
@@ -765,7 +777,8 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
   use {
-    super::*,
+    super::{review_comment::tests::comment, *},
+    indoc::indoc,
     mikage_protocol::SessionState,
     rune::{Mods, PopupEntry},
     std::assert_matches,
@@ -1796,8 +1809,8 @@ mod tests {
         s.drafts.insert(
           DraftKey::Hero,
           Draft {
-            attachments: Vec::new(),
             text: TextEdit::new("foo"),
+            ..Draft::default()
           },
         );
       })
@@ -2289,7 +2302,16 @@ mod tests {
     app
       .update(|s, _| s.composed_mut().text = TextEdit::new("foo"))
       .ignores(Key::Escape, Mods::default())
-      .update(|s, _| s.composed_mut().text = TextEdit::default())
+      .update(|s, _| {
+        let draft = s.composed_mut();
+        draft.review.comments.push(comment("foo"));
+        draft.text = TextEdit::default();
+      })
+      .ignores(Key::Escape, Mods::default())
+      .update(|s, _| {
+        let review = &mut s.composed_mut().review;
+        review.writing = review.comments.pop().as_ref().map(CommentBox::from);
+      })
       .key(Key::Escape)
       .requests([Request::Command(Command::Stop { run })]);
   }
@@ -2796,11 +2818,15 @@ mod tests {
     let composed = |app: &TestApp| app.state().composed().text.text.clone();
 
     app
-      .update(|s, _| *s.composed_mut() = Draft::default())
+      .update(|s, _| {
+        *s.composed_mut() = Draft::default();
+        s.composed_mut().review.comments.push(comment("foo"));
+      })
       .press("composer")
       .key(Key::Up)
       .takes(Key::Up, alt)
       .says("Editing in the composer")
+      .says("Comments wait for the next message")
       .ignores(Key::Up, Mods::default())
       .types(Key::Text(" foo".into()), Mods::default());
 
@@ -2853,6 +2879,8 @@ mod tests {
       composed(&app),
       "bar\n\nThen write up the numbers. bar baz qux"
     );
+
+    assert_eq!(app.state().composed().review.comments.len(), 1);
   }
 
   #[test]
@@ -3763,6 +3791,122 @@ mod tests {
     assert_eq!(texts(&app, 8), ["$", "bar", &lines(1..=15), "Show less"],);
 
     assert_eq!(detail(&mut app, 9), Vec::<String>::new());
+  }
+
+  #[test]
+  fn review() {
+    fn number(app: &TestApp, row: &str) -> (f32, f32) {
+      let [x, y, width, height] = app
+        .runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.path.ends_with(&format!("{row}/gutter/nn")))
+        .unwrap()
+        .rect;
+
+      (x + width / 2.0, y + height / 2.0)
+    }
+
+    fn patch(added: &str, count: u64) -> FileDiff {
+      FileDiff {
+        additions: count,
+        deletions: 0,
+        patch: format!(
+          "diff --git a/foo b/foo\n@@ -1 +1,{} @@\n{added} bar\n",
+          count + 1,
+        ),
+        path: "foo".into(),
+        truncated: false,
+      }
+    }
+
+    let mut app = TestApp::scene(|s| {
+      scene::demo(s);
+
+      let thread = s.thread().unwrap();
+
+      s.diff
+        .show(thread, Scope::Changes, &[patch("+baz\n+qux\n", 2)]);
+
+      s.diff.toggle_all();
+
+      s.preferences.inspector = Visibility::Shown;
+    });
+
+    let thread = app.state().thread().unwrap();
+
+    let types = |app: &mut TestApp, text: &str| {
+      app.types(Key::Text(text.into()), Mods::default());
+    };
+
+    let submit = Mods {
+      cmd: true,
+      ..Mods::default()
+    };
+
+    let (x, y) = number(&app, "df0.n1");
+
+    app.tap(x, y).frame();
+
+    app.types(Key::Enter, submit).shown("review-box");
+
+    types(&mut app, "f");
+
+    app.update(|s, _| {
+      s.diff.show(thread, Scope::Changes, &[]);
+      s.settle_review();
+    });
+
+    app.frame();
+
+    types(&mut app, "o");
+
+    app.update(|s, _| {
+      let files = [patch("+quux\n+baz\n+qux\n", 3)];
+
+      s.diff.show(thread, Scope::Changes, &files);
+      s.settle_review();
+    });
+
+    app.frame();
+
+    types(&mut app, "o");
+
+    let (x, y) = number(&app, "df0.n3");
+
+    app.tap(x, y).frame().types(Key::Enter, submit);
+
+    app.absent("review-box");
+
+    let id = app.state().review(thread).comments[0].id;
+
+    assert_eq!(
+      app.texts(&format!("attachments/comment-{id}")),
+      ["foo", "L2"],
+    );
+
+    let text = indoc! {"
+      Review comment on `foo`, L2:
+
+      ```diff
+      +baz
+      ```
+
+      foo"};
+
+    let harness = app.state().active();
+
+    app
+      .press("composer")
+      .types(Key::Enter, Mods::default())
+      .requests([Request::Command(Command::Send {
+        attachments: Vec::new(),
+        harness: Some(harness),
+        interrupt: true,
+        text: text.parse().unwrap(),
+        thread,
+      })])
+      .absent("attachments");
   }
 
   #[test]

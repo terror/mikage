@@ -7,8 +7,10 @@ pub(crate) struct DiffPanel {
   pub(crate) maximized: bool,
   pub(crate) options: DiffOptions,
   pub(crate) pending: Option<ThreadId>,
+  pub(crate) shown: Option<(ThreadId, Scope)>,
   pub(crate) state: DiffState,
   pub(crate) tab: Visibility,
+  pub(crate) target: Option<ReviewCommentId>,
   pub(crate) thread: Option<ThreadId>,
 }
 
@@ -21,8 +23,10 @@ impl Default for DiffPanel {
       maximized: false,
       options: DiffOptions::default(),
       pending: None,
+      shown: None,
       state: DiffState::default(),
       tab: Visibility::Shown,
+      target: None,
       thread: None,
     };
 
@@ -49,6 +53,10 @@ impl DiffPanel {
     self.state.set_wrap(preferences.wrap);
   }
 
+  pub(crate) fn holds(&self, comment: ReviewCommentId) -> bool {
+    self.note(comment).is_some()
+  }
+
   pub(crate) fn load(
     &mut self,
     thread: ThreadId,
@@ -64,7 +72,7 @@ impl DiffPanel {
       Err(error) => (&[][..], Some(error.to_owned())),
     };
 
-    self.show(thread, files);
+    self.show(thread, options.scope.into(), files);
 
     self.error = error;
 
@@ -77,8 +85,27 @@ impl DiffPanel {
         || self.fetched.as_ref() != Some(&self.options))
   }
 
+  fn note(&self, comment: ReviewCommentId) -> Option<&Annotation> {
+    let id = comment.to_string();
+
+    self.state.annotations().iter().find(|note| note.id == id)
+  }
+
   fn paths(&self) -> impl Iterator<Item = String> {
     self.state.files().iter().map(|file| file.path().to_owned())
+  }
+
+  pub(crate) fn place(&mut self, thread: ThreadId, review: &mut Review) {
+    let (annotations, selection) = match self.shown {
+      Some((shown, scope)) if shown == thread => {
+        review.place(self.state.files(), scope)
+      }
+      _ => (Vec::new(), None),
+    };
+
+    self.state.set_annotations(annotations);
+
+    self.state.set_selection(selection);
   }
 
   pub(crate) fn request(&mut self, thread: ThreadId, options: DiffOptions) {
@@ -87,7 +114,22 @@ impl DiffPanel {
     self.pending = Some(thread);
   }
 
-  pub(crate) fn show(&mut self, thread: ThreadId, files: &[FileDiff]) {
+  pub(crate) fn reveal(&mut self, comment: ReviewCommentId, tx: &mut Tx) {
+    let Some(note) = self.note(comment).cloned() else {
+      return;
+    };
+
+    self.unfold(comment);
+
+    self.state.scroll_to_line(note.file, note.at, tx);
+  }
+
+  pub(crate) fn show(
+    &mut self,
+    thread: ThreadId,
+    scope: Scope,
+    files: &[FileDiff],
+  ) {
     if self.thread != Some(thread) {
       self.expanded.clear();
       self.thread = Some(thread);
@@ -99,14 +141,16 @@ impl DiffPanel {
 
     self.pending = None;
 
+    self.shown = Some((thread, scope));
+
     self.state.set_files(
       files
         .iter()
         .flat_map(|file| {
-          let files = rune_kit::diff::parse(&file.patch);
+          let files = diff::parse(&file.patch);
 
           if files.is_empty() {
-            rune_kit::diff::parse(&format!("diff --git a/{0} b/{0}", file.path))
+            diff::parse(&format!("diff --git a/{0} b/{0}", file.path))
           } else {
             files
           }
@@ -145,6 +189,16 @@ impl DiffPanel {
     } else {
       BTreeSet::new()
     };
+
+    self.sync();
+  }
+
+  pub(crate) fn unfold(&mut self, comment: ReviewCommentId) {
+    let path = self
+      .note(comment)
+      .and_then(|note| self.paths().nth(note.file));
+
+    self.expanded.extend(path);
 
     self.sync();
   }
@@ -228,7 +282,7 @@ mod tests {
 
     assert_eq!(collapsed(&panel), Vec::<bool>::new());
 
-    panel.show(other, &[file("foo")]);
+    panel.show(other, Scope::Changes, &[file("foo")]);
 
     assert_eq!(panel.error, None);
   }
@@ -239,6 +293,7 @@ mod tests {
 
     panel.show(
       ThreadId::generate(),
+      Scope::Changes,
       &[FileDiff {
         patch: String::new(),
         truncated: true,
@@ -253,7 +308,11 @@ mod tests {
   fn toggle_all() {
     let mut panel = DiffPanel::default();
 
-    panel.show(ThreadId::generate(), &[file("foo"), file("bar")]);
+    panel.show(
+      ThreadId::generate(),
+      Scope::Changes,
+      &[file("foo"), file("bar")],
+    );
 
     panel.toggle_all();
 

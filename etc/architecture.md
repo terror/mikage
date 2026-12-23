@@ -132,7 +132,7 @@ The data directory
 | `logs/` | One stderr log per harness session |
 | `worktrees/ID` | Each thread's worktree |
 | `attachments/ID/` | Images, and text too long to keep inline, pasted into the composer. At launch the app deletes those over a day old that nothing uses |
-| `drafts.json` | The app's unsent prompts, which name threads in the log |
+| `drafts.json` | The app's unsent prompts and review comments, which name threads in the log |
 | `scratch/` | The `No project` repository |
 
 Layers

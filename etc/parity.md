@@ -33,17 +33,17 @@ Summary
 | [Composer](#composer) | 15 | 29 | 34 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 31 | 22 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 49 | 22 | 4 | 1 | 87 |
-| [Git](#git) | 12 | 43 | 144 | 1 | 4 | 204 |
-| [Panels](#panels) | 29 | 47 | 119 | 1 | 1 | 197 |
+| [Git](#git) | 12 | 45 | 142 | 1 | 4 | 204 |
+| [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
 | [Settings](#settings) | 4 | 29 | 79 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 121 | 279 | 499 | 26 | 35 | 960 |
+| **Total** | 121 | 283 | 495 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 71 | 178 | 129 | 9 | 3 | 390 |
+| core | 71 | 182 | 125 | 9 | 3 | 390 |
 | common | 38 | 93 | 246 | 9 | 10 | 396 |
 | niche | 12 | 8 | 124 | 8 | 22 | 174 |
 
@@ -183,8 +183,8 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 
 ### Drafts and persistence
 
-- `partial` **Per-thread and per-project drafts** (core). Each thread keeps its own draft, and the hero one draft for every project (a36cbdb): text (with cursor, `TextEdit`) and attachments; an empty draft is dropped (crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `drafts`; flow `app.composer.draft`). Missing from the draft: model, options and harness (one global `harness`/`config`, crates/mikage-ui/src/state.rs), base branch (`base` is cleared on every selection change, crates/mikage-ui/src/state.rs), reply target, context chips.
-- `done` **Draft persistence** (core). Every thread's draft and the hero's, text and attachment paths, are saved to `drafts.json` in the data directory 300 ms after the last change, on every selection change and on quit, and restored at launch; once the app has caught up with the server, drafts of threads that no longer exist are dropped (crates/mikage-ui/src/drafts.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `persist_drafts`; flow `app.composer.draft`). Attachments are paths, so nothing is too large to keep, and there is one window, so no cross-tab merge. What a draft holds is tracked under Per-thread and per-project drafts.
+- `partial` **Per-thread and per-project drafts** (core). Each thread keeps its own draft, and the hero one draft for every project (a36cbdb): text (with cursor, `TextEdit`) and attachments; an empty draft is dropped (crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `drafts`; flow `app.composer.draft`). Missing from the draft: model, options and harness (one global `harness`/`config`, crates/mikage-ui/src/state.rs), base branch (`base` is cleared on every selection change, crates/mikage-ui/src/state.rs), reply target, context chips other than review comments.
+- `done` **Draft persistence** (core). Every thread's draft and the hero's, text, attachment paths and review comments, are saved to `drafts.json` in the data directory 300 ms after the last change, on every selection change and on quit, and restored at launch; once the app has caught up with the server, drafts of threads that no longer exist are dropped (crates/mikage-ui/src/drafts.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `persist_drafts`; flow `app.composer.draft`). Attachments are paths, so nothing is too large to keep, and there is one window, so no cross-tab merge. What a draft holds is tracked under Per-thread and per-project drafts.
 - `missing` **Unsent draft in sidebar** (core). The sidebar lists threads only (crates/mikage-ui/src/component/sidebar.rs); hero drafts are invisible once you leave them.
 - `done` **Send keeps draft until accepted** (core). Offline sends keep the draft and show "Not connected to the mikage server." (`request` returns false, crates/mikage-ui/src/state.rs; flow `app.offline`). When the server rejects `create-thread`, `configure` or `send`, the prompt and attachments go back into the thread's composer, or the hero's if no thread was created, unless the user has typed or attached since, with "Message not sent: REASON" (`Message::Unsent`, crates/mikage-ui/src/socket.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `unsent`; flow `app.composer.submit`). A `Create` that fails after the thread exists selects that thread with the prompt in its composer.
 
@@ -230,7 +230,7 @@ The prompt editor, drafts, trigger menus, attachments, pickers, and sending, ste
 - `done` **Large paste to file** (common). A paste of 32 KiB or more is written to `attachments/ID/pasted-text.txt` in the data directory and attached, with a notice in the banner; ⌘⇧V pastes inline (crates/mikage-ui/src/pasted_text.rs, crates/mikage-ui/src/state.rs; test crates/mikage-ui/src/state.rs `paste`; flow `app.composer.attach`). Attachments are paths with no size limit, so no paste is too large to attach.
 - `n/a` **Send waits for uploads** (core). mikage has no upload step: attachments are paths on the server's machine, read when the turn starts (flow `app.composer.attach`, `run.send`). Revisit if remote clients ever attach files.
 - `missing` **Drop overlay** (common). No file drop handling in the app.
-- `missing` **Other context chips** (niche). No terminal-selection, preview-annotation or review-comment chips.
+- `missing` **Other context chips** (niche). No terminal-selection or preview-annotation chips; review comments are rows above the text (`app.review-comment`).
 - `missing` **Pasted secrets** (niche). No secret detection or storage.
 
 ### Model, provider and traits
@@ -669,8 +669,8 @@ Worktrees, branches, git actions, checkpoints and rewind, the diff pane, pull re
 - `partial` **Diff stat label** (core). `+N −N` in `diff.add`/`diff.del` in the details Changes row, `inspector-stat`, file headers and tool rows (details.rs, inspector.rs, work.rs; design README §4.6). Missing: compact form (1.2k…), accessible label, the header diff chip the design specifies (README line 557).
 - `partial` **Thread details "Changes" row** (common). `details-changes` reads `Changes`, `Uncommitted`/`Committed`, `+N −N` and toggles the inspector (details.rs). Missing: "vs REF" base label, breakdown tooltip, using the panel's chosen base/whitespace.
 - `done` **Tool-row file change counts** (common). File-change rows show `+N −N`, per-file counts when open and the outline "Open diff" button (work.rs; `app.transcript`).
-- `missing` **Inline review comments: create** (core). No line selection or comment drafts in the inspector.
-- `missing` **Inline review comments: queued in composer** (core). The composer holds text and file attachments only (`app.composer.attach`).
+- `partial` **Inline review comments: create** (core). Selecting lines in the gutter, or with the arrow keys and Enter, opens a box under them; one box at a time, and it keeps its text when the diff refreshes (component/comment.rs, comment_box.rs; flow `app.review-comment`). Missing: `Quote` (the lines without a comment).
+- `partial` **Inline review comments: queued in composer** (core). A saved comment is a row above the text, `Base.astro L1 to L3`, and a card in the diff that can be edited and removed; it follows its lines when the diff refreshes, keeps its scope, and is saved with the draft (review.rs, quote.rs; flow `app.review-comment`). Missing: a rewind brings comments back as text, not as comments.
 - `missing` **Review comment card in sent messages** (common). Not supported.
 - `missing` **Proactive panels** (common). The inspector only opens on request.
 - `partial` **Settings → Diffs & pull requests page** (common). The app persists the diff panel's split, wrap and whitespace toggles in `settings.json` (`app.settings`). Missing: a Diffs settings page (layout, hide whitespace default, default file state, diff colours), PR settings.
@@ -876,8 +876,8 @@ The right panel, thread details, the diff panel, terminal, files, browser previe
 - `done` **Refresh and live revalidation** (core). `inspector-refresh`; refetches when shown, on selection change and when the thread's changes change (state.rs; flow `app.inspector`). Event-driven, no polling.
 - `partial` **Banners, empty and error states** (core). `inspector-empty` "No net changes in this selection." or "No completed turns yet.", per-scope loading labels (`inspector-loading`) and inline red errors (`inspector-error`) (inspector.rs); "Binary file not shown". Missing: the size-limit banner and raw-patch fallback.
 - `missing` **Image change preview** (niche). binary files read "Binary file not shown" (flow `app.inspector`).
-- `missing` **Line review comments** (core). not wired; rune-kit DiffView already offers `on_comment`, `on_select` and annotation gutters (rune-kit `diff/view/actions.rs`, `rows.rs`).
-- `missing` **Review comment payload** (core). the composer has text and attachments only (flow `app.composer.submit`).
+- `partial` **Line review comments** (core). A plus on hover, click, drag and Shift-click in the gutter, an inline box, and cards under the lines, in every scope, stacked and split (inspector.rs, component/comment.rs; flow `app.review-comment`). Missing: `Quote` and dictation.
+- `partial` **Review comment payload** (core). Path, lines, the quoted diff and the comment go into the prompt as Markdown (mikage-prompts `review-comment.txt`; flow `app.review-comment`). Missing: the scope's name, limits on the comment and the quote, and a card in the sent message.
 - `missing` **Scroll restore and reveal** (common). no per-scope scroll memory or file/line reveal.
 - `missing` **Find in diff** (niche). no find.
 - `partial` **Diffs settings page** (core). layout, wrap and whitespace persist from the toolbar (preferences.rs; flow `app.settings`) but Settings has only General and Appearance (crates/mikage-ui/src/pane.rs). Missing: Diffs page, default file state, diff colours, proactive panels switch.

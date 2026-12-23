@@ -201,6 +201,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("readme", |s| detached(s, readme)),
   ("receipts", |s| detached(s, receipts)),
   ("remove-confirm", |s| detached(s, remove_confirm)),
+  ("review", |s| detached(s, review)),
   ("rewind", |s| detached(s, rewind)),
   ("settings", |s| detached(s, settings)),
   ("settled", |s| detached(s, settled)),
@@ -733,7 +734,7 @@ pub(crate) fn diff_error(s: &mut State) {
 
   s.diff.options.base = Some("origin/main".into());
 
-  s.diff.show(thread, &[]);
+  s.diff.show(thread, Scope::Changes, &[]);
 
   s.diff.error = Some("no common commit between `origin/main` and HEAD".into());
 }
@@ -835,6 +836,7 @@ pub(crate) fn inspector(s: &mut State) {
 
   s.diff.show(
     thread,
+    Scope::Changes,
     &[
       FileDiff {
         additions: 3,
@@ -1423,6 +1425,7 @@ pub(crate) fn readme(s: &mut State) {
 
   s.diff.show(
     thread,
+    Scope::Changes,
     &[
       FileDiff {
         additions: 3,
@@ -1448,6 +1451,48 @@ pub(crate) fn remove_confirm(s: &mut State) {
   demo(s);
   s.dialog = named(s, "site")
     .map(|project| Dialog::Confirm(Confirm::RemoveProject(project)));
+}
+
+pub(crate) fn review(s: &mut State) {
+  const COMMENTS: [(Range<u32>, &str); 2] = [
+    (
+      41..43,
+      "Can the sidebar keep its width when the window is narrow?",
+    ),
+    (44..44, "Do the rows still scroll?"),
+  ];
+
+  inspector(s);
+
+  let thread = s.thread().unwrap();
+
+  for (lines, text) in COMMENTS {
+    let at = |line| LineRef::new(diff::Side::New, line);
+
+    let range = LineRange {
+      end: at(lines.end),
+      file: 0,
+      start: at(lines.start),
+    };
+
+    let quote = Quote::new(
+      &s.diff.state.files()[0],
+      range,
+      DiffMode::Unified,
+      Scope::Changes,
+    );
+
+    let review = s.review_mut(thread);
+
+    review.save();
+
+    review.writing = Some(CommentBox {
+      text: TextEdit::new(text),
+      ..CommentBox::new(quote.unwrap())
+    });
+  }
+
+  s.settle_review();
 }
 
 pub(crate) fn rewind(s: &mut State) {
