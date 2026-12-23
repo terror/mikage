@@ -211,7 +211,7 @@ One primary button per surface. The send button counts as the composer's primary
 | `find.match` / `find.current` | #f0c45433 / #f0c45480 | #f0c45466 / #f0c454e6 | a match of find in thread | behind matched text in the transcript; the current match is the stronger one |
 | `logo.cheek` | #ff8fa3 | #ff8fa3 | the logo | logo cheeks only |
 | `signal.connected` | #5cc98a | #1a8a4a | connected to the server | the sidebar footer dot |
-| `signal.connecting` | #f0c454 | #b07d0a | connecting | the sidebar footer dot, breathing; `danger` when offline or not connected |
+| `signal.connecting` | #f0c454 | #b07d0a | connecting | the sidebar footer dot, breathing; `danger` when offline or not connected; the context ring from 80% |
 
 - Blush never marks "working", "selected", "focused", "new" or "success".
 - Success has no colour. A finished run is just a finished run. The one exception is the
@@ -836,8 +836,8 @@ Padding 0×14. It carries what blocks or explains the next send, never a run's p
   14 top, 12 sides, so typed text starts where the prose does; Return sends, Shift+Return inserts a newline (TextArea default) **[ok]**.
   Placeholder in `ink.tertiary` from the copy table in section 3.
 - Footer row: 40 tall, padding 0 8 8 8, 6 gaps. Left: attach. Right: the model chip (harness
-  mark, model and effort, "Opus 5.5 High"); in a thread, the permission chip; then the send
-  button. The placeholder never changes while a run works.
+  mark, model and effort, "Opus 5.5 High"); in a thread, the context ring and the permission
+  chip; then the send button. The placeholder never changes while a run works.
 - Height: 82 at one line (14 + 22 + 6 + 40), growing 22 a line to 300, then the editor scrolls.
   Growth on `motion.reflow`.
 - Focus: no ring on the field; the card's ring turns `focus` while the editor has focus.
@@ -891,6 +891,14 @@ divided by `line`: a 44 rail, a 316 model list and a 192 Reasoning column, 346 t
   `fill.hover`, current segment `fill.selected`, 24 segments in `caption`), a quiet "Manage
   providers…", then on the right "Set as default" (hero only) and the mode chip with a 12
   up chevron.
+
+**Context ring.** A 12 circle with a 2 stroke centred in a 28 square, shown once the agent has
+reported its context window: a `line.strong` track, filled clockwise from the top in
+`ink.secondary`, `signal.connecting` from 80% and `danger` from 90%. It has no hover fill and no
+press. Hover or keyboard focus opens a 232 card 6 above it (`surface.float`, `radius-lg`,
+`shadow.pop`, padding 12): "Context" and the percentage in `ui-strong`, a 3 bar in the ring's
+colour, then rows with the label in `ui` `ink.secondary` and the number in tabular `ui-strong`,
+a `line` seam between the window and the last turn.
 
 **Permission chip.** 28 tall, `radius-md`, ghost: a 14 glyph + the mode in `ui-strong`
 `ink.secondary` (on the hero, `ui` `ink.tertiary` in the row under the card). The harness's

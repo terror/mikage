@@ -8,11 +8,15 @@ const LEVELS: f32 = 192.0;
 
 const LIST: f32 = 316.0;
 
+const MARK: f32 = 38.0;
+
 const RAIL: f32 = 44.0;
 
 const ROW: f32 = 32.0;
 
 const TOP: f32 = 44.0;
+
+const YIELD: f32 = 1000.0;
 
 fn choose(
   harness: &HarnessName,
@@ -438,7 +442,7 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
   let trigger = row()
     .key("model-picker")
     .h(28.0)
-    .min_w(0.0)
+    .min_w(MARK)
     .shrink()
     .px(space::SPACE_2)
     .gap(space::SPACE_1_5)
@@ -465,18 +469,18 @@ pub(crate) fn picker(s: &State, theme: &Theme) -> El {
     )
     .on_press(|s: &mut State, tx: &mut Tx| s.toggle_picker(tx));
 
+  let container = el().min_w(MARK).shrink_by(YIELD).child(trigger);
+
   let Some(picker) = s.picker() else {
-    return el().min_w(0.0).shrink().child(trigger);
+    return container;
   };
 
-  let container = el().min_w(0.0).shrink().child(trigger).child(
-    el().key("model-bounds").pin(
-      Some(-BOUNDS),
-      Some(-BOUNDS),
-      Some(-space::SPACE_2),
-      Some(0.0),
-    ),
-  );
+  let container = container.child(el().key("model-bounds").pin(
+    Some(-BOUNDS),
+    Some(-BOUNDS),
+    Some(-space::SPACE_2),
+    Some(0.0),
+  ));
 
   let scrim = el()
     .key("picker-scrim")

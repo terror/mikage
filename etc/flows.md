@@ -1563,6 +1563,8 @@ Behaviour:
   whose context still holds the rewound turns. ACP and Pi offer no way to cut an
   agent's history back to a turn (`session/load` replays all of it), so the
   fresh session's first turn carries the kept turns as a handoff instead.
+- It clears the thread's context window (`State::context`), which measured the
+  ended session, until the next report (`run.usage`).
 - With `files` true the worktree is restored to RUN's checkpoint
   (`run.checkpoint`): tracked and untracked files match the moment RUN started
   (files created since are removed, ignored files are untouched), the index is
@@ -4489,6 +4491,38 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::permissions`
 - `crates/mikage-ui/src/component/permission.rs::of`
 - `crates/mikage-ui/src/component/permission.rs::value`
+
+**`app.composer.context`** Show how full the context window is.
+
+Behaviour:
+
+- In a thread whose agent has reported its context window (`run.usage`),
+  `context` is a ring between the model and permission buttons, filled
+  clockwise from the top by the share used, up to a full circle. It is
+  yellow from 80% and red from 90%. Its label reads `Context: 82% used, 164K
+  of 200K tokens`.
+- Resting the pointer on it for half a second, or focusing it from the
+  keyboard, opens `context-card` above it: the percentage and a bar, the
+  tokens used, left and in the window, the last reported turn's input (cache
+  writes included), cached and output tokens, and what the thread has cost.
+  What the agent did not report is left out. From 80%, when the agent offers
+  a `compact` command, it adds `Send /compact to free up space.`
+- The card closes when the pointer or focus leaves, or another thread is
+  selected. It takes no clicks, and pressing the ring does nothing: the
+  composer keeps focus.
+- There is no ring on the hero, for an agent that reports no window (Pi),
+  in a fork before its first turn ends, or after a rewind until the next
+  report (`thread.rewind`).
+- In a narrow composer the model's label gives way first, then the
+  permission's; the ring and the icons stay.
+
+Verify: `--scene demo` (34%) or `--scene slash` (82%, with `/compact`); UI
+script: move to `context` and read `context-card` from the tree.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::context`
+- `crates/mikage-protocol/src/state/tests.rs::usage` (cleared by a rewind)
 
 **`app.composer.slash`** Complete commands and files.
 

@@ -24,6 +24,7 @@ pub(crate) struct State {
   pub(crate) cleanup_days: Slot<mikage_protocol::Scope, TextEdit>,
   pub(crate) commits: HashMap<ThreadId, CommitForm>,
   pub(crate) connection: Connection,
+  pub(crate) context_hint: TooltipState,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: Option<ThreadId>,
   pub(crate) dialog: Option<Dialog>,
@@ -87,6 +88,8 @@ impl State {
 
   #[cfg(not(target_arch = "wasm32"))]
   const DEBOUNCE: i64 = 300;
+
+  const HINT: WakeKey = WakeKey::new(2);
 
   const PASTED: i64 = 8_000;
 
@@ -530,6 +533,26 @@ impl State {
     self.thumbnails.release();
   }
 
+  pub(crate) fn commands(&self) -> Option<&[SlashCommand]> {
+    let thread = self.thread();
+
+    let harness = self.active();
+
+    self
+      .model
+      .sessions()
+      .values()
+      .rev()
+      .find(|session| {
+        !session.commands.is_empty()
+          && match thread {
+            Some(id) => session.thread == id,
+            None => session.harness == harness,
+          }
+      })
+      .map(|session| session.commands.as_slice())
+  }
+
   pub(crate) fn commit(&mut self, message: Option<String>, publish: Publish) {
     let Some(thread) = self.thread() else {
       return;
@@ -632,24 +655,10 @@ impl State {
       return None;
     }
 
-    let thread = self.thread();
-
-    let harness = self.active();
-
-    let mut sessions = self.model.sessions().values().rev();
-
-    let session = sessions.find(|session| {
-      !session.commands.is_empty()
-        && match thread {
-          Some(id) => session.thread == id,
-          None => session.harness == harness,
-        }
-    })?;
-
     let fold = rune_kit::search::Fold::default();
 
-    let mut completions = session
-      .commands
+    let mut completions = self
+      .commands()?
       .iter()
       .filter(|command| {
         command.name.starts_with(query)
@@ -1408,6 +1417,18 @@ impl State {
       .map_or_default(|find| find.highlights(site, source))
   }
 
+  pub(crate) fn hint(&mut self, event: TooltipEvent, tx: &mut Tx) -> bool {
+    let open = self.context_hint.is_open();
+
+    for effect in self.context_hint.step(event) {
+      if let TooltipEffect::WakeAt(due) = effect {
+        tx.wake_at_key(Self::HINT, due);
+      }
+    }
+
+    self.context_hint.is_open() != open
+  }
+
   pub(crate) fn hits(&self) -> Vec<Hit> {
     match (&self.find, self.thread()) {
       (Some(find), Some(thread)) => find.hits(&transcript::sites(self, thread)),
@@ -1716,6 +1737,7 @@ impl State {
       cleanup_days: Slot::default(),
       commits: HashMap::new(),
       connection: Connection::Pending,
+      context_hint: TooltipState::tooltip().open_delay(0.5).interactive(false),
       copied: None,
       cursor: None,
       dialog: None,
@@ -2078,10 +2100,10 @@ impl State {
     }
   }
 
-  pub(crate) fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
+  pub(crate) fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
     let now = unix_ms();
 
-    let mut changed = false;
+    let mut changed = self.hint(TooltipEvent::Tick { now: clock }, tx);
 
     while let Ok(message) = self.receiver.try_recv() {
       if let Message::Notification(Notification::Event(Record {
@@ -3164,6 +3186,7 @@ impl State {
     self.find = None;
     self.cursor = None;
     self.popover = None;
+    self.context_hint.reset();
 
     self.put_away_commit();
 

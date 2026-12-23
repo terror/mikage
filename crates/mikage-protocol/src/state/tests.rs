@@ -1386,12 +1386,27 @@ fn usage() {
     [entry(2)],
   );
 
+  assert_eq!(
+    state
+      .thread_usage(history.thread)
+      .map(|entry| entry.at)
+      .collect::<Vec<Timestamp>>(),
+    [0, 1, 2, 3].map(Timestamp::from),
+  );
+
   let history = history.completes("bar");
 
   history.rejects(
     recorded(1),
     &format!("run `{}` already finished", history.run),
   );
+
+  let history = history.event(|history| Event::ThreadRewound {
+    run: history.run,
+    thread: history.thread,
+  });
+
+  assert_eq!(history.state().context(history.thread), None);
 
   let history = history
     .event(ended)

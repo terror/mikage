@@ -354,6 +354,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
         .children((!cfg!(target_arch = "wasm32")).then(|| attach(theme)))
         .child(el().key("toolbar-spacer").grow(1.0))
         .child(picker::picker(s, theme))
+        .children(context::context(s, theme))
         .children(submit)
         .children(s.thread().and_then(|_| {
           permissions::permissions(
