@@ -1,7 +1,5 @@
 use super::*;
 
-const DETAILED: f32 = 996.0;
-
 fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
   if s.selection == Selection::Automations {
     return automations::automations(s, theme);
@@ -179,7 +177,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     }
     Layer::Page => {}
     Layer::Picker | Layer::Popover => {
-      s.popover = None;
+      s.close_popover();
       return true;
     }
     Layer::Sheet => {
@@ -791,12 +789,6 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     return overlays(s, &theme, cx, shell);
   }
 
-  let sidebar = if narrow || s.preferences.sidebar == Visibility::Hidden {
-    0.0
-  } else {
-    width + 1.0
-  };
-
   let beside = match s.side_chat() {
     Some(side) => Some(side_chat::side_chat(s, &theme, side, panel, now)),
     None => inspected
@@ -809,15 +801,9 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     (beside, None)
   };
 
-  let aside = if docked.is_some() { panel + 1.0 } else { 0.0 };
-
   let details = s
     .thread()
-    .filter(|_| {
-      !narrow
-        && s.preferences.details == Visibility::Shown
-        && window - sidebar - aside >= DETAILED
-    })
+    .filter(|_| s.detailed(s.frame.fit(window)))
     .and_then(|id| Some((id, s.model.threads().get(&id)?)));
 
   let shell = shell
@@ -1045,6 +1031,16 @@ mod tests {
       .absent("cloned-0");
 
     assert_eq!(app.state().selection, Selection::Project(project));
+
+    app
+      .press("composer")
+      .types(Key::Text("foo".into()), Mods::default());
+
+    finish(&mut app, "quux");
+
+    app.says("Cloned quux");
+
+    assert_eq!(app.state().selection, Selection::Project(project));
   }
 
   #[test]
@@ -1230,10 +1226,10 @@ mod tests {
     case(
       1100.0,
       |s| {
-        s.popover = Some(Popover::Permissions);
+        s.open_popover(Popover::Permissions);
         s.modal = None;
       },
-      |s| s.popover.is_none(),
+      |s| s.popover().is_none(),
     );
 
     case(
@@ -1360,7 +1356,7 @@ mod tests {
       })])
       .key(Key::Escape);
 
-    assert!(app.state().popover.is_none());
+    assert!(app.state().popover().is_none());
   }
 
   #[test]
@@ -1393,7 +1389,7 @@ mod tests {
     let browse = |s: &mut State, _: &mut Tx| {
       s.dialog = None;
       s.modal = None;
-      s.popover = Some(Popover::Picker(Picker::default()));
+      s.open_popover(Popover::Picker(Picker::default()));
     };
 
     let change =
@@ -1405,7 +1401,7 @@ mod tests {
 
     let mut app = TestApp::scene(|s| {
       scene::picker(s);
-      s.popover = None;
+      s.close_popover();
     });
 
     app.press("model-picker").press("picker-manage");
@@ -1504,7 +1500,7 @@ mod tests {
 
     app.key(Key::Escape);
 
-    assert!(app.state().popover.is_none());
+    assert!(app.state().popover().is_none());
   }
 
   #[test]
@@ -2461,6 +2457,17 @@ mod tests {
         transcript: Transcript::default(),
       })
       .requests([Request::Command(Command::ViewThread { run, thread })])
+      .update(|s, _| s.toggle_details())
+      .absent("branch-menu")
+      .types(Key::Down, Mods::default())
+      .types(Key::Enter, Mods::default())
+      .requests([])
+      .poll()
+      .update(|s, _| s.toggle_details())
+      .absent("branch-menu")
+      .press("details-branch")
+      .requests([Request::Command(list.clone())])
+      .reply(list.clone(), Ok(listed.clone()))
       .key(Key::Down)
       .key(Key::Enter)
       .key(Key::Down)
@@ -2471,7 +2478,7 @@ mod tests {
       .error("qux")
       .press("branch-row-baz")
       .requests([Request::Command(switch.clone())])
-      .reply(switch, Ok(Response::Done))
+      .reply(switch.clone(), Ok(Response::Done))
       .absent("branch-menu");
 
     let create = Command::CreateBranch {
@@ -2490,6 +2497,8 @@ mod tests {
       })
       .key(Key::Enter)
       .requests([Request::Command(create.clone())])
+      .reply(switch, Ok(Response::Done))
+      .requests([])
       .reply(create, Ok(Response::Done))
       .requests([Request::Command(Command::Commit {
         branch: Some("a-b".into()),
@@ -2929,7 +2938,7 @@ mod tests {
 
     let mut app = TestApp::sized((1100.0, 900.0), |s| {
       scene::picker(s);
-      s.popover = None;
+      s.close_popover();
       s.modal = Some(Modal::Settings(Pane::Threads));
     });
 
@@ -3133,14 +3142,14 @@ mod tests {
   fn escape() {
     let mut app = TestApp::scene(|s| {
       scene::demo(s);
-      s.popover = Some(Popover::Picker(Picker::default()));
+      s.open_popover(Popover::Picker(Picker::default()));
     });
 
     let run = app.state().running(app.state().thread().unwrap()).unwrap();
 
     app.key(Key::Escape);
 
-    assert!(app.state().popover.is_none());
+    assert!(app.state().popover().is_none());
 
     app
       .update(|s, _| s.composed_mut().text = TextEdit::new("foo"))
@@ -4957,6 +4966,22 @@ mod tests {
         },
       ),
     );
+
+    app
+      .secondary(format!("thread-{thread}"))
+      .pick("delete")
+      .shown("delete-dialog")
+      .event(Event::RunQueued {
+        attachments: Vec::new(),
+        fresh: false,
+        id: RunId::generate(),
+        origin: Origin::User,
+        prompt: "foo".into(),
+        steer: false,
+        thread,
+      })
+      .press("delete-confirm")
+      .requests([]);
   }
 
   #[test]

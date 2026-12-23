@@ -3,13 +3,13 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Frame {
   Narrow { sheet: Visibility },
-  Wide,
+  Wide { width: f32 },
 }
 
 impl Frame {
   pub(crate) fn fit(self, width: f32) -> Self {
     if width >= sidebar::NARROW {
-      return Self::Wide;
+      return Self::Wide { width };
     }
 
     Self::Narrow {
@@ -20,7 +20,7 @@ impl Frame {
   pub(crate) fn narrow(self) -> bool {
     match self {
       Self::Narrow { .. } => true,
-      Self::Wide => false,
+      Self::Wide { .. } => false,
     }
   }
 
@@ -29,14 +29,14 @@ impl Frame {
       Self::Narrow { .. } => Self::Narrow {
         sheet: Visibility::Hidden,
       },
-      Self::Wide => Self::Wide,
+      wide @ Self::Wide { .. } => wide,
     }
   }
 
   pub(crate) fn sheet(self) -> Visibility {
     match self {
       Self::Narrow { sheet } => sheet,
-      Self::Wide => Visibility::Hidden,
+      Self::Wide { .. } => Visibility::Hidden,
     }
   }
 }

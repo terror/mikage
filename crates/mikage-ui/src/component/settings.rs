@@ -206,14 +206,14 @@ fn general(s: &State, theme: &Theme) -> El {
     },
   );
 
-  let alerts = match s.permission {
-    Some(rune_notify::Permission::Unavailable) => {
+  let alerts = match s.consent {
+    Consent::Refused(rune_notify::Permission::Unavailable) => {
       "Notifications are unavailable on this system. Sound only is still available."
     }
-    Some(_) => {
+    Consent::Refused(_) => {
       "Allow notifications in your system settings, then choose this option again. Sound only is still available."
     }
-    None => {
+    Consent::Asked(_) | Consent::Unasked => {
       "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while mikage is open."
     }
   };

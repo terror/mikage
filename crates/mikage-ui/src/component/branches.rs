@@ -208,7 +208,7 @@ pub(crate) fn menu(
     .key("branch-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
     .cursor(Cursor::Default)
-    .on_press(|s: &mut State| s.popover = None);
+    .on_press(|s: &mut State| s.close_popover());
 
   let menu = col()
     .key("branch-menu")

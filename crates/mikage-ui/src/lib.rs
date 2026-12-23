@@ -47,6 +47,7 @@ use {
     },
     confirm::Confirm,
     connection::Connection,
+    consent::Consent,
     demo::{Demo, beat::Beat, stage::Stage, wake::Wake},
     destination::Destination,
     dialog::Dialog,
@@ -75,6 +76,7 @@ use {
     history::History,
     hit::Hit,
     hold::Hold,
+    host::Host,
     hyperlink::Hyperlink,
     ink::Ink,
     install::Install,
@@ -352,6 +354,7 @@ mod component;
 mod config_file;
 mod confirm;
 mod connection;
+mod consent;
 mod demo;
 mod destination;
 mod dialog;
@@ -386,6 +389,7 @@ mod highlight;
 mod history;
 mod hit;
 mod hold;
+mod host;
 mod hyperlink;
 mod ink;
 mod install;

@@ -2,6 +2,8 @@ use super::*;
 
 const FULL: f64 = 90.0;
 
+pub(crate) const ROOM: f32 = 996.0;
+
 pub(crate) const WIDTH: f32 = 280.0;
 
 fn item(theme: &Theme, key: &str, glyph: &'static Icon, label: El) -> El {
@@ -163,7 +165,7 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
     }),
   ];
 
-  let open = matches!(s.popover, Some(Popover::Git));
+  let open = matches!(s.popover(), Some(Popover::Git));
 
   let action = item(
     theme,
@@ -217,7 +219,11 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
       Color::TRANSPARENT
     })
     .on_press(move |s: &mut State| {
-      s.popover = (!open).then_some(Popover::Git);
+      if open {
+        s.close_popover();
+      } else {
+        s.open_popover(Popover::Git);
+      }
     });
 
   let options = if open {
@@ -225,7 +231,7 @@ fn commit(s: &State, theme: &Theme, id: ThreadId, thread: &Thread) -> Vec<El> {
       .key("git-scrim")
       .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
       .cursor(Cursor::Default)
-      .on_press(|s: &mut State| s.popover = None);
+      .on_press(|s: &mut State| s.close_popover());
 
     let menu = col()
       .key("git-menu")
@@ -697,7 +703,7 @@ fn option(
       .press_fill(p.fill_press)
       .child(label(p.ink))
       .on_press(move |s: &mut State, tx: &mut Tx| {
-        s.popover = None;
+        s.close_popover();
         action(s, tx);
       }),
     Err(reason) => item.child(label(p.ink_tertiary)).child(

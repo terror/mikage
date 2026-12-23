@@ -13,6 +13,14 @@ pub(crate) struct BranchPicker {
 impl BranchPicker {
   pub(crate) const FIELD: &str = "branch-search";
 
+  pub(crate) fn awaits(&self, branch: &str) -> bool {
+    matches!(
+      &self.sent,
+      Some(BranchChoice::Create(sent) | BranchChoice::Switch(sent))
+        if sent == branch,
+    )
+  }
+
   pub(crate) fn choices(&self) -> Vec<BranchChoice> {
     let name = Self::name(&self.query.text);
 

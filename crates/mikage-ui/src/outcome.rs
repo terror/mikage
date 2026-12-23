@@ -27,6 +27,10 @@ impl Outcome {
   pub(crate) fn report(&self) -> Option<String> {
     let reason = self.reason.as_ref()?;
 
+    if self.total == 1 {
+      return Some(reason.clone());
+    }
+
     Some(format!(
       "Could not {} {} of {} threads: {reason}",
       self.bulk.label().to_lowercase(),

@@ -128,7 +128,7 @@ pub(crate) fn permissions(
     |permission| permission.name().to_owned(),
   );
 
-  let open = matches!(s.popover, Some(Popover::Permissions));
+  let open = matches!(s.popover(), Some(Popover::Permissions));
 
   let trigger = row()
     .key("permissions")
@@ -161,7 +161,11 @@ pub(crate) fn permissions(
         .shrink(),
     )
     .on_press(move |s: &mut State| {
-      s.popover = (!open).then_some(Popover::Permissions);
+      if open {
+        s.close_popover();
+      } else {
+        s.open_popover(Popover::Permissions);
+      }
     });
 
   let container = el().min_w(ICON).shrink().child(trigger);
@@ -174,7 +178,7 @@ pub(crate) fn permissions(
     .key("permissions-scrim")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
     .cursor(Cursor::Default)
-    .on_press(|s: &mut State| s.popover = None);
+    .on_press(|s: &mut State| s.close_popover());
 
   Some(
     container
