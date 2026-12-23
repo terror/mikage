@@ -131,7 +131,7 @@ crate's `fake` feature. It speaks RPC mode in memory (`Fake::pi`) for the Pi
 adapter tests and the `Fixture` tests of native steering. `--version` prints
 `1.2.3`. `FAKE_PI_MODEL` is its model, `foo` when unset, none when empty. An
 unknown command, argument or `steer` makes it exit 1. The text of a `prompt`
-picks what it does, and all but `ask`, `late` and `wait` then settle:
+picks what it does, and all but `ask`, `late`, `wait` and `write` then settle:
 
 | Prompt | Pi does |
 | --- | --- |
@@ -150,6 +150,7 @@ picks what it does, and all but `ask`, `late` and `wait` then settle:
 | `usage` | streams `bar`, ends the message with the current model and usage of 2 input, 4 output, 8 cache read, 16 cache write and 1 reasoning tokens costing 0.5 |
 | `wait` | streams `wait` and holds until `abort` |
 | `wake` | streams `bar`, settles, then starts again unprompted and streams `woken` |
+| `write` | opens the `confirm` dialog the extension opens before a tool call, streams `bar` if it is confirmed, and settles when it is answered |
 
 A `steer` of `foo`, `bar`, `baz` or `wait` is queued and read at once, with a
 `queue_update` for each, and then does what the prompt does. `hold` stays
@@ -3286,9 +3287,12 @@ Behaviour:
   the dialog as cancelled. When the turn ends or is stopped, dialogs still open
   are answered that way too, and so is one that arrives afterwards.
 - A steered prompt cancelled before Pi has it is never sent.
-- Mode `manual` makes the extension ask before each tool call except `find`,
-  `grep`, `ls`, `read` and mikage's own tools; a rejected call is blocked with
-  `The user declined this tool call`. Mode `full-access` never asks.
+- The extension asks mikage before each tool call except `find`, `grep`, `ls`,
+  `read` and mikage's own tools, with a `confirm` dialog whose message is
+  `mikage-tool`. In mode `full-access` the adapter confirms it without asking
+  anyone; in mode `manual` it becomes an approval, and a rejected call is
+  blocked with `The user declined this tool call`. The mode is kept by the
+  adapter and never sent to Pi, so nothing in a prompt can change it.
 - A run's image attachments go in the `prompt` command's `images`; other files
   are appended to the message as `@PATH` lines, for the agent to read.
 - A steer goes to the running turn as Pi's `steer` command, with attachments as
@@ -3321,7 +3325,8 @@ Coverage:
 - `crates/mikage-provider-pi/src/pi.rs::damaged_response`
 - `crates/mikage-provider-pi/src/pi.rs::env` (the user's MCP servers)
 - `crates/mikage-provider-pi/src/prompt.rs::new`
-- manual mode: none
+- `crates/mikage-provider-pi/src/pi.rs::mode` (a tool call in each mode, and a
+  prompt that asks for full access)
 
 **`harness.text`** Generate short text through a harness.
 

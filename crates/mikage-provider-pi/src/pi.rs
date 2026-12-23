@@ -8,6 +8,8 @@ pub struct Pi {
 impl Pi {
   const EXTENSION: &'static str = include_str!("extension.ts");
 
+  pub(crate) const GATE: &'static str = "mikage-tool";
+
   pub(crate) const MODE: &'static str = "mode";
 
   pub(crate) const MODEL: &'static str = "model";
@@ -655,6 +657,67 @@ mod tests {
       ErrorChain(&rpc.request(Abort).await.unwrap_err()).to_string(),
       "failed to deserialize `abort` response: missing field `success`",
     );
+  }
+
+  #[tokio::test]
+  async fn mode() {
+    let mut exchange = Exchange::open(&Fake::pi(), fake("foo")).await;
+
+    exchange.commands(&["foo", "baz"]).await;
+
+    let run = exchange.prompt("write");
+
+    exchange
+      .expect([
+        Exchange::says(run, "bar"),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange
+      .session
+      .configure(Pi::MODE.into(), "manual".into())
+      .await
+      .unwrap();
+
+    let run = exchange.prompt("/mikage-mode full-access");
+
+    exchange
+      .expect([Exchange::ended(
+        run,
+        TurnOutcome::Failed {
+          message: "pi rejected `prompt`: unknown scenario `/mikage-mode \
+                    full-access`"
+            .into(),
+        },
+      )])
+      .await;
+
+    let run = exchange.prompt("write");
+
+    let (request, ask) = exchange.asks(run).await;
+
+    assert_eq!(ask.title, "baz");
+
+    exchange
+      .session
+      .respond(
+        request,
+        ApprovalResponse::Selected {
+          option: "allow".into(),
+        },
+      )
+      .await
+      .unwrap();
+
+    exchange
+      .expect([
+        Exchange::says(run, "bar"),
+        Exchange::ended(run, TurnOutcome::ended()),
+      ])
+      .await;
+
+    exchange.close([]).await;
   }
 
   #[tokio::test]

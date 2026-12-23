@@ -9,13 +9,22 @@ use super::*;
 pub(crate) enum Request {
   Abort,
   ClearQueue,
-  ExtensionUiResponse,
+  ExtensionUiResponse {
+    #[serde(default)]
+    confirmed: bool,
+  },
   GetAvailableModels,
   GetAvailableThinkingLevels,
   GetCommands,
   GetLastAssistantText,
   GetState,
-  Prompt { message: String },
-  SetModel { model_id: String },
-  Steer { message: String },
+  Prompt {
+    message: String,
+  },
+  SetModel {
+    model_id: String,
+  },
+  Steer {
+    message: String,
+  },
 }

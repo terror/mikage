@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct Agent {
   asked: Option<String>,
+  gated: Option<&'static str>,
   held: Option<String>,
   last: String,
   late: bool,
@@ -21,10 +22,14 @@ impl Agent {
     }
   }
 
-  fn answered(&mut self) {
+  fn answered(&mut self, confirmed: bool) {
     if let Some(id) = self.asked.take() {
       self.steered(id);
       self.say("bar");
+    }
+
+    if let Some(text) = self.gated.take().filter(|_| confirmed) {
+      self.say(text);
     }
 
     let aborted = mem::take(&mut self.late);
@@ -39,6 +44,7 @@ impl Agent {
   pub(crate) fn new(model: String) -> Self {
     Self {
       asked: None,
+      gated: None,
       held: None,
       last: String::new(),
       late: false,
@@ -120,6 +126,11 @@ impl Agent {
         self.outbox.push(Record::AgentStart);
         self.say("woken");
       }
+      Scenario::Write => {
+        self.gated = Some("bar");
+        self.outbox.push(Record::GATE);
+        return;
+      }
     }
 
     self.settle(false);
@@ -170,7 +181,7 @@ impl Agent {
         self.queue(&[]);
         self.respond(id, Data::CLEARED);
       }
-      Request::ExtensionUiResponse => self.answered(),
+      Request::ExtensionUiResponse { confirmed } => self.answered(confirmed),
       Request::GetAvailableModels => self.respond(id, Data::models()),
       Request::GetAvailableThinkingLevels => self.respond(id, Data::LEVELS),
       Request::GetCommands => self.respond(id, Data::COMMANDS),

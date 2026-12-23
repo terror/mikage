@@ -2,7 +2,7 @@ use super::*;
 
 pub(crate) struct PiSession {
   capabilities: Capabilities,
-  mode: Mutex<PiMode>,
+  mode: Arc<Mutex<PiMode>>,
   requests: Requests<(String, Dialog)>,
   rpc: Arc<Rpc>,
   steers: mpsc::UnboundedSender<(RunId, TurnInput)>,
@@ -19,6 +19,8 @@ impl PiSession {
   ) -> Self {
     let (steers, steered) = mpsc::unbounded_channel();
 
+    let mode = Arc::new(Mutex::new(mode));
+
     let requests = turns.requests();
 
     let worker = Worker::spawn(|controls| {
@@ -27,6 +29,7 @@ impl PiSession {
         controls,
         current: None,
         history,
+        mode: mode.clone(),
         records,
         rpc: rpc.clone(),
         sending: None,
@@ -46,7 +49,7 @@ impl PiSession {
       ]
       .into_iter()
       .collect(),
-      mode: Mutex::new(mode),
+      mode,
       requests,
       rpc,
       steers,
@@ -73,15 +76,8 @@ impl Session for PiSession {
       let result = async {
         match option.as_str() {
           Pi::MODE => {
-            let mode =
+            *self.mode.lock().unwrap() =
               value.parse::<PiMode>().ok().context(error::UnknownMode)?;
-
-            self
-              .rpc
-              .request(Prompt::new(format!("/mikage-mode {mode}"), Vec::new()))
-              .await?;
-
-            *self.mode.lock().unwrap() = mode;
           }
           Pi::MODEL => {
             self.rpc.request(value.parse::<SetModel>()?).await?;

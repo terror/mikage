@@ -33,15 +33,6 @@ export default function (pi: any) {
     });
   }
 
-  let mode = "full-access";
-
-  pi.registerCommand("mikage-mode", {
-    description: "Set whether mikage asks before tools run",
-    handler: async (args: string) => {
-      mode = args.trim();
-    },
-  });
-
   const safe = new Set(["find", "grep", "ls", "read"]);
 
   const describe = (event: any) => {
@@ -52,14 +43,13 @@ export default function (pi: any) {
 
   pi.on("tool_call", async (event: any, ctx: any) => {
     if (
-      mode !== "manual" ||
       safe.has(event.toolName) ||
       event.toolName.startsWith("mcp__mikage__")
     ) {
       return;
     }
 
-    const allowed = await ctx.ui.confirm(describe(event), "");
+    const allowed = await ctx.ui.confirm(describe(event), "mikage-tool");
 
     if (!allowed) {
       return { block: true, reason: "The user declined this tool call" };

@@ -8,6 +8,13 @@ pub(crate) struct ExtensionUiResponse {
 }
 
 impl ExtensionUiResponse {
+  pub(crate) fn allowed(id: String) -> Self {
+    Self {
+      answer: DialogAnswer::Confirmed { confirmed: true },
+      id,
+    }
+  }
+
   pub(crate) fn declined(id: String) -> Self {
     Self {
       answer: DialogAnswer::Cancelled { cancelled: true },

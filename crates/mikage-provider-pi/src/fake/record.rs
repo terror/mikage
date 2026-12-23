@@ -29,6 +29,7 @@ pub(crate) enum Record {
   CompactionStart,
   ExtensionUiRequest {
     id: &'static str,
+    message: Option<&'static str>,
     method: &'static str,
     title: &'static str,
   },
@@ -64,6 +65,14 @@ pub(crate) enum Record {
 impl Record {
   pub(crate) const CONFIRM: Self = Self::ExtensionUiRequest {
     id: "bar",
+    message: None,
+    method: "confirm",
+    title: "baz",
+  };
+
+  pub(crate) const GATE: Self = Self::ExtensionUiRequest {
+    id: "bar",
+    message: Some(Pi::GATE),
     method: "confirm",
     title: "baz",
   };
