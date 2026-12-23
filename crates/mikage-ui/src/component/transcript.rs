@@ -93,7 +93,17 @@ fn bubble(s: &State, theme: &Theme, run: RunId, prompt: &str, now: i64) -> El {
         .size(ButtonSize::Sm)
         .variant(ButtonVariant::Quiet)
         .build(theme)
-        .on_press(move |s: &mut State| s.toggle(&toggle)),
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+          tx.instant();
+
+          tx.keep_on_screen(if open {
+            toggle.clone()
+          } else {
+            format!("run-{run}")
+          });
+
+          s.toggle(&toggle);
+        }),
     )
   });
 

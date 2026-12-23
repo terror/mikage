@@ -3809,6 +3809,33 @@ mod tests {
   }
 
   #[test]
+  fn prompt_fold_holds_its_place() {
+    fn top(app: &TestApp, key: &str) -> f32 {
+      app
+        .runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .unwrap()
+        .rect[1]
+    }
+
+    let mut app = TestApp::sized((1200.0, 1150.0), scene::reading);
+
+    let thread = app.state().thread().unwrap();
+
+    let run = app.state().model.runs_of(thread).next().unwrap().0;
+
+    let turn = format!("run-{run}");
+
+    let before = top(&app, &turn);
+
+    app.press(format!("{turn}/more")).frame();
+
+    assert_eq!(top(&app, &turn), before);
+  }
+
+  #[test]
   fn tool_detail() {
     let mut state = State::new();
 
