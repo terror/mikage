@@ -61,6 +61,7 @@ use {
     instance::Instance,
     lane::Lane,
     layer::Layer,
+    lifetime::Lifetime,
     limit::Limit,
     listing::Listing,
     mention::Mention,
@@ -122,6 +123,9 @@ use {
     },
     thumbnails::Thumbnails,
     timing::Timing,
+    toast::Toast,
+    toast_action::ToastAction,
+    toasts::Toasts,
     undo::Undo,
     usage_view::UsageView,
     variable::Variable,
@@ -168,7 +172,10 @@ use {
       self, Annotation, DiffLook, DiffMode, DiffState, DiffView, FileStatus,
       FoldRow, Line, LineKind, LineRange, LineRef,
     },
-    headless::{TooltipEffect, TooltipEvent, TooltipState},
+    headless::{
+      self, ToastEffect, ToastEvent, ToastPage, ToastRegion, ToastStack,
+      TooltipEffect, TooltipEvent, TooltipState,
+    },
     markdown::{self, Case, CodeFrame, Rendered},
     search::Fold,
     syntax::{Syntax, SyntaxTheme},
@@ -284,6 +291,7 @@ mod ink;
 mod instance;
 mod lane;
 mod layer;
+mod lifetime;
 mod limit;
 mod listing;
 mod logo;
@@ -357,6 +365,9 @@ mod test_app;
 mod theme;
 mod thumbnails;
 mod timing;
+mod toast;
+mod toast_action;
+mod toasts;
 mod undo;
 mod usage_view;
 mod variable;

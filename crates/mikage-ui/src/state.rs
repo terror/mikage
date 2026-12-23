@@ -79,6 +79,7 @@ pub(crate) struct State {
   pub(crate) terminal: Option<u32>,
   pub(crate) thumbnails: Thumbnails,
   pub(crate) timings: HashMap<RunId, Timing>,
+  pub(crate) toasts: Toasts,
   pub(crate) undo: Option<(Undo, i64)>,
   pub(crate) viewing: Option<RunId>,
   pub(crate) waker: Option<Waker>,
@@ -209,6 +210,19 @@ impl State {
     self.cursor = waiting.get(next).copied().or(self.cursor);
   }
 
+  fn announce(&mut self, event: &Event, now: i64) {
+    if self.connection.remote().is_none()
+      || self.window == WindowFocus::Blurred
+      || self.preferences.toasts == Visibility::Hidden
+    {
+      return;
+    }
+
+    if let Some(toast) = Alert::toast(self, event) {
+      self.toasts.push(toast, now);
+    }
+  }
+
   fn answering(&self) -> Option<ApprovalId> {
     self
       .question()
@@ -301,17 +315,7 @@ impl State {
   }
 
   pub(crate) fn attend(&mut self) -> bool {
-    let next = self.projects().into_iter().find_map(|project| {
-      self
-        .threads(project)
-        .into_iter()
-        .find(|(thread, status)| {
-          *status == Status::NeedsYou && self.thread() != Some(*thread)
-        })
-        .map(|(thread, _)| thread)
-    });
-
-    next.is_some_and(|thread| {
+    self.next_waiting().is_some_and(|thread| {
       self.select(Selection::Thread(thread));
       true
     })
@@ -1217,6 +1221,15 @@ impl State {
     (drawer.visibility == Visibility::Shown).then_some(drawer.active)
   }
 
+  pub(crate) fn ends(&self, run: RunId) -> bool {
+    self
+      .model
+      .runs()
+      .get(&run)
+      .and_then(|run| run.session)
+      .is_some_and(|session| self.ending.contains(&session))
+  }
+
   pub(crate) fn entries(&self) -> Vec<Entry> {
     let Some(palette) = &self.palette else {
       return Vec::new();
@@ -1439,6 +1452,8 @@ impl State {
     if focused {
       self.revisit();
     }
+
+    self.toasts.focus(focused, unix_ms());
 
     self.view();
   }
@@ -1999,11 +2014,24 @@ impl State {
       terminal: None,
       thumbnails: Thumbnails::default(),
       timings: HashMap::new(),
+      toasts: Toasts::default(),
       undo: None,
       viewing: None,
       waker: None,
       window: WindowFocus::Focused,
     }
+  }
+
+  pub(crate) fn next_waiting(&self) -> Option<ThreadId> {
+    self.projects().into_iter().find_map(|project| {
+      self
+        .threads(project)
+        .into_iter()
+        .find(|(thread, status)| {
+          *status == Status::NeedsYou && self.thread() != Some(*thread)
+        })
+        .map(|(thread, _)| thread)
+    })
   }
 
   pub(crate) fn notice(&self) -> Option<&str> {
@@ -2456,6 +2484,12 @@ impl State {
       }
     }
 
+    changed |= self.toasts.tick(now);
+
+    if let Some(wait) = self.toasts.wait(now) {
+      tx.wake_after(wait);
+    }
+
     if let Some((_, at)) = self.pasted {
       let left = at + Self::PASTED - now;
 
@@ -2710,6 +2744,10 @@ impl State {
         if let Some((thread, project)) = deleted {
           self.deleted(thread, project);
         }
+
+        self.announce(&record.event, now);
+
+        self.settle_toasts(now);
 
         self.settle_answers();
 
@@ -3598,6 +3636,8 @@ impl State {
 
     self.settle_dialog();
 
+    self.settle_toasts(unix_ms());
+
     if self.selection == Selection::Inbox {
       self.settle_cursor();
     }
@@ -3818,6 +3858,28 @@ impl State {
     match self.drafts.get_mut(&DraftKey::Thread(thread)) {
       Some(draft) => self.diff.place(thread, &mut draft.review),
       None => self.diff.place(thread, &mut Review::default()),
+    }
+  }
+
+  fn settle_toasts(&mut self, now: i64) {
+    let stale = self
+      .toasts
+      .iter()
+      .filter(|toast| !toast.stands(self))
+      .map(|toast| (toast.key.clone(), toast.thread()))
+      .collect::<Vec<(String, Option<ThreadId>)>>();
+
+    for (key, thread) in stale {
+      self.toasts.dismiss(&key, now);
+
+      let next = thread
+        .and_then(|thread| self.pending(thread))
+        .and_then(|(approval, _)| Alert::waiting(self, approval))
+        .filter(|toast| toast.stands(self));
+
+      if let Some(toast) = next {
+        self.toasts.push(toast, now);
+      }
     }
   }
 
@@ -4255,6 +4317,11 @@ impl State {
     }
   }
 
+  pub(crate) fn toggle_toasts(&mut self) {
+    self.preferences.toasts = self.preferences.toasts.toggle();
+    self.toasts.clear();
+  }
+
   fn tool(&self, run: RunId, index: usize) -> Option<&[ToolContent]> {
     let data = self.model.runs().get(&run).filter(|run| !run.rewound)?;
 
@@ -4462,6 +4529,10 @@ impl State {
       .map(|(id, _)| *id)
       .filter(|thread| self.pending(*thread).is_some())
       .collect()
+  }
+
+  pub(crate) fn watches(&self, thread: ThreadId) -> bool {
+    self.selection == Selection::Inbox || self.thread() == Some(thread)
   }
 
   #[cfg(not(target_arch = "wasm32"))]
@@ -6437,6 +6508,7 @@ pub(crate) mod tests {
         collapsed_projects: [project].into(),
         details: Visibility::Shown,
         editor: Some("Bar".into()),
+        finished_toasts: Visibility::Hidden,
         follow_up: FollowUp::Queue,
         grouping: Grouping::Flat,
         ignore_whitespace: true,
@@ -6449,6 +6521,7 @@ pub(crate) mod tests {
         sidebar: Visibility::Hidden,
         sidebar_width: 300.0,
         split: true,
+        toasts: Visibility::Shown,
         wrap: true,
       },
     );

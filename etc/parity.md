@@ -29,22 +29,22 @@ Summary
 
 | Area | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Navigation](#navigation) | 16 | 31 | 28 | 1 | 6 | 82 |
+| [Navigation](#navigation) | 17 | 32 | 26 | 1 | 6 | 82 |
 | [Composer](#composer) | 16 | 29 | 33 | 1 | 3 | 82 |
 | [Transcript](#transcript) | 24 | 31 | 22 | 0 | 5 | 82 |
 | [Providers](#providers) | 11 | 50 | 21 | 4 | 1 | 87 |
 | [Git](#git) | 12 | 48 | 139 | 1 | 4 | 204 |
 | [Panels](#panels) | 29 | 49 | 117 | 1 | 1 | 197 |
-| [Settings](#settings) | 4 | 30 | 78 | 8 | 0 | 120 |
+| [Settings](#settings) | 5 | 30 | 77 | 8 | 0 | 120 |
 | [Platform](#platform) | 10 | 21 | 50 | 10 | 15 | 106 |
-| **Total** | 122 | 289 | 488 | 26 | 35 | 960 |
+| **Total** | 124 | 290 | 485 | 26 | 35 | 960 |
 
 By centrality, across every area:
 
 | Centrality | done | partial | missing | different | n/a | total |
 | --- | --- | --- | --- | --- | --- | --- |
 | core | 71 | 184 | 123 | 9 | 3 | 390 |
-| common | 39 | 96 | 242 | 9 | 10 | 396 |
+| common | 41 | 97 | 239 | 9 | 10 | 396 |
 | niche | 12 | 9 | 123 | 8 | 22 | 174 |
 
 Navigation
@@ -151,9 +151,9 @@ The sidebar inbox, triage, search, projects, the command palette, keyboard and n
 
 - `partial` **Thread notification mode** (core). Notifications are always on while the window is unfocused (state.rs; flows `app.notify`). There is no setting, no Off, and no sound modes.
 - `done` **OS notifications** (core). While the window is blurred, approvals, completed root runs (not cancelled) and failed root runs post a notification titled with the thread (`Needs approval: TITLE`, the first line of the answer, `Failed: MESSAGE`); clicking one selects the thread (alert.rs, lib.rs; flows `app.notify`). Differences: no separate "Input needed" title for questions, no "Open thread" action button, no 5 s grace period, and no sound (see **Thread notification mode**).
-- `missing` **In-app notifications** (common). No toasts exist (see **Toasts region**). Design §9.17 specifies "Needs you elsewhere" and "Failed elsewhere" toasts, but they are not built.
+- `done` **In-app notifications** (common). While the window is focused, a thread other than the open one shows a toast with its title and `Open` when it needs you, fails or hits a usage limit, and when it finishes if that switch is on (alert.rs, toasts.rs; flows `app.toasts`). Differences, per design §9.17: on by default except for finished threads, `Allow once` answers an approval from its toast, and the Inbox shows none.
 - `done` **Dock badge and favicon badge** (common). The dock badge shows the number of threads with a pending approval and clears at zero (state.rs; flows `app.notify`). It counts needs-you rather than unseen notifications, per design §2 principle 4 ("dock badge … weighs by that order"). A favicon does not apply to the desktop app.
-- `missing` **Toasts region** (common). Errors go to the single banner (flows `app.errors`). Copy confirmations are inline checks. There is no toast stack, although design §9.17 specifies `ToastStack`.
+- `partial` **Toasts region** (common). A `Notifications` region at the top right of the main pane (design §9.17) stacks up to three toasts (toasts.rs, component/toasts.rs; flows `app.toasts`). It holds only thread events: errors go to the single banner (flows `app.errors`), triage undo is in the sidebar footer, copy confirmations are inline checks, and there is no clone progress.
 
 ### Empty states and onboarding
 
@@ -1034,7 +1034,7 @@ Every settings pane, from General to scheduled tasks, webhooks, connections and 
 ### General
 
 - `partial` **Thread notifications** (core). While the window is unfocused, system notifications fire for approvals, finished and failed root runs, and the dock badge counts waiting threads (`app.notify`; `crates/mikage-ui/src/alert.rs`). Missing: the Off / Notifications only / Sound only / Notifications with sound choice (it is always on, never with sound), the copy, and the permission-denied hints.
-- `missing` **In-app notifications** (common). No toasts; nothing is shown for another thread while the window has focus.
+- `done` **In-app notifications** (common). The switch `In-app notifications` under Notifications, on by default, with a second one, `Finished threads`, off by default (`app.settings`, `app.toasts`; `crates/mikage-ui/src/component/settings.rs`).
 - `partial` **Navigation entries** (common). The sidebar footer has settings, usage (`app.usage`) and the connection dot; pull requests and issues do not exist.
 - `missing` **Project grouping** (common). There is one environment per app, so projects never need combining across environments.
 - `partial` **Project order** (common). The sidebar orders by recency with pinned threads first (`app.sidebar`). Missing: the Created at and Manual orders and the setting.

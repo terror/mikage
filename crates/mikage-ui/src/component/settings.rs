@@ -149,6 +149,23 @@ fn general(s: &State, theme: &Theme) -> El {
       .on_press(move |s: &mut State| s.preferences.follow_up = mode)
     });
 
+  let toasts = s.preferences.toasts == Visibility::Shown;
+
+  let finished = switch::switch(
+    theme,
+    "finished-notifications".into(),
+    toasts && s.preferences.finished_toasts == Visibility::Shown,
+    "Finished threads",
+  );
+
+  let finished = if toasts {
+    finished.on_press(|s: &mut State| {
+      s.preferences.finished_toasts = s.preferences.finished_toasts.toggle();
+    })
+  } else {
+    finished.opacity(0.4)
+  };
+
   col()
     .w_full()
     .gap(space::SPACE_3)
@@ -189,6 +206,30 @@ fn general(s: &State, theme: &Theme) -> El {
         "List open threads under their project. Pinned threads stay on top.",
         row().gap(space::SPACE_1).children(groupings),
       )],
+    ))
+    .child(heading(theme, "Notifications").pt(space::SPACE_4))
+    .child(group(
+      theme,
+      [
+        setting(
+          theme,
+          "In-app notifications",
+          "Show a toast when another thread needs you or fails while mikage is focused.",
+          switch::switch(
+            theme,
+            "in-app-notifications".into(),
+            toasts,
+            "In-app notifications",
+          )
+          .on_press(State::toggle_toasts),
+        ),
+        setting(
+          theme,
+          "Finished threads",
+          "Also show a toast when another thread finishes.",
+          finished,
+        ),
+      ],
     ))
     .child(heading(theme, "Maintenance").pt(space::SPACE_4))
     .child(group(

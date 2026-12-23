@@ -1072,6 +1072,10 @@ the shortcut after two spaces: "Stop  esc". Never put essential information only
 
 At most one toast per thread; a newer one replaces it.
 
+Built: the three "elsewhere" kinds (flow `app.toasts`), and a usage limit, which shows like a
+failure with the `Limited` glyph. Command errors still show in the banner (flow `app.errors`),
+and there is no confirmation pill.
+
 ### 9.18 Banner
 
 40 tall slot under the header across the column: `surface.soft`, `radius-full`, 8 margin,
@@ -1450,7 +1454,7 @@ crates/mikage-ui/src/
                                WorkKind (16.4)
   component/<view>.rs          sidebar, header, user_message, answer, work, rail, shimmer,
                                keycap, chip, icon_button, run_footer, composer, approval,
-                               toast, banner, now, command_palette, inspector, empty_state
+                               toasts, banner, now, command_palette, inspector, empty_state
   logo.rs, mood.rs             the mark and its Mood
   view.rs                      composition only: shell, routing between hero, thread and Inbox
 ```

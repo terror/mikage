@@ -228,6 +228,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("terminal-split", |s| detached(s, terminal_split)),
   ("thinking", |s| detached(s, thinking)),
   ("threads", |s| detached(s, threads)),
+  ("toasts", |s| detached(s, toasts)),
   ("tool-diff", |s| detached(s, tool_diff)),
   ("tools", |s| detached(s, tools)),
   ("triage", |s| detached(s, triage)),
@@ -3538,6 +3539,45 @@ fn tool_call(
     id: title.into(),
     status,
     title: title.into(),
+  }
+}
+
+pub(crate) fn toasts(s: &mut State) {
+  let demo = populate(s);
+
+  s.select(Selection::Thread(demo.bench));
+
+  s.preferences.finished_toasts = Visibility::Shown;
+
+  let ended = |title: &str| {
+    let thread = titled(s, title);
+
+    s.model.runs_of(thread).last().map(|(id, _)| id).unwrap()
+  };
+
+  let events = [
+    Event::RunCompleted {
+      id: ended("Write release notes"),
+      stop_reason: StopReason::EndTurn,
+      transcript: Transcript::default(),
+    },
+    Event::RunFailed {
+      id: ended("Fix og images"),
+      message: "error: tests failed".into(),
+      transcript: Transcript::default(),
+    },
+  ];
+
+  let approval = s.pending(demo.approval).unwrap().0;
+
+  let toasts = events
+    .iter()
+    .map(|event| Alert::toast(s, event))
+    .chain([Alert::waiting(s, approval)])
+    .collect::<Vec<Option<Toast>>>();
+
+  for toast in toasts.into_iter().flatten() {
+    s.toasts.push(toast, unix_ms());
   }
 }
 

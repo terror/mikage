@@ -85,6 +85,78 @@ impl Alert {
       .is_none()
       .then_some(thread)
   }
+
+  pub(crate) fn toast(s: &State, event: &Event) -> Option<Toast> {
+    let (run, status, message) = match event {
+      Event::ApprovalRequested { id, .. } => return Self::waiting(s, *id),
+      Event::RunCompleted {
+        id, stop_reason, ..
+      } if *stop_reason != StopReason::Cancelled
+        && s.preferences.finished_toasts == Visibility::Shown =>
+      {
+        (*id, Status::Unread, None)
+      }
+      Event::RunFailed { id, message, .. } if !s.ends(*id) => {
+        (*id, Status::Failed, Some(message))
+      }
+      Event::RunLimited { id, message, .. } => {
+        (*id, Status::Limited, Some(message))
+      }
+      _ => return None,
+    };
+
+    let thread = Self::root(&s.model, run)?;
+
+    let line = message
+      .and_then(|message| message.lines().find(|line| !line.trim().is_empty()))
+      .map(component::line::flatten);
+
+    Some(Toast {
+      actions: vec![ToastAction::Open(thread)],
+      key: format!("toast-{thread}"),
+      lifetime: Lifetime::BRIEF,
+      line,
+      status,
+      title: component::line::flatten(&s.model.threads().get(&thread)?.title),
+    })
+  }
+
+  pub(crate) fn waiting(s: &State, id: ApprovalId) -> Option<Toast> {
+    let approval = s.model.approvals().get(&id)?;
+
+    let thread = s.model.sessions().get(&approval.session)?.thread;
+
+    let line = match component::approval::subject(s, approval) {
+      Some(command) if approval.detail.kind == ToolKind::Execute => {
+        let command = command.strip_prefix("Run ").unwrap_or(&command);
+
+        format!("wants to run {}", component::line::flatten(command))
+      }
+      _ => component::line::flatten(&approval.title),
+    };
+
+    let allow = approval
+      .options
+      .iter()
+      .find(|option| option.kind == ApprovalOptionKind::AllowOnce)
+      .filter(|_| !State::asks(approval))
+      .map(|option| ToastAction::Allow {
+        approval: id,
+        option: option.id.clone(),
+      });
+
+    Some(Toast {
+      actions: allow
+        .into_iter()
+        .chain([ToastAction::Open(thread)])
+        .collect(),
+      key: format!("toast-{thread}"),
+      lifetime: Lifetime::Until(id),
+      line: Some(line),
+      status: Status::NeedsYou,
+      title: component::line::flatten(&s.model.threads().get(&thread)?.title),
+    })
+  }
 }
 
 #[cfg(test)]

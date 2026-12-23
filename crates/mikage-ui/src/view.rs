@@ -2,6 +2,8 @@ use super::*;
 
 const DETAILED: f32 = 996.0;
 
+const FIND: f32 = 32.0;
+
 fn body(s: &State, theme: &Theme, now: i64, height: f32, narrow: bool) -> El {
   if s.selection == Selection::Automations {
     return automations::automations(s, theme);
@@ -489,7 +491,24 @@ fn main(
     .fill(theme.palette.bg_page)
     .child(header::header(s, theme, inset, narrow, docked))
     .children(banner::banner(s, theme))
-    .child(body(s, theme, now, height, narrow))
+    .child(
+      col()
+        .key("stage")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .child(body(s, theme, now, height, narrow))
+        .child(component::toasts::toasts(
+          s,
+          theme,
+          if s.find.is_some() {
+            space::SPACE_3 + FIND + space::SPACE_2
+          } else {
+            space::SPACE_3
+          },
+        )),
+    )
 }
 
 fn overlays(s: &State, theme: &Theme, cx: &Cx<State>, shell: El) -> El {
@@ -675,8 +694,13 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   };
 
   if let Some(thread) = inspected.filter(|_| s.diff.maximized) {
-    let shell =
-      shell.child(inspector::inspector(s, &theme, thread, inset, panel, now));
+    let shell = shell
+      .child(inspector::inspector(s, &theme, thread, inset, panel, now))
+      .child(component::toasts::toasts(
+        s,
+        &theme,
+        header::HEIGHT + space::SPACE_3,
+      ));
 
     return overlays(s, &theme, cx, shell);
   }
@@ -970,6 +994,88 @@ mod tests {
     case(Key::Enter, false, false, Some("allow"));
     case(Key::Enter, false, true, None);
     case(Key::Enter, true, false, Some("always"));
+  }
+
+  #[test]
+  fn toasts() {
+    let mut app = TestApp::scene(scene::demo);
+
+    let thread = scene::titled(app.state(), "Bench log replay");
+
+    let toast = format!("toast-{thread}");
+
+    let run = app.state().running(thread).unwrap();
+
+    let session = app.state().model.runs()[&run].session.unwrap();
+
+    let [first, second] = [ApprovalId::generate(), ApprovalId::generate()];
+
+    let ask = |id, kind, title: &str| Event::ApprovalRequested {
+      detail: ToolDetail {
+        kind,
+        ..ToolDetail::default()
+      },
+      id,
+      input: false,
+      options: demo::script::approvals(),
+      session,
+      title: title.into(),
+    };
+
+    let resolved = |id| Event::ApprovalResolved {
+      id,
+      response: ApprovalResponse::Declined,
+    };
+
+    app
+      .event(ask(first, ToolKind::Execute, "Run foo"))
+      .event(ask(second, ToolKind::Other, "bar"));
+
+    assert_eq!(
+      app.texts(&toast),
+      ["Bench log replay", "bar", "Allow once", "Open"],
+    );
+
+    app
+      .press(format!("{toast}/allow"))
+      .requests([Request::Command(Command::Resolve {
+        approval: second,
+        response: ApprovalResponse::Selected {
+          option: "allow".into(),
+        },
+      })])
+      .event(resolved(second));
+
+    assert_eq!(
+      app.texts(&toast),
+      ["Bench log replay", "wants to run foo", "Allow once", "Open"],
+    );
+
+    app
+      .update(|s, _| s.focus(false))
+      .event(resolved(first))
+      .absent(&toast)
+      .event(ask(ApprovalId::generate(), ToolKind::Other, "foo"))
+      .absent(&toast)
+      .update(|s, _| s.focus(true))
+      .event(Event::RunFailed {
+        id: run,
+        message: "\nfoo\nbar".into(),
+        transcript: Transcript::default(),
+      });
+
+    app.runtime.settle_all();
+
+    app.frame();
+
+    assert_eq!(app.texts(&toast), ["Bench log replay", "foo", "Open"]);
+
+    app
+      .press(format!("{toast}/open"))
+      .absent(&toast)
+      .requests([Request::Command(Command::ViewThread { run, thread })]);
+
+    assert_eq!(app.state().selection, Selection::Thread(thread));
   }
 
   #[test]
@@ -2163,7 +2269,7 @@ mod tests {
 
   #[test]
   fn settings() {
-    let mut app = TestApp::scene(|s| {
+    let mut app = TestApp::sized((1100.0, 1000.0), |s| {
       scene::demo(s);
 
       s.editors = ["Foo", "Bar"].map(|name| Editor { app: name, name }).into();
@@ -2178,6 +2284,8 @@ mod tests {
       .press("settings")
       .press("editor-1")
       .press("grouping-flat")
+      .press("finished-notifications")
+      .press("in-app-notifications")
       .press("settings-appearance")
       .press("appearance-dark")
       .press("settings-close");
@@ -2188,9 +2296,17 @@ mod tests {
       (
         app.state().preferences.appearance,
         app.state().preferences.editor.as_deref(),
+        app.state().preferences.finished_toasts,
         app.state().preferences.grouping,
+        app.state().preferences.toasts,
       ),
-      (Appearance::Dark, Some("Bar"), Grouping::Flat),
+      (
+        Appearance::Dark,
+        Some("Bar"),
+        Visibility::Shown,
+        Grouping::Flat,
+        Visibility::Hidden,
+      ),
     );
   }
 
@@ -2216,7 +2332,7 @@ mod tests {
         .event(change.into());
     }
 
-    let mut app = TestApp::scene(|s| {
+    let mut app = TestApp::sized((1100.0, 1000.0), |s| {
       scene::picker(s);
       s.popover = None;
       s.modal = Some(Modal::Settings(Pane::Threads));

@@ -7,6 +7,7 @@ pub(crate) struct Preferences {
   pub(crate) collapsed_projects: BTreeSet<ProjectId>,
   pub(crate) details: Visibility,
   pub(crate) editor: Option<String>,
+  pub(crate) finished_toasts: Visibility,
   pub(crate) follow_up: FollowUp,
   pub(crate) grouping: Grouping,
   pub(crate) ignore_whitespace: bool,
@@ -19,6 +20,7 @@ pub(crate) struct Preferences {
   pub(crate) sidebar: Visibility,
   pub(crate) sidebar_width: f32,
   pub(crate) split: bool,
+  pub(crate) toasts: Visibility,
   pub(crate) wrap: bool,
 }
 
@@ -36,6 +38,7 @@ impl Default for Preferences {
       collapsed_projects: BTreeSet::new(),
       details: Visibility::Shown,
       editor: None,
+      finished_toasts: Visibility::Hidden,
       follow_up: FollowUp::Steer,
       grouping: Grouping::Project,
       ignore_whitespace: true,
@@ -48,6 +51,7 @@ impl Default for Preferences {
       sidebar: Visibility::Shown,
       sidebar_width: sidebar::WIDTH,
       split: false,
+      toasts: Visibility::Shown,
       wrap: true,
     }
   }
@@ -100,6 +104,7 @@ mod tests {
       .into(),
       details: Visibility::Hidden,
       editor: Some("Zed".into()),
+      finished_toasts: Visibility::Shown,
       follow_up: FollowUp::Queue,
       grouping: Grouping::Flat,
       ignore_whitespace: false,
@@ -120,6 +125,7 @@ mod tests {
       sidebar: Visibility::Hidden,
       sidebar_width: 300.0,
       split: true,
+      toasts: Visibility::Hidden,
       wrap: false,
     };
 
@@ -135,6 +141,7 @@ mod tests {
           ],
           "details": "hidden",
           "editor": "Zed",
+          "finished-toasts": "shown",
           "follow-up": "queue",
           "grouping": "flat",
           "ignore-whitespace": false,
@@ -153,6 +160,7 @@ mod tests {
           "sidebar": "hidden",
           "sidebar-width": 300.0,
           "split": true,
+          "toasts": "hidden",
           "wrap": false
         }
       "#},

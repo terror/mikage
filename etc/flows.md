@@ -221,7 +221,7 @@ server: `approval`, `commit`, `commit-generating`, `demo`, `empty`, `failed`, `h
 `find`, `fresh`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `review`, `settings`,
-`slash`, `terminal`, `terminal-split` and `thinking`.
+`slash`, `terminal`, `terminal-split`, `thinking` and `toasts`.
 
 Server and storage
 ------------------
@@ -5179,7 +5179,10 @@ Behaviour:
   key does with a prompt while a run is running (`app.composer.queue`).
   `Group threads`, under Sidebar, picks
   `grouping-project` (By project, the default) or `grouping-flat` (None)
-  (`app.sidebar`). `Keep awake while agents work`, under Maintenance, is the
+  (`app.sidebar`). Under Notifications, the switches `in-app-notifications`
+  (on by default) and `finished-notifications` (off by default, and dimmed
+  while the first is off) pick what shows a toast (`app.toasts`).
+  `Keep awake while agents work`, under Maintenance, is the
   switch `agents.keep-awake`, which sends `configure-settings` for all projects
   (`server.keep-awake`).
 - Appearance: `Color scheme` cards `appearance-system`, `appearance-light` and
@@ -5206,7 +5209,7 @@ Behaviour:
 - The app saves its settings to `settings.json` in `MIKAGE_CONFIG` (default
   `mikage` in the user's config directory) whenever one changes and restores
   them at launch: the color scheme, the editor (by name), the send shortcut, the follow-up behavior,
-  the sidebar grouping and its collapsed projects, whether the sidebar, thread
+  the sidebar grouping and its collapsed projects, the notification switches, whether the sidebar, thread
   details and diff panel are shown, the sidebar's
   and diff panel's widths (once a drag ends), and the diff panel's split, wrap
   and whitespace toggles. A setting missing from the file keeps its default, so
@@ -5223,7 +5226,8 @@ Verify: `--scene settings`, `--scene keybindings`, `--scene threads`; UI script:
 Coverage:
 
 - `tests/ui.rs::settings`
-- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`)
+- `crates/mikage-ui/src/view.rs::settings` (`grouping-flat`, the notification
+  switches)
 - `crates/mikage-ui/src/view.rs::focus` (keyboard)
 - `crates/mikage-ui/src/view.rs::inside` (clicks that miss a control)
 - `crates/mikage-ui/src/view.rs::defaults` (Threads pane, project override and
@@ -6087,6 +6091,44 @@ Coverage:
 - `crates/mikage-ui/src/state.rs::unread` (on connect)
 - `crates/mikage-protocol/src/state/tests.rs::unread` (the server side,
   `thread.view`)
+
+**`app.toasts`** Notify about another thread while the window is focused.
+
+Behaviour:
+
+- While the window is focused, a live event in a thread other than the open one
+  shows `toast-ID` in `toasts` (`Notifications`), at the top right of the main
+  pane under the header, the banner and the find bar. An unfocused window posts
+  system notifications instead (`app.notify`), and the Inbox shows no toasts,
+  since it lists the same threads.
+- An approval or question in any thread shows the thread's title and
+  `wants to run COMMAND`, or the approval's title when it is not a command, with
+  `Allow once` (`toast-ID/allow`, which answers with its allow once option and
+  is left out of a question or an approval without one) and `Open`
+  (`toast-ID/open`), which selects the thread. `Open` shows ⇧⌘A when that key
+  goes to the same thread. The toast stays until the approval is answered or
+  expires, or the thread is opened. If the thread has another approval pending,
+  that one takes its place.
+- A root thread's run that fails or hits a usage limit shows the title, the
+  first non-blank line of the message and `Open` for 8 seconds; a run whose
+  session was ended from the app does not. A root thread's run that completes,
+  and was not cancelled, shows the title and `Open` for 8 seconds when
+  `finished-notifications` is on.
+- A thread has at most one toast, and a newer one replaces it. The three newest
+  toasts show, newest on top. The 8 seconds pause while the pointer is over the
+  toasts or the window is unfocused. Deleting a thread removes its toast.
+- Turning `in-app-notifications` off (`app.settings`) removes every toast and
+  shows no more. Server errors stay in the banner (`app.errors`).
+
+Verify: `--scene toasts`; UI script on `MIKAGE_DEMO=1`: send a prompt in
+`Write release notes`, open another thread, wait for the toast and tap
+`toast-*/allow`.
+
+Coverage:
+
+- `crates/mikage-ui/src/toasts.rs::timers`
+- `crates/mikage-ui/src/view.rs::toasts`
+- `crates/mikage-ui/src/view.rs::settings` (the switches)
 
 **`app.notify`** Notify when the window is in the background.
 
