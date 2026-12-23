@@ -5366,7 +5366,8 @@ Behaviour:
   `Settle thread` or `Un-settle thread` (⇧⌘S), `Snooze thread`, `Wake thread`, `Archive thread`
   or `Unarchive thread`, `Delete thread` (`app.sidebar.triage`), `Copy other`, `Open in EDITOR` (the editor chosen in
   settings), `Add project` (⌘O), `Open inbox` (⌘0), `Open scheduled tasks`, `Open
-  usage` (⌘U), `Open settings` (⌘,), `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Toggle thread
+  usage` (⌘U), `Open settings` (⌘,), `Open documentation`, `Open keyboard
+  shortcuts`, `Change appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A), `Toggle thread
   details`, `Toggle diff panel` (⌘D), `Toggle sidebar` (⌘B) and `Ungroup
   sidebar threads` or `Group sidebar threads by project`.
 - `New thread in...`, `Copy other`, `Change appearance` and `Change theme` end in a chevron and
@@ -5423,6 +5424,60 @@ Coverage:
 - `crates/mikage-ui/src/action.rs::available`
 - `crates/mikage-ui/src/action.rs::clip`
 - `crates/mikage-ui/src/action.rs::name`
+
+**`app.menu`** Reach every command from the menu bar.
+
+Behaviour:
+
+- The desktop app builds its menus from the action table: every action names
+  its menu, or none, in `Action::menu`, and an item takes its label, shortcut
+  and availability from the row the palette uses. An item's id is its action's
+  (`toggle-sidebar`, `find-in-thread`). The web build has no menu.
+- `mikage`: `Settings…` (⌘,) under About; Rune supplies About, Services,
+  Hide, Hide Others, Show All and Quit.
+- `File`: `New thread in PROJECT` (⌘N), `New thread in...`, `New thread
+  without a project` (⌥⌘N); `Add project` (⌘O); `Remove project`.
+- `Edit` is Rune's: Undo (⌘Z), Redo (⇧⌘Z), Cut (⌘X), Copy (⌘C), Paste (⌘V)
+  and Select All (⌘A) go as keys to whatever has focus, so they act on the
+  composer, every text field and the terminal; then Start Dictation… and
+  Emoji & Symbols (⌃⌘Space).
+- `View`: `Toggle sidebar` (⌘B), `Scope sidebar to a project`, `Ungroup
+  sidebar threads`; `Toggle thread details`, `Toggle diff panel` (⌘D),
+  `Toggle terminal` (⌘J); `Search` (⌘K); `Go to what needs you` (⇧⌘A),
+  `Open inbox` (⌘0), `Open scheduled tasks`, `Open usage` (⌘U); `Change
+  appearance` (⌥⇧⌘A), `Change theme` (⌥⌘A). mikage adds no full screen item:
+  AppKit puts its own Enter Full Screen, and its tab bar items, in a menu
+  titled View, and an item of mikage's would be a second one.
+- `Thread`: what the palette offers for the open thread. `Retry failed run`
+  (⌘R), `Fork from last response`; `Find in thread` (⌘F), `Previous turn`,
+  `Next turn`; `Pin thread` (⇧⌘P), `Settle thread` (⇧⌘S), `Snooze thread`,
+  `Wake thread`; `Copy thread` (⇧⌘C), `Copy other` (a submenu: `Thread ID`,
+  `Branch`, `Path`), `Open in EDITOR`; `Archive thread`, `Delete thread`.
+- `Window` is Rune's: Minimize (⌘M), Zoom, Close (⌘W) and Bring All to Front.
+  Close goes to the app as a key first, so ⌘W closes the terminal tab while
+  the terminal has focus (`app.terminal`) and the window otherwise. mikage
+  adds no Close item of its own.
+- `Help`: `Open documentation`, which opens the documentation in the browser,
+  and `Open keyboard shortcuts`, which opens Settings at Keybindings.
+- An action the palette would not offer is a disabled item, without its
+  shortcut. While Settings or Usage is open only the General items are
+  enabled; while the palette, the image viewer or a dialog is open, none of
+  mikage's are. The menus are set again whenever any of this changes.
+- A shortcut runs its action once: the app's key handler sees the key first,
+  and the menu item acts only when no handler took it.
+
+Verify: UI script: tap a thread, `{"menu": "find-in-thread"}`, type `bar`;
+`find` reads `bar` and `No matches`. A disabled item fails the script with
+`menu item is disabled: ID`. The menu bar itself shows only in a visible app.
+
+Coverage:
+
+- `tests/ui.rs::menu` (the installed item runs its action, once a thread
+  enables it)
+- `crates/mikage-ui/src/menu_bar.rs::model` (every menu, and what Settings
+  disables)
+- `crates/mikage-ui/src/menu_bar.rs::shortcuts` (the key handler takes every
+  shortcut the menus show; an item behind a dialog does nothing)
 
 **`app.settings`** Change how the app looks, opens worktrees and sends prompts.
 

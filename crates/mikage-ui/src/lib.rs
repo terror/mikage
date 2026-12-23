@@ -215,6 +215,9 @@ use {
     config_file::ConfigFile,
     drafts::Drafts,
     error::Error,
+    menu::Menu,
+    menu_bar::MenuBar,
+    menu_row::MenuRow,
     pasted::Pasted,
     pasted_text::PastedText,
     socket::Socket,
@@ -222,7 +225,7 @@ use {
   },
   mikage_client::{Client, Feed, Subscription},
   mikage_protocol::{AttachmentError, AttachmentId, Hello},
-  rune::ClipboardImage,
+  rune::{AppHandle, ClipboardImage, MenuItem},
   serde::de::DeserializeOwned,
   serde_json::Map,
   snafu::{OptionExt, ResultExt, Snafu, ensure},
@@ -309,6 +312,12 @@ mod limit;
 mod listing;
 mod logo;
 mod mention;
+#[cfg(not(target_arch = "wasm32"))]
+mod menu;
+#[cfg(not(target_arch = "wasm32"))]
+mod menu_bar;
+#[cfg(not(target_arch = "wasm32"))]
+mod menu_row;
 mod message;
 mod metric;
 mod minimap;
@@ -418,7 +427,19 @@ pub fn run() {
   });
 
   #[cfg(not(target_arch = "wasm32"))]
-  let app = app.on_quit(State::quit);
+  let app = {
+    let bar = MenuBar::of(&State::new());
+
+    let app = bar.items().into_iter().fold(app, App::menu_item);
+
+    let handle = app.handle();
+
+    app.handle().update(move |s: &mut State, _: &mut Tx| {
+      s.menu = Some((handle, bar));
+    });
+
+    app.on_quit(State::quit)
+  };
 
   let handle = app.handle();
 

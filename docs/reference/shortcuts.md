@@ -35,3 +35,5 @@ else.
 | Changes | <kbd>⌘</kbd> <kbd>D</kbd> |
 | Terminal | <kbd>⌘</kbd> <kbd>J</kbd> |
 | Sidebar | <kbd>⌘</kbd> <kbd>B</kbd> |
+
+On macOS every command is also in the menu bar, with its shortcut beside it.

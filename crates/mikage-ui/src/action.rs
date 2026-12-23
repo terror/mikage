@@ -3,6 +3,8 @@ use {
   component::{glyph, minimap},
 };
 
+const DOCUMENTATION: &str = "https://terror.github.io/mikage/docs/";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
   ArchiveThread,
@@ -17,9 +19,11 @@ pub(crate) enum Action {
   NewThread,
   NextTurn,
   OpenAutomations,
+  OpenDocumentation,
   OpenEditor,
   OpenFolder,
   OpenInbox,
+  OpenKeybindings,
   OpenPalette,
   OpenSettings,
   OpenUsage,
@@ -39,7 +43,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
-  pub(crate) const ALL: [Self; 33] = [
+  pub(crate) const ALL: [Self; 35] = [
     Self::NewThread,
     Self::Page(Page::Projects),
     Self::NewScratchThread,
@@ -65,6 +69,8 @@ impl Action {
     Self::OpenAutomations,
     Self::OpenUsage,
     Self::OpenSettings,
+    Self::OpenDocumentation,
+    Self::OpenKeybindings,
     Self::Page(Page::Appearance),
     Self::Page(Page::Theme),
     Self::ToggleDetails,
@@ -105,11 +111,15 @@ impl Action {
       }
       Self::NextTurn => minimap::jump(s, minimap::step(s, true)?, tx),
       Self::OpenAutomations => s.select(Selection::Automations),
+      Self::OpenDocumentation => tx.open_url(DOCUMENTATION).ok()?,
       Self::OpenEditor => {
         s.editor()?.open(&s.model.threads().get(&thread?)?.worktree);
       }
       Self::OpenFolder => State::browse(tx),
       Self::OpenInbox => s.select(Selection::Inbox),
+      Self::OpenKeybindings => {
+        s.modal = Some(Modal::Settings(Pane::Keybindings));
+      }
       Self::OpenPalette => s.open_palette(None, tx),
       Self::OpenSettings => {
         s.modal = Some(Modal::Settings(Pane::General));
@@ -161,8 +171,10 @@ impl Action {
       }
       Self::NewScratchThread
       | Self::OpenAutomations
+      | Self::OpenDocumentation
       | Self::OpenFolder
       | Self::OpenInbox
+      | Self::OpenKeybindings
       | Self::OpenSettings
       | Self::OpenUsage
       | Self::Page(Page::Appearance | Page::Projects | Page::Theme)
@@ -230,6 +242,50 @@ impl Action {
     }
   }
 
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn id(self) -> &'static str {
+    match self {
+      Self::ArchiveThread => "archive-thread",
+      Self::CopyBranch => "copy-branch",
+      Self::CopyPath => "copy-path",
+      Self::CopyThread => "copy-thread",
+      Self::CopyThreadId => "copy-thread-id",
+      Self::DeleteThread => "delete-thread",
+      Self::FindInThread => "find-in-thread",
+      Self::ForkThread => "fork-thread",
+      Self::NewScratchThread => "new-thread-without-project",
+      Self::NewThread => "new-thread",
+      Self::NextTurn => "next-turn",
+      Self::OpenAutomations => "open-scheduled-tasks",
+      Self::OpenDocumentation => "open-documentation",
+      Self::OpenEditor => "open-in-editor",
+      Self::OpenFolder => "add-project",
+      Self::OpenInbox => "open-inbox",
+      Self::OpenKeybindings => "open-keyboard-shortcuts",
+      Self::OpenPalette => "search",
+      Self::OpenSettings => "open-settings",
+      Self::OpenUsage => "open-usage",
+      Self::Page(Page::Appearance) => "change-appearance",
+      Self::Page(Page::CopyOther) => "copy-other",
+      Self::Page(Page::Projects) => "new-thread-in",
+      Self::Page(Page::Scope) => "scope-sidebar",
+      Self::Page(Page::Snooze) => "snooze-thread",
+      Self::Page(Page::Theme) => "change-theme",
+      Self::PinThread => "pin-thread",
+      Self::PreviousTurn => "previous-turn",
+      Self::RemoveProject => "remove-project",
+      Self::Retry => "retry-failed-run",
+      Self::Review => "go-to-what-needs-you",
+      Self::SettleThread => "settle-thread",
+      Self::ToggleDetails => "toggle-thread-details",
+      Self::ToggleGrouping => "toggle-sidebar-grouping",
+      Self::ToggleInspector => "toggle-diff-panel",
+      Self::ToggleSidebar => "toggle-sidebar",
+      Self::ToggleTerminal => "toggle-terminal",
+      Self::WakeThread => "wake-thread",
+    }
+  }
+
   pub(crate) fn item(self, id: &str, title: &str) -> PopupItem {
     let item = PopupItem::new(id, title);
 
@@ -245,6 +301,44 @@ impl Action {
       .chords
       .first()
       .map_or_else(Vec::new, |chord| chord.keys())
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn menu(self) -> Option<(Menu, u8)> {
+    match self {
+      Self::ArchiveThread | Self::DeleteThread => Some((Menu::Thread, 4)),
+      Self::CopyBranch | Self::CopyPath | Self::CopyThreadId => None,
+      Self::CopyThread | Self::OpenEditor | Self::Page(Page::CopyOther) => {
+        Some((Menu::Thread, 3))
+      }
+      Self::FindInThread | Self::NextTurn | Self::PreviousTurn => {
+        Some((Menu::Thread, 1))
+      }
+      Self::ForkThread | Self::Retry => Some((Menu::Thread, 0)),
+      Self::NewScratchThread | Self::NewThread | Self::Page(Page::Projects) => {
+        Some((Menu::File, 0))
+      }
+      Self::OpenAutomations
+      | Self::OpenInbox
+      | Self::OpenUsage
+      | Self::Review => Some((Menu::View, 3)),
+      Self::OpenDocumentation | Self::OpenKeybindings => Some((Menu::Help, 0)),
+      Self::OpenFolder => Some((Menu::File, 1)),
+      Self::OpenPalette => Some((Menu::View, 2)),
+      Self::OpenSettings => Some((Menu::App, 0)),
+      Self::Page(Page::Appearance | Page::Theme) => Some((Menu::View, 4)),
+      Self::Page(Page::Scope) | Self::ToggleGrouping | Self::ToggleSidebar => {
+        Some((Menu::View, 0))
+      }
+      Self::Page(Page::Snooze)
+      | Self::PinThread
+      | Self::SettleThread
+      | Self::WakeThread => Some((Menu::Thread, 2)),
+      Self::RemoveProject => Some((Menu::File, 2)),
+      Self::ToggleDetails | Self::ToggleInspector | Self::ToggleTerminal => {
+        Some((Menu::View, 1))
+      }
+    }
   }
 
   pub(crate) fn name(self, s: &State) -> String {
@@ -293,6 +387,11 @@ impl Action {
     tx: &mut Tx,
   ) -> bool {
     self.available(thread, s) && self.act(thread, s, tx).is_some()
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn pick(self, s: &mut State, tx: &mut Tx) -> bool {
+    s.reaches(self.spec().area) && self.perform(s.thread(), s, tx)
   }
 
   fn removal(s: &State) -> Option<ProjectId> {
@@ -346,6 +445,9 @@ impl Action {
       Self::OpenAutomations => {
         ActionSpec::new(Area::General, &glyph::CLOCK, "Open scheduled tasks")
       }
+      Self::OpenDocumentation => {
+        ActionSpec::new(Area::General, &glyph::GLOBE, "Open documentation")
+      }
       Self::OpenEditor => {
         ActionSpec::new(Area::Threads, &glyph::PENCIL, "Open in editor")
       }
@@ -357,6 +459,11 @@ impl Action {
         ActionSpec::new(Area::Navigation, &glyph::INBOX, "Open inbox")
           .chords(const { &[Chord::command('0')] })
       }
+      Self::OpenKeybindings => ActionSpec::new(
+        Area::General,
+        &glyph::KEYBOARD,
+        "Open keyboard shortcuts",
+      ),
       Self::OpenPalette => {
         ActionSpec::new(Area::General, &glyph::SEARCH, "Search")
           .chords(const { &[Chord::command('k')] })

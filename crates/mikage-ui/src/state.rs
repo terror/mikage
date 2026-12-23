@@ -52,6 +52,8 @@ pub(crate) struct State {
   pub(crate) instance: Slot<HarnessName, Instance>,
   pub(crate) launched: i64,
   pub(crate) machine: Option<Machine>,
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) menu: Option<(AppHandle<State>, MenuBar)>,
   pub(crate) minimap: Minimap,
   pub(crate) modal: Option<Modal>,
   pub(crate) mode: Mode,
@@ -2170,6 +2172,8 @@ impl State {
       instance: Slot::default(),
       launched: 0,
       machine: None,
+      #[cfg(not(target_arch = "wasm32"))]
+      menu: None,
       minimap: Minimap::default(),
       modal: None,
       mode: Mode::Live,
@@ -2632,6 +2636,9 @@ impl State {
     self.persist();
 
     #[cfg(not(target_arch = "wasm32"))]
+    self.sync_menu();
+
+    #[cfg(not(target_arch = "wasm32"))]
     if self.persist_drafts(now) {
       tx.wake_after(Duration::from_millis(Self::DEBOUNCE.unsigned_abs()));
     }
@@ -2827,6 +2834,24 @@ impl State {
     let draft = &mut self.composed_mut().text;
 
     *draft = TextEdit::new(format!("{quote}\n\n{}", draft.text.trim()));
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  pub(crate) fn reaches(&self, area: Area) -> bool {
+    match self.front() {
+      Layer::Dialog | Layer::Palette => false,
+      Layer::Modal => match self.modal {
+        Some(Modal::Settings(_) | Modal::Usage(_)) | None => {
+          area == Area::General
+        }
+        Some(Modal::Viewer(_)) => false,
+      },
+      Layer::Inspector
+      | Layer::Page
+      | Layer::Picker
+      | Layer::Popover
+      | Layer::Sheet => true,
+    }
   }
 
   pub(crate) fn recall(&mut self, older: bool) -> bool {
@@ -4427,6 +4452,24 @@ impl State {
     if let Err(error) = swept {
       self.error = Some(error.to_string());
     }
+  }
+
+  #[cfg(not(target_arch = "wasm32"))]
+  fn sync_menu(&mut self) {
+    let Some((handle, shown)) = self.menu.take() else {
+      return;
+    };
+
+    let bar = MenuBar::of(self);
+
+    if bar != shown
+      && let Err(error) = handle.set_menu(bar.items())
+    {
+      self.error = Some(format!("failed to set the menu bar: {error}"));
+      return;
+    }
+
+    self.menu = Some((handle, bar));
   }
 
   pub(crate) fn tab(&self, picker: &Picker) -> HarnessName {
