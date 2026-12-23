@@ -69,7 +69,11 @@ impl TypedTool for ForkThread {
 
 #[cfg(test)]
 mod tests {
-  use {super::*, mikage_orchestration::Fixture, mikage_protocol::ProjectId};
+  use {
+    super::*,
+    mikage_orchestration::Fixture,
+    mikage_protocol::{ProjectId, SendMode},
+  };
 
   #[tokio::test]
   async fn fork() {
@@ -99,7 +103,7 @@ mod tests {
         "foo".parse().unwrap(),
         "baz".into(),
         Vec::new(),
-        false,
+        SendMode::Queue,
       )
       .await
       .unwrap();

@@ -191,14 +191,22 @@ impl State {
       )?,
       Event::RunQueued {
         attachments,
+        fresh,
         id,
         origin,
         prompt,
         steer,
         thread,
-      } => {
-        self.run_queued(attachments, *id, *origin, prompt, *steer, *thread)?;
-      }
+      } => self.run_queued(
+        *id,
+        Run {
+          attachments: attachments.clone(),
+          fresh: *fresh,
+          origin: *origin,
+          steer: *steer,
+          ..Run::queued(*thread, prompt.clone())
+        },
+      )?,
       Event::RunStarted {
         id,
         prompt,
@@ -220,12 +228,14 @@ impl State {
         harness,
         id,
         native,
+        since,
         thread,
       } => self.session_started(
         capabilities,
         harness,
         *id,
         native.as_deref(),
+        *since,
         *thread,
       )?,
       Event::SettingChanged { key, scope, value } => {
@@ -920,6 +930,17 @@ impl State {
     Ok(thread)
   }
 
+  fn opened(&mut self, id: RunId) {
+    if let Some(run) = self.runs().get(&id)
+      && run.fresh
+      && run.state == RunState::Queued
+    {
+      let thread = run.thread;
+
+      self.contexts.remove(&thread);
+    }
+  }
+
   pub fn pending(
     &self,
     thread: ThreadId,
@@ -1170,6 +1191,8 @@ impl State {
       run.transcript.clone_from(transcript);
     }
 
+    self.opened(id);
+
     self.end_run(id, state, reason);
 
     Ok(())
@@ -1182,31 +1205,15 @@ impl State {
       .context(state_error::RunNotFound { id })
   }
 
-  fn run_queued(
-    &mut self,
-    attachments: &[Attachment],
-    id: RunId,
-    origin: Origin,
-    prompt: &str,
-    steer: bool,
-    thread: ThreadId,
-  ) -> Result<(), StateError> {
+  fn run_queued(&mut self, id: RunId, run: Run) -> Result<(), StateError> {
     ensure! {
       !self.runs().contains_key(&id),
       state_error::RunExists { id },
     }
 
-    self.open_thread(thread)?;
+    self.open_thread(run.thread)?;
 
-    self.runs.insert(
-      id,
-      Run {
-        attachments: attachments.to_vec(),
-        origin,
-        steer,
-        ..Run::queued(thread, prompt.into())
-      },
-    );
+    self.runs.insert(id, run);
 
     Ok(())
   }
@@ -1238,6 +1245,8 @@ impl State {
         self.runs.insert(id, Run::queued(thread, prompt.into()));
       }
     }
+
+    self.opened(id);
 
     self.runs.start(thread, id);
 
@@ -1365,6 +1374,7 @@ impl State {
     harness: &HarnessName,
     id: SessionId,
     native: Option<&str>,
+    since: Option<RunId>,
     thread: ThreadId,
   ) -> Result<(), StateError> {
     ensure! {
@@ -1386,6 +1396,7 @@ impl State {
         jobs: Vec::new(),
         native: native.map(Into::into),
         options: Vec::new(),
+        since,
         state: SessionState::Running,
         thread,
       },
@@ -1415,6 +1426,15 @@ impl State {
 
   pub fn settings(&self) -> &Settings {
     &self.settings
+  }
+
+  #[must_use]
+  pub fn since(&self, thread: ThreadId) -> Option<RunId> {
+    self
+      .conversation(thread)
+      .into_iter()
+      .rfind(|(_, run)| run.opens_session())
+      .map(|(id, _)| id)
   }
 
   #[must_use]
@@ -1680,6 +1700,10 @@ impl State {
     }
 
     let runs = self.runs.all();
+
+    for session in self.sessions.values_mut() {
+      session.since = session.since.filter(|run| runs.contains_key(run));
+    }
 
     for automation in self.automations.values_mut() {
       automation.runs.retain(|run| runs.contains_key(run));

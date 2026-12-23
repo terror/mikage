@@ -21,9 +21,12 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
 
   let running = thread.and_then(|thread| s.running(thread));
 
-  let strip = editing(s, theme)
-    .or_else(|| worktree(s, theme))
-    .or_else(|| notice(s, theme));
+  let strips = [
+    editing(s, theme)
+      .or_else(|| worktree(s, theme))
+      .or_else(|| notice(s, theme)),
+    fresh(s, theme),
+  ];
 
   let face = editor(s, theme, running, now);
 
@@ -51,7 +54,7 @@ pub(crate) fn composer(s: &State, theme: &Theme, now: i64) -> El {
     card = card.border(2.0, p.focus);
   }
 
-  if let Some(strip) = strip {
+  for strip in strips.into_iter().flatten() {
     card = card.child(strip).child(hairline(p.line));
   }
 
@@ -206,6 +209,7 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
     attachments: staged,
     review,
     text: edit,
+    ..
   } = s.composed();
 
   let (label, verb, key) = if automating {
@@ -395,12 +399,56 @@ fn editor(s: &State, theme: &Theme, running: Option<RunId>, now: i64) -> El {
             state,
             running,
             s.preferences.send_key,
-            s.preferences.follow_up,
+            [s.follow_up(false), s.follow_up(true)],
             verb,
           )
           .key(key),
         ),
     )
+}
+
+fn fresh(s: &State, theme: &Theme) -> Option<El> {
+  let p = theme.palette;
+
+  s.fresh().then(|| {
+    row()
+      .key("fresh")
+      .w_full()
+      .pl(14.0)
+      .pr(space::SPACE_1)
+      .py(space::SPACE_2)
+      .gap(space::SPACE_2)
+      .center_y()
+      .child(icon(&glyph::ERASER, 14.0).color(p.ink_tertiary))
+      .child(
+        col()
+          .grow(1.0)
+          .shrink()
+          .min_w(0.0)
+          .child(
+            text("Your next message starts a fresh session")
+              .font(typography::UI)
+              .color(p.ink)
+              .wrap(),
+          )
+          .child(
+            text("The agent won't see earlier messages in this thread.")
+              .font(typography::CAPTION)
+              .color(p.ink_tertiary)
+              .wrap(),
+          ),
+      )
+      .child(
+        Button::new("fresh-keep", "Keep the current session")
+          .size(ButtonSize::Sm)
+          .variant(ButtonVariant::Ghost)
+          .build(theme)
+          .on_press(|s: &mut State, tx: &mut Tx| {
+            s.composed_mut().fresh = false;
+            tx.focus("composer", false);
+          }),
+      )
+  })
 }
 
 fn menu(s: &State, theme: &Theme) -> Option<El> {
@@ -423,6 +471,11 @@ fn menu(s: &State, theme: &Theme) -> Option<El> {
   let rows = completions.iter().enumerate().skip(start).take(ROWS).map(
     |(index, completion)| {
       let (glyph, name, detail) = match completion {
+        Completion::Clear => (
+          None,
+          "/clear".to_owned(),
+          "Start a fresh session; earlier messages stay visible".to_owned(),
+        ),
         Completion::Command(command) => (
           None,
           format!("/{}", command.name),
@@ -783,9 +836,13 @@ fn queued(s: &State, theme: &Theme, thread: ThreadId) -> Option<El> {
         .size(14.0, 14.0),
       )
       .child(
-        text("Queued")
-          .font(typography::CAPTION)
-          .color(p.ink_secondary),
+        text(if data.fresh {
+          "Queued · New session"
+        } else {
+          "Queued"
+        })
+        .font(typography::CAPTION)
+        .color(p.ink_secondary),
       )
       .child(
         text(line::flatten(&message))
@@ -870,7 +927,7 @@ fn send(
   state: SendState,
   running: Option<RunId>,
   key: SendKey,
-  follow_up: FollowUp,
+  [follow_up, alternate]: [FollowUp; 2],
   verb: &str,
 ) -> El {
   let p = theme.palette;
@@ -882,6 +939,18 @@ fn send(
   let square = || el().size(10.0, 10.0).radius(2.5).fill(p.on_primary);
 
   let button = el().size(32.0, 32.0).center().radius(radius::FULL);
+
+  let follow = format!("{}  {}", follow_up.name(), glyph(key.send()));
+
+  let follow = if alternate == follow_up {
+    follow
+  } else {
+    format!(
+      "{follow} · {}  {}",
+      alternate.name(),
+      glyph(key.alternate())
+    )
+  };
 
   match (state, running) {
     (SendState::Empty, _) => button
@@ -895,13 +964,7 @@ fn send(
       .press_fill(p.primary_press)
       .press_scale(motion::PRESS)
       .label(format!("{} message", follow_up.name()))
-      .help(format!(
-        "{}  {} · {}  {}",
-        follow_up.name(),
-        glyph(key.send()),
-        follow_up.opposite().name(),
-        glyph(key.alternate()),
-      ))
+      .help(follow)
       .child(arrow(p.on_primary))
       .on_press(submit),
     (SendState::Send, _) => button

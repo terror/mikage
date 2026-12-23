@@ -324,7 +324,7 @@ mod tests {
           "bar".parse().unwrap(),
           "foo".into(),
           Vec::new(),
-          false,
+          SendMode::Queue,
         )
         .await
         .unwrap();

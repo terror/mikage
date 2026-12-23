@@ -56,7 +56,10 @@ impl Drafts {
   }
 
   pub(crate) fn of(state: &State) -> Self {
-    let kept = state.drafts.iter().filter(|(_, draft)| draft.has_message());
+    let kept = state
+      .drafts
+      .iter()
+      .filter(|(_, draft)| draft.fresh || draft.has_message());
 
     Self {
       comments: state

@@ -51,7 +51,7 @@ impl Socket {
         Some(harness),
         &prompt.text,
         prompt.attachments,
-        false,
+        SendMode::Queue,
       )
       .await
       .map_err(|error| (draft, error))?;

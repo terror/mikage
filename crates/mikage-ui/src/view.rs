@@ -181,6 +181,11 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     return false;
   }
 
+  if s.fresh() {
+    s.composed_mut().fresh = false;
+    return true;
+  }
+
   let Some(run) = s.thread().and_then(|thread| s.running(thread)) else {
     return false;
   };
@@ -2309,9 +2314,13 @@ mod tests {
       })
       .ignores(Key::Escape, Mods::default())
       .update(|s, _| {
-        let review = &mut s.composed_mut().review;
+        let draft = s.composed_mut();
+        let review = &mut draft.review;
+        draft.fresh = true;
         review.writing = review.comments.pop().as_ref().map(CommentBox::from);
       })
+      .key(Key::Escape)
+      .update(|s, _| assert!(!s.fresh()))
       .key(Key::Escape)
       .requests([Request::Command(Command::Stop { run })]);
   }
@@ -2388,6 +2397,7 @@ mod tests {
         project,
         prompt: Prompt {
           attachments: Vec::new(),
+          fresh: false,
           text: "baz".into(),
         },
       })]);
@@ -2652,7 +2662,7 @@ mod tests {
         vec![Request::Command(Command::Send {
           attachments: Vec::new(),
           harness: Some(s.active()),
-          interrupt: true,
+          mode: SendMode::Steer,
           text: "Skip the warmup pass.".parse().unwrap(),
           thread: s.thread().unwrap(),
         })]
@@ -2692,7 +2702,7 @@ mod tests {
         vec![Request::Command(Command::Send {
           attachments: stopped(s).1.attachments.clone(),
           harness: Some(s.active()),
-          interrupt: false,
+          mode: SendMode::Queue,
           text: stopped(s).1.prompt.parse().unwrap(),
           thread: s.thread().unwrap(),
         })]
@@ -2892,7 +2902,7 @@ mod tests {
       scene: fn(&mut State),
       mods: Mods,
       composer: &str,
-      sent: Option<bool>,
+      sent: Option<SendMode>,
     ) {
       let mut app = TestApp::scene(|s| {
         scene(s);
@@ -2901,11 +2911,11 @@ mod tests {
         s.preferences.follow_up = follow_up;
       });
 
-      let expected = sent.map(|interrupt| {
+      let expected = sent.map(|mode| {
         Request::Command(Command::Send {
           attachments: Vec::new(),
           harness: Some(app.state().active()),
-          interrupt,
+          mode,
           text: "foo".parse().unwrap(),
           thread: app.state().thread().unwrap(),
         })
@@ -2935,7 +2945,7 @@ mod tests {
       scene::queued,
       Mods::default(),
       "",
-      Some(true),
+      Some(SendMode::Steer),
     );
 
     case(
@@ -2944,7 +2954,7 @@ mod tests {
       scene::queued,
       Mods::default(),
       "",
-      Some(false),
+      Some(SendMode::Queue),
     );
 
     case(
@@ -2962,7 +2972,7 @@ mod tests {
       scene::queued,
       cmd,
       "",
-      Some(true),
+      Some(SendMode::Steer),
     );
 
     case(
@@ -2971,7 +2981,7 @@ mod tests {
       scene::queued,
       Mods { shift: true, ..cmd },
       "",
-      Some(false),
+      Some(SendMode::Queue),
     );
   }
 
@@ -2986,6 +2996,7 @@ mod tests {
     app
       .event(Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: run,
         origin: Origin::User,
         prompt: "foo".into(),
@@ -3902,7 +3913,7 @@ mod tests {
       .requests([Request::Command(Command::Send {
         attachments: Vec::new(),
         harness: Some(harness),
-        interrupt: true,
+        mode: SendMode::Steer,
         text: text.parse().unwrap(),
         thread,
       })])

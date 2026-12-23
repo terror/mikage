@@ -558,8 +558,8 @@ impl Orchestrator {
       harness,
       Prompt {
         attachments: Vec::new(),
+        mode: SendMode::Steer,
         origin: Origin::User,
-        steer: true,
         text: Continuation.render(),
       },
     );
@@ -721,8 +721,8 @@ impl Orchestrator {
         harness,
         Prompt {
           attachments: Vec::new(),
+          mode: SendMode::Queue,
           origin: Origin::Task { task },
-          steer: false,
           text: prompt,
         },
       );
@@ -798,9 +798,11 @@ impl Orchestrator {
     harness: HarnessName,
     prompt: Prompt,
   ) -> Result<RunId> {
-    let active = prompt.steer.then(|| self.active(thread)).flatten();
+    let steer = prompt.mode == SendMode::Steer;
 
-    let declining = prompt.origin.is_user() && !prompt.steer;
+    let active = steer.then(|| self.active(thread)).flatten();
+
+    let declining = prompt.origin.is_user() && !steer;
 
     let run = self.queue(command, thread, harness, prompt)?;
 
@@ -1010,7 +1012,7 @@ impl Orchestrator {
       Command::Send {
         attachments,
         harness,
-        interrupt,
+        mode,
         text,
         thread,
       } => Ok(Response::RunQueued {
@@ -1021,7 +1023,7 @@ impl Orchestrator {
             self.harness_of(thread, harness)?,
             text.to_string(),
             attachments,
-            interrupt,
+            mode,
           )
           .await?,
       }),
@@ -1411,8 +1413,8 @@ impl Orchestrator {
           harness,
           Prompt {
             attachments: Vec::new(),
+            mode: SendMode::Queue,
             origin: Origin::Task { task: id },
-            steer: false,
             text: Self::report(id, task, &outcome),
           },
         );
@@ -1511,8 +1513,8 @@ impl Orchestrator {
       harness.clone(),
       Prompt {
         attachments: Vec::new(),
+        mode: SendMode::Queue,
         origin: Origin::Automation { automation: id },
-        steer: false,
         text: prompt.clone(),
       },
     );
@@ -1639,10 +1641,15 @@ impl Orchestrator {
     Some(Event::QueuePaused { thread })
   }
 
-  fn history(state: &State, thread: ThreadId) -> Option<String> {
+  fn history(
+    state: &State,
+    thread: ThreadId,
+    since: Option<RunId>,
+  ) -> Option<String> {
     let turns = state
       .conversation(thread)
       .into_iter()
+      .skip_while(|(id, _)| since.is_some_and(|since| since != *id))
       .map(|(_, run)| run)
       .filter(|run| {
         matches!(
@@ -1779,8 +1786,12 @@ impl Orchestrator {
         harness,
         Prompt {
           attachments: Vec::new(),
+          mode: if interrupt {
+            SendMode::Steer
+          } else {
+            SendMode::Queue
+          },
           origin: Origin::Agent { thread: from },
-          steer: interrupt,
           text,
         },
       )
@@ -2136,8 +2147,8 @@ impl Orchestrator {
     harness: HarnessName,
     Prompt {
       attachments,
+      mode,
       origin,
-      steer,
       text,
     }: Prompt,
   ) -> (RunId, Commit) {
@@ -2156,10 +2167,11 @@ impl Orchestrator {
         )
         .event(Event::RunQueued {
           attachments,
+          fresh: mode == SendMode::Fresh,
           id: run,
           origin,
           prompt: text,
-          steer,
+          steer: mode == SendMode::Steer,
           thread,
         }),
     )
@@ -2641,7 +2653,7 @@ impl Orchestrator {
     harness: HarnessName,
     text: String,
     attachments: Vec<Attachment>,
-    interrupt: bool,
+    mode: SendMode,
   ) -> Result<RunId> {
     Self::sendable(&text, &attachments)?;
 
@@ -2652,8 +2664,8 @@ impl Orchestrator {
         harness,
         Prompt {
           attachments,
+          mode,
           origin: Origin::User,
-          steer: interrupt,
           text,
         },
       )
@@ -2706,6 +2718,13 @@ impl Orchestrator {
     })
   }
 
+  fn since(state: &State, thread: ThreadId, run: RunId) -> Option<RunId> {
+    match state.runs().get(&run) {
+      Some(Run { fresh: true, .. }) => Some(run),
+      _ => state.since(thread),
+    }
+  }
+
   fn skipped(
     id: AutomationId,
     automation: &Automation,
@@ -2741,11 +2760,13 @@ impl Orchestrator {
     let turn = self.log().decide(|state| {
       let refuse = |start| Ok((Err(start), Commit::new()));
 
-      let Some(thread) = state
+      let Some((current, thread)) = state
         .sessions()
         .get(&session)
         .filter(|session| session.state == SessionState::Running)
-        .and_then(|session| state.threads().get(&session.thread))
+        .and_then(|session| {
+          Some((session, state.threads().get(&session.thread)?))
+        })
       else {
         return refuse(Start::Over);
       };
@@ -2771,6 +2792,10 @@ impl Orchestrator {
           text: text.into(),
         },
       };
+
+      if current.since != Self::since(state, current.thread, run) {
+        return refuse(Start::Stale);
+      }
 
       let started = Event::RunStarted {
         id: run,
@@ -2813,8 +2838,10 @@ impl Orchestrator {
       })
       .await;
 
+    let since = self.log().read().since(thread);
+
     self
-      .start_session_until(thread, harness, std::future::pending())
+      .start_session_until(thread, harness, since, std::future::pending())
       .await
   }
 
@@ -2822,6 +2849,7 @@ impl Orchestrator {
     &self,
     thread: ThreadId,
     harness: &HarnessName,
+    since: Option<RunId>,
     abandon: impl Future<Output = ()>,
   ) -> Result<SessionId> {
     self
@@ -2863,7 +2891,9 @@ impl Orchestrator {
         .sessions()
         .values()
         .rfind(|session| {
-          session.thread == thread && session.harness == harness.name
+          session.thread == thread
+            && session.harness == harness.name
+            && session.since == since
         })
         .and_then(|session| session.native.clone())
         .map(|native| Resume {
@@ -2871,7 +2901,7 @@ impl Orchestrator {
           native,
         });
 
-      (resume, Self::history(&state, thread))
+      (resume, Self::history(&state, thread, since))
     };
 
     let id = SessionId::generate();
@@ -2916,6 +2946,7 @@ impl Orchestrator {
           harness: harness.name.clone(),
           id,
           native: Some(native),
+          since,
           thread,
         })
       },
@@ -2959,7 +2990,7 @@ impl Orchestrator {
     let run = loop {
       self.idle(thread).await;
 
-      let first = {
+      let (first, since) = {
         let state = self.log().read();
 
         if state.threads().get(&thread).is_some_and(Thread::paused) {
@@ -2970,13 +3001,13 @@ impl Orchestrator {
           return Vec::new();
         };
 
-        first
+        (first, Self::since(&state, thread, first))
       };
 
       let session = match self.live(thread) {
         Some(session) => Ok(session),
         None => match self
-          .start_session_until(thread, harness, self.withdrawn(first))
+          .start_session_until(thread, harness, since, self.withdrawn(first))
           .await
         {
           Err(Error::SessionAbandoned { .. }) => return Vec::new(),
@@ -3003,13 +3034,19 @@ impl Orchestrator {
             );
           }
 
-          self.start(session, run, &prompt, attachments)
+          let started = self.start(session, run, &prompt, attachments);
+
+          if matches!(started, Ok(Start::Stale)) {
+            self.end(session).await;
+          }
+
+          started
         }
         Err(error) => Err(error),
       };
 
       match started {
-        Ok(Start::Busy | Start::Over | Start::Withdrawn) => {}
+        Ok(Start::Busy | Start::Over | Start::Stale | Start::Withdrawn) => {}
         Ok(Start::Leased(path)) => self.0.worktrees.released(&path).await,
         Ok(Start::Started) => break run,
         Err(error) => {
@@ -3695,6 +3732,7 @@ impl Orchestrator {
         Commit::new()
           .event(Event::RunQueued {
             attachments: Vec::new(),
+            fresh: false,
             id: run,
             origin: Origin::Harness,
             prompt: prompt.clone(),
@@ -3872,7 +3910,7 @@ mod tests {
           "foo".parse().unwrap(),
           " ".into(),
           Vec::new(),
-          false,
+          SendMode::Queue,
         )
         .await
         .unwrap_err()
@@ -4314,6 +4352,7 @@ mod tests {
       },
       Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: queued,
         origin: Origin::default(),
         prompt: "foo".into(),
@@ -4343,6 +4382,7 @@ mod tests {
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
       Event::RunStarted {
@@ -4546,6 +4586,7 @@ mod tests {
             },
             Event::RunQueued {
               attachments: Vec::new(),
+              fresh: false,
               id: run,
               origin: Origin::User,
               prompt: "foo".into(),
@@ -4567,6 +4608,7 @@ mod tests {
             },
             Event::RunQueued {
               attachments: Vec::new(),
+              fresh: false,
               id: next,
               origin: Origin::User,
               prompt: "foo".into(),
@@ -4833,7 +4875,7 @@ mod tests {
         Command::Send {
           attachments: Vec::new(),
           harness: Some("foo".parse().unwrap()),
-          interrupt: false,
+          mode: SendMode::Queue,
           text: "foo".parse().unwrap(),
           thread,
         },
@@ -5001,6 +5043,7 @@ mod tests {
         changes: Vec::new(),
         checkpoint: None,
         end: None,
+        fresh: false,
         origin: Origin::User,
         prompt: "ask".into(),
         rewound: false,
@@ -5884,6 +5927,7 @@ mod tests {
               .log()
               .append(Event::RunQueued {
                 attachments: Vec::new(),
+                fresh: false,
                 id: RunId::generate(),
                 origin: Origin::User,
                 prompt: "foo".into(),
@@ -5991,6 +6035,7 @@ mod tests {
         harness: "foo".parse().unwrap(),
         id: SessionId::generate(),
         native: None,
+        since: None,
         thread,
       })
       .unwrap();
@@ -6718,7 +6763,7 @@ mod tests {
           "bar".parse().unwrap(),
           "foo".into(),
           Vec::new(),
-          false,
+          SendMode::Queue,
         )
         .await
         .unwrap_err()
@@ -7433,7 +7478,7 @@ mod tests {
         Command::Send {
           attachments: Vec::new(),
           harness: None,
-          interrupt: false,
+          mode: SendMode::Queue,
           text: "foo".parse().unwrap(),
           thread: thread.id,
         },
@@ -7989,7 +8034,7 @@ mod tests {
         "bar".parse().unwrap(),
         "link".into(),
         vec![attachment.clone()],
-        false,
+        SendMode::Queue,
       )
     };
 
@@ -8456,7 +8501,7 @@ mod tests {
 
     let mut state = State::default();
 
-    assert_eq!(Orchestrator::history(&state, thread), None);
+    assert_eq!(Orchestrator::history(&state, thread, None), None);
 
     for event in [
       Event::ProjectCreated {
@@ -8477,6 +8522,7 @@ mod tests {
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
     ] {
@@ -8509,6 +8555,7 @@ mod tests {
     state
       .apply(&Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: RunId::generate(),
         origin: Origin::User,
         prompt: "bob".into(),
@@ -8518,11 +8565,298 @@ mod tests {
       .unwrap();
 
     assert_eq!(
-      Orchestrator::history(&state, thread).unwrap(),
+      Orchestrator::history(&state, thread, None).unwrap(),
       "This conversation continues from an earlier session that could not \
        be resumed. The conversation so far:\n\nUser: foo\n\nAssistant: \
        bar\n\nUser: baz\n\nAssistant: qux\n\nContinue from here.",
     );
+  }
+
+  #[tokio::test]
+  async fn fresh() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let handoff = |turns: &str| {
+      format!(
+        "This conversation continues from an earlier session that could not \
+         be resumed. The conversation so far:\n\n{turns}\n\nContinue from \
+         here. echo",
+      )
+    };
+
+    let said = async |run: RunHandle<'_>, expected: &str| {
+      assert_eq!(
+        run.completes().await.transcript,
+        vec![Item::Message {
+          text: expected.into(),
+        }]
+        .into(),
+      );
+    };
+
+    let first = thread.send("wake hold").await;
+
+    first.completes().await;
+
+    fixture.wait(|state| state.jobs(thread.id).is_some()).await;
+
+    let fresh = thread.prompt("echo").fresh().send().await;
+
+    said(fresh, "echo").await;
+
+    let state = fixture.state();
+
+    assert_eq!(state.jobs(thread.id), None);
+
+    assert_eq!(
+      state.sessions()[&first.session()].state,
+      SessionState::Ended
+    );
+
+    let second = thread.send("echo").await;
+
+    said(second, "echo").await;
+
+    assert_eq!(second.session(), fresh.session());
+
+    orchestrator.end_session(second.session()).await.unwrap();
+
+    let third = thread.send("echo").await;
+
+    let since = "User: echo\n\nAssistant: echo";
+
+    said(third, &handoff(&format!("{since}\n\n{since}"))).await;
+
+    orchestrator
+      .rewind(CommandId::generate(), second.id, false)
+      .await
+      .unwrap();
+
+    said(thread.send("echo").await, &handoff(since)).await;
+
+    let fork = orchestrator
+      .fork_thread(CommandId::generate(), thread.id, Some(fresh.id))
+      .await
+      .unwrap();
+
+    let fork = fixture.handle(fork).send("echo").await;
+
+    said(fork, &handoff(since)).await;
+
+    orchestrator
+      .rewind(CommandId::generate(), fresh.id, false)
+      .await
+      .unwrap();
+
+    said(
+      thread.send("echo").await,
+      &handoff("User: wake hold\n\nAssistant: bar"),
+    )
+    .await;
+  }
+
+  #[tokio::test]
+  async fn fresh_failed() {
+    let fixture = Fixture::default();
+
+    let thread = fixture.start().await;
+
+    thread.send("foo").await.completes().await;
+
+    let failed = thread.prompt("crash").fresh().send().await;
+
+    failed.fails("session ended").await;
+
+    let retried = thread.prompt("echo").fresh().send().await;
+
+    assert_eq!(
+      retried.completes().await.transcript,
+      vec![Item::Message {
+        text: "echo".into(),
+      }]
+      .into(),
+    );
+  }
+
+  #[tokio::test]
+  async fn fresh_limited() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let at = "2100-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
+
+    let limit = "limit 2100-01-01T00:00:00Z";
+
+    let resume = |when| {
+      orchestrator
+        .resume_limited(CommandId::generate(), thread.id, when)
+        .unwrap();
+    };
+
+    let wait = thread.send("wait").await;
+
+    let limited = thread.send(limit).await;
+
+    let held = thread.prompt("echo").fresh().send().await;
+
+    wait.starts().await;
+
+    wait.cancel().await;
+
+    limited.limits("foo", Some(at)).await;
+
+    resume(ResumeWhen::AtReset);
+
+    orchestrator.tick(at);
+
+    held.completes().await;
+
+    let limited = thread.prompt(limit).fresh().send().await;
+
+    limited.limits("foo", Some(at)).await;
+
+    resume(ResumeWhen::Now);
+
+    fixture.wait(|state| !state.active(thread.id)).await;
+
+    thread.send(limit).await.limits("foo", Some(at)).await;
+
+    resume(ResumeWhen::AtReset);
+
+    thread.prompt("echo").fresh().send().await.completes().await;
+
+    orchestrator.tick(at);
+
+    let state = fixture.state();
+
+    let mut sessions = Vec::new();
+
+    let runs = state
+      .runs_of(thread.id)
+      .map(|(_, run)| {
+        if sessions.last() != Some(&run.session) {
+          sessions.push(run.session);
+        }
+
+        (run.prompt.as_str(), sessions.len())
+      })
+      .collect::<Vec<(&str, usize)>>();
+
+    let resumed = "Continue where you left off.";
+
+    assert_eq!(
+      runs,
+      [
+        ("wait", 1),
+        (limit, 1),
+        (resumed, 1),
+        ("echo", 2),
+        (limit, 3),
+        (resumed, 3),
+        (limit, 3),
+        ("echo", 4),
+      ],
+    );
+  }
+
+  #[tokio::test]
+  async fn fresh_queued() {
+    let harness = Fixture::harness(
+      "foo",
+      &[(
+        "FAKE_AGENT_INITIALIZE",
+        r#"{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}"#,
+      )],
+    );
+
+    let mut fixture = Fixture::with_harnesses(vec![harness.clone()]);
+
+    let native = |run: RunHandle<'_>, state: &State| {
+      state.sessions()[&run.session()].native.clone()
+    };
+
+    let thread = fixture.start().await;
+
+    let first = thread.send("wait").await;
+
+    first.starts().await;
+
+    let withdrawn = thread.prompt("echo").fresh().send().await;
+
+    first.is(&RunState::Running);
+
+    withdrawn.cancel().await;
+
+    let second = thread.prompt("foo").interrupt().send().await;
+
+    first.cancelled().await;
+
+    second.completes().await;
+
+    assert_eq!(second.session(), first.session());
+
+    let orchestrator = &fixture.orchestrator;
+
+    orchestrator.end_session(second.session()).await.unwrap();
+
+    let blank = SessionId::generate();
+
+    for event in [
+      Event::SessionStarted {
+        capabilities: Capabilities::default(),
+        harness: "foo".parse().unwrap(),
+        id: blank,
+        native: Some("bar".into()),
+        since: Some(withdrawn.id),
+        thread: thread.id,
+      },
+      Event::SessionEnded { id: blank },
+    ] {
+      orchestrator.log().append(event).unwrap();
+    }
+
+    let third = thread.send("foo").await;
+
+    third.completes().await;
+
+    let state = fixture.state();
+
+    assert_ne!(third.session(), first.session());
+
+    assert_eq!(native(third, &state), native(first, &state));
+
+    let running = thread.send("wait").await;
+
+    running.starts().await;
+
+    let queued = thread.prompt("echo").fresh().send().await;
+
+    let (first, running, queued) = (first.id, running.id, queued.id);
+
+    fixture.restart(Fake::acp(), vec![harness], Timing::default());
+
+    let queued = fixture.run(queued);
+
+    assert_eq!(
+      queued.completes().await.transcript,
+      vec![Item::Message {
+        text: "echo".into(),
+      }]
+      .into(),
+    );
+
+    fixture.run(running).fails("server restarted").await;
+
+    let state = fixture.state();
+
+    assert_ne!(native(queued, &state), native(fixture.run(first), &state),);
   }
 
   #[tokio::test]
@@ -8546,7 +8880,7 @@ mod tests {
           "bar".parse().unwrap(),
           "baz".into(),
           Vec::new(),
-          false,
+          SendMode::Queue,
         )
         .await
         .unwrap_err()
@@ -9872,6 +10206,7 @@ mod tests {
         }],
         checkpoint: first.run().end,
         end: actual.end.clone(),
+        fresh: false,
         origin: Origin::Harness,
         session: first.run().session,
         state: RunState::Completed {
@@ -9907,6 +10242,7 @@ mod tests {
     for event in [
       Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: cancelled,
         origin: Origin::User,
         prompt: "foo".into(),
@@ -10837,6 +11173,7 @@ mod tests {
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
       Event::RunStarted {

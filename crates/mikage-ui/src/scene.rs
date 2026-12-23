@@ -169,6 +169,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("find", |s| detached(s, find)),
   ("fork", |s| detached(s, fork)),
   ("fork-source", |s| detached(s, fork_source)),
+  ("fresh", |s| detached(s, fresh)),
   ("hero", |s| detached(s, hero)),
   ("inbox", |s| detached(s, inbox)),
   ("inspector", |s| detached(s, inspector)),
@@ -330,6 +331,7 @@ struct Demo {
 struct Turn<'a> {
   attachments: Vec<Attachment>,
   end: Option<(i64, RunState, Vec<Item>)>,
+  fresh: bool,
   origin: Origin,
   prompt: &'a str,
   session: SessionId,
@@ -362,10 +364,18 @@ impl<'a> Turn<'a> {
     }
   }
 
+  fn fresh(self) -> Self {
+    Self {
+      fresh: true,
+      ..self
+    }
+  }
+
   fn new(session: SessionId, prompt: &'a str, started: i64) -> Self {
     Self {
       attachments: Vec::new(),
       end: None,
+      fresh: false,
       origin: Origin::User,
       prompt,
       session,
@@ -388,6 +398,7 @@ impl<'a> Turn<'a> {
     for event in [
       Event::RunQueued {
         attachments: self.attachments,
+        fresh: self.fresh,
         id,
         origin: self.origin,
         prompt: self.prompt.into(),
@@ -898,6 +909,7 @@ pub(crate) fn limited(s: &mut State) {
     s,
     &Event::RunQueued {
       attachments: Vec::new(),
+      fresh: false,
       id: RunId::generate(),
       origin: Origin::User,
       prompt: "Then add a test for long titles".into(),
@@ -1161,6 +1173,7 @@ pub(crate) fn picker(s: &mut State) {
         harness,
         id,
         native: None,
+        since: None,
         thread: demo.bench,
       },
     );
@@ -1287,6 +1300,7 @@ pub(crate) fn queued(s: &mut State) {
       s,
       &Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: id_at(unix_ms() - MINUTE + i64::try_from(index).unwrap()),
         origin: Origin::User,
         prompt: prompt.into(),
@@ -1346,6 +1360,43 @@ pub(crate) fn reading(s: &mut State) {
   s.select(Selection::Thread(thread));
 
   s.expanded.insert(format!("run-{run}/plan-0"));
+}
+
+pub(crate) fn fresh(s: &mut State) {
+  demo(s);
+
+  let project = s.project().unwrap();
+
+  let (thread, session) = thread(
+    s,
+    ThreadId::generate(),
+    project,
+    "Explain the event log",
+    None,
+  );
+
+  for turn in [
+    Turn::new(session, "What does the event log store?", 9 * MINUTE).completed(
+      8 * MINUTE,
+      vec![message(
+        "Every change to a thread, in order. The server commits an event before it tells anyone about it.",
+      )],
+    ),
+    Turn::new(session, "Add a test for an empty log.", 6 * MINUTE)
+      .fresh()
+      .completed(
+        5 * MINUTE,
+        vec![message(
+          "Added `replay_empty`. It opens a new store and checks that replaying it gives the default state.",
+        )],
+      ),
+  ] {
+    turn.play(s, unix_ms());
+  }
+
+  s.select(Selection::Thread(thread));
+
+  s.composed_mut().fresh = true;
 }
 
 pub(crate) fn readme(s: &mut State) {
@@ -2066,6 +2117,7 @@ fn stress_thread(s: &mut State) -> SessionId {
         harness: mikage_protocol::Settings::HARNESS.parse().unwrap(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
     ] {
@@ -2293,6 +2345,7 @@ fn stress_thread(s: &mut State) -> SessionId {
       s,
       &Event::RunQueued {
         attachments: Vec::new(),
+        fresh: false,
         id: id_at(now - MINUTE + index),
         origin: Origin::User,
         prompt: STRESS_TITLES[usize::try_from(index).unwrap()].into(),
@@ -3309,6 +3362,7 @@ fn thread_on(
       harness,
       id: session,
       native: None,
+      since: None,
       thread,
     },
   );

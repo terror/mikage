@@ -9,6 +9,12 @@ pub(crate) struct Send {
   )]
   attachments: Vec<Utf8PathBuf>,
   #[arg(
+    conflicts_with = "steer",
+    help = "Start a new session for <PROMPT>, without the earlier messages",
+    long
+  )]
+  fresh: bool,
+  #[arg(
     long,
     help = "Start a session with <HARNESS> if <THREAD> has none, instead of \
             the default harness"
@@ -34,15 +40,17 @@ impl Send {
       .map(|path| Ok(absolute(path)?.as_str().parse::<Attachment>()?))
       .collect::<Result<Vec<Attachment>>>()?;
 
+    let mode = if self.fresh {
+      SendMode::Fresh
+    } else if self.steer {
+      SendMode::Steer
+    } else {
+      SendMode::Queue
+    };
+
     let run = remote
       .client
-      .send(
-        self.thread,
-        self.harness,
-        &self.prompt,
-        attachments,
-        self.steer,
-      )
+      .send(self.thread, self.harness, &self.prompt, attachments, mode)
       .await?;
 
     if self.json {

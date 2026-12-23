@@ -60,16 +60,16 @@ pub use self::{
   response::Response, resume_when::ResumeWhen,
   review_comment_id::ReviewCommentId, risk::Risk, rules::Rules, run::Run,
   run_id::RunId, run_state::RunState, schedule::Schedule, scope::Scope,
-  scope::ScopeKind, scope_error::ScopeError, server_message::ServerMessage,
-  session::Session, session_id::SessionId, session_state::SessionState,
-  setting_key::SettingKey, setting_key::SettingKind,
-  setting_key_error::SettingKeyError, setting_value::SettingValue,
-  settings::Settings, skew::Skew, slash_command::SlashCommand, state::State,
-  state_error::StateError, stop_reason::StopReason, support::Support,
-  tail::Tail, task::Task, task_id::TaskId, task_outcome::TaskOutcome,
-  task_state::TaskState, thread::Thread, thread_id::ThreadId,
-  thread_state::ThreadState, timestamp::Timestamp,
-  timestamp_error::TimestampError, tokens::Tokens,
+  scope::ScopeKind, scope_error::ScopeError, send_mode::SendMode,
+  server_message::ServerMessage, session::Session, session_id::SessionId,
+  session_state::SessionState, setting_key::SettingKey,
+  setting_key::SettingKind, setting_key_error::SettingKeyError,
+  setting_value::SettingValue, settings::Settings, skew::Skew,
+  slash_command::SlashCommand, state::State, state_error::StateError,
+  stop_reason::StopReason, support::Support, tail::Tail, task::Task,
+  task_id::TaskId, task_outcome::TaskOutcome, task_state::TaskState,
+  thread::Thread, thread_id::ThreadId, thread_state::ThreadState,
+  timestamp::Timestamp, timestamp_error::TimestampError, tokens::Tokens,
   tool_call_status::ToolCallStatus, tool_content::ToolContent,
   tool_detail::ToolDetail, tool_kind::ToolKind, transcript::Transcript,
   update::Update, usage::Usage, usage_entry::UsageEntry,
@@ -176,6 +176,7 @@ mod runs;
 mod schedule;
 mod scope;
 mod scope_error;
+mod send_mode;
 mod server_message;
 mod session;
 mod session_id;

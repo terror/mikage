@@ -114,6 +114,7 @@ mod tests {
         harness: "baz".parse().unwrap(),
         id: session,
         native: None,
+        since: None,
         thread,
       },
     );
@@ -187,6 +188,7 @@ mod tests {
         &mut state,
         Event::RunQueued {
           attachments: Vec::new(),
+          fresh: false,
           id: RunId::generate(),
           origin: Origin::User,
           prompt: "foo".into(),

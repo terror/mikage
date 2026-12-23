@@ -146,6 +146,7 @@ mod tests {
         harness: "foo".parse().unwrap(),
         id: session,
         native: None,
+        since: None,
         thread: parent,
       },
       Event::SessionStarted {
@@ -153,6 +154,7 @@ mod tests {
         harness: "foo".parse().unwrap(),
         id: other,
         native: None,
+        since: None,
         thread: child,
       },
       Event::RunStarted {

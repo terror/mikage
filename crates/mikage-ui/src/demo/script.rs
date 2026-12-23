@@ -399,6 +399,7 @@ pub(crate) fn history(project: ProjectId, now: i64) -> Vec<Event> {
       harness: harness.parse().unwrap(),
       id: session,
       native: None,
+      since: None,
       thread,
     });
 
@@ -1162,6 +1163,7 @@ fn start(
   stage.emit(
     Event::RunQueued {
       attachments: Vec::new(),
+      fresh: false,
       id,
       origin: Origin::User,
       prompt: prompt.into(),
@@ -1238,6 +1240,7 @@ fn thread(
       harness: harness.clone(),
       id: session,
       native: None,
+      since: None,
       thread,
     },
     at,

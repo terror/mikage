@@ -30,6 +30,8 @@ install it and sign in first.
   point. Your files can go back too.
 - **Fork from this response**, on any finished reply, starts a second thread from
   there. The first stays as it was.
+- **`/clear`**, typed as a message, makes the agent forget the conversation. Your
+  next message starts fresh, and you can still read everything above it.
 
 ## Settle it
 

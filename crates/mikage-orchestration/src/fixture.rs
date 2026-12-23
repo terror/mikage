@@ -130,7 +130,7 @@ impl Fixture {
         "foo".parse().unwrap(),
         text.into(),
         Vec::new(),
-        false,
+        SendMode::Queue,
       )
       .await
       .unwrap()
