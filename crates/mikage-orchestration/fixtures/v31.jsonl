@@ -188,7 +188,7 @@
 {"type":"clean-worktree","cleanup":"00000000-0000-0000-0000-000000000001","path":"/foo","thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"clone","clone":"00000000-0000-0000-0000-000000000001"}
 {"type":"close-thread","thread":"00000000-0000-0000-0000-000000000001"}
-{"type":"commit","branch":"bar","message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
+{"type":"commit","branch":"bar","files":["baz"],"message":"foo","push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"commit","pr":true,"push":true,"thread":"00000000-0000-0000-0000-000000000001"}
 {"type":"delete-worktree","root":"/foo","thread":"00000000-0000-0000-0000-000000000001","worktree":"/bar"}
 {"type":"remove-worktree","thread":"00000000-0000-0000-0000-000000000001"}

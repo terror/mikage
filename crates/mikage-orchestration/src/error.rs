@@ -117,6 +117,12 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display("no file `{file}` to commit in `{path}`"))]
+  FileGone {
+    backtrace: Option<Backtrace>,
+    file: String,
+    path: Utf8PathBuf,
+  },
   #[snafu(display("`{path}` already exists and is not empty"))]
   FolderNotEmpty {
     backtrace: Option<Backtrace>,
@@ -201,6 +207,8 @@ pub enum Error {
     backtrace: Option<Backtrace>,
     base: String,
   },
+  #[snafu(display("choose at least one file to commit"))]
+  NoFilesChosen { backtrace: Option<Backtrace> },
   #[snafu(display("thread `{id}` has no remote to push to"))]
   NoRemote {
     backtrace: Option<Backtrace>,

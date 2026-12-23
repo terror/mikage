@@ -173,9 +173,7 @@ fn escape(s: &mut State, now: i64, tx: &mut Tx) -> bool {
     }
     Layer::Page => {}
     Layer::Picker | Layer::Popover => {
-      if s.popover.take().is_none() {
-        s.put_away_commit();
-      }
+      s.popover = None;
       return true;
     }
     Layer::Sheet => {
@@ -2179,13 +2177,6 @@ mod tests {
 
   #[test]
   fn commit() {
-    let message = |app: &TestApp| {
-      app
-        .state()
-        .commit_form()
-        .map(|form| form.message.text.clone())
-    };
-
     let mut app = TestApp::scene(|s| {
       scene::demo(s);
       s.preferences.sidebar = Visibility::Hidden;
@@ -2193,62 +2184,67 @@ mod tests {
 
     let thread = app.state().thread().unwrap();
 
-    let commit = |message: Option<&str>, publish: Publish| Command::Commit {
-      branch: None,
-      message: message.map(Into::into),
+    let branch = app.state().model.threads()[&thread].branch.clone();
+
+    let list = Command::Diff {
+      options: CommitDialog::options(),
+      thread,
+    };
+
+    let listed = Response::Diff {
+      files: ["foo", "bar"]
+        .map(|path| FileDiff {
+          additions: 1,
+          deletions: 0,
+          patch: String::new(),
+          path: path.into(),
+          truncated: false,
+        })
+        .into(),
+    };
+
+    let reviewed = |publish: Publish| Command::Commit {
+      branch: branch.clone(),
+      files: Some(vec!["foo".into()]),
+      message: Some("baz".into()),
       publish,
       thread,
     };
 
     app
       .press("details-commit")
-      .requests([Request::Command(commit(None, Publish::PullRequest))])
-      .update(|s, _| s.compose_commit(Publish::Commit))
-      .key(Key::Escape);
-
-    assert!(app.state().commits.is_empty());
-
-    app
+      .requests([Request::Command(Command::Commit {
+        branch: None,
+        files: None,
+        message: None,
+        publish: Publish::PullRequest,
+        thread,
+      })])
+      .press("details-commit-options")
+      .press("git-commit")
+      .absent("git-menu")
+      .requests([Request::Command(list.clone())])
+      .says("Loading changed files...")
+      .press("commit-changes-commit")
+      .reply(list.clone(), Err("qux".into()))
+      .says("Changed files could not be listed.")
+      .press("commit-files-retry")
+      .requests([Request::Command(list.clone())])
+      .reply(list, Ok(listed))
+      .press("commit-file-bar")
+      .says("(1 of 2)")
       .update(|s, _| {
-        s.compose_commit(Publish::Push);
-
-        s.commit_form_mut().unwrap().message = TextEdit::new("foo");
-
-        let live = mem::replace(&mut s.connection, Connection::Unreachable);
-
-        s.submit_commit();
-
-        s.connection = live;
+        s.commit_dialog_mut().unwrap().message = TextEdit::new("baz");
       })
-      .error("Not connected to the mikage server.");
-
-    assert_eq!(message(&app), Some("foo".into()));
-
-    let push = commit(Some("foo"), Publish::Push);
-
-    app
-      .update(|s, _| {
-        s.submit_commit();
-        s.submit_commit();
-      })
-      .requests([Request::Command(push.clone())]);
-
-    assert_eq!(app.state().front(), Layer::Page);
-
-    app
-      .update(|s, _| s.select(Selection::Inbox))
-      .reply(push.clone(), Err("bar".into()))
-      .error("bar")
-      .update(|s, _| s.select(Selection::Thread(thread)));
-
-    assert_eq!(message(&app), Some("foo".into()));
-
-    app
-      .update(|s, _| s.submit_commit())
-      .requests([Request::Command(push.clone())])
-      .reply(push, Ok(Response::Done));
-
-    assert_eq!(message(&app), None);
+      .press("commit-changes-push")
+      .press("commit-changes-push")
+      .requests([Request::Command(reviewed(Publish::Push))])
+      .reply(reviewed(Publish::Push), Err("bob".into()))
+      .error("bob")
+      .press("commit-changes-commit")
+      .requests([Request::Command(reviewed(Publish::Commit))])
+      .reply(reviewed(Publish::Commit), Ok(Response::Done))
+      .absent("commit-changes-dialog");
   }
 
   #[test]
@@ -2265,10 +2261,26 @@ mod tests {
     let commit = |branch: &str, publish| {
       [Request::Command(Command::Commit {
         branch: Some(branch.into()),
+        files: None,
         message: None,
         publish,
         thread,
       })]
+    };
+
+    let list = Command::Diff {
+      options: CommitDialog::options(),
+      thread,
+    };
+
+    let listed = Response::Diff {
+      files: vec![FileDiff {
+        additions: 1,
+        deletions: 0,
+        patch: String::new(),
+        path: "foo".into(),
+        truncated: false,
+      }],
     };
 
     let switched = |branch: Option<&str>| Event::WorktreeBranched {
@@ -2278,6 +2290,17 @@ mod tests {
     };
 
     app
+      .press("details-commit-options")
+      .press("git-commit")
+      .requests([Request::Command(list.clone())])
+      .reply(list, Ok(listed))
+      .says("This commits straight to main.")
+      .absent("commit-changes-pr")
+      .press("commit-changes-push")
+      .absent("commit-dialog")
+      .requests(commit("main", Publish::Push))
+      .key(Key::Escape)
+      .absent("commit-changes-dialog")
       .press("details-commit")
       .says("Commit to main?")
       .requests([])
@@ -2438,6 +2461,7 @@ mod tests {
       .reply(create, Ok(Response::Done))
       .requests([Request::Command(Command::Commit {
         branch: Some("a-b".into()),
+        files: None,
         message: None,
         publish: Publish::Commit,
         thread,

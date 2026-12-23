@@ -51,6 +51,7 @@ impl TypedTool for CreatePullRequest {
         command::<Self>(&caller, arguments.request_id),
         Command::Commit {
           branch: None,
+          files: None,
           message: arguments.message,
           publish: Publish::PullRequest,
           thread: caller.thread,

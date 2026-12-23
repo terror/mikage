@@ -398,6 +398,7 @@ impl Round {
           command,
           thread,
           None,
+          None,
           Some("foo"),
           Publish::Commit,
         )

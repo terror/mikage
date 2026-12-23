@@ -167,6 +167,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("clone-project", |s| detached(s, clone_project)),
   ("clones", |s| detached(s, clones)),
   ("commit", |s| detached(s, commit)),
+  ("commit-default", |s| detached(s, commit_default)),
   ("commit-generating", |s| detached(s, commit_generating)),
   ("compaction", |s| detached(s, compaction)),
   ("defaults", |s| detached(s, defaults)),
@@ -804,7 +805,7 @@ pub(crate) fn checkout(s: &mut State) {
 
 pub(crate) fn checkout_commit(s: &mut State) {
   checkout(s);
-  s.commit(None, Publish::Commit);
+  s.commit(Publish::Commit);
 }
 
 pub(crate) fn checkout_rewind(s: &mut State) {
@@ -872,7 +873,30 @@ fn checkout_thread(
 
 pub(crate) fn commit(s: &mut State) {
   demo(s);
-  s.compose_commit(Publish::Commit);
+  commit_dialog(s);
+}
+
+pub(crate) fn commit_default(s: &mut State) {
+  checkout(s);
+  commit_dialog(s);
+}
+
+fn commit_dialog(s: &mut State) {
+  let thread = s.thread().unwrap();
+
+  let Thread {
+    branch, changes, ..
+  } = s.model.threads()[&thread].clone();
+
+  s.dialog = Some(Dialog::Commit(CommitDialog {
+    excluded: changes
+      .last()
+      .map(|file| file.path.clone())
+      .into_iter()
+      .collect(),
+    files: Listing::Ready(changes),
+    ..CommitDialog::new(branch, thread)
+  }));
 }
 
 pub(crate) fn commit_generating(s: &mut State) {

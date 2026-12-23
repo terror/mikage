@@ -223,7 +223,7 @@ adds Shift and `"alt": true` adds Option. `--duration SECONDS` ends the run and
 `--size 1280x720` sets the window. Keys that embed ids, such as `thread-ID` or `approval-ID`, are read
 from an earlier `--tree` dump or from `t list --json`. Assertions read the
 `--tree` output. `--scene NAME` starts the app from a seeded scene with no
-server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
+server: `add-project`, `approval`, `branches`, `clone-project`, `clones`, `commit`, `commit-default`, `commit-generating`, `compaction`, `demo`, `empty`, `failed`, `hero`,
 `find`, `fresh`, `git-options`, `inbox`, `inspector`, `limited`, `loading`, `minimap`, `new-project`, `palette`, `palette-projects`, `paused`, `picker`, `picker-setup`, `pull-request`, `pull-request-draft`, `pull-request-merged`, `question`,
 `provider-add`, `provider-edit`, `providers`, `question-answered`,
 `question-input`, `readme`, `receipts`, `retry`, `review`, `settings`, `side-chat`,
@@ -4263,8 +4263,9 @@ Coverage:
 
 Behaviour:
 
-- `commit {thread, branch?, message?, push}` records `worktree-committing {message,
-  push}`, queues the commit and answers `done` at once. `push` on a thread
+- `commit {thread, branch?, files?, message?, push}` records `worktree-committing {message,
+  push}`, queues the commit and answers `done` at once. An empty `files` fails
+  with `choose at least one file to commit`. `push` on a thread
   without a `remote` fails with ``thread `ID` has no remote to push to``; a
   second commit while one is in progress fails with ``thread `ID` already has
   a commit in progress``; a worktree that is not ready fails with ``thread
@@ -4284,7 +4285,15 @@ Behaviour:
   progress (`` `PATH` is in the middle of a merge: finish or abort it before
   committing ``).
 - The commit takes every changed file (`git add --all`), also ones the agent did
-  not touch. When `git commit` fails, for example because a hook refused, the
+  not touch. With `files` it takes only those paths, each from the root of the
+  worktree and read literally (`git commit --only`): an untracked one is added,
+  one that is gone is removed, and a rename is its old and its new path. What is
+  left out stays as it was, staged or not, the generated message describes only
+  the chosen files, and when none of them has changed the commit fails with
+  ``no changes to commit in `PATH```. A chosen path that is neither in the
+  worktree nor known to git fails with ``no file `FILE` to commit in `PATH```.
+  When `git commit` fails, for example
+  because a hook refused, the
   index is put back as it was. A blank or missing message is generated from a
   copy of the index (phase `generating`): `text.harness`, else the thread's
   harness, with
@@ -4300,7 +4309,9 @@ Behaviour:
   leaves an upstream that is already set. A push that takes more than 10 minutes is
   stopped and fails with `` `git push` did not finish within 600s ``. Each phase is recorded as
   `worktree-commit-phase`. It records `worktree-committed {commit, pushed}`
-  and clears `uncommitted` on every thread sharing the worktree; the thread's
+  and clears `uncommitted` on every thread sharing the worktree, or, while
+  `git status` still lists anything, such as the files left out, records
+  `worktree-changed {uncommitted: true}` for them after it; the thread's
   `commit` becomes `committed`.
 - On a clean worktree `push` pushes the commits already there, such as after a
   failed push; without it the commit fails with ``no changes to commit in
@@ -4321,7 +4332,11 @@ Coverage:
 - `crates/mikage-orchestration/src/orchestrator.rs::checkout_commit_refused`
   (also a failing hook)
 - `crates/mikage-orchestration/src/orchestrator.rs::commit`
+- `crates/mikage-orchestration/src/orchestrator.rs::commit_files` (the files
+  left out stay uncommitted)
 - `crates/mikage-orchestration/src/orchestrator.rs::commit_message`
+- `crates/mikage-orchestration/src/repository.rs::commit_files` (untracked,
+  renamed, deleted and already staged files)
 - `crates/mikage-orchestration/src/repository.rs::staged` (the index is left
   alone)
 - `crates/mikage-orchestration/src/repository.rs::write_index` (no lock is left
@@ -6897,8 +6912,8 @@ while another thread there has a queued or running run. While a commit runs it s
 phase (`Generating commit message…`, `Committing…`, `Pushing…`,
 `Generating PR content…`, `Creating pull request…`) with the help `Git
 action in progress.`. `details-commit-options` (`Git action options`)
-opens `git-menu`: `git-commit` (`Commit…`) and, with a remote,
-`git-commit-push` (`Commit & push…`), then `git-commit-branch` (`Commit on
+opens `git-menu`: `git-commit` (`Commit…`, which opens the commit dialog,
+`app.commit`), then `git-commit-branch` (`Commit on
 new branch…`, which asks for the branch's name, `app.branches`) and, with a
 remote, `git-push` (`Push`, which pushes the
 commits there are and commits nothing) and `git-pull` (`Pull`), and, where a
@@ -6914,11 +6929,7 @@ discard your changes before pulling.`, `Branch has diverged from upstream.
 Rebase/merge first.` or `A run is queued or running in this worktree. Pull when
 it finishes.`. A click outside or Escape closes the menu. Push on the default
 branch asks `Push BRANCH?` first, as a commit there does. While a pull runs the
-row reads `Pulling…`. The ones with `…` open `commit-message` (`Leave empty to
-auto-generate`), which commits on Enter and closes on Escape or when another
-thread is selected. Once sent it stays, dimmed, until the server accepts the
-commit; while the app is offline or when the server refuses, it keeps its
-message, also if another thread was selected meanwhile. A thread's pull
+row reads `Pulling…`. A thread's pull
 request shows as `details-pull-request` (`#N TITLE`), which opens its URL.
 Once its status is known (`worktree.pull-request-status`),
 `details-pull-request-state` at the end of the row reads `Open`, `Draft`,
@@ -6992,6 +7003,42 @@ Coverage:
 - `crates/mikage-ui/src/view.rs::switch_branch` (a running run, the keys, a
   refusal, and a commit on a new branch)
 - `crates/mikage-ui/src/branch_picker.rs::choices` (order, filter, names)
+
+**`app.commit`** Review the files and the message before committing.
+
+Behaviour: `git-commit` (`Commit…`) in the Git options menu (`app.details`)
+opens `commit-changes-dialog` (`Commit changes`) with `commit-message`
+(`Leave empty to auto-generate`) focused. `commit-summary` names the folder and
+the branch (`(detached HEAD)` on none); on the default branch it adds `Default
+branch` and `This commits straight to BRANCH.`, and no second question follows.
+The app asks for the uncommitted changes (`diff {scope: uncommitted}`,
+`worktree.diff`): `Loading changed files...` meanwhile, `Changed files could
+not be listed.` with `commit-files-retry` (`Retry`) when that fails. Each file
+is a row `commit-file-PATH` with a checkbox and its `+N −N`; a click leaves it
+out (`Excluded`) or takes it back in. A rename is two rows, the old path and
+the new one. `commit-files` (`Files`) above them takes all in or out and shows
+the `+N −N` of the chosen files, with `(N of M)` once some are left out.
+`commit-changes-commit` (`Commit`), with a remote `commit-changes-push`
+(`Commit & push`) and, where a pull request can be opened, `commit-changes-pr`
+(`Commit, push & PR`) send `commit` (`worktree.commit`,
+`worktree.pull-request`) with the branch shown, the message unless it is
+blank, and `files` only when some are left out; ⌘↩ in the message commits.
+They are dimmed until the files are listed, while none is chosen and while a
+git action runs. The dialog closes when the server accepts the commit; when it
+refuses, the error shows and the dialog keeps its files and message. Cancel,
+Escape, a click outside, selecting another thread or the worktree changing
+branch closes it.
+
+Verify: `--scene commit` shows the dialog with one file left out, `--scene
+commit-default` the default branch; in the web demo (`MIKAGE_DEMO=1`), click
+`details-commit-options`, `git-commit`, a file and `commit-changes-commit`:
+`details-changes` still reads `Uncommitted`.
+
+Coverage:
+
+- `crates/mikage-ui/src/view.rs::commit` (a failed listing, a file left out, a
+  refusal)
+- `crates/mikage-ui/src/view.rs::commit_in_checkout` (the default branch)
 
 **`app.editor`** Open a file in an editor at its line.
 

@@ -396,6 +396,7 @@ impl Orchestrator {
     command: CommandId,
     thread: ThreadId,
     branch: Option<&str>,
+    files: Option<&[String]>,
     message: Option<&str>,
     publish: Publish,
   ) -> Result {
@@ -403,6 +404,11 @@ impl Orchestrator {
       .map(str::trim)
       .filter(|message| !message.is_empty())
       .map(str::to_owned);
+
+    ensure! {
+      files.is_none_or(|files| !files.is_empty()),
+      error::NoFilesChosen,
+    }
 
     self.log().commit(|state| {
       let current = state.thread(thread)?;
@@ -424,6 +430,7 @@ impl Orchestrator {
 
       let effect = Effect::Commit {
         branch: branch.map(str::to_owned),
+        files: files.map(<[String]>::to_vec),
         message: message.clone(),
         publish,
         thread,
@@ -447,10 +454,11 @@ impl Orchestrator {
     id: ThreadId,
     thread: &Thread,
     lease: &Lease,
+    files: Option<&[String]>,
   ) -> Result<String> {
     self.phase(id, CommitPhase::Generating)?;
 
-    let (files, patch) = Repository::staged(lease).await?;
+    let (files, patch) = Repository::staged(lease, files).await?;
 
     let prompt = CommitPrompt {
       branch: thread.branch.as_deref(),
@@ -480,6 +488,7 @@ impl Orchestrator {
     id: ThreadId,
     thread: &Thread,
     agreed: Option<&str>,
+    files: Option<&[String]>,
     message: Option<&str>,
     publish: Publish,
   ) -> Result<Vec<Event>> {
@@ -547,7 +556,7 @@ impl Orchestrator {
     let commit = if dirty {
       let message = match message {
         Some(message) => message.to_owned(),
-        None => self.commit_message(id, thread, &lease).await?,
+        None => self.commit_message(id, thread, &lease, files).await?,
       };
 
       if let Some(branch) = &branch {
@@ -556,7 +565,7 @@ impl Orchestrator {
 
       self.phase(id, CommitPhase::Committing)?;
 
-      Repository::commit(&lease, &message).await?
+      Repository::commit(&lease, &message, files).await?
     } else {
       Repository::head(worktree).await?
     };
@@ -1012,6 +1021,7 @@ impl Orchestrator {
       }
       Command::Commit {
         branch,
+        files,
         message,
         publish,
         thread,
@@ -1020,6 +1030,7 @@ impl Orchestrator {
           command,
           thread,
           branch.as_deref(),
+          files.as_deref(),
           message.as_deref(),
           publish,
         )?;
@@ -1400,6 +1411,7 @@ impl Orchestrator {
       }
       Effect::Commit {
         branch,
+        files,
         message,
         publish,
         ..
@@ -1409,14 +1421,47 @@ impl Orchestrator {
             id,
             &thread,
             branch.as_deref(),
+            files.as_deref(),
             message.as_deref(),
             *publish,
           )
           .await?;
 
-        self.0.worktrees.refresh(id).await?;
+        let left = self
+          .0
+          .worktrees
+          .refresh(id)
+          .await?
+          .filter(|(_, _, snapshot)| snapshot.dirty)
+          .map(|(worktree, ..)| worktree);
 
-        Ok(events)
+        let committed = events
+          .iter()
+          .any(|event| matches!(event, Event::WorktreeCommitted { .. }));
+
+        let left = left.filter(|_| committed).map(|worktree| {
+          self
+            .log()
+            .read()
+            .threads()
+            .iter()
+            .filter(|(_, thread)| {
+              thread.worktree == worktree && thread.is_open()
+            })
+            .map(|(id, thread)| Event::WorktreeChanged {
+              files: thread.changes.clone(),
+              thread: *id,
+              uncommitted: true,
+            })
+            .collect::<Vec<Event>>()
+        });
+
+        Ok(
+          events
+            .into_iter()
+            .chain(left.into_iter().flatten())
+            .collect(),
+        )
       }
       Effect::Sync { branch, sync, .. } => {
         self
@@ -7819,6 +7864,7 @@ mod tests {
         CommandId::generate(),
         thread.id,
         branch,
+        None,
         Some("bar"),
         publish,
       )
@@ -8501,6 +8547,7 @@ mod tests {
       .commit_changes(
         CommandId::generate(),
         parent.id,
+        None,
         None,
         Some("foo"),
         Publish::Commit,
@@ -9382,6 +9429,7 @@ mod tests {
           None,
           Command::Commit {
             branch: None,
+            files: None,
             message: None,
             publish: Publish::Push,
             thread: local.id,
@@ -9506,6 +9554,48 @@ mod tests {
     );
 
     assert_eq!(remote.git(&["rev-parse", &branch]), head);
+  }
+
+  #[tokio::test]
+  async fn commit_files() {
+    let fixture = Fixture::default();
+
+    let (thread, checkout) = open(&fixture, "foo").await;
+
+    checkout.write("bar", "bar\n").write("baz", "baz\n");
+
+    let chosen = |files: &[&str]| {
+      fixture.orchestrator.execute(
+        None,
+        Command::Commit {
+          branch: None,
+          files: Some(files.iter().map(|file| (*file).into()).collect()),
+          message: Some("foo".into()),
+          publish: Publish::Commit,
+          thread: thread.id,
+        },
+      )
+    };
+
+    assert_eq!(
+      chosen(&[]).await.unwrap_err().to_string(),
+      "choose at least one file to commit",
+    );
+
+    chosen(&["baz"]).await.unwrap();
+
+    fixture
+      .wait(|state| {
+        matches!(
+          state.threads()[&thread.id].commit,
+          Some(CommitState::Committed { .. })
+        )
+      })
+      .await;
+
+    assert!(thread.thread().uncommitted);
+
+    assert_eq!(checkout.git(&["status", "--porcelain"]), "?? bar");
   }
 
   #[tokio::test]
@@ -12062,6 +12152,7 @@ mod tests {
             CommandId::generate(),
             thread,
             None,
+            None,
             Some("bar"),
             Publish::Commit,
           )
@@ -13011,6 +13102,7 @@ mod tests {
         None,
         Command::Commit {
           branch: None,
+          files: None,
           message: message.map(str::to_owned),
           publish,
           thread: thread.id,
@@ -13664,6 +13756,7 @@ mod tests {
           None,
           Command::Commit {
             branch: None,
+            files: None,
             message: None,
             publish: Publish::PullRequest,
             thread: local.id,

@@ -28,7 +28,7 @@ use {
     chord::Chord,
     command_palette::CommandPalette,
     comment_box::CommentBox,
-    commit_form::CommitForm,
+    commit_dialog::CommitDialog,
     completion::Completion,
     component::{
       activity::Activity, automations, banner, block::Block, button::Button,
@@ -313,7 +313,7 @@ mod choices;
 mod chord;
 mod command_palette;
 mod comment_box;
-mod commit_form;
+mod commit_dialog;
 mod completion;
 mod component;
 #[cfg(not(target_arch = "wasm32"))]

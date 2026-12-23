@@ -8,7 +8,6 @@ pub(crate) enum Confirm {
   },
   Commit {
     branch: String,
-    message: Option<String>,
     publish: Publish,
     thread: ThreadId,
   },
