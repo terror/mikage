@@ -85,7 +85,7 @@ impl Log {
 
     self.state.send_modify(|state| {
       for record in &records {
-        state.apply(&record.event).unwrap();
+        state.apply_at(&record.event, record.at).unwrap();
       }
     });
 
@@ -205,7 +205,7 @@ impl Log {
     let mut replayed = State::default();
 
     for record in store.records(0).unwrap() {
-      replayed.apply(&record.event).unwrap();
+      replayed.apply_at(&record.event, record.at).unwrap();
     }
 
     let live = self.read().clone();

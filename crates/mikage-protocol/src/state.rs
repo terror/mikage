@@ -37,6 +37,15 @@ impl State {
       .max()
   }
 
+  #[must_use]
+  pub fn activity(&self, thread: ThreadId) -> Option<Timestamp> {
+    self
+      .runs_of(thread)
+      .filter_map(|(_, run)| run.ended)
+      .chain(self.active_at(thread).map(Timestamp::from))
+      .max()
+  }
+
   fn adding_worktree(
     &mut self,
     id: ThreadId,
@@ -366,6 +375,29 @@ impl State {
           command: Some(command.clone()),
         };
       }
+    }
+
+    Ok(())
+  }
+
+  pub fn apply_at(
+    &mut self,
+    event: &Event,
+    at: Option<Timestamp>,
+  ) -> Result<(), StateError> {
+    let ended = match event {
+      Event::RunCancelled { id }
+      | Event::RunCompleted { id, .. }
+      | Event::RunFailed { id, .. }
+      | Event::RunLimited { id, .. } => Some(*id),
+      Event::SessionEnded { id } => self.session_run(*id).map(|(id, _)| id),
+      _ => None,
+    };
+
+    self.apply(event)?;
+
+    if let Some(run) = ended.and_then(|id| self.runs.get_mut(id)) {
+      run.ended = at;
     }
 
     Ok(())
@@ -1211,7 +1243,7 @@ impl State {
       state_error::RunExists { id },
     }
 
-    self.open_thread(run.thread)?;
+    self.open(run.thread)?.returned = false;
 
     self.runs.insert(id, run);
 
@@ -1426,6 +1458,51 @@ impl State {
 
   pub fn settings(&self) -> &Settings {
     &self.settings
+  }
+
+  #[must_use]
+  pub fn settles(&self, id: ThreadId, now: Timestamp) -> bool {
+    let Some(thread) = self.threads.get(&id) else {
+      return false;
+    };
+
+    let Some(Open {
+      pinned: false,
+      queue: _,
+      returned: false,
+      snoozed: None,
+    }) = thread.open()
+    else {
+      return false;
+    };
+
+    let Some(days) = self.settings.settle_inactive(Some(thread.project)) else {
+      return false;
+    };
+
+    let inactive = self.activity(id).is_some_and(|activity| {
+      now.saturating_duration_since(activity) >= Duration::from_hours(days * 24)
+    });
+
+    if !inactive {
+      return false;
+    }
+
+    let automated = self.automations.values().any(|automation| {
+      automation.next().is_some() && self.home(automation) == Some(id)
+    });
+
+    let committing =
+      matches!(thread.commit, Some(CommitState::Committing { .. }));
+
+    !thread.archived
+      && !thread.worktree_state.pending()
+      && !automated
+      && !committing
+      && self.jobs(id).is_none()
+      && self.pending(id).next().is_none()
+      && self.unread(id).is_none()
+      && !self.working(id)
   }
 
   #[must_use]
@@ -1811,7 +1888,10 @@ impl State {
       state_error::ThreadOpen { id },
     }
 
-    thread.state = ThreadState::Open(Open::default());
+    thread.state = ThreadState::Open(Open {
+      returned: true,
+      ..Open::default()
+    });
 
     thread.worktree_state = match thread.worktree_state {
       WorktreeState::Adding | WorktreeState::Ready | WorktreeState::Removed => {
@@ -1898,6 +1978,10 @@ impl State {
 
     thread.archived = false;
 
+    if let ThreadState::Open(open) = &mut thread.state {
+      open.returned = true;
+    }
+
     Ok(())
   }
 
@@ -1944,7 +2028,10 @@ impl State {
 
   fn thread_woke(&mut self, id: ThreadId) -> Result<(), StateError> {
     match &mut self.thread_mut(id)?.state {
-      ThreadState::Open(open) if open.snoozed.is_some() => open.snoozed = None,
+      ThreadState::Open(open) if open.snoozed.is_some() => {
+        open.returned = true;
+        open.snoozed = None;
+      }
       ThreadState::Closed | ThreadState::Open(_) => {
         return state_error::ThreadNotSnoozed { id }.fail();
       }
@@ -2033,6 +2120,17 @@ impl State {
     );
 
     Ok(())
+  }
+
+  fn working(&self, id: ThreadId) -> bool {
+    self.active(id)
+      || self
+        .threads
+        .get(&id)
+        .is_some_and(|thread| thread.resuming().is_some())
+      || self.threads.iter().any(|(child, thread)| {
+        thread.parent == Some(id) && self.working(*child)
+      })
   }
 
   #[must_use]

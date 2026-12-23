@@ -284,7 +284,9 @@ impl Stage {
   }
 
   pub(crate) fn emit(&mut self, event: Event, at: i64) -> bool {
-    if let Err(error) = self.model.apply(&event) {
+    let at = Some(Timestamp::from(at));
+
+    if let Err(error) = self.model.apply_at(&event, at) {
       self.outbox.send(Message::Error(error.to_string()));
       return false;
     }
@@ -294,7 +296,7 @@ impl Stage {
     self
       .outbox
       .send(Message::Notification(Notification::Event(Record {
-        at: Some(Timestamp::from(at)),
+        at,
         event,
         sequence: self.sequence,
       })));

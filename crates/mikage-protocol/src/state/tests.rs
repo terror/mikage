@@ -101,6 +101,13 @@ fn updated(index: usize, item: Item) -> impl FnOnce(&History) -> Event {
   }
 }
 
+fn viewed(history: &History) -> Event {
+  Event::ThreadViewed {
+    run: history.run,
+    thread: history.thread,
+  }
+}
+
 #[test]
 fn apply() {
   let history = History::default()
@@ -216,6 +223,7 @@ fn apply() {
           changes: Vec::new(),
           checkpoint: None,
           end: None,
+          ended: None,
           fresh: false,
           origin: Origin::User,
           prompt: "foo".into(),
@@ -589,7 +597,13 @@ fn reopen() {
 
   assert_eq!(
     (thread(&history).state, thread(&history).worktree_state),
-    (ThreadState::Open(Open::default()), WorktreeState::Adding),
+    (
+      ThreadState::Open(Open {
+        returned: true,
+        ..Open::default()
+      }),
+      WorktreeState::Adding,
+    ),
   );
 
   let history = history.event(|_| Event::QueueResumed { thread: id });
@@ -699,6 +713,7 @@ fn queue() {
         changes: Vec::new(),
         checkpoint: None,
         end: None,
+        ended: None,
         fresh: false,
         origin,
         prompt: "foo".into(),
@@ -934,6 +949,7 @@ fn rewind() {
       changes: files,
       checkpoint: Some("baz".into()),
       end: Some("qux".into()),
+      ended: None,
       fresh: false,
       origin: Origin::Agent { thread },
       prompt: "foo".into(),
@@ -1465,6 +1481,222 @@ fn triage() {
     .event(closed);
 
   assert_eq!(current(&history), (false, None));
+}
+
+#[test]
+fn settles() {
+  const DAY: Duration = Duration::from_hours(24);
+
+  fn read(history: History) -> History {
+    history.session().runs("foo").completes("bar").event(viewed)
+  }
+
+  fn returned(history: History) -> History {
+    history
+      .event(ended)
+      .event(closed)
+      .event(|history| Event::ThreadReopened { id: history.thread })
+      .event(|history| Event::WorktreeAdded {
+        base: None,
+        branch: None,
+        remote: None,
+        thread: history.thread,
+      })
+  }
+
+  fn woke(history: History) -> History {
+    history
+      .event(|history| Event::ThreadSnoozed {
+        id: history.thread,
+        until: Timestamp::from(0),
+      })
+      .event(|history| Event::ThreadWoke { id: history.thread })
+  }
+
+  fn automated(history: History) -> History {
+    history
+      .automates("foo")
+      .event(|history| Event::AutomationThreaded {
+        id: history.automation,
+        thread: history.thread,
+      })
+  }
+
+  fn limited(history: History) -> History {
+    history
+      .runs("foo")
+      .limits("2100-01-01T00:00:00Z".parse().ok())
+      .event(viewed)
+  }
+
+  fn resuming(history: History) -> History {
+    limited(history).event(|history| Event::QueueResuming {
+      at: "2100-01-01T00:00:00Z".parse().unwrap(),
+      thread: history.thread,
+    })
+  }
+
+  fn set(scope: Scope, value: &str) -> Event {
+    Event::SettingChanged {
+      key: SettingKey::SettleInactive,
+      scope,
+      value: Some(SettingKey::SettleInactive.value(value)),
+    }
+  }
+
+  #[track_caller]
+  fn case(change: impl FnOnce(History) -> History, expected: bool) {
+    let history = read(History::default().thread("foo"));
+
+    let thread = history.thread;
+
+    assert_eq!(
+      change(history)
+        .state()
+        .settles(thread, Timestamp::now() + 8 * DAY),
+      expected,
+    );
+  }
+
+  case(|history| history, true);
+  case(
+    |history| {
+      history.event(|history| Event::ThreadArchived { id: history.thread })
+    },
+    false,
+  );
+  case(
+    |history| {
+      history
+        .event(|history| Event::ThreadArchived { id: history.thread })
+        .event(|history| Event::ThreadUnarchived { id: history.thread })
+    },
+    false,
+  );
+  case(|history| history.event(pinned), false);
+  case(
+    |history| {
+      history.event(|history| Event::ThreadSnoozed {
+        id: history.thread,
+        until: Timestamp::from(0),
+      })
+    },
+    false,
+  );
+  case(woke, false);
+  case(|history| read(woke(history).event(ended)), true);
+  case(returned, false);
+  case(|history| read(returned(history)), true);
+  case(|history| history.queues("foo"), false);
+  case(
+    |history| {
+      history.queues("foo").event(|history| Event::QueuePaused {
+        thread: history.thread,
+      })
+    },
+    false,
+  );
+  case(|history| history.runs("foo").asks(), false);
+  case(|history| history.runs("foo").completes("bar"), false);
+  case(|history| history.runs("foo").fails("bar", "baz"), false);
+  case(limited, true);
+  case(
+    |history| history.runs("foo").limits(None).event(viewed),
+    true,
+  );
+  case(resuming, false);
+  case(
+    |history| {
+      resuming(history).event(|history| Event::QueueResumed {
+        thread: history.thread,
+      })
+    },
+    true,
+  );
+  case(
+    |history| {
+      history.event(|history| Event::SessionJobs {
+        id: history.session,
+        jobs: vec![Job {
+          id: "foo".into(),
+          kind: JobKind::Command,
+          started: None,
+          title: "bar".into(),
+        }],
+      })
+    },
+    false,
+  );
+  case(
+    |history| {
+      history.event(|history| Event::WorktreeCommitting {
+        message: None,
+        publish: Publish::Commit,
+        thread: history.thread,
+      })
+    },
+    false,
+  );
+  case(|history| history.child("bar"), true);
+  case(|history| history.child("bar").queues("foo"), false);
+  case(
+    |history| history.child("bar").child("baz").queues("foo"),
+    false,
+  );
+  case(|history| resuming(history.child("bar").session()), false);
+  case(automated, false);
+  case(|history| automated(history).event(paused), true);
+  case(
+    |history| history.event(|_| set(Scope::Global, "off")),
+    false,
+  );
+  case(|history| history.event(|_| set(Scope::Global, "9")), false);
+  case(
+    |history| {
+      history
+        .event(|_| set(Scope::Global, "off"))
+        .event(|history| set(Scope::Project(history.project), "8"))
+    },
+    true,
+  );
+
+  let history = History::default().adds("foo");
+
+  assert!(
+    !history
+      .state()
+      .settles(history.thread, Timestamp::now() + 8 * DAY)
+  );
+
+  let history = History::default().thread("foo").session().runs("foo");
+
+  let end = Timestamp::now() + DAY;
+
+  for ended in [
+    Event::RunCompleted {
+      id: history.run,
+      stop_reason: StopReason::EndTurn,
+      transcript: Transcript::default(),
+    },
+    Event::RunLimited {
+      id: history.run,
+      message: "foo".into(),
+      resets: None,
+      transcript: Transcript::default(),
+    },
+  ] {
+    let mut state = history.state().clone();
+
+    state.apply_at(&ended, Some(end)).unwrap();
+
+    state.apply(&viewed(&history)).unwrap();
+
+    assert!(
+      !state.settles(history.thread, end + 7 * DAY - Duration::from_millis(1))
+    );
+
+    assert!(state.settles(history.thread, end + 7 * DAY));
+  }
 }
 
 #[test]
@@ -2618,6 +2850,7 @@ fn settings() {
     resolved(&[
       (&harness, "claude-code", None),
       (&reprobe, "5", None),
+      (&SettingKey::SettleInactive, "7", None),
       (&summaries, "true", None),
       (&titles, "true", None),
       (&merged, "false", None),
@@ -2678,6 +2911,7 @@ fn settings() {
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "d", Some(project)),
       (&reprobe, "2", Some(global)),
+      (&SettingKey::SettleInactive, "7", None),
       (&summaries, "true", None),
       (&titles, "true", None),
       (&merged, "false", None),
@@ -2702,6 +2936,7 @@ fn settings() {
       (&foo_baz, "a", Some(global)),
       (&foo_qux, "b", Some(global)),
       (&reprobe, "5", None),
+      (&SettingKey::SettleInactive, "7", None),
       (&summaries, "true", None),
       (&titles, "true", None),
       (&merged, "false", None),

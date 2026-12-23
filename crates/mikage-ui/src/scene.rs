@@ -1872,16 +1872,21 @@ pub(crate) fn threads(s: &mut State) {
   };
 
   for (project, key, value) in [
-    (None, SettingKey::Harness, "codex"),
-    (None, option("model"), "gpt-6.2-sol"),
-    (Some(project), option("effort"), "max"),
+    (None, SettingKey::Harness, "codex".into()),
+    (None, option("model"), "gpt-6.2-sol".into()),
+    (Some(project), option("effort"), "max".into()),
+    (
+      Some(project),
+      SettingKey::SettleInactive,
+      SettingValue::Integer(14),
+    ),
   ] {
     apply(
       s,
       &Event::SettingChanged {
         key,
         scope: project.into(),
-        value: Some(value.into()),
+        value: Some(value),
       },
     );
   }

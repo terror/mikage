@@ -87,6 +87,48 @@ pub(crate) fn select(
   )
 }
 
+fn settling(s: &State, theme: &Theme, project: Option<ProjectId>) -> El {
+  let settings = s.model.settings();
+
+  let layer = mikage_protocol::Scope::from(project);
+
+  let inactive = SettingKey::SettleInactive.definition();
+
+  let overridden = settings.get(layer, &SettingKey::SettleInactive).is_some();
+
+  let inherit = reset(project, overridden && project.is_some()).map(|label| {
+    Button::new("settle-inactive-reset", label)
+      .size(ButtonSize::Sm)
+      .variant(ButtonVariant::Quiet)
+      .build(theme)
+      .on_press(move |s: &mut State| {
+        s.days.clear();
+        s.configure_settings(vec![mikage_protocol::Change {
+          key: SettingKey::SettleInactive,
+          scope: layer,
+          value: None,
+        }]);
+      })
+  });
+
+  settings::setting(
+    theme,
+    inactive.label,
+    &origin(project, overridden, inactive.description),
+    row()
+      .gap(space::SPACE_3)
+      .center_y()
+      .children(inherit)
+      .child(days::days(
+        s,
+        theme,
+        layer,
+        SettingKey::SettleInactive,
+        settings.settle_inactive(project),
+      )),
+  )
+}
+
 pub(crate) fn threads(s: &State, theme: &Theme) -> El {
   let p = theme.palette;
 
@@ -210,4 +252,6 @@ pub(crate) fn threads(s: &State, theme: &Theme) -> El {
       .chain(options),
     ))
     .children(empty)
+    .child(settings::heading(theme, "Settling").pt(space::SPACE_4))
+    .child(settings::group(theme, [settling(s, theme, project)]))
 }

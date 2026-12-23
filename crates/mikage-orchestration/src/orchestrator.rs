@@ -2718,6 +2718,56 @@ impl Orchestrator {
     })
   }
 
+  async fn settle(&self, id: ThreadId, now: Timestamp) -> Result {
+    let lease = self.log().decide(|state| {
+      let lease = if state.settles(id, now) {
+        self.0.worktrees.take(&state.thread(id)?.worktree)
+      } else {
+        None
+      };
+
+      Ok((lease, Commit::new()))
+    })?;
+
+    let Some(_lease) = lease else {
+      return Ok(());
+    };
+
+    for session in self.running_sessions(id) {
+      self.end(session).await;
+    }
+
+    self.log().commit(|state| {
+      Ok(if state.settles(id, now) {
+        Commit::new().event(Event::ThreadClosed { id })
+      } else {
+        Commit::new()
+      })
+    })
+  }
+
+  async fn settle_inactive(&self, now: Timestamp) {
+    let inactive = {
+      let state = self.log().read();
+
+      state
+        .threads()
+        .keys()
+        .copied()
+        .filter(|id| state.settles(*id, now))
+        .collect::<Vec<ThreadId>>()
+    };
+
+    for id in inactive {
+      if let Err(error) = self.settle(id, now).await {
+        eprintln!(
+          "error: failed to settle thread `{id}`: {}",
+          ErrorChain(&error)
+        );
+      }
+    }
+  }
+
   fn since(state: &State, thread: ThreadId, run: RunId) -> Option<RunId> {
     match state.runs().get(&run) {
       Some(Run { fresh: true, .. }) => Some(run),
@@ -3410,6 +3460,8 @@ impl Orchestrator {
 
     loop {
       interval.tick().await;
+
+      self.settle_inactive(Timestamp::now()).await;
 
       if let Err(error) =
         self.0.worktrees.cleanup(CommandId::generate(), false).await
@@ -5043,6 +5095,7 @@ mod tests {
         changes: Vec::new(),
         checkpoint: None,
         end: None,
+        ended: run.run().ended,
         fresh: false,
         origin: Origin::User,
         prompt: "ask".into(),
@@ -5070,22 +5123,25 @@ mod tests {
     assert_eq!(thread.thread().state, ThreadState::Closed);
   }
 
+  fn held(gate: &Arc<tokio::sync::Mutex<()>>) -> Fixture {
+    let gate = gate.clone();
+
+    let spawner = Spawner::new(move |command, stderr| {
+      Ok(Fake::spawn(command, stderr)?.held(gate.clone()))
+    });
+
+    Fixture::open(
+      Acp::new(spawner),
+      vec![Fixture::harness("foo", &[])],
+      Timing::default(),
+    )
+  }
+
   #[tokio::test]
   async fn send_while_ending() {
     let gate = Arc::new(tokio::sync::Mutex::new(()));
 
-    let spawner = Spawner::new({
-      let gate = gate.clone();
-      move |command, stderr| {
-        Ok(Fake::spawn(command, stderr)?.held(gate.clone()))
-      }
-    });
-
-    let fixture = Fixture::open(
-      Acp::new(spawner),
-      vec![Fixture::harness("foo", &[])],
-      Timing::default(),
-    );
+    let fixture = held(&gate);
 
     let thread = fixture.start().await;
 
@@ -5113,6 +5169,135 @@ mod tests {
     ended.unwrap();
 
     sent.completes().await;
+  }
+
+  #[tokio::test]
+  async fn settle_inactive() {
+    let fixture = Fixture::default();
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let run = thread.send("foo").await;
+
+    run.completes().await;
+
+    let checkout = thread.checkout().await;
+
+    std::fs::write(fixture.repository.join(".git/info/exclude"), "ignored")
+      .unwrap();
+
+    checkout.write("ignored", "bar");
+
+    let now = Timestamp::now() + Duration::from_hours(8 * 24);
+
+    orchestrator.settle_inactive(now).await;
+
+    assert!(thread.thread().is_open());
+
+    orchestrator.view_thread(run.id, thread.id).unwrap();
+
+    orchestrator.settle_inactive(now).await;
+
+    assert_eq!(thread.thread().state, ThreadState::Closed);
+
+    assert_eq!(
+      fixture.state().sessions()[&run.session()].state,
+      SessionState::Ended,
+    );
+
+    let run = thread.send("baz").await;
+
+    run.completes().await;
+
+    orchestrator.view_thread(run.id, thread.id).unwrap();
+
+    assert!(checkout.path().join("ignored").exists());
+
+    orchestrator.settle_inactive(now).await;
+
+    assert_eq!(thread.thread().state, ThreadState::Closed);
+
+    orchestrator
+      .reopen_thread(CommandId::generate(), thread.id)
+      .unwrap();
+
+    thread.checkout().await;
+
+    orchestrator.settle_inactive(now).await;
+
+    assert!(thread.thread().is_open());
+  }
+
+  #[tokio::test]
+  async fn resume_while_settling() {
+    let gate = Arc::new(tokio::sync::Mutex::new(()));
+
+    let fixture = held(&gate);
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let run = thread.send("limit 2100-01-01T00:00:00Z").await;
+
+    let at = "2100-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
+
+    run.limits("foo", Some(at)).await;
+
+    orchestrator.view_thread(run.id, thread.id).unwrap();
+
+    let held = gate.lock().await;
+
+    tokio::join!(
+      orchestrator
+        .settle_inactive(Timestamp::now() + Duration::from_hours(8 * 24)),
+      async {
+        orchestrator
+          .resume_limited(CommandId::generate(), thread.id, ResumeWhen::AtReset)
+          .unwrap();
+
+        drop(held);
+      },
+    );
+
+    assert_eq!(thread.thread().queue(), QueueState::Resuming { at });
+  }
+
+  #[tokio::test]
+  async fn send_while_settling() {
+    let gate = Arc::new(tokio::sync::Mutex::new(()));
+
+    let fixture = held(&gate);
+
+    let orchestrator = &fixture.orchestrator;
+
+    let thread = fixture.start().await;
+
+    let run = thread.send("foo").await;
+
+    run.completes().await;
+
+    orchestrator.view_thread(run.id, thread.id).unwrap();
+
+    let held = gate.lock().await;
+
+    let ((), sent) = tokio::join!(
+      orchestrator
+        .settle_inactive(Timestamp::now() + Duration::from_hours(8 * 24)),
+      async {
+        let sent = thread.send("bar").await;
+
+        drop(held);
+
+        sent
+      },
+    );
+
+    sent.completes().await;
+
+    assert!(thread.thread().is_open());
   }
 
   #[tokio::test]
@@ -6100,6 +6285,7 @@ mod tests {
       .wait(|state| {
         state.threads()[&thread].worktree_state == WorktreeState::Removed
           && state.cleanup().is_some_and(Cleanup::done)
+          && !state.threads()[&thread].is_open()
       })
       .await;
 
@@ -6107,6 +6293,8 @@ mod tests {
       state.threads()[&recent].worktree_state,
       WorktreeState::Ready,
     );
+
+    assert!(state.threads()[&recent].is_open());
 
     let worktree = state.threads()[&thread].worktree.clone();
 
@@ -10206,6 +10394,7 @@ mod tests {
         }],
         checkpoint: first.run().end,
         end: actual.end.clone(),
+        ended: actual.ended,
         fresh: false,
         origin: Origin::Harness,
         session: first.run().session,

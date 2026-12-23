@@ -1,7 +1,5 @@
 use super::*;
 
-const DAYS: u64 = 8;
-
 const MODES: [(&str, &str, &str); 3] = [
   ("inherit", "Inherit", "Use the rules for all projects."),
   (
@@ -11,99 +9,6 @@ const MODES: [(&str, &str, &str); 3] = [
   ),
   ("custom", "Custom", "Use these rules for this project."),
 ];
-
-fn commit(s: &mut State, scope: mikage_protocol::Scope) {
-  let Some(edit) = s.cleanup_days.take(&scope) else {
-    return;
-  };
-
-  let value = SettingKey::DeleteInactive.value(edit.text.trim());
-
-  let current = s
-    .model
-    .settings()
-    .worktree_rules(scope)
-    .inactive
-    .map(SettingValue::Integer);
-
-  if current.as_ref() != Some(&value)
-    && SettingKey::DeleteInactive.definition().kind.accepts(&value)
-  {
-    set(s, scope, SettingKey::DeleteInactive, Some(value));
-  }
-}
-
-fn days(
-  s: &State,
-  theme: &Theme,
-  scope: mikage_protocol::Scope,
-  days: Option<u64>,
-) -> El {
-  let p = theme.palette;
-
-  let toggle = switch::switch(
-    theme,
-    "delete-inactive".into(),
-    days.is_some(),
-    SettingKey::DeleteInactive.definition().label,
-  )
-  .on_press(move |s: &mut State| {
-    s.cleanup_days.clear();
-    set(
-      s,
-      scope,
-      SettingKey::DeleteInactive,
-      days.is_none().then_some(SettingValue::Integer(DAYS)),
-    );
-  });
-
-  let Some(days) = days else {
-    return row()
-      .gap(space::SPACE_3)
-      .center_y()
-      .child(text("Off").font(typography::UI).color(p.ink_tertiary))
-      .child(toggle);
-  };
-
-  let edit = s
-    .cleanup_days
-    .get(&scope)
-    .cloned()
-    .unwrap_or_else(|| TextEdit::new(days.to_string()));
-
-  row()
-    .gap(space::SPACE_3)
-    .center_y()
-    .child(
-      field::field(theme)
-        .w(88.0)
-        .gap(space::SPACE_1_5)
-        .on_focus_within_change(
-          move |s: &mut State, focused: bool, _: &mut Tx| {
-            if !focused {
-              commit(s, scope);
-            }
-          },
-        )
-        .child(
-          text_input(&edit, typography::UI)
-            .single_line()
-            .key("delete-inactive-days")
-            .label("Days")
-            .color(p.ink)
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .on_edit(move |s: &mut State| {
-              s.cleanup_days
-                .entry(scope, || TextEdit::new(days.to_string()))
-            })
-            .on_submit(move |s: &mut State, _: &mut Tx| commit(s, scope)),
-        )
-        .child(text("days").font(typography::UI).color(p.ink_tertiary)),
-    )
-    .child(toggle)
-}
 
 fn now(s: &State, theme: &Theme, now: i64) -> El {
   let p = theme.palette;
@@ -283,7 +188,7 @@ pub(crate) fn worktrees(s: &State, theme: &Theme, now: i64) -> El {
         theme,
         inactive.label,
         inactive.description,
-        days(s, theme, layer, rules.inactive),
+        days::days(s, theme, layer, SettingKey::DeleteInactive, rules.inactive),
       ),
       toggle(theme, layer, SettingKey::DeleteUnchanged, rules.unchanged),
       keep,

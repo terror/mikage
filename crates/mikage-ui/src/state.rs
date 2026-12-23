@@ -23,12 +23,12 @@ pub(crate) struct State {
   pub(crate) builtins: Vec<HarnessInfo>,
   pub(crate) checked: Option<i64>,
   pub(crate) choices: Choices,
-  pub(crate) cleanup_days: Slot<mikage_protocol::Scope, TextEdit>,
   pub(crate) commits: HashMap<ThreadId, CommitForm>,
   pub(crate) connection: Connection,
   pub(crate) context_hint: TooltipState,
   pub(crate) copied: Option<(String, i64)>,
   pub(crate) cursor: Option<ThreadId>,
+  pub(crate) days: Slot<(mikage_protocol::Scope, SettingKey), TextEdit>,
   pub(crate) dialog: Option<Dialog>,
   pub(crate) diff: DiffPanel,
   pub(crate) dismissed: Option<String>,
@@ -1870,12 +1870,12 @@ impl State {
       builtins: Vec::new(),
       checked: None,
       choices: Choices::default(),
-      cleanup_days: Slot::default(),
       commits: HashMap::new(),
       connection: Connection::Pending,
       context_hint: TooltipState::tooltip().open_delay(0.5).interactive(false),
       copied: None,
       cursor: None,
+      days: Slot::default(),
       dialog: None,
       diff: DiffPanel::default(),
       dismissed: None,
@@ -2603,7 +2603,7 @@ impl State {
           _ => None,
         };
 
-        if let Err(error) = self.model.apply(&record.event) {
+        if let Err(error) = self.model.apply_at(&record.event, record.at) {
           self.error = Some(error.to_string());
         }
 

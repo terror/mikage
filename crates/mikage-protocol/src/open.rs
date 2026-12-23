@@ -4,5 +4,6 @@ use super::*;
 pub struct Open {
   pub pinned: bool,
   pub queue: QueueState,
+  pub returned: bool,
   pub snoozed: Option<Timestamp>,
 }
