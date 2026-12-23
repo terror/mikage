@@ -15,6 +15,13 @@ pub(crate) struct Run {
 }
 
 impl Run {
+  async fn attempt(client: &Client, command: Command) -> Result {
+    match client.run(command).await {
+      Err(mikage_client::Error::Remote { .. }) | Ok(()) => Ok(()),
+      Err(error) => Err(error.into()),
+    }
+  }
+
   async fn follow(
     client: &Client,
     mut notifications: UnboundedReceiver<Notification>,
@@ -33,7 +40,7 @@ impl Run {
         result = &mut interrupt => {
           result.context(error::Signal)?;
           interrupt.set(tokio::signal::ctrl_c());
-          client.run(Command::Cancel { run }).await?;
+          Self::attempt(client, Command::Cancel { run }).await?;
         }
         line = stdin.next_line(), if !pending.is_empty() => {
           let answer = line.context(error::Stdin)?.unwrap_or_default();
@@ -41,16 +48,18 @@ impl Run {
           if let Some(id) = pending.pop_front() {
             let approval = &state.approvals()[&id];
 
-            client
-              .run(Command::Resolve {
+            Self::attempt(
+              client,
+              Command::Resolve {
                 approval: id,
                 response: Self::response(
                   approval.input,
                   &approval.options,
                   &answer,
                 ),
-              })
-              .await?;
+              },
+            )
+            .await?;
           }
 
           if let Some(id) = pending.front() {

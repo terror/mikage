@@ -41,19 +41,6 @@ impl Process {
     stdout
   }
 
-  #[track_caller]
-  pub(crate) fn interrupt(self) -> Self {
-    assert!(
-      Command::new("kill")
-        .args(["-INT", &self.child.id().to_string()])
-        .status()
-        .unwrap()
-        .success()
-    );
-
-    self
-  }
-
   pub(crate) fn kill(&mut self) {
     self.child.kill().ok();
     self.child.wait().ok();
@@ -90,6 +77,19 @@ impl Process {
   #[track_caller]
   pub(crate) fn reads(mut self, expected: &str) -> Self {
     self.stdout.reads(expected);
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn signal(self, signal: &str) -> Self {
+    assert!(
+      Command::new("kill")
+        .args([&format!("-{signal}"), &self.child.id().to_string()])
+        .status()
+        .unwrap()
+        .success()
+    );
+
     self
   }
 
